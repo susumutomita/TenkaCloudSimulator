@@ -26,8 +26,9 @@ type standInStage struct {
 	gone     []string
 	found    bool // whether the stack exists
 	tags     string
-	values   string   // the parameters of the stack
-	settled  []string // the actions that the last role got without a condition
+	values   string     // the parameters of the stack
+	sent     url.Values // the last change of the stack
+	settled  []string   // the actions that the last role got without a condition
 }
 
 const (
@@ -142,7 +143,7 @@ func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation s
 		}
 		fmt.Fprintf(w, "<R><DescribeStacksResult><Stacks><member><StackStatus>%s</StackStatus><RoleARN>%s</RoleARN>%s<Tags>%s</Tags></member></Stacks></DescribeStacksResult></R>", s.state, s.serviceRole, s.values, s.tags)
 	case "DescribeChangeSet":
-		fmt.Fprintf(w, "<R><DescribeChangeSetResult><StackId>arn:aws:cloudformation:us-east-1:000000000000:stack/s/1</StackId>%s<Tags>%s</Tags></DescribeChangeSetResult></R>", s.values, s.tags)
+		fmt.Fprintf(w, "<R><DescribeChangeSetResult><ChangeSetId>c-id</ChangeSetId><StackId>arn:aws:cloudformation:us-east-1:000000000000:stack/s/1</StackId>%s<Tags>%s</Tags></DescribeChangeSetResult></R>", s.values, s.tags)
 	case "GetTemplate":
 		fmt.Fprintf(w, "<R><GetTemplateResult><TemplateBody>%s</TemplateBody></GetTemplateResult></R>", xmlText(s.template[form.Get("ChangeSetName")]))
 	case "CreateStack", "UpdateStack", "DeleteStack", "ExecuteChangeSet":
@@ -150,6 +151,7 @@ func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation s
 			s.t.Errorf("the token %q does not belong to the signature", key)
 		}
 		fmt.Fprint(w, "<R/>")
+		s.sent = form
 	default:
 		return false
 	}
@@ -354,6 +356,17 @@ func TestEachStackChangeKnowsItsResources(t *testing.T) {
 		"a boundary about its own role": {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", func(s *standInStage) {
 			s.policies[stageBoundary] = `{"Statement":{"Effect":"Allow","Action":"s3:*","Resource":"arn:aws:s3:::${aws:userid}"}}`
 		}, ""},
+		"a boundary that refuses": {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", func(s *standInStage) {
+			s.policies[stageBoundary] = `{"Statement":[{"Effect":"Allow","Action":"*","Resource":"*"},{"Effect":"Deny","Action":"logs:DeleteLogStream","Resource":"*","Condition":{"Null":{"aws:ResourceTag/team":"false"}}}]}`
+		}, "logs:Delete* logs:DeleteLogStream"},
+		"a boundary that can refuse": {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", func(s *standInStage) {
+			s.policies[stageBoundary] = `{"Statement":[{"Effect":"Allow","Action":"*","Resource":"*"},{"Effect":"Deny","Action":"logs:DeleteLogStream","Resource":"*","Condition":{"Null":{"aws:SourceIp":"false"}}}]}`
+		}, ""},
+		"two values of a field": {url.Values{"Action": {"DeleteStack"}, "StackName": {"s", "other"}}, stageTemplate, "CREATE_COMPLETE", nil, ""},
+		"two templates":         {stageRequest("CreateStack", append(slices.Clone(teamParameter), "TemplateURL", "https://s3.us-east-1.amazonaws.com/templates/t.json")...), "", "", func(s *standInStage) { s.objects["/templates/t.json"] = stageTemplate }, ""},
+		"a large template from an object": {stageRequest("CreateStack", "TemplateURL", "https://s3.us-east-1.amazonaws.com/templates/t.json", "Parameters.member.1.ParameterKey", "Team", "Parameters.member.1.ParameterValue", "books"), "", "", func(s *standInStage) {
+			s.objects["/templates/t.json"] = strings.Repeat(" ", 51_201-len(stageTemplate)) + stageTemplate
+		}, ""},
 		"a boundary with the condition": {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", func(s *standInStage) {
 			role := s.roles["reports"]
 			role.inline, s.policies[stageBoundary] = `{"Statement":[]}`, stagePolicy
@@ -367,7 +380,7 @@ func TestEachStackChangeKnowsItsResources(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newStandInStage(t)
-			s.template[""], s.template["c"], s.found, s.state = test.present, stageTemplate, test.state != "", test.state
+			s.template[""], s.template["c-id"], s.found, s.state = test.present, stageTemplate, test.state != "", test.state
 			if test.change != nil {
 				test.change(s)
 			}
@@ -456,4 +469,48 @@ func TestAStoppedSimulatorLeavesTheRoleOfARunningChange(t *testing.T) {
 		t.Error("the stack lost its role")
 	}
 	s.routes.standIns.work(func() { t.Error("a stopped simulator started to work") })
+}
+
+func TestConditionsNeedTheIssuerAndTheStacksOfOneEmulator(t *testing.T) {
+	const feature = "iam.policy-conditions=tenka"
+	base := []string{"sts=aws-emulator", "iam=aws-emulator", "sts.assumed-roles=aws-emulator", "cloudformation=aws-emulator"}
+	for name, test := range map[string]struct {
+		flags  []string
+		reason string
+	}{
+		"another owner":           {append(slices.Clone(base), "iam.policy-conditions=aws-emulator"), "expected one iam.policy-conditions=tenka route"},
+		"two routes":              {append(slices.Clone(base), feature, feature), "expected one iam.policy-conditions=tenka route"},
+		"no assumed roles":        {[]string{"sts=aws-emulator", "iam=aws-emulator", "cloudformation=aws-emulator", feature}, "requires sts.assumed-roles and CloudFormation"},
+		"stacks of the simulator": {append(slices.Clone(base[:3]), feature), "requires sts.assumed-roles and CloudFormation"},
+	} {
+		if _, err := NewServiceRoutes(test.flags, ""); err == nil || !strings.Contains(err.Error(), test.reason) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for _, evaluated := range []bool{true, false} {
+		routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true}, roles: &emulatorRoleGrants{}, conditions: evaluated, emulator: &localEmulator{transport: &http.Transport{}}}
+		if err := routes.ConfigureProvisioning(nil, nil); err != nil || (routes.standIns != nil) != evaluated {
+			t.Error(evaluated, err)
+		}
+		routes.Close()
+	}
+}
+
+// What Tenka has read must be what the emulator uses.
+func TestAStackChangesOnlyAsItWasEvaluated(t *testing.T) {
+	s := newStandInStage(t)
+	const location = "https://s3.us-east-1.amazonaws.com/templates/t.json"
+	source := strings.Repeat(" ", 51_200-len(stageTemplate)) + stageTemplate
+	s.objects["/templates/t.json"], s.template["c-id"] = source, stageTemplate
+	request := stageRequest("CreateStack", append(slices.Clone(teamParameter), "TemplateURL", location)...)
+	request.Del("TemplateBody")
+	s.send(request)
+	if s.sent.Get("TemplateBody") != source || s.sent.Has("TemplateURL") || s.sent.Get("Parameters.member.1.ParameterValue") != "books" || s.called(standInKey+" CreateStack") != 1 {
+		t.Errorf("sent %v", s.sent)
+	}
+	s.send(stageRequest("ExecuteChangeSet", "ChangeSetName", "c"))
+	if s.sent.Get("ChangeSetName") != "c-id" || s.sent.Get("StackName") != "s" {
+		t.Errorf("sent %v", s.sent)
+	}
+	s.settle()
 }

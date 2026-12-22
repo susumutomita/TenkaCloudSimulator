@@ -171,9 +171,9 @@ type operations struct {
 	kinds   []requestKind
 }
 
-// operationsOf divides a pattern for the operations of a service. It leaves out
-// what Tenka cannot assign to a kind of request, such as *Pool.
-func operationsOf(pattern string) []operations {
+// operationsOf divides a pattern for the operations of a service. It is
+// incomplete if the pattern can name operations of any verb, such as *Pool.
+func operationsOf(pattern string) (found []operations, complete bool) {
 	fixed := pattern
 	if end := strings.IndexAny(pattern, "*?"); end >= 0 {
 		fixed = pattern[:end]
@@ -200,15 +200,16 @@ func operationsOf(pattern string) []operations {
 				kinds[kind] = true
 			}
 		}
-		return []operations{{pattern, slices.Sorted(maps.Keys(kinds))}}
+		return []operations{{pattern, slices.Sorted(maps.Keys(kinds))}}, true
 	}
-	var found []operations
-	if pattern == fixed+"*" {
-		for _, name := range longer {
-			found = append(found, operationsOf(name+"*")...)
-		}
+	if pattern != fixed && pattern != fixed+"*" {
+		return nil, false
 	}
-	return found
+	for _, name := range longer {
+		one, _ := operationsOf(name + "*")
+		found = append(found, one...)
+	}
+	return found, true // No statement of Tenka allows an operation with another verb.
 }
 
 // startsWith compares as IAM compares actions.
@@ -220,28 +221,34 @@ func startsWith(text, start string) bool {
 // CloudFormation without its context.
 const passRole = "iam:PassRole"
 
-// of returns the operations of a service that a statement names.
-func (s roleStatement) of(service string) []operations {
+// of returns the operations of a service that a statement names, and whether
+// these are all that matter.
+func (s roleStatement) of(service string) (found []operations, complete bool) {
 	if service == passRole {
 		if namesAction(s.actions, passRole) {
-			return []operations{{passRole, []requestKind{passes}}}
+			found = []operations{{passRole, []requestKind{passes}}}
 		}
-		return nil
+		return found, len(s.actions) != 0
 	}
-	var found []operations
+	complete = len(s.actions) != 0
 	for _, action := range s.actions {
 		prefix, name, _ := strings.Cut(action, ":")
 		if action == "*" {
 			name = "*"
+		} else if strings.ContainsAny(prefix, "*?") {
+			complete = false
+			continue
 		} else if !strings.EqualFold(prefix, service) {
 			continue
 		}
-		for _, one := range operationsOf(name) {
+		some, all := operationsOf(name)
+		complete = complete && all
+		for _, one := range some {
 			one.pattern = service + ":" + one.pattern
 			found = append(found, one)
 		}
 	}
-	return found
+	return found, complete
 }
 
 // informedServices are those whose policy checks have the whole context.
@@ -359,9 +366,6 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 			for _, view := range owned(request, next, subject) {
 				create(view)
 			}
-		case len(subject.Parents) != 0:
-			// Services differ in whose tags they show then.
-			create(request.withTags(resourceTag, provision.Tags{}))
 		default:
 			create(request)
 		}
@@ -429,8 +433,8 @@ func (s *serviceViews) settle(service string, statements []roleStatement, grante
 		var asked []int
 		var conditions []json.RawMessage
 		for i, statement := range statements {
-			named := len(statement.of(service)) != 0 || len(statement.actions) == 0
-			if statement.condition != nil && named && !slices.ContainsFunc(statement.keys, func(key string) bool { return !view.tells(key, action) }) {
+			named, all := statement.of(service)
+			if statement.condition != nil && (len(named) != 0 || !all) && !slices.ContainsFunc(statement.keys, func(key string) bool { return !view.tells(key, action) }) {
 				asked, conditions = append(asked, i), append(conditions, statement.condition)
 			}
 		}
@@ -452,15 +456,15 @@ func (s *serviceViews) settle(service string, statements []roleStatement, grante
 		if statement.condition == nil {
 			continue
 		}
-		if len(statement.actions) == 0 {
+		named, all := statement.of(service)
+		if !statement.allow && !all { // Nobody knows which requests it is about.
 			never := len(applies[i]) == len(s.views) && !slices.Contains(slices.Collect(maps.Values(applies[i])), true)
-			blocked = blocked || !statement.allow && !never
-			continue
+			blocked = blocked || !never
 		}
-		for _, one := range statement.of(service) {
+		for _, one := range named {
 			views := s.of(one)
 			if len(views) == 0 {
-				continue
+				continue // CloudFormation sends no such request for this change.
 			}
 			key := grant{statement.allow, statement.field, statement.resources, one.pattern}
 			yes, no := 0, 0

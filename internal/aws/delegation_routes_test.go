@@ -48,7 +48,7 @@ permit (principal == Emulator::"tenka", action == Action::"serve", resource == S
 // opened, so compare owners before the connection is made.
 func TestDelegationPolicyMatchesRouteFlags(t *testing.T) {
 	expose := `permit (principal == Emulator::"aws", action == Action::"expose", resource) when { resource in [Feature::"browser.endpoints", Feature::"cloudfront.viewers", Feature::"sts.assumed-roles"] };
-permit (principal == Emulator::"tenka", action == Action::"expose", resource) when { resource in [Feature::"cloudformation.resources", Feature::"wafv2.cloudfront"] };
+permit (principal == Emulator::"tenka", action == Action::"expose", resource) when { resource in [Feature::"cloudformation.resources", Feature::"iam.policy-conditions", Feature::"wafv2.cloudfront"] };
 `
 	for name, tc := range map[string]struct {
 		document string
@@ -60,7 +60,7 @@ permit (principal == Emulator::"tenka", action == Action::"expose", resource) wh
 			[]string{"*=aws-emulator", "ssm=tenka", "iam=tenka"}},
 		"project group": {delegateAll + move("ssm") + move("codebuild") + expose, []string{
 			"*=aws-emulator", "ssm=tenka", "codebuild=tenka", "codebuild.projects=aws-emulator", "browser.endpoints=aws-emulator",
-			"cloudfront.viewers=aws-emulator", "sts.assumed-roles=aws-emulator", "cloudformation.resources=tenka", "wafv2.cloudfront=tenka"}},
+			"cloudfront.viewers=aws-emulator", "sts.assumed-roles=aws-emulator", "cloudformation.resources=tenka", "iam.policy-conditions=tenka", "wafv2.cloudfront=tenka"}},
 		"whole service": {delegateAll + strings.ReplaceAll(move("codebuild"), "resource ==", "resource in"),
 			[]string{"*=aws-emulator", "codebuild=tenka"}},
 	} {

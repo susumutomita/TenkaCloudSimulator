@@ -716,6 +716,8 @@ The optional browser embedding build reuses the same console source but writes a
 
 [エミュレーターのユーザープールへの SAML サインイン](../aws-service-routing.md#saml-sign-in-for-emulator-pools) は `cognito.federation` を Tenka に割り当てた場合だけ有効にする。Tenka は SAML の要求と応答の検証、属性の対応付け、サインアップと認証のトリガー呼び出しを受け持つ。ユーザー、認可コード、トークンはエミュレーターが持つ。エミュレーターは MFA を必須にしたプールで認可コードを発行しないため、Tenka は発行の間だけ MFA を任意に変更し、終わると必須に戻す。変更前にプールへ印を付けるので、途中で停止しても次の起動で元に戻せる。
 
+[ロールのポリシーの条件](../aws-service-routing.md#conditions-of-a-roles-policies) は `iam.policy-conditions` を Tenka に割り当てた場合だけ評価する。エミュレーターは、CloudFormation がロールの名前で送る要求の多くで、条件に使う値を評価に渡さない。Tenka はスタックの変更前に、テンプレート、パラメーター、タグから値を作り、成り立つ文だけを条件なしで加えた使い捨てのロールを作る。元のロールには権限を足さないので、同じロールを使うほかの処理の権限は変わらない。使い捨てのロールは運営者だけが引き受けられ、スタックの変更が終わると消える。
+
 [ブラウザー用の接続先](../aws-service-routing.md#isolated-browser-endpoints) は使い捨てのローカル環境で明示的に有効にする。エミュレーターが管理するリソース名に限ってループバックに対応付ける。システムの DNS と信頼ストアを変更しない。API Gateway の REST API と HTTP API は、両方の一覧で ID が一意で、既定のエンドポイントが有効な場合だけ登録する。
 
 ブラウザー経由の認可コード交換では登録済みの配信元とリダイレクト先のオリジンを照合する。コードと PKCE の検証は接続先の Cognito が担当する。転送処理は正常な交換で受け取ったトークンのダイジェストに配信元、ディストリビューション、ドメイン、ユーザープールと期限を結び付ける。API Gateway への認証付きの GET、DELETE と、JSON か本文なしの POST、PUT、PATCH は、この照合を通った場合だけ転送する。トークンの検証とテナントごとのアクセス判定は引き続き転送先の責務とする。

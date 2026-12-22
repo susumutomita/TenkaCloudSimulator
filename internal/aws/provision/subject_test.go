@@ -17,8 +17,18 @@ Resources:
       UserPoolTags: {team: !Ref Team, secret: !Ref Secret, stage: !Sub '${Stage}-1'}
       SmsConfiguration: {SnsCallerArn: arn}
   Directory: {Type: AWS::Cognito::UserPoolIdentityProvider, Properties: {UserPoolId: !Ref Readers}}
-  Desk: {Type: AWS::Cognito::UserPoolClient, Properties: {SupportedIdentityProviders: [!Ref Directory]}}
+  Desk: {Type: AWS::Cognito::UserPoolClient, Properties: {UserPoolId: !If [Quiet, !Ref Readers, x]}}
+  Guest: {Type: AWS::Cognito::UserPoolClient, Properties: {UserPoolId: us-east-1_other, SupportedIdentityProviders: [!Ref Directory]}}
+  Perplexed: {Type: AWS::Cognito::UserPoolClient, Properties: {UserPoolId: !If [Hidden, !Ref Readers, x]}}
+  Mixed: {Type: AWS::Cognito::UserPoolClient, Properties: {UserPoolId: !Sub 'a${Readers}'}}
+  Twisted: {Type: AWS::Cognito::UserPoolClient, Properties: {UserPoolId: !GetAtt Directory.Pool, Tags: {team: a}}}
   Door: {Type: AWS::Cognito::UserPoolDomain, Properties: {UserPoolId: !Sub '${Readers}'}}
+  Rules: {Type: AWS::SNS::TopicPolicy, Properties: {Topics: [!Ref Shout, !Ref Whisper, !GetAtt Shout.TopicArn]}}
+  Loose: {Type: AWS::SNS::TopicPolicy, Properties: {Topics: [!Ref Shout, arn]}}
+  Vault: {Type: AWS::SSM::Parameter, Properties: {Tags: {team: '{{resolve:ssm:team}}', stage: !Sub '{{resolve:ssm:${Stage}}}'}}}
+  Safe: {Type: AWS::SSM::Parameter, Properties: {Tags: {'{{resolve:ssm:team}}': a}}}
+  Drawer: {Type: AWS::SSM::Parameter, Properties: {Tags: [{Key: '{{resolve:ssm:team}}', Value: a}]}}
+  Timer: {Type: AWS::Events::Rule, Properties: {Tags: [{Key: team, Value: a}]}}
   Stranger: {Type: AWS::Cognito::UserPoolClient, Properties: {UserPoolId: us-east-1_other}}
   Journal: {Type: AWS::Logs::LogGroup}
   Shout: {Type: AWS::SNS::Topic, Properties: {Tags: !If [Live, [{Key: team, Value: x}], !Ref AWS::NoValue]}}
@@ -29,7 +39,6 @@ Resources:
   Import: {Type: AWS::SSM::Parameter, Properties: {Tags: !Ref Shelf}}
   Copy: {Type: AWS::SSM::Parameter, Properties: {Tags: {'Fn::GetAtt': [Parcel, Tags]}}}
   Plain: {Type: AWS::ECR::Repository, Properties: {RepositoryName: a}}
-  Labelled: {Type: AWS::ECR::Repository, Properties: {Tags: []}}
   Never: {Type: AWS::SQS::Queue, Condition: Live}
   Perhaps: {Type: AWS::SQS::Queue, Condition: Hidden}
   Notice: {Type: AWS::SNS::Subscription, Properties: {TopicArn: !GetAtt Shout.TopicArn, Endpoint: !GetAtt Perhaps.Arn}}
@@ -44,21 +53,31 @@ Resources:
 	if err != nil {
 		t.Fatal(err)
 	}
-	subjects, err := parsed.Subjects(parsed.Values(map[string]string{"Team": "library"}, []string{"Secret", "Shelf"}), "s", map[string]string{"team": "stack", "owner": "o"})
+	subjects, err := parsed.Subjects(parsed.Values(map[string]string{"Team": "library"}, []string{"Secret", "Shelf"}), "s", map[string]string{"team": "stack", "owner": "o", "lease": "{{resolve:ssm:lease}}"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	const stackTags = `"aws:cloudformation:stack-name":"s","owner":"o"`
-	const open = `"Open":["aws:cloudformation:stack-id"]`
+	const open = `"Open":["aws:cloudformation:stack-id","lease"]`
 	tags := func(id, own string) string {
 		return `{"Complete":true,"Values":{"aws:cloudformation:logical-id":"` + id + `",` + stackTags + `,` + own + `},` + open + `}`
 	}
 	const none = `{"Complete":false,"Values":null,"Open":null}`
 	want := map[string]string{
-		"Readers":   `"AWS::Cognito::UserPool","Tags":{"Complete":true,"Values":{"aws:cloudformation:logical-id":"Readers",` + stackTags + `,"stage":"test-1","team":"library"},"Open":["aws:cloudformation:stack-id","secret"]},"Parents":null,"PassedTo":"cognito-idp.amazonaws.com"`,
+		"Readers":   `"AWS::Cognito::UserPool","Tags":{"Complete":true,"Values":{"aws:cloudformation:logical-id":"Readers",` + stackTags + `,"stage":"test-1","team":"library"},"Open":["aws:cloudformation:stack-id","lease","secret"]},"Parents":null,"PassedTo":"cognito-idp.amazonaws.com"`,
 		"Directory": `"AWS::Cognito::UserPoolIdentityProvider","Tags":` + none + `,"Parents":["Readers"],"PassedTo":""`,
 		"Desk":      `"AWS::Cognito::UserPoolClient","Tags":` + none + `,"Parents":["Readers"],"PassedTo":""`,
 		"Door":      `"AWS::Cognito::UserPoolDomain","Tags":` + none + `,"Parents":["Readers"],"PassedTo":""`,
+		"Guest":     `"AWS::Cognito::UserPoolClient","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Perplexed": `"AWS::Cognito::UserPoolClient","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Mixed":     `"AWS::Cognito::UserPoolClient","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Twisted":   `"AWS::Cognito::UserPoolClient","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Rules":     `"AWS::SNS::TopicPolicy","Tags":` + none + `,"Parents":["Shout","Whisper"],"PassedTo":""`,
+		"Loose":     `"AWS::SNS::TopicPolicy","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Vault":     `"AWS::SSM::Parameter","Tags":{"Complete":true,"Values":{"aws:cloudformation:logical-id":"Vault",` + stackTags + `},"Open":["aws:cloudformation:stack-id","lease","stage","team"]},"Parents":null,"PassedTo":""`,
+		"Safe":      `"AWS::SSM::Parameter","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Drawer":    `"AWS::SSM::Parameter","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Timer":     `"AWS::Events::Rule","Tags":` + none + `,"Parents":null,"PassedTo":""`,
 		"Stranger":  `"AWS::Cognito::UserPoolClient","Tags":` + none + `,"Parents":null,"PassedTo":""`,
 		"Journal":   `"AWS::Logs::LogGroup","Tags":` + tags("Journal", `"team":"stack"`) + `,"Parents":null,"PassedTo":""`,
 		"Shout":     `"AWS::SNS::Topic","Tags":` + tags("Shout", `"team":"stack"`) + `,"Parents":null,"PassedTo":""`,
@@ -67,9 +86,8 @@ Resources:
 		"Puzzle":    `"AWS::SNS::Topic","Tags":` + none + `,"Parents":null,"PassedTo":""`,
 		"Parcel":    `"AWS::SSM::Parameter","Tags":{"Complete":true,"Values":{"aws:cloudformation:logical-id":"Parcel","aws:cloudformation:stack-name":"own","owner":"o","team":"a"},` + open + `},"Parents":null,"PassedTo":""`,
 		"Import":    `"AWS::SSM::Parameter","Tags":` + none + `,"Parents":null,"PassedTo":""`,
-		"Copy":      `"AWS::SSM::Parameter","Tags":` + none + `,"Parents":["Parcel"],"PassedTo":""`,
-		"Plain":     `"AWS::ECR::Repository","Tags":` + none + `,"Parents":null,"PassedTo":""`,
-		"Labelled":  `"AWS::ECR::Repository","Tags":` + tags("Labelled", `"team":"stack"`) + `,"Parents":null,"PassedTo":""`,
+		"Copy":      `"AWS::SSM::Parameter","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Plain":     `"AWS::ECR::Repository","Tags":` + tags("Plain", `"team":"stack"`) + `,"Parents":null,"PassedTo":""`,
 		"Perhaps":   `"AWS::SQS::Queue","Tags":` + tags("Perhaps", `"team":"stack"`) + `,"Parents":null,"PassedTo":""`,
 		"Notice":    `"AWS::SNS::Subscription","Tags":` + none + `,"Parents":["Shout"],"PassedTo":""`,
 		"Worker":    `"AWS::Lambda::Function","Tags":` + none + `,"Parents":null,"PassedTo":"lambda.amazonaws.com"`,

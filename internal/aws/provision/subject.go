@@ -14,8 +14,9 @@ type Subject struct {
 	ID, Type string
 	// Tags are the tags that the resource gets, with those of its stack.
 	Tags Tags
-	// Parents are the tagged resources of the same service that this resource
-	// belongs to, such as the user pool of a client.
+	// Parents are the resources whose tags count for this one because it has
+	// none itself, such as the user pool of a client. There are none if the
+	// template does not show all of them.
 	Parents []string
 	// PassedTo is the service that gets a role from this resource. It is
 	// UnknownService if Tenka does not know the service, and empty without a role.
@@ -45,13 +46,35 @@ var tagProperties = map[string]string{
 	"AWS::S3Files::FileSystem":   "FileSystemTags",
 }
 
-// taggedTypes get the tags of their stack even if they state none themselves.
-// For any other type without tags, nobody knows whether it can have some.
+// taggedTypes have the property Tags and get the tags of their stack. For any
+// other type, nobody knows whether it can have some, even if it states them.
 var taggedTypes = []string{
-	"AWS::CloudWatch::Alarm", "AWS::CloudWatch::CompositeAlarm", "AWS::DynamoDB::Table", "AWS::Events::EventBus",
+	"AWS::CloudWatch::Alarm", "AWS::CloudWatch::CompositeAlarm", "AWS::DynamoDB::Table", "AWS::ECR::Repository", "AWS::Events::EventBus",
 	"AWS::KMS::Key", "AWS::Logs::LogGroup", "AWS::S3Files::AccessPoint", "AWS::SNS::Topic", "AWS::SQS::Queue",
 	"AWS::SSM::Parameter", "AWS::SecretsManager::Secret", "AWS::Shield::Protection", "AWS::StepFunctions::Activity",
 	"AWS::StepFunctions::StateMachine",
+}
+
+// owners tells for types without tags which property names the resources that
+// they belong to, and the type of those. Any other reference does not count: a
+// client in a foreign user pool can name an identity provider of the stack.
+var owners = map[string]struct{ property, kind string }{
+	"AWS::Cognito::UserPoolClient":                {"UserPoolId", "AWS::Cognito::UserPool"},
+	"AWS::Cognito::UserPoolDomain":                {"UserPoolId", "AWS::Cognito::UserPool"},
+	"AWS::Cognito::UserPoolGroup":                 {"UserPoolId", "AWS::Cognito::UserPool"},
+	"AWS::Cognito::UserPoolIdentityProvider":      {"UserPoolId", "AWS::Cognito::UserPool"},
+	"AWS::Cognito::UserPoolResourceServer":        {"UserPoolId", "AWS::Cognito::UserPool"},
+	"AWS::Cognito::UserPoolUser":                  {"UserPoolId", "AWS::Cognito::UserPool"},
+	"AWS::Cognito::UserPoolUserToGroupAttachment": {"UserPoolId", "AWS::Cognito::UserPool"},
+	"AWS::Logs::LogStream":                        {"LogGroupName", "AWS::Logs::LogGroup"},
+	"AWS::Logs::MetricFilter":                     {"LogGroupName", "AWS::Logs::LogGroup"},
+	"AWS::Logs::SubscriptionFilter":               {"LogGroupName", "AWS::Logs::LogGroup"},
+	"AWS::SNS::Subscription":                      {"TopicArn", "AWS::SNS::Topic"},
+	"AWS::SNS::TopicInlinePolicy":                 {"TopicArn", "AWS::SNS::Topic"},
+	"AWS::SNS::TopicPolicy":                       {"Topics", "AWS::SNS::Topic"},
+	"AWS::SQS::QueueInlinePolicy":                 {"Queue", "AWS::SQS::Queue"},
+	"AWS::SQS::QueuePolicy":                       {"Queues", "AWS::SQS::Queue"},
+	"AWS::SecretsManager::ResourcePolicy":         {"SecretId", "AWS::SecretsManager::Secret"},
 }
 
 // roleTakers are the services that a type passes a role to.
@@ -90,14 +113,17 @@ func (t *Template) Subjects(values Values, stack string, tags map[string]string)
 		kind, _ := resource["Type"].(string)
 		properties := fields(resource["Properties"])
 		subject := Subject{ID: id, Type: kind, PassedTo: passedTo(kind, properties)}
-		if own, stated := t.ownTags(id); stated {
-			if subject.Tags = values.tags(own); subject.Tags.Complete {
-				subject.Tags.inherit(stack, id, tags)
-			}
+		if name := tagProperties[kind]; name != "" {
+			subject.Tags = values.tags(properties[name])
+		} else if slices.Contains(taggedTypes, kind) {
+			subject.Tags = values.tags(properties["Tags"])
 		}
-		parents := map[string]bool{}
-		t.ancestors(id, map[string]bool{id: true}, parents)
-		subject.Parents = slices.Sorted(maps.Keys(parents))
+		if subject.Tags.Complete {
+			subject.Tags.inherit(stack, id, tags)
+		}
+		if owner, belongs := owners[kind]; belongs {
+			subject.Parents = values.resources(properties[owner.property], owner.kind)
+		}
 		subjects = append(subjects, subject)
 	}
 	return subjects, nil
@@ -118,74 +144,40 @@ func calls(value any, function string) bool {
 	return false
 }
 
-// ownTags returns the property with the tags of a resource, and whether the
-// resource can have tags at all.
-func (t *Template) ownTags(id string) (any, bool) {
-	resource := fields(t.resources[id])
-	kind, _ := resource["Type"].(string)
-	name := tagProperties[kind]
-	if name == "" {
-		name = "Tags"
+var onlyResource = regexp.MustCompile(`^\$\{([A-Za-z0-9]+)(\.[A-Za-z0-9.]+)?\}$`)
+
+// resources returns the resources of a type that a property names, or none if
+// it can name anything else.
+func (v Values) resources(value any, kind string) []string {
+	value, _, known := v.settle(value)
+	if !known {
+		return nil
 	}
-	value, stated := fields(resource["Properties"])[name]
-	return value, stated || name != "Tags" || slices.Contains(taggedTypes, kind)
-}
-
-// ancestors collects the tagged resources of the same service that a resource
-// names, also through others such as an identity provider of a user pool.
-func (t *Template) ancestors(id string, seen, found map[string]bool) {
-	for other := range references(fields(t.resources[id])["Properties"]) {
-		if seen[other] || t.resources[other] == nil || t.serviceOf(other) != t.serviceOf(id) {
-			continue
-		}
-		seen[other] = true
-		if _, stated := t.ownTags(other); stated {
-			found[other] = true
-		} else {
-			t.ancestors(other, seen, found)
-		}
+	list, several := value.([]any)
+	if !several {
+		list = []any{value}
 	}
-}
-
-// serviceOf returns the namespace of the type of a resource.
-func (t *Template) serviceOf(id string) string {
-	kind, _ := fields(t.resources[id])["Type"].(string)
-	return kind[:max(0, strings.LastIndex(kind, "::"))]
-}
-
-var substituted = regexp.MustCompile(`\$\{([A-Za-z0-9]+)[.}]`)
-
-// references returns the names that a value of a template refers to.
-func references(value any) map[string]bool {
-	names := map[string]bool{}
-	var visit func(value any)
-	visit = func(value any) {
-		switch v := value.(type) {
-		case []any:
-			for _, item := range v {
-				visit(item)
-			}
-		case map[string]any:
-			if name, ok := v["Ref"].(string); ok {
-				names[name] = true
-			}
-			if name, _ := attributeOf(v); name != "" {
-				names[name] = true
-			}
-			text, _ := v["Fn::Sub"].(string)
-			if parts, _ := v["Fn::Sub"].([]any); len(parts) != 0 {
-				text, _ = parts[0].(string)
-			}
-			for _, match := range substituted.FindAllStringSubmatch(text, -1) {
-				names[match[1]] = true
-			}
-			for _, item := range v {
-				visit(item)
+	var found []string
+	for _, item := range list {
+		item, _, _ := v.settle(item)
+		call := fields(item)
+		name, _ := call["Ref"].(string)
+		if name == "" {
+			name, _ = attributeOf(call)
+		}
+		if text, _ := call["Fn::Sub"].(string); name == "" {
+			if match := onlyResource.FindStringSubmatch(text); match != nil {
+				name = match[1]
 			}
 		}
+		if len(call) != 1 || fields(v.template.resources[name])["Type"] != kind {
+			return nil
+		}
+		if !slices.Contains(found, name) {
+			found = append(found, name)
+		}
 	}
-	visit(value)
-	return names
+	return found
 }
 
 // passedTo returns the service that gets a role from a resource. IAM itself
@@ -220,14 +212,11 @@ func (v Values) tags(value any) Tags {
 	tags := Tags{Complete: true, Values: map[string]string{}}
 	add := func(key, value any) bool {
 		name, ok := v.text(key)
-		if !ok {
+		if !ok || dynamic(name) {
 			return false
 		}
-		if text, known := v.text(value); known {
-			tags.Values[name] = text
-		} else {
-			tags.Open = append(tags.Open, name)
-		}
+		text, known := v.text(value)
+		tags.state(name, text, known)
 		return true
 	}
 	value, stated, known := v.settle(value)
@@ -250,12 +239,26 @@ func (v Values) tags(value any) Tags {
 			return Tags{}
 		}
 		for _, name := range slices.Sorted(maps.Keys(list)) {
-			add(name, list[name])
+			if !add(name, list[name]) {
+				return Tags{}
+			}
 		}
 	default:
 		return Tags{}
 	}
 	return tags
+}
+
+// dynamic reports a text that CloudFormation replaces with a value of another
+// service, such as a parameter or a secret.
+func dynamic(text string) bool { return strings.Contains(text, "{{resolve:") }
+
+func (t *Tags) state(name, value string, known bool) {
+	if known && !dynamic(value) {
+		t.Values[name] = value
+	} else {
+		t.Open = append(t.Open, name)
+	}
 }
 
 // settle follows the conditions of a template to the value that applies. The
@@ -284,7 +287,7 @@ func (t *Tags) inherit(stack, id string, tags map[string]string) {
 	inherited["aws:cloudformation:stack-name"], inherited["aws:cloudformation:logical-id"] = stack, id
 	for name, value := range inherited {
 		if _, stated := t.Values[name]; !stated && !slices.Contains(t.Open, name) {
-			t.Values[name] = value
+			t.state(name, value, true)
 		}
 	}
 	if id := "aws:cloudformation:stack-id"; !slices.Contains(t.Open, id) {

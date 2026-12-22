@@ -277,7 +277,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	var other *standInRole
 	if sig.service == "cloudformation" && routes.standIns != nil && verified && !grant.limited {
 		prepare, done := context.WithTimeout(ctx, provisionDeadline)
-		other, err = routes.standIns.forChange(prepare, sig.region, grant, body)
+		other, body, err = routes.standIns.forChange(prepare, sig.region, grant, body)
 		done()
 		if err != nil {
 			log.Printf("cannot evaluate the conditions of a role for a stack: %v", err)

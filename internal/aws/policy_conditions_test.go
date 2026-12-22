@@ -164,6 +164,21 @@ func TestAStackChangeSettlesTheConditionsOfItsPolicies(t *testing.T) {
 			[]string{`Allow Resource "*": cognito-idp:DescribeUserPool`}},
 		"a refusal that nobody can decide": {"", libraryTemplate, []string{
 			statement("Deny", `"logs:DeleteLogGroup"`, `"Resource":"*",`+address), statement("Allow", `"logs:DescribeLogGroups"`, `"Resource":"*",`+existing)}, nil},
+		"a refusal for any verb": {"", libraryTemplate, []string{
+			statement("Deny", `"logs:*Group"`, `"Resource":"*",`+existing), statement("Allow", `"logs:CreateLogGroup"`, `"Resource":"*",`+fresh)}, nil},
+		"a refusal for any verb that never applies": {"", libraryTemplate, []string{
+			statement("Deny", `["logs:*Group","l*:Create*"]`, `"Resource":"*","Condition":{"Null":{"aws:PrincipalArn":"true"}}`), statement("Allow", `"logs:CreateLogGroup"`, `"Resource":"*",`+fresh)},
+			[]string{`Allow Resource "*": logs:CreateLogGroup`}},
+		"a refusal for any service": {"", libraryTemplate, []string{
+			statement("Deny", `"l*:Create*"`, `"Resource":"*",`+existing), statement("Allow", `"logs:CreateLogGroup"`, `"Resource":"*",`+fresh)}, nil},
+		"a refusal of roles for other actions": {"", libraryTemplate, []string{
+			`{"Effect":"Deny","NotAction":"iam:CreateRole","Resource":"*",` + address + `}`, statement("Allow", `"iam:PassRole"`, `"Resource":"*",`+called)}, nil},
+		"a refusal for an operation that nobody can allow": {"", libraryTemplate, []string{
+			statement("Deny", `["logs:BatchGet","s3:*Object"]`, `"Resource":"*",`+address), statement("Allow", `"logs:CreateLogGroup"`, `"Resource":"*",`+fresh)},
+			[]string{`Allow Resource "*": logs:CreateLogGroup`}},
+		"a refusal for requests that do not happen": {"", libraryTemplate, []string{
+			statement("Deny", `"logs:UntagResource"`, `"Resource":"*",`+address), statement("Allow", `"logs:CreateLogGroup"`, `"Resource":"*",`+fresh)},
+			[]string{`Allow Resource "*": logs:CreateLogGroup`}},
 		"a refusal for all other actions": {"", libraryTemplate, []string{
 			`{"Effect":"Deny","NotAction":"logs:DescribeLogGroups","Resource":"*",` + existing + `}`, statement("Allow", `"logs:DescribeLogGroups"`, `"Resource":"*",`+existing)}, nil},
 		"such a refusal that never applies": {"", libraryTemplate, []string{

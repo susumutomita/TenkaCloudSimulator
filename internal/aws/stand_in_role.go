@@ -41,6 +41,8 @@ const (
 	standInSession = 12 * time.Hour // the longest that IAM allows
 	standInPurpose = "TenkaCloud Simulator uses this role until this stack is at rest: "
 
+	templateBodyLimit = 51_200 // bytes, as CloudFormation limits TemplateBody
+
 	awaitsChangeSet = "REVIEW_IN_PROGRESS" // a stack that has no resources yet
 )
 
@@ -108,12 +110,26 @@ func (s stackState) tags() map[string]string {
 }
 
 // forChange returns the role for a request that changes a stack, or nil if the
-// caller's own role is right.
-func (s *standIns) forChange(ctx context.Context, region string, caller roleGrant, body []byte) (*standInRole, error) {
+// caller's own role is right. The role may send only the request that comes
+// back: it names what Tenka has read, so nobody can exchange that.
+func (s *standIns) forChange(ctx context.Context, region string, caller roleGrant, body []byte) (*standInRole, []byte, error) {
 	form, err := url.ParseQuery(string(body))
 	if err != nil || !slices.Contains(stackCalls, form.Get("Action")) || form.Get("RoleARN") != "" {
-		return nil, nil
+		return nil, body, nil
 	}
+	for _, values := range form {
+		if len(values) != 1 {
+			return nil, body, nil // Two readers could choose different values.
+		}
+	}
+	made, err := s.forForm(ctx, region, caller, form)
+	if made == nil {
+		return nil, body, err
+	}
+	return made, []byte(form.Encode()), err
+}
+
+func (s *standIns) forForm(ctx context.Context, region string, caller roleGrant, form url.Values) (*standInRole, error) {
 	if form.Get("StackName") == "" { // The ID of a change set is enough to execute it.
 		var change struct {
 			State stackState `xml:"DescribeChangeSetResult"`
@@ -158,8 +174,11 @@ func (s *standIns) forChange(ctx context.Context, region string, caller roleGran
 				return nil, nil
 			}
 		}
-		if !policy.limits {
-			statements = append(statements, read...)
+		for _, statement := range read {
+			// A permissions boundary allows nothing itself.
+			if !policy.limits || !statement.allow {
+				statements = append(statements, statement)
+			}
 		}
 	}
 	settled, err := settledStatements(statements, stackViews(callerContext(region, principal, role), present, next), region, strings.Split(arn, ":")[4], e.judge(ctx, region))
@@ -197,10 +216,20 @@ func (s *standIns) subjects(ctx context.Context, region string, caller signer, f
 	}
 	switch form.Get("Action") {
 	case "CreateStack", "UpdateStack":
+		if form.Has("TemplateBody") && form.Has("TemplateURL") {
+			return nil, nil, nil
+		}
 		if form.Has("TemplateBody") || form.Has("TemplateURL") {
 			if source, _, err = s.emulator.namedTemplate(ctx, caller, region, form); err != nil {
 				return nil, nil, err
 			}
+			if len(source) > templateBodyLimit {
+				log.Printf("the template of the stack %s is too large to send with the request. The AWS Emulator evaluates the policies of the role for it alone", name)
+				return nil, nil, nil
+			}
+			// The object could change before the emulator reads it.
+			form.Del("TemplateURL")
+			form.Set("TemplateBody", string(source))
 		}
 		input := inputOf(form)
 		input.kept = slices.DeleteFunc(input.kept, func(name string) bool {
@@ -217,11 +246,18 @@ func (s *standIns) subjects(ctx context.Context, region string, caller signer, f
 		next, err = subjectsOf(source, region, name, input.given, input.kept, stated)
 	case "ExecuteChangeSet":
 		var change struct {
-			State stackState `xml:"DescribeChangeSetResult"`
+			State struct {
+				ChangeSet string `xml:"ChangeSetId"`
+				stackState
+			} `xml:"DescribeChangeSetResult"`
 		}
 		if err := s.read(ctx, region, "DescribeChangeSet", stack, form.Get("ChangeSetName"), &change); err != nil {
 			return nil, nil, err
 		}
+		if change.State.ChangeSet == "" {
+			return nil, nil, fmt.Errorf("a change set of the stack %s has no ID", stack)
+		}
+		form.Set("ChangeSetName", change.State.ChangeSet) // Another one can get its name.
 		var template struct {
 			Text string `xml:"GetTemplateResult>TemplateBody"`
 		}

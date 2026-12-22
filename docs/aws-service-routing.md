@@ -788,6 +788,77 @@ so. Tenka handles each request in three steps:
 - Any other service that Tenka owns, such as `ssm` in the sample policy, still
   refuses requests that a role signs.
 
+### Conditions of a role's policies
+
+The AWS Emulator does not tell its policy engine what a condition needs for most
+requests that CloudFormation makes in the name of a role. A statement with a
+condition then never applies. A role that AWS allows to create a stack gets
+`AccessDenied`. This affects CloudWatch, CloudWatch Logs, Amazon Cognito,
+DynamoDB, EventBridge, KMS, Secrets Manager, SNS, SQS, Step Functions and
+Systems Manager, and `iam:PassRole` for functions.
+
+Tenka can evaluate these conditions:
+
+```cedar
+permit (principal == Emulator::"tenka", action == Action::"expose", resource == Feature::"iam.policy-conditions");
+```
+
+With flags, add `--aws-route iam.policy-conditions=tenka`. The feature needs
+`sts.assumed-roles`, and CloudFormation in the same AWS Emulator. Remove the line
+when the AWS Emulator evaluates the conditions itself.
+
+When a role creates, updates or deletes a stack or executes a change set, Tenka
+takes these steps:
+
+1. It reads the template, the parameters and the tags of the stack, before and
+   after the change. From them it derives the requests that CloudFormation can
+   make, with their tags, the tags of the resources and the service that gets a
+   role.
+2. It asks IAM's `SimulateCustomPolicy` which conditions hold for each request.
+3. It creates a role under the path `/tenka/stand-in/`. This role has the
+   policies, the permissions boundary and the tags of the caller's role. It also
+   has the statements that apply, without their conditions. Only the operator can
+   assume it.
+4. It signs the request with that role. When the stack is at rest, Tenka deletes
+   the role. If Tenka stops earlier, it deletes the role after its next start.
+
+A statement can hold for one resource of the stack and not for another. Tenka
+then leaves it out, because without its condition it would apply to both. These
+rules follow from that:
+
+- A condition that Tenka cannot decide counts as one that does not hold. Examples
+  are `aws:SourceIp`, a tag with the value of another resource or of a dynamic
+  reference, and the tags of a resource outside of the template.
+- A conditional `Deny` applies without its condition if it holds for every
+  request. If it can hold for some of them, Tenka adds no permission for that
+  service. The same applies to a `Deny` whose actions Tenka cannot assign to its
+  requests.
+- Tenka does not evaluate stacks with a service role, a nested stack or a macro,
+  and sessions with a session policy, tags or MFA. It also leaves out roles with a
+  condition on the caller itself, such as `aws:PrincipalArn` or `aws:userid`. The
+  AWS Emulator alone decides about them.
+- In a permissions boundary, Tenka evaluates each conditional `Deny`. A
+  conditional `Allow` there stays as the AWS Emulator evaluates it.
+- Tenka sends the template that it evaluated, not its URL. It leaves requests
+  alone that give a template of more than 51,200 bytes by URL, and requests that
+  have the same field twice. To use such a template, create a change set and
+  execute it.
+- IAM limits the inline policies of a role to 10,240 bytes together. If the
+  statements do not fit next to those of the caller's role, the request fails and
+  the log names the reason.
+
+Parts of a user pool are a special case. The AWS Emulator checks the creation of
+a client, a domain, a group, an identity provider or a resource server on
+`arn:aws:cognito:<region>:<account>:user-pool-<part>/<name>`, not on the pool. If a
+statement covers every user pool of the Region, Tenka repeats it for these names.
+
+Three differences remain while a stack changes:
+
+- Events of the stack and CloudTrail show the name of the other role.
+- A resource policy that names the caller's role does not match the other role.
+- The AWS Emulator checks the creation of an alarm as `monitoring:DescribeAlarms`.
+  The role needs that permission.
+
 ### Names of distributions
 
 In AWS, the viewers of a distribution send a host name without a port. Some
