@@ -107,15 +107,15 @@ func TestExternalFindsConstantARNsOfSelectedTypes(t *testing.T) {
 	}
 }
 
-func TestTextDetails(t *testing.T) {
+func TestAdaptWritesProviderDetailsAsText(t *testing.T) {
 	const source = `{"Resources":{"P":{"Type":"AWS::Cognito::UserPoolIdentityProvider","Properties":{"UserPoolId":{"Ref":"U"},"AttributeMapping":{"x":true},
 	 "ProviderDetails":{"IDPSignout":true,"IDPInit":false,"n":1.50,"url":"https://x","ref":{"Ref":"R"},"if":{"Fn::If":["C",true,{"Fn::If":["D","t",2]}]},"join":{"Fn::Join":["",["a",1]]}}}},
 	 "Other":{"Type":"AWS::Cognito::UserPoolClient","Properties":{"ProviderDetails":{"x":true}}}}}`
 	template := parse(t, source)
-	if template.TextDetails([]string{poolType}) {
+	if template.Adapt([]string{poolType}, "") {
 		t.Error("an unselected type changed")
 	}
-	if !template.TextDetails(Types) || template.TextDetails(Types) {
+	if !template.Adapt(Types, "") || template.Adapt(Types, "") {
 		t.Error("a change was not reported once")
 	}
 	rendered, err := template.Render(Types, nil, nil, "")

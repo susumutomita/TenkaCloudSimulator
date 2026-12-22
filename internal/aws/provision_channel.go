@@ -230,7 +230,7 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 		return resource.Type == "AWS::Cognito::UserPool" && resource.Physical == policy.UserPoolId && policy.UserPoolId != ""
 	}
 	asks := func(resource stackResource) bool {
-		return resource.Type == provision.MFAType && strings.HasSuffix(resource.Status, "_IN_PROGRESS")
+		return resource.Type == provision.MFAType && resource.Status == strings.ToUpper(request.RequestType)+"_IN_PROGRESS"
 	}
 	if !c.confirm(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), owns) || !c.confirm(ctx, region, request.StackId, request.LogicalResourceId, asks) {
 		return "", errors.New("the user pool does not belong to a stack that is changing it")

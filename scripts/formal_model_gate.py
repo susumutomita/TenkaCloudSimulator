@@ -12606,7 +12606,7 @@ REQUIRED_MUTANTS['StackPreparation'] = {
 }
 REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
     'cmd/simulator/main.go',
-    'internal/aws/provision/template.go',
+    'internal/aws/provision/node.go', 'internal/aws/provision/node_compat.cjs', 'internal/aws/provision/node_test.go', 'internal/aws/provision/template.go',
     'internal/aws/provision/template_test.go',
     'internal/aws/provision_channel.go',
     'internal/aws/provision_stacks.go',

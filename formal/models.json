@@ -75611,6 +75611,9 @@
       "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior.",
       "source_scope": [
         "cmd/simulator/main.go",
+        "internal/aws/provision/node.go",
+        "internal/aws/provision/node_compat.cjs",
+        "internal/aws/provision/node_test.go",
         "internal/aws/provision/template.go",
         "internal/aws/provision/template_test.go",
         "internal/aws/provision_channel.go",

@@ -305,9 +305,12 @@ func (t *Template) constant(value any) (string, bool) {
 	return strings.Join(texts, separator), true
 }
 
-// TextDetails writes the booleans and numbers of an identity provider's
-// details as text, which is what Cognito stores. It reports any change.
-func (t *Template) TextDetails(selected []string) bool {
+// Adapt rewrites values that the emulator cannot read or run, and reports any
+// change:
+//   - Booleans and numbers in an identity provider's details become text, which
+//     is what Cognito stores.
+//   - Node.js functions load nodeLayer, the ARN of a published NodeCompat.
+func (t *Template) Adapt(selected []string, nodeLayer string) bool {
 	changed := false
 	var text func(value any) any
 	text = func(value any) any {
@@ -325,16 +328,29 @@ func (t *Template) TextDetails(selected []string) bool {
 		}
 		return value
 	}
-	if slices.Contains(selected, providerType) {
-		_ = t.each([]string{providerType}, func(_, _ string, _, properties map[string]any) error {
+	_ = t.each(selected, func(_, kind string, _, properties map[string]any) error {
+		switch kind {
+		case providerType:
 			details := fields(properties["ProviderDetails"])
 			for name, value := range details {
 				details[name] = text(value)
 			}
-			return nil
-		})
-	}
+		case functionType:
+			if nodeRuntime(properties) {
+				changed = loadCompat(properties, nodeLayer) || changed
+			}
+		}
+		return nil
+	})
 	return changed
+}
+
+// computed reports a call of a template function.
+func computed(value map[string]any) bool {
+	for name := range value {
+		return len(value) == 1 && (name == "Ref" || strings.HasPrefix(name, "Fn::"))
+	}
+	return false
 }
 
 // SoftwareTokenPools returns the pools that ask only for software tokens.

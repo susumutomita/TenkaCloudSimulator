@@ -122,6 +122,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::IAM::Role` | An AWS managed policy that the emulator does not have, copied from Tenka's own list |
 | `AWS::Lambda::Function` | A public layer version, published from a zip file you provide |
 | `AWS::Cognito::UserPool` | An MFA policy that allows only software tokens |
+| `AWS::Lambda::Function` with a `nodejs` runtime | Node.js APIs that a bundled AWS SDK needs, from a layer that `NODE_OPTIONS` loads |
 | `AWS::Cognito::UserPoolIdentityProvider` | Text in place of booleans and numbers in `ProviderDetails` |
 
 ```cedar
@@ -144,15 +145,22 @@ resolve:
 - A copied policy is a customer managed policy under `/tenka/aws-managed/`. Its
   name starts with `tenka.`, and its ARN differs from the AWS managed one.
 - A replaced layer is a layer version with the same name in the local account.
+- A Node.js function gets one more layer, `tenka-node-compat`, and a
+  `--require` option in `NODE_OPTIONS`. The layer adds `AbortSignal.any`,
+  `AbortSignal.timeout`, `URL.canParse`, `URL.parse` and RSA signatures from
+  `crypto.sign` and `crypto.createSign`, and lets code extend
+  `globalThis.awslambda`. It leaves every API that the runtime already has.
+  A function stays as it is when it has five layers or when a template
+  function computes its layers or environment.
 - A software token policy moves to an extra resource, `<logical ID>TenkaMfa`,
   of type `Custom::TenkaUserPoolMfa`. The emulator sends its requests to the
   topic and queue named `tenka-provision`. Keep a simulator running until the
   stack operation finishes.
 
 The emulator creates every other resource itself and keeps the order,
-rollback, update and deletion of the stack. If it has everything the template
-needs, the request passes through unchanged. When the emulator gains a missing
-feature, delete the two statements.
+rollback, update and deletion of the stack. If the template needs none of
+these changes, the request passes through as it is. When the emulator gains a
+missing feature, delete the two statements.
 
 `GetTemplate` returns your original text. A template that names content neither
 emulator has, or that contains a nested stack, fails before the stack is

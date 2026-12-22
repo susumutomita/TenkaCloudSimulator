@@ -3,6 +3,13 @@
   "base_sha": "5bf7a55449968f24111064952075efac69a4021c",
   "changes": [
     {
+      "path": ".github/workflows/ci.yml",
+      "sha256": "99d7d255e9bcd72d9878dc8ecc9615a9ee85b06cf8b0fa3aeffbdad1b1fbb847",
+      "disposition": "formal-infrastructure",
+      "reason": "Documents or validates the delegation policy without changing runtime behavior.",
+      "models": []
+    },
+    {
       "path": "README.md",
       "sha256": "51b89d5de10ac33cc227e1bcd9e28bde74e93a65b05cc70a502db0d1757976fb",
       "disposition": "documentation",
@@ -94,7 +101,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "16ac2d18cd1e9679c575773afdf3d153d0d06d86305bac6dfa4ae07cd385dc35",
+      "sha256": "f3f30d5386da759a13f73964d164e7891873d71a69ee1e3cf4e20dd03bb8472e",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -196,7 +203,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "e233011ef4e6ef3d57fc5f7c98163ab362533a985fab50ed051fcb618ab44df6",
+      "sha256": "3654770f13d0d458a8d1ef9901881d052ffad8d1cb40a6f773cf7674c3488c16",
       "disposition": "formal-infrastructure",
       "reason": "Registers the policy admission and stack preparation models.",
       "models": []
@@ -322,8 +329,80 @@
       ]
     },
     {
+      "path": "internal/aws/provision/node.go",
+      "sha256": "dbbb1da4c87debbb0563e3ba2a0b0a5b32c1d0d925d834ed9dc16ecc837618da",
+      "disposition": "modeled",
+      "reason": "Adds one layer and one option to Node.js functions of a prepared stack. Admission, signing and answers are unchanged.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/node_compat.cjs",
+      "sha256": "8e239105f4631a2fa1d2ca671fd1b6f13f62fb0841ec7086eef987c5fb99931e",
+      "disposition": "modeled",
+      "reason": "Runs inside the emulator's functions and adds APIs that their runtime lacks. It holds no simulator state.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/node_test.go",
+      "sha256": "802bb91b3587d92d92a176b72a750f8ceb53edf3e23ebffcccfb1bd21e005b52",
+      "disposition": "modeled",
+      "reason": "Exercises the added layer, the option and the functions that stay as they are.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/provision/template.go",
-      "sha256": "32a079084b996f6c9f73f909c68989086a75862ca1e9537535b771997136ec71",
+      "sha256": "c313e818af4c4efe5d2b9a89249dbb8c04287b5668bb641d369e191249bb03a0",
       "disposition": "modeled",
       "reason": "Reads a template and changes only the references the emulator cannot resolve.",
       "models": [
@@ -347,7 +426,7 @@
     },
     {
       "path": "internal/aws/provision/template_test.go",
-      "sha256": "e4a7de78da5dede84b109f10b96a7006f9d53173c8c6714ada5f7f2912fe5635",
+      "sha256": "4a3180fa39a35d0708ee4cebbc0c29ae02062f2fd44f566f86a2f1d35d615253",
       "disposition": "modeled",
       "reason": "Exercises template parsing, selection and restoration.",
       "models": [
@@ -371,7 +450,7 @@
     },
     {
       "path": "internal/aws/provision_channel.go",
-      "sha256": "47376c294d600d1f994a21bce24c8cd69146760b3026ddd706a5f9d41690dc4c",
+      "sha256": "0a4599c379f4d7c49816cbffb4a1eab97067e75df08d3f18f657417f679cb6c5",
       "disposition": "modeled",
       "reason": "Answers custom resource requests from the pinned emulator after confirming the change.",
       "models": [
@@ -395,7 +474,7 @@
     },
     {
       "path": "internal/aws/provision_stacks.go",
-      "sha256": "95d3db72e8ffdee7050296f7d2d7e2997349543038cc7286811367aa9607bdb0",
+      "sha256": "b21454218be263d2597927d561ad0d6416273c1edc8f67534af7fdcbfb2851ae",
       "disposition": "modeled",
       "reason": "Verifies the caller, supplies missing content and prepares the request before the stack exists.",
       "models": [
@@ -419,7 +498,7 @@
     },
     {
       "path": "internal/aws/provision_stacks_test.go",
-      "sha256": "78a2888445f5c3e591453c13e42226348c00c6f0b62be7b06fa5c47e58c334b9",
+      "sha256": "898336fc6ab5993dd754da6e5a09dd8d883c6384927de00c3346fad715fc656d",
       "disposition": "modeled",
       "reason": "Exercises preparation, refusals, caller identity and the custom resource exchange.",
       "models": [
@@ -515,7 +594,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "e922b4f852214666a80c130c49944b497e007b2b33425694a3501841279f2258",
+      "sha256": "da88ce063625e695d8452fe543331df49536bc7cd80ff52599f36e85535da8f1",
       "disposition": "formal-infrastructure",
       "reason": "Requires both models, their invariants and their negative controls.",
       "models": []
@@ -525,6 +604,13 @@
       "sha256": "c5a45961543919d096ec673e713787122c8b280a36c75fa173aef294f6d8e274",
       "disposition": "formal-infrastructure",
       "reason": "Names both models in the independent inventory.",
+      "models": []
+    },
+    {
+      "path": "test/lambda/node-compat.test.mjs",
+      "sha256": "adc507ee6b705f4ac96be31d54399adf456e69588bcec0a7e64d957665c49e31",
+      "disposition": "test-support",
+      "reason": "Compares the added Node.js APIs with the originals.",
       "models": []
     },
     {

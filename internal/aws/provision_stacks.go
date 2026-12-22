@@ -187,7 +187,13 @@ func (s *stackProvisioner) render(ctx context.Context, region string, source []b
 			replacements[arn] = local
 		}
 	}
-	if text := template.TextDetails(s.types); !text && len(pools) == 0 && len(replacements) == 0 {
+	node := ""
+	if template.NodeFunctions(s.types) {
+		if node, err = s.supply(ctx, region, provision.NodeCompatName); err != nil {
+			return nil, err
+		}
+	}
+	if adapted := template.Adapt(s.types, node); !adapted && len(pools) == 0 && len(replacements) == 0 {
 		return nil, nil
 	}
 	topic := ""
@@ -210,9 +216,15 @@ func (s *stackProvisioner) supply(ctx context.Context, region, arn string) (stri
 	}
 	var local string
 	var err error
-	if strings.HasPrefix(arn, "arn:aws:iam::") {
+	switch {
+	case arn == provision.NodeCompatName:
+		var archive []byte
+		if archive, err = provision.NodeCompat(); err == nil {
+			local, err = s.publishLayer(ctx, region, arn, arn, archive)
+		}
+	case strings.HasPrefix(arn, "arn:aws:iam::"):
 		local, err = s.supplyPolicy(ctx, region, arn)
-	} else {
+	default:
 		local, err = s.supplyLayer(ctx, region, arn)
 	}
 	if err == nil {
@@ -317,12 +329,18 @@ func (s *stackProvisioner) supplyLayer(ctx context.Context, region, arn string) 
 	if err != nil {
 		return "", err
 	}
+	return s.publishLayer(ctx, region, name[1], arn, archive)
+}
+
+// publishLayer returns the version of a layer that holds archive, a local copy
+// of source. It reuses a version from an earlier start.
+func (s *stackProvisioner) publishLayer(ctx context.Context, region, name, source string, archive []byte) (string, error) {
 	digest := sha256.Sum256(archive)
-	description := "Local copy of " + arn + " sha256:" + hex.EncodeToString(digest[:8])
+	description := "Local copy of " + source + " sha256:" + hex.EncodeToString(digest[:8])
 	var versions struct {
 		LayerVersions []struct{ LayerVersionArn, Description string }
 	}
-	layerPath := "/2018-10-31/layers/" + name[1] + "/versions"
+	layerPath := "/2018-10-31/layers/" + name + "/versions"
 	if data, status, err := s.emulator.rest(ctx, region, "lambda", http.MethodGet, layerPath, nil, nil); err == nil && status == http.StatusOK && json.Unmarshal(data, &versions) == nil {
 		for _, version := range versions.LayerVersions {
 			if version.Description != description {
@@ -346,10 +364,10 @@ func (s *stackProvisioner) supplyLayer(ctx context.Context, region, arn string) 
 		return "", err
 	}
 	if status == http.StatusRequestEntityTooLarge {
-		return "", fmt.Errorf("the AWS Emulator refused the archive of the layer %s because it is too large (%d bytes)", arn, len(archive))
+		return "", fmt.Errorf("the AWS Emulator refused the archive of the layer %s because it is too large (%d bytes)", source, len(archive))
 	}
 	if status != http.StatusCreated || json.Unmarshal(data, &published) != nil || !layerVersionARN.MatchString(published.LayerVersionArn) {
-		return "", fmt.Errorf("cannot publish the layer %s to the AWS Emulator (HTTP %d)", arn, status)
+		return "", fmt.Errorf("cannot publish the layer %s to the AWS Emulator (HTTP %d)", source, status)
 	}
 	return published.LayerVersionArn, nil
 }

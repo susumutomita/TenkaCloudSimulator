@@ -151,10 +151,10 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		w.WriteHeader(http.StatusNotFound)
-	case "GET /2018-10-31/layers/Tools/versions":
+	case "GET /2018-10-31/layers/Tools/versions", "GET /2018-10-31/layers/tenka-node-compat/versions":
 		answer(map[string]any{"LayerVersions": f.layers})
-	case "POST /2018-10-31/layers/Tools/versions":
-		arn := fmt.Sprintf("arn:aws:lambda:us-east-1:000000000000:layer:Tools:%d", len(f.layers)+1)
+	case "POST /2018-10-31/layers/Tools/versions", "POST /2018-10-31/layers/tenka-node-compat/versions":
+		arn := fmt.Sprintf("arn:aws:lambda:us-east-1:000000000000:layer:%s:%d", strings.Split(r.URL.Path, "/")[3], len(f.layers)+1)
 		archive, _ := base64.StdEncoding.DecodeString(object(input["Content"])["ZipFile"].(string))
 		digest := sha256.Sum256(archive)
 		f.layers = append(f.layers, map[string]string{"LayerVersionArn": arn, "Description": input["Description"].(string), "sha256": base64.StdEncoding.EncodeToString(digest[:])})
@@ -332,6 +332,14 @@ func TestProvisioningLeavesSupportedTemplatesAlone(t *testing.T) {
 	if operatorCall(t, routes, createStack(testTemplate(fmt.Sprintf(provider, "true")))); object(object(object(f.sent()["P"])["Properties"])["ProviderDetails"])["IDPInit"] != "true" {
 		t.Errorf("a boolean detail was not written as text: %s", f.stack.Get("TemplateBody"))
 	}
+	f.layers = nil
+	node := createStack(testTemplate(`"N":{"Type":"AWS::Lambda::Function","Properties":{"Runtime":"nodejs24.x"}}`))
+	for range 2 {
+		operatorCall(t, routes, node)
+	}
+	if got := object(object(f.sent()["N"])["Properties"])["Layers"]; len(f.layers) != 1 || !reflect.DeepEqual(got, []any{"arn:aws:lambda:us-east-1:000000000000:layer:tenka-node-compat:1"}) {
+		t.Errorf("Node.js layer: %v, published %d times", got, len(f.layers))
+	}
 	f.template = "<plain>"
 	if w := operatorCall(t, routes, url.Values{"Action": {"GetTemplate"}}); !strings.Contains(w.Body.String(), xmlText(f.template)) {
 		t.Errorf("a plain template changed: %s", w.Body)
@@ -349,6 +357,7 @@ func TestProvisioningRefusesBeforeTheStackExists(t *testing.T) {
 		"reserved name":      {testTemplate(testPool, `"PoolTenkaMfa":{"Type":"AWS::SNS::Topic"}`), "is reserved", nil},
 		"too large":          {testTemplate(testRole, `"Pad":{"Type":"X","Properties":{"V":"`+strings.Repeat("x", 51000)+`"}}`), "TemplateURL", nil},
 		"reserved metadata":  {`{"Metadata":{"TenkaProvisioning":{}},"Resources":{}}`, "reserved metadata", nil},
+		"node layer":         {testTemplate(`"N":{"Type":"AWS::Lambda::Function","Properties":{"Runtime":"nodejs24.x"}}`), "cannot publish the layer tenka-node-compat", map[string]int{"POST /2018-10-31/layers/tenka-node-compat/versions": 500}},
 		"duplicate key":      {`{"Metadata":{"\u0054enkaProvisioning":{}},"Metadata":{},"Resources":{}}`, "duplicate key", nil},
 		"lookup failure":     {testTemplate(testRole), "cannot look up", map[string]int{"GetPolicy": 500}},
 		"copy failure":       {testTemplate(testRole), "cannot copy", map[string]int{"CreatePolicy": 500}},
@@ -511,7 +520,7 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 		}
 	}
 	before := f.called("SetUserPoolMfaConfig")
-	for _, idle := range []string{strings.Replace(asking, "CREATE_IN_PROGRESS", "CREATE_COMPLETE", 1), strings.Replace(asking, "Custom::TenkaUserPoolMfa", "Custom::Other", 1)} {
+	for _, idle := range []string{strings.Replace(asking, "CREATE_IN_PROGRESS", "CREATE_COMPLETE", 1), strings.Replace(asking, "CREATE_IN_PROGRESS", "UPDATE_IN_PROGRESS", 1), strings.Replace(asking, "CREATE_IN_PROGRESS", "DELETE_IN_PROGRESS", 1), strings.Replace(asking, "Custom::TenkaUserPoolMfa", "Custom::Other", 1)} {
 		f.answers, f.resources["PoolTenkaMfa"] = nil, idle
 		if err := channel.answer(t.Context(), "us-east-1", testTopic, request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" || f.called("SetUserPoolMfaConfig") != before {
 			t.Errorf("a message that no stack sent changed a pool: %v %+v", err, f.answers)
