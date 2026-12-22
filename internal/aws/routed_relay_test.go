@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"net/url"
 	"slices"
 	"strings"
@@ -460,6 +461,64 @@ func TestARoleReachesEveryServiceOfTheOwner(t *testing.T) {
 	}
 	if _, status, answer := send("sns", "POST", "/", map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, "Action=ListTopics"); status != 400 || !strings.Contains(answer, "does not serve signed sns") {
 		t.Error(status, answer)
+	}
+}
+
+// Some clients sign the length of an empty body. net/http leaves that header out
+// for most methods, and the emulator then computes another signature.
+func TestAStatedEmptyLengthReachesTheOwner(t *testing.T) {
+	const key, secret, token = "ASIAARCHIVE", "synthetic-key", "synthetic-token"
+	front, routes, operator, seen := relayFront(t, []string{"s3"}, nil)
+	if !routes.roles.remember(fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>%s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
+		key, secret, token, time.Now().Add(time.Hour).UTC().Format(time.RFC3339)), time.Now()) {
+		t.Fatal("no grant")
+	}
+	for _, method := range []string{"GET", "HEAD", "DELETE", "PUT", "POST"} {
+		for _, stated := range []bool{true, false} {
+			for caller, r := range map[string]*http.Request{
+				"role":     signedAs(key, secret, "s3", method, "/archive/day", "/archive/day", "", map[string]string{"X-Amz-Security-Token": token, "X-Amz-Content-Sha256": unsignedPayload}, nil),
+				"operator": signedAs("TCSIMOPERATOR", operator, "s3", method, "/archive/day", "/archive/day", "", map[string]string{"X-Amz-Content-Sha256": unsignedPayload}, nil),
+			} {
+				if stated {
+					names := []string{"content-length", "host", "x-amz-content-sha256", "x-amz-date"}
+					id, private := "TCSIMOPERATOR", operator
+					if caller == "role" {
+						names, id, private = append(names, "x-amz-security-token"), key, secret
+					}
+					signHeaders(r, id, private, "s3", time.Now().UTC().Format("20060102"), "/archive/day", "", unsignedPayload, names)
+					if method != "PUT" && method != "POST" {
+						r.Header["content-length"] = []string{"0"} // as net/http omits it here as well
+					}
+				}
+				status, _, answer := deliver(t, front, r)
+				length := seen()[len(seen())-1].header["Content-Length"]
+				if want := stated || method == "PUT" || method == "POST"; status != 200 || (len(length) == 1 && length[0] == "0") != want {
+					t.Errorf("%s %s, stated %v: %d %s, the owner received the length %q", caller, method, stated, status, answer, length)
+				}
+			}
+		}
+	}
+}
+
+func TestTheLengthIsStatedOnce(t *testing.T) {
+	_, routes, _, _ := relayFront(t, []string{"s3"}, nil)
+	for method, body := range map[string]string{"GET": "", "PUT": "", "POST": "", "PATCH": "", "DELETE": "", "OPTIONS": "x"} {
+		r := httptest.NewRequest(method, "/archive/day", strings.NewReader(body))
+		r.Header.Set("Content-Length", fmt.Sprint(len(body)))
+		count := 0
+		ctx := httptrace.WithClientTrace(t.Context(), &httptrace.ClientTrace{WroteHeaderField: func(name string, _ []string) {
+			if strings.EqualFold(name, "Content-Length") {
+				count++
+			}
+		}})
+		resp, err := routes.emulator.relay(ctx, r, sdkSignature{}, nil, "", r.Body, int64(len(body)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if count != 1 {
+			t.Errorf("%s with %d bytes states its length %d times", method, len(body), count)
+		}
 	}
 }
 

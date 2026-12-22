@@ -59,6 +59,9 @@ var singleValued = []string{"Authorization", "Content-Type", "X-Amz-Content-Sha2
 // connectionHeaders describe one connection, not the request.
 var connectionHeaders = []string{"Connection", "Expect", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization", "Proxy-Connection", "Te", "Trailer", "Transfer-Encoding", "Upgrade"}
 
+// sizedMethods are those for which net/http states that a body is empty.
+var sizedMethods = []string{http.MethodPost, http.MethodPut, http.MethodPatch}
+
 // browserHeaders are the simulator's own decision, not the owner's.
 var browserHeaders = []string{"Content-Security-Policy", "Set-Cookie", "X-Content-Type-Options"}
 
@@ -286,6 +289,11 @@ func (e *localEmulator) relay(ctx context.Context, r *http.Request, s sdkSignatu
 	}
 	if req.Header.Get("User-Agent") == "" {
 		req.Header.Set("User-Agent", "") // or net/http adds its own
+	}
+	if length == 0 && r.Header.Get("Content-Length") != "" && !slices.Contains(sizedMethods, r.Method) {
+		// net/http leaves this header out, but the caller may have signed it. It
+		// recognizes only the canonical spelling.
+		req.Header["content-length"] = []string{"0"}
 	}
 	if as == nil {
 		req.Host = r.Host
