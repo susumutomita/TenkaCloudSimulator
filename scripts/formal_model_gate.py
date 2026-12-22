@@ -7811,6 +7811,26 @@ REQUIRED_SOURCE_SCOPES['EC2NativeVPCDeleteReview'] = {
     'test/console/ec2_vpc_delete_browser.cjs',
 }
 
+def validate_registry_inventory(models):
+    """Reject missing controls before opening any individual model files."""
+    ids = set()
+    for model in models:
+        require(isinstance(model, dict) and set(model) == {'id', 'model', 'config', 'bounds', 'properties', 'limits', 'source_scope', 'mutants'}, 'invalid model fields')
+        name = model['id']
+        require(isinstance(name, str) and IDENTIFIER.fullmatch(name) and name not in ids, 'invalid or duplicate model id')
+        ids.add(name)
+        require(isinstance(model['properties'], list) and all(isinstance(prop, str) for prop in model['properties']), 'invalid model properties')
+        require(BASE_INVARIANTS.get(name, set()) <= set(model['properties']), 'an existing required invariant was removed')
+        require(isinstance(model['mutants'], list) and model['mutants'], 'model needs a sensitivity control')
+        mutant_ids = set()
+        for mutant in model['mutants']:
+            require(isinstance(mutant, dict) and set(mutant) == {'id', 'edits', 'expect_invariant'}, 'invalid mutant fields')
+            require(isinstance(mutant['id'], str) and IDENTIFIER.fullmatch(mutant['id']) and mutant['id'] not in mutant_ids, 'invalid mutant id')
+            mutant_ids.add(mutant['id'])
+        require(REQUIRED_MUTANTS.get(name, set()) <= mutant_ids, 'a required mutation control was removed')
+    return ids
+
+
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)
     registry_path = asset(root, relative)
@@ -7826,12 +7846,10 @@ def load_registry(root, relative='formal/models.json'):
     require(tool['release_url'] == 'https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar', 'unexpected TLC download origin')
     models = registry['models']
     require(isinstance(models, list) and models, 'empty model registry')
-    ids, files = set(), set()
+    ids = validate_registry_inventory(models)
+    files = set()
     for model in models:
-        require(set(model) == {'id', 'model', 'config', 'bounds', 'properties', 'limits', 'source_scope', 'mutants'}, 'invalid model fields')
         name = model['id']
-        require(isinstance(name, str) and IDENTIFIER.fullmatch(name) and name not in ids, 'invalid or duplicate model id')
-        ids.add(name)
         require(model['model'] == f'formal/{name}.tla' and model['config'] == f'formal/{name}.cfg', 'model/config path mismatch')
         source, config = asset(root, model['model']).read_text(), asset(root, model['config']).read_text()
         files.update((model['model'], model['config']))
@@ -7853,22 +7871,15 @@ def load_registry(root, relative='formal/models.json'):
             require(config == COMMAND_DISPATCH_CONFIG, 'command dispatch configuration changed')
         require(isinstance(model['bounds'], str) and model['bounds'].strip() and isinstance(model['limits'], str) and model['limits'].strip(), 'model bounds/limits must be explicit')
         require(isinstance(model['properties'], list) and len(model['properties']) == len(set(model['properties'])) and set(model['properties']) == set(invariants(config, name)), 'registry/config invariants mismatch')
-        require(BASE_INVARIANTS.get(name, set()) <= set(model['properties']), 'an existing required invariant was removed')
         require(isinstance(model['source_scope'], list) and all(isinstance(p, str) and p and not Path(p).is_absolute() and '..' not in Path(p).parts and not any(c in p for c in '*?[') for p in model['source_scope']), 'source scope must name exact reviewed paths')
         require(len(set(model['source_scope'])) == len(model['source_scope']), 'duplicate model source scope')
         if name in REQUIRED_SOURCE_SCOPES:
             require(set(model['source_scope']) == REQUIRED_SOURCE_SCOPES[name], 'required exact source scope changed')
         for path in model['source_scope']:
             asset(root, path)
-        require(isinstance(model['mutants'], list) and model['mutants'], 'model needs a sensitivity control')
-        mutant_ids = set()
         for mutant in model['mutants']:
-            require(set(mutant) == {'id', 'edits', 'expect_invariant'}, 'invalid mutant fields')
-            require(isinstance(mutant['id'], str) and IDENTIFIER.fullmatch(mutant['id']) and mutant['id'] not in mutant_ids, 'invalid mutant id')
-            mutant_ids.add(mutant['id'])
             require(mutant['expect_invariant'] in model['properties'], 'mutant expects unchecked invariant')
             apply_mutant(source, name, mutant)
-        require(REQUIRED_MUTANTS.get(name, set()) <= mutant_ids, 'a required mutation control was removed')
         if name == 'SupportCaseLifecycle':
             expected = [{'id': mid, 'edits': [{'old': old, 'new': new, 'count': 1}], 'expect_invariant': inv}
                         for mid, old, new, inv in SUPPORT_CASE_CONTROLS]
