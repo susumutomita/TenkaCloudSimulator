@@ -22,8 +22,8 @@ func (d *Directory) inviteScope(a *application) map[string]any {
 // HTTP 400 and the code BadRequest are this directory's choice. The texts
 // follow reports by users of Graph:
 // https://github.com/microsoftgraph/msgraph-beta-sdk-dotnet/issues/798
-// https://learn.microsoft.com/answers/questions/863599
-// https://learn.microsoft.com/answers/questions/6049769
+// https://learn.microsoft.com/en-us/answers/questions/863599/post-accesspackageassignmentrequests-fails-using-t
+// https://learn.microsoft.com/en-us/answers/questions/6049769/this-user-cannot-be-invited-because-the-domain-of
 const (
 	existingUserMessage   = "The invited user already exists in the directory as object ID: %s. They can use that account to sign in to shared apps and resources."
 	verifiedDomainMessage = "This user cannot be invited because the domain of the user's email address is a verified domain of this directory."
@@ -31,11 +31,13 @@ const (
 	noGuestMessage = "This directory cannot create guest users or send invitation mail. No invitation was created."
 )
 
-// The characters that Graph does not permit in an invited address, and the
-// rule for periods and hyphens in the name. Characters outside ASCII are not
+// The characters that Graph does not permit in an invited address. The name also
+// has no period or hyphen at its ends. Characters outside ASCII are not
 // restricted further.
 // https://learn.microsoft.com/graph/api/resources/invitation
-var invitedAddress = regexp.MustCompile("^[^-.@\\s~!#$%^&*()+=\\[\\]{}\\\\/|;:\"<>?,](?:[^@\\s~!#$%^&*()+=\\[\\]{}\\\\/|;:\"<>?,]*[^-.@\\s~!#$%^&*()+=\\[\\]{}\\\\/|;:\"<>?,])?@([^@]+)$")
+const barred = `@\s~!#$%^&*()+=\[\]{}\\/|;:"<>?,`
+
+var invitedAddress = regexp.MustCompile("^[^-." + barred + "](?:[^" + barred + "]*[^-." + barred + "])?@([^@]+)$")
 
 // invitation checks the body of POST /invitations and returns the invited
 // address and its domain. This directory creates no invitation, so the other

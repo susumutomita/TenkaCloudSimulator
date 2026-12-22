@@ -101,14 +101,20 @@ assignment API. Obtain a new token after consent. Graph also accepts
 No request succeeds, and none creates a guest, sends mail or changes the
 directory. Use this permission to test how an application handles a refusal.
 
-Send `POST /v1.0/invitations` with `invitedUserEmailAddress` and
-`inviteRedirectUrl`, an HTTP or HTTPS address of at most 256 characters.
-`invitedUserDisplayName`, `invitedUserType` (`Guest` or `Member`),
-`sendInvitationMessage`, `resetRedemption` (`false` only) and
-`invitedUserMessageInfo` (`customizedMessageBody` and `messageLanguage`) are
-also accepted. They have no effect. Every other member is refused. The address
-has the characters that Graph
-[permits](https://learn.microsoft.com/graph/api/resources/invitation?view=graph-rest-1.0#properties).
+Send `POST /v1.0/invitations` without a query, with one `Content-Type` header,
+`application/json`, and a JSON object in UTF-8 of at most 16 KiB:
+
+| Member | Values |
+| --- | --- |
+| `invitedUserEmailAddress` | Required. At most 256 characters, with a dotted DNS name in ASCII after the `@` and the characters that Graph [permits](https://learn.microsoft.com/graph/api/resources/invitation?view=graph-rest-1.0#properties) before it. |
+| `inviteRedirectUrl` | Required. An HTTP or HTTPS address of at most 256 characters. |
+| `invitedUserDisplayName` | A text of 1 to 256 characters that is not blank. |
+| `invitedUserType` | `Guest` or `Member`. |
+| `sendInvitationMessage` | `true` or `false`. |
+| `resetRedemption` | `false`. |
+| `invitedUserMessageInfo` | An object with `customizedMessageBody` and `messageLanguage`, each a text or `null`. A language tag is not checked. |
+
+The optional members have no effect. Every other member is refused.
 
 An expired or unknown token gets 401, and a client without the permission gets
 403. The operator credential cannot invite and gets 404, as for user lookups.
@@ -130,8 +136,8 @@ The first two answers follow Graph. Microsoft's documentation does not describe
 these errors. The status and the code are this directory's choice. The texts
 follow reports by users of Graph:
 [the existing user](https://github.com/microsoftgraph/msgraph-beta-sdk-dotnet/issues/798),
-[its spelling of "object ID"](https://learn.microsoft.com/answers/questions/863599)
-and [the verified domain](https://learn.microsoft.com/answers/questions/6049769).
+[its spelling of "object ID"](https://learn.microsoft.com/en-us/answers/questions/863599/post-accesspackageassignmentrequests-fails-using-t)
+and [the verified domain](https://learn.microsoft.com/en-us/answers/questions/6049769/this-user-cannot-be-invited-because-the-domain-of).
 Real Graph can answer these requests differently.
 
 ## Read the organization

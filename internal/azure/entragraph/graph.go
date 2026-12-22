@@ -6,7 +6,6 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"io"
-	"mime"
 	"net/http"
 	"regexp"
 	"sort"
@@ -127,16 +126,38 @@ func (a *answer) Header() http.Header         { return a.header }
 func (a *answer) WriteHeader(status int)      { a.status = status }
 func (a *answer) Write(p []byte) (int, error) { return a.body.Write(p) }
 
-// declaredMedia returns the media type of a request that declares exactly one.
+// The form of a Content-Type header. No space is allowed around the "=" of a
+// parameter, and a parameter can be missing between two semicolons.
+// https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.6
+const (
+	mediaToken     = "[-!#$%&'*+.^_`|~0-9A-Za-z]+"
+	mediaParameter = `[ \t]*;[ \t]*(?:(` + mediaToken + `)=(?:` + mediaToken + `|"(?:[^"\\]|\\.)*"))?`
+)
+
+var (
+	mediaForm       = regexp.MustCompile("^(" + mediaToken + "/" + mediaToken + ")((?:" + mediaParameter + ")*)$")
+	mediaParameters = regexp.MustCompile(mediaParameter)
+)
+
+// declaredMedia returns the media type of a request that declares exactly one,
+// in lower case, or nothing. A parameter must not repeat (RFC 6838, 4.3).
 func declaredMedia(values []string) string {
 	if len(values) != 1 {
 		return ""
 	}
-	media, _, err := mime.ParseMediaType(values[0])
-	if err != nil {
-		return "" // It can come with a type that has an invalid parameter.
+	declared := mediaForm.FindStringSubmatch(values[0])
+	if declared == nil {
+		return ""
 	}
-	return media
+	seen := map[string]bool{}
+	for _, parameter := range mediaParameters.FindAllStringSubmatch(declared[2], -1) {
+		name := strings.ToLower(parameter[1])
+		if name != "" && seen[name] {
+			return ""
+		}
+		seen[name] = true
+	}
+	return strings.ToLower(declared[1])
 }
 
 // answer reads or changes the directory in one state.

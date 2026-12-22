@@ -1,12 +1,11 @@
 package entragraph
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http/httptest"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -20,6 +19,40 @@ func inviter(c operator) (sp string, issue func() string) {
 	sp, issue = c.newClient(readApplications)
 	c.consent(sp, invitePermission, 201)
 	return sp, issue
+}
+
+// invite sends an invitation that is refused, and returns the refusal.
+func (c operator) invite(token string, input any) refusedInvitation {
+	c.t.Helper()
+	e := c.call(token, "POST", "/v1.0/invitations", input, 400)["error"].(map[string]any)
+	return refusedInvitation{e["code"].(string), e["message"].(string)}
+}
+
+type refusedInvitation struct{ code, message string }
+
+// The answers to a valid request, as the guide has them.
+func (c operator) existing() refusedInvitation {
+	return refusedInvitation{"BadRequest", "The invited user already exists in the directory as object ID: " + c.d.user + ". They can use that account to sign in to shared apps and resources."}
+}
+
+var (
+	verifiedDomain = refusedInvitation{"BadRequest", "This user cannot be invited because the domain of the user's email address is a verified domain of this directory."}
+	noGuest        = refusedInvitation{"Request_BadRequest", "This directory cannot create guest users or send invitation mail. No invitation was created."}
+)
+
+// grantIDs returns the role of each listed permission by its ID.
+func grantIDs(t *testing.T, list any) map[string]string {
+	t.Helper()
+	roles := map[string]string{}
+	for _, one := range list.([]any) {
+		row := one.(map[string]any)
+		id, _ := row["id"].(string)
+		if _, twice := roles[id]; len(id) != 36 || twice {
+			t.Fatalf("the ID %q in %v", id, list)
+		}
+		roles[id] = row["appRoleId"].(string)
+	}
+	return roles
 }
 
 func invitationBody(address string) map[string]any {
@@ -46,22 +79,39 @@ func TestGraphInviteWithoutItsPermissionOrAValidTokenIsRefused(t *testing.T) {
 	c.consent(sp, invitePermission, 409)
 	c.call(old, "POST", path, body, 403)
 	token := issue()
-	c.call(token, "POST", path, body, 400)
+	if got := c.invite(token, body); got != c.existing() {
+		t.Fatal("the member", got)
+	}
 	// The operator is not a client of this operation, as for user lookups.
 	c.call(admin, "POST", path, body, 404)
 	c.call(token, "GET", path, nil, 404)
 	other, _ := New()
 	operator{t, other, ""}.call(token, "POST", path, body, 401)
 	grants := c.call(token, "GET", "/v1.0/servicePrincipals/"+sp+"/appRoleAssignments", nil, 200)["value"].([]any)
-	ids := map[any]bool{}
-	for _, one := range grants {
-		ids[one.(map[string]any)["id"]] = true
-	}
-	if len(grants) != 3 || len(ids) != 3 || !reflect.DeepEqual(grants[2], any(created)) {
+	if len(grantIDs(t, grants)) != 3 || !reflect.DeepEqual(grants[2], any(created)) {
 		t.Fatal("grants", grants, "created", created)
 	}
 	now = now.Add(tokenLifetime)
 	c.call(token, "POST", path, body, 401)
+}
+
+func TestGraphListsEachPermissionOfAClientUnderItsOwnID(t *testing.T) {
+	d, admin := New()
+	c := operator{t, d, admin}
+	sp, _ := c.newClient(writeApplications)
+	list := func() map[string]string {
+		return grantIDs(t, c.call(admin, "GET", "/v1.0/servicePrincipals/"+sp+"/appRoleAssignments", nil, 200)["value"])
+	}
+	want := list()
+	for _, role := range []string{AppRoleAssignmentReadWriteAll, invitePermission, UserReadAll, OrganizationReadAll, PolicyReadAll} {
+		want[c.consent(sp, role, 201)["id"].(string)] = role
+		if got := list(); !maps.Equal(got, want) {
+			t.Fatalf("listed %v, granted %v", got, want)
+		}
+	}
+	if len(want) != 6 {
+		t.Fatal("permissions", want)
+	}
 }
 
 func TestGraphInviteGrantNeedsABasePermission(t *testing.T) {
@@ -77,16 +127,19 @@ func TestGraphInvitePermissionAndTheOtherPermissionsDoNotReplaceEachOther(t *tes
 	c := operator{t, d, admin}
 	sp, issue := inviter(c)
 	token, user := issue(), "/v1.0/users/"+d.user
-	for _, path := range []string{"/v1.0/users", user, user + "/appRoleAssignments", "/v1.0/organization?$select=verifiedDomains", "/v1.0/organization/" + d.TenantID} {
+	for _, path := range []string{"/v1.0/users", user, user + "/appRoleAssignments", "/v1.0/organization?$select=verifiedDomains", "/v1.0/organization/" + d.TenantID, "/v1.0/" + policiesPath} {
 		c.call(token, "GET", path, nil, 403)
 	}
+	c.call(token, "POST", instantiatePath, map[string]string{"displayName": "Door"}, 403)
 	body := invitationBody("user-" + d.user + "@tenant-" + d.TenantID + ".entra.invalid")
 	for _, other := range []string{UserReadAll, OrganizationReadAll, AppRoleAssignmentReadWriteAll, PolicyReadAll, PolicyReadWriteApplicationConfiguration} {
 		principal, issue := c.newClient(readApplications)
 		c.consent(principal, other, 201)
 		c.call(issue(), "POST", "/v1.0/invitations", body, 403)
 	}
-	c.call(token, "POST", "/v1.0/invitations", body, 400)
+	if got := c.invite(token, body); got != c.existing() {
+		t.Fatal("the member", got)
+	}
 	for object, app := range d.apps {
 		if app.principal == sp {
 			c.call(admin, "DELETE", "/v1.0/applications/"+object, nil, 204)
@@ -120,34 +173,17 @@ func TestGraphInviteRefusesEveryAddressInGraphFormAndChangesNothing(t *testing.T
 			t.Fatalf("%s changed the directory\n from %v\n to %v", address, before, after)
 		}
 	}
-	// The forms that existing client programs match.
-	objectID := regexp.MustCompile(`object ID:\s*([0-9a-f-]{36})`)
-	const verified = "verified domain of this directory"
-	refusal := func(address string) (string, string) {
-		t.Helper()
-		e := c.call(token, "POST", "/v1.0/invitations", invitationBody(address), 400)["error"].(map[string]any)
-		return e["code"].(string), e["message"].(string)
-	}
-	for _, existing := range []string{address, strings.ToUpper(address)} {
-		code, message := refusal(existing)
-		if m := objectID.FindStringSubmatch(message); code != "BadRequest" || m == nil || m[1] != d.user || strings.Contains(message, verified) {
-			t.Fatal("existing user", code, message)
+	for want, addresses := range map[refusedInvitation][]string{
+		c.existing():   {address, strings.ToUpper(address)},
+		verifiedDomain: {"nobody@" + domain, "nobody@" + strings.ToUpper(domain), "no-bo.dy@" + domain},
+		noGuest:        {"rose@example.com", "rose@sub." + domain, "user-" + d.user + "@example.com", "first.o'neil_@example.com", "_a@example.com", "a@example.com"},
+	} {
+		for _, address := range addresses {
+			if got := c.invite(token, invitationBody(address)); got != want {
+				t.Fatalf("%s: %q, want %q", address, got, want)
+			}
+			unchanged(address)
 		}
-		unchanged(existing)
-	}
-	for _, unknown := range []string{"nobody@" + domain, "nobody@" + strings.ToUpper(domain)} {
-		code, message := refusal(unknown)
-		if code != "BadRequest" || !strings.Contains(message, verified) || objectID.MatchString(message) {
-			t.Fatal("verified domain", code, message)
-		}
-		unchanged(unknown)
-	}
-	for _, external := range []string{"rose@example.com", "rose@sub." + domain, "user-" + d.user + "@example.com", "first.o'neil_@example.com"} {
-		code, message := refusal(external)
-		if code != "Request_BadRequest" || !strings.Contains(message, "cannot create guest users or send invitation mail") || strings.Contains(message, verified) || objectID.MatchString(message) {
-			t.Fatal("external address", code, message)
-		}
-		unchanged(external)
 	}
 }
 
@@ -158,11 +194,6 @@ func TestGraphInviteBodyIsCheckedBeforeTheAddressIsAnswered(t *testing.T) {
 	token := issue()
 	address := "user-" + d.user + "@tenant-" + d.TenantID + ".entra.invalid"
 	const path = "/v1.0/invitations"
-	answer := func(input any) (string, string) {
-		t.Helper()
-		e := c.call(token, "POST", path, input, 400)["error"].(map[string]any)
-		return e["code"].(string), e["message"].(string)
-	}
 	with := func(name string, value any) map[string]any {
 		body := invitationBody(address)
 		body[name] = value
@@ -175,15 +206,21 @@ func TestGraphInviteBodyIsCheckedBeforeTheAddressIsAnswered(t *testing.T) {
 	full["resetRedemption"] = false
 	full["invitedUserMessageInfo"] = map[string]any{"messageLanguage": nil, "customizedMessageBody": "Welcome.\nSee you soon."}
 	for _, accepted := range []any{full, with("sendInvitationMessage", false), with("invitedUserType", "Member"), with("inviteRedirectUrl", "http://localhost:5173/?next=%2Fhome")} {
-		if code, _ := answer(accepted); code != "BadRequest" {
-			t.Fatal("a documented body was refused", accepted)
+		if got := c.invite(token, accepted); got != c.existing() {
+			t.Fatal("a documented body was refused", accepted, got)
 		}
 	}
 	refused := func(input any, member string) {
 		t.Helper()
-		code, message := answer(input)
-		if code != "Request_BadRequest" || !strings.Contains(message, member) || strings.Contains(message, d.user) {
-			t.Fatalf("%v: %s %s", input, code, message)
+		got := c.invite(token, input)
+		if got.code != "Request_BadRequest" || !strings.Contains(got.message, member) || strings.Contains(got.message, d.user) {
+			t.Fatalf("%v: %q", input, got)
+		}
+	}
+	// Graph does not permit these characters anywhere in the name.
+	for _, barred := range "~!#$%^&*()+=[]{}\\/|;:\"<>?, @" {
+		for _, name := range []string{"%sa", "a%sa", "a%s"} {
+			refused(invitationBody(fmt.Sprintf(name, string(barred))+"@tenant-"+d.TenantID+".entra.invalid"), "invitedUserEmailAddress")
 		}
 	}
 	for name, values := range map[string][]any{
@@ -214,38 +251,74 @@ func TestGraphInviteBodyIsCheckedBeforeTheAddressIsAnswered(t *testing.T) {
 		return strings.Replace(body, `Body":"`, `Body":"`+strings.Repeat("a", size-len(body)), 1)
 	}
 	for _, input := range []string{"{" + valid + "}", "{" + valid + `,"invitedUserMessageInfo":{"messageLanguage":"en"}}`, long(16 << 10)} {
-		if code, message := answer(input); code != "BadRequest" || !strings.Contains(message, d.user) {
-			t.Fatalf("%.200s: %s %s", input, code, message)
+		if got := c.invite(token, input); got != c.existing() {
+			t.Fatalf("%.200s: %q", input, got)
 		}
 	}
 	for _, input := range []string{"", "[]", "null", "{" + member + "," + valid + "}", "{" + valid + "}{}",
 		"{" + valid + `,"invitedUserMessageInfo":{"messageLanguage":"en","messageLanguage":"en"}}`, long(16<<10 + 1)} {
-		if code, message := answer(input); code != "Request_BadRequest" || strings.Contains(message, d.user) {
-			t.Fatalf("%.200s: %s %s", input, code, message)
+		if got := c.invite(token, input); got.code != "Request_BadRequest" || strings.Contains(got.message, d.user) {
+			t.Fatalf("%.200s: %q", input, got)
 		}
 	}
-	// The same body is answered without a query and as JSON only.
+	// The same body is answered without a query only.
 	e := c.call(token, "POST", path+"?$select=id", invitationBody(address), 400)["error"].(map[string]any)
 	if e["code"] != "Request_BadRequest" || strings.Contains(e["message"].(string), d.user) {
 		t.Fatal("a query was accepted", e)
 	}
-	raw, _ := json.Marshal(invitationBody(address))
-	for _, declared := range []struct {
-		media []string
-		json  bool
-	}{
-		{[]string{"application/json"}, true}, {[]string{"Application/JSON; charset=utf-8"}, true},
-		{nil, false}, {[]string{""}, false}, {[]string{"text/plain"}, false}, {[]string{"application/x-www-form-urlencoded"}, false},
-		{[]string{"application/json; charset"}, false}, {[]string{"application/json", "application/json"}, false},
-		{[]string{"application/json", "text/plain"}, false}, {[]string{"text/plain", "application/json"}, false},
-	} {
-		r := httptest.NewRequest("POST", path, bytes.NewReader(raw))
-		r.Header.Set("Authorization", "Bearer "+token)
-		r.Header["Content-Type"] = declared.media
+}
+
+// Every operation reads a body only in the type that it needs.
+func TestGraphBodyNeedsOneValidContentType(t *testing.T) {
+	d, admin := New()
+	c := operator{t, d, admin}
+	_, issue := inviter(c)
+	token := issue()
+	member, _ := json.Marshal(invitationBody("user-" + d.user + "@tenant-" + d.TenantID + ".entra.invalid"))
+	unknown := "grant_type=client_credentials&client_secret=x&client_id=" + id() + "&scope=" + graphScope
+	send := func(path, token, body string, media []string) (int, string) {
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		r.Header["Content-Type"] = media
 		w := httptest.NewRecorder()
 		d.ServeHTTP(w, r)
-		if w.Code != 400 || strings.Contains(w.Body.String(), d.user) != declared.json {
-			t.Errorf("a body declared as %q: %d %s", declared.media, w.Code, w.Body)
+		return w.Code, w.Body.String()
+	}
+	check := func(media []string, valid bool) {
+		t.Helper()
+		if status, body := send("/v1.0/invitations", token, string(member), media); status != 400 || strings.Contains(body, d.user) != valid {
+			t.Errorf("an invitation declared as %q: %d %s", media, status, body)
 		}
+		want := 400
+		if valid {
+			want = 201
+		}
+		if status, body := send("/v1.0/applications", admin, `{"displayName":"Garden"}`, media); status != want {
+			t.Errorf("an application declared as %q: %d %s", media, status, body)
+		}
+		form := slices.Clone(media)
+		for i := range form {
+			form[i] = strings.NewReplacer("application/json", "application/x-www-form-urlencoded", "Application/JSON", "Application/X-WWW-Form-URLencoded").Replace(form[i])
+		}
+		want = 400
+		if valid {
+			want = 401 // The client is unknown.
+		}
+		if status, body := send("/"+d.TenantID+"/oauth2/v2.0/token", "", unknown, form); status != want {
+			t.Errorf("a token request declared as %q: %d %s", form, status, body)
+		}
+	}
+	for _, parameters := range []string{"", ";", " ; ", ";;charset=utf-8", "; ;charset=utf-8;", "; charset=utf-8", ";charset=utf-8", " ;\tCharset=UTF-8", `; charset="utf-8"`, `; note="a;b=\"c\", {d}"`, "; a=1; b=1"} {
+		check([]string{"application/json" + parameters}, true)
+		check([]string{"Application/JSON" + parameters}, true)
+	}
+	for _, media := range [][]string{nil, {""}, {"text/plain"}, {"application/json", "application/json"}, {"application/json", "text/plain"}, {"text/plain", "application/json"},
+		{"application/json, application/json"}, {"application/json,text/plain"}, {"application/jsonp"}, {"application /json"}, {"application/ json"}, {"json"},
+		{"application/json; charset"}, {"application/json; charset="}, {"application/json; =utf-8"}, {"application/json; charset =utf-8"}, {"application/json; charset= utf-8"},
+		{"application/json; foo={bar}"}, {"application/json; charset=utf 8"}, {`application/json; charset="utf-8`}, {`application/json; charset="utf-8"x`}, {`application/json; charset="\"`},
+		{"application/json charset=utf-8"}, {"application/json; a=1; A=1"}, {`application/json; a="1";; a=1`}} {
+		check(media, false)
 	}
 }

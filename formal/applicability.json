@@ -82,7 +82,7 @@
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "6ce3e1f365982d0f1511cf9a49c624c80d4597373459ccc4d2f629540f61e845",
+      "sha256": "75ab331094b0ed46d7e1e26611ff7bbd07b398669aec9a8ed090cada40ea085b",
       "disposition": "documentation",
       "reason": "Describes or tests invitations of the synthetic directory without changing its authority.",
       "models": []
@@ -122,7 +122,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "881f6b780a606aa592448772c790274dfb75c366f054950ff8902616e9417ea2",
+      "sha256": "97b0229dea935c6f617930ea26621e8a311ff5500ce6da411634a3715373851e",
       "disposition": "formal-infrastructure",
       "reason": "Binds the invitation files to the model and states its limits.",
       "models": []
@@ -195,9 +195,9 @@
     },
     {
       "path": "internal/azure/entragraph/graph.go",
-      "sha256": "7433d3c03d31b98632faf616af6b5a9522a226e3f1082c70ffe3a3b7a77aba91",
+      "sha256": "1411738a81cb55657d6b3069870ad3fdc91cb499071acaf50e33998bdbf27282",
       "disposition": "modeled",
-      "reason": "Routes invitations of clients and accepts the grant of their permission once. A request must declare exactly one valid content type; before, the first one or a part of it counted. Sign-in and the other permissions are unchanged.",
+      "reason": "Routes invitations of clients and accepts the grant of their permission once. An operation that reads JSON or form data needs exactly one Content-Type header of the form in RFC 9110; before, the first header or a part of it counted. Sign-in and the other permissions are unchanged.",
       "models": [
         {
           "id": "EntraApplicationGrant",
@@ -260,8 +260,15 @@
       ]
     },
     {
+      "path": "internal/azure/entragraph/graph_test.go",
+      "sha256": "bb9891c126264ec12c75ecdbf3b888bab87970875c1aa5dd4b108c50486ed341",
+      "disposition": "test-support",
+      "reason": "Describes or tests invitations of the synthetic directory without changing its authority.",
+      "models": []
+    },
+    {
       "path": "internal/azure/entragraph/invitations.go",
-      "sha256": "88d2846aa1b53b610820c816cc47b322b4f0c10de49f2b5c18999eb9efbb292e",
+      "sha256": "80253c121719a9af022d771671e41ab58848db0ea1a4bf2a5936bbe2420d147f",
       "disposition": "modeled",
       "reason": "Refuses a token without the invitation permission, and refuses every invitation without changing the directory.",
       "models": [
@@ -287,7 +294,7 @@
     },
     {
       "path": "internal/azure/entragraph/invitations_test.go",
-      "sha256": "768a01bc12c048947870f32161f6125684427dd13e259eea417787da21728f84",
+      "sha256": "df6d9376076266db81d060859fd4fc3cf780a12f4c6edfb9b9331b15d46adfa5",
       "disposition": "modeled",
       "reason": "Tests which tokens can ask for an invitation, the three answers and that nothing changes.",
       "models": [
@@ -358,10 +365,28 @@
     },
     {
       "path": "internal/azure/entragraph/settings_test.go",
-      "sha256": "53cc199fac396b911b679d859327c512673dc023415978eb3b731d1af6fdd28d",
+      "sha256": "0053b3c886f4cba2f5381ff5b07c18724ff79d33b471493c0a5a07b073942103",
       "disposition": "modeled",
-      "reason": "Tests that the invitation permission, too, is granted only after a permission for applications.",
+      "reason": "Tests that a client gets the invitation permission only after a permission for applications, and that a listed permission has its own ID. The model has one base grant and a set of further consents (BoundReaderGrant, DiscardAuthority); the order of two grants is tested here only.",
       "models": [
+        {
+          "id": "EntraApplicationGrant",
+          "properties": [
+            "LocalDirectoryOnly",
+            "OperatorOnlyChanges",
+            "BoundReaderGrant",
+            "GrantBeforeToken",
+            "ClientCredentialsRequired",
+            "RemovalRevokes",
+            "ReadAuthority",
+            "TemplateAuthority",
+            "DiscardAuthority",
+            "ExactReadback",
+            "VerifiedBeforeOutput",
+            "UserReadAuthority"
+          ],
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+        },
         {
           "id": "EntraTenantSignIn",
           "properties": [
@@ -387,7 +412,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "de019220bdd41059e9234dba31e2dd5fa5d2eaadd4f4cf9b888ec46468abe526",
+      "sha256": "c6892c788e8bdd43bfa7da74dfed74882dcdee38a2e36d742f0e201e5a5a7559",
       "disposition": "formal-infrastructure",
       "reason": "Describes or tests invitations of the synthetic directory without changing its authority.",
       "models": []

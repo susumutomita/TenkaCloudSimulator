@@ -666,16 +666,17 @@ func TestTenantReads(t *testing.T) {
 	if got := c.call(organization, "GET", "/v1.0/organization/"+d.TenantID+"?$select=id,displayName", nil, 200); !reflect.DeepEqual(got, map[string]any{"id": d.TenantID, "displayName": "Synthetic directory"}) {
 		t.Fatal("organization", got)
 	}
-	seen, ids := map[any]bool{}, map[any]bool{}
-	for _, item := range c.call(all, "GET", "/v1.0/servicePrincipals/"+sp+"/appRoleAssignments", nil, 200)["value"].([]any) {
+	seen := map[any]bool{}
+	granted := c.call(all, "GET", "/v1.0/servicePrincipals/"+sp+"/appRoleAssignments", nil, 200)["value"]
+	for _, item := range granted.([]any) {
 		g := item.(map[string]any)
-		seen[g["appRoleId"]], ids[g["id"]] = true, true
+		seen[g["appRoleId"]] = true
 		if g["resourceId"] != d.GraphID || g["principalId"] != sp {
 			t.Fatal("permission", g)
 		}
 	}
-	if len(seen) != 4 || !seen[organizationRead] || len(ids) != 4 || ids[nil] {
-		t.Fatal("permission readback", seen, ids)
+	if len(seen) != 4 || !seen[organizationRead] || len(grantIDs(t, granted)) != 4 {
+		t.Fatal("permission readback", granted)
 	}
 	// The assignments of the user are in the order of their IDs.
 	for i := range 8 {
@@ -755,7 +756,7 @@ func TestFirstPermissionIsForApplications(t *testing.T) {
 		c.consent(app.principal, role, 409)
 		// The list has the IDs that the client got at creation.
 		rows := c.call(admin, "GET", "/v1.0/servicePrincipals/"+app.principal+"/appRoleAssignments", nil, 200)["value"]
-		if !reflect.DeepEqual(rows, []any{first, second}) || first["appRoleId"] != readApplications || second["appRoleId"] != role || second["id"] == nil || second["id"] == first["id"] {
+		if !reflect.DeepEqual(rows, []any{first, second}) || first["appRoleId"] != readApplications || second["appRoleId"] != role || len(grantIDs(t, rows)) != 2 {
 			t.Fatal("listed permissions", rows, "created", first, second)
 		}
 		c.call(writer(), "DELETE", "/v1.0/applications/"+app.object, nil, 403)
