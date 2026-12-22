@@ -14,6 +14,12 @@ const pairs = {
   odd: crypto.generateKeyPairSync("rsa", {modulusLength: 1031}),
 };
 
+// The emulator's clients do not know a list of headers.
+const sent = [];
+for (const [scheme, client] of [["http", require("node:http")], ["https", require("node:https")]]) {
+  for (const name of ["request", "get"]) client[name] = function (...input) { return sent.push([scheme, name, this, ...input]); };
+}
+
 globalThis.awslambda = Object.freeze({streamifyResponse: () => "kept"});
 require(path);
 const kept = crypto.createSign === native.createSign && AbortSignal.any === native.any && URL.canParse === native.canParse && TextEncoder.prototype.encodeInto === native.encodeInto;
@@ -108,4 +114,30 @@ test("parses URLs without throwing", () => {
   }
   assert.equal(URL.parse("/a", "https://example.com").href, "https://example.com/a");
   assert.equal(URL.parse("/a"), null);
+});
+
+test("gives the clients of the runtime a table of headers", () => {
+  const last = () => sent.at(-1);
+  for (const scheme of ["http", "https"]) {
+    const client = require(`node:${scheme}`);
+    for (const name of ["request", "get"]) {
+      const options = {method: "PUT", headers: [["authorization", "a,b"], ["x-one", "1"], ["x-one", "2"], ["x-one", "3"]]};
+      const done = () => {};
+      assert.equal(client[name]("https://host.example/", options, done), sent.length); // The client's own answer.
+      assert.deepEqual(last().slice(0, 4), [scheme, name, client, "https://host.example/"]);
+      assert.deepEqual({...last()[4].headers}, {authorization: "a,b", "x-one": ["1", "2", "3"]});
+      assert.equal(last()[4].method, "PUT");
+      assert.equal(last()[5], done);
+      assert.equal(options.headers.length, 4); // The caller's own list.
+      client[name]({host: "host.example", headers: ["x-one", "1", "x-two", "2"]});
+      assert.deepEqual({...last()[3].headers}, {"x-one": "1", "x-two": "2"});
+      client[name]({host: "host.example", headers: []});
+      assert.deepEqual({...last()[3].headers}, {});
+      const table = {host: "host.example", headers: {"x-one": ["1", "2"]}};
+      client[name](table);
+      assert.equal(last()[3], table);
+      client[name]("https://host.example/", done);
+      assert.deepEqual(last().slice(3), ["https://host.example/", done]);
+    }
+  }
 });

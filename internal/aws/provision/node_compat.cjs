@@ -154,4 +154,23 @@ add(crypto, "createSign", algorithm => {
   };
 });
 
+// Node.js accepts request headers as a list, and the runtime's fetch passes
+// them so. The emulator's request takes the positions for the names.
+const table = headers => {
+  const pairs = Array.isArray(headers[0]) ? headers : headers.flatMap((name, at) => at % 2 ? [] : [[name, headers[at + 1]]]);
+  const result = Object.create(null);
+  for (const [name, value] of pairs) result[name] = result[name] === undefined ? value : [result[name], value].flat();
+  return result;
+};
+for (const client of [require("node:http"), require("node:https")]) {
+  for (const name of ["request", "get"]) {
+    const start = client[name];
+    client[name] = function (...input) {
+      const at = input.findIndex(one => Array.isArray(one?.headers));
+      if (at >= 0) input[at] = {...input[at], headers: table(input[at].headers)};
+      return start.apply(this, input);
+    };
+  }
+}
+
 require("node:module").syncBuiltinESMExports?.();

@@ -239,8 +239,8 @@ resolve:
 - A Node.js function gets one more layer, `tenka-node-compat`, and a
   `--require` option in `NODE_OPTIONS`. The layer adds `AbortSignal.any`,
   `AbortSignal.timeout`, `URL.canParse`, `URL.parse` and RSA signatures from
-  `crypto.sign` and `crypto.createSign`, and lets code extend
-  `globalThis.awslambda`. It leaves every API that the runtime already has.
+  `crypto.sign` and `crypto.createSign`, sends the headers that code gives to
+  `fetch`, and lets code extend `globalThis.awslambda`. It leaves every API that the runtime already has.
   A function stays as it is when it has five layers or when a template
   function computes its layers or environment.
 - A Python function gets one more layer, `tenka-python-compat`. Its `pkgutil`
