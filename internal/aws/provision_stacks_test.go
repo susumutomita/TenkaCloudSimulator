@@ -1325,6 +1325,22 @@ func TestAPoolKeepsItsMFAThroughUpdatesThatLeaveItOut(t *testing.T) {
 	}
 }
 
+// reads reports whether a call started to read the queue of a region.
+func (c *provisionChannel) reads() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.drains)+len(c.topics) != 0
+}
+
+func TestACompositeStackEndsWithoutAQueue(t *testing.T) {
+	f := newFakeEmulator(t)
+	routes := typedRoutes(t, f, nil)
+	routes.channel, routes.stacks = nil, &routedStacks{waf: true, plans: map[string]*routedPlan{}}
+	if w := operatorCall(t, routes, url.Values{"Action": {"DeleteStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}}); w.Code != http.StatusOK || f.called("DeleteStack") != 1 {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}
+
 func TestADeploymentKeepsItsOwnerIfItsEndDeletesFiles(t *testing.T) {
 	deploy := func(retain string) string {
 		return testTemplate(`"Fn":{"Type":"AWS::Lambda::Function","Properties":{}}`, `"Deploy":{"Type":"Custom::CDKBucketDeployment","Properties":{"ServiceToken":{"Fn::GetAtt":["Fn","Arn"]},"RetainOnDelete":`+retain+`}}`)
@@ -1352,7 +1368,11 @@ func TestADeploymentKeepsItsOwnerIfItsEndDeletesFiles(t *testing.T) {
 	} {
 		f := newFakeEmulator(t)
 		f.template = test.present
-		w := operatorCall(t, typedRoutes(t, f, test.types), updateStack(test.next))
+		routes := typedRoutes(t, f, test.types)
+		w := operatorCall(t, routes, updateStack(test.next))
+		if routes.channel.reads() != test.allowed {
+			t.Errorf("%s: the queue is read: %v", name, !test.allowed)
+		}
 		if (w.Code == http.StatusOK) != test.allowed || (f.stack != nil) != test.allowed || !test.allowed && (!strings.Contains(w.Body.String(), "Deploy: this bucket deployment changes its owner") || f.changes() != nil) {
 			t.Errorf("%s: %d %s, changes %v", name, w.Code, w.Body, f.changes())
 		}
@@ -1627,12 +1647,15 @@ func TestRoleKeysAreKeptOnlyForProvisioning(t *testing.T) {
 		}
 	}
 	// The end of the first grant leaves a later one of the same session alone.
-	later := bytes.Replace(grant, []byte(now.Add(200*time.Millisecond).UTC().Format(time.RFC3339Nano)), []byte(now.Add(time.Hour).UTC().Format(time.RFC3339Nano)), 1)
+	until := func(end time.Time) []byte { return []byte(end.UTC().Format(time.RFC3339Nano)) }
+	first := until(now.Add(200 * time.Millisecond))
+	now = time.Now()
+	grant, later := bytes.Replace(grant, first, until(now.Add(200*time.Millisecond)), 1), bytes.Replace(grant, first, until(now.Add(time.Hour)), 1)
 	grants = &emulatorRoleGrants{keep: true}
 	if !grants.remember(nil, grant, false, now) || !grants.remember(nil, later, false, now.Add(300*time.Millisecond)) {
 		t.Fatal("grant refused")
 	}
-	time.Sleep(time.Until(now.Add(300 * time.Millisecond)))
+	time.Sleep(time.Until(now.Add(400 * time.Millisecond)))
 	if secret(grants, token, time.Now()) != "s" {
 		t.Error("the end of an earlier grant removed the key of a later one")
 	}

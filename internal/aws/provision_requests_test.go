@@ -264,6 +264,21 @@ func (c *provisionChannel) count() (active int) {
 	return active
 }
 
+func TestAWaitEndsWithTheLastCompleteAnswer(t *testing.T) {
+	channel := &provisionChannel{patience: 200 * time.Millisecond}
+	attempts := 0
+	err := channel.poll(t.Context(), func(ctx context.Context) error {
+		if attempts++; attempts == 1 {
+			return errForeign
+		}
+		<-ctx.Done()
+		return errUnread
+	})
+	if err != errForeign || attempts != 2 {
+		t.Errorf("%v after %d attempts", err, attempts)
+	}
+}
+
 func TestTheReadsOfAStackHaveAnEnd(t *testing.T) {
 	events := func(text string) func(http.ResponseWriter) bool {
 		return func(w http.ResponseWriter) bool {
@@ -271,21 +286,38 @@ func TestTheReadsOfAStackHaveAnEnd(t *testing.T) {
 			return true
 		}
 	}
-	stack := func(w http.ResponseWriter) bool {
-		_, _ = io.WriteString(w, "<R><DescribeStacksResult><Stacks><member><StackStatus>UPDATE_IN_PROGRESS</StackStatus></member></Stacks></DescribeStacksResult></R>")
-		return true
+	text := func(text string) func(http.ResponseWriter) bool {
+		return func(w http.ResponseWriter) bool { _, _ = io.WriteString(w, text); return true }
+	}
+	failure := func(status int, code, message string) func(http.ResponseWriter) bool {
+		return func(w http.ResponseWriter) bool {
+			w.WriteHeader(status)
+			fmt.Fprintf(w, "<R><Error><Code>%s</Code><Message>%s</Message></Error></R>", code, message)
+			return true
+		}
+	}
+	const status, operations = "<StackStatus>UPDATE_IN_PROGRESS</StackStatus>", "<LastOperations><member><OperationId>two</OperationId></member></LastOperations>"
+	stack := func(fields string) func(http.ResponseWriter) bool {
+		return text("<R><DescribeStacksResult><Stacks><member>" + fields + "</member></Stacks></DescribeStacksResult></R>")
 	}
 	for name, test := range map[string]struct {
 		operation string
 		answer    func(http.ResponseWriter) bool
 	}{
-		"no answer":         {"DescribeEvents", func(http.ResponseWriter) bool { time.Sleep(600 * time.Millisecond); return false }},
-		"an error":          {"DescribeEvents", func(w http.ResponseWriter) bool { w.WriteHeader(http.StatusServiceUnavailable); return true }},
-		"no event":          {"DescribeEvents", events("")},
-		"another operation": {"DescribeEvents", events("<member><OperationId>older</OperationId><StartTime>2026-01-01T00:00:01Z</StartTime></member>")},
-		"no start":          {"DescribeEvents", events("<member><OperationId>running</OperationId></member>")},
-		"not XML":           {"DescribeEvents", func(w http.ResponseWriter) bool { _, _ = io.WriteString(w, "x"); return true }},
-		"no operation":      {"DescribeStacks", stack},
+		"no answer":          {"DescribeEvents", func(http.ResponseWriter) bool { time.Sleep(600 * time.Millisecond); return false }},
+		"an error":           {"DescribeEvents", func(w http.ResponseWriter) bool { w.WriteHeader(http.StatusServiceUnavailable); return true }},
+		"no event":           {"DescribeEvents", events("")},
+		"another operation":  {"DescribeEvents", events("<member><OperationId>one</OperationId><StartTime>2026-01-01T00:00:01Z</StartTime></member>")},
+		"no start":           {"DescribeEvents", events("<member><OperationId>two</OperationId></member>")},
+		"not XML":            {"DescribeEvents", text("x")},
+		"half of the events": {"DescribeEvents", text("<R><DescribeEventsResult><OperationEvents><member><OperationId>two</OperationId><StartTime>2026-01-01T00:00:01Z</StartTime></member>")},
+		"no operation":       {"DescribeStacks", stack(status)},
+		"no status":          {"DescribeStacks", stack(operations)},
+		"half of the stack":  {"DescribeStacks", text("<R><DescribeStacksResult><Stacks><member>" + status + operations)},
+		"no resource":        {"DescribeStackResource", text("<R></R>")},
+		"a failing server":   {"DescribeStackResource", failure(http.StatusInternalServerError, "ValidationError", "Resource does not exist")},
+		"another error":      {"DescribeStackResource", failure(http.StatusBadRequest, "AccessDenied", "Resource does not exist")},
+		"another reason":     {"DescribeStackResource", failure(http.StatusBadRequest, "ValidationError", "the name is too long")},
 	} {
 		s := newDeploymentStage(t)
 		s.resources = map[string]string{}
@@ -310,6 +342,22 @@ func sealedProperties(t *testing.T, kind, logical string, properties map[string]
 		t.Fatal(err)
 	}
 	return data
+}
+
+// CloudFormation deletes the resource that a failed creation names, and keeps
+// the one that a failed update names.
+func TestAFailedChangeNamesTheResourceThatStays(t *testing.T) {
+	for kind, want := range map[string][2]string{"Create": {"", requestPool + "|mfa"}, "Update": {"us-east-1_Before|mfa", "us-east-1_Before|mfa"}} {
+		s := newDeploymentStage(t)
+		s.holdsPoolOnly("UPDATE_IN_PROGRESS")
+		s.status["SetUserPoolMfaConfig"] = http.StatusBadRequest
+		body, err := s.channel.result(t.Context(), "us-east-1", customRequest{RequestType: kind, StackId: testStack, RequestId: "r", LogicalResourceId: "PoolTenkaMfa", PhysicalResourceId: want[0], ResourceType: provision.MFAType,
+			ResourceProperties: sealedProperties(t, provision.MFAType, "PoolTenkaMfa", map[string]any{"UserPoolId": requestPool, "MfaConfiguration": "ON"}), sent: time.Now()}, []byte(kind))
+		var got customResponse
+		if err != nil || json.Unmarshal(body, &got) != nil || got.Status != "FAILED" || got.PhysicalResourceId != want[1] || s.called("SetUserPoolMfaConfig") != 1 {
+			t.Errorf("%s: %+v %v", kind, got, err)
+		}
+	}
 }
 
 func TestEveryAnswerFitsWithItsIDs(t *testing.T) {

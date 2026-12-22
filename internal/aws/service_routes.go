@@ -717,7 +717,8 @@ func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, re
 
 // expectRequests starts reading the provisioning queue of a region if a call
 // can end a resource of a stack there. It does not wait for the answer to the
-// call: the answer can get lost, and the stack still waits for its resource.
+// call: the answer can get lost, and the stack still waits for its resource. A
+// call that Tenka refuses changes no stack.
 func (routes *ServiceRoutes) expectRequests(s sdkSignature, body []byte) {
 	if s.service == "cloudformation" && routes.channel != nil && stackChanges[queryAction(body)] {
 		routes.channel.drain(s.region)
@@ -729,7 +730,6 @@ func (routes *ServiceRoutes) expectRequests(s sdkSignature, body []byte) {
 func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sdkSignature, body []byte, limited bool, send func() (*http.Response, error)) bool {
 	resp, err := send()
 	if err != nil {
-		routes.expectRequests(s, body) // The emulator can have accepted the call.
 		http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
 		return true
 	}
@@ -749,9 +749,6 @@ func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sd
 	action := ""
 	if resp.StatusCode == http.StatusOK && (s.service == "sts" || s.service == "cloudformation") {
 		action = queryAction(body)
-	}
-	if resp.StatusCode == http.StatusOK {
-		routes.expectRequests(s, body)
 	}
 	grant := s.service == "sts" && routes.roles != nil && action == "AssumeRole"
 	template := s.service == "cloudformation" && action == "GetTemplate"
