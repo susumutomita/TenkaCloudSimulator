@@ -23,8 +23,6 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
 )
 
-const archivePool = `{"UserPool":{"Id":"us-east-1_Archive","Arn":"arn:archive","Domain":"archive","UserPoolTags":{"` + cognitoidp.PoolMFATag + `":"true"}}}`
-
 // signInEmulator records the calls of one emulator that owns the pools.
 func signInEmulator(t *testing.T, answer func(w http.ResponseWriter, r *http.Request, target, body string)) *localEmulator {
 	t.Helper()
@@ -278,7 +276,7 @@ func (i *interrupted) open(t *testing.T) *localEmulator {
 			if mark := i.marks[id]; mark != "" {
 				tags = `,"UserPoolTags":{"` + cognitoidp.PoolMFATag + `":"` + mark + `"}`
 			}
-			_, _ = io.WriteString(w, `{"UserPool":{"Id":"`+id+`","Arn":"arn:`+id+`"`+tags+`}}`)
+			_, _ = io.WriteString(w, `{"UserPool":{"Id":"`+id+`","Arn":"arn:`+id+`","MfaConfiguration":"`+i.modes[id]+`"`+tags+`}}`)
 		case "GetUserPoolMfaConfig":
 			_, _ = io.WriteString(w, `{"MfaConfiguration":"`+i.modes[id]+`"}`)
 		case "SetUserPoolMfaConfig":
@@ -327,8 +325,9 @@ func TestTheNextProcessNeedsACompleteLookAtThePools(t *testing.T) {
 		"no list, but a page":    {"ListUserPools": `{"NextToken":"2"}`},
 		"a pool without a name":  {"ListUserPools": `{"UserPools":[{}]}`},
 		"no description":         {"DescribeUserPool " + pool: `{}`},
-		"another description":    {"DescribeUserPool " + pool: `{"UserPool":{"Id":"us-east-1_Other","Arn":"arn:us-east-1_Other"}}`},
-		"a pool without an ARN":  {"DescribeUserPool " + pool: `{"UserPool":{"Id":"` + pool + `"}}`},
+		"another description":    {"DescribeUserPool " + pool: `{"UserPool":{"Id":"us-east-1_Other","Arn":"arn:us-east-1_Other","MfaConfiguration":"ON"}}`},
+		"a pool without an ARN":  {"DescribeUserPool " + pool: `{"UserPool":{"Id":"` + pool + `","MfaConfiguration":"ON"}}`},
+		"a pool without a mode":  {"DescribeUserPool " + pool: `{"UserPool":{"Id":"` + pool + `","Arn":"arn:` + pool + `","UserPoolTags":{"` + cognitoidp.PoolMFATag + `":"true"}}}`},
 		"no mode":                {"GetUserPoolMfaConfig " + pool: `{}`},
 		"an unknown mode":        {"GetUserPoolMfaConfig " + pool: `{"MfaConfiguration":"SOMETIMES"}`},
 		"an answer without JSON": {"GetUserPoolMfaConfig " + pool: `null`},
@@ -369,8 +368,8 @@ func TestASlowPoolInventoryIsRepairedToItsLastPool(t *testing.T) {
 	restoreStep = 2 * time.Second
 	const last = "us-east-1_Other"
 	i := &interrupted{
-		// The last pool takes nine calls and all pools together fifteen.
-		delay: 150 * time.Millisecond,
+		// The last pool takes seven calls and all pools together thirteen.
+		delay: 180 * time.Millisecond,
 		modes: map[string]string{"us-east-1_Archive": "OPTIONAL", "us-east-1_Gone": "OPTIONAL", "us-east-1_Plain": "OPTIONAL", last: "OPTIONAL"},
 		marks: map[string]string{last: "true"},
 		fails: map[string]int{"2": 1},
@@ -544,7 +543,6 @@ func TestAGateLetsOneWriterIn(t *testing.T) {
 }
 
 func TestEmulatorPoolsTranslatesItsAnswers(t *testing.T) {
-	form, want := "", ""
 	pools := emulatorPools{signInEmulator(t, func(w http.ResponseWriter, r *http.Request, target, body string) {
 		switch {
 		case target == "AdminGetUser":
@@ -557,12 +555,8 @@ func TestEmulatorPoolsTranslatesItsAnswers(t *testing.T) {
 			_, _ = io.WriteString(w, `{"errorMessage":"no"}`)
 		case r.URL.Path == "/2015-03-31/functions/gone/invocations":
 			w.WriteHeader(http.StatusNotFound)
-		case r.URL.Path == "/books/login" && r.Method == http.MethodGet && r.URL.RawQuery == "client_id=c" && r.Header.Get("Content-Type") == "":
-			_, _ = io.WriteString(w, form)
-		case r.URL.Path == "/books/login" && r.URL.RawQuery == "client_id=c" && body == want && r.Header.Get("Content-Type") == "application/x-www-form-urlencoded" && r.Header.Get("Authorization") == "":
-			http.Redirect(w, r, "https://127.0.0.1:1/cb?code=x", http.StatusFound)
 		default:
-			_, _ = io.WriteString(w, "the page again")
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
 		}
 	})}
 	var failure cognitoidp.OwnerFailure
@@ -581,29 +575,74 @@ func TestEmulatorPoolsTranslatesItsAnswers(t *testing.T) {
 			t.Errorf("ran %s", function)
 		}
 	}
-	filled := url.Values{"username": {"u"}, "password": {"p"}}
-	page := reservedPools(pools)
-	form, want = loginPage(""), "password=p&username=u"
-	if u, err := page.SignIn(t.Context(), "books", url.Values{"client_id": {"c"}}, filled); err != nil || u.Query().Get("code") != "x" {
-		t.Errorf("%v %v", u, err)
-	}
-	if u, err := page.SignIn(t.Context(), "books", nil, filled); err == nil {
-		t.Fatalf("a page without a code gave %v", u)
-	}
-	form, want = "<p>no form</p>", ""
-	if u, err := page.SignIn(t.Context(), "books", url.Values{"client_id": {"c"}}, filled); err == nil || u != nil {
-		t.Errorf("a page without a login form: %v %v", u, err)
-	}
-	if len(filled) != 2 {
-		t.Errorf("the caller's form changed: %v", filled)
-	}
 }
 
-const loginControls = `<input id="username" name="username" type="text"><input id="password" name="password" type="password">`
+const (
+	loginAddress = "https://127.0.0.1:9328/pool/login"
+	loginInputs  = `<input id="username" name="username" type="text"><input id="password" name="password" type="password"><input name="signInSubmitButton" type="submit" value="Sign in">`
+)
 
-// loginPage is a login form with these controls before its own.
-func loginPage(controls string) string {
-	return `<form method="post">` + controls + loginControls + `</form>`
+// loginPage is a login form for address with these controls before its own.
+func loginPage(address, controls string) string {
+	return `<form method="post" action="` + address + `?client_id=c&amp;state=s">` + controls + loginInputs + `</form>`
+}
+
+func TestASignInNeedsACompletePageAndOneAddress(t *testing.T) {
+	const back = "https://127.0.0.1:1/cb?code=x"
+	const stage = `<input type="hidden" name="stage" value="login">`
+	type reply struct {
+		status    int
+		page      func(login string) string
+		locations []string
+	}
+	same := func(login string) string { return login }
+	shown, moved := reply{http.StatusOK, same, nil}, reply{http.StatusFound, same, []string{back}}
+	for name, tc := range map[string]struct {
+		form, answer reply
+		posts        int
+		accepted     bool
+	}{
+		"complete":                     {shown, moved, 1, true},
+		"a page with a failure":        {reply{http.StatusInternalServerError, same, nil}, moved, 0, false},
+		"a page that is partial":       {reply{http.StatusPartialContent, same, nil}, moved, 0, false},
+		"a page without a form":        {reply{http.StatusOK, func(string) string { return "<p>Try again later.</p>" }, nil}, moved, 0, false},
+		"a page of the largest size":   {reply{http.StatusOK, func(login string) string { return login + strings.Repeat(" ", routeObjectLimit-len(login)) }, nil}, moved, 1, true},
+		"a page that goes on":          {reply{http.StatusOK, func(login string) string { return login + strings.Repeat(" ", routeObjectLimit-len(login)) + login }, nil}, moved, 0, false},
+		"the page again":               {shown, shown, 1, false},
+		"an address with a success":    {shown, reply{http.StatusOK, same, []string{back}}, 1, false},
+		"no address":                   {shown, reply{http.StatusFound, same, nil}, 1, false},
+		"two addresses":                {shown, reply{http.StatusFound, same, []string{back, "https://127.0.0.1:1/cb?code=y"}}, 1, false},
+		"the same address twice":       {shown, reply{http.StatusFound, same, []string{back, back}}, 1, false},
+		"an answer that is incomplete": {shown, reply{http.StatusFound, func(string) string { return strings.Repeat(" ", routeObjectLimit+1) }, []string{back}}, 1, false},
+	} {
+		posts := 0
+		pools := reservedPools{signInEmulator(t, func(w http.ResponseWriter, r *http.Request, _, body string) {
+			next := tc.form
+			if r.Method == http.MethodPost {
+				posts++
+				next = tc.answer
+				if body != "password=p&signInSubmitButton=Sign+in&stage=login&username=u" || r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
+					t.Errorf("%s: sent %q", name, body)
+				}
+			}
+			if r.URL.Path != "/books/login" || r.URL.RawQuery != "client_id=c" || r.Header.Get("Authorization") != "" {
+				t.Errorf("%s: asked for %s", name, r.URL)
+			}
+			for _, location := range next.locations {
+				w.Header().Add("Location", location)
+			}
+			w.WriteHeader(next.status)
+			_, _ = io.WriteString(w, next.page(loginPage("https://"+r.Host+"/books/login", stage)))
+		})}
+		filled := url.Values{"username": {"u"}, "password": {"p"}, "signInSubmitButton": {"Sign in"}}
+		target, err := pools.SignIn(t.Context(), "books", url.Values{"client_id": {"c"}}, filled)
+		if (err == nil) != tc.accepted || tc.accepted && target.String() != back || !tc.accepted && target != nil || posts != tc.posts {
+			t.Errorf("%s: %v %v after %d posts", name, target, err, posts)
+		}
+		if len(filled) != 3 {
+			t.Errorf("%s: the caller's form changed: %v", name, filled)
+		}
+	}
 }
 
 func TestLoginFieldsAreTheHiddenOnesOfTheLoginForm(t *testing.T) {
@@ -627,44 +666,72 @@ func TestLoginFieldsAreTheHiddenOnesOfTheLoginForm(t *testing.T) {
 </body>
 </html>
 `, "_csrf=ce13172207b14803"},
-		"a script with a < before the form": {`<script>if(1 < 2) {}</script>` + loginPage(stage), "stage=login"},
-		"a disabled hidden field":           {loginPage(stage + `<input type="hidden" name="old" value="off" disabled>`), "stage=login"},
-		"another form":                      {loginPage(stage) + `<form><input type="hidden" name="stage" value="reset"></form>`, "stage=login"},
-		"controls in text and outside":      {`<!-- <input type="hidden" name="a"> --><title><input type="hidden" name="b"></title><style><input type="hidden" name="c"></style><input type="hidden" name="d"><p>1 < 2</p>` + loginPage(stage), "stage=login"},
-		"plain values and references":       {loginPage("<INPUT TYPE=HIDDEN NAME=step><input type='hidden' name=\"_csrf\"\r\nvalue='a&amp;b&#33;&#x21;'/>"), "_csrf=a%26b%21%21&step="},
+		"no hidden field":             {loginPage(loginAddress, ""), ""},
+		"controls in text":            {`<!-- <input type="hidden" name="a"> --><title><input type="hidden" name="b"></title><style><input type="hidden" name="c"></style><p>1 < 2</p>` + loginPage(loginAddress, stage), "stage=login"},
+		"plain values and references": {loginPage(loginAddress, "<INPUT TYPE=HIDDEN NAME=step><input type='hidden' name=\"_csrf\"\r\nvalue='a&amp;b&#33;&#x21;'/>"), "_csrf=a%26b%21%21&step="},
 	} {
-		if got, err := loginFields([]byte(tc.page)); err != nil || got.Encode() != tc.want {
+		if got, err := loginFields([]byte(tc.page), loginAddress); err != nil || got.Encode() != tc.want {
 			t.Errorf("%s: %q %v", name, got.Encode(), err)
 		}
 	}
 }
 
-func TestLoginFieldsRefusesAPageThatItCannotReadExactly(t *testing.T) {
-	login := loginPage("")
+// Only the known form is filled in. That refuses, on purpose, also pages that a
+// browser could send without harm, such as one with a second form.
+func TestLoginFieldsRefusesEveryOtherPage(t *testing.T) {
+	login := loginPage(loginAddress, "")
+	replace := func(old, new string) string {
+		if !strings.Contains(login, old) {
+			t.Fatalf("the login page has no %s", old)
+		}
+		return strings.Replace(login, old, new, 1)
+	}
 	for name, page := range map[string]string{
-		"nothing":                     "",
-		"no login form":               `<form><input name="username"></form>`,
-		"the login fields are apart":  `<form><input name="username"></form><form><input name="password"></form>`,
-		"a disabled login field":      `<form><input name="username"><input name="password" disabled></form>`,
-		"two login forms":             login + login,
-		"an unclosed form":            `<form>` + loginControls,
-		"a form inside a form":        `<form>` + login,
-		"a stray end of a form":       `</form>` + login,
-		"an unclosed script":          login + `<script>if (1 < 2) {}`,
-		"a comment in a script":       `<script><!--<script></script>` + login,
-		"an unclosed comment":         login + `<!-- `,
-		"a comment that ends at once": `<!-->` + login + `-->`,
-		"an unclosed tag":             login + `<input type="hidden"`,
-		"an unclosed quote":           `<p class="x>` + login,
-		"a template":                  `<template>` + login + `</template>`,
-		"a disabled field set":        loginPage(`<fieldset disabled><input type="hidden" name="old"></fieldset>`),
-		"a repeated attribute":        loginPage(`<input type="hidden" name="a" name="b">`),
-		"a control of another form":   loginPage(`<input type="hidden" name="a" form="other">`),
-		"a named reference":           loginPage(`<input type="hidden" name="a" value="&copy">`),
-		"a processing instruction":    `<?xml version="1.0"?>` + login,
-		"a NUL character":             login + "\x00",
+		"nothing":                       "",
+		"no login form":                 `<form method="post" action="` + loginAddress + `"></form>`,
+		"no user name":                  replace(`<input id="username" name="username" type="text">`, ""),
+		"no password":                   replace(`<input id="password" name="password" type="password">`, ""),
+		"no button":                     replace(`<input name="signInSubmitButton" type="submit" value="Sign in">`, ""),
+		"only hidden login fields":      replace(loginInputs, `<input type="hidden" name="username"><input type="hidden" name="password"><input type="hidden" name="signInSubmitButton">`),
+		"a hidden user name as well":    loginPage(loginAddress, `<input type="hidden" name="username" value="u">`),
+		"a hidden password at the end":  replace(`</form>`, `<input type="hidden" name="password"></form>`),
+		"a password that is shown":      replace(`type="password"`, `type="text"`),
+		"a control without a type":      replace(` type="text"`, ""),
+		"a disabled login field":        replace(`type="password"`, `type="password" disabled`),
+		"a login field for reading":     replace(`type="text"`, `type="text" readonly`),
+		"a button with its own address": replace(`type="submit"`, `type="submit" formaction="/other"`),
+		"a hidden field twice":          loginPage(loginAddress, `<input type="hidden" name="a"><input type="hidden" name="a">`),
+		"a hidden field without a name": loginPage(loginAddress, `<input type="hidden" value="a">`),
+		"a disabled hidden field":       loginPage(loginAddress, `<input type="hidden" name="old" disabled>`),
+		"one more field to fill in":     loginPage(loginAddress, `<input type="text" name="code">`),
+		"another button":                loginPage(loginAddress, `<button name="cancel">Cancel</button>`),
+		"a control before the form":     `<input type="hidden" name="a">` + login,
+		"a control after the form":      login + `<input type="hidden" name="a">`,
+		"two login forms":               login + login,
+		"another form":                  login + `<form method="post" action="` + loginAddress + `"></form>`,
+		"a form inside a form":          loginPage(loginAddress, login),
+		"a form for another page":       loginPage("https://127.0.0.1:9328/other/login", ""),
+		"a form without an address":     replace(` action="`+loginAddress+`?client_id=c&amp;state=s"`, ""),
+		"a form that is a query":        replace(`method="post"`, `method="get"`),
+		"a form in another encoding":    replace(`method="post"`, `method="post" enctype="multipart/form-data"`),
+		"an unclosed form":              replace(`</form>`, ""),
+		"a stray end of a form":         `</form>` + login,
+		"a script":                      `<script></script>` + login,
+		"an unclosed style":             login + `<style>p {}`,
+		"an unclosed comment":           login + `<!-- `,
+		"a comment that ends at once":   `<!-->` + login + `-->`,
+		"an unclosed tag":               login + `<p id="x"`,
+		"an unclosed quote":             `<p class="x>` + login,
+		"a template":                    `<template>` + login + `</template>`,
+		"a disabled field set":          loginPage(loginAddress, `<fieldset disabled><input type="hidden" name="old"></fieldset>`),
+		"a repeated attribute":          loginPage(loginAddress, `<input type="hidden" name="a" name="b">`),
+		"a control of another form":     loginPage(loginAddress, `<input type="hidden" name="a" form="other">`),
+		"a named reference":             loginPage(loginAddress, `<input type="hidden" name="a" value="&copy">`),
+		"a page that moves the browser": `<meta http-equiv="refresh" content="0">` + login,
+		"a processing instruction":      `<?xml version="1.0"?>` + login,
+		"a NUL character":               login + "\x00",
 	} {
-		if got, err := loginFields([]byte(page)); err == nil {
+		if got, err := loginFields([]byte(page), loginAddress); err == nil {
 			t.Errorf("%s: %q", name, got.Encode())
 		}
 	}

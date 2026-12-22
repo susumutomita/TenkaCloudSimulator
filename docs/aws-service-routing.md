@@ -804,14 +804,23 @@ the pool:
 | Single logout | `<origin>/<domain>/saml2/logout` |
 
 `GetSigningCertificate` returns the certificate that signs the requests, for
-each pool and caller that the emulator accepts. It changes with every start. The provider's `MetadataURL` must use HTTPS on
-`127.0.0.1`. It can have a query, such as `?appid=<application ID>`.
+each pool and caller that the emulator accepts. It changes with every start.
+
+The provider's `MetadataURL` must use HTTPS with a numeric loopback host, such
+as `127.0.0.1`, and a port. It can have a query, such as
+`?appid=<application ID>`. The sign-in page in the metadata must be an HTTPS
+address of `127.0.0.1` with any port, and so must the sign-out page if the
+provider has `IDPSignout`. From any other host, or without TLS, the browser
+would not send the cookie that belongs to the sign-in, so Tenka refuses the
+sign-in before it starts.
 
 A browser that opens `/oauth2/authorize` with `identity_provider`, or
 `/logout`, moves to this listener. Without `identity_provider` it reaches the
 emulator's own page. As in Cognito, PKCE is optional. A request that uses it
 needs `code_challenge_method=S256` and a valid `code_challenge`, or it is
-refused at once.
+refused at once. So is a callback URL with a query or a fragment, because the
+emulator appends `?code=` to it as it is, and an empty `state`, because the
+emulator does not return it.
 
 After a valid answer from the identity provider, Tenka does the following:
 
@@ -819,17 +828,20 @@ After a valid answer from the identity provider, Tenka does the following:
    `PreAuthentication` for a returning one. The trigger can refuse the user.
    Changes in its answer are ignored.
 2. It creates or updates the user `<provider>_<NameID>` with the mapped
-   attributes, links the identity and adds the user to the group
-   `<pool ID>_<provider>`.
+   attributes. A new user joins the group `<pool ID>_<provider>`, and then gets
+   the link to the identity.
 3. It runs `PostConfirmation` for a new user, or `PostAuthentication` for a
    returning one.
 4. It signs that user in at the emulator and returns the emulator's code to
    the application.
 
-For step 4 Tenka reads the emulator's sign-in page. It sends back the enabled
-hidden fields of the one form that has the `username` and `password` inputs.
-It reads only the elements of a plain form page, comments, and the text of
-`script`, `style` and `title`. The sign-in fails if the page has anything else.
+For step 4 Tenka fills in the emulator's sign-in page. The page must arrive
+completely with status 200 and have one form. That form posts to the address of
+the page and has the text field `username`, the password field `password`, the
+button `signInSubmitButton` and otherwise only hidden fields, each with its own
+name. The sign-in fails for any other page, such as one with a script, a
+disabled field or a second form, and for an answer that does not name exactly
+one address.
 
 The emulator gives no code while a pool requires MFA. For such a pool Tenka
 sets MFA to optional for the length of step 4 and then restores it. Requests
@@ -841,31 +853,43 @@ domains. Requests that go directly to the emulator, such as its own sign-in
 page, do not wait either.
 
 The pool carries the tag `tenka:mfa-required` with the value `true` until the
-requirement is back. Tenka looks at the tag again right before each change of
-the requirement or of the tag. If somebody removes the tag or gives it another
-value, Tenka leaves the pool as it is. Cognito has no conditional change, so a
-change that reaches the emulator directly between that look and Tenka's change
-can be overwritten. The same holds for a change of Tenka that the emulator
-applies only after Tenka stopped waiting for it: MFA could then stay optional
-without the tag. A pool that requires MFA and already has the tag with
-another value gets no sign-in until you remove it. If somebody changes the MFA
-setting while Tenka marks the pool, Tenka keeps the new setting and removes the
-mark. If the emulator refuses the restoration or answers incompletely, Tenka
-repeats it, the browser gets no code and the requests keep waiting. If the
-simulator stops in between, the next one restores every pool with that tag at
-its start, also without this feature. To keep MFA optional in such a pool,
-remove the tag before you start it. That repair at the start gives each page of
-the pool list and each pool one minute, and has no limit for all pools together.
+requirement is back. Right before each change of the requirement, Tenka reads
+the tag and the MFA mode in one description of the pool. If somebody removes the
+tag or gives it another value, Tenka leaves the pool as it is, and it keeps a
+mode that somebody else has set. Cognito has no conditional change, so a change
+of the tag or the mode that reaches the emulator directly between that
+description and Tenka's change can be overwritten. The description does not show
+the other MFA settings, such as the allowed factors. Tenka reads them one call
+earlier, so a change of those can also be overwritten from then on.
+A change of Tenka itself can reach the pool after Tenka stopped waiting for it.
+MFA could then stay optional without the tag.
 
-A first sign-in is done once the emulator has shown that the user is confirmed,
-linked to the identity and in the provider's group. If it fails before that,
-Tenka removes the user before the next sign-in of the same user begins, but only
-if an answer of the emulator has shown that this sign-in made it. A failure
-after that point keeps the user, also one of the `PostConfirmation` trigger or
-of the code. The next sign-in is then one of a returning user, so
-`PostConfirmation` does not run again. If an answer is lost, or the simulator
-stops in between, a user without an identity can stay in the pool. Later
-sign-ins with its name are then refused until you delete that user.
+A pool that requires MFA and already has the tag with another value gets no
+sign-in until you remove it. If somebody changes the MFA setting while Tenka
+marks the pool, Tenka keeps the new setting and removes the mark. If the
+emulator refuses the restoration or answers incompletely, Tenka repeats it, the
+browser gets no code and the requests keep waiting. If the simulator stops in
+between, the next one restores every pool with that tag at its start, also
+without this feature. To keep MFA optional in such a pool, remove the tag before
+you start it. That repair at the start gives each page of the pool list and each
+pool one minute, and has no limit for all pools together.
+
+A first sign-in is done once the emulator has accepted the user into the
+provider's group and then shows the user that this sign-in made with the link to
+the identity. If it fails before that, Tenka removes the user before the next
+sign-in of the same user begins, but only if an answer of the emulator has shown
+that this sign-in made it. A failure after that point keeps the user, also one
+of the `PostConfirmation` trigger or of the code. The next sign-in is then one
+of a returning user, so `PostConfirmation` does not run again, also if the
+simulator stopped before it ran. The link is the last step, so every linked user
+is in the group. A lost answer, or a stop of the simulator before the link, can
+leave a user without an identity in the pool. Later sign-ins with its name are
+then refused until you delete that user.
+
+Tenka counts only complete answers about the user or the import job in question.
+While it does not know what became of them, the next sign-ins of that user wait,
+and get HTTP 503 if it takes too long. A restart of the simulator ends that
+wait.
 
 A sign-out reaches the identity provider only while the pool still has the
 provider of the sign-in, with the same metadata address or document. Otherwise
