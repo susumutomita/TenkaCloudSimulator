@@ -26,8 +26,11 @@ def check_catalog_panel_transitions(page, team, descriptors):
     select('managedblockchain')
     expect(heading('Fabric networks')).to_be_visible()
     expect(heading('IoT certificates')).to_have_count(0)
-    with page.expect_response(lambda r: r.url == team.endpoint + '/accounts') as response:
-        select('securityhub')
+    capabilities = team.endpoint + '/_simulator/v1/capabilities'
+    with page.expect_response(lambda r: r.url == capabilities and r.status == 200) as verified:
+        with page.expect_response(lambda r: r.url == team.endpoint + '/accounts') as response:
+            select('securityhub')
+    assert verified.value.request.method == 'GET'
     denied = response.value
     assert denied.request.method == 'GET' and denied.status == 401
     assert denied.headers['x-amzn-errortype'].split(':')[0] == 'InvalidAccessException'
@@ -42,7 +45,7 @@ def check_catalog_panel_transitions(page, team, descriptors):
     expect(refresh).to_be_enabled()
     signed_out = page.evaluate("async () => (await fetch('/_simulator/logout', {method: 'POST', credentials: 'same-origin'})).status")
     assert signed_out == 204
-    with page.expect_response(lambda r: r.url == team.endpoint + '/_simulator/v1/capabilities' and r.status == 401):
+    with page.expect_response(lambda r: r.url == capabilities and r.status == 401):
         with page.expect_response(lambda r: r.url == team.endpoint + '/accounts' and r.status == 401):
             refresh.click()
     expect(page.get_by_label('Access token', exact=True)).to_be_visible()
