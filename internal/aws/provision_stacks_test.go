@@ -1510,12 +1510,15 @@ func TestRoleKeysAreKeptOnlyForProvisioning(t *testing.T) {
 		}
 	}
 	// The end of the first grant leaves a later one of the same session alone.
-	later := bytes.Replace(grant, []byte(now.Add(200*time.Millisecond).UTC().Format(time.RFC3339Nano)), []byte(now.Add(time.Hour).UTC().Format(time.RFC3339Nano)), 1)
+	until := func(end time.Time) []byte { return []byte(end.UTC().Format(time.RFC3339Nano)) }
+	first := until(now.Add(200 * time.Millisecond))
+	now = time.Now()
+	grant, later := bytes.Replace(grant, first, until(now.Add(200*time.Millisecond)), 1), bytes.Replace(grant, first, until(now.Add(time.Hour)), 1)
 	grants = &emulatorRoleGrants{until: map[[32]byte]time.Time{}, keep: true}
 	if !grants.remember(grant, now) || !grants.remember(later, now.Add(300*time.Millisecond)) {
 		t.Fatal("grant refused")
 	}
-	time.Sleep(time.Until(now.Add(300 * time.Millisecond)))
+	time.Sleep(time.Until(now.Add(400 * time.Millisecond)))
 	if secret(grants, token, time.Now()) != "s" {
 		t.Error("the end of an earlier grant removed the key of a later one")
 	}

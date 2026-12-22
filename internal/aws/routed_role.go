@@ -163,6 +163,9 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			return deny()
 		}
 	}
+	if sig.service == "cloudformation" {
+		routes.expectRequests(sig.region, body)
+	}
 	if prepares {
 		// Every request that the role's key signs ends with the grant.
 		granted, expire := context.WithDeadline(r.Context(), end)
@@ -174,11 +177,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			cfnError(w, err)
 			return true
 		}
-		routes.expectRequests(sig, body)
 		if !bytes.Equal(prepared, body) {
-			if granted.Err() != nil {
-				return deny()
-			}
 			resp, err := routes.emulator.signed(prepare, caller, sig.region, sig.service, http.MethodPost, "/", nil, prepared)
 			if err != nil {
 				http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
@@ -224,7 +223,6 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	}
 	resp, err := routes.emulator.transport.RoundTrip(request)
 	if err != nil {
-		routes.expectRequests(sig, body) // The emulator can have accepted the call.
 		http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
 		return true
 	}

@@ -592,6 +592,7 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		// A preparation or a composite stack can take longer than the server
 		// gives an answer.
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(cfnMutationWriteBudget))
+		routes.expectRequests(s.region, body)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), relayDeadline)
 	defer cancel()
@@ -599,7 +600,6 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		return true
 	}
 	if s.service == "cloudformation" && routes.stacks != nil {
-		routes.expectRequests(s, body)
 		if routes.stacks.serve(r.Context(), w, routes.emulator, s.region, body) {
 			return true
 		}
@@ -637,7 +637,6 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		defer stop()
 		ctx = renewed
 	}
-	routes.expectRequests(s, body)
 	resp, err := routes.emulator.send(ctx, s, r.Method, r.URL.Path, q, r.Header, body)
 	if err != nil {
 		http.Error(w, "Local AWS Emulator unavailable", 502)
@@ -660,22 +659,20 @@ func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, re
 }
 
 // expectRequests starts reading the provisioning queue of a region if a call
-// can end a resource of a stack there. It does not wait for the answer to the
-// call: the answer can get lost, and the stack still waits for its resource.
-func (routes *ServiceRoutes) expectRequests(s sdkSignature, body []byte) {
-	if s.service != "cloudformation" || routes.channel == nil {
+// to CloudFormation can end a resource of a stack there. It does not wait for
+// the answer to the call: the answer can get lost, and the stack still waits
+// for its resource.
+func (routes *ServiceRoutes) expectRequests(region string, body []byte) {
+	if routes.channel == nil {
 		return
 	}
 	if fields, _ := url.ParseQuery(string(body)); stackChanges[fields.Get("Action")] {
-		routes.channel.drain(s.region)
+		routes.channel.drain(region)
 	}
 }
 
 func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, r *http.Request, resp *http.Response, s sdkSignature, body []byte) bool {
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusOK {
-		routes.expectRequests(s, body)
-	}
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.StatusCode != 304 {
 		http.Error(w, "Local AWS Emulator redirect refused", 502)
 		return true
