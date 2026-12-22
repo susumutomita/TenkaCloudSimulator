@@ -88,19 +88,74 @@ func TestAnAnswerArrivesBeforeTheStackGivesUp(t *testing.T) {
 	}
 }
 
-func TestARequestWithoutEnoughTimeDoesNoWork(t *testing.T) {
+func TestARequestThatComesTooLateDoesNoWork(t *testing.T) {
+	s := newDeploymentStage(t)
+	s.during("CREATE_IN_PROGRESS")
+	body, err := s.channel.result(t.Context(), "us-east-1", customRequest{RequestType: "Create", StackId: testStack, RequestId: "r", LogicalResourceId: "Deploy", ResourceType: provision.DeploymentType,
+		ResourceProperties: []byte(`{"ServiceTimeout":"60"}`), sent: time.Now().Add(-time.Minute)}, []byte("late"))
+	if err != nil || !strings.Contains(string(body), "ServiceTimeout: too little time") || len(s.calls) != 0 {
+		t.Errorf("%s %v, calls %v", body, err, s.calls)
+	}
+}
+
+// The shortest ServiceTimeout is one second. The pause that the emulator needs
+// is half of it.
+func TestAnAnswerMeetsAShortTimeout(t *testing.T) {
+	hang := func(s *deploymentStage) {
+		first := true
+		s.instead("PUT /answer", func(_ http.ResponseWriter, r *http.Request) bool {
+			if !first {
+				return false
+			}
+			first = false
+			s.mu.Unlock()
+			<-r.Context().Done()
+			s.mu.Lock()
+			return true
+		})
+	}
 	for name, test := range map[string]struct {
-		age   time.Duration
-		pause time.Duration
-	}{"a late message": {time.Minute, 0}, "a short timeout": {0, time.Minute}} {
+		seconds int
+		prepare func(*deploymentStage)
+		status  string
+		puts    int // at least
+	}{
+		"no work":                      {1, nil, "SUCCESS", 1},
+		"a pause longer than the time": {2, func(s *deploymentStage) { s.channel.pause = 5 * time.Second }, "SUCCESS", 1},
+		"a failed attempt":             {1, func(s *deploymentStage) { s.failing["PUT /answer"] = 1 }, "SUCCESS", 2},
+		"an attempt that hangs":        {2, hang, "SUCCESS", 2},
+		"a newer slow request": {1, func(s *deploymentStage) {
+			slow := &channelWork{sent: time.Now().Add(time.Minute), stop: func() { t.Error("an earlier request ended a later one") }, done: make(chan struct{})}
+			s.channel.active[testStack+" PoolTenkaMfa"] = []*channelWork{slow}
+		}, "FAILED", 1},
+		"a newer slow request and an attempt that hangs": {2, func(s *deploymentStage) {
+			s.channel.active[testStack+" PoolTenkaMfa"] = []*channelWork{{sent: time.Now().Add(time.Minute), done: make(chan struct{})}}
+			hang(s)
+		}, "FAILED", 2},
+	} {
 		s := newDeploymentStage(t)
-		s.during("CREATE_IN_PROGRESS")
-		s.channel.pause = test.pause
-		body, err := s.channel.result(t.Context(), "us-east-1", customRequest{RequestType: "Create", StackId: testStack, RequestId: "r", LogicalResourceId: "Deploy", ResourceType: provision.DeploymentType,
-			ResourceProperties: []byte(`{"ServiceTimeout":"60"}`), sent: time.Now().Add(-test.age)}, []byte(name))
-		if err != nil || !strings.Contains(string(body), "ServiceTimeout: too little time") || len(s.calls) != 0 {
-			t.Errorf("%s: %s %v, calls %v", name, body, err, s.calls)
+		s.channel.pause = answerPause
+		if test.prepare != nil {
+			test.prepare(s)
 		}
+		message := []byte(s.message(t, map[string]any{"RequestType": "Delete", "RequestId": "r", "LogicalResourceId": "PoolTenkaMfa", "PhysicalResourceId": "p", "ResourceType": provision.MFAType, "ResourceProperties": map[string]any{"ServiceTimeout": test.seconds}}))
+		sent := time.Now()
+		err := s.channel.answer(t.Context(), "us-east-1", sent, message)
+		took := time.Since(sent)
+		if err != nil || len(s.answers) == 0 || s.answers[0].Status != test.status || s.called("PUT /answer") < test.puts || took >= time.Duration(test.seconds)*time.Second || took < answerPause-20*time.Millisecond {
+			t.Errorf("%s: %v %+v after %v and %d attempts", name, err, s.answers, took, s.called("PUT /answer"))
+		}
+	}
+}
+
+// The first copy gives the only answer. Another copy does not outlast the stack.
+func TestACopyWaitsOnlyAsLongAsTheStack(t *testing.T) {
+	s := newDeploymentStage(t)
+	message := []byte(s.message(t, map[string]any{"RequestType": "Delete", "RequestId": "r", "LogicalResourceId": "PoolTenkaMfa", "PhysicalResourceId": "p", "ResourceType": provision.MFAType, "ResourceProperties": map[string]any{"ServiceTimeout": "1"}}))
+	s.channel.requests[sha256.Sum256(message)] = &channelWork{done: make(chan struct{})}
+	begun := time.Now()
+	if err := s.channel.answer(t.Context(), "us-east-1", begun, message); err != nil || len(s.answers) != 0 || time.Since(begun) < 900*time.Millisecond || time.Since(begun) > 3*time.Second {
+		t.Errorf("%v %+v after %v", err, s.answers, time.Since(begun))
 	}
 }
 

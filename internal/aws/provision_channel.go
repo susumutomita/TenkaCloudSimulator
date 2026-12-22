@@ -35,10 +35,11 @@ const (
 	// comes back soon.
 	channelHidden = 30 * time.Second
 
-	answerCall    = 4 * time.Second  // for one attempt to send an answer
-	answerReserve = 12 * time.Second // of a ServiceTimeout, for sending the answer
-	answerLimit   = 4096             // CloudFormation's limit for an answer
-	physicalLimit = 1024             // CloudFormation's limit for a physical ID
+	answerCall    = 4 * time.Second        // for one attempt to send an answer
+	answerRetry   = 200 * time.Millisecond // before the second attempt
+	answerReserve = 12 * time.Second       // of a ServiceTimeout, for sending the answer
+	answerLimit   = 4096                   // CloudFormation's limit for an answer
+	physicalLimit = 1024                   // CloudFormation's limit for a physical ID
 	reasonLimit   = 1024
 	sqsMedia      = "application/x-amz-json-1.0"
 	cognitoMedia  = "application/x-amz-json-1.1"
@@ -54,7 +55,7 @@ type provisionChannel struct {
 	workers  sync.WaitGroup
 	patience time.Duration // how long a new pool may stay unlisted
 	deadline time.Duration // for the work of one request
-	pause    time.Duration // the shortest time between a request and its answer
+	pause    time.Duration // between a request and its answer, see answerPause
 	hidden   time.Duration // see channelHidden
 
 	opening gate
@@ -74,6 +75,21 @@ type channelWork struct {
 	stop         context.CancelFunc
 	done         chan struct{}
 	body         []byte // the answer, or nil if the simulator stopped before it
+}
+
+// ended waits for the end of the work. It reports false if ctx ends before.
+func (w *channelWork) ended(ctx context.Context) bool {
+	select {
+	case <-w.done:
+		return true
+	case <-ctx.Done():
+	}
+	select {
+	case <-w.done:
+		return true
+	default:
+		return false
+	}
 }
 
 func newProvisionChannel(emulator *localEmulator) *provisionChannel {
@@ -441,8 +457,9 @@ type customResponse struct {
 // it accepts the answer.
 const answerPause = 500 * time.Millisecond
 
-// errNoAnswer is a request whose IDs leave no room for any answer.
-var errNoAnswer = errors.New("no answer fits the limit of CloudFormation")
+// errNoAnswer is a request that gets no answer: its IDs leave no room for one,
+// or its stack stopped waiting while another copy was at work.
+var errNoAnswer = errors.New("the request gets no answer")
 
 // answer returns nil when the request needs no further delivery.
 func (c *provisionChannel) answer(ctx context.Context, region string, sent time.Time, message []byte) error {
@@ -461,22 +478,32 @@ func (c *provisionChannel) answer(ctx context.Context, region string, sent time.
 	} else if err != nil {
 		return err
 	}
-	for wait := max(time.Until(received.Add(c.pause)), 0); ; {
+	// Each pause and each attempt takes at most half of the time that is left, so
+	// there is always time for another attempt. A request that arrives too late
+	// gets one attempt: the clock of the emulator can be wrong.
+	expiry := request.expiry()
+	late := !received.Before(expiry)
+	within := func(limit time.Duration) time.Duration {
+		if late {
+			return limit
+		}
+		return min(limit, time.Until(expiry)/2)
+	}
+	for wait, next := time.Until(received.Add(c.pause)), answerRetry; ; wait, next = next, min(2*next, 5*time.Second) {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(wait):
+		case <-time.After(within(wait)):
 		}
-		if c.send(ctx, request.ResponseURL, body) || time.Now().After(request.expiry()) {
+		if c.send(ctx, request.ResponseURL, body, within(answerCall)) || !time.Now().Before(expiry) {
 			return nil
 		}
-		wait = min(max(2*wait, 200*time.Millisecond), 5*time.Second)
 	}
 }
 
 // send reports whether the address took the answer or takes none any more.
-func (c *provisionChannel) send(ctx context.Context, address string, body []byte) bool {
-	ctx, cancel := context.WithTimeout(ctx, answerCall)
+func (c *provisionChannel) send(ctx context.Context, address string, body []byte, limit time.Duration) bool {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	put, err := http.NewRequestWithContext(ctx, http.MethodPut, address, bytes.NewReader(body))
 	if err != nil {
@@ -494,19 +521,21 @@ func (c *provisionChannel) send(ctx context.Context, address string, body []byte
 // result does the work of a request, or returns the answer from an earlier
 // delivery of the same message.
 func (c *provisionChannel) result(ctx context.Context, region string, request customRequest, message []byte) ([]byte, error) {
-	// Sending the answer belongs to the time that the stack waits.
-	left := time.Until(request.expiry())
+	// The stack waits until expiry. That time includes the wait for an earlier
+	// request, the work and the sending of the answer.
+	expiry := request.expiry()
+	left := time.Until(expiry)
 	working, stop := context.WithTimeout(ctx, min(c.deadline, left-min(answerReserve, left/2)))
 	defer stop()
 	id, resource := sha256.Sum256(message), request.StackId+" "+request.LogicalResourceId
-	work := &channelWork{sent: request.sent, expiry: request.expiry(), stop: stop, done: make(chan struct{})}
+	work := &channelWork{sent: request.sent, expiry: expiry, stop: stop, done: make(chan struct{})}
 	c.mu.Lock()
 	if known := c.requests[id]; known != nil {
 		c.mu.Unlock()
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-known.done:
+		waiting, end := context.WithDeadline(ctx, expiry)
+		defer end()
+		if !known.ended(waiting) {
+			return nil, cmp.Or(ctx.Err(), errNoAnswer)
 		}
 		if known.body == nil {
 			return nil, errors.New("the work of this request did not end")
@@ -536,10 +565,8 @@ func (c *provisionChannel) result(ctx context.Context, region string, request cu
 		}
 	}
 	for _, other := range before {
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-other.done:
+		if !other.ended(working) {
+			break // No time is left, so work refuses the request.
 		}
 	}
 	body, err := c.work(working, region, request)
@@ -579,7 +606,7 @@ func (c *provisionChannel) work(ctx context.Context, region string, request cust
 	if envelope, err := kept.encode(); err != nil || len(request.PhysicalResourceId) > physicalLimit || len(envelope) > answerLimit-reasonLimit {
 		return kept.refuse(provision.NewFault(answers, "", "the IDs of the request are longer than CloudFormation allows"))
 	}
-	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < c.pause {
+	if ctx.Err() != nil {
 		return kept.refuse(provision.NewFault(answers, "ServiceTimeout", "too little time is left for this change"))
 	}
 	physical, data, err := c.provision(ctx, region, request)
