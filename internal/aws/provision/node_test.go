@@ -3,8 +3,10 @@ package provision
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -71,12 +73,15 @@ func TestCompatLayersNamesEachRuntimeOnce(t *testing.T) {
 }
 
 func TestCompatLayerIsStable(t *testing.T) {
-	for name, want := range map[string]struct {
-		path string
-		text []byte
-	}{
-		"tenka-node-compat":   {"nodejs/tenka-compat.cjs", nodeCompat},
-		"tenka-python-compat": {"python/pkgutil.py", pythonCompat},
+	node := map[string]string{"nodejs/tenka-compat.cjs": string(nodeCompat), "nodejs/tenka-crypto.cjs": string(nodeCrypto)}
+	// The layer with selected requests keeps the file that NODE_OPTIONS loads.
+	egress := maps.Clone(node)
+	egress["nodejs/tenka-compat.cjs"] += "require(\"./tenka-egress.cjs\");\n"
+	egress["nodejs/tenka-egress.cjs"] = string(nodeEgress)
+	for name, want := range map[string]map[string]string{
+		"tenka-node-compat":   node,
+		EgressLayer:           egress,
+		"tenka-python-compat": {"python/pkgutil.py": string(pythonCompat)},
 	} {
 		first, err := CompatLayer(name)
 		second, again := CompatLayer(name)
@@ -84,18 +89,12 @@ func TestCompatLayerIsStable(t *testing.T) {
 			t.Fatalf("%s: %v %v", name, err, again)
 		}
 		names, content := unpack(t, first)
-		if len(names) != 1 || names[0] != want.path || content[want.path] != string(want.text) || len(want.text) == 0 {
+		if len(names) != len(want) || !maps.Equal(content, want) || slices.Contains(slices.Collect(maps.Values(want)), "") {
 			t.Errorf("%s: %q", name, names)
 		}
 	}
-	// The layer with selected requests keeps the file that NODE_OPTIONS loads.
-	archive, err := CompatLayer(EgressLayer)
-	if err != nil {
-		t.Fatal(err)
-	}
-	names, content := unpack(t, archive)
-	if !slices.Equal(names, []string{"nodejs/tenka-compat.cjs", "nodejs/tenka-egress.cjs"}) || content[names[0]] != string(nodeCompat)+"require(\"./tenka-egress.cjs\");\n" || content[names[1]] != string(nodeEgress) || len(nodeEgress) == 0 {
-		t.Errorf("%s: %q", EgressLayer, names)
+	if !strings.Contains(string(nodeCompat), `require("./`+strings.TrimPrefix(nodeCryptoFile, "nodejs/")+`")`) {
+		t.Errorf("nothing loads %s", nodeCryptoFile)
 	}
 	if archive, err := CompatLayer("Tools"); archive != nil || err != nil {
 		t.Errorf("another layer: %d bytes, %v", len(archive), err)

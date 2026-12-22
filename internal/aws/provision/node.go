@@ -14,6 +14,7 @@ import (
 const (
 	nodeCompatName   = "tenka-node-compat"
 	nodeCompatFile   = "nodejs/tenka-compat.cjs"
+	nodeCryptoFile   = "nodejs/tenka-crypto.cjs" // nodeCompat loads it at the first use.
 	nodePreload      = "--require=/opt/" + nodeCompatFile
 	nodeOptions      = "NODE_OPTIONS"
 	pythonCompatName = "tenka-python-compat"
@@ -32,6 +33,9 @@ const (
 //go:embed node_compat.cjs
 var nodeCompat []byte
 
+//go:embed node_crypto.cjs
+var nodeCrypto []byte
+
 //go:embed node_egress.cjs
 var nodeEgress []byte
 
@@ -47,9 +51,9 @@ func CompatLayer(name string) ([]byte, error) {
 	var files []layerFile
 	switch name {
 	case nodeCompatName:
-		files = []layerFile{{nodeCompatFile, nodeCompat}}
+		files = []layerFile{{nodeCompatFile, nodeCompat}, {nodeCryptoFile, nodeCrypto}}
 	case EgressLayer:
-		files = []layerFile{{nodeCompatFile, slices.Concat(nodeCompat, []byte(loadEgress))}, {egressFile, nodeEgress}}
+		files = []layerFile{{nodeCompatFile, slices.Concat(nodeCompat, []byte(loadEgress))}, {nodeCryptoFile, nodeCrypto}, {egressFile, nodeEgress}}
 	case pythonCompatName:
 		files = []layerFile{{pythonCompatFile, pythonCompat}}
 	default:
