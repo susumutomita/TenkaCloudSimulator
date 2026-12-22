@@ -58,9 +58,9 @@
     },
     {
       "path": "docs/aws-forecast.md",
-      "sha256": "7b64c94309c172f1bdbf10dcdf901c2fce2dd9a8a3ecdf64f2a84603eff8d6b3",
+      "sha256": "49e57e373f2668ea620ddeaa22784cdf9c09cce772df52708d26c3a01f34406f",
       "disposition": "documentation",
-      "reason": "States which numeric values an import accepts.",
+      "reason": "States how the simulator rounds an import's statistics.",
       "models": []
     },
     {
@@ -166,9 +166,9 @@
     },
     {
       "path": "internal/aws/catalog/forecast_import.go",
-      "sha256": "b7add58621a17e0a9425e85e6ff390576f8d3ed29a6163317cc24c45cd9f46f5",
+      "sha256": "c4ad74734d7605d7e428109d57c244d905db511fb5a4afaf23543119fafe1590",
       "disposition": "modeled",
-      "reason": "Computes the deviation without subtracting squares and refuses statistics that no finite float holds, through the existing failed-job path. States, transitions and authorization are unchanged.",
+      "reason": "Computes the statistics from exact sums and rounds each result once. States, transitions and authorization are unchanged.",
       "models": [
         {
           "id": "ForecastDatasetImports",
@@ -188,9 +188,9 @@
     },
     {
       "path": "internal/aws/catalog/forecast_import_test.go",
-      "sha256": "5b728c27fc6cd37fbd56971e2f2fa51cd13e686f7e83e1d0aa30c52fc50bb60a",
+      "sha256": "a59b6be84f8d65fccdd5118fb9a44091bf8e3937b68698414a3c2b8db3d1e407",
       "disposition": "modeled",
-      "reason": "Checks accurate deviations and that unrepresentable statistics keep the dataset's data.",
+      "reason": "Checks the statistics against rational arithmetic in both row orders and that a failed import keeps the dataset's bytes and rows.",
       "models": [
         {
           "id": "ForecastDatasetImports",

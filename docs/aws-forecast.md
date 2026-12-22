@@ -42,11 +42,11 @@ Accepted input:
 
 Job names are unique per dataset (`ResourceAlreadyExistsException`), and a Region holds at most 1,000 import jobs (quota page, `LimitExceededException`). The job ARN is `arn:aws:forecast:<Region>:<account>:dataset-import-job/<dataset name>/<job name>`.
 
-The job then reads the object as the role: the role must exist, trust `forecast.amazonaws.com` and be allowed `s3:GetObject` on the object by its identity policy. The CSV has no header (the "Dataset Guidelines for Forecast" page recommends omitting it), a comma delimiter, and one field per schema attribute in schema order. Integer and float fields must parse; an empty value counts in `CountNull` and `NaN` in `CountNan`. Other fields must not be empty. Timestamps must match the format. No field may hold a control character. A UTF-8 byte-order mark is skipped. A schema with a `geolocation` attribute is not imported. The sum and the squared deviations of a numeric attribute must fit a finite float64. Any of these problems, a missing object, an unusable role or a denied read stores the job as `CREATE_FAILED` with a `Message` and changes nothing else.
+The job then reads the object as the role: the role must exist, trust `forecast.amazonaws.com` and be allowed `s3:GetObject` on the object by its identity policy. The CSV has no header (the "Dataset Guidelines for Forecast" page recommends omitting it), a comma delimiter, and one field per schema attribute in schema order. Integer and float fields must parse; an empty value counts in `CountNull` and `NaN` in `CountNan`. Other fields must not be empty. Timestamps must match the format. No field may hold a control character. A UTF-8 byte-order mark is skipped. A schema with a `geolocation` attribute is not imported. Any of these problems, a missing object, an unusable role or a denied read stores the job as `CREATE_FAILED` with a `Message` and changes nothing else.
 
 A successful job is `ACTIVE` with:
 
-- `FieldStatistics` per schema attribute: `Count` (non-empty values), `CountDistinct`, `CountNull`, `CountNan`, and for integer and float attributes `Min`, `Max`, `Avg` and the population `Stddev` of the non-NaN values.
+- `FieldStatistics` per schema attribute: `Count` (non-empty values), `CountDistinct`, `CountNull`, `CountNan`, and for integer and float attributes `Min`, `Max`, `Avg` and the population `Stddev` of the non-NaN values. The simulator rounds `Avg` and `Stddev` once, from exact sums.
 - `DataSize`: the dataset's imported bytes divided by 10^9. `FULL` replaces the dataset's size with the object's; `INCREMENTAL` adds to it.
 
 These definitions are the simulator's own; the model describes the members but not how AWS computes them. The imported values are not kept, because no predictor can use them.
