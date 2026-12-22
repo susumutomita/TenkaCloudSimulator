@@ -399,7 +399,7 @@ var resourceStatus = regexp.MustCompile(`<ResourceStatus>[A-Z_]*</ResourceStatus
 // first. Each resource has its state in the running operation. The emulator can
 // record an end ahead of time. Older operations had every other state.
 func (f *fakeEmulator) events(page string) string {
-	const present, before = "<OperationId>two</OperationId>", "<OperationId>one</OperationId>"
+	const present, before = "<OperationId>two</OperationId><Timestamp>2026-01-01T00:00:02Z</Timestamp>", "<OperationId>one</OperationId><Timestamp>2026-01-01T00:00:01Z</Timestamp>"
 	const stack = "<member><LogicalResourceId>s</LogicalResourceId><PhysicalResourceId>arn:aws:cloudformation:us-east-1:000000000000:stack/s/1</PhysicalResourceId><ResourceStatus>%s</ResourceStatus>" + present + "</member>"
 	event := func(logical, resource, status, operation string) string {
 		if status != "" {

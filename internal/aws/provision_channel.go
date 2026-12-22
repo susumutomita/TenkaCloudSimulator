@@ -660,13 +660,13 @@ func (c *provisionChannel) listed(ctx context.Context, region, stack, logical st
 	return answer.Resource, err
 }
 
-// asks waits until the stack of a request changes its resource in this way.
-// CloudFormation records that change just before it sends the request. So a
-// message that arrives again when its stack is at rest has no effect, and a
-// late one cannot undo a rollback that has begun since. The list of resources
-// does not suffice: a rollback removes them from it, or leaves them complete,
-// while it still changes them. The newest event of the resource does not
-// either, because the emulator can record the end of a change ahead of time.
+// asks waits until the stack of a request changes its resource in this way, in
+// the operation that sent the request. So a message that arrives again when its
+// stack is at rest has no effect, and a late one cannot undo a rollback that
+// has begun since. The list of resources does not suffice: a rollback removes
+// them from it, or leaves them complete, while it still changes them. The
+// newest event of the resource and the times of its events do not either,
+// because the emulator records them ahead of time. It guesses the times.
 func (c *provisionChannel) asks(ctx context.Context, region string, request customRequest, status string) error {
 	return c.poll(ctx, func(ctx context.Context) error {
 		var stack struct {
@@ -679,23 +679,19 @@ func (c *provisionChannel) asks(ctx context.Context, region string, request cust
 			return errForeign
 		}
 		// The queue counts whole milliseconds.
-		asked, running, sent := errForeign, "", request.sent.Add(time.Millisecond)
+		asked, running, sent := false, stackEvent{}, request.sent.Add(time.Millisecond)
 		err := c.events(ctx, region, request.StackId, func(event stackEvent) bool {
-			if running == "" {
-				running = event.Operation
-			}
-			if event.Operation != running {
+			if running.Operation != "" && event.Operation != running.Operation {
 				return false
 			}
-			if event.Logical == request.LogicalResourceId && event.Type == request.ResourceType && event.Status == status && event.Time.Before(sent) {
-				asked = nil
-			}
-			return asked != nil
+			running = event // In the end, this is the start of the operation.
+			asked = asked || event.Logical == request.LogicalResourceId && event.Type == request.ResourceType && event.Status == status
+			return true
 		})
-		if err != nil {
-			return err
+		if err == nil && (!asked || !running.Time.Before(sent)) {
+			err = errForeign
 		}
-		return asked
+		return err
 	})
 }
 
@@ -719,6 +715,9 @@ func (c *provisionChannel) events(ctx context.Context, region, stack string, nex
 			return errUnread
 		}
 		for _, event := range page.Events {
+			if event.Operation == "" || event.Time.IsZero() {
+				return errUnread
+			}
 			if !next(event) {
 				return nil
 			}

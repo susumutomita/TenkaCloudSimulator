@@ -555,7 +555,7 @@ func TestARollbackGetsItsAnswers(t *testing.T) {
 	if got := update.send(t, request); got.Status != "FAILED" || update.called("SetUserPoolMfaConfig") != 0 {
 		t.Errorf("a rollback without an update of the policy: %+v", got)
 	}
-	update.earlier = "<member><LogicalResourceId>PoolTenkaMfa</LogicalResourceId>" + listed(provision.MFAType, "UPDATE_IN_PROGRESS", pool+"|mfa") + "<OperationId>two</OperationId></member>"
+	update.earlier = "<member><LogicalResourceId>PoolTenkaMfa</LogicalResourceId>" + listed(provision.MFAType, "UPDATE_IN_PROGRESS", pool+"|mfa") + "<OperationId>two</OperationId><Timestamp>2026-01-01T00:00:02Z</Timestamp></member>"
 	if got := update.send(t, request); got.Status != "SUCCESS" || got.PhysicalResourceId != pool+"|mfa" || update.called("SetUserPoolMfaConfig") != 1 {
 		t.Errorf("update rollback: %+v", got)
 	}

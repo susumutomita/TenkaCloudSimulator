@@ -195,7 +195,9 @@ func TestALateRequestDoesNotUndoARollback(t *testing.T) {
 	s.state = "UPDATE_ROLLBACK_IN_PROGRESS"
 	forward := time.Now().Add(-10 * time.Second).Truncate(time.Millisecond)
 	back := forward.Add(time.Second + 300*time.Microsecond)
-	s.operations(policyEvent("UPDATE_IN_PROGRESS", "rollback", back), policyEvent("UPDATE_COMPLETE", "update", forward.Add(time.Millisecond)), policyEvent("UPDATE_IN_PROGRESS", "update", forward))
+	// The emulator records what will happen, with the times that it expects.
+	const started = "<member><LogicalResourceId>s</LogicalResourceId><PhysicalResourceId>" + testStack + "</PhysicalResourceId><ResourceStatus>UPDATE_ROLLBACK_IN_PROGRESS</ResourceStatus><OperationId>rollback</OperationId><Timestamp>%s</Timestamp></member>"
+	s.operations(policyEvent("UPDATE_COMPLETE", "rollback", back.Add(time.Minute)), policyEvent("UPDATE_IN_PROGRESS", "rollback", back.Add(30*time.Second)), fmt.Sprintf(started, back.UTC().Format(time.RFC3339Nano)), policyEvent("UPDATE_COMPLETE", "update", forward.Add(time.Millisecond)), policyEvent("UPDATE_IN_PROGRESS", "update", forward))
 	answer := func(message string, sent time.Time) customResponse {
 		t.Helper()
 		s.answers = nil
@@ -269,7 +271,15 @@ func TestTheReadsOfAStackHaveAnEnd(t *testing.T) {
 		},
 		"no answer": func(http.ResponseWriter, string) bool { time.Sleep(600 * time.Millisecond); return false },
 		"an error":  func(w http.ResponseWriter, _ string) bool { w.WriteHeader(http.StatusServiceUnavailable); return true },
-		"not XML":   func(w http.ResponseWriter, _ string) bool { _, _ = io.WriteString(w, "x"); return true },
+		"no operation": func(w http.ResponseWriter, _ string) bool {
+			fmt.Fprintf(w, "<R><DescribeStackEventsResult><StackEvents>%s</StackEvents></DescribeStackEventsResult></R>", policyEvent("UPDATE_IN_PROGRESS", "", time.Now().Add(-time.Second)))
+			return true
+		},
+		"no time": func(w http.ResponseWriter, _ string) bool {
+			fmt.Fprintf(w, "<R><DescribeStackEventsResult><StackEvents>%s</StackEvents></DescribeStackEventsResult></R>", policyEvent("UPDATE_IN_PROGRESS", "update", time.Time{}))
+			return true
+		},
+		"not XML": func(w http.ResponseWriter, _ string) bool { _, _ = io.WriteString(w, "x"); return true },
 	} {
 		s := newDeploymentStage(t)
 		s.resources = map[string]string{}
