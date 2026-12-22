@@ -263,9 +263,13 @@ resolve:
 
 The emulator sends the requests for these three to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.
-Their policies let only CloudFormation send a request and only the local
-operator read one. Tenka also refuses a request without the seal that it wrote
-into the template of the stack.
+A stack waits for an answer for its `ServiceTimeout`, or for one hour. That time
+goes on while no simulator runs. Up to 16 requests are answered at the same time.
+The policies of the topic and the queue let only CloudFormation send a request
+and only the local operator read one. If somebody else already subscribed to the
+topic, a stack that needs it fails before it is created. Delete that subscription
+first. Tenka also refuses a request without the seal that it wrote into the
+template of the stack, and a request from before the operation that runs now.
 Tenka sets an MFA policy and the tags of a target with the permissions of the
 local operator, also in a stack of a role with fewer permissions.
 A simulator that starts without these statements still answers the requests of
@@ -280,8 +284,11 @@ these changes, the request passes through as it is. When the emulator gains a
 missing feature, delete the two statements.
 
 `GetTemplate` returns your original text. The changed template carries it,
-sealed with the operator's key of the emulator. If that key is replaced,
-`GetTemplate` returns the changed template. A template that names content neither
+sealed with the operator's key of the emulator. The requests of a stack have a
+seal of the same key. If you replace that key, `GetTemplate` returns the changed
+template, and Tenka refuses the requests of existing stacks: their resources of
+the three kinds above cannot be updated, rolled back or deleted. Before you
+replace the key, finish or delete these stacks. A template that names content neither
 emulator has, or that contains a nested stack, fails before the stack is
 created. So does a template with a repeated key, which two parsers can read
 differently, and YAML that CloudFormation does not accept: anchors, aliases,
