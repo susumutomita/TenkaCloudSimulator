@@ -39,16 +39,20 @@ def build_pure_package(target):
     shutil.copy(MODULE, package / '_pydantic_core.py')
 
 
-def run_side(script, pure_dir):
+def start_side(script, pure_dir):
     env = {k: v for k, v in os.environ.items() if k != 'PYTHONPATH'}
     env['PYTHONHASHSEED'] = '0'
     env['PYTHONDONTWRITEBYTECODE'] = '1'
     if pure_dir:
         env['PYTHONPATH'] = pure_dir
-    proc = subprocess.run([sys.executable, script, '--child'], env=env, capture_output=True, text=True, timeout=55)
+    return subprocess.Popen([sys.executable, script, '--child'], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def finish_side(name, proc):
+    out, err = proc.communicate(timeout=240)
     if proc.returncode:
-        sys.exit(f'child failed ({"pure" if pure_dir else "native"}):\n{proc.stderr[-4000:]}')
-    return json.loads(proc.stdout.splitlines()[-1])
+        sys.exit(f'child failed ({name}):\n{err[-4000:]}')
+    return json.loads(out.splitlines()[-1])
 
 
 def check_side(pure_dir):
@@ -60,13 +64,14 @@ def check_side(pure_dir):
 
 def stable(text):
     text = re.sub(r"'pydantic_core\._pydantic_core\.(\w+)'", r"'\1'", text)  # how C code names a type
-    return re.sub(r'0x[0-9a-f]+', '0x?', text)
+    return re.sub(r' at 0x[0-9a-f]*(?=>|\.\.\.)', ' at 0x?', text)  # the address of an object, also in a shortened text
 
 
 def compare(script):
     with tempfile.TemporaryDirectory() as pure_dir:
         build_pure_package(pure_dir)
-        native, pure = run_side(script, None), run_side(script, pure_dir)
+        sides = {'native': start_side(script, None), 'pure': start_side(script, pure_dir)}
+        native, pure = (finish_side(*side) for side in sides.items())
     keys = list(dict.fromkeys([*native, *pure]))
     different = [k for k in keys if native.get(k) != pure.get(k)]
     for key in different[:int(os.environ.get('SHOW', '15'))]:
@@ -99,14 +104,32 @@ def record(key, function):
     results[stable(key)] = [stable(x) for x in out + notes]
 
 
-def refused(key, function, native='ok'):
-    """A case that the pure module must refuse in words, because it cannot give the native answer."""
+def refused(key, function, option, native='ok'):
+    """A case that the pure module must refuse with an error that names the option, because it cannot give the
+    native answer. `native` is what the native module does: `ok` or the name of its error."""
+    kind, shown, refusal = 'ok', '', False
     try:
-        function()
-        out = 'ok'
+        shown = repr(function())
     except Exception as exc:
-        out = 'NotImplementedError' if isinstance(exc, NotImplementedError) else type(exc).__name__
-    results[f'{len(results):05} refused {key}'] = native if out == 'NotImplementedError' and PURE else out
+        kind, shown, refusal = type(exc).__name__, str(exc), isinstance(exc, NotImplementedError)
+    if PURE:
+        kind = native if refusal and option in shown else f'{kind} {shown}, not a refusal of {option}'
+    results[f'{len(results):05} refused {key}'] = kind
+
+
+def check_comparison():
+    """The comparison itself has to notice a silent answer, the refusal of another option and a changed text."""
+    global PURE
+
+    def refuse():
+        raise NotImplementedError('no support for the option a')
+
+    PURE = True
+    for function in (lambda: None, refuse, lambda: '0x12', lambda: '0x34'):
+        refused('option', function, 'the option a')
+    refused('option', refuse, 'the option b')
+    assert [text == 'ok' for text in results.values()] == [False, True, False, False, False], results
+    assert stable("'0x12' <a at 0x12>") == "'0x12' <a at 0x?>" and stable('0x12') != stable('0x34')
 
 
 class Color(enum.Enum):
@@ -564,9 +587,11 @@ def validator_cases():
             for text in TEXTS:
                 record(f'{engine} {pattern!r} {text!r}', lambda: SchemaValidator(schema).validate_python(text))
     for pattern in UNKNOWN_PATTERNS:
-        refused(f'pattern {pattern!r}', lambda: SchemaValidator(cs.str_schema(pattern=pattern)).isinstance_python('a'))
+        refused(f'pattern {pattern!r}', lambda: SchemaValidator(cs.str_schema(pattern=pattern)).isinstance_python('a'),
+                f'the pattern {pattern!r}')
     for pattern in WRONG_PATTERNS:
-        refused(f'pattern {pattern!r}', lambda: SchemaValidator(cs.str_schema(pattern=pattern)).isinstance_python('a'), 'SchemaError')
+        refused(f'pattern {pattern!r}', lambda: SchemaValidator(cs.str_schema(pattern=pattern)).isinstance_python('a'),
+                f'the pattern {pattern!r}', 'SchemaError')
     for flags in (0, re.I, re.M, re.A):
         compiled = SchemaValidator(cs.str_schema(pattern=re.compile(r'^\w(?=b)b$', flags)))
         for text in ('ab', 'AB', 'éb', 'ab\n', 'ab\nc'):
@@ -775,8 +800,8 @@ def serializer_cases():
 
     record('iterator', lambda: anything.to_json(iter([1, {2}])))
     record('iterator key', lambda: anything.to_json({iter([1]): 1}))
-    refused('iterator python', lambda: anything.to_python(iter([1])))
-    refused('iterator python key', lambda: anything.to_python({iter([1]): 1}))
+    refused('iterator python', lambda: anything.to_python(iter([1])), 'python-mode serialization of iterators')
+    refused('iterator python key', lambda: anything.to_python({iter([1]): 1}), 'python-mode serialization of iterators')
 
     text = cs.dict_schema(cs.any_schema(), cs.any_schema())
     for value in [{1: 'a', '1': 'b'}, {'1': 'b', 1: 'a', 1.0: 'c'}, {None: 1, 'None': 2}, {True: 1, 'true': {2: 1, '2': 1}},
@@ -865,4 +890,5 @@ if __name__ == '__main__':
             group()
         print(json.dumps(results))
     else:
+        check_comparison()
         sys.exit(compare(__file__))
