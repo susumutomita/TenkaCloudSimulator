@@ -38,7 +38,7 @@
     },
     {
       "path": "cmd/simulator/local_browser.go",
-      "sha256": "303ce74db96bc2e5434e4c768b4174c20166f8c743469b5b52c59da78588713b",
+      "sha256": "f6659c4d1bf9469497be897956120a0471e72853457a2bf354838d34938a9f14",
       "disposition": "modeled",
       "reason": "Gives the sign-in its own pinned address beside the browser gateway. The gateway's admission is unchanged.",
       "models": [
@@ -71,7 +71,7 @@
     },
     {
       "path": "cmd/simulator/local_browser_test.go",
-      "sha256": "6ffc4f060afdfbb41907dcf8a6487f2906ca343e74fef9cc9b252eb12343dcf6",
+      "sha256": "9ae3efe01bea505c0940b1f9da9b5fd02dd7c511517f0a0be1a3966fb9dea0b4",
       "disposition": "modeled",
       "reason": "Checks that only the sign-in's own origin is served and pinned.",
       "models": [
@@ -104,7 +104,7 @@
     },
     {
       "path": "cmd/simulator/local_signin.go",
-      "sha256": "5c80caead13829a5d79e1c20c2a67e1a4c888293f7ffd082a7d5a31d31419cb3",
+      "sha256": "e7dff8343befe58aa4d5a5feb3aa86225df19200650fe029ca2cad4cfed34c45",
       "disposition": "modeled",
       "reason": "Serves the SAML sign-in on one loopback listener.",
       "models": [
@@ -203,7 +203,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "c739578216c707151d2554c53a45078c29d83b2eea8a652cb709251de9862372",
+      "sha256": "1c3f58d9a5198943e41b8bf9ee4354b9113deb1d7c22d8f96d200f5d473ed196",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -299,6 +299,29 @@
       ]
     },
     {
+      "path": "formal/RoutedStackOwnership.tla",
+      "sha256": "3079928aaf2f4f55c3ade2ebdc8a69afa17466ad7992673f259b4245275edc6c",
+      "disposition": "modeled",
+      "reason": "Allows the deletion of a stack that the backend still creates.",
+      "models": [
+        {
+          "id": "RoutedStackOwnership",
+          "properties": [
+            "BoundChangeIdentity",
+            "ReadyPhysicalBindings",
+            "PrevalidatedPolicy",
+            "NoCrossAdoption",
+            "VerifiedLoggingOwner",
+            "AtomicPublication",
+            "OwnLogRemoval",
+            "FencedStackDeletion",
+            "SnapshotOwnership"
+          ],
+          "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
+        }
+      ]
+    },
+    {
       "path": "formal/StackPreparation.cfg",
       "sha256": "9d8dbc85941b562ca72a8c7d171f22e566b81daed69fca321314e475fc10ea3d",
       "disposition": "modeled",
@@ -348,16 +371,16 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "bafa6866910898383952cc2b76e2391d4f1dd0e280181d33fbe44fd0851b0efb",
+      "sha256": "1b7c51e59d8c2a7eaa1610025546ab31841ea7534d721642f4d910e1f9807e67",
       "disposition": "formal-infrastructure",
       "reason": "Registers the policy admission, stack preparation and federated sign-in models.",
       "models": []
     },
     {
       "path": "internal/aws/browser_endpoints.go",
-      "sha256": "5a6ae5ca65c89afe28e24bb00e1489e4c52e099cd127b1ae93e9c322f6627d6e",
+      "sha256": "ab0515a274432a90c678b9c8b9bb0f98f3959a8513bd21b78f60890ea05f879a",
       "disposition": "modeled",
-      "reason": "Restores a lifted MFA requirement before the inventory is served and passes the sign-in's origin on.",
+      "reason": "Passes the sign-in's origin on to the inventory, which reads only the names of pools and domains.",
       "models": [
         {
           "id": "LocalBrowserAdmission",
@@ -407,7 +430,7 @@
     },
     {
       "path": "internal/aws/browserroute/handler.go",
-      "sha256": "fda325b95a2d99c4f32a95d0023dfbd7beeea4b879936c119d35cd46b8d854af",
+      "sha256": "ae13b540da087bca1ef242b4d33c0069577d461ded1709a2d1aa090668c7c543",
       "disposition": "modeled",
       "reason": "Moves a browser that names an identity provider to the sign-in's origin and keeps the browser's origin out of the token request. Admission is unchanged.",
       "models": [
@@ -440,7 +463,7 @@
     },
     {
       "path": "internal/aws/browserroute/handler_test.go",
-      "sha256": "9b06ab080cdb44f1f0ed64216cba3591101528b31b5a20b2ac28586ac343c01f",
+      "sha256": "59610a8519b75d503cd1e1b7f5da68e52a58939fee4dfa1638f832202dbea12d",
       "disposition": "modeled",
       "reason": "Checks that the token request carries no origin and that an API request still does.",
       "models": [
@@ -459,7 +482,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/federated_import.go",
-      "sha256": "f7786df7e529b12d7eacc7100f27450f04705f9b6774807b2183d6cb876e5e4b",
+      "sha256": "f1c9a80e65c29ac728ea6c41dc7af5fddaaccf6d519d85dc2b532374d20eae1f",
       "disposition": "modeled",
       "reason": "Adds the user of a first sign-in to the pool after the sign-up trigger has allowed it, and removes the user if the sign-in cannot finish.",
       "models": [
@@ -481,7 +504,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/federated_import_test.go",
-      "sha256": "afbb2d4019a3019f467817d30f4087eb8769bd885b4cdb500ee762527c7c52ee",
+      "sha256": "6dcdb8b41d558154cd15d98889e62edcb8892390a2831c1788796d1c9697ad55",
       "disposition": "modeled",
       "reason": "Exercises the single trigger run, required attributes and the removal after a failure.",
       "models": [
@@ -503,7 +526,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/federated_logout.go",
-      "sha256": "9f159fb91134a4c0ddc562ad98e05f73a88db77f124a71146eb5da4948e617ee",
+      "sha256": "ac9a9ca2be1be1a2d69bfe910b6f830b2ef492585c7826c582b49d17a72abeae",
       "disposition": "modeled",
       "reason": "Ends the provider's session of the same browser and pool.",
       "models": [
@@ -525,7 +548,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/federated_signin.go",
-      "sha256": "045b0305c79ed2941192ee2b9f45240d571ff106fd1f055a4149d6fd85cc1a48",
+      "sha256": "830fac1c432d37b9e14a16ef8df6156d14188e57abfd0f4c2a9fc570bedd6e18",
       "disposition": "modeled",
       "reason": "Accepts one valid answer from the browser that began the sign-in.",
       "models": [
@@ -547,7 +570,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/federated_signin_test.go",
-      "sha256": "c3df7bad289b599480f0ff455a9229a7075f114e070b3c5b9bff9fc18a5bc3ac",
+      "sha256": "4f6c3fc77b14e2405d31a75cde84f73a356b6e82759661f749f54d700a26e4c7",
       "disposition": "modeled",
       "reason": "Exercises refusals, reuse, limits, triggers and MFA restoration.",
       "models": [
@@ -569,7 +592,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/federated_user.go",
-      "sha256": "a39596d0289f3dc38849f1df4e52713130f1d69b5ce2841412e44480a8c5a547",
+      "sha256": "8124285485ee1e3af9d4b27c0e91b0837560d2563b3136e053e7f3ed188eb47c",
       "disposition": "modeled",
       "reason": "Obeys the pool's triggers, marks a lifted MFA requirement and restores it before a code leaves.",
       "models": [
@@ -943,7 +966,7 @@
     },
     {
       "path": "internal/aws/provision/bucket_deployment.go",
-      "sha256": "7103cf956fba383c80fa9af3ce0e16090376c811fb3400c5bfef50db5ae8f786",
+      "sha256": "f0caacf4213015499812cc4150a3f2e42a1582b1e4d156b31f9d3d1674c6fbc2",
       "disposition": "modeled",
       "reason": "Computes the files, headers and removals of one bucket deployment without network access.",
       "models": [
@@ -967,7 +990,7 @@
     },
     {
       "path": "internal/aws/provision/bucket_deployment_test.go",
-      "sha256": "dbd6ea2b0bde3a3da13a564e2015fbc70193f315acea29cfbc600d9e93a89d52",
+      "sha256": "5cd85fb2203da77db08c7c5c99c4762b6b6067d1c0c2f9d4a9394440795a907b",
       "disposition": "modeled",
       "reason": "Exercises extraction, markers, filters, removal and metadata.",
       "models": [
@@ -1014,6 +1037,30 @@
       ]
     },
     {
+      "path": "internal/aws/provision/fault.go",
+      "sha256": "6521e127c784b419d2fde33a81590bdbf7b632552d57c9e357ae54d9632f7203",
+      "disposition": "modeled",
+      "reason": "Describes a refusal without a value of the request or a text of another service.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/provision/node.go",
       "sha256": "5d707aa05c4e871900abba37da9cf98246bcee1a6949d0a01e1d9c0da54db8b3",
       "disposition": "modeled",
@@ -1039,7 +1086,7 @@
     },
     {
       "path": "internal/aws/provision/node_compat.cjs",
-      "sha256": "5180324a8e36143b85697fab3f5da878ca3385a423ab0630159736731f6d646a",
+      "sha256": "9fae4911aa7e2e34dfd7ab2e7bed39968a1745b82810e1a6f35299fcff22dc12",
       "disposition": "modeled",
       "reason": "Runs inside the emulator's functions and adds APIs that their runtime lacks. It holds no simulator state.",
       "models": [
@@ -1087,7 +1134,7 @@
     },
     {
       "path": "internal/aws/provision/pydantic_core.py",
-      "sha256": "ba7ca99fb2e177648ce15d27c04229dc1b012dbf40f04d775e66a955643a758c",
+      "sha256": "1f1f43751bd060c7fa54b1e37fb3b0a234233ed6d328ec4111858ad7c5b9f314",
       "disposition": "modeled",
       "reason": "Implements the pydantic_core module that the emulator's Lambda loads in place of the native one.",
       "models": [
@@ -1183,7 +1230,7 @@
     },
     {
       "path": "internal/aws/provision/template.go",
-      "sha256": "40909f03fb8c7f32401cb3e5bdf776b918219dded22ada69f1cec21dfe34edd7",
+      "sha256": "a5e3925d1961a1bff1d1ced99989700736d8ca1a5561ec6398080fdc05bd46b4",
       "disposition": "modeled",
       "reason": "Lists the resource types that Tenka can prepare, reads a template, changes only the references the emulator cannot resolve and seals the original text.",
       "models": [
@@ -1219,7 +1266,7 @@
     },
     {
       "path": "internal/aws/provision/template_test.go",
-      "sha256": "2635442d9bef502a7cf6424402bde21dbfabc9c89bf954e055efc44d14474271",
+      "sha256": "dde9d5a76ed20cfd835c6fe7c33f90201f50a6f12483b0e494d22801a6d17b5f",
       "disposition": "modeled",
       "reason": "Exercises template parsing, selection and restoration.",
       "models": [
@@ -1243,7 +1290,7 @@
     },
     {
       "path": "internal/aws/provision_channel.go",
-      "sha256": "826b46430a00edb4e0b4a12c97b5b5bf44111f3b69f6a2c0d2212c64a45e0b11",
+      "sha256": "1bc5044b5331461cde6fbe3cbccb855dab0ab0f8d2aff191ddddbd3f7d2b72cc",
       "disposition": "modeled",
       "reason": "Answers custom resource requests from the pinned emulator after confirming the change. A change of a pool waits while a sign-in has changed one.",
       "models": [
@@ -1281,7 +1328,7 @@
     },
     {
       "path": "internal/aws/provision_deployment.go",
-      "sha256": "41b02f7012ad9d76127504dc04f22d97459faa03e3b27318fff71c51854e87c5",
+      "sha256": "3f2dda5ac92fb4f709e56e3cbab0ef866c05c42bb1378954dcd0262eba8c81dc",
       "disposition": "modeled",
       "reason": "Performs a confirmed bucket deployment within the permissions of its function's role, and tags a confirmed scalable target.",
       "models": [
@@ -1305,7 +1352,7 @@
     },
     {
       "path": "internal/aws/provision_deployment_test.go",
-      "sha256": "92f9cc4782016c854f0a65cf22541037274feb6b8ae870efb5f78741704d67d3",
+      "sha256": "8b4437bb31649f1a4ecd8482d41c0b8410686b18612cb9e95cf6a8911f04532a",
       "disposition": "modeled",
       "reason": "Exercises deployments, refusals and tags against a fake emulator.",
       "models": [
@@ -1328,8 +1375,32 @@
       ]
     },
     {
+      "path": "internal/aws/provision_requests_test.go",
+      "sha256": "af2af39a9e0c834609c1d01b807665c843685be920e010bef35b6075a8ed2d00",
+      "disposition": "modeled",
+      "reason": "Exercises the time, the order, the copies and the limits of custom resource requests.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/provision_stacks.go",
-      "sha256": "cc3ba8a200c27cf5a144015eab9bfd4b353f1e34b770c254481b9ba6bb7d2909",
+      "sha256": "ea3965f4275964fa54467415c804dc41df639fa3b805dd5e4c358aacaf8a4892",
       "disposition": "modeled",
       "reason": "Verifies the caller, supplies missing content and prepares the request before the stack exists.",
       "models": [
@@ -1353,7 +1424,7 @@
     },
     {
       "path": "internal/aws/provision_stacks_test.go",
-      "sha256": "39db0003ea6594103c08162759198de34e2a795dd601ca9eda72343c994ecd7a",
+      "sha256": "9cb2afba385900239ee0871954d4eca8f957b0b3c80607a53064565dd39895a4",
       "disposition": "modeled",
       "reason": "Exercises preparation, refusals, caller identity and the custom resource exchange.",
       "models": [
@@ -1377,7 +1448,7 @@
     },
     {
       "path": "internal/aws/role_policies.go",
-      "sha256": "d0cdcee22e027605e674a1719da4a5733c66a9a44a22055daabb5f869016d8fc",
+      "sha256": "317677da5f460fa56e97ca4c85a333c7667f1cd38d06e5450e759f52ca983132",
       "disposition": "modeled",
       "reason": "Asks the emulator's IAM whether a role may act on a resource, and refuses policies whose conditions it cannot state.",
       "models": [
@@ -1401,7 +1472,7 @@
     },
     {
       "path": "internal/aws/role_policies_test.go",
-      "sha256": "71cb3f2908a1d752c133f80325ab27e16c0789a2057eb6b8269c1a42ebc660b7",
+      "sha256": "26770f62e43d2cf5556371aafd777f6d09f9bee2b020c74f9de0b656868a7cb3",
       "disposition": "modeled",
       "reason": "Exercises the stated context, unknown conditions, the permissions boundary and a replaced role.",
       "models": [
@@ -1424,8 +1495,76 @@
       ]
     },
     {
+      "path": "internal/aws/routed_edge.go",
+      "sha256": "d8c7a685eaf085690f9878ddc226f1c7eff80bf9366fcd150e01d43d7542cc25",
+      "disposition": "modeled",
+      "reason": "A read of a web ACL waits for a changing stack only as long as its caller. Ownership is unchanged.",
+      "models": [
+        {
+          "id": "RoutedStackOwnership",
+          "properties": [
+            "BoundChangeIdentity",
+            "ReadyPhysicalBindings",
+            "PrevalidatedPolicy",
+            "NoCrossAdoption",
+            "VerifiedLoggingOwner",
+            "AtomicPublication",
+            "OwnLogRemoval",
+            "FencedStackDeletion",
+            "SnapshotOwnership"
+          ],
+          "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_edge_test.go",
+      "sha256": "211c04b79dcaee16c2942476157632fb7eaa923fb25e52a34f75fb2bc82adfbd",
+      "disposition": "modeled",
+      "reason": "Exercises the reads of global web ACLs with the caller's context.",
+      "models": [
+        {
+          "id": "RoutedStackOwnership",
+          "properties": [
+            "BoundChangeIdentity",
+            "ReadyPhysicalBindings",
+            "PrevalidatedPolicy",
+            "NoCrossAdoption",
+            "VerifiedLoggingOwner",
+            "AtomicPublication",
+            "OwnLogRemoval",
+            "FencedStackDeletion",
+            "SnapshotOwnership"
+          ],
+          "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_federation_test.go",
+      "sha256": "d799be8e93513929283ad4d5a45d7b456f955ed4d1c9a1828fbd1c54278c8222",
+      "disposition": "modeled",
+      "reason": "Exercises sign-in, sign-out and their failures against a fake emulator.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/routed_import_test.go",
-      "sha256": "754cb0bb068ebefd0b009af03bbf98c05b8b6e1a15e48dcafaf9447d709e9c2b",
+      "sha256": "59e8f1e120f45a758c43dbf52312312468c7efb4e5f6798615b251b9d46b2264",
       "disposition": "modeled",
       "reason": "Exercises the emulator's import job, its outcomes and its failures.",
       "models": [
@@ -1447,7 +1586,7 @@
     },
     {
       "path": "internal/aws/routed_pool_mfa.go",
-      "sha256": "19e03cf33fd8cdf024cdeab038c4db64bf516b6cf52be7f5ce0b6ae2ad6df705",
+      "sha256": "a37f5040d2fe1ddc173287851c093beab1dd073d161d3e05345c1f456a2a6a02",
       "disposition": "modeled",
       "reason": "The policy write of a created pool waits while a sign-in has changed a pool. Its order, readback and rollback are unchanged.",
       "models": [
@@ -1462,12 +1601,26 @@
             "RollbackFence"
           ],
           "limits": "Finite safety checks for a serialized creation. Plan validation, pool ownership, client inventory and provider responses are symbolic. The model excludes concurrent changes, wire encoding, IAM, actual TOTP enrollment and sign-in, cleanup progress, restart recovery and equivalence to the Go implementation."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
         }
       ]
     },
     {
       "path": "internal/aws/routed_role.go",
-      "sha256": "1d2b1bc6fce790bf6848fdf40dbe2ca62dc5f3585af80e4e59b23570622ba2c5",
+      "sha256": "01770403496bead538f1e6485f7cb27d466125ba4bdd44e0454843d09e183386",
       "disposition": "modeled",
       "reason": "Keeps a role's signing key only while stack preparation is on, and signs a changed request as the same role. Role requests wait while a sign-in has changed a pool.",
       "models": [
@@ -1521,10 +1674,92 @@
       ]
     },
     {
-      "path": "internal/aws/routed_signin.go",
-      "sha256": "1d62abbb06e25b93e13839cb587389c7a3f5825f1ba6391e1e58ad32f759b764",
+      "path": "internal/aws/routed_role_test.go",
+      "sha256": "b243e606b720b5934e145e07f6a3cbb81b687e82b820f095f3603d21290f4018",
       "disposition": "modeled",
-      "reason": "Lets the sign-in reach the emulator's pools and triggers with the operator's identity, and holds other pool calls back meanwhile.",
+      "reason": "Exercises the binding, the expiry and the order of the checks of a role's request.",
+      "models": [
+        {
+          "id": "DelegatedRoleRouting",
+          "properties": [
+            "ExplicitIssuer",
+            "OnlyIssuedGrants",
+            "ExactLiveGrant",
+            "LocalSignedRequest",
+            "ServiceBoundary",
+            "NoBrowserControls",
+            "OriginalIdentity",
+            "PinnedDestination",
+            "NoNativePrincipal",
+            "NoFallback",
+            "IssuerDecides"
+          ],
+          "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_role_wait_test.go",
+      "sha256": "161fe21aaff2afe8444c6ac56d7a3aab433e8bb050bce06a6f2edcae41367de8",
+      "disposition": "modeled",
+      "reason": "Exercises role requests behind a changing stack and updates that would undo Tenka's changes.",
+      "models": [
+        {
+          "id": "DelegatedRoleRouting",
+          "properties": [
+            "ExplicitIssuer",
+            "OnlyIssuedGrants",
+            "ExactLiveGrant",
+            "LocalSignedRequest",
+            "ServiceBoundary",
+            "NoBrowserControls",
+            "OriginalIdentity",
+            "PinnedDestination",
+            "NoNativePrincipal",
+            "NoFallback",
+            "IssuerDecides"
+          ],
+          "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_signin.go",
+      "sha256": "8c285dafce887e1e1347a03aacac17de14ffa3bcf9bd85a030369718fc9af9ef",
+      "disposition": "modeled",
+      "reason": "Lets the sign-in reach the emulator's pools and triggers with the operator's identity, holds other pool calls back meanwhile, and restores a lifted MFA requirement at the start.",
       "models": [
         {
           "id": "FederatedPoolSignIn",
@@ -1544,7 +1779,7 @@
     },
     {
       "path": "internal/aws/routed_signin_test.go",
-      "sha256": "e66d6d17857d2abca42033dc859d635b55f4cf595f21a0b28568695c2b439e47",
+      "sha256": "50f48afad17d8f89a0ba6a065160d9e88c53dc00d4f43f350d91d9e31372ea29",
       "disposition": "modeled",
       "reason": "Exercises the policy, the redirect, the waiting calls and the restoration at startup.",
       "models": [
@@ -1565,10 +1800,78 @@
       ]
     },
     {
-      "path": "internal/aws/routed_stacks.go",
-      "sha256": "b349c5bf85c790afa32d6264cf60a6f472e80acf486fd997d61139b691d75efb",
+      "path": "internal/aws/routed_signin_unix_test.go",
+      "sha256": "83152c353e35e01dc18e1ac5bebbe8e768930397863fa5543d90b2c94e7723d8",
       "disposition": "modeled",
-      "reason": "Prepares the delegated part of a composite stack before the emulator creates it. Ownership, readiness and publication are unchanged.",
+      "reason": "Checks that a pipe in place of an authority file is refused at once.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_stack_resources.go",
+      "sha256": "cc15720f8b8ece98332c8c6940c4003bb478765d7239cf7644b3a9afd26bbc09",
+      "disposition": "modeled",
+      "reason": "Confirms the resources of a stack that the emulator has finished, in the request that created it or in a later read.",
+      "models": [
+        {
+          "id": "RoutedStackOwnership",
+          "properties": [
+            "BoundChangeIdentity",
+            "ReadyPhysicalBindings",
+            "PrevalidatedPolicy",
+            "NoCrossAdoption",
+            "VerifiedLoggingOwner",
+            "AtomicPublication",
+            "OwnLogRemoval",
+            "FencedStackDeletion",
+            "SnapshotOwnership"
+          ],
+          "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_stack_wait_test.go",
+      "sha256": "6c5563205ff2945a27217133b984ddfa08bd6b1b8f7e4d41d2355d8bb4f816ff",
+      "disposition": "modeled",
+      "reason": "Exercises stacks that outlast their caller, and requests that wait behind them.",
+      "models": [
+        {
+          "id": "RoutedStackOwnership",
+          "properties": [
+            "BoundChangeIdentity",
+            "ReadyPhysicalBindings",
+            "PrevalidatedPolicy",
+            "NoCrossAdoption",
+            "VerifiedLoggingOwner",
+            "AtomicPublication",
+            "OwnLogRemoval",
+            "FencedStackDeletion",
+            "SnapshotOwnership"
+          ],
+          "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_stacks.go",
+      "sha256": "53624e1ea19a368044bf6fd181802ebdf50f8a344c743e3c88e69f64746dd48f",
+      "disposition": "modeled",
+      "reason": "Prepares the delegated part of a composite stack before the emulator creates it. A stack that the emulator still creates can be deleted, and a later read confirms it. Waiting requests end with their caller.",
       "models": [
         {
           "id": "RoutedStackOwnership",
@@ -1596,12 +1899,42 @@
             "RollbackFence"
           ],
           "limits": "Finite safety checks for a serialized creation. Plan validation, pool ownership, client inventory and provider responses are symbolic. The model excludes concurrent changes, wire encoding, IAM, actual TOTP enrollment and sign-in, cleanup progress, restart recovery and equivalence to the Go implementation."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
         }
       ]
     },
     {
       "path": "internal/aws/service_routes.go",
-      "sha256": "7d312db381a9537d4ba5b1c39f18f23c668121351954b542b3d2b2006a79aacc",
+      "sha256": "65607238ddfcd632faf9d6be6b12a32898d07d6efcef1e9a6b9c3b7bc01fa9ba",
       "disposition": "modeled",
       "reason": "Checks the optional sign-in route at startup, holds user pool requests back while a sign-in has changed a pool, prepares stack requests before they are sent and shows the original of a sealed template. LocalBrowserAdmission, RoutedPoolMFA and the routing models cover other functions of this file, which are unchanged.",
       "models": [
@@ -1651,7 +1984,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "b73ce61e9d327df4139b7d2847ec8536a20fa1392c7b84fe35751a681b1b1e0f",
+      "sha256": "29d480a6eaba30c6ab80be17d2563980f232832ff2d2affd4f6f934392250110",
       "disposition": "formal-infrastructure",
       "reason": "Requires the three models, their invariants and their negative controls.",
       "models": []
@@ -1667,21 +2000,35 @@
       "path": "test/ci/release_pipeline.py",
       "sha256": "a990c5498654117d594e5c704239a79da413a2b09225ffb37e5973816c56df89",
       "disposition": "test-support",
-      "reason": "Documents or validates the delegation policy without changing runtime behavior.",
+      "reason": "Follows the steps of the workflow that the Lambda comparison tests extend.",
       "models": []
     },
     {
       "path": "test/lambda/node-compat.test.mjs",
-      "sha256": "aa240f497060775ca968d904fcb03354c0f9bce8d1c9a72bd57df249bb489548",
+      "sha256": "2ea41df809b16656d9e5900306b3af29a995c67e1b53051a7b431c7358cedaec",
       "disposition": "test-support",
       "reason": "Compares the added Node.js APIs with the originals.",
       "models": []
     },
     {
-      "path": "test/lambda/pydantic_schemas.py",
-      "sha256": "768626c642c4759287f31213403e13e39ff300467ed17ad65ed021e00ae469c0",
+      "path": "test/lambda/pydantic_drawn.py",
+      "sha256": "466aaba08ed9ca5460033073f7dd04b948632d157df86a75438830805f1ad5ff",
       "disposition": "test-support",
-      "reason": "Documents or validates the delegation policy without changing runtime behavior.",
+      "reason": "Draws random schemas and values for the comparison test.",
+      "models": []
+    },
+    {
+      "path": "test/lambda/pydantic_schemas.py",
+      "sha256": "3966fbe451f0f9aa121cb6c5d529c5bce33ad4c6d962a08bcfbb55518ee06a96",
+      "disposition": "test-support",
+      "reason": "Generates the random schemas and values of the comparison test.",
+      "models": []
+    },
+    {
+      "path": "test/lambda/pydantic_written.py",
+      "sha256": "6781e81a8b8cd4eb117f2099f2c8dc285c993bbf9500ae21e59335ec43c27ba4",
+      "disposition": "test-support",
+      "reason": "Lists the written cases of the comparison test.",
       "models": []
     },
     {
@@ -1700,7 +2047,7 @@
     },
     {
       "path": "test/lambda/test_pydantic_core.py",
-      "sha256": "bd568568ff3099ceb4e400b88aaef6add3a70173d40fc8e7c329b83a447727c1",
+      "sha256": "ead358c9a0dedeaff01e8c638ef9d6ad11d847994aa4d1c5c9eaa471beb1e2fa",
       "disposition": "test-support",
       "reason": "Compares the Python replacement with the original module.",
       "models": []
