@@ -265,23 +265,35 @@ resolve:
   update removes the tags, Tenka removes them from the target.
 - A bucket deployment calls Tenka instead of its function. Tenka copies the
   files, removes old ones and invalidates the distribution as the function of
-  AWS CDK does. The function must be in the same stack. Before each step, Tenka
-  asks the emulator's IAM whether the function's role allows it. This check
-  covers the policies of the role. It does not read the policy of a bucket or
-  a key, so a `Deny` there has no effect on the copy. The deployment fails if a
-  statement for one of its steps has a condition whose value Tenka does not
-  know, such as `aws:SourceIp`. It also fails if the sources or the files exceed
-  512 MiB, or if its result exceeds the 4,096 bytes that CloudFormation accepts.
+  AWS CDK does. The function must be in the same stack. Directly before a
+  request, Tenka asks the emulator's IAM whether the function's role allows it,
+  and one decision covers one request, one page of a list, or a batch of at most
+  50 uploads or deletions. This check covers the policies of the role. It does
+  not read the policy of a bucket or a key, so a `Deny` there has no effect on
+  the copy. The deployment fails if a statement for one of its steps has a
+  condition whose value Tenka does not know, such as `aws:SourceIp`. It also
+  fails if the sources or the files exceed 512 MiB, or if its result exceeds the
+  4,096 bytes that CloudFormation accepts.
+  A slash at the start of the destination prefix is a part of the keys, so
+  `/web` and `web` are two destinations. Only the prefix `/` means none.
+  Before it changes a bucket, Tenka reads the sources and refuses what it cannot
+  deploy exactly. This includes sources that need one path for a file and for a
+  folder, and a marker whose value has an object with more than one key, because
+  the prepared template does not keep the order of the keys.
 
 The emulator sends the requests for these three to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.
 A stack waits for an answer for its `ServiceTimeout`, or for one hour. That time
-goes on while no simulator runs. Up to 16 requests are answered at the same time.
+goes on while no simulator runs. Up to 16 requests are answered at the same time,
+but only one bucket deployment holds its files in memory.
 The policies of the topic and the queue let only CloudFormation send a request
 and only the local operator read one. If somebody else already subscribed to the
 topic, a stack that needs it fails before it is created. Delete that subscription
 first. Tenka also refuses a request without the seal that it wrote into the
 template of the stack, and a request from before the operation that runs now.
+Everybody who may read the events of a stack can read why a request failed. The
+reason names the operation, the property and the kind of error, but no value of
+the template and no message of the emulator.
 Tenka sets an MFA policy and the tags of a target with the permissions of the
 local operator, also in a stack of a role with fewer permissions.
 A simulator that starts without these statements still answers the requests of

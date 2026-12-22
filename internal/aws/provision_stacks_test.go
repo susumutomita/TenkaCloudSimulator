@@ -1708,7 +1708,7 @@ func serveQueueAfterRestart(t *testing.T, form url.Values, types []string, isSea
 	want, policy := customResponse{Status: "SUCCESS", PhysicalResourceId: requestPool + "|mfa", StackId: testStack, RequestId: "r", LogicalResourceId: "PoolTenkaMfa"}, "ON"
 	if !isSealed {
 		f.messages[0] = strings.Replace(f.messages[0], "TenkaSeal", "Seal", 1)
-		want.Status, want.Reason, policy = "FAILED", "TenkaCloud Simulator: the request does not come from a template that Tenka prepared for this stack", ""
+		want.Status, want.Reason, policy = "FAILED", "TenkaCloud Simulator: CustomResource failed: TenkaSeal: the request does not come from a template that Tenka prepared for this stack", ""
 	}
 	if w := operatorCall(t, routes, form); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
