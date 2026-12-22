@@ -146,6 +146,19 @@ func TestAStackNeedsThePermissionsForTheWorkOfTenka(t *testing.T) {
 	if got := ask(t, f, channel, "removed tags"); got.Status != "FAILED" || f.called("UntagResource") != 0 {
 		t.Errorf("allowed in part: %+v, %d calls", got, f.called("UntagResource"))
 	}
+	// Somebody replaces the role after Tenka has found it.
+	f, channel = stage(t)
+	next, all := f.more, func(string, string, map[string]string) bool { return true }
+	f.trail, f.roles = startedBy(deployKey), map[string]fakeRole{"deploy": {arn: deployRole, id: "AROADEPLOYROLE01", allowed: all}}
+	f.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+		if operation == "GetRole" {
+			f.roles["deploy"] = fakeRole{arn: deployRole, id: "AROADEPLOYROLE02", allowed: all}
+		}
+		return next(w, r, operation, form, body)
+	}
+	if got := ask(t, f, channel, "an MFA policy"); got.Status != "FAILED" || !strings.Contains(got.Reason, "is not the role of this session") || f.called("SetUserPoolMfaConfig") != 0 {
+		t.Errorf("a replaced role: %+v, %d calls", got, f.called("SetUserPoolMfaConfig"))
+	}
 	// CloudTrail does not tell which of two callers it was.
 	for second, want := range map[string]string{"EmulatorOperator": "SUCCESS", deployKey: "SUCCESS", limitedKey: "FAILED"} {
 		for _, keys := range [][]string{{deployKey, second}, {second, deployKey}} {

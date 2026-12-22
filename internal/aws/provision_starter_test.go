@@ -108,6 +108,7 @@ func TestTheStarterOfAnOperation(t *testing.T) {
 		"a change set, not a deletion":    {stack("up", "UPDATE_IN_PROGRESS", 5), []trailEvent{{6, trailCall("DeleteStack", "b", named("s"))}, {5, trailCall("ExecuteChangeSet", "a", named("s"))}}, "a"},
 		"a change set after another":      {stack("two", "UPDATE_IN_PROGRESS", 7) + stack("one", "UPDATE_COMPLETE", 6) + stack("one", "UPDATE_IN_PROGRESS", 5), []trailEvent{{5, trailCall("ExecuteChangeSet", "a", named("s"))}}, ""},
 		"a change set long after another": {stack("two", "UPDATE_IN_PROGRESS", 50) + stack("one", "UPDATE_COMPLETE", 40) + stack("one", "UPDATE_IN_PROGRESS", 17), []trailEvent{{50, set}}, "a"},
+		"events that change nothing":      {stack("two", "UPDATE_IN_PROGRESS", 50) + stack("one", "UPDATE_IN_PROGRESS", 10) + stack("", "CREATE_COMPLETE", 1), []trailEvent{{50, set}}, "a"},
 		"a record that can be of either":  {stack("two", "UPDATE_IN_PROGRESS", 50) + stack("one", "UPDATE_COMPLETE", 40) + stack("one", "UPDATE_IN_PROGRESS", 18), []trailEvent{{50, set}}, ""},
 		"two change sets":                 {stack("two", "UPDATE_IN_PROGRESS", 7) + stack("one", "UPDATE_COMPLETE", 6) + stack("one", "UPDATE_IN_PROGRESS", 5), []trailEvent{{7, set}, {5, set}}, "a a"},
 		"two change sets of two callers":  {stack("two", "UPDATE_IN_PROGRESS", 7) + stack("one", "UPDATE_COMPLETE", 6) + stack("one", "UPDATE_IN_PROGRESS", 5), []trailEvent{{7, set}, {5, trailCall("ExecuteChangeSet", "b", named("s"))}}, "a b"},
