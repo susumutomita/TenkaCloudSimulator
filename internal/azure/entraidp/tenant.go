@@ -3,6 +3,7 @@ package entraidp
 import (
 	"bytes"
 	"compress/flate"
+	"crypto"
 	"crypto/sha256"
 	"crypto/subtle"
 	"crypto/x509"
@@ -12,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -40,11 +42,17 @@ type Applications interface {
 	ByIdentifier(entityID string) (Application, bool)
 }
 
-// Application is one enterprise application at the time of the lookup.
+// Application is one enterprise application. All members come from the same
+// state of the directory, so that one decision never mixes two configurations.
 type Application struct {
 	AppID, Name string
 	ReplyURLs   []string
-	Access      DirectoryAccess
+	Assigned    bool // The user may sign in, with the claims of Mapping.
+	Mapping     entraclaims.Mapping
+	// Both are nil without a valid selected certificate. The signer can refuse
+	// when the directory changed after the lookup.
+	Signer      crypto.Signer
+	Certificate []byte
 }
 
 // TenantConfig is supplied by the trusted launcher.
@@ -74,9 +82,12 @@ type Tenant struct {
 	publish func(string) error
 	public  TenantPublication
 
+	// mu is never held while a client sends or receives.
 	mu     sync.Mutex
 	closed bool
-	code   [sha256.Size]byte
+	codes  [][sha256.Size]byte // the current login code and the earlier ones that an open form accepts
+	first  int                 // the number of codes[0], counted from the start of the run
+	opened int                 // the number of forms so far
 	flows  map[string]*tenantFlow
 }
 
@@ -87,15 +98,17 @@ type tenantFlow struct {
 	name     string
 	to       destination
 	browser  [sha256.Size]byte
-	codes    [][sha256.Size]byte // valid while this form was open
+	order    int // its place among all forms
+	from     int // the number of the code that was current when it opened
 	attempts int
 	expires  time.Time
 }
 
 type tenantRequest struct {
-	id, entityID, acs, nameFormat string
-	relay                         string
-	hasRelay                      bool
+	id, entityID, acs     string
+	nameFormat, qualifier string // of the NameIDPolicy
+	relay                 string
+	hasRelay              bool
 }
 
 // NewTenant publishes the first login code before it returns.
@@ -126,7 +139,7 @@ func (t *Tenant) Public() TenantPublication { return t.public }
 func (t *Tenant) Close() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.closed = true
+	t.closed, t.codes = true, nil
 	clear(t.flows)
 }
 
@@ -139,19 +152,38 @@ func (t *Tenant) metadataPath(path string) bool {
 	return strings.EqualFold(t.origin+path, t.public.MetadataURL)
 }
 
-// rotate replaces the login code. A form that is open keeps the codes that
-// were current since it was opened, so that parallel sign-ins do not disturb
-// each other.
+// rotate replaces the login code. A form that is open keeps accepting the codes
+// that were current since it was opened, so that parallel sign-ins do not
+// disturb each other.
 func (t *Tenant) rotate() error {
 	code := randomOpaque()
 	if err := t.publish(code); err != nil {
 		return errors.New("could not publish a login code")
 	}
-	t.code = sha256.Sum256([]byte(code))
-	for _, flow := range t.flows {
-		flow.codes = append(flow.codes, t.code)
-	}
+	t.codes = append(t.codes, sha256.Sum256([]byte(code)))
 	return nil
+}
+
+func (t *Tenant) current() int { return t.first + len(t.codes) - 1 }
+
+// enter takes the mutex, which the caller releases. It drops the forms that
+// expired and the codes that no form accepts any more. It reports false after
+// the end of the run.
+func (t *Tenant) enter(now time.Time) bool {
+	t.mu.Lock()
+	if t.closed || !now.Before(t.until) {
+		return false
+	}
+	oldest := t.current()
+	for id, flow := range t.flows {
+		if !now.Before(flow.expires) {
+			delete(t.flows, id)
+		} else {
+			oldest = min(oldest, flow.from)
+		}
+	}
+	t.codes, t.first = t.codes[oldest-t.first:], oldest
+	return true
 }
 
 func (t *Tenant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -160,28 +192,21 @@ func (t *Tenant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refused(w, http.StatusForbidden)
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
 	now := time.Now().UTC()
-	if t.closed || !now.Before(t.until) {
-		refused(w, http.StatusGone)
-		return
-	}
-	for id, flow := range t.flows {
-		if !now.Before(flow.expires) {
-			delete(t.flows, id)
-		}
-	}
+	running := t.enter(now)
+	t.mu.Unlock()
 	empty := r.ContentLength == 0 && len(r.TransferEncoding) == 0 && len(r.URL.RawQuery) <= queryLimit
 	switch {
+	case !running:
+		refused(w, http.StatusGone)
 	case t.metadataPath(r.URL.Path) && r.Method == http.MethodGet && empty:
-		t.metadata(w, r, now)
+		t.metadata(w, r)
 	case t.origin+r.URL.Path != t.public.SignInURL:
 		refused(w, http.StatusNotFound)
 	case r.Method == http.MethodGet && empty:
 		t.receive(w, r, now)
 	case r.Method == http.MethodPost:
-		t.finish(w, r, now)
+		t.finish(w, r)
 	default:
 		refused(w, http.StatusBadRequest)
 	}
@@ -189,7 +214,7 @@ func (t *Tenant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // metadata describes the issuer to one application, with the certificate that
 // the application prefers.
-func (t *Tenant) metadata(w http.ResponseWriter, r *http.Request, now time.Time) {
+func (t *Tenant) metadata(w http.ResponseWriter, r *http.Request) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil || len(q) != 1 || len(q["appid"]) != 1 {
 		refused(w, http.StatusBadRequest)
@@ -215,17 +240,16 @@ func (t *Tenant) metadata(w http.ResponseWriter, r *http.Request, now time.Time)
 }
 
 func (t *Tenant) signer(app Application) (*saml.IdentityProvider, error) {
-	key, der, err := app.Access.SigningCertificate()
-	if err != nil {
-		return nil, err
+	if app.Signer == nil {
+		return nil, errors.New("no active signing certificate")
 	}
-	certificate, err := x509.ParseCertificate(der)
+	certificate, err := x509.ParseCertificate(app.Certificate)
 	if err != nil {
 		return nil, err
 	}
 	issuer, _ := url.Parse(t.public.Issuer)
 	sso, _ := url.Parse(t.public.SignInURL)
-	return &saml.IdentityProvider{MetadataURL: *issuer, SSOURL: *sso, Signer: key, Certificate: certificate,
+	return &saml.IdentityProvider{MetadataURL: *issuer, SSOURL: *sso, Signer: app.Signer, Certificate: certificate,
 		SignatureMethod: dsig.RSASHA256SignatureMethod,
 		NameIDFormats: []saml.NameIDFormat{saml.PersistentNameIDFormat, saml.EmailAddressNameIDFormat,
 			saml.UnspecifiedNameIDFormat, saml.TransientNameIDFormat}}, nil
@@ -239,11 +263,12 @@ func (t *Tenant) receive(w http.ResponseWriter, r *http.Request, now time.Time) 
 		t.page(w, "refused", interactiveView{}, "", http.StatusBadRequest)
 		return
 	}
-	if rootElement(document) == "LogoutRequest" {
+	root := rootElement(document)
+	if root.Name.Local == "LogoutRequest" {
 		t.signOut(w, document)
 		return
 	}
-	app, to, ok := Application{}, destination{}, readAuthnRequest(document, &request)
+	app, to, ok := Application{}, destination{}, readAuthnRequest(document, root, &request)
 	if ok {
 		app, to, ok = t.resolve(request)
 	}
@@ -255,20 +280,35 @@ func (t *Tenant) receive(w http.ResponseWriter, r *http.Request, now time.Time) 
 		t.page(w, "refused", interactiveView{}, "", http.StatusBadRequest)
 		return
 	}
+	browser, id := randomOpaque(), randomOpaque()
+	if !t.keep(id, &tenantFlow{request: request, appID: app.AppID, name: app.Name, to: to, browser: sha256.Sum256([]byte(browser)),
+		expires: earlier(now.Add(tenantFlowLife), t.until)}, now) {
+		refused(w, http.StatusGone)
+		return
+	}
+	http.SetCookie(w, browserCookie(t.cookie(id), browser, int(tenantFlowLife.Seconds())))
+	t.page(w, "login", interactiveView{Name: app.Name}, id, http.StatusOK)
+}
+
+// keep opens a form. The oldest one makes room for it when there are too many.
+func (t *Tenant) keep(id string, flow *tenantFlow, now time.Time) bool {
+	defer t.mu.Unlock()
+	if !t.enter(now) {
+		return false
+	}
 	if len(t.flows) >= maxTenantFlows {
 		oldest := ""
-		for id, flow := range t.flows {
-			if oldest == "" || flow.expires.Before(t.flows[oldest].expires) {
-				oldest = id
+		for other, open := range t.flows {
+			if oldest == "" || open.order < t.flows[oldest].order {
+				oldest = other
 			}
 		}
 		delete(t.flows, oldest)
 	}
-	browser, id := randomOpaque(), randomOpaque()
-	t.flows[id] = &tenantFlow{request: request, appID: app.AppID, name: app.Name, to: to, browser: sha256.Sum256([]byte(browser)),
-		codes: [][sha256.Size]byte{t.code}, expires: earlier(now.Add(tenantFlowLife), t.until)}
-	http.SetCookie(w, browserCookie(t.cookie(id), browser, int(tenantFlowLife.Seconds())))
-	t.page(w, "login", interactiveView{Name: app.Name}, id, http.StatusOK)
+	t.opened++
+	flow.order, flow.from = t.opened, t.current()
+	t.flows[id] = flow
+	return true
 }
 
 // resolve finds the application that a request names and where to answer it.
@@ -278,6 +318,9 @@ func (t *Tenant) resolve(request tenantRequest) (Application, destination, bool)
 		return Application{}, destination{}, false
 	}
 	to, ok := t.destination(app.ReplyURLs, request.acs)
+	// Entra does not document the value of an email address format for a policy
+	// that selects the object ID. Refuse this instead of a guess.
+	ok = ok && !(app.Mapping.ObjectIDAsSubject && request.nameFormat == string(saml.EmailAddressNameIDFormat))
 	return app, to, ok
 }
 
@@ -292,66 +335,80 @@ func (t *Tenant) cookie(flow string) string {
 	return "__Host-tcsim-entra-" + base64.RawURLEncoding.EncodeToString(digest[:12])
 }
 
-func (f *tenantFlow) accepts(code string) bool {
+// accepts compares with every code that was current while the form was open.
+func (t *Tenant) accepts(flow *tenantFlow, code string) bool {
 	digest, found := sha256.Sum256([]byte(code)), 0
-	for _, known := range f.codes {
+	for _, known := range t.codes[flow.from-t.first:] {
 		found |= subtle.ConstantTimeCompare(digest[:], known[:])
 	}
 	return found == 1
 }
 
-func (t *Tenant) finish(w http.ResponseWriter, r *http.Request, now time.Time) {
+// redeem uses up a form and a login code. With any status but 200 there is no
+// sign-in. A form that comes back with 400 can be tried again.
+func (t *Tenant) redeem(id, code string, cookies []*http.Cookie, now time.Time) (*tenantFlow, int) {
+	defer t.mu.Unlock()
+	if !t.enter(now) {
+		return nil, http.StatusGone
+	}
+	flow := t.flows[id]
+	if flow == nil || len(cookies) != 1 {
+		return nil, http.StatusBadRequest
+	}
+	if browser := sha256.Sum256([]byte(cookies[0].Value)); subtle.ConstantTimeCompare(browser[:], flow.browser[:]) != 1 {
+		return nil, http.StatusBadRequest
+	}
+	if !t.accepts(flow, code) {
+		if flow.attempts++; flow.attempts < maxCodeAttempts {
+			return flow, http.StatusBadRequest
+		}
+		delete(t.flows, id)
+		return nil, http.StatusBadRequest
+	}
+	// The form and the code are used up before anything is decided or signed.
+	delete(t.flows, id)
+	if t.rotate() != nil {
+		return nil, http.StatusInternalServerError
+	}
+	return flow, http.StatusOK
+}
+
+func (t *Tenant) finish(w http.ResponseWriter, r *http.Request) {
 	id, code, ok := loginForm(w, r, t.origin)
 	if !ok {
 		refused(w, http.StatusBadRequest)
 		return
 	}
-	flow := t.flows[id]
-	cookies := r.CookiesNamed(t.cookie(id))
-	if flow == nil || len(cookies) != 1 {
-		t.page(w, "refused", interactiveView{}, "", http.StatusBadRequest)
+	// The form counts from now, not from the start of a slow request.
+	now := time.Now().UTC()
+	flow, status := t.redeem(id, code, r.CookiesNamed(t.cookie(id)), now)
+	switch {
+	case status == http.StatusOK:
+	case status != http.StatusBadRequest:
+		refused(w, status)
+		return
+	case flow == nil:
+		t.page(w, "refused", interactiveView{}, "", status)
+		return
+	default:
+		t.page(w, "login", interactiveView{Name: flow.name, Retry: true}, id, status)
 		return
 	}
-	if browser := sha256.Sum256([]byte(cookies[0].Value)); subtle.ConstantTimeCompare(browser[:], flow.browser[:]) != 1 {
-		t.page(w, "refused", interactiveView{}, "", http.StatusBadRequest)
-		return
-	}
-	if !flow.accepts(code) {
-		if flow.attempts++; flow.attempts < maxCodeAttempts {
-			t.page(w, "login", interactiveView{Name: flow.name, Retry: true}, id, http.StatusBadRequest)
+	http.SetCookie(w, browserCookie(t.cookie(id), "", -1))
+	// The settings can change while a form is open. Decide with the current
+	// ones, all from one lookup.
+	app, to, ok := t.resolve(flow.request)
+	if ok && app.AppID == flow.appID && to == flow.to && app.Assigned {
+		if form, err := t.respond(app, flow, now); err == nil {
+			address, _ := url.Parse(to.address)
+			returnToApplication(w, form, flow.request.hasRelay, "https://"+address.Host)
 			return
 		}
-		delete(t.flows, id)
-		t.page(w, "refused", interactiveView{}, "", http.StatusBadRequest)
-		return
 	}
-	// The form and the code are used up before anything is decided or signed.
-	delete(t.flows, id)
-	http.SetCookie(w, browserCookie(t.cookie(id), "", -1))
-	if t.rotate() != nil {
-		refused(w, http.StatusInternalServerError)
-		return
-	}
-	// The settings can change while a form is open. Decide with the current ones.
-	app, to, ok := t.resolve(flow.request)
-	var mapping entraclaims.Mapping
-	if ok = ok && app.AppID == flow.appID && to == flow.to; ok {
-		mapping, ok = app.Access.AssertionMapping(t.public.TenantID, t.public.ObjectID)
-	}
-	if !ok {
-		t.page(w, "denied", interactiveView{Name: flow.name}, "", http.StatusForbidden)
-		return
-	}
-	form, err := t.respond(app, flow, mapping, now)
-	if err != nil {
-		t.page(w, "denied", interactiveView{Name: flow.name}, "", http.StatusForbidden)
-		return
-	}
-	address, _ := url.Parse(to.address)
-	returnToApplication(w, form, flow.request.hasRelay, "https://"+address.Host)
+	t.page(w, "denied", interactiveView{Name: flow.name}, "", http.StatusForbidden)
 }
 
-func (t *Tenant) respond(app Application, flow *tenantFlow, mapping entraclaims.Mapping, now time.Time) (saml.IdpAuthnRequestForm, error) {
+func (t *Tenant) respond(app Application, flow *tenantFlow, now time.Time) (saml.IdpAuthnRequestForm, error) {
 	idp, err := t.signer(app)
 	if err != nil {
 		return saml.IdpAuthnRequestForm{}, err
@@ -364,7 +421,7 @@ func (t *Tenant) respond(app Application, flow *tenantFlow, mapping entraclaims.
 		// Entra's default name claim is the user principal name.
 		Assertion: newAssertion(assertionContent{
 			issuer: t.public.Issuer, audience: flow.request.entityID, recipient: flow.to.recipient, request: flow.request.id,
-			now: now, until: until, subject: t.nameID(flow.request.nameFormat, mapping),
+			now: now, until: until, subject: t.nameID(flow.request, app),
 			tenant: t.public.TenantID, object: t.public.ObjectID, email: t.public.Email(), name: t.public.Email(),
 		})}
 	form, err := response.PostBinding()
@@ -372,27 +429,34 @@ func (t *Tenant) respond(app Application, flow *tenantFlow, mapping entraclaims.
 	return form, err
 }
 
-// nameID answers the NameIDPolicy of the request. The default persistent
-// identifier of the synthetic user is its object ID.
-func (t *Tenant) nameID(format string, mapping entraclaims.Mapping) saml.NameID {
-	switch format {
-	case string(saml.TransientNameIDFormat):
-		return saml.NameID{Format: format, Value: "_" + randomOpaque()}
-	case string(saml.EmailAddressNameIDFormat):
-		if !mapping.ObjectIDAsSubject {
-			return saml.NameID{Format: format, Value: t.public.Email()}
-		}
-		return saml.NameID{Format: format, Value: t.public.ObjectID}
+// nameID answers the NameIDPolicy of the request. Without a policy that selects
+// the object ID, a persistent identifier belongs to one application: it is the
+// same for every sign-in there and different for another application.
+// https://learn.microsoft.com/entra/identity-platform/single-sign-on-saml-protocol#nameidpolicy
+func (t *Tenant) nameID(request tenantRequest, app Application) saml.NameID {
+	id := saml.NameID{Format: string(saml.PersistentNameIDFormat), SPNameQualifier: request.qualifier}
+	switch {
+	case request.nameFormat == string(saml.TransientNameIDFormat):
+		id.Format, id.Value = request.nameFormat, "_"+randomOpaque()
+	case request.nameFormat == string(saml.EmailAddressNameIDFormat):
+		id.Format, id.Value = request.nameFormat, t.public.Email()
+	case app.Mapping.ObjectIDAsSubject:
+		id.Value = t.public.ObjectID
 	default:
-		return saml.NameID{Format: string(saml.PersistentNameIDFormat), Value: t.public.ObjectID}
+		digest := sha256.Sum256([]byte(t.public.TenantID + "/" + t.public.ObjectID + "/" + app.AppID))
+		id.Value = base64.StdEncoding.EncodeToString(digest[:])
 	}
+	return id
 }
 
 // signOut ends at a local page. There is no session to end here, and an
-// application without a registered logout URL gets no LogoutResponse.
+// application without a registered logout URL gets no LogoutResponse. Entra
+// does not consider the value of the NameID.
+// https://learn.microsoft.com/entra/identity-platform/single-sign-out-saml-protocol
 func (t *Tenant) signOut(w http.ResponseWriter, document []byte) {
 	var request saml.LogoutRequest
-	known := xml.Unmarshal(document, &request) == nil && request.Version == "2.0" && requestID.MatchString(request.ID) && request.Issuer != nil
+	known := xml.Unmarshal(document, &request) == nil && request.Version == "2.0" && messageID(request.ID) &&
+		issueInstant(request.IssueInstant) && request.Issuer != nil && request.NameID != nil && request.NameID.Value != ""
 	var app Application
 	if known {
 		app, known = t.apps.ByIdentifier(request.Issuer.Value)
@@ -426,33 +490,56 @@ func redirectMessage(raw string) (document []byte, request tenantRequest, ok boo
 	return document, request, err == nil && len(document) <= maxTenantMessage
 }
 
-func rootElement(document []byte) string {
+func rootElement(document []byte) xml.StartElement {
 	decoder := xml.NewDecoder(bytes.NewReader(document))
 	for {
 		token, err := decoder.Token()
 		if err != nil {
-			return ""
+			return xml.StartElement{}
 		}
 		if start, ok := token.(xml.StartElement); ok {
-			return start.Name.Local
+			return start
 		}
 	}
+}
+
+// An xs:ID has no colon.
+func messageID(id string) bool { return requestID.MatchString(id) && !strings.Contains(id, ":") }
+
+// The time of a request is required and in UTC. As in Entra, it can be old.
+func issueInstant(at time.Time) bool {
+	_, offset := at.Zone()
+	return !at.IsZero() && offset == 0
 }
 
 // readAuthnRequest follows the request rules of Entra's SAML protocol.
 // Members that the protocol says are ignored are not looked at.
 // https://learn.microsoft.com/entra/identity-platform/single-sign-on-saml-protocol
-func readAuthnRequest(document []byte, request *tenantRequest) bool {
+func readAuthnRequest(document []byte, root xml.StartElement, request *tenantRequest) bool {
 	var a saml.AuthnRequest
-	if xml.Unmarshal(document, &a) != nil || a.Version != "2.0" || !requestID.MatchString(a.ID) || a.IssueInstant.IsZero() || a.Issuer == nil ||
+	if xml.Unmarshal(document, &a) != nil || a.Version != "2.0" || !messageID(a.ID) || !issueInstant(a.IssueInstant) || a.Issuer == nil ||
 		// The protocol refuses a Subject. The other three need a session, a
 		// choice of authentication method or a proxy, which do not exist here.
 		a.Subject != nil || a.IsPassive != nil && *a.IsPassive || a.RequestedAuthnContext != nil || a.Scoping != nil {
 		return false
 	}
 	request.id, request.entityID, request.acs = a.ID, a.Issuer.Value, a.AssertionConsumerServiceURL
-	if a.NameIDPolicy != nil && a.NameIDPolicy.Format != nil {
-		request.nameFormat = *a.NameIDPolicy.Format
+	// An address or a name rule that is present but empty is not an absent one.
+	if request.acs == "" && slices.ContainsFunc(root.Attr, func(attribute xml.Attr) bool { return attribute.Name.Local == "AssertionConsumerServiceURL" }) {
+		return false
+	}
+	if policy := a.NameIDPolicy; policy != nil {
+		for _, member := range []struct {
+			value *string
+			into  *string
+		}{{policy.Format, &request.nameFormat}, {policy.SPNameQualifier, &request.qualifier}} {
+			if member.value != nil {
+				*member.into = *member.value
+				if *member.value == "" {
+					return false
+				}
+			}
+		}
 	}
 	switch saml.NameIDFormat(request.nameFormat) {
 	case "", saml.PersistentNameIDFormat, saml.UnspecifiedNameIDFormat, saml.EmailAddressNameIDFormat, saml.TransientNameIDFormat:

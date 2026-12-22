@@ -60382,7 +60382,7 @@
       "id": "EntraApplicationGrant",
       "model": "formal/EntraApplicationGrant.tla",
       "config": "formal/EntraApplicationGrant.cfg",
-      "bounds": "One disposable directory, two non-reused application identities, one principal, password and representative token per identity (one reader, one template writer), expiry and reissue, one successful output per registration. All interleavings of finite operator, application and unknown caller choices, local admission, binding, client proof, returned identity and output readiness.",
+      "bounds": "One disposable directory, two non-reused application identities, one principal, password and representative token per identity (one reader, one template writer), expiry and reissue, one successful output per registration. All interleavings of removal by the operator, removal of template objects by the template writer and finite operator, application and unknown caller choices, local admission, binding, client proof, returned identity and output readiness.",
       "properties": [
         "TypeOK",
         "LocalDirectoryOnly",
@@ -60393,11 +60393,12 @@
         "RemovalRevokes",
         "ReadAuthority",
         "TemplateAuthority",
+        "DiscardAuthority",
         "ExactReadback",
         "VerifiedBeforeOutput",
         "UserReadAuthority"
       ],
-      "limits": "Models successful control operations, atomic template creation by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. User lookup models the authorization predicate for an application only. It excludes query parsing, projection and the contents of the directory.",
+      "limits": "Models successful control operations, atomic template creation and removal by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory.",
       "source_scope": [
         "cmd/simulator/local_identity_transport.go",
         "internal/azure/entragraph/directory.go",
@@ -60581,12 +60582,45 @@
           "id": "IgnoreUserConsent",
           "edits": [
             {
-              "old": "same /\\ grantedAtIssue /\\ c \\in live",
+              "old": "same /\\ ConsentFor(resource) \\in held /\\ c \\in live",
               "new": "same /\\ c \\in live",
               "count": 1
             }
           ],
           "expect_invariant": "UserReadAuthority"
+        },
+        {
+          "id": "AcceptOtherConsent",
+          "edits": [
+            {
+              "old": "ConsentFor(resource) == resource",
+              "new": "ConsentFor(resource) == IF resource = \"users\" THEN \"organization\" ELSE resource",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UserReadAuthority"
+        },
+        {
+          "id": "DiscardRegistration",
+          "edits": [
+            {
+              "old": "Discardable(c) == c \\in templates /\\ c \\notin (grants \\cup passwords)",
+              "new": "Discardable(c) == c \\notin (grants \\cup passwords)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DiscardAuthority"
+        },
+        {
+          "id": "DiscardTrustedApplication",
+          "edits": [
+            {
+              "old": "Discardable(c) == c \\in templates /\\ c \\notin (grants \\cup passwords)",
+              "new": "Discardable(c) == c \\in templates",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DiscardAuthority"
         }
       ]
     },
@@ -75599,7 +75633,7 @@
       "id": "EntraTenantSignIn",
       "model": "formal/EntraTenantSignIn.tla",
       "config": "formal/EntraTenantSignIn.cfg",
-      "bounds": "Two enterprise applications, one identifier URI that a request names, two reply URLs, one user, one open sign-in form and three login codes. All interleavings of settings changes by a reader, a writer and an assigner with opening, expiry and completion of the form and with one other sign-in that uses the current code.",
+      "bounds": "Two enterprise applications, one identifier URI that a request names, two reply URLs, one user, one open sign-in form and four login codes. All interleavings of settings changes by a reader, a writer and an assigner with opening, expiry and completion of the form and with other sign-ins that use the current code.",
       "properties": [
         "TypeOK",
         "ConfigureAuthority",
@@ -75745,8 +75779,19 @@
           "id": "KeepUsedCode",
           "edits": [
             {
-              "old": "NextCode == code + 1",
-              "new": "NextCode == code",
+              "old": "NextCode(used) == code + 1",
+              "new": "NextCode(used) == code",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CodeReplaced"
+        },
+        {
+          "id": "KeepCurrentCode",
+          "edits": [
+            {
+              "old": "NextCode(used) == code + 1",
+              "new": "NextCode(used) == IF used < code THEN code ELSE code + 1",
               "count": 1
             }
           ],

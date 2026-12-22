@@ -5,16 +5,18 @@ EXTENDS Integers
 Apps == {"first", "second"}
 Replies == {"r1", "r2"}
 Clients == {"reader", "writer", "assigner"}
-MaxCode == 2
-VARIABLES holder, replies, assigned, selected, code, form, last
-vars == <<holder, replies, assigned, selected, code, form, last>>
+\* Enough for a code that is neither the first nor the last one of an open form.
+MaxCode == 3
+VARIABLES holder, replies, assigned, selected, code, form, last,
+          prior \* the current code before the latest step
+vars == <<holder, replies, assigned, selected, code, form, last, prior>>
 settings == <<holder, replies, assigned, selected>>
 None == [app |-> "none", to |-> "none", from |-> 0]
 Record(kind, actor, app, to, key, used, good) ==
     [kind |-> kind, actor |-> actor, app |-> app, to |-> to, key |-> key, used |-> used, valid |-> good]
 Init ==
     /\ holder = "none" /\ replies = [a \in Apps |-> {}] /\ assigned = {} /\ selected = {}
-    /\ code = 0 /\ form = None
+    /\ code = 0 /\ form = None /\ prior = 0
     /\ last = Record("init", "writer", "none", "none", "none", 0, TRUE)
 Toggle(set, item) == IF item \in set THEN set \ {item} ELSE set \cup {item}
 CanConfigure(c) == c = "writer"
@@ -28,7 +30,7 @@ UserAssigned == form.app \in assigned
 CertificateSelected == form.app \in selected
 SigningKey(app) == app
 Accepts(used) == used >= form.from
-NextCode == code + 1
+NextCode(used) == code + 1
 Settings ==
     \/ \E c \in Clients, app \in Apps :
         /\ CanConfigure(c) /\ FreeIdentifier(app)
@@ -55,7 +57,7 @@ Settings ==
         /\ assigned' = Toggle(assigned, app)
         /\ UNCHANGED <<holder, replies, selected>>
         /\ last' = Record("assign", c, app, "none", "none", 0, TRUE)
-Next ==
+Step ==
     \/ Settings /\ UNCHANGED <<code, form>>
     \* A request that names the identifier and a reply URL opens a form.
     \/ \E to \in Replies :
@@ -64,13 +66,13 @@ Next ==
         /\ last' = Record("open", "reader", holder, to, "none", 0, TRUE)
         /\ UNCHANGED <<settings, code>>
     \* A parallel sign-in used the current code.
-    \/ /\ code < MaxCode /\ code' = NextCode
+    \/ /\ code < MaxCode /\ code' = NextCode(code)
        /\ last' = Record("other", "reader", "none", "none", "none", code, TRUE)
        /\ UNCHANGED <<settings, form>>
     \* The submitted code ends the form, whatever the decision is.
     \/ \E used \in 0..code :
         /\ form # None /\ code < MaxCode /\ Accepts(used)
-        /\ form' = None /\ code' = NextCode
+        /\ form' = None /\ code' = NextCode(used)
         /\ last' = IF SameHolder /\ SameReply /\ UserAssigned /\ CertificateSelected
                    THEN Record("sign", "reader", form.app, form.to, SigningKey(form.app), used, used >= form.from)
                    ELSE Record("deny", "reader", form.app, form.to, "none", used, used >= form.from)
@@ -78,6 +80,7 @@ Next ==
     \/ /\ form # None /\ form' = None
        /\ last' = Record("expire", "reader", "none", "none", "none", 0, TRUE)
        /\ UNCHANGED <<settings, code>>
+Next == Step /\ prior' = code
 Spec == Init /\ [][Next]_vars
 Signed == last.kind = "sign"
 TypeOK ==
@@ -94,5 +97,6 @@ SignAssigned == Signed => last.app \in assigned
 SignSelected == Signed => last.app \in selected
 OwnKey == Signed => last.key = last.app
 CodeAfterOpen == last.kind \in {"sign", "deny"} => last.valid
-CodeReplaced == last.kind \in {"sign", "deny", "other"} => code > last.used
+\* The use of an earlier code replaces the current one too.
+CodeReplaced == code = prior + (IF last.kind \in {"sign", "deny", "other"} THEN 1 ELSE 0)
 =======================================================================

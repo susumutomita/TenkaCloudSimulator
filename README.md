@@ -177,7 +177,8 @@ for supported mappings, grants and limitations.
 For read-only access to the synthetic directory member, add
 `--tenant-id UUID --user-permission User.Read.All` at registration.
 See [directory users](docs/azure-entra-graph.md#list-directory-users) for the supported queries.
-`--organization-permission Organization.Read.All` allows reading the verified domain.
+`--tenant-id UUID --organization-permission Organization.Read.All` allows
+reading the verified domain.
 Readers can list registered service principals and inspect their outgoing
 Graph role assignments. A directory-bound SAML IdP uses the explicitly
 selected Graph signing certificate. The in-process directory supports storing a

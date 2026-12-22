@@ -41,8 +41,11 @@ for `/{tenant-id}/oauth2/v2.0/token` and `/v1.0/applications`. The Graph
 scope string is an identifier only. No client can promote itself to operator.
 The API supports fetching one application and listing applications with
 one equality filter on `displayName` or `appId` and a `$select` list.
-A refusal has the JSON form of Graph, with an `error.code` such as
-`Request_BadRequest`, `Authorization_RequestDenied` or `Request_ResourceNotFound`.
+A refusal by a Graph operation has the JSON form of Graph, with an `error.code`
+such as `Request_BadRequest`, `Authorization_RequestDenied` or
+`Request_ResourceNotFound`. The token endpoint has the OAuth form instead, where
+`error` is a string. A request that the listener itself refuses, for example
+because of its `Host`, gets a 403 without JSON.
 Token lifetime is ten minutes. The directory holds at most 64 applications
 and 256 active grants. Its lifetime is bounded to eight hours.
 
@@ -140,6 +143,9 @@ it does not show the users assigned to the application, because the principal
 of their assignments is the user. Read those at `appRoleAssignedTo` or at
 `GET /v1.0/users/{id}/appRoleAssignments`. Deleting the application
 removes its principal and assignment from this disposable directory.
+A client with `Application.ReadWrite.All` can delete an application from the
+template, unless the operator gave it a password or a Graph permission. The
+operator can delete every application.
 
 ## Configure an application
 
@@ -157,7 +163,7 @@ at `PATCH /v1.0/applications/{id}`.
 | `identifierUris` | Absolute URIs. Each one belongs to one application of the directory. |
 | `groupMembershipClaims` | `None`, `SecurityGroup`, `DirectoryRole`, `ApplicationGroup`, `All` or null. Stored and returned. There are no groups, so an assertion never holds a group claim. |
 | `api.requestedAccessTokenVersion` | 1, 2 or null. Stored and returned. The directory issues tokens for Graph only. |
-| `web.redirectUris` | HTTPS addresses. HTTP is accepted for `localhost` and `127.0.0.1`. |
+| `web.redirectUris` | HTTPS addresses with an ASCII host name. HTTP is accepted for `localhost` and `127.0.0.1`. A sign-in can use [some of them](#public-reply-urls) only. |
 | `web.homePageUrl` | An HTTP or HTTPS address, or null. |
 
 [Update the service principal](https://learn.microsoft.com/graph/api/serviceprincipal-update?view=graph-rest-1.0)
@@ -202,12 +208,15 @@ and select its process-local certificates.
 
 A directory-bound IdP requires an explicit selection. It publishes the
 selected certificate in its metadata and signs using RSA-SHA256. The
-thumbprint is only a lookup identifier. Selecting another certificate
-retires the old signing handle. Re-enroll the IdP and refresh the SP pin
-after rotation, including when returning to a previous certificate.
-An otherwise valid sign-out after assignment revocation consumes the local
-session and returns HTTP 403 without signing a response. Reopening SQLite
-requires fresh issuance and selection.
+thumbprint is only a lookup identifier. Reopening SQLite requires fresh
+issuance and selection.
+
+Selecting another certificate retires the old signing handle. With `--saml`,
+re-enroll the IdP and refresh the SP pin after rotation, including when
+returning to a previous certificate. An otherwise valid sign-out after
+assignment revocation then consumes the local session and returns HTTP 403
+without signing a response. With `--saml-applications` there is no enrollment.
+Give the application its metadata again after a rotation.
 The separate standalone SAML command does not consume Graph selections.
 
 ## Run the interactive IdP with Graph
@@ -297,10 +306,12 @@ Neither operation changes an application's Graph permissions.
 Use `--saml-applications` instead of `--saml` when programs configure the
 applications through Graph. Every application from the template can then sign
 in, without another command or a handoff file. The two flags exclude each other.
+This command takes the place of the first `serve` command on this page.
 
 ```sh
 dist/tenkacloud-simulator entra-graph serve \
   --directory "$workspace/directory" --saml-applications &
+pid=$!
 ```
 
 SAML and Graph share one listener. The command prints two lines when it is
@@ -323,8 +334,9 @@ the private directory.
    certificate, and [configure](#configure-an-application) it. The mode must be
    `saml`, and assignment must be required.
 3. Assign the user as described [below](#bind-saml-access-in-a-native-integration).
-4. Give `<metadataUrl>?appid=<client ID>` to the application. It holds the
-   certificate that the application selected, and no other.
+4. Give `<metadataUrl>?appid=<application.appId from step 2>` to the
+   application. It holds the certificate that the application selected, and no
+   other. The `clientId` of the client from step 1 has no metadata.
 5. Sign in from the application. The page names the application and asks for
    the login code. Read it from the file. The code changes after each use. A page
    that was open at that time still accepts the previous code.
@@ -332,17 +344,18 @@ the private directory.
 ### How a request is decided
 
 The directory looks at the settings when the request arrives and again when the
-code is entered.
+code is entered. Each time it reads all of them at once.
 
-| Condition | Result |
-| --- | --- |
-| The `Issuer` is an `identifierUris` value of an application, character for character | Otherwise 400 |
-| The assertion consumer address is one of its reply URLs. A request without one uses the first reply URL. | Otherwise 400 |
-| The application has a valid selected certificate | Otherwise 400 |
-| The mode is `saml`, assignment is required, and the user is assigned | Otherwise 403 after the code |
+| Condition | When the request arrives | After a valid code |
+| --- | --- | --- |
+| The `Issuer` is an `identifierUris` value of an application, character for character | Otherwise 400 | Otherwise 403 |
+| The assertion consumer address is one of its reply URLs. A request without one uses the first reply URL. | Otherwise 400 | Otherwise 403 |
+| The application has a valid selected certificate | Otherwise 400 | Otherwise 403 |
+| The mode is `saml`, assignment is required, and the user is assigned | Not checked | Otherwise 403 |
 
 No refusal sends a SAML response. Several applications can sign in at the same
-time in one browser. A form is valid for five minutes and for six attempts.
+time in one browser. A form is valid for at most five minutes and for six
+attempts. It ends earlier with the directory, or when 64 newer forms are open.
 `RelayState` comes back unchanged. A value with a control character is refused,
 because an HTML form cannot carry it.
 
@@ -355,7 +368,17 @@ registered reply URLs protect the response.
 
 The [request rules](https://learn.microsoft.com/entra/identity-platform/single-sign-on-saml-protocol)
 of Entra apply. The name formats are persistent, email address, unspecified and
-transient. The persistent identifier is the object ID.
+transient.
+
+| Requested name format | Name identifier |
+| --- | --- |
+| Persistent, unspecified or none | A fixed value for the user in this application. Another application gets another value. With a policy that maps `objectid` to the subject, it is the object ID. |
+| Email address | The email address. Refused with that policy, because Entra does not document the result. |
+| Transient | A new value for each sign-in |
+
+A user pool of this simulator puts `identities` in its tokens only if the name
+identifier is the object ID, and its token trigger needs them. Map `objectid`
+to the subject for an application that signs in through such a pool.
 
 The assertion holds the object ID, the tenant, the email address and the name,
 which is the user principal name.
@@ -369,14 +392,16 @@ These requests are refused or not supported:
 - sign-in that starts at the directory
 
 A sign-out request goes to `signInUrl` with the redirect binding. It ends at a
-page of the directory. The application gets no `LogoutResponse`, because
+page of the directory, also for a user who is no longer assigned. The
+application gets no `LogoutResponse`, because
 `web.logoutUrl` cannot be registered here.
 
 ### Public reply URLs
 
-A browser goes only to `https://127.0.0.1` after a sign-in. An application that
-is registered with a public reply URL but runs on this computer needs a mapping.
-Repeat the option for more hosts.
+A browser goes only to `https://127.0.0.1` after a sign-in. The address needs a
+port, a path and no query. Graph stores other reply URLs too, but a sign-in with
+them is refused. An application that is registered with a public reply URL but
+runs on this computer needs a mapping. Repeat the option for more hosts.
 
 ```sh
 --local-reply 'https://*.login.example=https://127.0.0.1:9443/*'
@@ -384,10 +409,11 @@ Repeat the option for more hosts.
 
 The asterisk stands for one label of the host name. With this option the
 registered `https://bakery.login.example/saml2/acs` stands for
-`https://127.0.0.1:9443/bakery/saml2/acs`. The request can name either address.
-The assertion names the one that the request used. If the port is not known
-yet, leave it out: the request must then name the local address, and its port
-is used.
+`https://127.0.0.1:9443/bakery/saml2/acs`. The registered address must have no
+port and no query. The request can name either address. The browser goes to the
+local one. The response and its assertion name the one that the request used, or
+the registered one if the request has none. If the port is not known yet, leave
+it out: the request must then name the local address, and its port is used.
 
 ### Use the public host names
 
@@ -403,8 +429,9 @@ whose `Host` is not its own address. Such a program needs a forwarder that:
 
 The token endpoint, Graph and the federation metadata then answer at their
 official addresses. An `@odata.id` with `https://graph.microsoft.com` works
-without a change. The metadata and the assertions name the local addresses,
-because a browser opens them. The simulator contains no such forwarder, also
+without a change. The metadata names the local sign-in address, because a
+browser opens it. The issuer in the metadata and in the assertions is a local
+address too. The simulator contains no such forwarder, also
 not for its CodeBuild builds and Lambda functions.
 
 ## Bind SAML access in a native integration
@@ -494,9 +521,11 @@ uses version 1, `IncludeBasicClaimSet` set to the string `true` and
 one to three unique targets from the user source. Supported pairs are
 `objectid` to the SAML subject (`nameidentifier`), and `userprincipalname`
 to `emailaddress` or `name` in the XML SOAP 2005/05 claim namespace.
-The generated UPN equals the synthetic email and the persistent subject
-already uses the object ID. Mapping the name changes the default display
-name to the generated UPN. Literal values, roles, transformations and
+The generated UPN equals the synthetic email. With `--saml`, the persistent
+subject already uses the object ID, and mapping the name changes the default
+display name to the generated UPN. With `--saml-applications`, the name is the
+UPN from the start, and mapping the subject
+[changes it](#how-a-request-is-decided) to the object ID. Literal values, roles, transformations and
 organization-wide defaults are rejected. No policy grants sign-in access.
 The embedded SQLite directory reloads definitions and bindings with the
 application. Each new owner still needs fresh credentials and a signing key.

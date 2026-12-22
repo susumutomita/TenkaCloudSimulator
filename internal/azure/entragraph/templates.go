@@ -53,6 +53,10 @@ func templateRoles(roleID string) []applicationRole {
 	return []applicationRole{{ID: roleID, DisplayName: "msiam_access", Description: "msiam_access", Origin: "Application", AllowedMemberTypes: []string{"User"}, IsEnabled: true}}
 }
 
+// trusted tells whether the operator gave an application credentials or a
+// Graph permission. Every further permission needs the first one.
+func (a *application) trusted() bool { return a.secret != [32]byte{} || a.assignmentID != "" }
+
 // Keep the same resource, assignment, policy and signing handle across a change.
 func (d *Directory) updateTemplateApplication(w http.ResponseWriter, objectID string, body []byte) {
 	a := d.apps[objectID]

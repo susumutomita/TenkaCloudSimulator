@@ -10,12 +10,14 @@ import (
 	"encoding/xml"
 	"html"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -39,6 +41,8 @@ type signInRun struct {
 
 type signInApp struct {
 	object, client, principal, role, entity string
+	certificate                             string // selected through Graph, in base64
+	name                                    string // the NameID of the first sign-in
 	sp                                      *saml.ServiceProvider
 }
 
@@ -74,14 +78,26 @@ func startSignInRun(t *testing.T, args ...string) *signInRun {
 		t.Fatal("no startup record", err)
 	}
 	saved, err := os.ReadFile(filepath.Join(dir, "saml.json"))
-	if err != nil || string(saved) != line || json.Unmarshal(saved, &x.record) != nil {
-		t.Fatal("startup record", line, err)
+	var members map[string]string
+	if err != nil || string(saved) != line || json.Unmarshal(saved, &x.record) != nil || json.Unmarshal(saved, &members) != nil {
+		t.Fatal("the startup record is not the content of saml.json")
+	}
+	keys := slices.Sorted(maps.Keys(members))
+	if want := []string{"email", "issuer", "loginCodeFile", "metadataUrl", "signInUrl", "subject", "tenantId", "tlsPin"}; !slices.Equal(keys, want) {
+		t.Fatal("members of the startup record", keys)
+	}
+	// The code is in the private file only, not on standard output or in a URL.
+	code := x.code()
+	for name, text := range map[string]string{"first line": address, "startup record": line, "decoded record": strings.Join(slices.Collect(maps.Values(members)), " ")} {
+		if strings.Contains(text, code) {
+			t.Fatal("the login code is in the ", name)
+		}
 	}
 	if x.reg, err = openGraphRegistration(dir); err != nil {
 		t.Fatal(err)
 	}
 	if address != "Local directory "+x.reg.endpoint+"\n" {
-		t.Fatal(address)
+		t.Fatal("first line")
 	}
 	ca, _ := os.ReadFile(filepath.Join(dir, "ca.pem"))
 	roots := x509.NewCertPool()
@@ -150,6 +166,9 @@ func (x *signInRun) rekey(a *signInApp) {
 	path := "/v1.0/servicePrincipals/" + a.principal
 	certificate := x.graph("POST", path+"/addTokenSigningCertificate", x.token, map[string]any{"displayName": "CN=" + a.entity, "endDateTime": time.Now().AddDate(3, 0, 0)}, 200)
 	x.graph("PATCH", path, x.token, map[string]any{"preferredTokenSigningKeyThumbprint": certificate["thumbprint"]}, 204)
+	if a.certificate = certificate["key"].(string); a.certificate == "" {
+		x.Fatal("Graph returned no certificate")
+	}
 }
 
 func (x *signInRun) assign(a *signInApp) string {
@@ -189,6 +208,9 @@ func (x *signInRun) metadata(a *signInApp) *saml.EntityDescriptor {
 	if err := xml.Unmarshal([]byte(x.fetch("GET", x.record.MetadataURL+"?appid="+a.client, nil, 200)), &d); err != nil {
 		x.Fatal(err)
 	}
+	if keys := d.IDPSSODescriptors[0].KeyDescriptors; len(keys) != 1 || keys[0].KeyInfo.X509Data.X509Certificates[0].Data != a.certificate {
+		x.Fatal("the metadata does not have the certificate that Graph selected")
+	}
 	return &d
 }
 
@@ -225,8 +247,12 @@ func (x *signInRun) code() string {
 	if err != nil || info.Mode().Perm() != 0600 {
 		x.Fatal("login code file", err)
 	}
-	code, _ := os.ReadFile(x.record.LoginCodeFile)
-	return strings.TrimSpace(string(code))
+	raw, _ := os.ReadFile(x.record.LoginCodeFile)
+	code := strings.TrimSpace(string(raw))
+	if len(code) < 20 {
+		x.Fatal("no login code in its file")
+	}
+	return code
 }
 
 // complete enters the code and gives the answer to the application.
@@ -236,19 +262,28 @@ func (x *signInRun) complete(s signInAttempt, code string) string {
 	if x.field(page, "RelayState") != s.relay {
 		x.Fatal("relay state changed")
 	}
+	// The browser sends the answer to the address of this application only.
+	if actions := regexp.MustCompile(`<form[^>]* action="([^"]*)"`).FindAllStringSubmatch(page, -1); len(actions) != 1 || html.UnescapeString(actions[0][1]) != s.app.sp.AcsURL.String() {
+		x.Fatal("form action", actions)
+	}
 	response := x.field(page, "SAMLResponse")
 	assertion, err := x.verify(s.app, s, response)
 	if err != nil {
 		x.Fatal(err)
 	}
-	if assertion.Subject.NameID.Value != x.record.Subject || assertion.Issuer.Value != x.record.Issuer {
+	// The persistent name belongs to one application and stays the same there.
+	name := assertion.Subject.NameID.Value
+	if s.app.name == "" {
+		s.app.name = name
+	}
+	if name == "" || name != s.app.name || name == x.record.Subject || assertion.Issuer.Value != x.record.Issuer {
 		x.Fatal("identity", assertion.Subject.NameID, assertion.Issuer)
 	}
 	claims := map[string]string{}
 	for _, attribute := range assertion.AttributeStatements[0].Attributes {
 		claims[attribute.Name] = attribute.Values[0].Value
 	}
-	if claims[entraidp.EmailClaimURI] != x.record.Email || claims[entraidp.NameClaimURI] != x.record.Email {
+	if claims["http://schemas.microsoft.com/identity/claims/objectidentifier"] != x.record.Subject || claims[entraidp.EmailClaimURI] != x.record.Email || claims[entraidp.NameClaimURI] != x.record.Email {
 		x.Fatal("claims", claims)
 	}
 	return response
@@ -271,7 +306,7 @@ func TestEveryEnterpriseApplicationSignsIn(t *testing.T) {
 		t.Fatal("TLS pin", err)
 	}
 	if x.record.TenantID != x.reg.tenant || !strings.HasPrefix(x.record.SignInURL, x.reg.endpoint+"/"+x.reg.tenant+"/") {
-		t.Fatal("record", x.record)
+		t.Fatal("tenant or sign-in address in the startup record")
 	}
 	domains := x.graph("GET", "/v1.0/organization?$select=verifiedDomains", x.token, nil, 200)["value"].([]any)[0].(map[string]any)["verifiedDomains"].([]any)
 	if len(domains) != 1 || !strings.HasSuffix(x.record.Email, "@"+domains[0].(map[string]any)["name"].(string)) {
@@ -305,6 +340,9 @@ func TestEveryEnterpriseApplicationSignsIn(t *testing.T) {
 	if x.code() == code {
 		t.Fatal("the code was not replaced")
 	}
+	if bakery.name == dairy.name {
+		t.Fatal("two applications share the name of the user")
+	}
 
 	// The registered address of one application does not serve another.
 	own := bakery.sp.AcsURL
@@ -316,19 +354,23 @@ func TestEveryEnterpriseApplicationSignsIn(t *testing.T) {
 
 	// A new certificate changes the metadata and the signature together.
 	before := bakery.sp.IDPMetadata
+	waiting := x.begin(bakery, "waiting")
 	x.rekey(bakery)
 	after := x.metadata(bakery)
-	if before.IDPSSODescriptors[0].KeyDescriptors[0].KeyInfo.X509Data.X509Certificates[0].Data == after.IDPSSODescriptors[0].KeyDescriptors[0].KeyInfo.X509Data.X509Certificates[0].Data {
+	if after.IDPSSODescriptors[0].KeyDescriptors[0].KeyInfo.X509Data.X509Certificates[0].Data == before.IDPSSODescriptors[0].KeyDescriptors[0].KeyInfo.X509Data.X509Certificates[0].Data {
 		t.Fatal("metadata kept the previous certificate")
 	}
+	x.metadata(dairy)
 	bakery.sp.IDPMetadata = after
-	rotated := x.begin(bakery, "rotated")
-	response := x.complete(rotated, x.code())
-	bakery.sp.IDPMetadata = before
-	if _, err := x.verify(bakery, rotated, response); err == nil {
-		t.Fatal("the previous certificate still signs")
+	// A form from before the change and one from after it get the new signature.
+	for _, s := range []signInAttempt{waiting, x.begin(bakery, "rotated")} {
+		response := x.complete(s, x.code())
+		bakery.sp.IDPMetadata = before
+		if _, err := x.verify(bakery, s, response); err == nil {
+			t.Fatal("the previous certificate still signs", s.relay)
+		}
+		bakery.sp.IDPMetadata = after
 	}
-	bakery.sp.IDPMetadata = after
 
 	// Sign-out ends at the directory's own page.
 	logout, err := bakery.sp.MakeRedirectLogoutRequest(x.record.Subject, "bye")
@@ -354,8 +396,13 @@ func TestEveryEnterpriseApplicationSignsIn(t *testing.T) {
 	r, _ := http.NewRequest("GET", x.reg.endpoint+"/v1.0/applications", nil)
 	r.Header.Set("Authorization", "Bearer "+x.reader)
 	r.Header.Set("Cookie", "a=b")
-	if response, err := x.browser.Do(r); err != nil || response.StatusCode != http.StatusForbidden {
-		t.Fatal("Graph accepted a cookie", err)
+	response, err := x.browser.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusForbidden {
+		t.Fatal("Graph accepted a cookie", response.StatusCode)
 	}
 }
 

@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -155,24 +157,20 @@ func textOrNull(s string) any {
 	return s
 }
 
-// load reads the stored form with the checks of a request.
+// load accepts exactly what a request can store: the values pass the checks of
+// a request, and saving them again gives the same text.
 func (s *settings) load(text string) error {
-	values, ok := members([]byte(text))
-	if !ok || json.Unmarshal([]byte(text), s) != nil {
-		return errors.New("invalid stored application settings")
-	}
-	valid := s.TokenVersion >= 0 && s.TokenVersion <= 2 &&
-		(s.GroupClaims == "" || groupClaims(s.GroupClaims)) && (s.HomePage == "" || webURL(s.HomePage)) && (s.LoginURL == "" || webURL(s.LoginURL))
-	for name, check := range map[string]func(string) bool{"identifierUris": identifierURI, "redirectUris": redirectURI} {
-		if raw := values[name]; raw != nil {
-			_, ok := uris(raw, check)
-			valid = valid && ok
+	if json.Unmarshal([]byte(text), s) == nil && s.valid() {
+		if again, err := json.Marshal(s); err == nil && string(again) == text {
+			return nil
 		}
 	}
-	if !valid {
-		return errors.New("invalid stored application settings")
-	}
-	return nil
+	return errors.New("invalid stored application settings")
+}
+
+func (s *settings) valid() bool {
+	return s.TokenVersion >= 0 && s.TokenVersion <= 2 && distinct(s.Identifiers, identifierURI) && distinct(s.RedirectURIs, redirectURI) &&
+		(s.GroupClaims == "" || groupClaims(s.GroupClaims)) && (s.HomePage == "" || webURL(s.HomePage)) && (s.LoginURL == "" || webURL(s.LoginURL))
 }
 
 // optional reads a string that null clears.
@@ -186,17 +184,26 @@ func optional(raw json.RawMessage, valid func(string) bool) (string, bool) {
 
 func uris(raw json.RawMessage, valid func(string) bool) ([]string, bool) {
 	var list []*string
-	if string(raw) == "null" || json.Unmarshal(raw, &list) != nil || len(list) > maxURIs {
+	if string(raw) == "null" || json.Unmarshal(raw, &list) != nil {
 		return nil, false
 	}
 	result := make([]string, 0, len(list))
 	for _, item := range list {
-		if item == nil || !valid(*item) || slices.Contains(result, *item) {
+		if item == nil {
 			return nil, false
 		}
 		result = append(result, *item)
 	}
-	return result, true
+	return result, distinct(result, valid)
+}
+
+func distinct(list []string, valid func(string) bool) bool {
+	for i, item := range list {
+		if !valid(item) || slices.Contains(list[:i], item) {
+			return false
+		}
+	}
+	return len(list) <= maxURIs
 }
 
 func groupClaims(value string) bool {
@@ -211,15 +218,24 @@ func identifierURI(value string) bool {
 
 func webURL(value string) bool {
 	u, ok := absoluteURI(value)
-	return ok && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != "" && u.User == nil
+	if !ok || u.Scheme != "https" && u.Scheme != "http" || u.Hostname() == "" || u.User != nil {
+		return false
+	}
+	_, port, found := strings.Cut(strings.TrimPrefix(u.Host, "["+u.Hostname()+"]"), ":")
+	number, err := strconv.ParseUint(port, 10, 16)
+	return !found || err == nil && number > 0
 }
+
+// A host name of ASCII letters, digits, dots and hyphens, or an IPv4 address.
+// Entra supports neither internationalized names nor the IPv6 loopback address.
+var redirectHost = regexp.MustCompile(`^[A-Za-z0-9.-]+$`)
 
 // Redirect URIs are exact. Plain HTTP is for this computer only, and a
 // wildcard would never match a request.
 // https://learn.microsoft.com/entra/identity-platform/reply-url
 func redirectURI(value string) bool {
 	u, ok := absoluteURI(value)
-	return ok && webURL(value) && !strings.ContainsAny(value, "*#!$'(),;") &&
+	return ok && webURL(value) && redirectHost.MatchString(u.Hostname()) && !strings.ContainsAny(value, "*#!$'(),;") &&
 		(u.Scheme == "https" || u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")
 }
 

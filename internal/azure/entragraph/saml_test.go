@@ -137,10 +137,21 @@ func TestSAMLDirectoryOwnership(t *testing.T) {
 	if len(list) != 1 || list[0].(map[string]any)["id"] != grant {
 		t.Fatal("wrong restored grant")
 	}
+	created := after.call(after.admin, "POST", path+"/addTokenSigningCertificate", map[string]string{"displayName": "CN=Storm Watch"}, 200)
+	after.call(after.admin, "PATCH", path, map[string]any{"preferredTokenSigningKeyThumbprint": created["thumbprint"]}, 204)
+	if found, ok := after.d.SAMLApplication(app["appId"].(string)); !ok || !found.Assigned || found.Signer == nil {
+		t.Fatal("restored application cannot sign in")
+	}
 	owner, active := open()
 	defer owner.Close()
 	if restored.Allows(tenant, user) {
 		t.Fatal("superseded directory remained active")
+	}
+	if _, ok := after.d.SAMLApplication(app["appId"].(string)); ok {
+		t.Fatal("superseded directory still finds the application")
+	}
+	if _, _, err := restored.SigningCertificate(); err == nil {
+		t.Fatal("superseded directory still gives out its certificate")
 	}
 	after.call(after.admin, "PATCH", path, config, 503)
 	current, err := active.d.BindSAML(sp)

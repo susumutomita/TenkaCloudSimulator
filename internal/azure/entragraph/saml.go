@@ -1,6 +1,7 @@
 package entragraph
 
 import (
+	"crypto"
 	"errors"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraclaims"
 	"net/http"
@@ -60,16 +61,24 @@ func (b *SAMLAccess) Allows(tenant, user string) bool {
 
 // AssertionMapping takes one authorization and claim snapshot at code consumption.
 func (b *SAMLAccess) AssertionMapping(tenant, user string) (entraclaims.Mapping, bool) {
-	var empty entraclaims.Mapping
 	if b == nil || b.directory == nil {
-		return empty, false
+		return entraclaims.Mapping{}, false
 	}
 	d := b.directory
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	a := d.apps[b.object]
-	allowed := a != nil && a.principal == b.principal && tenant == d.TenantID && user == d.user &&
-		a.mode == "saml" && a.required && a.assignment != "" && d.current()
+	if a == nil || a.principal != b.principal || tenant != d.TenantID || user != d.user {
+		return entraclaims.Mapping{}, false
+	}
+	return d.userMapping(a)
+}
+
+// userMapping tells whether the user may sign in to an application, and with
+// which claims. The caller holds the directory mutex.
+func (d *Directory) userMapping(a *application) (entraclaims.Mapping, bool) {
+	var empty entraclaims.Mapping
+	allowed := a.mode == "saml" && a.required && a.assignment != "" && d.current()
 	if !allowed || a.policy == "" {
 		return empty, allowed
 	}
@@ -80,12 +89,17 @@ func (b *SAMLAccess) AssertionMapping(tenant, user string) (entraclaims.Mapping,
 	return p.mapping, true
 }
 
-// SAMLApplication is a snapshot of one enterprise application for an issuer
-// that serves the whole directory. Access keeps reading the live directory.
+// SAMLApplication is one enterprise application for an issuer that serves the
+// whole directory. One lookup reads every member from the same state.
 type SAMLApplication struct {
 	AppID, Name string
 	ReplyURLs   []string
-	Access      *SAMLAccess
+	Assigned    bool // The user may sign in, with the claims of Mapping.
+	Mapping     entraclaims.Mapping
+	// Both are nil without a valid selected certificate. The signer asks the
+	// live directory again and refuses after a change of certificate or access.
+	Signer      crypto.Signer
+	Certificate []byte
 }
 
 // Subject identifies the directory and its synthetic user.
@@ -107,7 +121,12 @@ func (d *Directory) samlApplication(match func(*application) bool) (SAMLApplicat
 	defer d.mu.Unlock()
 	for _, a := range d.apps {
 		if a.TemplateID == nonGalleryTemplate && match(a) && d.current() {
-			return SAMLApplication{a.AppID, a.Name, slices.Clone(a.RedirectURIs), &SAMLAccess{d, a.ID, a.principal}}, true
+			found := SAMLApplication{AppID: a.AppID, Name: a.Name, ReplyURLs: slices.Clone(a.RedirectURIs)}
+			found.Mapping, found.Assigned = d.userMapping(a)
+			if signer, der, err := (&SAMLAccess{d, a.ID, a.principal}).signer(a); err == nil {
+				found.Signer, found.Certificate = signer, der
+			}
+			return found, true
 		}
 	}
 	return SAMLApplication{}, false

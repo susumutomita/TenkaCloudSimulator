@@ -87,10 +87,17 @@ func field(v json.RawMessage) string {
 	return value
 }
 
+// plainPath refuses escapes in a path. The one exception is a client that sends
+// the @ of a user principal name as %40.
+func plainPath(r *http.Request) bool {
+	raw := r.URL.RawPath
+	return raw == "" || r.Method == http.MethodGet && strings.HasPrefix(raw, "/v1.0/users/") && strings.ReplaceAll(raw, "%40", "@") == r.URL.Path
+}
+
 func (d *Directory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if r.URL.RawPath != "" || r.URL.IsAbs() || r.URL.ForceQuery || len(r.URL.RawQuery) > 2048 || len(r.Header.Values("Authorization")) > 1 {
+	if !plainPath(r) || r.URL.IsAbs() || r.URL.ForceQuery || len(r.URL.RawQuery) > 2048 || len(r.Header.Values("Authorization")) > 1 {
 		refuse(w, 400)
 		return
 	}
@@ -175,7 +182,7 @@ func (d *Directory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// A client manages enterprise applications. A registration that holds
 		// credentials or Graph permissions stays with the operator.
 		a := d.apps[objectID]
-		admin = a == nil || a.TemplateID == nonGalleryTemplate
+		admin = a == nil || a.TemplateID == nonGalleryTemplate && !a.trusted()
 	}
 	if !admin {
 		refuse(w, 403)

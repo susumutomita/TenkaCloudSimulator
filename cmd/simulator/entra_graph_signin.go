@@ -68,5 +68,5 @@ func (d directoryApplications) ByIdentifier(entityID string) (entraidp.Applicati
 }
 
 func issuerApplication(a entragraph.SAMLApplication, ok bool) (entraidp.Application, bool) {
-	return entraidp.Application{AppID: a.AppID, Name: a.Name, ReplyURLs: a.ReplyURLs, Access: a.Access}, ok
+	return entraidp.Application(a), ok
 }

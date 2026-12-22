@@ -274,7 +274,10 @@ type assertionContent struct {
 }
 
 func newAssertion(c assertionContent) *saml.Assertion {
-	c.subject.NameQualifier, c.subject.SPNameQualifier = c.issuer, c.audience
+	c.subject.NameQualifier = c.issuer
+	if c.subject.SPNameQualifier == "" {
+		c.subject.SPNameQualifier = c.audience
+	}
 	claim := func(name, value string) saml.Attribute {
 		return saml.Attribute{Name: name, NameFormat: "urn:oasis:names:tc:SAML:2.0:attrname-format:uri", Values: []saml.AttributeValue{{Value: value}}}
 	}

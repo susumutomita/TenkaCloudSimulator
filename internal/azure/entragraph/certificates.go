@@ -127,7 +127,15 @@ func (b *SAMLAccess) SigningCertificate() (crypto.Signer, []byte, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	a := d.apps[b.object]
-	if a == nil || a.principal != b.principal || !a.preferred.valid(d.now()) || !d.current() {
+	if a == nil || a.principal != b.principal {
+		return nil, nil, errors.New("no active directory signing certificate")
+	}
+	return b.signer(a)
+}
+
+// The caller holds the directory mutex.
+func (b *SAMLAccess) signer(a *application) (crypto.Signer, []byte, error) {
+	if !a.preferred.valid(b.directory.now()) || !b.directory.current() {
 		return nil, nil, errors.New("no active directory signing certificate")
 	}
 	der := slices.Clone(a.preferred.der)

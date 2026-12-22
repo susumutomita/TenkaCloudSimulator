@@ -10,6 +10,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"html"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -41,17 +42,6 @@ type tenantTestApp struct {
 	der              []byte
 }
 
-func (a *tenantTestApp) Subject() (string, string) { return tenantTestID, tenantTestUser }
-func (a *tenantTestApp) AssertionMapping(tenant, user string) (entraclaims.Mapping, bool) {
-	return a.mapping, a.assigned && tenant == tenantTestID && user == tenantTestUser
-}
-func (a *tenantTestApp) SigningCertificate() (crypto.Signer, []byte, error) {
-	if a.key == nil {
-		return nil, nil, errors.New("no certificate")
-	}
-	return a.key, a.der, nil
-}
-
 // RSA keys are slow to make. The tests take turns with three.
 var tenantTestKeys = sync.OnceValue(func() (keys []tenantTestApp) {
 	for range 3 {
@@ -72,31 +62,67 @@ func (a *tenantTestApp) rekey() {
 	a.key, a.der = next.key, next.der
 }
 
-type tenantTestDirectory []*tenantTestApp
+type tenantTestDirectory struct {
+	apps  []*tenantTestApp
+	found func() // runs after each successful lookup
+}
 
-func (d tenantTestDirectory) Subject() (string, string) { return tenantTestID, tenantTestUser }
-func (d tenantTestDirectory) find(match func(*tenantTestApp) bool) (Application, bool) {
-	for _, a := range d {
+func (d *tenantTestDirectory) Subject() (string, string) { return tenantTestID, tenantTestUser }
+func (d *tenantTestDirectory) find(match func(*tenantTestApp) bool) (Application, bool) {
+	for _, a := range d.apps {
 		if match(a) {
-			return Application{a.id, a.name, a.replies, a}, true
+			if d.found != nil {
+				defer d.found()
+			}
+			return Application{AppID: a.id, Name: a.name, ReplyURLs: a.replies, Assigned: a.assigned, Mapping: a.mapping, Signer: a.key, Certificate: a.der}, true
 		}
 	}
 	return Application{}, false
 }
-func (d tenantTestDirectory) ByClient(id string) (Application, bool) {
+func (d *tenantTestDirectory) ByClient(id string) (Application, bool) {
 	return d.find(func(a *tenantTestApp) bool { return a.id == id })
 }
-func (d tenantTestDirectory) ByIdentifier(entity string) (Application, bool) {
+func (d *tenantTestDirectory) ByIdentifier(entity string) (Application, bool) {
 	return d.find(func(a *tenantTestApp) bool { return a.entity == entity })
 }
 
 type tenantTest struct {
 	*testing.T
-	tenant *Tenant
-	code   string // the content of the private file
-	broken bool   // the private file cannot be written
-	bakery *tenantTestApp
-	dairy  *tenantTestApp
+	tenant    *Tenant
+	directory *tenantTestDirectory
+	code      string // the content of the private file
+	broken    bool   // the private file cannot be written
+	reading   func() // runs when the issuer reads the content of a request
+	bakery    *tenantTestApp
+	dairy     *tenantTestApp
+}
+
+// tenantTestClient is one end of a connection. The issuer must not hold its
+// mutex there, because a slow client would then stop every other one.
+type tenantTestClient struct {
+	*httptest.ResponseRecorder
+	x       *tenantTest
+	content *strings.Reader
+}
+
+func (c *tenantTestClient) check() {
+	c.x.Helper()
+	if !c.x.tenant.mu.TryLock() {
+		c.x.Fatal("the issuer waits for a client with its mutex held")
+	}
+	c.x.tenant.mu.Unlock()
+}
+func (c *tenantTestClient) Close() error { return nil }
+func (c *tenantTestClient) Read(b []byte) (int, error) {
+	c.check()
+	if c.x.reading != nil {
+		c.x.reading()
+	}
+	return c.content.Read(b)
+}
+func (c *tenantTestClient) Write(b []byte) (int, error) {
+	c.check()
+	return c.ResponseRecorder.Write(b)
 }
 
 func newTenantTest(t *testing.T, local ...string) *tenantTest {
@@ -114,8 +140,9 @@ func newTenantTest(t *testing.T, local ...string) *tenantTest {
 		}
 		replies = append(replies, reply)
 	}
+	x.directory = &tenantTestDirectory{apps: []*tenantTestApp{x.bakery, x.dairy}}
 	var err error
-	x.tenant, err = NewTenant(TenantConfig{Applications: tenantTestDirectory{x.bakery, x.dairy}, Origin: tenantTestOrigin,
+	x.tenant, err = NewTenant(TenantConfig{Applications: x.directory, Origin: tenantTestOrigin,
 		LocalReplies: replies, Until: time.Now().Add(time.Hour), Publish: func(code string) error {
 			if x.broken {
 				return errors.New("disk full")
@@ -130,7 +157,9 @@ func newTenantTest(t *testing.T, local ...string) *tenantTest {
 }
 
 func (x *tenantTest) send(method, target, form string, cookies []*http.Cookie, edit ...func(*http.Request)) *http.Response {
+	client := &tenantTestClient{httptest.NewRecorder(), x, strings.NewReader(form)}
 	r := httptest.NewRequest(method, target, strings.NewReader(form))
+	r.Body = client
 	r.TLS, r.Host, r.RemoteAddr = &tls.ConnectionState{}, strings.TrimPrefix(tenantTestOrigin, "https://"), "127.0.0.1:50000"
 	r.URL.Scheme, r.URL.Host = "", ""
 	if method == "POST" {
@@ -145,9 +174,8 @@ func (x *tenantTest) send(method, target, form string, cookies []*http.Cookie, e
 	for _, f := range edit {
 		f(r)
 	}
-	w := httptest.NewRecorder()
-	x.tenant.ServeHTTP(w, r)
-	return w.Result()
+	x.tenant.ServeHTTP(client, r)
+	return client.Result()
 }
 
 func body(t *testing.T, r *http.Response, status int) string {
@@ -172,6 +200,8 @@ func hiddenField(page, name string) (string, bool) {
 }
 
 const plainRequest = `<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns="urn:oasis:names:tc:SAML:2.0:assertion" ID="_one" Version="2.0" IssueInstant="2001-02-03T04:05:06Z" AssertionConsumerServiceURL="` + tenantTestACS + `"><Issuer>urn:bakery</Issuer></samlp:AuthnRequest>`
+
+const plainLogout = `<samlp:LogoutRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns="urn:oasis:names:tc:SAML:2.0:assertion" ID="_two" Version="2.0" IssueInstant="2001-02-03T04:05:06Z"><Issuer>urn:bakery</Issuer><NameID>someone</NameID></samlp:LogoutRequest>`
 
 func redirectTo(document, extra string) string {
 	var packed bytes.Buffer
@@ -213,12 +243,14 @@ func (x *tenantTest) assertion(page string) *saml.Assertion {
 
 func TestTenantRequestRules(t *testing.T) {
 	x := newTenantTest(t)
-	replace := func(old, new string) string {
-		if !strings.Contains(plainRequest, old) {
+	change := func(document, old, new string) string {
+		if !strings.Contains(document, old) {
 			t.Fatal("bad test input", old)
 		}
-		return strings.Replace(plainRequest, old, new, 1)
+		return strings.Replace(document, old, new, 1)
 	}
+	replace := func(old, new string) string { return change(plainRequest, old, new) }
+	logout := func(old, new string) string { return change(plainLogout, old, new) }
 	attribute := func(text string) string { return replace(` Version="2.0"`, ` Version="2.0" `+text) }
 	child := func(text string) string { return replace(`</Issuer>`, `</Issuer>`+text) }
 	policy := func(format string) string { return child(`<samlp:NameIDPolicy Format="` + format + `"/>`) }
@@ -259,12 +291,26 @@ func TestTenantRequestRules(t *testing.T) {
 		"relay state line break":   {plainRequest, "&RelayState=a%0Ab", 400},
 		"relay state not UTF-8":    {plainRequest, "&RelayState=%ff", 400},
 		"two requests":             {plainRequest, "&SAMLRequest=AAAA", 400},
-		"logout":                   {strings.ReplaceAll(plainRequest, "AuthnRequest", "LogoutRequest"), "&RelayState=a", 200},
-		"logout, unknown issuer":   {strings.ReplaceAll(replace("urn:bakery", "urn:other"), "AuthnRequest", "LogoutRequest"), "", 400},
-		"logout, version":          {strings.ReplaceAll(replace(`Version="2.0"`, `Version="1.1"`), "AuthnRequest", "LogoutRequest"), "", 400},
-		"logout, no ID":            {strings.ReplaceAll(replace(`ID="_one"`, ``), "AuthnRequest", "LogoutRequest"), "", 400},
-		"logout, no issuer":        {strings.ReplaceAll(replace("<Issuer>urn:bakery</Issuer>", ""), "AuthnRequest", "LogoutRequest"), "", 400},
-		"logout of another schema": {strings.ReplaceAll(strings.ReplaceAll(plainRequest, "AuthnRequest", "LogoutRequest"), "SAML:2.0:protocol", "SAML:1.0:protocol"), "", 400},
+		"empty name format":        {policy(""), "", 400},
+		"name qualifier":           {child(`<samlp:NameIDPolicy SPNameQualifier="urn:group"/>`), "", 200},
+		"empty name qualifier":     {child(`<samlp:NameIDPolicy SPNameQualifier=""/>`), "", 400},
+		"empty ACS":                {replace(tenantTestACS, ""), "", 400},
+		"ID with a colon":          {replace(`ID="_one"`, `ID="_one:1"`), "", 400},
+		"time of another zone":     {replace(`04:05:06Z`, `04:05:06+09:00`), "", 400},
+		"time in long form":        {replace(`04:05:06Z`, `04:05:06.1839884Z`), "", 200},
+		"logout":                   {plainLogout, "&RelayState=a", 200},
+		"logout, no time":          {logout(` IssueInstant="2001-02-03T04:05:06Z"`, ""), "", 400},
+		"logout, other zone":       {logout(`04:05:06Z`, `04:05:06+09:00`), "", 400},
+		"logout, no name":          {logout("<NameID>someone</NameID>", ""), "", 400},
+		"logout, empty name":       {logout("someone", ""), "", 400},
+		"logout, unknown issuer":   {logout("urn:bakery", "urn:other"), "", 400},
+		"logout, version":          {logout(`Version="2.0"`, `Version="1.1"`), "", 400},
+		"logout, no ID":            {logout(` ID="_two"`, ""), "", 400},
+		"logout, ID with a colon":  {logout(`ID="_two"`, `ID="_two:1"`), "", 400},
+		"logout, cut off":          {logout("</samlp:LogoutRequest>", ""), "", 400},
+		"request, cut off":         {replace("</samlp:AuthnRequest>", ""), "", 400},
+		"logout, no issuer":        {logout("<Issuer>urn:bakery</Issuer>", ""), "", 400},
+		"logout of another schema": {logout("SAML:2.0:protocol", "SAML:1.0:protocol"), "", 400},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := x.send("GET", redirectTo(tc.document, tc.extra), "", nil)
@@ -288,6 +334,8 @@ func TestTenantRequestRules(t *testing.T) {
 func TestTenantAssertion(t *testing.T) {
 	x := newTenantTest(t)
 	email := x.tenant.Public().Email()
+	// The pairwise identifier of the synthetic user for the client ID app-bakery.
+	const bakery = "h+ytZEB3Z9+azU03AFpqpKxFH7tPGbh/DGBR+13+Rts="
 	for name, tc := range map[string]struct {
 		format        string
 		mapping       entraclaims.Mapping
@@ -296,11 +344,14 @@ func TestTenantAssertion(t *testing.T) {
 		relay, expect string
 		hasRelay      bool
 	}{
-		"default":         {wantFormat: string(saml.PersistentNameIDFormat), wantName: tenantTestUser},
-		"email":           {format: string(saml.EmailAddressNameIDFormat), wantFormat: string(saml.EmailAddressNameIDFormat), wantName: email, relay: "&RelayState=", hasRelay: true},
-		"email, objectid": {format: string(saml.EmailAddressNameIDFormat), mapping: entraclaims.Mapping{ObjectIDAsSubject: true}, wantFormat: string(saml.EmailAddressNameIDFormat), wantName: tenantTestUser, relay: "&RelayState=%22%3C%26+%2B%e3%81%82%20", expect: "\"<& +あ ", hasRelay: true},
-		"unspecified":     {format: string(saml.UnspecifiedNameIDFormat), mapping: entraclaims.Mapping{ObjectIDAsSubject: true}, wantFormat: string(saml.PersistentNameIDFormat), wantName: tenantTestUser, relay: "&RelayState=" + strings.Repeat("r", 3000), expect: strings.Repeat("r", 3000), hasRelay: true},
-		"transient":       {format: string(saml.TransientNameIDFormat), wantFormat: string(saml.TransientNameIDFormat)},
+		"default":     {wantFormat: string(saml.PersistentNameIDFormat), wantName: bakery},
+		"persistent":  {format: string(saml.PersistentNameIDFormat), wantFormat: string(saml.PersistentNameIDFormat), wantName: bakery},
+		"unmapped":    {format: string(saml.UnspecifiedNameIDFormat), wantFormat: string(saml.PersistentNameIDFormat), wantName: bakery},
+		"object ID":   {mapping: entraclaims.Mapping{ObjectIDAsSubject: true}, wantFormat: string(saml.PersistentNameIDFormat), wantName: tenantTestUser},
+		"email":       {format: string(saml.EmailAddressNameIDFormat), wantFormat: string(saml.EmailAddressNameIDFormat), wantName: email, relay: "&RelayState=", hasRelay: true},
+		"relay state": {mapping: entraclaims.Mapping{UPNAsEmail: true}, wantFormat: string(saml.PersistentNameIDFormat), wantName: bakery, relay: "&RelayState=%22%3C%26+%2B%e3%81%82%20", expect: "\"<& +あ ", hasRelay: true},
+		"unspecified": {format: string(saml.UnspecifiedNameIDFormat), mapping: entraclaims.Mapping{ObjectIDAsSubject: true}, wantFormat: string(saml.PersistentNameIDFormat), wantName: tenantTestUser, relay: "&RelayState=" + strings.Repeat("r", 3000), expect: strings.Repeat("r", 3000), hasRelay: true},
+		"transient":   {format: string(saml.TransientNameIDFormat), wantFormat: string(saml.TransientNameIDFormat)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			x.bakery.mapping = tc.mapping
@@ -314,7 +365,10 @@ func TestTenantAssertion(t *testing.T) {
 			if a.Subject.NameID.Format != tc.wantFormat || tc.wantName != "" && a.Subject.NameID.Value != tc.wantName || a.Subject.NameID.Value == "" {
 				t.Fatal("NameID", a.Subject.NameID)
 			}
-			if tc.wantName == "" && (a.Subject.NameID.Value == tenantTestUser || a.Subject.NameID.Value == email) {
+			if a.Subject.NameID.NameQualifier != a.Issuer.Value || a.Subject.NameID.SPNameQualifier != "urn:bakery" {
+				t.Fatal("name qualifiers", a.Subject.NameID)
+			}
+			if tc.wantName == "" && (a.Subject.NameID.Value == tenantTestUser || a.Subject.NameID.Value == email || a.Subject.NameID.Value == bakery) {
 				t.Fatal("a transient name identifies the user")
 			}
 			relay, has := hiddenField(page, "RelayState")
@@ -340,6 +394,43 @@ func TestTenantAssertion(t *testing.T) {
 	}
 }
 
+// A persistent identifier is of use to one application only, and the qualifier
+// of the request comes back.
+func TestTenantNameIDs(t *testing.T) {
+	x := newTenantTest(t)
+	name := func(document string) saml.NameID {
+		t.Helper()
+		return *x.assertion(body(t, x.submit(x.open(document, ""), x.code), 200)).Subject.NameID
+	}
+	dairy := strings.NewReplacer("urn:bakery", "urn:dairy", tenantTestACS, x.dairy.replies[0]).Replace(plainRequest)
+	bakery := name(plainRequest)
+	if again := name(plainRequest); again != bakery {
+		t.Fatal("the identifier changed", bakery, again)
+	}
+	transient := strings.Replace(plainRequest, "</Issuer>", `</Issuer><samlp:NameIDPolicy Format="`+string(saml.TransientNameIDFormat)+`"/>`, 1)
+	if a, b := name(transient), name(transient); a.Value == b.Value {
+		t.Fatal("two sign-ins share a transient identifier", a)
+	}
+	if other := name(dairy); other.Value == bakery.Value || other.SPNameQualifier != "urn:dairy" {
+		t.Fatal("two applications share an identifier", other)
+	}
+	x.bakery.mapping.ObjectIDAsSubject, x.dairy.mapping.ObjectIDAsSubject = true, true
+	if a, b := name(plainRequest), name(dairy); a.Value != tenantTestUser || b.Value != tenantTestUser {
+		t.Fatal("the policy selects the object ID", a, b)
+	}
+	qualified := strings.Replace(plainRequest, "</Issuer>", `</Issuer><samlp:NameIDPolicy SPNameQualifier="urn:group"/>`, 1)
+	if got := name(qualified); got.SPNameQualifier != "urn:group" {
+		t.Fatal("qualifier", got)
+	}
+	// The value of an email address for the object ID is not documented.
+	email := strings.Replace(plainRequest, "</Issuer>", `</Issuer><samlp:NameIDPolicy Format="`+string(saml.EmailAddressNameIDFormat)+`"/>`, 1)
+	body(t, x.send("GET", redirectTo(email, ""), "", nil), 400)
+	x.bakery.mapping.ObjectIDAsSubject = false
+	open := x.open(email, "")
+	x.bakery.mapping.ObjectIDAsSubject = true
+	body(t, x.submit(open, x.code), 403)
+}
+
 func TestTenantCodes(t *testing.T) {
 	x := newTenantTest(t)
 	early, late := x.open(plainRequest, "&RelayState=early"), x.open(plainRequest, "&RelayState=late")
@@ -358,8 +449,12 @@ func TestTenantCodes(t *testing.T) {
 		t.Fatal("the code was not replaced")
 	}
 	body(t, x.submit(early, second), 400) // A form is used once.
-	// The code that a form was opened with stays usable for that form only.
+	// The code that a form was opened with stays usable for that form only. Its
+	// use replaces the current code, not only the one that was entered.
 	body(t, x.submit(late, first), 200)
+	if x.code == second || x.code == first {
+		t.Fatal("the current code was not replaced")
+	}
 	fresh := x.open(plainRequest, "")
 	page = body(t, x.submit(fresh, first), 400)
 	if flow, _ := hiddenField(page, "flow"); flow != fresh.flow || !strings.Contains(page, "コードが違います") {
@@ -367,10 +462,30 @@ func TestTenantCodes(t *testing.T) {
 	}
 	body(t, x.submit(fresh, x.code), 200)
 
-	// A form also takes the codes that replaced its first one.
-	waiting := x.open(plainRequest, "")
-	body(t, x.submit(x.open(plainRequest, ""), x.code), 200)
-	body(t, x.submit(waiting, x.code), 200)
+	// A form takes each code that was current while it was open: the first one,
+	// the last one and those between them.
+	for name, pick := range map[string]int{"first": 0, "between": 1, "last": 2} {
+		before := x.code
+		waiting, seen := x.open(plainRequest, ""), []string{x.code}
+		for range 2 {
+			body(t, x.submit(x.open(plainRequest, ""), x.code), 200)
+			seen = append(seen, x.code)
+		}
+		if young := x.open(plainRequest, ""); x.submit(young, before).StatusCode != 400 {
+			t.Fatal("a form took a code from before it was open")
+		}
+		if body(t, x.submit(waiting, seen[pick]), 200); x.code == seen[2] {
+			t.Fatal("the current code was not replaced", name)
+		}
+	}
+	// Codes that no open form accepts are not kept.
+	x.tenant.mu.Lock()
+	clear(x.tenant.flows)
+	x.tenant.mu.Unlock()
+	x.open(plainRequest, "")
+	if len(x.tenant.codes) != 1 {
+		t.Fatal("codes in memory", len(x.tenant.codes))
+	}
 
 	guess := x.open(plainRequest, "")
 	for range maxCodeAttempts {
@@ -395,6 +510,7 @@ func TestTenantDecidesWithCurrentSettings(t *testing.T) {
 		},
 		"no certificate": func(x *tenantTest) { x.bakery.key = nil },
 		"removed":        func(x *tenantTest) { x.bakery.entity = "" },
+		"signer refuses": func(x *tenantTest) { x.bakery.key = refusingSigner{x.bakery.key} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			x := newTenantTest(t)
@@ -408,6 +524,36 @@ func TestTenantDecidesWithCurrentSettings(t *testing.T) {
 			}
 		})
 	}
+}
+
+// refusingSigner is a certificate that the directory withdrew after the lookup.
+type refusingSigner struct{ crypto.Signer }
+
+func (refusingSigner) Sign(io.Reader, []byte, crypto.SignerOpts) ([]byte, error) {
+	return nil, entrasigning.ErrAuthorityUnavailable
+}
+
+// A change right after the lookup belongs to the next decision. The answer has
+// the address, the name and the certificate of one state.
+func TestTenantDecidesFromOneLookup(t *testing.T) {
+	x := newTenantTest(t)
+	f := x.open(plainRequest, "")
+	der, lookups := x.bakery.der, 0
+	x.directory.found = func() {
+		lookups++
+		x.bakery.assigned, x.bakery.replies = false, []string{tenantTestACS + "2"}
+		x.bakery.mapping.ObjectIDAsSubject = true
+		x.bakery.rekey()
+	}
+	page := body(t, x.submit(f, x.code), 200)
+	x.directory.found = nil
+	encoded, _ := hiddenField(page, "SAMLResponse")
+	raw, _ := base64.StdEncoding.DecodeString(encoded)
+	if a := x.assertion(page); lookups != 1 || a.Subject.NameID.Value == tenantTestUser || !strings.Contains(page, `action="`+tenantTestACS+`"`) ||
+		!bytes.Contains(raw, []byte(base64.StdEncoding.EncodeToString(der))) {
+		t.Fatal("mixed settings", lookups, a.Subject.NameID)
+	}
+	body(t, x.submit(x.open(strings.Replace(plainRequest, tenantTestACS, tenantTestACS+"2", 1), ""), x.code), 403)
 }
 
 // A request without an address gets the first registered one. The answer does
@@ -432,6 +578,24 @@ func TestTenantFlowLimits(t *testing.T) {
 	}
 	x.tenant.flows[last.flow].expires = time.Now().Add(-time.Second)
 	body(t, x.submit(last, x.code), 400)
+
+	// Forms at the end of the run expire together. The oldest one still goes first.
+	x.tenant.until = time.Now().Add(time.Minute)
+	clear(x.tenant.flows)
+	forms := make([]openForm, 0, maxTenantFlows+3)
+	for range cap(forms) {
+		forms = append(forms, x.open(plainRequest, ""))
+	}
+	for i, f := range forms {
+		if open := x.tenant.flows[f.flow] != nil; open != (i >= 3) {
+			t.Fatal("form", i, "open:", open)
+		}
+	}
+
+	// A form that expires while its content arrives is not usable.
+	slow := forms[len(forms)-1]
+	x.reading = func() { x.tenant.flows[slow.flow].expires = time.Now(); x.reading = nil }
+	body(t, x.submit(slow, x.code), 400)
 
 	x.tenant.until = time.Now().Add(-time.Second)
 	body(t, x.send("GET", redirectTo(plainRequest, ""), "", nil), 410)
@@ -519,7 +683,7 @@ func TestTenantAdmission(t *testing.T) {
 
 func TestNewTenantRefuses(t *testing.T) {
 	good := func() TenantConfig {
-		return TenantConfig{Applications: tenantTestDirectory{}, Origin: tenantTestOrigin, Until: time.Now().Add(time.Hour), Publish: func(string) error { return nil }}
+		return TenantConfig{Applications: &tenantTestDirectory{}, Origin: tenantTestOrigin, Until: time.Now().Add(time.Hour), Publish: func(string) error { return nil }}
 	}
 	if _, err := NewTenant(good()); err != nil {
 		t.Fatal(err)
@@ -542,12 +706,18 @@ func TestLocalReplies(t *testing.T) {
 	for _, bad := range []string{"", "https://a.example", "a.example=https://127.0.0.1:1", "https://a.example=", "http://a.example=https://127.0.0.1:1", "https://a.example=http://127.0.0.1:1",
 		"https://a.example=https://localhost:1", "https://a.example=https://192.0.2.1:1", "https://a.example=https://127.0.0.1:1/*", "https://*.example=https://127.0.0.1:1",
 		"https://*.*.example=https://127.0.0.1:1/*/*", "https://a*.example=https://127.0.0.1:1/*", "https://a.example/x=https://127.0.0.1:1", "https://a.example:8443=https://127.0.0.1:1",
-		"https://a.example=https://127.0.0.1:1/", "https://a.example=https://127.0.0.1:1?x", "https://localhost=https://127.0.0.1:1", "https://127.0.0.1:1=https://127.0.0.1:2"} {
+		"https://a.example=https://127.0.0.1:1/", "https://a.example=https://127.0.0.1:1?x", "https://localhost=https://127.0.0.1:1", "https://127.0.0.1:1=https://127.0.0.1:2",
+		"https://a.example=https://127.0.0.1:65536", "https://a.example=https://127.0.0.1:1/..", "https://a.example=https://127.0.0.1/./x"} {
 		if _, err := ParseLocalReply(bad); err == nil {
 			t.Error("accepted", bad)
 		}
 	}
-	const wildcard, exact, anyPort = "https://*.login.example=https://127.0.0.1:9443/*", "https://shop.example=https://127.0.0.1:9445/shop", "https://*.id.example=https://127.0.0.1/*"
+	for _, good := range []string{"https://a.example=https://127.0.0.1:65535", "https://a.example=https://127.0.0.1", "https://*.example=https://127.0.0.1:1/x.y/*"} {
+		if _, err := ParseLocalReply(good); err != nil {
+			t.Error("refused", good)
+		}
+	}
+	const wildcard, exact, openPort = "https://*.login.example=https://127.0.0.1:9443/*", "https://shop.example=https://127.0.0.1:9445/shop", "https://*.id.example=https://127.0.0.1/*"
 	const public = "https://bakery.login.example/saml2/acs"
 	for name, tc := range map[string]struct {
 		registered         []string
@@ -569,9 +739,9 @@ func TestLocalReplies(t *testing.T) {
 		"local name, other path":      {[]string{public}, "https://127.0.0.1:9443/bakery/saml2/other", []string{wildcard}, "", ""},
 		"two labels":                  {[]string{"https://a.b.login.example/acs"}, "https://a.b.login.example/acs", []string{wildcard}, "", ""},
 		"exact host":                  {[]string{"https://shop.example/acs"}, "https://127.0.0.1:9445/shop/acs", []string{exact}, "https://127.0.0.1:9445/shop/acs", "https://127.0.0.1:9445/shop/acs"},
-		"any port":                    {[]string{"https://bakery.id.example/acs"}, "https://127.0.0.1:50123/bakery/acs", []string{anyPort}, "https://127.0.0.1:50123/bakery/acs", "https://127.0.0.1:50123/bakery/acs"},
-		"any port, other application": {[]string{"https://bakery.id.example/acs"}, "https://127.0.0.1:50123/dairy/acs", []string{anyPort}, "", ""},
-		"any port, public name":       {[]string{"https://bakery.id.example/acs"}, "https://bakery.id.example/acs", []string{anyPort}, "", ""},
+		"any port":                    {[]string{"https://bakery.id.example/acs"}, "https://127.0.0.1:50123/bakery/acs", []string{openPort}, "https://127.0.0.1:50123/bakery/acs", "https://127.0.0.1:50123/bakery/acs"},
+		"any port, other application": {[]string{"https://bakery.id.example/acs"}, "https://127.0.0.1:50123/dairy/acs", []string{openPort}, "", ""},
+		"any port, public name":       {[]string{"https://bakery.id.example/acs"}, "https://bakery.id.example/acs", []string{openPort}, "", ""},
 		"public port":                 {[]string{"https://bakery.login.example:8443/acs"}, "https://bakery.login.example:8443/acs", []string{wildcard}, "", ""},
 		"public query":                {[]string{public + "?a=1"}, public + "?a=1", []string{wildcard}, "", ""},
 		"the issuer itself":           {[]string{tenantTestOrigin + "/acs"}, tenantTestOrigin + "/acs", nil, "", ""},

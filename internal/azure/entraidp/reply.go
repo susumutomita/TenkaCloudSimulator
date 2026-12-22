@@ -18,6 +18,9 @@ type LocalReply struct {
 	origin, path string
 }
 
+// A local address without a port takes the port of the request.
+const anyPort = "https://127.0.0.1"
+
 var (
 	replyHost   = regexp.MustCompile(`^(\*|[a-z0-9-]+)(\.(\*|[a-z0-9-]+))+$`)
 	replyTarget = regexp.MustCompile(`^(https://127\.0\.0\.1(?::[1-9][0-9]{0,4})?)((?:/[A-Za-z0-9_.~*-]+)*)$`)
@@ -28,12 +31,21 @@ var (
 // one label of the public host. A local address without a port accepts the
 // port of the request, as Entra does for localhost redirect URIs.
 func ParseLocalReply(text string) (LocalReply, error) {
+	malformed := errors.New("a local reply address has the form https://HOST=https://127.0.0.1:PORT/PATH, with at most one asterisk on each side")
 	public, local, _ := strings.Cut(text, "=")
 	host, https := strings.CutPrefix(public, "https://")
 	target := replyTarget.FindStringSubmatch(local)
 	wild := strings.Count(host, "*")
 	if !https || !replyHost.MatchString(host) || target == nil || wild > 1 || strings.Count(local, "*") != wild {
-		return LocalReply{}, errors.New("a local reply address has the form https://HOST=https://127.0.0.1:PORT/PATH, with at most one asterisk on each side")
+		return LocalReply{}, malformed
+	}
+	// An address that no reply URL can have would only fail at the sign-in.
+	sample := target[1]
+	if sample == anyPort {
+		sample += ":1"
+	}
+	if _, err := exactLoopbackURL(sample+strings.ReplaceAll(target[2], "*", "label")+"/acs", true); err != nil {
+		return LocalReply{}, malformed
 	}
 	pattern := strings.ReplaceAll(regexp.QuoteMeta(host), `\*`, `([a-z0-9-]{1,63})`)
 	return LocalReply{regexp.MustCompile("^" + pattern + "$"), target[1], target[2]}, nil
@@ -50,7 +62,7 @@ func (l LocalReply) translate(registered, requested string) (string, bool) {
 		return "", false
 	}
 	origin := l.origin
-	if origin == "https://127.0.0.1" {
+	if origin == anyPort {
 		local, err := exactLoopbackURL(requested, true)
 		if err != nil {
 			return "", false
