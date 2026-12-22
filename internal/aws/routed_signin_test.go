@@ -306,6 +306,9 @@ func TestMetadataAuthoritiesAppearLater(t *testing.T) {
 	if _, err := read(); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := metadataAuthorities([]string{filepath.Join(t.TempDir(), "later.pem"), name})(); err != nil {
+		t.Fatal("one provider that has not started hides the other: ", err)
+	}
 	if _, err := metadataAuthorities([]string{name, t.TempDir()})(); err == nil {
 		t.Fatal("accepted a directory")
 	}

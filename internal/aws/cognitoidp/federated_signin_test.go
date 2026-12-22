@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -50,12 +51,17 @@ type library struct {
 	broken    map[string]error  // operation to its failure
 	reserved  bool
 	modes     []string
-	home      string // the pool that answers for the domain
+	home      string          // the pool that answers for the domain
+	forgets   map[string]bool // operations that report success and change nothing
+	leaves    func()          // runs when the pool is reserved
 	page      func(target *url.URL) *url.URL
 }
 
 func (l *library) Reserve() func() {
 	l.reserved = true
+	if l.leaves != nil {
+		l.leaves()
+	}
 	return func() { l.reserved = false }
 }
 
@@ -72,6 +78,7 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 		Tags                                                                                                     map[string]string
 		DestinationUser, SourceUser                                                                              map[string]string
 		MessageAction                                                                                            string
+		Permanent                                                                                                bool
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		l.t.Fatal(err)
@@ -81,6 +88,9 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if l.forgets[operation] {
+		return nil
 	}
 	user := l.users[in.Username]
 	var answer any = map[string]any{}
@@ -138,6 +148,9 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 	case "AdminAddUserToGroup":
 		user["test:group"] = in.GroupName
 	case "AdminSetUserPassword":
+		if !in.Permanent {
+			l.t.Error("the page would ask for a new password")
+		}
 		if !l.reserved {
 			l.t.Error("a password changed while other callers could reach the pool")
 		}
@@ -643,6 +656,41 @@ func TestFederatedSignInKeepsOtherUsersApart(t *testing.T) {
 	}
 }
 
+func TestFederatedSignInUpdatesOnlyWhatChanged(t *testing.T) {
+	d := openReadingDesk(t)
+	d.client.WriteAttributes = []string{"email"}
+	returned(t, d.answer(d.begin(libraryQuery()), nil, mailbox("one@example.invalid")))
+	// Another user of the provider finds the provider's group.
+	login := d.begin(libraryQuery())
+	returned(t, d.serve(hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: "reader-2"}, nil))))
+	if len(d.users) != 2 || len(d.groups) != 1 || d.users["OperatorDirectory_reader-2"]["test:group"] != d.groups[0] {
+		t.Fatalf("users %v, groups %v", d.users, d.groups)
+	}
+	// An unchanged attribute may be one that the pool never lets change.
+	d.broken["AdminUpdateUserAttributes"] = OwnerFailure{"InvalidParameterException", ""}
+	returned(t, d.answer(d.begin(libraryQuery()), nil, mailbox("one@example.invalid")))
+	// The provider withdraws the value.
+	d.events = nil
+	returned(t, d.answer(d.begin(libraryQuery()), nil, mailbox("")))
+	if _, kept := d.users[libraryReader]["email"]; kept {
+		t.Error("the user kept a withdrawn attribute")
+	}
+	if _, seen := d.events[0]["request"].(map[string]any)["userAttributes"].(map[string]any)["email"]; seen {
+		t.Error("the trigger saw a withdrawn attribute")
+	}
+}
+
+func TestFederatedSignInEndsWhenTheBrowserLeaves(t *testing.T) {
+	d := openReadingDesk(t)
+	login := d.begin(libraryQuery())
+	ctx, leave := context.WithCancel(t.Context())
+	d.leaves = leave
+	r := hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: "reader-1"}, nil))
+	if w := d.serve(r.WithContext(ctx)); w.Code != http.StatusOK || d.mfa != "ON" || len(d.tags) != 0 || len(d.passwords) != 1 {
+		t.Fatalf("status %d, mfa %s, tags %v", w.Code, d.mfa, d.tags)
+	}
+}
+
 func TestFederatedSignInLeavesNoUserWithoutItsIdentity(t *testing.T) {
 	for _, operation := range []string{"AdminLinkProviderForUser", "CreateGroup", "AdminAddUserToGroup"} {
 		d := openReadingDesk(t)
@@ -653,6 +701,11 @@ func TestFederatedSignInLeavesNoUserWithoutItsIdentity(t *testing.T) {
 		}
 	}
 	d := openReadingDesk(t)
+	d.forgets = map[string]bool{"AdminLinkProviderForUser": true}
+	if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadGateway || len(d.passwords) != 0 {
+		t.Errorf("an owner that did not record the identity: status %d", w.Code)
+	}
+	d = openReadingDesk(t)
 	d.broken["AdminCreateUser"] = OwnerFailure{"InvalidParameterException", "email is required"}
 	if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "required attributes") {
 		t.Errorf("status %d %s", w.Code, w.Body)
@@ -661,9 +714,10 @@ func TestFederatedSignInLeavesNoUserWithoutItsIdentity(t *testing.T) {
 
 func TestFederatedSignInAlwaysRestoresMFA(t *testing.T) {
 	for name, change := range map[string]func(readingDesk){
-		"page fails":        func(d readingDesk) { d.page = func(*url.URL) *url.URL { return nil } },
-		"page goes astray":  func(d readingDesk) { d.page = func(u *url.URL) *url.URL { u.Host = "127.0.0.1:1"; return u } },
-		"page adds a field": func(d readingDesk) { d.page = func(u *url.URL) *url.URL { u.RawQuery += "&next=x"; return u } },
+		"page fails":            func(d readingDesk) { d.page = func(*url.URL) *url.URL { return nil } },
+		"page goes astray":      func(d readingDesk) { d.page = func(u *url.URL) *url.URL { u.Host = "127.0.0.1:1"; return u } },
+		"page changes the path": func(d readingDesk) { d.page = func(u *url.URL) *url.URL { u.Path += "/x"; return u } },
+		"page adds a field":     func(d readingDesk) { d.page = func(u *url.URL) *url.URL { u.RawQuery += "&next=x"; return u } },
 		"page drops state": func(d readingDesk) {
 			d.page = func(u *url.URL) *url.URL { u.RawQuery = "app=fixture&code=c"; return u }
 		},
@@ -684,6 +738,13 @@ func TestFederatedSignInAlwaysRestoresMFA(t *testing.T) {
 	if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadGateway || d.mfa != "OPTIONAL" || d.tags[PoolMFATag] == "" {
 		t.Fatalf("an unrestored pool: status %d, mfa %s, tags %v", w.Code, d.mfa, d.tags)
 	}
+	// An owner that accepts the change without applying it is noticed.
+	d = openReadingDesk(t)
+	d.page = func(u *url.URL) *url.URL { d.forgets = map[string]bool{"SetUserPoolMfaConfig": true}; return u }
+	if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadGateway || d.tags[PoolMFATag] == "" {
+		t.Fatalf("a pool that kept its lifted requirement: status %d, tags %v", w.Code, d.tags)
+	}
+	d.forgets = nil
 	// The next process finds the mark.
 	d.broken = map[string]error{}
 	for _, mode := range []string{"OPTIONAL", "OFF"} {
@@ -752,7 +813,7 @@ func TestFederatedLogoutEndsTheProvidersSession(t *testing.T) {
 	}
 	d := openReadingDesk(t)
 	session, path := begin(d)
-	for _, other := range []string{"/library/logout?client_id=" + libraryClient, strings.Replace(path, "signed-out", "elsewhere", 1), strings.Replace(path, libraryClient, "abcdefghijklmnop0123456789", 1)} {
+	for _, other := range []string{"/library/logout?client_id=" + libraryClient, path + "&client_id=" + libraryClient, strings.Replace(path, "signed-out", "elsewhere", 1), strings.Replace(path, libraryClient, "abcdefghijklmnop0123456789", 1)} {
 		r := visit(other)
 		r.AddCookie(session)
 		if w := d.serve(r); w.Code != http.StatusBadRequest || len(d.signIn.sessions) != 1 {
@@ -804,6 +865,13 @@ func TestFederatedLogoutEndsTheProvidersSession(t *testing.T) {
 			t.Errorf("%s: status %d", name, w.Code)
 		}
 	}
+	for key, l := range held {
+		l.until = time.Now()
+		d.signIn.logouts = map[string]federatedLogout{key: l}
+	}
+	if w := answer(request.ID, saml.StatusSuccess, pending); w.Code != http.StatusBadRequest {
+		t.Errorf("a late answer got %d", w.Code)
+	}
 	d.signIn.logouts = maps.Clone(held)
 	if w := answer(request.ID, saml.StatusSuccess, pending); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `href="`+libraryHome+`"`) || !strings.Contains(w.Body.String(), "Sign-out complete") {
 		t.Fatalf("status %d %s", w.Code, w.Body)
@@ -817,6 +885,25 @@ func TestFederatedLogoutEndsTheProvidersSession(t *testing.T) {
 	if len(other.signIn.sessions) != 0 {
 		t.Fatal("kept a session that no sign-out can use")
 	}
+	// Only a current session of this pool reaches the provider.
+	for name, change := range map[string]func(readingDesk){
+		"session over": func(d readingDesk) {
+			for key, s := range d.signIn.sessions {
+				s.until = time.Now()
+				d.signIn.sessions[key] = s
+			}
+		},
+		"domain moved to another pool": func(d readingDesk) { d.home, d.pool["Id"] = "us-east-1_archive", "us-east-1_archive" },
+	} {
+		d := openReadingDesk(t)
+		session, path := begin(d)
+		change(d)
+		r := visit(path)
+		r.AddCookie(session)
+		if w := d.serve(r); w.Header().Get("Location") != libraryHome || len(d.signIn.sessions) != 0 {
+			t.Errorf("%s: went to %s", name, w.Header().Get("Location"))
+		}
+	}
 	// A provider that left the pool or the profile is not asked.
 	session, path = begin(d)
 	d.provider.ProviderDetails["IDPSignout"] = "false"
@@ -824,5 +911,38 @@ func TestFederatedLogoutEndsTheProvidersSession(t *testing.T) {
 	r.AddCookie(session)
 	if w := d.serve(r); w.Header().Get("Location") != libraryHome {
 		t.Fatalf("went to %s", w.Header().Get("Location"))
+	}
+}
+
+func TestFederatedLogoutLimitsWhatItKeeps(t *testing.T) {
+	d := openReadingDesk(t)
+	soon := time.Now().UTC().Add(time.Minute)
+	w := d.answer(d.begin(libraryQuery()), func(a *saml.Assertion) {
+		withSession(a)
+		a.AuthnStatements[0].SessionNotOnOrAfter = &soon
+	})
+	returned(t, w)
+	for _, s := range d.signIn.sessions {
+		if s.until.After(soon) {
+			t.Errorf("a session lasts until %s, past the provider's %s", s.until, soon)
+		}
+	}
+	session := w.Result().Cookies()[slices.IndexFunc(w.Result().Cookies(), func(c *http.Cookie) bool { return c.Name == federatedSessionCookie("library") })]
+	later := time.Now().Add(time.Hour)
+	for i := range federatedLimit {
+		d.signIn.sessions[fmt.Sprint(i)] = federatedSession{until: later}
+	}
+	count := len(d.signIn.sessions)
+	if returned(t, d.answer(d.begin(libraryQuery()), withSession)).Get("code") == "" || len(d.signIn.sessions) != count {
+		t.Errorf("%d sessions, limit %d", len(d.signIn.sessions), federatedLimit)
+	}
+	path := "/library/logout?" + url.Values{"client_id": {libraryClient}, "logout_uri": {libraryHome}}.Encode()
+	for i := range federatedLimit {
+		d.signIn.logouts[fmt.Sprint(i)] = federatedLogout{until: later}
+	}
+	r := visit(path)
+	r.AddCookie(session)
+	if w := d.serve(r); w.Code != http.StatusServiceUnavailable || len(d.signIn.logouts) != federatedLimit {
+		t.Errorf("status %d, %d sign-outs wait", w.Code, len(d.signIn.logouts))
 	}
 }
