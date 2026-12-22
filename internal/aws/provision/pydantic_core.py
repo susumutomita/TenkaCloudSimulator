@@ -74,21 +74,29 @@ def _unsupported(what):
 
 
 def _instance(value, kind):
-    """The type check of the native module on an argument or an option of a schema."""
+    """The type check of the native module on an argument or an option of a schema. It reads the characters of a text,
+    and not what `str` of a subclass returns."""
     if not isinstance(value, kind):
         shown = "'None'" if value is None else f"'{type(value).__name__}' object"
         raise TypeError(f"{shown} is not an instance of '{kind.__name__}'")
-    if kind is str and not value.isascii():
-        value.encode()  # the native module reads a text as UTF-8
+    if kind is str:
+        value = str.__str__(value)
+        if not value.isascii():
+            value.encode()  # it reads a text as UTF-8
+    return value
+
+
+def _own_text(value):
+    """A text that keeps its type, because a result or a function gets the object itself."""
+    _instance(value, str)
     return value
 
 
 def _kept_text(value):
     """A text that the native module keeps without reading it."""
-    try:
-        return _instance(value, str)
-    except UnicodeEncodeError:
-        return value
+    with contextlib.suppress(UnicodeEncodeError):
+        _instance(value, str)
+    return value
 
 
 def _name_of(s, cls, default=None):
@@ -428,12 +436,13 @@ class PydanticKnownError(ValueError):
     __slots__ = '_type', '_context', '_shown'
 
     def __new__(cls, error_type, context=None, /):
-        if _instance(error_type, str) not in _TEMPLATES:
-            raise KeyError(f"Invalid error type: '{error_type}'")
+        known = _instance(error_type, str)
+        if known not in _TEMPLATES:
+            raise KeyError(f"Invalid error type: '{known}'")
         if context is not None:
             _instance(context, dict)
         self = super().__new__(cls, error_type, context)
-        self._type = error_type
+        self._type = known
         self._shown = {key: _context_value(error_type, context, key) for key in _CONTEXT_KEYS[error_type]}
         self._context = context if context is None else {**self._shown, **context}
         return self
@@ -490,10 +499,8 @@ class PydanticSerializationUnexpectedValue(ValueError):
     def __new__(cls, message=None, field_name=None, field_type=None, input_value=None, /):
         given = message, field_name, field_type, input_value
         self = super().__new__(cls, *given)
-        for text in given[:3]:
-            if text is not None:
-                _instance(text, str)
-        self._message, self._field_name, self._field_type, self._input = given
+        texts = [text if text is None else _instance(text, str) for text in given[:3]]
+        self._message, self._field_name, self._field_type, self._input = texts[0], field_name, texts[2], input_value
         return self
 
     def __str__(self):
@@ -503,7 +510,7 @@ class PydanticSerializationUnexpectedValue(ValueError):
             if self._input is not None:
                 text += ' - serialized value may not be as expected'
         if self._input is not None:
-            where = f"field_name='{self._field_name}', " if self._field_name is not None else ''
+            where = f"field_name='{_shown(self._field_name)}', " if self._field_name is not None else ''
             text += f' [{where}input_value={_short_repr(self._input)}, input_type={type(self._input).__name__}]'
         return text or 'Unexpected Value'
 
@@ -716,10 +723,11 @@ class ValidationError(ValueError):
         count = len(self._lines)
         if not isinstance(self._title, str) or not _encodable(self._title):
             _unsupported(f'the text of a ValidationError with the title {self._title!r}')
-        out = [f'{count} validation error{"" if count == 1 else "s"} for {self._title}']
+        out = [f'{count} validation error{"" if count == 1 else "s"} for {str.__str__(self._title)}']
         for line in self._lines:
             if line.loc:
-                out.append('.'.join(f'`{p}`' if isinstance(p, str) and '.' in p else str(p) for p in line.loc))
+                parts = [str.__str__(part) if isinstance(part, str) else str(part) for part in line.loc]
+                out.append('.'.join(f'`{part}`' if '.' in part else part for part in parts))
             try:
                 message = line.message(self._input_type)
             except Exception as exc:
@@ -1471,7 +1479,8 @@ def _check_config(config):
     if config is None:
         return _NO_CONFIG
     for key, value in config.items():
-        if key not in _CONFIG_KEYS and (key not in _CONFIG_DEFAULT_ONLY or value != _CONFIG_DEFAULT_ONLY[key]):
+        default = _CONFIG_DEFAULT_ONLY.get(key)
+        if key not in _CONFIG_KEYS and (key not in _CONFIG_DEFAULT_ONLY or type(value) is not type(default) or value != default):
             _unsupported(f'config setting {key!r}={value!r}')
     return config
 
@@ -2946,7 +2955,7 @@ def _tagged_union(c, s, config):
     if paths is None:
         shown = f'{_instance(discriminator.__name__, str)}()'
     else:
-        shown = ' | '.join('.'.join(f"'{key}'" if isinstance(key, str) else str(key) for key in path) for path in paths)
+        shown = ' | '.join('.'.join(f"'{str.__str__(key)}'" if isinstance(key, str) else str(key) for key in path) for path in paths)
     choices = [(tag, c.build(schema, config)) for tag, schema in _instance(s['choices'], dict).items()]
     expected, lookup = ', '.join(repr(tag) for tag, _ in choices), _Lookup(choices)
     from_attributes, custom = _option(s, 'from_attributes', bool, True, config), _custom_error(s)
@@ -3173,14 +3182,14 @@ class _Field:
         unknown = spec.keys() - _FIELD_KEYS
         if unknown:
             _unsupported(f'{sorted(unknown)} on field {name!r}')
-        schema, self.name = spec['schema'], _instance(name, str)
+        schema, self.name, self.label = spec['schema'], _own_text(name), str.__str__(name)
         try:
             self.node = c.build(schema, config)
         except _Unsupported:
             raise
         except Exception as exc:
-            raise SchemaError(f'Field {quote}{name}{quote}:\n  {_shown_error(exc)}') from None
-        self.aliases = _alias_paths(spec['validation_alias']) if spec.get('validation_alias') is not None else []
+            raise SchemaError(f'Field {quote}{self.label}{quote}:\n  {_shown_error(exc)}') from None
+        self.aliases = _alias_paths(spec['validation_alias']) if 'validation_alias' in spec else []
         self.by_name = [[self.name]]
         self.frozen = _option(spec, 'frozen', bool, False)
 
@@ -3204,7 +3213,8 @@ class _Rules:
 
 
 def _extra_behavior(value):
-    if _instance(value, str) not in ('allow', 'forbid', 'ignore'):
+    value = _instance(value, str)
+    if value not in ('allow', 'forbid', 'ignore'):
         raise SchemaError(f'Invalid extra_behavior: `{value}`')
     return value
 
@@ -3348,9 +3358,9 @@ def _typed_dict(c, s, config):
         field.required = _option(spec, 'required', bool, total)
         if type(field.node) is _Node and field.required:
             if 'required' in spec and hasattr(field.node, 'default'):
-                raise SchemaError(f"Field '{name}': a required field cannot have a default value")
+                raise SchemaError(f"Field '{field.label}': a required field cannot have a default value")
             if field.node.omits:
-                raise SchemaError(f"Field '{name}': 'on_error = omit' cannot be set for required fields")
+                raise SchemaError(f"Field '{field.label}': 'on_error = omit' cannot be set for required fields")
         fields.append(field)
     rules.finish(config)
     names, name = {field.name for field in fields}, _name_of(s, s.get('cls'), 'typed-dict')
@@ -3483,10 +3493,9 @@ def _model(c, s, config):
 def _dataclass_args(c, s, config):
     rules, fields = _Rules(c, s, config), []
     for spec in _instance(s['fields'], list):
-        name = _instance(_instance(spec, dict)['name'], str)
-        field = _Field(c, name, spec, config, "'")
+        field = _Field(c, _instance(spec, dict)['name'], spec, config, "'")
         if type(field.node) is _Node and field.node.omits:
-            raise SchemaError(f'Field `{name}`: omit_on_error cannot be used with arguments')
+            raise SchemaError(f'Field `{field.label}`: omit_on_error cannot be used with arguments')
         for key, default in (('kw_only', True), ('init', True), ('init_only', False)):
             setattr(field, key, _option(spec, key, bool, default))
         fields.append(field)
@@ -4296,8 +4305,8 @@ _CONFIG_MODES = {
 
 
 def _config_mode(key, value):
-    label, *known = _CONFIG_MODES[key]
-    if _instance(value, str) not in known:
+    (label, *known), value = _CONFIG_MODES[key], _instance(value, str)
+    if value not in known:
         raise SchemaError(f'Invalid {label} serialization mode: `{value}`, expected '
                           + ''.join(f'{mode} or ' for mode in known))
     if key != 'ser_json_inf_nan' and value != known[0]:
@@ -4562,7 +4571,7 @@ def _ser_list(c, s, config):
 
 @_serializer('set', 'frozenset')
 def _ser_set(c, s, config):
-    item, label = c.child(s, 'items_schema', config), s['type']
+    item, label = c.child(s, 'items_schema', config), _instance(s['type'], str)
     name, kind = f'{label}[{item.name}]', set if label == 'set' else frozenset
 
     def ser(v, ex, include=None, exclude=None):
@@ -4960,7 +4969,7 @@ def _function_serializer(c, s, spec, config, wrap):
                 if is_field and ex.field_name is None:
                     raise RuntimeError('Model field context expected for field serialization info but no model field '
                                        'was found')
-                args.append(SerializationInfo(ex, include, exclude, ex.field_name if is_field else None))
+                args.append(SerializationInfo(ex, include, exclude, _shown(ex.field_name) if is_field else None))
             return function(*args)
         except BaseException as exc:
             _not_too_deep(exc)
@@ -5015,30 +5024,31 @@ def _sentinel():
 
 class _OutField:
     def __init__(self, c, label, name, spec, config, required=True):
-        self.name, self.required = _instance(name, str), required
+        self.name, self.required = _own_text(name), required
         self.excluded = _option(spec, 'serialization_exclude', bool, False)
         if self.excluded:
             return
-        self.alias = _option(spec, 'serialization_alias', str)
+        self.alias = _own_text(spec['serialization_alias']) if 'serialization_alias' in spec else None
         self.has_condition, self.condition = 'serialization_exclude_if' in spec, spec.get('serialization_exclude_if')
-        self.node = _named(f'Field `{label}`', c, _instance(spec['schema'], dict), config)
+        self.node = _named('Field', label, c, _instance(spec['schema'], dict), config)
 
 
 class _OutComputed:
     def __init__(self, c, spec, config):
-        self.name = _instance(_instance(spec, dict)['property_name'], str)
-        self.node = _named(f'Computed field `{self.name}`', c, _instance(spec['return_schema'], dict), config)
-        self.alias = _option(spec, 'alias', str, self.name)
+        self.name = _own_text(_instance(spec, dict)['property_name'])
+        self.node = _named('Computed field', self.name, c, _instance(spec['return_schema'], dict), config)
+        self.alias = _own_text(spec.get('alias', self.name))
         self.has_condition, self.condition = 'serialization_exclude_if' in spec, spec.get('serialization_exclude_if')
 
 
-def _named(what, c, schema, config):
+def _named(kind, name, c, schema, config):
     try:
         return c.build(schema, config)
     except _Unsupported:
         raise
     except Exception as exc:
-        raise SchemaError(f'{what}:\n  {_shown_error(exc)}') from None
+        shown = str.__str__(name) if isinstance(name, str) else name
+        raise SchemaError(f'{kind} `{shown}`:\n  {_shown_error(exc)}') from None
 
 
 def _is_left_out(field, value, ex):
@@ -5092,13 +5102,13 @@ class _OutFields(_Out):
                         ex.exclude_defaults and field.node.default is not None and value == field.node.default()):
                     continue
                 ex.field_name = name
-                out.add(name if not by_alias or field.alias is None else field.alias, field.node.ser(value, ex, *nested))
+                out.add(field.name if not by_alias or field.alias is None else field.alias, field.node.ser(value, ex, *nested))
                 ex.field_name = outer
             if ex.check and found < self.required:
                 raise PydanticSerializationUnexpectedValue(f'Expected {self.required} fields but got {found}', outer,
                                                            type(model).__name__, model)
             for name, value in extra:
-                self.add_extra(out, _instance(name, str), value, ex, include, exclude)
+                self.add_extra(out, _own_text(name), value, ex, include, exclude)
             for field in () if ex.round_trip or ex.exclude_computed_fields else self.computed:
                 nested = _filter(field.name, include, exclude)
                 if nested is None:

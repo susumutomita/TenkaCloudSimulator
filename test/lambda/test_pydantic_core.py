@@ -863,6 +863,18 @@ class Tokens:
         return f'Tokens({self.items})'
 
 
+class Named(str):
+    """A text whose `str` differs from its characters."""
+
+    def __str__(self):
+        return 'shown'
+
+
+class Mute(str):
+    def __str__(self):
+        raise ValueError('no text')
+
+
 def wrong_schemas():
     int_ = {'type': 'int'}
     return [
@@ -917,6 +929,21 @@ def validator_boundary_cases():
                         'tuple': cs.chain_schema([cs.list_schema(), cs.tuple_schema([cs.int_schema()], strict=True)])}.items():
         valid(f'chain {key}', schema, 'x')
         valid(f'chain {key}', schema, [1])
+
+    for key, fields in (('typed-dict', {'a': {**cs.typed_dict_field(cs.int_schema()), 'validation_alias': None}}), ('model-fields', {'a': {**cs.model_field(cs.int_schema()), 'validation_alias': None}}),
+                        ('dataclass-args', [{**cs.dataclass_field('a', cs.int_schema()), 'validation_alias': None}])):
+        schema = {'type': key, 'fields': fields, **({'dataclass_name': 'D'} if key == 'dataclass-args' else {})}
+        refused(f'{key} with the alias None', lambda: SchemaValidator(schema).validate_python({'a': 1}), 'the alias None', 'SchemaError')
+
+    refused('a setting of another type than its default', lambda: SchemaValidator(cs.str_schema(), {'coerce_numbers_to_str': 0.0}).validate_python('a'),
+            "'coerce_numbers_to_str'=0.0", 'SchemaError')
+    a = Named('a')
+    for key, schema in (('name', cs.typed_dict_schema({a: cs.typed_dict_field(cs.int_schema())}, cls_name=a)), ('discriminator', cs.tagged_union_schema({'b': cs.int_schema(), 'c': cs.str_schema()}, a)),
+                        ('path', cs.tagged_union_schema({'b': cs.int_schema(), 'c': cs.str_schema()}, [[a, 0], ['b', a]])), ('reference', cs.definition_reference_schema(a)),
+                        ('extra', cs.typed_dict_schema({}, extra_behavior=a)), ('field', cs.typed_dict_schema({a: {'type': 'typed-dict-field', 'schema': {'type': 'nope'}}}))):
+        record(f'text of another type as {key}', lambda: SchemaValidator(schema).validate_python({'a': 'x'}))
+    record('text of another type as title', lambda: SchemaValidator(cs.int_schema(), {'title': a}).validate_python('x'))
+    record('text of another type as error', lambda: core.PydanticKnownError(a))
 
     to_r = cs.definition_reference_schema('r')
     early = cs.definitions_schema(cs.list_schema(cs.definition_reference_schema('s')), [
@@ -1014,6 +1041,16 @@ def serializer_boundary_cases():
     listed = cs.list_schema(cs.any_schema(serialization=cs.plain_serializer_function_ser_schema(rules, info_arg=True)))
     for options in ({'exclude': {0: None}}, {'include': {'__all__': None}}, {'include': {0: {1}}}, {}):
         record(f'filter rules {options}', lambda: SchemaSerializer(listed).to_python([1], **options))
+
+    def named(owner, value, info):
+        return info.field_name
+
+    asked = cs.any_schema(serialization=cs.plain_serializer_function_ser_schema(named, is_field_serializer=True, info_arg=True))
+    record('field name of another text type', lambda: SchemaSerializer(
+        cs.typed_dict_schema({}, extra_behavior='allow', extras_schema=asked)).to_python({Named('a'): 1, 'b': 2}))
+    for name in (Named('a'), Mute('a')):
+        for part in (int_, {'type': 'nope'}):
+            record(f'field name {type(name).__name__} {part}', lambda: SchemaSerializer(cs.typed_dict_schema({name: cs.typed_dict_field(part)})).to_json({name: 'v'}))
 
     odd = [float('inf'), float('-inf'), float('nan'), 1.5]
     for inf_nan in ('null', 'constants', 'strings', 'none', '', None):
