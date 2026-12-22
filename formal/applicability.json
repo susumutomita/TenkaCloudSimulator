@@ -199,18 +199,40 @@
       "reason": "Passes the list of its files to the issuer with one application, so that a login code that never took its place is removed at the end. Requests and addresses are unchanged.",
       "models": [
         {
-          "id": "LocalSAMLManagedSetup",
+          "id": "LocalSSOSyntheticLifecycle",
           "properties": [
-            "ExplicitManagedOnly",
-            "ReadyFromVerifiedSetup",
-            "PrivateDescriptor",
-            "SeparateManagementAuthority",
-            "NativeActionFrame",
-            "OriginalClientRequiresAttachment",
-            "HostedRequiresAttached",
-            "CleanupOnlyOwnedRun"
+            "ExplicitOnly",
+            "ReadyAfterPrivateBootstrap",
+            "NoPublicCredentialValues",
+            "PinnedPromptOnly",
+            "OneShotPerFixture",
+            "IssuanceBoundToBrowserAndCode",
+            "ExactACSWitness",
+            "ACSConsumesPendingAndMarksReplay",
+            "BoundSingleExchange",
+            "AppRequiresVerifiedCallback",
+            "RetiredHasNoLiveState"
           ],
-          "limits": "Symbolic separately opted-in launch and post-ready application setup. Includes confirmed dormant profile, withheld credential values, direct signed operator/peer/listener separation, explicit provider registration and same-client first attachment, one eligibility observation, and normal owned cleanup. Ordinary and pre-enrolled demo resources are outside this mode. The management listener used internally during bootstrap is not modeled as an observable external route before readiness. No filesystem or sockets refinement, timing/crash/cleanup race, native parsers, SigV4/IAM proof, TLS, SAML/ACS/token/browser execution, network or Go proof; the existing native and demo lifecycle models stay separate."
+          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
+        },
+        {
+          "id": "EntraDirectorySAML",
+          "properties": [
+            "TrustedEnrollment",
+            "PatchAuthority",
+            "AssignmentAuthority",
+            "ResourceBinding",
+            "SignCurrent",
+            "SignAssigned",
+            "SignConfigured",
+            "SigningAuthority",
+            "ActivePin",
+            "PolicyAuthority",
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
+          ],
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
         }
       ]
     },
