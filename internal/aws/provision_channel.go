@@ -67,6 +67,7 @@ type provisionChannel struct {
 	// The queue can deliver a message again, but its work runs once.
 	requests map[[sha256.Size]byte]*channelWork
 	active   map[string][]*channelWork // by resource, in the order of arrival
+	logged   map[string]madeLogging    // by stack and logical ID
 }
 
 // channelWork is the work for one request.
@@ -80,7 +81,7 @@ type channelWork struct {
 func newProvisionChannel(emulator *localEmulator) *provisionChannel {
 	ctx, stop := context.WithCancel(context.Background())
 	return &provisionChannel{emulator: emulator, ctx: ctx, stop: stop, patience: 10 * time.Second, deadline: deploymentDeadline, pause: answerPause, hidden: channelHidden,
-		topics: map[string]string{}, drains: map[string]bool{}, requests: map[[sha256.Size]byte]*channelWork{}, active: map[string][]*channelWork{}}
+		topics: map[string]string{}, drains: map[string]bool{}, requests: map[[sha256.Size]byte]*channelWork{}, active: map[string][]*channelWork{}, logged: map[string]madeLogging{}}
 }
 
 func (c *provisionChannel) close() {
@@ -639,6 +640,29 @@ func (c *provisionChannel) poolMFA(ctx context.Context, region string, request c
 // property that the resource comes from, and stated has condition keys that only
 // this action has.
 func (c *provisionChannel) allow(ctx context.Context, region string, request customRequest, action, field provision.Word, resource string, stated map[string]string) error {
+	return c.allowAll(ctx, region, request, field, stackAction{action, resource, stated})
+}
+
+// stackAction is an action on a resource that a stack needs a permission for.
+type stackAction struct {
+	name     provision.Word
+	resource string
+	stated   map[string]string
+}
+
+// allowAll is allow for several actions. The first one stands for all of them
+// if nobody can be asked.
+func (c *provisionChannel) allowAll(ctx context.Context, region string, request customRequest, field provision.Word, actions ...stackAction) error {
+	action := actions[0].name
+	permit := func(principal rolePrincipal, role provision.Word) error {
+		for _, one := range actions {
+			principal.stated = one.stated
+			if err := c.emulator.permit(ctx, region, principal, role, one.name, field, one.resource); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	var stack struct {
 		Status string `xml:"DescribeStacksResult>Stacks>member>StackStatus"`
 		Role   string `xml:"DescribeStacksResult>Stacks>member>RoleARN"`
@@ -647,7 +671,7 @@ func (c *provisionChannel) allow(ctx context.Context, region string, request cus
 		return provision.NewFault(action, field, "the service role of the stack cannot be read")
 	}
 	if stack.Role != "" {
-		return c.emulator.permit(ctx, region, rolePrincipal{arn: stack.Role, session: "AWSCloudFormation", stated: stated}, "the service role of the stack", action, field, resource)
+		return permit(rolePrincipal{arn: stack.Role, session: "AWSCloudFormation"}, "the service role of the stack")
 	}
 	keys, err := c.starters(ctx, region, request.StackId)
 	if err != nil {
@@ -667,7 +691,7 @@ func (c *provisionChannel) allow(ctx context.Context, region string, request cus
 		if err != nil {
 			return provision.NewFault(action, field, caller+" cannot be found")
 		}
-		if err := c.emulator.permit(ctx, region, rolePrincipal{arn: arn, id: parts[1], session: parts[2], forwarded: true, stated: stated}, caller, action, field, resource); err != nil {
+		if err := permit(rolePrincipal{arn: arn, id: parts[1], session: parts[2], forwarded: true}, caller); err != nil {
 			return err
 		}
 	}

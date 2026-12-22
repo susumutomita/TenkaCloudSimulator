@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
@@ -73,20 +74,86 @@ func (c *provisionChannel) webACLLogging(ctx context.Context, region string, req
 		return "", nil, err
 	}
 	attributes := map[string]any{"ManagedByFirewallManager": "false"}
-	update := request.RequestType == "Update"
-	switch {
-	case update && present.text() == wanted.text():
-		return arn, attributes, nil // The rollback of a refused change needs no permission.
-	case present.ResourceArn != "" && !(update && request.PhysicalResourceId == arn):
-		return "", nil, provision.NewFault(putsLogging, loggedACL, "the web ACL already has a logging configuration")
+	owned := request.RequestType == "Update" && request.PhysicalResourceId == arn
+	if present.ResourceArn != "" && !owned {
+		// CloudFormation goes back to the web ACL that the resource had before the
+		// update. Its logging ends only with a completed update.
+		if owned, err = c.goesBack(ctx, region, request); err != nil {
+			return "", nil, err
+		}
 	}
-	if err := c.allow(ctx, region, request, "wafv2:"+putsLogging, loggedACL, arn, nil); err != nil {
+	switch {
+	case present.ResourceArn != "" && !owned:
+		return "", nil, provision.NewFault(putsLogging, loggedACL, "the web ACL already has a logging configuration")
+	case present.text() == wanted.text():
+		return arn, attributes, nil // The rollback of a refused change needs no permission.
+	}
+	delivery, err := loggingActions(wanted)
+	if err != nil {
+		return "", nil, err
+	}
+	if err := c.allowAll(ctx, region, request, loggedACL, append([]stackAction{{"wafv2:" + putsLogging, arn, nil}}, delivery...)...); err != nil {
 		return "", nil, err
 	}
 	if err := c.callLogging(ctx, region, putsLogging, map[string]any{"LoggingConfiguration": wanted}, nil); err != nil {
 		return "", nil, err
 	}
+	if !owned {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.logged[loggingOwner(request)] = madeLogging{arn, request.sent}
+	}
 	return arn, attributes, nil
+}
+
+// goesBack reports an update of the stack that is undone.
+func (c *provisionChannel) goesBack(ctx context.Context, region string, request customRequest) (bool, error) {
+	var stack struct {
+		Status string `xml:"DescribeStacksResult>Stacks>member>StackStatus"`
+	}
+	if c.describe(ctx, region, "DescribeStacks", request.StackId, &stack) != nil || stack.Status == "" {
+		return false, provision.NewFault(putsLogging, "StackId", provision.Word(errUnread))
+	}
+	return request.RequestType == "Update" && stack.Status == "UPDATE_ROLLBACK_IN_PROGRESS", nil
+}
+
+// loggingActions returns what AWS asks the caller for, besides the WAF action,
+// because the delivery of the logs changes the destination. The AWS Emulator
+// does not ask for it.
+func loggingActions(config loggingConfig) (actions []stackAction, err error) {
+	for _, destination := range config.LogDestinationConfigs {
+		parts := strings.SplitN(destination, ":", 6)
+		if len(parts) != 6 || parts[0] != "arn" {
+			parts = make([]string, 6)
+		}
+		switch parts[2] {
+		case "logs":
+			for _, name := range []provision.Word{"logs:CreateLogDelivery", "logs:PutResourcePolicy", "logs:DescribeResourcePolicies", "logs:DescribeLogGroups"} {
+				actions = append(actions, stackAction{name, "*", nil})
+			}
+		case "s3":
+			bucket, _, _ := strings.Cut(destination, "/")
+			actions = append(actions, stackAction{"logs:CreateLogDelivery", "*", nil}, stackAction{"s3:PutBucketPolicy", bucket, nil}, stackAction{"s3:GetBucketPolicy", bucket, nil})
+		case "firehose":
+			account := strings.Split(config.ResourceArn, ":")[4]
+			actions = append(actions, stackAction{"firehose:ListDeliveryStreams", "*", nil},
+				stackAction{"iam:CreateServiceLinkedRole", "arn:aws:iam::" + account + ":role/aws-service-role/wafv2.amazonaws.com/AWSServiceRoleForWAFV2Logging", map[string]string{"iam:awsservicename": "wafv2.amazonaws.com"}})
+		default:
+			return nil, provision.NewFault(putsLogging, "LogDestinationConfigs", "a destination must be a log group, a bucket or a delivery stream")
+		}
+	}
+	return actions, nil
+}
+
+// madeLogging is the web ACL that got its logging for a resource last, and when
+// the stack asked for it. The AWS Emulator drops events of a large stack.
+type madeLogging struct {
+	arn  string
+	sent time.Time
+}
+
+func loggingOwner(request customRequest) string {
+	return request.StackId + "\n" + request.LogicalResourceId
 }
 
 func parseLogging(region string, request customRequest) (wanted loggingConfig, err error) {
@@ -153,10 +220,14 @@ func (c *provisionChannel) endLogging(ctx context.Context, region string, reques
 	if err != nil || present.ResourceArn == "" {
 		return err
 	}
-	if err := c.allow(ctx, region, request, "wafv2:"+endsLogging, "PhysicalResourceId", arn, nil); err != nil {
+	actions := []stackAction{{"wafv2:" + endsLogging, arn, nil}}
+	if slices.ContainsFunc(present.LogDestinationConfigs, func(destination string) bool { return !strings.HasPrefix(destination, "arn:aws:firehose:") }) {
+		actions = append(actions, stackAction{"logs:DeleteLogDelivery", "*", nil})
+	}
+	if err := c.allowAll(ctx, region, request, "PhysicalResourceId", actions...); err != nil {
 		return err
 	}
-	if err := c.callLogging(ctx, region, endsLogging, map[string]string{loggedACL: arn}, nil); !unlogged(err) {
+	if err := c.callLogging(ctx, region, endsLogging, map[string]string{loggedACL: arn}, nil); err != nil && !unlogged(err) {
 		return err
 	}
 	return nil
@@ -164,7 +235,8 @@ func (c *provisionChannel) endLogging(ctx context.Context, region string, reques
 
 // createdLogging returns the web ACL whose logging a stack configured for a
 // resource since its caller's last change began, or nothing. If the emulator
-// has dropped events of the change, equal settings are taken for its own.
+// has dropped events of the change, only this process can know. Equal settings
+// prove nothing.
 func (c *provisionChannel) createdLogging(ctx context.Context, region string, request customRequest) (string, error) {
 	arn, complete, err := c.createdARN(ctx, region, request)
 	if err != nil || complete || arn != "" {
@@ -174,9 +246,19 @@ func (c *provisionChannel) createdLogging(ctx context.Context, region string, re
 	if err != nil {
 		return "", nil // The creation was refused.
 	}
-	present, err := c.presentLogging(ctx, region, wanted.ResourceArn)
-	if err != nil || present.text() != wanted.text() {
-		return "", err
+	c.mu.Lock()
+	made, known := c.logged[loggingOwner(request)]
+	c.mu.Unlock()
+	if known {
+		last, err := c.lastChange(ctx, region, request.StackId)
+		if err != nil || made.arn != wanted.ResourceArn || !last.start().Before(made.sent.Add(time.Millisecond)) {
+			return "", err // An earlier change made it, and the resource keeps it.
+		}
+		return made.arn, nil
 	}
-	return wanted.ResourceArn, nil
+	present, err := c.presentLogging(ctx, region, wanted.ResourceArn)
+	if err == nil && present.text() == wanted.text() {
+		err = provision.NewFault(endsLogging, loggedACL, "it is unknown whether the stack made this logging configuration. Delete it if it did, or retain the resource")
+	}
+	return "", err
 }

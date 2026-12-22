@@ -121,7 +121,7 @@ func TestTheLoggingOfAWebACLFollowsItsStack(t *testing.T) {
 	channel := wafChannel(t, c)
 	step := func(name, kind, physical string, properties map[string]any, arn, want string, asked ...string) {
 		t.Helper()
-		got := c.ask(t, channel, kind, kind[:6]+"_IN_PROGRESS", physical, properties)
+		got := c.ask(t, channel, kind, strings.ToUpper(kind)+"_IN_PROGRESS", physical, properties)
 		if got.Status != "SUCCESS" || got.PhysicalResourceId != arn || c.logging[arn] != want || !slices.Equal(c.asked, asked) {
 			t.Errorf("%s: %+v, %v after %v", name, got, c.logging, c.asked)
 		}
@@ -137,7 +137,9 @@ func TestTheLoggingOfAWebACLFollowsItsStack(t *testing.T) {
 	step("repeat the same settings", "Update", gateACL, logged(gateACL, "RedactedFields", redacted, "LoggingFilter", filter), gateACL, first)
 	step("change the settings", "Update", gateACL, logged(gateACL), gateACL, settings(gateACL, ""), "put "+gateACL)
 	step("change the web ACL", "Update", gateACL, logged(yardACL), yardACL, settings(yardACL, ""), "put "+yardACL)
+	c.state = "UPDATE_ROLLBACK_IN_PROGRESS"
 	step("go back", "Update", yardACL, logged(gateACL), gateACL, settings(gateACL, ""))
+	c.state = "UPDATE_IN_PROGRESS"
 	step("delete the replaced one", "Delete", yardACL, logged(yardACL), yardACL, "", "delete "+yardACL)
 	step("delete", "Delete", gateACL, logged(gateACL), gateACL, "", "delete "+gateACL)
 	step("delete again", "Delete", gateACL, logged(gateACL), gateACL, "")
@@ -156,12 +158,15 @@ func TestTheLoggingOfAWebACLHasOneOwner(t *testing.T) {
 		"an idle stack deletes":        {"Delete", "UPDATE_COMPLETE", gateACL, nil, nil, "DeleteLoggingConfiguration failed: StackId: "},
 		"settings that exist":          {"Create", "CREATE_IN_PROGRESS", "", logged(gateACL), nil, "the web ACL already has a logging configuration"},
 		"an update to settings":        {"Update", "UPDATE_IN_PROGRESS", yardACL, logged(gateACL, "RedactedFields", []any{map[string]any{"Method": map[string]any{}}}), nil, "the web ACL already has a logging configuration"},
+		"an update to equal settings":  {"Update", "UPDATE_IN_PROGRESS", yardACL, logged(gateACL), nil, "the web ACL already has a logging configuration"},
 		"an update to an owned one":    {"Update", "UPDATE_IN_PROGRESS", yardACL, logged(gateACL), other, "belongs to another resource of the stack"},
 		"a deletion of an owned one":   {"Delete", "DELETE_IN_PROGRESS", gateACL, nil, other, "belongs to another resource of the stack"},
 		"another Region":               {"Create", "CREATE_IN_PROGRESS", "", logged(abroad), nil, "it is not the ARN of a web ACL in this Region"},
 		"another service":              {"Create", "CREATE_IN_PROGRESS", "", logged(aclLogs), nil, "it is not the ARN of a web ACL in this Region"},
 		"a deletion in another Region": {"Delete", "DELETE_IN_PROGRESS", abroad, nil, nil, "it is not the ARN of a web ACL in this Region"},
 		"a deletion of another thing":  {"Delete", "DELETE_IN_PROGRESS", aclLogs, nil, nil, "it is not the ARN of a web ACL in this Region"},
+		"another kind of destination":  {"Create", "CREATE_IN_PROGRESS", "", logged(yardACL, "LogDestinationConfigs", []any{"arn:aws:sqs:us-east-1:000000000000:aws-waf-logs-gate"}), nil, "a destination must be a log group, a bucket or a delivery stream"},
+		"a destination without an ARN": {"Create", "CREATE_IN_PROGRESS", "", logged(yardACL, "LogDestinationConfigs", []any{"aws:logs"}), nil, "a destination must be a log group, a bucket or a delivery stream"},
 		"no list of destinations":      {"Create", "CREATE_IN_PROGRESS", "", logged(yardACL, "LogDestinationConfigs", aclLogs), nil, "invalid properties of a logging configuration"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -225,14 +230,19 @@ func TestARollbackEndsTheLoggingOfItsChange(t *testing.T) {
 	for name, test := range map[string]struct {
 		events     string
 		properties map[string]any
+		made       *madeLogging // what this process has done
+		want       string       // a part of the reason, or nothing
 		stays      bool
 	}{
-		"settings that were made":            {undo + made + begun, nil, false},
-		"settings that were never made":      {undo + begun, logged(gateACL), true},
-		"lost events and the same settings":  {undo, logged(gateACL), false},
-		"lost events and other settings":     {undo, logged(gateACL, "LogDestinationConfigs", []any{aclLogs + "2"}), true},
-		"lost events and no settings at all": {undo, logged(yardACL), true},
-		"lost events and no web ACL":         {undo, logged(aclLogs), true},
+		"settings that were made":             {undo + made + begun, nil, nil, "", false},
+		"settings that were never made":       {undo + begun, logged(gateACL), nil, "", true},
+		"lost events and known settings":      {undo, logged(gateACL), &madeLogging{gateACL, trailStart.Add(time.Second)}, "", false},
+		"lost events and settings of before":  {undo, logged(gateACL), &madeLogging{gateACL, trailStart.Add(-time.Minute)}, "", true},
+		"lost events and settings of another": {undo, logged(yardACL), &madeLogging{gateACL, trailStart.Add(time.Second)}, "", true},
+		"lost events and equal settings":      {undo, logged(gateACL), nil, "it is unknown whether the stack made this logging configuration", true},
+		"lost events and other settings":      {undo, logged(gateACL, "LogDestinationConfigs", []any{aclLogs + "2"}), nil, "", true},
+		"lost events and no settings at all":  {undo, logged(yardACL), nil, "", true},
+		"lost events and no web ACL":          {undo, logged(aclLogs), nil, "", true},
 	} {
 		c := newWAFCloud(t)
 		c.logging[gateACL], c.rollback, c.state = settings(gateACL, ""), true, "ROLLBACK_IN_PROGRESS"
@@ -245,30 +255,69 @@ func TestARollbackEndsTheLoggingOfItsChange(t *testing.T) {
 			_, _ = io.WriteString(w, "<R><DescribeEventsResult><OperationEvents>"+test.events+"</OperationEvents></DescribeEventsResult></R>")
 			return true
 		}
-		got := c.ask(t, wafChannel(t, c), "Delete", "DELETE_IN_PROGRESS", "s-Logging-1", test.properties)
-		if got.Status != "SUCCESS" || got.PhysicalResourceId != "s-Logging-1" || (c.logging[gateACL] != "") != test.stays {
+		channel := wafChannel(t, c)
+		if test.made != nil {
+			channel.logged[testStack+"\nLogging"] = *test.made
+		}
+		got := c.ask(t, channel, "Delete", "DELETE_IN_PROGRESS", "s-Logging-1", test.properties)
+		if (got.Status == "SUCCESS") != (test.want == "") || !strings.Contains(got.Reason, test.want) || got.PhysicalResourceId != "s-Logging-1" || (c.logging[gateACL] != "") != test.stays {
 			t.Errorf("%s: %+v, %v", name, got, c.logging)
 		}
 	}
 }
 
-func TestAStackNeedsThePermissionForTheLoggingOfAWebACL(t *testing.T) {
-	for name, test := range map[string]struct{ kind, status, action, present string }{
-		"create":                {"Create", "CREATE_IN_PROGRESS", "wafv2:PutLoggingConfiguration", ""},
-		"change":                {"Update", "UPDATE_IN_PROGRESS", "wafv2:PutLoggingConfiguration", settings(gateACL, `,"LoggingFilter":{}`)},
-		"delete":                {"Delete", "DELETE_IN_PROGRESS", "wafv2:DeleteLoggingConfiguration", settings(gateACL, "")},
-		"undo a refused change": {"Update", "UPDATE_IN_PROGRESS", "", settings(gateACL, "")},
-		"delete what is gone":   {"Delete", "DELETE_IN_PROGRESS", "", ""},
+// Only a request that starts the logging of a web ACL makes the stack its
+// owner. A change of its settings does not.
+func TestThisProcessKnowsWhichLoggingAStackMade(t *testing.T) {
+	c := newWAFCloud(t)
+	channel := wafChannel(t, c)
+	owner := testStack + "\nLogging"
+	c.logging[yardACL] = settings(yardACL, `,"LoggingFilter":{}`)
+	if got := c.ask(t, channel, "Update", "UPDATE_IN_PROGRESS", yardACL, logged(yardACL)); got.Status != "SUCCESS" || len(channel.logged) != 0 {
+		t.Errorf("a change: %+v, %v", got, channel.logged)
+	}
+	before := time.Now()
+	if got := c.ask(t, channel, "Update", "UPDATE_IN_PROGRESS", yardACL, logged(gateACL)); got.Status != "SUCCESS" || channel.logged[owner].arn != gateACL || channel.logged[owner].sent.Before(before) {
+		t.Errorf("a start: %+v, %v", got, channel.logged)
+	}
+}
+
+// AWS asks the caller also for what it changes at the destination of the logs.
+func TestAStackNeedsThePermissionsForTheLoggingOfAWebACL(t *testing.T) {
+	const bucket, stream = "arn:aws:s3:::aws-waf-logs-gate", "arn:aws:firehose:us-east-1:000000000000:deliverystream/aws-waf-logs-gate"
+	put, end := "wafv2:PutLoggingConfiguration "+gateACL, "wafv2:DeleteLoggingConfiguration "+gateACL
+	group := []string{put, "logs:CreateLogDelivery *", "logs:PutResourcePolicy *", "logs:DescribeResourcePolicies *", "logs:DescribeLogGroups *"}
+	to := func(destination string) string {
+		return strings.Replace(settings(gateACL, ""), aclLogs, destination, 1)
+	}
+	for name, test := range map[string]struct {
+		kind, present, destination string
+		asked                      []string
+	}{
+		"to a log group":        {"Create", "", aclLogs, group},
+		"to a bucket":           {"Create", "", bucket + "/web", []string{put, "logs:CreateLogDelivery *", "s3:PutBucketPolicy " + bucket, "s3:GetBucketPolicy " + bucket}},
+		"to a delivery stream":  {"Create", "", stream, []string{put, "firehose:ListDeliveryStreams *", "iam:CreateServiceLinkedRole arn:aws:iam::000000000000:role/aws-service-role/wafv2.amazonaws.com/AWSServiceRoleForWAFV2Logging for wafv2.amazonaws.com"}},
+		"change":                {"Update", settings(gateACL, `,"LoggingFilter":{}`), aclLogs, group},
+		"undo a refused change": {"Update", settings(gateACL, ""), aclLogs, nil},
+		"end at a log group":    {"Delete", settings(gateACL, ""), aclLogs, []string{end, "logs:DeleteLogDelivery *"}},
+		"end at a bucket":       {"Delete", to(bucket), aclLogs, []string{end, "logs:DeleteLogDelivery *"}},
+		"end at a stream":       {"Delete", to(stream), aclLogs, []string{end}},
+		"end what is gone":      {"Delete", "", aclLogs, nil},
 	} {
-		for _, allowed := range []bool{true, false} {
+		// The role gets every permission, or all of them except one.
+		for missing := -1; missing < len(test.asked); missing++ {
 			c := newWAFCloud(t)
 			if test.present != "" {
 				c.logging[gateACL] = test.present
 			}
-			asked := ""
-			c.roles = map[string]fakeRole{"deploy": {arn: deployRole, id: "AROADEPLOYROLE01", allowed: func(action, resource string, _ map[string]string) bool {
-				asked += action + " " + resource
-				return allowed
+			var asked []string
+			c.roles = map[string]fakeRole{"deploy": {arn: deployRole, id: "AROADEPLOYROLE01", keys: []string{"iam:AWSServiceName"}, allowed: func(action, resource string, stated map[string]string) bool {
+				one := action + " " + resource
+				if service := stated["iam:awsservicename"]; service != "" && action == "iam:CreateServiceLinkedRole" {
+					one += " for " + strings.TrimPrefix(service, "string ")
+				}
+				asked = append(asked, one)
+				return len(asked)-1 != missing
 			}}}
 			channel := deployChannel(t, c.fakeEmulator)
 			c.trail = startedBy(deployKey)
@@ -276,16 +325,15 @@ func TestAStackNeedsThePermissionForTheLoggingOfAWebACL(t *testing.T) {
 			if test.kind == "Create" {
 				physical = ""
 			}
-			got := c.ask(t, channel, test.kind, test.status, physical, logged(gateACL))
-			want := ""
-			if test.action != "" {
-				want = test.action + " " + gateACL
+			got := c.ask(t, channel, test.kind, strings.ToUpper(test.kind)+"_IN_PROGRESS", physical, logged(gateACL, "LogDestinationConfigs", []any{test.destination}))
+			want := test.asked
+			if missing >= 0 {
+				want = want[:missing+1]
 			}
-			succeeds := allowed || test.action == ""
-			if asked != want || (got.Status == "SUCCESS") != succeeds || (len(c.asked) != 0) != (succeeds && test.action != "") {
-				t.Errorf("%s, allowed %v: %+v, asked %q, %v", name, allowed, got, asked, c.asked)
+			if !slices.Equal(asked, want) || (got.Status == "SUCCESS") != (missing < 0) || (len(c.asked) != 0) != (missing < 0 && len(test.asked) != 0) {
+				t.Errorf("%s without %d: %+v, asked %q, %v", name, missing, got, asked, c.asked)
 			}
-			if !succeeds && !strings.Contains(got.Reason, "the role that changes the stack is not allowed to do this") {
+			if missing >= 0 && !strings.Contains(got.Reason, "the role that changes the stack is not allowed to do this") {
 				t.Errorf("%s: %s", name, got.Reason)
 			}
 		}
