@@ -168,6 +168,9 @@ func TestCodeBuildCatalogHasNoWorkerProtocol(t *testing.T) {
 		}
 		switch field.Name {
 		case "BuildRunner", "BuildHistoryEnv", "CodeBuildSource", "BuildProject", "CodeBuildLogs":
+		// Container builds are submitted as a job as well. The provider's build
+		// host owns the container, the role session and every SDK request.
+		case "BuildContainers":
 		// Amazon GameLift Servers game server builds, not CodeBuild: a local S3
 		// read check the provider binds, like the other catalog storage bridges.
 		case "GameLiftBuildObject":
