@@ -385,9 +385,10 @@ func answersSignIn(target *url.URL, query url.Values) bool {
 //
 // The mark is the only permission to change the requirement. It is in the pool
 // before the requirement is lifted and until it is back. A pool without the
-// mark, or with another value, is as its owner wants it. The owner has no
-// conditional change, so a direct writer can still act between the last look
-// at the mark and the change.
+// mark, or with another value, is as its owner wants it. One description shows
+// the mark and the mode of the same moment. The owner has no conditional
+// change, so a direct writer can still act between the last description and the
+// change, and on the other MFA settings since they were read right before it.
 const (
 	PoolMFATag  = "tenka:mfa-required"
 	PoolMFAMark = "true"
@@ -430,10 +431,11 @@ func (c poolMFA) apply(ctx context.Context, pools ReservedPools, pool, mode stri
 	return pools.Pool(ctx, "SetUserPoolMfaConfig", input, nil)
 }
 
-// poolMark is what a pool carries as PoolMFATag now.
+// poolMark is what one description of a pool shows: the value of PoolMFATag,
+// if present, and the MFA mode.
 type poolMark struct {
-	arn, value string
-	present    bool
+	arn, mode, value string
+	present          bool
 }
 
 func (m poolMark) lifted() bool { return m.present && m.value == PoolMFAMark }
@@ -441,30 +443,27 @@ func (m poolMark) lifted() bool { return m.present && m.value == PoolMFAMark }
 func readMark(ctx context.Context, pools ReservedPools, pool string) (poolMark, error) {
 	var described struct {
 		UserPool struct {
-			Id, Arn      string
-			UserPoolTags map[string]string
+			Id, Arn, MfaConfiguration string
+			UserPoolTags              map[string]string
 		}
 	}
 	if err := pools.Pool(ctx, "DescribeUserPool", map[string]string{"UserPoolId": pool}, &described); err != nil {
 		return poolMark{}, err
 	}
-	if described.UserPool.Id != pool || described.UserPool.Arn == "" {
+	found := described.UserPool
+	if found.Id != pool || found.Arn == "" || !slices.Contains([]string{"ON", "OPTIONAL", "OFF"}, found.MfaConfiguration) {
 		return poolMark{}, errors.New("the owner did not describe the user pool")
 	}
-	value, present := described.UserPool.UserPoolTags[PoolMFATag]
-	return poolMark{described.UserPool.Arn, value, present}, nil
+	value, present := found.UserPoolTags[PoolMFATag]
+	return poolMark{found.Arn, found.MfaConfiguration, value, present}, nil
 }
 
 // liftMFA makes MFA optional in a pool that requires it. undo puts back what
 // it has changed, also after an error; it is nil if there is nothing to put
 // back. Until the lift is sent, that is only the mark.
 func liftMFA(ctx context.Context, pools ReservedPools, pool string) (undo func(context.Context, ReservedPools, string) error, err error) {
-	config, err := readMFA(ctx, pools, pool)
-	if err != nil || config["MfaConfiguration"] != "ON" {
-		return nil, err
-	}
 	mark, err := readMark(ctx, pools, pool)
-	if err != nil {
+	if mark.mode != "ON" { // It has no mode if it was not read.
 		return nil, err
 	}
 	if mark.present && !mark.lifted() {
@@ -473,13 +472,17 @@ func liftMFA(ctx context.Context, pools ReservedPools, pool string) (undo func(c
 	if err := pools.Pool(ctx, "TagResource", map[string]any{"ResourceArn": mark.arn, "Tags": map[string]string{PoolMFATag: PoolMFAMark}}, nil); err != nil {
 		return removeMark, err
 	}
-	// The settings can have changed while the pool got its mark.
-	if config, err = readMFA(ctx, pools, pool); err != nil || config["MfaConfiguration"] != "ON" {
+	// The pool can have changed while it got its mark.
+	config, err := readMFA(ctx, pools, pool)
+	if err != nil {
+		return removeMark, err
+	}
+	if mark, err = readMark(ctx, pools, pool); mark.mode != "ON" {
 		return removeMark, err
 	}
 	// Without the mark, nobody would restore the requirement after a crash.
-	if mark, err = readMark(ctx, pools, pool); err != nil || !mark.lifted() {
-		return removeMark, errors.Join(err, errors.New("the user pool did not keep the mark of its MFA requirement"))
+	if !mark.lifted() || config["MfaConfiguration"] != mark.mode {
+		return removeMark, errors.New("the user pool changed while it got the mark of its MFA requirement")
 	}
 	return RestoreMFA, config.apply(ctx, pools, pool, "OPTIONAL")
 }
@@ -495,33 +498,36 @@ func removeMark(ctx context.Context, pools ReservedPools, pool string) error {
 	return settleMark(ctx, pools, pool, false)
 }
 
-// settleMark brings a marked pool to its end without the mark. Each change
-// follows a new and complete look at the pool, with the mark read last. Only a
-// look that finds no mark or no pool ends without an error.
+// settleMark brings a marked pool to its end without the mark. A description
+// of the pool precedes each change. Only one that shows no mark, or a pool that
+// is gone, ends without an error.
 func settleMark(ctx context.Context, pools ReservedPools, pool string, require bool) error {
 	for range 3 { // Restore the requirement, remove the mark, confirm.
 		mark, err := readMark(ctx, pools, pool)
-		var config poolMFA
-		if require && err == nil && mark.lifted() {
-			if config, err = readMFA(ctx, pools, pool); err == nil {
-				mark, err = readMark(ctx, pools, pool)
-			}
-		}
 		if ownerSays(err, "ResourceNotFoundException") || err == nil && !mark.lifted() {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		switch mode := config["MfaConfiguration"]; {
-		case require && mode == "OPTIONAL":
-			err = config.apply(ctx, pools, pool, "ON")
-		case !require || mode == "ON" || mode == "OFF":
-			err = pools.Pool(ctx, "UntagResource", map[string]any{"ResourceArn": mark.arn, "TagKeys": []string{PoolMFATag}}, nil)
-		default:
-			err = errors.New("the user pool did not report its MFA requirement")
+		if !require || mark.mode != "OPTIONAL" {
+			if err := pools.Pool(ctx, "UntagResource", map[string]any{"ResourceArn": mark.arn, "TagKeys": []string{PoolMFATag}}, nil); err != nil {
+				return err
+			}
+			continue
 		}
+		config, err := readMFA(ctx, pools, pool)
 		if err != nil {
+			return err
+		}
+		again, err := readMark(ctx, pools, pool)
+		if err != nil {
+			return err
+		}
+		if again != mark || config["MfaConfiguration"] != mark.mode {
+			continue // The pool changed during the look, so look again.
+		}
+		if err := config.apply(ctx, pools, pool, "ON"); err != nil {
 			return err
 		}
 	}

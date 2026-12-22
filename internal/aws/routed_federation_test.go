@@ -142,7 +142,7 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 	case "ListUserPools":
 		answer["UserPools"] = []map[string]string{{"Id": readersPool}}
 	case "DescribeUserPool":
-		answer["UserPool"] = map[string]any{"Id": readersPool, "Arn": "arn:readers", "Domain": "readers", "UserPoolTags": e.tags,
+		answer["UserPool"] = map[string]any{"Id": readersPool, "Arn": "arn:readers", "Domain": "readers", "MfaConfiguration": e.mode, "UserPoolTags": e.tags,
 			"LambdaConfig": map[string]string{"PreSignUp": "arn:aws:lambda:us-east-1:000000000000:function:guard"}}
 	case "DescribeUserPoolDomain":
 		answer["DomainDescription"] = map[string]string{"UserPoolId": readersPool}

@@ -199,6 +199,7 @@ func (l *library) perform(ctx context.Context, operation string, input, output a
 		}
 	case "DescribeUserPool":
 		described := maps.Clone(l.pool)
+		described["MfaConfiguration"] = l.mfa
 		if len(l.tags) != 0 {
 			described["UserPoolTags"] = l.tags
 		}
@@ -526,7 +527,7 @@ func TestFederatedSignInRecordsTheUserAndReturnsTheOwnersCode(t *testing.T) {
 func TestFederatedSignInFollowsThePoolsUsernameCase(t *testing.T) {
 	for _, sensitive := range []bool{true, false} {
 		d := openReadingDesk(t)
-		d.mfa = "OFF"
+		d.mfa, d.broken["TagResource"] = "OFF", errors.New("this pool needs no mark")
 		d.pool["UsernameConfiguration"] = map[string]bool{"CaseSensitive": sensitive}
 		returned(t, d.answer(d.begin(libraryQuery()), nil))
 		if want := map[bool]string{true: libraryReader, false: strings.ToLower(libraryReader)}[sensitive]; d.users[want] == nil || len(d.users) != 1 {
@@ -1302,31 +1303,82 @@ func TestOnlyAMarkedPoolGetsItsRequirementBack(t *testing.T) {
 	}
 }
 
-// A writer can act between two calls of the sign-in. The mark is read again
-// after the configuration, right before the change.
+// A writer can act between two calls of the sign-in. The description that
+// precedes each change shows the mark and the mode of the same moment.
 func TestAChangeDuringAConfigurationReadIsKept(t *testing.T) {
+	replace := func(l *library) { l.tags[PoolMFATag] = "theirs" }
+	turn := func(mode string) func(*library) { return func(l *library) { l.mfa = mode } }
+	const lift, restoration = 1, 2
 	for name, tc := range map[string]struct {
-		read   int // the configuration read during which the tag changes
-		status int
-		mode   string
+		read          int // the configuration read that the changes surround
+		before, after func(*library)
+		status        int
+		mode, mark    string
+		changes       []string // of the sign-in
 	}{
-		"before the lift":        {read: 2, status: http.StatusBadGateway, mode: "ON"},
-		"before the restoration": {read: 3, status: http.StatusOK, mode: "OPTIONAL"},
+		"a tag before the lift":            {lift, nil, replace, http.StatusBadGateway, "ON", "theirs", nil},
+		"a tag before the restoration":     {restoration, nil, replace, http.StatusOK, "OPTIONAL", "theirs", []string{"OPTIONAL"}},
+		"off before the lift":              {lift, nil, turn("OFF"), http.StatusOK, "OFF", "", nil},
+		"off before the restoration":       {restoration, nil, turn("OFF"), http.StatusOK, "OFF", "", []string{"OPTIONAL"}},
+		"required before the restoration":  {restoration, nil, turn("ON"), http.StatusOK, "ON", "", []string{"OPTIONAL"}},
+		"other settings before the lift":   {lift, turn("OFF"), turn("ON"), http.StatusBadGateway, "ON", "", nil},
+		"other settings before the return": {restoration, turn("OFF"), turn("OPTIONAL"), http.StatusBadGateway, "ON", "", []string{"OPTIONAL", "ON"}},
 	} {
 		d := openReadingDesk(t)
 		reads := 0
 		d.during = func(operation string) error {
 			if operation == "GetUserPoolMfaConfig" {
-				if reads++; reads == tc.read {
-					d.tags[PoolMFATag] = "theirs"
+				if reads++; reads == tc.read && tc.before != nil {
+					tc.before(d.library)
 				}
+			} else if reads == tc.read && tc.after != nil {
+				tc.after(d.library)
+				tc.after = nil
 			}
 			return nil
 		}
 		w := d.answer(d.begin(libraryQuery()), nil)
 		d.signIn.repair.Wait()
-		if w.Code != tc.status || d.mfa != tc.mode || d.tags[PoolMFATag] != "theirs" || d.reserved {
-			t.Errorf("%s: status %d, mfa %s, tags %v, reserved %v", name, w.Code, d.mfa, d.tags, d.reserved)
+		if w.Code != tc.status || d.mfa != tc.mode || d.tags[PoolMFATag] != tc.mark || !slices.Equal(d.modes, tc.changes) || d.reserved {
+			t.Errorf("%s: status %d, mfa %s, tags %v, changes %v, reserved %v", name, w.Code, d.mfa, d.tags, d.modes, d.reserved)
+		}
+	}
+}
+
+// A call that fails between a description and the change that follows ends the
+// attempt with its own error.
+func TestAFailedLookAtAPoolChangesNothing(t *testing.T) {
+	down := errors.New("down")
+	lift := func(ctx context.Context, pools ReservedPools, pool string) error {
+		_, err := liftMFA(ctx, pools, pool)
+		return err
+	}
+	for name, tc := range map[string]struct {
+		mode      string
+		run       func(context.Context, ReservedPools, string) error
+		operation string
+		call      int // the one that fails
+	}{
+		"the description before the mark":   {"ON", lift, "DescribeUserPool", 1},
+		"the settings before the lift":      {"ON", lift, "GetUserPoolMfaConfig", 1},
+		"the description before the lift":   {"ON", lift, "DescribeUserPool", 2},
+		"the description of a marked pool":  {"OPTIONAL", RestoreMFA, "DescribeUserPool", 1},
+		"the settings before the return":    {"OPTIONAL", RestoreMFA, "GetUserPoolMfaConfig", 1},
+		"the description before the return": {"OPTIONAL", RestoreMFA, "DescribeUserPool", 2},
+	} {
+		d := openReadingDesk(t)
+		d.mfa, d.tags = tc.mode, map[string]string{PoolMFATag: PoolMFAMark}
+		calls := 0
+		d.during = func(operation string) error {
+			if operation == tc.operation {
+				if calls++; calls == tc.call {
+					return down
+				}
+			}
+			return nil
+		}
+		if err := tc.run(t.Context(), reservedLibrary{d.library}, libraryPool); !errors.Is(err, down) || calls != tc.call || len(d.modes) != 0 || d.tags[PoolMFATag] == "" {
+			t.Errorf("%s: %v after %d calls, changes %v, tags %v", name, err, calls, d.modes, d.tags)
 		}
 	}
 }

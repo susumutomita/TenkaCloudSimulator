@@ -276,7 +276,7 @@ func (i *interrupted) open(t *testing.T) *localEmulator {
 			if mark := i.marks[id]; mark != "" {
 				tags = `,"UserPoolTags":{"` + cognitoidp.PoolMFATag + `":"` + mark + `"}`
 			}
-			_, _ = io.WriteString(w, `{"UserPool":{"Id":"`+id+`","Arn":"arn:`+id+`"`+tags+`}}`)
+			_, _ = io.WriteString(w, `{"UserPool":{"Id":"`+id+`","Arn":"arn:`+id+`","MfaConfiguration":"`+i.modes[id]+`"`+tags+`}}`)
 		case "GetUserPoolMfaConfig":
 			_, _ = io.WriteString(w, `{"MfaConfiguration":"`+i.modes[id]+`"}`)
 		case "SetUserPoolMfaConfig":
@@ -325,8 +325,9 @@ func TestTheNextProcessNeedsACompleteLookAtThePools(t *testing.T) {
 		"no list, but a page":    {"ListUserPools": `{"NextToken":"2"}`},
 		"a pool without a name":  {"ListUserPools": `{"UserPools":[{}]}`},
 		"no description":         {"DescribeUserPool " + pool: `{}`},
-		"another description":    {"DescribeUserPool " + pool: `{"UserPool":{"Id":"us-east-1_Other","Arn":"arn:us-east-1_Other"}}`},
-		"a pool without an ARN":  {"DescribeUserPool " + pool: `{"UserPool":{"Id":"` + pool + `"}}`},
+		"another description":    {"DescribeUserPool " + pool: `{"UserPool":{"Id":"us-east-1_Other","Arn":"arn:us-east-1_Other","MfaConfiguration":"ON"}}`},
+		"a pool without an ARN":  {"DescribeUserPool " + pool: `{"UserPool":{"Id":"` + pool + `","MfaConfiguration":"ON"}}`},
+		"a pool without a mode":  {"DescribeUserPool " + pool: `{"UserPool":{"Id":"` + pool + `","Arn":"arn:` + pool + `","UserPoolTags":{"` + cognitoidp.PoolMFATag + `":"true"}}}`},
 		"no mode":                {"GetUserPoolMfaConfig " + pool: `{}`},
 		"an unknown mode":        {"GetUserPoolMfaConfig " + pool: `{"MfaConfiguration":"SOMETIMES"}`},
 		"an answer without JSON": {"GetUserPoolMfaConfig " + pool: `null`},
@@ -367,8 +368,8 @@ func TestASlowPoolInventoryIsRepairedToItsLastPool(t *testing.T) {
 	restoreStep = 2 * time.Second
 	const last = "us-east-1_Other"
 	i := &interrupted{
-		// The last pool takes nine calls and all pools together fifteen.
-		delay: 150 * time.Millisecond,
+		// The last pool takes seven calls and all pools together thirteen.
+		delay: 180 * time.Millisecond,
 		modes: map[string]string{"us-east-1_Archive": "OPTIONAL", "us-east-1_Gone": "OPTIONAL", "us-east-1_Plain": "OPTIONAL", last: "OPTIONAL"},
 		marks: map[string]string{last: "true"},
 		fails: map[string]int{"2": 1},
