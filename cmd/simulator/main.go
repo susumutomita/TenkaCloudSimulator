@@ -71,6 +71,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	})
 	var layerArchives []string
 	flags.Func("aws-lambda-layer", "Local zip file for a Lambda layer version the AWS Emulator lacks (layer version ARN=path, repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { layerArchives = append(layerArchives, v); return nil })
+	var functionHosts []string
+	flags.Func("aws-lambda-host", "Host that Lambda functions in the AWS Emulator may reach over HTTPS (host name=direct sends requests to the real host, host name=https://127.0.0.1:<port> to a local one; repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { functionHosts = append(functionHosts, v); return nil })
+	functionHostCA := flags.String("aws-lambda-host-ca", "", "PEM file with the CA certificates of the local addresses in --aws-lambda-host")
 	var metadataCAs []string
 	flags.Func("aws-saml-metadata-ca", "CA file that certifies the MetadataURL of a SAML provider on 127.0.0.1; it may appear after the start (repeatable; requires a policy that lets tenka expose cognito.federation)", func(v string) error { metadataCAs = append(metadataCAs, v); return nil })
 	var provisionTypes []string
@@ -219,6 +222,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		defer routes.Close()
 	}
 	if err := routes.ConfigureProvisioning(provisionTypes, layerArchives); err != nil {
+		return err
+	}
+	if err := routes.ConfigureFunctionEgress(functionHosts, *functionHostCA, nil); err != nil {
 		return err
 	}
 	if err := routes.ConfigureFederation(metadataCAs); err != nil {
