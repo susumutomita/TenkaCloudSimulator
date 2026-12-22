@@ -123,8 +123,8 @@ func (e *localEmulator) site(id string) http.Handler {
 					r.Out.Header[name] = values // The viewer sent it, and the distribution decides.
 				}
 			}
-			if site := fetchSite(r.In); site != "" {
-				r.Out.Header.Set("Sec-Fetch-Site", site)
+			if sites := fetchSites(r.In); len(sites) != 0 {
+				r.Out.Header["Sec-Fetch-Site"] = sites
 			}
 		},
 		Transport: e.transport, FlushInterval: -1, ErrorLog: log.New(io.Discard, "", 0),
@@ -143,19 +143,21 @@ func (e *localEmulator) site(id string) http.Handler {
 	})
 }
 
-// fetchSite returns what the AWS Emulator must read in Sec-Fetch-Site instead of
-// what the viewer sent, or nothing. It refuses a viewer that comes from another
-// site, and one that states only its Origin. CloudFront refuses neither. Origin
-// stays as it is, so an application can still tell where a request comes from.
-func fetchSite(viewer *http.Request) string {
+// fetchSites returns the values of Sec-Fetch-Site for the AWS Emulator. It
+// refuses a viewer that comes from another site, and one that states only its
+// Origin. CloudFront refuses neither. The emulator reads the first value only,
+// and the origin gets all of them, so it can still refuse another site.
+func fetchSites(viewer *http.Request) []string {
 	sites, origins := viewer.Header.Values("Sec-Fetch-Site"), viewer.Header.Values("Origin")
 	switch {
 	case len(sites) == 0 && len(origins) == 0, len(sites) != 0 && (sites[0] == "same-origin" || sites[0] == "none"):
-		return ""
+		return sites
+	case len(sites) != 0:
+		return append([]string{"none"}, sites...)
 	case len(origins) == 1 && origins[0] == "https://"+viewer.Host:
-		return "same-origin"
+		return []string{"same-origin"}
 	}
-	return "none"
+	return []string{"none", "cross-site"}
 }
 
 // siteNames keeps the distributions that a build can call.

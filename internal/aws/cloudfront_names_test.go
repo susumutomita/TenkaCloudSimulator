@@ -117,7 +117,8 @@ func TestADistributionAnswersUnderItsName(t *testing.T) {
 	}
 }
 
-// The AWS Emulator accepts only same-origin and none, or neither header.
+// The AWS Emulator refuses a first value other than same-origin and none, and an
+// Origin without a value. An origin must still learn that another site asks.
 func TestADistributionServesViewersFromOtherSites(t *testing.T) {
 	emulator, _ := distributionServer(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, strings.Join(r.Header.Values("Sec-Fetch-Site"), ",")+" "+strings.Join(r.Header.Values("Origin"), ","))
@@ -127,20 +128,20 @@ func TestADistributionServesViewersFromOtherSites(t *testing.T) {
 		sites, origins []string
 		want           string
 	}{
-		"a link on another site":                  {[]string{"cross-site"}, nil, "none "},
-		"a link on another host of the site":      {[]string{"same-site"}, nil, "none "},
-		"a script of another site":                {[]string{"cross-site"}, []string{other}, "none " + other},
-		"a form of the distribution":              {[]string{"same-origin"}, []string{own}, "same-origin " + own},
-		"an address that somebody typed":          {[]string{"none"}, nil, "none "},
-		"a client without the header":             {nil, nil, " "},
-		"its own page, without the header":        {nil, []string{own}, "same-origin " + own},
-		"another page, without the header":        {nil, []string{other}, "none " + other},
-		"a page with the same name, without TLS":  {nil, []string{"http://" + pierName}, "none http://" + pierName},
-		"a page without an origin":                {nil, []string{"null"}, "none null"},
-		"two origins":                             {nil, []string{own, other}, "none " + own + "," + other},
-		"an unknown word":                         {[]string{"harbor"}, nil, "none "},
-		"an empty header":                         {[]string{""}, nil, "none "},
-		"another site before the word that is ok": {[]string{"cross-site", "none"}, nil, "none "},
+		"a link on another site":                 {[]string{"cross-site"}, nil, "none,cross-site "},
+		"a link on another host of the site":     {[]string{"same-site"}, nil, "none,same-site "},
+		"a script of another site":               {[]string{"cross-site"}, []string{other}, "none,cross-site " + other},
+		"a form of the distribution":             {[]string{"same-origin"}, []string{own}, "same-origin " + own},
+		"an address that somebody typed":         {[]string{"none"}, nil, "none "},
+		"a client without the header":            {nil, nil, " "},
+		"its own page, without the header":       {nil, []string{own}, "same-origin " + own},
+		"another page, without the header":       {nil, []string{other}, "none,cross-site " + other},
+		"a page with the same name, without TLS": {nil, []string{"http://" + pierName}, "none,cross-site http://" + pierName},
+		"a page without an origin":               {nil, []string{"null"}, "none,cross-site null"},
+		"two origins":                            {nil, []string{own, other}, "none,cross-site " + own + "," + other},
+		"an unknown word":                        {[]string{"harbor"}, nil, "none,harbor "},
+		"an empty header":                        {[]string{""}, nil, "none, "},
+		"two values":                             {[]string{"cross-site", "none"}, nil, "none,cross-site,none "},
 	} {
 		r := httptest.NewRequest("GET", "/berths", nil)
 		r.Host = pierName
