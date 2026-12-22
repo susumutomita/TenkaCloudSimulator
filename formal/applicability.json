@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "fb90437fa1176ac5b8f434856391185a27257301",
+  "base_sha": "60605cb3a7a85c4d79599c1eafb95bc0570c6f86",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -987,7 +987,7 @@
     },
     {
       "path": "internal/aws/provision/node_compat.cjs",
-      "sha256": "8e239105f4631a2fa1d2ca671fd1b6f13f62fb0841ec7086eef987c5fb99931e",
+      "sha256": "e3e0b596a89abb626d81455002c11c06cd027270ad110cf1eaf88cb142238319",
       "disposition": "modeled",
       "reason": "Runs inside the emulator's functions and adds APIs that their runtime lacks. It holds no simulator state.",
       "models": [
@@ -1502,7 +1502,7 @@
     },
     {
       "path": "test/lambda/node-compat.test.mjs",
-      "sha256": "adc507ee6b705f4ac96be31d54399adf456e69588bcec0a7e64d957665c49e31",
+      "sha256": "9aaa810dcd37e8a427abc768f59815ace49f387d299ae73b1c9e18389da3c3e4",
       "disposition": "test-support",
       "reason": "Compares the added Node.js APIs with the originals.",
       "models": []
