@@ -345,15 +345,15 @@ func TestATemplateWithAWebACL(t *testing.T) {
 		return `{"ManagedRuleGroupStatement":{"Name":"` + name + `","VendorName":"AWS"` + version + `}}`
 	}
 	template := func(statement string) string {
-		return `{"Resources":{"Acl":{"Properties":{"Rules":[{"Name":"r","Statement":` + statement + `}],"Scope":"CLOUDFRONT"},"Type":"AWS::WAFv2::WebACL"}}}`
+		return `{"Resources":{"Acl":{"Properties":{"Rules":[{"Name":"r","Statement":` + statement + `}],"Scope":"REGIONAL"},"Type":"AWS::WAFv2::WebACL"}}}`
 	}
 	const known, common = "AWSManagedRulesKnownBadInputsRuleSet", "AWSManagedRulesCommonRuleSet"
 	for name, test := range map[string]struct {
 		statement, want string
 		asked           []string
 	}{
-		"a version that only AWS has":      {group(known, `,"Version":"Version_1.26"`), group(known, ""), []string{"list AWS " + known + " CLOUDFRONT"}},
-		"a version that the emulator has":  {group(common, `,"Version":"Version_1.22"`), "", []string{"list AWS " + common + " CLOUDFRONT"}},
+		"a version that only AWS has":      {group(known, `,"Version":"Version_1.26"`), group(known, ""), []string{"list AWS " + known + " REGIONAL"}},
+		"a version that the emulator has":  {group(common, `,"Version":"Version_1.22"`), "", []string{"list AWS " + common + " REGIONAL"}},
 		"a version that nobody has":        {group(known, `,"Version":"Version_0.1"`), "", nil},
 		"a group that nobody has":          {group("Unknown", `,"Version":"Version_1.26"`), "", nil},
 		"another vendor":                   {strings.Replace(group(known, `,"Version":"Version_1.26"`), `"VendorName":"AWS"`, `"VendorName":"Other"`, 1), "", nil},
@@ -361,7 +361,7 @@ func TestATemplateWithAWebACL(t *testing.T) {
 		"a version from a parameter":       {group(known, `,"Version":{"Ref":"V"}`), "", nil},
 		"no version":                       {group(known, ""), "", nil},
 		"a rule of its own":                {`{"RateBasedStatement":{"Limit":100}}`, "", nil},
-		"a version in one of two branches": {`{"Fn::If":["C",` + group(known, `,"Version":"Version_1.26"`) + `,` + group(known, "") + `]}`, `{"Fn::If":["C",` + group(known, "") + `,` + group(known, "") + `]}`, []string{"list AWS " + known + " CLOUDFRONT"}},
+		"a version in one of two branches": {`{"Fn::If":["C",` + group(known, `,"Version":"Version_1.26"`) + `,` + group(known, "") + `]}`, `{"Fn::If":["C",` + group(known, "") + `,` + group(known, "") + `]}`, []string{"list AWS " + known + " REGIONAL"}},
 	} {
 		c := newWAFCloud(t)
 		if w := operatorCall(t, provisioningRoutes(t, c.fakeEmulator), createStack(template(test.statement))); w.Code != http.StatusOK {
@@ -382,6 +382,71 @@ func TestATemplateWithAWebACL(t *testing.T) {
 	c.status["ListAvailableManagedRuleGroupVersions"] = http.StatusForbidden
 	if w := operatorCall(t, provisioningRoutes(t, c.fakeEmulator), createStack(template(group(known, `,"Version":"Version_1.26"`)))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "ListAvailableManagedRuleGroupVersions failed") {
 		t.Errorf("unreadable versions: %d %s", w.Code, w.Body)
+	}
+}
+
+// The rule set has a rule that refuses every request of a distribution, because
+// the emulator shows it a loopback address as the host.
+func TestAWebACLOfDistributionsOnlyCountsLocalHosts(t *testing.T) {
+	const count = `{"Name":"Host_localhost_HEADER","ActionToUse":{"Count":{}}}`
+	const other = `{"Name":"PROPFIND_METHOD","ActionToUse":{"Count":{}}}`
+	const none = `{"Ref":"AWS::NoValue"}`
+	group := func(more string) string {
+		return `{"ManagedRuleGroupStatement":{"Name":"AWSManagedRulesKnownBadInputsRuleSet","VendorName":"AWS"` + more + `}}`
+	}
+	overrides := func(value string) string { return group(`,"RuleActionOverrides":` + value) }
+	template := func(scope, statement string) string {
+		return `{"Resources":{"Acl":{"Type":"AWS::WAFv2::WebACL","Properties":{"Scope":` + scope + `,"Rules":[{"Name":"first","Statement":{"RateBasedStatement":{"Limit":100}}},{"Name":"r","Statement":` + statement + `}]}}}}`
+	}
+	const distributions = `"CLOUDFRONT"`
+	for name, test := range map[string]struct{ scope, statement, want string }{
+		"a rule set alone":                   {distributions, group(""), overrides("[" + count + "]")},
+		"a published version":                {distributions, group(`,"Version":"Version_1.26"`), overrides("[" + count + "]")},
+		"another rule with an action":        {distributions, overrides("[" + other + "]"), overrides("[" + other + "," + count + "]")},
+		"no actions of its own":              {distributions, overrides(none), overrides("[" + count + "]")},
+		"actions under a condition":          {distributions, overrides(`{"Fn::If":["C",[` + other + `],` + none + `]}`), overrides(`{"Fn::If":["C",[` + other + `,` + count + `],[` + count + `]]}`)},
+		"the rule set under a condition":     {distributions, `{"Fn::If":["C",` + group("") + `,{"RateBasedStatement":{"Limit":1}}]}`, `{"Fn::If":["C",` + overrides("["+count+"]") + `,{"RateBasedStatement":{"Limit":1}}]}`},
+		"another excluded rule":              {distributions, group(`,"ExcludedRules":[{"Name":"PROPFIND_METHOD"}]`), group(`,"ExcludedRules":[{"Name":"PROPFIND_METHOD"}],"RuleActionOverrides":[` + count + `]`)},
+		"a stated action":                    {distributions, overrides(`[{"Name":"Host_localhost_HEADER","ActionToUse":{"Block":{}}}]`), ""},
+		"a stated action before another":     {distributions, overrides(`[{"Name":"Host_localhost_HEADER","ActionToUse":{"Block":{}}},` + other + `]`), ""},
+		"an action in one of two branches":   {distributions, overrides(`{"Fn::If":["C",[{"Name":"Host_localhost_HEADER","ActionToUse":{"Block":{}}}],[` + other + `]]}`), overrides(`{"Fn::If":["C",[{"Name":"Host_localhost_HEADER","ActionToUse":{"Block":{}}}],[` + other + `,` + count + `]]}`)},
+		"an action under an item":            {distributions, overrides(`[{"Fn::If":["C",{"Name":"Host_localhost_HEADER","ActionToUse":{"Allow":{}}},` + none + `]}]`), ""},
+		"a rule whose name is not constant":  {distributions, overrides(`[{"Name":{"Ref":"P"},"ActionToUse":{"Block":{}}}]`), ""},
+		"the rule excluded":                  {distributions, group(`,"ExcludedRules":[{"Name":"Host_localhost_HEADER"}]`), ""},
+		"actions that are not a list":        {distributions, overrides(`"text"`), ""},
+		"another rule set":                   {distributions, strings.Replace(group(""), "KnownBadInputs", "Common", 1), ""},
+		"another vendor":                     {distributions, strings.Replace(group(""), `"VendorName":"AWS"`, `"VendorName":"Other"`, 1), ""},
+		"a web ACL of a region":              {`"REGIONAL"`, group(""), ""},
+		"a scope that is not constant":       {`{"Ref":"S"}`, group(""), ""},
+		"a rule without a managed rule set":  {distributions, `{"RateBasedStatement":{"Limit":100}}`, ""},
+		"a rule set that is not a statement": {distributions, `{"ManagedRuleGroupStatement":"text"}`, ""},
+	} {
+		c := newWAFCloud(t)
+		if w := operatorCall(t, provisioningRoutes(t, c.fakeEmulator), createStack(template(test.scope, test.statement))); w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", name, w.Code, w.Body)
+		}
+		if test.want == "" {
+			test.want = test.statement
+		}
+		var want map[string]any
+		_ = json.Unmarshal([]byte(template(test.scope, test.want)), &want)
+		sent, _ := json.Marshal(c.sent())
+		wanted, _ := json.Marshal(want["Resources"])
+		if string(sent) != string(wanted) {
+			t.Errorf("%s: %s", name, sent)
+		}
+	}
+}
+
+func TestAWebACLOfTheEmulatorKeepsItsRules(t *testing.T) {
+	c := newWAFCloud(t)
+	const acl = `{"Resources":{"Acl":{"Properties":{"Rules":[{"Name":"r","Statement":{"ManagedRuleGroupStatement":{"Name":"AWSManagedRulesKnownBadInputsRuleSet","VendorName":"AWS"}}}],"Scope":"CLOUDFRONT"},"Type":"AWS::WAFv2::WebACL"}}}`
+	routes := typedRoutes(t, c.fakeEmulator, []string{"AWS::CloudFront::Distribution"})
+	if w := operatorCall(t, routes, createStack(acl)); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if sent, _ := json.Marshal(map[string]any{"Resources": c.sent()}); string(sent) != acl {
+		t.Errorf("Tenka changed %s", sent)
 	}
 }
 

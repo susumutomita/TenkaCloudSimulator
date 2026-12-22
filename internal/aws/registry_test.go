@@ -61,8 +61,11 @@ func TestTheRegistryIsNamedByItsRepositories(t *testing.T) {
 			t.Errorf("%s: %+v, %v", uri, registry, err)
 		}
 	}
-	if registry, err := tideEmulator(t, "registry.localhost:5000/tides", none).registry(t.Context(), "us-east-1"); err != nil || registry.official != "" {
-		t.Errorf("a registry without an account and a Region: %+v, %v", registry, err)
+	for _, name := range []string{"registry.localhost", "1.dkr.ecr.us-east-1.localhost"} {
+		registry, err := tideEmulator(t, name+":5000/tides", none).registry(t.Context(), "us-east-1")
+		if err != nil || registry.official != "" || registry.serves("") {
+			t.Errorf("%s has no account and Region: %+v, %v", name, registry, err)
+		}
 	}
 	if registry, err := tideEmulator(t, "", none).registry(t.Context(), "us-east-1"); registry != nil || err != nil {
 		t.Errorf("a Region without a repository: %+v, %v", registry, err)
@@ -136,9 +139,6 @@ func TestTheRelayServesOnlyTheRegistry(t *testing.T) {
 		t.Errorf("under the name in AWS: %q", seen)
 	}
 	registry.official = ""
-	if w := ask("GET", "", manifest, "", "Authorization", token); w.Code != http.StatusNotFound {
-		t.Errorf("%d without a host", w.Code)
-	}
 	registry.port = 443
 	seen = nil
 	if ask("GET", tideRegistry, "/v2/", ""); !slices.Equal(seen, []string{"GET " + tideRegistry + "/v2/   "}) {
@@ -164,7 +164,9 @@ func TestABuildReachesTheRegistryUnderBothNames(t *testing.T) {
 		"a mapped local name": {uri: tideRegistry + ":45489/tides", mapped: []string{tideRegistry}, names: []string{tideRegistry, tideOfficial},
 			services: map[string]string{tideRegistry + ":45489": "registry", tideRegistry: "mapped", tideOfficial: "registry"}},
 		"the name in AWS": {uri: tideOfficial + "/tides", names: []string{tideOfficial}, services: map[string]string{tideOfficial: "registry"}},
-		"no repository":   {names: []string{}},
+		"a registry without an account": {uri: "registry.localhost:45489/tides", names: []string{"registry.localhost"},
+			services: map[string]string{"registry.localhost:45489": "registry"}},
+		"no repository": {names: []string{}},
 		"a build without a Docker daemon": {uri: tideRegistry + ":45489/tides", names: []string{},
 			prepare: func(h *buildHost) { h.order.Privileged = false }},
 		"a registry of Tenka": {uri: tideRegistry + ":45489/tides", names: []string{},
@@ -194,6 +196,10 @@ func TestABuildReachesTheRegistryUnderBothNames(t *testing.T) {
 			if !slices.Equal(hosts.names, test.names) && len(hosts.names)+len(test.names) != 0 {
 				t.Errorf("names %q", hosts.names)
 			}
+			hosts.zones = []string{"*.tides.example"}
+			if !slices.Equal(hosts.certified(), append([]string{"*.tides.example"}, hosts.names...)) {
+				t.Errorf("certified %q", hosts.certified())
+			}
 			if (len(test.services) == 0) != (len(hosts.services) == 0) {
 				t.Errorf("services %v", hosts.services)
 			}
@@ -222,6 +228,20 @@ func TestABuildWithoutAnAnswerAboutTheRegistryFails(t *testing.T) {
 	}
 }
 
+func TestTheContainerFindsTheRegistryOnItself(t *testing.T) {
+	h, dir, _ := dockerBuild(t, map[string]string{"dockerd": "exit 1", "docker": "exit 1", "sleep": "exit 0"})
+	if _, err := h.role(t.Context()); err != nil { // The emulator below knows no role.
+		t.Fatal(err)
+	}
+	h.builds.routes.external["ecr"] = true
+	h.builds.routes.emulator = tideEmulator(t, tideRegistry+":45489/tides", nil)
+	_, _ = h.Open(t.Context()) // The host of this test may keep port 443 to itself.
+	args, _ := os.ReadFile(filepath.Join(dir, "run"))
+	if want := "\n--add-host\n" + tideRegistry + ":127.0.0.1\n--add-host\n" + tideOfficial + ":127.0.0.1\n--entrypoint\n"; !strings.Contains(string(args), want) {
+		t.Errorf("engine arguments:\n%s", args)
+	}
+}
+
 func TestTheRelaySplitsALayer(t *testing.T) {
 	const start = "/v2/tides/blobs/uploads/"
 	var stored bytes.Buffer
@@ -246,7 +266,7 @@ func TestTheRelaySplitsALayer(t *testing.T) {
 	send := func(method, target, place string, body io.Reader) *httptest.ResponseRecorder {
 		stored.Reset()
 		seen, next = nil, 0
-		r := httptest.NewRequest(method, "https://"+host+target, body)
+		r := httptest.NewRequest(method, "https://"+strings.ToUpper(host)+target, body)
 		r.Header.Set("Authorization", "Basic dGlkZQ==")
 		if place != "" {
 			r.Header.Set("Content-Range", place)

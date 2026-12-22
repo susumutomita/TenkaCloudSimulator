@@ -149,7 +149,7 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 		args = append(args, "--privileged", "--volume", "/var/lib/docker")
 	}
 	if len(hosts.services) != 0 {
-		authority, certificate, err := hostCertificate(append(hosts.zones, hosts.names...), time.Now())
+		authority, certificate, err := hostCertificate(hosts.certified(), time.Now())
 		if err != nil {
 			return nil, err
 		}
@@ -199,6 +199,9 @@ type hostedServices struct {
 	zones    []string             // whose names appear during the build
 	services map[int]http.Handler // by the port that the container calls
 }
+
+// certified are the names that the certificate of these services needs.
+func (h *hostedServices) certified() []string { return slices.Concat(h.zones, h.names) }
 
 func (h *buildHost) hosts(ctx context.Context) (*hostedServices, error) {
 	hosts := &hostedServices{names: h.builds.hostNames(), services: map[int]http.Handler{}}
