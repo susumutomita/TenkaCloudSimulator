@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "56029d192221755ec0e01dcbc8aec0acaef74d64",
+  "base_sha": "d07fa74475125b64e93f1f493bedec7e93bed812",
   "changes": [
     {
       "path": "README.md",
@@ -50,6 +50,13 @@
       ]
     },
     {
+      "path": "cmd/simulator/main_test.go",
+      "sha256": "922e15e149becfb9625fe9ef8ccab9b736937c72687f4e121cb5f8e22162e992",
+      "disposition": "test-support",
+      "reason": "Starts the simulator with an emulator directory once from route flags and once from an equivalent policy.",
+      "models": []
+    },
+    {
       "path": "docs/aws-delegation.cedar",
       "sha256": "8984bcb53fd22b422c77b184ec31a0333e37d0e5fec77d415c4cd60a9e82f34e",
       "disposition": "documentation",
@@ -57,22 +64,15 @@
       "models": []
     },
     {
-      "path": "docs/aws-forecast.md",
-      "sha256": "49e57e373f2668ea620ddeaa22784cdf9c09cce772df52708d26c3a01f34406f",
-      "disposition": "documentation",
-      "reason": "States how the simulator rounds an import's statistics.",
-      "models": []
-    },
-    {
       "path": "docs/aws-service-routing.md",
-      "sha256": "6a2bf1908e2a4b5410b53fb5e0d54d03c11a92b2773ed80aa8198fb9c6e117bc",
+      "sha256": "67a616b0fd127438de1d697dc94df1dc11ac5474e2ba37d516952d4184768ad6",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "027d10d763e1a7cc8085cf41f887372b6a82db9eb11dce846f8027359586df1c",
+      "sha256": "7b3cf55d38e338708f6b1e44be3ab3a371b70818843238090e0649d7425af3e2",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -165,73 +165,8 @@
       ]
     },
     {
-      "path": "internal/aws/catalog/forecast_import.go",
-      "sha256": "8bf390d10d3fe52d324954613c88eba00779734a2e2a8044b8c43df659f16aed",
-      "disposition": "modeled",
-      "reason": "Computes the sums exactly. Avg and Stddev are rounded once to the nearest float64, integer minimum and maximum stay exact, and a zero minimum or maximum is shown as 0. States, transitions and authorization are unchanged.",
-      "models": [
-        {
-          "id": "ForecastDatasetImports",
-          "properties": [
-            "RefusedFrame",
-            "FailedKeepsData",
-            "AuthorizedImport",
-            "JobLimit",
-            "UniqueNames",
-            "JobsHaveDatasets",
-            "GroupComposition",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks that refused imports change nothing, failed imports keep the dataset's data, every stored job was authorized including iam:PassRole and tagging, the job limit, unique job names per dataset, that a dataset with jobs is never deleted, the one-dataset-per-type and same-domain composition of a dataset group, and Region isolation. CSV parsing, field statistics, the S3 and IAM bridge, paging, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/forecast_import_test.go and internal/aws/forecast_s3_test.go and the SDK script; the model does not prove the Go implementation."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/forecast_import_test.go",
-      "sha256": "eeecd5edfe4f73821023e92182d76d5c8ce9b6968f376f531e36431052e89894",
-      "disposition": "modeled",
-      "reason": "Checks the statistics against rational arithmetic in both row orders and that a failed import keeps the dataset's bytes and rows.",
-      "models": [
-        {
-          "id": "ForecastDatasetImports",
-          "properties": [
-            "RefusedFrame",
-            "FailedKeepsData",
-            "AuthorizedImport",
-            "JobLimit",
-            "UniqueNames",
-            "JobsHaveDatasets",
-            "GroupComposition",
-            "RegionIsolation"
-          ],
-          "limits": "The finite model checks that refused imports change nothing, failed imports keep the dataset's data, every stored job was authorized including iam:PassRole and tagging, the job limit, unique job names per dataset, that a dataset with jobs is never deleted, the one-dataset-per-type and same-domain composition of a dataset group, and Region isolation. CSV parsing, field statistics, the S3 and IAM bridge, paging, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/forecast_import_test.go and internal/aws/forecast_s3_test.go and the SDK script; the model does not prove the Go implementation."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/macie_boundaries_test.go",
-      "sha256": "145b3b1f3a8de15558be7042cb4b79a5f778a6dac959130a99eb6f28e0bf58ab",
-      "disposition": "modeled",
-      "reason": "Accepts both orders in which a cancelled request can stop. The outcome it requires, no stored state, is unchanged.",
-      "models": [
-        {
-          "id": "MacieClassificationJob",
-          "properties": [
-            "FindingsHaveJobs",
-            "OnlyDetected",
-            "RefusedWriteFrame",
-            "CompleteAtCreation",
-            "TokenRunsOnce",
-            "RetentionOnRead",
-            "PruneOnlyExpired"
-          ],
-          "limits": "The finite model checks that a job and its findings commit together or not at all, that an analysis whose objects or identifiers changed before the commit stores nothing, that findings report only classifiable objects that reach the threshold, client-token replay, completion at creation, retention measured on read and pruning of expired findings only. It abstracts the regular expression matcher, keywords, severity, several identifiers and buckets, Regions, the HTTP wire, SQLite and the console; it is not a proof of the Go code."
-        }
-      ]
-    },
-    {
       "path": "internal/aws/delegation/policy.go",
-      "sha256": "78f8ae788451d2bf43dcc7c28b595895c40fe2adaeef045ff28c5773e5ea5bae",
+      "sha256": "88427d315ca4b6e7373379c12629c16ad35278c83e777ca08312d6b7f1f48afe",
       "disposition": "modeled",
       "reason": "Accepts a policy only when every service and resource type has exactly one owner, an optional route has its implementer or none, each scope names its own kinds, and the principal, action and resource scope of every statement matches some request. Conditions are not checked for that.",
       "models": [
@@ -251,7 +186,7 @@
     },
     {
       "path": "internal/aws/delegation/policy_test.go",
-      "sha256": "b5260842819b7bc0d6c3bea0613b92e89f86321551cd626bfb6e27cef88d8b55",
+      "sha256": "011e5c604ad63f24f84d31284b0270f1a66dabbfac4c641bada3063bc104a0e6",
       "disposition": "modeled",
       "reason": "Exercises owner selection, refusals and the text of the messages.",
       "models": [
@@ -271,9 +206,9 @@
     },
     {
       "path": "internal/aws/delegation/syntax.go",
-      "sha256": "ce8fe43dbd0ef6c1551a69cbf55d685e748c87c7bb7a54e7446b4b34fcf82216",
+      "sha256": "8b2c2b433d42372c746f111343ddb0840697554ff7daff643416a48fa66efd1c",
       "disposition": "modeled",
-      "reason": "Refuses a document outside the Cedar grammar, which the pinned library would accept or read differently, before it is parsed.",
+      "reason": "States the small part of Cedar that a policy may contain and refuses every other text with its position before the library parses it.",
       "models": [
         {
           "id": "AWSDelegationPolicy",
@@ -291,9 +226,9 @@
     },
     {
       "path": "internal/aws/delegation/syntax_test.go",
-      "sha256": "230701f82740a838f8790c3536c8c4d4f4ef4856baf15afa5f6224df2186259b",
+      "sha256": "8ec4126c662e682ef8fa8b4b2a92e8eaedd3dcd203b1669aa3b638d7fca5ba81",
       "disposition": "modeled",
-      "reason": "Exercises accepted and refused documents and the reported positions.",
+      "reason": "Exercises permitted and refused texts, the reported positions and the owners that the permitted conditions select.",
       "models": [
         {
           "id": "AWSDelegationPolicy",
@@ -371,9 +306,9 @@
     },
     {
       "path": "internal/aws/delegation_routes.go",
-      "sha256": "345e52006af0608aa57a875673cea6187d3160aea5464f47ea0c143d5b0703d1",
+      "sha256": "9aad70f01b7cb5b868eeee55cde44afae99a627e81f28739468be5501371f784",
       "disposition": "modeled",
-      "reason": "Reads the policy through one descriptor, refuses a file that changes meanwhile, rejects splits the route table cannot represent and keeps optional routes explicit.",
+      "reason": "Reads the policy twice through one descriptor and refuses a file when the reads, the size or the time differ, which does not find every edit in place. Rejects splits the route table cannot represent and keeps optional routes explicit.",
       "models": [
         {
           "id": "AWSDelegationPolicy",
@@ -391,9 +326,9 @@
     },
     {
       "path": "internal/aws/delegation_routes_test.go",
-      "sha256": "7d0d62b3916bbe02cccd82bc6784313b8bbb7a69e03f6bae5c9722f7c612ff7a",
+      "sha256": "22064ec7ddb9f7b57f2086c64c264b1c9cac0c70c61ec36e4c865cefc42cc6aa",
       "disposition": "modeled",
-      "reason": "Compares policy decisions with the equivalent route flags and changes the file during the read.",
+      "reason": "Compares policy decisions with the equivalent route flags and with literal owners, and changes the file in front of each call that reads it.",
       "models": [
         {
           "id": "AWSDelegationPolicy",
