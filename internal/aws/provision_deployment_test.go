@@ -137,7 +137,7 @@ func (s *deploymentStage) serveObject(w http.ResponseWriter, r *http.Request, bu
 		})
 		fmt.Fprint(w, "<ListBucketResult>")
 		if len(keys) != 0 {
-			fmt.Fprintf(w, "<Contents><Key>%s</Key></Contents>", xmlText(keys[0]))
+			fmt.Fprintf(w, "<Contents><Key>%s</Key><Size>%d</Size></Contents>", xmlText(keys[0]), len(objects[keys[0]]))
 		}
 		if s.pages != "" {
 			fmt.Fprint(w, strings.ReplaceAll(s.pages, "NEXT", query.Get("continuation-token")+"n"))
@@ -349,6 +349,67 @@ func TestAPrefixWithALeadingSlashIsAnotherPrefix(t *testing.T) {
 	s.during("UPDATE_IN_PROGRESS")
 	if got := s.ask(t, "Update", deploymentProperties("DestinationBucketKeyPrefix", "web/", "RetainOnDelete", "false", "Prune", "false"), deploymentProperties()); got.Status != "SUCCESS" || s.buckets["dst"]["web/old.txt"] != "" {
 		t.Errorf("from web to web/: %+v %q", got, s.buckets["dst"])
+	}
+}
+
+func TestPruningKeepsOnlyEmptyFolderMarkers(t *testing.T) {
+	s := newDeploymentStage(t)
+	s.during("CREATE_IN_PROGRESS")
+	s.buckets["dst"] = map[string]string{"web/empty/": "", "web/data/": "bytes"}
+	if got := s.ask(t, "Create", deploymentProperties(), nil); got.Status != "SUCCESS" || !slices.Equal(slices.Sorted(maps.Keys(s.buckets["dst"])), []string{"web/assets/a b+@.js", "web/empty/", "web/index.html"}) {
+		t.Errorf("%+v %q", got, s.buckets["dst"])
+	}
+	s.during("DELETE_IN_PROGRESS")
+	if got := s.ask(t, "Delete", deploymentProperties("RetainOnDelete", "false"), nil); got.Status != "SUCCESS" || len(s.buckets["dst"]) != 0 {
+		t.Errorf("a deletion kept a folder: %+v %q", got, s.buckets["dst"])
+	}
+}
+
+// Nothing is deleted if a list or the tags of a bucket cannot be trusted.
+func TestAnswersThatDoNotFitDeleteNothing(t *testing.T) {
+	const good = "<Contents><Key>web/old.txt</Key><Size>3</Size></Contents>"
+	list := func(body string) string { return "<ListBucketResult>" + body + "</ListBucketResult>" }
+	for name, test := range map[string]struct{ list, tags, reason string }{
+		"another key":           {list(good + "<Contents><Key>other.txt</Key></Contents>"), "", "s3:ListBucket failed: DestinationBucketName: the list has an object outside the destination"},
+		"a key like the prefix": {list(good + "<Contents><Key>website</Key></Contents>"), "", "outside the destination"},
+		"no key":                {list(good + "<Contents><Size>1</Size></Contents>"), "", "outside the destination"},
+		"an empty key":          {list(good + "<Contents><Key></Key></Contents>"), "", "outside the destination"},
+		"a size of no number":   {list(good + "<Contents><Key>web/a</Key><Size>x</Size></Contents>"), "", "s3:ListBucket failed: DestinationBucketName: " + incomplete},
+		"another list":          {"<ListVersionsResult>" + good + "</ListVersionsResult>", "", incomplete},
+		"tags of another root":  {"", "<Tags><TagSet></TagSet></Tags>", "s3:GetBucketTagging failed: DestinationBucketName: " + incomplete},
+		"no set of tags":        {"", "<Tagging></Tagging>", incomplete},
+		"a tag without a key":   {"", "<Tagging><TagSet><Tag><Value>v</Value></Tag></TagSet></Tagging>", incomplete},
+		"no tags at all":        {"", "<Tagging><TagSet></TagSet></Tagging>", ""},
+	} {
+		for _, kind := range []string{"Create", "Update", "Delete"} {
+			if test.tags != "" && kind != "Delete" {
+				continue
+			}
+			s := newDeploymentStage(t)
+			s.during(strings.ToUpper(kind) + "_IN_PROGRESS")
+			s.instead("GET /dst/", func(w http.ResponseWriter, r *http.Request) bool {
+				body := test.list
+				if r.URL.Query().Has("tagging") {
+					body = test.tags
+				}
+				if body != "" {
+					fmt.Fprint(w, body)
+				}
+				return body != ""
+			})
+			properties := deploymentProperties("RetainOnDelete", "false")
+			if kind == "Update" {
+				properties["DestinationBucketKeyPrefix"] = "docs"
+			}
+			got := s.ask(t, kind, properties, deploymentProperties())
+			if test.reason == "" {
+				if got.Status != "SUCCESS" || s.buckets["dst"]["web/old.txt"] != "" {
+					t.Errorf("%s: %+v", name, got)
+				}
+			} else if got.Status != "FAILED" || !strings.HasSuffix(got.Reason, test.reason) || s.called("DELETE /dst/web/old.txt")+s.called("DELETE /dst/other.txt") != 0 {
+				t.Errorf("%s of %s: %+v", kind, name, got)
+			}
+		}
 	}
 }
 

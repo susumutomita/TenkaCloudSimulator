@@ -368,14 +368,14 @@ func TestFilterFollowsTheLastMatch(t *testing.T) {
 
 func TestStale(t *testing.T) {
 	d := deploymentOf(t, `,"DestinationBucketKeyPrefix":"web","Exclude":["keep/*"]`)
-	keys := []string{"web/index.html", "web/old.js", "web/keep/a", "web/folder/", "website/x", "other"}
-	got, err := d.Stale(keys, map[string][]byte{"index.html": nil})
-	if err != nil || !slices.Equal(got, []string{"web/old.js"}) {
-		t.Errorf("%q %v", got, err)
+	objects := []Object{{"web/", 1}, {"web/index.html", 1}, {"web/old.js", 0}, {"web/keep/a", 1}, {"web/keep/", 1}, {"web/folder/", 0}, {"web/data/", 1}, {"website/x", 1}, {"other", 1}}
+	got, err := d.Stale(objects, map[string][]byte{"index.html": nil})
+	if err != nil || !slices.Equal(got, []Object{{"web/", 1}, {"web/old.js", 0}, {"web/data/", 1}}) {
+		t.Errorf("%v %v", got, err)
 	}
 	d.Prune = false
-	if got, err := d.Stale(keys, nil); got != nil || err != nil {
-		t.Errorf("%q %v", got, err)
+	if got, err := d.Stale(objects, nil); got != nil || err != nil {
+		t.Errorf("%v %v", got, err)
 	}
 }
 

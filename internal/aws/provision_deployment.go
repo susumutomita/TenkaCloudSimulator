@@ -140,9 +140,9 @@ func (d deployment) run(ctx context.Context, request customRequest) (map[string]
 			}
 		}
 		if old.DestinationBucketName != "" {
-			keys, err := d.list(ctx, old.DestinationBucketName, old.Prefix())
+			objects, err := d.list(ctx, old.DestinationBucketName, old.Prefix())
 			if err == nil {
-				err = d.remove(ctx, old.DestinationBucketName, keys)
+				err = d.remove(ctx, old.DestinationBucketName, objects)
 			}
 			if err != nil {
 				return nil, err
@@ -231,11 +231,11 @@ func (d deployment) upload(ctx context.Context, files map[string][]byte) (map[st
 		return nil, err
 	}
 	if d.Prune {
-		keys, err := d.list(ctx, d.DestinationBucketName, d.Prefix())
+		objects, err := d.list(ctx, d.DestinationBucketName, d.Prefix())
 		if err != nil {
 			return nil, err
 		}
-		stale, err := d.Stale(keys, files)
+		stale, err := d.Stale(objects, files)
 		if err == nil {
 			err = d.remove(ctx, d.DestinationBucketName, stale)
 		}
@@ -300,12 +300,13 @@ func (d deployment) sources(ctx context.Context, budget int64) ([][]byte, error)
 	return sources, nil
 }
 
-func (d deployment) list(ctx context.Context, bucket, prefix string) ([]string, error) {
+// list returns the objects below prefix.
+func (d deployment) list(ctx context.Context, bucket, prefix string) ([]provision.Object, error) {
 	const action, field = "s3:ListBucket", "DestinationBucketName"
 	if err := d.allowed(ctx, action, field, "arn:aws:s3:::"+bucket); err != nil {
 		return nil, err
 	}
-	var keys []string
+	var objects []provision.Object
 	size := 0
 	read := map[string]bool{"": true}
 	for query := (url.Values{"list-type": {"2"}, "prefix": {prefix}}); ; {
@@ -317,22 +318,26 @@ func (d deployment) list(ctx context.Context, bucket, prefix string) ([]string, 
 		var page struct {
 			XMLName               xml.Name `xml:"ListBucketResult"`
 			IsTruncated           bool
-			Contents              []struct{ Key string }
+			Contents              []provision.Object
 			NextContinuationToken string
 		}
 		if xml.Unmarshal(data, &page) != nil {
 			return nil, provision.NewFault(action, field, incomplete)
 		}
+		// The caller can delete every object of the list.
 		for _, object := range page.Contents {
-			keys = append(keys, object.Key)
+			if object.Key == "" || !strings.HasPrefix(object.Key, prefix) {
+				return nil, provision.NewFault(action, field, "the list has an object outside the destination")
+			}
 			size += len(object.Key)
 		}
 		if size > maxListing {
 			return nil, provision.NewFault(action, field, "the names of the objects exceed 64 MiB")
 		}
+		objects = append(objects, page.Contents...)
 		more := page.NextContinuationToken
 		if more == "" && !page.IsTruncated {
-			return keys, nil
+			return objects, nil
 		}
 		if read[more] {
 			return nil, provision.NewFault(action, field, "the list names no further page")
@@ -342,16 +347,16 @@ func (d deployment) list(ctx context.Context, bucket, prefix string) ([]string, 
 	}
 }
 
-func (d deployment) remove(ctx context.Context, bucket string, keys []string) error {
-	targets := make([]string, len(keys))
-	for i, key := range keys {
-		targets[i] = objectARN(bucket, key)
+func (d deployment) remove(ctx context.Context, bucket string, objects []provision.Object) error {
+	targets := make([]string, len(objects))
+	for i, object := range objects {
+		targets[i] = objectARN(bucket, object.Key)
 	}
 	if err := d.allowed(ctx, "s3:DeleteObject", "DestinationBucketName", targets...); err != nil {
 		return err
 	}
-	return parallel(ctx, len(keys), func(ctx context.Context, i int) error {
-		response, err := d.s3(ctx, http.MethodDelete, bucket, keys[i], nil, http.Header{}, nil)
+	return parallel(ctx, len(objects), func(ctx context.Context, i int) error {
+		response, err := d.s3(ctx, http.MethodDelete, bucket, objects[i].Key, nil, http.Header{}, nil)
 		if _, status, err := readEmulator(response, err); err != nil || status != http.StatusNoContent {
 			return unanswered("s3:DeleteObject", "DestinationBucketName", status)
 		}
@@ -375,16 +380,26 @@ func (d deployment) ownedElsewhere(ctx context.Context) (bool, error) {
 		return false, unanswered(action, field, status)
 	}
 	var tags struct {
-		Keys []string `xml:"TagSet>Tag>Key"`
+		XMLName xml.Name `xml:"Tagging"`
+		Set     *struct {
+			Tags []struct{ Key string } `xml:"Tag"`
+		} `xml:"TagSet"`
 	}
-	if xml.Unmarshal(data, &tags) != nil {
+	if xml.Unmarshal(data, &tags) != nil || tags.Set == nil {
 		return false, provision.NewFault(action, field, incomplete)
 	}
 	owner := ownedBucketTag
 	if d.DestinationBucketKeyPrefix != "" {
 		owner += ":" + d.DestinationBucketKeyPrefix
 	}
-	return slices.ContainsFunc(tags.Keys, func(key string) bool { return strings.HasPrefix(key, owner) }), nil
+	owned := false
+	for _, tag := range tags.Set.Tags {
+		if tag.Key == "" {
+			return false, provision.NewFault(action, field, incomplete)
+		}
+		owned = owned || strings.HasPrefix(tag.Key, owner)
+	}
+	return owned, nil
 }
 
 func (d deployment) invalidate(ctx context.Context, request customRequest) error {

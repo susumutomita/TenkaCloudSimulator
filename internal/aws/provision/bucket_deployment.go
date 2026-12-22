@@ -490,17 +490,25 @@ func globs(field Word, patterns []string) ([]*regexp.Regexp, error) {
 	return result, nil
 }
 
-// Stale returns the keys that the deployment removes from its destination.
-func (d BucketDeployment) Stale(keys []string, files map[string][]byte) ([]string, error) {
+// Object is one entry in the list of a bucket.
+type Object struct {
+	Key  string
+	Size int64
+}
+
+// Stale returns the objects that the deployment removes from its destination.
+// An empty object whose key ends with a slash stands for a folder and stays.
+func (d BucketDeployment) Stale(objects []Object, files map[string][]byte) ([]Object, error) {
 	selected, err := d.filter()
 	if err != nil || !bool(d.Prune) {
 		return nil, err
 	}
-	var stale []string
-	for _, key := range keys {
-		name, below := strings.CutPrefix(key, d.Prefix())
-		if _, uploaded := files[name]; below && !uploaded && !strings.HasSuffix(key, "/") && selected(name) {
-			stale = append(stale, key)
+	var stale []Object
+	for _, object := range objects {
+		name, below := strings.CutPrefix(object.Key, d.Prefix())
+		folder := object.Size == 0 && strings.HasSuffix(object.Key, "/")
+		if _, uploaded := files[name]; below && !uploaded && !folder && selected(name) {
+			stale = append(stale, object)
 		}
 	}
 	return stale, nil
