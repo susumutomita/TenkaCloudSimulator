@@ -536,20 +536,19 @@ func (c *provisionChannel) work(ctx context.Context, region string, request cust
 		return kept.refuse("too little of the ServiceTimeout is left for this change")
 	}
 	physical, data, err := c.provision(ctx, region, request)
+	if err == nil {
+		response.PhysicalResourceId, response.Data = cmp.Or(physical, kept.PhysicalResourceId), data
+		body, failed := response.encode()
+		if failed != nil || len(body) <= answerLimit {
+			return body, failed
+		}
+		err = errors.New("the result is longer than the 4096 bytes that CloudFormation accepts")
+	}
 	// A change that failed leaves the stack with the resource it had.
-	if response.Data = data; physical != "" && (err == nil || request.PhysicalResourceId == "") {
-		response.PhysicalResourceId = physical
+	if request.PhysicalResourceId == "" {
+		kept.PhysicalResourceId = cmp.Or(physical, kept.PhysicalResourceId)
 	}
-	if err != nil {
-		return response.refuse(err.Error())
-	}
-	if body, err := response.encode(); err != nil || len(body) <= answerLimit {
-		return body, err
-	}
-	if request.PhysicalResourceId != "" {
-		response.PhysicalResourceId = request.PhysicalResourceId
-	}
-	return response.refuse("the result is longer than the 4096 bytes that CloudFormation accepts")
+	return kept.refuse(err.Error())
 }
 
 // encode writes an answer without the escapes that HTML would need.

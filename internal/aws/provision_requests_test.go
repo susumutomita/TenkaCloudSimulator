@@ -155,6 +155,24 @@ func TestCopiesOfARequestShareItsWork(t *testing.T) {
 	}
 }
 
+// A copy must not take the end of the simulator for an answer.
+func TestACopyOfAStoppedRequestHasNoAnswer(t *testing.T) {
+	s := newDeploymentStage(t)
+	s.during("CREATE_IN_PROGRESS")
+	s.pending = 1 << 30
+	message := []byte(s.deployment(t, "one", deploymentProperties()))
+	first, stop := context.WithCancel(t.Context())
+	results := make(chan error, 2)
+	go func() { results <- s.channel.answer(first, "us-east-1", time.Now(), message) }()
+	s.until(t, 5*time.Second, "the work", func() bool { return len(s.started) == 1 })
+	go func() { results <- s.channel.answer(t.Context(), "us-east-1", time.Now(), message) }()
+	time.Sleep(50 * time.Millisecond)
+	stop()
+	if a, b := <-results, <-results; a == nil || b == nil || len(s.answers) != 0 || len(s.channel.requests) != 0 {
+		t.Errorf("%v, %v, answers %+v", a, b, s.answers)
+	}
+}
+
 func TestAnswersAreKeptForALimitedTime(t *testing.T) {
 	channel := newProvisionChannel(nil)
 	now := time.Now()
