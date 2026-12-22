@@ -2,6 +2,7 @@
 
 Usage: python test/lambda/test_pydantic_core.py, with the packages in requirements.txt installed.
 It runs every case once with each module in its own process. Results, errors and warnings must be equal.
+RANDOM_SEED=<text> draws other cases, and RANDOM_SCALE=<number> that many times as many.
 """
 
 import collections
@@ -64,7 +65,13 @@ def check_side(pure_dir):
 
 def stable(text):
     text = re.sub(r"'pydantic_core\._pydantic_core\.(\w+)'", r"'\1'", text)  # how C code names a type
-    return re.sub(r' at 0x[0-9a-f]*(?=>|\.\.\.)', ' at 0x?', text)  # the address of an object, also in a shortened text
+    return re.sub(r'( at |\.\.\.(?:(?:a?t)? )?)(0?x)?[0-9a-f]+(?=>|\.\.\.)', r'\1?', text)  # the address of an object, or the rest of it
+
+
+def around(*texts):
+    """The texts from a little before their first difference."""
+    start = max(0, next((i for i, chars in enumerate(zip(*texts)) if len(set(chars)) > 1), min(map(len, texts))) - 200)
+    return tuple(('...' if start else '') + text[start:start + 600] for text in texts)
 
 
 def compare(script):
@@ -74,31 +81,66 @@ def compare(script):
         native, pure = (finish_side(*side) for side in sides.items())
     keys = list(dict.fromkeys([*native, *pure]))
     different = [k for k in keys if native.get(k) != pure.get(k)]
+    refusals = {k for k in different if k in native and is_refusal(k, pure.get(k))}
+    different = [k for k in different if k not in refusals]
+    different += too_many(keys, {k for k in refusals if native[k] != ['crashed']})
     for key in different[:int(os.environ.get('SHOW', '15'))]:
-        print(f'DIFF {key}\n  native: {str(native.get(key))[:600]}\n  pure:   {str(pure.get(key))[:600]}')
-    print(f'{len(keys) - len(different)}/{len(keys)} cases identical, {len(different)} different')
+        texts = around(str(native.get(key)), str(pure.get(key)))
+        print(f'DIFF {key}\n  native: {texts[0]}\n  pure:   {texts[1]}')
+    print(f'{len(keys) - len(different) - len(refusals)}/{len(keys)} cases identical, {len(different)} different, '
+          f'{len(refusals)} refused by name')
     return 1 if different or not keys else 0
+
+
+def group_of(key):
+    """The group of a drawn case, or None."""
+    match = re.match(r'\d+ drawn ([\w ]+) \|', key)
+    return match and match[1]
+
+
+def is_refusal(key, result):
+    """Whether the pure module refused a drawn case. Only drawn cases may be refused here."""
+    return bool(group_of(key)) and result is not None and result[:2] == ['raised', 'NotImplementedError']
+
+
+def too_many(keys, refusals):
+    """The groups in which the pure module refuses more than it may, because a refusal compares nothing."""
+    from pydantic_drawn import EVERY, GROUPS
+
+    drawn, refused = (collections.Counter(map(group_of, chosen)) for chosen in (keys, refusals))
+    return [f'{refused[name]} of {drawn[name]} cases of the group {name!r} are refused, at most {part:.0%} may be'
+            for name, (*_, part) in {**GROUPS, **EVERY}.items() if refused[name] > part * drawn[name]]
 
 
 results = {}
 PURE = bool(os.environ.get('PYTHONPATH'))
 
 
-def record(key, function):
+def outcome(function):
     import pydantic_core
 
+    try:
+        return ['ok', repr(function())]
+    except pydantic_core.ValidationError as exc:
+        out = ['invalid', repr(exc.errors()), str(exc), repr(exc.errors(include_url=False, include_input=False))]
+        try:
+            return [*out, exc.json()]
+        except Exception as other:
+            return [*out, type(other).__name__]
+
+
+def record(key, function):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         try:
-            out = ['ok', repr(function())]
-        except pydantic_core.ValidationError as exc:
-            out = ['invalid', repr(exc.errors()), str(exc), repr(exc.errors(include_url=False, include_input=False))]
-            try:
-                out.append(exc.json())
-            except Exception as other:
-                out.append(type(other).__name__)
+            out = outcome(function)
         except Exception as exc:
-            out = ['raised', type(exc).__name__, str(exc)]
+            kind = 'NotImplementedError' if isinstance(exc, NotImplementedError) else type(exc).__name__
+            out = ['raised', kind, str(exc) if type(exc).__name__ != 'Speechless' else '']
+        except BaseException as exc:
+            if type(exc).__name__ != 'PanicException':  # the native module crashed, so a refusal is the only answer
+                raise
+            out = ['crashed']
     notes = [str(w.message) for w in caught if 'Pydantic serializer' in str(w.message)]
     key = f'{len(results):05} {key}'
     results[stable(key)] = [stable(x) for x in out + notes]
@@ -129,7 +171,7 @@ def check_comparison():
         refused('option', function, 'the option a')
     refused('option', refuse, 'the option b')
     assert [text == 'ok' for text in results.values()] == [False, True, False, False, False], results
-    assert stable("'0x12' <a at 0x12>") == "'0x12' <a at 0x?>" and stable('0x12') != stable('0x34')
+    assert stable("'0x12' <a at 0x12> <...f2> <b at 0x1...>") == "'0x12' <a at ?> <...?> <b at ?...>" and stable('0x12') != stable('0x34')
 
 
 class Color(enum.Enum):
@@ -844,6 +886,23 @@ def random_cases():
             record(f'random write text {written} {shown}', lambda: serializer.to_json(value, **written))
 
 
+def drawn_cases():
+    """Cases at the borders of what the module accepts. RANDOM_SCALE draws more of them, RANDOM_GROUPS some groups."""
+    from pydantic_drawn import EVERY, GROUPS
+
+    seed, scale = os.environ.get('RANDOM_SEED', '989'), float(os.environ.get('RANDOM_SCALE', '1'))
+    for name, (draw, count, _) in GROUPS.items():
+        if name not in os.environ.get('RANDOM_GROUPS', name).split(','):
+            continue
+        for index in range(int(count * scale)):
+            shown, function = draw(random.Random(f'{seed} {name} {index}'))
+            record(f'drawn {name} | {index} {shown}', function)
+    for name, (every, _) in EVERY.items() if scale else ():
+        if name in os.environ.get('RANDOM_GROUPS', name).split(','):
+            for shown, function in every():
+                record(f'drawn {name} | {shown}', function)
+
+
 class Tokens:
     """An iterator that fails when it is read too often, and counts how often it was read."""
 
@@ -1121,9 +1180,10 @@ if __name__ == '__main__':
     if '--child' in sys.argv:
         check_side(os.environ.get('PYTHONPATH'))
         for group in (scalar_cases, json_cases, model_cases, jsonable_cases, core_cases, validator_cases,
-                      serializer_cases, validator_boundary_cases, serializer_boundary_cases,
-                      random_cases, public_cases, openapi_cases):
-            group()
+                      serializer_cases, validator_boundary_cases, serializer_boundary_cases, random_cases, public_cases,
+                      openapi_cases, drawn_cases):
+            if group is drawn_cases or 'RANDOM_GROUPS' not in os.environ:
+                group()
         print(json.dumps(results))
     else:
         check_comparison()
