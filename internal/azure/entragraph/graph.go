@@ -106,6 +106,26 @@ func (d *Directory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(w, 400)
 		return
 	}
+	response := &answer{header: w.Header()}
+	d.answer(response, r, body)
+	w.WriteHeader(response.status)
+	_, _ = w.Write(response.body.Bytes())
+}
+
+// An answer is complete before it is sent. A client that reads slowly must not
+// hold the lock, which every sign-in needs too.
+type answer struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (a *answer) Header() http.Header         { return a.header }
+func (a *answer) WriteHeader(status int)      { a.status = status }
+func (a *answer) Write(p []byte) (int, error) { return a.body.Write(p) }
+
+// answer reads or changes the directory in one state.
+func (d *Directory) answer(w http.ResponseWriter, r *http.Request, body []byte) {
 	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	auth := r.Header.Get("Authorization")
 	d.mu.Lock()

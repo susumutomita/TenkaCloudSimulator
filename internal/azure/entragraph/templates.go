@@ -20,7 +20,7 @@ type applicationRole struct {
 	Value              *string  `json:"value"`
 }
 
-// ServeHTTP holds the directory lock. Publish the complete pair once.
+// The caller holds the directory lock. Publish the complete pair once.
 // Template instantiation never creates client credentials or Graph grants.
 func (d *Directory) instantiate(w http.ResponseWriter, path string, body []byte) {
 	parts := strings.Split(path, "/")

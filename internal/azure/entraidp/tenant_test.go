@@ -296,8 +296,10 @@ func TestTenantRequestRules(t *testing.T) {
 		"scoping":                   {child(`<samlp:Scoping ProxyCount="1"/>`), "", 400},
 		"response":                  {strings.ReplaceAll(plainRequest, "AuthnRequest", "Response"), "", 400},
 		"not XML":                   {"hello", "", 400},
-		"too large":                 {child("<!--" + strings.Repeat("x", maxTenantMessage) + "-->"), "", 400},
-		"too large, padding":        {plainRequest + strings.Repeat("\n", maxTenantMessage), "", 400},
+		"largest":                   {plainRequest + strings.Repeat("\n", 12288-len(plainRequest)), "", 200},
+		"too large":                 {plainRequest + strings.Repeat("\n", 12289-len(plainRequest)), "", 400},
+		"longest ID":                {replace(`"_one"`, `"`+strings.Repeat("a", 128)+`"`), "", 200},
+		"ID too long":               {replace(`"_one"`, `"`+strings.Repeat("a", 129)+`"`), "", 400},
 		"two relay states":          {plainRequest, "&RelayState=a&RelayState=b", 400},
 		"relay state line break":    {plainRequest, "&RelayState=a%0Ab", 400},
 		"relay state not UTF-8":     {plainRequest, "&RelayState=%ff", 400},
@@ -788,14 +790,14 @@ func TestTenantDropsCookies(t *testing.T) {
 		t.Helper()
 		body(t, send("POST", x.tenant.Public().SignInURL, url.Values{"flow": {flow}, "code": {code}}.Encode()), status)
 	}
-	flows := make([]string, maxTenantFlows+5)
+	flows := make([]string, 64+5)
 	for i := range flows {
 		flows[i] = open()
 	}
-	if len(jar) != maxTenantFlows+2 {
+	if len(jar) != 64+2 {
 		t.Fatal("cookies after many forms", len(jar))
 	}
-	for range maxCodeAttempts {
+	for range 6 {
 		submit(flows[6], "wrong", 400)
 	}
 	submit(flows[7], x.code, 200)
@@ -803,7 +805,7 @@ func TestTenantDropsCookies(t *testing.T) {
 	x.broken = true
 	submit(flows[8], code, 500)
 	x.broken = false
-	if len(jar) != maxTenantFlows+2-3 || jar["other"] == nil || jar[other] == nil {
+	if len(jar) != 64+2-3 || jar["other"] == nil || jar[other] == nil {
 		t.Fatal("cookies after three forms ended", len(jar))
 	}
 	submit(flows[9], code, 200)
@@ -813,11 +815,11 @@ func TestTenantFlowLimits(t *testing.T) {
 	x := newTenantTest(t)
 	first := x.open(plainRequest, "")
 	last := first
-	for range maxTenantFlows {
+	for range 64 {
 		x.tenant.flows[first.flow].expires = time.Now().Add(time.Hour)
 		last = x.open(plainRequest, "")
 	}
-	if len(x.tenant.flows) != maxTenantFlows || x.tenant.flows[first.flow] != nil {
+	if len(x.tenant.flows) != 64 || x.tenant.flows[first.flow] != nil {
 		t.Fatal("open forms", len(x.tenant.flows))
 	}
 	x.tenant.flows[last.flow].expires = time.Now().Add(-time.Second)
@@ -825,7 +827,7 @@ func TestTenantFlowLimits(t *testing.T) {
 
 	// The oldest form goes first, also when all of them expire together.
 	clear(x.tenant.flows)
-	forms := make([]openForm, 0, maxTenantFlows+3)
+	forms := make([]openForm, 0, 64+3)
 	end := time.Now().Add(time.Minute)
 	for range cap(forms) {
 		f := x.open(plainRequest, "")
@@ -858,8 +860,8 @@ func TestTenantFlowLimits(t *testing.T) {
 	x.directory.found = func() { time.Sleep(20 * time.Millisecond); found = time.Now() }
 	young := x.open(plainRequest, "")
 	x.directory.found = nil
-	if end := x.tenant.flows[young.flow].expires; end.Before(found.Add(tenantFlowLife)) || end.After(time.Now().Add(tenantFlowLife)) {
-		t.Fatal("the life of the form", end)
+	if end := x.tenant.flows[young.flow].expires; end.Before(found.Add(5*time.Minute)) || end.After(time.Now().Add(5*time.Minute)) || young.cookies[0].MaxAge != 300 {
+		t.Fatal("the life of the form", end, young.cookies[0])
 	}
 
 	x.tenant.until = time.Now().Add(-time.Second)
@@ -906,6 +908,13 @@ func TestTenantMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	long := x.bakery.der
+	before := time.Now().Truncate(time.Millisecond)
+	usual := x.assertion(body(t, x.submit(x.open(plainRequest, ""), x.code), 200))
+	issued := usual.IssueInstant
+	if issued.Before(before) || issued.After(time.Now()) || !usual.Conditions.NotBefore.Equal(issued.Add(-3*time.Second)) || !usual.Conditions.NotOnOrAfter.Equal(issued.Add(time.Minute)) ||
+		!usual.Subject.SubjectConfirmations[0].SubjectConfirmationData.NotOnOrAfter.Equal(issued.Add(time.Minute)) {
+		t.Fatal("the life of an assertion", issued, usual.Conditions, usual.Subject.SubjectConfirmations[0].SubjectConfirmationData)
+	}
 	for name, tc := range map[string]struct {
 		der   []byte
 		until time.Time
@@ -1004,6 +1013,25 @@ func TestLocalReplies(t *testing.T) {
 		"https://192.0.2.1=https://127.0.0.1:1", "https://1.a2=https://127.0.0.1:1", "https://" + strings.Repeat("a.", 123) + "ab=https://127.0.0.1:1", "https://axn--b.example=https://127.0.0.1:1"} {
 		if _, err := ParseLocalReply(good); err != nil {
 			t.Error("refused", good)
+		}
+	}
+	// The shortest reply URL decides whether a local address is too long.
+	for _, tc := range []struct{ public, local, reply, shortest string }{
+		{"https://app.example", "https://127.0.0.1:9443/", "https://app.example", "https://127.0.0.1:9443/"},
+		{"https://*.example", "https://127.0.0.1:9443/*", "https://b.example", "https://127.0.0.1:9443/b"},
+		{"https://app.example", "https://127.0.0.1/", "https://app.example", "https://127.0.0.1:9/"}, // The request has the port.
+	} {
+		fill := strings.Repeat("a", 384-len(tc.shortest))
+		if _, err := ParseLocalReply(tc.public + "=" + tc.local + fill + "a"); err == nil {
+			t.Error("accepted 385 characters", tc)
+		}
+		longest, err := ParseLocalReply(tc.public + "=" + tc.local + fill)
+		tenant := &Tenant{origin: tenantTestOrigin, local: []LocalReply{longest}}
+		if to, ok := tenant.destination([]string{tc.reply}, tc.shortest+fill); err != nil || !ok || len(to.address) != 384 {
+			t.Error("refused 384 characters", tc, err)
+		}
+		if _, ok := tenant.destination([]string{tc.reply + "/"}, tc.shortest+fill+"/"); ok {
+			t.Error("a longer reply URL", tc)
 		}
 	}
 	// A host name has no case. The path has.

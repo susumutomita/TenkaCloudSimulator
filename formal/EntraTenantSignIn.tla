@@ -104,7 +104,7 @@ SignRegistered == Signed => last.to = prior.form.to /\ last.to \in replies[last.
 SignAssigned == Signed => last.app \in assigned
 SignSelected == Signed => last.app \in selected
 OwnKey == Signed => last.key = last.app
-FormConsumed == last.kind \in {"sign", "deny"} => form = None
+FormConsumed == last.kind \in {"sign", "deny", "expire"} => form = None
 \* Only a submitted code and the end of its time change an open form.
 FormKept == last.kind \in {"identify", "release", "reply", "certificate", "assign", "other", "retry"} => form = prior.form
 CodeAfterOpen == last.kind \in {"sign", "deny"} => last.used >= prior.form.from

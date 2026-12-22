@@ -196,7 +196,9 @@ An address follows [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986). It can
 also hold the international characters of
 [RFC 3987](https://www.rfc-editor.org/rfc/rfc3987), except in the host of an HTTP
 or HTTPS address. A space, a private character and a text direction mark are
-refused, and so is a user name or an escape before the path. Entra
+refused, and so is a user name or an escape before the path. An address has at
+most 256 characters, and an application at most 256 identifiers and 256 redirect
+URIs. A host name does not end with a dot. Entra
 [does not support](https://learn.microsoft.com/entra/identity-platform/reply-url)
 international domain names in redirect URIs. This directory therefore refuses a
 label that starts with `xn--` there.
@@ -443,8 +445,9 @@ runs on this computer needs a mapping. Repeat the option for more hosts.
 --local-reply 'https://*.login.example=https://127.0.0.1:9443/*'
 ```
 
-The host must be one that a redirect URI can have, without a port. The asterisk
-stands for one label of the host name. With this option the
+The host is an IPv4 address or a host name with at least two labels that a
+redirect URI can have, without a port. The asterisk stands for one label of the
+host name. With this option the
 registered `https://bakery.login.example/saml2/acs` stands for
 `https://127.0.0.1:9443/bakery/saml2/acs`. The registered address must have no
 port and no query. The request can name either address. The browser goes to the

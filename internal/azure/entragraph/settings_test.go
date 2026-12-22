@@ -164,7 +164,7 @@ func TestApplicationSignOnSettings(t *testing.T) {
 	c.call(rw, "PATCH", principal, `{`+login+`,"replyUrls":["https://127.0.0.1:9443/acs","https://tides.example/acs"],"preferredSingleSignOnMode":"saml","appRoleAssignmentRequired":true}`, 204)
 	expect(principal+addresses+",preferredSingleSignOnMode,appRoleAssignmentRequired", map[string]any{"replyUrls": replies, "servicePrincipalNames": names,
 		"loginUrl": "https://tides.example/login", "preferredSingleSignOnMode": "saml", "appRoleAssignmentRequired": true})
-	many := make([]string, maxURIs+1)
+	many := make([]string, 256+1)
 	for i := range many {
 		many[i] = "https://tides.example/" + strconv.Itoa(i)
 	}
@@ -218,6 +218,8 @@ func TestSignOnAddresses(t *testing.T) {
 		"https://xn--bcher-kva.example/acs": page, "https://a.XN--BCHER-KVA/acs": page, "http://tides.example/acs": page, "https://[2001:db8::1]:65535/": page,
 		"https://tides.example/a*b": page, "https://tides.example/#a": page, "https://192.0.2.1/": redirect, "http://127.0.0.1/acs": redirect,
 		"https://tides.example": redirect, "HTTPS://Tides.example:1/a?b=%c3%89&c": redirect, "http://localhost:9000/in": redirect, "http://LocalHost:9000/in": redirect,
+		"urn:" + strings.Repeat("\u6f6e", 252): identifier, "urn:" + strings.Repeat("\u6f6e", 253): none,
+		"https://a.example/" + strings.Repeat("a", 238): redirect, "https://a.example/" + strings.Repeat("a", 239): none,
 		"https://a.example/\u6f6e\u200d\U0001F600\U000EFFFD": redirect, "https://a.example/\U0001FFFD\U00020000": redirect, "https://axn--b.example/acs": redirect,
 
 		"api://a@b@c/v1": none, "api://a@b/v1": none, "api://%FF.example/v1": none, "api://%41.example/v1": none, "api://a:1:2/v1": none, "api://a:b/v1": none, "api://[::1]a/v1": none, "api://[::1/v1": none, "api://[127.0.0.1]/v1": none, "api://[1::2::3]/": none,
@@ -721,8 +723,58 @@ func TestCertificateClockSkew(t *testing.T) {
 	for _, tc := range []struct {
 		ahead  time.Duration
 		status int
-	}{{clockSkew, 200}, {clockSkew + time.Second, 400}} {
+	}{{5 * time.Minute, 200}, {5*time.Minute + time.Second, 400}} {
 		c.call(admin, "POST", path, map[string]any{"displayName": "CN=Bridge", "endDateTime": now.AddDate(3, 0, 0).Add(tc.ahead)}, tc.status)
+	}
+}
+
+// lockProbe is a client. It looks whether the directory is free while it
+// receives an answer.
+type lockProbe struct {
+	*httptest.ResponseRecorder
+	d    *Directory
+	busy bool
+}
+
+func (p *lockProbe) look() {
+	if p.d.mu.TryLock() {
+		p.d.mu.Unlock()
+	} else {
+		p.busy = true
+	}
+}
+func (p *lockProbe) WriteHeader(status int) { p.look(); p.ResponseRecorder.WriteHeader(status) }
+func (p *lockProbe) Write(b []byte) (int, error) {
+	p.look()
+	return p.ResponseRecorder.Write(b)
+}
+
+func TestSlowClientsLeaveTheDirectoryFree(t *testing.T) {
+	d, admin := New()
+	c := operator{t, d, admin}
+	app := c.enterprise(admin, "Ford")
+	for _, tc := range []struct {
+		token, method, path, media, body string
+		status                           int
+	}{
+		{admin, "GET", "/v1.0/applications", "", "", 200}, {admin, "GET", "/v1.0/servicePrincipals", "", "", 200},
+		{admin, "GET", "/v1.0/policies/claimsMappingPolicies", "", "", 200}, {admin, "GET", "/v1.0/applications/none", "", "", 404},
+		{admin, "PATCH", "/v1.0/applications/" + app.object, "application/json", `{"displayName":"Ferry"}`, 204},
+		{admin, "PATCH", "/v1.0/servicePrincipals/" + app.principal, "application/json", `{"tags":[]}`, 400},
+		{admin, "POST", "/v1.0/applications", "application/json", `{"displayName":"Weir"}`, 201},
+		{"wrong", "GET", "/v1.0/applications", "", "", 401},
+		{"", "POST", "/" + d.TenantID + "/oauth2/v2.0/token", "application/x-www-form-urlencoded", "client_id=x", 400},
+	} {
+		r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+		if tc.token != "" {
+			r.Header.Set("Authorization", "Bearer "+tc.token)
+		}
+		r.Header.Set("Content-Type", tc.media)
+		p := &lockProbe{ResponseRecorder: httptest.NewRecorder(), d: d}
+		d.ServeHTTP(p, r)
+		if p.busy || p.Code != tc.status || (p.Body.Len() == 0) != (tc.status == 204) {
+			t.Fatal(tc.method, tc.path, p.Code, p.Body, "directory busy:", p.busy)
+		}
 	}
 }
 

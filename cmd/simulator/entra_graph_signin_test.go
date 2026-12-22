@@ -236,6 +236,13 @@ type signInAttempt struct {
 
 func (x *signInRun) begin(a *signInApp, relay string) signInAttempt {
 	x.Helper()
+	attempt, target := x.request(a, relay)
+	attempt.flow = x.field(x.fetch("GET", target.String(), nil, 200), "flow")
+	return attempt
+}
+
+func (x *signInRun) request(a *signInApp, relay string) (signInAttempt, *url.URL) {
+	x.Helper()
 	request, err := a.sp.MakeAuthenticationRequest(a.sp.GetSSOBindingLocation(saml.HTTPRedirectBinding), saml.HTTPRedirectBinding, saml.HTTPPostBinding)
 	if err != nil {
 		x.Fatal(err)
@@ -244,7 +251,7 @@ func (x *signInRun) begin(a *signInApp, relay string) signInAttempt {
 	if err != nil || target.Query().Has("Signature") != (a.sp.SignatureMethod != "") {
 		x.Fatal("request", target, err)
 	}
-	return signInAttempt{a, request.ID, relay, x.field(x.fetch("GET", target.String(), nil, 200), "flow")}
+	return signInAttempt{app: a, id: request.ID, relay: relay}, target
 }
 
 func (x *signInRun) code() string {
@@ -399,11 +406,19 @@ func TestEveryEnterpriseApplicationSignsIn(t *testing.T) {
 	for range 110 {
 		x.begin(bakery, "")
 	}
-	// A new connection has the whole limit for one request, and no more.
+	// A new connection has room for a query of 8,192 bytes, and no more.
+	longest, wide := x.request(dairy, "r")
+	spare := 8192 - len(wide.RawQuery)
+	if !strings.HasSuffix(wide.RawQuery, "&RelayState=r") {
+		t.Fatal("the relay state is not at the end", wide)
+	}
+	wide.RawQuery += strings.Repeat("r", spare)
 	x.browser.CloseIdleConnections()
-	x.fetch("GET", x.record.SignInURL+"?SAMLRequest="+strings.Repeat("a", 8<<10), nil, 400)
+	x.fetch("GET", wide.String()+"r", nil, 400)
 	x.browser.CloseIdleConnections()
-	x.complete(x.begin(dairy, strings.Repeat("milk ", 1300)+"."), x.code())
+	longest.relay += strings.Repeat("r", spare)
+	longest.flow = x.field(x.fetch("GET", wide.String(), nil, 200), "flow")
+	x.complete(longest, x.code())
 	// Two forms at the same moment both succeed. One form succeeds once.
 	first, second = x.begin(bakery, "first"), x.begin(dairy, "second")
 	x.browser.CloseIdleConnections() // Each request opens its own connection.

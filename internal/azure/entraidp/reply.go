@@ -51,12 +51,15 @@ func ParseLocalReply(text string) (LocalReply, error) {
 	if !https || !named || len(public) > maxReply || strings.Contains("."+host, ".xn--") || target == nil || wild > 1 || strings.Count(local, "*") != wild {
 		return LocalReply{}, malformed
 	}
-	// An address that no reply URL can have would only fail at the sign-in.
-	sample := target[1]
-	if sample == anyPort {
-		sample += ":1"
+	// An address that is wrong with the shortest reply URL is wrong with all.
+	origin, path := target[1], strings.ReplaceAll(target[2], "*", "a")
+	if origin == anyPort {
+		origin += ":1"
 	}
-	if _, err := exactLoopbackURL(sample+strings.ReplaceAll(target[2], "*", "label")+"/acs", true); err != nil {
+	if path == "" {
+		path = "/a"
+	}
+	if _, err := exactLoopbackURL(origin+path, true); err != nil {
 		return LocalReply{}, malformed
 	}
 	pattern := strings.ReplaceAll(regexp.QuoteMeta(host), `\*`, "("+replyLabel+")")

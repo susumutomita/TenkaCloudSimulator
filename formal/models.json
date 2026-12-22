@@ -75836,6 +75836,17 @@
           "expect_invariant": "FormConsumed"
         },
         {
+          "id": "KeepExpiredForm",
+          "edits": [
+            {
+              "old": "/\\ form # None /\\ form' = None\n",
+              "new": "/\\ form # None /\\ form' = form\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FormConsumed"
+        },
+        {
           "id": "OpenWithoutCertificate",
           "edits": [
             {

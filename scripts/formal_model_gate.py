@@ -12479,6 +12479,7 @@ REQUIRED_MUTANTS['EntraTenantSignIn'] = {
     'KeepUsedCode',
     'KeepCurrentCode',
     'KeepSubmittedForm',
+    'KeepExpiredForm',
     'OpenWithoutCertificate',
     'OpenAtZero',
     'ResetWaitingCode',
