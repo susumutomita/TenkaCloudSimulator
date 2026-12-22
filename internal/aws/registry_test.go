@@ -76,7 +76,7 @@ func TestTheRelayServesOnlyTheRegistry(t *testing.T) {
 	var seen []string
 	registry, err := tideEmulator(t, tideRegistry+":45489/tides", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		seen = append(seen, fmt.Sprint(r.Method, " ", r.Host, r.URL, " ", r.Header.Get("Authorization"), " ", string(body)))
+		seen = append(seen, fmt.Sprint(r.Method, " ", r.Host, r.URL, " ", r.Header.Get("Authorization"), " ", r.Header.Get("X-Amz-Target"), " ", string(body)))
 		w.Header().Set("Docker-Content-Digest", "sha256:0")
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = io.WriteString(w, "manifest")
@@ -84,25 +84,44 @@ func TestTheRelayServesOnlyTheRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ask := func(method, target, authorization, body string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, "https://"+tideRegistry+":45489"+target, strings.NewReader(body))
-		if authorization != "" {
-			r.Header.Set("Authorization", authorization)
+	ask := func(method, host, target, body string, headers ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "https://"+host+target, strings.NewReader(body))
+		for i := 0; i < len(headers); i += 2 {
+			r.Header.Add(headers[i], headers[i+1])
 		}
 		w := httptest.NewRecorder()
 		registry.ServeHTTP(w, r)
 		return w
 	}
-	for _, refused := range [][2]string{{"/", "Basic a"}, {"/v2/apis", "AWS4-HMAC-SHA256 Credential=a"}, {"/v2/apis?X-Amz-Algorithm=AWS4-HMAC-SHA256", ""}, {"/restapis", ""}, {"/v2", ""}} {
-		if w := ask("GET", refused[0], refused[1], ""); w.Code != http.StatusNotFound || len(seen) != 0 {
-			t.Fatalf("%v: %d, %v", refused, w.Code, seen)
+	const host, manifest, token = tideRegistry + ":45489", "/v2/tides/high/manifests/low", "Basic dGlkZQ=="
+	for reason, refused := range map[string][]string{
+		"another path":         {host, "/", "Authorization", token},
+		"an API of AWS":        {host, "/v2/apis", "Authorization", token},
+		"a path without a /":   {host, "/v2", "Authorization", token},
+		"a signature":          {host, manifest, "Authorization", "AWS4-HMAC-SHA256 Credential=a"},
+		"two authorizations":   {host, manifest, "Authorization", token, "Authorization", "AWS4-HMAC-SHA256 Credential=a"},
+		"no authorization":     {host, manifest},
+		"a signed query":       {host, manifest + "?x-amz-algorithm=AWS4-HMAC-SHA256", "Authorization", token},
+		"another host":         {"forecasts.s3.amazonaws.com", manifest, "Authorization", token},
+		"another port":         {tideRegistry + ":1", manifest, "Authorization", token},
+		"no port":              {tideRegistry, manifest, "Authorization", token},
+		"a path that goes up":  {host, "/v2/tides/../../restapis/manifests/low", "Authorization", token},
+		"a path that hides it": {host, "/v2/tides%2f..%2f..%2frestapis/manifests/low", "Authorization", token},
+	} {
+		if w := ask("GET", refused[0], refused[1], "", refused[2:]...); w.Code != http.StatusNotFound || len(seen) != 0 {
+			t.Fatalf("%s: %d, %v", reason, w.Code, seen)
 		}
 	}
-	if w := ask("PUT", "/v2/tides/manifests/low", "Basic dGlkZQ==", "{}"); w.Code != http.StatusAccepted || w.Body.String() != "manifest" || w.Header().Get("Docker-Content-Digest") != "sha256:0" {
+	if w := ask("PUT", strings.ToUpper(host), manifest, "{}", "Authorization", token, "X-Amz-Target", "Other.Operation"); w.Code != http.StatusAccepted || w.Body.String() != "manifest" || w.Header().Get("Docker-Content-Digest") != "sha256:0" {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
-	ask("GET", "/v2/", "", "")
-	if want := []string{"PUT " + tideRegistry + ":45489/v2/tides/manifests/low Basic dGlkZQ== {}", "GET " + tideRegistry + ":45489/v2/  "}; !slices.Equal(seen, want) {
+	ask("GET", host, "/v2/", "")
+	if want := []string{"PUT " + host + manifest + " " + token + "  {}", "GET " + host + "/v2/   "}; !slices.Equal(seen, want) {
+		t.Errorf("%q", seen)
+	}
+	registry.port = 443
+	seen = nil
+	if ask("GET", tideRegistry, "/v2/", ""); !slices.Equal(seen, []string{"GET " + tideRegistry + "/v2/   "}) {
 		t.Errorf("%q", seen)
 	}
 }

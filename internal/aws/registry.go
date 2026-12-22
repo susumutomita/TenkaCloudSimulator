@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -50,21 +51,58 @@ func (e *localEmulator) registry(ctx context.Context, region string) (*emulatorR
 			return nil, errors.New("the container registry of the AWS Emulator has no valid port")
 		}
 	}
-	return &emulatorRegistry{name: location.Hostname(), port: port, emulator: e, proxy: &httputil.ReverseProxy{
+	registry := &emulatorRegistry{name: location.Hostname(), port: port, emulator: e}
+	registry.proxy = &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(&url.URL{Scheme: "https", Host: e.host})
-			r.Out.Host = r.In.Host
+			r.Out.Host = registry.authority()
+			for name := range r.Out.Header {
+				if strings.HasPrefix(name, "X-Amz-") {
+					r.Out.Header.Del(name)
+				}
+			}
 		},
 		Transport: e.transport, FlushInterval: -1, ErrorLog: log.New(io.Discard, "", 0),
-	}}, nil
+	}
+	return registry, nil
 }
 
-// ServeHTTP passes the requests of a registry client on. The same endpoint
-// serves the AWS APIs, and API Gateway has paths that start in the same way.
+// repositoryName and registryPath follow the OCI Distribution Specification.
+const (
+	repositoryPart = `[a-z0-9]+(?:(?:\.|__?|-+)[a-z0-9]+)*`
+	repositoryName = repositoryPart + `(?:/` + repositoryPart + `)*`
+)
+
+var registryPath = regexp.MustCompile(`^/v2/(?:` + repositoryName + `/(?:manifests/[A-Za-z0-9_][A-Za-z0-9_.:-]*|blobs/sha256:[0-9a-f]{64}|blobs/uploads/[A-Za-z0-9_-]*|referrers/sha256:[0-9a-f]{64}|tags/list))?$`)
+
+// accepts tells the requests of a registry client from others. The same
+// endpoint serves the AWS APIs, which know a request by its host, its path or
+// its signature.
+func (r *emulatorRegistry) accepts(request *http.Request) bool {
+	tokens := request.Header.Values("Authorization")
+	if len(tokens) == 0 && request.URL.Path != "/v2/" || len(tokens) > 1 || len(tokens) == 1 && !strings.HasPrefix(tokens[0], "Basic ") {
+		return false
+	}
+	for name := range request.URL.Query() {
+		if strings.HasPrefix(strings.ToLower(name), "x-amz-") {
+			return false
+		}
+	}
+	return strings.EqualFold(request.Host, r.authority()) && registryPath.MatchString(request.URL.EscapedPath())
+}
+
+// authority is the host as clients write it, without the port of HTTPS.
+func (r *emulatorRegistry) authority() string {
+	if r.port == 443 {
+		return r.name
+	}
+	return r.name + ":" + strconv.Itoa(r.port)
+}
+
+// ServeHTTP passes the requests of a registry client on.
 func (r *emulatorRegistry) ServeHTTP(w http.ResponseWriter, request *http.Request) {
-	authorization := request.Header.Get("Authorization")
-	if !strings.HasPrefix(request.URL.Path, "/v2/") || request.URL.Query().Has("X-Amz-Algorithm") || authorization != "" && !strings.HasPrefix(authorization, "Basic ") {
-		http.Error(w, "not a request for a container registry", http.StatusNotFound)
+	if !r.accepts(request) {
+		http.Error(w, "not a request for the container registry", http.StatusNotFound)
 		return
 	}
 	if strings.Contains(request.URL.Path, "/blobs/uploads/") && (request.Method == http.MethodPatch || request.Method == http.MethodPut) {
@@ -100,7 +138,7 @@ func (r *emulatorRegistry) upload(w http.ResponseWriter, request *http.Request) 
 			http.Error(w, "invalid upload", http.StatusBadRequest)
 			return
 		}
-		part.Host = request.Host
+		part.Host = r.authority()
 		part.Header.Set("Authorization", request.Header.Get("Authorization"))
 		part.Header.Set("Content-Type", "application/octet-stream")
 		if place := request.Header.Get("Content-Range"); place != "" && last && !split {
@@ -122,7 +160,7 @@ func (r *emulatorRegistry) upload(w http.ResponseWriter, request *http.Request) 
 		}
 		_, _ = io.Copy(io.Discard, response.Body)
 		_ = response.Body.Close()
-		if location, err := response.Location(); err == nil {
+		if location, err := response.Location(); err == nil && registryPath.MatchString(location.EscapedPath()) {
 			target.Path = location.Path
 		}
 	}
