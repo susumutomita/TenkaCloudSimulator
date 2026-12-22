@@ -1,0 +1,191 @@
+// Takes the Fetch API and ReadableStream away, loads the files that replace
+// them for the emulator, and compares what code sees with this Node.js.
+import assert from "node:assert/strict";
+import {getEventListeners} from "node:events";
+import http from "node:http";
+import {createRequire} from "node:module";
+import test from "node:test";
+
+const require = createRequire(import.meta.url);
+const stream = require("node:stream");
+const observe = require("./fetch-cases.cjs");
+const layer = ["node_streams.cjs", "node_fetch.cjs"].map(name => `../../internal/aws/provision/${name}`);
+const load = () => {
+  for (const path of layer) {
+    delete require.cache[require.resolve(path)];
+    require(path);
+  }
+};
+
+const names = ["ReadableStream", "ReadableStreamDefaultReader", "ReadableStreamDefaultController", "CountQueuingStrategy", "ByteLengthQueuingStrategy", "Response", "Request", "Headers", "FormData", "fetch"];
+const present = () => [...names.map(name => globalThis[name]), Blob.prototype.stream, stream.Readable.toWeb, stream.Readable.fromWeb];
+const native = present();
+load();
+const kept = present();
+// Other versions of Node.js differ here. These are the results of 24.19.0.
+const recorded = {
+  "an iterable with empty text as a body": "d",
+  "formData of unusual multipart text": [[["a", ""]], [["a\r\nb\"", "File", "\"\r\n.txt", "text/plain", "x"]], [["a", "File", "あ.txt", "text/plain", "x"]], [["a", "File", "c", "text/plain", "x"]], "ERR TypeError", [["a", "\ufeffa"]]],
+  "Request copies have the usual referrer": ["about:client", ""],
+  "fetch and a signal with a reason after the answer": "ERR RangeError",
+};
+const seen = await observe();
+const expected = {...seen, ...recorded};
+
+const put = (owner, name, value) => Object.defineProperty(owner, name, {value, writable: true, configurable: true});
+for (const name of names.slice(0, 5)) put(globalThis, name, undefined);
+put(globalThis, "Response", class {});
+for (const [owner, name] of [[Blob.prototype, "stream"], [stream.Readable, "toWeb"], [stream.Readable, "fromWeb"]]) delete owner[name];
+load();
+const actual = await observe();
+
+test("a runtime with these APIs keeps its own", () => assert.deepEqual(kept, native));
+test("a runtime without them gets every one", () => assert.ok(present().every((value, at) => typeof value === "function" && value !== native[at])));
+test("the recorded results are results of Node.js", () => {
+  if (process.version === "v24.19.0") assert.deepEqual(seen, expected);
+});
+for (const name of Object.keys(expected)) test(`${name}, as in Node.js`, () => assert.deepEqual(actual[name], expected[name]));
+
+test("what the layer lacks is refused by name", async () => {
+  const body = () => new Response("a").body;
+  const pack = name => new Promise(resolve => {
+    const server = http.createServer((request, response) => response.setHeader("content-encoding", name).end("x"));
+    server.listen(0, "127.0.0.1", () => resolve(fetch(`http://127.0.0.1:${server.address().port}`).finally(() => server.close())));
+  });
+  const address = "https://x.example/";
+  for (const [what, run] of Object.entries({
+    "ReadableStream.pipeThrough": async () => body().pipeThrough({}),
+    "ReadableStream.pipeTo": () => body().pipeTo({}),
+    'a "byob" reader of a ReadableStream': async () => body().getReader({mode: "byob"}),
+    "autoAllocateChunkSize of a ReadableStream": async () => new ReadableStream({type: "bytes", autoAllocateChunkSize: 8}),
+    "the option integrity of fetch": () => fetch(address, {integrity: "sha256-x"}),
+    "the option referrer of fetch": () => fetch(address, {referrer: address}),
+    "the content encoding zstd": async () => (await pack("zstd")).text().catch(error => { throw error.cause; }),
+  })) await assert.rejects(run, {name: "TypeError", message: `The AWS Emulator's Lambda runtime does not support ${what}`});
+});
+
+test("code can replace what the layer adds", () => {
+  for (const [owner, name] of [...names.map(name => [globalThis, name]), [Blob.prototype, "stream"], [stream.Readable, "toWeb"], [Response.prototype, "body"], [Response.prototype, "status"], [Response.prototype, "text"]]) {
+    const {configurable, writable = true} = Object.getOwnPropertyDescriptor(owner, name);
+    assert.deepEqual([name, configurable, writable], [name, true, true]);
+  }
+  for (const Class of names.slice(0, -1).map(name => globalThis[name])) assert.equal(Object.getOwnPropertyDescriptor(Class.prototype, Symbol.toStringTag).configurable, true);
+});
+
+test("a Node.js stream and a web stream wait for their reader and stop with it", async () => {
+  const chunk = Buffer.alloc(10_000, "x");
+  let made = 0;
+  const readable = new stream.Readable({read() { this.push(++made > 100 ? null : chunk); }});
+  const idle = new stream.Readable({read() {}});
+  const waiting = stream.Readable.toWeb(idle);
+  idle.push(chunk);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(idle.isPaused(), true);
+  await waiting.cancel();
+  assert.equal(idle.listenerCount("data"), 0);
+  const reader = stream.Readable.toWeb(readable).getReader();
+  await reader.read();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.ok(made < 50, `${made} chunks for one read`);
+  made = 0;
+  const web = new ReadableStream({pull(controller) { ++made > 100 ? controller.close() : controller.enqueue(chunk); }});
+  const back = stream.Readable.fromWeb(web);
+  back.once("readable", () => {});
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.ok(made > 1 && made < 12, `${made} chunks for no read`);
+  let size = 0;
+  for await (const part of back) size += part.length;
+  assert.equal(size, 1_000_000);
+  const stopped = stream.Readable.fromWeb(new ReadableStream({}, {highWaterMark: 0}));
+  stopped.once("readable", () => {});
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const pushed = [];
+  stopped.push = part => pushed.push(part);
+  stopped.destroy();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(pushed, []);
+});
+
+test("a source of bytes learns that no reader brought a buffer", () => {
+  const seen = [];
+  for (const type of ["bytes", undefined]) new ReadableStream({type, start(controller) { seen.push(controller.byobRequest); }});
+  assert.deepEqual(seen, [null, undefined]);
+});
+
+test("fetch leaves no listener on a signal when it has failed or its body is read or cancelled", async () => {
+  const signals = [];
+  const {any} = AbortSignal;
+  AbortSignal.any = sources => {
+    signals.push(any.call(AbortSignal, sources));
+    return signals.at(-1);
+  };
+  const server = http.createServer((request, response) => request.url === "/broken" ? request.destroy() : response.end("x"));
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const count = () => signals.map(signal => getEventListeners(signal, "abort").length);
+  try {
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const answers = [await fetch(origin), await fetch(origin)];
+    await assert.rejects(fetch(`${origin}/broken`), {message: "fetch failed"});
+    assert.deepEqual(count(), [1, 1, 0]);
+    await answers[0].text();
+    await answers[1].body.cancel();
+    assert.deepEqual(count(), [0, 0, 0]);
+  } finally {
+    AbortSignal.any = any;
+    server.close();
+  }
+});
+
+test("fetch fails for an answer that breaks off and closes a request that is aborted", async () => {
+  const closed = [];
+  const server = http.createServer((request, response) => {
+    if (request.url === "/late") return request.socket.on("close", () => closed.push("late"));
+    response.writeHead(200, {"content-length": 9});
+    response.write("abc", () => setTimeout(() => response.destroy(), 5));
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  try {
+    await assert.rejects(fetch(origin), {name: "TypeError", message: "fetch failed"});
+    await assert.rejects(fetch(`${origin}/late`, {signal: AbortSignal.timeout(20)}), {name: "TimeoutError"});
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.deepEqual(closed, ["late"]);
+  } finally {
+    server.close();
+  }
+});
+
+// The emulator's URL splits an address and changes nothing but `href`.
+class PlainURL {
+  constructor(input) {
+    const [, protocol, credentials = "", host, pathname, search = "", hash = ""] = /^([a-z]+:)\/\/(?:([^/@]*)@)?([^/?#]*)([^?#]*)(\?[^#]*)?(#.*)?$/i.exec(input) ?? [];
+    if (!protocol) throw new TypeError("Invalid URL");
+    Object.assign(this, {protocol: protocol.toLowerCase(), username: credentials, password: "", host, pathname: pathname || "/", search, hash, href: "changed"});
+  }
+}
+test("addresses are right with the emulator's URL", async () => {
+  const native = URL;
+  const server = http.createServer((request, response) => {
+    const to = new native(request.url, "http://server").searchParams.get("to");
+    if (to === null) return response.end(request.url);
+    response.writeHead(302, {location: to}).end();
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const host = `127.0.0.1:${server.address().port}`;
+  const texts = ["https://x.example", "https://x.example/a/b/..", "https://x.example/a/b/.", "HTTPS://X.Example:443/a b/\u00e9?b=c=d&a=1&b=%20+ \u3042#p", "http://x.example:80/a/./b/../../c/..?", "http://x.example:81/..", "https://x.example/%7Ea?q=\"<>#\u00e9"];
+  const joined = ["next", "/abs?q", "?a=b=c&d", "../../up", `//${host}/other`, `http://${host}/a?b`, "#part", ""];
+  globalThis.URL = PlainURL;
+  try {
+    assert.deepEqual(texts.map(text => new Request(text).url.replace(/\?$/, "")), texts.map(text => new native(text).href.replace(/\?$/, "")));
+    assert.throws(() => new Request("http:///path"), {message: "Failed to parse URL from http:///path"});
+    for (const to of joined) {
+      const start = `http://${host}/dir/page?to=${encodeURIComponent(to)}`;
+      const response = await fetch(start, {redirect: ["#part", ""].includes(to) ? "manual" : "follow"});
+      if (response.status === 200) assert.deepEqual([response.url, await response.text()], [new native(to, start).href, new native(to, start).href.slice(`http://${host}`.length)]);
+    }
+    await assert.rejects(fetch(`http://${host}/dir/page?to=${encodeURIComponent("#part")}`), error => error.cause.message === "redirect count exceeded");
+  } finally {
+    globalThis.URL = native;
+    server.close();
+  }
+});

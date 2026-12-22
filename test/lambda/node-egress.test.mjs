@@ -3,11 +3,14 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {EventEmitter} from "node:events";
+import {gzipSync} from "node:zlib";
 import Module, {createRequire} from "node:module";
+import {Readable} from "node:stream";
 import test, {beforeEach} from "node:test";
 
 const require = createRequire(import.meta.url);
 const path = "../../internal/aws/provision/node_egress.cjs";
+const fetchPath = "../../internal/aws/provision/node_fetch.cjs";
 const session = "AROATESTROLE0001:reports";
 const bucket = "tenka-egress-000000000000-us-east-1";
 const requests = "https://sqs.us-east-1.amazonaws.com/000000000000/tenka-egress";
@@ -15,6 +18,7 @@ const api = "https://api.example.com";
 
 // The runtime sends a request in the microtask after end, and gets the answer
 // from httpSend at once.
+const codes = {unknown_service: "ENOTFOUND", timed_out: "ETIMEDOUT", failed: "ECONNREFUSED"};
 class ClientRequest extends EventEmitter {
   constructor(url, options, callback) {
     super();
@@ -40,8 +44,8 @@ class ClientRequest extends EventEmitter {
       const headers = Object.entries(this._held).flatMap(([name, value]) => [value].flat().map(one => [name, String(one)]));
       const answer = JSON.parse(globalThis.__lambdaRuntime.httpSend(this.method, `${this.protocol}//${this.host}${this.port && `:${this.port}`}${this.path}`, JSON.stringify(headers), Buffer.concat(this._chunks).toString("base64")));
       this.emit("finish");
-      if (answer.refused) this.emit("error", Object.assign(new Error(answer.detail), {code: answer.refused}));
-      else this.emit("response", answer);
+      if (answer.refused) this.emit("error", Object.assign(new Error(answer.detail), {code: codes[answer.refused]}));
+      else this.emit("response", Object.assign(Readable.from([Buffer.from(answer.body, "base64")]), answer, {statusCode: answer.status, statusMessage: answer.reason, rawHeaders: answer.headers.flat()}));
     });
     return this;
   }
@@ -86,7 +90,10 @@ function awsCall(service, operation, region, text) {
 }
 
 const load = Module._load;
-Module._load = (name, ...rest) => name === "node:https" ? {ClientRequest} : load(name, ...rest);
+const client = {ClientRequest, request: (...input) => new ClientRequest(...input)};
+Module._load = (name, ...rest) => ["node:http", "node:https"].includes(name) ? client : load(name, ...rest);
+globalThis.Response = class {}; // The runtime's own has no body.
+require(fetchPath);
 const {end} = ClientRequest.prototype;
 const now = Date.now;
 beforeEach(() => {
@@ -100,7 +107,6 @@ beforeEach(() => {
     awsCall: (...request) => JSON.stringify(awsCall(...request)),
     httpSend: (...request) => { native.push(request); return JSON.stringify({refused: "unknown_service", detail: ""}); },
   });
-  globalThis.fetch = async (...request) => { native.push(request); return "native"; };
   ClientRequest.prototype.end = end;
   delete require.cache[require.resolve(path)];
   require(path);
@@ -117,11 +123,11 @@ test("fetch hands over the whole request and returns the whole answer", async ()
   tenka = (message, reply) => reply({status: 201, reason: "Created", headers: [["set-cookie", "a=1"], ["set-cookie", "b=2"], ["x-id", "7"]], body: Buffer.from("made").toString("base64")});
   const response = await fetch(`${api}/items?a=%20b#part`, {method: "POST", body: '{"a":1}', headers: {Authorization: "Bearer t", "Accept-Encoding": "gzip"}});
   assert.deepEqual([response.status, response.statusText, response.url, response.redirected, response.headers.getSetCookie(), response.headers.get("x-id"), await response.text()],
-    [201, "Created", `${api}/items?a=%20b#part`, false, ["a=1", "b=2"], "7", "made"]);
+    [201, "Created", `${api}/items?a=%20b`, false, ["a=1", "b=2"], "7", "made"]);
   const [{id, environment, ...message}] = sent;
   assert.match(id + environment, /^[0-9a-f]{64}$/);
   assert.deepEqual({...message, headers: Object.fromEntries(message.headers), body: text(message)}, {method: "POST", url: `${api}/items?a=%20b`, body: '{"a":1}',
-    headers: {accept: "*/*", authorization: "Bearer t", "content-type": "text/plain;charset=UTF-8", "user-agent": "node"}});
+    headers: {accept: "*/*", "accept-encoding": "gzip", "accept-language": "*", authorization: "Bearer t", "content-length": "7", "content-type": "text/plain;charset=UTF-8", "sec-fetch-mode": "cors", "user-agent": "node"}});
   await fetch(new URL(api), {method: "POST", body: new URLSearchParams({grant_type: "x"}), headers: {"user-agent": "mine"}});
   assert.equal(new Headers(sent[1].headers).get("content-type"), "application/x-www-form-urlencoded;charset=UTF-8");
   assert.equal(new Headers(sent[1].headers).get("user-agent"), "mine");
@@ -130,6 +136,10 @@ test("fetch hands over the whole request and returns the whole answer", async ()
   tenka = (message, reply) => reply({status: 204});
   assert.equal((await fetch(api)).status, 204);
   assert.deepEqual(native, []);
+  // Tenka does not unpack a body, and reads the bytes of a header as UTF-8.
+  tenka = (message, reply) => reply({status: 200, headers: [["content-encoding", "gzip"], ["x-name", "日本"], ["x-city", "Zürich"]], body: gzipSync("unpacked").toString("base64")});
+  const packed = await fetch(api);
+  assert.deepEqual([await packed.text(), Buffer.from(packed.headers.get("x-name"), "latin1").toString(), packed.headers.get("x-city")], ["unpacked", "日本", "Zürich"]);
 });
 
 test("https.request gets the answer in the runtime's own form", async () => {
@@ -141,7 +151,7 @@ test("https.request gets the answer in the runtime's own form", async () => {
   assert.equal(finished, "again");
   for (const [refused, detail] of [["timed_out", "late"], ["failed", "no route"]]) {
     tenka = (message, reply) => reply({refused, detail});
-    await assert.rejects(send(api), {code: refused, message: detail});
+    await assert.rejects(send(api), {code: codes[refused], message: detail});
   }
   assert.deepEqual(native, []);
 });
@@ -160,20 +170,20 @@ test("a request that ended accepts nothing more", async () => {
 
 test("other requests stay with the runtime", async () => {
   for (const url of ["https://www.example.com/", "https://old.api.example.com/", "https://oldapi.example.com/", "http://api.example.com/", `${api}:8443/`]) {
-    const init = {method: "POST"};
-    assert.equal(await fetch(url, init), "native");
-    assert.deepEqual(native.pop(), [url, init]);
-    await assert.rejects(send(url), {code: "unknown_service"});
+    await assert.rejects(fetch(url, {method: "POST"}), error => error.message === "fetch failed" && error.cause.code === "ENOTFOUND");
+    assert.deepEqual(native.pop().slice(0, 2), ["POST", url]);
+    await assert.rejects(send(url), {code: "ENOTFOUND"});
     assert.equal(native.pop()[1], url);
   }
-  assert.equal(await fetch("/relative"), "native");
+  await assert.rejects(fetch("/relative"), {name: "TypeError", message: "Failed to parse URL from /relative"});
   assert.deepEqual(sent, []);
   // The list is read once a minute, and Tenka removes the hosts when it stops.
   assert.equal(calls.filter(name => name === "GetObject").length, 1);
   objects.delete("hosts.json");
   assert.equal((await fetch(api)).status, 200);
   clock += 61_000;
-  assert.equal(await fetch(api), "native");
+  await assert.rejects(fetch(api), error => error.cause.code === "ENOTFOUND");
+  assert.equal(native.length, 1);
 });
 
 test("fetch follows redirects and checks each host", async () => {
@@ -191,9 +201,9 @@ test("fetch follows redirects and checks each host", async () => {
   assert.deepEqual(["authorization", "cookie", "x-kept"].map(name => new Headers(sent[1].headers).has(name)), [false, false, true]);
   sent = [];
   redirect(302, "https://www.example.com/x");
-  assert.equal(await fetch(api, {headers: {authorization: "t"}}), "native");
-  const [[url, init]] = native;
-  assert.deepEqual([url, init.headers.has("authorization"), sent.length], ["https://www.example.com/x", false, 1]);
+  await assert.rejects(fetch(api, {headers: {authorization: "t"}}), error => error.cause.code === "ENOTFOUND");
+  const [[, url, headers]] = native;
+  assert.deepEqual([url, new Headers(JSON.parse(headers)).has("authorization"), sent.length], ["https://www.example.com/x", false, 1]);
   sent = [];
   assert.equal((await fetch(api, {redirect: "manual"})).status, 302);
   sent = [];
