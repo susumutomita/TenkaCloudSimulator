@@ -59,7 +59,7 @@ add(URL, "canParse", (url, base) => URL.parse(url, base) !== null);
 // A bundled AWS SDK writes JSON requests with this method.
 add(TextEncoder.prototype, "encodeInto", function (source, destination) {
   if (!(destination instanceof Uint8Array)) throw new TypeError('The "dest" argument must be an instance of Uint8Array');
-  const bytes = this.encode(source);
+  const bytes = this.encode(source.toWellFormed()); // The emulator's encoder keeps lone surrogates.
   let written = Math.min(bytes.length, destination.length);
   // Do not cut a character: step back to the first byte of the one that does not fit.
   while ((bytes[written] & 0xc0) === 0x80) written--;
