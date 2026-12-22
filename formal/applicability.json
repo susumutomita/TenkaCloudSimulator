@@ -6,7 +6,7 @@
       "path": "README.md",
       "sha256": "06b319e0c7fdf865511a7b406b66305393cf149059bf36ad4b5de78bad6c369d",
       "disposition": "documentation",
-      "reason": "Describes or tests invitations of the synthetic directory without changing its authority.",
+      "reason": "Documents the invitation permission and its refusals. No behaviour changes.",
       "models": []
     },
     {
@@ -82,16 +82,16 @@
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "75ab331094b0ed46d7e1e26611ff7bbd07b398669aec9a8ed090cada40ea085b",
+      "sha256": "b1725e40585b04ee85a37316f16b6cf002078bb8f250a427d01012a9b6d6e6aa",
       "disposition": "documentation",
-      "reason": "Describes or tests invitations of the synthetic directory without changing its authority.",
+      "reason": "Documents the invitation permission and its refusals. No behaviour changes.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
       "sha256": "06b66a3b8863fcaf17cf6abc7479a5fe7dfe36133ace53af6e6f461b8da1da56",
       "disposition": "documentation",
-      "reason": "Describes or tests invitations of the synthetic directory without changing its authority.",
+      "reason": "Documents the invitation permission and its refusals. No behaviour changes.",
       "models": []
     },
     {
@@ -263,7 +263,7 @@
       "path": "internal/azure/entragraph/graph_test.go",
       "sha256": "bb9891c126264ec12c75ecdbf3b888bab87970875c1aa5dd4b108c50486ed341",
       "disposition": "test-support",
-      "reason": "Describes or tests invitations of the synthetic directory without changing its authority.",
+      "reason": "Checks the ID of the one base permission that a client is granted during the life of an application. No invitation takes part.",
       "models": []
     },
     {
@@ -294,9 +294,9 @@
     },
     {
       "path": "internal/azure/entragraph/invitations_test.go",
-      "sha256": "df6d9376076266db81d060859fd4fc3cf780a12f4c6edfb9b9331b15d46adfa5",
+      "sha256": "f3d50db41cec34df199f64110970cfc529a01d302deffacc6ea6e4c924eb2330",
       "disposition": "modeled",
-      "reason": "Tests which tokens can ask for an invitation, the three answers and that nothing changes.",
+      "reason": "Tests which tokens can ask for an invitation, the three answers, that nothing changes, and that each operation reads its body in its own media type only.",
       "models": [
         {
           "id": "EntraApplicationGrant",
@@ -414,7 +414,7 @@
       "path": "scripts/formal_model_gate.py",
       "sha256": "c6892c788e8bdd43bfa7da74dfed74882dcdee38a2e36d742f0e201e5a5a7559",
       "disposition": "formal-infrastructure",
-      "reason": "Describes or tests invitations of the synthetic directory without changing its authority.",
+      "reason": "Requires the control for the consent to invite and the larger source scope of the grant model.",
       "models": []
     }
   ]

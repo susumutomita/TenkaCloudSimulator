@@ -300,7 +300,8 @@ func TestGraphBodyNeedsOneValidContentType(t *testing.T) {
 		}
 		form := slices.Clone(media)
 		for i := range form {
-			form[i] = strings.NewReplacer("application/json", "application/x-www-form-urlencoded", "Application/JSON", "Application/X-WWW-Form-URLencoded").Replace(form[i])
+			form[i] = strings.NewReplacer("application/json", "application/x-www-form-urlencoded", "application/x-www-form-urlencoded", "application/json",
+				"Application/JSON", "Application/X-WWW-Form-URLencoded").Replace(form[i])
 		}
 		want = 400
 		if valid {
@@ -314,11 +315,51 @@ func TestGraphBodyNeedsOneValidContentType(t *testing.T) {
 		check([]string{"application/json" + parameters}, true)
 		check([]string{"Application/JSON" + parameters}, true)
 	}
-	for _, media := range [][]string{nil, {""}, {"text/plain"}, {"application/json", "application/json"}, {"application/json", "text/plain"}, {"text/plain", "application/json"},
+	// The first one is the type of the other operation, with a body that is right.
+	for _, media := range [][]string{{"application/x-www-form-urlencoded"}, nil, {""}, {"text/plain"}, {"application/json", "application/json"}, {"application/json", "text/plain"}, {"text/plain", "application/json"},
 		{"application/json, application/json"}, {"application/json,text/plain"}, {"application/jsonp"}, {"application /json"}, {"application/ json"}, {"json"},
 		{"application/json; charset"}, {"application/json; charset="}, {"application/json; =utf-8"}, {"application/json; charset =utf-8"}, {"application/json; charset= utf-8"},
 		{"application/json; foo={bar}"}, {"application/json; charset=utf 8"}, {`application/json; charset="utf-8`}, {`application/json; charset="utf-8"x`}, {`application/json; charset="\"`},
 		{"application/json charset=utf-8"}, {"application/json; a=1; A=1"}, {`application/json; a="1";; a=1`}} {
 		check(media, false)
+	}
+}
+
+// The same JSON is read or refused by its declared type alone.
+func TestGraphReadsNoJSONDeclaredAsForm(t *testing.T) {
+	d, admin := New()
+	c := operator{t, d, admin}
+	app := c.enterprise(admin, "Garden")
+	principal := "/v1.0/servicePrincipals/" + app.principal
+	encoded, _ := json.Marshal(map[string]any{"displayName": "ID", "isOrganizationDefault": false, "definition": []string{
+		`{"ClaimsMappingPolicy":{"Version":1,"IncludeBasicClaimSet":"true","ClaimsSchema":[{"Source":"user","ID":"objectid","SamlClaimType":"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"}]}}`}})
+	policy := string(encoded)
+	reference := `{"@odata.id":"` + policyURI + c.call(admin, "POST", "/v1.0/"+policiesPath, policy, 201)["id"].(string) + `"}`
+	for _, request := range []struct {
+		method, path, body string
+		status             int
+	}{
+		{"POST", "/v1.0/applications", `{"displayName":"Shop"}`, 201},
+		{"PATCH", "/v1.0/applications/" + app.object, `{"displayName":"Shop"}`, 204},
+		{"POST", instantiatePath, `{"displayName":"Shop"}`, 201},
+		{"PATCH", principal, `{"preferredSingleSignOnMode":"saml"}`, 204},
+		{"POST", principal + "/addTokenSigningCertificate", `{"displayName":"CN=Garden"}`, 200},
+		{"POST", principal + "/appRoleAssignedTo", `{"principalId":"` + d.user + `","resourceId":"` + app.principal + `","appRoleId":"` + app.role + `"}`, 201},
+		{"POST", "/v1.0/" + policiesPath, policy, 201},
+		{"POST", principal + "/claimsMappingPolicies/$ref", reference, 204},
+	} {
+		for _, declared := range []struct {
+			media  string
+			status int
+		}{{"application/x-www-form-urlencoded", 400}, {"application/json", request.status}} {
+			r := httptest.NewRequest(request.method, request.path, strings.NewReader(request.body))
+			r.Header.Set("Authorization", "Bearer "+admin)
+			r.Header.Set("Content-Type", declared.media)
+			w := httptest.NewRecorder()
+			d.ServeHTTP(w, r)
+			if w.Code != declared.status {
+				t.Errorf("%s %s declared as %s: %d %s", request.method, request.path, declared.media, w.Code, w.Body)
+			}
+		}
 	}
 }
