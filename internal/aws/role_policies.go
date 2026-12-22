@@ -203,7 +203,7 @@ func (e *localEmulator) policyDocuments(ctx context.Context, region, role, bound
 	var documents []string
 	add := func(name, encoded string) error {
 		document, err := url.PathUnescape(encoded)
-		if err != nil || document == "" {
+		if err != nil {
 			return fmt.Errorf("the policy %s has no readable document", name)
 		}
 		documents = append(documents, document)
@@ -263,7 +263,7 @@ func applicableStatements(document, action string) (string, error) {
 		if err := json.Unmarshal(statement, &names); err != nil {
 			return "", fmt.Errorf("cannot read a policy statement: %w", err)
 		}
-		if len(names.Action) > 0 && !namesAction(names.Action, action) || len(names.NotAction) > 0 && namesAction(names.NotAction, action) {
+		if len(names.Action) > 0 && !namesAction(names.Action, action) || namesAction(names.NotAction, action) {
 			continue
 		}
 		kept = append(kept, statement)

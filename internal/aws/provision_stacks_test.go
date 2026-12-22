@@ -117,6 +117,9 @@ func (f *fakeEmulator) answerRole(w http.ResponseWriter, operation string, form 
 	case "ListRolePolicies":
 		fmt.Fprint(w, "<PolicyNames><member>keys</member></PolicyNames>")
 	case "GetRolePolicy":
+		if form.Get("PolicyName") != "keys" {
+			f.t.Errorf("asked for the policy %q", form.Get("PolicyName"))
+		}
 		document := role.inline
 		if document == "" {
 			document = askingFor("*", role.keys...)
@@ -129,6 +132,9 @@ func (f *fakeEmulator) answerRole(w http.ResponseWriter, operation string, form 
 		}
 		fmt.Fprint(w, "</AttachedPolicies>")
 	case "GetContextKeysForCustomPolicy":
+		if !form.Has("PolicyInputList.member.1") {
+			f.t.Error("asked for the keys of no policy")
+		}
 		var keys []string
 		for i := 1; form.Has(fmt.Sprintf("PolicyInputList.member.%d", i)); i++ {
 			var policy struct {

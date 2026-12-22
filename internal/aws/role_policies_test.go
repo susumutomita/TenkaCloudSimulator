@@ -102,17 +102,17 @@ func TestOtherActionsConditionsDoNotMatter(t *testing.T) {
 		return `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"books:List","Resource":"*"},{"Resource":"*","Condition":{"Null":{"aws:ResourceTag/shelf":"false"}},` + rest + `}]}`
 	}
 	for rest, applies := range map[string]bool{
-		`"Effect":"Allow","Action":"films:Update"`:             false,
-		`"Effect":"Deny","Action":["films:*","books:Lis"]`:     false,
-		`"Effect":"Allow","Action":"books.List"`:               false,
-		`"Effect":"Allow","Action":"*books:List?"`:             false,
-		`"Effect":"Deny","NotAction":["films:*","BOOKS:l?st"]`: false,
-		`"Effect":"Allow","Action":"books:List"`:               true,
-		`"Effect":"Deny","Action":["films:Update","BOOKS:l*"]`: true,
-		`"Effect":"Deny","Action":"*"`:                         true,
-		`"Effect":"Deny","Action":"book?:List"`:                true,
-		`"Effect":"Deny","NotAction":"films:*"`:                true,
-		`"Effect":"Deny"`:                                      true,
+		`"Effect":"Allow","Action":"films:Update"`:                   false,
+		`"Effect":"Deny","Action":["films:*","books:Lis","ks:List"]`: false,
+		`"Effect":"Allow","Action":"books.List"`:                     false,
+		`"Effect":"Allow","Action":"*books:List?"`:                   false,
+		`"Effect":"Deny","NotAction":["films:*","BOOKS:l?st"]`:       false,
+		`"Effect":"Allow","Action":"books:List"`:                     true,
+		`"Effect":"Deny","Action":["films:Update","BOOKS:l*"]`:       true,
+		`"Effect":"Deny","Action":"*"`:                               true,
+		`"Effect":"Deny","Action":"book?:List"`:                      true,
+		`"Effect":"Deny","NotAction":"films:*"`:                      true,
+		`"Effect":"Deny"`:                                            true,
 	} {
 		for place, role := range map[string]fakeRole{
 			"inline":   {inline: statement(rest)},
@@ -128,6 +128,28 @@ func TestOtherActionsConditionsDoNotMatter(t *testing.T) {
 			if applies != (err != nil && strings.Contains(err.Error(), "depend on aws:ResourceTag/shelf")) || !applies && err != nil || refused != "" {
 				t.Errorf("%s policy with %s: %q %v", place, rest, refused, err)
 			}
+		}
+	}
+}
+
+func TestARoleWithoutAPolicyForTheAction(t *testing.T) {
+	f := newFakeEmulator(t)
+	emulator := provisioningRoutes(t, f).emulator
+	f.roles["reports"] = fakeRole{arn: reportsRole, id: "AROAREPORTS00001", inline: askingFor("films:Update", "aws:SourceVpc"),
+		allowed: func(string, string, map[string]string) bool { return false }}
+	principal := rolePrincipal{arn: reportsRole}
+	if refused, err := emulator.refusal(t.Context(), "us-east-1", principal, "books:List", "*"); err != nil || refused != "*" {
+		t.Fatal(refused, err)
+	}
+	for _, operation := range []string{"ListRolePolicies", "ListAttachedRolePolicies"} {
+		f.more = func(w http.ResponseWriter, _ *http.Request, asked string, _ url.Values, _ []byte) bool {
+			if asked == operation {
+				_, _ = w.Write([]byte("<" + operation + "Response><" + operation + "Result><IsTruncated>true</IsTruncated></" + operation + "Result></" + operation + "Response>"))
+			}
+			return asked == operation
+		}
+		if _, err := emulator.refusal(t.Context(), "us-east-1", principal, "books:List", "*"); err == nil || !strings.Contains(err.Error(), "more than 1000 policies") {
+			t.Errorf("%s left policies out: %v", operation, err)
 		}
 	}
 }
