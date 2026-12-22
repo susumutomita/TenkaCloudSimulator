@@ -1113,12 +1113,17 @@ func TestProvisioningRepeatsNoLayer(t *testing.T) {
 		version(strings.Replace(copied, "000000000000", "017000801446", 1), contentHash(string(data))): false,
 		version(copied+"x", contentHash(string(data))):                                                 false,
 		version(copied, contentHash("other")):                                                          false,
+		"":                                                                                             false, // The whole answer, but with the status of a failure.
 		`{"LayerVersionArn":"` + copied + `"}`:                                                         false,
 	} {
+		status := http.StatusCreated
+		if body == "" {
+			status, body = http.StatusInternalServerError, version(copied, contentHash(string(data)))
+		}
 		f := newFakeEmulator(t)
 		f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
 			if operation == "POST "+versions {
-				w.WriteHeader(http.StatusCreated)
+				w.WriteHeader(status)
 				_, _ = io.WriteString(w, body)
 			}
 			return operation == "POST "+versions
