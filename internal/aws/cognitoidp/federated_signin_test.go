@@ -71,14 +71,14 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 		l.t.Fatal(err)
 	}
 	var in struct {
-		UserPoolId, Domain, ClientId, ProviderName, Username, GroupName, Password, MfaConfiguration, ResourceArn string
-		SoftwareTokenMfaConfiguration                                                                            map[string]any
-		UserAttributes                                                                                           []poolAttribute
-		UserAttributeNames, TagKeys                                                                              []string
-		Tags                                                                                                     map[string]string
-		DestinationUser, SourceUser                                                                              map[string]string
-		MessageAction                                                                                            string
-		Permanent                                                                                                bool
+		UserPoolId, Domain, ClientId, ProviderName, Username, GroupName, Password, MfaConfiguration, ResourceArn, NextToken string
+		SoftwareTokenMfaConfiguration                                                                                       map[string]any
+		UserAttributes                                                                                                      []poolAttribute
+		UserAttributeNames, TagKeys                                                                                         []string
+		Tags                                                                                                                map[string]string
+		DestinationUser, SourceUser                                                                                         map[string]string
+		MessageAction                                                                                                       string
+		Permanent                                                                                                           bool
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		l.t.Fatal(err)
@@ -145,6 +145,13 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 			return OwnerFailure{"GroupExistsException", "exists"}
 		}
 		l.groups = append(l.groups, in.GroupName)
+	case "AdminListGroupsForUser":
+		// One group on each page.
+		page := map[string]any{"Groups": []map[string]string{{"GroupName": user["test:group"]}}, "NextToken": "2"}
+		if in.NextToken == "2" {
+			page = map[string]any{"Groups": []map[string]string{{"GroupName": "curators", "RoleArn": "arn:aws:iam::000000000000:role/curator"}}}
+		}
+		answer = page
 	case "AdminAddUserToGroup":
 		user["test:group"] = in.GroupName
 	case "AdminSetUserPassword":
@@ -407,10 +414,19 @@ func TestFederatedSignInRefusesUnregisteredRequests(t *testing.T) {
 		"client without code flow": {change: func(d readingDesk) { d.client.AllowedOAuthFlows = []string{"implicit"} }},
 		"provider of another type": {change: func(d readingDesk) { d.provider.ProviderType = "OIDC" }},
 		"encrypted responses":      {change: func(d readingDesk) { d.provider.ProviderDetails["EncryptedResponses"] = "true" }},
-		"token trigger":            {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f" }},
-		"versioned token trigger": {change: func(d readingDesk) {
+		"later token trigger": {change: func(d readingDesk) {
+			d.pool["LambdaConfig"].(map[string]any)["PreTokenGenerationConfig"] = map[string]string{"LambdaArn": "f", "LambdaVersion": "V2_0"}
+		}, text: "Only version V1_0"},
+		"token trigger without a version": {change: func(d readingDesk) {
 			d.pool["LambdaConfig"].(map[string]any)["PreTokenGenerationConfig"] = map[string]string{"LambdaArn": "f"}
-		}},
+		}, text: "Only version V1_0"},
+		"token trigger without a function": {change: func(d readingDesk) {
+			d.pool["LambdaConfig"].(map[string]any)["PreTokenGenerationConfig"] = map[string]string{"LambdaVersion": "V1_0"}
+		}, text: "Only version V1_0"},
+		"two token triggers": {change: func(d readingDesk) {
+			d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f"
+			d.pool["LambdaConfig"].(map[string]any)["PreTokenGenerationConfig"] = map[string]string{"LambdaArn": "g", "LambdaVersion": "V1_0"}
+		}, text: "Only version V1_0"},
 		"email user names": {change: func(d readingDesk) { d.pool["UsernameAttributes"] = []string{"email"} }},
 		"inbound trigger": {change: func(d readingDesk) {
 			d.pool["LambdaConfig"].(map[string]any)["InboundFederation"] = map[string]string{}
@@ -533,7 +549,7 @@ func TestFederatedSignInAcceptsOneValidAnswer(t *testing.T) {
 				a.Conditions.AudienceRestrictions[0].Audience.Value = "urn:amazon:cognito:sp:us-east-1_archive"
 			},
 		},
-		"trigger added": {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f" }},
+		"trigger added": {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["InboundFederation"] = "f" }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := openReadingDesk(t)

@@ -592,11 +592,13 @@ After a valid answer from the identity provider, Tenka does the following:
    `<pool ID>_<provider>`.
 3. It runs `PostConfirmation` for a new user, or `PostAuthentication` for a
    returning one.
-4. It signs that user in at the emulator and returns the emulator's code to
+4. It runs the `PreTokenGeneration` trigger and stores the claims of its
+   answer as [attributes of the user](#claims-of-the-token-trigger).
+5. It signs that user in at the emulator and returns the emulator's code to
    the application.
 
 The emulator gives no code while a pool requires MFA. For such a pool Tenka
-sets MFA to optional for the length of step 4 and then restores it. Requests
+sets MFA to optional for the length of step 5 and then restores it. Requests
 through the simulator wait during that time. Requests that go directly to the
 emulator do not. The pool carries the tag `tenka:mfa-required` until the
 requirement is back, so a simulator that stopped in between restores it at the
@@ -604,10 +606,37 @@ next start.
 
 Differences from Cognito:
 
-- A pool with a token trigger or an inbound federation trigger is refused, and
-  so is a pool whose users sign in with an email address or a phone number.
+- A pool with an inbound federation trigger is refused, and so is a pool whose
+  users sign in with an email address or a phone number.
 - The status of a user is `CONFIRMED`, not `EXTERNAL_PROVIDER`.
 - The emulator also calls `PreSignUp` with `PreSignUp_AdminCreateUser` when
   Tenka creates the user.
 - There is no Cognito session. Each sign-in goes to the identity provider.
 - Sign-ins in progress are kept in memory and end with the process.
+
+### Claims of the token trigger
+
+The AWS Emulator issues the tokens and does not run the
+[pre token generation trigger](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-lambda-pre-token-generation.html)
+for these sign-ins. Tenka calls it with the version 1 event
+`TokenGeneration_HostedAuth` before the code is issued. An ID token of the
+emulator contains the custom attributes of the user, so Tenka writes each
+claim in `claimsToAddOrOverride` to the attribute of the same name.
+
+The sign-in fails, and the attributes stay as they were, in these cases:
+
+- The function reports an error or gives an answer that Cognito would not
+  recognize. The application gets the error at its callback address.
+- A claim is not a `custom:` attribute of the pool, has an empty value, or is
+  missing from the `ReadAttributes` of the client.
+- The answer has `claimsToSuppress` or `groupOverrideDetails`.
+- `PreTokenGenerationConfig` selects `V2_0` or later.
+
+This differs from Cognito in the following ways:
+
+- The claims are visible as attributes in `AdminGetUser`. The events of later
+  sign-ins do not show them.
+- At each sign-in, Tenka removes the claims that the trigger no longer returns
+  and restores what the attributes held before. After a restart of the
+  simulator it no longer knows which attributes were claims, and keeps them.
+- The trigger does not run when the emulator issues tokens for a refresh token.

@@ -65,6 +65,7 @@ type FederatedSignIn struct {
 	requests map[string]federatedRequest
 	sessions map[string]federatedSession
 	logouts  map[string]federatedLogout
+	claims   map[claimedUser]map[string]suppliedClaim
 }
 
 // federatedRequest is one AuthnRequest that waits for its only answer.
@@ -88,7 +89,8 @@ func NewFederatedSignIn(owner PoolOwner, origin string, roots func() (*x509.Cert
 		return nil, err
 	}
 	return &FederatedSignIn{owner: owner, origin: hostedOrigin(u), key: key, certificate: certificate, roots: roots,
-		requests: map[string]federatedRequest{}, sessions: map[string]federatedSession{}, logouts: map[string]federatedLogout{}}, nil
+		requests: map[string]federatedRequest{}, sessions: map[string]federatedSession{}, logouts: map[string]federatedLogout{},
+		claims: map[claimedUser]map[string]suppliedClaim{}}, nil
 }
 
 // SigningCertificate returns the certificate for GetSigningCertificate.
@@ -160,9 +162,9 @@ func (f *FederatedSignIn) accepts(r *http.Request) bool {
 }
 
 type poolClient struct {
-	ClientId                                                                                                     string
-	CallbackURLs, LogoutURLs, AllowedOAuthFlows, AllowedOAuthScopes, SupportedIdentityProviders, WriteAttributes []string
-	AllowedOAuthFlowsUserPoolClient                                                                              bool
+	ClientId                                                                                                                     string
+	CallbackURLs, LogoutURLs, AllowedOAuthFlows, AllowedOAuthScopes, SupportedIdentityProviders, ReadAttributes, WriteAttributes []string
+	AllowedOAuthFlowsUserPoolClient                                                                                              bool
 }
 
 type poolProvider struct {
@@ -449,7 +451,7 @@ func (f *FederatedSignIn) consume(w http.ResponseWriter, r *http.Request, domain
 	if err != nil {
 		return err
 	}
-	target, err := f.signIn(r.Context(), pool, domain, pending.query, federatedUser{provider: provider.ProviderName, subject: subject, attributes: attributes})
+	target, err := f.signIn(r.Context(), pool, domain, pending.query, client, federatedUser{provider: provider.ProviderName, subject: subject, attributes: attributes})
 	var denied triggerRefusal
 	if errors.As(err, &denied) {
 		// Cognito reports a trigger's refusal to the application.
