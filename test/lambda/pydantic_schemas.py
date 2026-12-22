@@ -1,9 +1,11 @@
 """Draws random pydantic schemas and values. The same seed gives the same ones in both processes of
-test_pydantic_core.py, whichever pydantic_core each of them imports."""
+test_pydantic_core.py, whichever pydantic_core each of them imports. The other files share the classes, `stable` and
+`lacking` with it."""
 import dataclasses
 import enum
 import json
 import random
+import re
 
 import pydantic_core
 from pydantic_core import core_schema as cs
@@ -49,6 +51,56 @@ class Record:
 
     def __repr__(self):
         return f'Record({self.__dict__})'
+
+
+# A text in quotes, or an object without a representation of its own, `<... at 0x...>`, with names such as <lambda> in it.
+PARTS = re.compile(r"""'(?:[^'\\]|\\.)*(?:'|$)|"(?:[^"\\]|\\.)*(?:"|$)|(<(?:[^<>'"]|<[\w.]*>)* at )0x[0-9a-f]+>""", re.DOTALL)
+
+
+def stable(text):
+    """The text without the addresses of objects, which differ from process to process. Only a whole representation
+    outside quotes has one. A text of a case stays as it is, also if it looks like an address."""
+    return PARTS.sub(lambda part: f'{part[1]}?>' if part[1] else part[0], text)
+
+
+def lacking(schema, config=None):
+    """The refusals that a drawn schema and its configuration permit, in the words of the pure module."""
+    out = []
+
+    def settings(given):
+        for key, value in given.items() if isinstance(given, dict) else ():
+            out.append(f'the text of a ValidationError with the title {value!r}' if key == 'title' else f'config setting {key!r}={value!r}')
+
+    def walk(part):
+        for item in part if isinstance(part, (list, tuple)) else ():
+            walk(item)
+        if not isinstance(part, dict):
+            return
+        for key, value in part.items():
+            walk(value)
+            if key == 'config':
+                settings(value)
+            elif key in ('validation_alias', 'discriminator'):
+                out.append(f'the alias {value!r}')
+            elif key == 'function':
+                out.append(f'the function schema {value!r}')
+            elif key == 'pattern':
+                out.append(f'the pattern {value!r}')
+            elif key == 'on_error':
+                out.append(f'on_error={value!r}')
+            elif key == 'type' and value == 'date':
+                out.extend(f"{way} of schema type 'date'" for way in ('validation', 'serialization'))
+            elif key == 'steps' and value == []:
+                out.append('a chain without steps')
+            elif key == 'variadic_item_index' and isinstance(value, int) and isinstance(part.get('items_schema'), list):
+                out.extend(f'variadic_item_index={int(value)} {text} {len(part["items_schema"])} items' for text in ('on a tuple of', 'with'))
+            elif key == 'fields' and isinstance(value, dict):
+                known = {*cs.TypedDictField.__annotations__, *cs.ModelField.__annotations__}
+                out.extend(f'{sorted(field.keys() - known)} on field {name!r}' for name, field in value.items() if isinstance(field, dict))
+
+    settings(config)
+    walk(schema)
+    return out
 
 
 def same(value):

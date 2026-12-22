@@ -1,9 +1,11 @@
 """Draws cases at the borders of what pydantic-core accepts, for test_pydantic_core.py.
 
-Each function of GROUPS draws one case from a random.Random. It returns a text that shows the case, and a function
-that runs it. The drawing must not depend on the module, because both modules have to get the same cases.
+Each function of GROUPS draws one case from a random.Random. It returns a text that shows the case, a function that
+runs it and, if the case has something that the pure module lacks, the refusals that this permits. The drawing must not
+depend on the module, because both modules have to get the same cases. No object in a case shows its address, because a
+message can show a part of it.
 EVERY has the groups that are not drawn: each wrong value in each place of a schema, a configuration or a call.
-The pure module may refuse a case by the name of what it lacks, up to the part of the group that each table states."""
+The pure module may refuse a case only up to the part of the group that each table states."""
 import collections
 import copy
 import dataclasses
@@ -20,7 +22,7 @@ from pydantic_core import (
     TzInfo, Url, ValidationError, from_json)
 import pydantic_written
 from pydantic_core import core_schema as cs
-from pydantic_schemas import Letter, One, Record, Text, Word, is_endless
+from pydantic_schemas import Letter, One, Record, Text, Word, is_endless, lacking
 
 
 def chance(rng, part):
@@ -50,10 +52,16 @@ class Indexed:
     def __index__(self):
         return 3
 
+    def __repr__(self):
+        return 'Indexed()'
+
 
 class Floating:
     def __float__(self):
         return 2.5
+
+    def __repr__(self):
+        return 'Floating()'
 
 
 class Broken:
@@ -62,6 +70,9 @@ class Broken:
 
     def __eq__(self, other):
         raise ValueError('no comparison')
+
+    def __repr__(self):
+        return 'Broken()'
 
     __hash__ = object.__hash__
 
@@ -360,14 +371,14 @@ def every_wrong_schema():
     """Each case with one wrong part, for the validators and for the serializers."""
     for kind, parts in SCHEMAS.items():
         for schema in every_spoiled({'type': kind, **parts}, WRONG):
-            yield f'validator {schema}', lambda: SchemaValidator(schema).validate_python({'a': 1})
+            yield f'validator {schema}', lambda: SchemaValidator(schema).validate_python({'a': 1}), lacking(schema)
     for kind, parts in pydantic_written.SCHEMAS.items():
         for schema in every_spoiled({'type': kind, **parts}, pydantic_written.WRONG):
-            yield f'serializer {ascii(schema)}', lambda: SchemaSerializer(schema).to_json({'a': 1})
+            yield f'serializer {ascii(schema)}', lambda: SchemaSerializer(schema).to_json({'a': 1}), lacking(schema)
     for parts in pydantic_written.SERIALIZATIONS:
         for part in every_spoiled(parts, pydantic_written.WRONG):
             schema = {'type': 'any', 'serialization': part}
-            yield f'serialization {ascii(schema)}', lambda: SchemaSerializer(schema).to_json({'a': 1})
+            yield f'serialization {ascii(schema)}', lambda: SchemaSerializer(schema).to_json({'a': 1}), lacking(schema)
 
 
 def every_wrong_setting():
@@ -381,14 +392,16 @@ def every_wrong_setting():
     for key in [*CONFIG, 'validation_error_cause', 'ser_json_bytes', 'val_temporal_unit', 'polymorphic_serialization', 'frozen', 'extra_behavior']:
         for value in [*WRONG, 'utf8', 'infer', Text('utf8')]:
             for schema, given in configured:
-                yield f'config {key} {value!r} {schema["type"]}', lambda: SchemaValidator(schema, {key: value}).validate_python(given)
+                yield f'config {key} {value!r} {schema["type"]}', lambda: SchemaValidator(schema, {key: value}).validate_python(given), lacking(schema, {key: value})
     for key in pydantic_written.CONFIGURED:
         for value in pydantic_written.WRONG:
-            yield f'serializer config {key} {ascii(value)}', lambda: SchemaSerializer(cs.any_schema(), {key: value}).to_json({'a': float('inf')})
+            yield (f'serializer config {key} {ascii(value)}', lambda: SchemaSerializer(cs.any_schema(), {key: value}).to_json({'a': float('inf')}),
+                   lacking({}, {key: value}))
     for key in pydantic_written.FLAGS:
         for value in pydantic_written.WRONG:
             for way in ('to_json', 'to_python', 'function'):
-                yield f'{way} {key} {ascii(value)}', lambda: pydantic_written.called(way, cs.dict_schema(), None, {'a': float('inf')}, {key: value})
+                yield (f'{way} {key} {ascii(value)}', lambda: pydantic_written.called(way, cs.dict_schema(), None, {'a': float('inf')}, {key: value}),
+                       pydantic_written.LACKING_FLAGS & {key})
 
 
 # The pure module knows few of the settings.
@@ -418,7 +431,7 @@ def wrong_schemas(rng):
         except SchemaError as exc:
             return title, 'SchemaError', str(exc)
 
-    return f'{schema} {config} {value!r}', run
+    return f'{schema} {config} {value!r}', run, lacking(schema, config)
 
 
 # JSON
@@ -444,7 +457,7 @@ def json_texts(rng):
     shown = f'{len(text)} {text!r:.80} {text!r:.80}' if len(text) < 300 else f'{len(text)} {text[:60]!r} {text[-60:]!r}'
     if chance(rng, .5):
         flags = options(rng, allow_inf_nan=[True, False, 1], cache_strings=['all', 'keys', 'none', True, False, 'some', None], allow_partial=[False, 'off', 'on', True, 'x', 1])
-        return f'from_json {flags} {shown}', lambda: from_json(text, **flags)
+        return f'from_json {flags} {shown}', lambda: from_json(text, **flags), [f'allow_partial={mode!r}' for mode in ('on', True) if flags.get('allow_partial') is mode]
     schema = rng.choice([cs.any_schema(), cs.int_schema(), cs.float_schema(), cs.str_schema(), cs.list_schema(cs.any_schema()), cs.dict_schema()])
     return f'validate_json {schema} {shown}', lambda: SchemaValidator(schema).validate_json(text)
 
@@ -687,33 +700,46 @@ def classes(rng):
 
 # URLs
 
+FOREIGN = ['xn--mnchen-3ya.de', 'www.XN--a', 'xn--', 'münchen.de', '３']  # hosts that need the rules for international names
+
+
 def urls(rng):
     scheme = rng.choice(['http', 'http', 'https', 'HTTPS', 'ws', 'ftp', 'foo', 'mailto', 'a+b', 'data', 'file', '1a', ''])
     host = rng.choice([
-        'example.com', 'EXAMPLE.com.', 'a_b.c', '1.2.3.4', '0x1234', '192.00.2.1', '1.2.3', '256', '1.2.3.256', '0x', '0x.', '08', '1.0x7f.1', '4294967296', '1..2', 'a.1', 'a.0x', '.',
-        '..', 'a..b', 'xn--mnchen-3ya.de', 'www.XN--a', 'xn--', 'münchen.de', 'a%20b', '%41b', 'a%2eb', '%zz', 'a b', '[::1]', '[1::2', 'a]b', '', 'localhost', "a'b", 'a{b', 'a|b', 'a<b',
-        '\x7f', '%31', 'a!b', '1.2.3.4.5', '00000000000000000001', '0x00000000000000001', '３'])
+        *FOREIGN, 'example.com', 'EXAMPLE.com.', 'a_b.c', '1.2.3.4', '0x1234', '192.00.2.1', '1.2.3', '256', '1.2.3.256', '0x', '0x.', '08', '1.0x7f.1', '4294967296', '1..2', 'a.1', 'a.0x', '.',
+        '..', 'a..b', 'a%20b', '%41b', 'a%2eb', '%zz', 'a b', '[::1]', '[1::2', 'a]b', '', 'localhost', "a'b", 'a{b', 'a|b', 'a<b',
+        '\x7f', '%31', 'a!b', '1.2.3.4.5', '00000000000000000001', '0x00000000000000001'])
     user = rng.choice(['', '', '', 'u@', 'u:p@', ':p@', 'u:@', ':@', '@', 'a@b@', 'a:b:c@', 'ü :/@', 'a%zz:;=@'])
     port = rng.choice(['', '', '', ':', ':80', ':443', ':0', ':65535', ':65536', ':080', ':x', ':8\\', ':21', ':00000000000000000001', ':8 '])
     path = rng.choice(['', '', '/', '/a/b', '/a/../b', '/../..', '/a/./b/.', '/%2e%2E/x', '/a/.%2e', '//x', '/a//../b', '/c:/../x', '/c|/..', '/a b"<>`{}', '/é/%zz', '\\x\\..\\y', '/a^|[]', 'x/y',
                        '/a\tb', '/.', '/..', '/.//a', "/'"])
     query = rng.choice(['', '', '', '?', '?a=1&b=%41+c&&d', "?q='é\"<>#", '?a b', '?%zz', '?a=b=c&=x', '?\\', '?\x01'])
     fragment = rng.choice(['', '', '', '#', '#f g', '#a#b', '#é`<', '#\x00', '#\\', '#%'])
-    text = scheme + rng.choice([':', '://', '://', '://', '://', ':/', ':///', ':\\\\', '']) + user + host + port + path + query + fragment
-    text = rng.choice([text] * 8 + [f' {text}\n', f'{text}\x00', text.replace('a', 'a\t', 1), ' ', ''])
+    start = rng.choice([':', '://', '://', '://', '://', ':/', ':///', ':\\\\', ''])
+    text = scheme + start + user + host + port + path + query + fragment
+    text = rng.choice([text] * 8 + [f' {text}\n', f'{text}\x00', text.replace('a', 'a\t', 1)])
     flags = options(rng, strict=[True], max_length=[5, 20], preserve_empty_path=[True], allowed_schemes=[['http', 'foo']])
-    given = rng.choice([text, text, text, text.encode(), Text(text), 5])
+    given = rng.choice([text, text, text, text.encode(), Text(text)])
+    lacks = ['IPv6 addresses in URLs'] if host[:1] == '[' else []
+
+    def foreign(*names):
+        return [f'the internationalized host name {name!r} in a URL' for name in names if name]
 
     def parts(url):
         return (str(url), repr(url), url.scheme, url.username, url.password, url.host, url.port, url.path, url.query, url.fragment, url.query_params(), url.unicode_string(),
                 url.unicode_host(), url == Url(str(url)), copy.deepcopy(url), pickle.loads(pickle.dumps(url)), bool(url))
 
-    if chance(rng, .3):
-        return f'Url {given!r}', lambda: parts(Url(given, **({'preserve_empty_path': True} if chance(rng, .2) else {})))
     if chance(rng, .2):
         built = {'scheme': scheme, 'host': host} | options(rng, username=['u', ''], password=['p:', ''], port=[80, 0, 65536], path=['p', '/p', ''], query=['q=1', ''], fragment=['f', ''])
-        return f'Url.build {built}', lambda: parts(Url.build(**built))
-    return f'{flags} {given!r}', lambda: parts(SchemaValidator(cs.url_schema(**flags)).validate_python(given))
+        return f'Url.build {built}', lambda: parts(Url.build(**built)), lacks + foreign(host in FOREIGN and host) + ["the URL scheme 'file'"] * (scheme == 'file')
+    lacks += foreign(host in FOREIGN and (f'{host}x' if path == 'x/y' and not port else host), user == 'ü :/@' and 'ü ', not user + host + port and path == '/é/%zz' and 'é')
+    lacks += ["the URL scheme 'file'"] * f'{scheme}{start}{user}{host}{port}'.startswith('file:')
+    if chance(rng, .15):
+        given, lacks = rng.choice([' ', '', 5]), []
+    if chance(rng, .4):
+        chosen = {'preserve_empty_path': True} if chance(rng, .2) else {}
+        return f'Url {given!r} {chosen}', lambda: parts(Url(given, **chosen)), lacks
+    return f'{flags} {given!r}', lambda: parts(SchemaValidator(cs.url_schema(**flags)).validate_python(given)), lacks
 
 
 # errors and small types
@@ -768,7 +794,7 @@ def errors(rng):
         return repr(error), error.errors(**flags), text, error.title, error.error_count(), repr(copied)
 
     named = [{**line, 'type': custom if isinstance(line['type'], PydanticCustomError) else line['type']} for line in lines]
-    return f'title {title!r} {named} {mode} {hide} {flags} {indent}', shown
+    return f'title {title!r} {named} {mode} {hide} {flags} {indent}', shown, lacking({}, {'title': title}) if title == 5 else ()
 
 
 # patterns
@@ -778,26 +804,37 @@ def patterns(rng):
     plain = ['a', 'b', '1', ' ', 'é', '\\.', '.', '\\d', '\\w', '\\s', '\\S', '\\W', '\\D', '\\b', '^', '$', '[a-c]', '[^a]', '[\\w-]', '[^\\d]', '[0-9_]', '[é-ü]', '\\n', '_']
     odd = ['K', 'ſ', '\\B', '\\A', '\\z', '\\Z', '\\x41', '\\u{e9}', '\\pL', '\\p{Lu}', '[[:alpha:]]', '[a&&b]', '[]a]', '[a-', '[\\]]', '[-a]', '[a-c--b]', '\\1', '{', '\\q', '(']
 
+    drawn = []
+
+    def rare(part, choices, others):
+        """One of the choices, or one of the others, which the pure module may refuse."""
+        if chance(rng, part):
+            drawn.append(rng.choice(others))
+            return drawn[-1]
+        return rng.choice(choices)
+
+    def repeated():
+        item = rng.choice(plain)
+        if item in ('\\b', '^', '$'):
+            drawn.append(item)
+        return item + rare(.05, ['*', '+', '?', '{2}', '{1,2}', '*?', '+?', '??', '{2,}'], ['{,2}', '{2,1}', '++', '{', '**'])
+
     def part(depth):
-        if chance(rng, .03):
-            return rng.choice(odd)
         return rng.choice([
-            lambda: rng.choice(plain), lambda: rng.choice(plain),
-            lambda: '(' + (rng.choice(['', '?:', '?:', '?i:', '?P<n>', '?s-i:', '?m:']) if chance(rng, .95) else rng.choice(['?x: ', '?=', '?<n>', '?u:', '?'])) + joined(depth - 1) + ')'
-            if depth else 'a',
-            lambda: rng.choice(plain) + (rng.choice(['*', '+', '?', '{2}', '{1,2}', '*?', '+?', '??', '{2,}']) if chance(rng, .95) else rng.choice(['{,2}', '{2,1}', '++', '{', '**']))])()
+            lambda: rare(.06, plain, odd), lambda: rare(.06, plain, odd), repeated, lambda: 'a' if depth == 0 else
+            '(' + rare(.05, ['', '?:', '?:', '?i:', '?P<n>', '?s-i:', '?m:'], ['?x: ', '?=', '?<n>', '?u:', '?']) + joined(depth - 1) + ')'])()
 
     def joined(depth):
         return '|'.join(''.join(part(depth) for _ in range(rng.randint(1, 3))) for _ in range(rng.choice([1, 1, 1, 2])))
 
-    pattern = (rng.choice(['', '^', '(?i)', '(?s)', '(?m)']) if chance(rng, .97) else rng.choice(['(?x)', '(?-u)', '(?ii)', '(?i-i)'])) + joined(2) + rng.choice(['', '', '$'])
+    pattern = rare(.03, ['', '^', '(?i)', '(?s)', '(?m)'], ['(?x)', '(?-u)', '(?ii)', '(?i-i)']) + joined(2) + rng.choice(['', '', '$'])
     texts = [''.join(rng.choice('aabbAcéÉKkſs1_ \n.-٣\u212a') for _ in range(rng.randint(0, 6))) for _ in range(4)]
 
     def run():
         validator = SchemaValidator(cs.str_schema(pattern=pattern))
         return [validator.isinstance_python(text) for text in texts]
 
-    return f'{pattern!r} {texts}', run
+    return f'{pattern!r} {texts}', run, [f'the pattern {pattern!r}'] if drawn or pattern.count('<n>') > 1 else []
 
 
 # GROUPS: the function, how many cases it draws, and the part of them that the pure module may refuse.
@@ -807,26 +844,3 @@ GROUPS = {
     'patterns': (patterns, 150, .35), 'written values': (pydantic_written.written_values, 1500, .05), 'serializers': (pydantic_written.serializers, 2000, .05),
     'wrong serializers': (pydantic_written.wrong_serializers, 1000, .06),
 }
-
-# What a refusal of a drawn case may name, and a pattern that the text of such a case holds, where {0} stands for
-# what the refusal quotes: a refusal of something
-# that a case does not have compares nothing, and hides what the case is about.
-REFUSALS = [
-    (r"config setting '(\w+)'=", '{0}'),
-    (r'the alias ', 'alias|discriminator'),
-    (r'the function schema ', 'function'),
-    (r'the pattern (.*?)(?: at position \d+| on the text .*)?$', '{0}'),
-    (r'the internationalized host name ', r'(?i)xn--|[^\x00-\x7f]|\\x[c-f]|%'),
-    (r'the URL scheme ', '://|:'),
-    (r'IPv6 addresses in URLs', r'\['),
-    (r'the text of a ValidationError with the title ', 'title'),
-    (r'variadic_item_index=', 'variadic_item_index'),
-    (r'python-mode serialization of iterators', 'holds an iterator|iter\\(|Source'),
-    (r'serialize_as_any', 'serialize_as_any'),
-    (r'polymorphic_serialization', 'polymorphic_serialization'),
-    (r'allow_partial=', 'allow_partial'),
-    (r"serialization of schema type '(\w+)'", '{0}'),
-    (r"validation of schema type '(\w+)'", '{0}'),
-    (r'a chain without steps', 'chain'),
-    (r"\['(\w+)'", '{0}'),  # options that a schema type does not take
-]

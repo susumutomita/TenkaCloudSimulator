@@ -28,6 +28,8 @@ import warnings
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Set, Tuple, Union
 
+from pydantic_schemas import stable
+
 MODULE = Path(__file__).resolve().parents[2] / 'internal/aws/provision/pydantic_core.py'
 
 
@@ -64,24 +66,6 @@ def check_side(pure_dir):
     assert bool(pure_dir) == origin.endswith('_pydantic_core.py'), origin
 
 
-def stable(text):
-    text = re.sub(r"'pydantic_core\._pydantic_core\.(\w+)'", r"'\1'", text)  # how C code names a type
-    for address in ADDRESSES:
-        text = address.sub(r'\1?', text)
-    return text
-
-
-# The address in the representation of an object, `<... at 0x...>`, or what an error message kept of it after it
-# cut the middle out. Other text stays as it is.
-INSIDE = r"<(?:[^<>']|<[\w.]*>)*"  # the start of such a representation, with names such as <lambda> in it
-ADDRESSES = [re.compile(part) for part in (
-    rf'({INSIDE} at )0x[0-9a-f]+(?=>|\.\.\.)',
-    r'( at )0x[0-9a-f]{8,}(?=>)',  # the start of the representation is cut
-    rf'({INSIDE}\.\.\.(?:(?:a?t)? )?)(?:0?x)?[0-9a-f]+(?=>)',
-    r'(\.\.\.(?:(?:a?t)? )?)(?:(?:0?x)[0-9a-f]{6,}|[0-9a-f]{8,})(?=>)',
-)]
-
-
 def around(*texts):
     """The texts from a little before their first difference."""
     start = max(0, next((i for i, chars in enumerate(zip(*texts)) if len(set(chars)) > 1), min(map(len, texts))) - 200)
@@ -92,10 +76,10 @@ def compare(script):
     with tempfile.TemporaryDirectory() as pure_dir:
         build_pure_package(pure_dir)
         sides = {'native': start_side(script, None), 'pure': start_side(script, pure_dir)}
-        native, pure = (finish_side(*side) for side in sides.items())
+        (native, lacks), (pure, _) = (finish_side(*side) for side in sides.items())
     keys = list(dict.fromkeys([*native, *pure]))
     different = [k for k in keys if native.get(k) != pure.get(k)]
-    refusals = {k for k in different if k in native and is_refusal(k, pure.get(k))}
+    refusals = {k for k in different if k in native and is_refusal(pure.get(k), lacks.get(k, ()))}
     different = [k for k in different if k not in refusals]
     different += too_many(keys, {k for k in refusals if native[k] != ['crashed']})
     for key in different[:int(os.environ.get('SHOW', '15'))]:
@@ -112,19 +96,13 @@ def group_of(key):
     return match and match[1]
 
 
-def is_refusal(key, result):
-    """Whether the pure module refused a drawn case by the name of something that the case has. Only drawn cases
-    may be refused here."""
-    from pydantic_drawn import REFUSALS
-
-    if not group_of(key) or result is None or result[:2] != ['raised', 'NotImplementedError']:
+def is_refusal(result, lacks):
+    """Whether the pure module refused a case with one of the refusals that were drawn with it, word for word. A refusal
+    of something that the case does not have compares nothing. It fails here even if it would do no harm."""
+    if result is None or result[:2] != ['raised', 'NotImplementedError']:
         return False
-    case = key.partition('|')[2]
-    for named, held in REFUSALS:
-        match = re.match(f'pure pydantic_core does not implement {named}', result[2])
-        if match and re.search(held.format(*map(re.escape, match.groups())) if match.groups() else held, case):
-            return True
-    return False
+    refusal = re.sub(r'^(.* the pattern .*) at position \d+$', r'\1', result[2], flags=re.DOTALL)
+    return refusal in {f'pure pydantic_core does not implement {text}' for text in lacks}
 
 
 def too_many(keys, refusals):
@@ -136,7 +114,7 @@ def too_many(keys, refusals):
             for name, (*_, part) in {**GROUPS, **EVERY}.items() if refused[name] > part * drawn[name]]
 
 
-results = {}
+results, permitted = {}, {}
 PURE = bool(os.environ.get('PYTHONPATH'))
 
 
@@ -153,21 +131,27 @@ def outcome(function):
             return [*out, type(other).__name__]
 
 
-def record(key, function):
+def record(key, function, lacks=()):
+    """Runs a case. `lacks` has the refusals of the pure module that this case permits."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         try:
             out = outcome(function)
         except Exception as exc:
+            if type(exc) is NameError:  # a mistake in the case, on which both modules would agree
+                raise
             kind = 'NotImplementedError' if isinstance(exc, NotImplementedError) else type(exc).__name__
-            out = ['raised', kind, str(exc) if type(exc).__name__ != 'Speechless' else '']
+            text = str(exc) if type(exc).__name__ != 'Speechless' else ''
+            out = ['raised', kind, re.sub(r"'pydantic_core\._pydantic_core\.(\w+)'", r"'\1'", text)]  # how C code names a type
         except BaseException as exc:
             if type(exc).__name__ != 'PanicException':  # the native module crashed, so a refusal is the only answer
                 raise
             out = ['crashed']
     notes = [str(w.message) for w in caught if 'Pydantic serializer' in str(w.message)]
-    key = f'{len(results):05} {key}'
-    results[stable(key)] = [stable(x) for x in out + notes]
+    key = stable(f'{len(results):05} {key}')
+    results[key] = [stable(x) for x in out + notes]
+    if lacks:
+        permitted[key] = [stable(text) for text in lacks]
 
 
 def refused(key, function, option, native='ok'):
@@ -185,6 +169,9 @@ def refused(key, function, option, native='ok'):
 
 def check_comparison():
     """The comparison itself has to notice a silent answer, the refusal of another option and a changed text."""
+    from pydantic_drawn import urls
+    from pydantic_schemas import lacking
+
     global PURE
 
     def refuse():
@@ -195,13 +182,34 @@ def check_comparison():
         refused('option', function, 'the option a')
     refused('option', refuse, 'the option b')
     assert [text == 'ok' for text in results.values()] == [False, True, False, False, False], results
-    assert stable("'0x12' <a at 0x12> <...f2> <b at 0x1...>") == "'0x12' <a at ?> <...?> <b at ?...>" and stable('0x12') != stable('0x34')
-    assert stable('cat at a>') != stable('cat at b>') and stable('x...a>') != stable('x...b>')
-    assert stable('<function f.<locals>.<lambda> at 0x1a>') == '<function f.<locals>.<lambda> at ?>'
-    key = "00001 drawn urls | 0 'http://xn--a.b'"
-    assert is_refusal(key, ['raised', 'NotImplementedError', "pure pydantic_core does not implement the internationalized host name 'a' in a URL"])
-    for message in ('', 'pure pydantic_core does not implement serialize_as_any', "pure pydantic_core does not implement config setting 'strict'=1"):
-        assert not is_refusal(key, ['raised', 'NotImplementedError', message]), message
+
+    # the address of an object is no difference, a text that looks like one is
+    objects = [object(), lambda: None, b'<a at 0x1>', 'it\'s "0x1"', len]
+    assert stable(repr([object(), object()])) == '[<object object at ?>, <object object at ?>]'
+    assert stable(repr(objects)) == repr(objects).replace(hex(id(objects[0])), '?').replace(hex(id(objects[1])), '?')
+    for text in ('abc at 0x12345678>', '<a at 0x12345678>', 'x...12345678>', '"<a at 0x12345678>', "'<a at 0x12345678>", '\'""<a at 0x12345678>'):
+        for shown in (repr(text), repr(text.encode()), repr([text]), json.dumps(text), text.lstrip('<')):
+            assert stable(shown) == shown, shown
+
+    # a drawn case may be refused for what it has, and for nothing else
+    drawn = [urls(random.Random(index)) for index in range(500)]
+    for text, shows in {"the URL scheme 'file'": r"\bfile[:']", 'IPv6 addresses in URLs': r'\[[:1]', "the internationalized host name 'xn--' in a URL": 'xn--(?!m)',
+                        "the internationalized host name 'example.com' in a URL": None}.items():
+        refusal = ['raised', 'NotImplementedError', f'pure pydantic_core does not implement {text}']
+        permits = [shown for shown, *_ in drawn if shows and re.search(shows, shown)]
+        assert [shown for shown, _, lacks in drawn if is_refusal(refusal, lacks)] == permits and bool(permits) == bool(shows), text
+    assert is_refusal(['raised', 'NotImplementedError', "pure pydantic_core does not implement the pattern '(' at position 1"], lacking({'pattern': '('}))
+    config = lacking({'type': 'str'}, {'strict': 1})
+    for text, permits in (("config setting 'strict'=1", True), ("config setting 'strict'=0", False), ("config setting 'title'=1", False), ('serialize_as_any', False)):
+        refusal = f'pure pydantic_core does not implement {text}'
+        assert is_refusal(['raised', 'NotImplementedError', refusal], config) == permits, text
+        assert not is_refusal(['raised', 'ValueError', refusal], config) and not is_refusal(['ok', refusal], config)
+
+    try:
+        record('mistake', lambda: no_such_name)
+    except NameError:
+        return
+    raise AssertionError('a mistake in a case has to end the run')
 
 
 class Color(enum.Enum):
@@ -223,6 +231,10 @@ class Plain(enum.Enum):
 
 class Text(str):
     pass
+
+
+def numbers(items):
+    yield from items
 
 
 class Whole(int):
@@ -539,7 +551,7 @@ def jsonable_cases():
         datetime.timedelta(days=400, seconds=3, microseconds=5), datetime.timedelta(seconds=-61), datetime.timedelta(0),
         pathlib.PurePosixPath('/a'), {1: 2, None: 3, 1.5: 5, (1, 'a'): 6, Color.RED: 7, False: 0}, object(), int,
         complex(1, 2), cycle, {'é\u2028\x7f"\\/\t': '\x00\b\f\r\n'}, [1e16, 1e15, 1e-5, 1e-7, 1.5e300, 2e22, -1e-5],
-        {'b': [], 'c': {}}, '\ud800', '😀é',
+        {'b': [], 'c': {}}, '\ud800', '😀é', memoryview(b'm'),
     ]
     for value in values:
         record(f'jsonable {value!r:.60}', lambda: pydantic_core.to_jsonable_python(value))
@@ -872,6 +884,9 @@ def serializer_cases():
 
     record('iterator', lambda: anything.to_json(iter([1, {2}])))
     record('iterator key', lambda: anything.to_json({iter([1]): 1}))
+    for make in (iter, enumerate, numbers):
+        record(f'iterator {make.__name__}', lambda: (anything.to_json(make([1, 2])), pydantic_core.to_jsonable_python(make([1, 2]))))
+        record(f'iterator {make.__name__} as int', lambda: SchemaSerializer(cs.int_schema()).to_json(make([1, 2])))
     refused('iterator python', lambda: anything.to_python(iter([1])), 'python-mode serialization of iterators')
     refused('iterator python key', lambda: anything.to_python({iter([1]): 1}), 'python-mode serialization of iterators')
 
@@ -925,12 +940,12 @@ def drawn_cases():
         if name not in os.environ.get('RANDOM_GROUPS', name).split(','):
             continue
         for index in range(int(count * scale)):
-            shown, function = draw(random.Random(f'{seed} {name} {index}'))
-            record(f'drawn {name} | {index} {shown}', function)
+            shown, function, *lacks = draw(random.Random(f'{seed} {name} {index}'))
+            record(f'drawn {name} | {index} {shown}', function, *lacks)
     for name, (every, _) in EVERY.items() if scale else ():
         if name in os.environ.get('RANDOM_GROUPS', name).split(','):
-            for shown, function in every():
-                record(f'drawn {name} | {shown}', function)
+            for shown, function, *lacks in every():
+                record(f'drawn {name} | {shown}', function, *lacks)
 
 
 class Tokens:
@@ -1439,7 +1454,7 @@ if __name__ == '__main__':
                       drawn_cases):
             if group is drawn_cases or 'RANDOM_GROUPS' not in os.environ:
                 group()
-        print(json.dumps(results))
+        print(json.dumps([results, permitted]))
     else:
         check_comparison()
         sys.exit(compare(__file__))
