@@ -251,7 +251,9 @@ resolve:
   AWS CDK does. The function must be in the same stack. Before each step, Tenka
   asks the emulator's IAM whether the function's role allows it. This check
   covers the policies of the role. It does not read the policy of a bucket or
-  a key, so a `Deny` there has no effect on the copy.
+  a key, so a `Deny` there has no effect on the copy. The deployment fails if a
+  statement for one of its steps has a condition whose value Tenka does not
+  know, such as `aws:SourceIp`.
 
 The emulator sends the requests for these three to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.
