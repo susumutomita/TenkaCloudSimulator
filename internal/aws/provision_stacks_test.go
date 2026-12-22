@@ -1087,6 +1087,11 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 			t.Errorf("a message that no stack sent changed a pool: %v %+v", err, f.answers)
 		}
 	}
+	f.answers, f.resources["PoolTenkaMfa"], f.resources["OtherTenkaMfa"] = nil, strings.Replace(asking, "CREATE_IN_PROGRESS", "CREATE_COMPLETE", 1), asking
+	if err := answer(request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" || f.called("SetUserPoolMfaConfig") != before {
+		t.Errorf("the change of another resource changed a pool: %v %+v", err, f.answers)
+	}
+	delete(f.resources, "OtherTenkaMfa")
 	f.answers, f.resources["PoolTenkaMfa"], f.state = nil, asking, "UPDATE_COMPLETE"
 	if err := answer(request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" || f.called("SetUserPoolMfaConfig") != before {
 		t.Errorf("a request changed a pool of an idle stack: %v %+v", err, f.answers)
