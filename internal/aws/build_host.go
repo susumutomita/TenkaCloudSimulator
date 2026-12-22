@@ -141,45 +141,24 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 	targets := []agentTarget{dialer(h.builds.front.host), h.serve(h.credentials(token), nil)}
 	ca := h.builds.ca
 	args := []string{"run", "--interactive", "--rm", "--pull=never", "--name", h.name, "--network", h.builds.network, "--user", "0"}
-	names := h.builds.hostNames()
-	services := map[int]http.Handler{} // by the port that the container calls
-	published := h.builds.routes.namesDistributions()
-	var zones []string // whose names appear during the build
-	if len(names) != 0 || published {
-		proxy, err := h.builds.hostProxy()
-		if err != nil {
-			return nil, err
-		}
-		services[443] = proxy
-		if published {
-			services[443] = h.sites.or(h.builds.routes.emulator, proxy)
-			zones = []string{"*." + distributionZone}
-		}
+	hosts, err := h.hosts(ctx)
+	if err != nil {
+		return nil, err
 	}
 	if h.order.Privileged {
 		args = append(args, "--privileged", "--volume", "/var/lib/docker")
-		if h.builds.routes.delegated("ecr") {
-			registry, err := h.builds.routes.emulator.registry(ctx, h.order.Region)
-			if err != nil {
-				return nil, &catalog.BuildFailure{Code: "CLIENT_ERROR", Message: err.Error()}
-			}
-			if registry != nil {
-				names = append(names, registry.name)
-				services[registry.port] = registry
-			}
-		}
 	}
-	if len(services) != 0 {
-		authority, certificate, err := hostCertificate(append(zones, names...), time.Now())
+	if len(hosts.services) != 0 {
+		authority, certificate, err := hostCertificate(append(hosts.zones, hosts.names...), time.Now())
 		if err != nil {
 			return nil, err
 		}
 		ca += authority
-		for port, service := range services {
+		for port, service := range hosts.services {
 			ports = append(ports, port)
 			targets = append(targets, h.serve(service, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{certificate}}))
 		}
-		for _, name := range names {
+		for _, name := range hosts.names {
 			args = append(args, "--add-host", name+":127.0.0.1")
 		}
 	}
@@ -193,7 +172,7 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if published {
+	if len(hosts.zones) != 0 {
 		go h.sites.follow(agent.open, h.builds.routes.emulator, agent.resolve)
 	}
 	if h.order.Privileged {
@@ -212,6 +191,55 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 		env[name] = agentCABundle
 	}
 	return env, nil
+}
+
+// hostedServices are the hosts that a build reaches on its own loopback.
+type hostedServices struct {
+	names    []string             // known when the container starts
+	zones    []string             // whose names appear during the build
+	services map[int]http.Handler // by the port that the container calls
+}
+
+func (h *buildHost) hosts(ctx context.Context) (*hostedServices, error) {
+	hosts := &hostedServices{names: h.builds.hostNames(), services: map[int]http.Handler{}}
+	published := h.builds.routes.namesDistributions()
+	if len(hosts.names) != 0 || published {
+		proxy, err := h.builds.hostProxy()
+		if err != nil {
+			return nil, err
+		}
+		if published {
+			proxy = h.sites.or(h.builds.routes.emulator, proxy)
+			hosts.zones = []string{"*." + distributionZone}
+		}
+		hosts.services[443] = proxy
+	}
+	if !h.order.Privileged || !h.builds.routes.delegated("ecr") {
+		return hosts, nil
+	}
+	registry, err := h.builds.routes.emulator.registry(ctx, h.order.Region)
+	if err != nil {
+		return nil, &catalog.BuildFailure{Code: "CLIENT_ERROR", Message: err.Error()}
+	}
+	if registry == nil {
+		return hosts, nil
+	}
+	// The AWS Emulator replaces the registry's name in AWS by its own in some
+	// properties of a stack, and keeps it in others.
+	for _, place := range []struct {
+		name string
+		port int
+	}{{registry.name, registry.port}, {registry.official, 443}} {
+		known := slices.Contains(hosts.names, place.name)
+		if place.name == "" || known && place.port == 443 {
+			continue // --build-host decides about this name.
+		}
+		if !known {
+			hosts.names = append(hosts.names, place.name)
+		}
+		hosts.services[place.port] = registry.or(hosts.services[place.port])
+	}
+	return hosts, nil
 }
 
 // startDocker starts the Docker daemon of the image, as the images of CodeBuild

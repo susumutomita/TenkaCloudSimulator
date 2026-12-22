@@ -26,6 +26,7 @@ const registryPart = 8 << 20
 type emulatorRegistry struct {
 	name     string
 	port     int
+	official string // the registry's name in AWS, on the port of HTTPS
 	emulator *localEmulator
 	proxy    http.Handler
 }
@@ -52,10 +53,13 @@ func (e *localEmulator) registry(ctx context.Context, region string) (*emulatorR
 		}
 	}
 	registry := &emulatorRegistry{name: location.Hostname(), port: port, emulator: e}
+	if prefix := registryPrefix.FindString(registry.name); prefix != "" {
+		registry.official = prefix + "amazonaws.com"
+	}
 	registry.proxy = &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(&url.URL{Scheme: "https", Host: e.host})
-			r.Out.Host = registry.authority()
+			r.Out.Host = strings.ToLower(r.In.Host)
 			// A Connection header can name other headers, and the proxy drops those.
 			if token := r.In.Header.Get("Authorization"); token != "" {
 				r.Out.Header.Set("Authorization", token)
@@ -77,6 +81,9 @@ const (
 	repositoryName = repositoryPart + `(?:/` + repositoryPart + `)*`
 )
 
+// registryPrefix names the account and the Region of a registry.
+var registryPrefix = regexp.MustCompile(`^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]{1,32}\.`)
+
 var registryPath = regexp.MustCompile(`^/v2/(?:` + repositoryName + `/(?:manifests/[A-Za-z0-9_][A-Za-z0-9_.:-]*|blobs/sha256:[0-9a-f]{64}|blobs/uploads/[A-Za-z0-9_-]*|referrers/sha256:[0-9a-f]{64}|tags/list))?$`)
 
 // accepts tells the requests of a registry client from others. The same
@@ -96,7 +103,7 @@ func (r *emulatorRegistry) accepts(request *http.Request) bool {
 			return false
 		}
 	}
-	return strings.EqualFold(request.Host, r.authority()) && registryPath.MatchString(request.URL.EscapedPath())
+	return r.serves(request.Host) && registryPath.MatchString(request.URL.EscapedPath())
 }
 
 // authority is the host as clients write it, without the port of HTTPS.
@@ -105,6 +112,25 @@ func (r *emulatorRegistry) authority() string {
 		return r.name
 	}
 	return r.name + ":" + strconv.Itoa(r.port)
+}
+
+// serves reports whether a client means this registry by the host.
+func (r *emulatorRegistry) serves(host string) bool {
+	return strings.EqualFold(host, r.authority()) || r.official != "" && strings.EqualFold(host, r.official)
+}
+
+// or shares a port with another service, which may be nil.
+func (r *emulatorRegistry) or(next http.Handler) http.Handler {
+	if next == nil {
+		return r
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if r.serves(request.Host) {
+			r.ServeHTTP(w, request)
+			return
+		}
+		next.ServeHTTP(w, request)
+	})
 }
 
 // ServeHTTP passes the requests of a registry client on.
@@ -146,7 +172,7 @@ func (r *emulatorRegistry) upload(w http.ResponseWriter, request *http.Request) 
 			http.Error(w, "invalid upload", http.StatusBadRequest)
 			return
 		}
-		part.Host = r.authority()
+		part.Host = strings.ToLower(request.Host)
 		part.Header.Set("Authorization", request.Header.Get("Authorization"))
 		part.Header.Set("Content-Type", "application/octet-stream")
 		if place := request.Header.Get("Content-Range"); place != "" && last && !split {

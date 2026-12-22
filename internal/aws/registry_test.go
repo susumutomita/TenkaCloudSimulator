@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -21,7 +22,10 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
-const tideRegistry = "000000000000.dkr.ecr.us-east-1.localhost"
+const (
+	tideRegistry = "000000000000.dkr.ecr.us-east-1.localhost"
+	tideOfficial = "000000000000.dkr.ecr.us-east-1.amazonaws.com"
+)
 
 // repositoryAnswer is the DescribeRepositories answer of the AWS Emulator.
 func repositoryAnswer(uri string) string {
@@ -53,9 +57,12 @@ func TestTheRegistryIsNamedByItsRepositories(t *testing.T) {
 	none := func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "", http.StatusTeapot) }
 	for uri, port := range map[string]int{tideRegistry + ":45489/tides": 45489, tideRegistry + "/tides": 443} {
 		registry, err := tideEmulator(t, uri, none).registry(t.Context(), "us-east-1")
-		if err != nil || registry.name != tideRegistry || registry.port != port {
+		if err != nil || registry.name != tideRegistry || registry.port != port || registry.official != tideOfficial {
 			t.Errorf("%s: %+v, %v", uri, registry, err)
 		}
+	}
+	if registry, err := tideEmulator(t, "registry.localhost:5000/tides", none).registry(t.Context(), "us-east-1"); err != nil || registry.official != "" {
+		t.Errorf("a registry without an account and a Region: %+v, %v", registry, err)
 	}
 	if registry, err := tideEmulator(t, "", none).registry(t.Context(), "us-east-1"); registry != nil || err != nil {
 		t.Errorf("a Region without a repository: %+v, %v", registry, err)
@@ -95,19 +102,22 @@ func TestTheRelayServesOnlyTheRegistry(t *testing.T) {
 	}
 	const host, manifest, token = tideRegistry + ":45489", "/v2/tides/high/manifests/low", "Basic dGlkZQ=="
 	for reason, refused := range map[string][]string{
-		"another path":         {host, "/", "Authorization", token},
-		"an API of AWS":        {host, "/v2/apis", "Authorization", token},
-		"a path without a /":   {host, "/v2", "Authorization", token},
-		"a signature":          {host, manifest, "Authorization", "AWS4-HMAC-SHA256 Credential=a"},
-		"two authorizations":   {host, manifest, "Authorization", token, "Authorization", "AWS4-HMAC-SHA256 Credential=a"},
-		"no authorization":     {host, manifest},
-		"a signed query":       {host, manifest + "?X-Amz-Algorithm=AWS4-HMAC-SHA256", "Authorization", token},
-		"an unclear query":     {host, manifest + "?a;x-amz-algorithm=AWS4-HMAC-SHA256", "Authorization", token},
-		"another host":         {"forecasts.s3.amazonaws.com", manifest, "Authorization", token},
-		"another port":         {tideRegistry + ":1", manifest, "Authorization", token},
-		"no port":              {tideRegistry, manifest, "Authorization", token},
-		"a path that goes up":  {host, "/v2/tides/../../restapis/manifests/low", "Authorization", token},
-		"a path that hides it": {host, "/v2/tides%2f..%2f..%2frestapis/manifests/low", "Authorization", token},
+		"another path":               {host, "/", "Authorization", token},
+		"an API of AWS":              {host, "/v2/apis", "Authorization", token},
+		"a path without a /":         {host, "/v2", "Authorization", token},
+		"a signature":                {host, manifest, "Authorization", "AWS4-HMAC-SHA256 Credential=a"},
+		"two authorizations":         {host, manifest, "Authorization", token, "Authorization", "AWS4-HMAC-SHA256 Credential=a"},
+		"no authorization":           {host, manifest},
+		"a signed query":             {host, manifest + "?X-Amz-Algorithm=AWS4-HMAC-SHA256", "Authorization", token},
+		"an unclear query":           {host, manifest + "?a;x-amz-algorithm=AWS4-HMAC-SHA256", "Authorization", token},
+		"another host":               {"forecasts.s3.amazonaws.com", manifest, "Authorization", token},
+		"another port":               {tideRegistry + ":1", manifest, "Authorization", token},
+		"no port":                    {tideRegistry, manifest, "Authorization", token},
+		"another account":            {"111111111111.dkr.ecr.us-east-1.amazonaws.com", manifest, "Authorization", token},
+		"another Region":             {"000000000000.dkr.ecr.eu-west-1.amazonaws.com", manifest, "Authorization", token},
+		"the port of the other name": {tideOfficial + ":45489", manifest, "Authorization", token},
+		"a path that goes up":        {host, "/v2/tides/../../restapis/manifests/low", "Authorization", token},
+		"a path that hides it":       {host, "/v2/tides%2f..%2f..%2frestapis/manifests/low", "Authorization", token},
 	} {
 		if w := ask("GET", refused[0], refused[1], "", refused[2:]...); w.Code != http.StatusNotFound || len(seen) != 0 {
 			t.Fatalf("%s: %d, %v", reason, w.Code, seen)
@@ -120,6 +130,15 @@ func TestTheRelayServesOnlyTheRegistry(t *testing.T) {
 	if want := []string{"PUT " + host + manifest + " " + token + "  {}", "GET " + host + "/v2/   "}; !slices.Equal(seen, want) {
 		t.Errorf("%q", seen)
 	}
+	seen = nil
+	ask("PUT", strings.ToUpper(tideOfficial), manifest, "{}", "Authorization", token)
+	if want := []string{"PUT " + tideOfficial + manifest + " " + token + "  {}"}; !slices.Equal(seen, want) {
+		t.Errorf("under the name in AWS: %q", seen)
+	}
+	registry.official = ""
+	if w := ask("GET", "", manifest, "", "Authorization", token); w.Code != http.StatusNotFound {
+		t.Errorf("%d without a host", w.Code)
+	}
 	registry.port = 443
 	seen = nil
 	if ask("GET", tideRegistry, "/v2/", ""); !slices.Equal(seen, []string{"GET " + tideRegistry + "/v2/   "}) {
@@ -127,15 +146,91 @@ func TestTheRelayServesOnlyTheRegistry(t *testing.T) {
 	}
 }
 
+func TestABuildReachesTheRegistryUnderBothNames(t *testing.T) {
+	const port = 45489
+	for name, test := range map[string]struct {
+		uri      string
+		mapped   []string // by --build-host
+		prepare  func(*buildHost)
+		names    []string
+		services map[string]string // the service that answers at a host and port
+	}{
+		"a local name": {uri: tideRegistry + ":45489/tides", names: []string{tideRegistry, tideOfficial},
+			services: map[string]string{tideRegistry + ":45489": "registry", tideOfficial: "registry", "tides.example": "none"}},
+		"a mapped host at the same port": {uri: tideRegistry + ":45489/tides", mapped: []string{"tides.example"}, names: []string{"tides.example", tideRegistry, tideOfficial},
+			services: map[string]string{tideRegistry + ":45489": "registry", tideOfficial: "registry", "tides.example": "mapped", "other.example": "none"}},
+		"a mapped name of the registry": {uri: tideRegistry + ":45489/tides", mapped: []string{tideOfficial}, names: []string{tideOfficial, tideRegistry},
+			services: map[string]string{tideRegistry + ":45489": "registry", tideOfficial: "mapped"}},
+		"a mapped local name": {uri: tideRegistry + ":45489/tides", mapped: []string{tideRegistry}, names: []string{tideRegistry, tideOfficial},
+			services: map[string]string{tideRegistry + ":45489": "registry", tideRegistry: "mapped", tideOfficial: "registry"}},
+		"the name in AWS": {uri: tideOfficial + "/tides", names: []string{tideOfficial}, services: map[string]string{tideOfficial: "registry"}},
+		"no repository":   {names: []string{}},
+		"a build without a Docker daemon": {uri: tideRegistry + ":45489/tides", names: []string{},
+			prepare: func(h *buildHost) { h.order.Privileged = false }},
+		"a registry of Tenka": {uri: tideRegistry + ":45489/tides", names: []string{},
+			prepare: func(h *buildHost) { h.builds.routes.external["ecr"] = false }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, _, _ := dockerBuild(t, nil)
+			h.builds.routes.external["ecr"] = true
+			h.builds.routes.emulator = tideEmulator(t, test.uri, func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "registry") })
+			other := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "mapped") }))
+			t.Cleanup(other.Close)
+			ca := filepath.Join(t.TempDir(), "ca.pem")
+			if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: other.Certificate().Raw}), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			h.builds.hosts = map[string]buildHostTarget{}
+			for _, mapped := range test.mapped {
+				h.builds.hosts[mapped] = buildHostTarget{address: other.Listener.Addr().String(), ca: ca}
+			}
+			if test.prepare != nil {
+				test.prepare(h)
+			}
+			hosts, err := h.hosts(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(hosts.names, test.names) && len(hosts.names)+len(test.names) != 0 {
+				t.Errorf("names %q", hosts.names)
+			}
+			if (len(test.services) == 0) != (len(hosts.services) == 0) {
+				t.Errorf("services %v", hosts.services)
+			}
+			for host, want := range test.services {
+				service := hosts.services[443]
+				if strings.HasSuffix(host, ":45489") {
+					service = hosts.services[port]
+				}
+				w := httptest.NewRecorder()
+				service.ServeHTTP(w, httptest.NewRequest("GET", "https://"+host+"/v2/", nil))
+				if got := w.Body.String(); got != want && (want != "none" || w.Code < 400) {
+					t.Errorf("%s: %d %s", host, w.Code, got)
+				}
+			}
+		})
+	}
+}
+
+func TestABuildWithoutAnAnswerAboutTheRegistryFails(t *testing.T) {
+	h, _, _ := dockerBuild(t, nil)
+	h.builds.routes.external["ecr"] = true
+	h.builds.routes.emulator = tideEmulator(t, tideRegistry+":0/tides", nil)
+	var failure *catalog.BuildFailure
+	if _, err := h.hosts(t.Context()); !errors.As(err, &failure) || failure.Code != "CLIENT_ERROR" {
+		t.Error(err)
+	}
+}
+
 func TestTheRelaySplitsALayer(t *testing.T) {
 	const start = "/v2/tides/blobs/uploads/"
 	var stored bytes.Buffer
 	var seen []string
-	next, full := 0, false
+	next, full, host := 0, false, tideRegistry+":45489"
 	registry, err := tideEmulator(t, tideRegistry+":45489/tides", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		seen = append(seen, fmt.Sprintf("%s %s %d%s", r.Method, r.URL, len(body), r.Header.Get("Content-Range")))
-		if len(body) > 16<<20 || r.Header.Get("Authorization") != "Basic dGlkZQ==" || r.Host != tideRegistry+":45489" || full && stored.Len() != 0 {
+		if len(body) > 16<<20 || r.Header.Get("Authorization") != "Basic dGlkZQ==" || r.Host != host || full && stored.Len() != 0 {
 			w.WriteHeader(http.StatusRequestEntityTooLarge)
 			return
 		}
@@ -151,7 +246,7 @@ func TestTheRelaySplitsALayer(t *testing.T) {
 	send := func(method, target, place string, body io.Reader) *httptest.ResponseRecorder {
 		stored.Reset()
 		seen, next = nil, 0
-		r := httptest.NewRequest(method, "https://"+tideRegistry+":45489"+target, body)
+		r := httptest.NewRequest(method, "https://"+host+target, body)
 		r.Header.Set("Authorization", "Basic dGlkZQ==")
 		if place != "" {
 			r.Header.Set("Content-Range", place)
@@ -180,6 +275,10 @@ func TestTheRelaySplitsALayer(t *testing.T) {
 		if got := w.Header().Get("Location"); got != start+"part-"+strconv.Itoa(len(tc.want)) {
 			t.Errorf("the client continues at %s", got)
 		}
+	}
+	host = tideOfficial
+	if w := send("PATCH", start+"a", "", bytes.NewReader(layer)); w.Code != http.StatusCreated || !bytes.Equal(stored.Bytes(), layer) {
+		t.Errorf("%d under the name in AWS, %v", w.Code, seen)
 	}
 	// A refused part ends the upload.
 	full = true
