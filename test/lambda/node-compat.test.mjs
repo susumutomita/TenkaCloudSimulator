@@ -197,6 +197,45 @@ test("keeps the first reason when a listener aborts another source", () => {
   }
 });
 
+// The runtime of the emulator keeps the state of a signal in its own properties.
+test("combines signals that keep their own state", () => {
+  const original = {AbortController, AbortSignal};
+  class Signal {
+    aborted = false;
+    reason = undefined;
+    listeners = [];
+    addEventListener(_, listener) { this.listeners.push(listener); }
+    removeEventListener(_, listener) { this.listeners = this.listeners.filter(one => one !== listener); }
+    throwIfAborted() { if (this.aborted) throw this.reason; }
+  }
+  class Controller {
+    signal = new Signal();
+    abort(reason) {
+      if (this.signal.aborted) return;
+      Object.assign(this.signal, {aborted: true, reason});
+      for (const listener of this.signal.listeners) listener();
+    }
+  }
+  try {
+    Object.assign(globalThis, {AbortController: Controller, AbortSignal: Signal});
+    delete require.cache[require.resolve(path)];
+    require(path);
+    const [source, other] = [new Controller(), new Controller()];
+    const signal = Signal.any([source.signal, other.signal]);
+    assert.deepEqual([signal.aborted, signal.reason], [false, undefined]);
+    const seen = [];
+    source.signal.addEventListener("abort", () => seen.push(["source", signal.aborted, signal.reason]));
+    signal.addEventListener("abort", () => seen.push(["signal", signal.aborted, signal.reason]));
+    source.abort("first");
+    other.abort("late");
+    assert.deepEqual(seen, [["source", true, "first"], ["signal", true, "first"]]);
+    assert.deepEqual([signal.aborted, signal.reason], [true, "first"]);
+    assert.throws(() => signal.throwIfAborted(), error => error === "first");
+  } finally {
+    Object.assign(globalThis, original);
+  }
+});
+
 test("replaces a timeout that aborts without a controller", async () => {
   const added = {any: AbortSignal.any, timeout: AbortSignal.timeout};
   const {abort} = AbortController.prototype;
