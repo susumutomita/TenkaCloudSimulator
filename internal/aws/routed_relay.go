@@ -300,6 +300,9 @@ func (e *localEmulator) relay(ctx context.Context, r *http.Request, s sdkSignatu
 		return e.transport.RoundTrip(req)
 	}
 	req.Header.Set("X-Amz-Content-Sha256", payload)
+	if as.token != "" {
+		req.Header.Set("X-Amz-Security-Token", as.token)
+	}
 	names := []string{"host"}
 	for name := range req.Header {
 		if name = strings.ToLower(name); strings.HasPrefix(name, "x-amz-") || name == "content-type" {

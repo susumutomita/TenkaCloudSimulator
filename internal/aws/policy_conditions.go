@@ -1,0 +1,593 @@
+package aws
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+)
+
+// The AWS Emulator tells its policy engine nothing about most requests that
+// CloudFormation makes for a role, so no statement with a condition applies to
+// them. Tenka knows the template, the parameters and the tags. It evaluates the
+// conditions with them, and states a statement that applies without its
+// condition.
+//
+// One statement can apply to one resource of the stack and not to another. A
+// statement without a condition would apply to both. So it is stated only if
+// that changes no decision.
+
+// roleStatement is a statement of a policy as far as this review needs it.
+type roleStatement struct {
+	allow     bool
+	actions   []string // none if the statement names the actions that it leaves out
+	field     string   // Resource or NotResource
+	resources string   // the JSON text of that element
+	condition json.RawMessage
+	keys      []string // the condition keys, also those in variables, in lower case
+}
+
+var policyVariable = regexp.MustCompile(`\$\{([^},]+)`)
+
+// roleStatements reads the statements of a document.
+func roleStatements(document string) ([]roleStatement, error) {
+	var policy struct{ Statement json.RawMessage }
+	if err := json.Unmarshal([]byte(document), &policy); err != nil {
+		return nil, fmt.Errorf("cannot read a policy document: %w", err)
+	}
+	var list []json.RawMessage
+	if json.Unmarshal(policy.Statement, &list) != nil {
+		list = []json.RawMessage{policy.Statement} // One statement needs no list.
+	}
+	statements := make([]roleStatement, len(list))
+	for i, raw := range list {
+		var element struct {
+			Effect                string
+			Action, NotAction     core.StringList
+			Resource, NotResource json.RawMessage
+			Condition             map[string]map[string]json.RawMessage
+		}
+		if err := json.Unmarshal(raw, &element); err != nil {
+			return nil, fmt.Errorf("cannot read a policy statement: %w", err)
+		}
+		s := roleStatement{allow: element.Effect == "Allow", actions: element.Action, field: "Resource", resources: string(element.Resource)}
+		if element.Resource == nil {
+			s.field, s.resources = "NotResource", string(element.NotResource)
+		}
+		keys := map[string]bool{}
+		variables := func(text string) {
+			for _, match := range policyVariable.FindAllStringSubmatch(text, -1) {
+				keys[strings.ToLower(strings.TrimSpace(match[1]))] = true
+			}
+		}
+		variables(s.resources)
+		if len(element.Condition) != 0 {
+			for _, tests := range element.Condition {
+				for key, value := range tests {
+					keys[strings.ToLower(key)] = true
+					variables(string(value))
+				}
+			}
+			var err error
+			if s.condition, err = json.Marshal(element.Condition); err != nil {
+				return nil, err
+			}
+		}
+		for _, literal := range []string{"*", "?", "$"} {
+			delete(keys, literal)
+		}
+		s.keys = slices.Sorted(maps.Keys(keys))
+		statements[i] = s
+	}
+	return statements, nil
+}
+
+// requestView is what a policy can see of one request.
+type requestView struct {
+	entries map[string]contextEntry
+	// unknown holds the keys that the request can have and Tenka cannot state. A
+	// slash at the end stands for all keys that start like this.
+	unknown []string
+}
+
+const (
+	requestTag  = "aws:requesttag/"
+	resourceTag = "aws:resourcetag/"
+	tagKeys     = "aws:tagkeys"
+)
+
+// tells reports whether the view decides a condition with this key, by its
+// value or because the request does not have it.
+func (v requestView) tells(key, action string) bool {
+	if _, stated := v.entries[key]; stated {
+		return true
+	}
+	if slices.ContainsFunc(v.unknown, func(name string) bool {
+		return name == key || strings.HasSuffix(name, "/") && strings.HasPrefix(key, name)
+	}) {
+		return false
+	}
+	return key == tagKeys || strings.HasPrefix(key, requestTag) || strings.HasPrefix(key, resourceTag) || absent(key, action)
+}
+
+// withTags adds the tags that a request sets or that its resource has.
+func (v requestView) withTags(prefix string, tags provision.Tags) requestView {
+	v = requestView{maps.Clone(v.entries), slices.Clone(v.unknown)}
+	if !tags.Complete {
+		v.unknown = append(v.unknown, prefix)
+		if prefix == requestTag {
+			v.unknown = append(v.unknown, tagKeys)
+		}
+		return v
+	}
+	for name, value := range tags.Values {
+		v.entries[prefix+strings.ToLower(name)] = oneValue("string", value)
+	}
+	for _, name := range tags.Open {
+		v.unknown = append(v.unknown, prefix+strings.ToLower(name))
+	}
+	if names := slices.Sorted(maps.Keys(tags.Values)); prefix == requestTag && len(names)+len(tags.Open) != 0 {
+		v.entries[tagKeys] = contextEntry{"stringList", append(names, tags.Open...)}
+	}
+	return v
+}
+
+// requestKind groups the operations whose requests show a policy the same.
+type requestKind string
+
+const (
+	creates requestKind = "create" // with the tags of the new resource
+	tags    requestKind = "tag"    // of a new resource, or of one that exists
+	untags  requestKind = "untag"
+	uses    requestKind = "use" // of a resource that has its tags
+	passes  requestKind = "pass"
+)
+
+// requestVerbs tells the kind of an operation from the start of its name.
+var requestVerbs = map[string][]requestKind{
+	"AddTags": {tags}, "Tag": {tags}, "RemoveTags": {untags}, "Untag": {untags}, "Put": {creates, uses},
+}
+
+func init() {
+	for _, verb := range []string{"Allocate", "Create", "Import", "Register", "Request", "Run"} {
+		requestVerbs[verb] = []requestKind{creates}
+	}
+	for _, verb := range []string{"Add", "Admin", "Associate", "Attach", "Cancel", "Change", "Delete", "Deregister", "Describe", "Detach",
+		"Disable", "Disassociate", "Enable", "Get", "List", "Modify", "Remove", "Reset", "Set", "Start", "Stop", "Subscribe", "Unsubscribe", "Update"} {
+		requestVerbs[verb] = []requestKind{uses}
+	}
+}
+
+// operations is an action pattern with the kinds of the requests that it names.
+type operations struct {
+	pattern string
+	kinds   []requestKind
+}
+
+// operationsOf divides a pattern for the operations of a service. It leaves out
+// what Tenka cannot assign to a kind of request, such as *Pool.
+func operationsOf(pattern string) []operations {
+	fixed := pattern
+	if end := strings.IndexAny(pattern, "*?"); end >= 0 {
+		fixed = pattern[:end]
+	}
+	verb := ""
+	for name := range requestVerbs {
+		if startsWith(fixed, name) && len(name) > len(verb) {
+			verb = name
+		}
+	}
+	var longer []string // verbs that the wildcard can complete
+	if fixed != pattern {
+		for name := range requestVerbs {
+			if len(name) > len(fixed) && startsWith(name, fixed) {
+				longer = append(longer, name)
+			}
+		}
+	}
+	slices.Sort(longer)
+	if verb != "" {
+		kinds := map[requestKind]bool{}
+		for _, name := range append(longer, verb) {
+			for _, kind := range requestVerbs[name] {
+				kinds[kind] = true
+			}
+		}
+		return []operations{{pattern, slices.Sorted(maps.Keys(kinds))}}
+	}
+	var found []operations
+	if pattern == fixed+"*" {
+		for _, name := range longer {
+			found = append(found, operationsOf(name+"*")...)
+		}
+	}
+	return found
+}
+
+// startsWith compares as IAM compares actions.
+func startsWith(text, start string) bool {
+	return len(text) >= len(start) && strings.EqualFold(text[:len(start)], start)
+}
+
+// passRole is the one action of IAM that the emulator checks for
+// CloudFormation without its context.
+const passRole = "iam:PassRole"
+
+// of returns the operations of a service that a statement names.
+func (s roleStatement) of(service string) []operations {
+	if service == passRole {
+		if namesAction(s.actions, passRole) {
+			return []operations{{passRole, []requestKind{passes}}}
+		}
+		return nil
+	}
+	var found []operations
+	for _, action := range s.actions {
+		prefix, name, _ := strings.Cut(action, ":")
+		if action == "*" {
+			name = "*"
+		} else if !strings.EqualFold(prefix, service) {
+			continue
+		}
+		for _, one := range operationsOf(name) {
+			one.pattern = service + ":" + one.pattern
+			found = append(found, one)
+		}
+	}
+	return found
+}
+
+// informedServices are those whose policy checks have the whole context.
+var informedServices = []string{"cloudformation", "cloudfront", "iam", "lambda", "s3"}
+
+// signingServices names the service of a namespace that is not its own name.
+var signingServices = map[string]string{
+	"CertificateManager": "acm", "Cognito": "cognito-idp", "ElasticLoadBalancingV2": "elasticloadbalancing", "StepFunctions": "states",
+}
+
+func serviceOfType(kind string) string {
+	parts := strings.Split(kind, "::")
+	switch {
+	case len(parts) != 3 || parts[0] != "AWS":
+		return ""
+	case strings.HasPrefix(parts[2], "IdentityPool"):
+		return "cognito-identity"
+	case signingServices[parts[1]] != "":
+		return signingServices[parts[1]]
+	}
+	return strings.ToLower(parts[1])
+}
+
+// serviceViews holds the requests that CloudFormation can make to a service for
+// a change of a stack.
+type serviceViews struct {
+	views []requestView
+	kinds map[requestKind][]int // also "create UserPool" for the resources of one type
+	known map[string]int
+}
+
+// of returns the requests that an action pattern names.
+func (s *serviceViews) of(one operations) []int {
+	_, name, _ := strings.Cut(one.pattern, ":")
+	if len(name) > len(creates) && startsWith(name, string(creates)) {
+		// CreateUserPool creates no client of a pool.
+		for kind, views := range s.kinds {
+			if strings.EqualFold(string(kind), string(creates)+" "+name[len(creates):]) {
+				return views
+			}
+		}
+	}
+	var views []int
+	for _, kind := range one.kinds {
+		views = append(views, s.kinds[kind]...)
+	}
+	return views
+}
+
+func (s *serviceViews) add(kind requestKind, view requestView) {
+	name := fmt.Sprint(view)
+	at, known := s.known[name]
+	if !known {
+		at = len(s.views)
+		s.views, s.known[name] = append(s.views, view), at
+	}
+	if !slices.Contains(s.kinds[kind], at) {
+		s.kinds[kind] = append(s.kinds[kind], at)
+	}
+}
+
+// stackViews lists the requests for a stack that has the resources of present
+// and shall have those of next. caller holds what every request tells.
+func stackViews(caller map[string]contextEntry, present, next []provision.Subject) map[string]*serviceViews {
+	services := map[string]*serviceViews{}
+	base := requestView{entries: caller}
+	service := func(name string) *serviceViews {
+		if services[name] == nil {
+			services[name] = &serviceViews{kinds: map[requestKind][]int{}, known: map[string]int{}}
+		}
+		return services[name]
+	}
+	find := func(subjects []provision.Subject, id string) (provision.Subject, bool) {
+		i := slices.IndexFunc(subjects, func(s provision.Subject) bool { return s.ID == id })
+		if i < 0 {
+			return provision.Subject{}, false
+		}
+		return subjects[i], true
+	}
+	// owned returns view for each resource that decides about a subject: itself,
+	// or those that it belongs to.
+	owned := func(view requestView, subjects []provision.Subject, subject provision.Subject) []requestView {
+		if subject.Tags.Complete || len(subject.Parents) == 0 {
+			return []requestView{view.withTags(resourceTag, subject.Tags)}
+		}
+		var views []requestView
+		for _, id := range subject.Parents {
+			parent, _ := find(subjects, id) // Without the parent, its tags are unknown.
+			views = append(views, view.withTags(resourceTag, parent.Tags))
+		}
+		return views
+	}
+	for _, subject := range next {
+		if subject.PassedTo != "" {
+			view := requestView{maps.Clone(caller), []string{resourceTag}}
+			if subject.PassedTo == provision.UnknownService {
+				view.unknown = append(view.unknown, "iam:passedtoservice")
+			} else {
+				view.entries["iam:passedtoservice"] = oneValue("string", subject.PassedTo)
+			}
+			service(passRole).add(passes, view)
+		}
+		name := serviceOfType(subject.Type)
+		if name == "" || slices.Contains(informedServices, name) {
+			continue
+		}
+		s, request := service(name), base.withTags(requestTag, subject.Tags)
+		create := func(view requestView) {
+			s.add(creates, view)
+			s.add(creates+requestKind(" "+strings.Split(subject.Type, "::")[2]), view)
+			s.add(tags, view)
+		}
+		switch {
+		case !subject.Tags.Complete:
+			for _, view := range owned(request, next, subject) {
+				create(view)
+			}
+		case len(subject.Parents) != 0:
+			// Services differ in whose tags they show then.
+			create(request.withTags(resourceTag, provision.Tags{}))
+		default:
+			create(request)
+		}
+		for _, view := range owned(base, next, subject) {
+			s.add(uses, view)
+		}
+	}
+	for _, subject := range present {
+		name := serviceOfType(subject.Type)
+		if name == "" || slices.Contains(informedServices, name) {
+			continue
+		}
+		s := service(name)
+		for _, view := range owned(base, present, subject) {
+			s.add(uses, view)
+			s.add(untags, requestView{view.entries, append(slices.Clone(view.unknown), tagKeys)})
+		}
+		if later, stays := find(next, subject.ID); stays && !later.Tags.Equal(subject.Tags) {
+			for _, view := range owned(base.withTags(requestTag, later.Tags), present, subject) {
+				s.add(tags, view)
+			}
+		}
+	}
+	return services
+}
+
+// conditionJudge evaluates conditions against one request.
+type conditionJudge func(entries map[string]contextEntry, conditions []json.RawMessage) ([]bool, error)
+
+// grant is a statement that the role gets without a condition.
+type grant struct {
+	allow            bool
+	field, resources string
+	pattern          string
+}
+
+// settledStatements returns the policy with what the conditional statements
+// come down to for a change of a stack. It is empty if they come down to
+// nothing that the emulator does not find itself.
+func settledStatements(statements []roleStatement, services map[string]*serviceViews, region, account string, judge conditionJudge) (string, error) {
+	granted := map[grant]bool{}
+	for name, service := range services {
+		if err := service.settle(name, statements, granted, judge); err != nil {
+			return "", err
+		}
+	}
+	if services["cognito-idp"] != nil {
+		namePoolParts(statements, granted, region, account)
+	}
+	return grantedPolicy(granted)
+}
+
+// settle adds the grants for one service.
+func (s *serviceViews) settle(service string, statements []roleStatement, granted map[grant]bool, judge conditionJudge) error {
+	action := service
+	if service != passRole {
+		action += ":"
+	}
+	// applies[i][j] tells whether statement i applies to view j, if that is known.
+	applies := make([]map[int]bool, len(statements))
+	for i := range applies {
+		applies[i] = map[int]bool{}
+	}
+	for j, view := range s.views {
+		var asked []int
+		var conditions []json.RawMessage
+		for i, statement := range statements {
+			named := len(statement.of(service)) != 0 || len(statement.actions) == 0
+			if statement.condition != nil && named && !slices.ContainsFunc(statement.keys, func(key string) bool { return !view.tells(key, action) }) {
+				asked, conditions = append(asked, i), append(conditions, statement.condition)
+			}
+		}
+		if len(asked) == 0 {
+			continue
+		}
+		holds, err := judge(view.entries, conditions)
+		if err != nil {
+			return err
+		}
+		for k, i := range asked {
+			applies[i][j] = holds[k]
+		}
+	}
+	// Two statements with the same resources can share the requests.
+	covered, needed := map[grant]map[int]bool{}, map[grant][]int{}
+	blocked := false // A statement can deny what another one allows.
+	for i, statement := range statements {
+		if statement.condition == nil {
+			continue
+		}
+		if len(statement.actions) == 0 {
+			never := len(applies[i]) == len(s.views) && !slices.Contains(slices.Collect(maps.Values(applies[i])), true)
+			blocked = blocked || !statement.allow && !never
+			continue
+		}
+		for _, one := range statement.of(service) {
+			views := s.of(one)
+			if len(views) == 0 {
+				continue
+			}
+			key := grant{statement.allow, statement.field, statement.resources, one.pattern}
+			yes, no := 0, 0
+			for _, j := range views {
+				if holds, known := applies[i][j]; known && holds {
+					yes++
+					if covered[key] == nil {
+						covered[key] = map[int]bool{}
+					}
+					covered[key][j] = true
+				} else if known {
+					no++
+				}
+			}
+			needed[key] = views
+			if !statement.allow && yes == len(views) {
+				granted[key] = true
+			} else if !statement.allow && no != len(views) {
+				blocked = true
+			}
+		}
+	}
+	for key, views := range needed {
+		if key.allow && !blocked && !slices.ContainsFunc(views, func(j int) bool { return !covered[key][j] }) {
+			granted[key] = true
+		}
+	}
+	return nil
+}
+
+// namePoolParts repeats what a role may do in every user pool for the names
+// that the emulator gives to the parts of a pool. It asks for a permission on
+// user-pool-client/<name>, where Amazon Cognito asks for one on the pool.
+func namePoolParts(statements []roleStatement, granted map[grant]bool, region, account string) {
+	const service = "cognito-idp"
+	parts, _ := json.Marshal("arn:aws:cognito:" + region + ":" + account + ":user-pool-*")
+	anyPool := "arn:aws:cognito-idp:" + region + ":" + account + ":userpool/\x01"
+	add := func(key grant) {
+		var resources core.StringList
+		if key.field != "Resource" || json.Unmarshal([]byte(key.resources), &resources) != nil || slices.Contains(resources, "*") || !namesAction(resources, anyPool) {
+			return
+		}
+		key.resources = string(parts)
+		granted[key] = true
+	}
+	for key := range maps.Clone(granted) {
+		if strings.HasPrefix(key.pattern, service+":") {
+			add(key)
+		}
+	}
+	for _, statement := range statements {
+		if statement.condition != nil {
+			continue
+		}
+		for _, action := range statement.actions {
+			if prefix, _, _ := strings.Cut(action, ":"); action == "*" || strings.EqualFold(prefix, service) {
+				add(grant{statement.allow, statement.field, statement.resources, action})
+			}
+		}
+	}
+}
+
+// grantedPolicy writes the grants with the same resources as one statement.
+func grantedPolicy(granted map[grant]bool) (string, error) {
+	if len(granted) == 0 {
+		return "", nil
+	}
+	actions := map[grant][]string{}
+	for key := range granted {
+		pattern := key.pattern
+		key.pattern = ""
+		actions[key] = append(actions[key], pattern)
+	}
+	var statements []map[string]any
+	for key, patterns := range actions {
+		slices.Sort(patterns)
+		effect := "Deny"
+		if key.allow {
+			effect = "Allow"
+		}
+		statements = append(statements, map[string]any{"Effect": effect, "Action": patterns, key.field: json.RawMessage(key.resources)})
+	}
+	slices.SortFunc(statements, func(a, b map[string]any) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
+	document, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": statements})
+	return string(document), err
+}
+
+// judge evaluates conditions with IAM's policy simulation. Each condition gets
+// an action of its own.
+func (e *localEmulator) judge(ctx context.Context, region string) conditionJudge {
+	return func(entries map[string]contextEntry, conditions []json.RawMessage) ([]bool, error) {
+		var holds []bool
+		for batch := range slices.Chunk(conditions, simulatedResources) {
+			form := iamForm("SimulateCustomPolicy")
+			statements := make([]map[string]any, len(batch))
+			for i, condition := range batch {
+				action := "tenka:Condition" + strconv.Itoa(i)
+				statements[i] = map[string]any{"Effect": "Allow", "Action": action, "Resource": "*", "Condition": condition}
+				form.Set("ActionNames.member."+strconv.Itoa(i+1), action)
+			}
+			document, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": statements})
+			if err != nil {
+				return nil, err
+			}
+			form.Set("PolicyInputList.member.1", string(document))
+			stateContext(form, entries)
+			var answer struct {
+				Results []struct {
+					Action   string `xml:"EvalActionName"`
+					Decision string `xml:"EvalDecision"`
+				} `xml:"SimulateCustomPolicyResult>EvaluationResults>member"`
+			}
+			if err := e.iam(ctx, region, form, &answer); err != nil {
+				return nil, err
+			}
+			decisions := map[string]string{}
+			for _, result := range answer.Results {
+				decisions[result.Action] = result.Decision
+			}
+			for i := range batch {
+				decision, answered := decisions["tenka:Condition"+strconv.Itoa(i)]
+				if !answered {
+					return nil, fmt.Errorf("the AWS Emulator did not evaluate every condition")
+				}
+				holds = append(holds, decision == "allowed")
+			}
+		}
+		return holds, nil
+	}
+}

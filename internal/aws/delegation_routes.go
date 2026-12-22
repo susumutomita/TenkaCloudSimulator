@@ -22,6 +22,7 @@ var routeFeatures = map[string]delegation.Owner{
 	"cognito.federation":       delegation.Tenka,
 	"sts.assumed-roles":        delegation.AWS,
 	"cloudformation.resources": delegation.Tenka,
+	"iam.policy-conditions":    delegation.Tenka,
 	"wafv2.cloudfront":         delegation.Tenka,
 }
 

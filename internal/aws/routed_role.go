@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -273,9 +274,27 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			ctx, body, as = granted, completed, &grant.signer
 		}
 	}
+	var other *standInRole
+	if sig.service == "cloudformation" && routes.standIns != nil && verified && !grant.limited {
+		prepare, done := context.WithTimeout(ctx, provisionDeadline)
+		other, err = routes.standIns.forChange(prepare, sig.region, grant, body)
+		done()
+		if err != nil {
+			log.Printf("cannot evaluate the conditions of a role for a stack: %v", err)
+			cfnError(w, ssmFailure{"InternalFailure", "TenkaCloud Simulator cannot evaluate the conditions in the policies of this role. Its log has the reason."})
+			return true
+		}
+		if other != nil {
+			as = &other.signer
+		}
+	}
 	routes.expectRequests(sig, body)
 	return routes.finish(w, r, sig, body, grant.limited, func() (*http.Response, error) {
-		return routes.emulator.relay(ctx, r, sig, as, payloadHash(body), bytes.NewReader(body), int64(len(body)))
+		resp, err := routes.emulator.relay(ctx, r, sig, as, payloadHash(body), bytes.NewReader(body), int64(len(body)))
+		if other != nil {
+			other.sent(err == nil && resp.StatusCode != http.StatusOK)
+		}
+		return resp, err
 	})
 }
 

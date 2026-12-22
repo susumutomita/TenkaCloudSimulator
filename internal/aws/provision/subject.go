@@ -1,0 +1,294 @@
+package provision
+
+import (
+	"errors"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Subject is what the conditions of a policy can ask about a resource of a
+// template before the resource exists.
+type Subject struct {
+	ID, Type string
+	// Tags are the tags that the resource gets, with those of its stack.
+	Tags Tags
+	// Parents are the tagged resources of the same service that this resource
+	// belongs to, such as the user pool of a client.
+	Parents []string
+	// PassedTo is the service that gets a role from this resource. It is
+	// UnknownService if Tenka does not know the service, and empty without a role.
+	PassedTo string
+}
+
+// UnknownService stands for a service that Tenka cannot name.
+const UnknownService = "unknown"
+
+// Tags can have a value that only CloudFormation knows.
+type Tags struct {
+	Complete bool // Values and Open name every tag
+	Values   map[string]string
+	Open     []string // the keys of the other tags, in order
+}
+
+// Equal reports the same tags. Nobody knows that for a value that is open.
+func (t Tags) Equal(other Tags) bool {
+	return t.Complete && other.Complete && maps.Equal(t.Values, other.Values) && slices.Equal(t.Open, other.Open)
+}
+
+// tagProperties names the property with the tags of a type if it is not Tags.
+var tagProperties = map[string]string{
+	"AWS::Cognito::IdentityPool": "IdentityPoolTags",
+	"AWS::Cognito::UserPool":     "UserPoolTags",
+	"AWS::Route53::HostedZone":   "HostedZoneTags",
+	"AWS::S3Files::FileSystem":   "FileSystemTags",
+}
+
+// taggedTypes get the tags of their stack even if they state none themselves.
+// For any other type without tags, nobody knows whether it can have some.
+var taggedTypes = []string{
+	"AWS::CloudWatch::Alarm", "AWS::CloudWatch::CompositeAlarm", "AWS::DynamoDB::Table", "AWS::Events::EventBus",
+	"AWS::KMS::Key", "AWS::Logs::LogGroup", "AWS::S3Files::AccessPoint", "AWS::SNS::Topic", "AWS::SQS::Queue",
+	"AWS::SSM::Parameter", "AWS::SecretsManager::Secret", "AWS::Shield::Protection", "AWS::StepFunctions::Activity",
+	"AWS::StepFunctions::StateMachine",
+}
+
+// roleTakers are the services that a type passes a role to.
+var roleTakers = map[string]string{
+	"AWS::ApiGateway::Account":         "apigateway.amazonaws.com",
+	"AWS::CodeBuild::Project":          "codebuild.amazonaws.com",
+	"AWS::Cognito::UserPool":           "cognito-idp.amazonaws.com",
+	"AWS::ECS::TaskDefinition":         "ecs-tasks.amazonaws.com",
+	"AWS::Events::Rule":                "events.amazonaws.com",
+	"AWS::Lambda::Function":            "lambda.amazonaws.com",
+	"AWS::Pipes::Pipe":                 "pipes.amazonaws.com",
+	"AWS::Scheduler::Schedule":         "scheduler.amazonaws.com",
+	"AWS::StepFunctions::StateMachine": "states.amazonaws.com",
+}
+
+// roleProperty recognizes a property with a role that a service can take.
+var roleProperty = regexp.MustCompile(`(?i)(role(arn|name)?s?|snscallerarn)$`)
+
+// ErrOpaque reports a template that does not show every resource of its stack.
+var ErrOpaque = errors.New("the template has a nested stack or a macro")
+
+// Subjects describes the resources that a stack has with this template. values
+// are those of the request, and tags those of the stack.
+func (t *Template) Subjects(values Values, stack string, tags map[string]string) ([]Subject, error) {
+	if t.Nested() || t.document["Transform"] != nil || calls(t.document, "Fn::Transform") {
+		return nil, ErrOpaque
+	}
+	var subjects []Subject
+	for _, id := range slices.Sorted(maps.Keys(t.resources)) {
+		resource := fields(t.resources[id])
+		if name, conditional := resource["Condition"].(string); conditional {
+			if holds, known := values.condition(name, 0); known && !holds {
+				continue
+			}
+		}
+		kind, _ := resource["Type"].(string)
+		properties := fields(resource["Properties"])
+		subject := Subject{ID: id, Type: kind, PassedTo: passedTo(kind, properties)}
+		if own, stated := t.ownTags(id); stated {
+			if subject.Tags = values.tags(own); subject.Tags.Complete {
+				subject.Tags.inherit(stack, id, tags)
+			}
+		}
+		parents := map[string]bool{}
+		t.ancestors(id, map[string]bool{id: true}, parents)
+		subject.Parents = slices.Sorted(maps.Keys(parents))
+		subjects = append(subjects, subject)
+	}
+	return subjects, nil
+}
+
+// calls reports whether a value uses a template function.
+func calls(value any, function string) bool {
+	switch v := value.(type) {
+	case []any:
+		return slices.ContainsFunc(v, func(item any) bool { return calls(item, function) })
+	case map[string]any:
+		for name, item := range v {
+			if name == function || calls(item, function) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ownTags returns the property with the tags of a resource, and whether the
+// resource can have tags at all.
+func (t *Template) ownTags(id string) (any, bool) {
+	resource := fields(t.resources[id])
+	kind, _ := resource["Type"].(string)
+	name := tagProperties[kind]
+	if name == "" {
+		name = "Tags"
+	}
+	value, stated := fields(resource["Properties"])[name]
+	return value, stated || name != "Tags" || slices.Contains(taggedTypes, kind)
+}
+
+// ancestors collects the tagged resources of the same service that a resource
+// names, also through others such as an identity provider of a user pool.
+func (t *Template) ancestors(id string, seen, found map[string]bool) {
+	for other := range references(fields(t.resources[id])["Properties"]) {
+		if seen[other] || t.resources[other] == nil || t.serviceOf(other) != t.serviceOf(id) {
+			continue
+		}
+		seen[other] = true
+		if _, stated := t.ownTags(other); stated {
+			found[other] = true
+		} else {
+			t.ancestors(other, seen, found)
+		}
+	}
+}
+
+// serviceOf returns the namespace of the type of a resource.
+func (t *Template) serviceOf(id string) string {
+	kind, _ := fields(t.resources[id])["Type"].(string)
+	return kind[:max(0, strings.LastIndex(kind, "::"))]
+}
+
+var substituted = regexp.MustCompile(`\$\{([A-Za-z0-9]+)[.}]`)
+
+// references returns the names that a value of a template refers to.
+func references(value any) map[string]bool {
+	names := map[string]bool{}
+	var visit func(value any)
+	visit = func(value any) {
+		switch v := value.(type) {
+		case []any:
+			for _, item := range v {
+				visit(item)
+			}
+		case map[string]any:
+			if name, ok := v["Ref"].(string); ok {
+				names[name] = true
+			}
+			if name, _ := attributeOf(v); name != "" {
+				names[name] = true
+			}
+			text, _ := v["Fn::Sub"].(string)
+			if parts, _ := v["Fn::Sub"].([]any); len(parts) != 0 {
+				text, _ = parts[0].(string)
+			}
+			for _, match := range substituted.FindAllStringSubmatch(text, -1) {
+				names[match[1]] = true
+			}
+			for _, item := range v {
+				visit(item)
+			}
+		}
+	}
+	visit(value)
+	return names
+}
+
+// passedTo returns the service that gets a role from a resource. IAM itself
+// takes a role only for an instance profile, and a custom resource none.
+func passedTo(kind string, properties map[string]any) string {
+	if strings.HasPrefix(kind, "AWS::IAM::") && kind != "AWS::IAM::InstanceProfile" || !strings.HasPrefix(kind, "AWS::") || kind == "AWS::CloudFormation::CustomResource" || !namesRole(properties) {
+		return ""
+	}
+	if service := roleTakers[kind]; service != "" {
+		return service
+	}
+	return UnknownService
+}
+
+func namesRole(value any) bool {
+	switch v := value.(type) {
+	case []any:
+		return slices.ContainsFunc(v, namesRole)
+	case map[string]any:
+		for name, item := range v {
+			if roleProperty.MatchString(name) || namesRole(item) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// tags reads tags in either form that CloudFormation has: a list of keys and
+// values, or an object. They are incomplete if a key is unknown.
+func (v Values) tags(value any) Tags {
+	tags := Tags{Complete: true, Values: map[string]string{}}
+	add := func(key, value any) bool {
+		name, ok := v.text(key)
+		if !ok {
+			return false
+		}
+		if text, known := v.text(value); known {
+			tags.Values[name] = text
+		} else {
+			tags.Open = append(tags.Open, name)
+		}
+		return true
+	}
+	value, stated, known := v.settle(value)
+	if !known {
+		return Tags{}
+	}
+	if !stated {
+		return tags
+	}
+	switch list := value.(type) {
+	case []any:
+		for _, item := range list {
+			item, stated, known := v.settle(item)
+			if !known || stated && !add(fields(item)["Key"], fields(item)["Value"]) {
+				return Tags{}
+			}
+		}
+	case map[string]any:
+		if computed(list) {
+			return Tags{}
+		}
+		for _, name := range slices.Sorted(maps.Keys(list)) {
+			add(name, list[name])
+		}
+	default:
+		return Tags{}
+	}
+	return tags
+}
+
+// settle follows the conditions of a template to the value that applies. The
+// value is not stated if the template removes it.
+func (v Values) settle(value any) (settled any, stated, known bool) {
+	for {
+		call := fields(value)
+		if _, conditional := call["Fn::If"]; !conditional || len(call) != 1 {
+			return value, value != nil && call["Ref"] != "AWS::NoValue", true
+		}
+		branch, known := v.branch(call)
+		if !known {
+			return nil, false, false
+		}
+		value = branch
+	}
+}
+
+// inherit adds the tags of the stack and those that CloudFormation sets itself.
+// The ones of the resource come first.
+func (t *Tags) inherit(stack, id string, tags map[string]string) {
+	inherited := maps.Clone(tags)
+	if inherited == nil {
+		inherited = map[string]string{}
+	}
+	inherited["aws:cloudformation:stack-name"], inherited["aws:cloudformation:logical-id"] = stack, id
+	for name, value := range inherited {
+		if _, stated := t.Values[name]; !stated && !slices.Contains(t.Open, name) {
+			t.Values[name] = value
+		}
+	}
+	if id := "aws:cloudformation:stack-id"; !slices.Contains(t.Open, id) {
+		t.Open = append(t.Open, id)
+	}
+	slices.Sort(t.Open)
+}

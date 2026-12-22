@@ -1,0 +1,127 @@
+package provision
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+)
+
+func TestATemplateTellsWhatAPolicyCanAskAboutItsResources(t *testing.T) {
+	const template = `
+Parameters: {Team: {Type: String}, Secret: {Type: String, NoEcho: true}, Stage: {Type: String, Default: test}, Shelf: {Type: String}}
+Conditions: {Live: !Equals [!Ref Stage, live], Quiet: !Not [!Condition Live], Hidden: !Equals [!Ref Secret, a]}
+Resources:
+  Readers:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolTags: {team: !Ref Team, secret: !Ref Secret, stage: !Sub '${Stage}-1'}
+      SmsConfiguration: {SnsCallerArn: arn}
+  Directory: {Type: AWS::Cognito::UserPoolIdentityProvider, Properties: {UserPoolId: !Ref Readers}}
+  Desk: {Type: AWS::Cognito::UserPoolClient, Properties: {SupportedIdentityProviders: [!Ref Directory]}}
+  Door: {Type: AWS::Cognito::UserPoolDomain, Properties: {UserPoolId: !Sub '${Readers}'}}
+  Stranger: {Type: AWS::Cognito::UserPoolClient, Properties: {UserPoolId: us-east-1_other}}
+  Journal: {Type: AWS::Logs::LogGroup}
+  Shout: {Type: AWS::SNS::Topic, Properties: {Tags: !If [Live, [{Key: team, Value: x}], !Ref AWS::NoValue]}}
+  Whisper: {Type: AWS::SNS::Topic, Properties: {Tags: [!If [Quiet, {Key: team, Value: quiet}, !Ref AWS::NoValue], !If [Live, {Key: live, Value: x}, !Ref AWS::NoValue]]}}
+  Riddle: {Type: AWS::SNS::Topic, Properties: {Tags: !If [Hidden, [], []]}}
+  Puzzle: {Type: AWS::SNS::Topic, Properties: {Tags: [{Key: !Ref Secret, Value: x}]}}
+  Parcel: {Type: AWS::SSM::Parameter, Properties: {Tags: {team: a, aws:cloudformation:stack-name: own}}}
+  Import: {Type: AWS::SSM::Parameter, Properties: {Tags: !Ref Shelf}}
+  Copy: {Type: AWS::SSM::Parameter, Properties: {Tags: {'Fn::GetAtt': [Parcel, Tags]}}}
+  Plain: {Type: AWS::ECR::Repository, Properties: {RepositoryName: a}}
+  Labelled: {Type: AWS::ECR::Repository, Properties: {Tags: []}}
+  Never: {Type: AWS::SQS::Queue, Condition: Live}
+  Perhaps: {Type: AWS::SQS::Queue, Condition: Hidden}
+  Notice: {Type: AWS::SNS::Subscription, Properties: {TopicArn: !GetAtt Shout.TopicArn, Endpoint: !GetAtt Perhaps.Arn}}
+  Worker: {Type: AWS::Lambda::Function, Properties: {Role: r}}
+  Oven: {Type: AWS::Glue::Job, Properties: {Command: {RoleArn: r}}}
+  Hand: {Type: AWS::IAM::ManagedPolicy, Properties: {Roles: [r]}}
+  Profile: {Type: AWS::IAM::InstanceProfile, Properties: {Roles: [r]}}
+  Own: {Type: 'Custom::Thing', Properties: {Role: r}}
+  Other: {Type: AWS::CloudFormation::CustomResource, Properties: {Role: r}}
+`
+	parsed, err := Parse([]byte(template), "us-east-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	subjects, err := parsed.Subjects(parsed.Values(map[string]string{"Team": "library"}, []string{"Secret", "Shelf"}), "s", map[string]string{"team": "stack", "owner": "o"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const stackTags = `"aws:cloudformation:stack-name":"s","owner":"o"`
+	const open = `"Open":["aws:cloudformation:stack-id"]`
+	tags := func(id, own string) string {
+		return `{"Complete":true,"Values":{"aws:cloudformation:logical-id":"` + id + `",` + stackTags + `,` + own + `},` + open + `}`
+	}
+	const none = `{"Complete":false,"Values":null,"Open":null}`
+	want := map[string]string{
+		"Readers":   `"AWS::Cognito::UserPool","Tags":{"Complete":true,"Values":{"aws:cloudformation:logical-id":"Readers",` + stackTags + `,"stage":"test-1","team":"library"},"Open":["aws:cloudformation:stack-id","secret"]},"Parents":null,"PassedTo":"cognito-idp.amazonaws.com"`,
+		"Directory": `"AWS::Cognito::UserPoolIdentityProvider","Tags":` + none + `,"Parents":["Readers"],"PassedTo":""`,
+		"Desk":      `"AWS::Cognito::UserPoolClient","Tags":` + none + `,"Parents":["Readers"],"PassedTo":""`,
+		"Door":      `"AWS::Cognito::UserPoolDomain","Tags":` + none + `,"Parents":["Readers"],"PassedTo":""`,
+		"Stranger":  `"AWS::Cognito::UserPoolClient","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Journal":   `"AWS::Logs::LogGroup","Tags":` + tags("Journal", `"team":"stack"`) + `,"Parents":null,"PassedTo":""`,
+		"Shout":     `"AWS::SNS::Topic","Tags":` + tags("Shout", `"team":"stack"`) + `,"Parents":null,"PassedTo":""`,
+		"Whisper":   `"AWS::SNS::Topic","Tags":` + tags("Whisper", `"team":"quiet"`) + `,"Parents":null,"PassedTo":""`,
+		"Riddle":    `"AWS::SNS::Topic","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Puzzle":    `"AWS::SNS::Topic","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Parcel":    `"AWS::SSM::Parameter","Tags":{"Complete":true,"Values":{"aws:cloudformation:logical-id":"Parcel","aws:cloudformation:stack-name":"own","owner":"o","team":"a"},` + open + `},"Parents":null,"PassedTo":""`,
+		"Import":    `"AWS::SSM::Parameter","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Copy":      `"AWS::SSM::Parameter","Tags":` + none + `,"Parents":["Parcel"],"PassedTo":""`,
+		"Plain":     `"AWS::ECR::Repository","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Labelled":  `"AWS::ECR::Repository","Tags":` + tags("Labelled", `"team":"stack"`) + `,"Parents":null,"PassedTo":""`,
+		"Perhaps":   `"AWS::SQS::Queue","Tags":` + tags("Perhaps", `"team":"stack"`) + `,"Parents":null,"PassedTo":""`,
+		"Notice":    `"AWS::SNS::Subscription","Tags":` + none + `,"Parents":["Shout"],"PassedTo":""`,
+		"Worker":    `"AWS::Lambda::Function","Tags":` + none + `,"Parents":null,"PassedTo":"lambda.amazonaws.com"`,
+		"Oven":      `"AWS::Glue::Job","Tags":` + none + `,"Parents":null,"PassedTo":"unknown"`,
+		"Hand":      `"AWS::IAM::ManagedPolicy","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Profile":   `"AWS::IAM::InstanceProfile","Tags":` + none + `,"Parents":null,"PassedTo":"unknown"`,
+		"Own":       `"Custom::Thing","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+		"Other":     `"AWS::CloudFormation::CustomResource","Tags":` + none + `,"Parents":null,"PassedTo":""`,
+	}
+	for _, subject := range subjects {
+		got, _ := json.Marshal(subject)
+		if wanted := `{"ID":"` + subject.ID + `","Type":` + want[subject.ID] + `}`; string(got) != wanted {
+			t.Errorf("got  %s\nwant %s", got, wanted)
+		}
+		delete(want, subject.ID)
+	}
+	for id := range want {
+		t.Errorf("%s is missing", id)
+	}
+}
+
+func TestATemplateWithResourcesElsewhereIsOpaque(t *testing.T) {
+	for name, template := range map[string]string{
+		"nested stack": `{"Resources":{"A":{"Type":"AWS::CloudFormation::Stack"}}}`,
+		"transform":    `{"Transform":"AWS::Serverless-2016-10-31","Resources":{"A":{"Type":"AWS::SNS::Topic"}}}`,
+		"macro":        `{"Resources":{"A":{"Type":"AWS::SNS::Topic","Properties":{"Tags":[{"Fn::Transform":{"Name":"M"}}]}}}}`,
+	} {
+		parsed, err := Parse([]byte(template), "us-east-1")
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if _, err := parsed.Subjects(parsed.Values(nil, nil), "s", nil); !errors.Is(err, ErrOpaque) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestTagsAreEqualOnlyIfAllAreKnown(t *testing.T) {
+	complete := func(value string, open ...string) Tags { return Tags{true, map[string]string{"a": value}, open} }
+	for name, test := range map[string]struct {
+		left, right Tags
+		want        bool
+	}{
+		"same":               {complete("1", "x"), complete("1", "x"), true},
+		"another value":      {complete("1"), complete("2"), false},
+		"another open tag":   {complete("1", "x"), complete("1", "y"), false},
+		"both incomplete":    {Tags{}, Tags{}, false},
+		"one incomplete":     {complete("1"), Tags{Values: map[string]string{"a": "1"}}, false},
+		"the other one also": {Tags{Values: map[string]string{"a": "1"}}, complete("1"), false},
+	} {
+		if test.left.Equal(test.right) != test.want {
+			t.Error(name)
+		}
+	}
+}

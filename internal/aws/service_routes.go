@@ -38,6 +38,8 @@ type ServiceRoutes struct {
 	stacks          *routedStacks
 	roles           *emulatorRoleGrants
 	calls           *roleCalls // nil until ServeOwned
+	conditions      bool       // Tenka evaluates the conditions that the emulator cannot
+	standIns        *standIns  // nil unless conditions
 	provisioner     *stackProvisioner
 	channel         *provisionChannel
 	restoring       sync.WaitGroup
@@ -186,6 +188,13 @@ func assignRoutes(flags []string) (*ServiceRoutes, error) {
 			r.roles = &emulatorRoleGrants{}
 			continue
 		}
+		if service == "iam.policy-conditions" {
+			if backend != "tenka" || r.conditions {
+				return nil, errors.New("expected one iam.policy-conditions=tenka route")
+			}
+			r.conditions = true
+			continue
+		}
 		if service == "wafv2.cloudfront" {
 			if backend != "tenka" || edge {
 				return nil, errors.New("expected one wafv2.cloudfront=tenka route")
@@ -236,6 +245,9 @@ func assignRoutes(flags []string) (*ServiceRoutes, error) {
 	if r.roles != nil && (!r.external["sts"] || !r.external["iam"]) {
 		return nil, errors.New("delegated role requests require STS and IAM in the same AWS Emulator")
 	}
+	if r.conditions && (r.roles == nil || !r.external["cloudformation"]) {
+		return nil, errors.New("iam.policy-conditions=tenka requires sts.assumed-roles and CloudFormation in the same AWS Emulator")
+	}
 	if edge {
 		if r.stacks == nil {
 			return nil, errors.New("wafv2.cloudfront=tenka requires cloudformation.resources=tenka")
@@ -276,6 +288,9 @@ func (r *ServiceRoutes) Close() {
 	}
 	if r != nil && r.channel != nil {
 		r.channel.close()
+	}
+	if r != nil && r.standIns != nil {
+		r.standIns.close()
 	}
 	if r != nil && r.emulator != nil {
 		r.emulator.transport.CloseIdleConnections()

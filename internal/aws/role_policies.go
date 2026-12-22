@@ -39,7 +39,13 @@ var emulatorRoleARN = regexp.MustCompile(`^arn:aws:iam::[0-9]{12}:role/[\w+=,.@/
 // simulatedResources is a batch that keeps one answer of the emulator small.
 const simulatedResources = 50
 
-type contextEntry struct{ kind, value string }
+// contextEntry is a condition key with its values in IAM's types.
+type contextEntry struct {
+	kind   string
+	values []string
+}
+
+func oneValue(kind, value string) contextEntry { return contextEntry{kind, []string{value}} }
 
 // roleRefusal says why nobody can decide for this role. The role's caller may
 // read it, unlike other errors.
@@ -88,14 +94,7 @@ func (e *localEmulator) refusal(ctx context.Context, region string, principal ro
 		for i, resource := range batch {
 			form.Set("ResourceArns.member."+strconv.Itoa(i+1), resource)
 		}
-		i := 0
-		for key, entry := range entries {
-			i++
-			member := "ContextEntries.member." + strconv.Itoa(i)
-			form.Set(member+".ContextKeyName", key)
-			form.Set(member+".ContextKeyType", entry.kind)
-			form.Set(member+".ContextKeyValues.member.1", entry.value)
-		}
+		stateContext(form, entries)
 		var answer struct {
 			Results []struct {
 				Action    string `xml:"EvalActionName"`
@@ -123,54 +122,34 @@ func (e *localEmulator) refusal(ctx context.Context, region string, principal ro
 	return "", nil
 }
 
+// stateContext adds the condition keys of a request to a simulation.
+func stateContext(form url.Values, entries map[string]contextEntry) {
+	i := 0
+	for key, entry := range entries {
+		i++
+		member := "ContextEntries.member." + strconv.Itoa(i)
+		form.Set(member+".ContextKeyName", key)
+		form.Set(member+".ContextKeyType", entry.kind)
+		for j, value := range entry.values {
+			form.Set(member+".ContextKeyValues.member."+strconv.Itoa(j+1), value)
+		}
+	}
+}
+
 // requestContext returns the condition keys of a direct HTTPS request, in lower
 // case because IAM ignores their case.
 func (e *localEmulator) requestContext(ctx context.Context, region string, principal rolePrincipal, action string) (map[string]contextEntry, error) {
-	if !emulatorRoleARN.MatchString(principal.arn) {
-		return nil, fmt.Errorf("%q is not a role", principal.arn)
+	role, err := e.role(ctx, region, principal)
+	if err != nil {
+		return nil, err
 	}
-	var role struct {
-		ARN      string                        `xml:"GetRoleResult>Role>Arn"`
-		ID       string                        `xml:"GetRoleResult>Role>RoleId"`
-		Boundary string                        `xml:"GetRoleResult>Role>PermissionsBoundary>PermissionsBoundaryArn"`
-		Tags     []struct{ Key, Value string } `xml:"GetRoleResult>Role>Tags>member"`
-	}
-	name := principal.arn[strings.LastIndex(principal.arn, "/")+1:]
-	if err := e.iam(ctx, region, iamForm("GetRole", "RoleName", name), &role); err != nil {
-		return nil, fmt.Errorf("cannot read the role %s: %w", principal.arn, err)
-	}
-	// A new role can have the name of a deleted one.
-	if role.ARN != principal.arn || role.ID == "" || principal.id != "" && role.ID != principal.id {
-		return nil, roleRefusal{reason: "the role " + principal.arn + " is not the role of this session"}
-	}
-	keys, err := e.policyKeys(ctx, region, name, role.Boundary, action)
+	keys, err := e.policyKeys(ctx, region, role.name(), role.Boundary, action)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the condition keys of %s: %w", principal.arn, err)
 	}
-	now, account := time.Now().UTC(), strings.Split(principal.arn, ":")[4]
-	entries := map[string]contextEntry{
-		"aws:currenttime":           {"date", now.Format(time.RFC3339)},
-		"aws:epochtime":             {"numeric", strconv.FormatInt(now.Unix(), 10)},
-		"aws:principalaccount":      {"string", account},
-		"aws:principalarn":          {"string", principal.arn},
-		"aws:principalisawsservice": {"boolean", "false"},
-		"aws:principaltype":         {"string", "AssumedRole"},
-		"aws:requestedregion":       {"string", region},
-		"aws:resourceaccount":       {"string", account},
-		"aws:securetransport":       {"boolean", "true"},
-		"aws:viaawsservice":         {"boolean", strconv.FormatBool(principal.forwarded)},
-	}
+	entries := callerContext(region, principal, role)
 	if strings.HasPrefix(action, "s3:") {
-		entries["s3:resourceaccount"] = contextEntry{"string", account}
-	}
-	if principal.session != "" {
-		entries["aws:userid"] = contextEntry{"string", role.ID + ":" + principal.session}
-	}
-	for key, value := range principal.stated {
-		entries[key] = contextEntry{"string", value}
-	}
-	for _, tag := range role.Tags {
-		entries[principalTag+strings.ToLower(tag.Key)] = contextEntry{"string", tag.Value}
+		entries["s3:resourceaccount"] = entries["aws:resourceaccount"]
 	}
 	for _, key := range keys {
 		// A policy variable can state a default after its key.
@@ -182,7 +161,68 @@ func (e *localEmulator) requestContext(ctx context.Context, region string, princ
 	return entries, nil
 }
 
-const principalTag = "aws:principaltag/"
+// emulatorRole is a role of the AWS Emulator.
+type emulatorRole struct {
+	ARN      string                        `xml:"GetRoleResult>Role>Arn"`
+	ID       string                        `xml:"GetRoleResult>Role>RoleId"`
+	Boundary string                        `xml:"GetRoleResult>Role>PermissionsBoundary>PermissionsBoundaryArn"`
+	Tags     []struct{ Key, Value string } `xml:"GetRoleResult>Role>Tags>member"`
+}
+
+func (r emulatorRole) name() string { return r.ARN[strings.LastIndex(r.ARN, "/")+1:] }
+
+// role reads the role of a principal.
+func (e *localEmulator) role(ctx context.Context, region string, principal rolePrincipal) (role emulatorRole, err error) {
+	if !emulatorRoleARN.MatchString(principal.arn) {
+		return role, fmt.Errorf("%q is not a role", principal.arn)
+	}
+	name := principal.arn[strings.LastIndex(principal.arn, "/")+1:]
+	if err := e.iam(ctx, region, iamForm("GetRole", "RoleName", name), &role); err != nil {
+		return role, fmt.Errorf("cannot read the role %s: %w", principal.arn, err)
+	}
+	// A new role can have the name of a deleted one.
+	if role.ARN != principal.arn || role.ID == "" || principal.id != "" && role.ID != principal.id {
+		return role, roleRefusal{reason: "the role " + principal.arn + " is not the role of this session"}
+	}
+	return role, nil
+}
+
+// callerContext states what any request of a principal tells about it.
+func callerContext(region string, principal rolePrincipal, role emulatorRole) map[string]contextEntry {
+	now, account := time.Now().UTC(), strings.Split(principal.arn, ":")[4]
+	entries := map[string]contextEntry{
+		"aws:currenttime":           oneValue("date", now.Format(time.RFC3339)),
+		"aws:epochtime":             oneValue("numeric", strconv.FormatInt(now.Unix(), 10)),
+		"aws:principalaccount":      oneValue("string", account),
+		"aws:principalarn":          oneValue("string", principal.arn),
+		"aws:principalisawsservice": oneValue("boolean", "false"),
+		"aws:principaltype":         oneValue("string", "AssumedRole"),
+		"aws:requestedregion":       oneValue("string", region),
+		"aws:resourceaccount":       oneValue("string", account),
+		"aws:securetransport":       oneValue("boolean", "true"),
+		"aws:viaawsservice":         oneValue("boolean", strconv.FormatBool(principal.forwarded)),
+	}
+	if principal.forwarded { // CloudFormation is the only service that does this here.
+		entries["aws:calledvia"] = contextEntry{"stringList", []string{cloudFormationService}}
+		entries["aws:calledviafirst"] = oneValue("string", cloudFormationService)
+		entries["aws:calledvialast"] = oneValue("string", cloudFormationService)
+	}
+	if principal.session != "" {
+		entries["aws:userid"] = oneValue("string", role.ID+":"+principal.session)
+	}
+	for key, value := range principal.stated {
+		entries[key] = oneValue("string", value)
+	}
+	for _, tag := range role.Tags {
+		entries[principalTag+strings.ToLower(tag.Key)] = oneValue("string", tag.Value)
+	}
+	return entries
+}
+
+const (
+	principalTag          = "aws:principaltag/"
+	cloudFormationService = "cloudformation.amazonaws.com"
+)
 
 // absent reports whether a request for action never has a condition key. A role
 // has no user name. A key of another service belongs to requests to that
@@ -227,8 +267,24 @@ func (e *localEmulator) policyKeys(ctx context.Context, region, role, boundary, 
 	return used.Keys, err
 }
 
-// policyDocuments reads every policy that decides what a role may do.
+// rolePolicy is a policy that decides what a role may do. Its name is an ARN
+// unless the policy is part of the role.
+type rolePolicy struct {
+	name, document string
+	inline, limits bool // limits is true for the permissions boundary
+}
+
+// policyDocuments reads the text of every policy that decides what a role may do.
 func (e *localEmulator) policyDocuments(ctx context.Context, region, role, boundary string) ([]string, error) {
+	policies, err := e.policies(ctx, region, role, boundary)
+	documents := make([]string, len(policies))
+	for i, policy := range policies {
+		documents[i] = policy.document
+	}
+	return documents, err
+}
+
+func (e *localEmulator) policies(ctx context.Context, region, role, boundary string) ([]rolePolicy, error) {
 	const most = "1000"
 	var inline struct {
 		Names []string `xml:"ListRolePoliciesResult>PolicyNames>member"`
@@ -247,13 +303,13 @@ func (e *localEmulator) policyDocuments(ctx context.Context, region, role, bound
 	if inline.More || attached.More {
 		return nil, fmt.Errorf("the role has more than %s policies", most)
 	}
-	var documents []string
-	add := func(name, encoded string) error {
+	var policies []rolePolicy
+	add := func(name, encoded string, inline, limits bool) error {
 		document, err := url.PathUnescape(encoded)
 		if err != nil {
 			return fmt.Errorf("the policy %s has no readable document", name)
 		}
-		documents = append(documents, document)
+		policies = append(policies, rolePolicy{name, document, inline, limits})
 		return nil
 	}
 	for _, name := range inline.Names {
@@ -263,7 +319,7 @@ func (e *localEmulator) policyDocuments(ctx context.Context, region, role, bound
 		if err := e.iam(ctx, region, iamForm("GetRolePolicy", "RoleName", role, "PolicyName", name), &policy); err != nil {
 			return nil, err
 		}
-		if err := add(name, policy.Document); err != nil {
+		if err := add(name, policy.Document, true, false); err != nil {
 			return nil, err
 		}
 	}
@@ -271,7 +327,7 @@ func (e *localEmulator) policyDocuments(ctx context.Context, region, role, bound
 	if boundary != "" {
 		managed = append(managed, boundary)
 	}
-	for _, arn := range managed {
+	for i, arn := range managed {
 		var policy struct {
 			Version string `xml:"GetPolicyResult>Policy>DefaultVersionId"`
 		}
@@ -284,11 +340,11 @@ func (e *localEmulator) policyDocuments(ctx context.Context, region, role, bound
 		if err := e.iam(ctx, region, iamForm("GetPolicyVersion", "PolicyArn", arn, "VersionId", policy.Version), &version); err != nil {
 			return nil, err
 		}
-		if err := add(arn, version.Document); err != nil {
+		if err := add(arn, version.Document, false, i == len(attached.ARNs)); err != nil {
 			return nil, err
 		}
 	}
-	return documents, nil
+	return policies, nil
 }
 
 // applicableStatements returns a policy document with the statements that can

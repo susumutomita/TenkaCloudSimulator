@@ -68,6 +68,9 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 		if routes.roles != nil {
 			routes.roles.keep = true
 		}
+		if routes.conditions {
+			routes.standIns = newStandIns(routes.emulator, routes.roles)
+		}
 	}
 	if len(types) == 0 {
 		if len(layers) != 0 {
@@ -118,6 +121,9 @@ func (s *stackProvisioner) provisions(kind string) bool {
 func (routes *ServiceRoutes) ServeOwned(handler http.Handler, secret string) {
 	if routes == nil || routes.emulator == nil {
 		return
+	}
+	if routes.standIns != nil {
+		routes.standIns.work(routes.standIns.resume)
 	}
 	local := localServer{handler, secret}
 	owners := map[string]functionServer{}
