@@ -28,7 +28,7 @@
     },
     {
       "path": "test/e2e/catalog_panel_transitions.py",
-      "sha256": "3163aa51e977d7ec24efcbc7bb6121f402c529bc4800f9cbb19d792490e86831",
+      "sha256": "1bf65aae1c97776aae51a0582c7f7b9a75ffb70cb07da9a1b90194530bcbfcfd",
       "disposition": "test-support",
       "reason": "Exercise transitions between catalog panels against a new browser and simulator. Check a service refusal and an expired console session separately before the existing sweep.",
       "models": []

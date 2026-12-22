@@ -36,20 +36,23 @@ def check_catalog_panel_transitions(page, team, descriptors):
     expect(heading('Fabric networks')).to_have_count(0)
     expect(page.get_by_label('Access token', exact=True)).to_have_count(0)
 
-    select('application-autoscaling')
-    expect(page.get_by_label('DynamoDB table name', exact=True)).to_be_visible()
-    # Sign out of the sandbox in this browser while the catalog remains mounted.
-    assert page.evaluate("async () => (await fetch('/_simulator/logout', {method: 'POST', credentials: 'same-origin'})).status") == 204
+    # Refresh the mounted panel alone. Selecting a new view also starts the
+    # action-target table, which can independently trigger a sign-in redirect.
+    refresh = page.get_by_role('button', name='Refresh', exact=True).filter(has_text='Refresh')
+    expect(refresh).to_be_enabled()
+    signed_out = page.evaluate("async () => (await fetch('/_simulator/logout', {method: 'POST', credentials: 'same-origin'})).status")
+    assert signed_out == 204
     with page.expect_response(lambda r: r.url == team.endpoint + '/_simulator/v1/capabilities' and r.status == 401):
-        select('securityhub')
+        with page.expect_response(lambda r: r.url == team.endpoint + '/accounts' and r.status == 401):
+            refresh.click()
     expect(page.get_by_label('Access token', exact=True)).to_be_visible()
 
 
 def run():
     with tempfile.TemporaryDirectory(prefix='catalog-panels-') as directory:
         team = Team(directory)
-        team.start()
         try:
+            team.start()
             discovery = team.control('GET', '/_simulator/v1/capabilities')
             descriptors = team.control('GET', discovery['services']['catalog']['descriptors'])['services']
             outside, errors = [], []
@@ -79,7 +82,8 @@ def run():
                 check_catalog_panel_transitions(page, team, descriptors)
                 assert not outside and not errors, (outside, errors)
         finally:
-            team.stop()
+            if team.process is not None:
+                team.stop()
 
 
 if __name__ == '__main__':
