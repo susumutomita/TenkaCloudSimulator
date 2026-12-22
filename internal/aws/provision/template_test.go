@@ -192,6 +192,9 @@ func TestCustomFindsSoftwareTokenPools(t *testing.T) {
 		"none":              {pool(`"MfaConfiguration":"OFF"`), nil, false},
 		"empty":             {pool(`"EnabledMfas":[]`), nil, false},
 		"no mode":           {pool(`"EnabledMfas":["SOFTWARE_TOKEN_MFA"]`), nil, true},
+		"perhaps no mode":   {pool(`"MfaConfiguration":{"Fn::If":["C","ON",{"Ref":"AWS::NoValue"}]},"EnabledMfas":["SOFTWARE_TOKEN_MFA"]`), nil, true},
+		"computed mode":     {pool(`"MfaConfiguration":{"Fn::If":["C","ON","OPTIONAL"]},"EnabledMfas":["SOFTWARE_TOKEN_MFA"]`), []string{"P"}, false},
+		"no value":          {pool(`"MfaConfiguration":"OFF","EnabledMfas":{"Ref":"AWS::NoValue"}`), nil, false},
 		"computed list":     {pool(`"MfaConfiguration":"ON","EnabledMfas":{"Ref":"L"}`), nil, true},
 		"computed name":     {pool(`"MfaConfiguration":"ON","EnabledMfas":[{"Ref":"L"}]`), nil, true},
 		"taken logical ID":  {`{"Resources":{"PTenkaMfa":{"Type":"X"},"P":{"Type":"AWS::Cognito::UserPool","Properties":{"MfaConfiguration":"ON","EnabledMfas":["SOFTWARE_TOKEN_MFA"]}}}}`, nil, true},
@@ -420,6 +423,73 @@ func TestSucceedKeepsWhatTheEarlierTemplateSet(t *testing.T) {
 			t.Errorf("%s: gained the mode %v", name, got)
 		}
 	}
+	// What a template states about the policy of a pool that Tenka prepared. A
+	// setting that a condition can leave out would reset the policy.
+	const none, factors = `{"Ref":"AWS::NoValue"}`, `["SOFTWARE_TOKEN_MFA"]`
+	either := func(values ...string) string { return `{"Fn::If":["C",` + strings.Join(values, ",") + `]}` }
+	for name, test := range map[string]struct{ mode, factors, refused string }{
+		"both stated":                           {`"ON"`, factors, ""},
+		"another factor":                        {`"ON"`, `["SMS_MFA"]`, ""},
+		"a mode under a condition":              {either(`"OFF"`, `"ON"`), factors, ""},
+		"a mode of a parameter":                 {`{"Ref":"Mode"}`, factors, ""},
+		"the end":                               {`"OFF"`, "", ""},
+		"the end, with conditional factors":     {`"OFF"`, either(factors, none), ""},
+		"no value in both branches":             {either(none, none), either(none, either(none, none)), ""},
+		"OFF or nothing":                        {either(`"OFF"`, none), "", "MfaConfiguration"},
+		"nothing or ON":                         {either(none, `"ON"`), factors, "MfaConfiguration"},
+		"nothing in an inner condition":         {either(`"ON"`, either(`"OFF"`, none)), factors, "MfaConfiguration"},
+		"nothing in the argument of a function": {`{"Fn::FindInMap":["M","K","V",{"DefaultValue":` + none + `}]}`, factors, "MfaConfiguration"},
+		"an empty mode":                         {either(`"ON"`, `""`), factors, "MfaConfiguration"},
+		"null":                                  {either(`"ON"`, `null`), factors, "MfaConfiguration"},
+		"no mode":                               {"", factors, "MfaConfiguration"},
+		"factors under a condition":             {`"ON"`, either(factors, none), "EnabledMfas"},
+		"a factor under a condition":            {`"ON"`, `[` + either(`"SOFTWARE_TOKEN_MFA"`, none) + `]`, "EnabledMfas"},
+		"no factor":                             {`"ON"`, `[]`, "EnabledMfas"},
+		"no factors":                            {`"ON"`, "", "EnabledMfas"},
+		"both under a condition":                {either(`"ON"`, none), either(factors, none), "MfaConfiguration"},
+	} {
+		stated := []string{`"UserPoolName":"n"`}
+		if test.mode != "" {
+			stated = append(stated, `"MfaConfiguration":`+test.mode)
+		}
+		if test.factors != "" {
+			stated = append(stated, `"EnabledMfas":`+test.factors)
+		}
+		source := resources(pool(strings.Join(stated, ",")))
+		absent := strings.HasPrefix(name, "no value")
+		for policy, selected := range map[string][]string{"the same policy": Types, "another policy": others, "no policy": nil} {
+			template, refused := parse(t, source), test.refused
+			if absent && policy != "the same policy" {
+				refused = "MfaConfiguration"
+			}
+			if template.Succeeds() != (refused != "" || absent) {
+				t.Errorf("%s: wrong need for the present template", name)
+			}
+			err := template.Succeed([]byte(prepared(resources(pool(required)))), selected)
+			if (err == nil) != (refused == "") || err != nil && (!strings.Contains(err.Error(), refused) || !strings.HasPrefix(err.Error(), "Pool: the template ")) {
+				t.Errorf("%s under %s: %v", name, policy, err)
+			}
+			if err := parse(t, source).Succeed([]byte(resources(pool(""))), selected); err != nil {
+				t.Errorf("%s, never prepared: %v", name, err)
+			}
+		}
+	}
+	// The names of generated resources are known only to the emulator.
+	const generated = `"Fn::ForEach::Pools":["N",["Pool"],{"${N}":{"Type":"AWS::Cognito::UserPool"}}]`
+	for name, test := range map[string]struct {
+		present, next string
+		refusal       string
+	}{
+		"a pool":                    {prepared(resources(pool(required))), resources(generated), "Pool could be one of them"},
+		"a deployment":              {prepared(resources(deploy(""))), resources(generated), "Deploy could be one of them"},
+		"a pool under its own name": {prepared(resources(pool(required))), resources(generated, pool(required)), ""},
+		"nothing of Tenka":          {resources(pool("")), resources(generated), ""},
+	} {
+		template := parse(t, test.next)
+		if err := template.Succeed([]byte(test.present), Types); !template.Succeeds() || (err == nil) != (test.refusal == "") || err != nil && !strings.Contains(err.Error(), test.refusal) {
+			t.Errorf("%s is generated: %v", name, err)
+		}
+	}
 	for source, want := range map[string]bool{resources(pool("")): true, resources(deploy("")): true, resources(pool(required)): false, resources(`"T":{"Type":"AWS::SNS::Topic"}`): false} {
 		if parse(t, source).Succeeds() != want {
 			t.Errorf("%s: wrong need for the present template", source)
@@ -548,7 +618,12 @@ func TestAdaptOpensThePathParametersOfARoute(t *testing.T) {
 		join("{{resolve:ssm:ApiId}}/*/*/items"):                              "",
 		join("{{resolve:ssm:ApiId}}/*/*/{id}"):                               join("{{resolve:ssm:ApiId}}/*/*/*"),
 		`{"Fn::Select":[0,{"Fn::Split":["{sep}",{"Ref":"Routes"}]}]}`:        "",
-		`{"Fn::Join":["{sep}",["a",{"Fn::FindInMap":["{m}","{k}","{v}"]}]]}`: "",
+		`{"Fn::Join":["{sep}",["a",{"Fn::FindInMap":["{m}","{k}","{v}"]}]]}`: `{"Fn::Join":["*",["a",{"Fn::FindInMap":["{m}","{k}","{v}"]}]]}`,
+		// The separator of a Fn::Join is text between two parts.
+		`{"Fn::Join":["/{id}/",["arn:aws:execute-api:us-east-1:1:api/*/GET/users","details"]]}`: `{"Fn::Join":["/*/",["arn:aws:execute-api:us-east-1:1:api/*/GET/users","details"]]}`,
+		`{"Fn::Join":["/{id}/",{"Fn::Split":["{sep}",{"Ref":"Routes"}]}]}`:                      `{"Fn::Join":["/*/",{"Fn::Split":["{sep}",{"Ref":"Routes"}]}]}`,
+		`{"Fn::Join":["/{id}/",["arn:aws:execute-api:us-east-1:1:api/*/GET/users"]]}`:           "",
+		`{"Fn::Join":["/${id}/",["a","{{resolve:ssm:ApiId}}"]]}`:                                "",
 	} {
 		template := parse(t, permission(gateway, source))
 		if template.Adapt([]string{roleType}, nil) {

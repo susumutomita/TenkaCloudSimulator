@@ -368,10 +368,15 @@ func TestFilterFollowsTheLastMatch(t *testing.T) {
 
 func TestStale(t *testing.T) {
 	d := deploymentOf(t, `,"DestinationBucketKeyPrefix":"web","Exclude":["keep/*"]`)
-	objects := []Object{{"web/", 1}, {"web/index.html", 1}, {"web/old.js", 0}, {"web/keep/a", 1}, {"web/keep/", 1}, {"web/folder/", 0}, {"web/data/", 1}, {"website/x", 1}, {"other", 1}}
+	objects := []Object{{"web/", "1"}, {"web/index.html", "1"}, {"web/old.js", "0"}, {"web/keep/a", "1"}, {"web/keep/", "1"}, {"web/folder/", "0"}, {"web/data/", "1"}, {"website/x", "1"}, {"other", "1"}}
 	got, err := d.Stale(objects, map[string][]byte{"index.html": nil})
-	if err != nil || !slices.Equal(got, []Object{{"web/", 1}, {"web/old.js", 0}, {"web/data/", 1}}) {
+	if err != nil || !slices.Equal(got, []Object{{"web/", "1"}, {"web/old.js", "0"}, {"web/data/", "1"}}) {
 		t.Errorf("%v %v", got, err)
+	}
+	for _, size := range []string{"", "-1", "+1", " 0", "x"} {
+		if got, err := d.Stale([]Object{{"web/folder/", size}}, nil); err == nil {
+			t.Errorf("the size %q: %v", size, got)
+		}
 	}
 	d.Prune = false
 	if got, err := d.Stale(objects, nil); got != nil || err != nil {
@@ -397,16 +402,32 @@ func TestDeploymentHeaders(t *testing.T) {
 	if headers, err := d.Headers(""); err == nil {
 		t.Errorf("one of two spellings was chosen: %v", headers)
 	}
-	d.SystemMetadata = map[string]string{"grants": "all"}
+	for name, wrong := range map[string][2]map[string]string{
+		"a space in a name": {nil, {"bad key": "v"}}, "a colon in a name": {nil, {"a:b": "v"}}, "a name of another alphabet": {nil, {"é": "v"}}, "no name": {nil, {"": "v"}},
+		"a line break": {nil, {"a": "b\r\nc: d"}}, "a control character": {nil, {"a": "\x00"}}, "a line break at the end": {{"cache-control": "no-cache\n"}, nil}, "another alphabet": {{"content-disposition": "é"}, nil},
+	} {
+		d.SystemMetadata, d.UserMetadata = wrong[0], wrong[1]
+		if headers, err := d.Headers(""); err == nil {
+			t.Errorf("%s: %q", name, headers)
+		}
+	}
+	d.SystemMetadata, d.UserMetadata = map[string]string{"cache-control": ""}, map[string]string{"a_b.c-1": "x\ty ~"}
+	if headers, err := d.Headers(""); err != nil || headers.Get("X-Amz-Meta-A_b.c-1") != "x\ty ~" {
+		t.Errorf("%q %v", headers, err)
+	}
+	d.UserMetadata, d.SystemMetadata = nil, map[string]string{"grants": "all"}
 	if _, err := d.Headers("index.html"); err == nil || err.Error() != "BucketDeployment failed: SystemMetadata: unsupported key" {
 		t.Errorf("unsupported metadata: %v", err)
 	}
 }
 
+// The table is the one of CPython 3.13.9. Python 3.12 knows no .webp and .rtf,
+// and Python 3.14 has other types for .wav, .avi and .woff2.
 func TestContentTypeFollowsPython(t *testing.T) {
 	for name, want := range map[string]string{
 		"a.js": "text/javascript", "a.CSS": "text/css", "d.ir/file": "", ".html": "", "..html": "", "a.svgz": "image/svg+xml", "a.tgz": "application/x-tar",
 		"a.js.gz": "text/javascript", "a.gz": "", ".gz": "", "a.woff2": "", "a.SVGZ": "image/svg+xml", "a.Tgz": "application/x-tar", "a.js.GZ": "", "a.js.Z": "text/javascript", "a.unknown": "", "a.": "", "a.map": "",
+		"a.webp": "image/webp", "a.rtf": "text/rtf", "a.wav": "audio/x-wav", "a.avi": "video/x-msvideo",
 	} {
 		if got := contentType("x/" + name); got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)

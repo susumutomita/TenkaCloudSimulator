@@ -22,6 +22,7 @@ const routedPoolType = "AWS::Cognito::UserPool"
 var (
 	errPoolPlan     = errors.New("unsupported software token user pool template")
 	errPoolMFA      = errors.New("cannot verify software token MFA on the new pool")
+	errPoolUnread   = errors.New("the owner of the user pools did not answer")
 	poolCreateToken = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,127}$`)
 	poolSuffix      = regexp.MustCompile(`^[a-zA-Z0-9]{1,55}$`)
 )
@@ -187,15 +188,19 @@ func (p *routedPlan) configureMFA(ctx context.Context, e *localEmulator) error {
 		}
 		seen[pool] = true
 	}
+	// Every step can run again: nobody can add a client until all are done.
 	release, err := e.pools.read(ctx)
 	if err != nil {
-		return errPoolMFA
+		return errStackRunning
 	}
 	defer release()
 	for _, logical := range ids {
 		pool, mode := p.physical[logical], p.poolMFA[logical]
 		out, err := e.poolOperation(ctx, p.region, "ListUserPoolClients", map[string]any{"UserPoolId": pool, "MaxResults": 1})
 		clients, valid := out["UserPoolClients"].([]any)
+		if errors.Is(err, errPoolUnread) {
+			return errStackRunning
+		}
 		if err != nil || len(out) != 1 || !valid || len(clients) != 0 {
 			return errPoolMFA
 		}
@@ -206,6 +211,9 @@ func (p *routedPlan) configureMFA(ctx context.Context, e *localEmulator) error {
 				in["SoftwareTokenMfaConfiguration"] = map[string]bool{"Enabled": true}
 			}
 			result, err := e.poolOperation(ctx, p.region, op, in)
+			if errors.Is(err, errPoolUnread) {
+				return errStackRunning
+			}
 			if err != nil || !matchesPoolMFA(result, mode) {
 				return errPoolMFA
 			}
@@ -222,9 +230,12 @@ func (e *localEmulator) poolOperation(ctx context.Context, region, op string, in
 	const service = "cognito-idp"
 	resp, err := e.invoke(ctx, region, service, http.MethodPost, "/", "application/x-amz-json-1.1", routeTargets[service]+op, payload)
 	if err != nil {
-		return nil, errPoolMFA
+		return nil, errPoolUnread
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+		return nil, errPoolUnread
+	}
 	if resp.StatusCode != http.StatusOK || len(resp.Header.Values("X-Amzn-Errortype")) != 0 {
 		return nil, errPoolMFA
 	}

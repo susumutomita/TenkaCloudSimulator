@@ -185,7 +185,7 @@ func openLocalSAMLSetupPrivateDir(path string) (*os.Root, error) {
 	return root, nil
 }
 
-func localSAMLSetupWorkspace(path string) (*os.Root, func() error, error) {
+func localSAMLSetupWorkspace(path string) (*runFiles, func() error, error) {
 	parent, err := openLocalSAMLSetupPrivateDir(filepath.Dir(path))
 	if err != nil {
 		return nil, nil, err
@@ -194,7 +194,7 @@ func localSAMLSetupWorkspace(path string) (*os.Root, func() error, error) {
 }
 
 // Takes ownership of parent, including on failure.
-func newLocalSAMLWorkspace(parent *os.Root, name string) (*os.Root, func() error, error) {
+func newLocalSAMLWorkspace(parent *os.Root, name string) (*runFiles, func() error, error) {
 	if err := parent.Mkdir(name, 0700); err != nil {
 		_ = parent.Close()
 		return nil, nil, errors.New("local SAML setup fixture directory must be new and private")
@@ -223,8 +223,10 @@ func newLocalSAMLWorkspace(parent *os.Root, name string) (*os.Root, func() error
 		_ = root.Close()
 		return nil, nil, errors.Join(errors.New("could not confirm ownership of local SAML setup fixture directory"), remove())
 	}
-	return root, func() error {
-		var result error
+	files := newRunFiles(root)
+	return files, func() error {
+		// A code that never became the login code has none of the names below.
+		result := files.removeStaged()
 		for _, file := range []string{"login-code", "local-ca.pem"} {
 			if err := root.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
 				result = errors.Join(result, errLocalSSORemoveState)
@@ -235,13 +237,65 @@ func newLocalSAMLWorkspace(parent *os.Root, name string) (*os.Root, func() error
 }
 
 func localSAMLSetupWrite(root *os.Root, name string, contents []byte) error {
-	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	return newRunFiles(root).write(name, contents)
+}
+
+// runFiles are the files that this process wrote to its private directory. Only
+// the contents decide which file is one of them. A name, a time and even the
+// identity of a file can pass to another one. A regular file with the same name
+// and the same contents counts, whoever put it there.
+type runFiles struct {
+	root    *os.Root
+	written map[string]string
+}
+
+func newRunFiles(root *os.Root) *runFiles { return &runFiles{root, map[string]string{}} }
+
+func (f *runFiles) write(name string, contents []byte) error {
+	file, err := f.root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return errors.New("could not create local SAML setup fixture file")
 	}
-	_, writeErr := f.Write(contents)
-	if errors.Join(writeErr, f.Close()) != nil {
+	return f.fill(name, file, contents)
+}
+
+// fill removes the file again after a failure. What it cannot remove at once
+// stays for the end of the run.
+func (f *runFiles) fill(name string, file io.WriteCloser, contents []byte) error {
+	n, err := file.Write(contents)
+	f.written[name] = string(contents[:n])
+	if errors.Join(err, file.Close()) != nil {
+		_ = f.drop(name)
 		return errors.New("could not save local SAML setup fixture file")
 	}
 	return nil
+}
+
+func (f *runFiles) owns(name string) bool {
+	contents, ok := f.written[name]
+	info, err := f.root.Lstat(name)
+	// The size keeps a large file of somebody else out of the memory.
+	if !ok || err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(contents)) {
+		return false
+	}
+	current, err := f.root.ReadFile(name)
+	return err == nil && string(current) == contents
+}
+
+// drop removes one file of this process. It leaves anything else that is there
+// under this name, and reports it.
+func (f *runFiles) drop(name string) error {
+	if _, err := f.root.Lstat(name); !errors.Is(err, os.ErrNotExist) && (!f.owns(name) || f.root.Remove(name) != nil) {
+		return errors.New("could not remove " + name + " from the private directory")
+	}
+	delete(f.written, name)
+	return nil
+}
+
+func (f *runFiles) remove() error {
+	var result error
+	for name := range f.written {
+		result = errors.Join(result, f.drop(name))
+	}
+	return result
 }

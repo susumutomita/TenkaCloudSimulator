@@ -293,6 +293,17 @@ _CONTEXT_KINDS = {
 }
 
 
+def _shortest(value):
+    """The shortest digits that read back as the float. Where two are as near to it, Rust takes the one further from
+    zero and `repr` the one with the even digit."""
+    with decimal.localcontext() as context:
+        context.prec = 1100  # every digit of a float
+        chosen = decimal.Decimal(repr(value)).normalize()
+        other = chosen + decimal.Decimal(1).scaleb(chosen.as_tuple().exponent).copy_sign(chosen)
+        halfway = decimal.Decimal(value) * 2 == chosen + other
+    return other if halfway and float(other) == value else chosen
+
+
 def _rust_float(value):
     """A float as Rust writes it: the shortest digits, and never an exponent."""
     if value != value:
@@ -302,7 +313,7 @@ def _rust_float(value):
     whole = int(value)
     if value == whole and abs(whole) < 2**53:
         return f'-{abs(whole)}' if math.copysign(1, value) < 0 else str(whole)
-    return format(decimal.Decimal(repr(value)), 'f')
+    return format(_shortest(value), 'f')
 
 
 def _shown(value):
@@ -315,12 +326,13 @@ def _shown(value):
 def _format(kind, template, context):
     """The message of a known error."""
     keys = _CONTEXT_KEYS[kind]
+    plural = '{expected_plural}' in template  # a text of the context may hold the marker too
     for key in keys:
         value = context[key]
         shown = (_shown(value) if key == 'error' else _rust_float(value) if isinstance(value, float) else
                  'more' if value is None and key == 'actual_length' else str(value))
         template = template.replace('{%s}' % key, shown)
-    if '{expected_plural}' in template:
+    if plural:
         count = next(context[key] for key in keys if key in _COUNTED)
         template = template.replace('{expected_plural}', '' if count == 1 else 's')
     return template
@@ -1140,13 +1152,17 @@ class Url:
 
     @classmethod
     def build(cls, *, scheme, host, username=None, password=None, port=None, path=None, query=None, fragment=None):
-        for text in (scheme, host):
-            _instance(text, str)
-        for text in (username, password, path, query, fragment):
-            if text is not None:
-                _instance(text, str)
-        if port is not None and not 0 <= operator.index(port) < 65536:
-            raise OverflowError('number too large to fit in target type')
+        # The URL is written from what was checked, not from what `str` of an argument gives.
+        scheme, host = _instance(scheme, str), _instance(host, str)
+        username, password, path, query, fragment = (
+            None if text is None else _instance(text, str) for text in (username, password, path, query, fragment))
+        if port is not None:
+            port = operator.index(port)
+            if not _is_word(port):
+                raise OverflowError('Python int too large to convert to C long')
+            if not 0 <= port < 65536:
+                raise OverflowError(f'number too {"small" if port < 0 else "large"} to fit in target type')
+            port = int.__int__(port)
         user = '' if username is None and password is None else (username or '') + ('' if password is None else f':{password}') + '@'
         return cls(f'{scheme}://{user}{host}' + ''.join(
             mark + str(part) for mark, part in ((':', port), ('/', path), ('?', query), ('#', fragment)) if part is not None))
@@ -1352,17 +1368,24 @@ def _lossy(text):
     return text if text.isascii() else text.encode('utf-8', 'surrogatepass').decode('utf-8', 'replace')
 
 
+def _buffer(data):
+    """The bytes that a str, bytes or bytearray holds, whatever its class defines."""
+    if isinstance(data, str):
+        return str.encode(data)
+    return bytes((bytes if isinstance(data, bytes) else bytearray).__getitem__(data, slice(None)))
+
+
 def _encodable(text):
     """Whether a text is free of surrogates. The native module cannot read one that has them."""
     try:
-        text.encode()
+        str.encode(text)
     except UnicodeEncodeError:
         return False
     return True
 
 
 def _from_json(data, collect, allow_inf_nan=True):
-    raw = data.encode() if isinstance(data, str) else bytes(data)
+    raw = _buffer(data)
 
     def constant(name):
         if not allow_inf_nan:
@@ -1619,12 +1642,12 @@ _FLOAT_TEXT = re.compile(r'[+-]?(?:inf(?:inity)?|nan|(?:[0-9]+\.?[0-9]*|\.[0-9]+
 def _text_of(v, error):
     """The text in a str or bytes, or None for another value."""
     if isinstance(v, str):
-        if not v.isascii() and not _encodable(v):
+        if not str.isascii(v) and not _encodable(v):
             _fail('string_unicode', v)
         return str.__str__(v)
     if isinstance(v, bytes):
         try:
-            return v.decode()
+            return bytes.decode(v)
         except UnicodeDecodeError:
             _fail(error, v)
     return None
@@ -1865,7 +1888,8 @@ def _to_str(v, st, strict):
     st.floor(_LAX)
     if isinstance(v, (bytes, bytearray)):
         try:
-            return v.decode()
+            # The native module reads bytes from their buffer and asks a bytearray for its text.
+            return bytes.decode(v) if isinstance(v, bytes) else v.decode()
         except UnicodeDecodeError:
             _fail('string_unicode', v)
     if type(type(v)) is enum.EnumMeta and hasattr(v, 'value'):
@@ -2008,7 +2032,7 @@ class _RustPattern:
         while self.peek() and self.peek() in '*+?{':
             low = high = 1
             if self.peek() == '{':
-                found = self.take(r'\{(\d+)(,?)(\d*)\}')
+                found = self.take(r'\{([0-9]{1,9})(,?)([0-9]{0,9})\}')  # other digits are no count
                 low, count = int(found[1]), found[0]
                 high = int(found[3]) if found[3] else low + bool(found[2])
                 if high < low:
@@ -2783,16 +2807,20 @@ def _custom_error(s):
     if 'custom_error_type' not in s:
         return None
     kind, context = _instance(s['custom_error_type'], str), _option(s, 'custom_error_context', dict)
+    given = context.given if isinstance(context, _Context) else context
     if kind not in _TEMPLATES:
         message = _instance(s['custom_error_message'], str)
-        error = PydanticCustomError(kind, message, context)
+        error = PydanticCustomError(kind, message, given)
     elif 'custom_error_message' in s:
         raise SchemaError("custom_error_message should not be provided if 'custom_error_type' matches a known error")
     else:
         error = PydanticKnownError(kind, context)
 
     def raise_it(v):
-        raise _Fail([_line_of(error, v)])
+        line = _line_of(error, v)
+        if given:  # its errors show the dict as it is now, and a known message has the values of the construction
+            line.context = given
+        raise _Fail([line])
 
     return raise_it
 
@@ -3281,16 +3309,16 @@ class _FieldsRun:
         """The entries that no field has used, if they are allowed. Each one that is not is an error."""
         extra, node = {}, self.rules.extras
         for key, value in entries:
-            if not isinstance(key, str) or not (key.isascii() or type(key) is str or _encodable(key)):
+            if not isinstance(key, str) or not (str.isascii(key) or type(key) is str or _encodable(key)):
                 self.errors.append(_Line('invalid_key', key, None, (_loc_key(key),)))
                 continue
-            if not key.isascii() and not _encodable(key):
+            if not str.isascii(key) and not _encodable(key):
                 _fail('string_unicode', key)
-            if key in self.used:
+            if str.__str__(key) in self.used:
                 continue
             if self.behavior == 'forbid':
                 self.errors.append(_Line(forbidden, value, None, (_loc_key(key),)))
-            elif self.behavior == 'allow' and key not in skipped:
+            elif self.behavior == 'allow' and str.__str__(key) not in skipped:
                 try:
                     extra[str.__str__(key)] = node.run(value, self.st) if node else value
                 except _Fail as exc:
@@ -3610,15 +3638,75 @@ def _uncaught(exc):
                        'and no default value is available for that field.')
 
 
+class _Context(dict):
+    """The context of a custom error as it was at the construction, with the dict that the caller gave."""
+
+    def __init__(self, given):
+        super().__init__(given)
+        self.given = given
+
+
+def _snapshot(value, made=None):
+    """A schema or a configuration as it is now, because it is built when it is first used and the caller may change it
+    until then. The dicts, lists, tuples and sets that describe it are copied. What the native module keeps as it is
+    stays the same object: callbacks, classes, defaults, metadata, the dict of a custom error's context and the values
+    of a literal."""
+    made = {} if made is None else made
+    if id(value) in made:  # a part that is shared or that holds itself
+        return made[id(value)]
+    if isinstance(value, dict):
+        out = made[id(value)] = {}
+        typed = isinstance(dict.get(value, 'type'), str)  # a schema, not a map of names
+        for key, part in dict.items(value):
+            if typed and key in ('default', 'metadata'):
+                out[key] = part
+            elif typed and key == 'custom_error_context' and isinstance(part, dict):
+                out[key] = _Context(part)
+            elif typed and key in ('expected', 'members') and isinstance(part, list):
+                out[key] = list(list.__iter__(part))
+            else:
+                out[key] = _snapshot(part, made)
+    elif isinstance(value, list):
+        out = made[id(value)] = []
+        out.extend(_snapshot(part, made) for part in list.__iter__(value))
+    elif isinstance(value, tuple):
+        out = made[id(value)] = tuple(_snapshot(part, made) for part in tuple.__iter__(value))
+    elif isinstance(value, set):
+        out = set(set.__iter__(value))
+    else:
+        out = value
+    return out
+
+
+_TOO_DEEP = object()
+
+
+def _taken(schema):
+    """The snapshot of a schema, or `_TOO_DEEP` for one that is too deep to copy. It is refused when it is used."""
+    try:
+        return _snapshot(schema)
+    except RecursionError:
+        return _TOO_DEEP
+
+
+def _buildable(schema):
+    if schema is _TOO_DEEP:
+        _unsupported('a schema that nests deeper than this interpreter allows')
+    return schema
+
+
 class SchemaValidator:
     def __init__(self, schema, config=None, _use_prebuilt=True):
         if config is not None:
             _instance(config, dict)
-        self._schema, self._config = schema, config
+        _instance(_use_prebuilt, bool)
+        self._given = schema, config  # what the native module pickles
+        self._schema, self._config = _taken(schema), _snapshot(config)
         self._built = None
 
     def __reduce__(self):
-        return SchemaValidator, (self._schema, self._config or None)
+        schema, config = self._given
+        return SchemaValidator, (schema, config or None)
 
     def __repr__(self):
         return f'SchemaValidator(title="{self.title}")'
@@ -3626,7 +3714,7 @@ class SchemaValidator:
     def _node(self):
         if self._built is None:
             config = _check_config(self._config)
-            built = _Compiler().root(self._schema, config)
+            built = _Compiler().root(_buildable(self._schema), config)
             self._hide_input = _option(config, 'hide_input_in_errors', bool, False)
             _check_cache_mode(config.get('cache_strings', True))
             self._title = config['title'] if 'title' in config else built.name
@@ -3726,11 +3814,12 @@ class _Ser:
 
     def __init__(self, mode, by_alias=None, exclude_unset=False, exclude_defaults=False, exclude_none=False,
                  exclude_computed_fields=False, round_trip=False, context=None, fallback=None, inf_nan='null',
-                 warn='none', serialize_unknown=False):
+                 warn='none', serialize_unknown=False, polymorphic=None):
         self.mode, self.json, self.by_alias = mode, mode == 'json', by_alias
         self.exclude_unset, self.exclude_defaults, self.exclude_none = exclude_unset, exclude_defaults, exclude_none
         self.exclude_computed_fields, self.round_trip = exclude_computed_fields, round_trip
         self.context, self.fallback, self.serialize_unknown = context, fallback, serialize_unknown
+        self.polymorphic = polymorphic  # None or False, which a function reads
         self.inf_nan, self.warn, self.warnings = inf_nan, warn, []
         self.check, self.model, self.field_name = 0, None, None
         self.seen, self.depth, self.writing = set(), 0, False
@@ -4883,7 +4972,7 @@ class SerializationInfo:
             **{key: None if value is _NO_RULE else value for key, value in filters.items()}, 'mode': ex.mode, 'by_alias': ex.by_alias,
             'exclude_unset': ex.exclude_unset, 'exclude_defaults': ex.exclude_defaults, 'exclude_none': ex.exclude_none,
             'exclude_computed_fields': ex.exclude_computed_fields, 'round_trip': ex.round_trip,
-            'serialize_as_any': False, 'polymorphic_serialization': None, 'field_name': field_name}
+            'serialize_as_any': False, 'polymorphic_serialization': ex.polymorphic, 'field_name': field_name}
 
     def __getattr__(self, name):
         value = self._values.get(name, _MISSING)
@@ -5289,12 +5378,14 @@ def _to_value(node, value, ex, include, exclude):
 
 class SchemaSerializer:
     def __init__(self, schema, config=None, _use_prebuilt=True):
-        self._schema, self._config = _instance(schema, dict), config if config is None else _instance(config, dict)
+        self._given = _instance(schema, dict), config if config is None else _instance(config, dict)
         _instance(_use_prebuilt, bool)
+        self._schema, self._config = _taken(schema), _snapshot(config)
         self._built = None
 
     def __reduce__(self):
-        return SchemaSerializer, (self._schema, self._config or None, False)
+        schema, config = self._given
+        return SchemaSerializer, (schema, config or None, False)
 
     def __repr__(self):
         return f'SchemaSerializer(serializer={self._node().name})'
@@ -5303,7 +5394,7 @@ class SchemaSerializer:
         if self._built is None:
             config = self._config or {}
             _check_config({key: value for key, value in config.items() if key not in _CONFIG_MODES})
-            built = _SerCompiler().root(self._schema, config)
+            built = _SerCompiler().root(_buildable(self._schema), config)
             for key in _CONFIG_MODES:
                 if key in config:
                     _config_mode(key, config[key])
@@ -5321,7 +5412,8 @@ class SchemaSerializer:
         warn = _warnings_mode(warnings)
         _refuse(serialize_as_any, polymorphic_serialization)
         node = self._node()
-        ex = _Ser(mode, by_alias, *flags, context, fallback, self._inf_nan, warn)
+        ex = _Ser(mode, by_alias, *flags, context, fallback, self._inf_nan, warn,
+                  polymorphic=polymorphic_serialization)
         result = _to_value(node, value, ex, include, exclude)
         ex.finish()
         return result
@@ -5337,7 +5429,8 @@ class SchemaSerializer:
         warn = _warnings_mode(warnings)
         _refuse(serialize_as_any, polymorphic_serialization)
         node = self._node()
-        ex = _Ser('json', by_alias, *flags, context, fallback, self._inf_nan, warn)
+        ex = _Ser('json', by_alias, *flags, context, fallback, self._inf_nan, warn,
+                  polymorphic=polymorphic_serialization)
         result = _to_bytes(node, value, ex, include, exclude, indent, ensure_ascii)
         ex.finish()
         return result
@@ -5361,7 +5454,7 @@ def _inferring(by_alias, exclude_none, round_trip, timedelta_mode, temporal_mode
     for key in _CONFIG_MODES:
         _config_mode(key, modes[key])
     return _Ser('json', by_alias, exclude_none=exclude_none, round_trip=round_trip, context=context, fallback=fallback,
-                inf_nan=inf_nan_mode, serialize_unknown=serialize_unknown)
+                inf_nan=inf_nan_mode, serialize_unknown=serialize_unknown, polymorphic=polymorphic_serialization)
 
 
 def to_jsonable_python(value, *, include=None, exclude=None, by_alias=True, exclude_none=False, round_trip=False,
@@ -5403,14 +5496,12 @@ _CHILD_KEYS = ('schema', 'items_schema', 'keys_schema', 'values_schema', 'extras
 
 
 def _child_schemas(value):
+    """The schemas in one entry: a schema, a wrapper of one such as an argument, a choice with its label, or a list."""
     if isinstance(value, dict):
         if isinstance(value.get('type'), str):
             yield value
         elif 'schema' in value:
             yield from _child_schemas(value['schema'])
-        else:
-            for item in value.values():
-                yield from _child_schemas(item)
     elif isinstance(value, (list, tuple)):
         for item in value:
             yield from _child_schemas(item)
@@ -5432,7 +5523,10 @@ def _gather_schemas_for_cleaning(schema, definitions):
         else:
             for key in _CHILD_KEYS:
                 if key in s:
-                    for child in _child_schemas(s[key]):
+                    entries = s[key]
+                    if key in ('fields', 'choices') and isinstance(entries, dict):
+                        entries = list(entries.values())  # a field or a tag may have the name `schema` or `type`
+                    for child in _child_schemas(entries):
                         visit(child)
         if 'pydantic_internal_union_discriminator' in (s.get('metadata') or {}):
             deferred.append(s)

@@ -164,7 +164,7 @@ func TestDirectoryRequestContract(t *testing.T) {
 		{"GET", path + "?$select=id,id", nil, 400},
 		{"GET", path + "?$select=preferredTokenSigningKeyThumbprint", nil, 400},
 		{"GET", path + "?$select=id,passwordCredentials", nil, 400},
-		{"GET", apps + "?$select=id", nil, 400},
+		{"GET", apps + "?$select=loginUrl", nil, 400},
 		{"GET", apps + "?$select=%zz", nil, 400},
 		{"GET", apps + "?$select=id&$select=displayName", nil, 400},
 		{"POST", apps, "[]", 400},

@@ -50,6 +50,7 @@ type ServiceRoutes struct {
 	signIn          *cognitoidp.FederatedSignIn
 	signInOrigin    string
 	metadataCAs     []string
+	watched         sync.Map // regions where a client asked how a stack is doing
 }
 
 // Groups keep related reads and mutations together. Callers cannot supply
@@ -502,13 +503,13 @@ func openLocalEmulator(dir string) (*localEmulator, error) {
 		if err != nil || !info.Mode().IsRegular() || info.Size() > 64<<10 || (name == "emulator_credentials" && info.Mode().Perm()&0077 != 0) {
 			return nil, errors.New("expected a local AWS Emulator CA and private emulator_credentials")
 		}
-		f, err := root.Open(name)
+		f, err := root.OpenFile(name, os.O_RDONLY|openWithoutWaiting, 0)
 		if err != nil {
 			return nil, errors.New("cannot open local AWS Emulator input")
 		}
 		defer f.Close()
 		opened, err := f.Stat()
-		if err != nil || !os.SameFile(info, opened) {
+		if err != nil || !os.SameFile(info, opened) || opened.Mode() != info.Mode() {
 			return nil, errors.New("AWS Emulator configuration changed during startup")
 		}
 		data, err := io.ReadAll(io.LimitReader(f, 64<<10+1))
@@ -624,7 +625,12 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		http.Error(w, "Invalid local request", 400)
 		return true
 	}
+	var stack url.Values
 	if s.service == "cloudformation" {
+		if stack, err = stackForm(body); err != nil {
+			cfnError(w, err)
+			return true
+		}
 		// A preparation or a composite stack can take longer than the server
 		// gives an answer.
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(cfnMutationWriteBudget))
@@ -634,11 +640,8 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	if s.service == "wafv2" && routes.stacks != nil && routes.stacks.edge && routes.stacks.serveEdge(wait, w, s.region, strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets["wafv2"]), body) {
 		return true
 	}
-	if s.service == "cloudformation" && routes.stacks != nil {
-		routes.expectRequests(s, body)
-		if routes.stacks.serve(r.Context(), w, routes.emulator, s.region, body) {
-			return true
-		}
+	if s.service == "cloudformation" && routes.stacks != nil && routes.stacks.serve(r.Context(), w, routes.emulator, s.region, body) {
+		return true
 	}
 	leave, err := routes.enterPools(ctx, s, r.Header.Values("X-Amz-Target"), body)
 	if busy := poolsBusy(""); errors.As(err, &busy) {
@@ -650,12 +653,12 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		return true
 	}
 	defer leave()
-	body, err = routes.complete(ctx, r, s, operator, body)
+	body, err = routes.complete(ctx, r, s, operator, stack, body)
 	if err != nil {
 		cfnError(w, err)
 		return true
 	}
-	routes.expectRequests(s, body)
+	routes.expectRequests(s.region, stack.Get("Action"))
 	return routes.finish(w, r, s, body, false, func() (*http.Response, error) {
 		return routes.emulator.relay(ctx, r, s, &operator, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 	})
@@ -704,15 +707,16 @@ func (routes *ServiceRoutes) enterPools(ctx context.Context, s sdkSignature, tar
 }
 
 // complete returns the request body with what the AWS Emulator needs and the
-// caller cannot know. It is the caller's own body in all other cases.
-func (routes *ServiceRoutes) complete(ctx context.Context, r *http.Request, s sdkSignature, caller signer, body []byte) ([]byte, error) {
+// caller cannot know. It is the caller's own body in all other cases. stack is
+// the form of a CloudFormation request.
+func (routes *ServiceRoutes) complete(ctx context.Context, r *http.Request, s sdkSignature, caller signer, stack url.Values, body []byte) ([]byte, error) {
 	switch {
 	case s.service == "cognito-idp":
 		return adaptAttributes(strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets[s.service]), body), nil
 	case s.service == "cloudformation" && routes.channel != nil:
 		ctx, cancel := context.WithTimeout(ctx, provisionDeadline)
 		defer cancel()
-		return routes.prepareStack(ctx, caller, s.region, body)
+		return routes.prepareStack(ctx, caller, s.region, stack, body)
 	}
 	return body, nil
 }
@@ -720,23 +724,33 @@ func (routes *ServiceRoutes) complete(ctx context.Context, r *http.Request, s sd
 // prepareStack returns the body to send for a CloudFormation request. Without
 // a type for Tenka, it only refuses an update that would undo what Tenka did
 // for the stack under an earlier policy.
-func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, region string, body []byte) ([]byte, error) {
+func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, region string, form url.Values, body []byte) ([]byte, error) {
 	if routes.provisioner != nil {
-		return routes.provisioner.prepare(ctx, caller, region, body)
+		return routes.provisioner.prepare(ctx, caller, region, form, body)
 	}
-	if err := routes.emulator.guardUpdate(ctx, caller, region, body); err != nil {
+	if err := routes.emulator.guardUpdate(ctx, caller, region, form); err != nil {
 		return nil, ssmFailure{"ValidationError", err.Error()}
 	}
 	return body, nil
 }
 
-// expectRequests starts reading the provisioning queue of a region if a call
-// can end a resource of a stack there. It does not wait for the answer to the
-// call: the answer can get lost, and the stack still waits for its resource. A
-// call that Tenka refuses changes no stack.
-func (routes *ServiceRoutes) expectRequests(s sdkSignature, body []byte) {
-	if s.service == "cloudformation" && routes.channel != nil && stackChanges[queryAction(body)] {
-		routes.channel.drain(s.region)
+// expectRequests starts reading the provisioning queue of a region before a
+// call to CloudFormation that can end a resource of a stack there. It does not
+// wait for the answer to the call: the answer can get lost, and the stack still
+// waits for its resource. A call that Tenka refuses changes no stack. The change
+// can also have begun before this process, so the first question about stacks
+// in a region starts the reading, too.
+func (routes *ServiceRoutes) expectRequests(region, action string) {
+	if routes.channel == nil {
+		return
+	}
+	expected := stackChanges[action]
+	if strings.HasPrefix(action, "Describe") || strings.HasPrefix(action, "List") {
+		_, asked := routes.watched.LoadOrStore(region, true)
+		expected = !asked
+	}
+	if expected {
+		routes.channel.drain(region)
 	}
 }
 

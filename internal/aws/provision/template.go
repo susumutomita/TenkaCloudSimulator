@@ -506,9 +506,12 @@ func anyParameter(value any, changed *bool) any {
 			branches[1], branches[2] = anyParameter(branches[1], changed), anyParameter(branches[2], changed)
 		}
 		if join, _ := node["Fn::Join"].([]any); len(join) == 2 {
-			parts, _ := join[1].([]any)
+			parts, listed := join[1].([]any)
 			for i := range parts {
 				parts[i] = anyParameter(parts[i], changed)
+			}
+			if !listed || len(parts) > 1 {
+				join[0] = anyParameter(join[0], changed) // The separator stands between two parts.
 			}
 		}
 		switch text := node["Fn::Sub"].(type) {
@@ -610,12 +613,54 @@ func (t *Template) Custom(selected []string) ([]string, error) {
 
 var urlProperties = []string{"AuthType", "Cors", "InvokeMode", "Qualifier", "TargetFunctionArn"}
 
-// absent reports a property that a template leaves out.
-func absent(value any) bool { return value == nil || fields(value)["Ref"] == "AWS::NoValue" }
+// noValue takes the place of a property that a template leaves out.
+const noValue = "AWS::NoValue"
 
-// statesNoMFA reports a pool whose MFA policy an update would reset.
-func statesNoMFA(properties map[string]any) bool {
-	return absent(properties["MfaConfiguration"]) && absent(properties["EnabledMfas"])
+// absent reports a property that a template leaves out, whatever its conditions
+// are.
+func absent(value any) bool {
+	left := true
+	eachBranch(value, func(value any) { left = left && (value == nil || fields(value)["Ref"] == noValue) })
+	return left
+}
+
+// omittable reports a property that a template can leave out or leave empty.
+// Only the emulator evaluates a condition or a function, so noValue counts
+// wherever the value has it.
+func omittable(value any) bool {
+	found := false
+	eachBranch(value, func(value any) {
+		switch value := value.(type) {
+		case nil:
+			found = true
+		case string:
+			found = found || value == ""
+		case []any:
+			found = found || len(value) == 0 || slices.ContainsFunc(value, omittable)
+		default:
+			found = found || strings.Contains(fmt.Sprint(value), noValue)
+		}
+	})
+	return found
+}
+
+// decidesMFA reports a pool whose template states a whole MFA policy, or the end
+// of it, whatever its conditions are. An update of any other pool can reset the
+// policy.
+func decidesMFA(properties map[string]any) bool {
+	mode := properties["MfaConfiguration"]
+	return mode == "OFF" || !omittable(mode) && !omittable(properties["EnabledMfas"])
+}
+
+// generates reports resources that only the emulator can name, such as those of
+// Fn::ForEach.
+func (t *Template) generates() bool {
+	for id := range t.resources {
+		if strings.HasPrefix(id, "Fn::") {
+			return true
+		}
+	}
+	return false
 }
 
 // retains reports a bucket deployment that leaves its files when it ends, which
@@ -627,9 +672,9 @@ func retains(properties map[string]any) bool {
 
 // Succeeds reports whether an update needs Succeed.
 func (t *Template) Succeeds() bool {
-	found := false
+	found := t.generates()
 	_ = t.each([]string{poolType, deploymentType}, func(_, kind string, _, properties map[string]any) error {
-		found = found || kind == deploymentType || statesNoMFA(properties)
+		found = found || kind == deploymentType || !decidesMFA(properties)
 		return nil
 	})
 	return found
@@ -649,7 +694,8 @@ func (t *Template) Managed() bool {
 // Succeed prepares a template to take the place of present, which the stack has
 // now:
 //   - A pool that states no MFA policy any more keeps the one of its helper. The
-//     emulator resets a policy that an update leaves out.
+//     emulator resets a policy that an update leaves out, so a template that
+//     only can leave it out is refused.
 //   - A bucket deployment changes its owner only if both templates keep the files
 //     of a deployment that ends. The end of the old one could otherwise delete
 //     the files of the new one.
@@ -657,6 +703,19 @@ func (t *Template) Succeed(present []byte, selected []string) error {
 	old, unread := Parse(present, t.region)
 	if unread != nil {
 		old = &Template{} // Render did not write it, so Tenka owns nothing in it.
+	}
+	if t.generates() {
+		if err := old.each([]string{MFAType, deploymentType}, func(id, kind string, _, properties map[string]any) error {
+			if kind == MFAType {
+				id = strings.TrimSuffix(id, MFASuffix)
+			}
+			if properties[sealProperty] != nil && t.resources[id] == nil {
+				return fmt.Errorf("the template generates resources with a function, and %s could be one of them, without what Tenka did for it. State it under its own name, or generate no resource in this update", id)
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
 	}
 	return t.each([]string{poolType, deploymentType}, func(id, kind string, resource, properties map[string]any) error {
 		owned := slices.Contains(selected, kind)
@@ -674,8 +733,15 @@ func (t *Template) Succeed(present []byte, selected []string) error {
 			return nil
 		}
 		helper := fields(old.resources[id+MFASuffix])
-		if helper["Type"] != MFAType || !statesNoMFA(properties) || properties == nil && resource["Properties"] != nil {
+		if helper["Type"] != MFAType || decidesMFA(properties) || properties == nil && resource["Properties"] != nil {
 			return nil
+		}
+		if mode := properties["MfaConfiguration"]; !absent(mode) || !absent(properties["EnabledMfas"]) {
+			name := "EnabledMfas"
+			if omittable(mode) {
+				name = "MfaConfiguration"
+			}
+			return fmt.Errorf("the template leaves out %s of this user pool, at least under a condition, and the update could reset its MFA policy. State MfaConfiguration and EnabledMfas without AWS::NoValue, or the MfaConfiguration OFF to end the policy", name)
 		}
 		mode, constant := fields(helper["Properties"])["MfaConfiguration"].(string)
 		if !owned || !constant {
@@ -722,8 +788,8 @@ func (t *Template) softwareTokenPools(selected []string) ([]string, error) {
 		return nil, nil
 	}
 	err := t.each([]string{poolType}, func(id, _ string, _, properties map[string]any) error {
-		factors, present := properties["EnabledMfas"]
-		if !present {
+		factors := properties["EnabledMfas"]
+		if absent(factors) {
 			return nil
 		}
 		list, ok := factors.([]any)
@@ -742,8 +808,8 @@ func (t *Template) softwareTokenPools(selected []string) ([]string, error) {
 		if len(list) == 0 {
 			return nil
 		}
-		if properties["MfaConfiguration"] == nil {
-			return errors.New("EnabledMfas requires MfaConfiguration")
+		if omittable(properties["MfaConfiguration"]) {
+			return errors.New("EnabledMfas requires MfaConfiguration under every condition")
 		}
 		if err := t.free(id + MFASuffix); err != nil {
 			return err

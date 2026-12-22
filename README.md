@@ -156,6 +156,11 @@ Every operation of a delegated service reaches the AWS Emulator, which owns
 its parameters, results and errors. S3 objects can have any size. See
 [the limits of a delegated request](docs/aws-service-routing.md#dispatch-rules).
 
+A Node.js function that gets Tenka's compatibility layer can also call the
+[token and revocation endpoints of a user pool
+domain](docs/aws-service-routing.md#token-endpoints-of-user-pool-domains) that
+the emulator serves. The emulator drops its `Authorization` header.
+
 Node.js functions in the AWS Emulator can call hosts outside it if you
 [select each host](docs/aws-service-routing.md#let-functions-reach-selected-hosts)
 with `--aws-lambda-host`. Tenka then sends these requests to the real host or to
@@ -187,6 +192,8 @@ for supported mappings, grants and limitations.
 For read-only access to the synthetic directory member, add
 `--tenant-id UUID --user-permission User.Read.All` at registration.
 See [directory users](docs/azure-entra-graph.md#list-directory-users) for the supported queries.
+`--tenant-id UUID --organization-permission Organization.Read.All` allows
+reading the verified domain.
 Readers can list registered service principals and inspect their outgoing
 Graph role assignments. A directory-bound SAML IdP uses the explicitly
 selected Graph signing certificate. The in-process directory supports storing a
@@ -196,6 +203,10 @@ one interactive SAML issuer to that run's directory. This requires private
 operator enrollment and explicit assignment. The operator commands
 `create-saml-application` and `assign-saml-user` perform these separate Graph
 operations. Separate processes stay isolated.
+Use `--saml-applications` instead to sign in to
+[every enterprise application](docs/azure-entra-graph.md#sign-in-to-every-enterprise-application)
+that a client configures through Graph, each with its own identifier, reply
+URLs and certificate. No further command is needed after startup.
 Use [`rename-saml-application`](docs/azure-entra-graph.md#operator-commands-for-the-disposable-directory)
 to change a non-gallery application's display name after registration.
 The command checks the tenant, object, application and principal IDs from

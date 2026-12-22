@@ -89,7 +89,7 @@ func (c *provisionChannel) functionURL(ctx context.Context, region string, reque
 	if request.RequestType == "Delete" {
 		return "", nil, c.deleteFunctionURL(ctx, region, request)
 	}
-	if err := c.asks(ctx, region, request); err != nil {
+	if _, err := c.asks(ctx, region, request); err != nil {
 		return "", nil, about(createsURL, "StackId", err)
 	}
 	var wanted struct {
@@ -212,7 +212,7 @@ func (c *provisionChannel) deleteFunctionURL(ctx context.Context, region string,
 	case arn != physical:
 		return provision.NewFault(deletesURL, field, "it is not the ARN of a function of the stack")
 	}
-	if err := c.asks(ctx, region, request); err != nil {
+	if _, err := c.asks(ctx, region, request); err != nil {
 		return about(deletesURL, "StackId", err)
 	}
 	if err := c.unusedURL(ctx, region, request, arn); err != nil {

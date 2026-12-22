@@ -52,7 +52,7 @@ Outputs:
 func TestRoutedEdgeLifecycle(t *testing.T) {
 	for _, name := range []string{
 		"commit", "rollback", "cancel", "retry-delete", "missing-resources",
-		"wrong-stack", "rolled-back", "masked-parameter", "missing-parameter", "bad-resources",
+		"wrong-stack", "rolled-back", "masked-parameter", "missing-parameter", "bad-resources", "unread-resources",
 	} {
 		t.Run(name, func(t *testing.T) {
 			const stack = "arn:aws:cloudformation:us-east-1:123456789012:stack/ArchiveStack/abc"
@@ -63,7 +63,7 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 			const identity = "<StackId>" + stack + "</StackId><ChangeSetId>" + change + "</ChangeSetId>"
 			const desc = "<DescribeStacksResponse><DescribeStacksResult><Stacks><member><StackId>" + stack + "</StackId><StackStatus>CREATE_COMPLETE</StackStatus><Parameters><member><ParameterKey>Network</ParameterKey><ParameterValue>train</ParameterValue></member></Parameters></member></Stacks></DescribeStacksResult></DescribeStacksResponse>"
 			removed := make(chan bool, 1)
-			retry := make(chan bool, 1)
+			retry, unread := make(chan bool, 1), make(chan bool, 1)
 			backend := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if err := r.ParseForm(); err != nil || !strings.Contains(r.Header.Get("Authorization"), "/cloudformation/") {
 					t.Error("invalid delegated request")
@@ -112,6 +112,11 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 					io.WriteString(w, response)
 				case "DescribeStackResources":
 					if name == "bad-resources" {
+						w.WriteHeader(http.StatusForbidden)
+						return
+					}
+					if name == "unread-resources" && len(unread) == 0 {
+						unread <- true
 						w.WriteHeader(http.StatusServiceUnavailable)
 						return
 					}
