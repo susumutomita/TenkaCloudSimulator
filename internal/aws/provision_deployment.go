@@ -338,8 +338,7 @@ func (d deployment) invalidate(ctx context.Context, request customRequest) error
 // action on every resource. A resource without an answer is refused.
 func (d deployment) allowed(ctx context.Context, action string, resources ...string) error {
 	for _, resource := range resources {
-		// A server that resolves dot segments could reach another bucket.
-		if slices.ContainsFunc(strings.Split(resource, "/"), func(part string) bool { return part == "." || part == ".." }) {
+		if dotSegment(resource) {
 			return fmt.Errorf("unsupported object key in %s", resource)
 		}
 	}

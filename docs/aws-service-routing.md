@@ -136,6 +136,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::Lambda::Function` | A public layer version, published from a zip file you provide |
 | `AWS::Cognito::UserPool` | An MFA policy that allows only software tokens |
 | `AWS::Lambda::Function` with a `nodejs` runtime | Node.js APIs that a bundled AWS SDK needs, from a layer that `NODE_OPTIONS` loads |
+| `AWS::Lambda::Function` with a `nodejs` runtime and [selected hosts](#let-functions-reach-selected-hosts) | A way to send HTTPS requests to these hosts |
 | `AWS::Lambda::Function` with a `python` runtime | `pkgutil.get_data`, which finds no file of a function or a layer in the emulator |
 | `AWS::Lambda::Function` with a layer that holds `pydantic_core` | The same module written in Python, because the emulator cannot load native modules |
 | `AWS::Cognito::UserPoolIdentityProvider` | Text in place of booleans and numbers in `ProviderDetails` |
@@ -247,6 +248,82 @@ it cannot deploy. The copies hold only Tenka's policy documents, your zip files
 and the template the role just read.
 Deleting the stack leaves the copy, the copied policies and the layers in
 place.
+
+## Let functions reach selected hosts
+
+A Lambda function in the AWS Emulator reaches no host outside the emulator. If
+Tenka may `provision` `AWS::Lambda::Function`, you can select hosts that its
+Node.js functions may call over HTTPS. Without these flags, Tenka sends nothing
+and changes no function for this purpose.
+
+```sh
+--aws-lambda-host api.github.com=direct \
+--aws-lambda-host graph.microsoft.com=https://127.0.0.1:9443 \
+--aws-lambda-host-ca /path/to/ca.pem
+```
+
+- `direct` sends the requests to the real host over the internet, with the
+  credentials that the function puts in them.
+- `https://127.0.0.1:<port>` sends them to a local service, which receives this
+  address as `Host`. The file in `--aws-lambda-host-ca` certifies all local
+  addresses. It is not used for `direct`.
+- Each flag names one host. There are no wildcards. AWS host names are refused,
+  because one of the two emulators answers for them. The port is always 443.
+
+`fetch`, `https.request` and clients that use them, such as a bundled AWS SDK,
+work without a change to the function. For a host that is not selected, the
+function gets the same error as before. Tenka does not follow a redirect. `fetch`
+in the function follows it, and the new host must be selected too.
+
+The same path can carry a function's SDK requests to an AWS service that Tenka
+serves. Tenka asks the emulator's IAM whether the function's role allows the
+operation on the resource, and refuses the request if not. No service uses this
+yet.
+
+### How a request travels
+
+The layer `tenka-node-egress` takes the place of `tenka-node-compat`. Deploy the
+stack after you add the first host. Functions read the list of hosts once a
+minute, so later changes need only a restart of the simulator.
+
+The function sends the request to the queue `tenka-egress` with the credentials
+of its role. Tenka deletes the message, sends the request and puts the
+answer in a queue that belongs to one execution environment of the function.
+Request bodies above 375 KB and response bodies above about 750 KB go through the
+bucket `tenka-egress-<account>-<region>`. Tenka deletes a request body before it
+sends the request, and a response body after one minute.
+
+The emulator enforces who may use them. A function can send messages, read its
+own answers, store its own request bodies and read its own response bodies. This
+also holds for a role that allows every action, because the policies of the
+queues and the bucket deny everything else. Tenka takes the identity of the function from SQS and not from
+the message. The roles of the functions stay as they are.
+
+### Limits
+
+- Python functions get no access. A Node.js function that keeps its layers, as
+  described above, gets none either.
+- A request body and a response body can each have up to 6 MiB.
+- Tenka waits up to 45 seconds for a host, and the function up to 60 seconds for
+  Tenka. Each region handles 16 requests at a time.
+- The emulator allows 256 calls in one invocation. A small request uses two of
+  them, and a long wait up to about 20. The function's own AWS SDK shares this
+  number.
+- While a function waits, its timers run with a delay of 1 second, and of up to 5
+  seconds when the wait is long. A timeout for the request is late by as much.
+- A request can be lost when the simulator stops. Tenka never repeats a request
+  that can change something, such as a `POST`.
+- HTTP proxies from the environment are not used.
+
+To return to the emulator alone, remove the flags and give
+`AWS::Lambda::Function` back to `aws`. Tenka then forwards the template as it is,
+and new functions get no layer. A function that exists keeps the layer after an
+update, because the emulator keeps settings that a template no longer names. It
+reaches no selected host, because the simulator empties the list when it stops.
+To remove the layer, create the stack again. If the template has no layers and
+variables of its own, one update with `"Layers": []` and
+`"Environment": {"Variables": {}}` does the same. The queues and the bucket stay
+in the emulator.
 
 ## Loopback CloudFront viewers
 

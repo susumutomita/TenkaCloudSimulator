@@ -155,6 +155,12 @@ To move a service between the two emulators, edit the file. Add
 Every operation of a delegated service reaches the AWS Emulator, which owns
 its parameters, results and errors. S3 objects can have any size. See
 [the limits of a delegated request](docs/aws-service-routing.md#dispatch-rules).
+
+Node.js functions in the AWS Emulator can call hosts outside it if you
+[select each host](docs/aws-service-routing.md#let-functions-reach-selected-hosts)
+with `--aws-lambda-host`. Tenka then sends these requests to the real host or to
+a local service. This is off by default.
+
 You can also delegate Application Auto Scaling and CodePipeline to inspect
 resources created by the same backend's CloudFormation service.
 
