@@ -250,15 +250,22 @@ func localSAMLSetupCreate(root *os.Root, name string, contents []byte) (os.FileI
 // localSAMLSetupSave fills a file that this process just created. A failure
 // leaves no part of the contents behind.
 func localSAMLSetupSave(root *os.Root, name string, f *os.File, contents []byte) (os.FileInfo, error) {
+	failed := errors.New("could not save local SAML setup fixture file")
 	created, err := f.Stat()
-	_, writeErr := f.Write(contents)
-	if errors.Join(err, writeErr, f.Close()) == nil {
+	if err != nil {
+		// Without this the file could not be told from another one later, so
+		// it stays empty.
+		_ = f.Close()
+		return nil, failed
+	}
+	_, err = f.Write(contents)
+	if errors.Join(err, f.Close()) == nil {
 		return created, nil
 	}
-	if current, lookErr := root.Lstat(name); err == nil && lookErr == nil && os.SameFile(created, current) {
+	if current, err := root.Lstat(name); err == nil && os.SameFile(created, current) {
 		_ = root.Remove(name)
 	}
-	return nil, errors.New("could not save local SAML setup fixture file")
+	return nil, failed
 }
 
 // runFiles are the files that this process created in its private directory.

@@ -163,8 +163,9 @@ func TestLocalSAMLSetupRemovesAFileItCouldNotFill(t *testing.T) {
 		if _, err := localSAMLSetupSave(root, "code", readOnly, []byte("synthetic")); err == nil {
 			t.Fatal("a failed write was reported as saved")
 		}
-		if _, err := os.Lstat(name); os.IsNotExist(err) == replaced {
-			t.Fatal("replaced:", replaced, "left:", err)
+		left, err := os.ReadFile(name)
+		if !replaced && !os.IsNotExist(err) || replaced && (err != nil || string(left) != "operator-owned") {
+			t.Fatal("replaced:", replaced, "left:", string(left), err)
 		}
 	}
 }
