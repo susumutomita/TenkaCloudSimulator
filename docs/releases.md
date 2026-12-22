@@ -46,6 +46,15 @@ persistent state. The same-release checksum manifest detects corruption or
 mismatches, not a compromised publisher replacing both binary and manifest;
 locally locked hashes detect later same-version replacement.
 
+After verifying the downloaded release checksums, each native smoke job runs
+the selected executable with an empty PATH. Its help must declare the SDK
+routing and storage options (`aws-route`, `aws-emulator-dir`, `aws-sdk-dir`,
+`ssm-key-file`), the `entra-graph register-application` command and the
+`entra-saml` switch `wait-for-sp`. Each help command must exit successfully.
+The job records the tested binary's SHA-256 and continues with the existing
+startup, authentication and restart checks. These checks do not exercise
+a delegated deployment or a federated sign-in.
+
 ## Prepare from a fixed source
 
 Use Python 3.11+ with tarfile's data filter and Go 1.26.12. The repository embeds

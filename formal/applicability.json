@@ -1,31 +1,27 @@
 {
   "version": 1,
-  "base_sha": "46f3382ccd69790f48f0a981d463a79b07a94073",
+  "base_sha": "d07fa74475125b64e93f1f493bedec7e93bed812",
   "changes": [
     {
-      "path": "internal/aws/catalog/datazone_rules_test.go",
-      "sha256": "7ea1ee65f93506925c7a8d8c4bca793a95c4cd7869637b681bce4481585701f7",
-      "disposition": "modeled",
-      "reason": "Removes only the rows that the limit test inserted. The checked limits and results are unchanged.",
-      "models": [
-        {
-          "id": "DataZoneSubscriptions",
-          "properties": [
-            "AcceptedHasSubscription",
-            "DecidedByPublisher",
-            "RevokedByPublisher",
-            "FreshAcceptance",
-            "NoSelfSubscription",
-            "RequesterOwnsSubscriber",
-            "OnePendingPerProject",
-            "OneApprovedPerProject",
-            "RevokeBeforeDelete",
-            "NoOrphans",
-            "AuthorizedChange"
-          ],
-          "limits": "The finite model checks that only the owner of the publishing project accepts, rejects and revokes, that an accepted request and its subscription are written together and only for the listing revision requested, that a requester owns the subscribing project, which differs from the publishing one, that a project holds at most one pending request and one approved subscription per listing, that the requester who owns both projects is approved at once, that an asset is deleted only after its subscriptions are revoked and pending requests decided, with its listing and history, and that only authorized writes change state. It abstracts the HTTP wire, SQLite, asset types, asset revisions beyond the listed one, search, pagination, client tokens, Region isolation, limits and the console, which native Go tests and the boto3 script exercise. It is not a proof of the Go implementation."
-        }
-      ]
+      "path": "docs/releases.md",
+      "sha256": "c5a37a3735a001c5613811f636eb83b0c0e6c2c7d943131fa0c2ab3db61845b8",
+      "disposition": "documentation",
+      "reason": "Describes the CLI checks on the verified release executable. It does not change the protocol or simulator state.",
+      "models": []
+    },
+    {
+      "path": "test/ci/release_pipeline.py",
+      "sha256": "6fab2e907106591d7c1cc457af2062e499801ea609b27a057c72fe2d0bb81d03",
+      "disposition": "test-support",
+      "reason": "Exercises the help validator against complete and invalid command outputs in temporary directories. No runtime transitions change.",
+      "models": []
+    },
+    {
+      "path": "test/ci/release_smoke.py",
+      "sha256": "1618dad684c4337a17ab8ba3418613a0ad4287d6075e39069971f1dbacd001e6",
+      "disposition": "test-support",
+      "reason": "Runs the CLI contract checks before the existing native release smoke. The simulator implementation and modeled state machines are unchanged.",
+      "models": []
     }
   ]
 }
