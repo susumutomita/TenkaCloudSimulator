@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	_ "embed"
-	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -20,30 +19,54 @@ const (
 	pythonCompatName = "tenka-python-compat"
 	pythonCompatFile = "python/pkgutil.py"
 	maxLayers        = 5
+
+	// EgressLayer is the Node.js layer for functions that send selected
+	// requests through Tenka. It takes the place of NodeLayer.
+	EgressLayer = "tenka-node-egress"
+	// NodeLayer is the layer that CompatLayers names for Node.js.
+	NodeLayer  = nodeCompatName
+	egressFile = "nodejs/tenka-egress.cjs"
+	loadEgress = "require(\"./tenka-egress.cjs\");\n"
 )
 
 //go:embed node_compat.cjs
 var nodeCompat []byte
 
-// CompatLayer returns the archive of a layer that CompatLayers names, or nil
-// for another name. Its bytes depend only on this version of the simulator.
+//go:embed node_egress.cjs
+var nodeEgress []byte
+
+type layerFile struct {
+	path    string
+	content []byte
+}
+
+// CompatLayer returns the archive of EgressLayer or of a layer that
+// CompatLayers names, or nil for another name. Its bytes depend only on this
+// version of the simulator.
 func CompatLayer(name string) ([]byte, error) {
-	path, content := nodeCompatFile, nodeCompat
+	var files []layerFile
 	switch name {
 	case nodeCompatName:
+		files = []layerFile{{nodeCompatFile, nodeCompat}}
+	case EgressLayer:
+		files = []layerFile{{nodeCompatFile, slices.Concat(nodeCompat, []byte(loadEgress))}, {egressFile, nodeEgress}}
 	case pythonCompatName:
-		path, content = pythonCompatFile, pythonCompat
+		files = []layerFile{{pythonCompatFile, pythonCompat}}
 	default:
 		return nil, nil
 	}
 	var archive bytes.Buffer
 	writer := zip.NewWriter(&archive)
-	file, err := writer.CreateHeader(&zip.FileHeader{Name: path, Method: zip.Deflate})
-	if err != nil {
-		return nil, err
+	for _, file := range files {
+		entry, err := writer.CreateHeader(&zip.FileHeader{Name: file.path, Method: zip.Deflate})
+		if err != nil {
+			return nil, err
+		}
+		if _, err = entry.Write(file.content); err != nil {
+			return nil, err
+		}
 	}
-	_, err = file.Write(content)
-	if err = errors.Join(err, writer.Close()); err != nil {
+	if err := writer.Close(); err != nil {
 		return nil, err
 	}
 	return archive.Bytes(), nil

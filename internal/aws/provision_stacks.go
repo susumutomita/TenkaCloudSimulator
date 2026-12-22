@@ -45,6 +45,7 @@ type stackProvisioner struct {
 	emulator *localEmulator
 	layers   map[string]string // layer version ARN to archive path
 	channel  *provisionChannel
+	egress   *functionEgress // nil unless functions may reach Tenka
 
 	mu    sync.Mutex
 	local map[string]string // region and external ARN to the local ARN, "" if the emulator has it
@@ -190,7 +191,14 @@ func (s *stackProvisioner) render(ctx context.Context, region string, source []b
 	}
 	layers := map[string]string{}
 	for _, name := range template.CompatLayers(s.types) {
-		if layers[name], err = s.supply(ctx, region, name); err != nil {
+		source := name
+		if s.egress != nil && name == provision.NodeLayer {
+			if err := s.egress.open(ctx, region); err != nil {
+				return nil, err
+			}
+			source = provision.EgressLayer
+		}
+		if layers[name], err = s.supply(ctx, region, source); err != nil {
 			return nil, err
 		}
 	}

@@ -162,9 +162,9 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		w.WriteHeader(http.StatusNotFound)
-	case "GET /2018-10-31/layers/Tools/versions", "GET /2018-10-31/layers/tenka-node-compat/versions", "GET /2018-10-31/layers/tenka-python-compat/versions":
+	case "GET /2018-10-31/layers/Tools/versions", "GET /2018-10-31/layers/tenka-node-compat/versions", "GET /2018-10-31/layers/tenka-python-compat/versions", "GET /2018-10-31/layers/tenka-node-egress/versions":
 		answer(map[string]any{"LayerVersions": f.layers})
-	case "POST /2018-10-31/layers/Tools/versions", "POST /2018-10-31/layers/tenka-node-compat/versions", "POST /2018-10-31/layers/tenka-python-compat/versions":
+	case "POST /2018-10-31/layers/Tools/versions", "POST /2018-10-31/layers/tenka-node-compat/versions", "POST /2018-10-31/layers/tenka-python-compat/versions", "POST /2018-10-31/layers/tenka-node-egress/versions":
 		arn := fmt.Sprintf("arn:aws:lambda:us-east-1:000000000000:layer:%s:%d", strings.Split(r.URL.Path, "/")[3], len(f.layers)+1)
 		archive, _ := base64.StdEncoding.DecodeString(object(input["Content"])["ZipFile"].(string))
 		digest := sha256.Sum256(archive)

@@ -229,6 +229,7 @@ func assignRoutes(flags []string) (*ServiceRoutes, error) {
 
 func (r *ServiceRoutes) Close() {
 	if r != nil && r.provisioner != nil {
+		r.provisioner.egress.close()
 		r.provisioner.channel.close()
 	}
 	if r != nil && r.emulator != nil {
