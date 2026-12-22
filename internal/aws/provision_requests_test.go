@@ -171,12 +171,12 @@ func TestASlowRequestKeepsNoOtherOneWaiting(t *testing.T) {
 	}
 	// The queue shows the message of the slow request to no other reader.
 	s.until(t, 5*time.Second, "a renewed message", func() bool { return len(s.hidden) >= 2 })
-	if s.hidden[0] != channelHidden.Seconds() {
-		t.Errorf("hidden for %v", s.hidden)
-	}
 	s.channel.close()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.hidden[0] != channelHidden.Seconds() {
+		t.Errorf("hidden for %v", s.hidden)
+	}
 	if len(s.answers) != 1 || len(s.removed) != 1 || len(s.channel.requests) != 1 {
 		t.Errorf("a stop ended the slow request: %+v, deleted %v, kept %d", s.answers, s.removed, len(s.channel.requests))
 	}
@@ -217,14 +217,21 @@ func TestACopyOfAStoppedRequestHasNoAnswer(t *testing.T) {
 	s.pending = 1 << 30
 	message := []byte(s.deployment(t, "one", deploymentProperties()))
 	first, stop := context.WithCancel(t.Context())
-	results := make(chan error, 2)
+	results := make(chan error, 1)
 	go func() { results <- s.channel.answer(first, "us-east-1", time.Now(), message) }()
 	s.until(t, 5*time.Second, "the work", func() bool { return len(s.started) == 1 })
-	go func() { results <- s.channel.answer(t.Context(), "us-east-1", time.Now(), message) }()
-	time.Sleep(50 * time.Millisecond)
+	s.channel.mu.Lock()
+	work := s.channel.requests[sha256.Sum256(message)]
+	s.channel.mu.Unlock()
 	stop()
-	if a, b := <-results, <-results; a == nil || b == nil || len(s.answers) != 0 || len(s.channel.requests) != 0 {
-		t.Errorf("%v, %v, answers %+v", a, b, s.answers)
+	if err := soon(t, "the stopped request", results); err == nil || work == nil || work.body != nil || len(s.answers) != 0 || len(s.channel.requests) != 0 {
+		t.Fatalf("%v, work %+v, answers %+v", err, work, s.answers)
+	}
+	// The copy found this work before it stopped.
+	s.channel.requests[sha256.Sum256(message)] = work
+	go func() { results <- s.channel.answer(t.Context(), "us-east-1", time.Now(), message) }()
+	if err := soon(t, "the copy", results); err == nil || len(s.answers) != 0 {
+		t.Errorf("%v, answers %+v", err, s.answers)
 	}
 }
 
@@ -294,13 +301,15 @@ func TestANewRequestEndsTheOneBefore(t *testing.T) {
 	go func() {
 		waiting <- s.channel.answer(t.Context(), "us-east-1", time.Now().Add(-time.Minute), []byte(s.deployment(t, "waiting", deploymentProperties())))
 	}()
-	for s.channel.count() != 2 {
-		time.Sleep(time.Millisecond)
+	for deadline := time.Now().Add(5 * time.Second); s.channel.count() != 2; time.Sleep(time.Millisecond) {
+		if len(waiting) != 0 || time.Now().After(deadline) {
+			t.Fatalf("the earlier request does not wait: %d are active, %d ended", s.channel.count(), len(waiting))
+		}
 	}
 	if err := s.channel.answer(t.Context(), "us-east-1", time.Now(), []byte(s.deployment(t, "back", deploymentProperties("DistributionId", nil)))); err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(<-ended, <-waiting); err != nil {
+	if err := errors.Join(soon(t, "the first request", ended), soon(t, "the waiting request", waiting)); err != nil {
 		t.Fatal(err)
 	}
 	slices.SortFunc(s.answers, func(a, b customResponse) int { return strings.Compare(a.RequestId, b.RequestId) })
@@ -589,6 +598,10 @@ func TestTheTopicServesTheQueueAndNobodyElse(t *testing.T) {
 			t.Errorf("%s: serves the queue: %v", name, serving)
 		}
 		s.channel.mu.Unlock()
+		// Another look would only find the foreign subscription again.
+		if lists := s.called("ListSubscriptionsByTopic"); test.reason == "has a subscription" && lists > len(test.pages) {
+			t.Errorf("%s: %d lists", name, lists)
+		}
 	}
 }
 

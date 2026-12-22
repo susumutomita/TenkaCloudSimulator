@@ -433,10 +433,12 @@ func TestAPoolStackInProgressTakesNoClient(t *testing.T) {
 func TestRequestsBehindACompositeStackCanBeCancelled(t *testing.T) {
 	backend, emulator := slowEmulator(t)
 	backend.set("CREATE_COMPLETE")
-	entered, finish := make(chan struct{}), make(chan struct{})
+	entered, finish := make(chan struct{}, 1), make(chan struct{})
+	release := sync.OnceFunc(func() { close(finish) })
+	t.Cleanup(release)
 	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true, "cognito-idp": true, "wafv2": true}, emulator: emulator}
 	routes.stacks = &routedStacks{edge: true, waf: true, poolMFA: true, plans: map[string]*routedPlan{}, render: func(context.Context, string, string, []byte) ([]byte, error) {
-		close(entered)
+		entered <- struct{}{}
 		<-finish
 		return nil, nil
 	}}
@@ -448,9 +450,15 @@ func TestRequestsBehindACompositeStackCanBeCancelled(t *testing.T) {
 		return w
 	}
 	change := url.Values{"Action": {"CreateChangeSet"}, "Version": {"2010-05-15"}, "StackName": {"Survey"}, "ChangeSetName": {"Provision"}, "ChangeSetType": {"CREATE"}, "TemplateBody": {edgeTemplate}}
-	created := make(chan int, 1)
-	go func() { created <- forward(t.Context(), "cloudformation", "", change.Encode()).Code }()
-	<-entered
+	created := make(chan *httptest.ResponseRecorder, 1)
+	go func() { created <- forward(t.Context(), "cloudformation", "", change.Encode()) }()
+	select {
+	case <-entered:
+	case w := <-created:
+		t.Fatalf("the stack was refused before Tenka prepared it: %d %s", w.Code, w.Body)
+	case <-time.After(5 * time.Second):
+		t.Fatal("Tenka does not prepare the stack")
+	}
 	waiting := map[string][3]string{
 		"a stack": {"cloudformation", "", cfnFields("DescribeStacks", "Other").Encode()}, "a pool": {"cognito-idp", "CreateUserPoolClient", `{"UserPoolId":"us-east-1_Other"}`}, "a web ACL": {"wafv2", "ListWebACLs", `{"Scope":"CLOUDFRONT"}`},
 	}
@@ -476,9 +484,9 @@ func TestRequestsBehindACompositeStackCanBeCancelled(t *testing.T) {
 	if backend.called("DescribeStacks")+backend.called("CreateUserPoolClient") != 0 {
 		t.Errorf("a cancelled request was sent: %v", backend.calls)
 	}
-	close(finish)
-	if code := <-created; code != http.StatusOK {
-		t.Fatalf("the stack was refused: %d", code)
+	release()
+	if w := soon(t, "the stack", created); w.Code != http.StatusOK {
+		t.Fatalf("the stack was refused: %d %s", w.Code, w.Body)
 	}
 	for name, request := range waiting {
 		if w := forward(t.Context(), request[0], request[1], request[2]); w.Code != http.StatusOK {
