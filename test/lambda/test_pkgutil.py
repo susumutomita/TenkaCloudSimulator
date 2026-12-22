@@ -6,6 +6,8 @@ Usage: python3 test/lambda/test_pkgutil.py
 import importlib.util
 import pathlib
 import pkgutil as runtime
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -76,6 +78,7 @@ class PkgutilTest(unittest.TestCase):
         for package, resource, want in (
                 ('probe_pkg', 'data.json', b'probe_pkg'),
                 ('probe_pkg', 'inner/data.json', b'probe_pkg/inner'),
+                ('probe_pkg', '/data.json', b'probe_pkg'),
                 ('probe_pkg.inner', 'data.json', b'probe_pkg/inner')):
             self.assertEqual(self.compat.get_data(package, resource), want)
 
@@ -86,6 +89,14 @@ class PkgutilTest(unittest.TestCase):
 
     def test_an_unknown_package_has_no_data(self):
         self.assertIsNone(self.compat.get_data('probe_missing', 'data.json'))
+
+    def test_a_package_without_a_file_has_no_data(self):
+        class Fileless(Loader):
+            def exec_module(self, module):
+                del module.__file__
+
+        self.use(Fileless)
+        self.assertIsNone(self.compat.get_data('probe_pkg', 'data.json'))
 
     def test_a_loader_that_has_get_data_answers(self):
         self.use(LoaderWithData)
@@ -98,6 +109,36 @@ class PkgutilTest(unittest.TestCase):
             ours, original = getattr(self.compat, name), getattr(runtime, name)
             self.assertEqual((ours.__module__, ours.__qualname__), (original.__module__, original.__qualname__))
         self.assertEqual([m.name for m in self.compat.iter_modules()], [m.name for m in runtime.iter_modules()])
+        self.assertEqual(self.compat.__spec__.origin, str(SOURCE))
+
+    def test_the_module_of_the_layer_is_not_the_one_of_the_runtime(self):
+        # The emulator finds the files of a layer with an instance of its own finder.
+        class LayerFinder:
+            def find_spec(self, name, path=None, target=None):
+                raise AssertionError(name)
+
+        finder = LayerFinder()
+        sys.meta_path.insert(0, finder)
+        self.addCleanup(sys.meta_path.remove, finder)
+        self.assertEqual(load().walk_packages.__module__, 'pkgutil')
+
+
+    def test_a_new_interpreter_imports_it_by_its_name(self):
+        layer = self.root / 'layer'
+        layer.mkdir()
+        shutil.copy(SOURCE, layer / 'pkgutil.py')
+        (self.root / 'link').symlink_to(layer)
+        program = (
+            'import pkgutil, sys\n'
+            'assert pkgutil.__file__.endswith("/pkgutil.py") and pkgutil.__file__ != sys.argv[1], pkgutil.__file__\n'
+            'assert pkgutil.walk_packages.__code__.co_filename == sys.argv[1], pkgutil.walk_packages.__code__\n'
+            'assert "probe_pkg" in [m.name for m in pkgutil.iter_modules()]\n'
+            'print(pkgutil.get_data("probe_pkg", "data.json").decode())\n')
+        for path in (layer, self.root / 'link'):
+            result = subprocess.run(
+                [sys.executable, '-S', '-B', '-c', program, runtime.__file__],
+                env={'PYTHONPATH': f'{path}:{self.root}'}, capture_output=True, text=True, timeout=60)
+            self.assertEqual((result.stdout, result.stderr), ('probe_pkg\n', ''))
 
 
 if __name__ == '__main__':

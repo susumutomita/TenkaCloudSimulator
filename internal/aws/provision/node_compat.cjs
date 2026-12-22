@@ -5,10 +5,13 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const {addAbortListener} = require("node:events");
 
 const add = (owner, name, value) => {
   if (owner[name] === undefined) Object.defineProperty(owner, name, {value, writable: true, configurable: true});
 };
+
+const invalid = (name, kind) => Object.assign(new TypeError(`The "${name}" argument must be ${kind}`), {code: "ERR_INVALID_ARG_TYPE"});
 
 // A bundled AWS SDK adds its invocation state to this object. The emulator
 // freezes the object, and may set it after this file runs.
@@ -25,6 +28,7 @@ add(AbortSignal, "abort", reason => {
 });
 
 add(AbortSignal, "timeout", milliseconds => {
+  if (typeof milliseconds !== "number") throw invalid("delay", "of type number");
   if (!Number.isInteger(milliseconds) || milliseconds < 0 || milliseconds > 2 ** 32 - 1) {
     throw new RangeError(`The value of "delay" is out of range. Received ${milliseconds}`);
   }
@@ -35,26 +39,45 @@ add(AbortSignal, "timeout", milliseconds => {
 });
 
 add(AbortSignal, "any", signals => {
-  const controller = new AbortController();
+  if (typeof signals?.[Symbol.iterator] !== "function") throw invalid("signals", "a sequence");
   const sources = [...signals];
-  const follow = ({target}) => {
-    for (const source of sources) source.removeEventListener("abort", follow);
-    controller.abort(target.reason);
-  };
+  if (!sources.every(source => source instanceof AbortSignal)) throw invalid("signals", "a sequence of AbortSignal");
+  const controller = new AbortController();
   const aborted = sources.find(source => source.aborted);
-  if (aborted) controller.abort(aborted.reason);
-  else for (const source of sources) source.addEventListener("abort", follow);
+  if (aborted) {
+    controller.abort(aborted.reason);
+    return controller.signal;
+  }
+  const stops = [];
+  for (const source of new Set(sources)) {
+    const follow = () => {
+      for (const stop of stops) stop();
+      controller.abort(source.reason);
+    };
+    if (addAbortListener) {
+      // Another listener cannot keep this one from running.
+      const listener = addAbortListener(source, follow);
+      stops.push(() => listener[Symbol.dispose]?.());
+    } else {
+      source.addEventListener("abort", follow);
+      stops.push(() => source.removeEventListener("abort", follow));
+    }
+  }
   return controller.signal;
 });
 
-add(URL, "parse", (url, base) => {
+// Only an address that is no URL gives null. A value that is no text throws.
+const parse = (...values) => {
+  if (values.length === 0) throw Object.assign(new TypeError('The "url" argument must be specified'), {code: "ERR_MISSING_ARGS"});
+  const [url, base] = values.map(value => value === undefined ? value : `${value}`);
   try {
     return new URL(url, base);
   } catch {
     return null;
   }
-});
-add(URL, "canParse", (url, base) => URL.parse(url, base) !== null);
+};
+add(URL, "parse", (...values) => parse(...values));
+add(URL, "canParse", (...values) => parse(...values) !== null);
 
 // A bundled AWS SDK writes JSON requests with this method.
 add(TextEncoder.prototype, "encodeInto", function (source, destination) {
@@ -119,7 +142,15 @@ function power(base, exponent, modulus) {
   return result;
 }
 
+// The caller can change its buffer later.
+function copy(data, encoding) {
+  if (typeof data === "string") return Buffer.from(data, encoding);
+  if (!ArrayBuffer.isView(data)) throw invalid("data", "of type string or an instance of Buffer, TypedArray, or DataView");
+  return Buffer.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+}
+
 function sign(algorithm, data, input) {
+  if (typeof algorithm !== "string") throw invalid("algorithm", "of type string");
   const name = String(algorithm).toLowerCase().replace(/^rsa-/, "").replace("sha-", "sha");
   if (!Object.hasOwn(digests, name)) throw unsupported(`signatures with ${algorithm}`);
   const key = rsaKey(input);
@@ -131,25 +162,46 @@ function sign(algorithm, data, input) {
   return Buffer.from((low + high * key.q).toString(16).padStart(key.size * 2, "0"), "hex");
 }
 
-add(crypto, "sign", (algorithm, data, key) => sign(algorithm, data, key));
+add(crypto, "sign", (algorithm, data, key, callback) => {
+  if (callback !== undefined && typeof callback !== "function") throw invalid("callback", "of type function");
+  const signature = sign(algorithm, copy(data), key);
+  if (callback === undefined) return signature;
+  setTimeout(callback, 0, null, signature);
+});
 add(crypto, "createSign", algorithm => {
-  const parts = [];
+  let parts = [];
+  let ended = false;
+  const state = () => {
+    if (parts === undefined) throw Object.assign(new Error("Not initialised"), {code: "ERR_CRYPTO_INVALID_STATE"});
+  };
+  const streamed = values => {
+    if (values.some(value => typeof value === "function")) throw unsupported("a callback of a signature stream");
+    if (ended) throw Object.assign(new Error("write after end"), {code: "ERR_STREAM_WRITE_AFTER_END"});
+  };
   return {
     update(data, encoding) {
-      parts.push(typeof data === "string" ? Buffer.from(data, encoding) : Buffer.from(data));
+      state();
+      parts.push(copy(data, encoding));
       return this;
     },
-    write(data, encoding) {
-      this.update(data, encoding);
+    write(...values) {
+      streamed(values);
+      this.update(...values);
       return true;
     },
-    end(data, encoding) {
-      if (data !== undefined) this.update(data, encoding);
+    end(...values) {
+      if (values[0] !== undefined) {
+        streamed(values);
+        this.update(...values);
+      }
+      ended = true;
       return this;
     },
     sign(key, encoding) {
+      state();
       const signature = sign(algorithm, Buffer.concat(parts), key);
-      return encoding ? signature.toString(encoding) : signature;
+      parts = undefined;
+      return encoding && encoding !== "buffer" ? signature.toString(encoding) : signature;
     },
   };
 });
