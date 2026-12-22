@@ -97,16 +97,29 @@ forbid (principal == Emulator::"aws", action == Action::"serve", resource == Ser
 permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"ssm");
 ```
 
-- Startup evaluates every supported service, operation group and optional
-  route. It fails when a decision has no owner or two owners, or when the
-  file contains an unknown name.
+- Startup evaluates every supported service and operation group, each
+  namespace and resource type named in the file, and all other types together
+  (`provision *` in the printed list). Each needs exactly one owner.
 - Optional routes stay off until the emulator that implements them is
   permitted to `expose` them. Their names equal the `--aws-route` names in the
   sections below, and they keep the same requirements.
+- An unknown service, operation, action or route stops the startup. So does a
+  statement that can never apply, such as `resource == Service::"AWS::EC2"`
+  in place of `resource in`.
+- Resource types and namespaces are not checked against a list, because the
+  AWS Emulator can support types that this simulator does not know. Each one
+  that you name has a row in the printed list. Check its spelling there.
 - The five CodeBuild project operations move together. No other operation can
   leave its service.
-- The owner of CloudFormation creates every resource in its stacks. A policy
-  that splits `provision` between the two emulators fails at startup.
+- The owner of CloudFormation creates the resources in its stacks. A policy
+  that splits `provision` between the two emulators fails at startup. The
+  optional routes `cloudformation.resources` and `wafv2.cloudfront` are the
+  exception. While their `expose` rows are printed, Tenka creates the
+  [WAF resources described below](#cloudformation-resource-providers).
+- A policy assigns every service. It corresponds to `--aws-route '*=…'` with
+  exceptions. A list of `--aws-route` flags that leaves services out has no
+  equivalent policy. An omitted service uses its native handler without a
+  route. Keep using the flags if you depend on that.
 - The file is read once. A failed request stays with its owner. The file
   cannot be combined with `--aws-route`.
 

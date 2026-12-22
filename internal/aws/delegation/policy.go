@@ -58,6 +58,11 @@ var signingNames = map[string]string{
 
 var resourceType = regexp.MustCompile(`^AWS::[A-Za-z0-9]{1,64}::[A-Za-z0-9]{1,64}$`)
 var namespaceName = regexp.MustCompile(`^AWS::[A-Za-z0-9]{1,64}$`)
+var parsePosition = regexp.MustCompile(`parse error at (?:<[a-z]+>:)?(\d+:\d+)`)
+
+// AnyOther stands for every resource type outside the namespaces in Table.
+// "*" cannot appear in a document, so no statement can name it.
+const AnyOther = "*"
 
 // Universe lists what this simulator can route. The policy cannot extend it.
 type Universe struct {
@@ -71,8 +76,9 @@ type Universe struct {
 type Policy struct {
 	set      *cedar.PolicySet
 	universe Universe
-	types    []string // resource types the document names
-	spaces   []string // namespaces the document names
+	types    []string        // resource types the document names
+	spaces   []string        // namespaces the document names
+	entities cedar.EntityMap // every known resource with its parents
 }
 
 // Row is one line of the resolved ownership table.
@@ -84,23 +90,53 @@ type Row struct {
 // Parse rejects a document that leaves any known decision open.
 func Parse(name string, document []byte, universe Universe) (*Policy, error) {
 	if len(document) > MaxPolicyBytes {
-		return nil, fmt.Errorf("delegation policy %s exceeds %d bytes", name, MaxPolicyBytes)
+		return nil, fmt.Errorf("delegation policy %q exceeds %d bytes", name, MaxPolicyBytes)
 	}
-	set, err := cedar.NewPolicySetFromBytes(name, document)
+	statements, err := cedar.NewPolicyListFromBytes("", document)
 	if err != nil {
-		return nil, fmt.Errorf("invalid delegation policy %s: %w", name, err)
+		// The library quotes the text it stopped at. A mistyped path can name
+		// an unrelated private file, so report the position alone.
+		if at := parsePosition.FindStringSubmatch(err.Error()); at != nil {
+			return nil, fmt.Errorf("invalid delegation policy %q at line:column %s", name, at[1])
+		}
+		return nil, fmt.Errorf("invalid delegation policy %q", name)
 	}
-	if len(set.Map()) == 0 {
-		return nil, fmt.Errorf("delegation policy %s has no statements", name)
+	if len(statements) == 0 {
+		return nil, fmt.Errorf("delegation policy %q has no statements", name)
 	}
-	p := &Policy{set: set, universe: universe}
-	if err := p.checkNames(); err != nil {
+	p := &Policy{set: cedar.NewPolicySet(), universe: universe.clone()}
+	for i, statement := range statements {
+		p.set.Add(cedar.PolicyID(fmt.Sprintf("statement %d", i+1)), statement)
+	}
+	if err := p.checkNames(statements); err != nil {
+		return nil, err
+	}
+	p.entities = p.hierarchy()
+	if err := p.checkScopes(statements); err != nil {
 		return nil, err
 	}
 	if _, err := p.Table(); err != nil {
 		return nil, err
 	}
 	return p, nil
+}
+
+// clone keeps later changes to the caller's collections out of a policy.
+func (u Universe) clone() Universe {
+	operations := make(map[string][]string, len(u.Operations))
+	for service, names := range u.Operations {
+		operations[service] = slices.Clone(names)
+	}
+	return Universe{Services: slices.Clone(u.Services), Operations: operations, Features: maps.Clone(u.Features)}
+}
+
+// listed joins the first problems, so that one mistake cannot flood the log.
+func listed(problems []error) error {
+	const most = 10
+	if extra := len(problems) - most; extra > 0 {
+		problems = append(slices.Clone(problems[:most]), fmt.Errorf("and %d more", extra))
+	}
+	return errors.Join(problems...)
 }
 
 func entity(kind, id string) cedar.EntityUID {
@@ -113,7 +149,7 @@ func (p *Policy) Serve(service string) (Owner, error) {
 	if !slices.Contains(p.universe.Services, service) {
 		return "", fmt.Errorf("unknown service %q", service)
 	}
-	return p.owner(Serve, entity("Service", service), nil)
+	return p.owner(Serve, entity("Service", service))
 }
 
 // ServeOperation returns the owner of one separately routable operation.
@@ -121,7 +157,7 @@ func (p *Policy) ServeOperation(service, operation string) (Owner, error) {
 	if !slices.Contains(p.universe.Operations[service], operation) {
 		return "", fmt.Errorf("operation %s:%s cannot be routed separately", service, operation)
 	}
-	return p.owner(Serve, entity("Operation", service+":"+operation), []cedar.EntityUID{entity("Service", service)})
+	return p.owner(Serve, entity("Operation", service+":"+operation))
 }
 
 // Provision returns whose resource handler creates a CloudFormation type.
@@ -129,8 +165,7 @@ func (p *Policy) Provision(kind string) (Owner, error) {
 	if !resourceType.MatchString(kind) {
 		return "", fmt.Errorf("unsupported resource type %q", kind)
 	}
-	namespace := kind[:strings.LastIndex(kind, "::")]
-	return p.owner(Provision, entity("ResourceType", kind), namespaceParents(namespace))
+	return p.owner(Provision, entity("ResourceType", kind))
 }
 
 // Default returns whose handlers create the types of a namespace that no
@@ -139,16 +174,36 @@ func (p *Policy) Default(namespace string) (Owner, error) {
 	if !namespaceName.MatchString(namespace) {
 		return "", fmt.Errorf("unsupported namespace %q", namespace)
 	}
-	// "*" cannot appear in a document, so no statement can target this ID.
-	return p.owner(Provision, entity("ResourceType", namespace+"::*"), namespaceParents(namespace))
+	return p.owner(Provision, entity("ResourceType", namespace+"::"+AnyOther))
 }
 
-func namespaceParents(namespace string) []cedar.EntityUID {
-	parents := []cedar.EntityUID{entity("Service", namespace)}
-	if service := signingNames[namespace]; service != "" {
+// member returns a resource with the services it belongs to.
+func member(resource cedar.EntityUID) cedar.Entity {
+	var parents []cedar.EntityUID
+	id := string(resource.ID)
+	switch resource.Type {
+	case "Operation":
+		service, _, _ := strings.Cut(id, ":")
 		parents = append(parents, entity("Service", service))
+	case "ResourceType":
+		if at := strings.LastIndex(id, "::"); at > 0 {
+			parents = append(parents, entity("Service", id[:at]))
+			if service := signingNames[id[:at]]; service != "" {
+				parents = append(parents, entity("Service", service))
+			}
+		}
 	}
-	return parents
+	return cedar.Entity{UID: resource, Parents: cedar.NewEntityUIDSet(parents...)}
+}
+
+// hierarchy holds every decision's resource. A condition can ask whether
+// one of them belongs to another, whichever resource is being decided.
+func (p *Policy) hierarchy() cedar.EntityMap {
+	entities := cedar.EntityMap{}
+	for _, decision := range p.decisions() {
+		entities[decision.resource] = member(decision.resource)
+	}
+	return entities
 }
 
 // Exposed reports whether an optional route is switched on. It is off unless
@@ -158,7 +213,7 @@ func (p *Policy) Exposed(feature string) (bool, error) {
 	if !ok {
 		return false, fmt.Errorf("unknown feature %q", feature)
 	}
-	permitted, err := p.permitted(Expose, entity("Feature", feature), nil)
+	permitted, err := p.permitted(Expose, entity("Feature", feature))
 	if err != nil {
 		return false, err
 	}
@@ -170,8 +225,8 @@ func (p *Policy) Exposed(feature string) (bool, error) {
 	return len(permitted) == 1, nil
 }
 
-func (p *Policy) owner(action string, resource cedar.EntityUID, parents []cedar.EntityUID) (Owner, error) {
-	permitted, err := p.permitted(action, resource, parents)
+func (p *Policy) owner(action string, resource cedar.EntityUID) (Owner, error) {
+	permitted, err := p.permitted(action, resource)
 	if err != nil {
 		return "", err
 	}
@@ -184,13 +239,19 @@ func (p *Policy) owner(action string, resource cedar.EntityUID, parents []cedar.
 	return "", fmt.Errorf("more than one emulator may %s %s", action, resource)
 }
 
-func (p *Policy) permitted(action string, resource cedar.EntityUID, parents []cedar.EntityUID) ([]Owner, error) {
-	entities := cedar.EntityMap{resource: cedar.Entity{UID: resource, Parents: cedar.NewEntityUIDSet(parents...)}}
+func request(owner Owner, action string, resource cedar.EntityUID) cedar.Request {
+	return cedar.Request{Principal: entity("Emulator", string(owner)), Action: entity("Action", action), Resource: resource}
+}
+
+func (p *Policy) permitted(action string, resource cedar.EntityUID) ([]Owner, error) {
+	entities := p.entities
+	if _, ok := entities[resource]; !ok {
+		entities = maps.Clone(entities)
+		entities[resource] = member(resource)
+	}
 	var result []Owner
 	for _, owner := range owners {
-		decision, diagnostic := cedar.Authorize(p.set, entities, cedar.Request{
-			Principal: entity("Emulator", string(owner)), Action: entity("Action", action), Resource: resource,
-		})
+		decision, diagnostic := cedar.Authorize(p.set, entities, request(owner, action, resource))
 		// Cedar skips a statement it cannot evaluate. A skipped forbid would
 		// silently change the owner, so treat it as a broken document.
 		if len(diagnostic.Errors) != 0 {
@@ -203,42 +264,64 @@ func (p *Policy) permitted(action string, resource cedar.EntityUID, parents []ce
 	return result, nil
 }
 
-// Table resolves every decision the simulator can be asked for in advance:
-// all services, separately routable operations and enabled features, plus the
-// default of each namespace and any type or namespace the document names.
+type decision struct {
+	action   string
+	resource cedar.EntityUID
+	name     string // in the printed table
+}
+
+// decisions lists all that the simulator can be asked to decide: every
+// service, separately routable operation and feature, each type or namespace
+// that the document or a signing name singles out, and one stand-in for all
+// other types. A type outside this list has the owner of its namespace or of
+// the stand-in, because no statement can tell them apart.
+func (p *Policy) decisions() []decision {
+	var result []decision
+	add := func(action, kind, name string) {
+		result = append(result, decision{action, entity(kind, name), name})
+	}
+	for _, service := range sorted(p.universe.Services) {
+		add(Serve, "Service", service)
+		for _, operation := range sorted(p.universe.Operations[service]) {
+			add(Serve, "Operation", service+":"+operation)
+		}
+	}
+	add(Provision, "ResourceType", AnyOther)
+	for _, namespace := range sorted(append(slices.Collect(maps.Keys(signingNames)), p.spaces...)) {
+		add(Provision, "ResourceType", namespace+"::"+AnyOther)
+	}
+	for _, kind := range sorted(p.types) {
+		add(Provision, "ResourceType", kind)
+	}
+	for _, feature := range sorted(slices.Collect(maps.Keys(p.universe.Features))) {
+		add(Expose, "Feature", feature)
+	}
+	return result
+}
+
+// Table resolves every decision. A feature that is off has no row.
 func (p *Policy) Table() ([]Row, error) {
 	var rows []Row
 	var problems []error
-	add := func(action, resource string, owner Owner, err error) {
+	for _, decision := range p.decisions() {
+		var owner Owner
+		var err error
+		if decision.action == Expose {
+			on, exposeErr := p.Exposed(decision.name)
+			if !on && exposeErr == nil {
+				continue
+			}
+			owner, err = p.universe.Features[decision.name], exposeErr
+		} else {
+			owner, err = p.owner(decision.action, decision.resource)
+		}
 		if err != nil {
 			problems = append(problems, err)
-			return
+			continue
 		}
-		rows = append(rows, Row{action, resource, owner})
+		rows = append(rows, Row{decision.action, decision.name, owner})
 	}
-	for _, service := range sorted(p.universe.Services) {
-		owner, err := p.Serve(service)
-		add(Serve, service, owner, err)
-		for _, operation := range sorted(p.universe.Operations[service]) {
-			owner, err := p.ServeOperation(service, operation)
-			add(Serve, service+":"+operation, owner, err)
-		}
-	}
-	for _, namespace := range sorted(append(slices.Collect(maps.Keys(signingNames)), p.spaces...)) {
-		owner, err := p.Default(namespace)
-		add(Provision, namespace+"::*", owner, err)
-	}
-	for _, kind := range sorted(p.types) {
-		owner, err := p.Provision(kind)
-		add(Provision, kind, owner, err)
-	}
-	for _, feature := range sorted(slices.Collect(maps.Keys(p.universe.Features))) {
-		on, err := p.Exposed(feature)
-		if on || err != nil {
-			add(Expose, feature, p.universe.Features[feature], err)
-		}
-	}
-	return rows, errors.Join(problems...)
+	return rows, listed(problems)
 }
 
 func sorted(values []string) []string {
@@ -251,31 +334,57 @@ var entityKinds = []string{"Emulator", "Action", "Service", "Operation", "Featur
 
 // A misspelled name matches nothing, which Cedar accepts. Compare every
 // entity literal with the universe so that a typo cannot be ignored.
-func (p *Policy) checkNames() error {
-	data, err := p.set.MarshalJSON()
-	if err != nil {
-		return fmt.Errorf("invalid delegation policy: %w", err)
-	}
-	var document any
-	if err := json.Unmarshal(data, &document); err != nil {
-		return fmt.Errorf("invalid delegation policy: %w", err)
-	}
+func (p *Policy) checkNames(statements cedar.PolicyList) error {
 	var problems []error
-	walkEntities(document, func(kind, id string) {
-		switch {
-		case !p.known(kind, id):
-			problems = append(problems, fmt.Errorf("unknown name %s::%q in delegation policy", kind, id))
-		case kind == "ResourceType":
-			p.types = append(p.types, id)
-		case kind == "Service" && namespaceName.MatchString(id):
-			p.spaces = append(p.spaces, id)
+	for _, statement := range statements {
+		data, err := statement.MarshalJSON()
+		if err != nil {
+			return fmt.Errorf("invalid delegation policy: %w", err)
 		}
-	}, func(kind string) {
-		if !slices.Contains(entityKinds, kind) {
-			problems = append(problems, fmt.Errorf("unknown entity type %s in delegation policy", kind))
+		var clauses map[string]any
+		if err := json.Unmarshal(data, &clauses); err != nil {
+			return fmt.Errorf("invalid delegation policy: %w", err)
 		}
-	})
-	return errors.Join(problems...)
+		// An annotation names nothing. It has no effect on a decision.
+		for _, clause := range []string{"principal", "action", "resource", "conditions"} {
+			walkEntities(clauses[clause], func(kind, id string) {
+				switch {
+				case !p.known(kind, id):
+					problems = append(problems, fmt.Errorf("unknown name %s::%q in delegation policy", kind, id))
+				case kind == "ResourceType":
+					p.types = append(p.types, id)
+				case kind == "Service" && namespaceName.MatchString(id):
+					p.spaces = append(p.spaces, id)
+				}
+			}, func(kind string) {
+				if !slices.Contains(entityKinds, kind) {
+					problems = append(problems, fmt.Errorf("unknown entity type %s in delegation policy", kind))
+				}
+			})
+		}
+	}
+	return listed(problems)
+}
+
+// checkScopes refuses a statement that no request can match, such as a
+// service in place of an emulator. Conditions may be false. The head may not.
+func (p *Policy) checkScopes(statements cedar.PolicyList) error {
+	decisions := p.decisions()
+	var problems []error
+	for _, statement := range statements {
+		head := *statement.AST()
+		head.Conditions = nil
+		alone := cedar.PolicyMap{"head": cedar.NewPolicyFromAST(&head)}
+		if !slices.ContainsFunc(decisions, func(d decision) bool {
+			return slices.ContainsFunc(owners, func(owner Owner) bool {
+				_, diagnostic := cedar.Authorize(alone, p.entities, request(owner, d.action, d.resource))
+				return len(diagnostic.Reasons) != 0
+			})
+		}) {
+			problems = append(problems, fmt.Errorf("the delegation policy statement at line %d can never apply", statement.Position().Line))
+		}
+	}
+	return listed(problems)
 }
 
 func (p *Policy) known(kind, id string) bool {

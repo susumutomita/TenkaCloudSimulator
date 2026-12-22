@@ -2,7 +2,8 @@
 EXTENDS Naturals, FiniteSets
 \* Startup admission of one delegation policy, then one routed request.
 \* "service" stands for CodeBuild, "operation" for its project group,
-\* "stacks" for CloudFormation and "resource" for a type in its stacks.
+\* "stacks" for CloudFormation and "resource" for the types in its stacks,
+\* whether the policy names them or not.
 VARIABLES permits, feature, implementer, known, stage, routes, exposed, served
 vars == <<permits, feature, implementer, known, stage, routes, exposed, served>>
 Owners == {"aws", "tenka"}

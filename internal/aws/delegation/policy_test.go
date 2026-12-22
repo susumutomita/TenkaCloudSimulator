@@ -1,6 +1,7 @@
 package delegation
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -105,7 +106,8 @@ func TestFeaturesAreOffByDefault(t *testing.T) {
 func TestAmbiguousOrUnknownDocumentsAreRejected(t *testing.T) {
 	for name, tc := range map[string]struct{ document, message string }{
 		"empty":             {"", "no statements"},
-		"syntax":            {"permit (", "invalid delegation policy"},
+		"syntax":            {"permit (", `invalid delegation policy "test.cedar"`},
+		"quoted text":       {base + "\n  fixtureMarker", `invalid delegation policy "test.cedar" at line:column 3:`},
 		"no owner":          {`permit (principal == Emulator::"aws", action, resource == Service::"s3");`, "no emulator may serve"},
 		"two owners":        {base + `permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"s3");`, "more than one emulator may serve"},
 		"unknown service":   {base + `forbid (principal == Emulator::"tenka", action, resource in Service::"dynamo");`, `unknown name Service::"dynamo"`},
@@ -124,6 +126,15 @@ func TestAmbiguousOrUnknownDocumentsAreRejected(t *testing.T) {
 		"serve only":        {`permit (principal == Emulator::"aws", action == Action::"serve", resource);`, "no emulator may provision"},
 		"wildcard type":     {base + `forbid (principal == Emulator::"tenka", action, resource == ResourceType::"AWS::EC2::*");`, "unknown name ResourceType"},
 		"open namespace":    {base + `forbid (principal == Emulator::"aws", action, resource in Service::"AWS::SNS");`, "no emulator may provision ResourceType::\"AWS::SNS::*\""},
+		"listed namespaces": {strings.Replace(base, `action in [Action::"serve", Action::"provision"]`, `action == Action::"serve"`, 1) + everySpace(), `no emulator may provision ResourceType::"*"`},
+		"service as owner":  {base + `forbid (principal == Service::"s3", action, resource);`, "statement at line 2 can never apply"},
+		"service as action": {base + `forbid (principal, action == Service::"s3", resource);`, "statement at line 2 can never apply"},
+		"wrong member type": {base + `forbid (principal, action, resource is Operation in Service::"s3");`, "statement at line 2 can never apply"},
+		"served feature":    {base + `forbid (principal, action == Action::"serve", resource == Feature::"browser.endpoints");`, "statement at line 2 can never apply"},
+		"bare namespace":    {base + `forbid (principal, action, resource == Service::"AWS::EC2");`, "statement at line 2 can never apply"},
+		"operation inside":  {base + `forbid (principal, action, resource is Service) when { Operation::"codebuild:CreateProject" in resource };`, `no emulator may serve Service::"codebuild"`},
+		"type inside":       {base + `forbid (principal, action, resource is Service) when { ResourceType::"AWS::EC2::Instance" in resource };`, `no emulator may serve Service::"ec2"`},
+		"many mistakes":     {base + strings.Repeat(`forbid (principal, action, resource == Service::"typo");`, 12), "and 2 more"},
 		"oversized":         {base + strings.Repeat("// padding\n", 8<<10), "exceeds"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -132,6 +143,64 @@ func TestAmbiguousOrUnknownDocumentsAreRejected(t *testing.T) {
 				t.Fatalf("error %v, want %q", err, tc.message)
 			}
 		})
+	}
+}
+
+// everySpace permits provisioning only in the namespaces with a signing name.
+func everySpace() string {
+	var spaces []string
+	for namespace := range signingNames {
+		spaces = append(spaces, `Service::"`+namespace+`"`)
+	}
+	return `permit (principal == Emulator::"aws", action == Action::"provision", resource) when { resource in [` + strings.Join(spaces, ", ") + `] };`
+}
+
+func TestErrorsNeverQuoteAnUnrelatedFile(t *testing.T) {
+	for _, document := range []string{"fixtureMarker", "fixtureMarker = 1", `permit (principal, action, resource) fixtureMarker;`, `"fixtureMarker`, "permit (principal, action, resource) when { fixtureMarker };", "@fixtureMarker"} {
+		if _, err := Parse("test.cedar", []byte(document), universe); err == nil || strings.Contains(err.Error(), "fixtureMarker") {
+			t.Errorf("%q: error %v", document, err)
+		}
+	}
+}
+
+func TestAnnotationsHaveNoEffect(t *testing.T) {
+	plain, err := parse(t, base+ec2).Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, annotation := range []string{`@id("one")`, `@type("baseline") @id("one")`, `@entity_type("baseline")`, `@type("ResourceType") @id("AWS::IAM::Role")`} {
+		p, err := Parse("test.cedar", []byte(annotation+base+ec2), universe)
+		if err != nil {
+			t.Errorf("%s: %v", annotation, err)
+			continue
+		}
+		if rows, err := p.Table(); err != nil || !slices.Equal(rows, plain) {
+			t.Errorf("%s: rows %v %v", annotation, rows, err)
+		}
+	}
+	if _, err := Parse("test.cedar", []byte(base+`forbid (principal, action, resource) when { {"annotations": Service::"typo"}.annotations == resource };`), universe); err == nil || !strings.Contains(err.Error(), "typo") {
+		t.Errorf("a record field hid a name: %v", err)
+	}
+}
+
+func TestPolicyKeepsItsOwnUniverse(t *testing.T) {
+	shared := Universe{Services: slices.Clone(universe.Services), Operations: map[string][]string{"codebuild": {"CreateProject", "ListProjects"}}, Features: maps.Clone(universe.Features)}
+	p, err := Parse("test.cedar", []byte(base), shared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := p.Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared.Services[0], shared.Operations["codebuild"][0] = "sns", "StartBuild"
+	delete(shared.Operations, "codebuild")
+	clear(shared.Features)
+	if after, err := p.Table(); err != nil || !slices.Equal(after, before) {
+		t.Errorf("table changed to %v %v", after, err)
+	}
+	if _, err := p.Exposed("browser.endpoints"); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -155,13 +224,13 @@ permit (principal == Emulator::"aws", action == Action::"expose", resource == Fe
 	}
 	for _, want := range []Row{
 		{"serve", "ec2", Tenka}, {"serve", "s3", AWS}, {"serve", "codebuild:CreateProject", AWS},
-		{"provision", "AWS::EC2::*", Tenka}, {"provision", "AWS::S3::*", AWS}, {"provision", "AWS::IAM::Role", AWS}, {"expose", "cloudfront.viewers", AWS},
+		{"provision", "*", AWS}, {"provision", "AWS::EC2::*", Tenka}, {"provision", "AWS::S3::*", AWS}, {"provision", "AWS::IAM::Role", AWS}, {"expose", "cloudfront.viewers", AWS},
 	} {
 		if !slices.Contains(rows, want) {
 			t.Errorf("missing %v in %v", want, rows)
 		}
 	}
-	if len(rows) != len(universe.Services)+2+len(signingNames)+2 {
+	if len(rows) != len(universe.Services)+2+1+len(signingNames)+2 {
 		t.Errorf("unexpected rows %v", rows)
 	}
 }
