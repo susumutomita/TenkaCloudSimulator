@@ -11,9 +11,9 @@
     },
     {
       "path": "cmd/simulator/entra_graph.go",
-      "sha256": "4283e801e2413b9afea6526d7e06fd12d57ae81a9740d50e53bf8ee35173e736",
+      "sha256": "c3dbf998e259ab462b458e4c97a0c4d6041f9dc4dc3956124126e2afcfc4d99a",
       "disposition": "modeled",
-      "reason": "Adds the directory-wide sign-in mode to the same listener. Startup without the new flag is unchanged.",
+      "reason": "Adds the directory-wide sign-in mode to the same listener. Without the new flag the startup output and the files are unchanged. In every mode a closed output pipe no longer skips the cleanup.",
       "models": [
         {
           "id": "EntraApplicationGrant",
@@ -158,9 +158,9 @@
     },
     {
       "path": "cmd/simulator/entra_graph_signin_test.go",
-      "sha256": "314e78b2bec5d687fbe491b851944b8e3b6f37b5ae8f52d0a6bb6417f14da36b",
+      "sha256": "1adf60f604243ad79e435bdc127df890628031e49ef137c8865c7eb9febab8b6",
       "disposition": "modeled",
-      "reason": "Runs the real command with two applications that a Graph client configures, and checks its options, its first output and the files that a run owns.",
+      "reason": "Runs the real command with two applications that a Graph client configures, and checks its options, a closed output pipe and the files that a run owns.",
       "models": [
         {
           "id": "EntraTenantSignIn",
@@ -194,7 +194,7 @@
     },
     {
       "path": "cmd/simulator/local_identity_transport.go",
-      "sha256": "9563b105e3542d022cd2e85a98a77b93f82553bb7189c9199f704a410aaf19a3",
+      "sha256": "2c61553d507896018053468137d77f986dc69d950d2b61f3a23c4795651b313a",
       "disposition": "modeled",
       "reason": "Removes a private file that this process created but could not fill, and gives a run the list of its own files. Creation and permissions are unchanged.",
       "models": [
@@ -292,9 +292,9 @@
     },
     {
       "path": "cmd/simulator/local_saml_setup_test.go",
-      "sha256": "3e25683c26cb779c7887b6cc9274dd989847a3b28cb9b49d45335de217d25aa5",
+      "sha256": "ad3a10241745701b544ae76c868da5baaf7cf05345df47adaf7bf3e81a68e613",
       "disposition": "test-support",
-      "reason": "Exercises the removal of a private file after a failed write.",
+      "reason": "Exercises the removal of a private file after a failed write, and that a file of somebody else keeps its contents.",
       "models": []
     },
     {
