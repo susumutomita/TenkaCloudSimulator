@@ -179,6 +179,9 @@ func routedResponse(action string, data []byte) (*routedResult, error) {
 var (
 	errStackUnread  = errors.New("the delegated stack did not answer")
 	errStackRunning = errors.New("the delegated stack is still being created")
+	// errStackPending is the answer while only Tenka's part is missing. A client
+	// repeats a throttled request by itself.
+	errStackPending = ssmFailure{"Throttling", "The stack is complete in the AWS Emulator, but Tenka has not finished its part. Retry later."}
 )
 
 func throttled(response []byte) bool {
@@ -221,7 +224,8 @@ func (rs *routedStacks) commit(ctx context.Context, e *localEmulator, p *routedP
 	return "Resource provisioning failed. Stack cleanup remains pending."
 }
 
-// provision returns errStackRunning until the backend has created its resources.
+// provision returns errStackRunning until the backend has created its resources
+// and has said which.
 func (rs *routedStacks) provision(ctx context.Context, e *localEmulator, p *routedPlan, wait bool) error {
 	var parameters []resolvedParameter
 	for {
@@ -252,6 +256,9 @@ func (rs *routedStacks) provision(ctx context.Context, e *localEmulator, p *rout
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), relayDeadline)
 	defer cancel()
 	list, err := p.query(ctx, e, "DescribeStackResources")
+	if errors.Is(err, errStackUnread) {
+		return errStackRunning // Nothing has changed yet, so the next request can try again.
+	}
 	if err != nil {
 		return err
 	}

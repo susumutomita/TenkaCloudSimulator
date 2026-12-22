@@ -441,6 +441,9 @@ func (p *routedPlan) verifyRead(action string, result *routedResult) error {
 			}
 		}
 	case "DescribeStacks":
+		if p.running && len(result.Stacks) == 1 && result.Stacks[0].ID == p.id && result.Stacks[0].Status == "CREATE_COMPLETE" {
+			return errStackPending
+		}
 		if len(result.Stacks) != 1 || result.Stacks[0].ID != p.id ||
 			(result.Stacks[0].Status == "CREATE_COMPLETE") != (p.created != "") {
 			return invalid
@@ -463,6 +466,9 @@ func (p *routedPlan) verifyRead(action string, result *routedResult) error {
 		for _, event := range result.Events {
 			if event.StackID != p.id {
 				return invalid
+			}
+			if p.running && event.Physical == p.id && event.Status == "CREATE_COMPLETE" {
+				return errStackPending
 			}
 		}
 	}
