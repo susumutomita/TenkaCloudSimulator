@@ -64,6 +64,8 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 			routes.stacks.expect = routes.expectRequests
 		}
 		if routes.roles != nil {
+			// Even without a type for Tenka, an update of a role can need a look
+			// at its template and at the present one.
 			routes.roles.keep = true
 		}
 	}

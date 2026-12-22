@@ -1635,7 +1635,42 @@ func signLikeSDK(r *http.Request, as signer, s sdkSignature, body []byte) {
 	r.Header.Set("Authorization", fmt.Sprintf("AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%x", as.key, s.scope, s.headers, mac))
 }
 
-func TestRoleKeysAreKeptOnlyForProvisioning(t *testing.T) {
+// The routes decide it. A policy that gives types to Tenka is not needed.
+func TestRoleKeysAreKeptIfTheEmulatorOwnsCloudFormation(t *testing.T) {
+	as := signer{"ExampleRole01", "synthetic-role-secret", "synthetic-only-session"}
+	for name, kept := range map[string]bool{
+		"": false, "cloudformation=tenka": false, "cloudformation=aws-emulator": true,
+		"cloudformation=aws-emulator wafv2=aws-emulator logs=aws-emulator cloudformation.resources=tenka": true,
+	} {
+		routes, err := assignRoutes(append(strings.Fields(name), "sts=aws-emulator", "iam=aws-emulator", "sts.assumed-roles=aws-emulator"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := newFakeEmulator(t)
+		routes.emulator = &localEmulator{host: f.server.Listener.Addr().String(), transport: f.server.Client().Transport.(*http.Transport).Clone()}
+		if err := routes.ConfigureProvisioning(nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(routes.Close)
+		grantRole(t, routes, as, time.Now().Add(time.Hour))
+		if got, _, live := routes.roles.signer(as.key, as.token, time.Now()); !live || (got == as) != kept || got.secret != "" && !kept {
+			t.Errorf("%s: %+v, live %v", name, got, live)
+		}
+		// With the key, Tenka checks the signature of a stack request itself.
+		service, body := "iam", "Action=GetUser&Version=2010-05-08"
+		if kept {
+			service, body = "cloudformation", "Action=DescribeStacks&Version=2010-05-15&StackName=s"
+		}
+		forged := as
+		forged.secret = "another secret"
+		w := httptest.NewRecorder()
+		if !routes.ForwardEmulatorRole(w, roleRequest(t.Context(), forged, service, "", body, time.Now())) || (len(f.calls) == 0) != kept || (w.Code == http.StatusForbidden) != kept {
+			t.Errorf("%s: %d %s, calls %v", name, w.Code, w.Body, f.calls)
+		}
+	}
+}
+
+func TestARoleKeyEndsWithItsGrant(t *testing.T) {
 	const key, token = "ExampleRole01", "synthetic-session"
 	now := time.Now()
 	grant := fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>", key, token, now.Add(200*time.Millisecond).UTC().Format(time.RFC3339Nano))

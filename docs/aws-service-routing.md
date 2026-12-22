@@ -506,11 +506,16 @@ digest of the issued key identifier and session token to the grant expiry.
 The process retains at most 1,024 bindings and no signing keys for these roles.
 Restarting discards the bindings.
 
-[Filling gaps in emulator stacks](#fill-gaps-in-emulator-stacks) is the one
-exception. A role's signature covers the template, so a changed template needs
-a new signature. While this feature is on, the process keeps the role's secret
-key in memory until the grant expires. It verifies the caller's signature
-before any other step and signs the changed request again as the same role.
+The one exception is a simulator that also delegates `cloudformation`, by name or
+with `*`. It keeps the role's secret key in memory until the grant expires, even
+without a policy file or a type to `provision`. It reads the template of a role's
+update from S3 as that role, to refuse an update that would undo
+[what Tenka did for the stack](#fill-gaps-in-emulator-stacks) under an earlier
+policy. If a type belongs to Tenka, it can also change the template, which the
+role's signature covers, and signs the changed request again as the same role. For
+each CloudFormation request, it verifies the caller's signature before any other
+step. To keep no key, do not delegate `cloudformation` together with
+`sts.assumed-roles`.
 
 A subsequent signed request must use TLS on numeric loopback and a service
 assigned to that emulator. The router forwards the original signed request
