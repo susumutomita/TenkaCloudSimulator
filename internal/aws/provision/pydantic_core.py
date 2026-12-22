@@ -2020,7 +2020,7 @@ class _RustPattern:
         while self.peek() and self.peek() in '*+?{':
             low = high = 1
             if self.peek() == '{':
-                found = self.take(r'\{(\d+)(,?)(\d*)\}')
+                found = self.take(r'\{([0-9]{1,9})(,?)([0-9]{0,9})\}')  # other digits are no count
                 low, count = int(found[1]), found[0]
                 high = int(found[3]) if found[3] else low + bool(found[2])
                 if high < low:

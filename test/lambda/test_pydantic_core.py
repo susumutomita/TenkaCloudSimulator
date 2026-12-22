@@ -1320,6 +1320,16 @@ def built_url_cases():
                lambda: str(Url.build(**{'scheme': 'http', 'host': 'x', **parts})))
 
 
+def count_cases():
+    """Only ASCII digits are a repetition count."""
+    from pydantic_core import SchemaValidator
+    from pydantic_core import core_schema as cs
+
+    for pattern in ('x{\uff10}', 'x{1,\uff12}', 'x{\u0663,}'):
+        refused(f'pattern {ascii(pattern)}', lambda: SchemaValidator(cs.str_schema(pattern=pattern)).validate_python(pattern),
+                f'the pattern {pattern!r}', 'SchemaError')
+
+
 def public_cases():
     import pydantic_core as core
 
@@ -1363,7 +1373,7 @@ if __name__ == '__main__':
         check_side(os.environ.get('PYTHONPATH'))
         for group in (scalar_cases, json_cases, model_cases, jsonable_cases, core_cases, validator_cases,
                       serializer_cases, validator_boundary_cases, serializer_boundary_cases, random_cases, public_cases,
-                      openapi_cases, sibling_cases, reused_cases, stored_cases, built_url_cases,
+                      openapi_cases, sibling_cases, reused_cases, stored_cases, built_url_cases, count_cases,
                       drawn_cases):
             if group is drawn_cases or 'RANDOM_GROUPS' not in os.environ:
                 group()
