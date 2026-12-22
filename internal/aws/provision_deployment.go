@@ -51,18 +51,14 @@ func (c *provisionChannel) deployBucket(ctx context.Context, region string, requ
 	if err != nil {
 		return "", nil, err
 	}
-	calls := func(resource stackResource) bool {
-		return resource.Type == "AWS::Lambda::Function" && resource.Physical == parsed.TenkaFunction.Name && lambdaName.MatchString(resource.Physical)
-	}
-	asks := func(resource stackResource) bool {
-		return resource.Type == provision.DeploymentType && resource.Status == status
-	}
-	if !c.confirm(ctx, region, request.StackId, parsed.TenkaFunction.LogicalId, calls) || !c.confirm(ctx, region, request.StackId, request.LogicalResourceId, asks) {
+	if !lambdaName.MatchString(parsed.TenkaFunction.Name) || !c.asks(ctx, region, request, status) {
 		return "", nil, errors.New("the bucket deployment does not belong to a stack that is changing it")
 	}
-	var function struct{ Role string }
-	data, code, err := c.emulator.rest(ctx, region, "lambda", http.MethodGet, "/2015-03-31/functions/"+parsed.TenkaFunction.Name+"/configuration", nil, nil)
-	if err != nil || code != http.StatusOK || json.Unmarshal(data, &function) != nil || function.Role == "" {
+	function, err := c.stackFunction(ctx, region, request.StackId, parsed.TenkaFunction.Name)
+	if err != nil {
+		return "", nil, err
+	}
+	if function.Role == "" {
 		return "", nil, errors.New("cannot read the role of the bucket deployment's function")
 	}
 	d := deployment{parsed, c.emulator, region, function.Role}
@@ -487,12 +483,9 @@ func (c *provisionChannel) untagTarget(ctx context.Context, region string, reque
 	if template, err := provision.Parse(source, region); err != nil || !template.Untagged(id) {
 		return nil
 	}
-	target, listed := c.stackResource(ctx, region, request.StackId, id)
-	asks := func(resource stackResource) bool {
-		return resource.Type == provision.TagsType && resource.Status == "DELETE_IN_PROGRESS"
-	}
-	if !listed || target.Type != provision.TargetType || target.Physical != managed.Target || !c.confirm(ctx, region, request.StackId, request.LogicalResourceId, asks) {
-		return nil // The target was replaced, or no stack sent this request.
+	target, listed := c.listed(ctx, region, request.StackId, id)
+	if !listed || target.Type != provision.TargetType || target.Physical != managed.Target || strings.HasPrefix(target.Status, "DELETE_") || !c.asks(ctx, region, request, "DELETE_IN_PROGRESS") {
+		return nil // The target ends or was replaced, or no stack sent this request.
 	}
 	arn, err := c.targetARN(ctx, region, managed.Target)
 	if err != nil {
@@ -511,13 +504,7 @@ func (c *provisionChannel) tagTarget(ctx context.Context, region string, request
 	if json.Unmarshal(request.ResourceProperties, &wanted) != nil || len(request.OldResourceProperties) != 0 && json.Unmarshal(request.OldResourceProperties, &old) != nil {
 		return "", errors.New("invalid tags")
 	}
-	owns := func(resource stackResource) bool {
-		return resource.Type == provision.TargetType && resource.Physical == wanted.Target
-	}
-	asks := func(resource stackResource) bool {
-		return resource.Type == provision.TagsType && resource.Status == status
-	}
-	if !c.confirm(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix), owns) || !c.confirm(ctx, region, request.StackId, request.LogicalResourceId, asks) {
+	if !c.asks(ctx, region, request, status) || !c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix), provision.TargetType, wanted.Target) {
 		return "", errors.New("the scalable target does not belong to a stack that is changing it")
 	}
 	physical := wanted.Target + "|tags"

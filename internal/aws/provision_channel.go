@@ -40,6 +40,7 @@ type provisionChannel struct {
 	workers  sync.WaitGroup
 	patience time.Duration // how long a new pool may stay unlisted
 	deadline time.Duration // for the work of one request
+	pause    time.Duration // the shortest time between a request and its answer
 
 	opening gate
 	mu      sync.Mutex
@@ -52,7 +53,7 @@ type provisionChannel struct {
 
 func newProvisionChannel(emulator *localEmulator) *provisionChannel {
 	ctx, stop := context.WithCancel(context.Background())
-	return &provisionChannel{emulator: emulator, ctx: ctx, stop: stop, patience: 10 * time.Second, deadline: deploymentDeadline, topics: map[string]string{}, drains: map[string]bool{}, answers: map[[sha256.Size]byte][]byte{}}
+	return &provisionChannel{emulator: emulator, ctx: ctx, stop: stop, patience: 10 * time.Second, deadline: deploymentDeadline, pause: answerPause, topics: map[string]string{}, drains: map[string]bool{}, answers: map[[sha256.Size]byte][]byte{}}
 }
 
 func (c *provisionChannel) close() {
@@ -248,8 +249,14 @@ type customResponse struct {
 	Data                                                              map[string]any `json:",omitempty"`
 }
 
+// answerPause is the time that the AWS Emulator needs before it can take an
+// answer. After an earlier one it sometimes never continues the stack, although
+// it accepts the answer.
+const answerPause = 500 * time.Millisecond
+
 // answer returns nil when the request needs no further delivery.
 func (c *provisionChannel) answer(ctx context.Context, region, topic string, message []byte) error {
+	received := time.Now()
 	var request customRequest
 	if json.Unmarshal(message, &request) != nil || !strings.HasPrefix(request.StackId, "arn:aws:cloudformation:"+region+":") {
 		return nil
@@ -261,6 +268,11 @@ func (c *provisionChannel) answer(ctx context.Context, region, topic string, mes
 	body, err := c.result(ctx, region, request, message)
 	if err != nil {
 		return err
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(time.Until(received.Add(c.pause))):
 	}
 	// Work that ran out of time still has to tell the stack that it failed.
 	ctx, cancel := context.WithTimeout(ctx, channelCall)
@@ -366,33 +378,96 @@ func (c *provisionChannel) poolMFA(ctx context.Context, region string, request c
 	if json.Unmarshal(request.ResourceProperties, &policy) != nil {
 		return "", errors.New("invalid MFA policy")
 	}
-	// Any caller who may create stacks or publish messages can address this
-	// topic. Accept a change only while a stack is making it to its own pool.
-	owns := func(resource stackResource) bool {
-		return resource.Type == "AWS::Cognito::UserPool" && resource.Physical == policy.UserPoolId && policy.UserPoolId != ""
-	}
-	asks := func(resource stackResource) bool {
-		return resource.Type == provision.MFAType && resource.Status == status
-	}
-	if !c.confirm(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), owns) || !c.confirm(ctx, region, request.StackId, request.LogicalResourceId, asks) {
+	if !c.asks(ctx, region, request, status) || !c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), "AWS::Cognito::UserPool", policy.UserPoolId) {
 		return "", errors.New("the user pool does not belong to a stack that is changing it")
 	}
 	return c.applyPoolMFA(ctx, region, policy.UserPoolId, policy.MfaConfiguration)
 }
 
 type stackResource struct {
+	Logical  string `xml:"LogicalResourceId"`
 	Physical string `xml:"PhysicalResourceId"`
 	Type     string `xml:"ResourceType"`
 	Status   string `xml:"ResourceStatus"`
 }
 
-// confirm waits for a resource of a stack to satisfy accept. The emulator
-// starts a custom resource shortly before it lists the resources involved.
-func (c *provisionChannel) confirm(ctx context.Context, region, stack, logical string, accept func(stackResource) bool) bool {
-	for deadline := time.Now().Add(c.patience); ; {
-		if resource, ok := c.stackResource(ctx, region, stack, logical); ok && accept(resource) {
-			return true
+// owns waits for a stack to have a resource with this type and physical ID. The
+// emulator starts a custom resource shortly before it lists the others.
+func (c *provisionChannel) owns(ctx context.Context, region, stack, logical, kind, physical string) bool {
+	return physical != "" && c.poll(ctx, func() bool {
+		resource, ok := c.listed(ctx, region, stack, logical)
+		return ok && resource.Type == kind && resource.Physical == physical && !strings.HasPrefix(resource.Status, "DELETE_")
+	})
+}
+
+// listed reads one resource of a stack.
+func (c *provisionChannel) listed(ctx context.Context, region, stack, logical string) (stackResource, bool) {
+	var answer struct {
+		Resource stackResource `xml:"DescribeStackResourceResult>StackResourceDetail"`
+	}
+	ok := c.describe(ctx, region, "DescribeStackResource", stack, &answer, "LogicalResourceId", logical)
+	return answer.Resource, ok
+}
+
+// asks waits until the stack of a request changes its resource in this way.
+// Any caller who may create stacks or publish messages can address the topic,
+// so no other request may have an effect.
+func (c *provisionChannel) asks(ctx context.Context, region string, request customRequest, status string) bool {
+	return c.poll(ctx, func() bool {
+		return slices.ContainsFunc(c.operation(ctx, region, request), func(event stackResource) bool { return event.Status == status })
+	})
+}
+
+// operation returns the events of the resource since the running operation of
+// its stack began, the newest one first. It returns none for an idle stack. The
+// list of resources does not suffice: a rollback removes them from it, or
+// leaves them complete, while it still changes them. The newest event does not
+// either, because the emulator can record the end of a change ahead of time.
+func (c *provisionChannel) operation(ctx context.Context, region string, request customRequest) []stackResource {
+	var stack struct {
+		Status string `xml:"DescribeStacksResult>Stacks>member>StackStatus"`
+	}
+	if !c.describe(ctx, region, "DescribeStacks", request.StackId, &stack) || !strings.HasSuffix(stack.Status, "_IN_PROGRESS") {
+		return nil
+	}
+	var found []stackResource
+	for token := ""; ; {
+		var page struct {
+			Events []stackResource `xml:"DescribeStackEventsResult>StackEvents>member"`
+			Next   string          `xml:"DescribeStackEventsResult>NextToken"`
 		}
+		if !c.describe(ctx, region, "DescribeStackEvents", request.StackId, &page, "NextToken", token) {
+			return nil
+		}
+		for _, event := range page.Events {
+			switch {
+			case event.Physical == request.StackId && slices.Contains([]string{"CREATE_IN_PROGRESS", "UPDATE_IN_PROGRESS", "DELETE_IN_PROGRESS"}, event.Status):
+				return found
+			case event.Logical == request.LogicalResourceId && event.Type == request.ResourceType:
+				found = append(found, event)
+			}
+		}
+		if page.Next == "" || page.Next == token {
+			return found
+		}
+		token = page.Next
+	}
+}
+
+// describe calls CloudFormation and reports whether it answered.
+func (c *provisionChannel) describe(ctx context.Context, region, action, stack string, answer any, pairs ...string) bool {
+	query := url.Values{"Action": {action}, "Version": {"2010-05-15"}, "StackName": {stack}}
+	for i := 0; i < len(pairs); i += 2 {
+		if pairs[i+1] != "" {
+			query.Set(pairs[i], pairs[i+1])
+		}
+	}
+	data, status, err := c.emulator.query(ctx, region, "cloudformation", query)
+	return err == nil && status == http.StatusOK && xml.Unmarshal(data, answer) == nil
+}
+
+func (c *provisionChannel) poll(ctx context.Context, done func() bool) bool {
+	for deadline := time.Now().Add(c.patience); !done(); {
 		if time.Now().After(deadline) {
 			return false
 		}
@@ -402,14 +477,30 @@ func (c *provisionChannel) confirm(ctx context.Context, region, stack, logical s
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
+	return true
 }
 
-func (c *provisionChannel) stackResource(ctx context.Context, region, stack, logical string) (stackResource, bool) {
-	data, status, err := c.emulator.query(ctx, region, "cloudformation", url.Values{"Action": {"DescribeStackResource"}, "Version": {"2010-05-15"}, "StackName": {stack}, "LogicalResourceId": {logical}})
-	var answer struct {
-		Resource stackResource `xml:"DescribeStackResourceResult>StackResourceDetail"`
+type stackFunction struct{ FunctionArn, Role string }
+
+// stackFunction reads a function of a stack. It returns none if the function
+// does not exist. The emulator writes the tag, and no caller can.
+func (c *provisionChannel) stackFunction(ctx context.Context, region, stack, name string) (stackFunction, error) {
+	var none stackFunction
+	data, status, err := c.emulator.rest(ctx, region, "lambda", http.MethodGet, "/2015-03-31/functions/"+name, nil, nil)
+	if err != nil || status == http.StatusNotFound {
+		return none, err
 	}
-	return answer.Resource, err == nil && status == http.StatusOK && xml.Unmarshal(data, &answer) == nil
+	var function struct {
+		Configuration stackFunction
+		Tags          map[string]string
+	}
+	if status != http.StatusOK || json.Unmarshal(data, &function) != nil {
+		return none, fmt.Errorf("cannot read the function %s (HTTP %d)", name, status)
+	}
+	if function.Tags["aws:cloudformation:stack-id"] != stack {
+		return none, fmt.Errorf("the function %s does not belong to the stack", name)
+	}
+	return function.Configuration, nil
 }
 
 var userPoolID = regexp.MustCompile(`^[a-z0-9-]{1,32}_[0-9a-zA-Z]{1,55}$`)

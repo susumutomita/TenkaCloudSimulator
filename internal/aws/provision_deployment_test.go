@@ -32,6 +32,7 @@ type deploymentStage struct {
 	headers map[string]http.Header       // path to upload headers
 	tags    map[string]string            // bucket to tag key
 	granted []string                     // "<action> <resource pattern>"
+	owner   string                       // the stack of the function
 	role    string                       // the function's configuration
 	batches []int
 	paths   []string // escaped paths of the uploads
@@ -57,7 +58,7 @@ func newDeploymentStage(t *testing.T) *deploymentStage {
 	if err := writer.Close(); err != nil {
 		t.Fatal(err)
 	}
-	s := &deploymentStage{fakeEmulator: newFakeEmulator(t), headers: map[string]http.Header{}, tags: map[string]string{}, pending: 1, role: `{"Role":"arn:aws:iam::000000000000:role/deploy"}`,
+	s := &deploymentStage{fakeEmulator: newFakeEmulator(t), headers: map[string]http.Header{}, tags: map[string]string{}, pending: 1, owner: testStack, role: `{"Role":"arn:aws:iam::000000000000:role/deploy"}`,
 		buckets: map[string]map[string]string{"src": {"site.zip": archive.String()}, "dst": {"web/old.txt": "old", "other.txt": "kept"}, "former": {"web/a": "a", "b": "b"}},
 		granted: []string{"s3:GetObject arn:aws:s3:::src/*", "s3:PutObject arn:aws:s3:::dst/*", "s3:DeleteObject arn:aws:s3:::dst/*", "s3:DeleteObject arn:aws:s3:::former/*", "s3:ListBucket arn:aws:s3:::dst",
 			"s3:ListBucket arn:aws:s3:::former", "s3:GetBucketTagging arn:aws:s3:::dst", "cloudfront:CreateInvalidation arn:aws:cloudfront::000000000000:distribution/E1", "cloudfront:GetInvalidation arn:aws:cloudfront::000000000000:distribution/E1"}}
@@ -83,8 +84,8 @@ func (s *deploymentStage) serve(w http.ResponseWriter, r *http.Request, operatio
 		}
 		s.batches = append(s.batches, count)
 		return false
-	case operation == "GET /2015-03-31/functions/deployer/configuration":
-		fmt.Fprint(w, s.role)
+	case operation == "GET /2015-03-31/functions/deployer":
+		fmt.Fprintf(w, `{"Configuration":%s,"Tags":{"aws:cloudformation:stack-id":%q}}`, s.role, s.owner)
 	case operation == "POST /2020-05-31/distribution/E1/invalidation":
 		s.started = append(s.started, string(body))
 		w.WriteHeader(http.StatusCreated)
@@ -348,11 +349,11 @@ func TestBucketDeploymentRefusals(t *testing.T) {
 	}{
 		"idle stack":       {func(s *deploymentStage) { s.during("CREATE_COMPLETE") }, nil, "does not belong"},
 		"other type":       {func(s *deploymentStage) { s.resources["Deploy"] = listed("Custom::Other", "CREATE_IN_PROGRESS", "") }, nil, "does not belong"},
-		"foreign function": {nil, []any{"TenkaFunction", map[string]string{"LogicalId": "Fn", "Name": "other"}}, "does not belong"},
-		"not a function":   {func(s *deploymentStage) { s.resources["Fn"] = listed("AWS::SNS::Topic", "", "deployer") }, nil, "does not belong"},
+		"foreign function": {nil, []any{"TenkaFunction", map[string]string{"LogicalId": "Fn", "Name": "other"}}, "cannot read the role"},
+		"other stack":      {func(s *deploymentStage) { s.owner = strings.Replace(testStack, "/s/", "/t/", 1) }, nil, "the function deployer does not belong to the stack"},
 		"no function":      {nil, []any{"TenkaFunction", nil}, "does not belong"},
 		"no destination":   {nil, []any{"DestinationBucketName", nil}, "invalid bucket deployment"},
-		"no role":          {func(s *deploymentStage) { s.status["GET /2015-03-31/functions/deployer/configuration"] = 500 }, nil, "cannot read the role"},
+		"no role":          {func(s *deploymentStage) { s.status["GET /2015-03-31/functions/deployer"] = 500 }, nil, "cannot read the function deployer"},
 		"empty role":       {func(s *deploymentStage) { s.role = "{}" }, nil, "cannot read the role"},
 		"odd destination":  {nil, []any{"DestinationBucketName", "dst/x"}, "invalid bucket name"},
 		"no simulation":    {func(s *deploymentStage) { s.status["SimulatePrincipalPolicy"] = 500 }, nil, "cannot check the permissions"},
@@ -516,6 +517,7 @@ func TestDroppedTagsLeaveTheTarget(t *testing.T) {
 		"another type":   {testTemplate(scale("")), listed("AWS::SNS::Topic", "UPDATE_COMPLETE", target), "DELETE_IN_PROGRESS", nil},
 		"stack deletion": {testTemplate(scale(`,"Tags":[{"Key":"a","Value":"1"}]`)), listed(provision.TargetType, "DELETE_COMPLETE", target), "DELETE_IN_PROGRESS", nil},
 		"no target":      {testTemplate(`"T":{"Type":"AWS::SNS::Topic"}`), "", "DELETE_IN_PROGRESS", nil},
+		"ending":         {testTemplate(scale("")), listed(provision.TargetType, "DELETE_IN_PROGRESS", target), "DELETE_IN_PROGRESS", nil},
 		"nobody asks":    {testTemplate(scale("")), listed(provision.TargetType, "UPDATE_COMPLETE", target), "CREATE_COMPLETE", nil},
 	} {
 		s := newDeploymentStage(t)
@@ -529,6 +531,36 @@ func TestDroppedTagsLeaveTheTarget(t *testing.T) {
 		if got := s.send(t, request); got.Status != "SUCCESS" || got.PhysicalResourceId != target+"|tags" || !slices.Equal(s.scaling, test.calls) {
 			t.Errorf("%s: %+v %q", name, got, s.scaling)
 		}
+	}
+}
+
+// A rollback lists a resource as complete, or not at all, while the stack
+// changes it.
+func TestARollbackGetsItsAnswers(t *testing.T) {
+	const pool = "us-east-1_Abc123"
+	update := newDeploymentStage(t)
+	update.state = "UPDATE_ROLLBACK_IN_PROGRESS"
+	update.resources = map[string]string{"Pool": listed("AWS::Cognito::UserPool", "UPDATE_COMPLETE", pool), "PoolTenkaMfa": listed(provision.MFAType, "UPDATE_COMPLETE", pool+"|mfa")}
+	request := map[string]any{"RequestType": "Update", "ResponseURL": "https://" + update.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "PoolTenkaMfa", "PhysicalResourceId": pool + "|mfa",
+		"ResourceType": provision.MFAType, "ResourceProperties": map[string]any{"UserPoolId": pool, "MfaConfiguration": "OPTIONAL"}, "OldResourceProperties": map[string]any{"UserPoolId": pool, "MfaConfiguration": "ON"}}
+	if got := update.send(t, request); got.Status != "FAILED" || update.called("SetUserPoolMfaConfig") != 0 {
+		t.Errorf("a rollback without an update of the policy: %+v", got)
+	}
+	update.earlier = "<member><LogicalResourceId>PoolTenkaMfa</LogicalResourceId>" + listed(provision.MFAType, "UPDATE_IN_PROGRESS", pool+"|mfa") + "</member>"
+	if got := update.send(t, request); got.Status != "SUCCESS" || got.PhysicalResourceId != pool+"|mfa" || update.called("SetUserPoolMfaConfig") != 1 {
+		t.Errorf("update rollback: %+v", got)
+	}
+	update.state = "UPDATE_ROLLBACK_COMPLETE"
+	if got := update.send(t, request); got.Status != "FAILED" || !strings.Contains(got.Reason, "does not belong") || update.called("SetUserPoolMfaConfig") != 1 {
+		t.Errorf("after the rollback: %+v", got)
+	}
+
+	create := newDeploymentStage(t)
+	create.during("DELETE_IN_PROGRESS")
+	create.state, create.rollback = "ROLLBACK_IN_PROGRESS", true
+	create.buckets["dst"] = map[string]string{"web/index.html": "x", "other.txt": "y"}
+	if got := create.ask(t, "Delete", deploymentProperties("RetainOnDelete", "false"), nil); got.Status != "SUCCESS" || len(create.buckets["dst"]) != 1 {
+		t.Errorf("deletion during a create rollback: %+v %q", got, create.buckets["dst"])
 	}
 }
 

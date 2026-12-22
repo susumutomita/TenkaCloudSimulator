@@ -65,6 +65,9 @@ type fakeEmulator struct {
 	resources map[string]string
 	roles     map[string]fakeRole // name to role
 	unlisted  int                 // how many times the pool is not listed yet
+	rollback  bool                // a rollback lists no resource
+	earlier   string              // more events of the running operation
+	state     string              // of the stack
 	batches   []any               // sizes that ReceiveMessage asked for
 	hidden    []any               // seconds that a request in progress stays hidden
 	queues    []string            // the queues of the account
@@ -177,7 +180,7 @@ func (f *fakeEmulator) answerRole(w http.ResponseWriter, operation string, form 
 }
 
 func newFakeEmulator(t *testing.T) *fakeEmulator {
-	f := &fakeEmulator{t: t, policies: map[string]string{}, objects: map[string]string{}, status: map[string]int{}, failing: map[string]int{}, roles: map[string]fakeRole{}, secrets: map[string]string{"EmulatorOperator": "operator-secret"}, signed: map[string]int{}, queues: []string{"https://emulator.invalid/000000000000/tenka-provision-other", "https://emulator.invalid/000000000000/tenka-provision"}}
+	f := &fakeEmulator{t: t, state: "UPDATE_IN_PROGRESS", policies: map[string]string{}, objects: map[string]string{}, status: map[string]int{}, failing: map[string]int{}, roles: map[string]fakeRole{}, secrets: map[string]string{"EmulatorOperator": "operator-secret"}, signed: map[string]int{}, queues: []string{"https://emulator.invalid/000000000000/tenka-provision-other", "https://emulator.invalid/000000000000/tenka-provision"}}
 	f.server = httptest.NewTLSServer(f)
 	t.Cleanup(f.server.Close)
 	return f
@@ -233,8 +236,16 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 		}
 		fmt.Fprintf(w, "<GetPolicyVersionResponse><GetPolicyVersionResult><PolicyVersion><Document>%s</Document></PolicyVersion></GetPolicyVersionResult></GetPolicyVersionResponse>", url.PathEscape(f.policies[form.Get("PolicyArn")]))
-	case "DescribeStackResource":
-		if f.unlisted--; f.unlisted >= 0 || form.Get("StackName") != "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1" || f.resources[form.Get("LogicalResourceId")] == "" {
+	case "DescribeStackResource", "DescribeStackEvents":
+		if form.Get("StackName") != "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if operation == "DescribeStackEvents" {
+			fmt.Fprintf(w, "<R><DescribeStackEventsResult>%s</DescribeStackEventsResult></R>", f.events(form.Get("NextToken")))
+			return
+		}
+		if f.unlisted--; f.unlisted >= 0 || f.rollback || f.resources[form.Get("LogicalResourceId")] == "" {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
@@ -302,7 +313,9 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "<R/>")
 	case "GetTemplate":
 		fmt.Fprintf(w, "<R><GetTemplateResult><TemplateBody>%s</TemplateBody></GetTemplateResult></R>", xmlText(f.template))
-	case "DescribeStacks", "DeleteStack", "ExecuteChangeSet", "RollbackStack", "ContinueUpdateRollback":
+	case "DescribeStacks":
+		fmt.Fprintf(w, "<R><DescribeStacksResult><Stacks><member><StackStatus>%s</StackStatus></member></Stacks></DescribeStacksResult></R>", f.state)
+	case "DeleteStack", "ExecuteChangeSet", "RollbackStack", "ContinueUpdateRollback":
 		fmt.Fprint(w, "<R/>")
 	default:
 		if r.Method == http.MethodPut {
@@ -354,6 +367,39 @@ func checkSignature(r *http.Request, body []byte, secret string) error {
 		return errors.New("the signature does not match")
 	}
 	return nil
+}
+
+var resourceStatus = regexp.MustCompile(`<ResourceStatus>[A-Z_]*</ResourceStatus>`)
+
+// events returns one of two pages of the events of the stack, the newest ones
+// first. Each resource has its state in the running operation. The emulator can
+// record an end ahead of time. Older operations had every other state.
+func (f *fakeEmulator) events(page string) string {
+	const stack = "<member><LogicalResourceId>s</LogicalResourceId><PhysicalResourceId>arn:aws:cloudformation:us-east-1:000000000000:stack/s/1</PhysicalResourceId><ResourceStatus>%s</ResourceStatus></member>"
+	event := func(logical, resource, status string) string {
+		if status != "" {
+			resource = resourceStatus.ReplaceAllString(resource, "<ResourceStatus>"+status+"</ResourceStatus>")
+		}
+		return "<member><LogicalResourceId>" + logical + "</LogicalResourceId>" + resource + "</member>"
+	}
+	out := ""
+	if page == "" {
+		out = fmt.Sprintf(stack, "UPDATE_ROLLBACK_IN_PROGRESS")
+		for logical, resource := range f.resources {
+			out += event(logical, resource, "DELETE_COMPLETE")
+		}
+		return "<StackEvents>" + out + "</StackEvents><NextToken>older</NextToken>"
+	}
+	for logical, resource := range f.resources {
+		out += event(logical, resource, "")
+	}
+	out += f.earlier + fmt.Sprintf(stack, "UPDATE_IN_PROGRESS")
+	for logical, resource := range f.resources {
+		for _, status := range []string{"CREATE_IN_PROGRESS", "UPDATE_IN_PROGRESS", "DELETE_IN_PROGRESS", "CREATE_COMPLETE"} {
+			out += event(logical, resource, status)
+		}
+	}
+	return "<StackEvents>" + out + "</StackEvents>"
 }
 
 func (f *fakeEmulator) called(operation string) int {
@@ -418,6 +464,10 @@ func typedRoutes(t *testing.T, f *fakeEmulator, types []string, layers ...string
 	if err := routes.ConfigureProvisioning(types, layers); err != nil {
 		t.Fatal(err)
 	}
+	if routes.channel.pause != answerPause {
+		t.Fatal("the emulator could miss an early answer")
+	}
+	routes.channel.pause = 0
 	t.Cleanup(routes.Close)
 	return routes
 }
@@ -1014,6 +1064,21 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 			t.Errorf("a message that no stack sent changed a pool: %v %+v", err, f.answers)
 		}
 	}
+	f.answers, f.resources["PoolTenkaMfa"], f.state = nil, asking, "UPDATE_COMPLETE"
+	if err := answer(request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" || f.called("SetUserPoolMfaConfig") != before {
+		t.Errorf("a request changed a pool of an idle stack: %v %+v", err, f.answers)
+	}
+	f.answers, f.state, channel.pause = nil, "UPDATE_IN_PROGRESS", 250*time.Millisecond
+	begun := time.Now()
+	if err := answer(request(func(map[string]any) {})); err != nil || len(f.answers) != 1 || time.Since(begun) < channel.pause {
+		t.Errorf("an answer after %v: %v %+v", time.Since(begun), err, f.answers)
+	}
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	if err := channel.answer(stopped, "us-east-1", testTopic, request(func(map[string]any) {})); err == nil || len(f.answers) != 1 {
+		t.Errorf("an answer after the end of the simulator: %v %+v", err, f.answers)
+	}
+	channel.pause, before = 0, f.called("SetUserPoolMfaConfig")
 	for _, kind := range []string{"DELETE", "delete", ""} {
 		f.answers, f.resources["PoolTenkaMfa"] = nil, strings.Replace(asking, "CREATE_IN_PROGRESS", "DELETE_IN_PROGRESS", 1)
 		if err := answer(request(func(m map[string]any) { m["RequestType"] = kind })); err != nil || f.answers[0].Status != "FAILED" || !strings.Contains(f.answers[0].Reason, "unknown request type") || f.called("SetUserPoolMfaConfig") != before {
