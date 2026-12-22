@@ -475,7 +475,7 @@ func (c *provisionChannel) untagTarget(ctx context.Context, region string, reque
 		return errors.New("cannot read the template of the stack")
 	}
 	source := []byte(answer.Text)
-	if original, ok := provision.Original(source); ok {
+	if original, ok := provision.Original(source, c.emulator.secret); ok {
 		source = original
 	}
 	if template, err := provision.Parse(source, region); err != nil || !template.Untagged(id) {

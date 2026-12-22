@@ -1,6 +1,7 @@
 package provision
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -119,7 +120,7 @@ func TestAdaptWritesProviderDetailsAsText(t *testing.T) {
 	if !template.Adapt(Types, nil) || template.Adapt(Types, nil) {
 		t.Error("a change was not reported once")
 	}
-	rendered, err := template.Render(Types, nil, nil, "")
+	rendered, err := template.Render(Types, nil, nil, "", "key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +147,7 @@ func TestAdaptReadsBothBranchesOfProviderDetails(t *testing.T) {
 		if !template.Adapt(Types, nil) {
 			t.Errorf("%s: no change", name)
 		}
-		rendered, err := template.Render(Types, nil, nil, "")
+		rendered, err := template.Render(Types, nil, nil, "", "key")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -219,7 +220,7 @@ func TestRenderChangesOnlyWhatIsMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rendered, err := template.Render(Types, Replacements{insights: "local-policy", layer: "local-layer"}, pools, "topic")
+	rendered, err := template.Render(Types, Replacements{insights: "local-policy", layer: "local-layer"}, pools, "topic", "key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,22 +240,48 @@ func TestRenderChangesOnlyWhatIsMissing(t *testing.T) {
 			t.Errorf("got %v, want %v", check.value, check.want)
 		}
 	}
-	if original, ok := Original(rendered); !ok || string(original) != source {
+	if original, ok := Original(rendered, "key"); !ok || string(original) != source {
 		t.Errorf("original text was not kept: %v %s", ok, original)
 	}
 }
 
-func TestOriginalReadsOnlyItsOwnRecord(t *testing.T) {
-	if original, ok := Original([]byte(`{"Metadata":{"TenkaProvisioning":{"Source":"H4sIAAAAAAAA/ytJLS4BAAx+f9gEAAAA"}}}`)); !ok || string(original) != "test" {
-		t.Fatalf("%v %q", ok, original)
+func TestOriginalNeedsTheSealOfTheWholeTemplate(t *testing.T) {
+	const source = `{"Metadata":{"Text":"<&> \u2028 é"},"Resources":{"Fn":{"Type":"AWS::Lambda::Function","Properties":{"Timeout":6e1,"Size":12345678901234567890}}}}`
+	rendered, err := parse(t, source).Render(Types, nil, nil, "", "key")
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestOriginalRejectsForeignMetadata(t *testing.T) {
-	for _, text := range []string{"", "text", `{"metadata":{"TenkaProvisioning":{"Source":"H4sIAAAAAAAA/ytJLS4BAAx+f9gEAAAA"}}}`, `{"Metadata":{"tenkaprovisioning":{"Source":"H4sIAAAAAAAA/ytJLS4BAAx+f9gEAAAA"}}}`, `{"Metadata":{}}`, `{"Metadata":{"TenkaProvisioning":"x"}}`, `{"Metadata":{"TenkaProvisioning":{"Source":"!"}}}`, `{"Metadata":{"TenkaProvisioning":{"Source":"eA=="}}}`} {
-		if original, ok := Original([]byte(text)); ok {
-			t.Errorf("%s: returned %q", text, original)
+	var indented bytes.Buffer
+	if err := json.Indent(&indented, rendered, "", "  "); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{string(rendered), indented.String()} {
+		if original, ok := Original([]byte(text), "key"); !ok || string(original) != source {
+			t.Errorf("%s: %v %s", text, ok, original)
 		}
+	}
+	text := string(rendered)
+	for name, forged := range map[string]string{
+		"nothing":            "",
+		"text":               "text",
+		"no metadata":        `{"Resources":{}}`,
+		"a wrong type":       `{"Metadata":{"TenkaProvisioning":"x"}}`,
+		"no seal":            `{"Metadata":{"TenkaProvisioning":{"Source":"H4sIAAAAAAAA/ytJLS4BAAx+f9gEAAAA"}}}`,
+		"another resource":   strings.Replace(text, "AWS::Lambda::Function", "AWS::IAM::Role", 1),
+		"another number":     strings.Replace(text, "6e1", "61", 1),
+		"another name":       strings.Replace(text, `"Metadata"`, `"metadata"`, 1),
+		"one more resource":  strings.Replace(text, `"Resources":{`, `"Resources":{"Admin":{"Type":"AWS::IAM::Role"},`, 1),
+		"a repeated section": strings.Replace(text, `"Resources":{`, `"Resources":{"Admin":{"Type":"AWS::IAM::Role"}},"Resources":{`, 1),
+	} {
+		if name != "nothing" && forged == text {
+			t.Errorf("%s: the template did not change", name)
+		}
+		if original, ok := Original([]byte(forged), "key"); ok {
+			t.Errorf("%s: returned %q", name, original)
+		}
+	}
+	if original, ok := Original(rendered, "other"); ok {
+		t.Errorf("another key: returned %q", original)
 	}
 }
 
@@ -287,7 +314,7 @@ func TestCustomResourcesOfTargetsAndDeployments(t *testing.T) {
 	if err != nil || !slices.Equal(custom, []string{"Deploy", "Scale"}) {
 		t.Fatalf("%q %v", custom, err)
 	}
-	rendered, err := template.Render(Types, nil, custom, "topic")
+	rendered, err := template.Render(Types, nil, custom, "topic", "key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,7 +377,7 @@ func TestAdaptNamesOriginAccessIdentities(t *testing.T) {
 		if want == nil {
 			continue
 		}
-		rendered, err := template.Render(Types, nil, nil, "")
+		rendered, err := template.Render(Types, nil, nil, "", "key")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -386,7 +413,7 @@ func TestAdaptOpensThePathParametersOfARoute(t *testing.T) {
 			t.Errorf("%s: an unselected type changed", source)
 		}
 		changed := template.Adapt(Types, nil)
-		rendered, err := template.Render(Types, nil, nil, "")
+		rendered, err := template.Render(Types, nil, nil, "", "key")
 		if err != nil {
 			t.Fatal(err)
 		}

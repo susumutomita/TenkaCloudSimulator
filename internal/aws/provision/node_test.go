@@ -33,7 +33,7 @@ func TestAdaptLoadsTheLayerOfARuntime(t *testing.T) {
 			t.Errorf("%s: an unselected type changed", source)
 		}
 		changed := template.Adapt(Types, layers)
-		rendered, err := template.Render(Types, nil, nil, "")
+		rendered, err := template.Render(Types, nil, nil, "", "key")
 		if err != nil {
 			t.Fatal(err)
 		}

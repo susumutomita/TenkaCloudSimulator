@@ -589,6 +589,29 @@ func TestProvisioningPreparesACompositeStack(t *testing.T) {
 	}
 }
 
+func TestGetTemplateTrustsOnlySealedOriginals(t *testing.T) {
+	f := newFakeEmulator(t)
+	routes := provisioningRoutes(t, f)
+	source := testTemplate(testPool)
+	operatorCall(t, routes, createStack(source))
+	sealed := f.stack.Get("TemplateBody")
+	// Without a policy, a caller can store any metadata, also through TemplateURL.
+	routes.provisioner = nil
+	for template, want := range map[string]string{
+		sealed: source,
+		strings.Replace(sealed, `"Resources":{`, `"Resources":{"Admin":{"Type":"AWS::IAM::Role"},`, 1):                                 "",
+		`{"Metadata":{"TenkaProvisioning":{"Source":"H4sIAAAAAAAA/ytJLS4BAAx+f9gEAAAA"}},"Resources":{"R":{"Type":"AWS::IAM::Role"}}}`: "",
+	} {
+		if want == "" {
+			want = template
+		}
+		f.template = template
+		if w := operatorCall(t, routes, url.Values{"Action": {"GetTemplate"}, "StackName": {"s"}}); !strings.Contains(w.Body.String(), "<TemplateBody>"+xmlText(want)+"</TemplateBody>") {
+			t.Errorf("stored %s, got %s", template, w.Body)
+		}
+	}
+}
+
 func TestProvisioningLeavesSupportedTemplatesAlone(t *testing.T) {
 	f := newFakeEmulator(t)
 	f.policies[testInsights] = "{}"

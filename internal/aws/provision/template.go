@@ -6,6 +6,8 @@ package provision
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -250,7 +252,7 @@ func (t *Template) Untagged(id string) bool {
 	return resource["Type"] == targetType && fields(resource["Properties"])["Tags"] == nil
 }
 
-// Reserved reports metadata that only Render may write. GetTemplate trusts it.
+// Reserved reports metadata that Render would replace.
 func (t *Template) Reserved() bool {
 	_, found := fields(t.document["Metadata"])[metadataKey]
 	return found
@@ -599,8 +601,8 @@ func (t *Template) softwareTokenPools(selected []string) ([]string, error) {
 
 // Render applies the replacements and sends the work of the custom resources
 // to topic. The original text travels in the template's metadata, so a later
-// process can return it.
-func (t *Template) Render(selected []string, replacements Replacements, custom []string, topic string) ([]byte, error) {
+// process with the same key can return it.
+func (t *Template) Render(selected []string, replacements Replacements, custom []string, topic, key string) ([]byte, error) {
 	_ = t.each(selected, func(_, kind string, _, properties map[string]any) error {
 		if source, ok := arnProperties[kind]; ok && properties[source.property] != nil {
 			properties[source.property] = t.replace(properties[source.property], func(arn string) (string, bool) {
@@ -655,30 +657,53 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 	if !ok {
 		metadata = map[string]any{}
 	}
-	metadata[metadataKey] = map[string]any{"Source": base64.StdEncoding.EncodeToString(packed.Bytes())}
+	record := map[string]any{"Source": base64.StdEncoding.EncodeToString(packed.Bytes())}
+	metadata[metadataKey] = record
 	t.document["Metadata"] = metadata
+	unsealed, err := encode(t.document)
+	if err != nil {
+		return nil, err
+	}
+	record["Seal"] = seal(unsealed, key)
+	output, err := encode(t.document)
+	if err == nil && len(output) > maxSource {
+		err = fmt.Errorf("the prepared template exceeds %d bytes", maxSource)
+	}
+	return output, err
+}
+
+func encode(document map[string]any) ([]byte, error) {
 	var output bytes.Buffer
 	encoder := json.NewEncoder(&output)
 	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(t.document); err != nil {
-		return nil, err
-	}
-	if output.Len() > maxSource {
-		return nil, fmt.Errorf("the prepared template exceeds %d bytes", maxSource)
-	}
-	return bytes.TrimSpace(output.Bytes()), nil
+	err := encoder.Encode(document)
+	return bytes.TrimSpace(output.Bytes()), err
+}
+
+// seal covers the whole prepared template. Whoever may write a template can
+// read a sealed one, and must not be able to show its original for another.
+func seal(unsealed []byte, key string) string {
+	code := hmac.New(sha256.New, []byte(metadataKey+key))
+	code.Write(unsealed)
+	return base64.StdEncoding.EncodeToString(code.Sum(nil))
 }
 
 // Original returns the text that Render started from. ok is false for a
-// template that was never rendered.
-func Original(rendered []byte) (source []byte, ok bool) {
-	// Maps compare names exactly. Struct fields would also match "metadata".
-	var document, metadata map[string]json.RawMessage
-	var record struct{ Source string }
-	if json.Unmarshal(rendered, &document) != nil || json.Unmarshal(document["Metadata"], &metadata) != nil || json.Unmarshal(metadata[metadataKey], &record) != nil {
+// template that Render did not write with this key.
+func Original(rendered []byte, key string) (source []byte, ok bool) {
+	document, err := decode(rendered)
+	if err != nil {
 		return nil, false
 	}
-	packed, err := base64.StdEncoding.DecodeString(record.Source)
+	record := fields(fields(document["Metadata"])[metadataKey])
+	content, _ := record["Source"].(string)
+	stated, _ := record["Seal"].(string)
+	delete(record, "Seal")
+	unsealed, err := encode(document)
+	if err != nil || !hmac.Equal([]byte(stated), []byte(seal(unsealed, key))) {
+		return nil, false
+	}
+	packed, err := base64.StdEncoding.DecodeString(content)
 	if err != nil {
 		return nil, false
 	}

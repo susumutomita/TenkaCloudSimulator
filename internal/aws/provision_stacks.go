@@ -204,7 +204,7 @@ func (s *stackProvisioner) render(ctx context.Context, region string, source []b
 			return nil, err
 		}
 	}
-	return template.Render(s.types, replacements, custom, topic)
+	return template.Render(s.types, replacements, custom, topic, s.emulator.secret)
 }
 
 // supply returns the local ARN for content the emulator lacks, or "" when
@@ -579,8 +579,9 @@ func (c signer) verify(r *http.Request, sig sdkSignature, body []byte, now time.
 	return err == nil && hmac.Equal(provided, expected)
 }
 
-// restoreTemplate returns a GetTemplate response with the caller's own text.
-func restoreTemplate(response []byte) []byte {
+// restoreTemplate returns a GetTemplate response with the caller's own text if
+// the operator's key sealed the prepared one.
+func restoreTemplate(response []byte, key string) []byte {
 	const open, end = "<TemplateBody>", "</TemplateBody>"
 	start := bytes.Index(response, []byte(open))
 	stop := bytes.LastIndex(response, []byte(end))
@@ -593,7 +594,7 @@ func restoreTemplate(response []byte) []byte {
 	if xml.Unmarshal(response[start:stop+len(end)], &body) != nil {
 		return response
 	}
-	source, ok := provision.Original([]byte(body.Text))
+	source, ok := provision.Original([]byte(body.Text), key)
 	if !ok {
 		return response
 	}
