@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -28,6 +29,7 @@ const graphRegisterUsage = "entra-graph register-application --directory /path/t
 	"Use --permission Application.ReadWrite.All to allow non-gallery template creation.\n" +
 	"Optional: --tenant-id UUID --assignment-permission AppRoleAssignment.ReadWrite.All for user assignments.\n" +
 	"Optional: --tenant-id UUID --user-permission User.Read.All to list directory users.\n" +
+	"Optional: --tenant-id UUID --user-permission User.Invite.All to invite users. Repeat --user-permission for both.\n" +
 	"Optional: --tenant-id UUID --organization-permission Organization.Read.All to read the verified domain.\n" +
 	"Optional: --tenant-id UUID --policy-permission Policy.Read.All or Policy.ReadWrite.ApplicationConfiguration.\n"
 
@@ -42,7 +44,7 @@ func runEntraGraphRegister(ctx context.Context, args []string, output io.Writer)
 	flags := flag.NewFlagSet("entra-graph register-application", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	values := make(map[string]string)
-	for _, name := range []string{"directory", "display-name", "permission", "output", "assignment-permission", "policy-permission", "user-permission", "organization-permission", "tenant-id"} {
+	for _, name := range []string{"directory", "display-name", "permission", "output", "assignment-permission", "policy-permission", "organization-permission", "tenant-id"} {
 		flags.Func(name, name, func(value string) error {
 			if _, exists := values[name]; exists {
 				return errors.New("duplicate option")
@@ -51,6 +53,15 @@ func runEntraGraphRegister(ctx context.Context, args []string, output io.Writer)
 			return nil
 		})
 	}
+	// A client can have both user permissions, each named once.
+	var users []string
+	flags.Func("user-permission", "user-permission", func(value string) error {
+		if slices.Contains(users, value) {
+			return errors.New("duplicate option")
+		}
+		users = append(users, value)
+		return nil
+	})
 	err := flags.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
 		_, _ = io.WriteString(output, graphRegisterUsage)
@@ -75,12 +86,16 @@ func runEntraGraphRegister(ctx context.Context, args []string, output io.Writer)
 			return errors.New("unsupported policy permission")
 		}
 	}
-	users, withUsers := values["user-permission"]
-	if withUsers {
-		if users != "User.Read.All" {
+	withUsers := len(users) > 0
+	for _, permission := range users {
+		switch permission {
+		case "User.Read.All":
+			roles = append(roles, entragraph.UserReadAll)
+		case "User.Invite.All":
+			roles = append(roles, entragraph.UserInviteAll)
+		default:
 			return errors.New("unsupported user permission")
 		}
-		roles = append(roles, entragraph.UserReadAll)
 	}
 	organization, withOrganization := values["organization-permission"]
 	if withOrganization {

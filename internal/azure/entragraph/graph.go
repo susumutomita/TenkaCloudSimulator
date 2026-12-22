@@ -175,6 +175,11 @@ func (d *Directory) answer(w http.ResponseWriter, r *http.Request, body []byte) 
 	if d.serviceOperation(w, r, path, media, body, grant, admin) {
 		return
 	}
+	// Like a user lookup, an invitation needs a client with its own permission.
+	if path == "invitations" && r.Method == "POST" && !admin {
+		d.invite(w, r, media, body, grant)
+		return
+	}
 	if object, ok := strings.CutPrefix(path, "applications/"); ok && r.Method == "PATCH" {
 		if !admin && grant.permission != writeApplications {
 			refuse(w, 403)
@@ -340,7 +345,7 @@ func (d *Directory) create(w http.ResponseWriter, path string, body []byte) {
 		if parts[0] == "servicePrincipals" && parts[2] == "appRoleAssignments" {
 			values, ok := object(body, "principalId", "resourceId", "appRoleId")
 			permission := field(values["appRoleId"])
-			if !ok || field(values["principalId"]) != parts[1] || field(values["resourceId"]) != d.GraphID || (!supportedRole(permission) && permission != AppRoleAssignmentReadWriteAll && !policyPermission(permission) && permission != UserReadAll && permission != OrganizationReadAll) {
+			if !ok || field(values["principalId"]) != parts[1] || field(values["resourceId"]) != d.GraphID || (!supportedRole(permission) && permission != AppRoleAssignmentReadWriteAll && !policyPermission(permission) && permission != UserReadAll && permission != UserInviteAll && permission != OrganizationReadAll) {
 				refuse(w, 400)
 				return
 			}
@@ -355,6 +360,15 @@ func (d *Directory) create(w http.ResponseWriter, path string, body []byte) {
 					}
 					a.userGrant = id()
 					respond(w, 201, d.userScope(a))
+					return
+				}
+				if permission == UserInviteAll {
+					if a.assignmentID == "" || a.inviteGrant != "" {
+						refuse(w, 409)
+						return
+					}
+					a.inviteGrant = id()
+					respond(w, 201, d.inviteScope(a))
 					return
 				}
 				if permission == OrganizationReadAll {

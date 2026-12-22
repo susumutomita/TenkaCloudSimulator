@@ -54,8 +54,9 @@ not UTF-8 have the Graph form there too. A request that the listener itself
 refuses, for example because of its `Host`, gets a 403 without JSON.
 
 Separate Graph and SAML processes do not share state. Registration
-alone establishes no browser session. Groups, group membership, B2B
-invitations and deleting the user are not supported. Programs with the fixed
+alone establishes no browser session. Groups, group membership, guest users
+and deleting the user are not supported. [Invitations](#invite-a-user) are
+refused. Programs with the fixed
 addresses of Microsoft need a [forwarder](#use-the-public-host-names).
 
 ## List directory users
@@ -80,8 +81,50 @@ booleans, `otherMails/any(m:m eq 'address')`, `and`, `or` and up to eight
 nested parentheses. Use `$count=true` with `ConsistencyLevel: eventual`.
 Invalid queries return 400. A valid application token without the user
 permission returns 403. Missing, expired and foreign tokens return 401.
-Queries do not create or invite users, grant application roles or establish
-a login session.
+Queries do not create users, grant application roles or establish a login
+session.
+
+## Invite a user
+
+Some applications
+[invite](https://learn.microsoft.com/graph/api/invitation-post?view=graph-rest-1.0)
+a person before they look them up and assign them. This directory supports the
+case where that person is already its member. Add
+`--tenant-id UUID --user-permission User.Invite.All` to the registration
+command. Repeat `--user-permission` to have `User.Read.All` too. The operator
+can also grant the
+[permission](https://learn.microsoft.com/graph/permissions-reference#userinviteall)
+(`09850681-111b-4a89-9bed-3f2cae46d706`) through the outgoing Graph
+assignment API. Obtain a new token after consent. Graph also accepts
+`User.ReadWrite.All` and `Directory.ReadWrite.All`. This directory has neither.
+As with user lookups, the operator credential cannot invite. A client without
+the permission gets 403.
+
+Send `POST /v1.0/invitations` with `invitedUserEmailAddress` and
+`inviteRedirectUrl`, an HTTP or HTTPS address of at most 256 characters.
+`invitedUserDisplayName`, `invitedUserType` (`Guest` or `Member`),
+`sendInvitationMessage`, `resetRedemption` (`false` only) and
+`invitedUserMessageInfo` (`customizedMessageBody` and `messageLanguage`) are
+also accepted. They have no effect. Every other member is refused. The address
+has the characters that Graph
+[permits](https://learn.microsoft.com/graph/api/resources/invitation?view=graph-rest-1.0#properties).
+
+No request succeeds, and none changes the directory. Each one gets a 400. The
+address is compared without regard to case.
+
+| Invited address | `error.code` | `error.message` |
+| --- | --- | --- |
+| `mail` or `userPrincipalName` of the member | `BadRequest` | `The invited user already exists in the directory as object ID: <id>. They can use that account to sign in to shared apps and resources.` |
+| Another address in the verified domain | `BadRequest` | `This user cannot be invited because the domain of the user's email address is a verified domain of this directory.` |
+| Any other address | `Request_BadRequest` | `This directory cannot create guest users or send invitation mail. No invitation was created.` |
+
+The first two answers follow Graph. Microsoft's documentation does not describe
+these errors. The texts come from reports by users of Graph:
+[the existing user](https://github.com/microsoftgraph/msgraph-beta-sdk-dotnet/issues/798),
+[its spelling of "object ID"](https://learn.microsoft.com/answers/questions/863599)
+and [the verified domain](https://learn.microsoft.com/answers/questions/6049769).
+The report about the verified domain shows no status or code. Real Graph can
+word these errors differently.
 
 ## Read the organization
 
