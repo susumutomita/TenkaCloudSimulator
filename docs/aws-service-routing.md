@@ -245,8 +245,10 @@ resolve:
   A function stays as it is when it has five layers or when a template
   function computes its layers or environment.
 - A path parameter in a permission is replaced in plain text and in the text that
-  `Fn::Join`, `Fn::Sub` and `Fn::If` return. The arguments of other functions and
-  dynamic references such as `{{resolve:ssm:ApiId}}` stay as they are.
+  `Fn::Join`, `Fn::Sub` and `Fn::If` return, also in the separator of a
+  `Fn::Join`. The arguments of other functions, dynamic references such as
+  `{{resolve:ssm:ApiId}}` and a parameter whose braces are in different arguments
+  stay as they are.
 - A Python function gets one more layer, `tenka-python-compat`. Its `pkgutil`
   is the one of the runtime, except that `get_data` also reads files of
   packages in the function and its layers. A function stays as it is when it

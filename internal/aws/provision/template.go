@@ -502,9 +502,12 @@ func anyParameter(value any, changed *bool) any {
 			branches[1], branches[2] = anyParameter(branches[1], changed), anyParameter(branches[2], changed)
 		}
 		if join, _ := node["Fn::Join"].([]any); len(join) == 2 {
-			parts, _ := join[1].([]any)
+			parts, listed := join[1].([]any)
 			for i := range parts {
 				parts[i] = anyParameter(parts[i], changed)
+			}
+			if !listed || len(parts) > 1 {
+				join[0] = anyParameter(join[0], changed) // The separator stands between two parts.
 			}
 		}
 		switch text := node["Fn::Sub"].(type) {

@@ -548,7 +548,12 @@ func TestAdaptOpensThePathParametersOfARoute(t *testing.T) {
 		join("{{resolve:ssm:ApiId}}/*/*/items"):                              "",
 		join("{{resolve:ssm:ApiId}}/*/*/{id}"):                               join("{{resolve:ssm:ApiId}}/*/*/*"),
 		`{"Fn::Select":[0,{"Fn::Split":["{sep}",{"Ref":"Routes"}]}]}`:        "",
-		`{"Fn::Join":["{sep}",["a",{"Fn::FindInMap":["{m}","{k}","{v}"]}]]}`: "",
+		`{"Fn::Join":["{sep}",["a",{"Fn::FindInMap":["{m}","{k}","{v}"]}]]}`: `{"Fn::Join":["*",["a",{"Fn::FindInMap":["{m}","{k}","{v}"]}]]}`,
+		// The separator of a Fn::Join is text between two parts.
+		`{"Fn::Join":["/{id}/",["arn:aws:execute-api:us-east-1:1:api/*/GET/users","details"]]}`: `{"Fn::Join":["/*/",["arn:aws:execute-api:us-east-1:1:api/*/GET/users","details"]]}`,
+		`{"Fn::Join":["/{id}/",{"Fn::Split":["{sep}",{"Ref":"Routes"}]}]}`:                      `{"Fn::Join":["/*/",{"Fn::Split":["{sep}",{"Ref":"Routes"}]}]}`,
+		`{"Fn::Join":["/{id}/",["arn:aws:execute-api:us-east-1:1:api/*/GET/users"]]}`:           "",
+		`{"Fn::Join":["/${id}/",["a","{{resolve:ssm:ApiId}}"]]}`:                                "",
 	} {
 		template := parse(t, permission(gateway, source))
 		if template.Adapt([]string{roleType}, nil) {
