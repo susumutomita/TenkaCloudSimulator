@@ -91,8 +91,9 @@ Drift(replacement) ==
     /\ s.log = "ours"
     /\ s' = [s EXCEPT !.log = replacement]
 
+\* A caller can also delete the stack while the backend still creates its part.
 BeginDelete(target) ==
-    /\ s.phase \in {"pending", "live"}
+    /\ s.phase \in {"pending", "executing", "live"}
     /\ target = s.plan.stack
     /\ s' = [s EXCEPT !.phase = "cleanup", !.visible = {}, !.deleting = target]
 
