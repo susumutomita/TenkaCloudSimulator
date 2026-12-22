@@ -1344,6 +1344,17 @@ def midpoint_cases():
                                                    PydanticKnownError('greater_than', {'gt': given}).message()))
 
 
+def marker_cases():
+    """Only the template of a message has a plural marker."""
+    from pydantic_core import PydanticKnownError
+
+    for kind, context in (('value_error', {'error': '{expected_plural}'}), ('assertion_error', {'error': '{expected_plural}'}),
+                          ('string_pattern_mismatch', {'pattern': '{expected_plural}'}), ('mapping_type', {'error': '{expected_plural}'}),
+                          ('too_short', {'field_type': '{expected_plural}', 'min_length': 2, 'actual_length': 3}),
+                          ('too_long', {'field_type': '{expected_plural}', 'max_length': 1, 'actual_length': None})):
+        record(f'marker {kind} {context}', lambda: PydanticKnownError(kind, context).message())
+
+
 def public_cases():
     import pydantic_core as core
 
@@ -1387,7 +1398,7 @@ if __name__ == '__main__':
         check_side(os.environ.get('PYTHONPATH'))
         for group in (scalar_cases, json_cases, model_cases, jsonable_cases, core_cases, validator_cases,
                       serializer_cases, validator_boundary_cases, serializer_boundary_cases, random_cases, public_cases,
-                      openapi_cases, sibling_cases, reused_cases, stored_cases, built_url_cases, count_cases, midpoint_cases,
+                      openapi_cases, sibling_cases, reused_cases, stored_cases, built_url_cases, count_cases, midpoint_cases, marker_cases,
                       drawn_cases):
             if group is drawn_cases or 'RANDOM_GROUPS' not in os.environ:
                 group()

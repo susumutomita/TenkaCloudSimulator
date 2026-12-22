@@ -326,12 +326,13 @@ def _shown(value):
 def _format(kind, template, context):
     """The message of a known error."""
     keys = _CONTEXT_KEYS[kind]
+    plural = '{expected_plural}' in template  # a text of the context may hold the marker too
     for key in keys:
         value = context[key]
         shown = (_shown(value) if key == 'error' else _rust_float(value) if isinstance(value, float) else
                  'more' if value is None and key == 'actual_length' else str(value))
         template = template.replace('{%s}' % key, shown)
-    if '{expected_plural}' in template:
+    if plural:
         count = next(context[key] for key in keys if key in _COUNTED)
         template = template.replace('{expected_plural}', '' if count == 1 else 's')
     return template
