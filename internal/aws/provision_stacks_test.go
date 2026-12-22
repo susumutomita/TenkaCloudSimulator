@@ -771,6 +771,18 @@ func TestProvisioningRefusesYAMLWithoutAnExactForm(t *testing.T) {
 		"a list as a key": role + "Metadata:\n  ? [a, b]\n  : c\n",
 		"a tagged key":    role + "Metadata:\n  !Ref a: c\n",
 		"infinity":        role + "Metadata:\n  a: .inf\n",
+		"a set":           role + "Metadata:\n  a: !!set {b: null}\n",
+		"ordered pairs":   role + "Metadata:\n  a: !!omap [b: c]\n",
+		"bytes":           role + "Metadata:\n  a: !!binary aGk=\n",
+		"a tagged date":   role + "Metadata:\n  a: !!timestamp 2012-10-17\n",
+		"an unknown tag":  role + "Metadata:\n  a: !<tag:example.com,2000:x> b\n",
+		"a tagged list":   role + "Metadata:\n  a: !!str [b]\n",
+		"a tagged number": role + "Metadata:\n  !!int 0x10: c\n",
+		"another boolean": role + "Metadata:\n  a: !!bool yes\n",
+		"another null":    role + "Metadata:\n  a: !!null none\n",
+		"no integer":      role + "Metadata:\n  a: !!int 1.5\n",
+		"no number":       role + "Metadata:\n  a: !!int 'true'\n",
+		"an account ID":   role + "Metadata:\n  a: 012345678901\n",
 	} {
 		f := newFakeEmulator(t)
 		if w := operatorCall(t, provisioningRoutes(t, f), createStack(template)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "unsupported YAML") || len(f.calls) != 0 {
@@ -778,11 +790,12 @@ func TestProvisioningRefusesYAMLWithoutAnExactForm(t *testing.T) {
 		}
 	}
 	f := newFakeEmulator(t)
-	numbers := role + "Metadata: {hexadecimal: 0x10, octal: 0o10, large: 123456789012345678901234567890, decimal: 1.50, date: 2012-10-17, text: '7'}\n"
+	numbers := role + "Metadata: {hexadecimal: 0x10, octal: 0o10, large: 123456789012345678901234567890, decimal: 1.50, date: 2012-10-17, text: '7', signed: +9007199254740993.0, grouped: 9_007_199_254_740_993, short: -.5, open: 5.e3, tagged: !!int '5', word: !!str 5, yes: !!bool 'True', list: !!seq [!!null '']}\n"
 	if w := operatorCall(t, provisioningRoutes(t, f), createStack(numbers)); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	for _, want := range []string{`"hexadecimal":16`, `"octal":8`, `"large":123456789012345678901234567890`, `"decimal":1.50`, `"date":"2012-10-17"`, `"text":"7"`} {
+	for _, want := range []string{`"hexadecimal":16`, `"octal":8`, `"large":123456789012345678901234567890`, `"decimal":1.50`, `"date":"2012-10-17"`, `"text":"7"`,
+		`"signed":9007199254740993.0`, `"grouped":9007199254740993`, `"short":-0.5`, `"open":5.0e3`, `"tagged":5`, `"word":"5"`, `"yes":true`, `"list":[null]`} {
 		if !strings.Contains(f.stack.Get("TemplateBody"), want) {
 			t.Errorf("%s is missing in %s", want, f.stack.Get("TemplateBody"))
 		}
@@ -1052,6 +1065,68 @@ func TestLayerArchivesHaveTheirLimitWhenRead(t *testing.T) {
 	}
 }
 
+// The owner would refuse these requests. Tenka must not choose one of their
+// values, or store a copy for them, before that.
+func TestProvisioningRefusesAmbiguousRequests(t *testing.T) {
+	const location = "https://s3.us-east-1.amazonaws.com/templates/t.json"
+	source := testTemplate(testRole)
+	with := func(name string, values ...string) url.Values {
+		form := createStack(source)
+		if form[name] = values; values == nil {
+			delete(form, name)
+		}
+		return form
+	}
+	for name, form := range map[string]url.Values{
+		"two bodies": with("TemplateBody", source, "{}"), "two actions": with("Action", "DescribeStacks", "CreateStack"), "two stacks": with("StackName", "s", "t"),
+		"two regions": with("NotificationARNs.member.1", "a", "b"), "a body and an object": with("TemplateURL", location), "a body and the earlier one": with("UsePreviousTemplate", "true"),
+		"an object and the earlier one": {"Action": {"UpdateStack"}, "StackName": {"s"}, "TemplateURL": {location}, "UsePreviousTemplate": {"true"}}, "no stack": with("StackName"),
+	} {
+		f := newFakeEmulator(t)
+		f.objects["/templates/t.json"] = source
+		if w := operatorCall(t, provisioningRoutes(t, f), form); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "ValidationError") || len(f.calls) != 0 {
+			t.Errorf("%s: %d %s, calls %v", name, w.Code, w.Body, f.calls)
+		}
+	}
+	for name, form := range map[string]url.Values{
+		"the earlier template": {"Action": {"UpdateStack"}, "StackName": {"s"}, "UsePreviousTemplate": {"true"}},
+		"no template":          {"Action": {"UpdateStack"}, "StackName": {"s"}, "UsePreviousTemplate": {"false"}},
+	} {
+		f := newFakeEmulator(t)
+		if w := operatorCall(t, provisioningRoutes(t, f), form); w.Code != http.StatusOK || f.stack.Encode() != form.Encode() || f.called("GetTemplate")+f.called("GetPolicy") != 0 {
+			t.Errorf("%s: %d %s, sent %v", name, w.Code, w.Body, f.stack)
+		}
+	}
+	f := newFakeEmulator(t)
+	if w := operatorCall(t, provisioningRoutes(t, f), with("UsePreviousTemplate", "false")); w.Code != http.StatusOK || f.called("CreatePolicy") != 1 {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}
+
+// Tenka would replace the section, so nobody would see that it is invalid.
+func TestProvisioningRefusesMetadataThatIsNoObject(t *testing.T) {
+	for _, source := range []string{
+		strings.Replace(testTemplate(testRole), "{", `{"Metadata":[1],`, 1),
+		strings.Replace(testTemplate(testRole), "{", `{"Metadata":"text",`, 1),
+		"Metadata: [1]\nResources:\n  Role: {Type: AWS::IAM::Role, Properties: {ManagedPolicyArns: [" + testInsights + "]}}\n",
+		"Metadata:\nResources:\n  Role: {Type: AWS::IAM::Role, Properties: {ManagedPolicyArns: [" + testInsights + "]}}\n",
+	} {
+		f := newFakeEmulator(t)
+		if w := operatorCall(t, provisioningRoutes(t, f), createStack(source)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Metadata section") || len(f.calls) != 0 {
+			t.Errorf("%s: %d %s, calls %v", source, w.Code, w.Body, f.calls)
+		}
+		// The owner validates the caller's own text.
+		validate := url.Values{"Action": {"ValidateTemplate"}, "TemplateBody": {source}}
+		f.more = func(_ http.ResponseWriter, _ *http.Request, operation string, form url.Values, _ []byte) bool {
+			f.stack = form
+			return operation == "ValidateTemplate"
+		}
+		if w := operatorCall(t, provisioningRoutes(t, f), validate); w.Code != http.StatusOK || f.stack.Encode() != validate.Encode() {
+			t.Errorf("%s: %d %v", source, w.Code, f.stack)
+		}
+	}
+}
+
 // A new stack holds no resource of an earlier process, and a queue with a
 // longer name belongs to somebody else.
 func TestOrdinaryStacksNeedNoQueue(t *testing.T) {
@@ -1135,6 +1210,13 @@ func TestProvisioningKeepsTheCallersRole(t *testing.T) {
 		return w
 	}
 	form := url.Values{"Action": {"CreateChangeSet"}, "StackName": {"s"}, "ChangeSetName": {"c"}, "TemplateURL": {location}}
+	for _, ambiguous := range []url.Values{{"TemplateURL": {location, location}}, {"TemplateBody": {"{}"}}, {"UsePreviousTemplate": {"true"}}} {
+		merged := maps.Clone(form)
+		maps.Copy(merged, ambiguous)
+		if w := send(signer{key, secret, token}, merged); w.Code != http.StatusBadRequest || len(f.calls) != 0 {
+			t.Fatalf("an ambiguous request was prepared: %d %s %v", w.Code, w.Body, f.calls)
+		}
+	}
 	if w := send(signer{key, "another secret", token}, form); w.Code != http.StatusForbidden || len(f.calls) != 0 {
 		t.Fatalf("a wrong signature reached the emulator: %d %v", w.Code, f.calls)
 	}

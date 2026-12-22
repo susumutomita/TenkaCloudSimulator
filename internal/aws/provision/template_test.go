@@ -309,9 +309,20 @@ func TestOriginalNeedsTheSealOfTheWholeTemplate(t *testing.T) {
 	}
 }
 
-func TestReserved(t *testing.T) {
-	if !parse(t, `{"Metadata":{"TenkaProvisioning":{}},"Resources":{}}`).Reserved() || parse(t, `{"Metadata":{"Mine":1},"Resources":{}}`).Reserved() || parse(t, `{"Resources":{}}`).Reserved() {
-		t.Error("wrong reserved metadata")
+func TestCheckMetadataRefusesWhatRenderWouldReplace(t *testing.T) {
+	for source, reason := range map[string]string{
+		`{"Resources":{}}`:                                     "",
+		`{"Metadata":{"Mine":1},"Resources":{}}`:               "",
+		`{"Metadata":{"TenkaProvisioning":{}},"Resources":{}}`: "reserved",
+		`{"Metadata":[1],"Resources":{}}`:                      "must be an object",
+		`{"Metadata":null,"Resources":{}}`:                     "must be an object",
+		"Metadata: text\nResources: {}\n":                      "must be an object",
+		"Metadata:\nResources: {}\n":                           "must be an object",
+	} {
+		err := parse(t, source).CheckMetadata()
+		if (err == nil) != (reason == "") || err != nil && !strings.Contains(err.Error(), reason) {
+			t.Errorf("%s: %v", source, err)
+		}
 	}
 }
 
@@ -431,6 +442,12 @@ func TestAdaptOpensThePathParametersOfARoute(t *testing.T) {
 		join("/*/*/items"):                                                  "",
 		`{"Fn::Sub":"arn:${AWS::Partition}:execute-api:${Api}/*/*/items"}`:  "",
 		`{"Ref":"Source"}`:                                                  "",
+		`{"Fn::If":["{c}",` + join("/*/*/{id}") + `,{"Fn::Sub":["${A}/*/*/{id}",{"A":{"Ref":"{x}"},"B":"/{id}"}]}]}`: `{"Fn::If":["{c}",` + join("/*/*/*") + `,{"Fn::Sub":["${A}/*/*/*",{"A":{"Ref":"{x}"},"B":"/*"}]}]}`,
+		// The braces of a dynamic reference and of the arguments of another function are no parameters.
+		join("{{resolve:ssm:ApiId}}/*/*/items"):                              "",
+		join("{{resolve:ssm:ApiId}}/*/*/{id}"):                               join("{{resolve:ssm:ApiId}}/*/*/*"),
+		`{"Fn::Select":[0,{"Fn::Split":["{sep}",{"Ref":"Routes"}]}]}`:        "",
+		`{"Fn::Join":["{sep}",["a",{"Fn::FindInMap":["{m}","{k}","{v}"]}]]}`: "",
 	} {
 		template := parse(t, permission(gateway, source))
 		if template.Adapt([]string{roleType}, nil) {

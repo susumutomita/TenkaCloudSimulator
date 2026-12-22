@@ -131,19 +131,22 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	if err != nil {
 		return nil, ssmFailure{"ValidationError", "Invalid CloudFormation query."}
 	}
-	if action := form.Get("Action"); action != "CreateStack" && action != "UpdateStack" && action != "CreateChangeSet" {
+	for name, values := range form {
+		if len(values) != 1 {
+			return nil, ssmFailure{"ValidationError", "Ambiguous CloudFormation query: " + name + " is repeated."}
+		}
+	}
+	action, stack, location := form.Get("Action"), form.Get("StackName"), form.Get("TemplateURL")
+	if action != "CreateStack" && action != "UpdateStack" && action != "CreateChangeSet" {
 		return body, nil
 	}
-	location := form.Get("TemplateURL")
-	source := []byte(form.Get("TemplateBody"))
-	var object templateObject
-	if location != "" {
-		if object, err = parseTemplateURL(location); err != nil {
-			return nil, err
-		}
-		if source, err = s.emulator.readObject(ctx, caller, region, object); err != nil {
-			return nil, err
-		}
+	previous := form.Get("UsePreviousTemplate")
+	if reused := previous != "" && !strings.EqualFold(previous, "false"); stack == "" || form.Has("TemplateBody") && form.Has("TemplateURL") || reused && (form.Has("TemplateBody") || form.Has("TemplateURL")) {
+		return nil, ssmFailure{"ValidationError", "Specify one StackName and only one of TemplateBody, TemplateURL and UsePreviousTemplate."}
+	}
+	source, object, err := s.emulator.namedTemplate(ctx, caller, region, form)
+	if err != nil {
+		return nil, err
 	}
 	if len(source) == 0 || location == "" && len(source) > inlineTemplateLimit {
 		return body, nil // UsePreviousTemplate, or a template that the emulator refuses
@@ -172,6 +175,20 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	return []byte(form.Encode()), nil
 }
 
+// namedTemplate returns the template of a request, and its object if it is in S3.
+func (e *localEmulator) namedTemplate(ctx context.Context, caller signer, region string, form url.Values) ([]byte, templateObject, error) {
+	location := form.Get("TemplateURL")
+	if location == "" {
+		return []byte(form.Get("TemplateBody")), templateObject{}, nil
+	}
+	object, err := parseTemplateURL(location)
+	if err != nil {
+		return nil, object, err
+	}
+	source, err := e.readObject(ctx, caller, region, object)
+	return source, object, err
+}
+
 // render returns nil when the emulator can use the template as it is.
 func (s *stackProvisioner) render(ctx context.Context, region, stack string, source []byte) ([]byte, error) {
 	template, err := provision.Parse(source, region)
@@ -182,8 +199,8 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		// The emulator owns template errors.
 		return nil, nil
 	}
-	if template.Reserved() {
-		return nil, errors.New("the template contains reserved metadata")
+	if err := template.CheckMetadata(); err != nil {
+		return nil, err
 	}
 	if template.Nested() {
 		return nil, errors.New("tenka cannot provision resources inside a nested stack. Give every resource type to aws or flatten the stack")

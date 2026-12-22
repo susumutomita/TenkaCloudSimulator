@@ -241,6 +241,9 @@ resolve:
   `globalThis.awslambda`. It leaves every API that the runtime already has.
   A function stays as it is when it has five layers or when a template
   function computes its layers or environment.
+- A path parameter in a permission is replaced in plain text and in the text that
+  `Fn::Join`, `Fn::Sub` and `Fn::If` return. The arguments of other functions and
+  dynamic references such as `{{resolve:ssm:ApiId}}` stay as they are.
 - A Python function gets one more layer, `tenka-python-compat`. Its `pkgutil`
   is the one of the runtime, except that `get_data` also reads files of
   packages in the function and its layers. A function stays as it is when it
@@ -289,8 +292,12 @@ sealed with the operator's key of the emulator. If that key is replaced,
 `GetTemplate` returns the changed template. A template that names content neither
 emulator has, or that contains a nested stack, fails before the stack is
 created. So does a template with a repeated key, which two parsers can read
-differently, and YAML that CloudFormation does not accept: anchors, aliases,
-merge keys or several documents. A template that needs more than 51,200 bytes after the
+differently, one whose `Metadata` is not an object, and YAML that has no exact
+JSON form: anchors, aliases, merge keys, several documents, tags such as `!!set`
+or `!!binary`, and a number with a leading zero that is not octal, such as an
+account ID without quotes. A request must name one stack and at most one of
+`TemplateBody`, `TemplateURL` and `UsePreviousTemplate`, without a repeated
+parameter. A template that needs more than 51,200 bytes after the
 change also fails. Pass that one with `TemplateURL`. In a stack that the
 [resource providers](#cloudformation-resource-providers) divide, Tenka changes
 the part that goes to the emulator, and only a template within that limit works.
