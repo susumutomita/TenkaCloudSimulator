@@ -240,8 +240,10 @@ jobs:
           - shard: aws-catalog-c
             packages: ./internal/aws/catalog
             part: 2/3
+          - shard: cli-cognito
+            packages: ./cmd/simulator ./internal/aws/cognitoidp
           - shard: rest
-            exclude: ./internal/server ./internal/aws ./internal/workload/python ./internal/workload/guesttcp ./internal/gcp/appengine ./internal/gcp/catalog ./internal/aws/catalog
+            exclude: ./internal/server ./internal/aws ./internal/workload/python ./internal/workload/guesttcp ./internal/gcp/appengine ./internal/gcp/catalog ./internal/aws/catalog ./cmd/simulator ./internal/aws/cognitoidp
     steps:
       - uses: actions/checkout@v7.0.1
         with:

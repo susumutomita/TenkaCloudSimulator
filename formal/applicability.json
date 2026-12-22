@@ -1,39 +1,13 @@
 {
   "version": 1,
-  "base_sha": "2c130c595e3142145997b58e37b03f30921b571b",
+  "base_sha": "d0ffd1cf7e01a97650adcc5af6bc6d8e29fea2eb",
   "changes": [
     {
-      "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "c38e7d0ad0d1ce4f38f9fc2a5a880c4c1ae1b10745776050eef6e9cd68e06b20",
-      "disposition": "modeled",
-      "reason": "Give fixtures that create organizations or hold expiring tasks through restart their own teams. Keep all original IAM, isolation, persistence and cleanup assertions. No service transition changes.",
-      "models": [
-        {
-          "id": "OrganizationsMembership",
-          "properties": [
-            "OtherTeamPreserved",
-            "ActualDirectory",
-            "CreationReceipt"
-          ],
-          "limits": "Membership transitions cover team isolation and directory state. The Python runner, selection of processes and Serverless Application Repository policies require SDK tests. The timing of SWF decision tasks across a restart is exercised by the SDK fixture, outside this model."
-        },
-        {
-          "id": "FirewallManagerShieldPolicy",
-          "properties": [
-            "NoInheritedPolicy",
-            "DisassociationClears"
-          ],
-          "limits": "FMS administration is modeled within a team. The model does not schedule fixtures or start simulators."
-        },
-        {
-          "id": "ShieldProtectionGroups",
-          "properties": [
-            "ProtectionsNeedSubscription",
-            "RefusedFrame"
-          ],
-          "limits": "The subscription model does not exercise a shared test database or the order of multiple boto3 clients."
-        }
-      ]
+      "path": ".github/workflows/ci.yml",
+      "sha256": "9a358d302e8d4e05ff96ffa6593f49968ec297771596b1b1b002839922b80edb",
+      "disposition": "formal-infrastructure",
+      "reason": "Move the CLI and Cognito packages out of the residual Go race job into a separate required shard. Keep the same race flags, time limits and exact-head package and coverage checks. No simulator behavior or model changes.",
+      "models": []
     }
   ]
 }
