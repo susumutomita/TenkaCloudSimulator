@@ -92,7 +92,8 @@ func newSPFixture(t *testing.T) (*Fixture, string, *saml.ServiceProvider) {
 		t.Fatal("metadata does not identify the fixture")
 	}
 	role := md.IDPSSODescriptors[0]
-	if len(role.SingleSignOnServices) != 1 || role.SingleSignOnServices[0].Location != p.SSOURL ||
+	if len(role.NameIDFormats) != 1 || role.NameIDFormats[0] != saml.PersistentNameIDFormat ||
+		len(role.SingleSignOnServices) != 1 || role.SingleSignOnServices[0].Location != p.SSOURL ||
 		role.SingleSignOnServices[0].Binding != saml.HTTPRedirectBinding ||
 		len(role.KeyDescriptors) != 1 || role.KeyDescriptors[0].Use != "signing" ||
 		role.KeyDescriptors[0].KeyInfo.X509Data.X509Certificates[0].Data != base64.StdEncoding.EncodeToString(p.SigningCertificateDER) ||

@@ -927,6 +927,9 @@ func TestTenantMetadata(t *testing.T) {
 	if d.EntityID != x.tenant.Public().Issuer || certificate(d) != base64.StdEncoding.EncodeToString(x.bakery.der) || role.WantAuthnRequestsSigned != nil {
 		t.Fatal("metadata", d)
 	}
+	if !slices.Equal(role.NameIDFormats, []saml.NameIDFormat{saml.PersistentNameIDFormat, saml.EmailAddressNameIDFormat, saml.UnspecifiedNameIDFormat, saml.TransientNameIDFormat}) {
+		t.Fatal("name formats", role.NameIDFormats)
+	}
 	for _, endpoints := range [][]saml.Endpoint{role.SingleSignOnServices, role.SingleLogoutServices} {
 		if len(endpoints) != 1 || endpoints[0].Binding != saml.HTTPRedirectBinding || endpoints[0].Location != x.tenant.Public().SignInURL {
 			t.Fatal("endpoints", endpoints)
