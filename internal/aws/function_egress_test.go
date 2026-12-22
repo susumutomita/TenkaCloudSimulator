@@ -51,6 +51,7 @@ type egressCloud struct {
 func newEgressCloud(t *testing.T) *egressCloud {
 	c := &egressCloud{fakeEmulator: newFakeEmulator(t), buckets: map[string]string{}, queues: map[string]map[string]string{}, waiting: map[string][]map[string]any{}, allowed: map[string]bool{}}
 	c.more = c.serve
+	c.roles["reports"] = fakeRole{arn: egressTestRole, id: "AROATESTROLE0001", allowed: func(action, resource string, _ map[string]string) bool { return c.allowed[action+" "+resource] }}
 	return c
 }
 
@@ -79,12 +80,6 @@ func (c *egressCloud) serve(w http.ResponseWriter, r *http.Request, operation st
 		fmt.Fprint(w, "<ListRolesResponse><ListRolesResult><Roles><member><RoleId>AROAOTHERROLE001</RoleId><Arn>arn:aws:iam::000000000000:role/other</Arn></member></Roles><Marker>m</Marker></ListRolesResult></ListRolesResponse>")
 	case operation == "ListRoles":
 		fmt.Fprintf(w, "<ListRolesResponse><ListRolesResult><Roles><member><RoleId>AROATESTROLE0001</RoleId><Arn>%s</Arn></member></Roles></ListRolesResult></ListRolesResponse>", egressTestRole)
-	case operation == "SimulatePrincipalPolicy":
-		decision := "implicitDeny"
-		if form.Get("PolicySourceArn") == egressTestRole && c.allowed[form.Get("ActionNames.member.1")+" "+form.Get("ResourceArns.member.1")] {
-			decision = "allowed"
-		}
-		fmt.Fprintf(w, "<SimulatePrincipalPolicyResponse><SimulatePrincipalPolicyResult><EvaluationResults><member><EvalActionName>%s</EvalActionName><EvalDecision>%s</EvalDecision></member></EvaluationResults></SimulatePrincipalPolicyResult></SimulatePrincipalPolicyResponse>", form.Get("ActionNames.member.1"), decision)
 	case operation == "CreateQueue":
 		if c.queues[queue] == nil {
 			c.queues[queue] = map[string]string{}

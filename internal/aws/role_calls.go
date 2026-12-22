@@ -37,7 +37,7 @@ func (c *roleCalls) serves(service string) bool {
 }
 
 // roleCaller is one session of a role.
-type roleCaller struct{ account, role, session string }
+type roleCaller struct{ account, role, id, session string }
 
 func (c roleCaller) arn() string {
 	return "arn:aws:sts::" + c.account + ":assumed-role/" + c.role[strings.LastIndexByte(c.role, '/')+1:] + "/" + c.session
@@ -141,19 +141,21 @@ func (c *roleCalls) call(ctx context.Context, region, service string, caller rol
 		return callFailure(http.StatusBadRequest, "UnknownOperationException", "TenkaCloud Simulator does not offer "+cmp.Or(operation, "this operation")+" with this input to roles of the AWS Emulator.")
 	}
 	slices.Sort(resources)
-	for _, resource := range slices.Compact(resources) {
-		allowed, err := c.emulator.allowed(ctx, caller.role, service+":"+operation, resource)
-		if err != nil {
-			return callFailure(http.StatusInternalServerError, "InternalFailure", "TenkaCloud Simulator cannot check the policies of the role.")
-		}
-		if !allowed {
-			return callFailure(http.StatusBadRequest, "AccessDeniedException", "User: "+caller.arn()+" is not authorized to perform: "+service+":"+operation+" on resource: "+resource)
-		}
+	refused, err := c.emulator.refusal(ctx, region, rolePrincipal{caller.role, caller.id, caller.session}, service+":"+operation, slices.Compact(resources)...)
+	if undecided := roleRefusal(""); errors.As(err, &undecided) {
+		return callFailure(http.StatusBadRequest, "AccessDeniedException", "TenkaCloud Simulator refuses this request: "+string(undecided)+".")
+	}
+	if err != nil {
+		return callFailure(http.StatusInternalServerError, "InternalFailure", "TenkaCloud Simulator cannot check the policies of the role.")
+	}
+	if refused != "" {
+		return callFailure(http.StatusBadRequest, "AccessDeniedException", "User: "+caller.arn()+" is not authorized to perform: "+service+":"+operation+" on resource: "+refused)
 	}
 	return c.owners[service].serve(ctx, region, caller.role, service, target, body)
 }
 
-// caller finds the role of a session. IAM never uses an ID again.
+// caller finds the role of a session. IAM never uses an ID again, and call
+// checks that the role still has this one.
 func (c *roleCalls) caller(ctx context.Context, region, session string) (roleCaller, error) {
 	parts := roleSessionID.FindStringSubmatch(session)
 	if parts == nil {
@@ -185,7 +187,7 @@ func (c *roleCalls) caller(ctx context.Context, region, session string) (roleCal
 		}
 		for _, role := range page.Roles {
 			if role.ID == parts[1] && emulatorRoleARN.MatchString(role.ARN) {
-				found := roleCaller{account: strings.Split(role.ARN, ":")[4], role: role.ARN}
+				found := roleCaller{account: strings.Split(role.ARN, ":")[4], role: role.ARN, id: role.ID}
 				c.mu.Lock()
 				c.roles[parts[1]] = found
 				c.mu.Unlock()

@@ -419,7 +419,7 @@ func TestARoleReachesEveryServiceOfTheOwner(t *testing.T) {
 	front, routes, operator, seen := relayFront(t, []string{"s3", "ssm", "cognito-idp"}, nil)
 	grant := fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>%s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
 		key, secret, token, time.Now().Add(time.Hour).UTC().Format(time.RFC3339))
-	if !routes.roles.remember(nil, grant, time.Now()) {
+	if !routes.roles.remember(nil, grant, false, time.Now()) {
 		t.Fatal("no grant")
 	}
 	send := func(service, method, target string, headers map[string]string, body string) (*http.Request, int, string) {

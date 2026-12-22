@@ -237,9 +237,13 @@ func (b *buildBridge) build(ctx context.Context, region string, task activityTas
 		return taskResult{}, err
 	}
 	permitted := func(operation string) (bool, error) {
-		return b.emulator.allowed(ctx, role, "codebuild:"+operation, project)
+		refused, err := b.emulator.refusal(ctx, region, rolePrincipal{arn: role}, "codebuild:"+operation, project)
+		return err == nil && refused == "", err
 	}
 	allowed, err := permitted("StartBuild")
+	if undecided := roleRefusal(""); errors.As(err, &undecided) {
+		return taskResult{code: "CodeBuild.AccessDeniedException", cause: "TenkaCloud Simulator refuses this request: " + string(undecided)}, nil
+	}
 	if err != nil {
 		return taskResult{}, err
 	}

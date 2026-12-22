@@ -30,6 +30,12 @@ const simulatedResources = 50
 
 type contextEntry struct{ kind, value string }
 
+// roleRefusal says why nobody can decide for this role. The role's caller may
+// read it, unlike other errors.
+type roleRefusal string
+
+func (r roleRefusal) Error() string { return string(r) }
+
 // refusal names the first resource on which the role may not perform action.
 // It is an error if the role changed or if its policies ask for something that
 // Tenka cannot state.
@@ -95,7 +101,7 @@ func (e *localEmulator) requestContext(ctx context.Context, region string, princ
 	}
 	// A new role can have the name of a deleted one.
 	if role.ARN != principal.arn || role.ID == "" || principal.id != "" && role.ID != principal.id {
-		return nil, fmt.Errorf("the role %s is not the role of this session", principal.arn)
+		return nil, roleRefusal("the role " + principal.arn + " is not the role of this session")
 	}
 	var used struct {
 		Keys []string `xml:"GetContextKeysForPrincipalPolicyResult>ContextKeyNames>member"`
@@ -133,7 +139,7 @@ func (e *localEmulator) requestContext(ctx context.Context, region string, princ
 	for _, key := range used.Keys {
 		name := strings.ToLower(key)
 		if _, stated := entries[name]; !stated && !absent(name, action) {
-			return nil, fmt.Errorf("the policies of %s depend on %s, which TenkaCloud Simulator cannot determine", principal.arn, key)
+			return nil, roleRefusal("the policies of " + principal.arn + " depend on " + key + ", which TenkaCloud Simulator cannot determine")
 		}
 	}
 	return entries, nil

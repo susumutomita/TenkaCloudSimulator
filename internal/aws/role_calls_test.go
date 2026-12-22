@@ -42,7 +42,7 @@ func roleFront(t *testing.T) (*egressCloud, *ServiceRoutes, testOwner, func(*htt
 		}
 	}))
 	t.Cleanup(front.Close)
-	if !routes.roles.remember([]byte("Action=AssumeRole&Version=2011-06-15&RoleArn=r&RoleSessionName=s&DurationSeconds=900&ExternalId=x"), issuedSession(rolesKey, egressTestSender, time.Now().Add(time.Hour)), time.Now()) {
+	if !routes.roles.remember([]byte("Action=AssumeRole&Version=2011-06-15&RoleArn=r&RoleSessionName=s&DurationSeconds=900&ExternalId=x"), issuedSession(rolesKey, egressTestSender, time.Now().Add(time.Hour)), false, time.Now()) {
 		t.Fatal("no session")
 	}
 	return c, routes, owner, func(r *http.Request) (int, http.Header, string) { return deliver(t, front, r) }
@@ -66,9 +66,6 @@ func TestARoleUsesTenkasService(t *testing.T) {
 	}
 	if got, want := <-owner.calls, []string{"us-east-1", egressTestRole, "codebuild", buildTarget + "BatchGetBuilds", `{"ids":["archive:1","archive:2"]}`}; !slices.Equal(got, want) {
 		t.Errorf("the owner got %q", got)
-	}
-	if c.called("SimulatePrincipalPolicy") != 1 {
-		t.Errorf("%d decisions about one project", c.called("SimulatePrincipalPolicy"))
 	}
 	if status, _, body := send(roleRequest(rolesKey, rolesSecret, buildTarget+"ListBuilds", "/", `{}`)); status != http.StatusOK || len(<-owner.calls) != 5 {
 		t.Error(status, body)
@@ -94,7 +91,25 @@ func TestARoleUsesTenkasService(t *testing.T) {
 			t.Errorf("%s: %d %s", name, status, body)
 		}
 	}
-	c.locked(func() { c.status["SimulatePrincipalPolicy"] = http.StatusInternalServerError })
+	role := c.roles["reports"]
+	for name, test := range map[string]struct {
+		change func(*fakeRole)
+		text   string
+	}{
+		"a condition nobody can check": {func(r *fakeRole) { r.keys = []string{"codebuild:source"} }, "depend on codebuild:source, which TenkaCloud Simulator cannot determine."},
+		"a new role with this name":    {func(r *fakeRole) { r.id = "AROATESTROLE0002" }, "is not the role of this session."},
+	} {
+		changed := role
+		test.change(&changed)
+		c.locked(func() { c.roles["reports"] = changed })
+		if status, _, body := send(roleRequest(rolesKey, rolesSecret, buildTarget+"BatchGetBuilds", "/", `{"ids":["archive:1"]}`)); status != http.StatusBadRequest || !strings.Contains(body, "AccessDeniedException") || !strings.Contains(body, test.text) {
+			t.Errorf("%s: %d %s", name, status, body)
+		}
+	}
+	c.locked(func() {
+		c.roles["reports"] = role
+		c.status["SimulatePrincipalPolicy"] = http.StatusInternalServerError
+	})
 	if status, _, body := send(roleRequest(rolesKey, rolesSecret, buildTarget+"BatchGetBuilds", "/", `{"ids":["archive:1"]}`)); status != http.StatusInternalServerError || !strings.Contains(body, "InternalFailure") {
 		t.Error("without a decision:", status, body)
 	}
@@ -113,7 +128,7 @@ func TestOnlyTheRolesOwnSessionReachesTenka(t *testing.T) {
 		return roleRequest(rolesKey, rolesSecret, buildTarget+"BatchGetBuilds", "/", builds)
 	}
 	remember := func(key, session, extra string) func() *http.Request {
-		if !routes.roles.remember([]byte("Action=AssumeRole&RoleArn=r"+extra), issuedSession(key, session, time.Now().Add(time.Hour)), time.Now()) {
+		if !routes.roles.remember([]byte("Action=AssumeRole&RoleArn=r"+extra), issuedSession(key, session, time.Now().Add(time.Hour)), false, time.Now()) {
 			t.Fatal("no session for", key)
 		}
 		return func() *http.Request {
@@ -121,7 +136,7 @@ func TestOnlyTheRolesOwnSessionReachesTenka(t *testing.T) {
 		}
 	}
 	now := time.Now()
-	if !routes.roles.remember(nil, issuedSession("ASIAEXPIRED", egressTestSender, now.Add(-time.Minute)), now.Add(-time.Hour)) {
+	if !routes.roles.remember(nil, issuedSession("ASIAEXPIRED", egressTestSender, now.Add(-time.Minute)), false, now.Add(-time.Hour)) {
 		t.Fatal("no expired session")
 	}
 	for name, test := range map[string]struct {
@@ -206,6 +221,78 @@ func TestARoleReachesTheOwnerOfEachOperation(t *testing.T) {
 	}
 }
 
+// A session that comes from another one can carry its tags.
+func TestALimitedSessionPassesItsLimitsOn(t *testing.T) {
+	c, routes, owner, send := roleFront(t)
+	routes.external["sts"] = true
+	issued := make(chan []byte, 1)
+	serve := c.more
+	c.locked(func() {
+		c.allowed["codebuild:BatchGetBuilds arn:aws:codebuild:us-east-1:000000000000:project/archive"] = true
+		c.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+			if operation == "AssumeRole" {
+				_, _ = w.Write(<-issued)
+				return true
+			}
+			return serve(w, r, operation, form, body)
+		}
+	})
+	operator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		signature, err := parseScopedSignature(r, routes, false)
+		if err != nil {
+			t.Error(err)
+		}
+		routes.Forward(w, r, signature, "synthetic")
+	}))
+	t.Cleanup(operator.Close)
+	assume := func(by, key, extra string) {
+		t.Helper()
+		issued <- issuedSession(key, egressTestSender, time.Now().Add(time.Hour))
+		request := func(secret, token string) *http.Request {
+			headers := map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
+			if token != "" {
+				headers["X-Amz-Security-Token"] = token
+			}
+			return signedAs(by, secret, "sts", http.MethodPost, "/", "/", "", headers, []byte("Action=AssumeRole&Version=2011-06-15&RoleArn=r&RoleSessionName=s"+extra))
+		}
+		status, body := 0, ""
+		if by == "TCSIMOPERATOR" {
+			status, _, body = deliver(t, operator, request("synthetic", ""))
+		} else {
+			status, _, body = send(request(rolesSecret, rolesToken))
+		}
+		if status != http.StatusOK {
+			t.Fatal(key, status, body)
+		}
+	}
+	assume(rolesKey, "ASIACHAINED1", "")
+	assume(rolesKey, "ASIATAGGING1", "&Tags.member.1.Key=team&Tags.member.1.Value=a&TransitiveTagKeys.member.1=team")
+	assume("ASIATAGGING1", "ASIACHAINED2", "")
+	assume("ASIACHAINED2", "ASIACHAINED3", "")
+	assume("TCSIMOPERATOR", "ASIAOPERATE1", "")
+	assume("TCSIMOPERATOR", "ASIAOPERATE2", "&Policy="+url.QueryEscape(`{"Statement":[]}`))
+	for key, want := range map[string]int{"ASIACHAINED1": 200, "ASIATAGGING1": 403, "ASIACHAINED2": 403, "ASIACHAINED3": 403, "ASIAOPERATE1": 200, "ASIAOPERATE2": 403} {
+		if status, _, body := send(roleRequest(key, rolesSecret, buildTarget+"BatchGetBuilds", "/", `{"ids":["archive:1"]}`)); status != want {
+			t.Errorf("%s: %d %s", key, status, body)
+		}
+	}
+	if len(owner.calls) != 2 {
+		t.Errorf("%d requests reached the owner", len(owner.calls))
+	}
+}
+
+func TestTheRoleOfASessionIsFound(t *testing.T) {
+	page := "<ListRolesResponse><ListRolesResult><Roles><member><RoleId>AROAODDROLE00001</RoleId><Arn>odd</Arn></member></Roles><Marker>again</Marker></ListRolesResult></ListRolesResponse>"
+	asked := 0
+	calls := newRoleCalls(queryEmulator(t, func(url.Values) (int, string) { asked++; return http.StatusOK, page }), nil)
+	for _, session := range []string{"AROAODDROLE00001:reports", "AROAUNKNOWNROLE1:reports"} {
+		asked = 0
+		if caller, err := calls.caller(t.Context(), "us-east-1", session); err == nil || asked != 2 {
+			t.Errorf("%s: %+v after %d pages", session, caller, asked)
+		}
+	}
+}
+
 func TestServeOwnedConnectsWhatTenkaOwns(t *testing.T) {
 	for name, tc := range map[string]struct {
 		external map[string]bool
@@ -282,6 +369,7 @@ func TestARequestOfARoleHasOneReading(t *testing.T) {
 		`{"a":1}]`:                  false,
 		`{"a":1,"a":2}`:             false,
 		`{"ids":1,"iDs":2}`:         false,
+		`{"iDs":1,"ids":2}`:         false,
 		`{"IDs":1}`:                 false,
 		`{"\u0131ds":1}`:            false,
 		`{"":1}`:                    false,

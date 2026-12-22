@@ -48,6 +48,9 @@ func started(worker string) string {
 
 func newTaskEmulator(t *testing.T, task string) *taskEmulator {
 	f := &taskEmulator{fakeEmulator: newFakeEmulator(t), denied: map[string]bool{}, task: task, role: flowRole, gone: "TaskTimedOut", pages: []string{started("WORKER")}}
+	f.roles["flow"] = fakeRole{arn: flowRole, id: "AROAFLOW00000001", allowed: func(action, resource string, _ map[string]string) bool {
+		return resource == "arn:aws:codebuild:us-east-1:000000000000:project/archive" && !f.denied[action]
+	}}
 	f.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
 		var input map[string]any
 		_ = json.Unmarshal(body, &input)
@@ -93,12 +96,6 @@ func newTaskEmulator(t *testing.T, task string) *taskEmulator {
 				return true
 			}
 			fmt.Fprint(w, strings.ReplaceAll(f.pages[page], "WORKER", f.worker))
-		case "SimulatePrincipalPolicy":
-			action, decision := form.Get("ActionNames.member.1"), "allowed"
-			if form.Get("PolicySourceArn") != flowRole || form.Get("ResourceArns.member.1") != "arn:aws:codebuild:us-east-1:000000000000:project/archive" || f.denied[action] {
-				decision = "implicitDeny"
-			}
-			fmt.Fprintf(w, "<SimulatePrincipalPolicyResponse><SimulatePrincipalPolicyResult><EvaluationResults><member><EvalActionName>%s</EvalActionName><EvalDecision>%s</EvalDecision></member></EvaluationResults></SimulatePrincipalPolicyResult></SimulatePrincipalPolicyResponse>", action, decision)
 		case "SendTaskHeartbeat":
 			if f.beats++; f.ended {
 				refuse(f.gone)
@@ -241,9 +238,10 @@ func TestATaskWithoutTheRightToBuildFails(t *testing.T) {
 	task := buildTask(true, input)
 	for name, tc := range map[string]struct {
 		task, denied, role string
-		pages              []string
+		keys, pages        []string
 		code, cause        string
 	}{
+		"a condition":          {task: task, keys: []string{"aws:SourceIp"}, code: "CodeBuild.AccessDeniedException", cause: "TenkaCloud Simulator refuses this request: the policies of " + flowRole + " depend on aws:SourceIp, which TenkaCloud Simulator cannot determine"},
 		"no permission":        {task: task, denied: "codebuild:StartBuild", code: "CodeBuild.AccessDeniedException", cause: "The role " + flowRole + " is not authorized to perform: codebuild:StartBuild on resource: arn:aws:codebuild:us-east-1:000000000000:project/archive"},
 		"another execution":    {task: strings.Replace(task, ":one", ":two", 1), cause: "cannot read the role"},
 		"no role":              {task: task, role: "flow", cause: "cannot read the role"},
@@ -259,6 +257,9 @@ func TestATaskWithoutTheRightToBuildFails(t *testing.T) {
 	} {
 		f := newTaskEmulator(t, tc.task)
 		f.denied[tc.denied] = true
+		role := f.roles["flow"]
+		role.keys = tc.keys
+		f.roles["flow"] = role
 		if tc.pages != nil {
 			f.pages = tc.pages
 		}

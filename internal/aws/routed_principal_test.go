@@ -26,46 +26,6 @@ func queryEmulator(t *testing.T, answer func(form url.Values) (int, string)) *lo
 	return &localEmulator{host: server.Listener.Addr().String(), key: "EMULATORONLY", secret: "synthetic", transport: server.Client().Transport.(*http.Transport)}
 }
 
-func TestTheEmulatorDecidesWhatARoleMayDo(t *testing.T) {
-	result := func(action, decision string) string {
-		return "<member><EvalActionName>" + action + "</EvalActionName><EvalDecision>" + decision + "</EvalDecision></member>"
-	}
-	response := func(results string) string {
-		return "<SimulatePrincipalPolicyResponse><SimulatePrincipalPolicyResult><EvaluationResults>" + results + "</EvaluationResults></SimulatePrincipalPolicyResult></SimulatePrincipalPolicyResponse>"
-	}
-	const action, resource = "codebuild:StartBuild", "arn:aws:codebuild:us-east-1:000000000000:project/archive"
-	for name, tc := range map[string]struct {
-		status          int
-		body            string
-		allowed, failed bool
-	}{
-		"allowed":         {200, response(result(action, "allowed")), true, false},
-		"implicit denial": {200, response(result(action, "implicitDeny")), false, false},
-		"explicit denial": {200, response(result(action, "explicitDeny")), false, false},
-		"another action":  {200, response(result("codebuild:StopBuild", "allowed")), false, true},
-		"no result":       {200, response(""), false, true},
-		"two results":     {200, response(result(action, "allowed") + result(action, "explicitDeny")), false, true},
-		"a refusal":       {400, response(result(action, "allowed")), false, true},
-		"another answer":  {200, "<Other/>", false, true},
-	} {
-		var asked url.Values
-		emulator := queryEmulator(t, func(form url.Values) (int, string) { asked = form; return tc.status, tc.body })
-		allowed, err := emulator.allowed(t.Context(), archiveRole, action, resource)
-		if allowed != tc.allowed || (err != nil) != tc.failed {
-			t.Errorf("%s: %v, %v", name, allowed, err)
-		}
-		if asked.Get("PolicySourceArn") != archiveRole || asked.Get("ActionNames.member.1") != action || asked.Get("ResourceArns.member.1") != resource {
-			t.Errorf("%s: asked %v", name, asked)
-		}
-	}
-	silent := queryEmulator(t, func(url.Values) (int, string) { t.Error("an invalid request was sent"); return 500, "" })
-	for _, invalid := range [][3]string{{"arn:aws:iam::000000000000:user/archive", action, resource}, {archiveRole, "", resource}, {archiveRole, action, ""}} {
-		if allowed, err := silent.allowed(t.Context(), invalid[0], invalid[1], invalid[2]); allowed || err == nil {
-			t.Errorf("accepted %v", invalid)
-		}
-	}
-}
-
 func TestARoleSessionIsKnownToTheSimulator(t *testing.T) {
 	expires := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	grant := func(key, secret, token string) string {

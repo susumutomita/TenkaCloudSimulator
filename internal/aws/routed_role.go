@@ -57,7 +57,9 @@ func roleGrantID(key, token string) [32]byte {
 var plainRoleRequest = []string{"Action", "Version", "RoleArn", "RoleSessionName", "DurationSeconds", "ExternalId"}
 
 // remember records the session in response, the issuer's answer to request.
-func (g *emulatorRoleGrants) remember(request, response []byte, now time.Time) bool {
+// Session tags can pass from one session to the next, so a session is limited
+// if the one that requested it was.
+func (g *emulatorRoleGrants) remember(request, response []byte, limited bool, now time.Time) bool {
 	var doc struct {
 		XMLName xml.Name `xml:"AssumeRoleResponse"`
 		Results []struct {
@@ -82,7 +84,7 @@ func (g *emulatorRoleGrants) remember(request, response []byte, now time.Time) b
 		len(token) < 8 || len(token) > 16384 {
 		return false
 	}
-	grant := roleGrant{signer: signer{key: key, token: token}, until: exp, session: doc.Results[0].Session}
+	grant := roleGrant{signer: signer{key: key, token: token}, until: exp, session: doc.Results[0].Session, limited: limited}
 	for name := range form {
 		grant.limited = grant.limited || !slices.Contains(plainRoleRequest, name)
 	}
@@ -163,7 +165,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	ctx, cancel := context.WithTimeout(r.Context(), limit)
 	defer cancel()
 	if !slices.Contains(interpretedServices, sig.service) {
-		return routes.finish(w, sig, nil, func() (*http.Response, error) {
+		return routes.finish(w, sig, nil, grant.limited, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, sig, nil, "", r.Body, r.ContentLength)
 		})
 	}
@@ -193,7 +195,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			body, as = completed, &caller
 		}
 	}
-	return routes.finish(w, sig, body, func() (*http.Response, error) {
+	return routes.finish(w, sig, body, grant.limited, func() (*http.Response, error) {
 		return routes.emulator.relay(ctx, r, sig, as, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 	})
 }

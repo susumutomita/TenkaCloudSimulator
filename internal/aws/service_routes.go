@@ -535,7 +535,7 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	defer cancel()
 	operator := signer{routes.emulator.key, routes.emulator.secret, ""}
 	if payload := r.Header.Get("X-Amz-Content-Sha256"); s.service == "s3" && payload != "" {
-		return routes.finish(w, s, nil, func() (*http.Response, error) {
+		return routes.finish(w, s, nil, false, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, s, &operator, payload, r.Body, r.ContentLength)
 		})
 	}
@@ -564,7 +564,7 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		cfnError(w, err)
 		return true
 	}
-	return routes.finish(w, s, body, func() (*http.Response, error) {
+	return routes.finish(w, s, body, false, func() (*http.Response, error) {
 		return routes.emulator.relay(ctx, r, s, &operator, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 	})
 }
@@ -598,17 +598,18 @@ func (routes *ServiceRoutes) complete(ctx context.Context, r *http.Request, s sd
 	return body, nil
 }
 
-// finish sends a request to the AWS Emulator and returns its answer.
-func (routes *ServiceRoutes) finish(w http.ResponseWriter, s sdkSignature, body []byte, send func() (*http.Response, error)) bool {
+// finish sends a request to the AWS Emulator and returns its answer. A
+// limited caller is a role session that may do less than its role.
+func (routes *ServiceRoutes) finish(w http.ResponseWriter, s sdkSignature, body []byte, limited bool, send func() (*http.Response, error)) bool {
 	resp, err := send()
 	if err != nil {
 		http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
 		return true
 	}
-	return routes.relayResponse(w, resp, s.service, body)
+	return routes.relayResponse(w, resp, s.service, body, limited)
 }
 
-func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, resp *http.Response, service string, body []byte) bool {
+func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, resp *http.Response, service string, body []byte, limited bool) bool {
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.Header.Get("Location") != "" {
 		http.Error(w, "Local AWS Emulator redirect refused", 502)
@@ -625,7 +626,7 @@ func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, resp *http.Res
 		http.Error(w, "Invalid local AWS Emulator response", 502)
 		return true
 	}
-	if grant && !routes.roles.remember(body, response, time.Now()) {
+	if grant && !routes.roles.remember(body, response, limited, time.Now()) {
 		http.Error(w, "Invalid local STS grant", 502)
 		return true
 	}
