@@ -5,9 +5,35 @@
     {
       "path": "test/e2e/aws_catalog_fixtures.py",
       "sha256": "d9ec394b9193aa20403b5498dab76a29b4183789e00a8facc5c3420edba59786",
-      "disposition": "test-support",
-      "reason": "Run each catalog fixture that creates a prerequisite organization with its own pair of teams. Preserve the SDK lifecycle, restart, permission, coverage and cleanup assertions.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Separate teams for independent organization creators prevent fixture conflicts. Organizations, FMS and Shield keep their original creation, restart, isolation and cleanup assertions. No service transition changes.",
+      "models": [
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt"
+          ],
+          "limits": "Membership transitions cover team isolation and directory state. The Python runner, selection of processes and Serverless Application Repository policies require SDK tests."
+        },
+        {
+          "id": "FirewallManagerShieldPolicy",
+          "properties": [
+            "NoInheritedPolicy",
+            "DisassociationClears"
+          ],
+          "limits": "FMS administration is modeled within a team. The model does not schedule fixtures or start simulators."
+        },
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "ProtectionsNeedSubscription",
+            "RefusedFrame"
+          ],
+          "limits": "The subscription model does not exercise a shared test database or the order of multiple boto3 clients."
+        }
+      ]
     }
   ]
 }
