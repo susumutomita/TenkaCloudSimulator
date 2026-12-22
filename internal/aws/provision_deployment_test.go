@@ -256,7 +256,7 @@ func propertiesOf(t *testing.T, properties map[string]any) []byte {
 func TestBucketDeploymentCopiesTheFiles(t *testing.T) {
 	s := newDeploymentStage(t)
 	s.during("CREATE_IN_PROGRESS")
-	got := s.ask(t, "Create", deploymentProperties("SystemMetadata", map[string]string{"cache-control": "no-cache"}, "UserMetadata", map[string]string{"team": "web"}, "DestinationBucketArn", "arn"), nil)
+	got := s.ask(t, "Create", deploymentProperties("SystemMetadata", map[string]string{"cache-control": "no-cache"}, "UserMetadata", map[string]string{"team": "web  team"}, "DestinationBucketArn", "arn"), nil)
 	if got.Status != "SUCCESS" || !strings.HasPrefix(got.PhysicalResourceId, "aws.cdk.s3deployment.r1.") || !reflect.DeepEqual(got.Data, map[string]any{"SourceObjectKeys": []any{"site.zip"}, "DestinationBucketArn": "arn"}) {
 		t.Fatalf("%+v", got)
 	}
@@ -268,7 +268,7 @@ func TestBucketDeploymentCopiesTheFiles(t *testing.T) {
 		t.Errorf("paths %q", s.paths)
 	}
 	headers := s.headers["/dst/web/assets/a b+@.js"]
-	if headers.Get("Content-Type") != "text/javascript" || headers.Get("Cache-Control") != "no-cache" || headers.Get("X-Amz-Meta-Team") != "web" || !strings.Contains(headers.Get("Authorization"), "cache-control;content-type;") {
+	if headers.Get("Content-Type") != "text/javascript" || headers.Get("Cache-Control") != "no-cache" || headers.Get("X-Amz-Meta-Team") != "web  team" || !strings.Contains(headers.Get("Authorization"), "cache-control;content-type;") {
 		t.Errorf("headers %v", headers)
 	}
 	if len(s.started) != 1 || !strings.Contains(s.started[0], "<Quantity>1</Quantity><Items><Path>/web/*</Path></Items>") || s.called("GET /2020-05-31/distribution/E1/invalidation/I1") != 1 {

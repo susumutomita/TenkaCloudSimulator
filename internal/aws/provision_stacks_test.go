@@ -390,12 +390,13 @@ func checkSignature(r *http.Request, body []byte, secret string) error {
 			return fmt.Errorf("%s is not signed", name)
 		}
 	}
+	spaces := regexp.MustCompile(`[ \t]+`)
 	for _, name := range names {
-		value := r.Header.Get(name)
+		value := strings.Join(r.Header.Values(name), ",")
 		if name == "host" {
 			value = r.Host
 		}
-		canonical = append(canonical, name+":"+value)
+		canonical = append(canonical, name+":"+spaces.ReplaceAllString(strings.Trim(value, " \t"), " "))
 	}
 	canonical = append(canonical, "", parts[5], sum(body))
 	key := []byte("AWS4" + secret)
@@ -1633,7 +1634,8 @@ func TestProvisioningKeepsTheCallersRole(t *testing.T) {
 
 func signLikeSDK(r *http.Request, as signer, s sdkSignature, body []byte) {
 	payload := sha256.Sum256(body)
-	mac := signatureMAC(s, as.secret, r.Header.Get("X-Amz-Date"), r.Method, "/", "", signedHeaderBlock(r, strings.Split(s.headers, ";")), hex.EncodeToString(payload[:]))
+	query := strings.ReplaceAll(r.URL.Query().Encode(), "+", "%20")
+	mac := signatureMAC(s, as.secret, r.Header.Get("X-Amz-Date"), r.Method, r.URL.EscapedPath(), query, signedHeaderBlock(r, strings.Split(s.headers, ";")), hex.EncodeToString(payload[:]))
 	r.Header.Set("Authorization", fmt.Sprintf("AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%x", as.key, s.scope, s.headers, mac))
 }
 
