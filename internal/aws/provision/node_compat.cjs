@@ -1,6 +1,7 @@
-// Adds what the Lambda runtime of the AWS Emulator lacks: Node.js APIs, and the
-// token endpoints of user pool domains. Tenka loads this file before a
-// function's own code (docs/aws-service-routing.md).
+// Adds what the Lambda runtime of the AWS Emulator lacks: Node.js APIs, the token
+// endpoints of user pool domains, and function URLs for forwarded requests of a
+// browser. Tenka loads this file before a function's own code
+// (docs/aws-service-routing.md).
 // Each part leaves an API that the runtime already has, so that a newer
 // emulator replaces this file step by step.
 "use strict";
@@ -263,9 +264,21 @@ const noDomain = ({status, body}) => {
   const text = status === 400 ? Buffer.from(body, "base64").toString() : "";
   return text.includes("SerializationException") && text.includes("x-amz-target");
 };
+// The runtime refuses a request to a function URL that names another site, as if a
+// browser sent it. It reads only the first value, and the function gets all.
+const functionURL = /^https:\/\/[a-z0-9]+\.lambda-url\.[a-z0-9-]+\.(?:on\.aws|localhost)(?::[0-9]+)?(?:[/?]|$)/;
+const named = headers => {
+  const list = JSON.parse(headers), own = name => list.filter(([key]) => key.toLowerCase() === name);
+  const stated = own("sec-fetch-site"), sites = stated.flatMap(([, value]) => value.split(",").map(site => site.trim()));
+  const accepted = ["same-origin", "none"].includes(sites[0]);
+  if (stated.length ? accepted && sites.length === stated.length : !own("origin").length) return headers;
+  if (!stated.length) sites.push("cross-site");
+  if (!accepted) sites.unshift("none");
+  return JSON.stringify([...list.filter(header => !stated.includes(header)), ...sites.map(site => ["sec-fetch-site", site])]);
+};
 const runtime = globalThis.__lambdaRuntime;
 if (runtime) globalThis.__lambdaRuntime = {...runtime, httpSend(method, url, headers, body) {
-  const first = runtime.httpSend(method, url, headers, body);
+  const first = runtime.httpSend(method, url, functionURL.test(url) ? named(headers) : headers, body);
   const found = poolDomain.exec(url);
   // A refused request reached nothing, so it can be sent again.
   if (!found || JSON.parse(first).refused !== "unknown_service") return first;

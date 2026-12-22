@@ -258,7 +258,9 @@ resolve:
   combined signal must abort before the listeners of its sources run.
   A function stays as it is when it has five layers or when a template
   function computes its layers or environment. The layer also reaches [the
-  token endpoints of user pool domains](#token-endpoints-of-user-pool-domains).
+  token endpoints of user pool domains](#token-endpoints-of-user-pool-domains)
+  and [function URLs with the headers of a
+  browser](#requests-of-a-browser-that-a-function-forwards-to-a-function-url).
 - A path parameter in a permission is replaced in plain text and in the text that
   `Fn::Join`, `Fn::Sub` and `Fn::If` return. The arguments of other functions and
   dynamic references such as `{{resolve:ssm:ApiId}}` stay as they are.
@@ -417,6 +419,21 @@ Also note:
 - Python functions, for example with `urllib`, and functions with a container
   image get none of this. Neither does a function that gets no layer.
 - A function gets the new layer when its stack is created or updated.
+
+### Requests of a browser that a function forwards to a function URL
+
+The AWS Emulator refuses a request with `Sec-Fetch-Site: cross-site`, because a
+page of another site must not reach it. It does so for the requests of a function
+too, so a function that forwards the headers of its visitor gets a 403 from a
+function URL. AWS gives this header to the function and does not check it.
+
+The same layer therefore puts the value `none` before the visitor's own values,
+when a function sends such a request to a function URL. The function behind
+the URL receives `none,cross-site`, and can still refuse another site. It
+receives the same if the request has an `Origin` and no `Sec-Fetch-Site`. A
+request whose first value is `same-origin` or `none` stays as it is, and so does
+every request to another address. A signature that covers `Sec-Fetch-Site` is
+refused.
 
 ### Builds that a state machine starts
 
