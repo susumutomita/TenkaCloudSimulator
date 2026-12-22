@@ -140,7 +140,7 @@ func (s *deploymentStage) serveObject(w http.ResponseWriter, r *http.Request, bu
 			fmt.Fprintf(w, "<Contents><Key>%s</Key></Contents>", xmlText(keys[0]))
 		}
 		if s.pages != "" {
-			fmt.Fprint(w, s.pages)
+			fmt.Fprint(w, strings.ReplaceAll(s.pages, "NEXT", query.Get("continuation-token")+"n"))
 		} else if len(keys) > 1 {
 			fmt.Fprintf(w, "<IsTruncated>true</IsTruncated><NextContinuationToken>%s</NextContinuationToken>", xmlText(keys[0]))
 		}
@@ -247,12 +247,26 @@ func TestBucketDeploymentCopiesTheFiles(t *testing.T) {
 
 // The stack waits for an answer, so one that ran out of time must send it.
 func TestADeploymentThatTakesTooLongFailsTheStack(t *testing.T) {
-	s := newDeploymentStage(t)
-	s.during("CREATE_IN_PROGRESS")
-	s.channel.deadline, s.pending = time.Second, 1000
-	if got := s.ask(t, "Create", deploymentProperties(), nil); got.Status != "FAILED" || !strings.Contains(got.Reason, "did not finish in time") {
-		t.Errorf("%+v", got)
+	for deadline, properties := range map[time.Duration]map[string]any{
+		time.Second:        deploymentProperties(),
+		deploymentDeadline: deploymentProperties("ServiceTimeout", "1"),
+	} {
+		s := newDeploymentStage(t)
+		s.during("CREATE_IN_PROGRESS")
+		s.channel.deadline, s.pending = deadline, 1000
+		if got := s.ask(t, "Create", properties, nil); got.Status != "FAILED" || !strings.Contains(got.Reason, "did not finish in time") {
+			t.Errorf("%s: %+v", deadline, got)
+		}
 	}
+	for properties, want := range map[string]time.Duration{
+		`{"ServiceTimeout":"90"}`: 90 * time.Second, `{"ServiceTimeout":90}`: 90 * time.Second, `{}`: time.Hour,
+		`{"ServiceTimeout":"0"}`: time.Hour, `{"ServiceTimeout":"3601"}`: time.Hour, `{"ServiceTimeout":"x"}`: time.Hour, ``: time.Hour,
+	} {
+		if got := (customRequest{ResourceProperties: []byte(properties)}).timeout(); got != want {
+			t.Errorf("%s: %s, want %s", properties, got, want)
+		}
+	}
+	s := newDeploymentStage(t)
 	// After a stop, the next process answers.
 	s.answers = nil
 	stopped, stop := context.WithCancel(t.Context())
@@ -355,6 +369,9 @@ func TestBucketDeploymentRefusals(t *testing.T) {
 		"repeated page": {func(s *deploymentStage) {
 			s.pages = "<IsTruncated>true</IsTruncated><NextContinuationToken>a</NextContinuationToken>"
 		}, nil, "names no further page"},
+		"too many names": {func(s *deploymentStage) {
+			s.pages = "<Contents><Key>" + strings.Repeat("k", 14<<20) + "</Key></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>NEXT</NextContinuationToken>"
+		}, nil, "exceed 64 MiB"},
 		"listing fails":        {func(s *deploymentStage) { s.status["GET /dst/"] = 500 }, nil, "cannot list s3://dst/web/"},
 		"delete fails":         {func(s *deploymentStage) { s.status["DELETE /dst/web/old.txt"] = 500 }, nil, "cannot delete s3://dst/web/old.txt"},
 		"invalidation fails":   {func(s *deploymentStage) { s.status["POST /2020-05-31/distribution/E1/invalidation"] = 500 }, nil, "cannot invalidate"},

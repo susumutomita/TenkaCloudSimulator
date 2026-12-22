@@ -1031,11 +1031,24 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 			t.Errorf("a pool that stayed %s was reported as OPTIONAL: %v %+v", kept, err, f.answers)
 		}
 	}
-	f.status = map[string]int{"SetUserPoolMfaConfig": 400}
-	f.answers = nil
-	if err := answer(request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" {
-		t.Errorf("%v %+v", err, f.answers)
+	// Whoever may read the stack's events can read the reason.
+	for body, reason := range map[string]string{
+		`{"__type":"com.example#InvalidParameterException","message":"for the operator"}`: "TenkaCloud Simulator: SetUserPoolMfaConfig failed: InvalidParameterException",
+		`{"__type":"for the operator"}`: "TenkaCloud Simulator: SetUserPoolMfaConfig failed: unknown error",
+		`for the operator`:              "TenkaCloud Simulator: SetUserPoolMfaConfig failed: unknown error",
+	} {
+		f.answers, f.more = nil, func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+			if operation == "SetUserPoolMfaConfig" {
+				w.WriteHeader(http.StatusBadRequest)
+				fmt.Fprint(w, body)
+			}
+			return operation == "SetUserPoolMfaConfig"
+		}
+		if err := answer(request(func(map[string]any) {})); err != nil || f.answers[0].Status != "FAILED" || f.answers[0].Reason != reason {
+			t.Errorf("%v %+v", err, f.answers)
+		}
 	}
+	f.more = nil
 	f.status = map[string]int{"PUT /answer": 500}
 	if err := answer(request(func(map[string]any) {})); err == nil {
 		t.Error("an unaccepted answer was not retried")

@@ -24,6 +24,7 @@ const (
 	deploymentUploads  = 8
 	ownedBucketTag     = "aws-cdk:cr-owned"
 	cloudFrontRegion   = "us-east-1" // of every request to CloudFront
+	maxListing         = 64 << 20    // bytes of object names kept in memory
 )
 
 // deployment performs one bucket deployment with the operator's access to the
@@ -249,6 +250,7 @@ func (d deployment) list(ctx context.Context, bucket, prefix string) ([]string, 
 		return nil, err
 	}
 	var keys []string
+	size := 0
 	read := map[string]bool{"": true}
 	for query := (url.Values{"list-type": {"2"}, "prefix": {prefix}}); ; {
 		response, err := d.s3(ctx, http.MethodGet, bucket, "", query, http.Header{}, nil)
@@ -267,6 +269,10 @@ func (d deployment) list(ctx context.Context, bucket, prefix string) ([]string, 
 		}
 		for _, object := range page.Contents {
 			keys = append(keys, object.Key)
+			size += len(object.Key)
+		}
+		if size > maxListing {
+			return nil, fmt.Errorf("the names of the objects in s3://%s/%s exceed %d MiB", bucket, prefix, maxListing>>20)
 		}
 		more := page.NextContinuationToken
 		if more == "" && !page.IsTruncated {

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -94,8 +95,16 @@ func (e *localEmulator) jsonCall(ctx context.Context, region, service, media, op
 // emulatorFailure is an error that the AWS Emulator reported for one call.
 type emulatorFailure struct{ operation, code, message string }
 
+var failureCode = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9.]{0,99}$`)
+
+// Error leaves the message out. It answers a call of the operator, but whoever
+// may read the events of a stack can read the reason of a failure.
 func (e emulatorFailure) Error() string {
-	return e.operation + " failed: " + e.code + " " + e.message
+	code := e.code
+	if !failureCode.MatchString(code) {
+		code = "unknown error"
+	}
+	return e.operation + " failed: " + code
 }
 
 // resume restarts the worker for a region that already has a queue. An
@@ -221,6 +230,18 @@ type customRequest struct {
 	ResourceProperties, OldResourceProperties                                                         json.RawMessage
 }
 
+// timeout returns the ServiceTimeout of the template, or CloudFormation's
+// default. The stack goes on without the resource after that time.
+func (r customRequest) timeout() time.Duration {
+	var properties struct{ ServiceTimeout any }
+	_ = json.Unmarshal(r.ResourceProperties, &properties)
+	seconds, err := strconv.Atoi(fmt.Sprint(properties.ServiceTimeout))
+	if err != nil || seconds < 1 || seconds > 3600 {
+		seconds = 3600
+	}
+	return time.Duration(seconds) * time.Second
+}
+
 type customResponse struct {
 	Status, PhysicalResourceId, StackId, RequestId, LogicalResourceId string
 	Reason                                                            string         `json:",omitempty"`
@@ -274,7 +295,7 @@ func (c *provisionChannel) result(ctx context.Context, region string, request cu
 		return body, nil
 	}
 	response := customResponse{Status: "SUCCESS", PhysicalResourceId: request.PhysicalResourceId, StackId: request.StackId, RequestId: request.RequestId, LogicalResourceId: request.LogicalResourceId}
-	work, stop := context.WithTimeout(ctx, c.deadline)
+	work, stop := context.WithTimeout(ctx, min(c.deadline, request.timeout()))
 	defer stop()
 	physical, data, err := c.provision(work, region, request)
 	// A change that failed leaves the stack with the resource it had.

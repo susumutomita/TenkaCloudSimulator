@@ -145,15 +145,40 @@ func (d BucketDeployment) files(sources [][]byte, budget int64) (map[string][]by
 	return files, nil
 }
 
+// replaceMarkers replaces all markers at once. The function replaces one after
+// the other, in an order that CloudFormation does not keep, so a content for
+// which the order matters is refused. Markers do not overlap each other.
 func replaceMarkers(content []byte, markers map[string]string, limit int64) ([]byte, error) {
-	for _, marker := range slices.Sorted(maps.Keys(markers)) {
-		growth := int64(bytes.Count(content, []byte(marker))) * int64(len(markers[marker])-len(marker))
-		if int64(len(content))+growth > limit {
-			return nil, errTooLarge
+	text, size := string(content), int64(len(content))
+	found := map[string]int{}
+	for marker, value := range markers {
+		if count := strings.Count(text, marker); count != 0 {
+			found[marker] = count
+			size += int64(count) * int64(len(value)-len(marker))
 		}
-		content = bytes.ReplaceAll(content, []byte(marker), []byte(markers[marker]))
 	}
-	return content, nil
+	if size > limit {
+		return nil, errTooLarge
+	}
+	if len(found) == 0 {
+		return content, nil
+	}
+	replaced := func(except string) string {
+		var pairs []string
+		for marker := range found {
+			if marker != except {
+				pairs = append(pairs, marker, markers[marker])
+			}
+		}
+		return strings.NewReplacer(pairs...).Replace(text)
+	}
+	for marker := range markers {
+		// The value of another marker can complete this one.
+		if others := len(found) > 1 || found[marker] == 0; others && strings.Count(replaced(marker), marker) != found[marker] {
+			return nil, fmt.Errorf("the value of a marker completes the marker %s", marker)
+		}
+	}
+	return []byte(replaced("")), nil
 }
 
 // entryName drops the parts of a name that would leave the target directory.
@@ -195,16 +220,31 @@ func (d BucketDeployment) markers(source int) (map[string]string, error) {
 		}
 		result[marker] = text
 	}
-	// The function replaces one marker after the other, in an order that
-	// CloudFormation does not keep.
+	// See replaceMarkers. The function also reads one line at a time.
 	for marker := range result {
+		if strings.Contains(marker, "\n") {
+			return nil, fmt.Errorf("the marker %q has a line break", marker)
+		}
 		for other, text := range result {
 			if marker != other && (strings.Contains(other, marker) || strings.Contains(text, marker)) {
 				return nil, fmt.Errorf("the marker %s is a part of the marker %s or of its value", marker, other)
 			}
+			if len(result) > 1 && overlap(marker, other) {
+				return nil, fmt.Errorf("the marker %s can begin inside the marker %s", other, marker)
+			}
 		}
 	}
 	return result, nil
+}
+
+// overlap reports whether an end of first is a beginning of second.
+func overlap(first, second string) bool {
+	for i := 1; i < len(first); i++ {
+		if strings.HasPrefix(second, first[i:]) {
+			return true
+		}
+	}
+	return false
 }
 
 var (
