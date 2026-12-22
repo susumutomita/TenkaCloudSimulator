@@ -1,0 +1,171 @@
+package aws
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/delegation"
+)
+
+// Optional routes and the owner that implements each. The names equal the
+// --aws-route names, so either form of configuration selects the same code.
+var routeFeatures = map[string]delegation.Owner{
+	"browser.endpoints":        delegation.AWS,
+	"cloudfront.viewers":       delegation.AWS,
+	"sts.assumed-roles":        delegation.AWS,
+	"cloudformation.resources": delegation.Tenka,
+	"wafv2.cloudfront":         delegation.Tenka,
+}
+
+var routeBackends = map[delegation.Owner]string{delegation.AWS: "aws-emulator", delegation.Tenka: "tenka"}
+
+func delegationUniverse() delegation.Universe {
+	services := []string{"s3", "lambda"}
+	services = slices.AppendSeq(services, maps.Keys(routeTargets))
+	services = slices.AppendSeq(services, maps.Keys(routeVersions))
+	operations := make(map[string][]string)
+	for _, group := range routeGroups {
+		operations[group.service] = slices.AppendSeq(operations[group.service], maps.Keys(group.operations))
+	}
+	return delegation.Universe{Services: services, Operations: operations, Features: routeFeatures}
+}
+
+// LoadDelegation reads one operator-supplied Cedar document. Every decision
+// it can influence is resolved here, before a listener opens.
+func LoadDelegation(path string) (*delegation.Policy, error) {
+	file, err := os.OpenFile(path, os.O_RDONLY|openWithoutWaiting, 0)
+	if err != nil {
+		return nil, delegationFileError(path, err)
+	}
+	defer file.Close()
+	document, err := readUnchanged(file)
+	if err != nil {
+		return nil, delegationFileError(path, err)
+	}
+	return delegation.Parse(path, document, delegationUniverse())
+}
+
+// The system's error repeats the path as it is, line breaks included.
+func delegationFileError(path string, err error) error {
+	var system *os.PathError
+	if errors.As(err, &system) {
+		err = system.Err
+	}
+	return fmt.Errorf("delegation policy %q: %w", path, err)
+}
+
+// readUnchanged returns up to one byte more than a policy may hold. A policy
+// that is cut short can still be valid and name other owners, so two reads
+// must agree, and so must the size and time before and after them. That finds
+// most edits in place, not all: a writer can pause for longer than this takes.
+// A writer that renames a finished file over the old one is never seen half
+// way.
+func readUnchanged(file interface {
+	io.ReaderAt
+	Stat() (os.FileInfo, error)
+}) ([]byte, error) {
+	before, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !before.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
+	}
+	document, err := io.ReadAll(io.NewSectionReader(file, 0, delegation.MaxPolicyBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	again, err := io.ReadAll(io.NewSectionReader(file, 0, delegation.MaxPolicyBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	after, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(again, document) || after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) || int64(len(document)) != min(before.Size(), delegation.MaxPolicyBytes+1) {
+		return nil, errors.New("the file changed while it was read")
+	}
+	return document, nil
+}
+
+// DelegationRoutes converts resolved decisions to route assignments. They
+// pass the same startup checks as assignments given on the command line.
+func DelegationRoutes(p *delegation.Policy) ([]string, error) {
+	rows, err := p.Table()
+	if err != nil {
+		return nil, err
+	}
+	stacks, err := p.Serve("cloudformation")
+	if err != nil {
+		return nil, err
+	}
+	var routes []string
+	for _, row := range rows {
+		switch {
+		case row.Action == delegation.Provision && row.Owner != stacks:
+			// The owner of a stack creates every resource in it. The optional
+			// routes that move single resources have their own expose rows.
+			return nil, fmt.Errorf("%s serves cloudformation and cannot leave %s to %s", stacks, row.Resource, row.Owner)
+		case row.Action == delegation.Expose, row.Action == delegation.Serve && !strings.Contains(row.Resource, ":"):
+			routes = append(routes, row.Resource+"="+routeBackends[row.Owner])
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(routeGroups)) {
+		split, err := groupLeavesService(p, routeGroups[name])
+		if err != nil {
+			return nil, err
+		}
+		if split {
+			routes = append(routes, name+"=aws-emulator")
+		}
+	}
+	return routes, nil
+}
+
+// A group has one alternative owner: the AWS Emulator, while its service
+// stays in Tenka. Its operations share state and cannot be divided.
+func groupLeavesService(p *delegation.Policy, group routeGroup) (bool, error) {
+	service, err := p.Serve(group.service)
+	if err != nil {
+		return false, err
+	}
+	moved := 0
+	for operation := range group.operations {
+		owner, err := p.ServeOperation(group.service, operation)
+		if err != nil {
+			return false, err
+		}
+		if owner != service {
+			moved++
+		}
+	}
+	if moved == 0 {
+		return false, nil
+	}
+	if moved != len(group.operations) || service != delegation.Tenka {
+		names := strings.Join(slices.Sorted(maps.Keys(group.operations)), ", ")
+		return false, errors.New("unsupported split: " + group.service + " can only leave all of " + names + " to aws while tenka serves the rest")
+	}
+	return true, nil
+}
+
+// WriteDelegation prints the resolved owner of every decision.
+func WriteDelegation(w io.Writer, p *delegation.Policy) error {
+	rows, err := p.Table()
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if _, err := fmt.Fprintf(w, "%-10s %-34s %s\n", row.Action, row.Resource, row.Owner); err != nil {
+			return err
+		}
+	}
+	return nil
+}

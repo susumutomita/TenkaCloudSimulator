@@ -12590,6 +12590,44 @@ REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'] = {
 }
 
 
+BASE_MODELS.add('AWSDelegationPolicy')
+BASE_INVARIANTS['AWSDelegationPolicy'] = {
+    'TypeOK',
+    'OpenDecided',
+    'OpenKnown',
+    'PermittedOwner',
+    'GroupTogether',
+    'StackOwner',
+    'FeatureOptIn',
+}
+REQUIRED_MUTANTS['AWSDelegationPolicy'] = {
+    'OpenUndecided',
+    'ChooseBetweenOwners',
+    'IgnoreUnknownName',
+    'AnswerFromOtherOwner',
+    'MoveGroupToTenka',
+    'SplitStack',
+    'ExposeWithoutImplementer',
+    'ExposeByDefault',
+}
+REQUIRED_SOURCE_SCOPES['AWSDelegationPolicy'] = {
+    'cmd/simulator/main.go',
+    'cmd/simulator/delegation_test.go',
+    'go.mod',
+    'go.sum',
+    'internal/aws/delegation/policy.go',
+    'internal/aws/delegation/policy_test.go',
+    'internal/aws/delegation/syntax.go',
+    'internal/aws/delegation/syntax_test.go',
+    'internal/aws/delegation_file_other.go',
+    'internal/aws/delegation_file_unix.go',
+    'internal/aws/delegation_file_unix_test.go',
+    'internal/aws/delegation_routes.go',
+    'internal/aws/delegation_routes_test.go',
+    'internal/aws/service_routes.go',
+}
+
+
 BASE_MODELS.add('RoutedPoolMFA')
 BASE_INVARIANTS['RoutedPoolMFA'] = {
     'TypeOK',

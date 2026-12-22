@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "0c28ab4bda3c9591c49815c4c30cb407c0b9d167",
+  "base_sha": "04ed05ed2ff29805778c724f9b8472e7e4be5720",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "28ccc84efa0d96e8bbd389be42a89812fe368d4cefb37facd18001f7c48b6766",
+      "sha256": "3d4574a248f0497636058121cfb7abfb08ab726d1bb5b59851172cfc34dec6d8",
       "disposition": "documentation",
       "reason": "Describes the new mode, its settings and its limits.",
       "models": []
@@ -173,14 +173,14 @@
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "b297eaa8b0036b71557d14430df6701e092732dc7f6474b1d9e0077b99c68a2e",
+      "sha256": "1c0596f5c44e3a9f3499e2255cf46734a31dde9da7938597ee4234b1ef6b5162",
       "disposition": "documentation",
       "reason": "Describes the new mode, its settings and its limits.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "8d786e8caa4ec36bc8c2f16ad58d5222d4e89ef4668df94348fbc73898991a44",
+      "sha256": "82229fafa767dc14ee775afdb9cfe55e01a273506e545d26d6c69f2cbec81019",
       "disposition": "documentation",
       "reason": "Describes the new mode, its settings and its limits.",
       "models": []
@@ -237,7 +237,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "727c8bd481aa7ac7f7de0f367d1a8bafec13d823129367245edddca91f038276",
+      "sha256": "1e74d7be6f47ac98490e6a35ad1b1777b1175a09c7ea1b7f8b240a9993cfbf39",
       "disposition": "formal-infrastructure",
       "reason": "Registers the directory-wide sign-in model.",
       "models": []
@@ -989,14 +989,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "55916250b2d10958c405297d58cfe2dc04502ffbc4c96a97a2d910c95d86c5b3",
+      "sha256": "ce3f84266c2ceea8290c8f95931d60ba24aec197d6c1db2667b2e472523c5210",
       "disposition": "formal-infrastructure",
       "reason": "Requires the model, its invariants and its negative controls.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "983f65847873a0152135ef62353dd91aed65039e421a2a5035fe9b6b2f03e7be",
+      "sha256": "f46d9eb84ae1522dd6b6c75b9a0121a089e63b1404524926018ff7ca7c9dac27",
       "disposition": "formal-infrastructure",
       "reason": "Names the model in the independent inventory.",
       "models": []
