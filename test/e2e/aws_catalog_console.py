@@ -291,8 +291,11 @@ def run():
                 def field(member):
                     return page.locator(f'[id="catalog-field-{member}"]')
 
-                def open_create():
-                    page.get_by_role('button', name=re.compile('^Create ')).first.click()
+                def open_create(label=None):
+                    # The RDS page also has a DocumentDB snapshot action. The header
+                    # and empty state can both offer the same catalog action.
+                    name = 'Create ' + label if label else re.compile('^Create ')
+                    page.get_by_role('button', name=name, exact=bool(label)).first.click()
                     expect(page.get_by_role('button', name='Create', exact=True)).to_be_visible()
 
                 def back():
@@ -503,7 +506,7 @@ def run():
                 page.get_by_role('button', name=re.compile('^Catalog service')).click()
                 page.get_by_role('option', name=re.compile('^Amazon Relational Database Service')).click()
                 expect(page.get_by_role('tab', name='DB subnet groups', exact=True)).to_be_visible()
-                open_create()
+                open_create('DB subnet group')
                 field('DBSubnetGroupName').fill('Console-Subnets')
                 field('DBSubnetGroupDescription').fill('console subnets')
                 field('SubnetIds').fill('subnet-0a1b2c3d, subnet-4e5f6a7b')
@@ -527,7 +530,7 @@ def run():
                 expect(page.get_by_text('console-dev', exact=False).first).to_be_visible()
                 back()
                 # Service faults keep their official code and message.
-                open_create()
+                open_create('DB subnet group')
                 field('DBSubnetGroupName').fill('console-subnets')
                 field('DBSubnetGroupDescription').fill('again')
                 field('SubnetIds').fill('subnet-0a1b2c3d, subnet-4e5f6a7b')
@@ -548,7 +551,8 @@ def run():
                          lambda: databases.describe_option_groups()['OptionGroupsList'])]:
                     tab = {'dbParameterGroup': 'DB parameter groups', 'dbClusterParameterGroup': 'DB cluster parameter groups', 'optionGroup': 'Option groups'}[kind]
                     page.get_by_role('tab', name=tab, exact=True).click()
-                    open_create()
+                    open_create({'dbParameterGroup': 'DB parameter group', 'dbClusterParameterGroup': 'DB cluster parameter group',
+                                 'optionGroup': 'option group'}[kind])
                     for member, value in values.items():
                         field(member).fill(value)
                     page.get_by_role('button', name='Create', exact=True).click()
@@ -605,7 +609,7 @@ def run():
                 shots = Path(SHOTS) if SHOTS else None
                 # RDS (Query): Tags at creation, ModifyDBSubnetGroup, AddTagsToResource and RemoveTagsFromResource.
                 page.get_by_role('tab', name='DB subnet groups', exact=True).click()
-                open_create()
+                open_create('DB subnet group')
                 sent = sequence.count('CreateDBSubnetGroup')
                 create_form.get_by_role('button', name='Create', exact=True).click()
                 # Required members are refused at their fields before any request.
@@ -686,7 +690,7 @@ def run():
                 # come from the description and are written through the ARN.
                 warehouse = team.client('redshift')
                 page.get_by_role('button', name=re.compile('^Catalog service')).click()
-                page.get_by_role('option', name=re.compile('^Amazon Redshift')).click()
+                page.get_by_role('option', name=re.compile(r'^Amazon Redshift(?:$|\s+\d+\b)')).click()
                 page.get_by_role('tab', name='Cluster subnet groups', exact=True).click()
                 create({'ClusterSubnetGroupName': 'console-dw', 'Description': 'before', 'SubnetIds': 'subnet-0a1b2c3d', 'Tags': 'team=dw'})
                 page.get_by_role('link', name='console-dw').click()
