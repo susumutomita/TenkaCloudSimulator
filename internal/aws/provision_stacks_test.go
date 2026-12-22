@@ -354,7 +354,7 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(w, "<member><OperationType>UPDATE_STACK</OperationType><OperationId>%s</OperationId></member>", id)
 		}
 		fmt.Fprint(w, "</LastOperations></member></Stacks></DescribeStacksResult></R>")
-	case "DeleteStack", "ExecuteChangeSet", "RollbackStack", "ContinueUpdateRollback", "CancelUpdateStack":
+	case "DeleteStack", "ExecuteChangeSet", "RollbackStack", "ContinueUpdateRollback", "CancelUpdateStack", "DescribeStackEvents", "ListStackResources":
 		fmt.Fprint(w, "<R/>")
 	default:
 		if r.Method == http.MethodPut {
@@ -1505,6 +1505,29 @@ func TestOrdinaryStacksNeedNoQueue(t *testing.T) {
 	}
 }
 
+// A client asks many times. One look for the queue of its region is enough.
+func TestQuestionsAboutStacksLookForTheQueueOnce(t *testing.T) {
+	f := newFakeEmulator(t)
+	f.queues = f.queues[:1]
+	routes := provisioningRoutes(t, f)
+	for range 3 {
+		for _, action := range []string{"DescribeStacks", "DescribeStackEvents"} {
+			if w := operatorCall(t, routes, url.Values{"Action": {action}, "StackName": {"s"}}); w.Code != http.StatusOK {
+				t.Fatalf("%d %s", w.Code, w.Body)
+			}
+		}
+		f.until(t, 5*time.Second, "the end of the look", func() bool { return !routes.channel.reads() })
+	}
+	if looks := f.called("ListQueues"); looks != 1 || f.called("CreateQueue") != 0 {
+		t.Errorf("looked %d times, calls %v", looks, f.calls)
+	}
+	routes.expectRequests("eu-west-1", "DescribeStacks")
+	f.until(t, 5*time.Second, "another region", func() bool { return !routes.channel.reads() })
+	if looks := f.called("ListQueues"); looks != 2 {
+		t.Errorf("looked %d times", looks)
+	}
+}
+
 // A stack keeps its original template under every later policy and spelling.
 func TestEveryPolicyReturnsTheOriginalTemplate(t *testing.T) {
 	f := newFakeEmulator(t)
@@ -1785,7 +1808,8 @@ func TestProvisionChannelServesTheQueueAfterRestart(t *testing.T) {
 	update := createStack(testTemplate(testRole))
 	update.Set("Action", "UpdateStack")
 	forms := map[string]url.Values{"UpdateStack": update}
-	for _, action := range []string{"DeleteStack", "ExecuteChangeSet", "RollbackStack", "ContinueUpdateRollback", "CancelUpdateStack"} {
+	// The change can have begun before the restart. Then the client only asks.
+	for _, action := range []string{"DeleteStack", "ExecuteChangeSet", "RollbackStack", "ContinueUpdateRollback", "CancelUpdateStack", "DescribeStacks", "DescribeStackEvents", "ListStackResources"} {
 		forms[action] = url.Values{"Action": {action}, "StackName": {"s"}}
 	}
 	for name, form := range forms {
@@ -1793,6 +1817,7 @@ func TestProvisionChannelServesTheQueueAfterRestart(t *testing.T) {
 	}
 	// The new policy can give no resource type to Tenka.
 	t.Run("without types", func(t *testing.T) { serveQueueAfterRestart(t, forms["DeleteStack"], nil, true) })
+	t.Run("a question without types", func(t *testing.T) { serveQueueAfterRestart(t, forms["DescribeStacks"], nil, true) })
 	t.Run("without a seal", func(t *testing.T) { serveQueueAfterRestart(t, forms["DeleteStack"], provision.Types, false) })
 }
 

@@ -43,6 +43,7 @@ type ServiceRoutes struct {
 	signIn          *cognitoidp.FederatedSignIn
 	signInOrigin    string
 	metadataCAs     []string
+	watched         sync.Map // regions where a client asked how a stack is doing
 }
 
 // Groups keep related reads and mutations together. Callers cannot supply
@@ -664,12 +665,19 @@ func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, re
 // expectRequests starts reading the provisioning queue of a region before a
 // call to CloudFormation that can end a resource of a stack there. It does not
 // wait for the answer to the call: the answer can get lost, and the stack still
-// waits for its resource. A call that Tenka refuses changes no stack.
+// waits for its resource. A call that Tenka refuses changes no stack. The change
+// can also have begun before this process, so the first question about stacks
+// in a region starts the reading, too.
 func (routes *ServiceRoutes) expectRequests(region, action string) {
 	if routes.channel == nil {
 		return
 	}
-	if stackChanges[action] {
+	expected := stackChanges[action]
+	if strings.HasPrefix(action, "Describe") || strings.HasPrefix(action, "List") {
+		_, asked := routes.watched.LoadOrStore(region, true)
+		expected = !asked
+	}
+	if expected {
 		routes.channel.drain(region)
 	}
 }

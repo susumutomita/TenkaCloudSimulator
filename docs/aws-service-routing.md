@@ -300,7 +300,11 @@ resolve:
 The emulator sends the requests for these three to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.
 A stack waits for an answer for its `ServiceTimeout`, or for one hour. That time
-goes on while no simulator runs. Up to 16 requests are answered at the same time,
+goes on while no simulator runs. After a restart, the simulator looks for the
+queue of a region when it receives the first request that describes or lists
+stacks there, and before each request that changes one. A client that polls
+`DescribeStacks` or `DescribeStackEvents` is enough. Without such a request, the
+stack goes on waiting. Up to 16 requests are answered at the same time,
 but only one bucket deployment holds its files in memory.
 The policies of the topic and the queue let only CloudFormation send a request
 and only the local operator read one. If somebody else already subscribed to the
