@@ -222,7 +222,7 @@ func identifierURI(value string) bool {
 
 func webURL(value string) bool {
 	u, ok := absoluteURI(value)
-	if !ok || u.Scheme != "https" && u.Scheme != "http" || !webHost(u.Hostname()) || u.User != nil {
+	if !ok || u.Scheme != "https" && u.Scheme != "http" || !webHost(u.Hostname()) {
 		return false
 	}
 	port, err := strconv.ParseUint(u.Port(), 10, 16)
@@ -253,11 +253,12 @@ func redirectURI(value string) bool {
 
 // uriForm is the grammar of RFC 3986, part by part, with the international
 // characters of RFC 3987. url.Parse takes more and would only escape the rest.
+// The authority is a host with an optional port. It has no user and no escape.
 var uriForm = func() *regexp.Regexp {
-	// One character of a name, of a path segment, and of a query or fragment.
-	const name = `(?:[A-Za-z0-9._~!$&'()*+,;=-]|%[0-9A-Fa-f]{2}|[^\x00-\x7F])`
-	const segment, query = `(?:` + name + `|[:@])`, `(?:` + name + `|[:@/?])`
-	const authority = `//(?:(?:` + name + `|:)*@)?(?:\[[0-9A-Fa-f:.]+\]|` + name + `*)(?::[0-9]*)?(?:/` + segment + `*)*`
+	// One character of a host, of a path segment, and of a query or fragment.
+	const host = `(?:[A-Za-z0-9._~!$&'()*+,;=-]|[^\x00-\x7F])`
+	const segment, query = `(?:` + host + `|%[0-9A-Fa-f]{2}|[:@])`, `(?:` + host + `|%[0-9A-Fa-f]{2}|[:@/?])`
+	const authority = `//(?:\[[0-9A-Fa-f:.]+\]|` + host + `*)(?::[0-9]*)?(?:/` + segment + `*)*`
 	const path = `/?(?:` + segment + `+(?:/` + segment + `*)*)?`
 	return regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:(?:` + authority + `|` + path + `)(?:\?` + query + `*)?(?:#` + query + `*)?$`)
 }()

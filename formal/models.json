@@ -75670,6 +75670,8 @@
         "FormConsumed",
         "FormKept",
         "CodeAfterOpen",
+        "RetryReason",
+        "DenyReason",
         "CodeReplaced"
       ],
       "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML.",
@@ -75907,6 +75909,28 @@
             }
           ],
           "expect_invariant": "SignIdentified"
+        },
+        {
+          "id": "AcceptOnlyCurrentCode",
+          "edits": [
+            {
+              "old": "Accepts(used) == used >= form.from",
+              "new": "Accepts(used) == used = code",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetryReason"
+        },
+        {
+          "id": "DenyEarlierCode",
+          "edits": [
+            {
+              "old": "IF SameHolder /\\ SameReply",
+              "new": "IF used = code /\\ SameHolder /\\ SameReply",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DenyReason"
         }
       ]
     }

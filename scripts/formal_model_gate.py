@@ -12461,6 +12461,8 @@ BASE_INVARIANTS['EntraTenantSignIn'] = {
     'FormConsumed',
     'FormKept',
     'CodeAfterOpen',
+    'RetryReason',
+    'DenyReason',
     'CodeReplaced',
 }
 REQUIRED_MUTANTS['EntraTenantSignIn'] = {
@@ -12482,6 +12484,8 @@ REQUIRED_MUTANTS['EntraTenantSignIn'] = {
     'ResetWaitingCode',
     'SignFirstRegistered',
     'SignForNewHolder',
+    'AcceptOnlyCurrentCode',
+    'DenyEarlierCode',
 }
 REQUIRED_SOURCE_SCOPES['EntraTenantSignIn'] = {
     'cmd/simulator/entra_graph.go',

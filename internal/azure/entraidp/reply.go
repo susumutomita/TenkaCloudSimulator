@@ -24,6 +24,8 @@ const (
 	anyPort = "https://127.0.0.1"
 	// One label of a public host name.
 	replyLabel = `[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?`
+	// The directory stores no longer reply URL.
+	maxReply = 256
 )
 
 var (
@@ -46,7 +48,7 @@ func ParseLocalReply(text string) (LocalReply, error) {
 	address, _ := netip.ParseAddr(host)
 	named := replyHost.MatchString(host) || address.Is4()
 	host = strings.ToLower(host)
-	if !https || !named || strings.Contains("."+host, ".xn--") || target == nil || wild > 1 || strings.Count(local, "*") != wild {
+	if !https || !named || len(public) > maxReply || strings.Contains("."+host, ".xn--") || target == nil || wild > 1 || strings.Count(local, "*") != wild {
 		return LocalReply{}, malformed
 	}
 	// An address that no reply URL can have would only fail at the sign-in.

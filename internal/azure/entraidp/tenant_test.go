@@ -993,6 +993,7 @@ func TestLocalReplies(t *testing.T) {
 		// No reply URL can have these hosts.
 		"https://a.123=https://127.0.0.1:1", "https://1.2.3=https://127.0.0.1:1", "https://1.2.3.256=https://127.0.0.1:1", "https://*.2.3.4=https://127.0.0.1:1/*", "https://b.\u212a.example=https://127.0.0.1:1",
 		"https://\u017fhop.example=https://127.0.0.1:1", "https://xn--bcher-kva.example=https://127.0.0.1:1", "https://*.XN--p1ai=https://127.0.0.1:1/*", "https://[::1]=https://127.0.0.1:1", "https://::1=https://127.0.0.1:1",
+		"https://" + strings.Repeat("a.", 124) + "a=https://127.0.0.1:1",
 		"https://-a.example=https://127.0.0.1:1", "https://a-.example=https://127.0.0.1:1", "https://a..example=https://127.0.0.1:1",
 		"https://" + strings.Repeat("a", 64) + ".example=https://127.0.0.1:1", "https://a.example=https://127.0.0.1:65536", "https://a.example=https://127.0.0.1:1/..", "https://a.example=https://127.0.0.1/./x"} {
 		if _, err := ParseLocalReply(bad); err == nil {
@@ -1000,7 +1001,7 @@ func TestLocalReplies(t *testing.T) {
 		}
 	}
 	for _, good := range []string{"https://a.example=https://127.0.0.1:65535", "https://a.example=https://127.0.0.1", "https://*.example=https://127.0.0.1:1/x.y/*",
-		"https://192.0.2.1=https://127.0.0.1:1", "https://1.a2=https://127.0.0.1:1", "https://axn--b.example=https://127.0.0.1:1"} {
+		"https://192.0.2.1=https://127.0.0.1:1", "https://1.a2=https://127.0.0.1:1", "https://" + strings.Repeat("a.", 123) + "ab=https://127.0.0.1:1", "https://axn--b.example=https://127.0.0.1:1"} {
 		if _, err := ParseLocalReply(good); err != nil {
 			t.Error("refused", good)
 		}

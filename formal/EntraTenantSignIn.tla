@@ -77,6 +77,11 @@ Step ==
                    THEN Record("sign", "reader", form.app, form.to, SigningKey(form.app), used, used >= form.from)
                    ELSE Record("deny", "reader", form.app, form.to, "none", used, used >= form.from)
         /\ UNCHANGED settings
+    \* A code from before the form was opened leaves the form open.
+    \/ \E used \in 0..code :
+        /\ form # None /\ ~Accepts(used)
+        /\ last' = Record("retry", "reader", form.app, form.to, "none", used, TRUE)
+        /\ UNCHANGED <<settings, code, form>>
     \/ /\ form # None /\ form' = None
        /\ last' = Record("expire", "reader", "none", "none", "none", 0, TRUE)
        /\ UNCHANGED <<settings, code>>
@@ -101,8 +106,14 @@ SignSelected == Signed => last.app \in selected
 OwnKey == Signed => last.key = last.app
 FormConsumed == last.kind \in {"sign", "deny"} => form = None
 \* Only a submitted code and the end of its time change an open form.
-FormKept == last.kind \in {"identify", "release", "reply", "certificate", "assign", "other"} => form = prior.form
+FormKept == last.kind \in {"identify", "release", "reply", "certificate", "assign", "other", "retry"} => form = prior.form
 CodeAfterOpen == last.kind \in {"sign", "deny"} => last.used >= prior.form.from
+\* Each refusal has a reason.
+RetryReason == last.kind = "retry" => last.used < prior.form.from
+DenyReason ==
+    last.kind = "deny" =>
+        \/ holder # prior.form.app \/ prior.form.to \notin replies[prior.form.app]
+        \/ prior.form.app \notin assigned \/ prior.form.app \notin selected
 \* The use of an earlier code replaces the current one too.
 CodeReplaced == code = prior.code + (IF last.kind \in {"sign", "deny", "other"} THEN 1 ELSE 0)
 =======================================================================

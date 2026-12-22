@@ -213,14 +213,14 @@ func TestSignOnAddresses(t *testing.T) {
 	object, principal := "/v1.0/applications/"+app.object, "/v1.0/servicePrincipals/"+app.principal
 	const none, identifier, page, redirect = 0, 1, 2, 3 // Each one includes those before it.
 	for address, use := range map[string]int{
-		"urn:tides:one": identifier, "api://client/v1": identifier, "api://user:x@host:8080/a:b@c//d?e/f?g#h/?": identifier, "api://[2001:db8::1]:1/": identifier,
+		"urn:tides:one": identifier, "api://client/v1": identifier, "api://host:8080/a:b@c//d%C3?e/f?g#h/?": identifier, "api://\u6f6e/v1": identifier, "api://[2001:db8::1]:1/": identifier,
 		"api:///v1": identifier, "app:/orders//a": identifier, "a+b-c.d:x": identifier, "urn:\u6f6e": identifier, "ftp://tides.example/": identifier,
 		"https://xn--bcher-kva.example/acs": page, "https://a.XN--BCHER-KVA/acs": page, "http://tides.example/acs": page, "https://[2001:db8::1]:65535/": page,
 		"https://tides.example/a*b": page, "https://tides.example/#a": page, "https://192.0.2.1/": redirect, "http://127.0.0.1/acs": redirect,
 		"https://tides.example": redirect, "HTTPS://Tides.example:1/a?b=%c3%89&c": redirect, "http://localhost:9000/in": redirect, "http://LocalHost:9000/in": redirect,
 		"https://a.example/\u6f6e\u200d\U0001F600\U000EFFFD": redirect, "https://a.example/\U0001FFFD\U00020000": redirect, "https://axn--b.example/acs": redirect,
 
-		"api://a@b@c/v1": none, "api://a:1:2/v1": none, "api://a:b/v1": none, "api://[::1]a/v1": none, "api://[::1/v1": none, "api://[127.0.0.1]/v1": none, "api://[1::2::3]/": none,
+		"api://a@b@c/v1": none, "api://a@b/v1": none, "api://%FF.example/v1": none, "api://%41.example/v1": none, "api://a:1:2/v1": none, "api://a:b/v1": none, "api://[::1]a/v1": none, "api://[::1/v1": none, "api://[127.0.0.1]/v1": none, "api://[1::2::3]/": none,
 		"api://": none, "urn:": none, "urn": none, "//tides.example/": none, "1a:b": none, "urn:a b": none, "urn:a%4": none, "urn:a#b#c": none, "urn:[a]": none, `urn:a\b`: none, "urn:a\"b": none,
 		"https://a@tides.example/": none, "https://:1/": none, "https:///acs": none, "https:acs": none, "https://tides.example:/": none, "https://tides.example:0/": none, "https://a.123/acs": none,
 		"https://b.\u212a.example/": none, "https://a.example/\U0001FFFE": none, "https://a.example/\U000AFFFF": none, "https://a.example/\U000E0001": none, "https://a.example/\U000E0100": none, "https://a.example/\U000F0000": none,
