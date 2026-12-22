@@ -82,7 +82,7 @@
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "b1725e40585b04ee85a37316f16b6cf002078bb8f250a427d01012a9b6d6e6aa",
+      "sha256": "2b22f37bee17e1f8f408dc6cfa16f7eeb006f3b9bfc174fba1839c1454b78ff0",
       "disposition": "documentation",
       "reason": "Documents the invitation permission and its refusals. No behaviour changes.",
       "models": []
@@ -197,7 +197,7 @@
       "path": "internal/azure/entragraph/graph.go",
       "sha256": "1411738a81cb55657d6b3069870ad3fdc91cb499071acaf50e33998bdbf27282",
       "disposition": "modeled",
-      "reason": "Routes invitations of clients and accepts the grant of their permission once. An operation that reads JSON or form data needs exactly one Content-Type header of the form in RFC 9110; before, the first header or a part of it counted. Sign-in and the other permissions are unchanged.",
+      "reason": "Routes invitations of clients and accepts the grant of their permission once. An operation that takes JSON or form data accepts it only with exactly one Content-Type header of the form in RFC 9110; before, the first header or a part of it counted. Sign-in and the other permissions are unchanged.",
       "models": [
         {
           "id": "EntraApplicationGrant",
@@ -268,7 +268,7 @@
     },
     {
       "path": "internal/azure/entragraph/invitations.go",
-      "sha256": "80253c121719a9af022d771671e41ab58848db0ea1a4bf2a5936bbe2420d147f",
+      "sha256": "53a373272d8634cb29e3dee6644f85e42aab445e33e962bdc24709b9cf18c723",
       "disposition": "modeled",
       "reason": "Refuses a token without the invitation permission, and refuses every invitation without changing the directory.",
       "models": [
@@ -294,9 +294,9 @@
     },
     {
       "path": "internal/azure/entragraph/invitations_test.go",
-      "sha256": "f3d50db41cec34df199f64110970cfc529a01d302deffacc6ea6e4c924eb2330",
+      "sha256": "dd694e112cb8482848772db520435b9bf5455a99b2699be4cdd3ffd24926a3b5",
       "disposition": "modeled",
-      "reason": "Tests which tokens can ask for an invitation, the three answers, that nothing changes, and that each operation reads its body in its own media type only.",
+      "reason": "Tests which tokens can ask for an invitation, the three answers, that nothing changes, and that each operation accepts a body only with its own media type.",
       "models": [
         {
           "id": "EntraApplicationGrant",

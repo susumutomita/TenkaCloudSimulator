@@ -37,6 +37,10 @@ const (
 // https://learn.microsoft.com/graph/api/resources/invitation
 const barred = `@\s~!#$%^&*()+=\[\]{}\\/|;:"<>?,`
 
+// The 255 octets of RFC 1035, section 3.1, include the length of the first label
+// and the root.
+const longestName = 253
+
 var invitedAddress = regexp.MustCompile("^[^-." + barred + "](?:[^" + barred + "]*[^-." + barred + "])?@([^@]+)$")
 
 // invitation checks the body of POST /invitations and returns the invited
@@ -72,7 +76,7 @@ func invitation(body []byte) (address, domain string, err error) {
 	}
 	address = field(values["invitedUserEmailAddress"])
 	parts := invitedAddress.FindStringSubmatch(address)
-	if parts == nil || !dnsName.MatchString(parts[1]) || !strings.Contains(parts[1], ".") {
+	if parts == nil || len(parts[1]) > longestName || !dnsName.MatchString(parts[1]) || !strings.Contains(parts[1], ".") {
 		return "", "", invalidMember("invitedUserEmailAddress")
 	}
 	if !webURL(field(values["inviteRedirectUrl"])) {

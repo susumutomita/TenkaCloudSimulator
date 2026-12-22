@@ -176,7 +176,7 @@ func TestGraphInviteRefusesEveryAddressInGraphFormAndChangesNothing(t *testing.T
 	for want, addresses := range map[refusedInvitation][]string{
 		c.existing():   {address, strings.ToUpper(address)},
 		verifiedDomain: {"nobody@" + domain, "nobody@" + strings.ToUpper(domain), "no-bo.dy@" + domain},
-		noGuest:        {"rose@example.com", "rose@sub." + domain, "user-" + d.user + "@example.com", "first.o'neil_@example.com", "_a@example.com", "a@example.com"},
+		noGuest:        {"rose@example.com", "rose@sub." + domain, "user-" + d.user + "@example.com", "first.o'neil_@example.com", "_a@example.com", "a@example.com", "ab@" + longDomain(253), strings.Repeat("a", 244) + "@example.com"},
 	} {
 		for _, address := range addresses {
 			if got := c.invite(token, invitationBody(address)); got != want {
@@ -185,6 +185,11 @@ func TestGraphInviteRefusesEveryAddressInGraphFormAndChangesNothing(t *testing.T
 			unchanged(address)
 		}
 	}
+}
+
+// longDomain has labels of the greatest length and the given total length.
+func longDomain(size int) string {
+	return strings.Repeat(strings.Repeat("a", 63)+".", 3) + strings.Repeat("a", size-3*64)
 }
 
 func TestGraphInviteBodyIsCheckedBeforeTheAddressIsAnswered(t *testing.T) {
@@ -205,7 +210,11 @@ func TestGraphInviteBodyIsCheckedBeforeTheAddressIsAnswered(t *testing.T) {
 	full["sendInvitationMessage"] = true
 	full["resetRedemption"] = false
 	full["invitedUserMessageInfo"] = map[string]any{"messageLanguage": nil, "customizedMessageBody": "Welcome.\nSee you soon."}
-	for _, accepted := range []any{full, with("sendInvitationMessage", false), with("invitedUserType", "Member"), with("inviteRedirectUrl", "http://localhost:5173/?next=%2Fhome")} {
+	for _, accepted := range []any{full, with("sendInvitationMessage", false), with("invitedUserType", "Member"),
+		with("inviteRedirectUrl", "http://localhost:5173/?next=%2Fhome"), with("inviteRedirectUrl", "https://shop.example/"+strings.Repeat("a", 235)),
+		with("invitedUserDisplayName", "庭"), with("invitedUserDisplayName", strings.Repeat("庭", 256)),
+		with("invitedUserMessageInfo", map[string]any{}), with("invitedUserMessageInfo", map[string]any{"customizedMessageBody": nil}),
+		with("invitedUserMessageInfo", map[string]any{"customizedMessageBody": ""}), with("invitedUserMessageInfo", map[string]any{"messageLanguage": "no such language"})} {
 		if got := c.invite(token, accepted); got != c.existing() {
 			t.Fatal("a documented body was refused", accepted, got)
 		}
@@ -224,13 +233,13 @@ func TestGraphInviteBodyIsCheckedBeforeTheAddressIsAnswered(t *testing.T) {
 		}
 	}
 	for name, values := range map[string][]any{
-		"invitedUserEmailAddress": {nil, 7, "", " ", "no-at-sign", "@example.com", "a@", "a@b@example.com", "a@localhost", "a@exa mple.com", "a b@example.com", ".a@example.com", "a.@example.com", "-a@example.com", "a-@example.com", "a+b@example.com", "a#b@example.com", `a"b@example.com`, "a\\b@example.com", "a\n@example.com", strings.Repeat("a", 250) + "@example.com"},
-		"inviteRedirectUrl":       {nil, 7, "", "/home", "ftp://shop.example/", "https://", "https://user@shop.example/", "https://shop.example/a b", "https://shop.example/" + strings.Repeat("a", 250)},
-		"invitedUserDisplayName":  {nil, 7, ""},
-		"invitedUserType":         {"Owner", true},
+		"invitedUserEmailAddress": {nil, 7, "", " ", "no-at-sign", "@example.com", "a@", "a@b@example.com", "a@localhost", "a@exa mple.com", "a b@example.com", ".a@example.com", "a.@example.com", "-a@example.com", "a-@example.com", "a+b@example.com", "a#b@example.com", `a"b@example.com`, "a\\b@example.com", "a\n@example.com", strings.Repeat("a", 245) + "@example.com", "a@" + longDomain(254), "a@" + strings.Repeat("a", 64) + ".example.com", "a@例え.example.com"},
+		"inviteRedirectUrl":       {nil, 7, "", "/home", "ftp://shop.example/", "https://", "https://user@shop.example/", "https://shop.example/a b", "https://shop.example/" + strings.Repeat("a", 236)},
+		"invitedUserDisplayName":  {nil, 7, "", " ", "Rose\tSmith", strings.Repeat("庭", 257)},
+		"invitedUserType":         {"Owner", "guest", "", true, nil},
 		"sendInvitationMessage":   {"true", 1, nil},
-		"resetRedemption":         {true, "false"},
-		"invitedUserMessageInfo":  {nil, "text", map[string]any{"ccRecipients": []any{}}, map[string]any{"subject": "Welcome"}, map[string]any{"messageLanguage": 7}},
+		"resetRedemption":         {true, "false", nil},
+		"invitedUserMessageInfo":  {nil, "text", map[string]any{"ccRecipients": []any{}}, map[string]any{"subject": "Welcome"}, map[string]any{"messageLanguage": 7}, map[string]any{"customizedMessageBody": 7}},
 	} {
 		for _, value := range values {
 			refused(with(name, value), name)
@@ -255,7 +264,8 @@ func TestGraphInviteBodyIsCheckedBeforeTheAddressIsAnswered(t *testing.T) {
 			t.Fatalf("%.200s: %q", input, got)
 		}
 	}
-	for _, input := range []string{"", "[]", "null", "{" + member + "," + valid + "}", "{" + valid + "}{}",
+	// A decoder would replace the byte that is not UTF-8 without an error.
+	for _, input := range []string{"", "[]", "null", "{" + member + "," + valid + "}", "{" + valid + "}{}", "{" + valid + `,"invitedUserDisplayName":"R` + "\xff" + `se"}`,
 		"{" + valid + `,"invitedUserMessageInfo":{"messageLanguage":"en","messageLanguage":"en"}}`, long(16<<10 + 1)} {
 		if got := c.invite(token, input); got.code != "Request_BadRequest" || strings.Contains(got.message, d.user) {
 			t.Fatalf("%.200s: %q", input, got)
@@ -268,7 +278,7 @@ func TestGraphInviteBodyIsCheckedBeforeTheAddressIsAnswered(t *testing.T) {
 	}
 }
 
-// Every operation reads a body only in the type that it needs.
+// Every operation accepts a body only with the expected media type.
 func TestGraphBodyNeedsOneValidContentType(t *testing.T) {
 	d, admin := New()
 	c := operator{t, d, admin}
@@ -325,8 +335,8 @@ func TestGraphBodyNeedsOneValidContentType(t *testing.T) {
 	}
 }
 
-// The same JSON is read or refused by its declared type alone.
-func TestGraphReadsNoJSONDeclaredAsForm(t *testing.T) {
+// The same JSON is accepted or refused by its declared type alone.
+func TestGraphRejectsJSONDeclaredAsForm(t *testing.T) {
 	d, admin := New()
 	c := operator{t, d, admin}
 	app := c.enterprise(admin, "Garden")

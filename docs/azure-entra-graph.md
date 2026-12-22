@@ -106,7 +106,7 @@ Send `POST /v1.0/invitations` without a query, with one `Content-Type` header,
 
 | Member | Values |
 | --- | --- |
-| `invitedUserEmailAddress` | Required. At most 256 characters, with a dotted DNS name in ASCII after the `@` and the characters that Graph [permits](https://learn.microsoft.com/graph/api/resources/invitation?view=graph-rest-1.0#properties) before it. |
+| `invitedUserEmailAddress` | Required. At most 256 characters, with a dotted DNS name in ASCII of at most 253 characters after the `@` and the characters that Graph [permits](https://learn.microsoft.com/graph/api/resources/invitation?view=graph-rest-1.0#properties) before it. |
 | `inviteRedirectUrl` | Required. An HTTP or HTTPS address that follows the [rules for the addresses of an application](#configure-an-application). |
 | `invitedUserDisplayName` | A text of 1 to 256 characters without control characters that is not blank. |
 | `invitedUserType` | `Guest` or `Member`. |
