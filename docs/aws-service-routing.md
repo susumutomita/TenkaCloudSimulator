@@ -647,12 +647,31 @@ After a valid answer from the identity provider, Tenka does the following:
 The emulator gives no code while a pool requires MFA. For such a pool Tenka
 sets MFA to optional for the length of step 4 and then restores it. Requests
 to user pools through the simulator wait during that time, and get HTTP 503 if
-it takes too long. Requests that go directly to the emulator do not wait. The
-pool carries the tag `tenka:mfa-required` until the requirement is back. If the
-emulator refuses the restoration, Tenka repeats it, the browser gets no code and
-the requests keep waiting. If the simulator stops in between, the next one
-restores every pool with that tag at its start, also without this feature. To
-keep MFA optional in such a pool, remove the tag before you start it.
+it takes too long. That includes other SAML sign-ins and sign-outs, and the
+discovery document and the token exchange of the browser endpoints. The list of
+browser endpoints does not wait, because it reads only the names of pools and
+domains. Requests that go directly to the emulator, such as its own sign-in
+page, do not wait either.
+
+The pool carries the tag `tenka:mfa-required` with the value `true` until the
+requirement is back. Tenka looks at the tag before each change. If somebody
+removes the tag or gives it another value, Tenka leaves the pool as it is. A
+pool that already has the tag with another value gets no sign-in until you
+remove it. If the emulator refuses the restoration or answers incompletely,
+Tenka repeats it, the browser gets no code and the requests keep waiting. If the
+simulator stops in between, the next one restores every pool with that tag at
+its start, also without this feature. To keep MFA optional in such a pool,
+remove the tag before you start it.
+
+Tenka removes a user only if the emulator's answer has shown that this sign-in
+made it. If a first sign-in fails after that, Tenka removes the user before the
+next sign-in of the same user begins. If the answer is lost, or the simulator
+stops in between, a user without an identity can stay in the pool. Later
+sign-ins with its name are then refused until you delete that user.
+
+A sign-out reaches the identity provider only while the pool still has the
+provider of the sign-in, with the same metadata address or document. Otherwise
+the browser only leaves the application.
 
 Differences from Cognito:
 
@@ -667,6 +686,6 @@ Differences from Cognito:
   with HTTP 409 if a role with that name has another trust policy, a permissions
   boundary, or any policy other than the one that Tenka writes. Tenka does not
   change such a role.
-- Sign-ins of the same user run one after another.
+- Sign-ins of the same user run one after another, each until it has its code.
 - There is no Cognito session. Each sign-in goes to the identity provider.
 - Sign-ins in progress are kept in memory and end with the process.

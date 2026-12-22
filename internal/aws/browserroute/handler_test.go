@@ -1,6 +1,7 @@
 package browserroute
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
 	"io"
@@ -249,6 +250,63 @@ func TestARefusedSiteGetsTheSameFramingAgain(t *testing.T) {
 		h.ServeHTTP(w, r)
 		if w.Code != 200 || len(seen) != 2 || seen[0] != want || seen[1] != want {
 			t.Errorf("%q: %d, received %q, want %q twice", body, w.Code, seen, want)
+		}
+	}
+}
+
+// Only the requests that reach the user pools wait for a turn.
+func TestRequestsToThePoolsAreAdmitted(t *testing.T) {
+	const pool, discovery = "books.auth.us-east-1.amazoncognito.com", "cognito-idp.us-east-1.amazonaws.com"
+	const api = "books123.execute-api.us-east-1.amazonaws.com"
+	const origin = "https://127.0.0.1:18447"
+	var reached, admitted, released int
+	emulator := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached++
+		if admitted != released+1 && !strings.HasPrefix(r.URL.Path, "/_aws/") {
+			t.Errorf("%s arrived without a turn", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"access_token":"a.b.c","token_type":"Bearer","expires_in":60}`)
+	}))
+	defer emulator.Close()
+	var closed error
+	h := Handler{Host: strings.TrimPrefix(emulator.URL, "https://"), Transport: emulator.Client().Transport.(*http.Transport), ResponseLimit: 1 << 20, Receipts: new(Receipts), DiscoveryHost: discovery,
+		Domains: map[string]string{pool: "books"}, Pools: map[string]string{pool: "pool1"}, Origins: map[string]string{"127.0.0.1:18447": "viewer1"}, APIs: map[string]string{api: "books123"},
+		Discovery: map[string]string{"/pool1/.well-known/openid-configuration": "pool1"},
+		Admit: func(context.Context) (func(), error) {
+			if closed != nil {
+				return nil, closed
+			}
+			admitted++
+			return func() { released++ }, nil
+		}}
+	fields := url.Values{"grant_type": {"authorization_code"}, "client_id": {"book-client"}, "code": {"one"}, "redirect_uri": {origin + "/callback"}, "code_verifier": {strings.Repeat("v", 43)}}
+	for name, tc := range map[string]struct {
+		method, host, path, body string
+		waits                    bool
+	}{
+		"discovery":      {"GET", discovery, "/pool1/.well-known/openid-configuration", "", true},
+		"token exchange": {"POST", pool, "/oauth2/token", fields.Encode(), true},
+		"API":            {"GET", api, "/books", "", false},
+	} {
+		send := func() int {
+			r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			r.Host, r.TLS = tc.host, &tls.ConnectionState{ServerName: tc.host}
+			r.Header.Set("Origin", origin)
+			if tc.body != "" {
+				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			return w.Code
+		}
+		reached, admitted, released, closed = 0, 0, 0, nil
+		if code := send(); code != 200 || reached != 1 || (admitted == 1) != tc.waits || released != admitted {
+			t.Errorf("%s: %d, %d requests, %d turns, %d returned", name, code, reached, admitted, released)
+		}
+		reached, closed = 0, context.DeadlineExceeded
+		if code := send(); tc.waits && (code != 503 || reached != 0) || !tc.waits && code != 200 {
+			t.Errorf("%s without a turn: %d, %d requests", name, code, reached)
 		}
 	}
 }

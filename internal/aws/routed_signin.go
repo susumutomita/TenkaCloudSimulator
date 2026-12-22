@@ -19,10 +19,32 @@ import (
 )
 
 // emulatorPools lets Tenka's SAML sign-in use the user pools of the AWS
-// Emulator, which keeps the users, the clients and the tokens.
+// Emulator, which keeps the users, the clients and the tokens. Its calls wait
+// for a turn like the ones of any other caller.
 type emulatorPools struct{ emulator *localEmulator }
 
+// reservedPools are the pools for the holder of the gate, who would wait for
+// itself otherwise. Only Reserve and RestorePools create them.
+type reservedPools struct{ emulator *localEmulator }
+
 func (p emulatorPools) Pool(ctx context.Context, operation string, input, output any) error {
+	release, err := p.emulator.pools.read(ctx)
+	if err != nil {
+		return errors.Join(cognitoidp.ErrPoolsReserved, err)
+	}
+	defer release()
+	return reservedPools(p).Pool(ctx, operation, input, output)
+}
+
+func (p emulatorPools) Reserve(ctx context.Context) (cognitoidp.ReservedPools, func(), error) {
+	release, err := p.emulator.pools.write(ctx)
+	if err != nil {
+		return nil, nil, errors.Join(cognitoidp.ErrPoolsReserved, err)
+	}
+	return reservedPools(p), release, nil
+}
+
+func (p reservedPools) Pool(ctx context.Context, operation string, input, output any) error {
 	err := p.emulator.jsonCall(ctx, browserRegion, "cognito-idp", cognitoMedia, operation, input, output)
 	var failure emulatorFailure
 	if errors.As(err, &failure) {
@@ -53,7 +75,7 @@ func (p emulatorPools) Trigger(ctx context.Context, function string, event []byt
 	return answer, failed, err
 }
 
-func (p emulatorPools) SignIn(ctx context.Context, domain string, query, form url.Values) (*url.URL, error) {
+func (p reservedPools) SignIn(ctx context.Context, domain string, query, form url.Values) (*url.URL, error) {
 	page := url.URL{Scheme: "https", Host: p.emulator.host, Path: "/" + domain + "/login", RawQuery: query.Encode()}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, page.String(), strings.NewReader(form.Encode()))
 	if err != nil {
@@ -74,6 +96,9 @@ func (p emulatorPools) SignIn(ctx context.Context, domain string, query, form ur
 
 const importPause = 200 * time.Millisecond
 
+// importWait bounds each step of an import that no browser may interrupt.
+var importWait = 10 * time.Second
+
 // importRole lets an import write its log, which it cannot run without.
 const (
 	importRole    = "tenka-cognito-import"
@@ -88,7 +113,27 @@ type importJob struct {
 	ImportedUsers, SkippedUsers, FailedUsers int
 }
 
-func (p emulatorPools) Import(ctx context.Context, pool string, file []byte) (accepted bool, err error) {
+// added reports whether the job made its one user. Every end of a job is read
+// here, so that a late or stopped one counts as much as one in time.
+func (j importJob) added() (bool, error) {
+	switch {
+	case j.ImportedUsers == 1 && j.SkippedUsers == 0 && j.FailedUsers == 0:
+		return true, nil
+	case j.ImportedUsers == 0 && j.SkippedUsers != 0:
+		return false, cognitoidp.OwnerFailure{Code: "UsernameExistsException", Message: "the user pool already has this user"}
+	case j.ImportedUsers == 0 && (j.Status == "Succeeded" || j.Status == "Failed"):
+		return false, nil
+	}
+	return false, fmt.Errorf("the import job ended as %s with %d users", j.Status, j.ImportedUsers)
+}
+
+// refusedByOwner reports a definite answer: the operation had no effect.
+func refusedByOwner(err error) bool {
+	var refused cognitoidp.OwnerFailure
+	return errors.As(err, &refused) && refused.Code != "InternalErrorException"
+}
+
+func (p emulatorPools) Import(ctx context.Context, pool string, file []byte) (added bool, err error) {
 	role, err := p.importRole(ctx)
 	if err != nil {
 		return false, err
@@ -97,50 +142,66 @@ func (p emulatorPools) Import(ctx context.Context, pool string, file []byte) (ac
 	if err := p.Pool(ctx, "CreateUserImportJob", map[string]string{"UserPoolId": pool, "JobName": "tenka-first-sign-in", "CloudWatchLogsRoleArn": role}, &answer); err != nil {
 		return false, err
 	}
-	named := map[string]string{"UserPoolId": pool, "JobId": answer.UserImportJob.JobId}
+	job := answer.UserImportJob.JobId
+	if job == "" {
+		return false, errors.New("the AWS Emulator did not name an import job")
+	}
 	if err := p.upload(ctx, answer.UserImportJob.PreSignedUrl, file); err != nil {
 		return false, err
 	}
-	err = p.Pool(ctx, "StartUserImportJob", named, nil)
-	var refused cognitoidp.OwnerFailure
-	if errors.As(err, &refused) && refused.Code != "InternalErrorException" {
+	// A browser that leaves must not make it uncertain whether the job runs.
+	start, cancel := context.WithTimeout(context.WithoutCancel(ctx), importWait)
+	defer cancel()
+	named := map[string]string{"UserPoolId": pool, "JobId": job}
+	err = p.Pool(start, "StartUserImportJob", named, nil)
+	if refusedByOwner(err) || errors.Is(err, cognitoidp.ErrPoolsReserved) {
 		return false, err // The job never ran.
 	}
-	var done importJob
 	if err == nil {
-		done, err = p.awaitImport(ctx, named)
-	}
-	if err != nil {
-		// Nobody would wait for the user of a job that goes on.
-		stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		stopped := p.Pool(stop, "StopUserImportJob", named, nil)
-		if _, unresolved := p.awaitImport(stop, named); unresolved != nil {
-			err = errors.Join(err, stopped, fmt.Errorf("the import job still runs: %w", unresolved))
+		var done importJob
+		if done, err = p.awaitImport(ctx, named, false); err == nil {
+			return done.added()
 		}
-		return false, cognitoidp.UncertainImport{Err: err}
 	}
-	switch ended := done.Status == "Succeeded" || done.Status == "Failed"; {
-	case done.ImportedUsers == 0 && done.SkippedUsers != 0:
-		return false, cognitoidp.OwnerFailure{Code: "UsernameExistsException", Message: "the user pool already has this user"}
-	case ended && done.ImportedUsers == 0:
-		return false, nil
-	case done.Status == "Succeeded" && done.ImportedUsers == 1 && done.SkippedUsers == 0 && done.FailedUsers == 0:
-		return true, nil
+	// Nobody would wait for the user of a job that goes on.
+	stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), importWait)
+	defer cancel()
+	added, failure := p.EndImport(stop, pool, job)
+	if failure != nil {
+		return false, errors.Join(err, failure)
 	}
-	return false, cognitoidp.UncertainImport{Err: fmt.Errorf("the import job ended as %s with %d users", done.Status, done.ImportedUsers)}
+	return added, nil
 }
 
-// awaitImport returns a job that has ended.
-func (p emulatorPools) awaitImport(ctx context.Context, named map[string]string) (importJob, error) {
+func (p emulatorPools) EndImport(ctx context.Context, pool, job string) (added bool, err error) {
+	named := map[string]string{"UserPoolId": pool, "JobId": job}
+	stopped := p.Pool(ctx, "StopUserImportJob", named, nil) // Refused if the job has ended.
+	done, err := p.awaitImport(ctx, named, stopped == nil || refusedByOwner(stopped))
+	var failure cognitoidp.OwnerFailure
+	if errors.As(err, &failure) && failure.Code == "ResourceNotFoundException" {
+		return false, err // Somebody has deleted the pool and its jobs.
+	}
+	if err != nil {
+		return false, cognitoidp.UncertainImport{Job: job, Err: errors.Join(stopped, err)}
+	}
+	return done.added()
+}
+
+// awaitImport returns a job that has ended. After a stop, a job that has not
+// started has ended too.
+func (p emulatorPools) awaitImport(ctx context.Context, named map[string]string, stopped bool) (importJob, error) {
 	for {
 		var answer struct{ UserImportJob importJob }
 		if err := p.Pool(ctx, "DescribeUserImportJob", named, &answer); err != nil {
 			return importJob{}, err
 		}
-		switch answer.UserImportJob.Status {
+		switch job := answer.UserImportJob; job.Status {
 		case "Succeeded", "Failed", "Stopped", "Expired":
-			return answer.UserImportJob, nil
+			return job, nil
+		case "Created":
+			if stopped {
+				return job, nil
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -240,10 +301,6 @@ func (p emulatorPools) importRole(ctx context.Context) (string, error) {
 	return role.ARN, ask("PutRolePolicy", &written, "PolicyName", importRights, "PolicyDocument", importPolicy)
 }
 
-func (p emulatorPools) Reserve(ctx context.Context) (func(), error) {
-	return p.emulator.pools.write(ctx)
-}
-
 // ConfigureFederation names the CA files for providers' metadata addresses.
 func (r *ServiceRoutes) ConfigureFederation(authorities []string) error {
 	if len(authorities) == 0 {
@@ -306,9 +363,11 @@ func (r *ServiceRoutes) RestorePools() error {
 	return nil
 }
 
+// restorePools looks at every pool. An answer that leaves a pool out, or that
+// could, is a failure: that pool can still need its requirement back.
 func (e *localEmulator) restorePools(ctx context.Context) error {
 	var failures error
-	owner := emulatorPools{e}
+	pools := reservedPools{e}
 	seen := map[string]bool{}
 	for token := ""; ; {
 		var page struct {
@@ -319,36 +378,28 @@ func (e *localEmulator) restorePools(ctx context.Context) error {
 		if token != "" {
 			input["NextToken"] = token
 		}
-		if err := owner.Pool(ctx, "ListUserPools", input, &page); err != nil {
+		if err := pools.Pool(ctx, "ListUserPools", input, &page); err != nil {
 			return errors.Join(failures, err)
 		}
-		for _, listed := range page.UserPools {
-			// One pool that cannot be repaired leaves no other one waiting.
-			failures = errors.Join(failures, restorePool(ctx, owner, listed.Id))
+		if page.UserPools == nil {
+			return errors.Join(failures, errors.New("the AWS Emulator did not list its user pools"))
 		}
-		if token = page.NextToken; token == "" || seen[token] {
+		for _, listed := range page.UserPools {
+			if listed.Id == "" {
+				failures = errors.Join(failures, errors.New("the AWS Emulator did not name a user pool"))
+				continue
+			}
+			// One pool that cannot be repaired leaves no other one waiting.
+			failures = errors.Join(failures, cognitoidp.RestoreMFA(ctx, pools, listed.Id))
+		}
+		if token = page.NextToken; token == "" {
 			return failures
+		}
+		if seen[token] {
+			return errors.Join(failures, errors.New("the AWS Emulator repeated a part of its list of user pools"))
 		}
 		seen[token] = true
 	}
-}
-
-func restorePool(ctx context.Context, owner emulatorPools, id string) error {
-	var described struct {
-		UserPool struct {
-			Arn          string
-			UserPoolTags map[string]string
-		}
-	}
-	err := owner.Pool(ctx, "DescribeUserPool", map[string]string{"UserPoolId": id}, &described)
-	var failure cognitoidp.OwnerFailure
-	if errors.As(err, &failure) && failure.Code == "ResourceNotFoundException" {
-		return nil // Somebody has deleted the pool.
-	}
-	if err != nil || described.UserPool.UserPoolTags[cognitoidp.PoolMFATag] != cognitoidp.PoolMFAMark {
-		return err
-	}
-	return cognitoidp.RestoreMFA(ctx, owner, id, described.UserPool.Arn)
 }
 
 // metadataAuthorities reads the operator's CA files for each use. A local

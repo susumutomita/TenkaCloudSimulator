@@ -194,7 +194,7 @@ func TestRoutedPoolCallsWaitForASignIn(t *testing.T) {
 		return routes.ForwardEmulatorRole(w, r)
 	}
 	for name, call := range map[string]func(http.ResponseWriter) bool{"operator": operator, "role": role} {
-		release, err := emulatorPools{emulator}.Reserve(t.Context())
+		_, release, err := emulatorPools{emulator}.Reserve(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -223,7 +223,9 @@ type interrupted struct {
 	modes  map[string]string // pool to MFA mode
 	marks  map[string]string // pool to the value of the mark
 	calls  []string
-	broken map[string]int // operation to the number of calls that fail
+	broken map[string]int    // operation to the number of calls that fail
+	answer map[string]string // operation, or operation and pool, to the next answer
+	cycle  int               // how often the page 9 names itself as the next one
 }
 
 func (i *interrupted) open(t *testing.T) *localEmulator {
@@ -238,9 +240,17 @@ func (i *interrupted) open(t *testing.T) *localEmulator {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = io.WriteString(w, `{"__type":"`+code+`"}`)
 		}
-		if i.broken[target]--; i.broken[target] >= 0 {
+		if i.broken[target] > 0 {
+			i.broken[target]--
 			fail("InternalErrorException")
 			return
+		}
+		for _, asked := range []string{target, target + " " + id} {
+			if answer := i.answer[asked]; answer != "" {
+				delete(i.answer, asked)
+				_, _ = io.WriteString(w, answer)
+				return
+			}
 		}
 		if _, ok := i.modes[id]; !ok && target != "ListUserPools" {
 			fail("ResourceNotFoundException")
@@ -248,17 +258,26 @@ func (i *interrupted) open(t *testing.T) *localEmulator {
 		}
 		switch target {
 		case "ListUserPools":
+			if input.NextToken == "9" && i.cycle > 0 {
+				i.cycle--
+				_, _ = io.WriteString(w, `{"UserPools":[],"NextToken":"9"}`)
+				return
+			}
 			page := map[string]string{"": `{"UserPools":[{"Id":"us-east-1_Gone"},{"Id":"us-east-1_Plain"}],"NextToken":"2"}`, "2": `{"UserPools":[{"Id":"us-east-1_Archive"},{"Id":"us-east-1_Other"}]}`}
 			_, _ = io.WriteString(w, page[input.NextToken])
 		case "DescribeUserPool":
-			_, _ = io.WriteString(w, `{"UserPool":{"Id":"`+id+`","Arn":"arn:`+id+`","UserPoolTags":{"`+cognitoidp.PoolMFATag+`":"`+i.marks[id]+`"}}}`)
+			tags := ""
+			if mark := i.marks[id]; mark != "" {
+				tags = `,"UserPoolTags":{"` + cognitoidp.PoolMFATag + `":"` + mark + `"}`
+			}
+			_, _ = io.WriteString(w, `{"UserPool":{"Id":"`+id+`","Arn":"arn:`+id+`"`+tags+`}}`)
 		case "GetUserPoolMfaConfig":
 			_, _ = io.WriteString(w, `{"MfaConfiguration":"`+i.modes[id]+`"}`)
 		case "SetUserPoolMfaConfig":
 			i.modes[id] = input.MfaConfiguration
 			_, _ = io.WriteString(w, `{}`)
 		case "UntagResource":
-			i.marks[id] = ""
+			delete(i.marks, id)
 			_, _ = io.WriteString(w, `{}`)
 		default:
 			t.Errorf("unexpected %s", target)
@@ -287,6 +306,79 @@ func TestTheNextProcessRestoresEveryInterruptedPool(t *testing.T) {
 	want := map[string]string{"us-east-1_Archive": "ON", "us-east-1_Other": "OPTIONAL", "us-east-1_Plain": "OPTIONAL"}
 	if !maps.Equal(i.modes, want) || i.marks["us-east-1_Archive"] != "" || i.marks["us-east-1_Other"] == "" {
 		t.Fatalf("modes %v, marks %v, calls %q", i.modes, i.marks, i.calls)
+	}
+}
+
+// An answer that can leave a pool out does not end the repair. The next complete
+// one does, and until then nobody reaches the pools.
+func TestTheNextProcessNeedsACompleteLookAtThePools(t *testing.T) {
+	const pool = "us-east-1_Archive"
+	for name, answers := range map[string]map[string]string{
+		"a repeated page":        {"ListUserPools": `{"UserPools":[],"NextToken":"9"}`},
+		"no list":                {"ListUserPools": `{}`},
+		"no list, but a page":    {"ListUserPools": `{"NextToken":"2"}`},
+		"a pool without a name":  {"ListUserPools": `{"UserPools":[{}]}`},
+		"no description":         {"DescribeUserPool " + pool: `{}`},
+		"another description":    {"DescribeUserPool " + pool: `{"UserPool":{"Id":"us-east-1_Other","Arn":"arn:us-east-1_Other"}}`},
+		"a pool without an ARN":  {"DescribeUserPool " + pool: `{"UserPool":{"Id":"` + pool + `"}}`},
+		"no mode":                {"GetUserPoolMfaConfig " + pool: `{}`},
+		"an unknown mode":        {"GetUserPoolMfaConfig " + pool: `{"MfaConfiguration":"SOMETIMES"}`},
+		"an answer without JSON": {"GetUserPoolMfaConfig " + pool: `null`},
+	} {
+		i := &interrupted{modes: map[string]string{pool: "OPTIONAL"}, marks: map[string]string{pool: "true"}, answer: answers}
+		if name == "a repeated page" {
+			// The page with the token 9 repeats itself until the next attempt.
+			i.cycle = 1
+		}
+		routes := &ServiceRoutes{external: map[string]bool{"cognito-idp": true}, emulator: i.open(t)}
+		if err := routes.RestorePools(); err != nil {
+			t.Fatal(err)
+		}
+		brief, done := context.WithTimeout(t.Context(), 10*time.Second)
+		release, err := routes.emulator.pools.read(brief)
+		if done(); err != nil {
+			t.Fatalf("%s: %v, calls %q", name, err, i.calls)
+		}
+		i.mu.Lock()
+		if i.modes[pool] != "ON" || i.marks[pool] != "" {
+			t.Errorf("%s: opened with modes %v, marks %v, calls %q", name, i.modes, i.marks, i.calls)
+		}
+		i.mu.Unlock()
+		release()
+		routes.Close()
+	}
+	// An emulator without a pool has nothing to repair.
+	i := &interrupted{answer: map[string]string{"ListUserPools": `{"UserPools":[]}`}}
+	if err := i.open(t).restorePools(t.Context()); err != nil || len(i.calls) != 1 {
+		t.Errorf("an empty list: %v, calls %q", err, i.calls)
+	}
+}
+
+// The owner of a pool can remove the mark while the repair fails.
+func TestTheNextProcessLeavesAPoolWithoutItsMark(t *testing.T) {
+	const pool = "us-east-1_Archive"
+	for name, mark := range map[string]string{"removed": "", "replaced": "a value of somebody else"} {
+		i := &interrupted{modes: map[string]string{pool: "OPTIONAL"}, marks: map[string]string{pool: "true"}, broken: map[string]int{"SetUserPoolMfaConfig": 1 << 20}}
+		routes := &ServiceRoutes{external: map[string]bool{"cognito-idp": true}, emulator: i.open(t)}
+		if err := routes.RestorePools(); err != nil {
+			t.Fatal(err)
+		}
+		for failed := false; !failed; time.Sleep(time.Millisecond) {
+			i.mu.Lock()
+			if failed = i.broken["SetUserPoolMfaConfig"] < 1<<20; failed {
+				i.marks[pool], i.broken = mark, nil
+			}
+			i.mu.Unlock()
+		}
+		release, err := routes.emulator.pools.read(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		release()
+		routes.Close()
+		if i.modes[pool] != "OPTIONAL" || i.marks[pool] != mark {
+			t.Errorf("%s: modes %v, marks %v", name, i.modes, i.marks)
+		}
 	}
 }
 
@@ -347,7 +439,7 @@ func TestACompositeStackWaitsForASignIn(t *testing.T) {
 			}
 		})
 		plan := &routedPlan{region: "us-east-1", name: "s", id: testStack, created: "before", poolMFA: map[string]string{"Survey": "ON"}, physical: map[string]string{"Survey": pool}, delegates: map[string]delegatedResource{"Survey": {kind: "AWS::Cognito::UserPool"}}}
-		release, err := emulatorPools{emulator}.Reserve(t.Context())
+		_, release, err := emulatorPools{emulator}.Reserve(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -438,10 +530,11 @@ func TestEmulatorPoolsTranslatesItsAnswers(t *testing.T) {
 		}
 	}
 	form := url.Values{"username": {"u"}, "password": {"p"}}
-	if u, err := pools.SignIn(t.Context(), "books", url.Values{"client_id": {"c"}}, form); err != nil || u.Query().Get("code") != "x" {
+	page := reservedPools(pools)
+	if u, err := page.SignIn(t.Context(), "books", url.Values{"client_id": {"c"}}, form); err != nil || u.Query().Get("code") != "x" {
 		t.Fatalf("%v %v", u, err)
 	}
-	if u, err := pools.SignIn(t.Context(), "books", nil, form); err == nil {
+	if u, err := page.SignIn(t.Context(), "books", nil, form); err == nil {
 		t.Fatalf("a page without a code gave %v", u)
 	}
 }

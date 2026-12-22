@@ -26,6 +26,8 @@ type Handler struct {
 	// SignIn is the origin of Tenka's SAML sign-in. It is empty when the
 	// emulator serves every sign-in itself.
 	SignIn string
+	// Admit waits for a turn at the user pools, which a sign-in can reserve.
+	Admit func(context.Context) (release func(), err error)
 }
 
 func (b *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -123,6 +125,13 @@ func (b *Handler) forward(w http.ResponseWriter, r *http.Request, dest url.URL, 
 	if exchange {
 		limit = min(limit, 64<<10)
 	}
+	release := func() {}
+	if b.APIs[r.Host] == "" && b.Admit != nil { // discovery and the token exchange
+		if release, err = b.Admit(ctx); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+	}
 	resp, data, err := b.roundTrip(req, limit)
 	if err == nil && req.Header.Get("Origin") != "" && refusedSite(resp, data) {
 		// ServeHTTP has matched the origin with a viewer, and the API has not
@@ -133,6 +142,7 @@ func (b *Handler) forward(w http.ResponseWriter, r *http.Request, dest url.URL, 
 			resp, data, err = b.roundTrip(again, limit)
 		}
 	}
+	release()
 	if err != nil || int64(len(data)) > limit || resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		w.WriteHeader(502)
 		return

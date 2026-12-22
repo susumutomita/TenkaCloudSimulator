@@ -30,7 +30,8 @@ type importDesk struct {
 	managed string                                   // its attached policies, as XML
 	extra   string                                   // more fields of the role, as XML
 	address func(host string) string                 // where the file goes; empty for the emulator itself
-	fails   string                                   // operation that fails
+	fails   string                                   // operation that fails, or "gone" for a deleted pool
+	lost    string                                   // operation that gets no answer
 	states  []string                                 // the job's answers in order; the last one stays
 	asked   func(operation string, seen *importDesk) // runs before an answer
 }
@@ -53,6 +54,14 @@ func openImportDesk(t *testing.T) *importDesk {
 		d.calls = append(d.calls, operation)
 		if d.asked != nil {
 			d.asked(operation, d)
+		}
+		if operation == d.lost {
+			panic(http.ErrAbortHandler)
+		}
+		if d.fails == "gone" && strings.HasSuffix(operation, "UserImportJob") && operation != "CreateUserImportJob" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"__type":"ResourceNotFoundException"}`)
+			return
 		}
 		if operation == d.fails {
 			w.WriteHeader(http.StatusBadRequest)
@@ -125,6 +134,12 @@ func openImportDesk(t *testing.T) *importDesk {
 	return d
 }
 
+func shorten(t *testing.T, wait *time.Duration, to time.Duration) {
+	before := *wait
+	*wait = to
+	t.Cleanup(func() { *wait = before })
+}
+
 func (d *importDesk) add(ctx context.Context) (bool, error) {
 	return d.pools.Import(ctx, "us-east-1_Archive", []byte("cognito:username\nreader\n"))
 }
@@ -175,39 +190,65 @@ func TestAnImportUsesOnlyItsOwnRole(t *testing.T) {
 	}
 }
 
+// Whatever ends the wait, the last state of the job says what became of the
+// user.
 func TestAnImportReportsWhatBecameOfTheUser(t *testing.T) {
+	outcome := func(added bool, err error) string {
+		var failure cognitoidp.OwnerFailure
+		var uncertain cognitoidp.UncertainImport
+		switch {
+		case added && err == nil:
+			return "added"
+		case added || errors.As(err, &uncertain):
+			return "uncertain"
+		case errors.As(err, &failure):
+			return failure.Code
+		case err != nil:
+			return "failed"
+		}
+		return "refused"
+	}
 	for state, want := range map[string]string{
 		`"Status":"Succeeded","FailedUsers":1`:                    "refused",
 		`"Status":"Failed","FailedUsers":1`:                       "refused",
 		`"Status":"Succeeded"`:                                    "refused",
-		`"Status":"Succeeded","SkippedUsers":1`:                   "exists",
-		`"Status":"Succeeded","ImportedUsers":1`:                  "accepted",
-		`"Status":"Failed","ImportedUsers":1`:                     "uncertain",
-		`"Status":"Succeeded","ImportedUsers":2`:                  "uncertain",
-		`"Status":"Succeeded","ImportedUsers":1,"FailedUsers":1`:  "uncertain",
-		`"Status":"Succeeded","ImportedUsers":1,"SkippedUsers":1`: "uncertain",
-		`"Status":"Expired"`:                                      "uncertain",
-		`"Status":"Stopped"`:                                      "uncertain",
+		`"Status":"Succeeded","SkippedUsers":1`:                   "UsernameExistsException",
+		`"Status":"Stopped","SkippedUsers":1`:                     "UsernameExistsException",
+		`"Status":"Succeeded","ImportedUsers":1`:                  "added",
+		`"Status":"Failed","ImportedUsers":1`:                     "added",
+		`"Status":"Stopped","ImportedUsers":1`:                    "added",
+		`"Status":"Succeeded","ImportedUsers":2`:                  "failed",
+		`"Status":"Succeeded","ImportedUsers":1,"FailedUsers":1`:  "failed",
+		`"Status":"Succeeded","ImportedUsers":1,"SkippedUsers":1`: "failed",
+		`"Status":"Expired"`:                                      "failed",
+		`"Status":"Stopped"`:                                      "failed",
 	} {
-		d := openImportDesk(t)
 		// A state that is not terminal precedes each one.
-		d.states = []string{`"Status":"Created"`, `"Status":"Pending"`, `"Status":"InProgress","ImportedUsers":1`, `"Status":"Stopping"`, state}
-		accepted, err := d.add(t.Context())
-		got := "refused"
-		var failure cognitoidp.OwnerFailure
-		var uncertain cognitoidp.UncertainImport
-		switch {
-		case accepted:
-			got = "accepted"
-		case errors.As(err, &uncertain):
-			got = "uncertain"
-		case errors.As(err, &failure):
-			got = "exists"
-		case err != nil:
-			got = err.Error()
-		}
-		if got != want || len(d.states) != 1 {
+		before := []string{`"Status":"Created"`, `"Status":"Pending"`, `"Status":"InProgress","ImportedUsers":1`, `"Status":"Stopping"`}
+		d := openImportDesk(t)
+		d.states = append(slices.Clone(before), state)
+		if got := outcome(d.add(t.Context())); got != want || len(d.states) != 1 {
 			t.Errorf("%s: %s", state, got)
+		}
+		d = openImportDesk(t)
+		d.states = append(slices.Clone(before[1:]), state)
+		if got := outcome(d.pools.EndImport(t.Context(), "us-east-1_Archive", "import-1")); got != want || len(d.states) != 1 || d.calls[0] != "StopUserImportJob" {
+			t.Errorf("after a stop, %s: %s", state, got)
+		}
+		// The browser leaves during the wait.
+		d = openImportDesk(t)
+		ctx, leave := context.WithCancel(t.Context())
+		d.states = []string{`"Status":"InProgress"`}
+		d.asked = func(operation string, seen *importDesk) {
+			switch operation {
+			case "DescribeUserImportJob":
+				leave()
+			case "StopUserImportJob":
+				seen.states = []string{state}
+			}
+		}
+		if got := outcome(d.add(ctx)); got != want {
+			t.Errorf("after the browser left, %s: %s", state, got)
 		}
 	}
 }
@@ -228,10 +269,69 @@ func TestAnImportEndsWithItsFailure(t *testing.T) {
 			t.Errorf("%s: went on with %v", operation, d.calls)
 		}
 	}
+	for _, unreadable := range []string{"ListRolePolicies", "ListAttachedRolePolicies", "GetRolePolicy"} {
+		d := openImportDesk(t)
+		d.exists, d.trust, d.purpose, d.policy, d.fails = true, importTrust, importPurpose, importPolicy, unreadable
+		if _, err := d.add(t.Context()); err == nil || slices.Contains(d.calls, "PutRolePolicy") || slices.Contains(d.calls, "CreateUserImportJob") {
+			t.Errorf("%s: used a role that it cannot read: %v", unreadable, d.calls)
+		}
+	}
+}
+
+// Without an answer to the start, only the state of the job says whether it runs.
+func TestAnImportWithoutAnAnswerIsEnded(t *testing.T) {
+	for name, tc := range map[string]struct {
+		state, fails string
+		want         string
+	}{
+		"it never started":              {`"Status":"Created"`, "", "ended as Created"},
+		"it never started or stopped":   {`"Status":"Created"`, "StopUserImportJob", "ended as Created"},
+		"it ran":                        {`"Status":"Succeeded","ImportedUsers":1`, "StopUserImportJob", ""},
+		"its pool is gone with the job": {"", "gone", "ResourceNotFoundException"},
+	} {
+		d := openImportDesk(t)
+		d.states, d.lost, d.fails = []string{tc.state}, "StartUserImportJob", tc.fails
+		added, err := d.add(t.Context())
+		var uncertain cognitoidp.UncertainImport
+		if added != (tc.want == "") || errors.As(err, &uncertain) || err != nil && !strings.Contains(err.Error(), tc.want) || err == nil && tc.want != "" {
+			t.Errorf("%s: %v %v, calls %v", name, added, err, d.calls)
+		}
+	}
+	// A start that waits for another sign-in was never sent.
+	shorten(t, &importWait, 100*time.Millisecond)
 	d := openImportDesk(t)
-	d.exists, d.trust, d.fails = true, importTrust, "GetRolePolicy"
-	if _, err := d.add(t.Context()); err == nil || slices.Contains(d.calls, "PutRolePolicy") {
-		t.Errorf("an unreadable policy was replaced: %v", d.calls)
+	var release func()
+	d.asked = func(operation string, _ *importDesk) {
+		if operation == "upload" {
+			var err error
+			if _, release, err = d.pools.Reserve(t.Context()); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	added, err := d.add(t.Context())
+	release()
+	if added || !errors.Is(err, cognitoidp.ErrPoolsReserved) || slices.Contains(d.calls, "StopUserImportJob") {
+		t.Errorf("%v %v, calls %v", added, err, d.calls)
+	}
+}
+
+// A start whose answer nobody awaits could run the job after its stop.
+func TestAnImportAwaitsTheAnswerToItsStart(t *testing.T) {
+	d := openImportDesk(t)
+	d.states = []string{`"Status":"Succeeded","ImportedUsers":1`}
+	ctx, leave := context.WithCancel(t.Context())
+	d.asked = func(operation string, seen *importDesk) {
+		if operation == "StartUserImportJob" {
+			leave()
+			time.Sleep(100 * time.Millisecond)
+			if last := seen.calls[len(seen.calls)-1]; last != operation {
+				t.Errorf("%s was sent before the start had its answer", last)
+			}
+		}
+	}
+	if added, err := d.add(ctx); !added || err != nil {
+		t.Errorf("%v %v, calls %v", added, err, d.calls)
 	}
 }
 
@@ -250,7 +350,7 @@ func TestAnImportStopsWhenNobodyWaits(t *testing.T) {
 	}
 	accepted, err := d.add(ctx)
 	var uncertain cognitoidp.UncertainImport
-	if !errors.As(err, &uncertain) || !errors.Is(err, context.Canceled) || accepted {
+	if errors.As(err, &uncertain) || !errors.Is(err, context.Canceled) || accepted {
 		t.Fatalf("%v %v", accepted, err)
 	}
 	// The job has ended before the caller looks for its user.
