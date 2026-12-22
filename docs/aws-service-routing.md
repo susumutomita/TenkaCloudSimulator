@@ -249,8 +249,11 @@ resolve:
   `events.addAbortListener` does not call them if another listener of such a
   source stops the event, although the signal reads as aborted. A listener added
   with `EventTarget.prototype.addEventListener.call` does not keep a combined
-  signal. Of the stream options of `crypto.createSign`, the layer takes
-  `defaultEncoding` and refuses the others by name.
+  signal. `crypto.sign` and `crypto.createSign` take SHA-256, SHA-384 and
+  SHA-512 by their usual names (`sha256`, `sha-256`, `RSA-SHA256`), in any case,
+  and refuse other names. Of the stream options of `crypto.createSign`, the layer
+  takes `defaultEncoding` and refuses the others by name, and it refuses a
+  callback of `write` or `end`.
   A function stays as it is when it has five layers or when a template
   function computes its layers or environment.
 - A path parameter in a permission is replaced in plain text and in the text that

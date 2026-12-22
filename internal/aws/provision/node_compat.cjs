@@ -263,6 +263,14 @@ const digests = {
   sha512: "3051300d060960864801650304020305000440",
 };
 const unsupported = what => new Error(`The AWS Emulator's Lambda runtime does not support ${what}`);
+// The names of a digest that the layer takes, in any case.
+const names = new Map(Object.keys(digests).flatMap(hash => [hash, `rsa-${hash}`, hash.replace("sha", "sha-")].map(name => [name, hash])));
+function digest(algorithm) {
+  if (typeof algorithm !== "string") throw invalid("algorithm", "of type string");
+  const hash = names.get(algorithm.toLowerCase());
+  if (!hash) throw unsupported(`signatures with ${algorithm}`);
+  return hash;
+}
 const number = bytes => BigInt("0x" + (bytes.toString("hex") || "0"));
 
 function* elements(der) {
@@ -311,10 +319,7 @@ function copy(data, encoding) {
   return Buffer.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
 }
 
-function sign(algorithm, data, input) {
-  if (typeof algorithm !== "string") throw invalid("algorithm", "of type string");
-  const name = String(algorithm).toLowerCase().replace(/^rsa-/, "").replace("sha-", "sha");
-  if (!Object.hasOwn(digests, name)) throw unsupported(`signatures with ${algorithm}`);
+function sign(name, data, input) {
   const key = rsaKey(input);
   const info = Buffer.concat([Buffer.from(digests[name], "hex"), crypto.createHash(name).update(data).digest()]);
   if (key.size < info.length + 11) throw unsupported("a key this short");
@@ -339,46 +344,55 @@ function writtenEncoding(options) {
 
 add(crypto, "sign", (algorithm, data, key, callback) => {
   if (callback !== undefined && typeof callback !== "function") throw invalid("callback", "of type function");
-  const signature = sign(algorithm, copy(data), key);
+  const signature = sign(digest(algorithm), copy(data), key);
   if (callback === undefined) return signature;
   setTimeout(callback, 0, null, signature);
 });
 add(crypto, "createSign", (algorithm, options) => {
+  const name = digest(algorithm);
   const written = writtenEncoding(options);
   let parts = [];
   let ended = false;
   const state = () => {
     if (parts === undefined) throw Object.assign(new Error("Not initialised"), {code: "ERR_CRYPTO_INVALID_STATE"});
   };
+  const take = (data, encoding) => {
+    state();
+    parts.push(copy(data, encoding));
+  };
   // What `write` and `end` do with a chunk, apart from `update`.
-  const push = (values, signer) => {
+  const push = (values, last) => {
     if (values.some(value => typeof value === "function")) throw unsupported("a callback of a signature stream");
-    if (ended) throw Object.assign(new Error("write after end"), {code: "ERR_STREAM_WRITE_AFTER_END"});
     const [data, encoding] = values;
+    if (last && (data === undefined || data === null)) return; // `end` needs no chunk.
+    if (ended) throw Object.assign(new Error("write after end"), {code: "ERR_STREAM_WRITE_AFTER_END"});
     const chosen = encoding || written;
     // "buffer" names the encoding of bytes, not of a text.
     if (!Buffer.isEncoding(chosen) && (chosen !== "buffer" || typeof data === "string")) throw unknownEncoding(chosen);
     if (data === null) throw Object.assign(new TypeError("May not write null values to stream"), {code: "ERR_STREAM_NULL_VALUES"});
-    signer.update(data, chosen);
+    take(data, chosen);
   };
   return {
     update(data, encoding) {
-      state();
-      parts.push(copy(data, encoding));
+      // Only `update` refuses half a byte. A stream drops it, like Node.js.
+      if (typeof data === "string" && data.length % 2 && `${encoding}`.toLowerCase() === "hex") {
+        throw Object.assign(new TypeError(`The argument 'encoding' is invalid for data of length ${data.length}`), {code: "ERR_INVALID_ARG_VALUE"});
+      }
+      take(data, encoding);
       return this;
     },
     write(...values) {
-      push(values, this);
+      push(values);
       return true;
     },
     end(...values) {
-      if (values[0] !== undefined && values[0] !== null) push(values, this);
+      push(values, true);
       ended = true;
       return this;
     },
     sign(key, encoding) {
       state();
-      const signature = sign(algorithm, Buffer.concat(parts), key);
+      const signature = sign(name, Buffer.concat(parts), key);
       parts = undefined;
       return encoding && encoding !== "buffer" ? signature.toString(encoding) : signature;
     },

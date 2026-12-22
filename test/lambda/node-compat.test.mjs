@@ -140,8 +140,29 @@ test("finishes a signature once like Node.js", async () => {
   const signer = crypto.createSign("sha256").end("x");
   assert.throws(() => signer.write("y"), {code: "ERR_STREAM_WRITE_AFTER_END"});
   assert.throws(() => crypto.createSign("sha256").write("x", "utf8", () => {}), /does not support/);
-  assert.throws(() => crypto.createSign("sha256").end(() => {}), /does not support/);
+  for (const values of [[() => {}], ["x", () => {}], [null, () => {}], [undefined, () => {}], [null, "utf8", () => {}], ["x", "utf8", () => {}]]) {
+    assert.throws(() => crypto.createSign("sha256").end(...values), /does not support a callback/, String(values));
+    assert.throws(() => crypto.createSign("sha256").write(...values), /does not support a callback/, String(values));
+  }
   assert.throws(() => crypto.sign(undefined, "x", key), TypeError);
+});
+
+test("takes the usual names of a digest and refuses the others", () => {
+  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
+  for (const bits of [256, 384, 512]) {
+    const expected = native.sign(`sha${bits}`, Buffer.from("x"), key);
+    for (const name of [`sha${bits}`, `SHA${bits}`, `sha-${bits}`, `Sha-${bits}`, `rsa-sha${bits}`, `RSA-SHA${bits}`]) {
+      assert.deepEqual(crypto.sign(name, "x", key), expected, name);
+      assert.deepEqual(crypto.createSign(name).end("x").sign(key), expected, name);
+    }
+    // Node.js has no digest of these names either.
+    for (const name of [`RSA-SHA-${bits}`, `rsasha${bits}`, `sha_${bits}`]) {
+      assert.throws(() => native.createSign(name));
+      assert.throws(() => crypto.createSign(name), /does not support/, name);
+      assert.throws(() => crypto.sign(name, "x", key), /does not support/, name);
+    }
+  }
+  for (const name of [undefined, null, 1]) assert.throws(() => crypto.createSign(name), {code: "ERR_INVALID_ARG_TYPE"});
 });
 
 test("reads written text in the encoding of the stream like Node.js", () => {
@@ -155,6 +176,11 @@ test("reads written text in the encoding of the stream like Node.js", () => {
     signer => signer.end(Buffer.from("é1")),
     signer => signer.end(null),
     signer => signer.write(null),
+    ...["abc", "a", "abzz", "zz"].flatMap(text => ["hex", "HEX"].flatMap(encoding => [
+      signer => signer.update(text, encoding), signer => { signer.write(text, encoding); }, signer => signer.end(text, encoding),
+    ])),
+    signer => signer.end(null, "bogus"),
+    signer => signer.end(undefined),
     ...["buffer", "bogus", "UCS2", "latin1", "hex", 5].flatMap(encoding => [
       signer => signer.update("é1", encoding), signer => { signer.write("é1", encoding); }, signer => signer.end("é1", encoding),
     ]),
