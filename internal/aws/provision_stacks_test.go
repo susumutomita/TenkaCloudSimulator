@@ -162,9 +162,9 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		w.WriteHeader(http.StatusNotFound)
-	case "GET /2018-10-31/layers/Tools/versions", "GET /2018-10-31/layers/tenka-node-compat/versions":
+	case "GET /2018-10-31/layers/Tools/versions", "GET /2018-10-31/layers/tenka-node-compat/versions", "GET /2018-10-31/layers/tenka-python-compat/versions":
 		answer(map[string]any{"LayerVersions": f.layers})
-	case "POST /2018-10-31/layers/Tools/versions", "POST /2018-10-31/layers/tenka-node-compat/versions":
+	case "POST /2018-10-31/layers/Tools/versions", "POST /2018-10-31/layers/tenka-node-compat/versions", "POST /2018-10-31/layers/tenka-python-compat/versions":
 		arn := fmt.Sprintf("arn:aws:lambda:us-east-1:000000000000:layer:%s:%d", strings.Split(r.URL.Path, "/")[3], len(f.layers)+1)
 		archive, _ := base64.StdEncoding.DecodeString(object(input["Content"])["ZipFile"].(string))
 		digest := sha256.Sum256(archive)
@@ -371,6 +371,10 @@ func TestProvisioningLeavesSupportedTemplatesAlone(t *testing.T) {
 	}
 	if got := object(object(f.sent()["N"])["Properties"])["Layers"]; len(f.layers) != 1 || !reflect.DeepEqual(got, []any{"arn:aws:lambda:us-east-1:000000000000:layer:tenka-node-compat:1"}) {
 		t.Errorf("Node.js layer: %v, published %d times", got, len(f.layers))
+	}
+	operatorCall(t, routes, createStack(testTemplate(`"P":{"Type":"AWS::Lambda::Function","Properties":{"Runtime":"python3.13"}}`)))
+	if got := object(object(f.sent()["P"])["Properties"])["Layers"]; len(f.layers) != 2 || !reflect.DeepEqual(got, []any{"arn:aws:lambda:us-east-1:000000000000:layer:tenka-python-compat:2"}) {
+		t.Errorf("Python layer: %v, published %d times", got, len(f.layers))
 	}
 	f.template = "<plain>"
 	if w := operatorCall(t, routes, url.Values{"Action": {"GetTemplate"}}); !strings.Contains(w.Body.String(), xmlText(f.template)) {

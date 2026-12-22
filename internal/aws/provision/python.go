@@ -14,6 +14,12 @@ import (
 //go:embed pydantic_core.py
 var pydanticCore []byte
 
+// pythonCompat replaces pkgutil, whose get_data reads no file of a function or
+// a layer in the emulator.
+//
+//go:embed python_pkgutil.py
+var pythonCompat []byte
+
 var (
 	nativePydantic  = regexp.MustCompile(`^((?:.*/)?pydantic_core/_pydantic_core)\.[^/]*\.so$`)
 	pydanticRelease = regexp.MustCompile(`^(?:.*/)?pydantic_core-([0-9][0-9A-Za-z.]*)\.dist-info/`)

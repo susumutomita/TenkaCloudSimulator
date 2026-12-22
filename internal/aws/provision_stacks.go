@@ -188,13 +188,13 @@ func (s *stackProvisioner) render(ctx context.Context, region string, source []b
 			replacements[arn] = local
 		}
 	}
-	node := ""
-	if template.NodeFunctions(s.types) {
-		if node, err = s.supply(ctx, region, provision.NodeCompatName); err != nil {
+	layers := map[string]string{}
+	for _, name := range template.CompatLayers(s.types) {
+		if layers[name], err = s.supply(ctx, region, name); err != nil {
 			return nil, err
 		}
 	}
-	if adapted := template.Adapt(s.types, node); !adapted && len(custom) == 0 && len(replacements) == 0 {
+	if adapted := template.Adapt(s.types, layers); !adapted && len(custom) == 0 && len(replacements) == 0 {
 		return nil, nil
 	}
 	topic := ""
@@ -216,13 +216,11 @@ func (s *stackProvisioner) supply(ctx context.Context, region, arn string) (stri
 		return local, nil
 	}
 	var local string
-	var err error
+	archive, err := provision.CompatLayer(arn)
 	switch {
-	case arn == provision.NodeCompatName:
-		var archive []byte
-		if archive, err = provision.NodeCompat(); err == nil {
-			local, err = s.publishLayer(ctx, region, arn, arn, archive)
-		}
+	case err != nil:
+	case archive != nil:
+		local, err = s.publishLayer(ctx, region, arn, arn, archive)
 	case strings.HasPrefix(arn, "arn:aws:iam::"):
 		local, err = s.supplyPolicy(ctx, region, arn)
 	default:

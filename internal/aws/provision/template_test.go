@@ -113,10 +113,10 @@ func TestAdaptWritesProviderDetailsAsText(t *testing.T) {
 	 "ProviderDetails":{"IDPSignout":true,"IDPInit":false,"n":1.50,"url":"https://x","ref":{"Ref":"R"},"if":{"Fn::If":["C",true,{"Fn::If":["D","t",2]}]},"join":{"Fn::Join":["",["a",1]]}}}},
 	 "Other":{"Type":"AWS::Cognito::UserPoolClient","Properties":{"ProviderDetails":{"x":true}}}}}`
 	template := parse(t, source)
-	if template.Adapt([]string{poolType}, "") {
+	if template.Adapt([]string{poolType}, nil) {
 		t.Error("an unselected type changed")
 	}
-	if !template.Adapt(Types, "") || template.Adapt(Types, "") {
+	if !template.Adapt(Types, nil) || template.Adapt(Types, nil) {
 		t.Error("a change was not reported once")
 	}
 	rendered, err := template.Render(Types, nil, nil, "")
@@ -302,7 +302,7 @@ func TestAdaptNamesOriginAccessIdentities(t *testing.T) {
 		`"text"`:                                                                                 nil,
 	} {
 		template := parse(t, policy(statements))
-		if changed := template.Adapt(Types, ""); changed != (want != nil) {
+		if changed := template.Adapt(Types, nil); changed != (want != nil) {
 			t.Errorf("%s: changed %v", statements, changed)
 		}
 		if want == nil {
@@ -317,7 +317,7 @@ func TestAdaptNamesOriginAccessIdentities(t *testing.T) {
 		}
 	}
 	template := parse(t, policy(user(`{"Fn::GetAtt":["Oai","S3CanonicalUserId"]}`)))
-	if template.Adapt([]string{roleType}, "") {
+	if template.Adapt([]string{roleType}, nil) {
 		t.Error("changed a type of the emulator")
 	}
 }

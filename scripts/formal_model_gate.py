@@ -12659,6 +12659,7 @@ REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
     'internal/aws/provision/node_test.go',
     'internal/aws/provision/pydantic_core.py',
     'internal/aws/provision/python.go',
+    'internal/aws/provision/python_pkgutil.py',
     'internal/aws/provision/python_test.go',
     'internal/aws/provision/template.go',
     'internal/aws/provision/template_test.go',

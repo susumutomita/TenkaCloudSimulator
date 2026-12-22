@@ -5,59 +5,84 @@ import (
 	"bytes"
 	_ "embed"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 )
 
-// The emulator runs Node.js functions in a runtime that lacks some of the
-// Node.js APIs. A layer adds them before the function's own code loads.
+// The runtimes of the emulator lack parts of the Node.js and Python runtimes of
+// AWS Lambda. A layer for each language adds them.
 const (
-	NodeCompatName = "tenka-node-compat"
-	nodeCompatFile = "nodejs/tenka-compat.cjs"
-	nodePreload    = "--require=/opt/" + nodeCompatFile
-	nodeOptions    = "NODE_OPTIONS"
-	maxLayers      = 5
+	nodeCompatName   = "tenka-node-compat"
+	nodeCompatFile   = "nodejs/tenka-compat.cjs"
+	nodePreload      = "--require=/opt/" + nodeCompatFile
+	nodeOptions      = "NODE_OPTIONS"
+	pythonCompatName = "tenka-python-compat"
+	pythonCompatFile = "python/pkgutil.py"
+	maxLayers        = 5
 )
 
 //go:embed node_compat.cjs
 var nodeCompat []byte
 
-// NodeCompat returns the layer archive. Its bytes depend only on this version
-// of the simulator.
-func NodeCompat() ([]byte, error) {
+// CompatLayer returns the archive of a layer that CompatLayers names, or nil
+// for another name. Its bytes depend only on this version of the simulator.
+func CompatLayer(name string) ([]byte, error) {
+	path, content := nodeCompatFile, nodeCompat
+	switch name {
+	case nodeCompatName:
+	case pythonCompatName:
+		path, content = pythonCompatFile, pythonCompat
+	default:
+		return nil, nil
+	}
 	var archive bytes.Buffer
 	writer := zip.NewWriter(&archive)
-	file, err := writer.CreateHeader(&zip.FileHeader{Name: nodeCompatFile, Method: zip.Deflate})
+	file, err := writer.CreateHeader(&zip.FileHeader{Name: path, Method: zip.Deflate})
 	if err != nil {
 		return nil, err
 	}
-	_, err = file.Write(nodeCompat)
+	_, err = file.Write(content)
 	if err = errors.Join(err, writer.Close()); err != nil {
 		return nil, err
 	}
 	return archive.Bytes(), nil
 }
 
-func nodeRuntime(properties map[string]any) bool {
-	runtime, _ := properties["Runtime"].(string)
-	return strings.HasPrefix(runtime, "nodejs")
+// compatLayer names the layer that a function's runtime needs, or "".
+func compatLayer(properties map[string]any) string {
+	switch runtime, _ := properties["Runtime"].(string); {
+	case strings.HasPrefix(runtime, "nodejs"):
+		return nodeCompatName
+	case strings.HasPrefix(runtime, "python"):
+		return pythonCompatName
+	}
+	return ""
 }
 
-// NodeFunctions reports a function that loads NodeCompat.
-func (t *Template) NodeFunctions(selected []string) bool {
-	found := false
+// CompatLayers names the layers that the functions of the template need.
+func (t *Template) CompatLayers(selected []string) []string {
+	found := map[string]bool{}
 	_ = t.each(selected, func(_, kind string, _, properties map[string]any) error {
-		found = found || kind == functionType && nodeRuntime(properties)
+		if name := compatLayer(properties); kind == functionType && name != "" {
+			found[name] = true
+		}
 		return nil
 	})
-	return found
+	return slices.Sorted(maps.Keys(found))
 }
 
-// loadCompat adds the layer and the option that loads its file. It leaves a
-// function whose layers or environment a template function computes.
+// loadCompat adds the layer, and for Node.js the option that loads its file.
+// Python finds its module by name, because layers precede the standard library.
+// It leaves a function whose layers or environment a template function computes.
 func loadCompat(properties map[string]any, layer string) bool {
 	layers, ok := properties["Layers"].([]any)
 	if !ok && properties["Layers"] != nil || len(layers) >= maxLayers {
 		return false
+	}
+	if compatLayer(properties) == pythonCompatName {
+		properties["Layers"] = append(layers, layer)
+		return true
 	}
 	if properties["Environment"] == nil {
 		properties["Environment"] = map[string]any{}

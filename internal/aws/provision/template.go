@@ -320,10 +320,11 @@ func (t *Template) constant(value any) (string, bool) {
 // change:
 //   - Booleans and numbers in an identity provider's details become text, which
 //     is what Cognito stores.
-//   - Node.js functions load nodeLayer, the ARN of a published NodeCompat.
+//   - Node.js and Python functions load a layer from layers, which maps each
+//     name that CompatLayers returned to the ARN of the published layer.
 //   - A bucket policy names a CloudFront origin access identity by its ARN. The
 //     emulator denies its canonical user when the policy also has a Deny.
-func (t *Template) Adapt(selected []string, nodeLayer string) bool {
+func (t *Template) Adapt(selected []string, layers map[string]string) bool {
 	changed := false
 	var text func(value any) any
 	text = func(value any) any {
@@ -349,8 +350,8 @@ func (t *Template) Adapt(selected []string, nodeLayer string) bool {
 				details[name] = text(value)
 			}
 		case functionType:
-			if nodeRuntime(properties) {
-				changed = loadCompat(properties, nodeLayer) || changed
+			if layer := layers[compatLayer(properties)]; layer != "" {
+				changed = loadCompat(properties, layer) || changed
 			}
 		case bucketPolicyType:
 			statements := fields(properties["PolicyDocument"])["Statement"]

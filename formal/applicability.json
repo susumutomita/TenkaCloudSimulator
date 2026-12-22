@@ -4,7 +4,7 @@
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "0b24fc7d60271faf367e90f55bee117fec8c4e627085d9bf497f44e991196b71",
+      "sha256": "f15c9a83390f625a95477bdc099b721799b3b4eea68f07c548663be6cc9d287c",
       "disposition": "formal-infrastructure",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -206,7 +206,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "2c0a59cdadd4bed10c78084133e8984764168969fa7d0c929ee94baa1c7e8a76",
+      "sha256": "1574a145105c6b7aa0f34b3303fe2a28f6186b47b1b925c3315e472d69b8dc90",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -350,7 +350,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "794f5ce24ba1795c0d3527d73b6a0d5cff227d1152eeeb4914c6fcc8acc2b335",
+      "sha256": "583e6776f694a5d81658afc73a5109cc643210ad4f597ac5dcb34a2f442e3c61",
       "disposition": "formal-infrastructure",
       "reason": "Registers the policy admission, stack preparation and federated sign-in models.",
       "models": []
@@ -1014,9 +1014,9 @@
     },
     {
       "path": "internal/aws/provision/node.go",
-      "sha256": "dbbb1da4c87debbb0563e3ba2a0b0a5b32c1d0d925d834ed9dc16ecc837618da",
+      "sha256": "bead6cb216626d4b4bb2d9a6a490e166ccb9a42d4a2c83288e9c0ad7db8dbd31",
       "disposition": "modeled",
-      "reason": "Adds one layer and one option to Node.js functions of a prepared stack. Admission, signing and answers are unchanged.",
+      "reason": "Adds one layer to the Node.js and Python functions of a prepared stack, and one option to those of Node.js. Admission, signing and answers are unchanged.",
       "models": [
         {
           "id": "StackPreparation",
@@ -1062,7 +1062,7 @@
     },
     {
       "path": "internal/aws/provision/node_test.go",
-      "sha256": "802bb91b3587d92d92a176b72a750f8ceb53edf3e23ebffcccfb1bd21e005b52",
+      "sha256": "2aa90b14e7f3e7bd78224236f570410f47b79e550489c717bc7e8aa5cdd87d85",
       "disposition": "modeled",
       "reason": "Exercises the added layer, the option and the functions that stay as they are.",
       "models": [
@@ -1110,9 +1110,33 @@
     },
     {
       "path": "internal/aws/provision/python.go",
-      "sha256": "2b81e4adc481f2721de944bd9b310dcb18160a3c8cd37698acdcb8a725906c12",
+      "sha256": "efdbc4c6ee1b841ee19142220f9cd512d03a81375ec61bc2759e7d6a4e743678",
       "disposition": "modeled",
       "reason": "Replaces the native pydantic_core module in a supplied layer archive.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/python_pkgutil.py",
+      "sha256": "4f46ab5790bbff22f3ed131f80f5672ae118bebbe2a261a4656b925554800375",
+      "disposition": "modeled",
+      "reason": "Runs inside the emulator's functions and lets pkgutil read package files. It holds no simulator state.",
       "models": [
         {
           "id": "StackPreparation",
@@ -1158,7 +1182,7 @@
     },
     {
       "path": "internal/aws/provision/template.go",
-      "sha256": "84c4669cc5dcb74419f032078512d19f08f7d21257b25086959cb9aba76515e9",
+      "sha256": "53ee8a7ba5b4420679b2fd9ca2c70e059d36cdf05e1d6ee978cab843c4adcfe3",
       "disposition": "modeled",
       "reason": "Reads a template and changes only the references the emulator cannot resolve.",
       "models": [
@@ -1182,7 +1206,7 @@
     },
     {
       "path": "internal/aws/provision/template_test.go",
-      "sha256": "95733e7822c62c31d8375c7ac07e3d5b6526ef6652d660d4506027e8a1e08bc4",
+      "sha256": "e5ef03fc48d309325e44871b8f6d3a5df0bb4717a4b7a0dab5ec6f6d723479e4",
       "disposition": "modeled",
       "reason": "Exercises template parsing, selection and restoration.",
       "models": [
@@ -1278,7 +1302,7 @@
     },
     {
       "path": "internal/aws/provision_stacks.go",
-      "sha256": "ca64ccd81db97b0da0c61114b79dab1ca489757668877754638514b5e54471a3",
+      "sha256": "bb26f9a60fa948e97f4bd438a6865c6474968cc136241529ca43c9ae60e2c806",
       "disposition": "modeled",
       "reason": "Verifies the caller, supplies missing content and prepares the request before the stack exists.",
       "models": [
@@ -1302,7 +1326,7 @@
     },
     {
       "path": "internal/aws/provision_stacks_test.go",
-      "sha256": "d3378df2e389767644d67108830386a9b37c2d8edda723532f8b19a076cf8224",
+      "sha256": "1da0440f4d13e031446227aa6dc6deedc43b90af9d4e5206c39e8a41bfde93dd",
       "disposition": "modeled",
       "reason": "Exercises preparation, refusals, caller identity and the custom resource exchange.",
       "models": [
@@ -1453,7 +1477,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "891a92e9c29503d65bc95221f89be7016deeba036f9d92649864f70329bce700",
+      "sha256": "09bc8f01fa39aa2f1a46a65d23c400d79e457198a6724446d6bd45281dfc66a0",
       "disposition": "formal-infrastructure",
       "reason": "Requires the three models, their invariants and their negative controls.",
       "models": []
@@ -1477,6 +1501,13 @@
       "sha256": "f3c16b0b9d000792a135917a95d09911fa99213db7775252ae0f0afadebb029e",
       "disposition": "test-support",
       "reason": "Pins the original library for the comparison test.",
+      "models": []
+    },
+    {
+      "path": "test/lambda/test_pkgutil.py",
+      "sha256": "170ffc979077c92a6343d22863deaeb58e4c50d13408793d8fe46ed60de34e4b",
+      "disposition": "test-support",
+      "reason": "Compares the added pkgutil with the original module.",
       "models": []
     },
     {
