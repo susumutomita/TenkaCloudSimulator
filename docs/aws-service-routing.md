@@ -263,9 +263,9 @@ resolve:
 
 The emulator sends the requests for these three to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.
-Tenka refuses a request without the seal that it wrote into the template of the
-stack. Whoever may read these messages or that template in the emulator can
-repeat such a request while the stack is changing, within the same limits.
+Their policies let only CloudFormation send a request and only the local
+operator read one. Tenka also refuses a request without the seal that it wrote
+into the template of the stack.
 Tenka sets an MFA policy and the tags of a target with the permissions of the
 local operator, also in a stack of a role with fewer permissions.
 A simulator that starts without these statements still answers the requests of

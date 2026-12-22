@@ -49,32 +49,33 @@ type fakeEmulator struct {
 	t      *testing.T
 	server *httptest.Server
 
-	mu        sync.Mutex
-	calls     []string          // "<access key> <operation>"
-	policies  map[string]string // ARN to document
-	layers    []map[string]string
-	objects   map[string]string
-	stack     url.Values
-	received  string // the signature of the last stack request
-	template  string
-	messages  []string
-	answers   []customResponse
-	mfa       string
-	ignored   bool // accept an MFA policy without keeping it
-	polls     int
-	resources map[string]string
-	roles     map[string]fakeRole // name to role
-	unlisted  int                 // how many times the pool is not listed yet
-	rollback  bool                // a rollback lists no resource
-	earlier   string              // more events of the running operation
-	state     string              // of the stack
-	batches   []any               // sizes that ReceiveMessage asked for
-	hidden    []any               // seconds that a request in progress stays hidden
-	queues    []string            // the queues of the account
-	secrets   map[string]string   // access key to the secret that must sign its requests
-	signed    map[string]int      // access key to the number of verified requests
-	status    map[string]int      // operation to a forced failure
-	failing   map[string]int      // operation to the number of calls that still fail
+	mu                       sync.Mutex
+	calls                    []string          // "<access key> <operation>"
+	policies                 map[string]string // ARN to document
+	layers                   []map[string]string
+	objects                  map[string]string
+	stack                    url.Values
+	received                 string // the signature of the last stack request
+	template                 string
+	messages                 []string
+	answers                  []customResponse
+	mfa                      string
+	ignored                  bool // accept an MFA policy without keeping it
+	polls                    int
+	resources                map[string]string
+	roles                    map[string]fakeRole // name to role
+	unlisted                 int                 // how many times the pool is not listed yet
+	rollback                 bool                // a rollback lists no resource
+	earlier                  string              // more events of the running operation
+	state                    string              // of the stack
+	batches                  []any               // sizes that ReceiveMessage asked for
+	hidden                   []any               // seconds that a request in progress stays hidden
+	topicPolicy, queuePolicy string
+	queues                   []string          // the queues of the account
+	secrets                  map[string]string // access key to the secret that must sign its requests
+	signed                   map[string]int    // access key to the number of verified requests
+	status                   map[string]int    // operation to a forced failure
+	failing                  map[string]int    // operation to the number of calls that still fail
 
 	// more answers the operations of one test before the shared ones.
 	more func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool
@@ -259,10 +260,16 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.policies[arn] = form.Get("PolicyDocument")
 		fmt.Fprintf(w, "<CreatePolicyResponse><CreatePolicyResult><Policy><Arn>%s</Arn></Policy></CreatePolicyResult></CreatePolicyResponse>", arn)
 	case "GetCallerIdentity":
-		fmt.Fprint(w, "<R><GetCallerIdentityResult><Account>000000000000</Account></GetCallerIdentityResult></R>")
+		fmt.Fprint(w, "<R><GetCallerIdentityResult><Account>000000000000</Account><Arn>arn:aws:iam::000000000000:user/emulator</Arn></GetCallerIdentityResult></R>")
 	case "CreateTopic":
 		fmt.Fprintf(w, "<R><CreateTopicResult><TopicArn>%s</TopicArn></CreateTopicResult></R>", testTopic)
 	case "Subscribe", "DeleteMessage":
+	case "SetTopicAttributes":
+		if form.Get("AttributeName") == "Policy" && form.Get("TopicArn") == testTopic {
+			f.topicPolicy = form.Get("AttributeValue")
+		}
+	case "SetQueueAttributes":
+		f.queuePolicy, _ = object(input["Attributes"])["Policy"].(string)
 	case "ChangeMessageVisibility":
 		f.hidden = append(f.hidden, input["VisibilityTimeout"])
 	case "CreateQueue":
@@ -488,6 +495,37 @@ func operatorCall(t *testing.T, routes *ServiceRoutes, form url.Values) *httptes
 	return w
 }
 
+// Whoever could send to the topic or to its queue could ask for a change that
+// no stack wants. Only the emulator's CloudFormation may publish.
+func TestOnlyCloudFormationSendsRequests(t *testing.T) {
+	f := newFakeEmulator(t)
+	if w := operatorCall(t, provisioningRoutes(t, f), createStack(testTemplate(testPool))); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	const queue, others = "arn:aws:sqs:us-east-1:000000000000:tenka-provision", `{"ArnNotEquals":{"aws:PrincipalArn":"arn:aws:iam::000000000000:user/emulator"}}`
+	for name, policy := range map[string][2]string{
+		"topic": {f.topicPolicy, `{"Statement":[
+			{"Action":"sns:Publish","Condition":{"Null":{"aws:CalledVia":"true"}},"Effect":"Deny","Principal":"*","Resource":"` + testTopic + `","Sid":"OnlyCloudFormationPublishes"},
+			{"Action":["sns:SetTopicAttributes","sns:AddPermission","sns:RemovePermission","sns:DeleteTopic","sns:Subscribe"],"Condition":` + others + `,"Effect":"Deny","Principal":"*","Resource":"` + testTopic + `","Sid":"OnlyTheOperatorManages"}],"Version":"2012-10-17"}`},
+		"queue": {f.queuePolicy, `{"Statement":[
+			{"Action":"sqs:SendMessage","Condition":{"ArnEquals":{"aws:SourceArn":"` + testTopic + `"}},"Effect":"Allow","Principal":{"Service":"sns.amazonaws.com"},"Resource":"` + queue + `"},
+			{"Action":"sqs:SendMessage","Condition":{"ArnNotEquals":{"aws:SourceArn":"` + testTopic + `"}},"Effect":"Deny","Principal":"*","Resource":"` + queue + `"},
+			{"Condition":` + others + `,"Effect":"Deny","NotAction":"sqs:SendMessage","Principal":"*","Resource":"` + queue + `"}],"Version":"2012-10-17"}`},
+	} {
+		var want bytes.Buffer
+		if err := json.Compact(&want, []byte(policy[1])); err != nil || policy[0] != want.String() {
+			t.Errorf("policy of the %s: %s %v", name, policy[0], err)
+		}
+	}
+	// Nothing listens before both policies are set.
+	last := slices.IndexFunc(f.calls, func(call string) bool { return strings.HasSuffix(call, " Subscribe") })
+	for _, operation := range []string{"SetTopicAttributes", "SetQueueAttributes"} {
+		if set := slices.IndexFunc(f.calls, func(call string) bool { return strings.HasSuffix(call, " "+operation) }); set < 0 || set > last {
+			t.Errorf("%s was call %d, Subscribe was %d", operation, set, last)
+		}
+	}
+}
+
 func createStack(template string) url.Values {
 	return url.Values{"Action": {"CreateStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}, "TemplateBody": {template}}
 }
@@ -697,6 +735,9 @@ func TestProvisioningRefusesBeforeTheStackExists(t *testing.T) {
 		"lookup failure":     {testTemplate(testRole), "cannot look up", map[string]int{"GetPolicy": 500}},
 		"copy failure":       {testTemplate(testRole), "cannot copy", map[string]int{"CreatePolicy": 500}},
 		"queue failure":      {testTemplate(testPool), "provisioning queue", map[string]int{"Subscribe": 500}},
+		"open topic":         {testTemplate(testPool), "provisioning queue", map[string]int{"SetTopicAttributes": 500}},
+		"open queue":         {testTemplate(testPool), "provisioning queue", map[string]int{"SetQueueAttributes": 500}},
+		"unknown operator":   {testTemplate(testPool), "cannot read the identity", map[string]int{"GetCallerIdentity": 500}},
 		"topic failure":      {testTemplate(testPool), "provisioning queue", map[string]int{"CreateTopic": 500}},
 		"queue call refused": {testTemplate(testPool), "provisioning queue", map[string]int{"CreateQueue": 400}},
 	} {

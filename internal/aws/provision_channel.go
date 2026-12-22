@@ -171,14 +171,19 @@ func (c *provisionChannel) open(ctx context.Context, region string) (string, err
 		return "", failed
 	}
 	queueARN := strings.Replace(topic.ARN, ":sns:", ":sqs:", 1)
-	policy, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{
-		"Effect": "Allow", "Principal": map[string]string{"Service": "sns.amazonaws.com"}, "Action": "sqs:SendMessage", "Resource": queueARN,
-		"Condition": map[string]any{"ArnEquals": map[string]string{"aws:SourceArn": topic.ARN}}}}})
+	operator, err := c.emulator.operator(ctx, region)
 	if err != nil {
 		return "", err
 	}
+	topicPolicy, queuePolicy := provisionPolicies(topic.ARN, queueARN, operator)
 	var queue struct{ QueueUrl string }
-	if err := c.sqs(ctx, region, "CreateQueue", map[string]any{"QueueName": provisionName, "Attributes": map[string]string{"Policy": string(policy), "VisibilityTimeout": "30"}}, &queue); err != nil || queue.QueueUrl == "" {
+	if err := c.sqs(ctx, region, "CreateQueue", map[string]string{"QueueName": provisionName}, &queue); err != nil || queue.QueueUrl == "" {
+		return "", failed
+	}
+	if err := c.sqs(ctx, region, "SetQueueAttributes", map[string]any{"QueueUrl": queue.QueueUrl, "Attributes": map[string]string{"Policy": queuePolicy, "VisibilityTimeout": "30"}}, nil); err != nil {
+		return "", failed
+	}
+	if _, status, err = c.emulator.query(ctx, region, "sns", url.Values{"Action": {"SetTopicAttributes"}, "Version": {snsVersion}, "TopicArn": {topic.ARN}, "AttributeName": {"Policy"}, "AttributeValue": {topicPolicy}}); err != nil || status != http.StatusOK {
 		return "", failed
 	}
 	_, status, err = c.emulator.query(ctx, region, "sns", url.Values{"Action": {"Subscribe"}, "Version": {snsVersion}, "TopicArn": {topic.ARN}, "Protocol": {"sqs"}, "Endpoint": {queueARN},
@@ -198,6 +203,42 @@ func (c *provisionChannel) open(ctx context.Context, region string) (string, err
 		c.serve(region, topic.ARN, queue.QueueUrl)
 	}()
 	return topic.ARN, nil
+}
+
+// provisionPolicies keep everybody but the emulator's CloudFormation from
+// sending a request, and everybody but this simulator from reading one.
+// CloudFormation sends without asking the policy of the topic. A call that it
+// makes for somebody names it in aws:CalledVia.
+func provisionPolicies(topic, queue, operator string) (forTopic, forQueue string) {
+	others := map[string]any{"ArnNotEquals": map[string]string{"aws:PrincipalArn": operator}}
+	return policyDocument(
+			policyStatement{"Sid": "OnlyCloudFormationPublishes", "Effect": "Deny", "Principal": "*", "Action": "sns:Publish", "Resource": topic, "Condition": map[string]any{"Null": map[string]string{"aws:CalledVia": "true"}}},
+			policyStatement{"Sid": "OnlyTheOperatorManages", "Effect": "Deny", "Principal": "*", "Resource": topic, "Condition": others,
+				"Action": []string{"sns:SetTopicAttributes", "sns:AddPermission", "sns:RemovePermission", "sns:DeleteTopic", "sns:Subscribe"}},
+		), policyDocument(
+			policyStatement{"Effect": "Allow", "Principal": map[string]string{"Service": "sns.amazonaws.com"}, "Action": "sqs:SendMessage", "Resource": queue, "Condition": map[string]any{"ArnEquals": map[string]string{"aws:SourceArn": topic}}},
+			policyStatement{"Effect": "Deny", "Principal": "*", "Action": "sqs:SendMessage", "Resource": queue, "Condition": map[string]any{"ArnNotEquals": map[string]string{"aws:SourceArn": topic}}},
+			policyStatement{"Effect": "Deny", "Principal": "*", "NotAction": "sqs:SendMessage", "Resource": queue, "Condition": others},
+		)
+}
+
+type policyStatement map[string]any
+
+func policyDocument(statements ...policyStatement) string {
+	data, _ := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": statements})
+	return string(data)
+}
+
+// operator returns the ARN that the AWS Emulator gives to this simulator.
+func (e *localEmulator) operator(ctx context.Context, region string) (string, error) {
+	data, status, err := e.query(ctx, region, "sts", url.Values{"Action": {"GetCallerIdentity"}, "Version": {routeVersions["sts"]}})
+	var identity struct {
+		ARN string `xml:"GetCallerIdentityResult>Arn"`
+	}
+	if err != nil || status != http.StatusOK || xml.Unmarshal(data, &identity) != nil || !strings.HasPrefix(identity.ARN, "arn:aws:iam::") {
+		return "", errors.New("cannot read the identity of this simulator in the AWS Emulator")
+	}
+	return identity.ARN, nil
 }
 
 func (c *provisionChannel) serve(region, topic, queue string) {
@@ -412,8 +453,7 @@ func (c *provisionChannel) listed(ctx context.Context, region, stack, logical st
 }
 
 // asks waits until the stack of a request changes its resource in this way.
-// Whoever has read a request can publish it again, which must have no effect on
-// a stack at rest.
+// A message can arrive again when its stack is at rest. Then it has no effect.
 func (c *provisionChannel) asks(ctx context.Context, region string, request customRequest, status string) bool {
 	return c.poll(ctx, func() bool {
 		return slices.ContainsFunc(c.operation(ctx, region, request), func(event stackResource) bool { return event.Status == status })
