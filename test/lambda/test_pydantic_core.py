@@ -918,6 +918,10 @@ def validator_boundary_cases():
         valid(f'chain {key}', schema, 'x')
         valid(f'chain {key}', schema, [1])
 
+    to_r = cs.definition_reference_schema('r')
+    early = cs.definitions_schema(cs.list_schema(cs.definition_reference_schema('s')), [
+        {**to_r, 'ref': 's'}, {**cs.union_schema([(cs.definition_reference_schema('s'), 'label'), cs.int_schema()]), 'ref': 'r'}])
+    record('title with a definition named before its target', lambda: SchemaValidator(early).validate_python(1))
     for kind in ('nullable', 'default'):
         endless = cs.definitions_schema(cs.definition_reference_schema('r'), [{'type': kind, 'schema': cs.definition_reference_schema('r'), 'ref': 'r'}])
         record(f'endless {kind}', lambda: SchemaValidator(endless).validate_python(1))

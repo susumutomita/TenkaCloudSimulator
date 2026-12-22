@@ -2847,7 +2847,8 @@ def _union(c, s, config):
             st.count_fields(count)
         return best[0]
 
-    names = ','.join(node.name if label is None else label for label, node in choices)
+    # Every name is read, also behind a label, because the first reading settles the name of a definition.
+    names = ','.join(name if label is None else label for label, name in [(label, node.name) for label, node in choices])
     return _Node(f'union[{names}]', first if mode == 'left_to_right' else smart)
 
 
