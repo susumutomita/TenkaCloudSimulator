@@ -222,7 +222,11 @@ layer version ARN. The flag can be repeated.
 
 The simulator reads the template of `CreateStack`, `UpdateStack` and
 `CreateChangeSet`, and asks the emulator for each managed policy and layer the
-template names. It changes only the references that the emulator cannot
+template names. An ARN can be text, or `Fn::Join` and both forms of `Fn::Sub` can
+make it from text, numbers and `AWS::Partition`, `AWS::Region` and
+`AWS::URLSuffix`. It can also be a branch of `Fn::If`. An ARN that depends on
+anything else, or that a function makes longer than 2,048 bytes, goes to the
+emulator as it is. Tenka changes only the references that the emulator cannot
 resolve:
 
 - A copied policy is a customer managed policy under `/tenka/aws-managed/`. Its
@@ -231,9 +235,11 @@ resolve:
   The zip file has at most 50 MiB, also after Tenka replaced a native module.
 - Each request compares the copies again. A policy copy that somebody changed is
   refused, and a changed zip file becomes a new layer version. When the emulator
-  has the original, the stack gets the original. If Tenka cannot read the list of
-  versions, or a version that could be the copy, the request fails and nothing is
-  published.
+  has the original, the stack gets the original. If Tenka cannot read every page
+  of the list of versions, or a version that could be the copy, the request fails
+  and nothing is published. The same is true if the list names a version of
+  another layer, region or account. The request also fails if the emulator
+  answers the publication with such a version or with other content.
 - A Node.js function gets one more layer, `tenka-node-compat`, and a
   `--require` option in `NODE_OPTIONS`. The layer adds `AbortSignal.abort`,
   `AbortSignal.any`, `AbortSignal.timeout`, `TextEncoder.encodeInto`,
@@ -304,9 +310,12 @@ resolve:
   50 uploads or deletions. This check covers the policies of the role. It does
   not read the policy of a bucket or a key, so a `Deny` there has no effect on
   the copy. The deployment fails if a statement for one of its steps has a
-  condition whose value Tenka does not know, such as `aws:SourceIp`. It also
-  fails if the sources or the files exceed 512 MiB, or if its result exceeds the
-  4,096 bytes that CloudFormation accepts.
+  condition whose value Tenka does not know, such as `aws:SourceIp`. A statement
+  for other actions or other resources does not count, but one with a policy
+  variable in its resource does. The deployment also fails if the emulator
+  answers a question about the role or its policies incompletely, if the sources
+  or the files exceed 512 MiB, or if its result exceeds the 4,096 bytes that
+  CloudFormation accepts.
   A slash at the start of the destination prefix is a part of the keys, so
   `/web` and `web` are two destinations. Only the prefix `/` means none.
   Before it changes a bucket, Tenka reads the sources and refuses what it cannot
@@ -383,9 +392,12 @@ emulator has, or that contains a nested stack, fails before the stack is
 created. So does a template with a repeated key, which two parsers can read
 differently, one whose `Metadata` is not an object, and YAML that has no exact
 JSON form: anchors, aliases, merge keys, several documents, and tags such as
-`!!set` or `!!binary`. A plain number that JSON would change, such as `010` or
-`1.50`, stays text, as in CloudFormation. A template that needs more than 51,200
-bytes after the change also fails. Pass that one with `TemplateURL`. In a stack that the
+`!!set` or `!!binary`. JSON with a comment is YAML. Tenka also refuses YAML that
+it cannot read, even if the emulator can, such as the directive `%YAML 1.2` or the
+escape `\/` in a template with a comment. A plain number that JSON would change,
+such as `010` or `1.50`, stays text, as in CloudFormation. A template that needs
+more than 51,200 bytes after the change also fails. Pass that one with
+`TemplateURL`. In a stack that the
 [resource providers](#cloudformation-resource-providers) divide, Tenka changes
 the part that goes to the emulator, and only a template within that limit works.
 
