@@ -770,7 +770,7 @@
     },
     {
       "path": "internal/azure/entragraph/settings_test.go",
-      "sha256": "7585d99df11b55037b9030b68479613662067290c5f1517408ef191cedcfb33c",
+      "sha256": "c146a154be10883159b44d4c7eefd9dd766d9191406e97a0cf8452a1786d2e83",
       "disposition": "modeled",
       "reason": "Exercises settings, authority, storage, assignment and lookup.",
       "models": [
@@ -1005,7 +1005,7 @@
     },
     {
       "path": "internal/azure/entraidp/fixture_test.go",
-      "sha256": "b4b539656507ae5f0bbd2d4b6c8e0ec9c5f9b3e002b8dd75f90b893006af8138",
+      "sha256": "d39cd1b504657832789f23611a43df2770c9475dd85d21ad16df65e5ba759774",
       "disposition": "test-support",
       "reason": "Checks the one name format in the metadata of the enrolled fixture.",
       "models": []
@@ -1228,7 +1228,7 @@
     },
     {
       "path": "internal/azure/entraidp/tenant_test.go",
-      "sha256": "82c26e244f3b3d01dd5c269f38d9a4559138d073ee733b4e01d099a490f04a10",
+      "sha256": "5abfe9f6d28d7f91ff83876387303a7b4d2b5b013463d7dd6a96c351cc65ffef",
       "disposition": "modeled",
       "reason": "Exercises request rules, parallel sign-ins, changed settings and refusals.",
       "models": [
