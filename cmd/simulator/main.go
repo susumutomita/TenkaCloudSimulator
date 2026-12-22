@@ -88,6 +88,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		historyEnv[name] = true
 		return nil
 	})
+	buildOptions := registerBuildFlags(flags)
 	clockFD := flags.Int("battle-clock-proof-fd", 0, "Managed Linux launcher private clock pipe (only 3)")
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
 	var orgMembers []string
@@ -307,6 +308,14 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if err := routes.CheckBuildActions(actions, *childFD != 0); err != nil {
 		return err
 	}
+	containers, err := aws.NewContainerBuilds(*buildOptions, routes)
+	if err != nil {
+		return err
+	}
+	if containers != nil && (*workerFD != 0 || *profileDir == "") {
+		return errors.New("--build-engine requires --aws-sdk-dir and replaces --codebuild-worker-fd")
+	}
+	options.ContainerBuilds = containers
 	if *workerFD != 0 {
 		if *workerFD < 3 || *workerFD > 1023 || *remote || *unsafe || *battleRuntime != "" || *clockFD != 0 || routes.CodeBuildSource() == nil {
 			return errors.New("isolated worker requires authenticated local CodeBuild and IAM routes")
@@ -374,6 +383,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, closeState()) }()
+	defer containers.Close()
 	scheme := "http"
 	if !*unsafe {
 		token, err := operatorToken(*tokenFile)
@@ -396,6 +406,10 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			defer func() { result = errors.Join(result, cleanup()) }()
 			l = wrapped
 			scheme = "https"
+			if err := attachBuilds(containers, l.Addr().String(), *profileDir); err != nil {
+				_ = l.Close()
+				return err
+			}
 		}
 		fmt.Fprintf(output, "Operator token file: %s (never share with participants)\n", *tokenFile)
 		if *showToken && interactiveTokenOutput(output) {

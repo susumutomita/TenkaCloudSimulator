@@ -216,6 +216,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		return nil, nil, err
 	}
 	options.AWSRoutes.ConfigureBuilds(&catalogConfig, options.BuildWorker, cloudWatchLogs)
+	options.ContainerBuilds.Configure(&catalogConfig)
 	catalogConfig.CloudControl = cloudControl.InvokeCloudControl
 	organizationStore, err := organizations.New(store.Database(), catalogConfig.Account, options.OrganizationsMembers, identities.DecisionSnapshot)
 	if err != nil {
