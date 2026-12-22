@@ -220,7 +220,7 @@ class WorkflowTests(unittest.TestCase):
         r'git diff --exit-code --( [\w./-]+)+',
         r'node --test( (test/console|tools/console/tests?)/[\w.*-]+\.test\.mjs)+',
         r'python3 test/ci/release_pipeline\.py',
-        r'node --test test/lambda/node-compat\.test\.mjs',
+        r'node --test test/lambda/node-(compat|egress|stream)\.test\.mjs',
         r'python3 test/lambda/test_pkgutil\.py',
         # The native pydantic_core to compare with; its versions are pinned.
         r'python3 -m venv /tmp/simulator-pydantic',
