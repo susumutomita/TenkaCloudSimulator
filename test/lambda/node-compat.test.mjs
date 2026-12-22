@@ -197,6 +197,7 @@ test("reads written text in the encoding of the stream like Node.js", () => {
     ...["abc", "a", "abzz", "zz"].flatMap(text => ["hex", "HEX"].flatMap(encoding => [
       signer => signer.update(text, encoding), signer => { signer.write(text, encoding); }, signer => signer.end(text, encoding),
     ])),
+    signer => signer.update(Buffer.from("abc"), "hex"),
     signer => signer.end(null, "bogus"),
     signer => signer.end(undefined),
     ...["buffer", "bogus", "UCS2", "latin1", "hex", 5].flatMap(encoding => [
@@ -413,6 +414,12 @@ test("discards an unheard combined signal of a live source", async () => {
   };
   heard("listener", (signal, listener) => signal.addEventListener("abort", listener));
   heard("onabort", (signal, listener) => { signal.onabort = listener; });
+  // A removal counts, whatever the signal in its options says.
+  heard("removed with options", (signal, listener) => {
+    signal.addEventListener("abort", listener);
+    signal.removeEventListener("abort", listener, {signal: AbortSignal.abort()});
+    dropped.push(new WeakRef(signal));
+  });
   heard("removed", (signal, listener) => {
     signal.addEventListener("abort", listener);
     signal.removeEventListener("abort", listener);
@@ -424,6 +431,14 @@ test("discards an unheard combined signal of a live source", async () => {
   }
   assert.deepEqual(dropped.map(ref => ref.deref()).filter(Boolean), []);
   assert.equal(getEventListeners(source.signal, "abort").length, 1);
+  // A source that no combined signal follows any more is not listened to.
+  const alone = new AbortController();
+  AbortSignal.any([alone.signal]);
+  for (let turn = 0; turn < 3; turn++) {
+    await sleep(1);
+    gc();
+  }
+  assert.equal(getEventListeners(alone.signal, "abort").length, 0);
   source.abort("late");
   assert.deepEqual(calls, ["listener", "onabort"]);
   assert.equal(getEventListeners(source.signal, "abort").length, 0);
