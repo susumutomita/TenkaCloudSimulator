@@ -15,6 +15,9 @@ const (
 	trailSlack = 2 * time.Second
 	// trailDelay is how much later a busy emulator can record a call.
 	trailDelay = 30 * time.Second
+	// trailSettle is how long a call can stay unrecorded after its operation
+	// began, when an earlier call can be mistaken for it.
+	trailSettle = 5 * time.Second
 )
 
 // stackCalls are the calls that start an operation of a stack.
@@ -32,9 +35,12 @@ type stackCall struct {
 // the last status that the stack had in it.
 type stackOperation struct {
 	id          string
-	start       time.Time
+	start, end  time.Time
 	first, last string
+	crowded     bool // Another one of this kind ended just before it.
 }
+
+func (o stackOperation) deletes() bool { return o.first == "DELETE_IN_PROGRESS" }
 
 // starter returns the access key that started the running operation of a stack.
 // The emulator's own records decide, so it also holds for a call that did not
@@ -43,13 +49,12 @@ type stackOperation struct {
 func (c *provisionChannel) starter(ctx context.Context, region, stack string) (string, error) {
 	operation, ok := c.running(ctx, region, stack)
 	var keys []string
-	if ok {
-		c.poll(ctx, func() bool {
-			keys, ok = c.starters(ctx, region, stack, operation)
-			return ok && len(keys) != 0
-		})
-	}
-	if !ok || len(keys) != 1 {
+	begun := time.Now()
+	if !ok || !c.poll(ctx, func() bool {
+		found, exact, ok := c.starters(ctx, region, stack, operation)
+		keys = found
+		return ok && len(keys) != 0 && (exact || !operation.crowded || time.Since(begun) >= c.settle)
+	}) || len(keys) != 1 {
 		return "", errors.New("cannot find out who changes the stack")
 	}
 	return keys[0], nil
@@ -76,7 +81,7 @@ func (c *provisionChannel) running(ctx context.Context, region, stack string) (s
 		for _, event := range page.Events {
 			at := slices.IndexFunc(found, func(operation stackOperation) bool { return operation.id == event.Operation })
 			if at < 0 {
-				at, found = len(found), append(found, stackOperation{id: event.Operation})
+				at, found = len(found), append(found, stackOperation{id: event.Operation, end: event.Time})
 			}
 			operation := &found[at]
 			operation.start = event.Time
@@ -90,6 +95,7 @@ func (c *provisionChannel) running(ctx context.Context, region, stack string) (s
 				continue
 			}
 			if !strings.HasSuffix(found[0].first, "ROLLBACK_IN_PROGRESS") || !strings.HasSuffix(operation.last, "_IN_PROGRESS") {
+				found[0].crowded = operation.last != "REVIEW_IN_PROGRESS" && strings.HasPrefix(operation.last, "DELETE_") == found[0].deletes() && found[0].start.Sub(operation.end) < trailSlack
 				return found[0], found[0].id != ""
 			}
 			found = found[at:]
@@ -107,7 +113,8 @@ func (c *provisionChannel) running(ctx context.Context, region, stack string) (s
 // starters returns the access keys of the calls that can have started an
 // operation. CloudTrail relates most calls to their operation. If it relates
 // none, a call counts that names the stack and came at the time of the start.
-func (c *provisionChannel) starters(ctx context.Context, region, stack string, operation stackOperation) (keys []string, ok bool) {
+// Such a result is not exact.
+func (c *provisionChannel) starters(ctx context.Context, region, stack string, operation stackOperation) (keys []string, exact, ok bool) {
 	input := map[string]any{"StartTime": operation.start.Add(-trailSlack).Unix(), "EndTime": operation.start.Add(trailDelay).Unix(),
 		"LookupAttributes": []any{map[string]string{"AttributeKey": "EventSource", "AttributeValue": "cloudformation.amazonaws.com"}}}
 	for {
@@ -116,32 +123,32 @@ func (c *provisionChannel) starters(ctx context.Context, region, stack string, o
 			NextToken string
 		}
 		if err := c.emulator.jsonCall(ctx, region, "cloudtrail", cognitoMedia, lookupEvents, input, &page); err != nil {
-			return nil, false
+			return nil, false, false
 		}
 		for _, event := range page.Events {
 			var call stackCall
 			if json.Unmarshal([]byte(event.CloudTrailEvent), &call) != nil {
-				return nil, false
+				return nil, false, false
 			}
 			if call.ErrorCode != "" || !slices.Contains(stackCalls, call.EventName) {
 				continue
 			}
 			key := call.UserIdentity.AccessKeyId
 			if id := call.ResponseElements.OperationId; id == operation.id {
-				return []string{key}, true
-			} else if id != "" || (call.EventName == "DeleteStack") != (operation.first == "DELETE_IN_PROGRESS") {
+				return []string{key}, true, true
+			} else if id != "" || (call.EventName == "DeleteStack") != operation.deletes() {
 				continue
 			}
 			named, ok := c.names(ctx, region, stack, call)
 			if !ok {
-				return nil, false
+				return nil, false, false
 			}
 			if named && !slices.Contains(keys, key) {
 				keys = append(keys, key)
 			}
 		}
 		if page.NextToken == "" || page.NextToken == input["NextToken"] {
-			return keys, true
+			return keys, false, true
 		}
 		input["NextToken"] = page.NextToken
 	}

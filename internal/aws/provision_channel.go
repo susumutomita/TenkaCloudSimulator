@@ -40,6 +40,7 @@ type provisionChannel struct {
 	stop     context.CancelFunc
 	workers  sync.WaitGroup
 	patience time.Duration // how long a new pool may stay unlisted
+	settle   time.Duration // see trailSettle
 	deadline time.Duration // for the work of one request
 	pause    time.Duration // the shortest time between a request and its answer
 
@@ -54,7 +55,7 @@ type provisionChannel struct {
 
 func newProvisionChannel(emulator *localEmulator) *provisionChannel {
 	ctx, stop := context.WithCancel(context.Background())
-	return &provisionChannel{emulator: emulator, ctx: ctx, stop: stop, patience: 10 * time.Second, deadline: deploymentDeadline, pause: answerPause, topics: map[string]string{}, drains: map[string]bool{}, answers: map[[sha256.Size]byte][]byte{}}
+	return &provisionChannel{emulator: emulator, ctx: ctx, stop: stop, patience: 10 * time.Second, settle: trailSettle, deadline: deploymentDeadline, pause: answerPause, topics: map[string]string{}, drains: map[string]bool{}, answers: map[[sha256.Size]byte][]byte{}}
 }
 
 func (c *provisionChannel) close() {

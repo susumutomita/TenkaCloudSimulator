@@ -92,8 +92,13 @@ func TestTheStarterOfAnOperation(t *testing.T) {
 		"a rollback after a failure":    {stack("back", "UPDATE_ROLLBACK_IN_PROGRESS", 9) + stack("up", "UPDATE_FAILED", 6) + stack("up", "UPDATE_IN_PROGRESS", 5), []trailEvent{{9, trailCall("RollbackStack", "b", `"responseElements":{"operationId":"back"}`)}, own("a", "up")}, "b"},
 		"its caller is not recorded":    {stack("back", "UPDATE_ROLLBACK_IN_PROGRESS", 9) + stack("up", "UPDATE_FAILED", 6) + stack("up", "UPDATE_IN_PROGRESS", 5), []trailEvent{own("a", "up")}, ""},
 		"a deletion during an update":   {stack("gone", "DELETE_IN_PROGRESS", 6) + stack("up", "UPDATE_IN_PROGRESS", 5), []trailEvent{{6, trailCall("DeleteStack", "b", named("s"))}, own("a", "up")}, "b"},
+		"a deletion after another":      {stack("two", "DELETE_IN_PROGRESS", 7) + stack("one", "DELETE_FAILED", 6) + stack("one", "DELETE_IN_PROGRESS", 5), []trailEvent{{5, trailCall("DeleteStack", "a", named("s"))}}, ""},
 		"a deletion without its record": {stack("gone", "DELETE_IN_PROGRESS", 6) + stack("up", "UPDATE_IN_PROGRESS", 5), []trailEvent{{5, trailCall("ExecuteChangeSet", "a", named("s"))}}, ""},
 		"a change set, not a deletion":  {stack("up", "UPDATE_IN_PROGRESS", 5), []trailEvent{{6, trailCall("DeleteStack", "b", named("s"))}, {5, trailCall("ExecuteChangeSet", "a", named("s"))}}, "a"},
+		"a change set after another":    {stack("two", "UPDATE_IN_PROGRESS", 7) + stack("one", "UPDATE_COMPLETE", 6) + stack("one", "UPDATE_IN_PROGRESS", 5), []trailEvent{{5, trailCall("ExecuteChangeSet", "a", named("s"))}}, ""},
+		"a change set some time later":  {stack("two", "UPDATE_IN_PROGRESS", 7) + stack("one", "UPDATE_COMPLETE", 3) + stack("one", "UPDATE_IN_PROGRESS", 2), []trailEvent{{7, trailCall("ExecuteChangeSet", "a", named("s"))}}, "a"},
+		"the first change set":          {stack("two", "CREATE_IN_PROGRESS", 7) + stack("one", "REVIEW_IN_PROGRESS", 6), []trailEvent{{7, trailCall("ExecuteChangeSet", "a", named("s"))}}, "a"},
+		"an ID after another operation": {stack("two", "UPDATE_IN_PROGRESS", 7) + stack("one", "UPDATE_COMPLETE", 6) + stack("one", "UPDATE_IN_PROGRESS", 5), []trailEvent{own("a", "two")}, "a"},
 		"a call of a busy emulator":     {stack("up", "UPDATE_IN_PROGRESS", 1), []trailEvent{own("a", "up")}, "a"},
 		"no operation ID":               {stack("", "UPDATE_IN_PROGRESS", 5), []trailEvent{{5, trailCall("UpdateStack", "a", named("s"))}}, ""},
 		"no events":                     {"", []trailEvent{own("a", "up")}, ""},
@@ -108,6 +113,29 @@ func TestTheStarterOfAnOperation(t *testing.T) {
 		}
 		if got, err := deployChannel(t, f).starter(t.Context(), "us-east-1", testStack); got != test.want || (err == nil) != (test.want != "") {
 			t.Errorf("%s: %q %v", name, got, err)
+		}
+	}
+	// Two callers change the stack one after the other, and the record of the
+	// second one is late.
+	for late, want := range map[string]string{"b": "", "a": "a"} {
+		f, asked := newFakeEmulator(t), 0
+		channel := deployChannel(t, f)
+		channel.patience, channel.settle = 5*time.Second, 200*time.Millisecond
+		f.trail = []trailEvent{{5, trailCall("ExecuteChangeSet", "a", named("s"))}}
+		f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+			switch operation {
+			case "LookupEvents":
+				if asked++; asked == 2 {
+					f.trail = append(f.trail, trailEvent{7, trailCall("ExecuteChangeSet", late, named("s"))})
+				}
+			case "DescribeStackEvents":
+				fmt.Fprintf(w, "<R><DescribeStackEventsResult><StackEvents>%s</StackEvents></DescribeStackEventsResult></R>", stack("two", "UPDATE_IN_PROGRESS", 7)+stack("one", "UPDATE_COMPLETE", 6)+stack("one", "UPDATE_IN_PROGRESS", 5))
+				return true
+			}
+			return false
+		}
+		if got, err := channel.starter(t.Context(), "us-east-1", testStack); got != want {
+			t.Errorf("the second caller is %s: %q %v", late, got, err)
 		}
 	}
 	// CloudTrail can record a call after the first request arrives.
