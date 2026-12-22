@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "5e0575edd97a33b884ad78fab8da08d2be4fc6d3",
+  "base_sha": "fb90437fa1176ac5b8f434856391185a27257301",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -199,7 +199,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "90c9a64a783fa6c97ee5f1da8c8ec839a741c47daa50c6c3115fecf58c9e85c4",
+      "sha256": "21872a2959994036141e0d8b77418392845a041f578cda4d92dc97ac0aed2186",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -432,7 +432,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/federated_import.go",
-      "sha256": "f652bc61dc935002557d7681ee4d4a090191871541db57a944e2925976d01261",
+      "sha256": "82fb3e62bb7510e33449e698a19f2ecd720a9c11f4697c13d7aa7ca3bd5ae3aa",
       "disposition": "modeled",
       "reason": "Adds the user of a first sign-in to the pool after the sign-up trigger has allowed it, and removes the user if the sign-in cannot finish.",
       "models": [
@@ -453,7 +453,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/federated_import_test.go",
-      "sha256": "601f9065284d90712c439a579d96dc7cca19ef0dc970c2b2563e1d94cf425c53",
+      "sha256": "422357bde38ce94d36a255a3ad985a7fb81fc3fbb30512a6d89ec053344dd497",
       "disposition": "modeled",
       "reason": "Exercises the single trigger run, required attributes and the removal after a failure.",
       "models": [
@@ -1275,7 +1275,7 @@
     },
     {
       "path": "internal/aws/provision_stacks_test.go",
-      "sha256": "39f142e507d652edb01844dddb45dcb7eb1d2c66a2d39af73c7f34a5c7843787",
+      "sha256": "c6259ca2cefac62ddffecff22596e425eb58f5ede7cf8b5bd922ecc573b4d6d0",
       "disposition": "modeled",
       "reason": "Exercises preparation, refusals, caller identity and the custom resource exchange.",
       "models": [
@@ -1299,7 +1299,7 @@
     },
     {
       "path": "internal/aws/role_policies.go",
-      "sha256": "7e186203ad7c0f8f8822ca0229cbba50a83f7519492b0f4fdc82332bda9531d9",
+      "sha256": "1a297921a5b5f60d9b1e2e98b1a110d1c50a8e86aa64028b0652ef3fdda426f5",
       "disposition": "modeled",
       "reason": "Asks the emulator's IAM whether a role may act on a resource, and refuses policies whose conditions it cannot state.",
       "models": [
@@ -1323,7 +1323,7 @@
     },
     {
       "path": "internal/aws/role_policies_test.go",
-      "sha256": "aa0e33ad8facbc2b5bd8ec23ae2d4139e328ac95f06e0b6219aeaf70b340ae1a",
+      "sha256": "7e4002fde3f35c5e084b13111d90c235ff8d55f16fc22c374797b19d5b452c23",
       "disposition": "modeled",
       "reason": "Exercises the stated context, unknown conditions, the permissions boundary and a replaced role.",
       "models": [
@@ -1347,7 +1347,7 @@
     },
     {
       "path": "internal/aws/routed_import_test.go",
-      "sha256": "34209a947f5bea7b1f7e785537f377b19d0d804ae8b7429152f2165e2b74b3a8",
+      "sha256": "4244b7394ad4e21accfb3aa80a9cbf275d1f1556349928bbce9ad949f3191a2c",
       "disposition": "modeled",
       "reason": "Exercises the emulator's import job, its outcomes and its failures.",
       "models": [
