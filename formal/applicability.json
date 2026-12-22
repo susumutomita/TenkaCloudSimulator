@@ -59,7 +59,7 @@
     },
     {
       "path": "internal/aws/emulator_resources_test.go",
-      "sha256": "ae2d73c0ad235c65acde1b92bb430b8cd45280d89e0367c9574b59b729aa6505",
+      "sha256": "0c96f26e2b6bcf18b680f6bc8fd482f3c8a29b4cd45f9ef5c8fe486c7c7ea562",
       "disposition": "modeled",
       "reason": "Tests that the lists follow the delegation, and that a failure or an answer without a list is not shown as an empty list.",
       "models": [
@@ -389,7 +389,7 @@
     },
     {
       "path": "tools/console/test/emulator-resources.test.mjs",
-      "sha256": "779ece875941dbaf4b9e9ce940481521ca82241ef48c1f133bf44163920d112e",
+      "sha256": "82611dce41cba79e17b420debfa916ec29c3fdf33aa83c3134f2964ad7def53a",
       "disposition": "modeled",
       "reason": "Shows a read-only list for a delegated service in place of the simulator's page, or above it. A new read stops the one before it, and only the reply of the current read is shown. A failed read stays visible. The catalog keeps its selection when a list appears. Rendering and React scheduling are checked in a browser.",
       "models": [
