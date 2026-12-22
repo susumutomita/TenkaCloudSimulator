@@ -147,6 +147,11 @@ separately started local AWS Emulator. An explicit `--aws-emulator-dir`
 supplies the local port and TLS configuration. Clients keep one
 `AWS_ENDPOINT_URL`. The default startup requires no second process.
 
+You can also keep the owners in a Cedar policy file with
+[`--aws-delegation-policy`](docs/aws-service-routing.md#name-the-owners-in-a-policy-file).
+To move a service between the two emulators, edit the file. Add
+`--print-aws-delegation` to list the resolved owners without starting.
+
 With S3 delegated, a client can read bucket encryption settings and upload
 large objects in parts. Each request and response is limited to 16 MiB.
 The selected S3 backend owns the upload ID, parts and final object.

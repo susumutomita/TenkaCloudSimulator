@@ -79,6 +79,34 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 	if len(flags) == 0 && dir == "" {
 		return nil, nil
 	}
+	r, err := assignRoutes(flags)
+	if err != nil {
+		return nil, err
+	}
+	for _, external := range r.external {
+		if external {
+			e, err := openLocalEmulator(dir)
+			if err != nil {
+				return nil, err
+			}
+			r.emulator = e
+			return r, nil
+		}
+	}
+	if dir != "" {
+		return nil, errors.New("--aws-emulator-dir requires an aws-emulator route")
+	}
+	return r, nil
+}
+
+// CheckServiceRoutes reports whether the assignments can be used together.
+// It opens no file and no connection.
+func CheckServiceRoutes(flags []string) error {
+	_, err := assignRoutes(flags)
+	return err
+}
+
+func assignRoutes(flags []string) (*ServiceRoutes, error) {
 	r := &ServiceRoutes{external: map[string]bool{}}
 	edge := false
 	for _, flag := range flags {
@@ -178,19 +206,6 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 				return nil, err
 			}
 		}
-	}
-	for _, external := range r.external {
-		if external {
-			e, err := openLocalEmulator(dir)
-			if err != nil {
-				return nil, err
-			}
-			r.emulator = e
-			return r, nil
-		}
-	}
-	if dir != "" {
-		return nil, errors.New("--aws-emulator-dir requires an aws-emulator route")
 	}
 	return r, nil
 }

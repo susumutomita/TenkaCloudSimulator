@@ -207,17 +207,24 @@ func TestCodeBuildProjectRoutingWithoutWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Start the regular binary's listener and stop as soon as it is ready.
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	var output bytes.Buffer
-	args := []string{"--listen=127.0.0.1:0", "--state=:memory:", "--token-file", filepath.Join(root, "operator"),
-		"--aws-sdk-dir", filepath.Join(root, "sdk"), "--aws-emulator-dir", dir,
-		"--aws-route=*=aws-emulator", "--aws-route=codebuild=tenka", "--aws-route=codebuild.projects=aws-emulator"}
-	if err := run(ctx, args, &output); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(output.String(), "AWS simulation endpoint https://127.0.0.1:") {
-		t.Fatal("missing SDK endpoint")
+	policy := writePolicy(t, `permit (principal == Emulator::"aws", action in [Action::"serve", Action::"provision"], resource);
+forbid (principal == Emulator::"aws", action, resource == Service::"codebuild");
+permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"codebuild");`)
+	for form, owners := range map[string][]string{
+		"flags":  {"--aws-route=*=aws-emulator", "--aws-route=codebuild=tenka", "--aws-route=codebuild.projects=aws-emulator"},
+		"policy": {"--aws-delegation-policy", policy},
+	} {
+		// Start the regular binary's listener and stop as soon as it is ready.
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		var output bytes.Buffer
+		args := append([]string{"--listen=127.0.0.1:0", "--state=:memory:", "--token-file", filepath.Join(root, "operator-"+form),
+			"--aws-sdk-dir", filepath.Join(root, "sdk-"+form), "--aws-emulator-dir", dir}, owners...)
+		if err := run(ctx, args, &output); err != nil {
+			t.Fatalf("%s: %v", form, err)
+		}
+		if !strings.Contains(output.String(), "AWS simulation endpoint https://127.0.0.1:") {
+			t.Fatalf("%s: missing SDK endpoint", form)
+		}
 	}
 }

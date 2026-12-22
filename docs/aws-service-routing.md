@@ -60,6 +60,132 @@ Use a clean client configuration without pre-existing service endpoint overrides
 An SDK that does not support `AWS_ENDPOINT_URL` can use that same URL as an
 explicit client endpoint. For S3 select path-style addressing.
 
+## Name the owners in a policy file
+
+A [Cedar](https://docs.cedarpolicy.com/) policy file can replace the list of
+`--aws-route` flags. It answers one question for each part of AWS: which local
+emulator is permitted to handle it. When the AWS Emulator gains a feature you
+kept in Tenka, delete the statements that moved it.
+
+Start from [the sample policy](aws-delegation.cedar). Print the owners without
+opening a listener, then start with the same file.
+
+```sh
+dist/tenkacloud-simulator --aws-delegation-policy docs/aws-delegation.cedar \
+  --print-aws-delegation
+dist/tenkacloud-simulator --listen 127.0.0.1:4566 --state :memory: \
+  --aws-emulator-dir "$HOME/.aws/emulator/9328" \
+  --aws-delegation-policy docs/aws-delegation.cedar
+```
+
+| Element | Values |
+|---|---|
+| principal | `Emulator::"aws"`, `Emulator::"tenka"` |
+| `Action::"serve"` | Answer API calls for `Service::"ssm"` or `Operation::"codebuild:CreateProject"` |
+| `Action::"provision"` | Create a CloudFormation resource, such as `ResourceType::"AWS::EC2::Instance"` |
+| `Action::"expose"` | Open an optional route, such as `Feature::"cloudfront.viewers"` |
+
+An operation belongs to its service. `resource == Service::"codebuild"` moves
+the service but leaves its project operations. `resource in
+Service::"codebuild"` moves both.
+
+A resource type belongs to its namespace, such as `Service::"AWS::EC2"`. For
+the namespaces in [`signingNames`](../internal/aws/delegation/policy.go), it
+also belongs to the one service listed there, such as `Service::"ec2"`. That
+service is the same for every type of the namespace, even if the calls for a
+type are signed with another name:
+
+- The `AWS::Cognito` types `IdentityPool`, `IdentityPoolPrincipalTag` and
+  `IdentityPoolRoleAttachment` belong to `cognito-idp`, not to
+  `cognito-identity`.
+- `AWS::ECR::PublicRepository` belongs to `ecr`, not to `ecr-public`.
+
+A namespace belongs to nothing. `Service::"AWS::EC2"` is not in
+`Service::"ec2"`.
+
+This pair gives Systems Manager to Tenka:
+
+```cedar
+forbid (principal == Emulator::"aws", action == Action::"serve", resource == Service::"ssm");
+permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"ssm");
+```
+
+- Startup evaluates every supported service and operation group, each
+  namespace and resource type named in the file, and all other types together
+  (`provision *` in the printed list). Each needs exactly one owner.
+- Optional routes stay off until the emulator that implements them is
+  permitted to `expose` them. Their names equal the `--aws-route` names in the
+  sections below, and they keep the same requirements.
+- An unknown service, operation, action or route stops the startup. So does a
+  name of the wrong kind in the principal, action or resource scope, such as
+  `Service::"s3"` in a list of actions.
+- The principal, action and resource scope of each statement must match a
+  request together. `resource == Service::"AWS::EC2"` in place of
+  `resource in` stops the startup.
+- A `when` or `unless` condition is not checked that way. It can be false for
+  every request, and nothing reports that.
+- Resource types and namespaces are not checked against a list, because the
+  AWS Emulator can support types that this simulator does not know. Each one
+  that you name has a row in the printed list. Check its spelling there.
+- The five CodeBuild project operations move together. No other operation can
+  leave its service.
+- The owner of CloudFormation creates the resources in its stacks. A policy
+  that splits `provision` between the two emulators fails at startup. The
+  optional routes `cloudformation.resources` and `wafv2.cloudfront` are the
+  exception. While their `expose` rows are printed, Tenka creates the
+  [WAF resources described below](#cloudformation-resource-providers).
+- A policy assigns every service. It corresponds to `--aws-route '*=…'` with
+  exceptions. A list of `--aws-route` flags that leaves services out has no
+  equivalent policy. An omitted service uses its native handler without a
+  route. Keep using the flags if you depend on that.
+- The file is read at startup only. A failed request stays with its owner. The
+  file cannot be combined with `--aws-route`.
+- To change the file, write a new one and rename it over the old one. Do not
+  edit it in place while the simulator starts. A half-written file can look
+  complete while its last statements are still missing. Startup reads the file
+  twice and stops if it sees a change, but it cannot see every change. Check
+  the owners with `--print-aws-delegation`. On Windows, the rename can fail
+  while a simulator is reading the old file. Check that it succeeded, and
+  repeat it if necessary, before you start the simulator again.
+
+### What a policy file can contain
+
+The file uses a small part of Cedar. Cedar tools read some other parts
+differently, and a different reading could change an owner. Startup stops at a
+text outside this part and prints its line and column, even if the text is
+valid Cedar.
+
+- Statements start with `permit` or `forbid` and end with `;`. Templates and
+  annotations such as `@id("one")` are refused. Use comments instead.
+- The principal and resource scopes accept `==`, `in`, `is` and `is … in`. The
+  action scope accepts `==`, `in` and `in [ … ]`. A scope has no parentheses.
+- Conditions in `when { … }` and `unless { … }` combine tests with `&&` and
+  `||`. Parentheses can group tests, up to 16 levels deep. One `!` can stand
+  in front of `( … )` or `[ … ].contains( … )`. A statement has at most 100
+  tests. Use a list for more names.
+
+| Test | Example |
+|---|---|
+| `==`, `!=` | `resource != Service::"ssm"` |
+| `in` | `resource in [Service::"ssm", Service::"iam"]` |
+| `is` | `resource is Operation`, `resource is Operation in Service::"codebuild"` |
+| `.contains` | `[Service::"ssm", Service::"iam"].contains(resource)` |
+
+- Parentheses group whole tests only. Write names and `principal`, `action` or
+  `resource` without them, also in `.contains( … )`. In a condition, `in` and
+  `is … in` take one of these or a list. A list has no comma after its last
+  name.
+- A test compares `principal`, `action`, `resource` and names such as
+  `Service::"ssm"`. A list holds one or more names. Numbers, booleans, other
+  strings, attributes, `context`, `has`, `like`, `if` and functions are refused.
+- A name has no backslash, control character or line break between its quotes.
+- An AWS namespace or type that the simulator does not know has 1 to 64 ASCII
+  letters or digits in each part after `AWS::`.
+- The file is a regular file with at most 65,536 bytes of UTF-8 text. Comments
+  start with `//`. Lines end with LF or CRLF. Block comments are refused. So are
+  characters that an editor can hide or show as a line break, also in comments
+  and names. The joiner inside some emoji is one of them.
+
 ## Loopback CloudFront viewers
 
 AWS Emulator can report a distribution address that only listens inside
