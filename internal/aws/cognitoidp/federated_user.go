@@ -177,7 +177,7 @@ func (f *FederatedSignIn) signIn(ctx context.Context, pool userPool, domain stri
 		}
 		f.repair.Go(func() {
 			defer release()
-			Retry(f.repairs, open.remove)
+			Retry(f.repairs, bounded(open.remove))
 		})
 	}()
 	if err := f.admit(ctx, pool, triggers, triggerCall{pool: pool.Id, client: query.Get("client_id"), user: name}, who); err != nil {
@@ -310,16 +310,16 @@ func (f *FederatedSignIn) code(ctx context.Context, pool, domain string, query u
 	if err != nil {
 		return nil, err
 	}
-	restored := true
+	var left func(context.Context) error // what is still to put back
 	defer func() {
-		if restored {
+		if left == nil {
 			release()
 			return
 		}
-		// Nobody else reaches the pool before its requirement is back.
+		// Nobody else reaches the pool before that is done.
 		f.repair.Go(func() {
 			defer release()
-			Retry(f.repairs, func(ctx context.Context) error { return RestoreMFA(ctx, pools, pool) })
+			Retry(f.repairs, bounded(left))
 		})
 	}()
 	// Complete the change and its reversal even if the browser leaves.
@@ -331,13 +331,13 @@ func (f *FederatedSignIn) code(ctx context.Context, pool, domain string, query u
 	if err := pools.Pool(ctx, "AdminSetUserPassword", map[string]any{"UserPoolId": pool, "Username": name, "Password": once, "Permanent": true}, nil); err != nil {
 		return nil, err
 	}
-	lifted, err := liftMFA(ctx, pools, pool)
-	if lifted {
+	undo, err := liftMFA(ctx, pools, pool)
+	if undo != nil {
 		defer func() {
 			restore, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 			defer cancel()
-			if failure := RestoreMFA(restore, pools, pool); failure != nil {
-				restored = false
+			if failure := undo(restore, pools, pool); failure != nil {
+				left = func(ctx context.Context) error { return undo(ctx, pools, pool) }
 				target, err = nil, errors.Join(err, failure)
 			}
 		}()
@@ -385,25 +385,34 @@ func answersSignIn(target *url.URL, query url.Values) bool {
 //
 // The mark is the only permission to change the requirement. It is in the pool
 // before the requirement is lifted and until it is back. A pool without the
-// mark, or with another value, is as its owner wants it.
+// mark, or with another value, is as its owner wants it. The owner has no
+// conditional change, so a direct writer can still act between the last look
+// at the mark and the change.
 const (
 	PoolMFATag  = "tenka:mfa-required"
 	PoolMFAMark = "true"
 )
 
-// Retry repeats an attempt until it succeeds or ctx ends.
+// Retry repeats an attempt until it succeeds or ctx ends. The attempt limits
+// the time of its own steps.
 func Retry(ctx context.Context, attempt func(context.Context) error) {
 	for wait := 250 * time.Millisecond; ctx.Err() == nil; wait = min(2*wait, 10*time.Second) {
-		limited, cancel := context.WithTimeout(ctx, time.Minute)
-		err := attempt(limited)
-		cancel()
-		if err == nil {
+		if attempt(ctx) == nil {
 			return
 		}
 		select {
 		case <-ctx.Done():
 		case <-time.After(wait):
 		}
+	}
+}
+
+// bounded gives each run of a repair of one user or pool a minute.
+func bounded(attempt func(context.Context) error) func(context.Context) error {
+	return func(ctx context.Context) error {
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		return attempt(ctx)
 	}
 }
 
@@ -446,51 +455,68 @@ func readMark(ctx context.Context, pools ReservedPools, pool string) (poolMark, 
 	return poolMark{described.UserPool.Arn, value, present}, nil
 }
 
-// liftMFA reports whether the pool may have changed. Then RestoreMFA has to
-// follow, also after an error.
-func liftMFA(ctx context.Context, pools ReservedPools, pool string) (bool, error) {
+// liftMFA makes MFA optional in a pool that requires it. undo puts back what
+// it has changed, also after an error; it is nil if there is nothing to put
+// back. Until the lift is sent, that is only the mark.
+func liftMFA(ctx context.Context, pools ReservedPools, pool string) (undo func(context.Context, ReservedPools, string) error, err error) {
 	config, err := readMFA(ctx, pools, pool)
 	if err != nil || config["MfaConfiguration"] != "ON" {
-		return false, err
+		return nil, err
 	}
 	mark, err := readMark(ctx, pools, pool)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	if mark.present && !mark.lifted() {
-		return false, Conflict("The user pool has the tag " + PoolMFATag + " with a value that Tenka does not use. Remove the tag and start the sign-in again.")
+		return nil, Conflict("The user pool has the tag " + PoolMFATag + " with a value that Tenka does not use. Remove the tag and start the sign-in again.")
 	}
 	if err := pools.Pool(ctx, "TagResource", map[string]any{"ResourceArn": mark.arn, "Tags": map[string]string{PoolMFATag: PoolMFAMark}}, nil); err != nil {
-		return true, err
+		return removeMark, err
+	}
+	// The settings can have changed while the pool got its mark.
+	if config, err = readMFA(ctx, pools, pool); err != nil || config["MfaConfiguration"] != "ON" {
+		return removeMark, err
 	}
 	// Without the mark, nobody would restore the requirement after a crash.
 	if mark, err = readMark(ctx, pools, pool); err != nil || !mark.lifted() {
-		return true, errors.Join(err, errors.New("the user pool did not keep the mark of its MFA requirement"))
+		return removeMark, errors.Join(err, errors.New("the user pool did not keep the mark of its MFA requirement"))
 	}
-	return true, config.apply(ctx, pools, pool, "OPTIONAL")
+	return RestoreMFA, config.apply(ctx, pools, pool, "OPTIONAL")
 }
 
 // RestoreMFA makes MFA required again in a pool that carries the mark, and
-// removes the mark. A pool that no longer allows MFA keeps that setting. Each
-// change follows a new and complete look at the pool. Only a look that finds no
-// mark or no pool ends the repair without an error.
+// removes the mark. A pool that no longer allows MFA keeps that setting.
 func RestoreMFA(ctx context.Context, pools ReservedPools, pool string) error {
+	return settleMark(ctx, pools, pool, true)
+}
+
+// removeMark removes the mark of a pool whose requirement was not lifted.
+func removeMark(ctx context.Context, pools ReservedPools, pool string) error {
+	return settleMark(ctx, pools, pool, false)
+}
+
+// settleMark brings a marked pool to its end without the mark. Each change
+// follows a new and complete look at the pool, with the mark read last. Only a
+// look that finds no mark or no pool ends without an error.
+func settleMark(ctx context.Context, pools ReservedPools, pool string, require bool) error {
 	for range 3 { // Restore the requirement, remove the mark, confirm.
 		mark, err := readMark(ctx, pools, pool)
+		var config poolMFA
+		if require && err == nil && mark.lifted() {
+			if config, err = readMFA(ctx, pools, pool); err == nil {
+				mark, err = readMark(ctx, pools, pool)
+			}
+		}
 		if ownerSays(err, "ResourceNotFoundException") || err == nil && !mark.lifted() {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		config, err := readMFA(ctx, pools, pool)
-		if err != nil {
-			return err
-		}
-		switch config["MfaConfiguration"] {
-		case "OPTIONAL":
+		switch mode := config["MfaConfiguration"]; {
+		case require && mode == "OPTIONAL":
 			err = config.apply(ctx, pools, pool, "ON")
-		case "ON", "OFF":
+		case !require || mode == "ON" || mode == "OFF":
 			err = pools.Pool(ctx, "UntagResource", map[string]any{"ResourceArn": mark.arn, "TagKeys": []string{PoolMFATag}}, nil)
 		default:
 			err = errors.New("the user pool did not report its MFA requirement")
@@ -499,5 +525,5 @@ func RestoreMFA(ctx context.Context, pools ReservedPools, pool string) error {
 			return err
 		}
 	}
-	return errors.New("the user pool did not keep its restored MFA requirement")
+	return errors.New("the user pool did not keep the end of its lifted MFA requirement")
 }

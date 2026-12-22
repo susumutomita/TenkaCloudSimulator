@@ -927,6 +927,39 @@ func TestFederatedSignInLeavesNoUserWithoutItsIdentity(t *testing.T) {
 
 // Another program can use the owner directly while a sign-in runs. The name of
 // a user never proves who made it.
+// A first sign-in is done once the pool has linked and confirmed the user. A
+// failure after that keeps the user, and the retry is that of a known user.
+func TestAFailureAfterTheLinkKeepsTheUser(t *testing.T) {
+	for name, tc := range map[string]struct {
+		fail, mend func(d readingDesk)
+		status     int
+	}{
+		"the PostConfirmation trigger": {
+			fail:   func(d readingDesk) { d.answers["PostConfirmation_ConfirmSignUp"] = `{"errorMessage":"not yet"}` },
+			mend:   func(d readingDesk) { delete(d.answers, "PostConfirmation_ConfirmSignUp") },
+			status: http.StatusOK, // the refusal goes to the application
+		},
+		"the code": {
+			fail:   func(d readingDesk) { d.broken["AdminSetUserPassword"] = errors.New("down") },
+			mend:   func(d readingDesk) { delete(d.broken, "AdminSetUserPassword") },
+			status: http.StatusBadGateway,
+		},
+	} {
+		d := openReadingDesk(t)
+		tc.fail(d)
+		w := d.answer(d.begin(libraryQuery()), nil)
+		if w.Code != tc.status || d.users[libraryReader] == nil {
+			t.Fatalf("%s: status %d, users %v", name, w.Code, d.users)
+		}
+		tc.mend(d)
+		d.events = nil
+		want := []string{"guard PreAuthentication_Authentication", "log PostAuthentication_Authentication"}
+		if q := returned(t, d.answer(d.begin(libraryQuery()), nil)); q.Get("code") == "" || !slices.Equal(d.sources(), want) {
+			t.Errorf("%s: the retry returned %v and ran %v", name, q, d.sources())
+		}
+	}
+}
+
 func TestAFailedSignUpRemovesOnlyItsOwnUser(t *testing.T) {
 	failed := errors.New("no answer")
 	on := func(operation string, change func(l *library) error) func(l *library, now string) error {
@@ -1266,6 +1299,139 @@ func TestOnlyAMarkedPoolGetsItsRequirementBack(t *testing.T) {
 	d.mu.Unlock()
 	if d.signIn.repair.Wait(); d.reserved || len(d.tags) != 0 || d.mfa != "ON" {
 		t.Errorf("after the repair: mfa %s, tags %v, reserved %v", d.mfa, d.tags, d.reserved)
+	}
+}
+
+// A writer can act between two calls of the sign-in. The mark is read again
+// after the configuration, right before the change.
+func TestAChangeDuringAConfigurationReadIsKept(t *testing.T) {
+	for name, tc := range map[string]struct {
+		read   int // the configuration read during which the tag changes
+		status int
+		mode   string
+	}{
+		"before the lift":        {read: 2, status: http.StatusBadGateway, mode: "ON"},
+		"before the restoration": {read: 3, status: http.StatusOK, mode: "OPTIONAL"},
+	} {
+		d := openReadingDesk(t)
+		reads := 0
+		d.during = func(operation string) error {
+			if operation == "GetUserPoolMfaConfig" {
+				if reads++; reads == tc.read {
+					d.tags[PoolMFATag] = "theirs"
+				}
+			}
+			return nil
+		}
+		w := d.answer(d.begin(libraryQuery()), nil)
+		d.signIn.repair.Wait()
+		if w.Code != tc.status || d.mfa != tc.mode || d.tags[PoolMFATag] != "theirs" || d.reserved {
+			t.Errorf("%s: status %d, mfa %s, tags %v, reserved %v", name, w.Code, d.mfa, d.tags, d.reserved)
+		}
+	}
+}
+
+// A mode that somebody sets while the sign-in marks the pool stays.
+func TestAModeSetDuringTheMarkingIsKept(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mode string
+		fail string // an operation that fails once after the marking
+	}{
+		"optional":                           {mode: "OPTIONAL"},
+		"off":                                {mode: "OFF"},
+		"optional, and a read that fails":    {mode: "OPTIONAL", fail: "GetUserPoolMfaConfig"},
+		"optional, and a removal that fails": {mode: "OPTIONAL", fail: "UntagResource"},
+	} {
+		d := openReadingDesk(t)
+		marked, failed := false, false
+		d.during = func(operation string) error {
+			switch {
+			case operation == "TagResource":
+				d.mfa, marked = tc.mode, true
+			case marked && !failed && operation == tc.fail:
+				failed = true
+				return errors.New("down")
+			}
+			return nil
+		}
+		d.answer(d.begin(libraryQuery()), nil)
+		d.signIn.repair.Wait()
+		if d.mfa != tc.mode || len(d.tags) != 0 || len(d.modes) != 0 || d.reserved || failed != (tc.fail != "") {
+			t.Errorf("%s: mfa %s, tags %v, changes %v, reserved %v", name, d.mfa, d.tags, d.modes, d.reserved)
+		}
+	}
+}
+
+// blockedBrowser takes no answer until it is released.
+type blockedBrowser struct {
+	*httptest.ResponseRecorder
+	writing, release chan struct{}
+}
+
+func (b blockedBrowser) WriteHeader(status int) {
+	close(b.writing)
+	<-b.release
+	b.ResponseRecorder.WriteHeader(status)
+}
+
+// A browser that does not read its redirect holds up no other sign-in.
+func TestABlockedRedirectHoldsNoLock(t *testing.T) {
+	signedIn := func(d readingDesk) []*http.Cookie {
+		return d.answer(d.begin(libraryQuery()), withSession).Result().Cookies()
+	}
+	signOut := func(cookies []*http.Cookie) *http.Request {
+		r := visit("/library/logout?" + url.Values{"client_id": {libraryClient}, "logout_uri": {libraryHome}}.Encode())
+		for _, c := range cookies {
+			r.AddCookie(c)
+		}
+		return r
+	}
+	for name, request := range map[string]func(d readingDesk) *http.Request{
+		"sign-in":                  func(readingDesk) *http.Request { return visit("/library/oauth2/authorize?" + libraryQuery().Encode()) },
+		"sign-out without one":     func(readingDesk) *http.Request { return signOut(nil) },
+		"sign-out at the provider": func(d readingDesk) *http.Request { return signOut(signedIn(d)) },
+		"sign-out of a second tab": func(d readingDesk) *http.Request {
+			r := signOut(signedIn(d))
+			d.during = func(operation string) error {
+				if operation == "DescribeIdentityProvider" {
+					d.signIn.mu.Lock()
+					defer d.signIn.mu.Unlock()
+					clear(d.signIn.sessions)
+				}
+				return nil
+			}
+			return r
+		},
+	} {
+		d := openReadingDesk(t)
+		r := request(d)
+		browser := blockedBrowser{httptest.NewRecorder(), make(chan struct{}), make(chan struct{})}
+		served := make(chan struct{})
+		go func() {
+			defer close(served)
+			d.signIn.ServeHTTP(browser, r)
+		}()
+		<-browser.writing
+		waited := make(chan struct{})
+		go func() {
+			defer close(waited)
+			gone, leave := context.WithCancel(context.Background())
+			leave()
+			if release, err := d.signIn.hold(gone, "another user"); err == nil {
+				release()
+			}
+		}()
+		select {
+		case <-waited:
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s: another user waits for this browser", name)
+		}
+		close(browser.release)
+		<-served
+		<-waited
+		if browser.Code != http.StatusFound {
+			t.Errorf("%s: status %d %s", name, browser.Code, browser.Body)
+		}
 	}
 }
 
