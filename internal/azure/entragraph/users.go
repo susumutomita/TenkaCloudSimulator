@@ -18,15 +18,39 @@ func (d *Directory) userScope(a *application) map[string]any {
 	return map[string]any{"id": a.userGrant, "appRoleId": UserReadAll, "resourceId": d.GraphID, "principalId": a.principal}
 }
 
+const (
+	userName     = "Synthetic user"
+	userDefaults = "id,displayName,mail,userPrincipalName"
+)
+
+func (d *Directory) member() (map[string]any, bool) {
+	address, err := entraclaims.SyntheticEmail(d.TenantID, d.user)
+	return map[string]any{"id": d.user, "displayName": userName, "mail": address, "userPrincipalName": address, "otherMails": []string{}, "userType": "Member", "accountEnabled": true}, err == nil
+}
+
+// pick projects one object. An unknown or repeated field is refused.
+func pick(object map[string]any, q url.Values, fields string) (map[string]any, bool) {
+	if q.Has("$select") {
+		fields = q.Get("$select")
+	}
+	projection := map[string]any{}
+	for _, key := range strings.Split(fields, ",") {
+		if object[key] == nil || projection[key] != nil {
+			return nil, false
+		}
+		projection[key] = object[key]
+	}
+	return projection, true
+}
+
 // The directory owns one synthetic member. Reading the member does not
 // enroll it in a service principal or authorize SAML sign-in.
 func (d *Directory) listUsers(w http.ResponseWriter, r *http.Request) {
-	address, err := entraclaims.SyntheticEmail(d.TenantID, d.user)
-	if err != nil {
+	user, ok := d.member()
+	if !ok {
 		refuse(w, 503)
 		return
 	}
-	user := map[string]any{"id": d.user, "displayName": "Synthetic user", "mail": address, "userPrincipalName": address, "otherMails": []string{}, "userType": "Member", "accountEnabled": true}
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
 		refuse(w, 400)
@@ -44,17 +68,10 @@ func (d *Directory) listUsers(w http.ResponseWriter, r *http.Request) {
 		refuse(w, 400)
 		return
 	}
-	fields := "id,displayName,mail,userPrincipalName"
-	if q.Has("$select") {
-		fields = q.Get("$select")
-	}
-	projection := map[string]any{}
-	for _, key := range strings.Split(fields, ",") {
-		if user[key] == nil || projection[key] != nil {
-			refuse(w, 400)
-			return
-		}
-		projection[key] = user[key]
+	projection, ok := pick(user, q, userDefaults)
+	if !ok {
+		refuse(w, 400)
+		return
 	}
 	match := true
 	if raw := q.Get("$filter"); raw != "" {

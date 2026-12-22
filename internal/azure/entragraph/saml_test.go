@@ -20,9 +20,9 @@ func (c operator) newClient(role string) (string, func() string) {
 	}
 }
 
-func (c operator) consent(sp, role string, status int) {
+func (c operator) consent(sp, role string, status int) map[string]any {
 	c.t.Helper()
-	c.call(c.admin, "POST", "/v1.0/servicePrincipals/"+sp+"/appRoleAssignments", map[string]string{"principalId": sp, "resourceId": c.d.GraphID, "appRoleId": role}, status)
+	return c.call(c.admin, "POST", "/v1.0/servicePrincipals/"+sp+"/appRoleAssignments", map[string]string{"principalId": sp, "resourceId": c.d.GraphID, "appRoleId": role}, status)
 }
 
 func TestSAMLDirectoryOwnership(t *testing.T) {
@@ -101,14 +101,16 @@ func TestSAMLDirectoryOwnership(t *testing.T) {
 	c.consent(client, assignmentRole, 409)
 	c.call(rw, "POST", incoming, body, 403)
 	assigner := writer()
-	c.call(assigner, "POST", path+"/appRoleAssignments", body, 403)
+	c.call(rw, "POST", path+"/appRoleAssignments", body, 403)
+	c.call(assigner, "POST", "/v1.0/servicePrincipals/"+client+"/appRoleAssignments",
+		map[string]string{"principalId": client, "resourceId": c.d.GraphID, "appRoleId": readApplications}, 403)
 	for key, old := range body {
 		body[key] = id()
 		c.call(assigner, "POST", incoming, body, 400)
 		body[key] = old
 	}
 	grant := c.call(assigner, "POST", incoming, body, 201)["id"].(string)
-	c.call(assigner, "POST", incoming, body, 409)
+	c.call(assigner, "POST", incoming, body, 400)
 	c.call(rw, "DELETE", incoming+"/"+grant, nil, 403)
 	if !binding.Allows(tenant, user) || binding.Allows(tenant, id()) || binding.Allows(id(), user) {
 		t.Fatal("subject boundary")
@@ -135,10 +137,21 @@ func TestSAMLDirectoryOwnership(t *testing.T) {
 	if len(list) != 1 || list[0].(map[string]any)["id"] != grant {
 		t.Fatal("wrong restored grant")
 	}
+	created := after.call(after.admin, "POST", path+"/addTokenSigningCertificate", map[string]string{"displayName": "CN=Storm Watch"}, 200)
+	after.call(after.admin, "PATCH", path, map[string]any{"preferredTokenSigningKeyThumbprint": created["thumbprint"]}, 204)
+	if found, ok := after.d.SAMLApplication(app["appId"].(string)); !ok || !found.Assigned || found.Signer == nil {
+		t.Fatal("restored application cannot sign in")
+	}
 	owner, active := open()
 	defer owner.Close()
 	if restored.Allows(tenant, user) {
 		t.Fatal("superseded directory remained active")
+	}
+	if _, ok := after.d.SAMLApplication(app["appId"].(string)); ok {
+		t.Fatal("superseded directory still finds the application")
+	}
+	if _, _, err := restored.SigningCertificate(); err == nil {
+		t.Fatal("superseded directory still gives out its certificate")
 	}
 	after.call(after.admin, "PATCH", path, config, 503)
 	current, err := active.d.BindSAML(sp)

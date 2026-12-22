@@ -40,13 +40,12 @@ func supportedRole(id string) bool {
 }
 
 type application struct {
-	ID         string            `json:"id"`
-	AppID      string            `json:"appId"`
-	Name       string            `json:"displayName"`
-	TemplateID string            `json:"applicationTemplateId,omitempty"`
-	Roles      []applicationRole `json:"appRoles,omitempty"`
+	ID, AppID, Name, TemplateID string
+	Roles                       []applicationRole
 	signOn
+	settings
 	assignmentGrant, userGrant            string
+	organizationGrant                     string
 	policyGrant, policyPermission, policy string
 	principal                             string
 	permission                            string
@@ -57,6 +56,7 @@ type application struct {
 type grant struct {
 	policy        string
 	assign, users bool
+	organization  bool
 	client        string
 	permission    string
 	expires       time.Time
@@ -136,7 +136,7 @@ func (d *Directory) issue(w http.ResponseWriter, data []byte) {
 		return
 	}
 	token, hash := credential()
-	d.grants[hash] = grant{users: app.userGrant != "", policy: app.policyPermission, assign: app.assignmentGrant != "", client: app.ID, permission: app.permission, expires: now.Add(tokenLifetime)}
+	d.grants[hash] = grant{users: app.userGrant != "", organization: app.organizationGrant != "", policy: app.policyPermission, assign: app.assignmentGrant != "", client: app.ID, permission: app.permission, expires: now.Add(tokenLifetime)}
 	respond(w, 200, map[string]any{"token_type": "Bearer", "expires_in": int(tokenLifetime.Seconds()), "access_token": token})
 }
 

@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "94f2132e8e2ba5d3258ee6e9eea2863b60e938e9",
+  "base_sha": "b7d36f80f9ae5ec4cc4a0d3d199a0e6e460408d5",
   "changes": [
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "8a707f49f2f062d1d2855a51848c15861c02a596630b6b1e18ab2185191b9104",
+      "sha256": "4434510d55f3f8058a84808df65c019364a7033696b0312478657498b7957e7f",
       "disposition": "formal-infrastructure",
       "reason": "Reject an incomplete inventory of model identifiers, required invariants or mutation controls before opening individual model files. Every complete inventory still undergoes source, configuration, invariant and mutation checks. No model or service behavior changes.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "219e25380960e810e1e1042187edd34bf7aeb810791bccecd505e760034c5058",
+      "sha256": "2d24b507033f1757a094873042ddf6832963b59e9550be2ebf285a4b14621e61",
       "disposition": "formal-infrastructure",
       "reason": "Exercise rejection of a missing control before model I/O and verify that a restored inventory still rejects a missing model file. No runtime implementation or model is changed.",
       "models": []

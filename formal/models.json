@@ -60382,7 +60382,7 @@
       "id": "EntraApplicationGrant",
       "model": "formal/EntraApplicationGrant.tla",
       "config": "formal/EntraApplicationGrant.cfg",
-      "bounds": "One disposable directory, two non-reused application identities, one principal, password and representative token per identity (one reader, one template writer), expiry and reissue, one successful output per registration. All interleavings of finite operator, application and unknown caller choices, local admission, binding, client proof, returned identity and output readiness.",
+      "bounds": "One disposable directory, two non-reused application identities, one principal, password and representative token per identity (one reader, one template writer), expiry and reissue, one successful output per registration. All interleavings of removal by the operator, removal of template objects by the template writer and finite operator, application and unknown caller choices, local admission, binding, client proof, returned identity and output readiness.",
       "properties": [
         "TypeOK",
         "LocalDirectoryOnly",
@@ -60393,11 +60393,12 @@
         "RemovalRevokes",
         "ReadAuthority",
         "TemplateAuthority",
+        "DiscardAuthority",
         "ExactReadback",
         "VerifiedBeforeOutput",
         "UserReadAuthority"
       ],
-      "limits": "Models successful control operations, atomic template creation by an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. User lookup models the authorization predicate for an application only. It excludes query parsing, projection and the contents of the directory.",
+      "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory.",
       "source_scope": [
         "cmd/simulator/local_identity_transport.go",
         "internal/azure/entragraph/directory.go",
@@ -60408,7 +60409,8 @@
         "cmd/simulator/entra_graph.go",
         "cmd/simulator/entra_graph_register.go",
         "internal/azure/entragraph/users.go",
-        "internal/azure/entraclaims/identity.go"
+        "internal/azure/entraclaims/identity.go",
+        "internal/azure/entragraph/organization.go"
       ],
       "mutants": [
         {
@@ -60580,12 +60582,67 @@
           "id": "IgnoreUserConsent",
           "edits": [
             {
-              "old": "same /\\ grantedAtIssue /\\ c \\in live",
+              "old": "same /\\ ConsentFor(resource) \\in held /\\ c \\in live",
               "new": "same /\\ c \\in live",
               "count": 1
             }
           ],
           "expect_invariant": "UserReadAuthority"
+        },
+        {
+          "id": "AcceptOtherConsent",
+          "edits": [
+            {
+              "old": "ConsentFor(resource) == resource",
+              "new": "ConsentFor(resource) == IF resource = \"users\" THEN \"organization\" ELSE resource",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UserReadAuthority"
+        },
+        {
+          "id": "DiscardRegistration",
+          "edits": [
+            {
+              "old": "Discardable(c) == c \\in templates /\\ c \\notin (grants \\cup passwords)",
+              "new": "Discardable(c) == c \\notin (grants \\cup passwords)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DiscardAuthority"
+        },
+        {
+          "id": "DiscardTrustedApplication",
+          "edits": [
+            {
+              "old": "Discardable(c) == c \\in templates /\\ c \\notin (grants \\cup passwords)",
+              "new": "Discardable(c) == c \\in templates",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DiscardAuthority"
+        },
+        {
+          "id": "ReaderDiscards",
+          "edits": [
+            {
+              "old": "DiscardAllowed(c) == c = \"second\"",
+              "new": "DiscardAllowed(c) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DiscardAuthority"
+        },
+        {
+          "id": "KeepDiscardedApp",
+          "edits": [
+            {
+              "old": "/\\ apps' = apps \\ {target} /\\ principals'",
+              "new": "/\\ apps' = apps /\\ principals'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DiscardAuthority"
         }
       ]
     },
@@ -75279,7 +75336,8 @@
         "cmd/simulator/local_identity_transport.go",
         "internal/azure/entragraph/policies.go",
         "internal/azure/entraclaims/mapping.go",
-        "cmd/simulator/entra_graph_register.go"
+        "cmd/simulator/entra_graph_register.go",
+        "internal/azure/entragraph/settings.go"
       ],
       "mutants": [
         {
@@ -75590,6 +75648,300 @@
             }
           ],
           "expect_invariant": "FeatureOptIn"
+        }
+      ]
+    },
+    {
+      "id": "EntraTenantSignIn",
+      "model": "formal/EntraTenantSignIn.tla",
+      "config": "formal/EntraTenantSignIn.cfg",
+      "bounds": "Two enterprise applications, one identifier URI that a request names, two reply URLs, one user, one open sign-in form and four login codes. All interleavings of settings changes by a reader, a writer and an assigner with opening, expiry and completion of the form and with other sign-ins that use the current code.",
+      "properties": [
+        "TypeOK",
+        "ConfigureAuthority",
+        "AssignAuthority",
+        "IdentifierUnique",
+        "OpenRegistered",
+        "SignIdentified",
+        "SignRegistered",
+        "SignAssigned",
+        "SignSelected",
+        "OwnKey",
+        "FormConsumed",
+        "FormKept",
+        "CodeAfterOpen",
+        "RetryReason",
+        "DenyReason",
+        "CodeReplaced"
+      ],
+      "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML.",
+      "source_scope": [
+        "cmd/simulator/entra_graph.go",
+        "cmd/simulator/entra_graph_signin.go",
+        "cmd/simulator/entra_graph_signin_test.go",
+        "internal/azure/entragraph/directory.go",
+        "internal/azure/entragraph/graph.go",
+        "internal/azure/entragraph/saml.go",
+        "internal/azure/entragraph/settings.go",
+        "internal/azure/entragraph/settings_test.go",
+        "internal/azure/entragraph/state.go",
+        "internal/azure/entragraph/templates.go",
+        "internal/azure/entraidp/message.go",
+        "internal/azure/entraidp/reply.go",
+        "internal/azure/entraidp/tenant.go",
+        "internal/azure/entraidp/tenant_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "ReaderConfigures",
+          "edits": [
+            {
+              "old": "CanConfigure(c) == c = \"writer\"",
+              "new": "CanConfigure(c) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConfigureAuthority"
+        },
+        {
+          "id": "WriterAssignsUser",
+          "edits": [
+            {
+              "old": "CanAssign(c) == c = \"assigner\"",
+              "new": "CanAssign(c) == c \\in {\"assigner\", \"writer\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AssignAuthority"
+        },
+        {
+          "id": "TakeIdentifier",
+          "edits": [
+            {
+              "old": "FreeIdentifier(app) == holder \\in {\"none\", app}",
+              "new": "FreeIdentifier(app) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IdentifierUnique"
+        },
+        {
+          "id": "OpenForAnyReply",
+          "edits": [
+            {
+              "old": "KnownReply(app, to) == to \\in replies[app]",
+              "new": "KnownReply(app, to) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OpenRegistered"
+        },
+        {
+          "id": "KeepMovedIdentifier",
+          "edits": [
+            {
+              "old": "SameHolder == holder = form.app",
+              "new": "SameHolder == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SignIdentified"
+        },
+        {
+          "id": "KeepRemovedReply",
+          "edits": [
+            {
+              "old": "SameReply == form.to \\in replies[form.app]",
+              "new": "SameReply == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SignRegistered"
+        },
+        {
+          "id": "IgnoreAssignment",
+          "edits": [
+            {
+              "old": "UserAssigned == form.app \\in assigned",
+              "new": "UserAssigned == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SignAssigned"
+        },
+        {
+          "id": "IgnoreCertificate",
+          "edits": [
+            {
+              "old": "CertificateSelected == form.app \\in selected",
+              "new": "CertificateSelected == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SignSelected"
+        },
+        {
+          "id": "SignWithSharedKey",
+          "edits": [
+            {
+              "old": "SigningKey(app) == app",
+              "new": "SigningKey(app) == \"first\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnKey"
+        },
+        {
+          "id": "AcceptEarlierCode",
+          "edits": [
+            {
+              "old": "Accepts(used) == used >= form.from",
+              "new": "Accepts(used) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CodeAfterOpen"
+        },
+        {
+          "id": "KeepUsedCode",
+          "edits": [
+            {
+              "old": "NextCode(used) == code + 1",
+              "new": "NextCode(used) == code",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CodeReplaced"
+        },
+        {
+          "id": "KeepCurrentCode",
+          "edits": [
+            {
+              "old": "NextCode(used) == code + 1",
+              "new": "NextCode(used) == IF used < code THEN code ELSE code + 1",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CodeReplaced"
+        },
+        {
+          "id": "KeepSubmittedForm",
+          "edits": [
+            {
+              "old": "form' = None /\\ code' = NextCode(used)",
+              "new": "form' = form /\\ code' = NextCode(used)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FormConsumed"
+        },
+        {
+          "id": "KeepExpiredForm",
+          "edits": [
+            {
+              "old": "/\\ form # None /\\ form' = None\n",
+              "new": "/\\ form # None /\\ form' = form\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FormConsumed"
+        },
+        {
+          "id": "OpenWithoutCertificate",
+          "edits": [
+            {
+              "old": "KnownReply(holder, to) /\\ holder \\in selected",
+              "new": "KnownReply(holder, to)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OpenRegistered"
+        },
+        {
+          "id": "OpenAtZero",
+          "edits": [
+            {
+              "old": "to |-> to, from |-> code]\n        /\\ last'",
+              "new": "to |-> to, from |-> 0]\n        /\\ last'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OpenRegistered"
+        },
+        {
+          "id": "ResetWaitingCode",
+          "edits": [
+            {
+              "old": "\"none\", \"none\", code, TRUE)\n       /\\ UNCHANGED <<settings, form>>",
+              "new": "\"none\", \"none\", code, TRUE)\n       /\\ UNCHANGED settings /\\ form' = [form EXCEPT !.from = 0]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FormKept"
+        },
+        {
+          "id": "SignFirstRegistered",
+          "edits": [
+            {
+              "old": "Record(\"sign\", \"reader\", form.app, form.to,",
+              "new": "Record(\"sign\", \"reader\", form.app, IF \"r1\" \\in replies[form.app] THEN \"r1\" ELSE form.to,",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SignRegistered"
+        },
+        {
+          "id": "SignForNewHolder",
+          "edits": [
+            {
+              "old": "SameHolder == holder = form.app",
+              "new": "SameHolder == holder # \"none\"",
+              "count": 1
+            },
+            {
+              "old": "SameReply == form.to \\in replies[form.app]",
+              "new": "SameReply == form.to \\in replies[holder]",
+              "count": 1
+            },
+            {
+              "old": "UserAssigned == form.app \\in assigned",
+              "new": "UserAssigned == holder \\in assigned",
+              "count": 1
+            },
+            {
+              "old": "CertificateSelected == form.app \\in selected",
+              "new": "CertificateSelected == holder \\in selected",
+              "count": 1
+            },
+            {
+              "old": "Record(\"sign\", \"reader\", form.app, form.to, SigningKey(form.app),",
+              "new": "Record(\"sign\", \"reader\", holder, form.to, SigningKey(holder),",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SignIdentified"
+        },
+        {
+          "id": "AcceptOnlyCurrentCode",
+          "edits": [
+            {
+              "old": "Accepts(used) == used >= form.from",
+              "new": "Accepts(used) == used = code",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetryReason"
+        },
+        {
+          "id": "DenyEarlierCode",
+          "edits": [
+            {
+              "old": "IF SameHolder /\\ SameReply",
+              "new": "IF used = code /\\ SameHolder /\\ SameReply",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DenyReason"
         }
       ]
     }
