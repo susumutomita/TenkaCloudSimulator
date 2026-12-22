@@ -121,6 +121,8 @@ func TestAFunctionURLFollowsItsStack(t *testing.T) {
 		}
 	}
 	tide, wind := urlFunction+"tide", urlFunction+"wind"
+	// The stack lists the resource itself and the URL of another function.
+	c.list = []stackResource{{Logical: "Url", Physical: tide, Type: provision.FunctionURLType}, {Logical: "Other", Physical: urlFunction + "moon", Type: provision.FunctionURLType}}
 	step("create", "Create", "CREATE_IN_PROGRESS", "", map[string]any{"TargetFunctionArn": tide, "AuthType": "AWS_IAM", "InvokeMode": "RESPONSE_STREAM", "ServiceToken": testTopic},
 		tide, `POST {"AuthType":"AWS_IAM","InvokeMode":"RESPONSE_STREAM","Cors":{}}`)
 	cors := map[string]any{"AllowCredentials": "true", "AllowHeaders": []string{"x"}, "AllowMethods": []string{"GET"}, "AllowOrigins": []string{"*"}, "ExposeHeaders": []string{"y"}, "MaxAge": "300"}
@@ -214,6 +216,41 @@ func TestAFunctionURLStaysWithinItsStack(t *testing.T) {
 		c.status[path] = http.StatusForbidden
 		if got := c.ask(t, urlChannel(t, c), kind, status, tide, good()); got.Status != "FAILED" || got.PhysicalResourceId != tide || strings.Contains(got.Reason, "unexpected error") || !strings.Contains(got.Reason, " failed: ") {
 			t.Errorf("%s fails: %+v", path, got)
+		}
+	}
+}
+
+// The Lambda API can answer something else than the function URL of the stack.
+func TestAnswersAboutAFunctionURL(t *testing.T) {
+	tide := urlFunction + "tide"
+	for name, test := range map[string]struct {
+		kind, method string
+		status       int
+		answer, want string
+	}{
+		"no address":                 {"Create", http.MethodPost, http.StatusCreated, `{"FunctionArn":"` + tide + `"}`, "CreateFunctionUrlConfig failed: TargetFunctionArn: "},
+		"another function":           {"Create", http.MethodPost, http.StatusCreated, `{"FunctionArn":"` + urlFunction + `moon","FunctionUrl":"https://moon.example/"}`, "CreateFunctionUrlConfig failed: TargetFunctionArn: "},
+		"no JSON":                    {"Create", http.MethodPost, http.StatusCreated, `<html>`, "CreateFunctionUrlConfig failed: TargetFunctionArn: "},
+		"a URL without its function": {"Update", http.MethodGet, http.StatusOK, `{"FunctionUrl":"https://tide.example/"}`, "GetFunctionUrlConfig failed: TargetFunctionArn: "},
+		"deleted in the meantime":    {"Delete", http.MethodDelete, http.StatusNotFound, `{"Message":"no"}`, ""},
+		"not deleted":                {"Delete", http.MethodDelete, http.StatusConflict, `{"Message":"busy"}`, "DeleteFunctionUrlConfig failed: PhysicalResourceId: "},
+	} {
+		c := newURLCloud(t)
+		physical := ""
+		if test.kind != "Create" {
+			physical, c.urls[tide] = tide, "kept"
+		}
+		c.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+			if r.Method != test.method || !strings.HasSuffix(r.URL.Path, "/url") {
+				return c.serve(w, r, operation, form, body)
+			}
+			w.WriteHeader(test.status)
+			_, _ = io.WriteString(w, test.answer)
+			return true
+		}
+		got := c.ask(t, urlChannel(t, c), test.kind, "", physical, map[string]any{"TargetFunctionArn": tide, "AuthType": "NONE"})
+		if (got.Status == "SUCCESS") != (test.want == "") || !strings.Contains(got.Reason, test.want) {
+			t.Errorf("%s: %+v", name, got)
 		}
 	}
 }
