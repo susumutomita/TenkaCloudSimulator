@@ -263,6 +263,11 @@ func readAuthnRequest(root *element, request *tenantRequest) bool {
 		if !create || !policy.nonempty("Format", &request.nameFormat) || !policy.nonempty("SPNameQualifier", &request.qualifier) {
 			return false
 		}
+		// The answer repeats the qualifier, and an XML attribute does not keep
+		// these characters.
+		if strings.ContainsAny(request.qualifier, "\t\r\n") {
+			return false
+		}
 	}
 	switch saml.NameIDFormat(request.nameFormat) {
 	case "", saml.PersistentNameIDFormat, saml.UnspecifiedNameIDFormat, saml.EmailAddressNameIDFormat, saml.TransientNameIDFormat:

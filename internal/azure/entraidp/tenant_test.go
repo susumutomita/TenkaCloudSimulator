@@ -307,6 +307,10 @@ func TestTenantRequestRules(t *testing.T) {
 		"empty name format":         {policy(""), "", 400},
 		"name qualifier":            {child(`<samlp:NameIDPolicy SPNameQualifier="urn:group"/>`), "", 200},
 		"empty name qualifier":      {child(`<samlp:NameIDPolicy SPNameQualifier=""/>`), "", 400},
+		"qualifier, return":         {child(`<samlp:NameIDPolicy SPNameQualifier="team&#xD;A"/>`), "", 400},
+		"qualifier, line feed":      {child(`<samlp:NameIDPolicy SPNameQualifier="team&#xA;A"/>`), "", 400},
+		"qualifier, tab":            {child(`<samlp:NameIDPolicy SPNameQualifier="team&#x9;A"/>`), "", 400},
+		"qualifier, line break":     {child("<samlp:NameIDPolicy SPNameQualifier=\"team\nA\"/>"), "", 400},
 		"empty ACS":                 {replace(tenantTestACS, ""), "", 400},
 		"ID with a colon":           {replace(`ID="_one"`, `ID="_one:1"`), "", 400},
 		"time of another zone":      {replace(`04:05:06Z`, `04:05:06+09:00`), "", 400},
@@ -555,9 +559,17 @@ func TestTenantNameIDs(t *testing.T) {
 	if a, b := name(plainRequest), name(dairy); a.Value != tenantTestUser || b.Value != tenantTestUser {
 		t.Fatal("the policy selects the object ID", a, b)
 	}
-	qualified := strings.Replace(plainRequest, "</Issuer>", `</Issuer><samlp:NameIDPolicy SPNameQualifier="urn:group"/>`, 1)
-	if got := name(qualified); got.SPNameQualifier != "urn:group" {
-		t.Fatal("qualifier", got)
+	for written, qualifier := range map[string]string{"urn:group": "urn:group", "team &amp; &lt;A&gt; &quot;\u3042&apos;": "team & <A> \"\u3042'"} {
+		if got := name(strings.Replace(plainRequest, "</Issuer>", `</Issuer><samlp:NameIDPolicy SPNameQualifier="`+written+`"/>`, 1)); got.SPNameQualifier != qualifier {
+			t.Fatal("qualifier", got)
+		}
+	}
+	// The policy of the moment when the code is entered decides.
+	x.bakery.mapping.ObjectIDAsSubject = false
+	persistent := x.open(strings.Replace(plainRequest, "</Issuer>", `</Issuer><samlp:NameIDPolicy Format="`+string(saml.PersistentNameIDFormat)+`"/>`, 1), "")
+	x.bakery.mapping.ObjectIDAsSubject = true
+	if got := x.assertion(body(t, x.submit(persistent, x.code), 200)).Subject.NameID; got.Format != string(saml.PersistentNameIDFormat) || got.Value != tenantTestUser {
+		t.Fatal("persistent identifier with the policy", got)
 	}
 	// A namespace declaration is not a format.
 	declared := strings.Replace(plainRequest, "</Issuer>", `</Issuer><samlp:NameIDPolicy xmlns:Format="`+string(saml.TransientNameIDFormat)+`"/>`, 1)
