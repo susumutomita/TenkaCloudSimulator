@@ -49,6 +49,89 @@ const cases = load => {
   const fails = message => new RangeError(message);
 
   return {
+    // ---- the module as a class
+    "a class that inherits from the module": async () => {
+      const {inherits} = load("node:util"), list = [];
+      const made = ["call", "apply", "none"].map(way => {
+        function Old() {
+          if (way === "call") stream.call(this);
+          if (way === "apply") stream.apply(this, []);
+          this.readable = true;
+        }
+        inherits(Old, stream);
+        return new Old();
+      });
+      for (const one of made) {
+        one.pipe(sink(list, {objectMode: true}));
+        one.emit("data", "a");
+        one.emit("end");
+      }
+      await wait();
+      return [list, made.map(one => [one instanceof stream, one instanceof events.EventEmitter, one.readable])];
+    },
+    "a pipe of older code": async () => {
+      const old = more => Object.assign(new stream.Stream(), {readable: true}, more), log = [];
+      const pausing = old({pause() { log.push("pause"); }, resume() { log.push("resume"); }}), full = follow(log, slow(log, {highWaterMark: 1}));
+      log.push(pausing.pipe(full) === full);
+      for (const value of ["a", "b"]) pausing.emit("data", value);
+      await wait(20);
+      for (const name of ["end", "close", "end"]) pausing.emit(name);
+      await wait();
+      log.push(["data", "end", "close", "error"].map(name => pausing.listenerCount(name)), ["drain", "error", "close"].map(name => full.listenerCount(name)));
+      const ways = {
+        "stays open": [{end: false}, (one, to) => { one.emit("data", "c"); one.emit("end"); one.emit("data", "lost"); to.write("d"); }],
+        "closes early": [undefined, one => { one.emit("data", "e"); one.emit("close"); one.emit("end"); }],
+        "closed sink": [undefined, (one, to) => to.destroy()],
+        "ended sink": [undefined, (one, to) => { to.end(); one.emit("data", "f"); }],
+        "no pause": [undefined, one => { for (const value of ["g", "h"]) one.emit("data", value); }, {highWaterMark: 1}],
+        "error": [undefined, one => one.emit("error", fails("source"))],
+        "error with a listener": [undefined, one => { one.on("error", error => log.push(`heard ${error.message}`)); one.emit("error", fails("source")); one.emit("data", "lost"); }],
+      };
+      for (const [name, [options, act, more]] of Object.entries(ways)) {
+        log.push(name);
+        const one = old(), to = follow(log, sink(log, more));
+        one.pipe(to, options);
+        try { act(one, to); } catch (error) { log.push(show(error)); }
+        await wait();
+        log.push([one.listenerCount("data"), one.listenerCount("error"), to.destroyed, to.writableEnded]);
+      }
+      return log;
+    },
+    "a pipe between streams of older code": async () => {
+      const log = [], fields = {pause: () => log.push("pause"), resume: () => log.push("resume"), end: () => log.push("end"), destroy: () => log.push("destroy"), write(value) { log.push(value); return value !== "full"; }};
+      const old = (names, more) => Object.assign(new stream.Stream(), {readable: true, writable: true, write: fields.write}, Object.fromEntries(names.map(name => [name, fields[name]])), more);
+      const all = Object.keys(fields), few = ["end"];
+      for (const [from, to, more, act] of [
+        [all, all, {}, one => one.emit("data", "full")],
+        [few, few, {}, one => one.emit("data", "full")],
+        [all, all, {readable: false}, () => {}],
+        [all, all, {}, one => { one.once("end", () => one.emit("end")); one.emit("end"); one.emit("close"); }],
+        [all, all, {}, one => { one.prependListener("close", () => { if (one.readable) { one.readable = false; one.emit("end"); } }); one.emit("close"); }],
+        [few, few, {}, one => one.emit("close")],
+        [all, all, {}, (one, sink) => { sink.writable = false; one.emit("data", "lost"); }],
+        [all, all, {}, (one, sink) => sink.emit("error", fails("sink"))],
+        [all, all, {}, (one, sink) => { sink.on("error", error => log.push(`heard ${error.message} ${sink.listenerCount("error")}`)); sink.emit("error", fails("sink")); }],
+        [all, all, {}, (one, sink) => { sink.on("error", () => log.push(sink.listenerCount("error"))); one.pipe(sink); sink.emit("error", fails("sink")); }],
+      ]) {
+        const one = old(from, more), sink = old(to);
+        one.pipe(sink);
+        try {
+          act(one, sink);
+          sink.emit("drain");
+        } catch (error) {
+          log.push(show(error));
+        }
+        log.push([one, sink].map(part => ["data", "drain", "close", "error"].map(name => part.listenerCount(name))));
+      }
+      return log;
+    },
+    "a class that extends Stream": async () => {
+      class Own extends stream.Stream {}
+      const one = new Own();
+      return [one instanceof Own, one instanceof stream, source("a") instanceof Own, sink([]) instanceof Own, typeof one.pipe, one instanceof events.EventEmitter];
+    },
+    "instances of the module": async () => [source("a"), sink([]), new Duplex({read() {}, write() {}}), upper(), new PassThrough(), new events.EventEmitter(), {}, null, undefined, 1, stream, Readable]
+      .map(value => [value instanceof stream, value instanceof stream.Stream]),
     // ---- wrong and unusual arguments
     "wrong arguments": async () => {
       const list = [], signal = new AbortController().signal, emitter = new events.EventEmitter();

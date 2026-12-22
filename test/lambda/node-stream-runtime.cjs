@@ -7,7 +7,7 @@ class Emitter {
   static defaultMaxListeners = 10;
   constructor() { Emitter.start(this); }
   static start(one) { one._events = Object.create(null); }
-  _of(name) { return this._events[name] ??= []; }
+  _of(name) { return (this._events ??= Object.create(null))[name] ??= []; }
   on(name, listener) { this._of(name).push(listener); return this; }
   prependListener(name, listener) { this._of(name).unshift(listener); return this; }
   once(name, listener) {

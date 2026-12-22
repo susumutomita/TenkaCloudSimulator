@@ -17,8 +17,8 @@ const native = ["node:stream", "node:stream/promises", "node:stream/consumers", 
 // Loads the file as a new runtime does. Its nextTick is a microtask.
 function load({change = () => {}, stdout = {write() {}}, failed, tick} = {}) {
   delete require.cache[require.resolve("./node-stream-runtime.cjs")];
-  const {stream, events} = require("./node-stream-runtime.cjs");
-  change(stream, events);
+  const {stream: own, events} = require("./node-stream-runtime.cjs");
+  const stream = change(own, events) ?? own;
   const before = snapshot([stream, stream.promises, events]);
   const nextTick = tick ?? ((action, ...values) => {
     const step = Promise.resolve().then(() => action(...values));
@@ -167,6 +167,23 @@ test("writes to the response stream of the runtime", async () => {
   await stream.promises.pipeline(stream.Readable.from(["c"]), response);
   await stream.promises.pipeline(stream.Readable.from(["d"]), new stream.Writable({write}));
   assert.deepEqual(seen, [["a", undefined], ["b", undefined], ["c", undefined], ["d", "buffer"]]);
+});
+
+test("a pipe of older code leaves the output open", () => {
+  const log = [], stdout = Object.assign(new (require("node:events"))(), {writable: true, write: chunk => log.push(chunk), end: () => log.push("end"), destroy: () => log.push("destroy")});
+  const {stream} = load({stdout});
+  for (const name of ["end", "close"]) {
+    const one = new stream.Stream();
+    assert.equal(one.pipe(stdout), stdout);
+    one.emit("data", name);
+    one.emit(name);
+  }
+  assert.deepEqual(log, ["end", "close"]);
+});
+
+test("does not make a class of a stream module that is a function", () => {
+  const {stream} = load({change: own => Object.assign(function Own() {}, own)});
+  assert.deepEqual([stream.Stream === stream.Readable, Object.hasOwn(stream, "call"), Object.hasOwn(stream, "apply"), Object.hasOwn(stream, Symbol.hasInstance)], [true, false, false, false]);
 });
 
 test("writes to the output of the process and leaves it open", async () => {

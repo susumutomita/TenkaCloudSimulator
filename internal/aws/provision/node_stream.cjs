@@ -1725,6 +1725,45 @@ function onEvent(emitter, name, options = {}) {
   }, Object.getPrototypeOf(Object.getPrototypeOf(async function* () {}).prototype));
 }
 
+// ---- The class of older code
+
+// It has no queue: its code emits the data itself. An emitter of the runtime
+// needs no constructor.
+function Stream() {}
+Stream.prototype = Object.create((events.EventEmitter ?? events).prototype);
+const isStream = value => [Readable, Writable].some(Class => value instanceof Class) || Object.prototype.isPrototypeOf.call(Stream.prototype, value);
+define(Stream, {[hasInstance](value) { return this === Stream ? isStream(value) : Function.prototype[hasInstance].call(this, value); }});
+define(Stream.prototype, {
+  constructor: Stream,
+  pipe(target, options) {
+    const source = this, sink = sinkOf(target), forget = [];
+    const clean = () => { for (const one of forget.splice(0)) one(); };
+    const on = (one, name, listener) => forget.push(attach(one, name, listener));
+    let over = false;
+    const once = action => () => {
+      if (!over) action();
+      over = true;
+    };
+    on(source, "data", chunk => { if (sink.writable && sink.write(chunk) === false) source.pause?.(); });
+    on(sink, "drain", () => { if (source.readable) source.resume?.(); });
+    if (options?.end !== false && !isOutput(target)) {
+      on(source, "end", once(() => sink.end()));
+      on(source, "close", once(() => sink.destroy?.()));
+    }
+    for (const one of [source, sink]) {
+      const failed = error => {
+        clean();
+        if (one.listenerCount("error") === 0) throw error;
+      };
+      one.prependListener("error", failed);
+      forget.push(() => one.removeListener("error", failed));
+    }
+    for (const [one, name] of [[source, "end"], [source, "close"], [sink, "close"]]) on(one, name, clean);
+    sink.emit("pipe", source);
+    return target;
+  },
+});
+
 // ---- Installation
 
 function repair() {
@@ -1773,6 +1812,12 @@ function repair() {
   define(Writable, {[hasInstance](value) {
     return Function.prototype[hasInstance].call(this, value) || this === Writable && value instanceof Duplex;
   }});
+  // The module of Node.js is the class Stream itself. A module that is no function
+  // can still be inherited from as older code does it.
+  if (typeof stream !== "function") {
+    define(stream, {prototype: Stream.prototype, call: Stream.call.bind(Stream), apply: Stream.apply.bind(Stream), [hasInstance]: isStream});
+    stream.Stream = Stream;
+  }
   Object.assign(stream.promises, {pipeline: pipelinePromise, finished: finishedPromise});
   Object.assign(stream, {
     pipeline, finished, compose, addAbortSignal, isReadable, isWritable, isErrored, isDisturbed, isDestroyed,

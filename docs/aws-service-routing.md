@@ -514,9 +514,10 @@ These parts are missing or differ:
   be a `ReadableStream`. `Duplex.from` refuses a `Blob`.
 - Of the classes, only `Readable` has `fromWeb` and `toWeb`, from [the Fetch
   API](#the-fetch-api-in-nodejs-functions). `stream.duplexPair` does not exist.
-  The `stream` module is not a class, so code must extend `Readable` or another
-  class of it. Other functions of `events`, such as `getEventListeners`, do not
-  exist either.
+  Code can inherit from the `stream` module with `util.inherits`, as
+  `jsonwebtoken` does, and use it with `instanceof`. The module is no function,
+  so `class X extends stream` and `new stream()` fail: use `stream.Stream`.
+  Other functions of `events`, such as `getEventListeners`, do not exist either.
 - The runtime's `Buffer` and `TextDecoder` can write more replacement characters
   than Node.js for bytes that are no UTF-8.
 - A stream that fails and has no `error` listener ends the invocation, as in
