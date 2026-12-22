@@ -292,7 +292,7 @@
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "0ca937eb0e2e5b3278d835f03c20e3a0e1f6fa9c1e95cd98bdf983498408e229",
+      "sha256": "43b1a4515262e7ff81f24260d71074a0e7529e3a272e11c9ab4e9b3282144fc4",
       "disposition": "documentation",
       "reason": "Describes the new mode, its settings and its limits.",
       "models": []
@@ -449,6 +449,13 @@
       ]
     },
     {
+      "path": "internal/azure/entragraph/certificates_test.go",
+      "sha256": "d7686573435a086a5f57809cdfcde331af7b8ec0e7792747edf5d04e43121a46",
+      "disposition": "test-support",
+      "reason": "Describes the new mode, its settings and its limits.",
+      "models": []
+    },
+    {
       "path": "internal/azure/entragraph/directory.go",
       "sha256": "dba692529bcebf292f9cc936e9f93208191111bbb02e73829301f48db61e193b",
       "disposition": "modeled",
@@ -516,7 +523,7 @@
     },
     {
       "path": "internal/azure/entragraph/graph.go",
-      "sha256": "0cc8e900509cdaa4144bc2776229eb1aeb6a109900d7e09f651d632c559b603b",
+      "sha256": "f4d1a953aaa70ece7cff46485f89cf2e48c2a077fc68bb76e0718986a545e0f9",
       "disposition": "modeled",
       "reason": "Lets a client with application write permission delete enterprise applications that hold no credentials or permissions, and answers with the error codes of Graph.",
       "models": [
@@ -763,7 +770,7 @@
     },
     {
       "path": "internal/azure/entragraph/settings_test.go",
-      "sha256": "b608453de4996810c9cb6a99f2268aa2e4780a2b5caa41ddccd0481cf2452813",
+      "sha256": "26df905c005483e4fdd0af94dd9e9181bdaebcfd4789e25865cad14bd703095f",
       "disposition": "modeled",
       "reason": "Exercises settings, authority, storage, assignment and lookup.",
       "models": [
@@ -997,6 +1004,13 @@
       ]
     },
     {
+      "path": "internal/azure/entraidp/fixture_test.go",
+      "sha256": "b4b539656507ae5f0bbd2d4b6c8e0ec9c5f9b3e002b8dd75f90b893006af8138",
+      "disposition": "test-support",
+      "reason": "Describes the new mode, its settings and its limits.",
+      "models": []
+    },
+    {
       "path": "internal/azure/entraidp/interactive.html",
       "sha256": "99064735528ec39877b6b05b93ea85d3aadfcd2b64eb9129bb6f131d37780be0",
       "disposition": "modeled",
@@ -1061,7 +1075,7 @@
     },
     {
       "path": "internal/azure/entraidp/message.go",
-      "sha256": "4728850c47eeec273b1157bdfe9e61c8f322c5430747dd04b004e3971c4c4473",
+      "sha256": "06a82c93dea55adb6a61863d3a50f296fd1f929034d46f9b3e8ef94e70e10ce5",
       "disposition": "modeled",
       "reason": "Reads one compressed SAML message and permits only the members that the issuer decides on or ignores.",
       "models": [
@@ -1090,7 +1104,7 @@
     },
     {
       "path": "internal/azure/entraidp/reply.go",
-      "sha256": "d7a4253274617ea5b464b7c95d617a26ecba0dc373200f0aa82c824b8695c4a3",
+      "sha256": "39cd1550979e5726d5adc7136b37b1e8a055fdf6411eaf71f9c16148ecfe584d",
       "disposition": "modeled",
       "reason": "Finds the registered reply URL of a request and its local address.",
       "models": [
@@ -1185,7 +1199,7 @@
     },
     {
       "path": "internal/azure/entraidp/tenant.go",
-      "sha256": "f1169198ac0fcca4fece3a3daa77064bf267a64370743e96a59d8461c2765b0a",
+      "sha256": "5ed37cc5ba69911f63e54f93aa3e0fc38f9ab484f031360d5da965fbe74f2564",
       "disposition": "modeled",
       "reason": "Decides each sign-in with the application's current settings, when the form opens and when the code arrives. No form opens on a used code.",
       "models": [
@@ -1214,7 +1228,7 @@
     },
     {
       "path": "internal/azure/entraidp/tenant_test.go",
-      "sha256": "be15b2f48ee15dfe8743e0d7d2fab5f2a8efc96fec49e99a3d3daadeb88be51d",
+      "sha256": "412e3aba23e7f46bb443f5fe0370bcca4ff7786f13df87050ed50292b2005c74",
       "disposition": "modeled",
       "reason": "Exercises request rules, parallel sign-ins, changed settings and refusals.",
       "models": [
