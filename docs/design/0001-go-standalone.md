@@ -588,7 +588,7 @@ CloudFormation のリソース拡張は、新規ユーザープールだけを�
 
 `--aws-sdk-dir` が生成する一時プロファイルは S3 のパス形式とペイロード署名を有効にする。任意のチェックサムによるストリーミングを避けるため `request_checksum_calculation = when_required` を指定する。利用者が指定したチェックサムと必須のチェックサムは維持する。
 
-[CloudFront の閲覧用ポート](../aws-service-routing.md#loopback-cloudfront-viewers) はコンテナ内で発行した配信先をホストから開くための機能である。使い捨ての SDK プロファイルで明示的に有効化し、署名付きの配信一覧取得と閲覧用の HTTPS 通信を分離する。対象は S3 オリジンだけを持つ有効な配信の数値ループバックに限定する。オリジンへのアクセスを判定するのは委譲先の CloudFront であり、一覧取得に失敗したら閲覧用ポートを閉じる。
+[CloudFront の閲覧用ポート](../aws-service-routing.md#loopback-cloudfront-viewers) はコンテナ内で発行した配信先をホストから開くための機能である。使い捨ての SDK プロファイルで明示的に有効化し、署名付きの配信一覧取得と閲覧用の HTTPS 通信を分離する。対象は S3 オリジンだけを持つ有効な配信の数値ループバックに限定する。オリジンへのアクセスを判定するのは委譲先の CloudFront であり、一覧取得に失敗したら閲覧用ポートを閉じる。`AWS::CloudFront::Distribution` の作成を Tenka に任せると、委譲先の配信に [ポートを含まないドメイン名](../aws-service-routing.md#names-of-distributions) を付け、ブラウザー用の入口とビルドのコンテナから開けるようにする。配信の設定と応答は委譲先のものをそのまま使う。
 
 ### Detached native EC2 security group rule configuration
 

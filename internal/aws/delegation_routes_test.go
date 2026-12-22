@@ -464,7 +464,9 @@ permit (principal == Emulator::"tenka", action == Action::"provision", resource 
 			t.Errorf("%s: %v %v", name, types, err)
 		}
 	}
-	if types, err := DelegationTypes(sample); err != nil || !slices.Equal(types, provision.Types) {
+	// The names of distributions need routes that the sample leaves closed.
+	most := slices.DeleteFunc(slices.Clone(provision.Types), func(kind string) bool { return kind == "AWS::CloudFront::Distribution" })
+	if types, err := DelegationTypes(sample); err != nil || !slices.Equal(types, most) {
 		t.Errorf("sample policy: %v %v", types, err)
 	}
 }

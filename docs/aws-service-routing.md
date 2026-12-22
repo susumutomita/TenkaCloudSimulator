@@ -215,6 +215,9 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::S3::BucketPolicy` | The ARN of a CloudFront origin access identity in place of its canonical user, which the emulator refuses next to a `Deny` |
 | `AWS::Lambda::Permission` for `apigateway.amazonaws.com` | `*` in place of a path parameter such as `{itemId}` in `SourceArn`, because the emulator compares it with the path of the request |
 | `AWS::Lambda::Url` | The function URL, which the emulator's CloudFormation cannot create although its Lambda API can |
+| `AWS::WAFv2::WebACL` | The default version of an AWS managed rule group, in place of a published version that the emulator does not have |
+| `AWS::WAFv2::LoggingConfiguration` | The logging configuration, which the emulator's CloudFormation cannot create although its WAF API can |
+| `AWS::CloudFront::Distribution` | A domain name, `<distribution ID in lower case>.cloudfront.net`, in place of `127.0.0.1` and a port |
 | `Custom::CDKBucketDeployment` | The work of the function that AWS CDK's `BucketDeployment` creates |
 | `AWS::StepFunctions::StateMachine` | The builds of `codebuild:startBuild` and `codebuild:startBuild.sync` tasks, which the emulator cannot start, and quotes around the text in a JSONPath filter |
 
@@ -286,6 +289,20 @@ resolve:
   function URL. The function must be in the same stack. If an update moves a URL to
   another function and fails later, the emulator leaves the stack in
   `UPDATE_FAILED`. Delete the stack then.
+- The version of a managed rule group is removed only if Tenka knows it as a
+  published version and the emulator does not list it. The web ACL then has the
+  rules of the emulator's default version. A version that nobody published stays
+  and fails.
+- A logging configuration becomes a resource of type
+  `Custom::TenkaWebAclLogging` with the same logical ID and the same physical ID,
+  the ARN of the web ACL. If that web ACL already has a logging configuration
+  that the stack did not make, the resource fails. Its log destination is stored
+  and no request is logged there.
+- Every `Fn::GetAtt` and `Fn::Sub` that reads the `DomainName` of a distribution
+  reads it from an extra resource, `<logical ID>TenkaDomain`, of type
+  `Custom::TenkaDistributionDomain`. The answers of the CloudFront API have the
+  same name. [The browser entry](#names-of-distributions) serves it, so this type
+  needs the route `browser.endpoints`.
 - A bucket deployment calls Tenka instead of its function. Tenka copies the
   files, removes old ones and invalidates the distribution as the function of
   AWS CDK does. The function must be in the same stack. Directly before a
@@ -304,7 +321,7 @@ resolve:
   folder, and a marker whose value has an object with more than one key, because
   the prepared template does not keep the order of the keys.
 
-The emulator sends the requests for these four to the topic and queue named
+The emulator sends the requests for these resources to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.
 A stack waits for an answer for its `ServiceTimeout`, or for one hour. That time
 goes on while no simulator runs. Up to 16 requests are answered at the same time,
@@ -324,6 +341,7 @@ permissions.
 | MFA policy | `cognito-idp:SetUserPoolMfaConfig` on the user pool |
 | Tags of a scalable target | `application-autoscaling:TagResource` and `application-autoscaling:UntagResource` on the target |
 | Function URL | `lambda:CreateFunctionUrlConfig`, `lambda:UpdateFunctionUrlConfig` and `lambda:DeleteFunctionUrlConfig` on the function. Tenka states `lambda:FunctionUrlAuthType`. |
+| Logging of a web ACL | `wafv2:PutLoggingConfiguration`, `wafv2:GetLoggingConfiguration` and `wafv2:DeleteLoggingConfiguration` on the web ACL, and [the permissions for its destination](https://docs.aws.amazon.com/waf/latest/developerguide/logging-destinations.html) |
 
 The local operator needs no permission. Tenka finds the caller in the
 emulator's CloudTrail records. It can evaluate a role session that was assumed
@@ -340,7 +358,8 @@ A simulator that starts without these statements still answers the requests of
 stacks from an earlier policy.
 After you change the owner of a type, the next update of a stack uses the new
 owner. An update with `UsePreviousTemplate` keeps the earlier changes.
-To change the owner of `AWS::Lambda::Url`, create the stack again.
+To change the owner of `AWS::Lambda::Url` or `AWS::WAFv2::LoggingConfiguration`,
+create the stack again.
 A bucket deployment that already exists changes its owner only if
 `RetainOnDelete` is left out or `true` in the present and in the new template.
 Otherwise the end of the old deployment could delete the files of the new one,
@@ -768,6 +787,35 @@ so. Tenka handles each request in three steps:
   state machines.
 - Any other service that Tenka owns, such as `ssm` in the sample policy, still
   refuses requests that a role signs.
+
+### Names of distributions
+
+In AWS, the viewers of a distribution send a host name without a port. Some
+applications build their public address from that header, for example the return
+address of a sign-in. Give `AWS::CloudFront::Distribution` to Tenka to get such
+names:
+
+```cedar
+forbid (principal == Emulator::"aws", action == Action::"provision", resource == ResourceType::"AWS::CloudFront::Distribution");
+permit (principal == Emulator::"tenka", action == Action::"provision", resource == ResourceType::"AWS::CloudFront::Distribution");
+```
+
+The AWS Emulator still creates and serves the distribution. Every enabled one gets
+the name `<distribution ID in lower case>.cloudfront.net`, also with a custom
+origin. The names replace the listeners above.
+
+- The [isolated browser endpoints](#isolated-browser-endpoints) serve these names.
+  The settings for the browser cover all of `cloudfront.net`, so a page can open a
+  distribution that appears after the browser started. A name that belongs to no
+  local distribution is refused.
+- The request goes to the distribution with its method, body, cookies and `Host`
+  header. Cookies, redirects and streamed answers come back unchanged. The behaviors,
+  functions and origin access of the distribution are the emulator's.
+- A [build in a container](aws-codebuild.md#optional-container-builds) reaches the names too. Tenka looks for new
+  distributions once a second and adds them to `/etc/hosts` of the container. Its
+  CA bundle has the certificate.
+- Alternate domain names lead nowhere, and functions of the emulator cannot call
+  the names.
 
 ## CloudFormation resource providers
 

@@ -203,7 +203,8 @@ the creation receipt. It does not grant access or replace the signing key.
 
 When AWS Emulator runs in a container, opt in to
 [loopback CloudFront viewers](docs/aws-service-routing.md#loopback-cloudfront-viewers)
-to read objects from S3-backed distributions on the host.
+to read objects from S3-backed distributions on the host, or give every distribution
+[a domain name](docs/aws-service-routing.md#names-of-distributions).
 
 For an isolated [HTTPS SDK profile](docs/aws-service-routing.md#temporary-https-sdk-profile),
 add `--aws-sdk-dir` with a new directory path. The generated profile uses
