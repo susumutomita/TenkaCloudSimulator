@@ -415,7 +415,10 @@ without extra privileges.
 
 The registry of the AWS Emulator listens on a port that exists only where the
 emulator runs. When the emulator serves `ecr`, the build reaches that registry
-under the host and port of its repository URIs, in the Region of the build. The
+under the host and port of its repository URIs, in the Region of the build. It
+also reaches it as `<account>.dkr.ecr.<region>.amazonaws.com`, the name in AWS.
+The emulator replaces that name in the resources of a stack, but not in those
+that it creates after a custom resource, and not in outputs (#1005). The
 Region needs a repository before the build starts. The simulator passes these
 requests to the main endpoint of the emulator. They carry the token of
 `GetAuthorizationToken`, and the emulator checks it. Layers of any size pass,
