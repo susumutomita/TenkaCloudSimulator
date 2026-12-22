@@ -312,7 +312,7 @@ func TestAContainerHandlesTheEventsOfAFunction(t *testing.T) {
 	}
 	variables := strings.Split(fileText(t, dir, names[0], "variables"), "\n")
 	for _, want := range []string{"AWS_ACCESS_KEY_ID=EMULATORTIDE", "AWS_SECRET_ACCESS_KEY=tide-secret", "AWS_SESSION_TOKEN=tide-session", "AWS_REGION=us-east-1", "AWS_LAMBDA_FUNCTION_NAME=high-tide", "AWS_LAMBDA_FUNCTION_MEMORY_SIZE=512",
-		"AWS_LAMBDA_LOG_GROUP_NAME=/aws/lambda/high-tide", "TIDE_KEY=hidden value", "AWS_CA_BUNDLE=/codebuild/ca-bundle.pem"} {
+		"AWS_LAMBDA_LOG_GROUP_NAME=/aws/lambda/high-tide", "TIDE_KEY=hidden value", "AWS_CA_BUNDLE=/codebuild/ca-bundle.pem", "GIT_SSL_CAINFO=/codebuild/ca-bundle.pem"} {
 		if !slices.Contains(variables, want) {
 			t.Errorf("the variables lack %s", want)
 		}

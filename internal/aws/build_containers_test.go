@@ -214,7 +214,12 @@ func TestBuildHostRunsCommandsForTheRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The bundle of a container is an absolute path that this machine lacks.
-	if env["AWS_CA_BUNDLE"] != agentCABundle || env["AWS_ENDPOINT_URL"] != "https://127.0.0.1:"+strconv.Itoa(h.builds.port) || env["AWS_REGION"] != "us-east-1" {
+	for _, name := range []string{"AWS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO"} {
+		if env[name] != agentCABundle {
+			t.Errorf("%s is %q", name, env[name])
+		}
+	}
+	if env["AWS_ENDPOINT_URL"] != "https://127.0.0.1:"+strconv.Itoa(h.builds.port) || env["AWS_REGION"] != "us-east-1" {
 		t.Errorf("%v", env)
 	}
 	args, _ := os.ReadFile(filepath.Join(dir, "run"))
