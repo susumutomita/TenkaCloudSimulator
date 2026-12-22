@@ -148,6 +148,12 @@ func (d BucketDeployment) Prefix() string {
 	return d.DestinationBucketKeyPrefix + "/"
 }
 
+// Holds reports an object of the destination. Without a destination, there is
+// none.
+func (d BucketDeployment) Holds(bucket, key string) bool {
+	return d.DestinationBucketName == bucket && strings.HasPrefix(key, d.Prefix())
+}
+
 // Files returns the files to upload by their name below the prefix. sources
 // holds one object for each source. The work fails soon after ctx ends.
 func (d BucketDeployment) Files(ctx context.Context, sources [][]byte) (map[string][]byte, error) {

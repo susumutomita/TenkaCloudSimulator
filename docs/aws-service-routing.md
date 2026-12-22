@@ -324,13 +324,22 @@ resolve:
 - A bucket deployment with `RetainOnDelete` set to `false` removes the files of
   a place that it leaves only if Tenka knows that it wrote there. Its physical ID
   names the place where its creation stored files, and no other place counts:
-  - An update from that place to another one stores the new files first and then
-    removes the old ones.
+  - An update from that place to another one stores the new files, reads their
+    versions and invalidates the distribution before it removes an old file. So a
+    failure of one of these steps removes none. If `DistributionPaths` covers the
+    old place, the cache can take an old file again before the removal.
   - If the creation failed before it stored a file, its rollback removes nothing.
+  - If the creation stored no file, for example because `Exclude` left none, the
+    deployment never removes the files of a later update. Tenka does not return a
+    new physical ID from an update, because the emulator does not roll a stack
+    back by itself if a resource fails after such an update.
+  - A deployment that the function created removes nothing when it ends.
   - The rollback of an update removes nothing at the place that it leaves, even
     if the update had stored files there.
   - A deployment that has moved leaves its files behind when it moves again or
-    ends. Remove them yourself before you delete their bucket.
+    ends.
+
+  Remove the files that stay yourself before you delete their bucket.
 
 The emulator sends the requests for these three to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.
