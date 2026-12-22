@@ -844,6 +844,124 @@ def random_cases():
             record(f'random write text {written} {shown}', lambda: serializer.to_json(value, **written))
 
 
+class Tokens:
+    """An iterator that fails when it is read too often, and counts how often it was read."""
+
+    def __init__(self, *items):
+        self.items, self.reads = items, 0
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        self.reads += 1
+        if self.reads > len(self.items):
+            raise RuntimeError('read too often')
+        return self.items[self.reads - 1]
+
+    def __repr__(self):
+        return f'Tokens({self.items})'
+
+
+def wrong_schemas():
+    int_ = {'type': 'int'}
+    return [
+        {'type': 'int', 'multiple_of': 0}, {'type': 'float', 'multiple_of': 0}, {'type': 'float', 'multiple_of': float('inf')}, {'type': 'float', 'multiple_of': -1.0},
+        *[{'type': kind, option: limit, **({'items_schema': []} if kind == 'tuple' else {})} for kind in ('str', 'list', 'set', 'frozenset', 'dict', 'tuple')
+          for option in ('min_length', 'max_length') for limit in (-1, 1.5, None, 2**64)],
+        {'type': 'literal', 'expected': []}, {'type': 'union', 'choices': []}, {'type': 'enum', 'cls': Color, 'members': []}, {'type': 'chain', 'steps': []},
+        {'type': 'default', 'schema': int_, 'on_error': 'default'}, {'type': 'default', 'schema': int_, 'default': 1, 'default_factory': lambda: 2},
+        {'type': 'default', 'schema': {'type': 'default', 'schema': int_, 'on_error': 'omit'}, 'default': 1}, {'type': 'int', 'strict': 1}, {'type': 'str', 'to_lower': 'yes'},
+        {'type': 'union', 'choices': [int_], 'mode': 'best'}, {'type': 'definition-ref', 'schema_ref': 'lost'}, {'type': 'url', 'allowed_schemes': []}, {'type': 5}, {},
+    ]
+
+
+def validator_boundary_cases():
+    """Input at the borders of the rules, where a small mistake gives another answer without an error."""
+    import pydantic_core as core
+    from pydantic_core import SchemaValidator
+    from pydantic_core import core_schema as cs
+
+    def valid(key, schema, value, config=None, **options):
+        record(f'{key} {value!r:.60} {options}', lambda: SchemaValidator(schema, config).validate_python(value, **options))
+        try:
+            text = json.dumps(value)
+        except (TypeError, ValueError):
+            return
+        record(f'{key} json {text:.60} {options}', lambda: SchemaValidator(schema, config).validate_json(text, **options))
+
+    for step, value in [(1.0, 1e10 + .1), (1e-4, 1e6), (.1, 1e-9), (.1, .3), (.5, 1e-10), (3, 1e300), (1e10, 1.0), (.1, float('inf'))]:
+        valid(f'multiple of {step}', cs.float_schema(multiple_of=step), value)
+        valid(f'multiple of {step}', cs.float_schema(multiple_of=step), -value)
+    valid('int beyond float', cs.float_schema(strict=True), -2**1024)
+
+    for pattern in ('(?ii)a', '(?i-i)a', '(?P<x>a)(?P<x>b)', '(?P<x>a)|(?P<x>b)'):
+        refused(f'pattern {pattern}', lambda: SchemaValidator(cs.str_schema(pattern=pattern)).isinstance_python('a'), f'the pattern {pattern!r}', 'SchemaError')
+    for pattern in (r'^\w+$', r'^\W+$', r'^[\w-]+$', r'a\b'):
+        for text in ('\u1c89', '\u0897', 'a\u0897', 'é', '\u1c89-'):
+            record(f'word {pattern} {ascii(text)}', lambda: SchemaValidator(cs.str_schema(pattern=pattern)).validate_python(text))
+
+    refused('url with an encoded name', lambda: core.Url('http://test.xn--bcher-kva.example').unicode_host(), 'the internationalized host name')
+    refused('url with a wrong encoded name', lambda: core.Url('http://XN--a.b'), 'the internationalized host name', 'ValidationError')
+    for url in ('http://0x1234', 'http://192.00.2.1', 'http://1.2.3', 'http://256.1.1.1', 'http://a.0x1', 'http://a.b.09', 'http://192.0.2.1', 'http://1.2.3.4.b',
+                'http://x:@host', 'http://:@host', 'http://@host', 'http://:p@host'):
+        record(f'url {url}', lambda: (lambda u: (str(u), u.username, u.password, u.host, u.unicode_host(), u.unicode_string()))(core.Url(url)))
+
+    def mode(value, info):
+        return info.mode, value
+
+    text = cs.is_instance_schema(str)
+    for key, schema in {'two steps': cs.chain_schema([cs.str_schema(), text]), 'first step': cs.chain_schema([text, cs.str_schema()]),
+                        'nested': cs.chain_schema([cs.chain_schema([cs.str_schema(), text]), text]),
+                        'told': cs.chain_schema([cs.str_schema(), cs.with_info_plain_validator_function(mode)]),
+                        'tuple': cs.chain_schema([cs.list_schema(), cs.tuple_schema([cs.int_schema()], strict=True)])}.items():
+        valid(f'chain {key}', schema, 'x')
+        valid(f'chain {key}', schema, [1])
+
+    for kind in ('nullable', 'default'):
+        endless = cs.definitions_schema(cs.definition_reference_schema('r'), [{'type': kind, 'schema': cs.definition_reference_schema('r'), 'ref': 'r'}])
+        record(f'endless {kind}', lambda: SchemaValidator(endless).validate_python(1))
+
+    for value in (1, 'x', None):
+        for options in ({}, {'validate_default': True}, {'validate_default': True, 'on_error': 'omit'}, {'on_error': 'default'}, {'default_factory': lambda: 2}):
+            schema = {**cs.with_default_schema(cs.int_schema(), default=value), **options}
+            record(f'default {value!r} {[*options.items()][:2]!r:.60}', lambda: SchemaValidator(schema).get_default_value())
+
+    int_, limits = cs.int_schema(), {'max_length': 1}
+    for key, schema in {'tuple': cs.tuple_schema([int_]), 'tuple of two': cs.tuple_schema([int_, int_]), 'tuple tail': cs.tuple_schema([int_], variadic_item_index=0, **limits),
+                        'tuple middle': cs.tuple_schema([int_, int_, cs.str_schema()], variadic_item_index=1, max_length=2), 'list': cs.list_schema(int_, **limits),
+                        'set': cs.set_schema(int_, **limits), 'frozenset': cs.frozenset_schema(int_, max_length=9), 'plain list': cs.list_schema(**limits)}.items():
+        for items in ((), (1,), (1, 2), (1, 2, 3), (1, 'x', 3)):
+            source = Tokens(*items)
+            record(f'iterator {key} {items}', lambda: SchemaValidator(schema).validate_python(source))
+            record(f'iterator {key} {items} reads', lambda: source.reads)
+
+    for depth in (199, 200, 201, 202):
+        for text in ('[' * depth + '1' + ']' * depth, '{"a":' * depth + '1' + '}' * depth, '[' * depth + r'"\u00e9"' + ']' * depth):
+            record(f'depth {depth} {text[:3]} {text[depth:depth + 3]}', lambda: core.from_json(text))
+            record(f'depth {depth} {text[:3]} {text[depth:depth + 3]} schema', lambda: SchemaValidator(cs.any_schema()).validate_json(text))
+    for digits in (4299, 4300, 4301):
+        for text in ('1' * digits, '-' + '1' * digits, f'[{"1" * digits}]', '"' + '1' * digits + '"', '1' * digits + '.5'):
+            record(f'digits {digits} {text[:2]} {text[-2:]}', lambda: core.from_json(text))
+            record(f'digits {digits} {text[:2]} {text[-2:]} int', lambda: SchemaValidator(int_).validate_json(text))
+    for mode_ in ('all', 'keys', 'none', True, False, 'some', '', None, 1):
+        record(f'cache mode {mode_!r}', lambda: core.from_json('x' if mode_ == 'some' else '1', cache_strings=mode_))
+
+    for text in ('\x1c1', '1\x1f', '\u20031', '\x851', ' 1_0', '1_0 ', '1_0', '1.' + '0' * 4300, '1.' + '0' * 4301 + '1', '0' * 4300 + '1', '-' + '0' * 4301 + '1', '1' * 4301, ' x\x1c'):
+        for schema in (int_, cs.float_schema(), cs.str_schema(strip_whitespace=True)):
+            for value in (text, text.encode()):
+                record(f'space {schema} {value[:9]!r} {len(value)}', lambda: SchemaValidator(schema).validate_python(value))
+
+    for cls in (Color, Name, Number, Plain):
+        for value in (cls(next(iter(cls)).value), next(iter(cls)).value, 'none'):
+            for config in ({'use_enum_values': True}, {}):
+                valid(f'enum {cls.__name__} {config}', cs.enum_schema(cls, list(cls)), value, config)
+
+    for schema in wrong_schemas():
+        for key, chosen in (('', schema), ('nested ', {'type': 'list', 'items_schema': schema})):
+            record(f'wrong schema {key}{schema!r:.120}', lambda: SchemaValidator(chosen).title)
+
+
 def public_cases():
     import pydantic_core as core
 
@@ -886,7 +1004,7 @@ if __name__ == '__main__':
     if '--child' in sys.argv:
         check_side(os.environ.get('PYTHONPATH'))
         for group in (scalar_cases, json_cases, model_cases, jsonable_cases, core_cases, validator_cases,
-                      serializer_cases, random_cases, public_cases, openapi_cases):
+                      serializer_cases, validator_boundary_cases, random_cases, public_cases, openapi_cases):
             group()
         print(json.dumps(results))
     else:
