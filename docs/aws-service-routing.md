@@ -601,7 +601,7 @@ the pool:
 
 `GetSigningCertificate` returns the certificate that signs the requests. It
 changes with every start. The provider's `MetadataURL` must use HTTPS on
-`127.0.0.1`.
+`127.0.0.1`. It can have a query, such as `?appid=<application ID>`.
 
 A browser that opens `/oauth2/authorize` with `identity_provider`, or
 `/logout`, moves to this listener. Without `identity_provider` it reaches the

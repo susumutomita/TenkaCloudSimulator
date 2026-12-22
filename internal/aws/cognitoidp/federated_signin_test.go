@@ -233,8 +233,8 @@ func openReadingDesk(t *testing.T) readingDesk {
 	metadata := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/broken" {
 			w.WriteHeader(http.StatusInternalServerError)
-		} else if r.URL.Path != "/metadata.xml" {
-			http.Redirect(w, r, "/metadata.xml", http.StatusFound)
+		} else if r.URL.Path != "/metadata.xml" || r.URL.RawQuery != "appid=reading%20desk" {
+			http.Redirect(w, r, "/metadata.xml?appid=reading%20desk", http.StatusFound)
 			return
 		}
 		_, _ = io.WriteString(w, withFixtureLogoutMetadata(idp.meta, fixtureSAMLLogoutBinding(federationSAMLRedirect, fixtureSignedSLO)))
@@ -247,7 +247,7 @@ func openReadingDesk(t *testing.T) readingDesk {
 		client: poolClient{ClientId: libraryClient, CallbackURLs: []string{hostedFixtureCallback}, LogoutURLs: []string{libraryHome}, AllowedOAuthFlows: []string{"code"},
 			AllowedOAuthScopes: []string{"openid", "library/read"}, SupportedIdentityProviders: []string{"OperatorDirectory"}, AllowedOAuthFlowsUserPoolClient: true},
 		provider: poolProvider{ProviderName: "OperatorDirectory", ProviderType: "SAML", AttributeMapping: map[string]string{"email": "urn:mail"},
-			ProviderDetails: map[string]string{"MetadataURL": metadata.URL + "/metadata.xml", "IDPSignout": "true"}},
+			ProviderDetails: map[string]string{"MetadataURL": metadata.URL + "/metadata.xml?appid=reading%20desk", "IDPSignout": "true"}},
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(metadata.Certificate())
@@ -418,8 +418,9 @@ func TestFederatedSignInRefusesUnregisteredRequests(t *testing.T) {
 		"metadata elsewhere": {change: func(d readingDesk) {
 			d.provider.ProviderDetails["MetadataURL"] = "https://idp.example.invalid/metadata.xml"
 		}},
-		"another pool":         {change: func(d readingDesk) { d.pool["Id"] = "us-east-1_Archive" }},
-		"metadata without TLS": {change: func(d readingDesk) { d.provider.ProviderDetails["MetadataURL"] = "http://127.0.0.1:9/metadata.xml" }, text: "must be an HTTPS address"},
+		"another pool":             {change: func(d readingDesk) { d.pool["Id"] = "us-east-1_Archive" }},
+		"metadata with a fragment": {change: func(d readingDesk) { d.provider.ProviderDetails["MetadataURL"] += "#desk" }, text: "must be an HTTPS address"},
+		"metadata without TLS":     {change: func(d readingDesk) { d.provider.ProviderDetails["MetadataURL"] = "http://127.0.0.1:9/metadata.xml" }, text: "must be an HTTPS address"},
 		"metadata with an error": {change: func(d readingDesk) {
 			d.provider.ProviderDetails["MetadataURL"] = strings.Replace(d.provider.ProviderDetails["MetadataURL"], "/metadata.xml", "/broken", 1)
 		}},

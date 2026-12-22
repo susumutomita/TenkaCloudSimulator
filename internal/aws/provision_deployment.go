@@ -22,7 +22,6 @@ import (
 const (
 	deploymentDeadline = 5 * time.Minute
 	deploymentUploads  = 8
-	simulatedResources = 50 // ARNs in one policy simulation
 	ownedBucketTag     = "aws-cdk:cr-owned"
 )
 
@@ -335,7 +334,7 @@ func (d deployment) invalidate(ctx context.Context, request customRequest) error
 }
 
 // allowed asks the emulator's IAM whether the function's role may perform
-// action on every resource. A resource without an answer is refused.
+// action on every resource. The session of a function has the function's name.
 func (d deployment) allowed(ctx context.Context, action string, resources ...string) error {
 	for _, resource := range resources {
 		// A server that resolves dot segments could reach another bucket.
@@ -343,35 +342,11 @@ func (d deployment) allowed(ctx context.Context, action string, resources ...str
 			return fmt.Errorf("unsupported object key in %s", resource)
 		}
 	}
-	for batch := range slices.Chunk(resources, simulatedResources) {
-		form := iamForm("SimulatePrincipalPolicy", "PolicySourceArn", d.role, "ActionNames.member.1", action)
-		for i, resource := range batch {
-			form.Set("ResourceArns.member."+strconv.Itoa(i+1), resource)
-		}
-		data, status, err := d.emulator.query(ctx, d.region, "iam", form)
-		if err != nil {
-			return err
-		}
-		var answer struct {
-			Results []struct {
-				Name     string `xml:"EvalResourceName"`
-				Decision string `xml:"EvalResourceDecision"`
-			} `xml:"SimulatePrincipalPolicyResult>EvaluationResults>member>ResourceSpecificResults>member"`
-		}
-		if status != http.StatusOK || xml.Unmarshal(data, &answer) != nil {
-			return fmt.Errorf("cannot check the permissions of %s (HTTP %d)", d.role, status)
-		}
-		granted := map[string]bool{}
-		for _, result := range answer.Results {
-			granted[result.Name] = result.Decision == "allowed"
-		}
-		for _, resource := range batch {
-			if !granted[resource] {
-				return fmt.Errorf("%s is not allowed to perform %s on %s", d.role, action, resource)
-			}
-		}
+	refused, err := d.emulator.refusal(ctx, d.region, rolePrincipal{arn: d.role, session: d.TenkaFunction.Name}, action, resources...)
+	if err == nil && refused != "" {
+		err = fmt.Errorf("%s is not allowed to perform %s on %s", d.role, action, refused)
 	}
-	return nil
+	return err
 }
 
 func objectARN(bucket, key string) string { return "arn:aws:s3:::" + bucket + "/" + key }

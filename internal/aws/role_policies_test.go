@@ -1,0 +1,120 @@
+package aws
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+const reportsRole = "arn:aws:iam::000000000000:role/team/reports"
+
+func TestARoleIsAskedAboutTheRequest(t *testing.T) {
+	f := newFakeEmulator(t)
+	emulator := provisioningRoutes(t, f).emulator
+	f.policies["arn:aws:iam::000000000000:policy/limits"] = "aws:RequestedRegion"
+	stated := map[string]string{}
+	role := fakeRole{arn: reportsRole, id: "AROAREPORTS00001", boundary: "arn:aws:iam::000000000000:policy/limits", tags: map[string]string{"Team": "a", "stage": ""},
+		keys: []string{"aws:SecureTransport", "AWS:PrincipalTag/team", "aws:PrincipalTag/unset", "aws:username", "aws:CurrentTime", "kms:ViaService", "aws:userid"},
+		allowed: func(action, resource string, request map[string]string) bool {
+			stated = request
+			return action == "s3:GetObject" && resource != "arn:aws:s3:::b/secret"
+		}}
+	f.roles["reports"] = role
+	principal := rolePrincipal{arn: reportsRole, id: "AROAREPORTS00001", session: "nightly"}
+	if refused, err := emulator.refusal(t.Context(), "eu-west-1", principal, "s3:GetObject", "arn:aws:s3:::b/a", "arn:aws:s3:::b/b"); err != nil || refused != "" {
+		t.Fatal(refused, err)
+	}
+	for key, want := range map[string]string{
+		"aws:requestedregion": "string eu-west-1", "aws:principalarn": "string " + reportsRole, "aws:principalaccount": "string 000000000000", "aws:resourceaccount": "string 000000000000",
+		"s3:resourceaccount": "string 000000000000", "aws:principaltype": "string AssumedRole", "aws:userid": "string AROAREPORTS00001:nightly", "aws:securetransport": "boolean true",
+		"aws:viaawsservice": "boolean false", "aws:principalisawsservice": "boolean false", "aws:principaltag/team": "string a", "aws:principaltag/stage": "string ",
+	} {
+		if stated[key] != want {
+			t.Errorf("%s: %q", key, stated[key])
+		}
+	}
+	if !strings.HasPrefix(stated["aws:currenttime"], "date 20") || !strings.HasPrefix(stated["aws:epochtime"], "numeric 1") || len(stated) != 14 {
+		t.Errorf("stated %v", stated)
+	}
+	if refused, err := emulator.refusal(t.Context(), "eu-west-1", principal, "s3:GetObject", "arn:aws:s3:::b/a", "arn:aws:s3:::b/secret"); err != nil || refused != "arn:aws:s3:::b/secret" {
+		t.Error("a second resource:", refused, err)
+	}
+	if refused, err := emulator.refusal(t.Context(), "eu-west-1", principal, "s3:PutObject", "arn:aws:s3:::b/a"); err != nil || refused != "arn:aws:s3:::b/a" {
+		t.Error("another action:", refused, err)
+	}
+
+	for name, test := range map[string]struct {
+		change    func(*fakeRole)
+		principal rolePrincipal
+		status    string // the operation that fails
+		reason    string
+	}{
+		"an unknown key":            {func(r *fakeRole) { r.keys = append(r.keys, "aws:SourceIp") }, principal, "", "depend on aws:SourceIp"},
+		"a key of the service":      {func(r *fakeRole) { r.keys = append(r.keys, "S3:prefix") }, principal, "", "depend on S3:prefix"},
+		"the source of a session":   {func(r *fakeRole) { r.keys = append(r.keys, "lambda:SourceFunctionArn") }, principal, "", "depend on lambda:SourceFunctionArn"},
+		"an identity provider":      {func(r *fakeRole) { r.keys = append(r.keys, "id.example.com:sub") }, principal, "", "depend on id.example.com:sub"},
+		"a federated session":       {func(r *fakeRole) { r.keys = append(r.keys, "saml:aud") }, principal, "", "depend on saml:aud"},
+		"an unnamed session":        {nil, rolePrincipal{arn: reportsRole}, "", "depend on aws:userid"},
+		"a key of the boundary":     {func(r *fakeRole) { r.boundary = "arn:aws:iam::000000000000:policy/odd" }, principal, "", "depend on aws:SourceVpc"},
+		"an unknown boundary":       {func(r *fakeRole) { r.boundary = "arn:aws:iam::000000000000:policy/none" }, principal, "", "cannot read the permissions boundary"},
+		"an unreadable boundary":    {nil, principal, "GetPolicyVersion", "cannot read the permissions boundary"},
+		"no keys of the boundary":   {nil, principal, "GetContextKeysForCustomPolicy", "cannot read the permissions boundary"},
+		"no keys":                   {nil, principal, "GetContextKeysForPrincipalPolicy", "cannot read the condition keys"},
+		"no role":                   {nil, principal, "GetRole", "cannot read the role"},
+		"no simulation":             {nil, principal, "SimulatePrincipalPolicy", "cannot check the permissions"},
+		"a new role with this name": {func(r *fakeRole) { r.id = "AROAREPORTS00002" }, principal, "", "is not the role of this session"},
+		"a role in another path":    {func(r *fakeRole) { r.arn = "arn:aws:iam::000000000000:role/reports" }, principal, "", "is not the role of this session"},
+		"a role without an ID":      {func(r *fakeRole) { r.id = "" }, rolePrincipal{arn: reportsRole, session: "nightly"}, "", "is not the role of this session"},
+		"a user":                    {nil, rolePrincipal{arn: "arn:aws:iam::000000000000:user/reports"}, "", "is not a role"},
+	} {
+		changed := role
+		if test.change != nil {
+			test.change(&changed)
+		}
+		f.mu.Lock()
+		f.policies["arn:aws:iam::000000000000:policy/odd"] = "aws:RequestedRegion aws:SourceVpc"
+		f.roles["reports"] = changed
+		clear(f.status)
+		if test.status != "" {
+			f.status[test.status] = http.StatusServiceUnavailable
+		}
+		f.mu.Unlock()
+		if refused, err := emulator.refusal(t.Context(), "eu-west-1", test.principal, "s3:GetObject", "arn:aws:s3:::b/a"); err == nil || refused != "" || !strings.Contains(err.Error(), test.reason) {
+			t.Errorf("%s: %q, %v", name, refused, err)
+		}
+	}
+}
+
+// An answer to another operation, or a shorter one, must not look like a role
+// without conditions.
+func TestAnAnswerBelongsToItsOperation(t *testing.T) {
+	f := newFakeEmulator(t)
+	emulator := provisioningRoutes(t, f).emulator
+	f.roles["reports"] = fakeRole{arn: reportsRole, id: "AROAREPORTS00001", allowed: func(string, string, map[string]string) bool { return true }}
+	principal := rolePrincipal{arn: reportsRole}
+	for operation, body := range map[string]string{
+		"GetContextKeysForPrincipalPolicy": "<ErrorResponse/>",
+		"GetRole":                          "not XML",
+		"SimulatePrincipalPolicy":          "<ErrorResponse/>",
+	} {
+		f.more = func(w http.ResponseWriter, _ *http.Request, asked string, _ url.Values, _ []byte) bool {
+			if asked == operation {
+				_, _ = w.Write([]byte(body))
+			}
+			return asked == operation
+		}
+		if _, err := emulator.refusal(t.Context(), "us-east-1", principal, "s3:GetObject", "arn:aws:s3:::b/a"); err == nil || !strings.Contains(err.Error(), "did not answer "+operation) {
+			t.Errorf("%s: %v", operation, err)
+		}
+	}
+	f.more = func(w http.ResponseWriter, _ *http.Request, asked string, _ url.Values, _ []byte) bool {
+		if asked == "SimulatePrincipalPolicy" {
+			_, _ = w.Write([]byte("<SimulatePrincipalPolicyResponse><SimulatePrincipalPolicyResult><EvaluationResults><member><EvalActionName>s3:ListBucket</EvalActionName><ResourceSpecificResults><member><EvalResourceName>arn:aws:s3:::b/a</EvalResourceName><EvalResourceDecision>allowed</EvalResourceDecision></member></ResourceSpecificResults></member></EvaluationResults></SimulatePrincipalPolicyResult></SimulatePrincipalPolicyResponse>"))
+		}
+		return asked == "SimulatePrincipalPolicy"
+	}
+	if refused, err := emulator.refusal(t.Context(), "us-east-1", principal, "s3:GetObject", "arn:aws:s3:::b/a"); err != nil || refused == "" {
+		t.Error("the answer for another action:", refused, err)
+	}
+}

@@ -60,6 +60,13 @@ func newDeploymentStage(t *testing.T) *deploymentStage {
 		granted: []string{"s3:GetObject arn:aws:s3:::src/*", "s3:PutObject arn:aws:s3:::dst/*", "s3:DeleteObject arn:aws:s3:::dst/*", "s3:DeleteObject arn:aws:s3:::former/*", "s3:ListBucket arn:aws:s3:::dst",
 			"s3:ListBucket arn:aws:s3:::former", "s3:GetBucketTagging arn:aws:s3:::dst", "cloudfront:CreateInvalidation arn:aws:cloudfront::000000000000:distribution/E1"}}
 	s.more = s.serve
+	s.roles["deploy"] = fakeRole{arn: "arn:aws:iam::000000000000:role/deploy", id: "AROADEPLOY000001", allowed: func(action, resource string, _ map[string]string) bool {
+		return slices.ContainsFunc(s.granted, func(grant string) bool {
+			granted, pattern, _ := strings.Cut(grant, " ")
+			prefix, wild := strings.CutSuffix(pattern, "*")
+			return action == granted && (resource == pattern || wild && strings.HasPrefix(resource, prefix))
+		})
+	}}
 	s.channel = provisioningRoutes(t, s.fakeEmulator).provisioner.channel
 	s.channel.patience = 200 * time.Millisecond
 	return s
@@ -68,25 +75,12 @@ func newDeploymentStage(t *testing.T) *deploymentStage {
 func (s *deploymentStage) serve(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
 	switch {
 	case operation == "SimulatePrincipalPolicy":
-		if form.Get("PolicySourceArn") != "arn:aws:iam::000000000000:role/deploy" {
-			w.WriteHeader(http.StatusBadRequest)
-			return true
-		}
 		count := 0
-		fmt.Fprint(w, "<R><SimulatePrincipalPolicyResult><EvaluationResults><member><ResourceSpecificResults>")
-		for ; form.Has(fmt.Sprintf("ResourceArns.member.%d", count+1)); count++ {
-			resource, decision := form.Get(fmt.Sprintf("ResourceArns.member.%d", count+1)), "implicitDeny"
-			for _, grant := range s.granted {
-				action, pattern, _ := strings.Cut(grant, " ")
-				prefix, wild := strings.CutSuffix(pattern, "*")
-				if action == form.Get("ActionNames.member.1") && (resource == pattern || wild && strings.HasPrefix(resource, prefix)) {
-					decision = "allowed"
-				}
-			}
-			fmt.Fprintf(w, "<member><EvalResourceName>%s</EvalResourceName><EvalResourceDecision>%s</EvalResourceDecision></member>", xmlText(resource), decision)
+		for form.Has(fmt.Sprintf("ResourceArns.member.%d", count+1)) {
+			count++
 		}
-		fmt.Fprint(w, "</ResourceSpecificResults></member></EvaluationResults></SimulatePrincipalPolicyResult></R>")
 		s.batches = append(s.batches, count)
+		return false
 	case operation == "GET /2015-03-31/functions/deployer/configuration":
 		fmt.Fprint(w, s.role)
 	case operation == "POST /2020-05-31/distribution/E1/invalidation":
@@ -292,16 +286,21 @@ func TestBucketDeploymentRefusals(t *testing.T) {
 		more   []any
 		reason string
 	}{
-		"idle stack":           {func(s *deploymentStage) { s.during("CREATE_COMPLETE") }, nil, "does not belong"},
-		"other type":           {func(s *deploymentStage) { s.resources["Deploy"] = listed("Custom::Other", "CREATE_IN_PROGRESS", "") }, nil, "does not belong"},
-		"foreign function":     {nil, []any{"TenkaFunction", map[string]string{"LogicalId": "Fn", "Name": "other"}}, "does not belong"},
-		"not a function":       {func(s *deploymentStage) { s.resources["Fn"] = listed("AWS::SNS::Topic", "", "deployer") }, nil, "does not belong"},
-		"no function":          {nil, []any{"TenkaFunction", nil}, "does not belong"},
-		"no destination":       {nil, []any{"DestinationBucketName", nil}, "invalid bucket deployment"},
-		"no role":              {func(s *deploymentStage) { s.status["GET /2015-03-31/functions/deployer/configuration"] = 500 }, nil, "cannot read the role"},
-		"empty role":           {func(s *deploymentStage) { s.role = "{}" }, nil, "cannot read the role"},
-		"odd destination":      {nil, []any{"DestinationBucketName", "dst/x"}, "invalid bucket name"},
-		"no simulation":        {func(s *deploymentStage) { s.status["SimulatePrincipalPolicy"] = 500 }, nil, "cannot check the permissions"},
+		"idle stack":       {func(s *deploymentStage) { s.during("CREATE_COMPLETE") }, nil, "does not belong"},
+		"other type":       {func(s *deploymentStage) { s.resources["Deploy"] = listed("Custom::Other", "CREATE_IN_PROGRESS", "") }, nil, "does not belong"},
+		"foreign function": {nil, []any{"TenkaFunction", map[string]string{"LogicalId": "Fn", "Name": "other"}}, "does not belong"},
+		"not a function":   {func(s *deploymentStage) { s.resources["Fn"] = listed("AWS::SNS::Topic", "", "deployer") }, nil, "does not belong"},
+		"no function":      {nil, []any{"TenkaFunction", nil}, "does not belong"},
+		"no destination":   {nil, []any{"DestinationBucketName", nil}, "invalid bucket deployment"},
+		"no role":          {func(s *deploymentStage) { s.status["GET /2015-03-31/functions/deployer/configuration"] = 500 }, nil, "cannot read the role"},
+		"empty role":       {func(s *deploymentStage) { s.role = "{}" }, nil, "cannot read the role"},
+		"odd destination":  {nil, []any{"DestinationBucketName", "dst/x"}, "invalid bucket name"},
+		"no simulation":    {func(s *deploymentStage) { s.status["SimulatePrincipalPolicy"] = 500 }, nil, "cannot check the permissions"},
+		"a condition": {func(s *deploymentStage) {
+			role := s.roles["deploy"]
+			role.keys = []string{"s3:TlsVersion"}
+			s.roles["deploy"] = role
+		}, nil, "depend on s3:TlsVersion, which TenkaCloud Simulator cannot determine"},
 		"missing source":       {nil, []any{"SourceObjectKeys", []string{"none.zip"}}, "cannot read s3://src/none.zip (HTTP 404)"},
 		"damaged source":       {func(s *deploymentStage) { s.buckets["src"]["site.zip"] = "text" }, nil, "is not a zip file"},
 		"unknown metadata":     {nil, []any{"SystemMetadata", map[string]string{"x": "y"}}, "unsupported system metadata"},
