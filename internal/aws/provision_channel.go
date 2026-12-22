@@ -1,0 +1,287 @@
+package aws
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
+)
+
+const (
+	provisionName = "tenka-provision"
+	snsVersion    = "2010-03-31"
+	sqsMedia      = "application/x-amz-json-1.0"
+	cognitoMedia  = "application/x-amz-json-1.1"
+)
+
+// provisionChannel receives custom resource requests from the emulator's
+// CloudFormation: it publishes to a topic, and a queue holds the messages
+// until this process answers each ResponseURL.
+type provisionChannel struct {
+	emulator *localEmulator
+	ctx      context.Context
+	stop     context.CancelFunc
+	workers  sync.WaitGroup
+	patience time.Duration // how long a new pool may stay unlisted
+
+	mu     sync.Mutex
+	topics map[string]string // region to topic ARN while a worker runs
+}
+
+func newProvisionChannel(emulator *localEmulator) *provisionChannel {
+	ctx, stop := context.WithCancel(context.Background())
+	return &provisionChannel{emulator: emulator, ctx: ctx, stop: stop, patience: 10 * time.Second, topics: map[string]string{}}
+}
+
+func (c *provisionChannel) close() {
+	c.stop()
+	c.workers.Wait()
+}
+
+func (c *provisionChannel) sqs(ctx context.Context, region, operation string, input, output any) error {
+	return c.emulator.jsonCall(ctx, region, "sqs", sqsMedia, operation, input, output)
+}
+
+func (e *localEmulator) jsonCall(ctx context.Context, region, service, media, operation string, input, output any) error {
+	body, err := json.Marshal(input)
+	if err != nil {
+		return err
+	}
+	data, status, err := readEmulator(e.invoke(ctx, region, service, http.MethodPost, "/", media, routeTargets[service]+operation, body))
+	if err != nil {
+		return err
+	}
+	if status != http.StatusOK {
+		var failure struct {
+			Type    string `json:"__type"`
+			Message string `json:"message"`
+			Upper   string `json:"Message"`
+		}
+		_ = json.Unmarshal(data, &failure)
+		kind := failure.Type[strings.LastIndexByte(failure.Type, '#')+1:]
+		return fmt.Errorf("%s failed: %s %s%s", operation, kind, failure.Message, failure.Upper)
+	}
+	if output == nil {
+		return nil
+	}
+	return json.Unmarshal(data, output)
+}
+
+// resume restarts the worker for a region that already has a queue. An
+// emulator without one has no custom resources of this channel.
+func (c *provisionChannel) resume(ctx context.Context, region string) error {
+	c.mu.Lock()
+	running := c.topics[region] != ""
+	c.mu.Unlock()
+	if running {
+		return nil
+	}
+	var queue struct{ QueueUrls []string }
+	if err := c.sqs(ctx, region, "ListQueues", map[string]string{"QueueNamePrefix": provisionName}, &queue); err != nil || len(queue.QueueUrls) == 0 {
+		return err
+	}
+	_, err := c.open(ctx, region)
+	return err
+}
+
+// open creates or finds the topic, queue and subscription, then starts the
+// region's worker. Every step is idempotent.
+func (c *provisionChannel) open(ctx context.Context, region string) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if topic := c.topics[region]; topic != "" {
+		return topic, nil
+	}
+	failed := errors.New("cannot prepare the provisioning queue in the AWS Emulator")
+	data, status, err := c.emulator.query(ctx, region, "sns", url.Values{"Action": {"CreateTopic"}, "Version": {snsVersion}, "Name": {provisionName}})
+	var topic struct {
+		ARN string `xml:"CreateTopicResult>TopicArn"`
+	}
+	if err != nil || status != http.StatusOK || xml.Unmarshal(data, &topic) != nil || !strings.HasSuffix(topic.ARN, ":"+provisionName) {
+		return "", failed
+	}
+	queueARN := strings.Replace(topic.ARN, ":sns:", ":sqs:", 1)
+	policy, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{
+		"Effect": "Allow", "Principal": map[string]string{"Service": "sns.amazonaws.com"}, "Action": "sqs:SendMessage", "Resource": queueARN,
+		"Condition": map[string]any{"ArnEquals": map[string]string{"aws:SourceArn": topic.ARN}}}}})
+	if err != nil {
+		return "", err
+	}
+	var queue struct{ QueueUrl string }
+	if err := c.sqs(ctx, region, "CreateQueue", map[string]any{"QueueName": provisionName, "Attributes": map[string]string{"Policy": string(policy), "VisibilityTimeout": "30"}}, &queue); err != nil || queue.QueueUrl == "" {
+		return "", failed
+	}
+	_, status, err = c.emulator.query(ctx, region, "sns", url.Values{"Action": {"Subscribe"}, "Version": {snsVersion}, "TopicArn": {topic.ARN}, "Protocol": {"sqs"}, "Endpoint": {queueARN},
+		"Attributes.entry.1.key": {"RawMessageDelivery"}, "Attributes.entry.1.value": {"true"}})
+	if err != nil || status != http.StatusOK {
+		return "", failed
+	}
+	c.topics[region] = topic.ARN
+	c.workers.Add(1)
+	go func() {
+		defer c.workers.Done()
+		c.serve(region, topic.ARN, queue.QueueUrl)
+	}()
+	return topic.ARN, nil
+}
+
+func (c *provisionChannel) serve(region, topic, queue string) {
+	for c.ctx.Err() == nil {
+		var batch struct {
+			Messages []struct{ Body, ReceiptHandle string }
+		}
+		call, cancel := context.WithTimeout(c.ctx, 20*time.Second)
+		err := c.sqs(call, region, "ReceiveMessage", map[string]any{"QueueUrl": queue, "MaxNumberOfMessages": 10, "WaitTimeSeconds": 5}, &batch)
+		cancel()
+		if err != nil {
+			select {
+			case <-c.ctx.Done():
+			case <-time.After(time.Second):
+			}
+			continue
+		}
+		for _, message := range batch.Messages {
+			call, cancel := context.WithTimeout(c.ctx, 25*time.Second)
+			// An unanswered request becomes visible again and is retried.
+			if c.answer(call, region, topic, []byte(message.Body)) == nil {
+				_ = c.sqs(call, region, "DeleteMessage", map[string]string{"QueueUrl": queue, "ReceiptHandle": message.ReceiptHandle}, nil)
+			}
+			cancel()
+		}
+	}
+}
+
+// customRequest is the CloudFormation custom resource request.
+type customRequest struct {
+	RequestType, ResponseURL, StackId, RequestId, ResourceType, LogicalResourceId, PhysicalResourceId string
+	ResourceProperties                                                                                json.RawMessage
+}
+
+type customResponse struct {
+	Status, PhysicalResourceId, StackId, RequestId, LogicalResourceId string
+	Reason                                                            string `json:",omitempty"`
+}
+
+// answer returns nil when the request needs no further delivery.
+func (c *provisionChannel) answer(ctx context.Context, region, topic string, message []byte) error {
+	var request customRequest
+	if json.Unmarshal(message, &request) != nil || !strings.HasPrefix(request.StackId, "arn:aws:cloudformation:"+region+":") {
+		return nil
+	}
+	target, err := url.Parse(request.ResponseURL)
+	if err != nil || target.Scheme != "https" || target.Host != c.emulator.host || target.User != nil {
+		return nil // Only the pinned emulator can receive an answer.
+	}
+	response := customResponse{Status: "SUCCESS", PhysicalResourceId: request.PhysicalResourceId, StackId: request.StackId, RequestId: request.RequestId, LogicalResourceId: request.LogicalResourceId}
+	physical, err := c.provision(ctx, region, request)
+	if physical != "" {
+		response.PhysicalResourceId = physical
+	}
+	if err != nil {
+		response.Status, response.Reason = "FAILED", "TenkaCloud Simulator: "+err.Error()
+	}
+	if response.PhysicalResourceId == "" {
+		response.PhysicalResourceId = request.LogicalResourceId
+	}
+	body, err := json.Marshal(response)
+	if err != nil {
+		return err
+	}
+	put, err := http.NewRequestWithContext(ctx, http.MethodPut, request.ResponseURL, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	result, err := c.emulator.transport.RoundTrip(put)
+	if err != nil {
+		return err
+	}
+	defer result.Body.Close()
+	if result.StatusCode >= 500 {
+		return errors.New("the AWS Emulator did not accept the answer")
+	}
+	return nil
+}
+
+func (c *provisionChannel) provision(ctx context.Context, region string, request customRequest) (string, error) {
+	if request.ResourceType != provision.MFAType {
+		return "", fmt.Errorf("unknown resource type %s", request.ResourceType)
+	}
+	if request.RequestType == "Delete" {
+		// The policy ends with the pool. A pool that stays keeps its MFA.
+		return request.PhysicalResourceId, nil
+	}
+	var policy struct{ UserPoolId, MfaConfiguration string }
+	if json.Unmarshal(request.ResourceProperties, &policy) != nil {
+		return "", errors.New("invalid MFA policy")
+	}
+	// Any caller who may create stacks can address this topic, so accept only
+	// the pool that this resource's own stack created.
+	if err := c.ownsPool(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), policy.UserPoolId); err != nil {
+		return "", err
+	}
+	return c.applyPoolMFA(ctx, region, policy.UserPoolId, policy.MfaConfiguration)
+}
+
+// ownsPool waits, because the emulator starts the custom resource shortly
+// before it lists the pool that the resource refers to.
+func (c *provisionChannel) ownsPool(ctx context.Context, region, stack, logical, pool string) error {
+	query := url.Values{"Action": {"DescribeStackResource"}, "Version": {"2010-05-15"}, "StackName": {stack}, "LogicalResourceId": {logical}}
+	for deadline := time.Now().Add(c.patience); ; {
+		data, status, err := c.emulator.query(ctx, region, "cloudformation", query)
+		var resource struct {
+			Physical string `xml:"DescribeStackResourceResult>StackResourceDetail>PhysicalResourceId"`
+			Type     string `xml:"DescribeStackResourceResult>StackResourceDetail>ResourceType"`
+		}
+		if err == nil && status == http.StatusOK && xml.Unmarshal(data, &resource) == nil && resource.Type == "AWS::Cognito::UserPool" && pool != "" && resource.Physical == pool {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return errors.New("the user pool does not belong to this stack")
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+var userPoolID = regexp.MustCompile(`^[a-z0-9-]{1,32}_[0-9a-zA-Z]{1,55}$`)
+
+func (c *provisionChannel) applyPoolMFA(ctx context.Context, region, pool, mode string) (string, error) {
+	if !userPoolID.MatchString(pool) || !strings.HasPrefix(pool, region+"_") || mode != "ON" && mode != "OPTIONAL" && mode != "OFF" {
+		return "", errors.New("invalid MFA policy")
+	}
+	physical := pool + "|mfa"
+	input := map[string]any{"UserPoolId": pool, "MfaConfiguration": mode}
+	if mode != "OFF" {
+		input["SoftwareTokenMfaConfiguration"] = map[string]bool{"Enabled": true}
+	}
+	call := func(operation string, input, output any) error {
+		return c.emulator.jsonCall(ctx, region, "cognito-idp", cognitoMedia, operation, input, output)
+	}
+	if err := call("SetUserPoolMfaConfig", input, nil); err != nil {
+		return physical, err
+	}
+	var applied struct {
+		MfaConfiguration              string
+		SoftwareTokenMfaConfiguration struct{ Enabled bool }
+	}
+	if err := call("GetUserPoolMfaConfig", map[string]string{"UserPoolId": pool}, &applied); err != nil {
+		return physical, err
+	}
+	if applied.MfaConfiguration != mode || applied.SoftwareTokenMfaConfiguration.Enabled != (mode != "OFF") {
+		return physical, errors.New("the user pool did not keep its MFA policy")
+	}
+	return physical, nil
+}

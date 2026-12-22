@@ -31,6 +31,7 @@ type ServiceRoutes struct {
 	emulator        *localEmulator
 	stacks          *routedStacks
 	roles           *emulatorRoleGrants
+	provisioner     *stackProvisioner
 	viewers         bool
 	browser         bool
 }
@@ -196,6 +197,9 @@ func NewServiceRoutes(flags []string, dir string) (*ServiceRoutes, error) {
 }
 
 func (r *ServiceRoutes) Close() {
+	if r != nil && r.provisioner != nil {
+		r.provisioner.channel.close()
+	}
 	if r != nil && r.emulator != nil {
 		r.emulator.transport.CloseIdleConnections()
 	}
@@ -504,6 +508,19 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 			return true
 		}
 	}
+	if s.service == "cloudformation" && routes.provisioner != nil {
+		prepare, done := context.WithTimeout(r.Context(), provisionDeadline)
+		defer done()
+		prepared, err := routes.provisioner.prepare(prepare, signer{routes.emulator.key, routes.emulator.secret, ""}, s.region, body)
+		if err != nil {
+			cfnError(w, err)
+			return true
+		}
+		body = prepared
+		renewed, stop := context.WithTimeout(r.Context(), 25*time.Second)
+		defer stop()
+		ctx = renewed
+	}
 	resp, err := routes.emulator.send(ctx, s, r.Method, r.URL.Path, q, r.Header, body)
 	if err != nil {
 		http.Error(w, "Local AWS Emulator unavailable", 502)
@@ -528,6 +545,10 @@ func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, r *http.Reques
 			http.Error(w, "Invalid local STS grant", 502)
 			return true
 		}
+	}
+	if service == "cloudformation" && routes.provisioner != nil && resp.StatusCode == http.StatusOK && bytes.Contains(body, []byte("Action=GetTemplate")) {
+		response = restoreTemplate(response)
+		resp.Header.Del("Content-Length")
 	}
 	for k, vs := range resp.Header {
 		lower := strings.ToLower(k)
@@ -563,6 +584,10 @@ func (e *localEmulator) invoke(ctx context.Context, region, service, method, pat
 }
 
 func (e *localEmulator) send(ctx context.Context, s sdkSignature, method, path, query string, headers http.Header, body []byte) (*http.Response, error) {
+	return e.sendAs(ctx, signer{e.key, e.secret, ""}, s, method, path, query, headers, body)
+}
+
+func (e *localEmulator) sendAs(ctx context.Context, as signer, s sdkSignature, method, path, query string, headers http.Header, body []byte) (*http.Response, error) {
 	endpoint := url.URL{Scheme: "https", Host: e.host, Path: path, RawQuery: query}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint.String(), bytes.NewReader(body))
 	if err != nil {
@@ -582,7 +607,7 @@ func (e *localEmulator) send(ctx context.Context, s sdkSignature, method, path, 
 	}
 	sort.Strings(names)
 	s.headers = strings.Join(names, ";")
-	mac := signatureMAC(s, e.secret, req.Header.Get("X-Amz-Date"), method, req.URL.EscapedPath(), query, signedHeaderBlock(req, names), hash)
-	req.Header.Set("Authorization", fmt.Sprintf("AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%x", e.key, s.scope, s.headers, mac))
+	mac := signatureMAC(s, as.secret, req.Header.Get("X-Amz-Date"), method, req.URL.EscapedPath(), query, signedHeaderBlock(req, names), hash)
+	req.Header.Set("Authorization", fmt.Sprintf("AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%x", as.key, s.scope, s.headers, mac))
 	return e.transport.RoundTrip(req)
 }

@@ -1,0 +1,389 @@
+// Package provision prepares a CloudFormation template for an emulator that
+// cannot create some of its resources yet. The emulator still creates every
+// resource it understands. The package holds no network or storage code.
+package provision
+
+import (
+	"bytes"
+	"compress/gzip"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"slices"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+)
+
+// Types lists the resource types this package can prepare.
+var Types = []string{roleType, functionType, poolType}
+
+const (
+	roleType     = "AWS::IAM::Role"
+	functionType = "AWS::Lambda::Function"
+	poolType     = "AWS::Cognito::UserPool"
+
+	// MFAType is the resource that applies a software token policy to a pool.
+	MFAType = "Custom::TenkaUserPoolMfa"
+	// MFASuffix ends its logical ID, after the pool's own.
+	MFASuffix = "TenkaMfa"
+
+	metadataKey = "TenkaProvisioning"
+	maxSource   = 1 << 20
+)
+
+// Template is a parsed template and the exact text it came from.
+type Template struct {
+	source    []byte
+	document  map[string]any
+	resources map[string]any
+	region    string
+}
+
+// Replacements maps an ARN the emulator lacks to a local equivalent.
+type Replacements map[string]string
+
+// Parse accepts JSON or YAML with CloudFormation short tags.
+func Parse(source []byte, region string) (*Template, error) {
+	if len(source) > maxSource {
+		return nil, fmt.Errorf("template exceeds %d bytes", maxSource)
+	}
+	document, err := decode(source)
+	if err != nil {
+		return nil, err
+	}
+	resources, ok := document["Resources"].(map[string]any)
+	if !ok {
+		return nil, errors.New("template has no Resources")
+	}
+	return &Template{source, document, resources, region}, nil
+}
+
+func decode(source []byte) (map[string]any, error) {
+	if trimmed := bytes.TrimSpace(source); len(trimmed) > 0 && trimmed[0] == '{' {
+		decoder := json.NewDecoder(bytes.NewReader(source))
+		decoder.UseNumber()
+		var document map[string]any
+		if decoder.Decode(&document) == nil {
+			if _, err := decoder.Token(); err != io.EOF {
+				return nil, errors.New("template has trailing data")
+			}
+			return document, nil
+		}
+	}
+	var root yaml.Node
+	if err := yaml.Unmarshal(source, &root); err != nil || len(root.Content) != 1 {
+		return nil, errors.New("template is not valid JSON or YAML")
+	}
+	value, err := fromYAML(root.Content[0])
+	if err != nil {
+		return nil, err
+	}
+	document, ok := value.(map[string]any)
+	if !ok {
+		return nil, errors.New("template is not an object")
+	}
+	return document, nil
+}
+
+// fromYAML produces the JSON form of a template. Unquoted dates stay strings,
+// as CloudFormation treats a policy Version.
+func fromYAML(node *yaml.Node) (any, error) {
+	if node.Kind == yaml.AliasNode || node.Anchor != "" {
+		return nil, errors.New("YAML anchors are not supported in a prepared template")
+	}
+	value, err := yamlValue(node)
+	if err != nil || strings.HasPrefix(node.Tag, "!!") || !strings.HasPrefix(node.Tag, "!") || node.Tag == "!" {
+		return value, err
+	}
+	switch name := node.Tag[1:]; name {
+	case "Ref", "Condition":
+		return map[string]any{name: value}, nil
+	case "GetAtt":
+		if text, ok := value.(string); ok {
+			resource, attribute, _ := strings.Cut(text, ".")
+			value = []any{resource, attribute}
+		}
+		return map[string]any{"Fn::GetAtt": value}, nil
+	default:
+		return map[string]any{"Fn::" + name: value}, nil
+	}
+}
+
+func yamlValue(node *yaml.Node) (any, error) {
+	switch node.Kind {
+	case yaml.MappingNode:
+		result := make(map[string]any, len(node.Content)/2)
+		for i := 0; i < len(node.Content); i += 2 {
+			key := node.Content[i].Value
+			if _, duplicate := result[key]; duplicate {
+				return nil, fmt.Errorf("duplicate key %q in template", key)
+			}
+			value, err := fromYAML(node.Content[i+1])
+			if err != nil {
+				return nil, err
+			}
+			result[key] = value
+		}
+		return result, nil
+	case yaml.SequenceNode:
+		result := make([]any, 0, len(node.Content))
+		for _, child := range node.Content {
+			value, err := fromYAML(child)
+			if err != nil {
+				return nil, err
+			}
+			result = append(result, value)
+		}
+		return result, nil
+	}
+	switch node.Tag {
+	case "!!bool":
+		return strings.EqualFold(node.Value, "true"), nil
+	case "!!null":
+		return nil, nil
+	case "!!int", "!!float":
+		if json.Valid([]byte(node.Value)) {
+			return json.Number(node.Value), nil
+		}
+	}
+	return node.Value, nil
+}
+
+func fields(value any) map[string]any {
+	result, _ := value.(map[string]any)
+	return result
+}
+
+// each visits resources of the selected types in a stable order.
+func (t *Template) each(selected []string, visit func(id, kind string, resource, properties map[string]any) error) error {
+	for _, id := range slices.Sorted(maps.Keys(t.resources)) {
+		resource := fields(t.resources[id])
+		kind, _ := resource["Type"].(string)
+		if !slices.Contains(selected, kind) {
+			continue
+		}
+		if err := visit(id, kind, resource, fields(resource["Properties"])); err != nil {
+			return fmt.Errorf("%s: %w", id, err)
+		}
+	}
+	return nil
+}
+
+// Reserved reports metadata that only Render may write. GetTemplate trusts it.
+func (t *Template) Reserved() bool {
+	_, found := fields(t.document["Metadata"])[metadataKey]
+	return found
+}
+
+// Nested reports a stack whose template the emulator would read by itself.
+func (t *Template) Nested() bool {
+	for _, resource := range t.resources {
+		if fields(resource)["Type"] == "AWS::CloudFormation::Stack" {
+			return true
+		}
+	}
+	return false
+}
+
+// arnProperties names the property that refers to content outside the stack.
+var arnProperties = map[string]struct{ property, prefix string }{
+	roleType:     {"ManagedPolicyArns", "arn:aws:iam::aws:policy/"},
+	functionType: {"Layers", "arn:aws:lambda:"},
+}
+
+// External returns the AWS managed policies and layers that the selected
+// types use and whose ARN does not depend on another resource.
+func (t *Template) External(selected []string) []string {
+	found := map[string]bool{}
+	_ = t.each(selected, func(_, kind string, _, properties map[string]any) error {
+		if source, ok := arnProperties[kind]; ok {
+			t.replace(properties[source.property], func(arn string) (string, bool) {
+				if strings.HasPrefix(arn, source.prefix) {
+					found[arn] = true
+				}
+				return "", false
+			})
+		}
+		return nil
+	})
+	return slices.Sorted(maps.Keys(found))
+}
+
+// replace returns value with each constant string that choose accepts.
+func (t *Template) replace(value any, choose func(string) (string, bool)) any {
+	if text, ok := t.constant(value); ok {
+		if replacement, ok := choose(text); ok {
+			return replacement
+		}
+		return value
+	}
+	switch node := value.(type) {
+	case []any:
+		for i := range node {
+			node[i] = t.replace(node[i], choose)
+		}
+	case map[string]any:
+		for key := range node {
+			node[key] = t.replace(node[key], choose)
+		}
+	}
+	return value
+}
+
+// constant evaluates the forms CDK uses to build an ARN from pseudo
+// parameters. Anything that depends on the stack is not constant.
+func (t *Template) constant(value any) (string, bool) {
+	pseudo := map[string]string{"AWS::Partition": "aws", "AWS::Region": t.region, "AWS::URLSuffix": "amazonaws.com"}
+	if text, ok := value.(string); ok {
+		return text, true
+	}
+	call := fields(value)
+	if len(call) != 1 {
+		return "", false
+	}
+	if name, ok := call["Ref"].(string); ok {
+		text, ok := pseudo[name]
+		return text, ok
+	}
+	if text, ok := call["Fn::Sub"].(string); ok {
+		for name, replacement := range pseudo {
+			text = strings.ReplaceAll(text, "${"+name+"}", replacement)
+		}
+		return text, !strings.Contains(text, "${")
+	}
+	arguments, _ := call["Fn::Join"].([]any)
+	if len(arguments) != 2 {
+		return "", false
+	}
+	separator, okSeparator := arguments[0].(string)
+	parts, okParts := arguments[1].([]any)
+	if !okSeparator || !okParts {
+		return "", false
+	}
+	texts := make([]string, len(parts))
+	for i, part := range parts {
+		text, ok := t.constant(part)
+		if !ok {
+			return "", false
+		}
+		texts[i] = text
+	}
+	return strings.Join(texts, separator), true
+}
+
+// SoftwareTokenPools returns the pools that ask only for software tokens.
+// CreateUserPool reads MfaConfiguration as SMS and needs an SNS role for it.
+func (t *Template) SoftwareTokenPools(selected []string) ([]string, error) {
+	var pools []string
+	if !slices.Contains(selected, poolType) {
+		return nil, nil
+	}
+	err := t.each([]string{poolType}, func(id, _ string, _, properties map[string]any) error {
+		factors, present := properties["EnabledMfas"]
+		if !present {
+			return nil
+		}
+		list, ok := factors.([]any)
+		if !ok {
+			return errors.New("EnabledMfas must be a list")
+		}
+		for _, factor := range list {
+			name, ok := factor.(string)
+			if !ok {
+				return errors.New("EnabledMfas must contain constant names")
+			}
+			if name != "SOFTWARE_TOKEN_MFA" {
+				return nil
+			}
+		}
+		if len(list) == 0 {
+			return nil
+		}
+		if properties["MfaConfiguration"] == nil {
+			return errors.New("EnabledMfas requires MfaConfiguration")
+		}
+		if _, taken := t.resources[id+MFASuffix]; taken {
+			return fmt.Errorf("logical ID %s is reserved", id+MFASuffix)
+		}
+		pools = append(pools, id)
+		return nil
+	})
+	return pools, err
+}
+
+// Render applies the replacements and moves each pool's software token
+// policy to a custom resource that topic delivers. The original text travels
+// in the template's metadata, so a later process can return it.
+func (t *Template) Render(selected []string, replacements Replacements, pools []string, topic string) ([]byte, error) {
+	_ = t.each(selected, func(_, kind string, _, properties map[string]any) error {
+		if source, ok := arnProperties[kind]; ok && properties[source.property] != nil {
+			properties[source.property] = t.replace(properties[source.property], func(arn string) (string, bool) {
+				local, ok := replacements[arn]
+				return local, ok
+			})
+		}
+		return nil
+	})
+	for _, id := range pools {
+		resource := fields(t.resources[id])
+		properties := fields(resource["Properties"])
+		mode := properties["MfaConfiguration"]
+		delete(properties, "MfaConfiguration")
+		delete(properties, "EnabledMfas")
+		policy := map[string]any{"Type": MFAType, "Properties": map[string]any{
+			"ServiceToken": topic, "UserPoolId": map[string]any{"Ref": id}, "MfaConfiguration": mode,
+			// An update of the pool resets its MFA policy. Repeat the pool's
+			// properties so that any change to them also updates this resource.
+			"Pool": properties,
+		}}
+		if condition := resource["Condition"]; condition != nil {
+			policy["Condition"] = condition
+		}
+		t.resources[id+MFASuffix] = policy
+	}
+	var packed bytes.Buffer
+	writer := gzip.NewWriter(&packed)
+	_, err := writer.Write(t.source)
+	if err = errors.Join(err, writer.Close()); err != nil {
+		return nil, err
+	}
+	metadata, ok := t.document["Metadata"].(map[string]any)
+	if !ok {
+		metadata = map[string]any{}
+	}
+	metadata[metadataKey] = map[string]any{"Source": base64.StdEncoding.EncodeToString(packed.Bytes())}
+	t.document["Metadata"] = metadata
+	var output bytes.Buffer
+	encoder := json.NewEncoder(&output)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(t.document); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSpace(output.Bytes()), nil
+}
+
+// Original returns the text that Render started from. ok is false for a
+// template that was never rendered.
+func Original(rendered []byte) (source []byte, ok bool) {
+	var document struct {
+		Metadata map[string]json.RawMessage
+	}
+	var record struct{ Source string }
+	if json.Unmarshal(rendered, &document) != nil || json.Unmarshal(document.Metadata[metadataKey], &record) != nil {
+		return nil, false
+	}
+	packed, err := base64.StdEncoding.DecodeString(record.Source)
+	if err != nil {
+		return nil, false
+	}
+	reader, err := gzip.NewReader(bytes.NewReader(packed))
+	if err != nil {
+		return nil, false
+	}
+	source, err = io.ReadAll(io.LimitReader(reader, maxSource+1))
+	return source, err == nil && len(source) <= maxSource
+}

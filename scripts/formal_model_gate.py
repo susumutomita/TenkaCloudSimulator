@@ -12565,6 +12565,7 @@ REQUIRED_MUTANTS['AWSDelegationPolicy'] = {
 }
 REQUIRED_SOURCE_SCOPES['AWSDelegationPolicy'] = {
     'cmd/simulator/main.go',
+    'cmd/simulator/main_test.go',
     'cmd/simulator/delegation_test.go',
     'go.mod',
     'go.sum',
@@ -12572,6 +12573,45 @@ REQUIRED_SOURCE_SCOPES['AWSDelegationPolicy'] = {
     'internal/aws/delegation/policy_test.go',
     'internal/aws/delegation_routes.go',
     'internal/aws/delegation_routes_test.go',
+    'internal/aws/provision/template.go',
+    'internal/aws/service_routes.go',
+}
+
+
+BASE_MODELS.add('StackPreparation')
+BASE_INVARIANTS['StackPreparation'] = {
+    'TypeOK',
+    'VerifiedFirst',
+    'CallerReads',
+    'CallerSigns',
+    'MinimalChange',
+    'NoGapSent',
+    'OriginalReadback',
+    'PinnedAnswer',
+    'HonestAnswer',
+    'AnsweredBeforeAck',
+    'OwnPoolOnly',
+}
+REQUIRED_MUTANTS['StackPreparation'] = {
+    'SkipVerification',
+    'ReadAsOperator',
+    'SignAsOperator',
+    'RewriteEveryTemplate',
+    'SendWithGap',
+    'ReturnPreparedTemplate',
+    'AnswerAnyHost',
+    'ReportFailureAsSuccess',
+    'AcknowledgeFirst',
+    'ApplyToForeignPool',
+}
+REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
+    'cmd/simulator/main.go',
+    'internal/aws/provision/template.go',
+    'internal/aws/provision/template_test.go',
+    'internal/aws/provision_channel.go',
+    'internal/aws/provision_stacks.go',
+    'internal/aws/provision_stacks_test.go',
+    'internal/aws/routed_role.go',
     'internal/aws/service_routes.go',
 }
 

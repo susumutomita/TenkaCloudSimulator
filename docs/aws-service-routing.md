@@ -105,10 +105,68 @@ permit (principal == Emulator::"tenka", action == Action::"serve", resource == S
   sections below, and they keep the same requirements.
 - The five CodeBuild project operations move together. No other operation can
   leave its service.
-- The owner of CloudFormation creates every resource in its stacks. A policy
-  that splits `provision` between the two emulators fails at startup.
+- The owner of CloudFormation creates the resources in its stacks. The policy
+  can give three types to Tenka while the AWS Emulator owns the stack. See
+  [Fill gaps in emulator stacks](#fill-gaps-in-emulator-stacks). Any other
+  split of `provision` fails at startup.
 - The file is read once. A failed request stays with its owner. The file
   cannot be combined with `--aws-route`.
+
+## Fill gaps in emulator stacks
+
+The AWS Emulator can own CloudFormation and still lack something a template
+needs. Let Tenka `provision` the affected type:
+
+| Type | What Tenka supplies |
+|---|---|
+| `AWS::IAM::Role` | An AWS managed policy that the emulator does not have, copied from Tenka's own list |
+| `AWS::Lambda::Function` | A public layer version, published from a zip file you provide |
+| `AWS::Cognito::UserPool` | An MFA policy that allows only software tokens |
+
+```cedar
+forbid (principal == Emulator::"aws", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");
+permit (principal == Emulator::"tenka", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");
+```
+
+Layer contents are not public through an API, so name a zip file for each
+layer version ARN. The flag can be repeated.
+
+```sh
+--aws-lambda-layer arn:aws:lambda:us-east-1:017000801446:layer:Example:1=/path/to/layer.zip
+```
+
+The simulator reads the template of `CreateStack`, `UpdateStack` and
+`CreateChangeSet`, and asks the emulator for each managed policy and layer the
+template names. It changes only the references that the emulator cannot
+resolve:
+
+- A copied policy is a customer managed policy under `/tenka/aws-managed/`. Its
+  name starts with `tenka.`, and its ARN differs from the AWS managed one.
+- A replaced layer is a layer version with the same name in the local account.
+- A software token policy moves to an extra resource, `<logical ID>TenkaMfa`,
+  of type `Custom::TenkaUserPoolMfa`. The emulator sends its requests to the
+  topic and queue named `tenka-provision`. Keep a simulator running until the
+  stack operation finishes.
+
+The emulator creates every other resource itself and keeps the order,
+rollback, update and deletion of the stack. If it has everything the template
+needs, the request passes through unchanged. When the emulator gains a missing
+feature, delete the two statements.
+
+`GetTemplate` returns your original text. A template that names content neither
+emulator has, or that contains a nested stack, fails before the stack is
+created. So does a template that needs more than 51,200 bytes after the change.
+Pass that one with `TemplateURL`.
+
+A `TemplateURL` object is read with the caller's own credentials. The changed
+copy is stored next to it, with `.tenka-` and a digest added to the key. The
+simulator writes that copy, the policy copies and the layers with its own
+credentials, before the emulator decides whether the caller may change the
+stack. A role that can read a template can therefore cause such a copy even if
+it cannot deploy. The copies hold only Tenka's policy documents, your zip files
+and the template the role just read.
+Deleting the stack leaves the copy, the copied policies and the layers in
+place.
 
 ## Loopback CloudFront viewers
 
@@ -245,10 +303,16 @@ digest of the issued key identifier and session token to the grant expiry.
 The process retains at most 1,024 bindings and no signing keys for these roles.
 Restarting discards the bindings.
 
+[Filling gaps in emulator stacks](#fill-gaps-in-emulator-stacks) is the one
+exception. A role's signature covers the template, so a changed template needs
+a new signature. While this feature is on, the process keeps the role's secret
+key in memory until the grant expires. It verifies the caller's signature
+before any other step and signs the changed request again as the same role.
+
 A subsequent signed request must use TLS on numeric loopback and a service
 assigned to that emulator. The router forwards the original signed request
 to the pinned issuer for signature verification and IAM evaluation. It never
-signs these calls as the operator. Mixed identities, expired or unknown
+signs the forwarded calls as the operator. Mixed identities, expired or unknown
 grants and access to the router's reserved resources are rejected. Calls
 inside the delegated backend still use its own service implementations.
 

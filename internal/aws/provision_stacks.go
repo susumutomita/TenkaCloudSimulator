@@ -1,0 +1,508 @@
+package aws
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
+)
+
+const (
+	inlineTemplateLimit = 51200    // CloudFormation's TemplateBody limit
+	layerArchiveLimit   = 50 << 20 // Lambda's direct upload limit
+	provisionDeadline   = 2 * time.Minute
+	localPolicyPath     = "/tenka/aws-managed/"
+)
+
+var layerVersionARN = regexp.MustCompile(`^arn:aws:lambda:[a-z0-9-]{1,32}:[0-9]{12}:layer:([A-Za-z0-9_-]{1,140}):[1-9][0-9]{0,9}$`)
+
+// stackProvisioner supplies what the AWS Emulator lacks for the resource
+// types that the operator assigned to Tenka. The emulator keeps ownership of
+// the stack: order, rollback, update and deletion.
+type stackProvisioner struct {
+	types    []string
+	emulator *localEmulator
+	layers   map[string]string // layer version ARN to archive path
+	channel  *provisionChannel
+
+	mu    sync.Mutex
+	local map[string]string // region and external ARN to the local ARN, "" if the emulator has it
+}
+
+// signer is the identity that a rewritten request keeps.
+type signer struct{ key, secret, token string }
+
+// ConfigureProvisioning turns on template preparation for the types a policy
+// gives to Tenka. Layer archives are ARN=path assignments.
+func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error {
+	if len(types) == 0 {
+		if len(layers) != 0 {
+			return errors.New("--aws-lambda-layer requires a policy that lets tenka provision AWS::Lambda::Function")
+		}
+		return nil
+	}
+	if routes == nil || routes.emulator == nil || !routes.external["cloudformation"] {
+		return errors.New("stack provisioning requires CloudFormation in the AWS Emulator")
+	}
+	archives := make(map[string]string, len(layers))
+	for _, layer := range layers {
+		arn, path, ok := strings.Cut(layer, "=")
+		if !ok || !layerVersionARN.MatchString(arn) || archives[arn] != "" {
+			return errors.New("expected distinct --aws-lambda-layer <layer version ARN>=<zip file> assignments")
+		}
+		if _, err := readLayerArchive(path); err != nil {
+			return err
+		}
+		archives[arn] = path
+	}
+	if len(archives) != 0 && !slices.Contains(types, "AWS::Lambda::Function") {
+		return errors.New("--aws-lambda-layer requires a policy that lets tenka provision AWS::Lambda::Function")
+	}
+	routes.provisioner = &stackProvisioner{types: types, emulator: routes.emulator, layers: archives, channel: newProvisionChannel(routes.emulator), local: map[string]string{}}
+	if routes.roles != nil {
+		routes.roles.keep = true
+	}
+	if routes.stacks != nil {
+		// One owner per type: the composite stack extension leaves pools alone.
+		routes.stacks.poolMFA = routes.stacks.poolMFA && !slices.Contains(types, "AWS::Cognito::UserPool")
+	}
+	return nil
+}
+
+func readLayerArchive(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > layerArchiveLimit {
+		return nil, fmt.Errorf("layer archive %s must be a regular file of at most 50 MiB", path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("layer archive: %w", err)
+	}
+	if _, err := zip.NewReader(bytes.NewReader(data), int64(len(data))); err != nil {
+		return nil, fmt.Errorf("layer archive %s is not a zip file", path)
+	}
+	return data, nil
+}
+
+// prepare returns the request body to send. It is the caller's own body
+// unless a template needs something the emulator cannot supply.
+func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region string, body []byte) ([]byte, error) {
+	form, err := url.ParseQuery(string(body))
+	if err != nil {
+		return nil, ssmFailure{"ValidationError", "Invalid CloudFormation query."}
+	}
+	switch form.Get("Action") {
+	case "ExecuteChangeSet", "DeleteStack", "RollbackStack", "ContinueUpdateRollback":
+		// Stacks from an earlier process can hold resources of this channel.
+		return body, s.channel.resume(ctx, region)
+	case "CreateStack", "UpdateStack", "CreateChangeSet":
+	default:
+		return body, nil
+	}
+	location := form.Get("TemplateURL")
+	source := []byte(form.Get("TemplateBody"))
+	var object templateObject
+	if location != "" {
+		if object, err = parseTemplateURL(location); err != nil {
+			return nil, err
+		}
+		if source, err = s.emulator.readObject(ctx, caller, region, object); err != nil {
+			return nil, err
+		}
+	}
+	if len(source) == 0 {
+		return body, s.channel.resume(ctx, region) // UsePreviousTemplate
+	}
+	rendered, err := s.render(ctx, region, source)
+	if err != nil {
+		return nil, ssmFailure{"ValidationError", err.Error()}
+	}
+	if rendered == nil {
+		return body, s.channel.resume(ctx, region)
+	}
+	if location == "" {
+		if len(rendered) > inlineTemplateLimit {
+			return nil, ssmFailure{"ValidationError", "The prepared template exceeds 51200 bytes. Pass the template with TemplateURL."}
+		}
+		form.Set("TemplateBody", string(rendered))
+		return []byte(form.Encode()), nil
+	}
+	digest := sha256.Sum256(rendered)
+	object.key += ".tenka-" + hex.EncodeToString(digest[:6]) + ".json"
+	object.version = ""
+	if err := s.emulator.writeObject(ctx, region, object, rendered); err != nil {
+		return nil, err
+	}
+	form.Set("TemplateURL", object.url())
+	return []byte(form.Encode()), nil
+}
+
+// render returns nil when the emulator can use the template as it is.
+func (s *stackProvisioner) render(ctx context.Context, region string, source []byte) ([]byte, error) {
+	template, err := provision.Parse(source, region)
+	if err != nil {
+		// The emulator owns template errors.
+		return nil, nil
+	}
+	if template.Reserved() {
+		return nil, errors.New("the template contains reserved metadata")
+	}
+	if template.Nested() {
+		return nil, errors.New("tenka cannot provision resources inside a nested stack. Give every resource type to aws or flatten the stack")
+	}
+	pools, err := template.SoftwareTokenPools(s.types)
+	if err != nil {
+		return nil, err
+	}
+	replacements := provision.Replacements{}
+	for _, arn := range template.External(s.types) {
+		local, err := s.supply(ctx, region, arn)
+		if err != nil {
+			return nil, err
+		}
+		if local != "" {
+			replacements[arn] = local
+		}
+	}
+	if len(pools) == 0 && len(replacements) == 0 {
+		return nil, nil
+	}
+	topic := ""
+	if len(pools) != 0 {
+		if topic, err = s.channel.open(ctx, region); err != nil {
+			return nil, err
+		}
+	}
+	return template.Render(s.types, replacements, pools, topic)
+}
+
+// supply returns the local ARN for content the emulator lacks, or "" when
+// the emulator has it.
+func (s *stackProvisioner) supply(ctx context.Context, region, arn string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := region + " " + arn
+	if local, ok := s.local[id]; ok {
+		return local, nil
+	}
+	var local string
+	var err error
+	if strings.HasPrefix(arn, "arn:aws:iam::") {
+		local, err = s.supplyPolicy(ctx, region, arn)
+	} else {
+		local, err = s.supplyLayer(ctx, region, arn)
+	}
+	if err == nil {
+		s.local[id] = local
+	}
+	return local, err
+}
+
+func iamForm(action string, pairs ...string) url.Values {
+	form := url.Values{"Action": {action}, "Version": {routeVersions["iam"]}}
+	for i := 0; i < len(pairs); i += 2 {
+		form.Set(pairs[i], pairs[i+1])
+	}
+	return form
+}
+
+func (s *stackProvisioner) supplyPolicy(ctx context.Context, region, arn string) (string, error) {
+	if _, status, err := s.emulator.query(ctx, region, "iam", iamForm("GetPolicy", "PolicyArn", arn)); err != nil || status == http.StatusOK {
+		return "", err
+	} else if status != http.StatusNotFound {
+		return "", fmt.Errorf("cannot look up %s in the AWS Emulator", arn)
+	}
+	builtin, ok := iamBuiltinByARN(arn)
+	if !ok {
+		return "", fmt.Errorf("neither emulator has the AWS managed policy %s", arn)
+	}
+	// Policy names are unique in an account whatever their path, so the copy
+	// needs a name that a team would not choose.
+	name := "tenka." + builtin.name
+	failed := fmt.Errorf("cannot copy %s to the AWS Emulator", arn)
+	data, status, err := s.emulator.query(ctx, region, "iam", iamForm("CreatePolicy", "Path", localPolicyPath, "PolicyName", name, "PolicyDocument", builtin.document,
+		"Description", "Local copy of "+arn))
+	if err != nil {
+		return "", err
+	}
+	if status == http.StatusOK {
+		var created struct {
+			ARN string `xml:"CreatePolicyResult>Policy>Arn"`
+		}
+		if xml.Unmarshal(data, &created) != nil || !strings.HasSuffix(created.ARN, ":policy"+localPolicyPath+name) {
+			return "", failed
+		}
+		return created.ARN, nil
+	}
+	if status != http.StatusConflict {
+		return "", failed
+	}
+	// An earlier process made the copy. Confirm it before using its ARN.
+	data, status, err = s.emulator.query(ctx, region, "sts", url.Values{"Action": {"GetCallerIdentity"}, "Version": {routeVersions["sts"]}})
+	var identity struct {
+		Account string `xml:"GetCallerIdentityResult>Account"`
+	}
+	if err != nil || status != http.StatusOK || xml.Unmarshal(data, &identity) != nil || !stsAccount.MatchString(identity.Account) {
+		return "", errors.New("cannot read the AWS Emulator account")
+	}
+	local := "arn:aws:iam::" + identity.Account + ":policy" + localPolicyPath + name
+	document, err := s.emulator.policyDocument(ctx, region, local)
+	if err != nil || !sameJSON(document, builtin.document) {
+		return "", fmt.Errorf("%s exists with different permissions. Delete it and retry", local)
+	}
+	return local, nil
+}
+
+// policyDocument returns the version of a policy that is in effect.
+func (e *localEmulator) policyDocument(ctx context.Context, region, arn string) (string, error) {
+	var policy struct {
+		Version string `xml:"GetPolicyResult>Policy>DefaultVersionId"`
+	}
+	data, status, err := e.query(ctx, region, "iam", iamForm("GetPolicy", "PolicyArn", arn))
+	if err != nil || status != http.StatusOK || xml.Unmarshal(data, &policy) != nil {
+		return "", errors.New("policy is unavailable")
+	}
+	var version struct {
+		Document string `xml:"GetPolicyVersionResult>PolicyVersion>Document"`
+	}
+	data, status, err = e.query(ctx, region, "iam", iamForm("GetPolicyVersion", "PolicyArn", arn, "VersionId", policy.Version))
+	if err != nil || status != http.StatusOK || xml.Unmarshal(data, &version) != nil {
+		return "", errors.New("policy version is unavailable")
+	}
+	return url.PathUnescape(version.Document)
+}
+
+func sameJSON(left, right string) bool {
+	var a, b any
+	return json.Unmarshal([]byte(left), &a) == nil && json.Unmarshal([]byte(right), &b) == nil && reflect.DeepEqual(a, b)
+}
+
+func (s *stackProvisioner) supplyLayer(ctx context.Context, region, arn string) (string, error) {
+	name := layerVersionARN.FindStringSubmatch(arn)
+	if name == nil {
+		return "", nil // Not a layer version. The emulator owns the error.
+	}
+	_, status, err := s.emulator.rest(ctx, region, "lambda", http.MethodGet, "/2018-10-31/layers", url.Values{"find": {"LayerVersion"}, "Arn": {arn}}, nil)
+	if err != nil || status == http.StatusOK {
+		return "", err
+	}
+	path := s.layers[arn]
+	if path == "" {
+		return "", fmt.Errorf("the AWS Emulator does not have the layer %s. Supply its zip file with --aws-lambda-layer", arn)
+	}
+	archive, err := readLayerArchive(path)
+	if err != nil {
+		return "", err
+	}
+	digest := sha256.Sum256(archive)
+	description := "Local copy of " + arn + " sha256:" + hex.EncodeToString(digest[:8])
+	var versions struct {
+		LayerVersions []struct{ LayerVersionArn, Description string }
+	}
+	layerPath := "/2018-10-31/layers/" + name[1] + "/versions"
+	if data, status, err := s.emulator.rest(ctx, region, "lambda", http.MethodGet, layerPath, nil, nil); err == nil && status == http.StatusOK && json.Unmarshal(data, &versions) == nil {
+		for _, version := range versions.LayerVersions {
+			if version.Description != description {
+				continue
+			}
+			// Anyone who may publish layers can copy the description.
+			var layer struct{ Content struct{ CodeSha256 string } }
+			data, status, err := s.emulator.rest(ctx, region, "lambda", http.MethodGet, "/2018-10-31/layers", url.Values{"find": {"LayerVersion"}, "Arn": {version.LayerVersionArn}}, nil)
+			if err == nil && status == http.StatusOK && json.Unmarshal(data, &layer) == nil && layer.Content.CodeSha256 == base64.StdEncoding.EncodeToString(digest[:]) {
+				return version.LayerVersionArn, nil
+			}
+		}
+	}
+	body, err := json.Marshal(map[string]any{"Description": description, "Content": map[string]string{"ZipFile": base64.StdEncoding.EncodeToString(archive)}})
+	if err != nil {
+		return "", err
+	}
+	data, status, err := s.emulator.rest(ctx, region, "lambda", http.MethodPost, layerPath, nil, body)
+	var published struct{ LayerVersionArn string }
+	if err != nil {
+		return "", err
+	}
+	if status == http.StatusRequestEntityTooLarge {
+		return "", fmt.Errorf("the AWS Emulator refused the archive of the layer %s because it is too large (%d bytes)", arn, len(archive))
+	}
+	if status != http.StatusCreated || json.Unmarshal(data, &published) != nil || !layerVersionARN.MatchString(published.LayerVersionArn) {
+		return "", fmt.Errorf("cannot publish the layer %s to the AWS Emulator (HTTP %d)", arn, status)
+	}
+	return published.LayerVersionArn, nil
+}
+
+// query and rest are bounded operator calls to the pinned emulator.
+func (e *localEmulator) query(ctx context.Context, region, service string, form url.Values) ([]byte, int, error) {
+	return readEmulator(e.invoke(ctx, region, service, http.MethodPost, "/", "application/x-www-form-urlencoded", "", []byte(form.Encode())))
+}
+
+func (e *localEmulator) rest(ctx context.Context, region, service, method, path string, query url.Values, body []byte) ([]byte, int, error) {
+	return readEmulator(e.signed(ctx, signer{e.key, e.secret, ""}, region, service, method, path, query, body))
+}
+
+func readEmulator(response *http.Response, err error) ([]byte, int, error) {
+	if err != nil {
+		return nil, 0, errors.New("the AWS Emulator is unavailable")
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, routeObjectLimit+1))
+	if err != nil || len(data) > routeObjectLimit || response.StatusCode >= 300 && response.StatusCode < 400 {
+		return nil, 0, errors.New("invalid AWS Emulator response")
+	}
+	return data, response.StatusCode, nil
+}
+
+// signed composes a new request for one identity. No caller header is copied.
+func (e *localEmulator) signed(ctx context.Context, as signer, region, service, method, path string, query url.Values, body []byte) (*http.Response, error) {
+	now := time.Now().UTC()
+	signature := sdkSignature{service: service, region: region, date: now.Format("20060102"), headers: "x-amz-date"}
+	signature.scope = signature.date + "/" + region + "/" + service + "/aws4_request"
+	headers := http.Header{"X-Amz-Date": {now.Format("20060102T150405Z")}}
+	if body != nil && service != "s3" {
+		media := "application/json"
+		if service == "cloudformation" {
+			media = "application/x-www-form-urlencoded; charset=utf-8"
+		}
+		headers.Set("Content-Type", media)
+		signature.headers = "content-type;" + signature.headers
+	}
+	if as.token != "" {
+		headers.Set("X-Amz-Security-Token", as.token)
+		signature.headers += ";x-amz-security-token"
+	}
+	return e.sendAs(ctx, as, signature, method, path, strings.ReplaceAll(query.Encode(), "+", "%20"), headers, body)
+}
+
+// templateObject is an S3 object named by a TemplateURL.
+type templateObject struct {
+	bucket, key, version string
+	host                 string
+	pathStyle            bool
+}
+
+var s3Host = regexp.MustCompile(`^(?:([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\.)?s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$`)
+
+func parseTemplateURL(location string) (templateObject, error) {
+	invalid := ssmFailure{"ValidationError", "TemplateURL must name an object in Amazon S3."}
+	u, err := url.Parse(location)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Fragment != "" || len(location) > 5120 {
+		return templateObject{}, invalid
+	}
+	query := u.Query()
+	object := templateObject{host: u.Host, version: query.Get("versionId")}
+	query.Del("versionId")
+	path := strings.TrimPrefix(u.Path, "/")
+	match := s3Host.FindStringSubmatch(u.Host)
+	host, _, splitErr := net.SplitHostPort(u.Host)
+	switch {
+	case match != nil && match[1] != "":
+		object.bucket, object.key = match[1], path
+	case match != nil, splitErr == nil && host == "127.0.0.1":
+		object.pathStyle = true
+		object.bucket, object.key, _ = strings.Cut(path, "/")
+	}
+	if slices.ContainsFunc(strings.Split(object.key, "/"), func(part string) bool { return part == "." || part == ".." }) {
+		return templateObject{}, invalid
+	}
+	if len(query) != 0 || !ValidBucket(object.bucket) || object.key == "" || len(object.key) > 1000 || !plainObjectPath.MatchString("/"+object.bucket+"/"+object.key) || strings.Contains(object.key, "//") {
+		return templateObject{}, invalid
+	}
+	return object, nil
+}
+
+func (o templateObject) path() string { return "/" + o.bucket + "/" + o.key }
+
+func (o templateObject) url() string {
+	if o.pathStyle {
+		return "https://" + o.host + o.path()
+	}
+	return "https://" + o.host + "/" + o.key
+}
+
+// readObject uses the caller's identity, so the preparation cannot reveal or
+// deploy a template that the caller may not read.
+func (e *localEmulator) readObject(ctx context.Context, caller signer, region string, object templateObject) ([]byte, error) {
+	query := url.Values{}
+	if object.version != "" {
+		query.Set("versionId", object.version)
+	}
+	data, status, err := readEmulator(e.signed(ctx, caller, region, "s3", http.MethodGet, object.path(), query, nil))
+	switch {
+	case err != nil:
+		return nil, err
+	case status == http.StatusForbidden:
+		return nil, ssmFailure{"ValidationError", "S3 error: Access Denied"}
+	case status != http.StatusOK:
+		return nil, ssmFailure{"ValidationError", "S3 error: The template object is unavailable."}
+	}
+	return data, nil
+}
+
+// writeObject stores the prepared copy next to the original. The caller
+// reads it back through CloudFormation under its own bucket permissions.
+func (e *localEmulator) writeObject(ctx context.Context, region string, object templateObject, data []byte) error {
+	_, status, err := readEmulator(e.signed(ctx, signer{e.key, e.secret, ""}, region, "s3", http.MethodPut, object.path(), nil, data))
+	if err != nil {
+		return err
+	}
+	if status != http.StatusOK {
+		return ssmFailure{"ValidationError", "Cannot store the prepared template next to the original."}
+	}
+	return nil
+}
+
+// verify checks a role's signature before any operator call is made for it.
+// The issuer verifies the forwarded request again and evaluates its policy.
+func (c signer) verify(r *http.Request, sig sdkSignature, body []byte, now time.Time) bool {
+	stamp := r.Header.Get("X-Amz-Date")
+	date, err := time.Parse("20060102T150405Z", stamp)
+	if c.secret == "" || err != nil || date.Format("20060102") != sig.date || date.Before(now.Add(-5*time.Minute)) || date.After(now.Add(5*time.Minute)) ||
+		r.Method != http.MethodPost || r.URL.Path != "/" || r.URL.RawQuery != "" {
+		return false
+	}
+	payload := sha256.Sum256(body)
+	expected := signatureMAC(sig, c.secret, stamp, r.Method, "/", "", signedHeaderBlock(r, strings.Split(sig.headers, ";")), hex.EncodeToString(payload[:]))
+	provided, err := hex.DecodeString(sig.signature)
+	return err == nil && hmac.Equal(provided, expected)
+}
+
+// restoreTemplate returns a GetTemplate response with the caller's own text.
+func restoreTemplate(response []byte) []byte {
+	const open, end = "<TemplateBody>", "</TemplateBody>"
+	start := bytes.Index(response, []byte(open))
+	stop := bytes.LastIndex(response, []byte(end))
+	if start < 0 || stop < start+len(open) {
+		return response
+	}
+	var body struct {
+		Text string `xml:",chardata"`
+	}
+	if xml.Unmarshal(response[start:stop+len(end)], &body) != nil {
+		return response
+	}
+	source, ok := provision.Original([]byte(body.Text))
+	if !ok {
+		return response
+	}
+	return slices.Concat(response[:start+len(open)], []byte(xmlText(string(source))), response[stop:])
+}

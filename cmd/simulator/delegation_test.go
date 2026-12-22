@@ -27,6 +27,10 @@ func TestDelegationPolicyStartup(t *testing.T) {
 	state := []string{"--listen=127.0.0.1:0", "--state=:memory:", "--token-file", filepath.Join(t.TempDir(), "operator")}
 	const native = `permit (principal == Emulator::"tenka", action in [Action::"serve", Action::"provision"], resource);`
 	delegated := strings.ReplaceAll(native, "tenka", "aws")
+	functions := delegated + `forbid (principal == Emulator::"aws", action == Action::"provision", resource == ResourceType::"AWS::Lambda::Function");
+permit (principal == Emulator::"tenka", action == Action::"provision", resource == ResourceType::"AWS::Lambda::Function");`
+	const layer = "arn:aws:lambda:us-east-1:123456789012:layer:Example:1="
+	emulator := []string{"--aws-emulator-dir", fakeEmulatorDir(t), "--aws-sdk-dir", filepath.Join(t.TempDir(), "sdk")}
 	viewers := delegated + `permit (principal == Emulator::"aws", action == Action::"expose", resource == Feature::"cloudfront.viewers");`
 	for name, tc := range map[string]struct {
 		args    []string
@@ -39,10 +43,15 @@ func TestDelegationPolicyStartup(t *testing.T) {
 		"without emulator":     {[]string{"--aws-delegation-policy", writePolicy(t, delegated)}, "--aws-emulator-dir"},
 		"without auth":         {[]string{"--aws-delegation-policy", writePolicy(t, native), "--unsafe-no-auth"}, "requires authenticated standalone loopback"},
 		"viewers without SDK":  {[]string{"--aws-delegation-policy", writePolicy(t, viewers)}, "require an ephemeral simulator with --aws-sdk-dir"},
+		"layer without policy": {[]string{"--aws-lambda-layer", layer + "none.zip"}, "requires a policy that lets tenka provision AWS::Lambda::Function"},
+		"missing layer file":   {append(slices.Clone(emulator), "--aws-delegation-policy", writePolicy(t, functions), "--aws-lambda-layer", layer+filepath.Join(t.TempDir(), "none.zip")), "must be a regular file"},
 	} {
 		if err := run(ctx, append(slices.Clone(state), tc.args...), io.Discard); err == nil || !strings.Contains(err.Error(), tc.message) {
 			t.Errorf("%s: error %v, want %q", name, err, tc.message)
 		}
+	}
+	if err := run(ctx, append(append(slices.Clone(state), emulator...), "--aws-delegation-policy", writePolicy(t, functions)), io.Discard); err != nil {
+		t.Errorf("a policy that lets tenka provision functions was refused: %v", err)
 	}
 	var table bytes.Buffer
 	if err := run(ctx, append(slices.Clone(state), "--aws-delegation-policy", writePolicy(t, delegated), "--print-aws-delegation"), &table); err != nil {

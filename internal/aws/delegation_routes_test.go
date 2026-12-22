@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
 const delegateAll = `permit (principal == Emulator::"aws", action in [Action::"serve", Action::"provision"], resource);
@@ -122,6 +124,9 @@ permit (principal == Emulator::"tenka", action == Action::"serve", resource) whe
 permit (principal == Emulator::"tenka", action, resource == ResourceType::"AWS::EC2::Instance");`, "aws serves cloudformation and cannot leave AWS::EC2::Instance to tenka"},
 		"stack namespace": {delegateAll + strings.ReplaceAll(move("ec2"), `action == Action::"serve", resource ==`, "action, resource in"), "cannot leave AWS::EC2::* to tenka"},
 		"native stacks":   {delegateAll + move("cloudformation"), "tenka serves cloudformation and cannot leave"},
+		"reversed split": {`permit (principal == Emulator::"tenka", action in [Action::"serve", Action::"provision"], resource);
+forbid (principal == Emulator::"tenka", action, resource == ResourceType::"AWS::IAM::Role");
+permit (principal == Emulator::"aws", action, resource == ResourceType::"AWS::IAM::Role");`, "tenka serves cloudformation and cannot leave AWS::IAM::Role to aws"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if routes, err := policyRoutes(t, tc.document); err == nil || !strings.Contains(err.Error(), tc.message) {
@@ -164,5 +169,35 @@ func TestWriteDelegationListsOwners(t *testing.T) {
 	}
 	if strings.Contains(output.String(), "expose") {
 		t.Error("listed an optional route that is off")
+	}
+}
+
+func TestDelegationTypesFollowThePolicy(t *testing.T) {
+	sample, err := LoadDelegation(filepath.Join("..", "..", "docs", "aws-delegation.cedar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if routes, err := DelegationRoutes(sample); err != nil || slices.Contains(routes, "cloudformation=tenka") {
+		t.Fatalf("the sample policy does not start: %v %v", routes, err)
+	}
+	role := `forbid (principal == Emulator::"aws", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");
+permit (principal == Emulator::"tenka", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");`
+	for name, tc := range map[string]struct {
+		document string
+		want     []string
+	}{
+		"one type": {delegateAll + role, []string{"AWS::IAM::Role"}}, "none": {delegateAll, nil},
+		"native stacks need no preparation": {`permit (principal == Emulator::"tenka", action in [Action::"serve", Action::"provision"], resource);`, nil},
+	} {
+		policy, err := LoadDelegation(delegationFile(t, tc.document))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if types, err := DelegationTypes(policy); err != nil || !slices.Equal(types, tc.want) {
+			t.Errorf("%s: %v %v", name, types, err)
+		}
+	}
+	if types, err := DelegationTypes(sample); err != nil || !slices.Equal(types, provision.Types) {
+		t.Errorf("sample policy: %v %v", types, err)
 	}
 }

@@ -11,7 +11,7 @@
     },
     {
       "path": "cmd/simulator/delegation_test.go",
-      "sha256": "1b160d36d9abf8ac2fc18372daab7db0c054b51fa2e251939671856504cbd724",
+      "sha256": "4483fe0d6fab5ebc444bb0e3e5f56a89a42c7fb6d3b46fd6d0145fc2c04a6ff3",
       "disposition": "modeled",
       "reason": "Exercises startup refusals and the printed owner table.",
       "models": [
@@ -31,9 +31,45 @@
     },
     {
       "path": "cmd/simulator/main.go",
-      "sha256": "9ce7e35121188532ca36497ae4bacef4e5da83355ac3f7804ef99252fce27d75",
+      "sha256": "7e58bf4c317ad6a7ce68ecdbe34fa0b30d49e71debecb39c0d0bb719ce69f96b",
       "disposition": "modeled",
-      "reason": "Converts an accepted policy to route assignments before the existing startup checks. Request handling is unchanged.",
+      "reason": "Converts an accepted policy to route assignments and to the resource types Tenka prepares, before the existing startup checks.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/main_test.go",
+      "sha256": "aa9e041d02e518450d9fc5193a7a89320b1e8f21247024c3d5dedb26a9415595",
+      "disposition": "modeled",
+      "reason": "Shares the fake emulator directory between startup tests.",
       "models": [
         {
           "id": "AWSDelegationPolicy",
@@ -51,14 +87,14 @@
     },
     {
       "path": "docs/aws-delegation.cedar",
-      "sha256": "a0e31aafac582177f109408c88dbea49df1ee621fc153396ddaebf241353dd0d",
+      "sha256": "40a9e23fb1e200cf675927b39676d5c27b738a076a16dd4a199ee73fefcd00cc",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "d5a217e6bd7f510f0d21b55a3b6c50e95054bf84a2abf3fbc19e80c97ea2a1a5",
+      "sha256": "4d0e6c476c60416eccc11997d4b778470360bc1dcf787b40871ba2c77e7247d2",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -92,7 +128,7 @@
     },
     {
       "path": "formal/AWSDelegationPolicy.tla",
-      "sha256": "e540687f557d1ae927385d0faced6e96f72daeb4cbf2a464f8f27b2476d0bdd3",
+      "sha256": "cb81ef97cc2ddeb3dde0c14b8bbac6932f06817b1ed048f96f07cf328fa8fa94",
       "disposition": "modeled",
       "reason": "Defines policy admission and owner selection.",
       "models": [
@@ -111,10 +147,58 @@
       ]
     },
     {
+      "path": "formal/StackPreparation.cfg",
+      "sha256": "9d8dbc85941b562ca72a8c7d171f22e566b81daed69fca321314e475fc10ea3d",
+      "disposition": "modeled",
+      "reason": "Selects the checked invariants.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "formal/StackPreparation.tla",
+      "sha256": "e72ca6fa25b399f0719e4859fde594d408abaf8841fa5c2dfb7fdde579f47561",
+      "disposition": "modeled",
+      "reason": "Defines stack preparation and the custom resource exchange.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
       "path": "formal/models.json",
-      "sha256": "b2bd702bbc304d4b9bd4964d4be12ac506c5707e2bf95d2e15b31db1583397fc",
+      "sha256": "e233011ef4e6ef3d57fc5f7c98163ab362533a985fab50ed051fcb618ab44df6",
       "disposition": "formal-infrastructure",
-      "reason": "Registers the policy admission model.",
+      "reason": "Registers the policy admission and stack preparation models.",
       "models": []
     },
     {
@@ -199,9 +283,9 @@
     },
     {
       "path": "internal/aws/delegation_routes.go",
-      "sha256": "61653cee663a48fac0fca63f4c68afdfc548b24f405c3e3123b0efa398f9dab7",
+      "sha256": "a47e2419083b1e4838ddd500d57cc7186de3ca2927e84f5baea407212be5d243",
       "disposition": "modeled",
-      "reason": "Rejects splits the route table cannot represent and keeps optional routes explicit.",
+      "reason": "Rejects splits neither emulator can represent and names the resource types Tenka prepares.",
       "models": [
         {
           "id": "AWSDelegationPolicy",
@@ -219,7 +303,7 @@
     },
     {
       "path": "internal/aws/delegation_routes_test.go",
-      "sha256": "bfcd58a13803a9ac9ec580d18d0881e1842c86838139dd6c332c4235460d8515",
+      "sha256": "2884eecce053ac290d89bca59472671df46f878b5ae7619e6608e788c50036ba",
       "disposition": "modeled",
       "reason": "Compares policy decisions with the equivalent route flags.",
       "models": [
@@ -238,6 +322,191 @@
       ]
     },
     {
+      "path": "internal/aws/provision/template.go",
+      "sha256": "adacc91631c6f3ba5948287c819d7104e423ffcb201b89d92ecdb9bb4cac629c",
+      "disposition": "modeled",
+      "reason": "Reads a template and changes only the references the emulator cannot resolve.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/template_test.go",
+      "sha256": "155379df3db4465e3953b870bf1a49fea57977238c91e2559ac584a78fe02eb1",
+      "disposition": "modeled",
+      "reason": "Exercises template parsing, selection and restoration.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision_channel.go",
+      "sha256": "1f486cc56e244bae35ee6363ee1f426a0239d00f66b911d37a6dc9df8f1e28e1",
+      "disposition": "modeled",
+      "reason": "Answers custom resource requests from the pinned emulator after confirming the change.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision_stacks.go",
+      "sha256": "cf6ff0ea20ec33d766dfd2168beb920001ab7a4af2778d077d5daf5882d14f62",
+      "disposition": "modeled",
+      "reason": "Verifies the caller, supplies missing content and prepares the request before the stack exists.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision_stacks_test.go",
+      "sha256": "47c797a86fd0a588b5c1e2c93223b17ddc3b8f9777d83cd23098a7745a60f9a0",
+      "disposition": "modeled",
+      "reason": "Exercises preparation, refusals, caller identity and the custom resource exchange.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_role.go",
+      "sha256": "cc8a4a9deb22fc124953fadea59bad103a8dc5531f8b816042dc2cbb00c7071f",
+      "disposition": "modeled",
+      "reason": "Keeps a role's signing key only while stack preparation is on, and signs a changed request as the same role.",
+      "models": [
+        {
+          "id": "DelegatedRoleRouting",
+          "properties": [
+            "ExplicitIssuer",
+            "OnlyIssuedGrants",
+            "ExactLiveGrant",
+            "LocalSignedRequest",
+            "ServiceBoundary",
+            "NoBrowserControls",
+            "OriginalIdentity",
+            "PinnedDestination",
+            "NoNativePrincipal",
+            "NoFallback",
+            "IssuerDecides"
+          ],
+          "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/service_routes.go",
+      "sha256": "b8108860b61646f3173c1231a70b14e37ef49666cea46dad91521e8d59aec540",
+      "disposition": "modeled",
+      "reason": "Prepares operator stack requests before they are sent and restores the original template on readback.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
       "path": "internal/legal/assets/GO-NOTICES.txt",
       "sha256": "65b6cf254baf8be554b7869bce72a05567e116426e362257d5dc707c51ffd3ab",
       "disposition": "documentation",
@@ -246,16 +515,16 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "0d6d0d038764fc4f8a930706813dc5e3d343cc3276b9fdd720f50244f7a2c002",
+      "sha256": "e922b4f852214666a80c130c49944b497e007b2b33425694a3501841279f2258",
       "disposition": "formal-infrastructure",
-      "reason": "Requires the policy admission model, its invariants and its negative controls.",
+      "reason": "Requires both models, their invariants and their negative controls.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "09f517f146c9f5611022c5aa93c06eb8c41c40b132a597a457054fbf22358817",
+      "sha256": "c5a45961543919d096ec673e713787122c8b280a36c75fa173aef294f6d8e274",
       "disposition": "formal-infrastructure",
-      "reason": "Names the new model in the independent inventory.",
+      "reason": "Names both models in the independent inventory.",
       "models": []
     },
     {

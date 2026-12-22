@@ -19,9 +19,22 @@ import (
 // pinned STS backend. The router has no role signing key and cannot mint
 // operations on behalf of a role. The issuer authenticates the original
 // signature and evaluates its own IAM policy.
+//
+// Stack provisioning is the exception. It must change a template, which the
+// role's signature covers, so keep retains the signing key in memory until
+// the grant expires.
 type emulatorRoleGrants struct {
 	mu    sync.Mutex
 	until map[[32]byte]time.Time
+	keep  bool
+	keys  map[[32]byte]string
+}
+
+// signer returns the identity of a live grant, without a key unless kept.
+func (g *emulatorRoleGrants) signer(key, token string) signer {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return signer{key, g.keys[roleGrantID(key, token)], token}
 }
 
 func roleGrantID(key, token string) [32]byte {
@@ -33,7 +46,7 @@ func (g *emulatorRoleGrants) remember(data []byte, now time.Time) bool {
 		XMLName xml.Name `xml:"AssumeRoleResponse"`
 		Results []struct {
 			Credentials []struct {
-				AccessKeyId, SessionToken, Expiration []string
+				AccessKeyId, SecretAccessKey, SessionToken, Expiration []string
 			} `xml:"Credentials"`
 		} `xml:"AssumeRoleResult"`
 	}
@@ -63,6 +76,17 @@ func (g *emulatorRoleGrants) remember(data []byte, now time.Time) bool {
 		return false
 	}
 	g.until[id] = exp
+	if g.keep && len(c.SecretAccessKey) == 1 {
+		if g.keys == nil {
+			g.keys = map[[32]byte]string{}
+		}
+		g.keys[id] = c.SecretAccessKey[0]
+		time.AfterFunc(exp.Sub(now), func() {
+			g.mu.Lock()
+			defer g.mu.Unlock()
+			delete(g.keys, id)
+		})
+	}
 	return true
 }
 
@@ -111,6 +135,28 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	}
 	if routes.stacks != nil && routes.stacks.reserved(sig.service, sig.region, body) {
 		return deny()
+	}
+	if sig.service == "cloudformation" && routes.provisioner != nil {
+		caller := routes.roles.signer(sig.key, r.Header.Get("X-Amz-Security-Token"))
+		if !caller.verify(r, sig, body, time.Now()) {
+			return deny()
+		}
+		prepare, done := context.WithTimeout(r.Context(), provisionDeadline)
+		defer done()
+		prepared, err := routes.provisioner.prepare(prepare, caller, sig.region, body)
+		if err != nil {
+			cfnError(w, err)
+			return true
+		}
+		if !bytes.Equal(prepared, body) {
+			resp, err := routes.emulator.signed(prepare, caller, sig.region, sig.service, http.MethodPost, "/", nil, prepared)
+			if err != nil {
+				http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
+				return true
+			}
+			w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
+			return routes.relayResponse(w, r, resp, sig.service, prepared)
+		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()

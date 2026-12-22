@@ -60608,7 +60608,7 @@
         "NoFallback",
         "IssuerDecides"
       ],
-      "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior.",
+      "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior.",
       "source_scope": [
         "internal/aws/routed_role.go",
         "internal/aws/service_routes.go",
@@ -75475,7 +75475,7 @@
       "id": "AWSDelegationPolicy",
       "model": "formal/AWSDelegationPolicy.tla",
       "config": "formal/AWSDelegationPolicy.cfg",
-      "bounds": "One policy with every combination of permitted owners for a service, its separately routable group, the stack service and one resource type, one optional route with either implementer, known or unknown names, and at most one request.",
+      "bounds": "One policy with every combination of permitted owners for a service, its separately routable group, the stack service and one resource type that Tenka can or cannot prepare, one optional route with either implementer, known or unknown names, and at most one request.",
       "properties": [
         "TypeOK",
         "OpenDecided",
@@ -75487,14 +75487,16 @@
       ],
       "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport.",
       "source_scope": [
-        "cmd/simulator/main.go",
         "cmd/simulator/delegation_test.go",
+        "cmd/simulator/main.go",
+        "cmd/simulator/main_test.go",
         "go.mod",
         "go.sum",
         "internal/aws/delegation/policy.go",
         "internal/aws/delegation/policy_test.go",
         "internal/aws/delegation_routes.go",
         "internal/aws/delegation_routes_test.go",
+        "internal/aws/provision/template.go",
         "internal/aws/service_routes.go"
       ],
       "mutants": [
@@ -75557,8 +75559,8 @@
           "id": "SplitStack",
           "edits": [
             {
-              "old": "StackAllowed == permits[\"resource\"] = permits[\"stacks\"]",
-              "new": "StackAllowed == TRUE",
+              "old": "permits[\"resource\"] = {\"tenka\"} /\\ prepared",
+              "new": "permits[\"resource\"] = {\"tenka\"}",
               "count": 1
             }
           ],
@@ -75585,6 +75587,148 @@
             }
           ],
           "expect_invariant": "FeatureOptIn"
+        }
+      ]
+    },
+    {
+      "id": "StackPreparation",
+      "model": "formal/StackPreparation.tla",
+      "config": "formal/StackPreparation.cfg",
+      "bounds": "One stack request from the operator or one assumed role with a valid or forged signature, inline or stored in an object the caller can or cannot read. Content that the emulator has, that Tenka can supply, or that neither has, with or without a software token pool. Then one create or delete message with the pinned or another answer host for the stack's own pool or a foreign one, whose policy change is confirmed or fails.",
+      "properties": [
+        "TypeOK",
+        "VerifiedFirst",
+        "CallerReads",
+        "CallerSigns",
+        "MinimalChange",
+        "NoGapSent",
+        "OriginalReadback",
+        "PinnedAnswer",
+        "HonestAnswer",
+        "AnsweredBeforeAck",
+        "OwnPoolOnly"
+      ],
+      "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, intrinsic evaluation, ARN lookups, archive contents, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior.",
+      "source_scope": [
+        "cmd/simulator/main.go",
+        "internal/aws/provision/template.go",
+        "internal/aws/provision/template_test.go",
+        "internal/aws/provision_channel.go",
+        "internal/aws/provision_stacks.go",
+        "internal/aws/provision_stacks_test.go",
+        "internal/aws/routed_role.go",
+        "internal/aws/service_routes.go"
+      ],
+      "mutants": [
+        {
+          "id": "SkipVerification",
+          "edits": [
+            {
+              "old": "SignatureAccepted == caller.signature = \"valid\"",
+              "new": "SignatureAccepted == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VerifiedFirst"
+        },
+        {
+          "id": "ReadAsOperator",
+          "edits": [
+            {
+              "old": "ReadAs == caller.identity",
+              "new": "ReadAs == \"operator\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CallerReads"
+        },
+        {
+          "id": "SignAsOperator",
+          "edits": [
+            {
+              "old": "signer' = caller.identity",
+              "new": "signer' = \"operator\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CallerSigns"
+        },
+        {
+          "id": "RewriteEveryTemplate",
+          "edits": [
+            {
+              "old": "Changes == template.gap = \"supplied\" \\/ template.pool",
+              "new": "Changes == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MinimalChange"
+        },
+        {
+          "id": "SendWithGap",
+          "edits": [
+            {
+              "old": "Suppliable == template.gap # \"missing\"",
+              "new": "Suppliable == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoGapSent"
+        },
+        {
+          "id": "ReturnPreparedTemplate",
+          "edits": [
+            {
+              "old": "readback' = \"original\"",
+              "new": "readback' = stack",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OriginalReadback"
+        },
+        {
+          "id": "AnswerAnyHost",
+          "edits": [
+            {
+              "old": "Destination == message.host = \"pinned\"",
+              "new": "Destination == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PinnedAnswer"
+        },
+        {
+          "id": "ReportFailureAsSuccess",
+          "edits": [
+            {
+              "old": "message.kind = \"delete\" \\/ applied = \"confirmed\" THEN",
+              "new": "message.kind = \"delete\" \\/ applied # \"no\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HonestAnswer"
+        },
+        {
+          "id": "AcknowledgeFirst",
+          "edits": [
+            {
+              "old": "Finished == answer # \"none\" \\/ message.host # \"pinned\"",
+              "new": "Finished == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AnsweredBeforeAck"
+        },
+        {
+          "id": "ApplyToForeignPool",
+          "edits": [
+            {
+              "old": "PoolOwned == message.own",
+              "new": "PoolOwned == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnPoolOnly"
         }
       ]
     }

@@ -1,0 +1,186 @@
+package provision
+
+import (
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+const (
+	insights = "arn:aws:iam::aws:policy/CloudWatchLambdaInsightsExecutionRolePolicy"
+	layer    = "arn:aws:lambda:us-east-1:017000801446:layer:Tools:46"
+)
+
+func parse(t *testing.T, source string) *Template {
+	t.Helper()
+	template, err := Parse([]byte(source), "us-east-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return template
+}
+
+func decoded(t *testing.T, text []byte) map[string]any {
+	t.Helper()
+	var value map[string]any
+	if err := json.Unmarshal(text, &value); err != nil {
+		t.Fatalf("%v: %s", err, text)
+	}
+	return value
+}
+
+func at(value any, path ...string) any {
+	for _, key := range path {
+		value = fields(value)[key]
+	}
+	return value
+}
+
+func TestParseReadsJSONAndShortTagsAlike(t *testing.T) {
+	want := `{"Resources":{"R":{"Type":"AWS::IAM::Role","Properties":{"A":{"Fn::GetAtt":["X","Y.Z"]},"B":{"Ref":"P"},"C":{"Fn::Sub":"${AWS::Region}-x"},"D":{"Fn::Join":["",["a",{"Ref":"P"}]]},"E":{"Condition":"K"},"Version":"2012-10-17","N":60,"F":1.5,"T":true,"Z":null,"S":"10"}}}}`
+	yamlText := `
+Resources:
+  R:
+    Type: AWS::IAM::Role
+    Properties:
+      A: !GetAtt X.Y.Z
+      B: !Ref P
+      C: !Sub "${AWS::Region}-x"
+      D: !Join ["", [a, !Ref P]]
+      E: !Condition K
+      Version: 2012-10-17
+      N: 60
+      F: 1.5
+      T: true
+      Z: null
+      S: "10"
+`
+	left, right := parse(t, want), parse(t, yamlText)
+	if !reflect.DeepEqual(left.document, right.document) {
+		t.Fatalf("JSON and YAML differ:\n%v\n%v", left.document, right.document)
+	}
+}
+
+func TestParseRejects(t *testing.T) {
+	for name, source := range map[string]string{
+		"empty": "", "scalar": "text", "list": "- a", "no resources": `{"Outputs":{}}`, "resources list": `{"Resources":[]}`,
+		"trailing data": `{"Resources":{}} x`, "broken": `{"Resources":`, "anchor": "Resources: &a\n  R: {Type: T}\nOther: *a",
+		"duplicate key": "Resources:\n  R: {Type: A}\n  R: {Type: B}", "too large": `{"Resources":{"R":"` + strings.Repeat("x", maxSource) + `"}}`,
+	} {
+		if template, err := Parse([]byte(source), "us-east-1"); err == nil {
+			t.Errorf("%s: accepted as %v", name, template.document)
+		}
+	}
+}
+
+func TestExternalFindsConstantARNsOfSelectedTypes(t *testing.T) {
+	template := parse(t, `{"Resources":{
+	 "Join":{"Type":"AWS::IAM::Role","Properties":{"ManagedPolicyArns":[{"Fn::Join":["",["arn:",{"Ref":"AWS::Partition"},":iam::aws:policy/CloudWatchLambdaInsightsExecutionRolePolicy"]]},{"Ref":"Own"},{"Fn::Join":["",["arn:",{"Ref":"Own"}]]}]}},
+	 "Sub":{"Type":"AWS::IAM::Role","Properties":{"ManagedPolicyArns":[{"Fn::Sub":"arn:${AWS::Partition}:iam::aws:policy/Sub"},{"Fn::Sub":"arn:${Own}:iam::aws:policy/No"},"arn:aws:iam::123456789012:policy/Customer"]}},
+	 "If":{"Type":"AWS::IAM::Role","Properties":{"ManagedPolicyArns":{"Fn::If":["C",["arn:aws:iam::aws:policy/Then"],{"Ref":"AWS::NoValue"}]}}},
+	 "Fn":{"Type":"AWS::Lambda::Function","Properties":{"Layers":[{"Fn::Sub":"arn:aws:lambda:${AWS::Region}:017000801446:layer:Tools:46"},{"Ref":"OwnLayer"}]}},
+	 "Other":{"Type":"AWS::IAM::ManagedPolicy","Properties":{"ManagedPolicyArns":["arn:aws:iam::aws:policy/Ignored"]}},
+	 "None":{"Type":"AWS::Lambda::Function"}}}`)
+	if got, want := template.External([]string{roleType}), []string{insights, "arn:aws:iam::aws:policy/Sub", "arn:aws:iam::aws:policy/Then"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("roles: %v, want %v", got, want)
+	}
+	if got, want := template.External([]string{functionType}), []string{layer}; !reflect.DeepEqual(got, want) {
+		t.Errorf("functions: %v, want %v", got, want)
+	}
+	if got := template.External([]string{poolType}); len(got) != 0 {
+		t.Errorf("pools have no external ARN: %v", got)
+	}
+}
+
+func TestSoftwareTokenPools(t *testing.T) {
+	pool := func(properties string) string {
+		return `{"Resources":{"P":{"Type":"AWS::Cognito::UserPool","Properties":{` + properties + `}}}}`
+	}
+	for name, test := range map[string]struct {
+		source string
+		pools  []string
+		fails  bool
+	}{
+		"software token":    {pool(`"MfaConfiguration":"ON","EnabledMfas":["SOFTWARE_TOKEN_MFA"]`), []string{"P"}, false},
+		"sms":               {pool(`"MfaConfiguration":"ON","EnabledMfas":["SMS_MFA"]`), nil, false},
+		"both":              {pool(`"MfaConfiguration":"ON","EnabledMfas":["SOFTWARE_TOKEN_MFA","SMS_MFA"]`), nil, false},
+		"none":              {pool(`"MfaConfiguration":"OFF"`), nil, false},
+		"empty":             {pool(`"EnabledMfas":[]`), nil, false},
+		"no mode":           {pool(`"EnabledMfas":["SOFTWARE_TOKEN_MFA"]`), nil, true},
+		"computed list":     {pool(`"MfaConfiguration":"ON","EnabledMfas":{"Ref":"L"}`), nil, true},
+		"computed name":     {pool(`"MfaConfiguration":"ON","EnabledMfas":[{"Ref":"L"}]`), nil, true},
+		"taken logical ID":  {`{"Resources":{"PTenkaMfa":{"Type":"X"},"P":{"Type":"AWS::Cognito::UserPool","Properties":{"MfaConfiguration":"ON","EnabledMfas":["SOFTWARE_TOKEN_MFA"]}}}}`, nil, true},
+		"no properties":     {`{"Resources":{"P":{"Type":"AWS::Cognito::UserPool"}}}`, nil, false},
+		"another pool type": {`{"Resources":{"P":{"Type":"AWS::Cognito::IdentityPool","Properties":{"EnabledMfas":"x"}}}}`, nil, false},
+	} {
+		pools, err := parse(t, test.source).SoftwareTokenPools(Types)
+		if !reflect.DeepEqual(pools, test.pools) || (err != nil) != test.fails {
+			t.Errorf("%s: %v, %v", name, pools, err)
+		}
+	}
+	if pools, err := parse(t, pool(`"EnabledMfas":["SOFTWARE_TOKEN_MFA"]`)).SoftwareTokenPools([]string{roleType}); pools != nil || err != nil {
+		t.Errorf("an unselected type was read: %v, %v", pools, err)
+	}
+}
+
+func TestRenderChangesOnlyWhatIsMissing(t *testing.T) {
+	source := `{ "Description" : "keep my spacing",
+	"Metadata":{"Mine":1},
+	"Resources":{
+	 "Role":{"Type":"AWS::IAM::Role","Metadata":{"k":"v"},"Properties":{"ManagedPolicyArns":["` + insights + `","arn:aws:iam::aws:policy/Known"]}},
+	 "Fn":{"Type":"AWS::Lambda::Function","Properties":{"Layers":["` + layer + `"],"Timeout":60}},
+	 "Pool":{"Type":"AWS::Cognito::UserPool","Condition":"Wanted","Properties":{"UserPoolName":"n","MfaConfiguration":{"Ref":"Mode"},"EnabledMfas":["SOFTWARE_TOKEN_MFA"]}}}}`
+	template := parse(t, source)
+	pools, err := template.SoftwareTokenPools(Types)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rendered, err := template.Render(Types, Replacements{insights: "local-policy", layer: "local-layer"}, pools, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := decoded(t, rendered)
+	for _, check := range []struct {
+		value, want any
+	}{
+		{at(got, "Resources", "Role", "Properties", "ManagedPolicyArns"), []any{"local-policy", "arn:aws:iam::aws:policy/Known"}},
+		{at(got, "Resources", "Role", "Metadata"), map[string]any{"k": "v"}},
+		{at(got, "Resources", "Fn", "Properties"), map[string]any{"Layers": []any{"local-layer"}, "Timeout": 60.0}},
+		{at(got, "Resources", "Pool", "Properties"), map[string]any{"UserPoolName": "n"}},
+		{at(got, "Resources", "PoolTenkaMfa"), map[string]any{"Type": MFAType, "Condition": "Wanted", "Properties": map[string]any{
+			"ServiceToken": "topic", "UserPoolId": map[string]any{"Ref": "Pool"}, "MfaConfiguration": map[string]any{"Ref": "Mode"}, "Pool": map[string]any{"UserPoolName": "n"}}}},
+		{at(got, "Metadata", "Mine"), 1.0},
+	} {
+		if !reflect.DeepEqual(check.value, check.want) {
+			t.Errorf("got %v, want %v", check.value, check.want)
+		}
+	}
+	if original, ok := Original(rendered); !ok || string(original) != source {
+		t.Errorf("original text was not kept: %v %s", ok, original)
+	}
+}
+
+func TestOriginalRejectsForeignMetadata(t *testing.T) {
+	for _, text := range []string{"", "text", `{"Metadata":{}}`, `{"Metadata":{"TenkaProvisioning":"x"}}`, `{"Metadata":{"TenkaProvisioning":{"Source":"!"}}}`, `{"Metadata":{"TenkaProvisioning":{"Source":"eA=="}}}`} {
+		if original, ok := Original([]byte(text)); ok {
+			t.Errorf("%s: returned %q", text, original)
+		}
+	}
+}
+
+func TestReserved(t *testing.T) {
+	if !parse(t, `{"Metadata":{"TenkaProvisioning":{}},"Resources":{}}`).Reserved() || parse(t, `{"Metadata":{"Mine":1},"Resources":{}}`).Reserved() || parse(t, `{"Resources":{}}`).Reserved() {
+		t.Error("wrong reserved metadata")
+	}
+}
+
+func TestNested(t *testing.T) {
+	template := parse(t, `{"Resources":{"S":{"Type":"AWS::CloudFormation::Stack"},"R":{"Type":"AWS::IAM::Role"}}}`)
+	if !template.Nested() {
+		t.Error("a nested stack was not found")
+	}
+	if parse(t, `{"Resources":{"R":{"Type":"AWS::IAM::Role"}}}`).Nested() {
+		t.Error("a plain template is not nested")
+	}
+}

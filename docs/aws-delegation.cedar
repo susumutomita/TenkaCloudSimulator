@@ -26,3 +26,15 @@ permit (principal == Emulator::"tenka", action == Action::"serve", resource == S
 // "in" would move those operations as well.
 forbid (principal == Emulator::"aws", action == Action::"serve", resource == Service::"codebuild");
 permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"codebuild");
+
+// The AWS Emulator creates CloudFormation stacks. Tenka fills in what it lacks
+// for these types: an AWS managed policy, a public Lambda layer and MFA that
+// allows only software tokens.
+forbid (principal == Emulator::"aws", action == Action::"provision", resource)
+when {
+  [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool"].contains(resource)
+};
+permit (principal == Emulator::"tenka", action == Action::"provision", resource)
+when {
+  [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool"].contains(resource)
+};

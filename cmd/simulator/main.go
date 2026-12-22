@@ -62,6 +62,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	var routeFlags []string
 	flags.Func("aws-route", "Route signed AWS SDK requests (service=tenka or service=aws-emulator, repeatable)", func(v string) error { routeFlags = append(routeFlags, v); return nil })
 	delegationFile := flags.String("aws-delegation-policy", "", "Cedar policy file that names the local owner of each AWS service, operation and optional route (replaces --aws-route)")
+	var layerArchives []string
+	flags.Func("aws-lambda-layer", "Local zip file for a Lambda layer version the AWS Emulator lacks (layer version ARN=path, repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { layerArchives = append(layerArchives, v); return nil })
+	var provisionTypes []string
 	printDelegation := flags.Bool("print-aws-delegation", false, "Print the owners resolved from --aws-delegation-policy and exit")
 	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
 	childFD := flags.Int("codebuild-child-worker-fd", 0, "Second inherited worker socket for one level of IAM-authorized child builds")
@@ -133,6 +136,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		if routeFlags, err = aws.DelegationRoutes(policy); err != nil {
 			return err
 		}
+		if provisionTypes, err = aws.DelegationTypes(policy); err != nil {
+			return err
+		}
 		if *printDelegation {
 			return aws.WriteDelegation(output, policy)
 		}
@@ -199,6 +205,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	if routes != nil {
 		defer routes.Close()
+	}
+	if err := routes.ConfigureProvisioning(provisionTypes, layerArchives); err != nil {
+		return err
 	}
 	var launchWizard *catalog.LaunchWizardCatalog
 	if *launchWizardFile != "" {
