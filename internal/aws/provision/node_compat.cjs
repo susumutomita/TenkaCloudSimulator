@@ -48,8 +48,8 @@ add(AbortSignal, "abort", reason => {
 //
 // Who keeps whom alive: a combined signal keeps its sources, to read which one
 // aborted. A source keeps a combined signal only while that one has an abort
-// listener and has not aborted. The registry holds both weakly, so a source and
-// its combined signals are collected once nothing else refers to them.
+// listener and has not aborted. The registry holds both weakly, so this layer
+// keeps neither once nothing else refers to them.
 const combined = new WeakMap(); // The state of a combined signal.
 const followed = new WeakMap(); // What follows a signal.
 const {abort} = AbortController.prototype;
