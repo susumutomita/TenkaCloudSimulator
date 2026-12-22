@@ -1,0 +1,387 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/xml"
+	"html"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/crewjam/saml"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraidp"
+)
+
+// signInRun is one entra-graph serve --saml-applications with a client that
+// has the permissions of a provisioning service.
+type signInRun struct {
+	*testing.T
+	dir     string
+	record  signInRecord
+	reg     *graphRegistration
+	token   string
+	reader  string
+	browser *http.Client
+	served  *x509.Certificate
+}
+
+type signInApp struct {
+	object, client, principal, role, entity string
+	sp                                      *saml.ServiceProvider
+}
+
+func startSignInRun(t *testing.T, args ...string) *signInRun {
+	t.Helper()
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil || os.Chmod(parent, 0700) != nil {
+		t.Fatal("private parent")
+	}
+	dir := filepath.Join(parent, "directory")
+	ctx, cancel := context.WithCancel(t.Context())
+	reader, output := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := runEntraGraph(ctx, append([]string{"serve", "--directory", dir, "--saml-applications"}, args...), output)
+		output.Close()
+		done <- err
+	}()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Error("the run directory remains")
+		}
+	})
+	x := &signInRun{T: t, dir: dir}
+	lines := bufio.NewReader(reader)
+	address, _ := lines.ReadString('\n')
+	line, err := lines.ReadString('\n')
+	if err != nil {
+		t.Fatal("no startup record", err)
+	}
+	saved, err := os.ReadFile(filepath.Join(dir, "saml.json"))
+	if err != nil || string(saved) != line || json.Unmarshal(saved, &x.record) != nil {
+		t.Fatal("startup record", line, err)
+	}
+	if x.reg, err = openGraphRegistration(dir); err != nil {
+		t.Fatal(err)
+	}
+	if address != "Local directory "+x.reg.endpoint+"\n" {
+		t.Fatal(address)
+	}
+	ca, _ := os.ReadFile(filepath.Join(dir, "ca.pem"))
+	roots := x509.NewCertPool()
+	roots.AppendCertsFromPEM(ca)
+	jar, _ := cookiejar.New(nil)
+	x.browser = &http.Client{Jar: jar, Timeout: 20 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13,
+		VerifyConnection: func(s tls.ConnectionState) error { x.served = s.PeerCertificates[0]; return nil }}}}
+	t.Cleanup(func() { x.browser.CloseIdleConnections(); x.reg.client.CloseIdleConnections() })
+	register := func(name string, options ...string) string {
+		file := filepath.Join(parent, name+".json")
+		if err := runEntraGraph(t.Context(), append([]string{"register-application", "--directory", dir, "--display-name", name, "--output", file}, options...), io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		var client struct{ ClientID, ClientSecret string }
+		raw, _ := os.ReadFile(file)
+		if json.Unmarshal(raw, &client) != nil {
+			t.Fatal("registration")
+		}
+		return x.graph("POST", "/"+x.reg.tenant+"/oauth2/v2.0/token", "", url.Values{"client_id": {client.ClientID}, "client_secret": {client.ClientSecret},
+			"scope": {"https://graph.microsoft.com/.default"}, "grant_type": {"client_credentials"}}, 200)["access_token"].(string)
+	}
+	x.token = register("Provisioner", "--permission", "Application.ReadWrite.All", "--tenant-id", x.reg.tenant, "--assignment-permission", "AppRoleAssignment.ReadWrite.All",
+		"--user-permission", "User.Read.All", "--organization-permission", "Organization.Read.All")
+	x.reader = register("Reader", "--permission", "Application.Read.All")
+	return x
+}
+
+func (x *signInRun) graph(method, path, token string, input any, status int) map[string]any {
+	x.Helper()
+	var data map[string]any
+	var result any
+	if status == 200 || status == 201 {
+		result = &data
+	}
+	if !x.reg.request(x.Context(), method, path, token, input, status, result) {
+		x.Fatalf("%s %s: wanted %d", method, path, status)
+	}
+	return data
+}
+
+// provision configures an application through Graph alone.
+func (x *signInRun) provision(name, reply string, signs bool) *signInApp {
+	x.Helper()
+	created := x.graph("POST", "/v1.0/applicationTemplates/8adf8e6e-67b2-4cf2-a259-e3dc5476c621/instantiate", x.token, map[string]string{"displayName": name}, 201)
+	application, principal := created["application"].(map[string]any), created["servicePrincipal"].(map[string]any)
+	a := &signInApp{object: application["id"].(string), client: application["appId"].(string), principal: principal["id"].(string),
+		role: principal["appRoles"].([]any)[0].(map[string]any)["id"].(string), entity: "urn:example:sp:" + name}
+	path := "/v1.0/servicePrincipals/" + a.principal
+	x.graph("PATCH", path, x.token, map[string]any{"preferredSingleSignOnMode": "saml", "appRoleAssignmentRequired": true}, 204)
+	x.rekey(a)
+	x.graph("PATCH", "/v1.0/applications/"+a.object, x.token, map[string]any{"identifierUris": []string{a.entity}, "groupMembershipClaims": "ApplicationGroup",
+		"api": map[string]any{"requestedAccessTokenVersion": 2}, "web": map[string]any{"redirectUris": []string{reply}, "homePageUrl": "https://placeholder.invalid/"}}, 204)
+	x.graph("PATCH", path, x.token, map[string]any{"replyUrls": []string{reply}, "loginUrl": reply}, 204)
+	a.sp = directoryTestSP(x.T, x.metadata(a))
+	a.sp.EntityID = a.entity
+	acs, _ := url.Parse(reply)
+	a.sp.AcsURL = *acs
+	if !signs {
+		a.sp.SignatureMethod = ""
+	}
+	return a
+}
+
+func (x *signInRun) rekey(a *signInApp) {
+	x.Helper()
+	path := "/v1.0/servicePrincipals/" + a.principal
+	certificate := x.graph("POST", path+"/addTokenSigningCertificate", x.token, map[string]any{"displayName": "CN=" + a.entity, "endDateTime": time.Now().AddDate(3, 0, 0)}, 200)
+	x.graph("PATCH", path, x.token, map[string]any{"preferredTokenSigningKeyThumbprint": certificate["thumbprint"]}, 204)
+}
+
+func (x *signInRun) assign(a *signInApp) string {
+	x.Helper()
+	return x.graph("POST", "/v1.0/servicePrincipals/"+a.principal+"/appRoleAssignments", x.token,
+		map[string]string{"principalId": x.record.Subject, "principalType": "User", "resourceId": a.principal, "appRoleId": a.role}, 201)["id"].(string)
+}
+
+func (x *signInRun) fetch(method, target string, form url.Values, status int) string {
+	x.Helper()
+	r, err := http.NewRequestWithContext(x.Context(), method, target, strings.NewReader(form.Encode()))
+	if err != nil {
+		x.Fatal(err)
+	}
+	if method == "POST" {
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", x.reg.endpoint)
+	}
+	response, err := x.browser.Do(r)
+	if err != nil {
+		x.Fatal(err)
+	}
+	defer response.Body.Close()
+	page, err := io.ReadAll(response.Body)
+	if err != nil || response.StatusCode != status {
+		x.Fatalf("%s got %d, want %d", method, response.StatusCode, status)
+	}
+	if status != 200 && bytes.Contains(page, []byte("SAMLResponse")) {
+		x.Fatal("a refusal carries a response")
+	}
+	return string(page)
+}
+
+func (x *signInRun) metadata(a *signInApp) *saml.EntityDescriptor {
+	x.Helper()
+	var d saml.EntityDescriptor
+	if err := xml.Unmarshal([]byte(x.fetch("GET", x.record.MetadataURL+"?appid="+a.client, nil, 200)), &d); err != nil {
+		x.Fatal(err)
+	}
+	return &d
+}
+
+func (x *signInRun) field(page, name string) string {
+	x.Helper()
+	m := regexp.MustCompile(`name="` + name + `" value="([^"]*)"`).FindStringSubmatch(page)
+	if m == nil {
+		x.Fatal("missing field ", name)
+	}
+	return html.UnescapeString(m[1])
+}
+
+type signInAttempt struct {
+	app             *signInApp
+	id, relay, flow string
+}
+
+func (x *signInRun) begin(a *signInApp, relay string) signInAttempt {
+	x.Helper()
+	request, err := a.sp.MakeAuthenticationRequest(a.sp.GetSSOBindingLocation(saml.HTTPRedirectBinding), saml.HTTPRedirectBinding, saml.HTTPPostBinding)
+	if err != nil {
+		x.Fatal(err)
+	}
+	target, err := request.Redirect(relay, a.sp)
+	if err != nil || target.Query().Has("Signature") != (a.sp.SignatureMethod != "") {
+		x.Fatal("request", target, err)
+	}
+	return signInAttempt{a, request.ID, relay, x.field(x.fetch("GET", target.String(), nil, 200), "flow")}
+}
+
+func (x *signInRun) code() string {
+	x.Helper()
+	info, err := os.Stat(x.record.LoginCodeFile)
+	if err != nil || info.Mode().Perm() != 0600 {
+		x.Fatal("login code file", err)
+	}
+	code, _ := os.ReadFile(x.record.LoginCodeFile)
+	return strings.TrimSpace(string(code))
+}
+
+// complete enters the code and gives the answer to the application.
+func (x *signInRun) complete(s signInAttempt, code string) string {
+	x.Helper()
+	page := x.fetch("POST", x.record.SignInURL, url.Values{"flow": {s.flow}, "code": {code}}, 200)
+	if x.field(page, "RelayState") != s.relay {
+		x.Fatal("relay state changed")
+	}
+	response := x.field(page, "SAMLResponse")
+	assertion, err := x.verify(s.app, s, response)
+	if err != nil {
+		x.Fatal(err)
+	}
+	if assertion.Subject.NameID.Value != x.record.Subject || assertion.Issuer.Value != x.record.Issuer {
+		x.Fatal("identity", assertion.Subject.NameID, assertion.Issuer)
+	}
+	claims := map[string]string{}
+	for _, attribute := range assertion.AttributeStatements[0].Attributes {
+		claims[attribute.Name] = attribute.Values[0].Value
+	}
+	if claims[entraidp.EmailClaimURI] != x.record.Email || claims[entraidp.NameClaimURI] != x.record.Email {
+		x.Fatal("claims", claims)
+	}
+	return response
+}
+
+func (x *signInRun) verify(a *signInApp, s signInAttempt, response string) (*saml.Assertion, error) {
+	r, _ := http.NewRequest("POST", a.sp.AcsURL.String(), nil)
+	r.PostForm = url.Values{"SAMLResponse": {response}}
+	return a.sp.ParseResponse(r, []string{s.id})
+}
+
+func TestEveryEnterpriseApplicationSignsIn(t *testing.T) {
+	x := startSignInRun(t, "--local-reply", "https://*.login.example=https://127.0.0.1:17500/*")
+	bakery := x.provision("bakery", "https://127.0.0.1:17442/bakery/acs", true)
+	// This application registers its public address and answers locally.
+	dairy := x.provision("dairy", "https://dairy.login.example/acs", false)
+	local, _ := url.Parse("https://127.0.0.1:17500/dairy/acs")
+	dairy.sp.AcsURL = *local
+	if pin, err := browserPin(x.served.Raw); err != nil || pin != x.record.TLSPin {
+		t.Fatal("TLS pin", err)
+	}
+	if x.record.TenantID != x.reg.tenant || !strings.HasPrefix(x.record.SignInURL, x.reg.endpoint+"/"+x.reg.tenant+"/") {
+		t.Fatal("record", x.record)
+	}
+	domains := x.graph("GET", "/v1.0/organization?$select=verifiedDomains", x.token, nil, 200)["value"].([]any)[0].(map[string]any)["verifiedDomains"].([]any)
+	if len(domains) != 1 || !strings.HasSuffix(x.record.Email, "@"+domains[0].(map[string]any)["name"].(string)) {
+		t.Fatal("verified domain", domains)
+	}
+
+	// Nobody is assigned yet.
+	unassigned := x.begin(bakery, "none")
+	x.fetch("POST", x.record.SignInURL, url.Values{"flow": {unassigned.flow}, "code": {x.code()}}, 403)
+	grant := x.assign(bakery)
+	x.assign(dairy)
+	x.graph("POST", "/v1.0/servicePrincipals/"+bakery.principal+"/appRoleAssignments", x.reader,
+		map[string]string{"principalId": x.record.Subject, "principalType": "User", "resourceId": bakery.principal, "appRoleId": bakery.role}, 403)
+	x.graph("PATCH", "/v1.0/applications/"+bakery.object, x.reader, map[string]any{"identifierUris": []string{}}, 403)
+	x.graph("PATCH", "/v1.0/servicePrincipals/"+bakery.principal, x.reader, map[string]any{"loginUrl": nil}, 403)
+
+	// A browser sends the cookies of every local service to all ports.
+	endpoint, _ := url.Parse(x.reg.endpoint)
+	x.browser.Jar.SetCookies(endpoint, []*http.Cookie{{Name: "a", Value: strings.Repeat("a", 3500)}, {Name: "b", Value: strings.Repeat("b", 3500)}, {Name: "c", Value: strings.Repeat("c", 3500)}})
+	// Both applications sign in at the same time in one browser.
+	first, second := x.begin(bakery, "to=/bread?a=1&b=<2>"), x.begin(dairy, strings.Repeat("milk ", 1300)+".")
+	code := x.code()
+	toDairy := x.complete(second, code)
+	toBakery := x.complete(first, code)
+	if _, err := x.verify(dairy, first, toBakery); err == nil {
+		t.Fatal("one application accepted the answer to another")
+	}
+	if _, err := x.verify(bakery, second, toDairy); err == nil {
+		t.Fatal("one application accepted the answer to another")
+	}
+	if x.code() == code {
+		t.Fatal("the code was not replaced")
+	}
+
+	// The registered address of one application does not serve another.
+	own := bakery.sp.AcsURL
+	bakery.sp.AcsURL = dairy.sp.AcsURL
+	request, _ := bakery.sp.MakeAuthenticationRequest(x.record.SignInURL, saml.HTTPRedirectBinding, saml.HTTPPostBinding)
+	target, _ := request.Redirect("x", bakery.sp)
+	x.fetch("GET", target.String(), nil, 400)
+	bakery.sp.AcsURL = own
+
+	// A new certificate changes the metadata and the signature together.
+	before := bakery.sp.IDPMetadata
+	x.rekey(bakery)
+	after := x.metadata(bakery)
+	if before.IDPSSODescriptors[0].KeyDescriptors[0].KeyInfo.X509Data.X509Certificates[0].Data == after.IDPSSODescriptors[0].KeyDescriptors[0].KeyInfo.X509Data.X509Certificates[0].Data {
+		t.Fatal("metadata kept the previous certificate")
+	}
+	bakery.sp.IDPMetadata = after
+	rotated := x.begin(bakery, "rotated")
+	response := x.complete(rotated, x.code())
+	bakery.sp.IDPMetadata = before
+	if _, err := x.verify(bakery, rotated, response); err == nil {
+		t.Fatal("the previous certificate still signs")
+	}
+	bakery.sp.IDPMetadata = after
+
+	// Sign-out ends at the directory's own page.
+	logout, err := bakery.sp.MakeRedirectLogoutRequest(x.record.Subject, "bye")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := x.fetch("GET", logout.String(), nil, 200); !strings.Contains(page, "サインアウトしました") {
+		t.Fatal("sign-out page")
+	}
+
+	// The next sign-in fails as soon as the assignment is gone.
+	open := x.begin(bakery, "open")
+	x.graph("DELETE", "/v1.0/servicePrincipals/"+bakery.principal+"/appRoleAssignedTo/"+grant, x.token, nil, 204)
+	if rows := x.graph("GET", "/v1.0/users/"+x.record.Subject+"/appRoleAssignments", x.token, nil, 200)["value"].([]any); len(rows) != 1 || rows[0].(map[string]any)["resourceId"] != dairy.principal {
+		t.Fatal("assignments", rows)
+	}
+	x.fetch("POST", x.record.SignInURL, url.Values{"flow": {open.flow}, "code": {x.code()}}, 403)
+	x.complete(x.begin(dairy, "still"), x.code())
+	x.graph("DELETE", "/v1.0/applications/"+dairy.object, x.token, nil, 204)
+	x.fetch("GET", x.record.MetadataURL+"?appid="+dairy.client, nil, 404)
+
+	// Graph does not take browser requests on the shared listener.
+	r, _ := http.NewRequest("GET", x.reg.endpoint+"/v1.0/applications", nil)
+	r.Header.Set("Authorization", "Bearer "+x.reader)
+	r.Header.Set("Cookie", "a=b")
+	if response, err := x.browser.Do(r); err != nil || response.StatusCode != http.StatusForbidden {
+		t.Fatal("Graph accepted a cookie", err)
+	}
+}
+
+func TestDirectorySignInOptions(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "directory")
+	for _, args := range [][]string{
+		{"--saml", "--saml-applications"},
+		{"--local-reply", "https://a.example=https://127.0.0.1:1"},
+		{"--saml", "--local-reply", "https://a.example=https://127.0.0.1:1"},
+		{"--saml-applications", "--local-reply", "https://a.example=https://a.example"},
+	} {
+		if err := runEntraGraph(t.Context(), append([]string{"serve", "--directory", dir}, args...), io.Discard); err == nil || !strings.Contains(err.Error(), "entra-graph --help") {
+			t.Error(args, err)
+		}
+	}
+	var help strings.Builder
+	if err := runEntraGraph(t.Context(), []string{"--help"}, &help); err != nil || !strings.Contains(help.String(), "--saml-applications") || !strings.Contains(help.String(), "--organization-permission") {
+		t.Error("help", err)
+	}
+	register := []string{"register-application", "--directory", dir, "--display-name", "x", "--permission", "Application.Read.All", "--output", dir + ".json"}
+	for want, args := range map[string][]string{
+		"unsupported organization permission": {"--tenant-id", "11111111-2222-4333-8444-555555555555", "--organization-permission", "Organization.ReadWrite.All"},
+		"matching directory tenant ID":        {"--organization-permission", "Organization.Read.All"},
+	} {
+		if err := runEntraGraph(t.Context(), append(register[:len(register):len(register)], args...), io.Discard); err == nil || !strings.Contains(err.Error(), want) {
+			t.Error(want, err)
+		}
+	}
+}
