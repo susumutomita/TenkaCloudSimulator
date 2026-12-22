@@ -230,6 +230,7 @@ func assignRoutes(flags []string) (*ServiceRoutes, error) {
 func (r *ServiceRoutes) Close() {
 	if r != nil && r.provisioner != nil {
 		r.provisioner.channel.close()
+		r.provisioner.builds.close()
 	}
 	if r != nil && r.emulator != nil {
 		r.emulator.transport.CloseIdleConnections()

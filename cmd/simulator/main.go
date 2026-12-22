@@ -386,6 +386,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			_ = l.Close()
 			return err
 		}
+		routes.ServeBuilds(handler, token)
 		if *profileDir != "" {
 			wrapped, cleanup, err := localSDKListener(l, *profileDir, token, routes)
 			if err != nil {

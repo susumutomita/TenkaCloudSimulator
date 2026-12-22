@@ -152,9 +152,9 @@ You can also keep the owners in a Cedar policy file with
 To move a service between the two emulators, edit the file. Add
 `--print-aws-delegation` to list the resolved owners without starting.
 
-With S3 delegated, a client can read bucket encryption settings and upload
-large objects in parts. Each request and response is limited to 16 MiB.
-The selected S3 backend owns the upload ID, parts and final object.
+Every operation of a delegated service reaches the AWS Emulator, which owns
+its parameters, results and errors. S3 objects can have any size. See
+[the limits of a delegated request](docs/aws-service-routing.md#dispatch-rules).
 You can also delegate Application Auto Scaling and CodePipeline to inspect
 resources created by the same backend's CloudFormation service.
 

@@ -45,6 +45,7 @@ type stackProvisioner struct {
 	emulator *localEmulator
 	layers   map[string]string // layer version ARN to archive path
 	channel  *provisionChannel
+	builds   *buildBridge // nil until ServeBuilds connects Tenka's CodeBuild
 
 	mu    sync.Mutex
 	local map[string]string // region and external ARN to the local ARN, "" if the emulator has it
@@ -88,6 +89,19 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 		routes.stacks.poolMFA = routes.stacks.poolMFA && !slices.Contains(types, "AWS::Cognito::UserPool")
 	}
 	return nil
+}
+
+// ServeBuilds lets state machines of the AWS Emulator start builds in Tenka.
+// handler is the simulator's own endpoint, and secret signs for its operator.
+func (routes *ServiceRoutes) ServeBuilds(handler http.Handler, secret string) {
+	if routes == nil || routes.provisioner == nil || !routes.enabled("codebuild") || routes.external["codebuild"] {
+		return
+	}
+	builds := newBuildBridge(routes.emulator, localServer{handler, secret})
+	routes.provisioner.builds = builds
+	if slices.Contains(routes.provisioner.types, "AWS::StepFunctions::StateMachine") {
+		builds.workers.Go(builds.resume)
+	}
 }
 
 func readLayerArchive(path string) ([]byte, error) {
@@ -194,7 +208,12 @@ func (s *stackProvisioner) render(ctx context.Context, region string, source []b
 			return nil, err
 		}
 	}
-	if adapted := template.Adapt(s.types, layers); !adapted && len(custom) == 0 && len(replacements) == 0 {
+	adapted := template.Adapt(s.types, layers)
+	connected, err := s.connectBuilds(ctx, region, template)
+	if err != nil {
+		return nil, err
+	}
+	if !adapted && !connected && len(custom) == 0 && len(replacements) == 0 {
 		return nil, nil
 	}
 	topic := ""
@@ -204,6 +223,22 @@ func (s *stackProvisioner) render(ctx context.Context, region string, source []b
 		}
 	}
 	return template.Render(s.types, replacements, custom, topic)
+}
+
+// connectBuilds prepares what Tenka needs to run the builds of a stack: tasks
+// of state machines, and roles that this simulator assumes for a build.
+func (s *stackProvisioner) connectBuilds(ctx context.Context, region string, template *provision.Template) (bool, error) {
+	changed, err := template.AdaptStateMachines(s.types, func() (provision.BuildQueue, error) {
+		if s.builds == nil {
+			return provision.BuildQueue{}, errors.New("a state machine can start a build only when tenka serves codebuild")
+		}
+		return s.builds.open(ctx, region)
+	})
+	if err != nil || s.builds == nil {
+		return changed, err
+	}
+	trusted, err := template.TrustBuilder(s.types, func() (string, error) { return s.builds.identity(ctx, region) })
+	return changed || trusted, err
 }
 
 // supply returns the local ARN for content the emulator lacks, or "" when

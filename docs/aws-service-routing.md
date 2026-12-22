@@ -143,6 +143,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::S3::BucketPolicy` | The ARN of a CloudFront origin access identity in place of its canonical user, which the emulator refuses next to a `Deny` |
 | `AWS::Lambda::Permission` for `apigateway.amazonaws.com` | `*` in place of a path parameter such as `{itemId}` in `SourceArn`, because the emulator compares it with the path of the request |
 | `Custom::CDKBucketDeployment` | The work of the function that AWS CDK's `BucketDeployment` creates |
+| `AWS::StepFunctions::StateMachine` | The builds of `codebuild:startBuild` and `codebuild:startBuild.sync` tasks, which the emulator cannot start, and quotes around the text in a JSONPath filter |
 
 ```cedar
 forbid (principal == Emulator::"aws", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");
@@ -189,12 +190,41 @@ resolve:
   covers the policies of the role. It does not read the policy of a bucket or
   a key, so a `Deny` there has no effect on the copy.
 
-The emulator sends the requests for these three to the topic and queue named
-`tenka-provision`. Keep a simulator running until the stack operation finishes.
-Whoever may publish to that topic can repeat such a request while the stack is
-changing, within the same limits.
+The emulator sends the requests for MFA policies, tags and bucket deployments
+to the topic and queue named `tenka-provision`. Keep a simulator running until
+the stack operation finishes. Whoever may publish to that topic can repeat such
+a request while the stack is changing, within the same limits.
 After you change the owner of a type, the next update of a stack uses the new
 owner. This includes a bucket deployment that already exists.
+
+### Builds that a state machine starts
+
+Give `AWS::StepFunctions::StateMachine` and the service `codebuild` to Tenka. A
+task that starts a build then sends its parameters to the queue `tenka-builds`
+in the emulator and waits. Tenka starts the build and answers the task with the
+same result as Step Functions: the build in `$.Build`, or `States.TaskFailed`
+with the build as its cause. `Catch`, `Retry`, `ResultPath` and `TimeoutSeconds`
+work as in any task.
+
+- The state machine's role needs `codebuild:StartBuild` for the project. Tenka
+  asks the emulator's IAM, and compares the sender of the message with the role.
+  The role must be in the same stack, because Tenka adds an inline policy,
+  `tenka-builds`, that lets it send to the queue.
+- When an execution stops or a task times out, Tenka stops the build within
+  about 20 seconds if the role allows `codebuild:StopBuild`.
+- When the simulator stops during a build, the task fails after the next start.
+  Tenka does not run the build again, because a repeated build could repeat its
+  effects. Use `Retry` if yours can run twice.
+- The definition must be in the template, as `DefinitionString` or `Definition`.
+  Tenka does not read `DefinitionS3Location`, and it cannot start a build from a
+  task that uses JSONata. Each value that CloudFormation fills in must be inside
+  a JSON string.
+- A role that trusts `codebuild.amazonaws.com` also trusts this simulator's own
+  user in the emulator, so that Tenka can run a build with the role.
+- `DescribeStateMachine` returns the changed definition.
+
+In a filter such as `$.items[?(@.Name==first)]`, Step Functions accepts text
+without quotes. The emulator does not, so Tenka adds them.
 
 The emulator creates every other resource itself and keeps the order,
 rollback, update and deletion of the stack. If the template needs none of
@@ -310,38 +340,47 @@ Only the selected native backend uses the key.
   and CA. Neither the host credential chain nor environment proxy settings are
   used. Restart the router when replacing that profile or CA.
 
-| Protocol | Supported signing names |
+| Protocol | Signing names that you can assign |
 | --- | --- |
 | AWS JSON | `application-autoscaling`, `codebuild`, `codepipeline`, `cognito-idp`, `dynamodb`, `ecr`, `events`, `logs`, `secretsmanager`, `sqs`, `ssm`, `wafv2` |
 | AWS Query | `cloudformation`, `ec2`, `iam`, `sts` |
-| Lambda REST | `lambda` for GET /2016-08-19/account-settings and synchronous POST /2015-03-31/functions/{name}/invocations (unqualified name, up to 384 KiB, no invocation options) |
-| S3 REST | `s3` with GET, PUT, HEAD, DELETE and multipart POST, simple path-style bucket and key paths |
+| REST | `lambda`, `s3` |
 
-Use header SigV4 and a hashed payload in a simulator-supported region.
-Delegation limits are 1 MiB per control request and 16 MiB per S3 request
-or response. Native operations retain their own size and operation limits.
-When S3 is delegated, the same endpoint supports
-[GetBucketEncryption](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetBucketEncryption.html)
-on a bucket and four operations on an object.
+Every operation of a delegated service reaches the AWS Emulator. Tenka checks
+the local signature, signs the request again and leaves the operation, its
+parameters and its errors to the emulator. The emulator's answer returns as it
+is sent, without a buffer. Native operations keep their own limits.
 
-| Operation | Method | Required query |
-| --- | --- | --- |
-| [CreateMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateMultipartUpload.html) | POST | `uploads` |
-| [UploadPart](https://docs.aws.amazon.com/AmazonS3/latest/API/API_UploadPart.html) | PUT | `uploadId` and `partNumber` from 1 through 10,000 |
-| [CompleteMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CompleteMultipartUpload.html) | POST | `uploadId` |
-| [AbortMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_AbortMultipartUpload.html) | DELETE | `uploadId` |
+| Limit of a delegated request | Value |
+| --- | --- |
+| Content for S3 | None. Tenka passes it on while it checks the signed hash |
+| Content for Lambda | 96 MiB |
+| Content for other services | 16 MiB |
+| Time for S3, Lambda and Step Functions | 15 minutes |
+| Time for other services | 3 minutes |
 
-The optional SDK `x-id` must match the operation. Send each part to the
-same backend and keep it within the request limit. The backend evaluates
-IAM policy, returns part ETags and owns completion and cleanup. A client
-that cancels an upload should abort it with the original upload ID.
-The delegated subset excludes `UploadPartCopy`, listing parts or open
-uploads, streaming signatures, presigned URLs and paths requiring
-escaping. No operation falls back to real AWS.
+Use header SigV4 in a region that the simulator supports. A presigned URL has
+no such header, so Tenka does not forward one. Tenka refuses the following
+requests with `UnsupportedOperation` and says why:
 
+- An S3 upload that signs each chunk. Tenka cannot sign the chunks again. SDKs
+  send one to an HTTP endpoint. Use the [HTTPS SDK
+  profile](#temporary-https-sdk-profile), where they send unsigned chunks.
+- A path that begins with `/_` or has a `.` or `..` segment.
+- A request with a cookie, a trailer, an `Upgrade` header or an `X-Simulator-`
+  header, or with two values for a header that SigV4 depends on.
+- A request that is signed for one service and names another one in
+  `X-Amz-Target`.
+- A request for `cloudformation`, `cognito-idp`, `sts` or `wafv2` that is not a
+  `POST` to `/` without a query. Tenka completes some operations of these
+  services and reads them from this form only.
+- A request for a service that the AWS Emulator does not own, unless Tenka has
+  its own implementation.
 
-Bucket public access block requests support GET, PUT and DELETE on the
-bucket subresource. An object path or an unrelated query is refused.
+Tenka changes the content of two operations of Amazon Cognito. AWS accepts
+`True` and `False` for `email_verified` and `phone_number_verified`, and the
+emulator only `true` and `false`. `AdminCreateUser` and
+`AdminUpdateUserAttributes` arrive with the lower-case spelling.
 
 ## Assumed roles
 
@@ -352,8 +391,8 @@ The process retains at most 1,024 bindings and no signing keys for these roles.
 Restarting discards the bindings.
 
 [Filling gaps in emulator stacks](#fill-gaps-in-emulator-stacks) is the one
-exception. A role's signature covers the template, so a changed template needs
-a new signature. While this feature is on, the process keeps the role's secret
+exception. A role's signature covers the content, so a changed template or user
+attribute needs a new signature. While this feature is on, the process keeps the role's secret
 key in memory until the grant expires. It verifies the caller's signature
 before any other step and signs the changed request again as the same role.
 
