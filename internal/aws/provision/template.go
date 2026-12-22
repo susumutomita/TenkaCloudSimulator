@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math/big"
 	"regexp"
 	"slices"
 	"strconv"
@@ -49,6 +50,8 @@ const (
 	TagsSuffix = "TenkaTags"
 	// DeploymentType is CDK's bucket deployment, which Tenka performs itself.
 	DeploymentType = deploymentType
+
+	softwareToken = "SOFTWARE_TOKEN_MFA"
 
 	metadataKey = "TenkaProvisioning"
 	maxSource   = 1 << 20
@@ -170,13 +173,23 @@ func fromYAML(node *yaml.Node) (any, error) {
 	}
 }
 
+// tagged reports a tag that the template states itself.
+func tagged(node *yaml.Node) bool { return node.Style&yaml.TaggedStyle != 0 }
+
+// yamlValue accepts the standard tags that JSON has a form for. A short tag is
+// a function, and its argument is a collection or text.
 func yamlValue(node *yaml.Node) (any, error) {
+	function := strings.HasPrefix(node.Tag, "!") && !strings.HasPrefix(node.Tag, "!!")
+	unsupported := fmt.Errorf("%w: the tag %s with this value on line %d", ErrUnsupported, node.Tag, node.Line)
 	switch node.Kind {
 	case yaml.MappingNode:
+		if !function && node.Tag != "!!map" {
+			return nil, unsupported
+		}
 		result := make(map[string]any, len(node.Content)/2)
 		for i := 0; i < len(node.Content); i += 2 {
 			name := node.Content[i]
-			if name.Kind != yaml.ScalarNode || name.Anchor != "" || name.Tag == "!!merge" || !strings.HasPrefix(name.Tag, "!!") {
+			if name.Kind != yaml.ScalarNode || name.Anchor != "" || name.Tag == "!!merge" || !strings.HasPrefix(name.Tag, "!!") || tagged(name) && name.Tag != "!!str" {
 				return nil, fmt.Errorf("%w: a key on line %d is not plain text", ErrUnsupported, name.Line)
 			}
 			key := name.Value
@@ -191,6 +204,9 @@ func yamlValue(node *yaml.Node) (any, error) {
 		}
 		return result, nil
 	case yaml.SequenceNode:
+		if !function && node.Tag != "!!seq" {
+			return nil, unsupported
+		}
 		result := make([]any, 0, len(node.Content))
 		for _, child := range node.Content {
 			value, err := fromYAML(child)
@@ -201,29 +217,43 @@ func yamlValue(node *yaml.Node) (any, error) {
 		}
 		return result, nil
 	}
-	switch node.Tag {
-	case "!!bool":
-		return strings.EqualFold(node.Value, "true"), nil
-	case "!!null":
+	switch text := node.Value; {
+	case function, node.Tag == "!!str", node.Tag == "!!timestamp" && !tagged(node):
+		return text, nil
+	case node.Tag == "!!bool" && slices.Contains([]string{"true", "True", "TRUE"}, text):
+		return true, nil
+	case node.Tag == "!!bool" && slices.Contains([]string{"false", "False", "FALSE"}, text):
+		return false, nil
+	case node.Tag == "!!null" && slices.Contains([]string{"", "~", "null", "Null", "NULL"}, text):
 		return nil, nil
-	case "!!int", "!!float":
+	case node.Tag == "!!int", node.Tag == "!!float":
 		return yamlNumber(node)
 	}
-	return node.Value, nil
+	return nil, unsupported
 }
 
-// yamlNumber keeps the digits of a number that JSON writes in the same way.
+var (
+	jsonNumber  = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?$`)
+	leadingDot  = regexp.MustCompile(`^(-?)\.`)
+	trailingDot = regexp.MustCompile(`\.([eE]|$)`)
+)
+
+// yamlNumber keeps every digit. A number with a leading zero that is not octal,
+// such as an account ID without quotes, has no form that all parsers agree on.
 func yamlNumber(node *yaml.Node) (any, error) {
-	if json.Valid([]byte(node.Value)) {
-		return json.Number(node.Value), nil
-	}
-	var value any
-	if node.Decode(&value) == nil {
-		if text, err := json.Marshal(value); err == nil {
-			return json.Number(text), nil
+	text, whole := node.Value, node.Tag == "!!int"
+	if !jsonNumber.MatchString(text) {
+		if integer, ok := new(big.Int).SetString(text, 0); ok {
+			text = integer.String()
+		} else {
+			text = strings.ReplaceAll(strings.TrimPrefix(text, "+"), "_", "")
+			text = trailingDot.ReplaceAllString(leadingDot.ReplaceAllString(text, "${1}0."), ".0$1")
 		}
 	}
-	return nil, fmt.Errorf("%w: the number %s on line %d", ErrUnsupported, node.Value, node.Line)
+	if !jsonNumber.MatchString(text) || whole && strings.ContainsAny(text, ".eE") {
+		return nil, fmt.Errorf("%w: the number %s on line %d", ErrUnsupported, node.Value, node.Line)
+	}
+	return json.Number(text), nil
 }
 
 func fields(value any) map[string]any {
@@ -252,10 +282,17 @@ func (t *Template) Untagged(id string) bool {
 	return resource["Type"] == targetType && fields(resource["Properties"])["Tags"] == nil
 }
 
-// Reserved reports metadata that Render would replace.
-func (t *Template) Reserved() bool {
-	_, found := fields(t.document["Metadata"])[metadataKey]
-	return found
+// CheckMetadata refuses metadata that Render would replace.
+func (t *Template) CheckMetadata() error {
+	section, stated := t.document["Metadata"]
+	metadata, object := section.(map[string]any)
+	if stated && !object {
+		return errors.New("the Metadata section of the template must be an object")
+	}
+	if _, found := metadata[metadataKey]; found {
+		return errors.New("the template contains reserved metadata")
+	}
+	return nil
 }
 
 // Nested reports a stack whose template the emulator would read by itself.
@@ -448,28 +485,46 @@ func (t *Template) Adapt(selected []string, layers map[string]string) bool {
 	return changed
 }
 
-// pathParameter matches {name}, {name+} and also ${name}, which belongs to
-// Fn::Sub.
-var pathParameter = regexp.MustCompile(`\$?\{[^{}]+\}`)
+// pathParameter matches {name} and {name+}. It also matches ${name}, which
+// belongs to Fn::Sub, and a dynamic reference {{resolve:...}}. Both stay.
+var pathParameter = regexp.MustCompile(`\{\{[^{}]*\}\}|\$?\{[^{}]+\}`)
 
+// anyParameter changes only text that becomes a part of the result. Another
+// function than these three can read its arguments in any way.
 func anyParameter(value any, changed *bool) any {
 	switch node := value.(type) {
 	case string:
 		text := pathParameter.ReplaceAllStringFunc(node, func(name string) string {
-			if name[0] == '$' {
+			if name[0] == '$' || strings.HasPrefix(name, "{{") {
 				return name
 			}
 			return "*"
 		})
 		*changed = *changed || text != node
 		return text
-	case []any:
-		for i := range node {
-			node[i] = anyParameter(node[i], changed)
-		}
 	case map[string]any:
-		for name := range node {
-			node[name] = anyParameter(node[name], changed)
+		if len(node) != 1 {
+			return value
+		}
+		if branches := conditional(node); branches != nil {
+			branches[1], branches[2] = anyParameter(branches[1], changed), anyParameter(branches[2], changed)
+		}
+		if join, _ := node["Fn::Join"].([]any); len(join) == 2 {
+			parts, _ := join[1].([]any)
+			for i := range parts {
+				parts[i] = anyParameter(parts[i], changed)
+			}
+		}
+		switch text := node["Fn::Sub"].(type) {
+		case string:
+			node["Fn::Sub"] = anyParameter(text, changed)
+		case []any:
+			if len(text) == 2 {
+				text[0] = anyParameter(text[0], changed)
+				for name, value := range fields(text[1]) {
+					fields(text[1])[name] = anyParameter(value, changed)
+				}
+			}
 		}
 	}
 	return value
@@ -535,6 +590,86 @@ func (t *Template) Custom(selected []string) ([]string, error) {
 	return ids, err
 }
 
+// absent reports a property that a template leaves out.
+func absent(value any) bool { return value == nil || fields(value)["Ref"] == "AWS::NoValue" }
+
+// statesNoMFA reports a pool whose MFA policy an update would reset.
+func statesNoMFA(properties map[string]any) bool {
+	return absent(properties["MfaConfiguration"]) && absent(properties["EnabledMfas"])
+}
+
+// retains reports a bucket deployment that leaves its files when it ends, which
+// is the default.
+func retains(properties map[string]any) bool {
+	value := properties["RetainOnDelete"]
+	return absent(value) || strings.EqualFold(fmt.Sprint(value), "true")
+}
+
+// Succeeds reports whether an update needs Succeed.
+func (t *Template) Succeeds() bool {
+	found := false
+	_ = t.each([]string{poolType, deploymentType}, func(_, kind string, _, properties map[string]any) error {
+		found = found || kind == deploymentType || statesNoMFA(properties)
+		return nil
+	})
+	return found
+}
+
+// Managed reports a prepared template with a resource whose work an update can
+// undo.
+func (t *Template) Managed() bool {
+	found := false
+	_ = t.each([]string{MFAType, deploymentType}, func(_, _ string, _, properties map[string]any) error {
+		found = found || properties[sealProperty] != nil
+		return nil
+	})
+	return found
+}
+
+// Succeed prepares a template to take the place of present, which the stack has
+// now:
+//   - A pool that states no MFA policy any more keeps the one of its helper. The
+//     emulator resets a policy that an update leaves out.
+//   - A bucket deployment changes its owner only if both templates keep the files
+//     of a deployment that ends. The end of the old one could otherwise delete
+//     the files of the new one.
+func (t *Template) Succeed(present []byte, selected []string) error {
+	old, unread := Parse(present, t.region)
+	if unread != nil {
+		old = &Template{} // Render did not write it, so Tenka owns nothing in it.
+	}
+	return t.each([]string{poolType, deploymentType}, func(id, kind string, resource, properties map[string]any) error {
+		owned := slices.Contains(selected, kind)
+		before := fields(old.resources[id])
+		switch {
+		case unread != nil && kind == deploymentType && owned:
+			return fmt.Errorf("cannot read the present template of the stack: %w", unread)
+		case before["Type"] != kind:
+			return nil
+		case kind == deploymentType:
+			before = fields(before["Properties"])
+			if owned != (before[sealProperty] != nil) && !(retains(before) && retains(properties)) {
+				return errors.New("this bucket deployment changes its owner, and its end could delete the new files. Update the stack with RetainOnDelete set to true under the earlier policy first")
+			}
+			return nil
+		}
+		helper := fields(old.resources[id+MFASuffix])
+		if helper["Type"] != MFAType || !statesNoMFA(properties) || properties == nil && resource["Properties"] != nil {
+			return nil
+		}
+		mode, constant := fields(helper["Properties"])["MfaConfiguration"].(string)
+		if !owned || !constant {
+			return errors.New("the template no longer states the MFA policy of this user pool, and the update would reset it. State MfaConfiguration and EnabledMfas, or the MfaConfiguration OFF to end the policy")
+		}
+		if properties == nil {
+			properties = map[string]any{}
+			resource["Properties"] = properties
+		}
+		properties["MfaConfiguration"], properties["EnabledMfas"] = mode, []any{softwareToken}
+		return nil
+	})
+}
+
 // free reports whether the template can hold one more resource with this name.
 // Parameters and resources share their names.
 func (t *Template) free(id string) error {
@@ -580,7 +715,7 @@ func (t *Template) softwareTokenPools(selected []string) ([]string, error) {
 			if !ok {
 				return errors.New("EnabledMfas must contain constant names")
 			}
-			if name != "SOFTWARE_TOKEN_MFA" {
+			if name != softwareToken {
 				return nil
 			}
 		}
@@ -654,8 +789,8 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 	if err = errors.Join(err, writer.Close()); err != nil {
 		return nil, err
 	}
-	metadata, ok := t.document["Metadata"].(map[string]any)
-	if !ok {
+	metadata := fields(t.document["Metadata"])
+	if metadata == nil {
 		metadata = map[string]any{}
 	}
 	record := map[string]any{"Source": base64.StdEncoding.EncodeToString(packed.Bytes())}

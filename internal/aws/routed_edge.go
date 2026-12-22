@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -111,7 +112,7 @@ func (p *routedPlan) edgeOwner(arn string) *stackEdgeACL {
 	return nil
 }
 
-func (rs *routedStacks) serveEdge(w http.ResponseWriter, region, op string, body []byte) bool {
+func (rs *routedStacks) serveEdge(ctx context.Context, w http.ResponseWriter, region, op string, body []byte) bool {
 	var req map[string]any
 	if wafDecode(body, &req) != nil || req == nil {
 		wafHTTPError(w, wafInvalid("Invalid WAF request."))
@@ -132,8 +133,12 @@ func (rs *routedStacks) serveEdge(w http.ResponseWriter, region, op string, body
 		wafHTTPError(w, wafInvalid("CLOUDFRONT requires us-east-1."))
 		return true
 	}
-	rs.mu.Lock()
-	defer rs.mu.Unlock()
+	release, err := rs.mu.read(ctx)
+	if err != nil {
+		wafHTTPError(w, ssmFailure{"WAFUnavailableEntityException", "A stack with web ACLs is still changing. Retry later."})
+		return true
+	}
+	defer release()
 	available := map[string]*stackEdgeACL{}
 	for _, p := range rs.plans {
 		if p.created != "" && !p.failed {

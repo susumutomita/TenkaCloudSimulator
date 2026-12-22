@@ -246,7 +246,10 @@ func (r *ServiceRoutes) Close() {
 	}
 }
 
-const routeObjectLimit = 16 << 20
+const (
+	routeObjectLimit = 16 << 20
+	relayDeadline    = 25 * time.Second // for one call to the backend
+)
 
 func routedLimit(service string) int64 {
 	switch service {
@@ -585,18 +588,29 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		http.Error(w, "Invalid local request", 400)
 		return true
 	}
-	routes.expectRequests(s, body)
-	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	if s.service == "cloudformation" {
+		// A preparation or a composite stack can take longer than the server
+		// gives an answer.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(cfnMutationWriteBudget))
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), relayDeadline)
 	defer cancel()
-	if s.service == "wafv2" && routes.stacks != nil && routes.stacks.edge && routes.stacks.serveEdge(w, s.region, strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets["wafv2"]), body) {
+	if s.service == "wafv2" && routes.stacks != nil && routes.stacks.edge && routes.stacks.serveEdge(ctx, w, s.region, strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets["wafv2"]), body) {
 		return true
 	}
-	if s.service == "cloudformation" && routes.stacks != nil && routes.stacks.serve(ctx, w, routes.emulator, s.region, body) {
-		return true
+	if s.service == "cloudformation" && routes.stacks != nil {
+		routes.expectRequests(s, body)
+		if routes.stacks.serve(r.Context(), w, routes.emulator, s.region, body) {
+			return true
+		}
 	}
 	if s.service == "cognito-idp" && routes.stacks != nil && routes.stacks.poolMFA {
-		routes.stacks.mu.RLock()
-		defer routes.stacks.mu.RUnlock()
+		release, err := routes.stacks.mu.read(ctx)
+		if err != nil {
+			http.Error(w, "A stack with user pools is still changing. Retry later.", http.StatusServiceUnavailable)
+			return true
+		}
+		defer release()
 		if !routes.stacks.poolAccess(s.region, r.Header.Values("X-Amz-Target"), body) {
 			http.Error(w, "User pool provisioning incomplete", http.StatusConflict)
 			return true
@@ -611,25 +625,38 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		}
 		defer release()
 	}
-	if s.service == "cloudformation" && routes.provisioner != nil {
+	if s.service == "cloudformation" && routes.channel != nil {
 		prepare, done := context.WithTimeout(r.Context(), provisionDeadline)
 		defer done()
-		prepared, err := routes.provisioner.prepare(prepare, signer{routes.emulator.key, routes.emulator.secret, ""}, s.region, body)
-		if err != nil {
+		var err error
+		if body, err = routes.prepareStack(prepare, signer{routes.emulator.key, routes.emulator.secret, ""}, s.region, body); err != nil {
 			cfnError(w, err)
 			return true
 		}
-		body = prepared
-		renewed, stop := context.WithTimeout(r.Context(), 25*time.Second)
+		renewed, stop := context.WithTimeout(r.Context(), relayDeadline)
 		defer stop()
 		ctx = renewed
 	}
+	routes.expectRequests(s, body)
 	resp, err := routes.emulator.send(ctx, s, r.Method, r.URL.Path, q, r.Header, body)
 	if err != nil {
 		http.Error(w, "Local AWS Emulator unavailable", 502)
 		return true
 	}
 	return routes.relayResponse(w, r, resp, s, body)
+}
+
+// prepareStack returns the body to send for a CloudFormation request. Without
+// a type for Tenka, it only refuses an update that would undo what Tenka did
+// for the stack under an earlier policy.
+func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, region string, body []byte) ([]byte, error) {
+	if routes.provisioner != nil {
+		return routes.provisioner.prepare(ctx, caller, region, body)
+	}
+	if err := routes.emulator.guardUpdate(ctx, caller, region, body); err != nil {
+		return nil, ssmFailure{"ValidationError", err.Error()}
+	}
+	return body, nil
 }
 
 // expectRequests starts reading the provisioning queue of a region if a call
@@ -667,8 +694,10 @@ func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, r *http.Reques
 	if s.service == "cloudformation" && resp.StatusCode == http.StatusOK {
 		if fields, _ := url.ParseQuery(string(body)); fields.Get("Action") == "GetTemplate" {
 			// The stack can come from an earlier policy.
-			response = restoreTemplate(response, routes.emulator.secret)
-			resp.Header.Del("Content-Length")
+			if restored := restoreTemplate(response, routes.emulator.secret); !bytes.Equal(restored, response) {
+				response = restored
+				resp.Header.Del("Content-Length")
+			}
 		}
 	}
 	if s.service == "cognito-idp" {

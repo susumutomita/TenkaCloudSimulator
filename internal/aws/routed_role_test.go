@@ -80,7 +80,11 @@ func TestRoutedRoleConfiguration(t *testing.T) {
 		}
 	}
 	s := &routedStacks{edge: true, plans: map[string]*routedPlan{"key": {region: "us-east-1", id: "idA", name: "stackA", changeID: "changeA"}}}
-	if !s.reserved("wafv2", "us-east-1", nil) || !s.reserved("cloudformation", "us-east-1", []byte("StackName=stackA")) || s.reserved("cloudformation", "us-east-1", []byte("StackName=stackB")) {
+	reserved := func(service, body string) bool {
+		held, err := s.reserved(t.Context(), service, "us-east-1", []byte(body))
+		return held && err == nil
+	}
+	if !reserved("wafv2", "") || !reserved("cloudformation", "StackName=stackA") || reserved("cloudformation", "StackName=stackB") {
 		t.Fatal("resource owner mismatch")
 	}
 }
@@ -88,7 +92,11 @@ func TestRoutedRoleConfiguration(t *testing.T) {
 func TestRoutedRoleCompositeReads(t *testing.T) {
 	p := &routedPlan{region: "us-east-1", id: "idA", name: "stackA", changeID: "changeA", physical: map[string]string{"Dataset": "groupA"}}
 	s := &routedStacks{plans: map[string]*routedPlan{"idA": p}}
-	denied := func(query string) bool { return s.reserved("cloudformation", p.region, []byte(query)) }
+	deniedIn := func(region, query string) bool {
+		held, err := s.reserved(t.Context(), "cloudformation", region, []byte(query))
+		return held && err == nil
+	}
+	denied := func(query string) bool { return deniedIn(p.region, query) }
 	if denied("Action=ListStacks") || denied("Action=DescribeStackResources&PhysicalResourceId=groupB") {
 		t.Fatal("unrelated reads blocked")
 	}
@@ -97,7 +105,7 @@ func TestRoutedRoleCompositeReads(t *testing.T) {
 		"Action=DescribeStacks", "Action=ListStacks", "Action=DescribeStackResources&PhysicalResourceId=groupA",
 		"Action=DescribeChangeSet&ChangeSetName=changeA", "Action=ListStacks&Action=DeleteStack",
 	} {
-		if !denied(query) || s.reserved("cloudformation", "us-west-2", []byte("Action=ListStacks")) {
+		if !denied(query) || deniedIn("us-west-2", "Action=ListStacks") {
 			t.Fatal("composite read scope", query)
 		}
 	}
@@ -111,12 +119,15 @@ func TestASignatureIsCheckedBeforeCompositeStacks(t *testing.T) {
 	routes := provisioningRoutes(t, f)
 	routes.stacks = &routedStacks{plans: map[string]*routedPlan{"key": {region: "us-east-1", id: "idA", name: "stackA", changeID: "changeA"}}}
 	grantRole(t, routes, signer{key, secret, token}, time.Now().Add(time.Hour))
-	routes.stacks.mu.Lock() // A stack is changing.
-	defer routes.stacks.mu.Unlock()
+	release, err := routes.stacks.mu.write(t.Context()) // A stack is changing.
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
 	answered := make(chan int, 1)
 	go func() {
 		w := httptest.NewRecorder()
-		routes.ForwardEmulatorRole(w, roleRequest(signer{key, "another secret", token}, url.Values{"Action": {"DescribeStacks"}, "StackName": {"stackA"}}, time.Now()))
+		routes.ForwardEmulatorRole(w, roleRequest(t.Context(), signer{key, "another secret", token}, "cloudformation", "", "Action=DescribeStacks&StackName=stackA", time.Now()))
 		answered <- w.Code
 	}()
 	select {
@@ -148,7 +159,7 @@ func TestAnExpiredGrantSignsNothing(t *testing.T) {
 		}
 		grantRole(t, routes, signer{key, secret, token}, end)
 		w := httptest.NewRecorder()
-		if !routes.ForwardEmulatorRole(w, roleRequest(signer{key, secret, token}, form, time.Now())) || w.Code == http.StatusOK || f.called("CreateStack") != 0 {
+		if !routes.ForwardEmulatorRole(w, roleRequest(t.Context(), signer{key, secret, token}, "cloudformation", "", form.Encode(), time.Now())) || w.Code == http.StatusOK || f.called("CreateStack") != 0 {
 			t.Errorf("%s: HTTP %d %s, calls %v", name, w.Code, w.Body, f.calls)
 		}
 	}

@@ -228,6 +228,11 @@ resolve:
 - A copied policy is a customer managed policy under `/tenka/aws-managed/`. Its
   name starts with `tenka.`, and its ARN differs from the AWS managed one.
 - A replaced layer is a layer version with the same name in the local account.
+  The zip file has at most 50 MiB, also after Tenka replaced a native module.
+- Each request compares the copies again. A policy copy that somebody changed is
+  refused, and a changed zip file becomes a new layer version. When the emulator
+  has the original, the stack gets the original. If Tenka cannot read a version
+  that could be the copy, the request fails and nothing is published.
 - A Node.js function gets one more layer, `tenka-node-compat`, and a
   `--require` option in `NODE_OPTIONS`. The layer adds `AbortSignal.abort`,
   `AbortSignal.any`, `AbortSignal.timeout`, `TextEncoder.encodeInto`,
@@ -236,6 +241,9 @@ resolve:
   `globalThis.awslambda`. It leaves every API that the runtime already has.
   A function stays as it is when it has five layers or when a template
   function computes its layers or environment.
+- A path parameter in a permission is replaced in plain text and in the text that
+  `Fn::Join`, `Fn::Sub` and `Fn::If` return. The arguments of other functions and
+  dynamic references such as `{{resolve:ssm:ApiId}}` stay as they are.
 - A Python function gets one more layer, `tenka-python-compat`. Its `pkgutil`
   is the one of the runtime, except that `get_data` also reads files of
   packages in the function and its layers. A function stays as it is when it
@@ -248,7 +256,11 @@ resolve:
   `pydantic_core` in its own code stays as it is.
 - A software token policy moves to an extra resource, `<logical ID>TenkaMfa`,
   of type `Custom::TenkaUserPoolMfa`. If an update removes the MFA properties,
-  the pool keeps its MFA policy. The tags of a scalable target move to
+  the extra resource stays with its last mode, so the pool keeps its MFA policy
+  through this update and later ones. To end the policy, set `MfaConfiguration`
+  to `OFF`. The update is refused if a template function computed the mode, or if
+  the policy file no longer gives user pools to Tenka. State the MFA properties
+  in the template then. The tags of a scalable target move to
   `<logical ID>TenkaTags`, of type `Custom::TenkaScalableTargetTags`. If an
   update removes the tags, Tenka removes them from the target.
 - A bucket deployment calls Tenka instead of its function. Tenka copies the
@@ -275,8 +287,16 @@ local operator, also in a stack of a role with fewer permissions.
 A simulator that starts without these statements still answers the requests of
 stacks from an earlier policy.
 After you change the owner of a type, the next update of a stack uses the new
-owner. This includes a bucket deployment that already exists. An update with
-`UsePreviousTemplate` keeps the earlier changes.
+owner. An update with `UsePreviousTemplate` keeps the earlier changes.
+A bucket deployment that already exists changes its owner only if
+`RetainOnDelete` is left out or `true` in the present and in the new template.
+Otherwise the end of the old deployment could delete the files of the new one,
+and the update is refused. Set `RetainOnDelete` to `true`, update the stack with
+the earlier policy, and then change the policy.
+To check this and the MFA policy, Tenka reads the present template of the stack
+as the local operator. It does so for an update whose template has a bucket
+deployment or a user pool without MFA properties. A simulator without these
+statements does it for every update that brings a template.
 
 The emulator creates every other resource itself and keeps the order,
 rollback, update and deletion of the stack. If the template needs none of
@@ -291,8 +311,12 @@ the three kinds above cannot be updated, rolled back or deleted. Before you
 replace the key, finish or delete these stacks. A template that names content neither
 emulator has, or that contains a nested stack, fails before the stack is
 created. So does a template with a repeated key, which two parsers can read
-differently, and YAML that CloudFormation does not accept: anchors, aliases,
-merge keys or several documents. A template that needs more than 51,200 bytes after the
+differently, one whose `Metadata` is not an object, and YAML that has no exact
+JSON form: anchors, aliases, merge keys, several documents, tags such as `!!set`
+or `!!binary`, and a number with a leading zero that is not octal, such as an
+account ID without quotes. A request must name one stack and at most one of
+`TemplateBody`, `TemplateURL` and `UsePreviousTemplate`, without a repeated
+parameter. A template that needs more than 51,200 bytes after the
 change also fails. Pass that one with `TemplateURL`. In a stack that the
 [resource providers](#cloudformation-resource-providers) divide, Tenka changes
 the part that goes to the emulator, and only a template within that limit works.
@@ -476,6 +500,15 @@ Web ACL and log group. Both must belong to the same stack. Tenka resolves
 their physical identities after creation. It uses the delegated WAF API to
 check for existing configuration, write the settings and read them back.
 Deletion checks ownership and verifies removal before deleting the parent.
+`ExecuteChangeSet` and `CreateStack` wait up to 25 seconds for the stack. If it
+needs longer, they succeed, and the stack stays in `CREATE_IN_PROGRESS`. Poll
+`DescribeStacks` with the name of the stack: the first call after the emulator
+has finished adds the settings of Tenka and then reports `CREATE_COMPLETE`. Until
+then the stack accepts `DescribeStackEvents`, `GetTemplate` and `DeleteStack`
+only. A limit of the client or of this wait never starts a rollback. While Tenka
+works on such a stack, other requests for CloudFormation, user pools and global
+web ACLs wait. They fail with `Retry later` after 25 seconds, or end when their
+client leaves.
 Use one writer per exercise. WAF provides no conditional update token for
 logging configurations.
 

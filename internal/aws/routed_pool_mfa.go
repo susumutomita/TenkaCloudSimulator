@@ -285,7 +285,7 @@ func (rs *routedStacks) poolAccess(region string, targets []string, body []byte)
 		return false
 	}
 	for _, p := range rs.plans {
-		if !p.failed || len(p.poolMFA) == 0 || p.region != region {
+		if !p.failed && !p.running || len(p.poolMFA) == 0 || p.region != region {
 			continue
 		}
 		var in map[string]any

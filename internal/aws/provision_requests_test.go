@@ -484,9 +484,9 @@ func TestALostAnswerStillServesTheQueue(t *testing.T) {
 		if test.role {
 			f.secrets[key] = secret
 			grantRole(t, routes, signer{key, secret, token}, time.Now().Add(time.Hour))
-			routes.ForwardEmulatorRole(httptest.NewRecorder(), roleRequest(signer{key, secret, token}, form, time.Now()).WithContext(ctx))
+			routes.ForwardEmulatorRole(httptest.NewRecorder(), roleRequest(ctx, signer{key, secret, token}, "cloudformation", "", form.Encode(), time.Now()))
 		} else {
-			routes.Forward(httptest.NewRecorder(), operatorRequest(form).WithContext(context.WithValue(ctx, routedSignatureKey{}, operatorRequest(form).Context().Value(routedSignatureKey{}))))
+			routes.Forward(httptest.NewRecorder(), operatorRequest(ctx, "cloudformation", "", form.Encode()))
 		}
 		f.until(t, 5*time.Second, name, func() bool { return len(f.answers) == 1 && f.answers[0].Status == "SUCCESS" && f.mfa == "ON" })
 		stop()

@@ -20,9 +20,9 @@ import (
 // operations on behalf of a role. The issuer authenticates the original
 // signature and evaluates its own IAM policy.
 //
-// Stack provisioning is the exception. It must change a template, which the
-// role's signature covers, so keep retains the signing key in memory until
-// the grant expires.
+// CloudFormation is the exception. Tenka can change a template, which the role's
+// signature covers, and reads a template in S3 as the role. So keep retains the
+// signing key in memory until the grant expires.
 type emulatorRoleGrants struct {
 	mu    sync.Mutex
 	until map[[32]byte]time.Time
@@ -144,25 +144,37 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 		return deny()
 	}
 	caller, end, live := routes.roles.signer(sig.key, r.Header.Get("X-Amz-Security-Token"), time.Now())
-	prepares := sig.service == "cloudformation" && routes.provisioner != nil
+	prepares := sig.service == "cloudformation" && routes.channel != nil
 	if !live || prepares && !caller.verify(r, sig, body, time.Now()) {
 		return deny()
 	}
-	if routes.stacks != nil && routes.stacks.reserved(sig.service, sig.region, body) {
-		return deny()
+	if sig.service == "cloudformation" {
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(cfnMutationWriteBudget))
+	}
+	if routes.stacks != nil {
+		wait, done := context.WithTimeout(r.Context(), relayDeadline)
+		reserved, err := routes.stacks.reserved(wait, sig.service, sig.region, body)
+		done()
+		if err != nil {
+			cfnError(w, ssmFailure{"Throttling", "A change of a composite stack did not finish in time. Retry later."})
+			return true
+		}
+		if reserved {
+			return deny()
+		}
 	}
 	if prepares {
-		routes.expectRequests(sig, body)
 		// Every request that the role's key signs ends with the grant.
 		granted, expire := context.WithDeadline(r.Context(), end)
 		defer expire()
 		prepare, done := context.WithTimeout(granted, provisionDeadline)
 		defer done()
-		prepared, err := routes.provisioner.prepare(prepare, caller, sig.region, body)
+		prepared, err := routes.prepareStack(prepare, caller, sig.region, body)
 		if err != nil {
 			cfnError(w, err)
 			return true
 		}
+		routes.expectRequests(sig, body)
 		if !bytes.Equal(prepared, body) {
 			if granted.Err() != nil {
 				return deny()
@@ -176,7 +188,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			return routes.relayResponse(w, r, resp, sig, prepared)
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), relayDeadline)
 	defer cancel()
 	ep := url.URL{Scheme: "https", Host: routes.emulator.host, Path: r.URL.Path, RawQuery: r.URL.RawQuery}
 	request, err := http.NewRequestWithContext(ctx, r.Method, ep.String(), bytes.NewReader(body))
@@ -191,8 +203,12 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 		}
 	}
 	if sig.service == "cognito-idp" && routes.stacks != nil && routes.stacks.poolMFA {
-		routes.stacks.mu.RLock()
-		defer routes.stacks.mu.RUnlock()
+		release, err := routes.stacks.mu.read(ctx)
+		if err != nil {
+			http.Error(w, "A stack with user pools is still changing. Retry later.", http.StatusServiceUnavailable)
+			return true
+		}
+		defer release()
 		if !routes.stacks.poolAccess(sig.region, r.Header.Values("X-Amz-Target"), body) {
 			return deny()
 		}
@@ -218,26 +234,27 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 
 // Resource extensions are operator-only. Role calls cannot mutate the
 // delegated portion of a composite stack independently of its owner.
-func (rs *routedStacks) reserved(service, region string, body []byte) bool {
+func (rs *routedStacks) reserved(ctx context.Context, service, region string, body []byte) (bool, error) {
 	switch service {
 	case "cloudformation":
 		fields, err := url.ParseQuery(string(body))
 		if err != nil {
-			return true
+			return true, nil
 		}
 		for _, values := range fields {
 			if len(values) != 1 {
-				return true
+				return true, nil
 			}
 		}
-		rs.mu.Lock()
-		defer rs.mu.Unlock()
-		p, err := rs.lookup(region, fields.Get("StackName"), fields.Get("ChangeSetName"))
-		return err != nil || p != nil || rs.partialRead(region, fields)
-	case "wafv2":
-		if rs.edge {
-			return true
+		release, err := rs.mu.read(ctx)
+		if err != nil {
+			return false, err
 		}
+		defer release()
+		p, err := rs.lookup(region, fields.Get("StackName"), fields.Get("ChangeSetName"))
+		return err != nil || p != nil || rs.partialRead(region, fields), nil
+	case "wafv2":
+		return rs.edge, nil
 	}
-	return false
+	return false, nil
 }
