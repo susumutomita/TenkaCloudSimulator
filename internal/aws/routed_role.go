@@ -40,6 +40,22 @@ type roleGrant struct {
 }
 
 // find returns a live grant.
+// withKey finds a session by its access key alone. It proves nothing about who
+// sends a request.
+func (g *emulatorRoleGrants) withKey(key string, now time.Time) (roleGrant, bool) {
+	if g == nil {
+		return roleGrant{}, false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, grant := range g.grants {
+		if grant.key == key && now.Before(grant.until) {
+			return grant, true
+		}
+	}
+	return roleGrant{}, false
+}
+
 func (g *emulatorRoleGrants) find(key, token string, now time.Time) (roleGrant, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -188,17 +204,17 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	}
 	defer leave()
 	var as *signer
-	if grant.secret != "" {
-		if !grant.verify(r, sig, body, time.Now()) {
+	if caller := grant.signer; caller.secret != "" {
+		if !caller.verify(r, sig, body, time.Now()) {
 			return deny()
 		}
-		completed, err := routes.complete(ctx, r, sig, grant.stackCaller(), body)
+		completed, err := routes.complete(ctx, r, sig, caller, body)
 		if err != nil {
 			cfnError(w, err)
 			return true
 		}
 		if !bytes.Equal(completed, body) {
-			body, as = completed, &grant.signer
+			body, as = completed, &caller
 		}
 	}
 	return routes.finish(w, r, sig, body, grant.limited, func() (*http.Response, error) {

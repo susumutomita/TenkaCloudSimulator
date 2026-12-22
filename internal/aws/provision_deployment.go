@@ -490,14 +490,45 @@ func (c *provisionChannel) untagTarget(ctx context.Context, region string, reque
 	if err != nil {
 		return err
 	}
-	if err := c.allow(ctx, region, request, "application-autoscaling:UntagResource", arn); err != nil {
-		return err
-	}
 	keys := make([]string, len(managed.Tags))
 	for i, tag := range managed.Tags {
 		keys[i] = tag.Key
 	}
-	return c.scaling(ctx, region, "UntagResource", map[string]any{"ResourceARN": arn, "TagKeys": keys}, nil)
+	return c.retag(ctx, region, request, arn, keys, nil)
+}
+
+// retag changes the tags that differ. It checks the permissions for all changes
+// before the first one. A rollback of a refused change finds nothing to change,
+// so it needs no permission.
+func (c *provisionChannel) retag(ctx context.Context, region string, request customRequest, arn string, removed []string, tags map[string]string) error {
+	var present struct{ Tags map[string]string }
+	if err := c.scaling(ctx, region, "ListTagsForResource", map[string]any{"ResourceARN": arn}, &present); err != nil {
+		return err
+	}
+	removed = slices.DeleteFunc(removed, func(key string) bool { _, found := present.Tags[key]; return !found })
+	maps.DeleteFunc(tags, func(key, value string) bool { now, found := present.Tags[key]; return found && now == value })
+	type change struct {
+		operation, field string
+		value            any
+	}
+	var changes []change
+	if len(removed) != 0 {
+		changes = append(changes, change{"UntagResource", "TagKeys", removed})
+	}
+	if len(tags) != 0 {
+		changes = append(changes, change{"TagResource", "Tags", tags})
+	}
+	for _, change := range changes {
+		if err := c.allow(ctx, region, request, "application-autoscaling:"+change.operation, arn); err != nil {
+			return err
+		}
+	}
+	for _, change := range changes {
+		if err := c.scaling(ctx, region, change.operation, map[string]any{"ResourceARN": arn, change.field: change.value}, nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // tagTarget gives a scalable target the tags of its template.
@@ -524,19 +555,5 @@ func (c *provisionChannel) tagTarget(ctx context.Context, region string, request
 			removed = append(removed, tag.Key)
 		}
 	}
-	if len(removed) != 0 {
-		if err := c.allow(ctx, region, request, "application-autoscaling:UntagResource", arn); err != nil {
-			return physical, err
-		}
-		if err := c.scaling(ctx, region, "UntagResource", map[string]any{"ResourceARN": arn, "TagKeys": removed}, nil); err != nil {
-			return physical, err
-		}
-	}
-	if len(tags) == 0 {
-		return physical, nil
-	}
-	if err := c.allow(ctx, region, request, "application-autoscaling:TagResource", arn); err != nil {
-		return physical, err
-	}
-	return physical, c.scaling(ctx, region, "TagResource", map[string]any{"ResourceARN": arn, "Tags": tags}, nil)
+	return physical, c.retag(ctx, region, request, arn, removed, tags)
 }

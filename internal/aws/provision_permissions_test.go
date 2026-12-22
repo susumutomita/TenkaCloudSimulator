@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
@@ -44,35 +42,27 @@ func TestAStackNeedsThePermissionsForTheWorkOfTenka(t *testing.T) {
 	}
 	stage := func(t *testing.T) (*fakeEmulator, *provisionChannel) {
 		f := newFakeEmulator(t)
-		f.more = func(w http.ResponseWriter, r *http.Request, operation string, _ url.Values, _ []byte) bool {
+		f.more = func(w http.ResponseWriter, r *http.Request, operation string, _ url.Values, body []byte) bool {
 			switch operation {
 			case "DescribeScalableTargets":
 				_, _ = fmt.Fprintf(w, `{"ScalableTargets":[{"ScalableTargetARN":%q}]}`, surveyScale)
-			case "TagResource", "UntagResource":
-				_, _ = fmt.Fprint(w, `{}`)
 			default:
-				return false
+				return f.tagging(w, operation, body)
 			}
 			return true
 		}
-		channel := provisioningRoutes(t, f).provisioner.channel
-		channel.patience = 0
-		return f, channel
+		return f, deployChannel(t, f)
 	}
-	ask := func(t *testing.T, f *fakeEmulator, channel *provisionChannel, name, caller string) customResponse {
+	ask := func(t *testing.T, f *fakeEmulator, channel *provisionChannel, name string) customResponse {
 		t.Helper()
 		test := work[name]
-		properties := map[string]any{"TenkaCaller": caller}
-		for key, value := range test.properties {
-			properties[key] = value
-		}
-		if caller == "" {
-			delete(properties, "TenkaCaller")
-		}
-		request := map[string]any{"RequestType": "Create", "ResponseURL": "https://" + f.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r", "LogicalResourceId": test.logical, "ResourceType": test.kind, "ResourceProperties": properties}
+		request := map[string]any{"RequestType": "Create", "ResponseURL": "https://" + f.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r", "LogicalResourceId": test.logical, "ResourceType": test.kind, "ResourceProperties": test.properties}
 		status := "CREATE_IN_PROGRESS"
 		if test.old != nil {
 			request["RequestType"], request["PhysicalResourceId"], request["OldResourceProperties"], status = "Update", surveyTarget+"|tags", test.old, "UPDATE_IN_PROGRESS"
+			if f.tagged == nil {
+				f.tagged = map[string]string{"a": "v", "b": "v"}
+			}
 		}
 		f.resources = map[string]string{
 			"Pool":       "<PhysicalResourceId>" + surveyPool + "</PhysicalResourceId><ResourceType>AWS::Cognito::UserPool</ResourceType>",
@@ -108,29 +98,52 @@ func TestAStackNeedsThePermissionsForTheWorkOfTenka(t *testing.T) {
 			return role(stackRole, "AROASTACKROLE001", allowed, "false", "AWSCloudFormation")
 		}
 		for who, subject := range map[string]struct {
-			caller, service string
-			roles           map[string]fakeRole
-			reason          string
+			key, service string
+			roles        map[string]fakeRole
+			reason       string
 		}{
-			"the operator":                          {"", "", nil, ""},
-			"a role with the permission":            {deploySession, "", map[string]fakeRole{"deploy": deploy(true)}, ""},
-			"a role without it":                     {deploySession, "", map[string]fakeRole{"deploy": deploy(false)}, deployRole + " is not authorized to perform: " + test.action + " on resource: " + test.resource},
-			"a service role with it":                {deploySession, stackRole, map[string]fakeRole{"deploy": deploy(false), "stack": service(true)}, ""},
-			"a service role without it":             {deploySession, stackRole, map[string]fakeRole{"deploy": deploy(true), "stack": service(false)}, stackRole + " is not authorized"},
-			"the operator with a poor service role": {"", stackRole, map[string]fakeRole{"stack": service(false)}, stackRole + " is not authorized"},
-			"a limited session":                     {limitedSession, "", nil, "cannot evaluate the policies, tags or MFA of the session"},
-			"a limited session, but a service role": {limitedSession, stackRole, map[string]fakeRole{"stack": service(true)}, ""},
-			"a role that is gone":                   {deploySession, "", nil, "cannot find the role"},
-			"a new role with the old name":          {deploySession, "", map[string]fakeRole{"deploy": {arn: deployRole, id: "AROADEPLOYROLE02"}}, "cannot find the role"},
+			"the operator":                          {"EmulatorOperator", "", nil, ""},
+			"a role with the permission":            {deployKey, "", map[string]fakeRole{"deploy": deploy(true)}, ""},
+			"a role without it":                     {deployKey, "", map[string]fakeRole{"deploy": deploy(false)}, deployRole + " is not authorized to perform: " + test.action + " on resource: " + test.resource},
+			"a service role with it":                {deployKey, stackRole, map[string]fakeRole{"deploy": deploy(false), "stack": service(true)}, ""},
+			"a service role without it":             {deployKey, stackRole, map[string]fakeRole{"deploy": deploy(true), "stack": service(false)}, stackRole + " is not authorized"},
+			"the operator with a poor service role": {"EmulatorOperator", stackRole, map[string]fakeRole{"stack": service(false)}, stackRole + " is not authorized"},
+			"a limited session":                     {limitedKey, "", map[string]fakeRole{"deploy": deploy(true)}, "cannot evaluate the session"},
+			"a limited session, but a service role": {limitedKey, stackRole, map[string]fakeRole{"stack": service(true)}, ""},
+			"a session of another issuer":           {"ASIAUNKNOWN00001", "", map[string]fakeRole{"deploy": deploy(true)}, "cannot evaluate the session"},
+			"an unknown caller":                     {"", "", nil, "cannot find out who changes the stack"},
+			"a role that is gone":                   {deployKey, "", nil, "cannot find the role"},
+			"a new role with the old name":          {deployKey, "", map[string]fakeRole{"deploy": {arn: deployRole, id: "AROADEPLOYROLE02"}}, "cannot find the role"},
 		} {
 			f, channel := stage(t)
 			f.serviceRole = subject.service
 			f.roles = subject.roles
-			got := ask(t, f, channel, name, subject.caller)
+			if f.trail = startedBy(subject.key); subject.key == "" {
+				f.trail = nil
+			}
+			got := ask(t, f, channel, name)
 			if (subject.reason == "") != (got.Status == "SUCCESS") || !strings.Contains(got.Reason, subject.reason) || (f.called(test.call) == 1) != (subject.reason == "") {
 				t.Errorf("%s of %s: %+v, %d calls", name, who, got, f.called(test.call))
 			}
 		}
+	}
+	// The rollback of a refused change asks for what is still there.
+	for name, test := range work {
+		f, channel := stage(t)
+		f.mfa, f.tagged, f.trail = pool["MfaConfiguration"].(string), map[string]string{"a": "v"}, startedBy(deployKey)
+		f.roles = map[string]fakeRole{"deploy": {arn: deployRole, id: "AROADEPLOYROLE01", allowed: func(string, string, map[string]string) bool { return false }}}
+		if got := ask(t, f, channel, name); got.Status != "SUCCESS" || f.called(test.call) != 0 {
+			t.Errorf("%s without a change: %+v, %d calls", name, got, f.called(test.call))
+		}
+	}
+	// A change that is allowed in part does nothing.
+	f, channel := stage(t)
+	f.tagged, f.trail = map[string]string{"b": "v"}, startedBy(deployKey)
+	f.roles = map[string]fakeRole{"deploy": {arn: deployRole, id: "AROADEPLOYROLE01", allowed: func(action, _ string, _ map[string]string) bool {
+		return action != "application-autoscaling:TagResource"
+	}}}
+	if got := ask(t, f, channel, "removed tags"); got.Status != "FAILED" || f.called("UntagResource") != 0 {
+		t.Errorf("allowed in part: %+v, %d calls", got, f.called("UntagResource"))
 	}
 	for name, unknown := range map[string]func(*fakeEmulator){
 		"a refused call": func(f *fakeEmulator) { f.status["DescribeStacks"] = http.StatusBadRequest },
@@ -153,14 +166,12 @@ func TestARoleNeedsAPermissionToDropTags(t *testing.T) {
 		f.roles = map[string]fakeRole{"deploy": {arn: deployRole, id: "AROADEPLOYROLE01", allowed: func(action, resource string, _ map[string]string) bool {
 			return allowed || action != "application-autoscaling:UntagResource" || resource != surveyScale
 		}}}
-		f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+		f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, body []byte) bool {
 			switch operation {
 			case "DescribeScalableTargets":
 				_, _ = fmt.Fprintf(w, `{"ScalableTargets":[{"ScalableTargetARN":%q}]}`, surveyScale)
-			case "UntagResource":
-				_, _ = fmt.Fprint(w, `{}`)
 			default:
-				return false
+				return f.tagging(w, operation, body)
 			}
 			return true
 		}
@@ -168,10 +179,10 @@ func TestARoleNeedsAPermissionToDropTags(t *testing.T) {
 			"Scale":          "<PhysicalResourceId>" + surveyTarget + "</PhysicalResourceId><ResourceType>AWS::ApplicationAutoScaling::ScalableTarget</ResourceType>",
 			"ScaleTenkaTags": "<ResourceType>" + provision.TagsType + "</ResourceType><ResourceStatus>DELETE_IN_PROGRESS</ResourceStatus>",
 		}
-		channel := provisioningRoutes(t, f).provisioner.channel
-		channel.patience = 0
+		channel := deployChannel(t, f)
+		f.trail, f.tagged = startedBy(deployKey), map[string]string{"a": "v"}
 		message, err := json.Marshal(sealed(map[string]any{"RequestType": "Delete", "ResponseURL": "https://" + f.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r", "LogicalResourceId": "ScaleTenkaTags", "PhysicalResourceId": surveyTarget + "|tags", "ResourceType": provision.TagsType,
-			"ResourceProperties": map[string]any{"TenkaCaller": deploySession, "Target": surveyTarget, "Tags": []any{map[string]string{"Key": "a", "Value": "v"}}}}))
+			"ResourceProperties": map[string]any{"Target": surveyTarget, "Tags": []any{map[string]string{"Key": "a", "Value": "v"}}}}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -181,50 +192,5 @@ func TestARoleNeedsAPermissionToDropTags(t *testing.T) {
 		if got := f.answers[0]; (got.Status == "SUCCESS") != allowed || (f.called("UntagResource") == 1) != allowed || !allowed && !strings.Contains(got.Reason, deployRole+" is not authorized to perform: application-autoscaling:UntagResource") {
 			t.Errorf("allowed %v: %+v, %d calls", allowed, got, f.called("UntagResource"))
 		}
-	}
-}
-
-// Tenka records who changes a stack, because the emulator does not tell it.
-func TestATemplateNamesItsCaller(t *testing.T) {
-	grant := roleGrant{signer: signer{key: "ASIAEXAMPLE", secret: "s", token: "t"}, session: deploySession}
-	limited, unknown := grant, grant
-	limited.limited, unknown.session = true, ""
-	for name, test := range map[string]struct {
-		caller stackCaller
-		want   any
-	}{
-		"the operator":            {stackCaller{}, nil},
-		"a role":                  {grant.stackCaller(), deploySession},
-		"a limited session":       {limited.stackCaller(), limitedSession},
-		"a session without an ID": {unknown.stackCaller(), limitedSession},
-	} {
-		f := newFakeEmulator(t)
-		routes := provisioningRoutes(t, f)
-		body, err := routes.provisioner.prepare(t.Context(), test.caller, "us-east-1", []byte(createStack(testTemplate(testPool)).Encode()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if f.stack, err = url.ParseQuery(string(body)); err != nil {
-			t.Fatal(err)
-		}
-		if got := object(object(f.sent()["PoolTenkaMfa"])["Properties"])["TenkaCaller"]; got != test.want {
-			t.Errorf("%s: %v", name, got)
-		}
-	}
-	// The route of a role hands its session on.
-	f := newFakeEmulator(t)
-	routes := provisioningRoutes(t, f)
-	f.secrets["ASIAEXAMPLE"] = rolesSecret
-	if !routes.roles.remember([]byte("Action=AssumeRole&RoleArn=r&RoleSessionName=release"), issuedSession("ASIAEXAMPLE", deploySession, time.Now().Add(time.Hour)), false, time.Now()) {
-		t.Fatal("no grant")
-	}
-	if w, _ := roleCall(t, routes, signer{"ASIAEXAMPLE", rolesSecret, rolesToken}, createStack(testTemplate(testPool)), 0); w.Code != http.StatusOK {
-		t.Fatalf("%d %s", w.Code, w.Body)
-	}
-	if got := object(object(f.sent()["PoolTenkaMfa"])["Properties"])["TenkaCaller"]; got != deploySession {
-		t.Errorf("the caller of the stack is %v", got)
-	}
-	if !slices.Contains(f.calls, "ASIAEXAMPLE CreateStack") {
-		t.Errorf("%v", f.calls)
 	}
 }

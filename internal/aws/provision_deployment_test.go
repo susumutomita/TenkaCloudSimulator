@@ -97,11 +97,11 @@ func (s *deploymentStage) serve(w http.ResponseWriter, r *http.Request, operatio
 		}
 		fmt.Fprintf(w, "<Invalidation><Id>I1</Id><Status>%s</Status></Invalidation>", status)
 	case strings.HasPrefix(r.Header.Get("X-Amz-Target"), "AnyScaleFrontendService."):
-		s.scaling = append(s.scaling, operation+" "+string(body))
-		if operation == "DescribeScalableTargets" {
+		if operation != "ListTagsForResource" {
+			s.scaling = append(s.scaling, operation+" "+string(body))
+		}
+		if !s.tagging(w, operation, body) {
 			fmt.Fprint(w, `{"ScalableTargets":[{"ScalableTargetARN":"arn:target"}]}`)
-		} else {
-			fmt.Fprint(w, "{}")
 		}
 	default:
 		bucket, key, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
@@ -448,14 +448,15 @@ func TestScalableTargetTags(t *testing.T) {
 		old        map[string]any
 		calls      []string // nil when the request must fail before any call
 	}{
-		"create":        {"Create", target, map[string]any{"Target": target, "Tags": tag("a", "1", "b", "2")}, nil, []string{describe, `TagResource {"ResourceARN":"arn:target","Tags":{"a":"1","b":"2"}}`}},
-		"update":        {"Update", target, map[string]any{"Target": target, "Tags": tag("b", "3")}, map[string]any{"Target": target, "Tags": tag("a", "1", "b", "2")}, []string{describe, `UntagResource {"ResourceARN":"arn:target","TagKeys":["a"]}`, `TagResource {"ResourceARN":"arn:target","Tags":{"b":"3"}}`}},
-		"new target":    {"Update", target, map[string]any{"Target": target, "Tags": tag("b", "3")}, map[string]any{"Target": "x|y|z", "Tags": tag("a", "1")}, []string{describe, `TagResource {"ResourceARN":"arn:target","Tags":{"b":"3"}}`}},
-		"no tags left":  {"Update", target, map[string]any{"Target": target, "Tags": tag()}, map[string]any{"Target": target, "Tags": tag("a", "1")}, []string{describe, `UntagResource {"ResourceARN":"arn:target","TagKeys":["a"]}`}},
-		"other target":  {"Create", "table/u|d|n", map[string]any{"Target": target, "Tags": tag("a", "1")}, nil, nil},
-		"malformed":     {"Create", target, map[string]any{"Target": target, "Tags": "a"}, nil, nil},
-		"malformed old": {"Update", target, map[string]any{"Target": target, "Tags": tag("a", "1")}, map[string]any{"Tags": "a"}, nil},
-		"not a target":  {"Create", "text", map[string]any{"Target": "text", "Tags": tag("a", "1")}, nil, nil},
+		"create":           {"Create", target, map[string]any{"Target": target, "Tags": tag("a", "1", "b", "2")}, nil, []string{describe, `TagResource {"ResourceARN":"arn:target","Tags":{"a":"1","b":"2"}}`}},
+		"update":           {"Update", target, map[string]any{"Target": target, "Tags": tag("b", "3")}, map[string]any{"Target": target, "Tags": tag("a", "1", "b", "2")}, []string{describe, `UntagResource {"ResourceARN":"arn:target","TagKeys":["a"]}`, `TagResource {"ResourceARN":"arn:target","Tags":{"b":"3"}}`}},
+		"new target":       {"Update", target, map[string]any{"Target": target, "Tags": tag("b", "3")}, map[string]any{"Target": "x|y|z", "Tags": tag("a", "1")}, []string{describe, `TagResource {"ResourceARN":"arn:target","Tags":{"b":"3"}}`}},
+		"no tags left":     {"Update", target, map[string]any{"Target": target, "Tags": tag()}, map[string]any{"Target": target, "Tags": tag("a", "1")}, []string{describe, `UntagResource {"ResourceARN":"arn:target","TagKeys":["a"]}`}},
+		"tags as they are": {"Update", target, map[string]any{"Target": target, "Tags": tag("a", "1")}, map[string]any{"Target": target, "Tags": tag("a", "1", "gone", "1")}, []string{describe}},
+		"other target":     {"Create", "table/u|d|n", map[string]any{"Target": target, "Tags": tag("a", "1")}, nil, nil},
+		"malformed":        {"Create", target, map[string]any{"Target": target, "Tags": "a"}, nil, nil},
+		"malformed old":    {"Update", target, map[string]any{"Target": target, "Tags": tag("a", "1")}, map[string]any{"Tags": "a"}, nil},
+		"not a target":     {"Create", "text", map[string]any{"Target": "text", "Tags": tag("a", "1")}, nil, nil},
 	} {
 		s := newDeploymentStage(t)
 		s.resources = map[string]string{"Scale": listed("AWS::ApplicationAutoScaling::ScalableTarget", "CREATE_COMPLETE", test.target), "ScaleTenkaTags": listed(provision.TagsType, strings.ToUpper(test.kind)+"_IN_PROGRESS", "")}
@@ -463,6 +464,7 @@ func TestScalableTargetTags(t *testing.T) {
 			"ResourceType": provision.TagsType, "ResourceProperties": test.properties}
 		if test.old != nil {
 			request["OldResourceProperties"], request["PhysicalResourceId"] = test.old, "before"
+			s.tagged = map[string]string{"a": "1", "b": "2"}
 		}
 		if got := s.send(t, request); (got.Status == "SUCCESS") != (test.calls != nil) || !slices.Equal(s.scaling, test.calls) || test.calls != nil && got.PhysicalResourceId != target+"|tags" {
 			t.Errorf("%s: %+v %q", name, got, s.scaling)
@@ -483,8 +485,9 @@ func TestScalableTargetTags(t *testing.T) {
 			t.Errorf("%s: delete: %+v", name, got)
 		}
 	}
-	for _, operation := range []string{"DescribeScalableTargets", "TagResource", "UntagResource"} {
+	for _, operation := range []string{"DescribeScalableTargets", "ListTagsForResource", "TagResource", "UntagResource"} {
 		s := newDeploymentStage(t)
+		s.tagged = map[string]string{"a": "1"}
 		s.status[operation] = 400
 		s.resources = map[string]string{"Scale": listed("AWS::ApplicationAutoScaling::ScalableTarget", "CREATE_COMPLETE", target), "ScaleTenkaTags": listed(provision.TagsType, "UPDATE_IN_PROGRESS", "")}
 		if got := s.send(t, map[string]any{"RequestType": "Update", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "ScaleTenkaTags", "PhysicalResourceId": "before", "ResourceType": provision.TagsType,
@@ -525,7 +528,7 @@ func TestDroppedTagsLeaveTheTarget(t *testing.T) {
 		if test.target != "" {
 			s.resources["Scale"] = test.target
 		}
-		s.template = test.template
+		s.template, s.tagged = test.template, map[string]string{"a": "1", "b": "2", "own": "3"}
 		request := map[string]any{"RequestType": "Delete", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "ScaleTenkaTags", "PhysicalResourceId": target + "|tags",
 			"ResourceType": provision.TagsType, "ResourceProperties": map[string]any{"Target": target, "Tags": []any{map[string]string{"Key": "a", "Value": "1"}, map[string]string{"Key": "b", "Value": "2"}}}}
 		if got := s.send(t, request); got.Status != "SUCCESS" || got.PhysicalResourceId != target+"|tags" || !slices.Equal(s.scaling, test.calls) {

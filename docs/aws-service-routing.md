@@ -284,9 +284,10 @@ permissions.
 | MFA policy | `cognito-idp:SetUserPoolMfaConfig` on the user pool |
 | Tags of a scalable target | `application-autoscaling:TagResource` and `application-autoscaling:UntagResource` on the target |
 
-The local operator needs no permission. Tenka cannot evaluate a role session
-with a session policy, session tags or MFA. Give the stack a service role in
-that case.
+The local operator needs no permission. Tenka finds the caller in the
+emulator's CloudTrail records. It can evaluate a role session that was assumed
+through the simulator without a session policy, session tags or MFA. For any
+other session, give the stack a service role. Otherwise the work fails.
 
 A simulator that starts without these statements still answers the requests of
 stacks from an earlier policy.

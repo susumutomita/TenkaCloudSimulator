@@ -22,7 +22,7 @@ type routedStacks struct {
 	waf     bool
 	plans   map[string]*routedPlan
 	// render prepares the delegated part of a template, if a policy asks for it.
-	render func(ctx context.Context, region, stack, caller string, source []byte) ([]byte, error)
+	render func(ctx context.Context, region, stack string, source []byte) ([]byte, error)
 }
 
 type routedPlan struct {
@@ -162,7 +162,7 @@ func (rs *routedStacks) serve(ctx context.Context, w http.ResponseWriter, e *loc
 			return reject("Resource extensions require a new inline creation in a disposable account.")
 		}
 		if rs.render != nil {
-			prepared, err := rs.render(ctx, region, stack, "", []byte(rest))
+			prepared, err := rs.render(ctx, region, stack, []byte(rest))
 			if err != nil {
 				return reject(err.Error())
 			}

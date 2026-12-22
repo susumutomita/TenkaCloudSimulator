@@ -35,6 +35,7 @@ const (
 // until this process answers each ResponseURL.
 type provisionChannel struct {
 	emulator *localEmulator
+	roles    *emulatorRoleGrants
 	ctx      context.Context
 	stop     context.CancelFunc
 	workers  sync.WaitGroup
@@ -229,8 +230,6 @@ func (c *provisionChannel) serve(region, topic, queue string) {
 type customRequest struct {
 	RequestType, ResponseURL, StackId, RequestId, ResourceType, LogicalResourceId, PhysicalResourceId string
 	ResourceProperties, OldResourceProperties                                                         json.RawMessage
-
-	caller string // of the template with this resource, as Render wrote it
 }
 
 // timeout returns the ServiceTimeout of the template, or CloudFormation's
@@ -352,15 +351,13 @@ func (c *provisionChannel) forget(message []byte) {
 }
 
 func (c *provisionChannel) provision(ctx context.Context, region string, request customRequest) (physical string, data map[string]any, err error) {
-	caller, sealed := provision.Sealed(request.ResourceProperties, c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)
-	request.caller = caller
 	status := map[string]string{"Create": "CREATE_IN_PROGRESS", "Update": "UPDATE_IN_PROGRESS", "Delete": "DELETE_IN_PROGRESS"}[request.RequestType]
 	switch {
 	case status == "":
 		return "", nil, fmt.Errorf("unknown request type %s", request.RequestType)
 	case request.RequestType != "Create" && request.PhysicalResourceId == "":
 		return "", nil, fmt.Errorf("a request of type %s needs a physical resource ID", request.RequestType)
-	case !sealed:
+	case !provision.Sealed(request.ResourceProperties, provision.RequestSeal(c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)):
 		return "", nil, errors.New("the request does not come from a template that Tenka prepared for this stack")
 	case request.ResourceType == provision.DeploymentType:
 		return c.deployBucket(ctx, region, request, status)
@@ -387,11 +384,10 @@ func (c *provisionChannel) poolMFA(ctx context.Context, region string, request c
 	if !c.asks(ctx, region, request, status) || !c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), "AWS::Cognito::UserPool", policy.UserPoolId) {
 		return "", errors.New("the user pool does not belong to a stack that is changing it")
 	}
-	account := strings.Split(request.StackId, ":")[4]
-	if err := c.allow(ctx, region, request, "cognito-idp:SetUserPoolMfaConfig", "arn:aws:cognito-idp:"+region+":"+account+":userpool/"+policy.UserPoolId); err != nil {
-		return "", err
-	}
-	return c.applyPoolMFA(ctx, region, policy.UserPoolId, policy.MfaConfiguration)
+	return c.applyPoolMFA(ctx, region, policy.UserPoolId, policy.MfaConfiguration, func() error {
+		account := strings.Split(request.StackId, ":")[4]
+		return c.allow(ctx, region, request, "cognito-idp:SetUserPoolMfaConfig", "arn:aws:cognito-idp:"+region+":"+account+":userpool/"+policy.UserPoolId)
+	})
 }
 
 // allow refuses what the stack itself may not do. CloudFormation works as the
@@ -406,12 +402,17 @@ func (c *provisionChannel) allow(ctx context.Context, region string, request cus
 	}
 	principal := rolePrincipal{arn: stack.Role, session: "AWSCloudFormation"}
 	if stack.Role == "" {
-		if request.caller == "" {
+		key, err := c.starter(ctx, region, request.StackId)
+		if err != nil {
+			return err
+		}
+		if key == c.emulator.key {
 			return nil // The operator may do everything.
 		}
-		parts := roleSessionID.FindStringSubmatch(request.caller)
-		if parts == nil {
-			return errors.New("TenkaCloud Simulator cannot evaluate the policies, tags or MFA of the session that changes the stack. Assume the role without them, or give the stack a service role")
+		grant, _ := c.roles.withKey(key, time.Now())
+		parts := roleSessionID.FindStringSubmatch(grant.session)
+		if parts == nil || grant.limited {
+			return errors.New("TenkaCloud Simulator cannot evaluate the session that changes the stack. Give the stack a service role, or assume the role through the simulator without session policies, tags and MFA")
 		}
 		arn, err := c.emulator.roleWithID(ctx, region, parts[1])
 		if err != nil {
@@ -501,7 +502,8 @@ func (c *provisionChannel) operation(ctx context.Context, region string, request
 
 // describe calls CloudFormation and reports whether it answered.
 func (c *provisionChannel) describe(ctx context.Context, region, action, stack string, answer any, pairs ...string) bool {
-	query := url.Values{"Action": {action}, "Version": {"2010-05-15"}, "StackName": {stack}}
+	query := url.Values{"Action": {action}, "Version": {"2010-05-15"}}
+	pairs = append(pairs, "StackName", stack)
 	for i := 0; i < len(pairs); i += 2 {
 		if pairs[i+1] != "" {
 			query.Set(pairs[i], pairs[i+1])
@@ -550,7 +552,9 @@ func (c *provisionChannel) stackFunction(ctx context.Context, region, stack, nam
 
 var userPoolID = regexp.MustCompile(`^[a-z0-9-]{1,32}_[0-9a-zA-Z]{1,55}$`)
 
-func (c *provisionChannel) applyPoolMFA(ctx context.Context, region, pool, mode string) (string, error) {
+// applyPoolMFA gives a pool its MFA policy. It asks for permission only if the
+// policy differs. So the rollback of a refused change needs none.
+func (c *provisionChannel) applyPoolMFA(ctx context.Context, region, pool, mode string, allow func() error) (string, error) {
 	if !userPoolID.MatchString(pool) || !strings.HasPrefix(pool, region+"_") || mode != "ON" && mode != "OPTIONAL" && mode != "OFF" {
 		return "", errors.New("invalid MFA policy")
 	}
@@ -567,18 +571,26 @@ func (c *provisionChannel) applyPoolMFA(ctx context.Context, region, pool, mode 
 	call := func(operation string, input, output any) error {
 		return c.emulator.jsonCall(ctx, region, "cognito-idp", cognitoMedia, operation, input, output)
 	}
+	applied := func() (bool, error) {
+		var now struct {
+			MfaConfiguration              string
+			SoftwareTokenMfaConfiguration struct{ Enabled bool }
+		}
+		err := call("GetUserPoolMfaConfig", map[string]string{"UserPoolId": pool}, &now)
+		return now.MfaConfiguration == mode && now.SoftwareTokenMfaConfiguration.Enabled == (mode != "OFF"), err
+	}
+	if done, err := applied(); done || err != nil {
+		return physical, err
+	}
+	if err := allow(); err != nil {
+		return physical, err
+	}
 	if err := call("SetUserPoolMfaConfig", input, nil); err != nil {
 		return physical, err
 	}
-	var applied struct {
-		MfaConfiguration              string
-		SoftwareTokenMfaConfiguration struct{ Enabled bool }
+	done, err := applied()
+	if err == nil && !done {
+		err = errors.New("the user pool did not keep its MFA policy")
 	}
-	if err := call("GetUserPoolMfaConfig", map[string]string{"UserPoolId": pool}, &applied); err != nil {
-		return physical, err
-	}
-	if applied.MfaConfiguration != mode || applied.SoftwareTokenMfaConfiguration.Enabled != (mode != "OFF") {
-		return physical, errors.New("the user pool did not keep its MFA policy")
-	}
-	return physical, nil
+	return physical, err
 }

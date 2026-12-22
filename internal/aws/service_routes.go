@@ -622,7 +622,7 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		return true
 	}
 	defer leave()
-	body, err = routes.complete(ctx, r, s, stackCaller{signer: operator}, body)
+	body, err = routes.complete(ctx, r, s, operator, body)
 	if err != nil {
 		cfnError(w, err)
 		return true
@@ -671,7 +671,7 @@ func (routes *ServiceRoutes) enterPools(ctx context.Context, s sdkSignature, tar
 
 // complete returns the request body with what the AWS Emulator needs and the
 // caller cannot know. It is the caller's own body in all other cases.
-func (routes *ServiceRoutes) complete(ctx context.Context, r *http.Request, s sdkSignature, caller stackCaller, body []byte) ([]byte, error) {
+func (routes *ServiceRoutes) complete(ctx context.Context, r *http.Request, s sdkSignature, caller signer, body []byte) ([]byte, error) {
 	switch {
 	case s.service == "cognito-idp":
 		return adaptAttributes(strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets[s.service]), body), nil

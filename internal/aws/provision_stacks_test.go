@@ -22,6 +22,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -68,6 +69,9 @@ type fakeEmulator struct {
 	rollback    bool                // a rollback lists no resource
 	earlier     string              // more events of the running operation
 	serviceRole string              // of the stack
+	tagged      map[string]string   // of the scalable target
+	trail       []trailEvent        // the calls that CloudTrail keeps, the newest one first
+	changeSets  map[string]string   // ARN to stack
 	state       string              // of the stack
 	batches     []any               // sizes that ReceiveMessage asked for
 	hidden      []any               // seconds that a request in progress stays hidden
@@ -181,7 +185,7 @@ func (f *fakeEmulator) answerRole(w http.ResponseWriter, operation string, form 
 }
 
 func newFakeEmulator(t *testing.T) *fakeEmulator {
-	f := &fakeEmulator{t: t, state: "UPDATE_IN_PROGRESS", policies: map[string]string{}, objects: map[string]string{}, status: map[string]int{}, failing: map[string]int{}, roles: map[string]fakeRole{}, secrets: map[string]string{"EmulatorOperator": "operator-secret"}, signed: map[string]int{}, queues: []string{"https://emulator.invalid/000000000000/tenka-provision-other", "https://emulator.invalid/000000000000/tenka-provision"}}
+	f := &fakeEmulator{t: t, state: "UPDATE_IN_PROGRESS", trail: startedBy("EmulatorOperator"), policies: map[string]string{}, objects: map[string]string{}, status: map[string]int{}, failing: map[string]int{}, roles: map[string]fakeRole{}, secrets: map[string]string{"EmulatorOperator": "operator-secret"}, signed: map[string]int{}, queues: []string{"https://emulator.invalid/000000000000/tenka-provision-other", "https://emulator.invalid/000000000000/tenka-provision"}}
 	f.server = httptest.NewTLSServer(f)
 	t.Cleanup(f.server.Close)
 	return f
@@ -200,8 +204,8 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.signed[key]++
 	}
 	form, _ := url.ParseQuery(string(body))
-	_, target, _ := strings.Cut(r.Header.Get("X-Amz-Target"), ".")
-	operation := form.Get("Action") + target
+	target := r.Header.Get("X-Amz-Target")
+	operation := form.Get("Action") + target[strings.LastIndexByte(target, '.')+1:]
 	if operation == "" {
 		operation = r.Method + " " + r.URL.Path
 	}
@@ -225,6 +229,14 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(body, &input)
 	answer := func(value any) { _ = json.NewEncoder(w).Encode(value) }
 	switch operation {
+	case "LookupEvents":
+		answer(f.lookup(input))
+	case "DescribeChangeSet":
+		if stack := f.changeSets[form.Get("ChangeSetName")]; stack != "" && !form.Has("StackName") {
+			fmt.Fprintf(w, "<R><DescribeChangeSetResult><StackId>%s</StackId></DescribeChangeSetResult></R>", stack)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
 	case "ListRoles":
 		fmt.Fprint(w, "<ListRolesResponse><ListRolesResult><Roles>")
 		for _, role := range f.roles {
@@ -378,20 +390,82 @@ func checkSignature(r *http.Request, body []byte, secret string) error {
 
 var resourceStatus = regexp.MustCompile(`<ResourceStatus>[A-Z_]*</ResourceStatus>`)
 
+// tagging answers the calls for the tags of the scalable target.
+func (f *fakeEmulator) tagging(w http.ResponseWriter, operation string, body []byte) bool {
+	var input struct {
+		Tags    map[string]string
+		TagKeys []string
+	}
+	_ = json.Unmarshal(body, &input)
+	switch operation {
+	case "ListTagsForResource":
+		_ = json.NewEncoder(w).Encode(map[string]any{"Tags": f.tagged})
+		return true
+	case "TagResource":
+		f.tagged = maps.Clone(f.tagged)
+		if f.tagged == nil {
+			f.tagged = map[string]string{}
+		}
+		maps.Copy(f.tagged, input.Tags)
+	case "UntagResource":
+		maps.DeleteFunc(f.tagged, func(key, _ string) bool { return slices.Contains(input.TagKeys, key) })
+	default:
+		return false
+	}
+	fmt.Fprint(w, "{}")
+	return true
+}
+
+// runningEvent ends each event of the running operation.
+const runningEvent = "<OperationId>running</OperationId><Timestamp>2026-12-22T10:00:09.9Z</Timestamp>"
+
+// trailEvent is a call that CloudTrail keeps, at a second after 10:00.
+type trailEvent struct {
+	second int
+	event  string
+}
+
+// lookup returns the calls in a span of time on pages of one event.
+func (f *fakeEmulator) lookup(input map[string]any) any {
+	start, end := input["StartTime"].(float64), input["EndTime"].(float64)
+	if attributes, _ := json.Marshal(input["LookupAttributes"]); string(attributes) != `[{"AttributeKey":"EventSource","AttributeValue":"cloudformation.amazonaws.com"}]` {
+		f.t.Errorf("looked up %s", attributes)
+	}
+	page, _ := input["NextToken"].(string)
+	skip, _ := strconv.Atoi(page)
+	events := []any{}
+	for _, call := range f.trail {
+		at := float64(time.Date(2026, 12, 22, 10, 0, call.second, 0, time.UTC).Unix())
+		if at < start || at >= end {
+			continue
+		}
+		if skip--; skip == -1 {
+			events = append(events, map[string]string{"CloudTrailEvent": call.event})
+		} else if skip < -1 {
+			next, _ := strconv.Atoi(page)
+			return map[string]any{"Events": events, "NextToken": strconv.Itoa(next + 1)}
+		}
+	}
+	return map[string]any{"Events": events}
+}
+
 // events returns one of two pages of the events of the stack, the newest ones
 // first. Each resource has its state in the running operation. The emulator can
 // record an end ahead of time. Older operations had every other state.
 func (f *fakeEmulator) events(page string) string {
-	const stack = "<member><LogicalResourceId>s</LogicalResourceId><PhysicalResourceId>arn:aws:cloudformation:us-east-1:000000000000:stack/s/1</PhysicalResourceId><ResourceStatus>%s</ResourceStatus></member>"
+	const stack = "<member><LogicalResourceId>s</LogicalResourceId><PhysicalResourceId>arn:aws:cloudformation:us-east-1:000000000000:stack/s/1</PhysicalResourceId><ResourceStatus>%s</ResourceStatus>" + runningEvent + "</member>"
+	when := runningEvent
 	event := func(logical, resource, status string) string {
 		if status != "" {
 			resource = resourceStatus.ReplaceAllString(resource, "<ResourceStatus>"+status+"</ResourceStatus>")
 		}
-		return "<member><LogicalResourceId>" + logical + "</LogicalResourceId>" + resource + "</member>"
+		return "<member><LogicalResourceId>" + logical + "</LogicalResourceId>" + resource + when + "</member>"
 	}
 	out := ""
 	if page == "" {
-		out = fmt.Sprintf(stack, "UPDATE_ROLLBACK_IN_PROGRESS")
+		// The emulator gives a rollback that it starts itself an operation of its own.
+		when = strings.Replace(runningEvent, "running", "rollback", 1)
+		out = strings.Replace(fmt.Sprintf(stack, "UPDATE_ROLLBACK_IN_PROGRESS"), "running", "rollback", 1)
 		for logical, resource := range f.resources {
 			out += event(logical, resource, "DELETE_COMPLETE")
 		}
@@ -400,7 +474,9 @@ func (f *fakeEmulator) events(page string) string {
 	for logical, resource := range f.resources {
 		out += event(logical, resource, "")
 	}
-	out += f.earlier + fmt.Sprintf(stack, "UPDATE_IN_PROGRESS")
+	out += strings.ReplaceAll(f.earlier, "</member>", runningEvent+"</member>") + strings.Replace(fmt.Sprintf(stack, "UPDATE_IN_PROGRESS"), "10:00:09.9Z", "10:00:05.9Z", 1)
+	when = "<OperationId>older</OperationId><Timestamp>2026-12-22T09:00:00Z</Timestamp>"
+	out += strings.Replace(fmt.Sprintf(stack, "CREATE_COMPLETE"), runningEvent, when, 1)
 	for logical, resource := range f.resources {
 		for _, status := range []string{"CREATE_IN_PROGRESS", "UPDATE_IN_PROGRESS", "DELETE_IN_PROGRESS", "CREATE_COMPLETE"} {
 			out += event(logical, resource, status)
@@ -536,7 +612,7 @@ func TestProvisioningSuppliesWhatTheEmulatorLacks(t *testing.T) {
 	if got := object(object(resources["Fn"])["Properties"])["Layers"]; !reflect.DeepEqual(got, []any{"arn:aws:lambda:us-east-1:000000000000:layer:Tools:1"}) {
 		t.Errorf("layer: %v", got)
 	}
-	seal := provision.RequestSeal("operator-secret", testStack, "", provision.MFAType, "PoolTenkaMfa")
+	seal := provision.RequestSeal("operator-secret", testStack, provision.MFAType, "PoolTenkaMfa")
 	if got := object(object(resources["PoolTenkaMfa"])["Properties"]); got["ServiceToken"] != testTopic || got["TenkaSeal"] != seal {
 		t.Errorf("topic and seal: %v", got)
 	}
@@ -612,7 +688,7 @@ func TestProvisioningPreparesACompositeStack(t *testing.T) {
 	}
 	sent := f.sent()
 	if got := object(object(sent["Role"])["Properties"])["ManagedPolicyArns"]; !reflect.DeepEqual(got, []any{testCopy}) || sent["Logging"] != nil ||
-		object(object(sent["PoolTenkaMfa"])["Properties"])["TenkaSeal"] != provision.RequestSeal("operator-secret", testStack, "", provision.MFAType, "PoolTenkaMfa") {
+		object(object(sent["PoolTenkaMfa"])["Properties"])["TenkaSeal"] != provision.RequestSeal("operator-secret", testStack, provision.MFAType, "PoolTenkaMfa") {
 		t.Errorf("the delegated part was not prepared: %v", sent)
 	}
 	var kinds []string
@@ -935,8 +1011,19 @@ func TestProvisioningKeepsTheCallersRole(t *testing.T) {
 	age := time.Duration(0)
 	sent := "" // the last signature of a role
 	send := func(as signer, form url.Values) *httptest.ResponseRecorder {
-		w, authorization := roleCall(t, routes, as, form, age)
-		sent = authorization
+		body := []byte(form.Encode())
+		now := time.Now().UTC().Add(-age)
+		s := sdkSignature{service: "cloudformation", region: "us-east-1", date: now.Format("20060102"), headers: "content-type;host;x-amz-date;x-amz-security-token"}
+		s.scope = s.date + "/us-east-1/cloudformation/aws4_request"
+		r := httptest.NewRequest(http.MethodPost, "https://127.0.0.1:443/", bytes.NewReader(body))
+		r.URL, r.TLS = &url.URL{Path: "/"}, &tls.ConnectionState{}
+		r.Header = http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "X-Amz-Date": {now.Format("20060102T150405Z")}, "X-Amz-Security-Token": {as.token}}
+		signLikeSDK(r, as, s, body)
+		sent = r.Header.Get("Authorization")
+		w := httptest.NewRecorder()
+		if !routes.ForwardEmulatorRole(w, r) {
+			t.Fatal("the role request was not delegated")
+		}
 		return w
 	}
 	form := url.Values{"Action": {"CreateChangeSet"}, "StackName": {"s"}, "ChangeSetName": {"c"}, "TemplateURL": {location}}
@@ -976,25 +1063,6 @@ func TestProvisioningKeepsTheCallersRole(t *testing.T) {
 	}
 }
 
-// roleCall sends a CloudFormation request of a role session, signed some time ago.
-func roleCall(t *testing.T, routes *ServiceRoutes, as signer, form url.Values, age time.Duration) (*httptest.ResponseRecorder, string) {
-	t.Helper()
-	body := []byte(form.Encode())
-	now := time.Now().UTC().Add(-age)
-	s := sdkSignature{service: "cloudformation", region: "us-east-1", date: now.Format("20060102"), headers: "content-type;host;x-amz-date;x-amz-security-token"}
-	s.scope = s.date + "/us-east-1/cloudformation/aws4_request"
-	r := httptest.NewRequest(http.MethodPost, "https://127.0.0.1:443/", bytes.NewReader(body))
-	r.URL, r.TLS = &url.URL{Path: "/"}, &tls.ConnectionState{}
-	r.Header = http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "X-Amz-Date": {now.Format("20060102T150405Z")}, "X-Amz-Security-Token": {as.token}}
-	signLikeSDK(r, as, s, body)
-	sent := r.Header.Get("Authorization")
-	w := httptest.NewRecorder()
-	if !routes.ForwardEmulatorRole(w, r) {
-		t.Fatal("the role request was not delegated")
-	}
-	return w, sent
-}
-
 func signLikeSDK(r *http.Request, as signer, s sdkSignature, body []byte) {
 	payload := sha256.Sum256(body)
 	mac := signatureMAC(s, as.secret, r.Header.Get("X-Amz-Date"), r.Method, "/", "", signedHeaderBlock(r, strings.Split(s.headers, ";")), hex.EncodeToString(payload[:]))
@@ -1031,8 +1099,7 @@ func sealed(request map[string]any) map[string]any {
 		return request
 	}
 	request, properties = maps.Clone(request), maps.Clone(properties)
-	caller, _ := properties["TenkaCaller"].(string)
-	properties["TenkaSeal"] = provision.RequestSeal("operator-secret", fmt.Sprint(request["StackId"]), caller, fmt.Sprint(request["ResourceType"]), fmt.Sprint(request["LogicalResourceId"]))
+	properties["TenkaSeal"] = provision.RequestSeal("operator-secret", fmt.Sprint(request["StackId"]), fmt.Sprint(request["ResourceType"]), fmt.Sprint(request["LogicalResourceId"]))
 	request["ResourceProperties"] = properties
 	return request
 }
