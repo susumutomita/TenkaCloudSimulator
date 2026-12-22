@@ -825,6 +825,11 @@ is in the group. A lost answer, or a stop of the simulator before the link, can
 leave a user without an identity in the pool. Later sign-ins with its name are
 then refused until you delete that user.
 
+Tenka counts only complete answers about the user or the import job in question.
+While it does not know what became of them, the next sign-ins of that user wait,
+and get HTTP 503 if it takes too long. A restart of the simulator ends that
+wait.
+
 A sign-out reaches the identity provider only while the pool still has the
 provider of the sign-in, with the same metadata address or document. Otherwise
 the browser only leaves the application.

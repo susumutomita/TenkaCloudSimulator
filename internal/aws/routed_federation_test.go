@@ -51,11 +51,12 @@ type readersEmulator struct {
 	users     map[string]map[string]string
 	passwords map[string]string
 	created   int
-	waiting   map[string]string // the user of the import job
+	waiting   map[string]string // the user of the import job, until it starts
 	job       string            // its state, without a user
 	calls     []string
-	fails     map[string]bool // operations that fail, "Restore" for the one that requires MFA
-	running   func()          // sees each look at a job that has not ended
+	fails     map[string]bool   // operations that fail, "Restore" for the one that requires MFA
+	running   map[string]string // the user of the import job that has started
+	looked    func()            // runs at each look at a job that has not ended
 	provider  map[string]any
 }
 
@@ -170,16 +171,21 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 	case "AdminSetUserPassword":
 		e.passwords[in.Username] = in.Password
 	case "CreateUserImportJob":
-		answer["UserImportJob"] = map[string]string{"JobId": "import-1", "PreSignedUrl": "https://" + r.Host + "/file"}
+		answer["UserImportJob"] = map[string]string{"JobId": "import-1", "UserPoolId": readersPool, "PreSignedUrl": "https://" + r.Host + "/file"}
 	case "StartUserImportJob":
+		if e.waiting == nil {
+			refuse("PreconditionNotMetException")
+			return
+		}
 		if e.job == "" {
 			e.add(e.waiting)
 		}
+		e.running, e.waiting = e.waiting, nil
 	case "DescribeUserImportJob":
-		job := map[string]any{"Status": "Succeeded", "ImportedUsers": 1}
+		job := map[string]any{"JobId": "import-1", "UserPoolId": readersPool, "Status": "Succeeded", "ImportedUsers": 1, "SkippedUsers": 0, "FailedUsers": 0}
 		if e.job != "" {
-			job = map[string]any{"Status": e.job}
-			e.running()
+			job["Status"], job["ImportedUsers"] = e.job, 0
+			e.looked()
 		}
 		answer["UserImportJob"] = job
 	case "GetUserPoolMfaConfig":
@@ -423,7 +429,7 @@ func TestALateImportDoesNotBlockTheNextSignIn(t *testing.T) {
 		d := openReadersDesk(t)
 		d.job, d.fails["StopUserImportJob"] = "InProgress", true
 		ctx, leave := context.WithCancel(t.Context())
-		d.running = leave // The browser leaves while the job runs.
+		d.looked = leave // The browser leaves while the job runs.
 		if w := d.begin("ann")(ctx); w.Code == http.StatusOK || len(d.users) != 0 {
 			t.Fatalf("%s: status %d, users %v", name, w.Code, d.users)
 		}
@@ -439,7 +445,7 @@ func TestALateImportDoesNotBlockTheNextSignIn(t *testing.T) {
 		d.set(func() {
 			d.job = ""
 			if users == nil {
-				d.add(d.waiting)
+				d.add(d.running)
 			} else {
 				d.users, d.job = users, "Stopped"
 			}

@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -244,10 +245,11 @@ func loginFields(page []byte, address string) (url.Values, error) {
 	return fields, nil
 }
 
-const importPause = 200 * time.Millisecond
-
-// importWait bounds each step of an import that no browser may interrupt.
-var importWait = 10 * time.Second
+var (
+	importPause = 200 * time.Millisecond
+	// importWait bounds each step of an import that no browser may interrupt.
+	importWait = 10 * time.Second
+)
 
 // importRole lets an import write its log, which it cannot run without.
 const (
@@ -259,28 +261,38 @@ const (
 )
 
 type importJob struct {
-	JobId, PreSignedUrl, Status              string
-	ImportedUsers, SkippedUsers, FailedUsers int
+	JobId, UserPoolId, PreSignedUrl, Status  string
+	ImportedUsers, SkippedUsers, FailedUsers *int
+}
+
+// ended reports whether this is a complete description of the final state of
+// the job. A job that nobody has started is not at its end.
+func (j importJob) ended(pool, job string) bool {
+	return j.UserPoolId == pool && j.JobId == job && slices.Contains([]string{"Succeeded", "Failed", "Stopped", "Expired"}, j.Status) &&
+		j.ImportedUsers != nil && j.SkippedUsers != nil && j.FailedUsers != nil
 }
 
 // added reports whether the job made its one user. Every end of a job is read
 // here, so that a late or stopped one counts as much as one in time.
 func (j importJob) added() (bool, error) {
-	switch {
-	case j.ImportedUsers == 1 && j.SkippedUsers == 0 && j.FailedUsers == 0:
+	switch imported, skipped, failed := *j.ImportedUsers, *j.SkippedUsers, *j.FailedUsers; {
+	case imported == 1 && skipped == 0 && failed == 0:
 		return true, nil
-	case j.ImportedUsers == 0 && j.SkippedUsers != 0:
+	case imported == 0 && skipped != 0:
 		return false, cognitoidp.OwnerFailure{Code: "UsernameExistsException", Message: "the user pool already has this user"}
-	case j.ImportedUsers == 0 && (j.Status == "Succeeded" || j.Status == "Failed"):
+	case imported == 0 && (j.Status == "Succeeded" || j.Status == "Failed"):
 		return false, nil
+	default:
+		return false, fmt.Errorf("the import job ended as %s with %d users", j.Status, imported)
 	}
-	return false, fmt.Errorf("the import job ended as %s with %d users", j.Status, j.ImportedUsers)
 }
 
-// refusedByOwner reports a definite answer: the operation had no effect.
-func refusedByOwner(err error) bool {
+// neverStarted recognizes the refusals that Cognito documents for the start of
+// a job. After any other failure, also one without a name, the job can run.
+func neverStarted(err error) bool {
 	var refused cognitoidp.OwnerFailure
-	return errors.As(err, &refused) && refused.Code != "InternalErrorException"
+	return errors.Is(err, cognitoidp.ErrPoolsReserved) || errors.As(err, &refused) && slices.Contains([]string{
+		"InvalidParameterException", "NotAuthorizedException", "PreconditionNotMetException", "ResourceNotFoundException", "TooManyRequestsException"}, refused.Code)
 }
 
 func (p emulatorPools) Import(ctx context.Context, pool string, file []byte) (added bool, err error) {
@@ -293,8 +305,8 @@ func (p emulatorPools) Import(ctx context.Context, pool string, file []byte) (ad
 		return false, err
 	}
 	job := answer.UserImportJob.JobId
-	if job == "" {
-		return false, errors.New("the AWS Emulator did not name an import job")
+	if job == "" || answer.UserImportJob.UserPoolId != pool {
+		return false, errors.New("the AWS Emulator did not name an import job of the user pool")
 	}
 	if err := p.upload(ctx, answer.UserImportJob.PreSignedUrl, file); err != nil {
 		return false, err
@@ -302,14 +314,13 @@ func (p emulatorPools) Import(ctx context.Context, pool string, file []byte) (ad
 	// A browser that leaves must not make it uncertain whether the job runs.
 	start, cancel := context.WithTimeout(context.WithoutCancel(ctx), importWait)
 	defer cancel()
-	named := map[string]string{"UserPoolId": pool, "JobId": job}
-	err = p.Pool(start, "StartUserImportJob", named, nil)
-	if refusedByOwner(err) || errors.Is(err, cognitoidp.ErrPoolsReserved) {
-		return false, err // The job never ran.
+	err = p.Pool(start, "StartUserImportJob", map[string]string{"UserPoolId": pool, "JobId": job}, nil)
+	if neverStarted(err) {
+		return false, err
 	}
 	if err == nil {
 		var done importJob
-		if done, err = p.awaitImport(ctx, named, false); err == nil {
+		if done, err = p.awaitImport(ctx, pool, job); err == nil {
 			return done.added()
 		}
 	}
@@ -324,34 +335,31 @@ func (p emulatorPools) Import(ctx context.Context, pool string, file []byte) (ad
 }
 
 func (p emulatorPools) EndImport(ctx context.Context, pool, job string) (added bool, err error) {
+	// A start without an answer can still arrive, and a job that has not started
+	// cannot be stopped. A job starts only once, so another start settles it.
 	named := map[string]string{"UserPoolId": pool, "JobId": job}
-	stopped := p.Pool(ctx, "StopUserImportJob", named, nil) // Refused if the job has ended.
-	done, err := p.awaitImport(ctx, named, stopped == nil || refusedByOwner(stopped))
+	started := p.Pool(ctx, "StartUserImportJob", named, nil) // Refused if the job has started.
+	stopped := p.Pool(ctx, "StopUserImportJob", named, nil)  // Refused if the job has ended.
+	done, err := p.awaitImport(ctx, pool, job)
 	var failure cognitoidp.OwnerFailure
 	if errors.As(err, &failure) && failure.Code == "ResourceNotFoundException" {
 		return false, err // Somebody has deleted the pool and its jobs.
 	}
 	if err != nil {
-		return false, cognitoidp.UncertainImport{Job: job, Err: errors.Join(stopped, err)}
+		return false, cognitoidp.UncertainImport{Job: job, Err: errors.Join(started, stopped, err)}
 	}
 	return done.added()
 }
 
-// awaitImport returns a job that has ended. After a stop, a job that has not
-// started has ended too.
-func (p emulatorPools) awaitImport(ctx context.Context, named map[string]string, stopped bool) (importJob, error) {
+// awaitImport returns the job when it has ended.
+func (p emulatorPools) awaitImport(ctx context.Context, pool, job string) (importJob, error) {
 	for {
 		var answer struct{ UserImportJob importJob }
-		if err := p.Pool(ctx, "DescribeUserImportJob", named, &answer); err != nil {
+		if err := p.Pool(ctx, "DescribeUserImportJob", map[string]string{"UserPoolId": pool, "JobId": job}, &answer); err != nil {
 			return importJob{}, err
 		}
-		switch job := answer.UserImportJob; job.Status {
-		case "Succeeded", "Failed", "Stopped", "Expired":
-			return job, nil
-		case "Created":
-			if stopped {
-				return job, nil
-			}
+		if answer.UserImportJob.ended(pool, job) {
+			return answer.UserImportJob, nil
 		}
 		select {
 		case <-ctx.Done():
