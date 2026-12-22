@@ -17,7 +17,7 @@ func (f *runFiles) publishCode(code string) error {
 	last := f.owned[signInCodeFile]
 	current, statErr := f.root.Lstat(signInCodeFile)
 	if last == nil && !errors.Is(statErr, os.ErrNotExist) ||
-		last != nil && (statErr != nil || !os.SameFile(current, last)) {
+		last != nil && (statErr != nil || !unchangedFile(last, current)) {
 		return errors.New("local sign-in code file ownership changed")
 	}
 	tmp := ".login-code-" + localSSOEntropy()

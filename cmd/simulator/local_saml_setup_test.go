@@ -170,6 +170,35 @@ func TestLocalSAMLSetupRemovesAFileItCouldNotFill(t *testing.T) {
 	}
 }
 
+// unknownFile is a new file that cannot be described.
+type unknownFile struct {
+	*os.File
+	writes, closes int
+}
+
+func (f *unknownFile) Stat() (os.FileInfo, error)  { return nil, errors.New("no description") }
+func (f *unknownFile) Write(b []byte) (int, error) { f.writes++; return f.File.Write(b) }
+func (f *unknownFile) Close() error                { f.closes++; return f.File.Close() }
+
+// The cleanup could not find such a file again, so nothing private goes there.
+func TestLocalSAMLSetupWritesNothingToAnUnknownFile(t *testing.T) {
+	root, err := os.OpenRoot(localSAMLSetupTestRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	created, err := root.Create("code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &unknownFile{File: created}
+	_, err = localSAMLSetupSave(root, "code", f, []byte("synthetic"))
+	left, readErr := root.ReadFile("code")
+	if err == nil || f.writes != 0 || f.closes != 1 || readErr != nil || len(left) != 0 {
+		t.Fatal(err, f.writes, f.closes, string(left), readErr)
+	}
+}
+
 func TestLocalSAMLSetupDoesNotDeleteUnownedFilesInFixtureDirectory(t *testing.T) {
 	path := filepath.Join(localSAMLSetupTestRoot(t), "fixture")
 	root, cleanup, err := localSAMLSetupWorkspace(path)

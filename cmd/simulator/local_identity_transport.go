@@ -247,9 +247,15 @@ func localSAMLSetupCreate(root *os.Root, name string, contents []byte) (os.FileI
 	return localSAMLSetupSave(root, name, f, contents)
 }
 
-// localSAMLSetupSave fills a file that this process just created. A failure
-// leaves no part of the contents behind.
-func localSAMLSetupSave(root *os.Root, name string, f *os.File, contents []byte) (os.FileInfo, error) {
+// newFile is what localSAMLSetupSave needs of an *os.File.
+type newFile interface {
+	io.WriteCloser
+	Stat() (os.FileInfo, error)
+}
+
+// localSAMLSetupSave fills a file that this process just created, and describes
+// the result. A failure leaves no part of the contents behind.
+func localSAMLSetupSave(root *os.Root, name string, f newFile, contents []byte) (os.FileInfo, error) {
 	failed := errors.New("could not save local SAML setup fixture file")
 	created, err := f.Stat()
 	if err != nil {
@@ -259,13 +265,22 @@ func localSAMLSetupSave(root *os.Root, name string, f *os.File, contents []byte)
 		return nil, failed
 	}
 	_, err = f.Write(contents)
-	if errors.Join(err, f.Close()) == nil {
-		return created, nil
+	err = errors.Join(err, f.Close())
+	saved, lookErr := root.Lstat(name)
+	own := lookErr == nil && os.SameFile(created, saved)
+	if err == nil && own {
+		return saved, nil
 	}
-	if current, err := root.Lstat(name); err == nil && os.SameFile(created, current) {
+	if own {
 		_ = root.Remove(name)
 	}
 	return nil, failed
+}
+
+// unchangedFile compares more than os.SameFile, because a system can give the
+// identity of a deleted file to the next new one.
+func unchangedFile(saved, current os.FileInfo) bool {
+	return os.SameFile(saved, current) && saved.Size() == current.Size() && saved.ModTime().Equal(current.ModTime())
 }
 
 // runFiles are the files that this process created in its private directory.
@@ -284,8 +299,8 @@ func (f *runFiles) write(name string, contents []byte) error {
 	return err
 }
 
-// remove leaves a file that somebody else put in the place of one of them, and
-// reports it.
+// remove leaves a file that somebody else changed or put in the place of one of
+// them, and reports it.
 func (f *runFiles) remove() error {
 	var result error
 	for name, info := range f.owned {
@@ -293,7 +308,7 @@ func (f *runFiles) remove() error {
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		if err != nil || !os.SameFile(info, current) || f.root.Remove(name) != nil {
+		if err != nil || !unchangedFile(info, current) || f.root.Remove(name) != nil {
 			result = errors.Join(result, errors.New("could not remove "+name+" from the private directory"))
 		}
 	}

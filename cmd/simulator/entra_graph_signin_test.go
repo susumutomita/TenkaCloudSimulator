@@ -532,42 +532,89 @@ func TestDirectorySignInOptions(t *testing.T) {
 	}
 }
 
-// Without its first line nobody can find the directory, so it ends. The test
-// starts itself again as the real command, because only the standard output of a
-// process gets a signal for a closed pipe.
+const closedOutputChild = "SIMULATOR_TEST_CLOSED_OUTPUT"
+
+// closedOutput starts this test again as the real command, because only the
+// standard output of a process gets a signal for a closed pipe.
+func closedOutput(t *testing.T, args ...string) (*exec.Cmd, *strings.Builder) {
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	t.Cleanup(cancel)
+	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestDirectoryEndsWithoutOutput$")
+	command.Env = append(os.Environ(), closedOutputChild+"="+strings.Join(args, "\n"))
+	var message strings.Builder
+	command.Stderr = &message
+	return command, &message
+}
+
+// Nobody can find a directory without its first line, so the run ends. It also
+// ends when a later line has no reader.
 func TestDirectoryEndsWithoutOutput(t *testing.T) {
-	const child = "SIMULATOR_TEST_CLOSED_OUTPUT"
-	if args := os.Getenv(child); args != "" {
+	if args := os.Getenv(closedOutputChild); args != "" {
 		os.Args = append([]string{"simulator", "entra-graph", "serve", "--directory"}, strings.Split(args, "\n")...)
 		main()
 		return
 	}
-	for _, mode := range []string{"", "\n--saml", "\n--saml-applications"} {
+	directory := func() string {
 		parent, err := filepath.EvalSymlinks(localSAMLSetupTestRoot(t))
 		if err != nil {
 			t.Fatal(err)
 		}
-		dir := filepath.Join(parent, "run")
+		return filepath.Join(parent, "run")
+	}
+	check := func(dir string, command *exec.Cmd, err error, message *strings.Builder, reason string) {
+		t.Helper()
+		if command.ProcessState.ExitCode() != 1 || !strings.Contains(message.String(), reason) {
+			t.Error(command.Args, err, message.String())
+		}
+		for _, path := range []string{dir, dir + ".saml"} {
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Error("the directory is still there", path, err)
+			}
+		}
+	}
+	for _, mode := range [][]string{nil, {"--saml"}, {"--saml-applications"}} {
+		dir := directory()
 		reader, output, err := os.Pipe()
 		if err != nil {
 			t.Fatal(err)
 		}
 		reader.Close()
-		ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
-		defer cancel()
-		command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestDirectoryEndsWithoutOutput$")
-		command.Env = append(os.Environ(), child+"="+dir+mode)
-		var message strings.Builder
-		command.Stdout, command.Stderr = output, &message
+		command, message := closedOutput(t, append([]string{dir}, mode...)...)
+		command.Stdout = output
 		err = command.Run()
 		output.Close()
-		if command.ProcessState.ExitCode() != 1 || !strings.Contains(message.String(), "could not publish local directory address") {
-			t.Error(mode, err, message.String())
-		}
-		if _, err := os.Stat(dir); !os.IsNotExist(err) {
-			t.Error(mode, "the directory is still there", err)
-		}
+		check(dir, command, err, message, "could not publish local directory address")
 	}
+
+	dir := directory()
+	command, message := closedOutput(t, dir, "--saml")
+	output, err := command.StdoutPipe()
+	if err != nil || command.Start() != nil {
+		t.Fatal("the command does not start", err)
+	}
+	if _, err := bufio.NewReader(output).ReadString('\n'); err != nil {
+		t.Fatal(err)
+	}
+	output.Close()
+	reg, err := openGraphRegistration(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reg.client.CloseIdleConnections()
+	var made struct{ ServicePrincipal struct{ ID string } }
+	var certificate struct{ Thumbprint string }
+	if !reg.request(t.Context(), "POST", "/v1.0/applicationTemplates/8adf8e6e-67b2-4cf2-a259-e3dc5476c621/instantiate", reg.admin, map[string]string{"displayName": "Quay"}, 201, &made) {
+		t.Fatal("template")
+	}
+	path := "/v1.0/servicePrincipals/" + made.ServicePrincipal.ID
+	if !reg.request(t.Context(), "POST", path+"/addTokenSigningCertificate", reg.admin, map[string]string{"displayName": "CN=Quay"}, 200, &certificate) ||
+		!reg.request(t.Context(), "PATCH", path, reg.admin, map[string]any{"preferredSingleSignOnMode": "saml", "appRoleAssignmentRequired": true, "preferredTokenSigningKeyThumbprint": certificate.Thumbprint}, 204, nil) {
+		t.Fatal("configuration")
+	}
+	if err := os.WriteFile(dir+".saml-principal", []byte(made.ServicePrincipal.ID+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(dir, command, command.Wait(), message, "could not publish local identity provider addresses")
 }
 
 // A new login code replaces only the file of this run.
@@ -576,11 +623,28 @@ func TestDirectoryLoginCodeKeepsForeignFiles(t *testing.T) {
 		"already there": func(root *os.Root, _ func(string) error) error {
 			return root.WriteFile(signInCodeFile, []byte("other"), 0600)
 		},
+		// With the size and the time of the file that it replaces.
 		"replaced": func(root *os.Root, publish func(string) error) error {
-			return errors.Join(publish("first"), root.Rename(signInCodeFile, "moved"), root.WriteFile(signInCodeFile, []byte("other"), 0600))
+			if err := publish("othe"); err != nil {
+				return err
+			}
+			before, err := root.Stat(signInCodeFile)
+			if err != nil {
+				return err
+			}
+			return errors.Join(root.Rename(signInCodeFile, "moved"), root.WriteFile(signInCodeFile, []byte("other"), 0600), root.Chtimes(signInCodeFile, before.ModTime(), before.ModTime()))
 		},
 		"deleted": func(root *os.Root, publish func(string) error) error {
 			return errors.Join(publish("first"), root.Remove(signInCodeFile))
+		},
+		// A new file can get the identity of a deleted one. Writing to the same
+		// file stands for that.
+		"other contents": func(root *os.Root, publish func(string) error) error {
+			return errors.Join(publish("first"), root.WriteFile(signInCodeFile, []byte("other"), 0600))
+		},
+		"other time": func(root *os.Root, publish func(string) error) error {
+			hour := time.Now().Add(-time.Hour)
+			return errors.Join(publish("othe"), root.WriteFile(signInCodeFile, []byte("other"), 0600), root.Chtimes(signInCodeFile, hour, hour))
 		},
 	} {
 		root, err := os.OpenRoot(t.TempDir())
@@ -605,7 +669,8 @@ func TestDirectoryLoginCodeKeepsForeignFiles(t *testing.T) {
 // The end of the run removes the files of the run. It keeps and reports one
 // that somebody else put in their place.
 func TestDirectorySignInKeepsForeignFiles(t *testing.T) {
-	for _, foreign := range []string{"", signInRecordFile, signInCodeFile, "endpoint"} {
+	for _, foreign := range []string{"", signInRecordFile, signInCodeFile, "endpoint", "rewritten endpoint"} {
+		foreign, rewritten := strings.CutPrefix(foreign, "rewritten ")
 		parent, err := filepath.EvalSymlinks(localSAMLSetupTestRoot(t))
 		if err != nil {
 			t.Fatal(err)
@@ -632,7 +697,12 @@ func TestDirectorySignInKeepsForeignFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 		} else {
-			if err := errors.Join(os.Rename(name, filepath.Join(parent, "moved")), os.WriteFile(name, []byte("operator-owned"), 0600)); err != nil {
+			if !rewritten {
+				if err := os.Rename(name, filepath.Join(parent, "moved")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.WriteFile(name, []byte("operator-owned"), 0600); err != nil {
 				t.Fatal(err)
 			}
 		}

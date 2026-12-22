@@ -89,9 +89,12 @@ func serveEntraGraph(ctx context.Context, dir string, saml bool, signIn *directo
 	}
 	files := newRunFiles(root)
 	defer func() {
-		result = errors.Join(result, files.remove(), root.Close())
+		result = errors.Join(result, files.remove())
+		// While the root is open, no other directory can get its identity.
 		current, err := owner.Lstat(name)
-		if err != nil || !os.SameFile(info, current) {
+		same := err == nil && os.SameFile(info, current)
+		result = errors.Join(result, root.Close())
+		if !same {
 			result = errors.Join(result, errors.New("directory path changed"))
 			return
 		}
