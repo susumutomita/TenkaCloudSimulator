@@ -64,6 +64,28 @@ func TestEntraGraphInvitationOfTheMemberLeadsToAnAssignment(t *testing.T) {
 		map[string]string{"principalId": found[1], "resourceId": id, "appRoleId": role}, 201)
 }
 
+// The role IDs are those of the permission reference of Graph.
+func TestEntraGraphRegisterGrantsExactlyTheNamedUserPermissions(t *testing.T) {
+	const read, invite = "df021288-bdef-4463-88db-98f22de89214", "09850681-111b-4a89-9bed-3f2cae46d706"
+	for _, test := range []struct{ names, roles []string }{
+		{[]string{"User.Read.All"}, []string{read}}, {[]string{"User.Invite.All"}, []string{invite}},
+		{[]string{"User.Read.All", "User.Invite.All"}, []string{read, invite}}, {[]string{"User.Invite.All", "User.Read.All"}, []string{invite, read}},
+	} {
+		base := registerTestPlan()
+		plan, grants, options := base[:3:3], []any{base[2].input}, []string{"--tenant-id", registerTestTenant}
+		for i, role := range test.roles {
+			grant := base[2]
+			grant.input = map[string]any{"principalId": registerTestSP, "resourceId": registerTestGraph, "appRoleId": role}
+			plan, grants, options = append(plan, grant), append(grants, grant.input), append(options, "--user-permission", test.names[i])
+		}
+		plan = append(append(plan, base[3:]...), registerTestCall{"GET", base[2].path, registerTestToken, nil, 200, map[string]any{"value": grants}})
+		_, _, args := registerTestFiles(t, plan)
+		if err := registerTestRun(t, append(args, options...)); err != nil {
+			t.Errorf("%v: %v", test.names, err)
+		}
+	}
+}
+
 func TestEntraGraphRegisterRefusesUnsupportedUserPermissions(t *testing.T) {
 	_, out, args := registerTestFiles(t, nil)
 	tenant := []string{"--tenant-id", registerTestTenant}

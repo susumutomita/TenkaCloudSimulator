@@ -17,9 +17,10 @@ func (d *Directory) inviteScope(a *application) map[string]any {
 	return map[string]any{"id": a.inviteGrant, "appRoleId": UserInviteAll, "resourceId": d.GraphID, "principalId": a.principal}
 }
 
-// Graph refuses these two invitations with HTTP 400 and the code BadRequest.
-// Clients read the object ID and the reason from the text. The API reference
-// does not document either error. The texts are as users of Graph report them:
+// Graph refuses these two invitations. Clients read the object ID and the
+// reason from the text. The API reference does not document either error, so
+// HTTP 400 and the code BadRequest are this directory's choice. The texts
+// follow reports by users of Graph:
 // https://github.com/microsoftgraph/msgraph-beta-sdk-dotnet/issues/798
 // https://learn.microsoft.com/answers/questions/863599
 // https://learn.microsoft.com/answers/questions/6049769
@@ -31,7 +32,8 @@ const (
 )
 
 // The characters that Graph does not permit in an invited address, and the
-// rule for periods and hyphens in the name.
+// rule for periods and hyphens in the name. Characters outside ASCII are not
+// restricted further.
 // https://learn.microsoft.com/graph/api/resources/invitation
 var invitedAddress = regexp.MustCompile("^[^-.@\\s~!#$%^&*()+=\\[\\]{}\\\\/|;:\"<>?,](?:[^@\\s~!#$%^&*()+=\\[\\]{}\\\\/|;:\"<>?,]*[^-.@\\s~!#$%^&*()+=\\[\\]{}\\\\/|;:\"<>?,])?@([^@]+)$")
 
@@ -90,9 +92,9 @@ func messageInfo(raw json.RawMessage) bool {
 	return ok
 }
 
-// invite answers POST /invitations. An invitation would create a guest and
-// send mail, which this directory cannot do. Every request is refused and
-// changes nothing. An existing user is named, as Graph does.
+// invite answers POST /invitations. An invitation would create a guest, which
+// this directory cannot do. Every request is refused and changes nothing. An
+// existing user is named, as Graph does.
 func (d *Directory) invite(w http.ResponseWriter, r *http.Request, media string, body []byte, g grant) {
 	if !g.invite {
 		refuse(w, 403)

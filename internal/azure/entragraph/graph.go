@@ -127,9 +127,21 @@ func (a *answer) Header() http.Header         { return a.header }
 func (a *answer) WriteHeader(status int)      { a.status = status }
 func (a *answer) Write(p []byte) (int, error) { return a.body.Write(p) }
 
+// declaredMedia returns the media type of a request that declares exactly one.
+func declaredMedia(values []string) string {
+	if len(values) != 1 {
+		return ""
+	}
+	media, _, err := mime.ParseMediaType(values[0])
+	if err != nil {
+		return "" // It can come with a type that has an invalid parameter.
+	}
+	return media
+}
+
 // answer reads or changes the directory in one state.
 func (d *Directory) answer(w http.ResponseWriter, r *http.Request, body []byte) {
-	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	media := declaredMedia(r.Header.Values("Content-Type"))
 	auth := r.Header.Get("Authorization")
 	d.mu.Lock()
 	defer d.mu.Unlock()

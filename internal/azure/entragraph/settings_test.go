@@ -742,7 +742,7 @@ func TestFirstPermissionIsForApplications(t *testing.T) {
 	d, admin := New()
 	c := operator{t, d, admin}
 	_, writer := c.newClient(writeApplications)
-	for _, role := range []string{OrganizationReadAll, UserReadAll, AppRoleAssignmentReadWriteAll, PolicyReadAll, PolicyReadWriteApplicationConfiguration} {
+	for _, role := range []string{OrganizationReadAll, UserReadAll, UserInviteAll, AppRoleAssignmentReadWriteAll, PolicyReadAll, PolicyReadWriteApplicationConfiguration} {
 		app := c.enterprise(admin, "Orchard")
 		c.consent(app.principal, role, 409)
 		first := c.consent(app.principal, readApplications, 201)

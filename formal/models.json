@@ -60604,6 +60604,17 @@
           "expect_invariant": "UserReadAuthority"
         },
         {
+          "id": "InviteWithUserReadConsent",
+          "edits": [
+            {
+              "old": "ConsentFor(resource) == resource",
+              "new": "ConsentFor(resource) == IF resource = \"invitations\" THEN \"users\" ELSE resource",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UserReadAuthority"
+        },
+        {
           "id": "DiscardRegistration",
           "edits": [
             {

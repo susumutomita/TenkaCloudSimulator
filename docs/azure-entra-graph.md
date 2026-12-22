@@ -97,8 +97,9 @@ can also grant the
 (`09850681-111b-4a89-9bed-3f2cae46d706`) through the outgoing Graph
 assignment API. Obtain a new token after consent. Graph also accepts
 `User.ReadWrite.All` and `Directory.ReadWrite.All`. This directory has neither.
-As with user lookups, the operator credential cannot invite. A client without
-the permission gets 403.
+
+No request succeeds, and none creates a guest, sends mail or changes the
+directory. Use this permission to test how an application handles a refusal.
 
 Send `POST /v1.0/invitations` with `invitedUserEmailAddress` and
 `inviteRedirectUrl`, an HTTP or HTTPS address of at most 256 characters.
@@ -109,8 +110,11 @@ also accepted. They have no effect. Every other member is refused. The address
 has the characters that Graph
 [permits](https://learn.microsoft.com/graph/api/resources/invitation?view=graph-rest-1.0#properties).
 
-No request succeeds, and none changes the directory. Each one gets a 400. The
-address is compared without regard to case.
+An expired or unknown token gets 401, and a client without the permission gets
+403. The operator credential cannot invite and gets 404, as for user lookups.
+A request that is not valid gets 400 with `Request_BadRequest`. A valid request
+of a client with the permission gets 400 with one of these answers. The address
+is compared without regard to case, by the simple case folding of Unicode.
 
 | Invited address | `error.code` | `error.message` |
 | --- | --- | --- |
@@ -118,13 +122,17 @@ address is compared without regard to case.
 | Another address in the verified domain | `BadRequest` | `This user cannot be invited because the domain of the user's email address is a verified domain of this directory.` |
 | Any other address | `Request_BadRequest` | `This directory cannot create guest users or send invitation mail. No invitation was created.` |
 
+Only the first answer has an object ID. To read that user, the client also needs
+`User.Read.All`, and to assign it to an application
+`AppRoleAssignment.ReadWrite.All`.
+
 The first two answers follow Graph. Microsoft's documentation does not describe
-these errors. The texts come from reports by users of Graph:
+these errors. The status and the code are this directory's choice. The texts
+follow reports by users of Graph:
 [the existing user](https://github.com/microsoftgraph/msgraph-beta-sdk-dotnet/issues/798),
 [its spelling of "object ID"](https://learn.microsoft.com/answers/questions/863599)
 and [the verified domain](https://learn.microsoft.com/answers/questions/6049769).
-The report about the verified domain shows no status or code. Real Graph can
-word these errors differently.
+Real Graph can answer these requests differently.
 
 ## Read the organization
 

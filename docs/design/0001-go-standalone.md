@@ -403,6 +403,7 @@ NameID の値は、要求の形式とアプリのポリシーで決める。永�
 `GET /v1.0/users` は発行時にこの権限を持つ有効なアプリトークンを検査する。
 Graph と SAML は同じテナント ID とオブジェクト ID からメールアドレスを生成する。
 検索によってアプリの利用権限や SAML セッションは作成されない。
+`POST /v1.0/invitations` は、発行時に `User.Invite.All` を持つアプリトークンだけを受け付け、招待を必ず拒否する。既存の利用者にはオブジェクト ID を含む理由を返し、ゲストの作成とメールの送信は行わない。登録コマンドの `--user-permission` は、`User.Read.All` と `User.Invite.All` を 1 回ずつ指定できる。
 運営者は `create-saml-application` と `assign-saml-user` を別々に明示する。両コマンドはディレクトリのテナント ID を照合し、既存の管理用 HTTPS API を呼び出す。利用者へのアプリロール割り当ては Graph クライアントの権限を変更しない。
 `rename-saml-application` は登録時のテナント ID、アプリのオブジェクト ID、appId、サービスプリンシパル ID を照合する。
 非ギャラリーアプリの設定は、運営者または `Application.ReadWrite.All` を持つクライアントだけが `PATCH` で変更できる。アプリでは表示名、`identifierUris`、`groupMembershipClaims`、`api.requestedAccessTokenVersion`、`web.redirectUris`、`web.homePageUrl` を受け付ける。サービスプリンシパルでは SAML の方式、割り当ての要否、署名証明書の拇印、`replyUrls`、`loginUrl` を受け付ける。`replyUrls` はアプリの `web.redirectUris` と同じ集合でなければ拒否する。それ以外の項目を含む要求は 400 とし、何も変更しない。

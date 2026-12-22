@@ -12410,6 +12410,7 @@ BASE_INVARIANTS['EntraApplicationGrant'] = {
 }
 REQUIRED_MUTANTS['EntraApplicationGrant'] = {
     'AcceptOtherConsent',
+    'InviteWithUserReadConsent',
     'DiscardRegistration',
     'DiscardTrustedApplication',
     'ReaderDiscards',
