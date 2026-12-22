@@ -122,10 +122,11 @@ func (b *Handler) forward(w http.ResponseWriter, r *http.Request, dest url.URL, 
 	if err == nil && req.Header.Get("Origin") != "" && refusedSite(resp, data) {
 		// ServeHTTP has matched the origin with a viewer, and the API has not
 		// seen the request. Its own CORS answer still binds the browser.
-		req = req.Clone(ctx)
-		req.Body = io.NopCloser(bytes.NewReader(body))
-		req.Header.Del("Origin")
-		resp, data, err = b.roundTrip(req, limit)
+		again := req.Clone(ctx)
+		again.Header.Del("Origin")
+		if again.Body, err = req.GetBody(); err == nil { // An empty body stays http.NoBody.
+			resp, data, err = b.roundTrip(again, limit)
+		}
 	}
 	if err != nil || int64(len(data)) > limit || resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		w.WriteHeader(502)

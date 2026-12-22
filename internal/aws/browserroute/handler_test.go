@@ -2,6 +2,7 @@ package browserroute
 
 import (
 	"crypto/tls"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -210,6 +211,41 @@ func TestRefusedSiteIsSentOnceMoreWithoutItsOrigin(t *testing.T) {
 	} {
 		if w := send(tc.method, tc.media, tc.body, tc.bearer, tc.from); w.Code != tc.want || len(seen) != 0 {
 			t.Errorf("%v: %d after %d requests", tc, w.Code, len(seen))
+		}
+	}
+}
+
+// A POST without a body has the known length 0, not an unknown one.
+func TestARefusedSiteGetsTheSameFramingAgain(t *testing.T) {
+	const api = "books123.execute-api.us-east-1.amazonaws.com"
+	const origin = "https://127.0.0.1:18447"
+	var seen []string
+	emulator := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		seen = append(seen, fmt.Sprint(r.ProtoMajor, r.ContentLength, r.TransferEncoding, string(body)))
+		if r.Header.Get("Origin") != "" {
+			w.Header().Set("X-Amzn-Errortype", "AccessDenied")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"message":"Requests a browser sends from another site are refused"}`)
+		}
+	}))
+	defer emulator.Close()
+	h := Handler{Host: strings.TrimPrefix(emulator.URL, "https://"), Transport: emulator.Client().Transport.(*http.Transport), ResponseLimit: 1 << 20, Receipts: new(Receipts),
+		Domains: map[string]string{}, Pools: map[string]string{"books": "pool1"}, Origins: map[string]string{"127.0.0.1:18447": "viewer1"}, APIs: map[string]string{api: "books123"}}
+	if !h.record("books", origin, []byte(`{"access_token":"a.b.c","token_type":"Bearer","expires_in":60}`)) {
+		t.Fatal("the token was not recorded")
+	}
+	for body, want := range map[string]string{"": "1 0 []", `{"n":1}`: `1 7 []{"n":1}`} {
+		seen = nil
+		r := httptest.NewRequest("POST", "/books", strings.NewReader(body))
+		r.Host, r.TLS = api, &tls.ConnectionState{ServerName: api}
+		r.Header.Set("Origin", origin)
+		r.Header.Set("Authorization", "Bearer a.b.c")
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 200 || len(seen) != 2 || seen[0] != want || seen[1] != want {
+			t.Errorf("%q: %d, received %q, want %q twice", body, w.Code, seen, want)
 		}
 	}
 }
