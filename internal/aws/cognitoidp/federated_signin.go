@@ -31,6 +31,10 @@ type PoolOwner interface {
 	// SignIn submits a user name and password to the owner's sign-in page. It
 	// returns the address to which the page sends the browser.
 	SignIn(ctx context.Context, domain string, query, form url.Values) (*url.URL, error)
+	// Import adds the one user in a CSV file to a pool and runs no trigger. It
+	// reports false if the pool does not accept the user. No import still runs
+	// after an error.
+	Import(ctx context.Context, pool string, file []byte) (accepted bool, err error)
 	// Reserve keeps every other caller away from the user pools.
 	Reserve() (release func())
 }
@@ -181,6 +185,10 @@ type userPool struct {
 	LambdaConfig          map[string]any
 	UsernameAttributes    []string
 	UsernameConfiguration struct{ CaseSensitive *bool }
+	SchemaAttributes      []struct {
+		Name     string
+		Required bool
+	}
 }
 
 func (f *FederatedSignIn) pool(ctx context.Context, domain string) (userPool, error) {
