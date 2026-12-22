@@ -172,6 +172,10 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			request.Header[name] = values
 		}
 	}
+	if sig.service == "cognito-idp" {
+		routes.emulator.pools.RLock()
+		defer routes.emulator.pools.RUnlock()
+	}
 	if sig.service == "cognito-idp" && routes.stacks != nil && routes.stacks.poolMFA {
 		routes.stacks.mu.RLock()
 		defer routes.stacks.mu.RUnlock()

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -89,6 +90,9 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 	case "DescribeUserPool":
 		answer = map[string]any{"UserPool": l.pool}
 	case "DescribeUserPoolClient":
+		if strings.Contains(in.ClientId, "/") {
+			l.t.Error("a malformed client ID reached the owner")
+		}
 		if in.ClientId != libraryClient {
 			return OwnerFailure{"ResourceNotFoundException", "no client"}
 		}
@@ -209,7 +213,9 @@ func openReadingDesk(t *testing.T) readingDesk {
 	t.Helper()
 	idp := newHostedSignedIDP(t)
 	metadata := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/metadata.xml" {
+		if r.URL.Path == "/broken" {
+			w.WriteHeader(http.StatusInternalServerError)
+		} else if r.URL.Path != "/metadata.xml" {
 			http.Redirect(w, r, "/metadata.xml", http.StatusFound)
 			return
 		}
@@ -367,6 +373,7 @@ func TestFederatedSignInRefusesUnregisteredRequests(t *testing.T) {
 		query  url.Values
 		domain string
 		change func(readingDesk)
+		text   string
 	}{
 		"another domain":           {domain: "archive"},
 		"unknown client":           {query: libraryQuery("client_id", "abcdefghijklmnop0123456789")},
@@ -393,7 +400,17 @@ func TestFederatedSignInRefusesUnregisteredRequests(t *testing.T) {
 		"metadata elsewhere": {change: func(d readingDesk) {
 			d.provider.ProviderDetails["MetadataURL"] = "https://idp.example.invalid/metadata.xml"
 		}},
-		"metadata without TLS":    {change: func(d readingDesk) { d.provider.ProviderDetails["MetadataURL"] = "http://127.0.0.1:9/metadata.xml" }},
+		"another pool":         {change: func(d readingDesk) { d.pool["Id"] = "us-east-1_Archive" }},
+		"metadata without TLS": {change: func(d readingDesk) { d.provider.ProviderDetails["MetadataURL"] = "http://127.0.0.1:9/metadata.xml" }, text: "must be an HTTPS address"},
+		"metadata with an error": {change: func(d readingDesk) {
+			d.provider.ProviderDetails["MetadataURL"] = strings.Replace(d.provider.ProviderDetails["MetadataURL"], "/metadata.xml", "/broken", 1)
+		}},
+		"metadata without a key": {change: func(d readingDesk) {
+			d.provider.ProviderDetails = map[string]string{"MetadataFile": regexp.MustCompile(`(?s)<([a-z]*:?)KeyDescriptor.*</[a-z]*:?KeyDescriptor>`).ReplaceAllString(d.idp.meta, "")}
+		}},
+		"sign-in page without TLS": {change: func(d readingDesk) {
+			d.provider.ProviderDetails = map[string]string{"MetadataFile": strings.ReplaceAll(d.idp.meta, `Location="https://`, `Location="http://`)}
+		}},
 		"metadata behind a move":  {change: func(d readingDesk) { d.provider.ProviderDetails["MetadataURL"] += "/moved" }},
 		"metadata of no provider": {change: func(d readingDesk) { d.provider.ProviderDetails = map[string]string{"MetadataFile": "<html/>"} }},
 		"metadata not trusted": {change: func(d readingDesk) {
@@ -419,6 +436,9 @@ func TestFederatedSignInRefusesUnregisteredRequests(t *testing.T) {
 			if w.Code != http.StatusBadRequest && w.Code != http.StatusBadGateway || w.Header().Get("Location") != "" || len(w.Result().Cookies()) != 0 || len(d.signIn.requests) != 0 {
 				t.Fatalf("status %d, location %q", w.Code, w.Header().Get("Location"))
 			}
+			if !strings.Contains(w.Body.String(), tc.text) {
+				t.Fatalf("answered %s", w.Body)
+			}
 			if strings.Contains(w.Body.String(), "secret") {
 				t.Fatal("the browser saw a detail of the owner")
 			}
@@ -436,6 +456,7 @@ func TestFederatedSignInAcceptsOnlyItsOwnBrowserAddress(t *testing.T) {
 		"credentials":     func(r *http.Request) { r.Header.Set("Authorization", "Bearer x") },
 		"proxy":           func(r *http.Request) { r.Header.Set("X-Forwarded-For", "127.0.0.1") },
 		"another method":  func(r *http.Request) { r.Method = http.MethodPost },
+		"encoded path":    func(r *http.Request) { r.URL.RawPath = "/library/oauth2%2Fauthorize" },
 		"malformed name":  func(r *http.Request) { r.URL.Path = "/Library/oauth2/authorize" },
 		"other operation": func(r *http.Request) { r.URL.Path = "/library/oauth2/token" },
 	} {
@@ -484,6 +505,7 @@ func TestFederatedSignInAcceptsOneValidAnswer(t *testing.T) {
 		"late":                    {change: func(d readingDesk) { d.expire() }},
 		"client withdrawn":        {change: func(d readingDesk) { d.client.SupportedIdentityProviders = nil }},
 		"provider replaced":       {change: func(d readingDesk) { d.provider.ProviderDetails["MetadataURL"] += "?" }},
+		"metadata document added": {change: func(d readingDesk) { d.provider.ProviderDetails["MetadataFile"] = "<EntityDescriptor/>" }},
 		"trigger added":           {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f" }},
 	} {
 		t.Run(name, func(t *testing.T) {

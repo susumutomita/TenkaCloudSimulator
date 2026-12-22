@@ -69,10 +69,10 @@ type FederatedSignIn struct {
 
 // federatedRequest is one AuthnRequest that waits for its only answer.
 type federatedRequest struct {
-	browser, id, pool, source string
-	query                     url.Values
-	idp                       federationProvider
-	until                     time.Time
+	browser, id, pool, trust string
+	query                    url.Values
+	idp                      federationProvider
+	until                    time.Time
 }
 
 // NewFederatedSignIn serves origin. roots returns the authorities that a
@@ -168,6 +168,12 @@ type poolClient struct {
 type poolProvider struct {
 	ProviderName, ProviderType        string
 	ProviderDetails, AttributeMapping map[string]string
+}
+
+// trustedMetadata identifies where a provider's keys come from: an address or
+// a document. A sign-in that began with one cannot end with another.
+func (p poolProvider) trustedMetadata() string {
+	return hostedDigest(p.ProviderDetails["MetadataURL"] + "\x00" + p.ProviderDetails["MetadataFile"])
 }
 
 type userPool struct {
@@ -376,7 +382,7 @@ func (f *FederatedSignIn) authorize(w http.ResponseWriter, r *http.Request, doma
 		return err
 	}
 	until := time.Now().Add(hostedPendingTTL)
-	pending := federatedRequest{id: request.ID, pool: pool.Id, source: provider.ProviderDetails["MetadataURL"], query: q, idp: idp, until: until}
+	pending := federatedRequest{id: request.ID, pool: pool.Id, trust: provider.trustedMetadata(), query: q, idp: idp, until: until}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	dropExpired(f.requests, func(p federatedRequest) time.Time { return p.until })
@@ -426,7 +432,7 @@ func (f *FederatedSignIn) consume(w http.ResponseWriter, r *http.Request, domain
 	if err != nil {
 		return err
 	}
-	if pool.Id != pending.pool || provider.ProviderDetails["MetadataURL"] != pending.source {
+	if pool.Id != pending.pool || provider.trustedMetadata() != pending.trust {
 		return refuse("The user pool's identity provider changed during the sign-in. Start the sign-in again.")
 	}
 	sp := f.serviceProvider(domain, pool.Id, &pending.idp)

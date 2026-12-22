@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -146,28 +147,53 @@ func TestSigningCertificateComesFromTheSignIn(t *testing.T) {
 }
 
 func TestRoutedPoolCallsWaitForASignIn(t *testing.T) {
+	const key, token = "ExampleRole01", "synthetic-only-session"
 	called := make(chan string, 1)
 	emulator := signInEmulator(t, func(w http.ResponseWriter, _ *http.Request, target, _ string) {
 		called <- target
 		_, _ = io.WriteString(w, `{}`)
 	})
-	routes := &ServiceRoutes{external: map[string]bool{"cognito-idp": true}, emulator: emulator}
-	release := emulatorPools{emulator}.Reserve()
-	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{}`))
-	r.Header.Set("Content-Type", cognitoMedia)
-	r.Header.Set("X-Amz-Target", routeTargets["cognito-idp"]+"ListUserPools")
-	r = r.WithContext(context.WithValue(r.Context(), routedSignatureKey{}, sdkSignature{key: "TCSIMOPERATOR", service: "cognito-idp", region: "us-east-1", date: "20261222", scope: "s", headers: "content-type;x-amz-target"}))
-	done := make(chan struct{})
-	go func() { routes.Forward(httptest.NewRecorder(), r); close(done) }()
-	select {
-	case <-called:
-		t.Fatal("a caller reached the pools during a sign-in")
-	case <-time.After(50 * time.Millisecond):
+	roles := &emulatorRoleGrants{until: map[[32]byte]time.Time{roleGrantID(key, token): time.Now().Add(time.Hour)}}
+	routes := &ServiceRoutes{external: map[string]bool{"cognito-idp": true}, emulator: emulator, roles: roles}
+	now := time.Now().UTC()
+	signature := sdkSignature{service: "cognito-idp", region: "us-east-1", date: now.Format("20060102"), headers: "content-type;host;x-amz-date;x-amz-security-token;x-amz-target"}
+	signature.scope = signature.date + "/us-east-1/cognito-idp/aws4_request"
+	request := func() *http.Request {
+		r := httptest.NewRequest(http.MethodPost, "https://127.0.0.1:443/", strings.NewReader(`{}`))
+		r.URL, r.TLS = &url.URL{Path: "/"}, &tls.ConnectionState{}
+		r.Header = http.Header{"Content-Type": {cognitoMedia}, "X-Amz-Date": {now.Format("20060102T150405Z")}, "X-Amz-Target": {routeTargets["cognito-idp"] + "ListUserPools"}}
+		return r
 	}
-	release()
-	<-done
-	if <-called != "ListUserPools" {
-		t.Fatal("the waiting call was lost")
+	operator := func(w http.ResponseWriter) bool {
+		s := signature
+		s.key = "TCSIMOPERATOR"
+		r := request()
+		return routes.Forward(w, r.WithContext(context.WithValue(r.Context(), routedSignatureKey{}, s)))
+	}
+	role := func(w http.ResponseWriter) bool {
+		r := request()
+		r.Header.Set("X-Amz-Security-Token", token)
+		signLikeSDK(r, signer{key, "synthetic-role-secret", token}, signature, []byte(`{}`))
+		return routes.ForwardEmulatorRole(w, r)
+	}
+	for name, call := range map[string]func(http.ResponseWriter) bool{"operator": operator, "role": role} {
+		release := emulatorPools{emulator}.Reserve()
+		done := make(chan string)
+		go func() {
+			w := httptest.NewRecorder()
+			done <- fmt.Sprint(call(w), w.Code)
+		}()
+		select {
+		case <-called:
+			t.Fatalf("a call of the %s reached the pools during a sign-in", name)
+		case answer := <-done:
+			t.Fatalf("the call of the %s ended early: %s", name, answer)
+		case <-time.After(50 * time.Millisecond):
+		}
+		release()
+		if answer := <-done; answer != "true 200" || <-called != "ListUserPools" {
+			t.Fatalf("the waiting call of the %s was lost: %s", name, answer)
+		}
 	}
 }
 
