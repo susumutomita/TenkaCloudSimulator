@@ -1269,6 +1269,53 @@ func TestProvisioningRefusesMetadataThatIsNoObject(t *testing.T) {
 	}
 }
 
+// A client sees the framing of the emulator if Tenka changes nothing, and gets
+// an answer that took longer than the server gives other requests.
+func TestAnUnchangedTemplateKeepsItsLength(t *testing.T) {
+	for name, types := range map[string][]string{"every type": provision.Types, "no type": nil} {
+		f := newFakeEmulator(t)
+		source := testTemplate(testRole)
+		operatorCall(t, provisioningRoutes(t, f), createStack(source))
+		prepared := f.stack.Get("TemplateBody")
+		f.set(func() {
+			f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+				if operation != "GetTemplate" {
+					return false
+				}
+				time.Sleep(300 * time.Millisecond)
+				body := "<R><GetTemplateResult><TemplateBody>" + xmlText(f.template) + "</TemplateBody></GetTemplateResult></R>"
+				w.Header().Set("Content-Length", fmt.Sprint(len(body)))
+				_, _ = io.WriteString(w, body)
+				return true
+			}
+		})
+		routes := typedRoutes(t, f, types)
+		server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			routes.Forward(w, operatorRequest(t.Context(), "cloudformation", "", "Action=GetTemplate&StackName=s"))
+		}))
+		server.Config.WriteTimeout = 100 * time.Millisecond
+		server.Start()
+		for template, original := range map[string]string{testTemplate(`"T":{"Type":"AWS::SNS::Topic","Metadata":"` + strings.Repeat("x", 8<<10) + `"}`): "", prepared: source} {
+			f.template = template
+			response, err := http.Get(server.URL)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			body, err := io.ReadAll(response.Body)
+			response.Body.Close()
+			if original == "" {
+				if original = template; response.ContentLength != int64(len(body)) || len(response.TransferEncoding) != 0 {
+					t.Errorf("%s: length %d of %d bytes, %v", name, response.ContentLength, len(body), response.TransferEncoding)
+				}
+			}
+			if err != nil || !strings.Contains(string(body), "<TemplateBody>"+xmlText(original)+"</TemplateBody>") {
+				t.Errorf("%s: %v %.200s", name, err, body)
+			}
+		}
+		server.Close()
+	}
+}
+
 // A new stack holds no resource of an earlier process, and a queue with a
 // longer name belongs to somebody else.
 func TestOrdinaryStacksNeedNoQueue(t *testing.T) {
@@ -1392,6 +1439,19 @@ func TestProvisioningKeepsTheCallersRole(t *testing.T) {
 	plain := url.Values{"Action": {"CreateStack"}, "StackName": {"s"}, "TemplateBody": {testTemplate(`"T":{"Type":"AWS::SNS::Topic"}`)}}
 	if w := send(signer{key, secret, token}, plain); w.Code != http.StatusOK || f.stack.Encode() != plain.Encode() || f.received != sent {
 		t.Errorf("%d, received %s, sent %s", w.Code, f.received, sent)
+	}
+	f.template = strings.Repeat("x", 8<<10)
+	f.set(func() {
+		f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+			if operation == "GetTemplate" {
+				w.Header().Set("Content-Length", fmt.Sprint(len(f.template)))
+				_, _ = io.WriteString(w, f.template)
+			}
+			return operation == "GetTemplate"
+		}
+	})
+	if w := send(signer{key, secret, token}, url.Values{"Action": {"GetTemplate"}, "StackName": {"s"}}); w.Body.String() != f.template || w.Header().Get("Content-Length") != fmt.Sprint(len(f.template)) {
+		t.Errorf("an unchanged template of %d bytes has the length %q", w.Body.Len(), w.Header().Get("Content-Length"))
 	}
 }
 

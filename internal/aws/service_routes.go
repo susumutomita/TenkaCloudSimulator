@@ -670,8 +670,10 @@ func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, r *http.Reques
 		switch action := fields.Get("Action"); {
 		case action == "GetTemplate":
 			// The stack can come from an earlier policy.
-			response = restoreTemplate(response, routes.emulator.secret)
-			resp.Header.Del("Content-Length")
+			if restored := restoreTemplate(response, routes.emulator.secret); !bytes.Equal(restored, response) {
+				response = restored
+				resp.Header.Del("Content-Length")
+			}
 		case routes.channel != nil && stackChanges[action]:
 			routes.channel.drain(s.region)
 		}
