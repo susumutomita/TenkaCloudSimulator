@@ -177,7 +177,7 @@ func (f *FederatedSignIn) signIn(ctx context.Context, pool userPool, domain stri
 		}
 		f.repair.Go(func() {
 			defer release()
-			Retry(f.repairs, open.remove)
+			Retry(f.repairs, bounded(open.remove))
 		})
 	}()
 	if err := f.admit(ctx, pool, triggers, triggerCall{pool: pool.Id, client: query.Get("client_id"), user: name}, who); err != nil {
@@ -319,7 +319,7 @@ func (f *FederatedSignIn) code(ctx context.Context, pool, domain string, query u
 		// Nobody else reaches the pool before that is done.
 		f.repair.Go(func() {
 			defer release()
-			Retry(f.repairs, left)
+			Retry(f.repairs, bounded(left))
 		})
 	}()
 	// Complete the change and its reversal even if the browser leaves.
@@ -393,19 +393,26 @@ const (
 	PoolMFAMark = "true"
 )
 
-// Retry repeats an attempt until it succeeds or ctx ends.
+// Retry repeats an attempt until it succeeds or ctx ends. The attempt limits
+// the time of its own steps.
 func Retry(ctx context.Context, attempt func(context.Context) error) {
 	for wait := 250 * time.Millisecond; ctx.Err() == nil; wait = min(2*wait, 10*time.Second) {
-		limited, cancel := context.WithTimeout(ctx, time.Minute)
-		err := attempt(limited)
-		cancel()
-		if err == nil {
+		if attempt(ctx) == nil {
 			return
 		}
 		select {
 		case <-ctx.Done():
 		case <-time.After(wait):
 		}
+	}
+}
+
+// bounded gives each run of a repair of one user or pool a minute.
+func bounded(attempt func(context.Context) error) func(context.Context) error {
+	return func(ctx context.Context) error {
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		return attempt(ctx)
 	}
 }
 

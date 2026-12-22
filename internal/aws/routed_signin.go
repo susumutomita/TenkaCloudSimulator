@@ -404,14 +404,20 @@ func (r *ServiceRoutes) RestorePools() error {
 	r.stopRestoring = stop
 	r.restoring.Go(func() {
 		defer release()
-		cognitoidp.Retry(ctx, r.emulator.restorePools)
+		restored := map[string]bool{}
+		cognitoidp.Retry(ctx, func(ctx context.Context) error { return r.emulator.restorePools(ctx, restored) })
 	})
 	return nil
 }
 
-// restorePools looks at every pool. An answer that leaves a pool out, or that
-// could, is a failure: that pool can still need its requirement back.
-func (e *localEmulator) restorePools(ctx context.Context) error {
+// restoreStep limits the reading of one page of the pool list and the repair
+// of one pool. All of them together have no limit: there can be any number.
+var restoreStep = time.Minute
+
+// restorePools looks at every pool that is not in restored, and adds the ones
+// that need nothing more. An answer that leaves a pool out, or that could, is a
+// failure: that pool can still need its requirement back.
+func (e *localEmulator) restorePools(ctx context.Context, restored map[string]bool) error {
 	var failures error
 	pools := reservedPools{e}
 	seen := map[string]bool{}
@@ -424,7 +430,10 @@ func (e *localEmulator) restorePools(ctx context.Context) error {
 		if token != "" {
 			input["NextToken"] = token
 		}
-		if err := pools.Pool(ctx, "ListUserPools", input, &page); err != nil {
+		limited, cancel := context.WithTimeout(ctx, restoreStep)
+		err := pools.Pool(limited, "ListUserPools", input, &page)
+		cancel()
+		if err != nil {
 			return errors.Join(failures, err)
 		}
 		if page.UserPools == nil {
@@ -435,8 +444,15 @@ func (e *localEmulator) restorePools(ctx context.Context) error {
 				failures = errors.Join(failures, errors.New("the AWS Emulator did not name a user pool"))
 				continue
 			}
+			if restored[listed.Id] {
+				continue
+			}
 			// One pool that cannot be repaired leaves no other one waiting.
-			failures = errors.Join(failures, cognitoidp.RestoreMFA(ctx, pools, listed.Id))
+			limited, cancel := context.WithTimeout(ctx, restoreStep)
+			err := cognitoidp.RestoreMFA(limited, pools, listed.Id)
+			cancel()
+			restored[listed.Id] = err == nil
+			failures = errors.Join(failures, err)
 		}
 		if token = page.NextToken; token == "" {
 			return failures

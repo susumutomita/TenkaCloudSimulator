@@ -226,6 +226,8 @@ type interrupted struct {
 	broken map[string]int    // operation to the number of calls that fail
 	answer map[string]string // operation, or operation and pool, to the next answer
 	cycle  int               // how often the page 9 names itself as the next one
+	delay  time.Duration     // before each answer
+	fails  map[string]int    // token of a page to the number of its reads that fail
 }
 
 func (i *interrupted) open(t *testing.T) *localEmulator {
@@ -234,6 +236,7 @@ func (i *interrupted) open(t *testing.T) *localEmulator {
 		defer i.mu.Unlock()
 		var input struct{ UserPoolId, NextToken, ResourceArn, MfaConfiguration string }
 		_ = json.Unmarshal([]byte(body), &input)
+		time.Sleep(i.delay)
 		id := input.UserPoolId + strings.TrimPrefix(input.ResourceArn, "arn:")
 		i.calls = append(i.calls, target+" "+id)
 		fail := func(code string) {
@@ -258,6 +261,11 @@ func (i *interrupted) open(t *testing.T) *localEmulator {
 		}
 		switch target {
 		case "ListUserPools":
+			if i.fails[input.NextToken] > 0 {
+				i.fails[input.NextToken]--
+				fail("InternalErrorException")
+				return
+			}
 			if input.NextToken == "9" && i.cycle > 0 {
 				i.cycle--
 				_, _ = io.WriteString(w, `{"UserPools":[],"NextToken":"9"}`)
@@ -349,9 +357,50 @@ func TestTheNextProcessNeedsACompleteLookAtThePools(t *testing.T) {
 	}
 	// An emulator without a pool has nothing to repair.
 	i := &interrupted{answer: map[string]string{"ListUserPools": `{"UserPools":[]}`}}
-	if err := i.open(t).restorePools(t.Context()); err != nil || len(i.calls) != 1 {
+	if err := i.open(t).restorePools(t.Context(), map[string]bool{}); err != nil || len(i.calls) != 1 {
 		t.Errorf("an empty list: %v, calls %q", err, i.calls)
 	}
+}
+
+// The limit is for each page and each pool, not for all of them together, and
+// a failed page does not send the repair through the finished pools again.
+func TestASlowPoolInventoryIsRepairedToItsLastPool(t *testing.T) {
+	defer func(limit time.Duration) { restoreStep = limit }(restoreStep)
+	restoreStep = 2 * time.Second
+	const last = "us-east-1_Other"
+	i := &interrupted{
+		// The last pool takes nine calls and all pools together fifteen.
+		delay: 150 * time.Millisecond,
+		modes: map[string]string{"us-east-1_Archive": "OPTIONAL", "us-east-1_Gone": "OPTIONAL", "us-east-1_Plain": "OPTIONAL", last: "OPTIONAL"},
+		marks: map[string]string{last: "true"},
+		fails: map[string]int{"2": 1},
+	}
+	routes := &ServiceRoutes{external: map[string]bool{"cognito-idp": true}, emulator: i.open(t)}
+	if err := routes.RestorePools(); err != nil {
+		t.Fatal(err)
+	}
+	defer routes.Close()
+	brief, done := context.WithTimeout(t.Context(), 20*time.Second)
+	defer done()
+	release, err := routes.emulator.pools.read(brief)
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if err != nil {
+		t.Fatalf("%v, calls %q", err, i.calls)
+	}
+	release()
+	if i.modes[last] != "ON" || i.marks[last] != "" || count(i.calls, "DescribeUserPool us-east-1_Plain") != 1 {
+		t.Errorf("modes %v, marks %v, calls %q", i.modes, i.marks, i.calls)
+	}
+}
+
+func count(calls []string, call string) (n int) {
+	for _, c := range calls {
+		if c == call {
+			n++
+		}
+	}
+	return n
 }
 
 // The owner of a pool can remove the mark while the repair fails.

@@ -726,7 +726,8 @@ mark. If the emulator refuses the restoration or answers incompletely, Tenka
 repeats it, the browser gets no code and the requests keep waiting. If the
 simulator stops in between, the next one restores every pool with that tag at
 its start, also without this feature. To keep MFA optional in such a pool,
-remove the tag before you start it.
+remove the tag before you start it. That repair at the start gives each page of
+the pool list and each pool one minute, and has no limit for all pools together.
 
 Tenka removes a user only if the emulator's answer has shown that this sign-in
 made it. If a first sign-in fails after that, Tenka removes the user before the
