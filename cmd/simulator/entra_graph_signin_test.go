@@ -531,6 +531,56 @@ func TestDirectorySignInOptions(t *testing.T) {
 	}
 }
 
+// Without its first line nobody can find the directory, so it ends.
+func TestDirectoryEndsWithoutOutput(t *testing.T) {
+	parent, err := filepath.EvalSymlinks(localSAMLSetupTestRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(parent, "run")
+	reader, output := io.Pipe()
+	reader.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	if err := runEntraGraph(ctx, []string{"serve", "--directory", dir, "--saml-applications"}, output); err == nil || !strings.Contains(err.Error(), "could not publish local directory address") {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("the directory is still there", err)
+	}
+}
+
+// A new login code replaces only the file of this run.
+func TestDirectoryLoginCodeKeepsForeignFiles(t *testing.T) {
+	for name, change := range map[string]func(*os.Root, func(string) error) error{
+		"already there": func(root *os.Root, _ func(string) error) error {
+			return root.WriteFile(signInCodeFile, []byte("other"), 0600)
+		},
+		"replaced": func(root *os.Root, publish func(string) error) error {
+			return errors.Join(publish("first"), root.Rename(signInCodeFile, "moved"), root.WriteFile(signInCodeFile, []byte("other"), 0600))
+		},
+		"deleted": func(root *os.Root, publish func(string) error) error {
+			return errors.Join(publish("first"), root.Remove(signInCodeFile))
+		},
+	} {
+		root, err := os.OpenRoot(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer root.Close()
+		publish := newRunFiles(root).publishCode
+		if err := change(root, publish); err != nil {
+			t.Fatal(name, err)
+		}
+		if err := publish("second"); err == nil || !strings.Contains(err.Error(), "ownership changed") {
+			t.Error(name, err)
+		}
+		if left, err := root.ReadFile(signInCodeFile); string(left) != map[bool]string{false: "other"}[name == "deleted"] {
+			t.Error(name, string(left), err)
+		}
+	}
+}
+
 // The end of the run removes the files of the run. It keeps and reports one
 // that somebody else put in their place.
 func TestDirectorySignInKeepsForeignFiles(t *testing.T) {
@@ -555,7 +605,12 @@ func TestDirectorySignInKeepsForeignFiles(t *testing.T) {
 			}
 		}
 		name := filepath.Join(dir, foreign)
-		if foreign != "" {
+		if foreign == "" {
+			// A file that the user has deleted is no error.
+			if err := os.Remove(filepath.Join(dir, "graph-id")); err != nil {
+				t.Fatal(err)
+			}
+		} else {
 			if err := errors.Join(os.Rename(name, filepath.Join(parent, "moved")), os.WriteFile(name, []byte("operator-owned"), 0600)); err != nil {
 				t.Fatal(err)
 			}
