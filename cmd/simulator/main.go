@@ -225,7 +225,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if err := routes.ConfigureProvisioning(provisionTypes, layerArchives); err != nil {
 		return err
 	}
-	if err := routes.ConfigureFunctionEgress(functionHosts, *functionHostCA, nil); err != nil {
+	if err := routes.SelectFunctionHosts(functionHosts, *functionHostCA); err != nil {
 		return err
 	}
 	if err := routes.ConfigureFederation(metadataCAs); err != nil {
@@ -402,7 +402,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			_ = l.Close()
 			return err
 		}
-		routes.ServeBuilds(handler, token)
+		routes.ServeOwned(handler, token)
 		if *profileDir != "" {
 			wrapped, cleanup, err := localSDKListener(l, *profileDir, token, routes)
 			if err != nil {

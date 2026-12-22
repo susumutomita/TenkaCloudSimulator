@@ -2,7 +2,6 @@ package aws
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -57,7 +56,7 @@ var (
 type functionEgress struct {
 	emulator *localEmulator
 	hosts    map[string]functionHost
-	owners   map[string]functionServer // service to its owner
+	calls    *roleCalls
 	ctx      context.Context
 	stop     context.CancelFunc
 	workers  sync.WaitGroup
@@ -66,8 +65,7 @@ type functionEgress struct {
 	mu       sync.Mutex
 	account  string
 	operator string
-	regions  map[string]bool   // regions with a worker
-	roles    map[string]string // role ID to ARN
+	regions  map[string]bool // regions with a worker
 	replies  map[string]replyQueue
 }
 
@@ -83,33 +81,34 @@ type functionHost struct {
 	transport *http.Transport
 }
 
-// ConfigureFunctionEgress lets Lambda functions send HTTPS requests to hosts,
-// which are name=direct or name=https://127.0.0.1:port assignments, and to the
-// services in owners. ca is a PEM file that certifies the loopback addresses.
-func (r *ServiceRoutes) ConfigureFunctionEgress(hosts []string, ca string, owners map[string]functionServer) error {
-	if len(hosts) == 0 && ca != "" {
-		return errors.New("--aws-lambda-host-ca requires --aws-lambda-host")
-	}
-	if len(hosts) == 0 && len(owners) == 0 {
+// SelectFunctionHosts lets Lambda functions send HTTPS requests to hosts,
+// which are name=direct or name=https://127.0.0.1:port assignments. ca is a PEM
+// file that certifies the loopback addresses. ServeOwned opens the way.
+func (r *ServiceRoutes) SelectFunctionHosts(hosts []string, ca string) error {
+	if len(hosts) == 0 {
+		if ca != "" {
+			return errors.New("--aws-lambda-host-ca requires --aws-lambda-host")
+		}
 		return nil
 	}
-	if r == nil || r.provisioner == nil || !slices.Contains(r.provisioner.types, "AWS::Lambda::Function") {
+	if r == nil || !r.provisioner.provisions("AWS::Lambda::Function") {
 		return errors.New("--aws-lambda-host requires a policy that lets tenka provision AWS::Lambda::Function")
 	}
-	selected, err := functionHosts(hosts, ca)
-	if err != nil {
-		return err
-	}
-	for service := range owners {
-		if functionResources[service] == nil {
-			return fmt.Errorf("functions cannot use %s of tenka", service)
-		}
+	var err error
+	r.provisioner.hosts, err = functionHosts(hosts, ca)
+	return err
+}
+
+// serveFunctions opens the way out for functions that have one: to a selected
+// host, or to a service that Tenka owns.
+func (r *ServiceRoutes) serveFunctions() {
+	if !r.provisioner.provisions("AWS::Lambda::Function") || len(r.provisioner.hosts) == 0 && len(r.calls.owners) == 0 {
+		return
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	egress := &functionEgress{emulator: r.emulator, hosts: selected, owners: owners, ctx: ctx, stop: stop, patience: egressPatience, regions: map[string]bool{}, roles: map[string]string{}, replies: map[string]replyQueue{}}
+	egress := &functionEgress{emulator: r.emulator, hosts: r.provisioner.hosts, calls: r.calls, ctx: ctx, stop: stop, patience: egressPatience, regions: map[string]bool{}, replies: map[string]replyQueue{}}
 	r.provisioner.egress = egress
 	egress.workers.Go(egress.resume)
-	return nil
 }
 
 func functionHosts(assignments []string, ca string) (map[string]functionHost, error) {
@@ -280,7 +279,7 @@ func (e *functionEgress) open(ctx context.Context, region string) error {
 		}
 	}
 	names := slices.Collect(maps.Keys(e.hosts))
-	for service := range e.owners {
+	for service := range e.calls.owners {
 		for _, region := range Regions {
 			names = append(names, service+"."+region+".amazonaws.com")
 		}
@@ -460,14 +459,13 @@ func refusedReply(kind, format string, values ...any) functionReply {
 // answer returns the key of the response body if it is in the bucket.
 func (e *functionEgress) answer(region, sender string, message []byte) (stored string) {
 	var request functionRequest
-	session := egressSender.FindStringSubmatch(sender)
-	if session == nil || json.Unmarshal(message, &request) != nil || !egressID.MatchString(request.ID) || !egressID.MatchString(request.Environment) {
+	if !egressSender.MatchString(sender) || json.Unmarshal(message, &request) != nil || !egressID.MatchString(request.ID) || !egressID.MatchString(request.Environment) {
 		return ""
 	}
 	ctx, cancel := context.WithTimeout(e.ctx, egressDeadline)
 	defer cancel()
 	// Without a way to answer, the request must have no effect.
-	caller, err := e.caller(ctx, region, session[1], session[2])
+	caller, err := e.calls.caller(ctx, region, sender)
 	if err != nil {
 		return ""
 	}
@@ -514,16 +512,9 @@ func (e *functionEgress) forget(region, key string) {
 	}
 }
 
-// functionCaller is the session of a function, as SQS and IAM report it.
-type functionCaller struct{ account, role, session string }
-
-func (c functionCaller) arn() string {
-	return "arn:aws:sts::" + c.account + ":assumed-role/" + c.role[strings.LastIndexByte(c.role, '/')+1:] + "/" + c.session
-}
-
 // replyQueue returns the queue of an environment. Its name follows from the
 // session, so that no function can name the queue of another one.
-func (e *functionEgress) replyQueue(ctx context.Context, region, sender string, caller functionCaller, environment string) (string, error) {
+func (e *functionEgress) replyQueue(ctx context.Context, region, sender string, caller roleCaller, environment string) (string, error) {
 	digest := sha256.Sum256([]byte(sender + "/" + environment))
 	name := egressName + "-" + hex.EncodeToString(digest[:16])
 	e.mu.Lock()
@@ -551,16 +542,14 @@ func (e *functionEgress) replyQueue(ctx context.Context, region, sender string, 
 	return queue.QueueUrl, nil
 }
 
-func (e *functionEgress) send(ctx context.Context, caller functionCaller, request functionRequest) functionReply {
+func (e *functionEgress) send(ctx context.Context, caller roleCaller, request functionRequest) functionReply {
 	target, err := url.Parse(request.URL)
 	if err != nil || target.Scheme != "https" || target.User != nil || target.Port() != "" && target.Port() != "443" {
 		return functionReply{Refused: "unknown_service"}
 	}
 	service, rest, _ := strings.Cut(target.Hostname(), ".")
-	if owner := e.owners[service]; owner != nil {
-		if region, ok := strings.CutSuffix(rest, ".amazonaws.com"); ok && slices.Contains(Regions, region) {
-			return e.call(ctx, owner, region, service, caller, request)
-		}
+	if region, ok := strings.CutSuffix(rest, ".amazonaws.com"); ok && e.calls.serves(service) && slices.Contains(Regions, region) {
+		return e.call(ctx, region, service, caller, request)
 	}
 	host, ok := e.hosts[target.Hostname()]
 	if !ok {
@@ -614,127 +603,21 @@ func (h functionHost) send(ctx context.Context, request functionRequest, target 
 	return reply
 }
 
-// functionResources returns the resources that IAM checks for an operation, or
-// nothing for an operation that functions cannot use.
-var functionResources = map[string]func(region, account, operation string, body []byte) []string{"codebuild": codeBuildResources}
-
-// codeBuildResources follows the Service Authorization Reference: builds
-// belong to the resource of their project.
-func codeBuildResources(region, account, operation string, body []byte) []string {
-	var input struct {
-		ProjectName, ID string
-		Names, IDs      []string
-	}
-	if json.Unmarshal(body, &input) != nil {
-		return nil
-	}
-	var projects []string
-	switch operation {
-	case "ListProjects", "ListBuilds":
-		return []string{"*"}
-	case "StartBuild", "ListBuildsForProject":
-		projects = []string{input.ProjectName}
-	case "BatchGetProjects":
-		projects = input.Names
-	case "StopBuild", "RetryBuild":
-		input.IDs = []string{input.ID}
-		fallthrough
-	case "BatchGetBuilds":
-		for _, id := range input.IDs {
-			project, _, _ := strings.Cut(strings.TrimPrefix(id, "arn:aws:codebuild:"+region+":"+account+":build/"), ":")
-			projects = append(projects, project)
-		}
-	}
-	prefix := "arn:aws:codebuild:" + region + ":" + account + ":project/"
-	var resources []string
-	for _, project := range projects {
-		project = strings.TrimPrefix(project, prefix)
-		if !codeBuildProjectName.MatchString(project) {
-			return nil
-		}
-		resources = append(resources, prefix+project)
-	}
-	return resources
-}
-
-var codeBuildProjectName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{1,149}$`)
-
-// call serves one request for a service that Tenka owns.
-func (e *functionEgress) call(ctx context.Context, owner functionServer, region, service string, caller functionCaller, request functionRequest) functionReply {
-	answer := func(status int, headers map[string]string, content []byte) functionReply {
-		reply := functionReply{Status: status, Reason: http.StatusText(status), Headers: [][2]string{}, Body: content}
-		for _, name := range slices.Sorted(maps.Keys(headers)) {
-			reply.Headers = append(reply.Headers, [2]string{strings.ToLower(name), headers[name]})
-		}
-		return reply
-	}
-	failure := func(status int, code, message string) functionReply {
-		content, _ := json.Marshal(map[string]string{"__type": code, "message": message})
-		return answer(status, map[string]string{"content-type": cognitoMedia}, content)
-	}
+// call sends a request to a service that Tenka owns.
+func (e *functionEgress) call(ctx context.Context, region, service string, caller roleCaller, request functionRequest) functionReply {
 	var target string
 	for _, header := range request.Headers {
 		if strings.EqualFold(header[0], "X-Amz-Target") {
 			target = header[1]
 		}
 	}
-	operation, ok := strings.CutPrefix(target, routeTargets[service])
-	resources := functionResources[service](region, caller.account, operation, request.Body)
-	if !ok || request.Method != http.MethodPost || len(resources) == 0 {
-		return failure(http.StatusBadRequest, "UnknownOperationException", "TenkaCloud Simulator does not offer "+cmp.Or(operation, "this operation")+" with this input to Lambda functions.")
-	}
-	for _, resource := range resources {
-		allowed, err := e.emulator.allowed(ctx, caller.role, service+":"+operation, resource)
-		if err != nil {
-			return failure(http.StatusInternalServerError, "InternalFailure", "TenkaCloud Simulator cannot check the role of the function.")
-		}
-		if !allowed {
-			return failure(http.StatusBadRequest, "AccessDeniedException", "User: "+caller.arn()+" is not authorized to perform: "+service+":"+operation+" on resource: "+resource)
-		}
-	}
-	status, headers, content := owner.serve(ctx, region, caller.role, service, target, request.Body)
+	status, headers, content := e.calls.call(ctx, region, service, caller, request.Method, target, request.Body)
 	if len(content) > egressBodyLimit {
-		return failure(http.StatusInternalServerError, "InternalFailure", "The response has more than 6 MiB.")
+		return refusedReply("failed", "the response of %s has more than 6 MiB", service)
 	}
-	return answer(status, headers, content)
-}
-
-// caller finds the role with an ID. IAM never uses an ID again.
-func (e *functionEgress) caller(ctx context.Context, region, id, session string) (functionCaller, error) {
-	e.mu.Lock()
-	account, known := e.account, e.roles[id]
-	e.mu.Unlock()
-	if known != "" {
-		return functionCaller{account, known, session}, nil
+	reply := functionReply{Status: status, Reason: http.StatusText(status), Headers: [][2]string{}, Body: content}
+	for _, name := range slices.Sorted(maps.Keys(headers)) {
+		reply.Headers = append(reply.Headers, [2]string{strings.ToLower(name), headers[name]})
 	}
-	for marker := ""; ; {
-		form := iamForm("ListRoles")
-		if marker != "" {
-			form.Set("Marker", marker)
-		}
-		data, status, err := e.emulator.query(ctx, region, "iam", form)
-		var page struct {
-			XMLName xml.Name `xml:"ListRolesResponse"`
-			Roles   []struct {
-				ID  string `xml:"RoleId"`
-				ARN string `xml:"Arn"`
-			} `xml:"ListRolesResult>Roles>member"`
-			Marker string `xml:"ListRolesResult>Marker"`
-		}
-		if err != nil || status != http.StatusOK || xml.Unmarshal(data, &page) != nil {
-			return functionCaller{}, errors.New("cannot list the roles of the AWS Emulator")
-		}
-		for _, role := range page.Roles {
-			if role.ID == id && emulatorRoleARN.MatchString(role.ARN) {
-				e.mu.Lock()
-				e.roles[id] = role.ARN
-				e.mu.Unlock()
-				return functionCaller{account, role.ARN, session}, nil
-			}
-		}
-		if page.Marker == "" || page.Marker == marker {
-			return functionCaller{}, errors.New("unknown role")
-		}
-		marker = page.Marker
-	}
+	return reply
 }

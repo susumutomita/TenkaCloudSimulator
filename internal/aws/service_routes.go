@@ -37,6 +37,7 @@ type ServiceRoutes struct {
 	emulator        *localEmulator
 	stacks          *routedStacks
 	roles           *emulatorRoleGrants
+	calls           *roleCalls // nil until ServeOwned
 	provisioner     *stackProvisioner
 	viewers         bool
 	browser         bool
@@ -96,7 +97,21 @@ func (r *ServiceRoutes) delegated(service string) bool {
 	if external, assigned := r.external[service]; assigned {
 		return external
 	}
-	return r.others
+	// The AWS Emulator ignores the case of a name. Another spelling must not
+	// lead a request past the checks that this simulator makes for a service.
+	return r.others && (service == strings.ToLower(service) || slices.Contains(signingNames, service))
+}
+
+// groupDelegated reports whether the AWS Emulator answers for an operation of
+// a service that Tenka owns.
+func (r *ServiceRoutes) groupDelegated(service, target string) bool {
+	operation, ok := strings.CutPrefix(target, routeTargets[service])
+	for name, group := range routeGroups {
+		if ok && service == group.service && r.external[name] && group.operations[operation] {
+			return true
+		}
+	}
+	return false
 }
 
 // enabled reports whether a service has a route to either owner.
@@ -165,7 +180,7 @@ func assignRoutes(flags []string) (*ServiceRoutes, error) {
 			if backend != "aws-emulator" || r.roles != nil {
 				return nil, errors.New("expected a single sts.assumed-roles=aws-emulator route")
 			}
-			r.roles = &emulatorRoleGrants{until: make(map[[32]byte]time.Time)}
+			r.roles = &emulatorRoleGrants{}
 			continue
 		}
 		if service == "wafv2.cloudfront" {
@@ -504,10 +519,7 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 			http.Error(w, "Invalid local AWS operation group request", http.StatusForbidden)
 			return true
 		}
-		operation := strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets[s.service])
-		if group.operations[operation] {
-			delegate = true
-		}
+		delegate = delegate || routes.groupDelegated(s.service, r.Header.Get("X-Amz-Target"))
 	}
 	if !delegate {
 		w.Header().Set("X-Simulator-AWS-Backend", "tenka")
@@ -613,7 +625,7 @@ func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, resp *http.Res
 		http.Error(w, "Invalid local AWS Emulator response", 502)
 		return true
 	}
-	if grant && !routes.roles.remember(response, time.Now()) {
+	if grant && !routes.roles.remember(body, response, time.Now()) {
 		http.Error(w, "Invalid local STS grant", 502)
 		return true
 	}

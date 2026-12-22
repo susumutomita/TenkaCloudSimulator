@@ -250,7 +250,7 @@ func provisioningRoutes(t *testing.T, f *fakeEmulator, layers ...string) *Servic
 	t.Helper()
 	routes := &ServiceRoutes{
 		external: map[string]bool{"cloudformation": true, "sts": true},
-		roles:    &emulatorRoleGrants{until: map[[32]byte]time.Time{}},
+		roles:    &emulatorRoleGrants{},
 		emulator: &localEmulator{host: f.server.Listener.Addr().String(), key: "EmulatorOperator", secret: "operator-secret", transport: f.server.Client().Transport.(*http.Transport).Clone()},
 	}
 	if err := routes.ConfigureProvisioning(provision.Types, layers); err != nil {
@@ -424,7 +424,7 @@ func TestProvisioningKeepsTheCallersRole(t *testing.T) {
 	f.objects["/templates/app/t.json"] = testTemplate(testRole)
 	routes := provisioningRoutes(t, f)
 	grant := func(key string) {
-		if !routes.roles.remember(fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>%s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
+		if !routes.roles.remember(nil, fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>%s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
 			key, secret, token, time.Now().Add(time.Hour).UTC().Format(time.RFC3339)), time.Now()) {
 			t.Fatal("grant refused")
 		}
@@ -489,16 +489,17 @@ func signLikeSDK(r *http.Request, as signer, s sdkSignature, body []byte) {
 func TestRoleKeysAreKeptOnlyForProvisioning(t *testing.T) {
 	const key, token = "ExampleRole01", "synthetic-session"
 	now := time.Now()
+	secret := func(g *emulatorRoleGrants, token string) string { grant, _ := g.find(key, token, now); return grant.secret }
 	grant := fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>", key, token, now.Add(200*time.Millisecond).UTC().Format(time.RFC3339Nano))
-	grants := &emulatorRoleGrants{until: map[[32]byte]time.Time{}}
-	if !grants.remember(grant, now) || grants.signer(key, token).secret != "" {
+	grants := &emulatorRoleGrants{}
+	if !grants.remember(nil, grant, now) || secret(grants, token) != "" {
 		t.Error("a signing key was kept without provisioning")
 	}
-	grants = &emulatorRoleGrants{until: map[[32]byte]time.Time{}, keep: true}
-	if !grants.remember(grant, now) || grants.signer(key, token).secret != "s" || grants.signer(key, "other-session").secret != "" {
+	grants = &emulatorRoleGrants{keep: true}
+	if !grants.remember(nil, grant, now) || secret(grants, token) != "s" || secret(grants, "other-session") != "" {
 		t.Error("the signing key does not belong to its grant")
 	}
-	for deadline := now.Add(5 * time.Second); grants.signer(key, token).secret != ""; time.Sleep(10 * time.Millisecond) {
+	for deadline := now.Add(5 * time.Second); secret(grants, token) != ""; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("an expired signing key was kept")
 		}

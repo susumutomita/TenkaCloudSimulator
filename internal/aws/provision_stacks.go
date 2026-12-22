@@ -45,8 +45,9 @@ type stackProvisioner struct {
 	emulator *localEmulator
 	layers   map[string]string // layer version ARN to archive path
 	channel  *provisionChannel
-	builds   *buildBridge    // nil until ServeBuilds connects Tenka's CodeBuild
-	egress   *functionEgress // nil unless functions may reach Tenka
+	builds   *buildBridge            // nil until ServeOwned connects Tenka's CodeBuild
+	hosts    map[string]functionHost // that functions may reach
+	egress   *functionEgress         // nil until ServeOwned, or if functions may reach nothing
 
 	mu    sync.Mutex
 	local map[string]string // region and external ARN to the local ARN, "" if the emulator has it
@@ -92,17 +93,37 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 	return nil
 }
 
-// ServeBuilds lets state machines of the AWS Emulator start builds in Tenka.
-// handler is the simulator's own endpoint, and secret signs for its operator.
-func (routes *ServiceRoutes) ServeBuilds(handler http.Handler, secret string) {
-	if routes == nil || routes.provisioner == nil || !routes.enabled("codebuild") || routes.external["codebuild"] {
+func (s *stackProvisioner) provisions(kind string) bool {
+	return s != nil && slices.Contains(s.types, kind)
+}
+
+// ServeOwned connects the services that Tenka owns to the principals of the
+// AWS Emulator: roles, state machines and Lambda functions. handler is the
+// simulator's own endpoint, and secret signs for its operator. Call it before
+// the first request.
+func (routes *ServiceRoutes) ServeOwned(handler http.Handler, secret string) {
+	if routes == nil || routes.emulator == nil {
 		return
 	}
-	builds := newBuildBridge(routes.emulator, localServer{handler, secret})
-	routes.provisioner.builds = builds
-	if slices.Contains(routes.provisioner.types, "AWS::StepFunctions::StateMachine") {
-		builds.workers.Go(builds.resume)
+	local := localServer{handler, secret}
+	owners := map[string]functionServer{}
+	for service := range ownedResources {
+		if routes.enabled(service) && !routes.delegated(service) {
+			owners[service] = local
+		}
 	}
+	routes.calls = newRoleCalls(routes.emulator, owners)
+	if routes.roles != nil && len(owners) != 0 {
+		routes.roles.keep = true
+	}
+	if routes.calls.serves("codebuild") && routes.provisioner != nil {
+		builds := newBuildBridge(routes.emulator, local)
+		routes.provisioner.builds = builds
+		if routes.provisioner.provisions("AWS::StepFunctions::StateMachine") {
+			builds.workers.Go(builds.resume)
+		}
+	}
+	routes.serveFunctions()
 }
 
 func readLayerArchive(path string) ([]byte, error) {

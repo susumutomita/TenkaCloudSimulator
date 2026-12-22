@@ -70,7 +70,7 @@ func (r *ServiceRoutes) assume(ctx context.Context, region, role, name string, l
 		return roleSession{}, errors.New("the AWS Emulator refused a session of " + role)
 	}
 	if xml.Unmarshal(data, &answer) != nil || answer.Key == "" || answer.Secret == "" || answer.Token == "" ||
-		r.roles != nil && !r.roles.remember(data, time.Now()) {
+		r.roles != nil && !r.roles.remember(nil, data, time.Now()) {
 		return roleSession{}, errors.New("the AWS Emulator returned invalid credentials")
 	}
 	return roleSession{signer{answer.Key, answer.Secret, answer.Token}, answer.Expires}, nil

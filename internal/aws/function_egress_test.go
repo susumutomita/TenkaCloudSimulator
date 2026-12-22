@@ -232,9 +232,11 @@ func egressRoutes(t *testing.T, c *egressCloud, upstream http.Handler, owners ma
 		t.Fatal(err)
 	}
 	routes := provisioningRoutes(t, c.fakeEmulator)
-	if err := routes.ConfigureFunctionEgress([]string{"api.example.com=" + server.URL}, ca, owners); err != nil {
+	if err := routes.SelectFunctionHosts([]string{"api.example.com=" + server.URL}, ca); err != nil {
 		t.Fatal(err)
 	}
+	routes.calls = newRoleCalls(routes.emulator, owners)
+	routes.serveFunctions()
 	egress := routes.provisioner.egress
 	if err := egress.open(t.Context(), "us-east-1"); err != nil {
 		t.Fatal(err)
@@ -451,13 +453,13 @@ func TestFunctionEgressReportsUnreachableHosts(t *testing.T) {
 	request := functionRequest{Method: "GET", URL: "https://api.example.com/?key=secret"}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
-	if reply := egress.send(ctx, functionCaller{}, request); reply.Refused != "timed_out" || !strings.Contains(reply.Detail, "api.example.com did not answer in time") {
+	if reply := egress.send(ctx, roleCaller{}, request); reply.Refused != "timed_out" || !strings.Contains(reply.Detail, "api.example.com did not answer in time") {
 		t.Errorf("a slow host: %+v", reply)
 	}
 	untrusted := httptest.NewTLSServer(http.NotFoundHandler())
 	untrusted.Close()
 	egress.hosts["api.example.com"] = functionHost{untrusted.Listener.Addr().String(), egress.hosts["api.example.com"].transport}
-	if reply := egress.send(t.Context(), functionCaller{}, request); reply.Refused != "failed" || !strings.HasPrefix(reply.Detail, "TenkaCloud Simulator: cannot reach api.example.com: ") || strings.Contains(reply.Detail, "secret") {
+	if reply := egress.send(t.Context(), roleCaller{}, request); reply.Refused != "failed" || !strings.HasPrefix(reply.Detail, "TenkaCloud Simulator: cannot reach api.example.com: ") || strings.Contains(reply.Detail, "secret") {
 		t.Errorf("an unreachable host: %+v", reply)
 	}
 }
@@ -540,7 +542,7 @@ func TestFunctionEgressPreparesARegionOnce(t *testing.T) {
 	for operation, what := range map[string]string{"GetCallerIdentity": "account", "PUT " + egressTestBucket: "bucket", "CreateQueue": "queue", "SetQueueAttributes": "queue policy", "PUT " + egressTestBucket + "/hosts.json": "list of hosts"} {
 		c := newEgressCloud(t)
 		c.status[operation] = http.StatusForbidden
-		fresh := &functionEgress{emulator: provisioningRoutes(t, c.fakeEmulator).emulator, regions: map[string]bool{}, replies: map[string]replyQueue{}}
+		fresh := &functionEgress{emulator: provisioningRoutes(t, c.fakeEmulator).emulator, calls: &roleCalls{}, regions: map[string]bool{}, replies: map[string]replyQueue{}}
 		if err := fresh.open(t.Context(), "us-east-1"); err == nil || !strings.Contains(err.Error(), "the "+what+" for") || len(fresh.regions) != 0 {
 			t.Errorf("%s: %v", operation, err)
 		}
@@ -633,9 +635,10 @@ func TestFunctionEgressResumesAfterARestart(t *testing.T) {
 	server := httptest.NewTLSServer(http.NotFoundHandler())
 	defer server.Close()
 	routes := provisioningRoutes(t, c.fakeEmulator)
-	if err := routes.ConfigureFunctionEgress([]string{"api.example.com=direct"}, "", nil); err != nil {
+	if err := routes.SelectFunctionHosts([]string{"api.example.com=direct"}, ""); err != nil {
 		t.Fatal(err)
 	}
+	routes.ServeOwned(http.NotFoundHandler(), "secret")
 	eventually(t, "the first look", func() bool { return c.called("GET /") > 0 })
 	c.locked(func() { delete(c.status, "GET /") })
 	c.deliver(egressTestSender, testMessage(func(m map[string]any) { m["url"] = "https://www.example.com/" }))
@@ -669,7 +672,6 @@ func TestFunctionsUseTenkasServicesWithTheirRole(t *testing.T) {
 	c := newEgressCloud(t)
 	const project = "arn:aws:codebuild:eu-west-1:000000000000:project/"
 	c.allowed["codebuild:StartBuild "+project+"archive"] = true
-	c.allowed["codebuild:BatchGetBuilds "+project+"archive"] = true
 	owner := testOwner{make(chan []string, 16)}
 	egressRoutes(t, c, http.NotFoundHandler(), map[string]functionServer{"codebuild": owner})
 	method := "POST"
@@ -687,74 +689,20 @@ func TestFunctionsUseTenkasServicesWithTheirRole(t *testing.T) {
 	if got, want := <-owner.calls, []string{"eu-west-1", egressTestRole, "codebuild", "CodeBuild_20161006.StartBuild", `{"projectName":"archive"}`}; !slices.Equal(got, want) {
 		t.Errorf("the owner got %q", got)
 	}
-	for name, test := range map[string]struct{ operation, body, code, text string }{
-		"another project":   {"CodeBuild_20161006.StartBuild", `{"projectName":"other"}`, "AccessDeniedException", "User: " + egressTestARN + " is not authorized to perform: codebuild:StartBuild on resource: " + project + "other"},
-		"another operation": {"CodeBuild_20161006.StopBuild", `{"id":"archive:1"}`, "AccessDeniedException", "codebuild:StopBuild on resource: " + project + "archive"},
-		"one of two builds": {"CodeBuild_20161006.BatchGetBuilds", `{"ids":["archive:1","other:1"]}`, "AccessDeniedException", project + "other"},
-		"not offered":       {"CodeBuild_20161006.CreateProject", `{"name":"archive"}`, "UnknownOperationException", "CreateProject"},
-		"another service":   {"Logs_20140328.StartBuild", `{"projectName":"archive"}`, "UnknownOperationException", "StartBuild"},
-		"no target":         {"", `{"projectName":"archive"}`, "UnknownOperationException", "this operation"},
-		"no service":        {"StartBuild", `{"projectName":"archive"}`, "UnknownOperationException", "StartBuild"},
-		"no project":        {"CodeBuild_20161006.StartBuild", `{}`, "UnknownOperationException", "StartBuild"},
-	} {
-		reply := call(test.operation, test.body)
-		var failure struct {
-			Code    string `json:"__type"`
-			Message string `json:"message"`
-		}
-		if json.Unmarshal(reply.Body, &failure) != nil || reply.Status != http.StatusBadRequest || failure.Code != test.code || !strings.Contains(failure.Message, test.text) {
-			t.Errorf("%s: %d %s", name, reply.Status, reply.Body)
-		}
+	reply = call("CodeBuild_20161006.StartBuild", `{"projectName":"other"}`)
+	if reply.Status != http.StatusBadRequest || !strings.Contains(string(reply.Body), "User: "+egressTestARN+" is not authorized to perform: codebuild:StartBuild on resource: "+project+"other") {
+		t.Errorf("another project: %d %s", reply.Status, reply.Body)
 	}
 	method = "GET"
 	if reply := call("CodeBuild_20161006.StartBuild", `{"projectName":"archive"}`); !strings.Contains(string(reply.Body), "UnknownOperationException") {
 		t.Errorf("a GET request: %+v", reply)
-	}
-	method = "POST"
-	c.locked(func() { c.status["SimulatePrincipalPolicy"] = http.StatusInternalServerError })
-	if reply := call("CodeBuild_20161006.StartBuild", `{"projectName":"archive"}`); reply.Status != http.StatusInternalServerError {
-		t.Errorf("without a decision: %+v", reply)
 	}
 	if len(owner.calls) != 0 {
 		t.Errorf("the owner served a refused request: %q", <-owner.calls)
 	}
 }
 
-func TestCodeBuildResources(t *testing.T) {
-	const prefix = "arn:aws:codebuild:us-east-1:000000000000:"
-	for _, test := range []struct {
-		operation, body string
-		want            []string
-	}{
-		{"ListProjects", `{}`, []string{"*"}},
-		{"ListBuilds", `{}`, []string{"*"}},
-		{"ListBuildsForProject", `{"projectName":"a1"}`, []string{"a1"}},
-		{"StartBuild", `{"projectName":"` + prefix + `project/a1"}`, []string{"a1"}},
-		{"BatchGetProjects", `{"names":["a1","b1"]}`, []string{"a1", "b1"}},
-		{"BatchGetBuilds", `{"ids":["a1:9","` + prefix + `build/b1:8"]}`, []string{"a1", "b1"}},
-		{"RetryBuild", `{"id":"a1:9","ids":["b1:1"]}`, []string{"a1"}},
-		{"StopBuild", `{"id":"a1:9"}`, []string{"a1"}},
-		{"StartBuild", `{"projectName":"a1/../*"}`, nil},
-		{"StartBuild", `{"projectName":"*"}`, nil},
-		{"StartBuild", `{"projectName":"arn:aws:codebuild:us-east-1:111111111111:project/a1"}`, nil},
-		{"BatchGetProjects", `{"names":["a1",""]}`, nil},
-		{"BatchGetProjects", `{}`, nil},
-		{"StartBuild", `[`, nil},
-		{"DeleteProject", `{"name":"a1"}`, nil},
-	} {
-		want := slices.Clone(test.want)
-		for i, name := range want {
-			if name != "*" {
-				want[i] = prefix + "project/" + name
-			}
-		}
-		if got := codeBuildResources("us-east-1", "000000000000", test.operation, []byte(test.body)); !slices.Equal(got, want) {
-			t.Errorf("%s %s: %v", test.operation, test.body, got)
-		}
-	}
-}
-
-func TestConfigureFunctionEgressRefusals(t *testing.T) {
+func TestFunctionHostsAreChecked(t *testing.T) {
 	text := filepath.Join(t.TempDir(), "text")
 	if err := os.WriteFile(text, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
@@ -773,42 +721,40 @@ func TestConfigureFunctionEgressRefusals(t *testing.T) {
 	for name, test := range map[string]struct {
 		types, hosts []string
 		ca, message  string
-		owners       map[string]functionServer
 	}{
-		"nothing":           {functions, nil, "", "", nil},
-		"direct":            {functions, []string{"api.example.com=direct"}, "", "", nil},
-		"local":             {functions, []string{"api.example.com=https://127.0.0.1:8443"}, ca, "", nil},
-		"a service":         {functions, nil, "", "", map[string]functionServer{"codebuild": testOwner{}}},
-		"other types":       {[]string{"AWS::IAM::Role"}, []string{"api.example.com=direct"}, "", "requires a policy", nil},
-		"CA only":           {functions, nil, ca, "requires --aws-lambda-host", nil},
-		"no CA":             {functions, []string{"api.example.com=https://127.0.0.1:8443"}, "", "requires --aws-lambda-host-ca", nil},
-		"CA is text":        {functions, []string{"api.example.com=direct"}, text, "PEM file", nil},
-		"CA is missing":     {functions, []string{"api.example.com=direct"}, text + "x", "PEM file", nil},
-		"too many":          {functions, many, "", "at most 32 hosts", nil},
-		"unknown service":   {functions, nil, "", "functions cannot use s3", map[string]functionServer{"s3": testOwner{}}},
-		"twice":             {functions, []string{"api.example.com=direct", "api.example.com=direct"}, "", "expected distinct", nil},
-		"wildcard":          {functions, []string{"*.example.com=direct"}, "", "expected distinct", nil},
-		"address":           {functions, []string{"192.0.2.1=direct"}, "", "expected distinct", nil},
-		"single label":      {functions, []string{"localhost=direct"}, "", "expected distinct", nil},
-		"upper case":        {functions, []string{"API.example.com=direct"}, "", "expected distinct", nil},
-		"port in name":      {functions, []string{"api.example.com:443=direct"}, "", "expected distinct", nil},
-		"no target":         {functions, []string{"api.example.com"}, "", "must be direct or", nil},
-		"another address":   {functions, []string{"api.example.com=https://192.0.2.1:443"}, ca, "must be direct or", nil},
-		"plain HTTP":        {functions, []string{"api.example.com=http://127.0.0.1:80"}, ca, "must be direct or", nil},
-		"path in target":    {functions, []string{"api.example.com=https://127.0.0.1:443/x"}, ca, "must be direct or", nil},
-		"an AWS host":       {functions, []string{"sts.us-east-1.amazonaws.com=direct"}, "", "the emulators answer for AWS", nil},
-		"an AWS host in CN": {functions, []string{"sts.cn-north-1.amazonaws.com.cn=direct"}, "", "the emulators answer for AWS", nil},
-		"a dual-stack host": {functions, []string{"lambda.us-east-1.api.aws=direct"}, "", "the emulators answer for AWS", nil},
+		"nothing":           {functions, nil, "", ""},
+		"direct":            {functions, []string{"api.example.com=direct"}, "", ""},
+		"local":             {functions, []string{"api.example.com=https://127.0.0.1:8443"}, ca, ""},
+		"other types":       {[]string{"AWS::IAM::Role"}, []string{"api.example.com=direct"}, "", "requires a policy"},
+		"CA only":           {functions, nil, ca, "requires --aws-lambda-host"},
+		"no CA":             {functions, []string{"api.example.com=https://127.0.0.1:8443"}, "", "requires --aws-lambda-host-ca"},
+		"CA is text":        {functions, []string{"api.example.com=direct"}, text, "PEM file"},
+		"CA is missing":     {functions, []string{"api.example.com=direct"}, text + "x", "PEM file"},
+		"too many":          {functions, many, "", "at most 32 hosts"},
+		"twice":             {functions, []string{"api.example.com=direct", "api.example.com=direct"}, "", "expected distinct"},
+		"wildcard":          {functions, []string{"*.example.com=direct"}, "", "expected distinct"},
+		"address":           {functions, []string{"192.0.2.1=direct"}, "", "expected distinct"},
+		"single label":      {functions, []string{"localhost=direct"}, "", "expected distinct"},
+		"upper case":        {functions, []string{"API.example.com=direct"}, "", "expected distinct"},
+		"port in name":      {functions, []string{"api.example.com:443=direct"}, "", "expected distinct"},
+		"no target":         {functions, []string{"api.example.com"}, "", "must be direct or"},
+		"another address":   {functions, []string{"api.example.com=https://192.0.2.1:443"}, ca, "must be direct or"},
+		"plain HTTP":        {functions, []string{"api.example.com=http://127.0.0.1:80"}, ca, "must be direct or"},
+		"path in target":    {functions, []string{"api.example.com=https://127.0.0.1:443/x"}, ca, "must be direct or"},
+		"an AWS host":       {functions, []string{"sts.us-east-1.amazonaws.com=direct"}, "", "the emulators answer for AWS"},
+		"an AWS host in CN": {functions, []string{"sts.cn-north-1.amazonaws.com.cn=direct"}, "", "the emulators answer for AWS"},
+		"a dual-stack host": {functions, []string{"lambda.us-east-1.api.aws=direct"}, "", "the emulators answer for AWS"},
 	} {
 		c := newEgressCloud(t)
 		routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true}, emulator: provisioningRoutes(t, c.fakeEmulator).emulator}
 		if err := routes.ConfigureProvisioning(test.types, nil); err != nil {
 			t.Fatal(err)
 		}
-		err := routes.ConfigureFunctionEgress(test.hosts, test.ca, test.owners)
+		err := routes.SelectFunctionHosts(test.hosts, test.ca)
 		if test.message == "" && err != nil || test.message != "" && (err == nil || !strings.Contains(err.Error(), test.message)) {
 			t.Errorf("%s: %v", name, err)
 		}
+		routes.ServeOwned(http.NotFoundHandler(), "secret")
 		on := routes.provisioner.egress != nil
 		if on != (test.message == "" && name != "nothing") {
 			t.Errorf("%s: enabled %v", name, on)
@@ -826,7 +772,7 @@ func TestConfigureFunctionEgressRefusals(t *testing.T) {
 		})
 	}
 	var none *ServiceRoutes
-	if none.ConfigureFunctionEgress(nil, "", nil) != nil || none.ConfigureFunctionEgress([]string{"api.example.com=direct"}, "", nil) == nil {
+	if none.SelectFunctionHosts(nil, "") != nil || none.SelectFunctionHosts([]string{"api.example.com=direct"}, "") == nil {
 		t.Error("without routes")
 	}
 }
@@ -835,16 +781,22 @@ func TestOnlyConfiguredEgressChangesFunctions(t *testing.T) {
 	const template = `{"Resources":{"Fn":{"Type":"AWS::Lambda::Function","Properties":{"Runtime":"nodejs24.x"}},"Py":{"Type":"AWS::Lambda::Function","Properties":{"Runtime":"python3.13"}}}}`
 	for name, test := range map[string]struct {
 		hosts  []string
+		builds bool
 		layers string
 	}{
-		"off": {nil, "tenka-node-compat tenka-python-compat"},
-		"on":  {[]string{"api.example.com=direct"}, "tenka-node-egress tenka-python-compat"},
+		"off":            {nil, false, "tenka-node-compat tenka-python-compat"},
+		"a host":         {[]string{"api.example.com=direct"}, false, "tenka-node-egress tenka-python-compat"},
+		"Tenka's builds": {nil, true, "tenka-node-egress tenka-python-compat"},
 	} {
 		c := newEgressCloud(t)
 		routes := provisioningRoutes(t, c.fakeEmulator)
-		if err := routes.ConfigureFunctionEgress(test.hosts, "", nil); err != nil {
+		if err := routes.SelectFunctionHosts(test.hosts, ""); err != nil {
 			t.Fatal(err)
 		}
+		if test.builds {
+			routes.external["codebuild"] = false
+		}
+		routes.ServeOwned(http.NotFoundHandler(), "secret")
 		if w := operatorCall(t, routes, createStack(template)); w.Code != http.StatusOK {
 			t.Fatalf("%s: %d %s", name, w.Code, w.Body)
 		}
@@ -860,16 +812,17 @@ func TestOnlyConfiguredEgressChangesFunctions(t *testing.T) {
 			if got := strings.Join(published, " "); got != test.layers {
 				t.Errorf("%s: published %s", name, got)
 			}
-			if on := len(c.buckets) + len(c.queues); (on != 0) != (test.hosts != nil) {
+			if on := len(c.buckets) + len(c.queues); (on != 0) != (test.hosts != nil || test.builds) {
 				t.Errorf("%s: %d buckets and queues", name, on)
 			}
 		})
 	}
 	c := newEgressCloud(t)
 	routes := provisioningRoutes(t, c.fakeEmulator)
-	if err := routes.ConfigureFunctionEgress([]string{"api.example.com=direct"}, "", nil); err != nil {
+	if err := routes.SelectFunctionHosts([]string{"api.example.com=direct"}, ""); err != nil {
 		t.Fatal(err)
 	}
+	routes.ServeOwned(http.NotFoundHandler(), "secret")
 	c.locked(func() { c.status["CreateQueue"] = http.StatusForbidden })
 	if w := operatorCall(t, routes, createStack(template)); w.Code == http.StatusOK || !strings.Contains(w.Body.String(), "cannot prepare the queue for the requests of Lambda functions") {
 		t.Errorf("without a queue: %d %s", w.Code, w.Body)

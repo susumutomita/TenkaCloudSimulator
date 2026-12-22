@@ -75,7 +75,7 @@ func TestARoleSessionIsKnownToTheSimulator(t *testing.T) {
 	var asked url.Values
 	status, body := 200, grant("ASIAARCHIVE", "synthetic-key", "synthetic-token")
 	emulator := queryEmulator(t, func(form url.Values) (int, string) { asked = form; return status, body })
-	routes := &ServiceRoutes{emulator: emulator, roles: &emulatorRoleGrants{until: map[[32]byte]time.Time{}, keep: true}}
+	routes := &ServiceRoutes{emulator: emulator, roles: &emulatorRoleGrants{keep: true}}
 	session, err := routes.assume(t.Context(), "us-east-1", archiveRole, "AWSCodeBuild-1", time.Hour)
 	if err != nil || session.signer != (signer{"ASIAARCHIVE", "synthetic-key", "synthetic-token"}) || !session.expires.Equal(expires) {
 		t.Fatalf("%+v, %v", session, err)
@@ -83,7 +83,7 @@ func TestARoleSessionIsKnownToTheSimulator(t *testing.T) {
 	if asked.Get("RoleArn") != archiveRole || asked.Get("RoleSessionName") != "AWSCodeBuild-1" || asked.Get("DurationSeconds") != "3600" {
 		t.Errorf("asked %v", asked)
 	}
-	if !routes.roles.issued("ASIAARCHIVE", "synthetic-token", time.Now()) || routes.roles.signer("ASIAARCHIVE", "synthetic-token") != session.signer {
+	if known, live := routes.roles.find("ASIAARCHIVE", "synthetic-token", time.Now()); !live || known.signer != session.signer {
 		t.Error("the simulator does not know the session")
 	}
 	for name, answer := range map[string]struct {

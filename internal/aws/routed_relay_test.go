@@ -76,7 +76,7 @@ func relayFront(t *testing.T, services []string, answer http.HandlerFunc) (front
 		}
 	}))
 	t.Cleanup(emulator.Close)
-	routes = &ServiceRoutes{external: map[string]bool{}, roles: &emulatorRoleGrants{until: map[[32]byte]time.Time{}, keep: true},
+	routes = &ServiceRoutes{external: map[string]bool{}, roles: &emulatorRoleGrants{keep: true},
 		emulator: &localEmulator{host: emulator.Listener.Addr().String(), key: "EMULATORONLY", secret: "synthetic", transport: emulator.Client().Transport.(*http.Transport)}}
 	for _, service := range services {
 		routes.external[service] = true
@@ -419,7 +419,7 @@ func TestARoleReachesEveryServiceOfTheOwner(t *testing.T) {
 	front, routes, operator, seen := relayFront(t, []string{"s3", "ssm", "cognito-idp"}, nil)
 	grant := fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>%s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
 		key, secret, token, time.Now().Add(time.Hour).UTC().Format(time.RFC3339))
-	if !routes.roles.remember(grant, time.Now()) {
+	if !routes.roles.remember(nil, grant, time.Now()) {
 		t.Fatal("no grant")
 	}
 	send := func(service, method, target string, headers map[string]string, body string) (*http.Request, int, string) {
@@ -470,6 +470,10 @@ func TestARoleReachesEveryServiceOfTheOwner(t *testing.T) {
 	if status, answer := list(); status != 200 || len(seen()) != count+1 || seen()[count].body != "Action=ListTopics" {
 		t.Error(status, answer)
 	}
+	// Another spelling reaches the same service of the AWS Emulator.
+	if _, status, answer := send("CloudFormation", "POST", "/", map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, "Action=DeleteStack&StackName=stackA"); status != 400 || !strings.Contains(answer, "does not serve signed CloudFormation") || len(seen()) != count+1 {
+		t.Error(status, answer)
+	}
 	// The default for services that nobody named holds for the operator as well.
 	r := signedAs("TCSIMOPERATOR", operator, "monitoring", "POST", "/", "/", "", map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, []byte("Action=ListMetrics"))
 	if status, _, answer := deliver(t, front, r); status != 200 || seen()[len(seen())-1].body != "Action=ListMetrics" {
@@ -482,7 +486,7 @@ func TestARoleReachesEveryServiceOfTheOwner(t *testing.T) {
 func TestAStatedEmptyLengthReachesTheOwner(t *testing.T) {
 	const key, secret, token = "ASIAARCHIVE", "synthetic-key", "synthetic-token"
 	front, routes, operator, seen := relayFront(t, []string{"s3"}, nil)
-	if !routes.roles.remember(fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>%s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
+	if !routes.roles.remember(nil, fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>%s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
 		key, secret, token, time.Now().Add(time.Hour).UTC().Format(time.RFC3339)), time.Now()) {
 		t.Fatal("no grant")
 	}
@@ -541,7 +545,7 @@ func TestAnOperationHasOnePlace(t *testing.T) {
 	const key, secret, token = "ASIAARCHIVE", "synthetic-key", "synthetic-token"
 	services := append([]string{"s3", "dynamodb", "apigateway"}, interpretedServices...)
 	front, routes, operator, seen := relayFront(t, services, nil)
-	routes.roles.until[roleGrantID(key, token)] = time.Now().Add(time.Hour)
+	routes.roles.grants = map[[32]byte]roleGrant{roleGrantID(key, token): {until: time.Now().Add(time.Hour)}}
 	form := map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
 	const deleting = "Action=DeleteStack&StackName=archive"
 	type request struct {

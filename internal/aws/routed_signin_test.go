@@ -153,7 +153,7 @@ func TestRoutedPoolCallsWaitForASignIn(t *testing.T) {
 		called <- target
 		_, _ = io.WriteString(w, `{}`)
 	})
-	roles := &emulatorRoleGrants{until: map[[32]byte]time.Time{roleGrantID(key, token): time.Now().Add(time.Hour)}}
+	roles := &emulatorRoleGrants{grants: map[[32]byte]roleGrant{roleGrantID(key, token): {until: time.Now().Add(time.Hour)}}}
 	routes := &ServiceRoutes{external: map[string]bool{"cognito-idp": true}, emulator: emulator, roles: roles}
 	now := time.Now().UTC()
 	signature := sdkSignature{service: "cognito-idp", region: "us-east-1", date: now.Format("20060102"), headers: "content-type;host;x-amz-date;x-amz-security-token;x-amz-target"}

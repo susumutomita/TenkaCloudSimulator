@@ -181,7 +181,7 @@ func TestThePolicyDecidesServicesThatTenkaDoesNotKnow(t *testing.T) {
 		document string
 		want     map[string]bool
 	}{
-		"the default is aws": {delegateAll + move("ssm") + move("kms"), map[string]bool{"monitoring": true, "newer-service": true, "ssm": false, "kms": false, "s3": true}},
+		"the default is aws": {delegateAll + move("ssm") + move("kms"), map[string]bool{"monitoring": true, "newer-service": true, "ssm": false, "kms": false, "s3": true, "IoTSecuredTunneling": true}},
 		"one is with aws": {native + `forbid (principal == Emulator::"tenka", action, resource == Service::"monitoring");
 permit (principal == Emulator::"aws", action, resource == Service::"monitoring");`, map[string]bool{"monitoring": true, "newer-service": false, "sns": false, "kms": false, "s3": false}},
 	} {
@@ -202,7 +202,7 @@ permit (principal == Emulator::"aws", action, resource == Service::"monitoring")
 				t.Errorf("%s: %s enabled: %v", name, service, got)
 			}
 		}
-		for _, service := range []string{"", "*", "a/b", "sts.assumed-roles", strings.Repeat("a", 65)} {
+		for _, service := range []string{"", "*", "a/b", "CloudFormation", "STS", "Monitoring", "sts.assumed-roles", strings.Repeat("a", 65)} {
 			if routes.delegated(service) || routes.enabled(service) {
 				t.Errorf("%s: %q has an owner", name, service)
 			}

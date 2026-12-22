@@ -443,7 +443,7 @@ func TestStacksConnectTheirBuildsToTenka(t *testing.T) {
 		t.Error("a build task without a builder:", w.Code, w.Body)
 	}
 	routes.external["codebuild"] = false
-	routes.ServeBuilds(http.NotFoundHandler(), "secret")
+	routes.ServeOwned(http.NotFoundHandler(), "secret")
 	for range 2 {
 		if w := operatorCall(t, routes, createStack(template)); w.Code != http.StatusOK {
 			t.Fatal(w.Code, w.Body)
@@ -477,13 +477,13 @@ func TestOnlyTenkasCodeBuildServesStateMachines(t *testing.T) {
 		if err := routes.ConfigureProvisioning(tc.types, nil); err != nil {
 			t.Fatal(err)
 		}
-		routes.ServeBuilds(http.NotFoundHandler(), "secret")
+		routes.ServeOwned(http.NotFoundHandler(), "secret")
 		if got := routes.provisioner != nil && routes.provisioner.builds != nil; got != tc.want {
 			t.Errorf("%s: %v", name, got)
 		}
 		routes.Close()
 	}
-	(*ServiceRoutes)(nil).ServeBuilds(nil, "")
+	(*ServiceRoutes)(nil).ServeOwned(nil, "")
 }
 
 func TestTheLocalServerSignsAsTheOperator(t *testing.T) {

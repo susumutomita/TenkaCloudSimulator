@@ -17,42 +17,58 @@ import (
 	"time"
 )
 
-// Only record the binding and expiry of grants issued by this process's
-// pinned STS backend. The router has no role signing key and cannot mint
+// emulatorRoleGrants records the sessions of roles that this process's pinned
+// STS backend issued. The router has no role signing key and cannot mint
 // operations on behalf of a role. The issuer authenticates the original
 // signature and evaluates its own IAM policy.
 //
-// Stack provisioning is the exception. It must change a template, which the
-// role's signature covers, so keep retains the signing key in memory until
-// the grant expires.
+// Two uses need more, so keep retains the signing keys in memory until the
+// grant expires. Stack provisioning changes a template, which the role's
+// signature covers. A request for a service of Tenka never reaches the issuer.
 type emulatorRoleGrants struct {
-	mu    sync.Mutex
-	until map[[32]byte]time.Time
-	keep  bool
-	keys  map[[32]byte]string
+	mu     sync.Mutex
+	keep   bool
+	grants map[[32]byte]roleGrant
 }
 
-// signer returns the identity of a live grant, without a key unless kept.
-func (g *emulatorRoleGrants) signer(key, token string) signer {
+// roleGrant is one issued session.
+type roleGrant struct {
+	signer  // the secret is empty unless kept
+	until   time.Time
+	session string // the ID of the role and the name of the session
+	limited bool   // the session may do less, or something else, than its role
+}
+
+// find returns a live grant.
+func (g *emulatorRoleGrants) find(key, token string, now time.Time) (roleGrant, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return signer{key, g.keys[roleGrantID(key, token)], token}
+	grant := g.grants[roleGrantID(key, token)]
+	return grant, now.Before(grant.until)
 }
 
 func roleGrantID(key, token string) [32]byte {
 	return sha256.Sum256([]byte(key + "\x00" + token))
 }
 
-func (g *emulatorRoleGrants) remember(data []byte, now time.Time) bool {
+// plainRoleRequest lists the parameters that leave a session with exactly the
+// permissions of its role. A session policy narrows them, and a condition can
+// depend on a session tag.
+var plainRoleRequest = []string{"Action", "Version", "RoleArn", "RoleSessionName", "DurationSeconds", "ExternalId"}
+
+// remember records the session in response, the issuer's answer to request.
+func (g *emulatorRoleGrants) remember(request, response []byte, now time.Time) bool {
 	var doc struct {
 		XMLName xml.Name `xml:"AssumeRoleResponse"`
 		Results []struct {
 			Credentials []struct {
 				AccessKeyId, SecretAccessKey, SessionToken, Expiration []string
 			} `xml:"Credentials"`
+			Session string `xml:"AssumedRoleUser>AssumedRoleId"`
 		} `xml:"AssumeRoleResult"`
 	}
-	if len(data) > 128<<10 || xml.Unmarshal(data, &doc) != nil || len(doc.Results) != 1 || len(doc.Results[0].Credentials) != 1 {
+	form, err := url.ParseQuery(string(request))
+	if err != nil || len(response) > 128<<10 || xml.Unmarshal(response, &doc) != nil || len(doc.Results) != 1 || len(doc.Results[0].Credentials) != 1 {
 		return false
 	}
 	c := doc.Results[0].Credentials[0]
@@ -66,36 +82,34 @@ func (g *emulatorRoleGrants) remember(data []byte, now time.Time) bool {
 		len(token) < 8 || len(token) > 16384 {
 		return false
 	}
+	grant := roleGrant{signer: signer{key: key, token: token}, until: exp, session: doc.Results[0].Session}
+	for name := range form {
+		grant.limited = grant.limited || !slices.Contains(plainRoleRequest, name)
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	for hash, end := range g.until {
-		if !now.Before(end) {
-			delete(g.until, hash)
+	for id, grant := range g.grants {
+		if !now.Before(grant.until) {
+			delete(g.grants, id)
 		}
 	}
 	id := roleGrantID(key, token)
-	if _, duplicate := g.until[id]; duplicate || len(g.until) >= 1024 {
+	if _, duplicate := g.grants[id]; duplicate || len(g.grants) >= 1024 {
 		return false
 	}
-	g.until[id] = exp
+	if g.grants == nil {
+		g.grants = map[[32]byte]roleGrant{}
+	}
 	if g.keep && len(c.SecretAccessKey) == 1 {
-		if g.keys == nil {
-			g.keys = map[[32]byte]string{}
-		}
-		g.keys[id] = c.SecretAccessKey[0]
+		grant.secret = c.SecretAccessKey[0]
 		time.AfterFunc(exp.Sub(now), func() {
 			g.mu.Lock()
 			defer g.mu.Unlock()
-			delete(g.keys, id)
+			delete(g.grants, id)
 		})
 	}
+	g.grants[id] = grant
 	return true
-}
-
-func (g *emulatorRoleGrants) issued(key, token string, now time.Time) bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return now.Before(g.until[roleGrantID(key, token)])
 }
 
 // ForwardEmulatorRole has no access to the operator signer, native
@@ -116,8 +130,13 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 		return deny()
 	}
 	sig, err := parseScopedSignature(r, routes, true)
-	if !routes.roles.issued(sig.key, token, time.Now()) {
+	grant, live := routes.roles.find(sig.key, token, time.Now())
+	if !live {
 		return deny()
+	}
+	delegated := routes.delegated(sig.service) || routes.groupDelegated(sig.service, r.Header.Get("X-Amz-Target"))
+	if delegated || routes.calls.serves(sig.service) {
+		err = nil // parseScopedSignature knows services, not their operations
 	}
 	if err == nil {
 		err = relayable(r, sig.service)
@@ -126,11 +145,18 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 		refusal.Write(w, r)
 		return true
 	}
+	if err != nil {
+		return deny()
+	}
 	signed := ";" + sig.headers + ";"
 	for _, name := range []string{"x-amz-security-token", "host", "x-amz-date"} {
 		if !strings.Contains(signed, ";"+name+";") {
 			return deny()
 		}
+	}
+	if !delegated {
+		routes.calls.answer(w, r, sig, grant)
+		return true
 	}
 	w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
 	limit := allowTime(w, sig.service)
@@ -154,7 +180,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 		return deny()
 	}
 	var as *signer
-	if caller := routes.roles.signer(sig.key, token); caller.secret != "" {
+	if caller := grant.signer; caller.secret != "" {
 		if !caller.verify(r, sig, body, time.Now()) {
 			return deny()
 		}

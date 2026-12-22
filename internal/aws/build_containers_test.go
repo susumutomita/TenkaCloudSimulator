@@ -109,7 +109,7 @@ func weatherBuild(t *testing.T, run string, lifetime time.Duration, answer http.
 		return 200, fmt.Sprintf("<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>ASIAWEATHER</AccessKeyId><SecretAccessKey>synthetic-key</SecretAccessKey><SessionToken>session-%d</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
 			issued, time.Now().Add(lifetime).UTC().Format(time.RFC3339))
 	})
-	routes := &ServiceRoutes{external: map[string]bool{"codebuild": false, "iam": true, "sts": true}, emulator: emulator, roles: &emulatorRoleGrants{until: map[[32]byte]time.Time{}}}
+	routes := &ServiceRoutes{external: map[string]bool{"codebuild": false, "iam": true, "sts": true}, emulator: emulator, roles: &emulatorRoleGrants{}}
 	builds, err := NewContainerBuilds(BuildOptions{Engine: engine, Images: []string{"aws/codebuild/standard:7.0=weather:1"}}, routes)
 	if err != nil {
 		t.Fatal(err)
