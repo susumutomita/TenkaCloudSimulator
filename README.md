@@ -156,6 +156,11 @@ Every operation of a delegated service reaches the AWS Emulator, which owns
 its parameters, results and errors. S3 objects can have any size. See
 [the limits of a delegated request](docs/aws-service-routing.md#dispatch-rules).
 
+A Node.js function that gets Tenka's compatibility layer can also call the
+[token and revocation endpoints of a user pool
+domain](docs/aws-service-routing.md#token-endpoints-of-user-pool-domains) that
+the emulator serves. The emulator drops its `Authorization` header.
+
 Node.js functions in the AWS Emulator can call hosts outside it if you
 [select each host](docs/aws-service-routing.md#let-functions-reach-selected-hosts)
 with `--aws-lambda-host`. Tenka then sends these requests to the real host or to
