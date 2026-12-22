@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -67,10 +68,13 @@ type relayed struct {
 // relayFront is a simulator in front of an emulator that records requests.
 func relayFront(t *testing.T, services []string, answer http.HandlerFunc) (front *httptest.Server, routes *ServiceRoutes, operator string, seen func() []relayed) {
 	t.Helper()
+	var mu sync.Mutex
 	var requests []relayed
 	emulator := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
 		requests = append(requests, relayed{r.Method, r.RequestURI, string(body), r.Header, r.Host, r.ContentLength})
+		mu.Unlock()
 		if answer != nil {
 			answer(w, r)
 		}
@@ -100,7 +104,11 @@ func relayFront(t *testing.T, services []string, answer http.HandlerFunc) (front
 		}
 	}))
 	t.Cleanup(front.Close)
-	return front, routes, authority.operator, func() []relayed { return requests }
+	return front, routes, authority.operator, func() []relayed {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(requests)
+	}
 }
 
 // deliver sends a prepared request over a real connection to the front.
@@ -234,9 +242,9 @@ func TestTheOperatorsSignatureCoversTheRequest(t *testing.T) {
 	if status, _, _ := deliver(t, front, object); status != http.StatusBadGateway {
 		t.Errorf("a changed object: %d", status)
 	}
-	count = len(seen())
-	removed := signedAs("TCSIMOPERATOR", operator, "s3", "PUT", "/archive/log", "/archive/log", "", map[string]string{"X-Amz-Content-Sha256": payloadHash([]byte("one"))}, nil)
-	if status, _, _ := deliver(t, front, removed); status != http.StatusForbidden || len(seen()) != count {
+	// The end of that request can still reach the owner.
+	removed := signedAs("TCSIMOPERATOR", operator, "s3", "PUT", "/archive/empty", "/archive/empty", "", map[string]string{"X-Amz-Content-Sha256": payloadHash([]byte("one"))}, nil)
+	if status, _, _ := deliver(t, front, removed); status != http.StatusForbidden || slices.ContainsFunc(seen(), func(r relayed) bool { return r.uri == "/archive/empty" }) {
 		t.Errorf("a removed content: %d", status)
 	}
 }
