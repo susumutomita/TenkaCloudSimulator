@@ -182,11 +182,11 @@ ExactReadback == last.kind = "verify" => last.proof
 VerifiedBeforeOutput ==
     last.kind = "write" => last.client \in checked /\ last.proof
 
-\* Reads of users, of the organization and of a user's assignments need one
-\* consent each. Authorization is evaluated on the issuing listener and the
+\* Reads of users, of the organization and of a user's assignments, and
+\* invitations need one consent each. Authorization is evaluated on the issuing listener and the
 \* permissions captured at token issuance (held). Later consent cannot upgrade
 \* an older token.
-Resources == {"users", "organization", "assignments"}
+Resources == {"users", "organization", "assignments", "invitations"}
 ConsentFor(resource) == resource
 CanReadTenant(c, same, resource, held) ==
     same /\ ConsentFor(resource) \in held /\ c \in live
