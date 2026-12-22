@@ -12616,6 +12616,7 @@ REQUIRED_SOURCE_SCOPES['FederatedPoolSignIn'] = {
     'internal/aws/cognitoidp/hosted_saml.go',
     'internal/aws/delegation_routes.go',
     'internal/aws/provision_channel.go',
+    'internal/aws/routed_role.go',
     'internal/aws/routed_signin.go',
     'internal/aws/routed_signin_test.go',
     'internal/aws/service_routes.go',

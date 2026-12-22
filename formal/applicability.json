@@ -343,7 +343,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "51f5f9ef6e1db26b4aa3ed5fb99650c1ca0072ef6d1fb4b08b75ac5b35aaef5e",
+      "sha256": "53e6b2c633236502f6f733efa2d7c7605f7e060fcf95d388c25bdaf2b2a7cace",
       "disposition": "formal-infrastructure",
       "reason": "Registers the policy admission, stack preparation and federated sign-in models.",
       "models": []
@@ -1405,7 +1405,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "68791fa4b7035da5c21971bb3c22c841a0524c1e1193304b5a03fb4a12cf0d07",
+      "sha256": "891a92e9c29503d65bc95221f89be7016deeba036f9d92649864f70329bce700",
       "disposition": "formal-infrastructure",
       "reason": "Requires the three models, their invariants and their negative controls.",
       "models": []
