@@ -270,7 +270,12 @@ resolve:
   through this update and later ones. To end the policy, set `MfaConfiguration`
   to `OFF`. The update is refused if a template function computed the mode, or if
   the policy file no longer gives user pools to Tenka. State the MFA properties
-  in the template then. The tags of a scalable target move to
+  in the template then. An update of a pool with this resource is also refused if
+  the template states only one of `MfaConfiguration` and `EnabledMfas`, or if a
+  condition can leave one of them out, with `AWS::NoValue` anywhere in its value.
+  Tenka does not evaluate conditions. An update whose template generates resources
+  with `Fn::ForEach` must state such a pool, and a bucket deployment, under its own
+  name. The tags of a scalable target move to
   `<logical ID>TenkaTags`, of type `Custom::TenkaScalableTargetTags`. If an
   update removes the tags, Tenka removes them from the target.
 - A bucket deployment calls Tenka instead of its function. Tenka copies the

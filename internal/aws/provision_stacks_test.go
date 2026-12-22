@@ -1157,6 +1157,11 @@ func TestAPoolKeepsItsMFAThroughUpdatesThatLeaveItOut(t *testing.T) {
 			}
 		}
 	}
+	// The condition decides in the emulator whether the pool loses its policy.
+	const perhapsOff = `"MfaConfiguration":{"Fn::If":["TurnOff","OFF",{"Ref":"AWS::NoValue"}]}`
+	if w := send(routes, updateStack(pool(`"UserPoolName":"b",`+perhapsOff))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Pool: the template leaves out MfaConfiguration") || f.stack != nil {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
 	// A policy that no longer gives pools to Tenka cannot keep it.
 	for name, types := range map[string][]string{"another type": {"AWS::IAM::Role"}, "no type": nil} {
 		other := typedRoutes(t, f, types)
@@ -1166,6 +1171,9 @@ func TestAPoolKeepsItsMFAThroughUpdatesThatLeaveItOut(t *testing.T) {
 			}
 		}
 		prepared := f.template
+		if w := send(other, updateStack(pool(`"UserPoolName":"b",`+perhapsOff))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Pool: the template leaves out MfaConfiguration") || f.stack != nil {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+		}
 		for _, form := range []url.Values{updateStack(pool(`"MfaConfiguration":"OFF"`)), {"Action": {"UpdateStack"}, "StackName": {"s"}, "UsePreviousTemplate": {"true"}}} {
 			if w := send(other, form); w.Code != http.StatusOK || f.stack.Encode() != form.Encode() {
 				t.Errorf("%s: %d %s, sent %v", name, w.Code, w.Body, f.stack)
