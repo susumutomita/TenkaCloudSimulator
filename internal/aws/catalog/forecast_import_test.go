@@ -142,8 +142,8 @@ func TestForecastImportJobComputesFieldStatisticsOverHTTP(t *testing.T) {
 	want := map[string]string{
 		"item_id":      `{"Count":4,"CountDistinct":2,"CountNan":0,"CountNull":0}`,
 		"timestamp":    `{"Count":4,"CountDistinct":2,"CountNan":0,"CountNull":0}`,
-		"target_value": `{"Avg":2.6666666666666665,"Count":4,"CountDistinct":4,"CountNan":1,"CountNull":0,"Max":"4","Min":"1.5","Stddev":1.0274023338281626}`,
-		"units":        `{"Avg":5,"Count":3,"CountDistinct":3,"CountNan":0,"CountNull":1,"Max":"7","Min":"3","Stddev":1.6329931618554525}`,
+		"target_value": `{"Avg":2.6666666666666665,"Count":4,"CountDistinct":4,"CountNan":1,"CountNull":0,"Max":"4","Min":"1.5","Stddev":1.0274023338281628}`,
+		"units":        `{"Avg":5,"Count":3,"CountDistinct":3,"CountNan":0,"CountNull":1,"Max":"7","Min":"3","Stddev":1.632993161855452}`,
 	}
 	for field, expected := range want {
 		got, _ := json.Marshal(stats[field])
@@ -173,6 +173,33 @@ func TestForecastImportJobComputesFieldStatisticsOverHTTP(t *testing.T) {
 	}
 }
 
+// Each expected deviation is the exact one, rounded once to a float64.
+func TestForecastImportComputesAccurateDeviations(t *testing.T) {
+	h, fake := newForecastHarness(t)
+	dataset := h.fcDataset("sales", "TARGET_TIME_SERIES")
+	for name, c := range map[string]struct {
+		values []string
+		want   string
+	}{
+		"close": {[]string{"100000000", "100000002"}, "1"},
+		"large": {[]string{"5.2e152", "1.3397720458579197e154"}, "6.4388602292895984e+153"},
+		"fused": {[]string{"0.1", "1.1", "1.7"}, "0.6599663291074443"},
+		"same":  {[]string{"0.1", "0.1", "0.1"}, "0"},
+	} {
+		var data strings.Builder
+		for _, value := range c.values {
+			data.WriteString("a,2026-01-01 00:00:00," + value + ",1\n")
+		}
+		fake.objects["data/"+name+".csv"] = []byte(data.String())
+		expect(t, h.fc("CreateDatasetImportJob", fcImport(name, dataset, "s3://data/"+name+".csv", nil)), 200, "")
+		job := h.fcJob("arn:aws:forecast:us-east-1:000000000000:dataset-import-job/sales/" + name)
+		stats, _ := job["FieldStatistics"].(map[string]any)["target_value"].(map[string]any)
+		if job["Status"] != "ACTIVE" || stats["Stddev"] != json.Number(c.want) {
+			t.Errorf("%s: %v, want %s", name, job, c.want)
+		}
+	}
+}
+
 // Data the import cannot use fails the job with a message and leaves the
 // dataset's imported data as it was.
 func TestForecastImportFailuresRecordCreateFailed(t *testing.T) {
@@ -194,6 +221,8 @@ func TestForecastImportFailuresRecordCreateFailed(t *testing.T) {
 		{"control", "data/x.csv", "a\x00b,2026-01-01 00:00:00,1,1\n", fcRole, "", "control character"},
 		{"quote", "data/q.csv", "\"a,2026-01-01 00:00:00,1,1\n", fcRole, "", "not valid CSV"},
 		{"norows", "data/z.csv", "", fcRole, "", "no rows"},
+		{"sum", "data/s.csv", strings.Repeat("a,2026-01-01 00:00:00,1.7e308,1\n", 2), fcRole, "", "statistics of attribute target_value are too large"},
+		{"spread", "data/p.csv", "a,2026-01-01 00:00:00,1e200,1\na,2026-01-02 00:00:00,-1e200,1\n", fcRole, "", "statistics of attribute target_value are too large"},
 		{"missing", "data/none.csv", "", fcRole, "", "does not exist"},
 		{"untrusted", "data/u.csv", fcCSV, "arn:aws:iam::000000000000:role/other", "", "cannot assume"},
 		{"denied", "data/v.csv", fcCSV, "arn:aws:iam::000000000000:role/narrow", "", "not allowed s3:GetObject"},
