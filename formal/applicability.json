@@ -1,164 +1,69 @@
 {
   "version": 1,
-  "base_sha": "4a7e4ab970e5da5a74161498c2d0e88945c6f8fc",
+  "base_sha": "5bf7a55449968f24111064952075efac69a4021c",
   "changes": [
     {
-      "path": "README.md",
-      "sha256": "fb67b6738d70817efd72aa2e05aa95f969452a9eb74425c69796de6143defe03",
+      "path": "internal/legal/assets/SCALAR-BUNDLED-NOTICES.txt",
+      "sha256": "3efa44ec64d5f33d21e66a40991f8d42596b48f34ae96f1eddd8541d17d5d8b1",
       "disposition": "documentation",
-      "reason": "Documents the supported request forms and the limits of provider ownership.",
+      "reason": "Rebuilt license notices for the bundled API reference dependencies. No runtime behavior changes.",
       "models": []
     },
     {
-      "path": "docs/aws-service-routing.md",
-      "sha256": "e6f6d1181ee4de94a511f6bcddbb45e6b786fab31f4c601a4b373740946d0336",
+      "path": "internal/server/apidocs/scalar.js",
+      "sha256": "5f34077817aad5eec71905780f7f96dc8502448e5d4f916e80f11138d21b95f2",
+      "disposition": "presentation",
+      "reason": "Generated Scalar reference asset or build metadata from the updated dependency lock. No service or state transition changes.",
+      "models": []
+    },
+    {
+      "path": "third_party/SCALAR-BUNDLED-NOTICES.txt",
+      "sha256": "3efa44ec64d5f33d21e66a40991f8d42596b48f34ae96f1eddd8541d17d5d8b1",
       "disposition": "documentation",
-      "reason": "Documents the supported request forms and the limits of provider ownership.",
+      "reason": "Rebuilt license notices for the bundled API reference dependencies. No runtime behavior changes.",
       "models": []
     },
     {
-      "path": "docs/design/0001-go-standalone.md",
-      "sha256": "69003d88978208e961d327bf930d59fb2ef145476dbb8a4621b8c8668df3db14",
+      "path": "third_party/color-picker-removal.json",
+      "sha256": "bc1b5978346b5c5413ac60bdd162b149d4a6cd8a0920e60aabad8466512e9fd9",
       "disposition": "documentation",
-      "reason": "Documents the supported request forms and the limits of provider ownership.",
+      "reason": "Tracks the generated reference bundle and dependency inventory for the pinned HTML parser update.",
       "models": []
     },
     {
-      "path": "internal/aws/cloudformation.go",
-      "sha256": "08c6cfcf5e4d24a163a30d108bacc17924e066a4c5381d22cce1b0a9cc341db3",
-      "disposition": "modeled",
-      "reason": "Requires native IAM ownership for catalog attachments and preserves the existing checked transaction for roles with inline policies.",
-      "models": [
-        {
-          "id": "IAMBuiltinPinTransaction",
-          "properties": [
-            "PinPreserved",
-            "RequestedAttachmentACK",
-            "FailureAtomic",
-            "CustomerFrame"
-          ],
-          "limits": "The model describes an admitted pin transaction. Role classification, route selection, and actual document contents require implementation tests."
-        },
-        {
-          "id": "CFNNativeIAMTransaction",
-          "properties": [
-            "AdmissionSound",
-            "RequestedStateACK",
-            "FailureAtomic"
-          ],
-          "limits": "Covers native transaction effects, not the concrete IAM route configuration or SDK serialization."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/iam_cfn_pinned_inline_test.go",
-      "sha256": "f5f00209adc6133205e500664443ef4854b5fa428313f1b3918f4115c5c05e48",
-      "disposition": "test-support",
-      "reason": "Exercises successful operations and refusals without changing runtime behavior.",
+      "path": "third_party/scalar-bundled-packages.json",
+      "sha256": "e95fe2b17090adba1fd4df59522a4adae2f7af68bc8dba222115ea5bd07ce444",
+      "disposition": "documentation",
+      "reason": "Tracks the generated reference bundle and dependency inventory for the pinned HTML parser update.",
       "models": []
     },
     {
-      "path": "internal/aws/iam_cloudformation.go",
-      "sha256": "3070d2501d8a0e006498c3d17a07ae11992044ac42f0ea33a79d176130e7305e",
-      "disposition": "modeled",
-      "reason": "Requires native IAM ownership for catalog attachments and preserves the existing checked transaction for roles with inline policies.",
-      "models": [
-        {
-          "id": "IAMBuiltinPinTransaction",
-          "properties": [
-            "PinPreserved",
-            "RequestedAttachmentACK",
-            "FailureAtomic",
-            "CustomerFrame"
-          ],
-          "limits": "The model describes an admitted pin transaction. Role classification, route selection, and actual document contents require implementation tests."
-        },
-        {
-          "id": "CFNNativeIAMTransaction",
-          "properties": [
-            "AdmissionSound",
-            "RequestedStateACK",
-            "FailureAtomic"
-          ],
-          "limits": "Covers native transaction effects, not the concrete IAM route configuration or SDK serialization."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/routed_pool_mfa.go",
-      "sha256": "d1a1de40db2136aec764fd1910e1116989795341bcc4c27841b8bf68a6c1f009",
-      "disposition": "modeled",
-      "reason": "Checks fresh inventory on admission and revalidates the original binding and software MFA before acknowledging an identical repeat request.",
-      "models": [
-        {
-          "id": "RoutedPoolMFA",
-          "properties": [
-            "ExplicitCreate",
-            "NewPoolOnly",
-            "EmptyInventory",
-            "AcknowledgedWrite",
-            "ExactReadback"
-          ],
-          "limits": "Covers first creation and MFA confirmation. Token syntax, request digest equality, provider responses and repeated reads are Go test obligations."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/routed_pool_mfa_test.go",
-      "sha256": "079194074630f336ca56e31168b6476f44290143fe167f415896986e7c8f50eb",
-      "disposition": "test-support",
-      "reason": "Exercises successful operations and refusals without changing runtime behavior.",
+      "path": "third_party/scalar.json",
+      "sha256": "a1ca9445ac0d350ea042dbead381fbe37ccf66ba0d0560ee077be6ed680ac5f9",
+      "disposition": "documentation",
+      "reason": "Tracks the generated reference bundle and dependency inventory for the pinned HTML parser update.",
       "models": []
     },
     {
-      "path": "internal/aws/routed_pool_retry_test.go",
-      "sha256": "286c2aaecc4e768b53c4a4d3494bb40d3c519bd0b02e82a79ccdc39bb8ccd4ff",
-      "disposition": "test-support",
-      "reason": "Exercises successful operations and refusals without changing runtime behavior.",
+      "path": "tools/scalar/bundle-digests.json",
+      "sha256": "5eab97a88d2f8955eef126d3373334f30cc7e95dc48d3e16199ab7fd02cf1d4c",
+      "disposition": "presentation",
+      "reason": "Generated Scalar reference asset or build metadata from the updated dependency lock. No service or state transition changes.",
       "models": []
     },
     {
-      "path": "internal/aws/routed_stacks.go",
-      "sha256": "578f65b5d2e521ef4e0ed8e95e0b9af78d93855a9f10ddc2dc474d70de94ee66",
-      "disposition": "modeled",
-      "reason": "Checks fresh inventory on admission and revalidates the original binding and software MFA before acknowledging an identical repeat request.",
-      "models": [
-        {
-          "id": "RoutedPoolMFA",
-          "properties": [
-            "ExplicitCreate",
-            "NewPoolOnly",
-            "EmptyInventory",
-            "AcknowledgedWrite",
-            "ExactReadback"
-          ],
-          "limits": "Covers first creation and MFA confirmation. Token syntax, request digest equality, provider responses and repeated reads are Go test obligations."
-        },
-        {
-          "id": "RoutedStackOwnership",
-          "properties": [
-            "ReadyPhysicalBindings",
-            "NoCrossAdoption"
-          ],
-          "limits": "The model constrains ownership. It does not model in-memory create token retention or encode the specific retry protocol."
-        }
-      ]
+      "path": "tools/scalar/bundle-inputs.json",
+      "sha256": "4a280dae22d701974af5f76f672f4a234920902d0085bbd228fd63b8f0ca28fd",
+      "disposition": "presentation",
+      "reason": "Generated Scalar reference asset or build metadata from the updated dependency lock. No service or state transition changes.",
+      "models": []
     },
     {
-      "path": "internal/server/server.go",
-      "sha256": "598bad45b318f200afaef8e5865e7160ee65ff1f905be665b63b42ff28674126",
-      "disposition": "modeled",
-      "reason": "Passes the existing service selection to the stack store so attachment operations honor the selected IAM owner.",
-      "models": [
-        {
-          "id": "AWSServiceRouting",
-          "properties": [
-            "SelectedOnce",
-            "AuthorizedSource"
-          ],
-          "limits": "The model captures provider selection. Constructor plumbing and the stack store guard are checked in Go."
-        }
-      ]
+      "path": "tools/scalar/package-lock.json",
+      "sha256": "47781dd9a92a94b4a2f16248805a55de69502b84cd2ee869f619b6ee5684b62d",
+      "disposition": "presentation",
+      "reason": "Pins the two HTML processing dependencies and their parse5 and entities dependencies for the API reference build only.",
+      "models": []
     }
   ]
 }

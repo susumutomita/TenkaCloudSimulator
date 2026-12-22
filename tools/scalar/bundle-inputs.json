@@ -93032,7 +93032,7 @@
       "format": "esm"
     },
     "node_modules/parse5/dist/tokenizer/preprocessor.js": {
-      "bytes": 7021,
+      "bytes": 7816,
       "imports": [
         {
           "path": "node_modules/parse5/dist/common/unicode.js",
@@ -93052,51 +93052,41 @@
       "imports": [],
       "format": "esm"
     },
-    "node_modules/entities/dist/esm/generated/decode-data-html.js": {
-      "bytes": 47771,
+    "node_modules/entities/dist/decode-codepoint.js": {
+      "bytes": 2409,
       "imports": [],
       "format": "esm"
     },
-    "node_modules/entities/dist/esm/generated/decode-data-xml.js": {
-      "bytes": 325,
+    "node_modules/entities/dist/generated/decode-data-html.js": {
+      "bytes": 26305,
       "imports": [],
       "format": "esm"
     },
-    "node_modules/entities/dist/esm/decode-codepoint.js": {
-      "bytes": 2098,
+    "node_modules/entities/dist/internal/decode-data-format.js": {
+      "bytes": 6523,
       "imports": [],
       "format": "esm"
     },
-    "node_modules/entities/dist/esm/decode.js": {
-      "bytes": 20168,
+    "node_modules/entities/dist/decode.js": {
+      "bytes": 44274,
       "imports": [
         {
-          "path": "node_modules/entities/dist/esm/generated/decode-data-html.js",
-          "kind": "import-statement",
-          "original": "./generated/decode-data-html.js"
-        },
-        {
-          "path": "node_modules/entities/dist/esm/generated/decode-data-xml.js",
-          "kind": "import-statement",
-          "original": "./generated/decode-data-xml.js"
-        },
-        {
-          "path": "node_modules/entities/dist/esm/decode-codepoint.js",
+          "path": "node_modules/entities/dist/decode-codepoint.js",
           "kind": "import-statement",
           "original": "./decode-codepoint.js"
         },
         {
-          "path": "node_modules/entities/dist/esm/generated/decode-data-html.js",
+          "path": "node_modules/entities/dist/generated/decode-data-html.js",
           "kind": "import-statement",
           "original": "./generated/decode-data-html.js"
         },
         {
-          "path": "node_modules/entities/dist/esm/generated/decode-data-xml.js",
+          "path": "node_modules/entities/dist/internal/decode-data-format.js",
           "kind": "import-statement",
-          "original": "./generated/decode-data-xml.js"
+          "original": "./internal/decode-data-format.js"
         },
         {
-          "path": "node_modules/entities/dist/esm/decode-codepoint.js",
+          "path": "node_modules/entities/dist/decode-codepoint.js",
           "kind": "import-statement",
           "original": "./decode-codepoint.js"
         }
@@ -93109,7 +93099,7 @@
       "format": "esm"
     },
     "node_modules/parse5/dist/tokenizer/index.js": {
-      "bytes": 98124,
+      "bytes": 110021,
       "imports": [
         {
           "path": "node_modules/parse5/dist/tokenizer/preprocessor.js",
@@ -93127,7 +93117,7 @@
           "original": "../common/token.js"
         },
         {
-          "path": "node_modules/entities/dist/esm/decode.js",
+          "path": "node_modules/entities/dist/decode.js",
           "kind": "import-statement",
           "original": "entities/decode"
         },
@@ -93145,7 +93135,7 @@
       "format": "esm"
     },
     "node_modules/parse5/dist/parser/open-element-stack.js": {
-      "bytes": 10918,
+      "bytes": 27197,
       "imports": [
         {
           "path": "node_modules/parse5/dist/common/html.js",
@@ -93156,12 +93146,12 @@
       "format": "esm"
     },
     "node_modules/parse5/dist/parser/formatting-element-list.js": {
-      "bytes": 4301,
+      "bytes": 7382,
       "imports": [],
       "format": "esm"
     },
     "node_modules/parse5/dist/tree-adapters/default.js": {
-      "bytes": 5232,
+      "bytes": 7791,
       "imports": [
         {
           "path": "node_modules/parse5/dist/common/html.js",
@@ -93194,7 +93184,7 @@
       "format": "esm"
     },
     "node_modules/parse5/dist/parser/index.js": {
-      "bytes": 107124,
+      "bytes": 111705,
       "imports": [
         {
           "path": "node_modules/parse5/dist/tokenizer/index.js",
@@ -93249,13 +93239,13 @@
       ],
       "format": "esm"
     },
-    "node_modules/entities/dist/esm/escape.js": {
-      "bytes": 4081,
+    "node_modules/entities/dist/escape.js": {
+      "bytes": 5670,
       "imports": [],
       "format": "esm"
     },
     "node_modules/parse5/dist/serializer/index.js": {
-      "bytes": 5269,
+      "bytes": 5921,
       "imports": [
         {
           "path": "node_modules/parse5/dist/common/html.js",
@@ -93263,7 +93253,7 @@
           "original": "../common/html.js"
         },
         {
-          "path": "node_modules/entities/dist/esm/escape.js",
+          "path": "node_modules/entities/dist/escape.js",
           "kind": "import-statement",
           "original": "entities/escape"
         },
@@ -93276,7 +93266,7 @@
       "format": "esm"
     },
     "node_modules/parse5/dist/index.js": {
-      "bytes": 1355,
+      "bytes": 1370,
       "imports": [
         {
           "path": "node_modules/parse5/dist/parser/index.js",
@@ -93332,7 +93322,7 @@
       "format": "esm"
     },
     "node_modules/hast-util-from-html/lib/index.js": {
-      "bytes": 4791,
+      "bytes": 4908,
       "imports": [
         {
           "path": "node_modules/devlop/lib/default.js",
@@ -117827,37 +117817,37 @@
           "bytesInOutput": 4016
         },
         "node_modules/parse5/dist/tokenizer/preprocessor.js": {
-          "bytesInOutput": 2874
+          "bytesInOutput": 3016
         },
         "node_modules/parse5/dist/common/token.js": {
           "bytesInOutput": 432
         },
-        "node_modules/entities/dist/esm/generated/decode-data-html.js": {
-          "bytesInOutput": 47206
+        "node_modules/entities/dist/decode-codepoint.js": {
+          "bytesInOutput": 288
         },
-        "node_modules/entities/dist/esm/generated/decode-data-xml.js": {
-          "bytesInOutput": 18
+        "node_modules/entities/dist/generated/decode-data-html.js": {
+          "bytesInOutput": 25609
         },
-        "node_modules/entities/dist/esm/decode-codepoint.js": {
-          "bytesInOutput": 634
+        "node_modules/entities/dist/internal/decode-data-format.js": {
+          "bytesInOutput": 1394
         },
-        "node_modules/entities/dist/esm/decode.js": {
-          "bytesInOutput": 4745
+        "node_modules/entities/dist/decode.js": {
+          "bytesInOutput": 6234
         },
         "node_modules/parse5/dist/common/html.js": {
           "bytesInOutput": 8580
         },
         "node_modules/parse5/dist/tokenizer/index.js": {
-          "bytesInOutput": 46509
+          "bytesInOutput": 51181
         },
         "node_modules/parse5/dist/parser/open-element-stack.js": {
-          "bytesInOutput": 5318
+          "bytesInOutput": 11155
         },
         "node_modules/parse5/dist/parser/formatting-element-list.js": {
-          "bytesInOutput": 1652
+          "bytesInOutput": 2943
         },
         "node_modules/parse5/dist/tree-adapters/default.js": {
-          "bytesInOutput": 2375
+          "bytesInOutput": 2866
         },
         "node_modules/parse5/dist/common/doctype.js": {
           "bytesInOutput": 3161
@@ -117866,13 +117856,10 @@
           "bytesInOutput": 3649
         },
         "node_modules/parse5/dist/parser/index.js": {
-          "bytesInOutput": 47420
-        },
-        "node_modules/entities/dist/esm/escape.js": {
-          "bytesInOutput": 198
+          "bytesInOutput": 49354
         },
         "node_modules/parse5/dist/serializer/index.js": {
-          "bytesInOutput": 205
+          "bytesInOutput": 199
         },
         "node_modules/parse5/dist/index.js": {
           "bytesInOutput": 242
@@ -117881,7 +117868,7 @@
           "bytesInOutput": 9512
         },
         "node_modules/hast-util-from-html/lib/index.js": {
-          "bytesInOutput": 1290
+          "bytesInOutput": 1277
         },
         "node_modules/hast-util-from-html/index.js": {
           "bytesInOutput": 23
@@ -118508,13 +118495,13 @@
           "bytesInOutput": 274
         },
         "node_modules/@scalar/api-client/dist/components/HelpfulLink.vue.js": {
-          "bytesInOutput": 33
+          "bytesInOutput": 35
         },
         "node_modules/@scalar/helpers/dist/http/http-headers.js": {
           "bytesInOutput": 15444
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/Headers.vue.script.js": {
-          "bytesInOutput": 1433
+          "bytesInOutput": 1434
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/Headers.vue.js": {
           "bytesInOutput": 35
@@ -118523,49 +118510,49 @@
           "bytesInOutput": 233
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/helpers/process-response-body.js": {
-          "bytesInOutput": 513
+          "bytesInOutput": 514
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/ResponseBodyDownload.vue.script.js": {
           "bytesInOutput": 770
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/ResponseBodyDownload.vue.js": {
-          "bytesInOutput": 33
+          "bytesInOutput": 35
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/ResponseBodyInfo.vue.js": {
-          "bytesInOutput": 236
+          "bytesInOutput": 238
         },
         "node_modules/jsonc-parser/lib/esm/impl/scanner.js": {
-          "bytesInOutput": 4569
+          "bytesInOutput": 4571
         },
         "node_modules/jsonc-parser/lib/esm/impl/string-intern.js": {
           "bytesInOutput": 480
         },
         "node_modules/jsonc-parser/lib/esm/impl/format.js": {
-          "bytesInOutput": 2329
+          "bytesInOutput": 2331
         },
         "node_modules/jsonc-parser/lib/esm/impl/parser.js": {
-          "bytesInOutput": 103
+          "bytesInOutput": 104
         },
         "node_modules/jsonc-parser/lib/esm/impl/edit.js": {
           "bytesInOutput": 132
         },
         "node_modules/jsonc-parser/lib/esm/main.js": {
-          "bytesInOutput": 2124
+          "bytesInOutput": 2125
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/helpers/prettify-jsonc-string.js": {
-          "bytesInOutput": 156
+          "bytesInOutput": 157
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/ResponseBodyRaw.vue.script.js": {
-          "bytesInOutput": 1499
+          "bytesInOutput": 1500
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/ResponseBodyRaw.vue.js": {
           "bytesInOutput": 76
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/helpers/prettify-ndjson.js": {
-          "bytesInOutput": 123
+          "bytesInOutput": 124
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/ResponseBodyPreview.vue.script.js": {
-          "bytesInOutput": 1923
+          "bytesInOutput": 1924
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/ResponseBodyPreview.vue.js": {
           "bytesInOutput": 78
@@ -118577,22 +118564,22 @@
           "bytesInOutput": 35
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/ResponseBody.vue.script.js": {
-          "bytesInOutput": 2312
+          "bytesInOutput": 2315
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/ResponseBody.vue.js": {
           "bytesInOutput": 78
         },
         "node_modules/@scalar/helpers/dist/formatters/format-bytes.js": {
-          "bytesInOutput": 317
+          "bytesInOutput": 319
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/ResponseBodyStreaming.vue.script.js": {
-          "bytesInOutput": 2688
+          "bytesInOutput": 2689
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/ResponseBodyStreaming.vue.js": {
           "bytesInOutput": 35
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/ResponseBodyVirtual.vue.script.js": {
-          "bytesInOutput": 991
+          "bytesInOutput": 993
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/ResponseBodyVirtual.vue.js": {
           "bytesInOutput": 35
@@ -118628,16 +118615,16 @@
           "bytesInOutput": 78
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/helpers/get-content-length.js": {
-          "bytesInOutput": 162
+          "bytesInOutput": 163
         },
         "node_modules/parse-ms/index.js": {
           "bytesInOutput": 625
         },
         "node_modules/pretty-ms/index.js": {
-          "bytesInOutput": 2018
+          "bytesInOutput": 2019
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/ResponseMetaInformation.vue.script.js": {
-          "bytesInOutput": 1650
+          "bytesInOutput": 1653
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/response-block/components/ResponseMetaInformation.vue.js": {
           "bytesInOutput": 35
@@ -118655,7 +118642,7 @@
           "bytesInOutput": 1452
         },
         "node_modules/@scalar/api-client/dist/components/HttpMethod/HttpMethod.vue.js": {
-          "bytesInOutput": 76
+          "bytesInOutput": 78
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/scalar-address-bar-block/helpers/is-placeholder-path.js": {
           "bytesInOutput": 120
@@ -118688,7 +118675,7 @@
           "bytesInOutput": 81
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/scalar-address-bar-block/components/AddressBarHistory.vue.script.js": {
-          "bytesInOutput": 1795
+          "bytesInOutput": 1796
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/scalar-address-bar-block/components/AddressBarHistory.vue.js": {
           "bytesInOutput": 78
@@ -118700,7 +118687,7 @@
           "bytesInOutput": 762
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/scalar-address-bar-block/components/AddressBar.vue.script.js": {
-          "bytesInOutput": 7775
+          "bytesInOutput": 7776
         },
         "node_modules/@scalar/api-client/dist/v2/blocks/scalar-address-bar-block/components/AddressBar.vue.js": {
           "bytesInOutput": 78
@@ -118724,10 +118711,10 @@
           "bytesInOutput": 35
         },
         "node_modules/@scalar/api-client/dist/v2/features/modal/use-lazy-api-client.js": {
-          "bytesInOutput": 624
+          "bytesInOutput": 626
         },
         "node_modules/@scalar/api-client/dist/v2/workspace-events.js": {
-          "bytesInOutput": 8339
+          "bytesInOutput": 8340
         },
         "node_modules/@scalar/components/dist/components/ScalarColorModeToggle/index.js": {
           "bytesInOutput": 34
@@ -118772,13 +118759,13 @@
           "bytesInOutput": 666
         },
         "node_modules/@scalar/json-magic/dist/diff/trie.js": {
-          "bytesInOutput": 504
+          "bytesInOutput": 510
         },
         "node_modules/@scalar/json-magic/dist/diff/utils.js": {
           "bytesInOutput": 578
         },
         "node_modules/@scalar/json-magic/dist/diff/merge.js": {
-          "bytesInOutput": 874
+          "bytesInOutput": 875
         },
         "node_modules/@scalar/json-magic/dist/diff/index.js": {
           "bytesInOutput": 35
@@ -118802,7 +118789,7 @@
           "bytesInOutput": 284
         },
         "node_modules/@scalar/openapi-upgrader/dist/2.0-to-3.0/upgrade-from-two-to-three.js": {
-          "bytesInOutput": 10860
+          "bytesInOutput": 10861
         },
         "node_modules/@scalar/openapi-upgrader/dist/2.0-to-3.0/index.js": {
           "bytesInOutput": 23
@@ -118817,7 +118804,7 @@
           "bytesInOutput": 23
         },
         "node_modules/@scalar/openapi-upgrader/dist/upgrade.js": {
-          "bytesInOutput": 406
+          "bytesInOutput": 408
         },
         "node_modules/@scalar/openapi-upgrader/dist/index.js": {
           "bytesInOutput": 23
@@ -119543,7 +119530,7 @@
           "bytesInOutput": 78
         },
         "node_modules/@scalar/api-client/dist/v2/features/modal/modal-events.js": {
-          "bytesInOutput": 1378
+          "bytesInOutput": 1379
         },
         "node_modules/@scalar/api-client/dist/v2/features/modal/helpers/resolve-route-parameters.js": {
           "bytesInOutput": 1275
@@ -119714,7 +119701,7 @@
           "bytesInOutput": 144
         },
         "node_modules/@scalar/agent-chat/dist/Chat.vue.script.js": {
-          "bytesInOutput": 1467
+          "bytesInOutput": 1469
         },
         "node_modules/@scalar/agent-chat/dist/Chat.vue.js": {
           "bytesInOutput": 35
@@ -119885,7 +119872,7 @@
           "bytesInOutput": 1729
         },
         "node_modules/@scalar/api-reference/dist/components/ApiReference.vue.script.js": {
-          "bytesInOutput": 22172
+          "bytesInOutput": 22174
         },
         "node_modules/@scalar/api-reference/dist/blocks/scalar-sdk-installation-instructions/helpers/renderable-sdks.js": {
           "bytesInOutput": 504
@@ -120923,7 +120910,7 @@
           "bytesInOutput": 39
         }
       },
-      "bytes": 5190709
+      "bytes": 5185834
     },
     "../../internal/server/apidocs/scalar.css.LEGAL.txt": {
       "imports": [],
