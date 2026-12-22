@@ -454,6 +454,26 @@ test("keeps the properties of a combined signal as Node.js has them", () => {
   }
 });
 
+test("reads the items of a sequence like Node.js", () => {
+  // The error and the number of reads of an iterator that gives these items and then throws.
+  const read = (any, items) => {
+    let [reads, closed] = [0, 0];
+    const next = () => {
+      if (reads === items.length) throw new Error(`read ${++reads}`);
+      return {value: items[reads++], done: false};
+    };
+    const result = outcome(() => any({[Symbol.iterator]: () => ({next, return: () => ({done: true, value: closed++})})}));
+    return [result, reads, closed];
+  };
+  const live = new AbortController().signal;
+  for (const items of [[1], [live, 1], [AbortSignal.abort("a"), null], [AbortSignal.abort("a")], []]) {
+    assert.deepEqual(read(AbortSignal.any, items), read(native.any.bind(AbortSignal), items), String(items.length));
+  }
+  for (const value of ["", 7, true, {[Symbol.iterator]: 1}]) {
+    assert.deepEqual(outcome(() => AbortSignal.any(value)), outcome(() => native.any.call(AbortSignal, value)), String(value));
+  }
+});
+
 test("follows a signal whose listeners stop the event", () => {
   for (const any of [AbortSignal.any, native.any.bind(AbortSignal)]) {
     const [source, other] = [new AbortController(), new AbortController()];

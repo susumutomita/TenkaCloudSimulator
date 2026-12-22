@@ -209,9 +209,16 @@ if (AbortSignal.any === undefined) {
   };
 }
 add(AbortSignal, "any", signals => {
-  if (typeof signals?.[Symbol.iterator] !== "function") throw invalid("signals", "a sequence");
-  const sources = [...signals];
-  if (!sources.every(source => source instanceof AbortSignal)) throw invalid("signals", "a sequence of AbortSignal");
+  const method = Object(signals) === signals ? signals[Symbol.iterator] : undefined;
+  if (typeof method !== "function") throw invalid("signals", "a sequence");
+  const sources = [];
+  // Like Node.js, the first item that is no signal ends the reading, and the
+  // iterator is not closed.
+  const iterator = method.call(signals);
+  for (let step = iterator.next(); !step.done; step = iterator.next()) {
+    if (!(step.value instanceof AbortSignal)) throw invalid("signals", "a sequence of AbortSignal");
+    sources.push(step.value);
+  }
   const aborted = sources.find(source => source.aborted);
   return aborted ? AbortSignal.abort(aborted.reason) : combine(sources);
 });
