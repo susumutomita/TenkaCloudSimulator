@@ -431,7 +431,7 @@ export default function CatalogView(props){
  return <CatalogViewBody key={scope==='named'?JSON.stringify([model,resource,region]):'catalog'} {...props}/>;
 }
 
-function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeRequest,ecrSettingsRequest,authenticationRequired,principal,catalog,onSaving,capabilities,initialTimestreamModel,initialTimestreamTable,initialAIOpsCatalog}){
+function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeRequest,ecrSettingsRequest,authenticationRequired,principal,catalog,onSaving,capabilities,initialTimestreamModel,initialTimestreamTable,initialAIOpsCatalog,onModel}){
  const {t}=useLocale();
  // Capabilities list compact summaries; the full native descriptors are
  // served separately so the capability document stays bounded.
@@ -442,6 +442,7 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
  const services=currentDiscovery?.services??null,descriptorError=currentDiscovery?.error;
  const namedReady=!named||currentDiscovery?.admitted===true;
  const [model,setModel]=useState(initialTimestreamModel??(initialAIOpsCatalog?'aiops':'')),[kind,setKind]=useState(initialTimestreamTable==='table'?'table':'');
+ useEffect(()=>{onModel?.(model)},[model,onModel]);
  const [parents,setParents]=useState([]),[parent,setParent]=useState(''),[items,setItems]=useState([]),[next,setNext]=useState('');
  const [grandparents,setGrandparents]=useState([]),[grandparent,setGrandparent]=useState('');
  // page is the view: list, create, detail or edit (as an AWS console's

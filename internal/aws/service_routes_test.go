@@ -92,6 +92,7 @@ func TestServiceRoutesSignedControlRequests(t *testing.T) {
 		{"codepipeline", "POST", "/", "application/x-amz-json-1.1", "CodePipeline_20150709.ListPipelines", `{}`},
 		{"ecr", "POST", "/", "application/x-amz-json-1.1", ecr, `{"maxResults":1}`},
 		{"lambda", "GET", settings, "", "", ""},
+		{"states", "POST", "/", "application/x-amz-json-1.0", "AWSStepFunctions.ListStateMachines", `{}`},
 	} {
 		t.Run(tc.service, func(t *testing.T) {
 			owner := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
