@@ -34,6 +34,9 @@ type ServiceRoutes struct {
 	stacks          *routedStacks
 	roles           *emulatorRoleGrants
 	provisioner     *stackProvisioner
+	channel         *provisionChannel
+	restoring       sync.WaitGroup
+	stopRestoring   context.CancelFunc
 	viewers         bool
 	browser         bool
 	federation      bool
@@ -228,8 +231,15 @@ func assignRoutes(flags []string) (*ServiceRoutes, error) {
 }
 
 func (r *ServiceRoutes) Close() {
-	if r != nil && r.provisioner != nil {
-		r.provisioner.channel.close()
+	if r != nil && r.stopRestoring != nil {
+		r.stopRestoring()
+		r.restoring.Wait()
+	}
+	if r != nil && r.signIn != nil {
+		r.signIn.Close()
+	}
+	if r != nil && r.channel != nil {
+		r.channel.close()
 	}
 	if r != nil && r.emulator != nil {
 		r.emulator.transport.CloseIdleConnections()
@@ -386,7 +396,57 @@ type localEmulator struct {
 	host, key, secret string
 	transport         *http.Transport
 	// pools is held exclusively while a sign-in has changed a user pool.
-	pools sync.RWMutex
+	pools gate
+}
+
+const gateReaders = 64
+
+// gate lets many readers or one writer in. A wait ends with its context.
+type gate struct {
+	once   sync.Once
+	places chan struct{} // A reader takes one place, a writer takes them all.
+	writer chan struct{}
+}
+
+func (g *gate) open() {
+	g.once.Do(func() { g.places, g.writer = make(chan struct{}, gateReaders), make(chan struct{}, 1) })
+}
+
+func enter(ctx context.Context, places chan struct{}) error {
+	if ctx.Err() == nil {
+		select {
+		case places <- struct{}{}:
+			return nil
+		case <-ctx.Done():
+		}
+	}
+	return fmt.Errorf("another change did not finish in time: %w", ctx.Err())
+}
+
+func (g *gate) read(ctx context.Context) (release func(), err error) {
+	g.open()
+	return func() { <-g.places }, enter(ctx, g.places)
+}
+
+func (g *gate) write(ctx context.Context) (release func(), err error) {
+	g.open()
+	if err := enter(ctx, g.writer); err != nil {
+		return nil, err
+	}
+	taken := 0
+	release = func() {
+		for range taken {
+			<-g.places
+		}
+		<-g.writer
+	}
+	for ; taken < gateReaders; taken++ {
+		if err := enter(ctx, g.places); err != nil {
+			release()
+			return nil, err
+		}
+	}
+	return release, nil
 }
 
 func openLocalEmulator(dir string) (*localEmulator, error) {
@@ -533,13 +593,6 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	if s.service == "cloudformation" && routes.stacks != nil && routes.stacks.serve(ctx, w, routes.emulator, s.region, body) {
 		return true
 	}
-	if s.service == "cognito-idp" {
-		if routes.serveSigningCertificate(ctx, w, r.Header.Get("X-Amz-Target"), body) {
-			return true
-		}
-		routes.emulator.pools.RLock()
-		defer routes.emulator.pools.RUnlock()
-	}
 	if s.service == "cognito-idp" && routes.stacks != nil && routes.stacks.poolMFA {
 		routes.stacks.mu.RLock()
 		defer routes.stacks.mu.RUnlock()
@@ -547,6 +600,15 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 			http.Error(w, "User pool provisioning incomplete", http.StatusConflict)
 			return true
 		}
+	}
+	if s.service == "cognito-idp" {
+		// A stack that is created takes the lock of the stacks first, too.
+		release, err := routes.emulator.pools.read(ctx)
+		if err != nil {
+			http.Error(w, "A sign-in still changes a user pool. Retry later.", http.StatusServiceUnavailable)
+			return true
+		}
+		defer release()
 	}
 	if s.service == "cloudformation" && routes.provisioner != nil {
 		prepare, done := context.WithTimeout(r.Context(), provisionDeadline)
@@ -566,10 +628,10 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		http.Error(w, "Local AWS Emulator unavailable", 502)
 		return true
 	}
-	return routes.relayResponse(w, r, resp, s.service, body)
+	return routes.relayResponse(w, r, resp, s, body)
 }
 
-func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, r *http.Request, resp *http.Response, service string, body []byte) bool {
+func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, r *http.Request, resp *http.Response, s sdkSignature, body []byte) bool {
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.StatusCode != 304 {
 		http.Error(w, "Local AWS Emulator redirect refused", 502)
@@ -580,15 +642,29 @@ func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Invalid local AWS Emulator response", 502)
 		return true
 	}
-	if service == "sts" && routes.roles != nil && resp.StatusCode == http.StatusOK {
+	if s.service == "sts" && routes.roles != nil && resp.StatusCode == http.StatusOK {
 		if fields, err := url.ParseQuery(string(body)); err == nil && fields.Get("Action") == "AssumeRole" && !routes.roles.remember(response, time.Now()) {
 			http.Error(w, "Invalid local STS grant", 502)
 			return true
 		}
 	}
-	if service == "cloudformation" && routes.provisioner != nil && resp.StatusCode == http.StatusOK && bytes.Contains(body, []byte("Action=GetTemplate")) {
-		response = restoreTemplate(response)
-		resp.Header.Del("Content-Length")
+	if s.service == "cloudformation" && resp.StatusCode == http.StatusOK {
+		fields, _ := url.ParseQuery(string(body))
+		switch action := fields.Get("Action"); {
+		case action == "GetTemplate":
+			// The stack can come from an earlier policy.
+			response = restoreTemplate(response)
+			resp.Header.Del("Content-Length")
+		case routes.channel != nil && stackChanges[action]:
+			routes.channel.drain(s.region)
+		}
+	}
+	if s.service == "cognito-idp" {
+		if certificate := routes.signingCertificate(r.Header.Get("X-Amz-Target"), resp.StatusCode); certificate != nil {
+			response = certificate
+			resp.Header.Del("Content-Length")
+			w.Header().Set("X-Simulator-AWS-Backend", "tenka")
+		}
 	}
 	for k, vs := range resp.Header {
 		lower := strings.ToLower(k)

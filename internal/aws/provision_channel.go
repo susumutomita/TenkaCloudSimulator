@@ -3,6 +3,7 @@ package aws
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +22,9 @@ import (
 const (
 	provisionName = "tenka-provision"
 	snsVersion    = "2010-03-31"
+	channelCall   = 20 * time.Second // for one call to the queue or one answer
+	answerLimit   = 4096             // CloudFormation's limit for an answer
+	reasonLimit   = 1024
 	sqsMedia      = "application/x-amz-json-1.0"
 	cognitoMedia  = "application/x-amz-json-1.1"
 )
@@ -33,22 +38,32 @@ type provisionChannel struct {
 	stop     context.CancelFunc
 	workers  sync.WaitGroup
 	patience time.Duration // how long a new pool may stay unlisted
+	deadline time.Duration // for the work of one request
 
-	mu     sync.Mutex
-	topics map[string]string // region to topic ARN while a worker runs
+	opening gate
+	mu      sync.Mutex
+	topics  map[string]string // region to topic ARN while a worker runs
+	drains  map[string]bool   // regions whose queue drain looks for
+	// answers holds the result of each request whose message is still queued.
+	// The queue can deliver a message again, but its work runs once.
+	answers map[[sha256.Size]byte][]byte
 }
 
 func newProvisionChannel(emulator *localEmulator) *provisionChannel {
 	ctx, stop := context.WithCancel(context.Background())
-	return &provisionChannel{emulator: emulator, ctx: ctx, stop: stop, patience: 10 * time.Second, topics: map[string]string{}}
+	return &provisionChannel{emulator: emulator, ctx: ctx, stop: stop, patience: 10 * time.Second, deadline: deploymentDeadline, topics: map[string]string{}, drains: map[string]bool{}, answers: map[[sha256.Size]byte][]byte{}}
 }
 
 func (c *provisionChannel) close() {
-	c.stop()
+	c.mu.Lock()
+	c.stop() // No worker starts after this.
+	c.mu.Unlock()
 	c.workers.Wait()
 }
 
 func (c *provisionChannel) sqs(ctx context.Context, region, operation string, input, output any) error {
+	ctx, cancel := context.WithTimeout(ctx, channelCall)
+	defer cancel()
 	return c.emulator.jsonCall(ctx, region, "sqs", sqsMedia, operation, input, output)
 }
 
@@ -86,27 +101,56 @@ func (e emulatorFailure) Error() string {
 // resume restarts the worker for a region that already has a queue. An
 // emulator without one has no custom resources of this channel.
 func (c *provisionChannel) resume(ctx context.Context, region string) error {
-	c.mu.Lock()
-	running := c.topics[region] != ""
-	c.mu.Unlock()
-	if running {
-		return nil
-	}
 	var queue struct{ QueueUrls []string }
-	if err := c.sqs(ctx, region, "ListQueues", map[string]string{"QueueNamePrefix": provisionName}, &queue); err != nil || len(queue.QueueUrls) == 0 {
+	if err := c.sqs(ctx, region, "ListQueues", map[string]string{"QueueNamePrefix": provisionName}, &queue); err != nil {
 		return err
+	}
+	if !slices.ContainsFunc(queue.QueueUrls, func(address string) bool { return strings.HasSuffix(address, "/"+provisionName) }) {
+		return nil
 	}
 	_, err := c.open(ctx, region)
 	return err
 }
 
+// drain resumes the worker of a region in the background after a stack began
+// to change. The stack can hold resources of this channel from an earlier
+// process, even if the policy now gives no type to Tenka. Their messages wait
+// in the queue.
+func (c *provisionChannel) drain(region string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ctx.Err() != nil || c.drains[region] || c.topics[region] != "" {
+		return
+	}
+	c.drains[region] = true
+	c.workers.Add(1)
+	go func() {
+		defer c.workers.Done()
+		for wait := time.Second; c.resume(c.ctx, region) != nil && c.ctx.Err() == nil; wait = min(2*wait, 30*time.Second) {
+			select {
+			case <-c.ctx.Done():
+			case <-time.After(wait):
+			}
+		}
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		delete(c.drains, region)
+	}()
+}
+
 // open creates or finds the topic, queue and subscription, then starts the
 // region's worker. Every step is idempotent.
 func (c *provisionChannel) open(ctx context.Context, region string) (string, error) {
+	release, err := c.opening.write(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if topic := c.topics[region]; topic != "" {
-		return topic, nil
+	running := c.topics[region]
+	c.mu.Unlock()
+	if running != "" {
+		return running, nil
 	}
 	failed := errors.New("cannot prepare the provisioning queue in the AWS Emulator")
 	data, status, err := c.emulator.query(ctx, region, "sns", url.Values{"Action": {"CreateTopic"}, "Version": {snsVersion}, "Name": {provisionName}})
@@ -132,6 +176,11 @@ func (c *provisionChannel) open(ctx context.Context, region string) (string, err
 	if err != nil || status != http.StatusOK {
 		return "", failed
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ctx.Err() != nil {
+		return "", c.ctx.Err() // close waits only for the workers it knows.
+	}
 	c.topics[region] = topic.ARN
 	c.workers.Add(1)
 	go func() {
@@ -146,10 +195,7 @@ func (c *provisionChannel) serve(region, topic, queue string) {
 		var batch struct {
 			Messages []struct{ Body, ReceiptHandle string }
 		}
-		call, cancel := context.WithTimeout(c.ctx, 20*time.Second)
-		err := c.sqs(call, region, "ReceiveMessage", map[string]any{"QueueUrl": queue, "MaxNumberOfMessages": 1, "WaitTimeSeconds": 5}, &batch)
-		cancel()
-		if err != nil {
+		if err := c.sqs(c.ctx, region, "ReceiveMessage", map[string]any{"QueueUrl": queue, "MaxNumberOfMessages": 1, "WaitTimeSeconds": 5}, &batch); err != nil {
 			select {
 			case <-c.ctx.Done():
 			case <-time.After(time.Second):
@@ -157,14 +203,14 @@ func (c *provisionChannel) serve(region, topic, queue string) {
 			continue
 		}
 		for _, message := range batch.Messages {
-			call, cancel := context.WithTimeout(c.ctx, deploymentDeadline)
 			// An unanswered request becomes visible again and is retried. Copying
 			// files can take longer than the queue hides a message.
-			_ = c.sqs(call, region, "ChangeMessageVisibility", map[string]any{"QueueUrl": queue, "ReceiptHandle": message.ReceiptHandle, "VisibilityTimeout": int(deploymentDeadline / time.Second)}, nil)
-			if c.answer(call, region, topic, []byte(message.Body)) == nil {
-				_ = c.sqs(call, region, "DeleteMessage", map[string]string{"QueueUrl": queue, "ReceiptHandle": message.ReceiptHandle}, nil)
+			hidden := c.deadline + 2*channelCall
+			_ = c.sqs(c.ctx, region, "ChangeMessageVisibility", map[string]any{"QueueUrl": queue, "ReceiptHandle": message.ReceiptHandle, "VisibilityTimeout": int(hidden / time.Second)}, nil)
+			if c.answer(c.ctx, region, topic, []byte(message.Body)) == nil &&
+				c.sqs(c.ctx, region, "DeleteMessage", map[string]string{"QueueUrl": queue, "ReceiptHandle": message.ReceiptHandle}, nil) == nil {
+				c.forget([]byte(message.Body))
 			}
-			cancel()
 		}
 	}
 }
@@ -191,34 +237,83 @@ func (c *provisionChannel) answer(ctx context.Context, region, topic string, mes
 	if err != nil || target.Scheme != "https" || target.Host != c.emulator.host || target.User != nil {
 		return nil // Only the pinned emulator can receive an answer.
 	}
-	response := customResponse{Status: "SUCCESS", PhysicalResourceId: request.PhysicalResourceId, StackId: request.StackId, RequestId: request.RequestId, LogicalResourceId: request.LogicalResourceId}
-	physical, data, err := c.provision(ctx, region, request)
-	if response.Data = data; physical != "" {
-		response.PhysicalResourceId = physical
-	}
-	if err != nil {
-		response.Status, response.Reason = "FAILED", "TenkaCloud Simulator: "+err.Error()
-	}
-	if response.PhysicalResourceId == "" {
-		response.PhysicalResourceId = request.LogicalResourceId
-	}
-	body, err := json.Marshal(response)
+	body, err := c.result(ctx, region, request, message)
 	if err != nil {
 		return err
 	}
+	// Work that ran out of time still has to tell the stack that it failed.
+	ctx, cancel := context.WithTimeout(ctx, channelCall)
+	defer cancel()
 	put, err := http.NewRequestWithContext(ctx, http.MethodPut, request.ResponseURL, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
-	result, err := c.emulator.transport.RoundTrip(put)
+	accepted, err := c.emulator.transport.RoundTrip(put)
 	if err != nil {
 		return err
 	}
-	defer result.Body.Close()
-	if result.StatusCode >= 500 {
-		return errors.New("the AWS Emulator did not accept the answer")
+	defer accepted.Body.Close()
+	switch status := accepted.StatusCode; {
+	case status/100 == 2:
+		return nil
+	case status/100 == 4 && status != http.StatusRequestTimeout && status != http.StatusTooManyRequests:
+		return nil // The address takes no answer any more.
+	default:
+		return fmt.Errorf("the AWS Emulator did not accept the answer (HTTP %d)", status)
 	}
-	return nil
+}
+
+// result does the work of a request, or returns the answer from an earlier
+// delivery of the same message.
+func (c *provisionChannel) result(ctx context.Context, region string, request customRequest, message []byte) ([]byte, error) {
+	id := sha256.Sum256(message)
+	c.mu.Lock()
+	body := c.answers[id]
+	c.mu.Unlock()
+	if body != nil {
+		return body, nil
+	}
+	response := customResponse{Status: "SUCCESS", PhysicalResourceId: request.PhysicalResourceId, StackId: request.StackId, RequestId: request.RequestId, LogicalResourceId: request.LogicalResourceId}
+	work, stop := context.WithTimeout(ctx, c.deadline)
+	defer stop()
+	physical, data, err := c.provision(work, region, request)
+	// A change that failed leaves the stack with the resource it had.
+	if response.Data = data; physical != "" && (err == nil || request.PhysicalResourceId == "") {
+		response.PhysicalResourceId = physical
+	}
+	if err != nil {
+		response.fail(err.Error())
+	}
+	if response.PhysicalResourceId == "" {
+		response.PhysicalResourceId = request.LogicalResourceId
+	}
+	body, err = json.Marshal(response)
+	if err == nil && len(body) > answerLimit {
+		response.fail("the result is longer than the 4096 bytes that CloudFormation accepts")
+		body, err = json.Marshal(response)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if ctx.Err() == nil { // After a stop, the next process does the work again.
+		c.mu.Lock()
+		c.answers[id] = body
+		c.mu.Unlock()
+	}
+	return body, nil
+}
+
+func (r *customResponse) fail(reason string) {
+	if len(reason) > reasonLimit {
+		reason = strings.ToValidUTF8(reason[:reasonLimit], "")
+	}
+	r.Status, r.Reason, r.Data = "FAILED", "TenkaCloud Simulator: "+reason, nil
+}
+
+func (c *provisionChannel) forget(message []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.answers, sha256.Sum256(message))
 }
 
 func (c *provisionChannel) provision(ctx context.Context, region string, request customRequest) (physical string, data map[string]any, err error) {
@@ -226,13 +321,16 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 	switch {
 	case status == "":
 		return "", nil, fmt.Errorf("unknown request type %s", request.RequestType)
+	case request.RequestType != "Create" && request.PhysicalResourceId == "":
+		return "", nil, fmt.Errorf("a request of type %s needs a physical resource ID", request.RequestType)
 	case request.ResourceType == provision.DeploymentType:
 		return c.deployBucket(ctx, region, request, status)
 	case request.ResourceType != provision.MFAType && request.ResourceType != provision.TagsType:
 		return "", nil, fmt.Errorf("unknown resource type %s", request.ResourceType)
+	case request.ResourceType == provision.TagsType && request.RequestType == "Delete":
+		return request.PhysicalResourceId, nil, c.untagTarget(ctx, region, request)
 	case request.RequestType == "Delete":
-		// The MFA policy and the tags end with the pool and the target. One
-		// that stays keeps them.
+		// The MFA policy ends with the pool. A pool that stays keeps it.
 		return request.PhysicalResourceId, nil, nil
 	case request.ResourceType == provision.TagsType:
 		physical, err = c.tagTarget(ctx, region, request, status)
@@ -270,13 +368,8 @@ type stackResource struct {
 // confirm waits for a resource of a stack to satisfy accept. The emulator
 // starts a custom resource shortly before it lists the resources involved.
 func (c *provisionChannel) confirm(ctx context.Context, region, stack, logical string, accept func(stackResource) bool) bool {
-	query := url.Values{"Action": {"DescribeStackResource"}, "Version": {"2010-05-15"}, "StackName": {stack}, "LogicalResourceId": {logical}}
 	for deadline := time.Now().Add(c.patience); ; {
-		data, status, err := c.emulator.query(ctx, region, "cloudformation", query)
-		var answer struct {
-			Resource stackResource `xml:"DescribeStackResourceResult>StackResourceDetail"`
-		}
-		if err == nil && status == http.StatusOK && xml.Unmarshal(data, &answer) == nil && accept(answer.Resource) {
+		if resource, ok := c.stackResource(ctx, region, stack, logical); ok && accept(resource) {
 			return true
 		}
 		if time.Now().After(deadline) {
@@ -290,6 +383,14 @@ func (c *provisionChannel) confirm(ctx context.Context, region, stack, logical s
 	}
 }
 
+func (c *provisionChannel) stackResource(ctx context.Context, region, stack, logical string) (stackResource, bool) {
+	data, status, err := c.emulator.query(ctx, region, "cloudformation", url.Values{"Action": {"DescribeStackResource"}, "Version": {"2010-05-15"}, "StackName": {stack}, "LogicalResourceId": {logical}})
+	var answer struct {
+		Resource stackResource `xml:"DescribeStackResourceResult>StackResourceDetail"`
+	}
+	return answer.Resource, err == nil && status == http.StatusOK && xml.Unmarshal(data, &answer) == nil
+}
+
 var userPoolID = regexp.MustCompile(`^[a-z0-9-]{1,32}_[0-9a-zA-Z]{1,55}$`)
 
 func (c *provisionChannel) applyPoolMFA(ctx context.Context, region, pool, mode string) (string, error) {
@@ -301,8 +402,11 @@ func (c *provisionChannel) applyPoolMFA(ctx context.Context, region, pool, mode 
 	if mode != "OFF" {
 		input["SoftwareTokenMfaConfiguration"] = map[string]bool{"Enabled": true}
 	}
-	c.emulator.pools.RLock()
-	defer c.emulator.pools.RUnlock()
+	release, err := c.emulator.pools.read(ctx)
+	if err != nil {
+		return physical, err
+	}
+	defer release()
 	call := func(operation string, input, output any) error {
 		return c.emulator.jsonCall(ctx, region, "cognito-idp", cognitoMedia, operation, input, output)
 	}

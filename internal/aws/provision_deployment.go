@@ -104,11 +104,11 @@ func (d deployment) run(ctx context.Context, request customRequest) (map[string]
 	versions := []string{}
 	if request.RequestType != "Delete" {
 		uploaded, err := d.upload(ctx)
+		if err == nil && bool(d.OutputObjectVersionIds) {
+			versions, err = d.versions(ctx, uploaded)
+		}
 		if err != nil {
 			return nil, err
-		}
-		for _, key := range d.SourceObjectKeys {
-			versions = append(versions, uploaded[path.Base(key)])
 		}
 	}
 	if d.DistributionId != "" {
@@ -194,6 +194,35 @@ func (d deployment) upload(ctx context.Context) (map[string]string, error) {
 	return result, nil
 }
 
+// versions returns the version of the destination object that has the name of
+// each source. An object that this deployment did not write can be there too.
+func (d deployment) versions(ctx context.Context, uploaded map[string]string) ([]string, error) {
+	versions := make([]string, len(d.SourceObjectKeys))
+	for i, source := range d.SourceObjectKeys {
+		name := path.Base(source)
+		version, known := uploaded[name]
+		if known {
+			versions[i] = version
+			continue
+		}
+		key := d.Prefix() + name
+		if err := d.allowed(ctx, "s3:GetObject", objectARN(d.DestinationBucketName, key)); err != nil {
+			return nil, err
+		}
+		response, err := d.s3(ctx, http.MethodHead, d.DestinationBucketName, key, nil, http.Header{}, nil)
+		if err == nil {
+			versions[i] = response.Header.Get("X-Amz-Version-Id")
+		}
+		_, status, err := readEmulator(response, err)
+		if status == http.StatusNotFound && err == nil {
+			versions[i] = ""
+		} else if err != nil || status != http.StatusOK {
+			return nil, fmt.Errorf("cannot read the version of s3://%s/%s (HTTP %d)", d.DestinationBucketName, key, status)
+		}
+	}
+	return versions, nil
+}
+
 // sources reads the archives, which together hold at most budget bytes.
 func (d deployment) sources(ctx context.Context, budget int64) ([][]byte, error) {
 	sources := make([][]byte, len(d.SourceObjectKeys))
@@ -220,6 +249,7 @@ func (d deployment) list(ctx context.Context, bucket, prefix string) ([]string, 
 		return nil, err
 	}
 	var keys []string
+	read := map[string]bool{"": true}
 	for query := (url.Values{"list-type": {"2"}, "prefix": {prefix}}); ; {
 		response, err := d.s3(ctx, http.MethodGet, bucket, "", query, http.Header{}, nil)
 		data, status, err := readEmulator(response, err)
@@ -227,6 +257,8 @@ func (d deployment) list(ctx context.Context, bucket, prefix string) ([]string, 
 			return nil, err
 		}
 		var page struct {
+			XMLName               xml.Name `xml:"ListBucketResult"`
+			IsTruncated           bool
 			Contents              []struct{ Key string }
 			NextContinuationToken string
 		}
@@ -236,10 +268,15 @@ func (d deployment) list(ctx context.Context, bucket, prefix string) ([]string, 
 		for _, object := range page.Contents {
 			keys = append(keys, object.Key)
 		}
-		if page.NextContinuationToken == "" {
+		more := page.NextContinuationToken
+		if more == "" && !page.IsTruncated {
 			return keys, nil
 		}
-		query.Set("continuation-token", page.NextContinuationToken)
+		if read[more] {
+			return nil, fmt.Errorf("the list of s3://%s/%s names no further page", bucket, prefix)
+		}
+		read[more] = true
+		query.Set("continuation-token", more)
 	}
 }
 
@@ -292,6 +329,11 @@ func (d deployment) invalidate(ctx context.Context, request customRequest) error
 	distribution := "arn:aws:cloudfront::" + stack[4] + ":distribution/" + d.DistributionId
 	if err := d.allowed(ctx, "cloudfront:CreateInvalidation", distribution); err != nil {
 		return err
+	}
+	if d.WaitForDistributionInvalidation {
+		if err := d.allowed(ctx, "cloudfront:GetInvalidation", distribution); err != nil {
+			return err
+		}
 	}
 	type paths struct {
 		Quantity int
@@ -388,41 +430,95 @@ func parallel(ctx context.Context, count int, work func(ctx context.Context, i i
 	return context.Cause(ctx)
 }
 
-// tagTarget gives a scalable target the tags of its template.
-func (c *provisionChannel) tagTarget(ctx context.Context, region string, request customRequest, status string) (string, error) {
-	type tag struct{ Key, Value string }
-	var wanted, old struct {
-		Target string
-		Tags   []tag
-	}
-	if json.Unmarshal(request.ResourceProperties, &wanted) != nil || len(request.OldResourceProperties) != 0 && json.Unmarshal(request.OldResourceProperties, &old) != nil {
-		return "", errors.New("invalid tags")
-	}
-	// The physical ID of a scalable target holds its three names.
-	names := strings.Split(wanted.Target, "|")
-	owns := func(resource stackResource) bool {
-		return resource.Type == "AWS::ApplicationAutoScaling::ScalableTarget" && resource.Physical == wanted.Target
-	}
-	asks := func(resource stackResource) bool {
-		return resource.Type == provision.TagsType && resource.Status == status
-	}
-	if len(names) != 3 || !c.confirm(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix), owns) || !c.confirm(ctx, region, request.StackId, request.LogicalResourceId, asks) {
-		return "", errors.New("the scalable target does not belong to a stack that is changing it")
-	}
-	call := func(operation string, input, output any) error {
-		return c.emulator.jsonCall(ctx, region, "application-autoscaling", cognitoMedia, operation, input, output)
+type targetTags struct {
+	Target string
+	Tags   []struct{ Key, Value string }
+}
+
+func (c *provisionChannel) scaling(ctx context.Context, region, operation string, input, output any) error {
+	return c.emulator.jsonCall(ctx, region, "application-autoscaling", cognitoMedia, operation, input, output)
+}
+
+// targetARN looks up a target. Its physical ID holds its three names.
+func (c *provisionChannel) targetARN(ctx context.Context, region, target string) (string, error) {
+	names := strings.Split(target, "|")
+	if len(names) != 3 {
+		return "", fmt.Errorf("%q is not a scalable target", target)
 	}
 	var found struct {
 		ScalableTargets []struct{ ScalableTargetARN string }
 	}
+	err := c.scaling(ctx, region, "DescribeScalableTargets", map[string]any{"ServiceNamespace": names[2], "ResourceIds": names[:1], "ScalableDimension": names[1]}, &found)
+	if err == nil && len(found.ScalableTargets) != 1 {
+		err = errors.New("the scalable target is missing")
+	}
+	if err != nil {
+		return "", err
+	}
+	return found.ScalableTargets[0].ScalableTargetARN, nil
+}
+
+// untagTarget removes the tags of a target whose template has none any more.
+// If the stack or the target ends, or if the target's own properties hold the
+// tags again, there is nothing to do.
+func (c *provisionChannel) untagTarget(ctx context.Context, region string, request customRequest) error {
+	var managed targetTags
+	if json.Unmarshal(request.ResourceProperties, &managed) != nil || len(managed.Tags) == 0 {
+		return nil // Tenka never tagged this target.
+	}
+	id := strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix)
+	data, status, err := c.emulator.query(ctx, region, "cloudformation", url.Values{"Action": {"GetTemplate"}, "Version": {"2010-05-15"}, "StackName": {request.StackId}})
+	var answer struct {
+		Text string `xml:"GetTemplateResult>TemplateBody"`
+	}
+	if err != nil || status != http.StatusOK || xml.Unmarshal(data, &answer) != nil {
+		return errors.New("cannot read the template of the stack")
+	}
+	source := []byte(answer.Text)
+	if original, ok := provision.Original(source); ok {
+		source = original
+	}
+	if template, err := provision.Parse(source, region); err != nil || !template.Untagged(id) {
+		return nil
+	}
+	target, listed := c.stackResource(ctx, region, request.StackId, id)
+	asks := func(resource stackResource) bool {
+		return resource.Type == provision.TagsType && resource.Status == "DELETE_IN_PROGRESS"
+	}
+	if !listed || target.Type != provision.TargetType || target.Physical != managed.Target || !c.confirm(ctx, region, request.StackId, request.LogicalResourceId, asks) {
+		return nil // The target was replaced, or no stack sent this request.
+	}
+	arn, err := c.targetARN(ctx, region, managed.Target)
+	if err != nil {
+		return err
+	}
+	keys := make([]string, len(managed.Tags))
+	for i, tag := range managed.Tags {
+		keys[i] = tag.Key
+	}
+	return c.scaling(ctx, region, "UntagResource", map[string]any{"ResourceARN": arn, "TagKeys": keys}, nil)
+}
+
+// tagTarget gives a scalable target the tags of its template.
+func (c *provisionChannel) tagTarget(ctx context.Context, region string, request customRequest, status string) (string, error) {
+	var wanted, old targetTags
+	if json.Unmarshal(request.ResourceProperties, &wanted) != nil || len(request.OldResourceProperties) != 0 && json.Unmarshal(request.OldResourceProperties, &old) != nil {
+		return "", errors.New("invalid tags")
+	}
+	owns := func(resource stackResource) bool {
+		return resource.Type == provision.TargetType && resource.Physical == wanted.Target
+	}
+	asks := func(resource stackResource) bool {
+		return resource.Type == provision.TagsType && resource.Status == status
+	}
+	if !c.confirm(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix), owns) || !c.confirm(ctx, region, request.StackId, request.LogicalResourceId, asks) {
+		return "", errors.New("the scalable target does not belong to a stack that is changing it")
+	}
 	physical := wanted.Target + "|tags"
-	if err := call("DescribeScalableTargets", map[string]any{"ServiceNamespace": names[2], "ResourceIds": names[:1], "ScalableDimension": names[1]}, &found); err != nil {
+	arn, err := c.targetARN(ctx, region, wanted.Target)
+	if err != nil {
 		return physical, err
 	}
-	if len(found.ScalableTargets) != 1 {
-		return physical, errors.New("the scalable target is missing")
-	}
-	arn := found.ScalableTargets[0].ScalableTargetARN
 	tags := map[string]string{}
 	for _, tag := range wanted.Tags {
 		tags[tag.Key] = tag.Value
@@ -434,12 +530,12 @@ func (c *provisionChannel) tagTarget(ctx context.Context, region string, request
 		}
 	}
 	if len(removed) != 0 {
-		if err := call("UntagResource", map[string]any{"ResourceARN": arn, "TagKeys": removed}, nil); err != nil {
+		if err := c.scaling(ctx, region, "UntagResource", map[string]any{"ResourceARN": arn, "TagKeys": removed}, nil); err != nil {
 			return physical, err
 		}
 	}
 	if len(tags) == 0 {
 		return physical, nil
 	}
-	return physical, call("TagResource", map[string]any{"ResourceARN": arn, "Tags": tags}, nil)
+	return physical, c.scaling(ctx, region, "TagResource", map[string]any{"ResourceARN": arn, "Tags": tags}, nil)
 }

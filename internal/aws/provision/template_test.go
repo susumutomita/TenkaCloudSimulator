@@ -92,7 +92,7 @@ func TestParseReportsDuplicateKeys(t *testing.T) {
 func TestExternalFindsConstantARNsOfSelectedTypes(t *testing.T) {
 	template := parse(t, `{"Resources":{
 	 "Join":{"Type":"AWS::IAM::Role","Properties":{"ManagedPolicyArns":[{"Fn::Join":["",["arn:",{"Ref":"AWS::Partition"},":iam::aws:policy/CloudWatchLambdaInsightsExecutionRolePolicy"]]},{"Ref":"Own"},{"Fn::Join":["",["arn:",{"Ref":"Own"}]]}]}},
-	 "Sub":{"Type":"AWS::IAM::Role","Properties":{"ManagedPolicyArns":[{"Fn::Sub":"arn:${AWS::Partition}:iam::aws:policy/Sub"},{"Fn::Sub":"arn:${Own}:iam::aws:policy/No"},"arn:aws:iam::123456789012:policy/Customer"]}},
+	 "Sub":{"Type":"AWS::IAM::Role","Properties":{"ManagedPolicyArns":[{"Fn::Sub":"arn:${AWS::Partition}:iam::aws:policy/Sub"},{"Fn::Sub":"arn:${Own}:iam::aws:policy/No"},{"Fn::Sub":"arn:aws:iam::aws:policy/${Name}"},{"Fn::Join":["",["arn:aws:iam::aws:policy/",{"Ref":"Name"}]]},{"Fn::Select":[0,["arn:aws:iam::aws:policy/Chosen"]]},"arn:aws:iam::123456789012:policy/Customer"]}},
 	 "If":{"Type":"AWS::IAM::Role","Properties":{"ManagedPolicyArns":{"Fn::If":["C",["arn:aws:iam::aws:policy/Then"],{"Ref":"AWS::NoValue"}]}}},
 	 "Fn":{"Type":"AWS::Lambda::Function","Properties":{"Layers":[{"Fn::Sub":"arn:aws:lambda:${AWS::Region}:017000801446:layer:Tools:46"},{"Ref":"OwnLayer"}]}},
 	 "Other":{"Type":"AWS::IAM::ManagedPolicy","Properties":{"ManagedPolicyArns":["arn:aws:iam::aws:policy/Ignored"]}},
@@ -110,7 +110,7 @@ func TestExternalFindsConstantARNsOfSelectedTypes(t *testing.T) {
 
 func TestAdaptWritesProviderDetailsAsText(t *testing.T) {
 	const source = `{"Resources":{"P":{"Type":"AWS::Cognito::UserPoolIdentityProvider","Properties":{"UserPoolId":{"Ref":"U"},"AttributeMapping":{"x":true},
-	 "ProviderDetails":{"IDPSignout":true,"IDPInit":false,"n":1.50,"url":"https://x","ref":{"Ref":"R"},"if":{"Fn::If":["C",true,{"Fn::If":["D","t",2]}]},"join":{"Fn::Join":["",["a",1]]}}}},
+	 "ProviderDetails":{"IDPSignout":true,"IDPInit":false,"n":1.50,"url":"https://x","ref":{"Ref":"R"},"if":{"Fn::If":["C",true,{"Fn::If":["D","t",2]}]},"join":{"Fn::Join":["",["a",1]]},"short":{"Fn::If":["C",true]},"both":{"Fn::If":["C",true,1],"Ref":"R"}}}},
 	 "Other":{"Type":"AWS::Cognito::UserPoolClient","Properties":{"ProviderDetails":{"x":true}}}}}`
 	template := parse(t, source)
 	if template.Adapt([]string{poolType}, nil) {
@@ -125,12 +125,54 @@ func TestAdaptWritesProviderDetailsAsText(t *testing.T) {
 	}
 	resources := decoded(t, rendered)["Resources"]
 	want := map[string]any{"IDPSignout": "true", "IDPInit": "false", "n": "1.50", "url": "https://x", "ref": map[string]any{"Ref": "R"},
-		"if": map[string]any{"Fn::If": []any{"C", "true", map[string]any{"Fn::If": []any{"D", "t", "2"}}}}, "join": map[string]any{"Fn::Join": []any{"", []any{"a", 1.0}}}}
+		"if": map[string]any{"Fn::If": []any{"C", "true", map[string]any{"Fn::If": []any{"D", "t", "2"}}}}, "join": map[string]any{"Fn::Join": []any{"", []any{"a", 1.0}}},
+		// The emulator reports a malformed function.
+		"short": map[string]any{"Fn::If": []any{"C", true}}, "both": map[string]any{"Fn::If": []any{"C", true, 1.0}, "Ref": "R"}}
 	if got := at(resources, "P", "Properties", "ProviderDetails"); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 	if at(resources, "P", "Properties", "AttributeMapping", "x") != true || at(resources, "Other", "Properties", "ProviderDetails", "x") != true {
 		t.Error("unrelated values changed")
+	}
+}
+
+func TestAdaptReadsBothBranchesOfProviderDetails(t *testing.T) {
+	want := map[string]any{"Fn::If": []any{"UseA", map[string]any{"IDPInit": "true"}, map[string]any{"Fn::If": []any{"UseB", map[string]any{"IDPInit": "false", "ref": map[string]any{"Ref": "R"}}, map[string]any{"Ref": "AWS::NoValue"}}}}}
+	for name, source := range map[string]string{
+		"JSON": `{"Resources":{"P":{"Type":"AWS::Cognito::UserPoolIdentityProvider","Properties":{"ProviderDetails":{"Fn::If":["UseA",{"IDPInit":true},{"Fn::If":["UseB",{"IDPInit":false,"ref":{"Ref":"R"}},{"Ref":"AWS::NoValue"}]}]}}}}}`,
+		"YAML": "Resources:\n  P:\n    Type: AWS::Cognito::UserPoolIdentityProvider\n    Properties:\n      ProviderDetails: !If [UseA, {IDPInit: true}, !If [UseB, {IDPInit: false, ref: !Ref R}, !Ref AWS::NoValue]]\n",
+	} {
+		template := parse(t, source)
+		if !template.Adapt(Types, nil) {
+			t.Errorf("%s: no change", name)
+		}
+		rendered, err := template.Render(Types, nil, nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := at(decoded(t, rendered)["Resources"], "P", "Properties", "ProviderDetails"); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+func TestHelperNamesAreFree(t *testing.T) {
+	pool := func(id, parameters string) string {
+		return `{"Parameters":{` + parameters + `},"Resources":{"` + id + `":{"Type":"AWS::Cognito::UserPool","Properties":{"MfaConfiguration":"ON","EnabledMfas":["SOFTWARE_TOKEN_MFA"]}}}}`
+	}
+	target := `{"Parameters":{"TTenkaTags":{"Type":"String"}},"Resources":{"T":{"Type":"AWS::ApplicationAutoScaling::ScalableTarget","Properties":{"Tags":[{"Key":"a","Value":"b"}]}}}}`
+	longest := strings.Repeat("P", maxLogicalID-len(MFASuffix))
+	for source, reason := range map[string]string{
+		pool("P", ``): "",
+		pool("P", `"PTenkaMfa":{"Type":"String"}`): "is reserved",
+		target:                "is reserved",
+		pool(longest, ``):     "",
+		pool(longest+"P", ``): "more than 255 characters",
+	} {
+		_, err := parse(t, source).Custom(Types)
+		if (err == nil) != (reason == "") || err != nil && !strings.Contains(err.Error(), reason) {
+			t.Errorf("%.90s: %v", source, err)
+		}
 	}
 }
 

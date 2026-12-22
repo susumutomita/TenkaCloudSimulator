@@ -1,8 +1,13 @@
 package aws
 
 import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -42,6 +47,13 @@ func TestARoleIsAskedAboutTheRequest(t *testing.T) {
 	}
 	if refused, err := emulator.refusal(t.Context(), "eu-west-1", principal, "s3:PutObject", "arn:aws:s3:::b/a"); err != nil || refused != "arn:aws:s3:::b/a" {
 		t.Error("another action:", refused, err)
+	}
+
+	if _, err := emulator.refusal(t.Context(), "eu-west-1", principal, "books:List", "*"); err != nil || stated["s3:resourceaccount"] != "" || stated["aws:resourceaccount"] == "" {
+		t.Errorf("a request to another service stated a key of S3: %v %v", stated, err)
+	}
+	if refused, err := emulator.refusal(t.Context(), "eu-west-1", rolePrincipal{arn: "arn:aws:iam::000000000000:role/none"}, "s3:GetObject"); err != nil || refused != "" {
+		t.Errorf("no request was refused: %q %v", refused, err)
 	}
 
 	for name, test := range map[string]struct {
@@ -128,6 +140,43 @@ func TestOtherActionsConditionsDoNotMatter(t *testing.T) {
 			if applies != (err != nil && strings.Contains(err.Error(), "depend on aws:ResourceTag/shelf")) || !applies && err != nil || refused != "" {
 				t.Errorf("%s policy with %s: %q %v", place, rest, refused, err)
 			}
+		}
+	}
+}
+
+// The emulator finds the keys of a statement. It receives each one whole.
+func TestConditionsReachTheEmulatorAsTheyAre(t *testing.T) {
+	f := newFakeEmulator(t)
+	emulator := provisioningRoutes(t, f).emulator
+	const extra, limits = "arn:aws:iam::000000000000:policy/extra", "arn:aws:iam::000000000000:policy/limits"
+	statement := func(action, place string) string {
+		return `{"Sid":"` + place + `","Effect":"Deny","Action":"` + action + `","Resource":["arn:aws:books:::${aws:PrincipalTag/team}/*","*"],"Condition":{
+			"ForAnyValue:StringEquals":{"aws:TagKeys":["a","b"]},"ForAllValues:StringNotLike":{"books:Shelves":"s*"},"StringEqualsIfExists":{"aws:PrincipalOrgID":"o-1"},
+			"Null":{"aws:TokenIssueTime":true},"ArnLike":{"aws:PrincipalArn":"arn:aws:iam::*:role/${aws:username}"},"NumericLessThan":{"books:Count":1.50}}}`
+	}
+	document := func(place string) string {
+		return `{"Version":"2008-10-17","Id":"i","Statement":[` + statement("films:Update", place) + "," + statement("books:List", place) + `]}`
+	}
+	f.roles["reports"] = fakeRole{arn: reportsRole, id: "AROAREPORTS00001", inline: document("inline"), attached: []string{extra}, boundary: limits}
+	f.policies[extra], f.policies[limits] = document("attached"), document("boundary")
+	var asked []string
+	f.more = func(w http.ResponseWriter, _ *http.Request, operation string, form url.Values, _ []byte) bool {
+		if operation != "GetContextKeysForCustomPolicy" {
+			return false
+		}
+		for i := 1; form.Has(fmt.Sprintf("PolicyInputList.member.%d", i)); i++ {
+			asked = append(asked, form.Get(fmt.Sprintf("PolicyInputList.member.%d", i)))
+		}
+		_, _ = io.WriteString(w, "<GetContextKeysForCustomPolicyResponse><GetContextKeysForCustomPolicyResult><ContextKeyNames><member>aws:TagKeys</member></ContextKeyNames></GetContextKeysForCustomPolicyResult></GetContextKeysForCustomPolicyResponse>")
+		return true
+	}
+	if _, err := emulator.refusal(t.Context(), "us-east-1", rolePrincipal{arn: reportsRole}, "books:List", "*"); err == nil || !strings.Contains(err.Error(), "depend on aws:TagKeys") || len(asked) != 3 {
+		t.Fatalf("%v, asked %v", err, asked)
+	}
+	for i, place := range []string{"inline", "attached", "boundary"} {
+		var got, want any
+		if err := errors.Join(json.Unmarshal([]byte(asked[i]), &got), json.Unmarshal([]byte(`{"Version":"2008-10-17","Statement":[`+statement("books:List", place)+`]}`), &want)); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: asked about %s", place, asked[i])
 		}
 	}
 }
