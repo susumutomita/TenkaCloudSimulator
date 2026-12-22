@@ -1,34 +1,39 @@
 {
   "version": 1,
-  "base_sha": "b7d36f80f9ae5ec4cc4a0d3d199a0e6e460408d5",
+  "base_sha": "2c130c595e3142145997b58e37b03f30921b571b",
   "changes": [
     {
-      "path": "scripts/formal_model_gate.py",
-      "sha256": "4434510d55f3f8058a84808df65c019364a7033696b0312478657498b7957e7f",
-      "disposition": "formal-infrastructure",
-      "reason": "Reject an incomplete inventory of model identifiers, required invariants or mutation controls before opening individual model files. Every complete inventory still undergoes source, configuration, invariant and mutation checks. No model or service behavior changes.",
-      "models": []
-    },
-    {
-      "path": "scripts/test-coverage-gate.py",
-      "sha256": "1423f0f0d7f3965789897e2eea601e1787ad0aacb85848785812cb2da35fd6ea",
-      "disposition": "validation-tooling",
-      "reason": "Check the module race schedule for complete, non-overlapping shards and isolation of long state sweeps, without changing acceptance thresholds.",
-      "models": []
-    },
-    {
-      "path": "scripts/test-formal-gate.py",
-      "sha256": "2d24b507033f1757a094873042ddf6832963b59e9550be2ebf285a4b14621e61",
-      "disposition": "formal-infrastructure",
-      "reason": "Exercise rejection of a missing control before model I/O and verify that a restored inventory still rejects a missing model file. No runtime implementation or model is changed.",
-      "models": []
-    },
-    {
-      "path": "test/ci/run_module_go_tests.py",
-      "sha256": "e39d13abf999466fcfb4b22e93636ef782fea9ac666e493fd0373b366c3f0852",
-      "disposition": "test-support",
-      "reason": "Schedule expensive server state sweeps individually and partition the catalog more finely. All race tests, deadlines and coverage checks remain mandatory.",
-      "models": []
+      "path": "test/e2e/aws_catalog_fixtures.py",
+      "sha256": "c38e7d0ad0d1ce4f38f9fc2a5a880c4c1ae1b10745776050eef6e9cd68e06b20",
+      "disposition": "modeled",
+      "reason": "Give fixtures that create organizations or hold expiring tasks through restart their own teams. Keep all original IAM, isolation, persistence and cleanup assertions. No service transition changes.",
+      "models": [
+        {
+          "id": "OrganizationsMembership",
+          "properties": [
+            "OtherTeamPreserved",
+            "ActualDirectory",
+            "CreationReceipt"
+          ],
+          "limits": "Membership transitions cover team isolation and directory state. The Python runner, selection of processes and Serverless Application Repository policies require SDK tests. The timing of SWF decision tasks across a restart is exercised by the SDK fixture, outside this model."
+        },
+        {
+          "id": "FirewallManagerShieldPolicy",
+          "properties": [
+            "NoInheritedPolicy",
+            "DisassociationClears"
+          ],
+          "limits": "FMS administration is modeled within a team. The model does not schedule fixtures or start simulators."
+        },
+        {
+          "id": "ShieldProtectionGroups",
+          "properties": [
+            "ProtectionsNeedSubscription",
+            "RefusedFrame"
+          ],
+          "limits": "The subscription model does not exercise a shared test database or the order of multiple boto3 clients."
+        }
+      ]
     }
   ]
 }
