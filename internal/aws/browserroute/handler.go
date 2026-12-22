@@ -102,6 +102,11 @@ func (b *Handler) forward(w http.ResponseWriter, r *http.Request, dest url.URL, 
 			req.Header.Set(k, v)
 		}
 	}
+	if exchange {
+		// The emulator refuses a token request that names any origin. The
+		// caller has already matched it with a viewer and the return location.
+		req.Header.Del("Origin")
+	}
 	if r.Method == "POST" {
 		req.Header.Set("Content-Type", r.Header.Get("Content-Type"))
 	}

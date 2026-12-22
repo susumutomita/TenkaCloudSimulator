@@ -2,6 +2,8 @@ package browserroute
 
 import (
 	"crypto/tls"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -56,5 +58,49 @@ func TestPublicClientBoundary(t *testing.T) {
 	h.ServeHTTP(w, r)
 	if w.Code != 307 || w.Header().Get("Location") != "https://"+h.Host+"/books"+r.RequestURI {
 		t.Fatal("navigation changed")
+	}
+}
+
+// The AWS Emulator answers a token request only without an Origin header, and
+// an API needs the header for its own cross-origin answer.
+func TestTokenExchangeKeepsTheOriginLocal(t *testing.T) {
+	const pool = "books.auth.us-east-1.amazoncognito.com"
+	const api = "books123.execute-api.us-east-1.amazonaws.com"
+	const origin = "https://127.0.0.1:18447"
+	var paths, origins []string
+	emulator := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths, origins = append(paths, r.URL.Path), append(origins, strings.Join(r.Header.Values("Origin"), ","))
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/books/oauth2/token" {
+			if len(r.Header.Values("Origin")) != 0 {
+				w.WriteHeader(http.StatusForbidden)
+			}
+			_, _ = io.WriteString(w, `{"access_token":"a.b.c","token_type":"Bearer","expires_in":60}`)
+		}
+	}))
+	defer emulator.Close()
+	h := Handler{Host: strings.TrimPrefix(emulator.URL, "https://"), Transport: emulator.Client().Transport.(*http.Transport), ResponseLimit: 1 << 20, Receipts: new(Receipts),
+		Domains: map[string]string{pool: "books"}, Pools: map[string]string{pool: "pool1"}, Origins: map[string]string{"127.0.0.1:18447": "viewer1"}, APIs: map[string]string{api: "books123"}}
+	fields := url.Values{"grant_type": {"authorization_code"}, "client_id": {"book-client"}, "code": {"one"}, "redirect_uri": {origin + "/callback"}, "code_verifier": {strings.Repeat("v", 43)}}
+	send := func(host, path, media, body, bearer string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		r.Host, r.TLS = host, &tls.ConnectionState{ServerName: host}
+		r.Header.Set("Origin", origin)
+		r.Header.Set("Content-Type", media)
+		if bearer != "" {
+			r.Header.Set("Authorization", bearer)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	if w := send(pool, "/oauth2/token", "application/x-www-form-urlencoded", fields.Encode(), ""); w.Code != 200 || w.Header().Get("Access-Control-Allow-Origin") != origin || !strings.Contains(w.Body.String(), "a.b.c") {
+		t.Fatal(w.Code, w.Header(), w.Body)
+	}
+	if w := send(api, "/books", "application/json", "{}", "Bearer a.b.c"); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	if got, want := strings.Join(paths, " ")+"|"+strings.Join(origins, " "), "/books/oauth2/token /_aws/execute-api/books123/books| "+origin; got != want {
+		t.Fatalf("%q, want %q", got, want)
 	}
 }

@@ -206,7 +206,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "b3279799c3c98b65a3dea041d574c414e105c0af743654fac6067bea92707ce3",
+      "sha256": "2c0a59cdadd4bed10c78084133e8984764168969fa7d0c929ee94baa1c7e8a76",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -429,9 +429,9 @@
     },
     {
       "path": "internal/aws/browserroute/handler.go",
-      "sha256": "2c61b80ac76d4b98954423b529c8118aea90d266698c163246f70902d60b6ae3",
+      "sha256": "05134242d3a1cf2beba019b56fdbb23ec4326280a9d4ba90b1e7690ab915902b",
       "disposition": "modeled",
-      "reason": "Moves a browser that names an identity provider to the sign-in's origin.",
+      "reason": "Moves a browser that names an identity provider to the sign-in's origin and keeps the browser's origin out of the token request. Admission is unchanged.",
       "models": [
         {
           "id": "LocalBrowserAdmission",
@@ -456,6 +456,25 @@
             "ChoiceStays"
           ],
           "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/browserroute/handler_test.go",
+      "sha256": "28bbc4f100cd51771bb27b0b2e776f857cd6ec4e2d5ffabc323ed09b25ce0b20",
+      "disposition": "modeled",
+      "reason": "Checks that the token request carries no origin and that an API request still does.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner",
+            "GatewayInventory",
+            "CredentialAdmission"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
         }
       ]
     },

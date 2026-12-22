@@ -482,7 +482,9 @@ The only accepted grant is `authorization_code` with a client ID, code,
 redirect URI and PKCE verifier. The redirect origin must match the registered
 viewer making the request. The delegated issuer must verify the registered
 redirect, the one-time code and the PKCE challenge. Client secrets, refresh
-grants, cookies and SDK credentials are outside this interface.
+grants, cookies and SDK credentials are outside this interface. The listener
+checks the `Origin` header itself and does not send it to the issuer, because
+the AWS Emulator refuses a token request that has one.
 
 After a successful exchange the listener retains up to 1,024 token digests
 in memory, bound to the viewer origin, distribution, domain and pool for
