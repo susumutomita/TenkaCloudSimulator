@@ -25,6 +25,8 @@ type certificate struct {
 	start, end                                     time.Time
 }
 
+const clockSkew = 5 * time.Minute
+
 func (c *certificate) valid(now time.Time) bool {
 	return c != nil && !now.Before(c.start) && now.Before(c.end)
 }
@@ -58,7 +60,8 @@ func (d *Directory) issueCertificate(w http.ResponseWriter, a *application, body
 	if value, found := values["endDateTime"]; found {
 		var err error
 		end, err = time.Parse(time.RFC3339Nano, field(value))
-		if err != nil || !end.After(now) || end.After(maxEnd) {
+		// The caller computes three years from its own clock.
+		if err != nil || !end.After(now) || end.After(maxEnd.Add(clockSkew)) {
 			refuse(w, 400)
 			return
 		}
@@ -124,7 +127,15 @@ func (b *SAMLAccess) SigningCertificate() (crypto.Signer, []byte, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	a := d.apps[b.object]
-	if a == nil || a.principal != b.principal || !a.preferred.valid(d.now()) || !d.current() {
+	if a == nil || a.principal != b.principal {
+		return nil, nil, errors.New("no active directory signing certificate")
+	}
+	return b.signer(a)
+}
+
+// The caller holds the directory mutex.
+func (b *SAMLAccess) signer(a *application) (crypto.Signer, []byte, error) {
+	if !a.preferred.valid(b.directory.now()) || !b.directory.current() {
 		return nil, nil, errors.New("no active directory signing certificate")
 	}
 	der := slices.Clone(a.preferred.der)

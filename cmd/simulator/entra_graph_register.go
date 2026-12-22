@@ -28,6 +28,7 @@ const graphRegisterUsage = "entra-graph register-application --directory /path/t
 	"Use --permission Application.ReadWrite.All to allow non-gallery template creation.\n" +
 	"Optional: --tenant-id UUID --assignment-permission AppRoleAssignment.ReadWrite.All for user assignments.\n" +
 	"Optional: --tenant-id UUID --user-permission User.Read.All to list directory users.\n" +
+	"Optional: --tenant-id UUID --organization-permission Organization.Read.All to read the verified domain.\n" +
 	"Optional: --tenant-id UUID --policy-permission Policy.Read.All or Policy.ReadWrite.ApplicationConfiguration.\n"
 
 var graphRegisterID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -41,7 +42,7 @@ func runEntraGraphRegister(ctx context.Context, args []string, output io.Writer)
 	flags := flag.NewFlagSet("entra-graph register-application", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	values := make(map[string]string)
-	for _, name := range []string{"directory", "display-name", "permission", "output", "assignment-permission", "policy-permission", "user-permission", "tenant-id"} {
+	for _, name := range []string{"directory", "display-name", "permission", "output", "assignment-permission", "policy-permission", "user-permission", "organization-permission", "tenant-id"} {
 		flags.Func(name, name, func(value string) error {
 			if _, exists := values[name]; exists {
 				return errors.New("duplicate option")
@@ -81,7 +82,14 @@ func runEntraGraphRegister(ctx context.Context, args []string, output io.Writer)
 		}
 		roles = append(roles, entragraph.UserReadAll)
 	}
-	if (extra || withPolicy || withUsers) != bound || (bound && !graphRegisterID.MatchString(tenant)) || (extra && assignment != "AppRoleAssignment.ReadWrite.All") {
+	organization, withOrganization := values["organization-permission"]
+	if withOrganization {
+		if organization != "Organization.Read.All" {
+			return errors.New("unsupported organization permission")
+		}
+		roles = append(roles, entragraph.OrganizationReadAll)
+	}
+	if (extra || withPolicy || withUsers || withOrganization) != bound || (bound && !graphRegisterID.MatchString(tenant)) || (extra && assignment != "AppRoleAssignment.ReadWrite.All") {
 		return errors.New("additional permissions require the matching directory tenant ID")
 	}
 	if err != nil || flags.NArg() != 0 || !known ||

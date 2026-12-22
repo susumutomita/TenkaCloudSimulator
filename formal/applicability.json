@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "94f2132e8e2ba5d3258ee6e9eea2863b60e938e9",
+  "base_sha": "b7d36f80f9ae5ec4cc4a0d3d199a0e6e460408d5",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "95b8e168008ee3c0c7a8a01654e01db084d8ec124f50b94b2fa2ff3299320499",
+      "sha256": "7253efb26676fd6e08b82438987802289147ea57e6523d4ae715dbe37dd681d2",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -210,7 +210,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "9e14835bb6451c2f522cbd09cc7249e57a93cbec3b13a4376f799efb71f25502",
+      "sha256": "cbf926fc34ee2de1ef785177eaa1dae9ea1c6a40d3deea062a853bbe7229b909",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -371,7 +371,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "1b7c51e59d8c2a7eaa1610025546ab31841ea7534d721642f4d910e1f9807e67",
+      "sha256": "e784cff7fbec4337e716c540b465a0e001879a13fb1a52115c2e230067a4df93",
       "disposition": "formal-infrastructure",
       "reason": "Registers the policy admission, stack preparation and federated sign-in models.",
       "models": []
@@ -1984,14 +1984,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "29d480a6eaba30c6ab80be17d2563980f232832ff2d2affd4f6f934392250110",
+      "sha256": "665bf90dbc4d3eaccb85cdb5bd8efb8c69f3cf9e9bd67c672f9f3501775237e9",
       "disposition": "formal-infrastructure",
       "reason": "Requires the three models, their invariants and their negative controls.",
       "models": []
     },
     {
       "path": "scripts/test-formal-gate.py",
-      "sha256": "10426c5fb42e85861c289b248464143bf748aa4c52a06d5d5e09aea576c0eba5",
+      "sha256": "d409af5db2aab4dc5c6a751b337a8697e98d9615ea9d4bd26426397b14092588",
       "disposition": "formal-infrastructure",
       "reason": "Names the three models in the independent inventory.",
       "models": []
