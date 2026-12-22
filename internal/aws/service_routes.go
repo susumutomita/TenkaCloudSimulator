@@ -467,13 +467,13 @@ func openLocalEmulator(dir string) (*localEmulator, error) {
 		if err != nil || !info.Mode().IsRegular() || info.Size() > 64<<10 || (name == "emulator_credentials" && info.Mode().Perm()&0077 != 0) {
 			return nil, errors.New("expected a local AWS Emulator CA and private emulator_credentials")
 		}
-		f, err := root.Open(name)
+		f, err := root.OpenFile(name, os.O_RDONLY|openWithoutWaiting, 0)
 		if err != nil {
 			return nil, errors.New("cannot open local AWS Emulator input")
 		}
 		defer f.Close()
 		opened, err := f.Stat()
-		if err != nil || !os.SameFile(info, opened) {
+		if err != nil || !os.SameFile(info, opened) || opened.Mode() != info.Mode() {
 			return nil, errors.New("AWS Emulator configuration changed during startup")
 		}
 		data, err := io.ReadAll(io.LimitReader(f, 64<<10+1))

@@ -99,14 +99,15 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 }
 
 func readLayerArchive(path string) ([]byte, error) {
-	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("layer archive %s must be a regular file", path) // Opening a pipe would wait for a writer.
-	}
-	file, err := os.Open(path)
+	file, err := os.OpenFile(path, os.O_RDONLY|openWithoutWaiting, 0)
 	if err != nil {
 		return nil, fmt.Errorf("layer archive: %w", err)
 	}
 	defer file.Close()
+	// Ask the open file. The path can name another one at any time.
+	if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("layer archive %s must be a regular file", path)
+	}
 	return layerArchive(path, file)
 }
 
