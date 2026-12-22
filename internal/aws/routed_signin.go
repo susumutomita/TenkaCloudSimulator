@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -75,23 +76,68 @@ func (p emulatorPools) Trigger(ctx context.Context, function string, event []byt
 	return answer, failed, err
 }
 
+// SignIn fills in the owner's sign-in page as a browser does. The page can have
+// hidden fields that the owner wants back.
 func (p reservedPools) SignIn(ctx context.Context, domain string, query, form url.Values) (*url.URL, error) {
 	page := url.URL{Scheme: "https", Host: p.emulator.host, Path: "/" + domain + "/login", RawQuery: query.Encode()}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, page.String(), strings.NewReader(form.Encode()))
+	send := func(method, body string) (*http.Response, []byte, error) {
+		request, err := http.NewRequestWithContext(ctx, method, page.String(), strings.NewReader(body))
+		if err != nil {
+			return nil, nil, err
+		}
+		if body != "" {
+			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		response, err := p.emulator.transport.RoundTrip(request)
+		if err != nil {
+			return nil, nil, errors.New("the AWS Emulator is unavailable")
+		}
+		defer response.Body.Close()
+		content, err := io.ReadAll(io.LimitReader(response.Body, routeObjectLimit))
+		if err != nil {
+			return nil, nil, errors.New("the AWS Emulator's sign-in page is incomplete")
+		}
+		return response, content, nil
+	}
+	_, shown, err := send(http.MethodGet, "")
 	if err != nil {
 		return nil, err
 	}
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	response, err := p.emulator.transport.RoundTrip(request)
+	filled := hiddenFields(shown)
+	maps.Copy(filled, form)
+	response, _, err := send(http.MethodPost, filled.Encode())
 	if err != nil {
-		return nil, errors.New("the AWS Emulator is unavailable")
+		return nil, err
 	}
-	defer response.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, routeObjectLimit))
 	if response.StatusCode != http.StatusFound {
 		return nil, fmt.Errorf("the AWS Emulator's sign-in page answered with status %d", response.StatusCode)
 	}
 	return url.Parse(response.Header.Get("Location"))
+}
+
+// hiddenFields reads the hidden fields of an HTML page. It ends where the page
+// is not readable. The owner refuses a form without a field that it needs.
+func hiddenFields(page []byte) url.Values {
+	fields := url.Values{}
+	reader := xml.NewDecoder(bytes.NewReader(page))
+	reader.Strict, reader.AutoClose, reader.Entity = false, xml.HTMLAutoClose, xml.HTMLEntity
+	for {
+		token, err := reader.Token()
+		if err != nil {
+			return fields
+		}
+		input, ok := token.(xml.StartElement)
+		if !ok || !strings.EqualFold(input.Name.Local, "input") {
+			continue
+		}
+		field := map[string]string{}
+		for _, attribute := range input.Attr {
+			field[strings.ToLower(attribute.Name.Local)] = attribute.Value
+		}
+		if strings.EqualFold(field["type"], "hidden") && field["name"] != "" {
+			fields.Add(field["name"], field["value"])
+		}
+	}
 }
 
 const importPause = 200 * time.Millisecond
