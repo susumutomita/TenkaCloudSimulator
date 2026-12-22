@@ -532,7 +532,7 @@ func readMessage(document []byte) (message, bool) {
 		case xml.Directive:
 			return root, false
 		case xml.CharData:
-			if depth == 0 && len(bytes.TrimSpace(token)) > 0 {
+			if depth < 2 && len(bytes.TrimSpace(token)) > 0 {
 				return root, false
 			}
 		case xml.EndElement:

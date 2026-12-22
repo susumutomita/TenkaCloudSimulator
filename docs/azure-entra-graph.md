@@ -173,7 +173,7 @@ at `PATCH /v1.0/applications/{id}`.
 | `identifierUris` | Absolute URIs. One that starts with `http` or `https` needs a host name. Each one belongs to one application of the directory. |
 | `groupMembershipClaims` | `None`, `SecurityGroup`, `DirectoryRole`, `ApplicationGroup`, `All` or null. Stored and returned. There are no groups, so an assertion never holds a group claim. |
 | `api.requestedAccessTokenVersion` | 1, 2 or null. Stored and returned. The directory issues tokens for Graph only. |
-| `web.redirectUris` | HTTPS addresses with an ASCII host name. HTTP is accepted for `localhost` and `127.0.0.1`. A sign-in can use [some of them](#public-reply-urls) only. |
+| `web.redirectUris` | HTTPS addresses with an ASCII host name and without a wildcard. HTTP is accepted for `localhost` and `127.0.0.1`. A sign-in can use [some of them](#public-reply-urls) only. |
 | `web.homePageUrl` | An HTTP or HTTPS address, or null. |
 
 [Update the service principal](https://learn.microsoft.com/graph/api/serviceprincipal-update?view=graph-rest-1.0)

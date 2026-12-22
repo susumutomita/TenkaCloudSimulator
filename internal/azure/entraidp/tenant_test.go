@@ -306,6 +306,8 @@ func TestTenantRequestRules(t *testing.T) {
 		"empty second document":    {plainRequest + `<AuthnRequest ID="_two" Version="2.0" IssueInstant="2026-01-02T04:05:06Z"/>`, "", 400},
 		"two kinds":                {plainRequest + plainLogout, "", 400},
 		"text after the end":       {plainRequest + "x", "", 400},
+		"text between members":     {child("x"), "", 400},
+		"no such day":              {replace(`2001-02-03T`, `2001-02-30T`), "", 400},
 		"space after the end":      {plainRequest + "\n", "", 200},
 		"document type":            {"<!DOCTYPE x>" + plainRequest, "", 400},
 		"declaration, comment":     {`<?xml version="1.0"?><!-- x -->` + plainRequest, "", 200},
