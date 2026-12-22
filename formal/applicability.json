@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "5bf7a55449968f24111064952075efac69a4021c",
+  "base_sha": "56029d192221755ec0e01dcbc8aec0acaef74d64",
   "changes": [
     {
       "path": "internal/aws/catalog/forecast_import.go",
