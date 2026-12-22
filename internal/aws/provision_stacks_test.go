@@ -493,6 +493,18 @@ func typedRoutes(t *testing.T, f *fakeEmulator, types []string, layers ...string
 	return routes
 }
 
+// compositeRoutes also divide the stacks with web ACLs.
+func compositeRoutes(t *testing.T, f *fakeEmulator, types []string) *ServiceRoutes {
+	t.Helper()
+	routes := typedRoutes(t, f, types)
+	routes.stacks = &routedStacks{edge: true, waf: true, plans: map[string]*routedPlan{}}
+	if err := routes.ConfigureProvisioning(types, nil); err != nil {
+		t.Fatal(err)
+	}
+	routes.channel.pause = 0
+	return routes
+}
+
 // operatorCall sends a CloudFormation query as the verified operator.
 func operatorCall(t *testing.T, routes *ServiceRoutes, form url.Values) *httptest.ResponseRecorder {
 	t.Helper()
@@ -1298,6 +1310,24 @@ func TestADeploymentKeepsItsOwnerIfItsEndDeletesFiles(t *testing.T) {
 func TestProvisioningRefusesAmbiguousRequests(t *testing.T) {
 	const location = "https://s3.us-east-1.amazonaws.com/templates/t.json"
 	source := testTemplate(testRole)
+	paths := map[string]func(f *fakeEmulator) (*ServiceRoutes, func(form url.Values) *httptest.ResponseRecorder){}
+	for name, types := range map[string][]string{"every type": provision.Types, "no type": nil} {
+		for kind, configure := range map[string]func(*testing.T, *fakeEmulator, []string) *ServiceRoutes{
+			"ordinary": func(t *testing.T, f *fakeEmulator, types []string) *ServiceRoutes { return typedRoutes(t, f, types) }, "composite": compositeRoutes,
+		} {
+			paths["the operator, "+kind+", "+name] = func(f *fakeEmulator) (*ServiceRoutes, func(form url.Values) *httptest.ResponseRecorder) {
+				routes := configure(t, f, types)
+				return routes, func(form url.Values) *httptest.ResponseRecorder { return operatorCall(t, routes, form) }
+			}
+			paths["a role, "+kind+", "+name] = func(f *fakeEmulator) (*ServiceRoutes, func(form url.Values) *httptest.ResponseRecorder) {
+				routes := configure(t, f, types)
+				send := roleCaller(t, routes)
+				return routes, func(form url.Values) *httptest.ResponseRecorder {
+					return send(t.Context(), "cloudformation", "", form.Encode())
+				}
+			}
+		}
+	}
 	with := func(name string, values ...string) url.Values {
 		form := createStack(source)
 		if form[name] = values; values == nil {
@@ -1309,20 +1339,33 @@ func TestProvisioningRefusesAmbiguousRequests(t *testing.T) {
 		"two bodies": with("TemplateBody", source, "{}"), "two actions": with("Action", "DescribeStacks", "CreateStack"), "two stacks": with("StackName", "s", "t"),
 		"two regions": with("NotificationARNs.member.1", "a", "b"), "a body and an object": with("TemplateURL", location), "a body and the earlier one": with("UsePreviousTemplate", "true"),
 		"an object and the earlier one": {"Action": {"UpdateStack"}, "StackName": {"s"}, "TemplateURL": {location}, "UsePreviousTemplate": {"true"}}, "no stack": with("StackName"),
+		"an update with two bodies": {"Action": {"UpdateStack"}, "StackName": {"s"}, "TemplateBody": {source, "{}"}}, "an update with two objects": {"Action": {"UpdateStack"}, "StackName": {"s"}, "TemplateURL": {location, location}},
+		"an update with both": {"Action": {"UpdateStack"}, "StackName": {"s"}, "TemplateBody": {source}, "TemplateURL": {location}}, "a change set with both": {"Action": {"CreateChangeSet"}, "StackName": {"s"}, "ChangeSetName": {"c"}, "TemplateBody": {source}, "TemplateURL": {location}},
+		"two deletions": {"Action": {"DeleteStack"}, "StackName": {"s", "t"}}, "a question and a deletion": {"Action": {"DescribeStacks", "DeleteStack"}, "StackName": {"s"}},
 	} {
-		f := newFakeEmulator(t)
-		f.objects["/templates/t.json"] = source
-		if w := operatorCall(t, provisioningRoutes(t, f), form); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "ValidationError") || len(f.calls) != 0 {
-			t.Errorf("%s: %d %s, calls %v", name, w.Code, w.Body, f.calls)
+		if !form.Has("Version") {
+			form.Set("Version", "2010-05-15")
+		}
+		for path, open := range paths {
+			f := newFakeEmulator(t)
+			f.objects["/templates/t.json"] = source
+			routes, send := open(f)
+			if w := send(form); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "ValidationError") || len(f.calls) != 0 || routes.channel.reads() {
+				t.Errorf("%s from %s: %d %s, calls %v", name, path, w.Code, w.Body, f.calls)
+			}
 		}
 	}
 	for name, form := range map[string]url.Values{
 		"the earlier template": {"Action": {"UpdateStack"}, "StackName": {"s"}, "UsePreviousTemplate": {"true"}},
 		"no template":          {"Action": {"UpdateStack"}, "StackName": {"s"}, "UsePreviousTemplate": {"false"}},
 	} {
-		f := newFakeEmulator(t)
-		if w := operatorCall(t, provisioningRoutes(t, f), form); w.Code != http.StatusOK || f.stack.Encode() != form.Encode() || f.called("GetTemplate")+f.called("GetPolicy") != 0 {
-			t.Errorf("%s: %d %s, sent %v", name, w.Code, w.Body, f.stack)
+		form.Set("Version", "2010-05-15")
+		for path, open := range paths {
+			f := newFakeEmulator(t)
+			_, send := open(f)
+			if w := send(form); w.Code != http.StatusOK || f.stack.Encode() != form.Encode() || f.called("GetTemplate")+f.called("GetPolicy") != 0 {
+				t.Errorf("%s from %s: %d %s, sent %v", name, path, w.Code, w.Body, f.stack)
+			}
 		}
 	}
 	f := newFakeEmulator(t)

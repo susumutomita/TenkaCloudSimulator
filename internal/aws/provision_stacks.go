@@ -127,9 +127,10 @@ func layerArchive(path string, file io.Reader) ([]byte, error) {
 	return data, nil
 }
 
-// prepare returns the request body to send. It is the caller's own body
-// unless a template needs something the emulator cannot supply.
-func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region string, body []byte) ([]byte, error) {
+// stackForm reads a CloudFormation request. Every path of a request calls it
+// before anything else, so that no step takes another value of an ambiguous
+// request than the owner of the stack does.
+func stackForm(body []byte) (url.Values, error) {
 	form, err := url.ParseQuery(string(body))
 	if err != nil {
 		return nil, ssmFailure{"ValidationError", "Invalid CloudFormation query."}
@@ -139,14 +140,27 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 			return nil, ssmFailure{"ValidationError", "Ambiguous CloudFormation query: " + name + " is repeated."}
 		}
 	}
-	action, stack, location := form.Get("Action"), form.Get("StackName"), form.Get("TemplateURL")
-	if action != "CreateStack" && action != "UpdateStack" && action != "CreateChangeSet" {
-		return body, nil
+	if !takesTemplate(form) {
+		return form, nil
 	}
 	previous := form.Get("UsePreviousTemplate")
-	if reused := previous != "" && !strings.EqualFold(previous, "false"); stack == "" || form.Has("TemplateBody") && form.Has("TemplateURL") || reused && (form.Has("TemplateBody") || form.Has("TemplateURL")) {
+	if reused := previous != "" && !strings.EqualFold(previous, "false"); form.Get("StackName") == "" || form.Has("TemplateBody") && form.Has("TemplateURL") || reused && (form.Has("TemplateBody") || form.Has("TemplateURL")) {
 		return nil, ssmFailure{"ValidationError", "Specify one StackName and only one of TemplateBody, TemplateURL and UsePreviousTemplate."}
 	}
+	return form, nil
+}
+
+func takesTemplate(form url.Values) bool {
+	return slices.Contains([]string{"CreateStack", "UpdateStack", "CreateChangeSet"}, form.Get("Action"))
+}
+
+// prepare returns the body to send for the request in form. It is the caller's
+// own body unless a template needs something the emulator cannot supply.
+func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region string, form url.Values, body []byte) ([]byte, error) {
+	if !takesTemplate(form) {
+		return body, nil
+	}
+	stack, location := form.Get("StackName"), form.Get("TemplateURL")
 	source, object, err := s.emulator.namedTemplate(ctx, caller, region, form)
 	if err != nil {
 		return nil, err
@@ -240,9 +254,8 @@ func unknownToStacks(status int, data []byte) bool {
 
 // guardUpdate refuses an update that would undo what Tenka did for a stack
 // under an earlier policy. It is for a simulator that prepares no template.
-func (e *localEmulator) guardUpdate(ctx context.Context, caller signer, region string, body []byte) error {
-	form, err := url.ParseQuery(string(body))
-	if err != nil || !updatesStack(form) || !form.Has("TemplateBody") && !form.Has("TemplateURL") {
+func (e *localEmulator) guardUpdate(ctx context.Context, caller signer, region string, form url.Values) error {
+	if !updatesStack(form) || !form.Has("TemplateBody") && !form.Has("TemplateURL") {
 		return nil
 	}
 	present, err := e.presentTemplate(ctx, region, form.Get("StackName"))

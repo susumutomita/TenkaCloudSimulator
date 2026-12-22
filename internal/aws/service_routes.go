@@ -588,7 +588,12 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		http.Error(w, "Invalid local request", 400)
 		return true
 	}
+	var stack url.Values
 	if s.service == "cloudformation" {
+		if stack, err = stackForm(body); err != nil {
+			cfnError(w, err)
+			return true
+		}
 		// A preparation or a composite stack can take longer than the server
 		// gives an answer.
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(cfnMutationWriteBudget))
@@ -629,7 +634,7 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		prepare, done := context.WithTimeout(r.Context(), provisionDeadline)
 		defer done()
 		var err error
-		if body, err = routes.prepareStack(prepare, signer{routes.emulator.key, routes.emulator.secret, ""}, s.region, body); err != nil {
+		if body, err = routes.prepareStack(prepare, signer{routes.emulator.key, routes.emulator.secret, ""}, s.region, stack, body); err != nil {
 			cfnError(w, err)
 			return true
 		}
@@ -649,11 +654,11 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 // prepareStack returns the body to send for a CloudFormation request. Without
 // a type for Tenka, it only refuses an update that would undo what Tenka did
 // for the stack under an earlier policy.
-func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, region string, body []byte) ([]byte, error) {
+func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, region string, form url.Values, body []byte) ([]byte, error) {
 	if routes.provisioner != nil {
-		return routes.provisioner.prepare(ctx, caller, region, body)
+		return routes.provisioner.prepare(ctx, caller, region, form, body)
 	}
-	if err := routes.emulator.guardUpdate(ctx, caller, region, body); err != nil {
+	if err := routes.emulator.guardUpdate(ctx, caller, region, form); err != nil {
 		return nil, ssmFailure{"ValidationError", err.Error()}
 	}
 	return body, nil

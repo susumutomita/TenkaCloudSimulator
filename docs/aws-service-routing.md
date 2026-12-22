@@ -344,12 +344,15 @@ created. So does a template with a repeated key, which two parsers can read
 differently, one whose `Metadata` is not an object, and YAML that has no exact
 JSON form: anchors, aliases, merge keys, several documents, and tags such as
 `!!set` or `!!binary`. A plain number that JSON would change, such as `010` or
-`1.50`, stays text, as in CloudFormation. A request must name one stack and at most one of
-`TemplateBody`, `TemplateURL` and `UsePreviousTemplate`, without a repeated
-parameter. A template that needs more than 51,200 bytes after the
-change also fails. Pass that one with `TemplateURL`. In a stack that the
+`1.50`, stays text, as in CloudFormation. A template that needs more than 51,200
+bytes after the change also fails. Pass that one with `TemplateURL`. In a stack that the
 [resource providers](#cloudformation-resource-providers) divide, Tenka changes
 the part that goes to the emulator, and only a template within that limit works.
+
+A simulator that delegates CloudFormation checks the form of every request for it
+before it reads anything, with or without these statements. No parameter may be
+repeated. `CreateStack`, `UpdateStack` and `CreateChangeSet` must name one stack
+and at most one of `TemplateBody`, `TemplateURL` and `UsePreviousTemplate`.
 
 A `TemplateURL` object is read with the caller's own credentials. The changed
 copy is stored next to it, with `.tenka-` and a digest added to the key. The

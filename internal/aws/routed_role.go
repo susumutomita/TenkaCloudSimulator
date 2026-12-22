@@ -148,7 +148,12 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	if !live || prepares && !caller.verify(r, sig, body, time.Now()) {
 		return deny()
 	}
+	var stack url.Values
 	if sig.service == "cloudformation" {
+		if stack, err = stackForm(body); err != nil {
+			cfnError(w, err)
+			return true
+		}
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(cfnMutationWriteBudget))
 	}
 	if routes.stacks != nil {
@@ -169,7 +174,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 		defer expire()
 		prepare, done := context.WithTimeout(granted, provisionDeadline)
 		defer done()
-		prepared, err := routes.prepareStack(prepare, caller, sig.region, body)
+		prepared, err := routes.prepareStack(prepare, caller, sig.region, stack, body)
 		if err != nil {
 			cfnError(w, err)
 			return true
@@ -233,14 +238,9 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 func (rs *routedStacks) reserved(ctx context.Context, service, region string, body []byte) (bool, error) {
 	switch service {
 	case "cloudformation":
-		fields, err := url.ParseQuery(string(body))
+		fields, err := stackForm(body)
 		if err != nil {
 			return true, nil
-		}
-		for _, values := range fields {
-			if len(values) != 1 {
-				return true, nil
-			}
 		}
 		release, err := rs.mu.read(ctx)
 		if err != nil {

@@ -96,14 +96,13 @@ func (rs *routedStacks) partialRead(region string, fields url.Values) bool {
 
 func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *localEmulator, region string, body []byte) bool {
 	reject := func(message string) bool { cfnError(w, ssmFailure{"ValidationError", message}); return true }
-	fields, err := url.ParseQuery(string(body))
-	if err != nil || fields.Get("Version") != routeVersions["cloudformation"] || !routeAction.MatchString(fields.Get("Action")) {
-		return reject("Invalid CloudFormation query.")
+	fields, err := stackForm(body)
+	if err != nil {
+		cfnError(w, err)
+		return true
 	}
-	for _, values := range fields {
-		if len(values) != 1 {
-			return reject("Ambiguous CloudFormation query.")
-		}
+	if fields.Get("Version") != routeVersions["cloudformation"] || !routeAction.MatchString(fields.Get("Action")) {
+		return reject("Invalid CloudFormation query.")
 	}
 	action, stack, change := fields.Get("Action"), fields.Get("StackName"), fields.Get("ChangeSetName")
 	ctx, cancel := context.WithTimeout(caller, relayDeadline)
