@@ -315,11 +315,17 @@ func (d BucketDeployment) Headers(name string) (http.Header, error) {
 	if media := contentType(name); media != "" {
 		headers.Set("Content-Type", media)
 	}
+	seen := map[string]bool{}
 	for key, value := range d.SystemMetadata {
 		header := systemHeaders[strings.ToLower(key)]
 		if header == "" {
 			return nil, fmt.Errorf("unsupported system metadata %s", key)
 		}
+		// Two spellings of one key would leave its value to the order of the map.
+		if seen[header] {
+			return nil, fmt.Errorf("repeated system metadata %s", key)
+		}
+		seen[header] = true
 		headers.Set(header, value)
 	}
 	for key, value := range d.UserMetadata {

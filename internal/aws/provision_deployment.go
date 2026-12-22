@@ -133,21 +133,9 @@ func (d deployment) run(ctx context.Context, request customRequest) (map[string]
 // upload stores the files and removes what they replace. It returns the
 // version of each file.
 func (d deployment) upload(ctx context.Context) (map[string]string, error) {
-	sources, budget := make([][]byte, len(d.SourceObjectKeys)), int64(provision.MaxDeployment)
-	for i, key := range d.SourceObjectKeys {
-		bucket := d.SourceBucketNames[i]
-		if err := d.allowed(ctx, "s3:GetObject", objectARN(bucket, key)); err != nil {
-			return nil, err
-		}
-		response, err := d.s3(ctx, http.MethodGet, bucket, key, nil, http.Header{}, nil)
-		data, status, err := readEmulatorObject(response, err, budget)
-		if err != nil {
-			return nil, err
-		}
-		if status != http.StatusOK {
-			return nil, fmt.Errorf("cannot read s3://%s/%s (HTTP %d)", bucket, key, status)
-		}
-		sources[i], budget = data, budget-int64(len(data))
+	sources, err := d.sources(ctx, provision.MaxDeployment)
+	if err != nil {
+		return nil, err
 	}
 	files, err := d.Files(sources)
 	if err != nil {
@@ -161,12 +149,12 @@ func (d deployment) upload(ctx context.Context) (map[string]string, error) {
 	if err := d.allowed(ctx, "s3:PutObject", targets...); err != nil {
 		return nil, err
 	}
-	if headers, err := d.Headers(""); err != nil {
+	headers, err := d.Headers("")
+	if _, acl := headers["X-Amz-Acl"]; acl {
+		err = d.allowed(ctx, "s3:PutObjectAcl", targets...)
+	}
+	if err != nil {
 		return nil, err
-	} else if headers.Get("X-Amz-Acl") != "" {
-		if err := d.allowed(ctx, "s3:PutObjectAcl", targets...); err != nil {
-			return nil, err
-		}
 	}
 	versions := make([]string, len(names))
 	err = parallel(ctx, len(names), func(ctx context.Context, i int) error {
@@ -204,6 +192,27 @@ func (d deployment) upload(ctx context.Context) (map[string]string, error) {
 		result[name] = versions[i]
 	}
 	return result, nil
+}
+
+// sources reads the archives, which together hold at most budget bytes.
+func (d deployment) sources(ctx context.Context, budget int64) ([][]byte, error) {
+	sources := make([][]byte, len(d.SourceObjectKeys))
+	for i, key := range d.SourceObjectKeys {
+		bucket := d.SourceBucketNames[i]
+		if err := d.allowed(ctx, "s3:GetObject", objectARN(bucket, key)); err != nil {
+			return nil, err
+		}
+		response, err := d.s3(ctx, http.MethodGet, bucket, key, nil, http.Header{}, nil)
+		data, status, err := readEmulatorObject(response, err, budget)
+		if err != nil {
+			return nil, err
+		}
+		if status != http.StatusOK {
+			return nil, fmt.Errorf("cannot read s3://%s/%s (HTTP %d)", bucket, key, status)
+		}
+		sources[i], budget = data, budget-int64(len(data))
+	}
+	return sources, nil
 }
 
 func (d deployment) list(ctx context.Context, bucket, prefix string) ([]string, error) {

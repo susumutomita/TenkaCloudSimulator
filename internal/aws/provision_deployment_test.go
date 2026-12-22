@@ -292,27 +292,28 @@ func TestBucketDeploymentRefusals(t *testing.T) {
 		more   []any
 		reason string
 	}{
-		"idle stack":         {func(s *deploymentStage) { s.during("CREATE_COMPLETE") }, nil, "does not belong"},
-		"other type":         {func(s *deploymentStage) { s.resources["Deploy"] = listed("Custom::Other", "CREATE_IN_PROGRESS", "") }, nil, "does not belong"},
-		"foreign function":   {nil, []any{"TenkaFunction", map[string]string{"LogicalId": "Fn", "Name": "other"}}, "does not belong"},
-		"not a function":     {func(s *deploymentStage) { s.resources["Fn"] = listed("AWS::SNS::Topic", "", "deployer") }, nil, "does not belong"},
-		"no function":        {nil, []any{"TenkaFunction", nil}, "does not belong"},
-		"no destination":     {nil, []any{"DestinationBucketName", nil}, "invalid bucket deployment"},
-		"no role":            {func(s *deploymentStage) { s.status["GET /2015-03-31/functions/deployer/configuration"] = 500 }, nil, "cannot read the role"},
-		"empty role":         {func(s *deploymentStage) { s.role = "{}" }, nil, "cannot read the role"},
-		"odd destination":    {nil, []any{"DestinationBucketName", "dst/x"}, "invalid bucket name"},
-		"no simulation":      {func(s *deploymentStage) { s.status["SimulatePrincipalPolicy"] = 500 }, nil, "cannot check the permissions"},
-		"missing source":     {nil, []any{"SourceObjectKeys", []string{"none.zip"}}, "cannot read s3://src/none.zip (HTTP 404)"},
-		"damaged source":     {func(s *deploymentStage) { s.buckets["src"]["site.zip"] = "text" }, nil, "is not a zip file"},
-		"unknown metadata":   {nil, []any{"SystemMetadata", map[string]string{"x": "y"}}, "unsupported system metadata"},
-		"upload fails":       {func(s *deploymentStage) { s.status["PUT /dst/web/index.html"] = 500 }, nil, "cannot write s3://dst/web/index.html (HTTP 500)"},
-		"listing fails":      {func(s *deploymentStage) { s.status["GET /dst/"] = 500 }, nil, "cannot list s3://dst/web/"},
-		"delete fails":       {func(s *deploymentStage) { s.status["DELETE /dst/web/old.txt"] = 500 }, nil, "cannot delete s3://dst/web/old.txt"},
-		"invalidation fails": {func(s *deploymentStage) { s.status["POST /2020-05-31/distribution/E1/invalidation"] = 500 }, nil, "cannot invalidate"},
-		"key as a path":      {nil, []any{"SourceObjectKeys", []string{"../dst/other.txt"}}, "unsupported object key"},
-		"prefix as a path":   {nil, []any{"DestinationBucketKeyPrefix", "web/./x"}, "unsupported object key"},
-		"access control":     {nil, []any{"SystemMetadata", map[string]string{"acl": "public-read"}}, "is not allowed to perform s3:PutObjectAcl"},
-		"bucket as a path":   {func(s *deploymentStage) { s.granted = append(s.granted, "s3:GetObject arn:aws:s3:::*") }, []any{"SourceBucketNames", []string{"src/../dst"}}, "invalid bucket name"},
+		"idle stack":           {func(s *deploymentStage) { s.during("CREATE_COMPLETE") }, nil, "does not belong"},
+		"other type":           {func(s *deploymentStage) { s.resources["Deploy"] = listed("Custom::Other", "CREATE_IN_PROGRESS", "") }, nil, "does not belong"},
+		"foreign function":     {nil, []any{"TenkaFunction", map[string]string{"LogicalId": "Fn", "Name": "other"}}, "does not belong"},
+		"not a function":       {func(s *deploymentStage) { s.resources["Fn"] = listed("AWS::SNS::Topic", "", "deployer") }, nil, "does not belong"},
+		"no function":          {nil, []any{"TenkaFunction", nil}, "does not belong"},
+		"no destination":       {nil, []any{"DestinationBucketName", nil}, "invalid bucket deployment"},
+		"no role":              {func(s *deploymentStage) { s.status["GET /2015-03-31/functions/deployer/configuration"] = 500 }, nil, "cannot read the role"},
+		"empty role":           {func(s *deploymentStage) { s.role = "{}" }, nil, "cannot read the role"},
+		"odd destination":      {nil, []any{"DestinationBucketName", "dst/x"}, "invalid bucket name"},
+		"no simulation":        {func(s *deploymentStage) { s.status["SimulatePrincipalPolicy"] = 500 }, nil, "cannot check the permissions"},
+		"missing source":       {nil, []any{"SourceObjectKeys", []string{"none.zip"}}, "cannot read s3://src/none.zip (HTTP 404)"},
+		"damaged source":       {func(s *deploymentStage) { s.buckets["src"]["site.zip"] = "text" }, nil, "is not a zip file"},
+		"unknown metadata":     {nil, []any{"SystemMetadata", map[string]string{"x": "y"}}, "unsupported system metadata"},
+		"upload fails":         {func(s *deploymentStage) { s.status["PUT /dst/web/index.html"] = 500 }, nil, "cannot write s3://dst/web/index.html (HTTP 500)"},
+		"listing fails":        {func(s *deploymentStage) { s.status["GET /dst/"] = 500 }, nil, "cannot list s3://dst/web/"},
+		"delete fails":         {func(s *deploymentStage) { s.status["DELETE /dst/web/old.txt"] = 500 }, nil, "cannot delete s3://dst/web/old.txt"},
+		"invalidation fails":   {func(s *deploymentStage) { s.status["POST /2020-05-31/distribution/E1/invalidation"] = 500 }, nil, "cannot invalidate"},
+		"key as a path":        {nil, []any{"SourceObjectKeys", []string{"../dst/other.txt"}}, "unsupported object key"},
+		"prefix as a path":     {nil, []any{"DestinationBucketKeyPrefix", "web/./x"}, "unsupported object key"},
+		"access control":       {nil, []any{"SystemMetadata", map[string]string{"acl": "public-read"}}, "is not allowed to perform s3:PutObjectAcl"},
+		"empty access control": {nil, []any{"SystemMetadata", map[string]string{"acl": ""}}, "is not allowed to perform s3:PutObjectAcl"},
+		"bucket as a path":     {func(s *deploymentStage) { s.granted = append(s.granted, "s3:GetObject arn:aws:s3:::*") }, []any{"SourceBucketNames", []string{"src/../dst"}}, "invalid bucket name"},
 	} {
 		s := newDeploymentStage(t)
 		s.during("CREATE_IN_PROGRESS")
@@ -422,5 +423,19 @@ func TestScalableTargetTags(t *testing.T) {
 			"ResourceProperties": map[string]any{"Target": target, "Tags": tag("b", "1")}, "OldResourceProperties": map[string]any{"Target": target, "Tags": tag("a", "1")}}); got.Status != "FAILED" {
 			t.Errorf("%s failed: %+v", operation, got)
 		}
+	}
+}
+
+func TestBucketDeploymentSourcesShareOneLimit(t *testing.T) {
+	s := newDeploymentStage(t)
+	s.buckets["src"]["a.zip"], s.buckets["src"]["b.zip"] = "123", "45"
+	s.granted = append(s.granted, "s3:GetObject arn:aws:s3:::src/*")
+	d := deployment{emulator: s.channel.emulator, region: "us-east-1", role: "arn:aws:iam::000000000000:role/deploy"}
+	d.SourceBucketNames, d.SourceObjectKeys = []string{"src", "src"}, []string{"a.zip", "b.zip"}
+	if _, err := d.sources(t.Context(), 5); err != nil {
+		t.Error(err)
+	}
+	if _, err := d.sources(t.Context(), 4); err == nil {
+		t.Error("the archives together exceed the limit")
 	}
 }

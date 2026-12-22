@@ -233,6 +233,10 @@ func TestDeploymentHeaders(t *testing.T) {
 	if headers, err := d.Headers("index.html"); err != nil || headers.Get("Content-Type") != "text/x" {
 		t.Errorf("%v %v", headers, err)
 	}
+	d.SystemMetadata = map[string]string{"acl": "", "ACL": "public-read"}
+	if headers, err := d.Headers(""); err == nil {
+		t.Errorf("one of two spellings was chosen: %v", headers)
+	}
 	d.SystemMetadata = map[string]string{"grants": "all"}
 	if _, err := d.Headers("index.html"); err == nil || !strings.Contains(err.Error(), "grants") {
 		t.Errorf("unsupported metadata: %v", err)
