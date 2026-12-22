@@ -12728,6 +12728,7 @@ REQUIRED_MUTANTS['StackPreparation'] = {
     'AnswerRemovalUnconfirmed',
     'SkipVerification',
     'ReadAsOperator',
+    'RecordOperatorRead',
     'SignAsOperator',
     'RewriteEveryTemplate',
     'SendWithGap',

@@ -826,14 +826,10 @@ func (c *provisionChannel) describe(ctx context.Context, region, action, stack s
 		}
 	}
 	data, status, err := c.emulator.query(ctx, region, "cloudformation", query)
-	var failure struct {
-		Code    string `xml:"Error>Code"`
-		Message string `xml:"Error>Message"`
-	}
 	switch {
 	case err != nil:
 		return errUnread
-	case status == http.StatusBadRequest && xml.Unmarshal(data, &failure) == nil && failure.Code == "ValidationError" && strings.Contains(failure.Message, "does not exist"):
+	case unknownToStacks(status, data):
 		return errMissing
 	case status != http.StatusOK || xml.Unmarshal(data, answer) != nil:
 		return errUnread

@@ -23,6 +23,16 @@ type routedStacks struct {
 	plans   map[string]*routedPlan
 	// render prepares the delegated part of a template, if a policy asks for it.
 	render func(ctx context.Context, region, stack string, source []byte) ([]byte, error)
+	// expect learns of a request before the backend does. See expectRequests.
+	expect func(region, action string)
+}
+
+// send passes the request of a caller on to the backend.
+func (rs *routedStacks) send(ctx context.Context, e *localEmulator, region string, fields url.Values) ([]byte, int, error) {
+	if rs.expect != nil {
+		rs.expect(region, fields.Get("Action"))
+	}
+	return e.stackQuery(ctx, region, fields)
 }
 
 type routedPlan struct {
@@ -96,14 +106,13 @@ func (rs *routedStacks) partialRead(region string, fields url.Values) bool {
 
 func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *localEmulator, region string, body []byte) bool {
 	reject := func(message string) bool { cfnError(w, ssmFailure{"ValidationError", message}); return true }
-	fields, err := url.ParseQuery(string(body))
-	if err != nil || fields.Get("Version") != routeVersions["cloudformation"] || !routeAction.MatchString(fields.Get("Action")) {
-		return reject("Invalid CloudFormation query.")
+	fields, err := stackForm(body)
+	if err != nil {
+		cfnError(w, err)
+		return true
 	}
-	for _, values := range fields {
-		if len(values) != 1 {
-			return reject("Ambiguous CloudFormation query.")
-		}
+	if fields.Get("Version") != routeVersions["cloudformation"] || !routeAction.MatchString(fields.Get("Action")) {
+		return reject("Invalid CloudFormation query.")
 	}
 	action, stack, change := fields.Get("Action"), fields.Get("StackName"), fields.Get("ChangeSetName")
 	ctx, cancel := context.WithTimeout(caller, relayDeadline)
@@ -262,7 +271,7 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 		}
 	}
 	w.Header().Set("X-Simulator-AWS-Backend", "tenka+aws-emulator")
-	data, status, err := e.stackQuery(ctx, region, fields)
+	data, status, err := rs.send(ctx, e, region, fields)
 	var result *routedResult
 	if err == nil && status == http.StatusOK {
 		result, err = routedResponse(action, data)
@@ -343,7 +352,7 @@ func (rs *routedStacks) describeAll(ctx context.Context, w http.ResponseWriter, 
 		}
 		pending[plan.id] = plan
 	}
-	data, status, err := e.stackQuery(ctx, region, fields)
+	data, status, err := rs.send(ctx, e, region, fields)
 	if err == nil && status == http.StatusOK {
 		data, err = includeStackSnapshot(data, pending)
 	} else if err == nil && status < http.StatusBadRequest {
@@ -432,6 +441,9 @@ func (p *routedPlan) verifyRead(action string, result *routedResult) error {
 			}
 		}
 	case "DescribeStacks":
+		if p.running && len(result.Stacks) == 1 && result.Stacks[0].ID == p.id && result.Stacks[0].Status == "CREATE_COMPLETE" {
+			return errStackPending
+		}
 		if len(result.Stacks) != 1 || result.Stacks[0].ID != p.id ||
 			(result.Stacks[0].Status == "CREATE_COMPLETE") != (p.created != "") {
 			return invalid
@@ -454,6 +466,9 @@ func (p *routedPlan) verifyRead(action string, result *routedResult) error {
 		for _, event := range result.Events {
 			if event.StackID != p.id {
 				return invalid
+			}
+			if p.running && event.Physical == p.id && event.Status == "CREATE_COMPLETE" {
+				return errStackPending
 			}
 		}
 	}

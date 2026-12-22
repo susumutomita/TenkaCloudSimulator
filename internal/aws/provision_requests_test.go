@@ -601,11 +601,13 @@ func TestEachStackNeedsAQueueThatWorks(t *testing.T) {
 // requests will arrive. The answer to that call can get lost.
 func TestALostAnswerStillServesTheQueue(t *testing.T) {
 	const key, secret, token = "ExampleRole01", "synthetic-role-secret", "synthetic-only-session"
+	const composite = "a composite stack"
 	for name, test := range map[string]struct {
 		role  bool
 		types []string
 		lose  func(w http.ResponseWriter, stop context.CancelFunc)
 	}{
+		composite:                      {false, nil, func(w http.ResponseWriter, _ context.CancelFunc) { breakConnection(w) }},
 		"the operator's client leaves": {false, provision.Types, func(_ http.ResponseWriter, stop context.CancelFunc) { stop() }},
 		"the connection breaks":        {false, nil, func(w http.ResponseWriter, _ context.CancelFunc) { breakConnection(w) }},
 		"a role's client leaves":       {true, provision.Types, func(_ http.ResponseWriter, stop context.CancelFunc) { stop() }},
@@ -620,6 +622,10 @@ func TestALostAnswerStillServesTheQueue(t *testing.T) {
 		f.resources = map[string]string{}
 		f.holdsPool("UPDATE_IN_PROGRESS")
 		routes := typedRoutes(t, f, test.types)
+		if name == composite {
+			routes = compositeRoutes(t, f, test.types)
+			routes.stacks.plans[testStack] = &routedPlan{region: "us-east-1", name: "s", id: testStack, created: "2026-01-01T00:00:00Z"}
+		}
 		ctx, stop := context.WithCancel(t.Context())
 		f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
 			if operation == "DeleteStack" {
@@ -628,7 +634,7 @@ func TestALostAnswerStillServesTheQueue(t *testing.T) {
 			}
 			return operation == "DeleteStack"
 		}
-		form := url.Values{"Action": {"DeleteStack"}, "StackName": {"s"}}
+		form := url.Values{"Action": {"DeleteStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}}
 		if test.role {
 			f.secrets[key] = secret
 			grantRole(t, routes, signer{key, secret, token}, time.Now().Add(time.Hour))
