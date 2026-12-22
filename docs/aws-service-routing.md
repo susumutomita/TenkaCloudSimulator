@@ -214,6 +214,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::ApplicationAutoScaling::ScalableTarget` | The tags of the target |
 | `AWS::S3::BucketPolicy` | The ARN of a CloudFront origin access identity in place of its canonical user, which the emulator refuses next to a `Deny` |
 | `AWS::Lambda::Permission` for `apigateway.amazonaws.com` | `*` in place of a path parameter such as `{itemId}` in `SourceArn`, because the emulator compares it with the path of the request |
+| `AWS::Lambda::Url` | The function URL, which the emulator's CloudFormation cannot create although its Lambda API can |
 | `Custom::CDKBucketDeployment` | The work of the function that AWS CDK's `BucketDeployment` creates |
 | `AWS::StepFunctions::StateMachine` | The builds of `codebuild:startBuild` and `codebuild:startBuild.sync` tasks, which the emulator cannot start, and quotes around the text in a JSONPath filter |
 
@@ -256,6 +257,9 @@ resolve:
 - A software token policy moves to an extra resource, `<logical ID>TenkaMfa`,
   of type `Custom::TenkaUserPoolMfa`. The tags of a scalable target move to
   `<logical ID>TenkaTags`, of type `Custom::TenkaScalableTargetTags`.
+- A function URL becomes a resource of type `Custom::TenkaFunctionUrl` with the
+  same logical ID. `Ref`, `FunctionArn` and `FunctionUrl` have the values of a
+  function URL. The function must be in the same stack.
 - A bucket deployment calls Tenka instead of its function. Tenka copies the
   files, removes old ones and invalidates the distribution as the function of
   AWS CDK does. The function must be in the same stack. Before each step, Tenka
@@ -265,12 +269,13 @@ resolve:
   statement for one of its steps has a condition whose value Tenka does not
   know, such as `aws:SourceIp`.
 
-The emulator sends the requests for MFA policies, tags and bucket deployments
-to the topic and queue named `tenka-provision`. Keep a simulator running until
+The emulator sends the requests for MFA policies, tags, function URLs and bucket
+deployments to the topic and queue named `tenka-provision`. Keep a simulator running until
 the stack operation finishes. Whoever may publish to that topic can repeat such
 a request while the stack is changing, within the same limits.
 After you change the owner of a type, the next update of a stack uses the new
-owner. This includes a bucket deployment that already exists.
+owner. This includes a bucket deployment that already exists. For
+`AWS::Lambda::Url`, create the stack again.
 
 ### Builds that a state machine starts
 

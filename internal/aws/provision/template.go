@@ -21,7 +21,7 @@ import (
 )
 
 // Types lists the resource types this package can prepare.
-var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType}
+var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType, urlType}
 
 const (
 	roleType       = "AWS::IAM::Role"
@@ -34,6 +34,7 @@ const (
 	bucketPolicyType = "AWS::S3::BucketPolicy"
 	originIdentity   = "AWS::CloudFront::CloudFrontOriginAccessIdentity"
 	permissionType   = "AWS::Lambda::Permission"
+	urlType          = "AWS::Lambda::Url"
 
 	// MFAType is the resource that applies a software token policy to a pool.
 	MFAType = "Custom::TenkaUserPoolMfa"
@@ -43,6 +44,9 @@ const (
 	TagsType = "Custom::TenkaScalableTargetTags"
 	// TagsSuffix ends its logical ID, after the target's own.
 	TagsSuffix = "TenkaTags"
+	// FunctionURLType takes the place of AWS::Lambda::Url. It has the same
+	// physical ID and attributes.
+	FunctionURLType = "Custom::TenkaFunctionUrl"
 	// DeploymentType is CDK's bucket deployment, which Tenka performs itself.
 	DeploymentType = deploymentType
 
@@ -439,7 +443,7 @@ func computed(value map[string]any) bool {
 
 // Custom returns the resources that need work through Tenka's custom resource
 // topic: pools that ask only for software tokens, scalable targets with tags,
-// and bucket deployments.
+// function URLs and bucket deployments.
 func (t *Template) Custom(selected []string) ([]string, error) {
 	ids, err := t.softwareTokenPools(selected)
 	if err != nil {
@@ -452,6 +456,17 @@ func (t *Template) Custom(selected []string) ([]string, error) {
 				return fmt.Errorf("logical ID %s is reserved", id+TagsSuffix)
 			}
 			ids = append(ids, id)
+		case kind == urlType:
+			for name := range properties {
+				// A custom resource takes every property, so nobody else tells.
+				if !slices.Contains(urlProperties, name) {
+					return fmt.Errorf("the simulator does not know the property %s of a function URL", name)
+				}
+			}
+			if properties["TargetFunctionArn"] == nil || properties["AuthType"] == nil {
+				return errors.New("a function URL needs TargetFunctionArn and AuthType")
+			}
+			ids = append(ids, id)
 		case kind == deploymentType:
 			if t.deploymentFunction(properties) == "" {
 				return errors.New("the function of a bucket deployment must be in the same stack")
@@ -462,6 +477,8 @@ func (t *Template) Custom(selected []string) ([]string, error) {
 	})
 	return ids, err
 }
+
+var urlProperties = []string{"AuthType", "Cors", "InvokeMode", "Qualifier", "TargetFunctionArn"}
 
 // deploymentFunction returns the logical ID of the function that a bucket
 // deployment calls.
@@ -548,6 +565,9 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 			suffix, added = TagsSuffix, map[string]any{"Type": TagsType, "Properties": map[string]any{
 				"ServiceToken": topic, "Target": map[string]any{"Ref": id}, "Tags": tags,
 			}}
+		case urlType:
+			resource["Type"], properties["ServiceToken"] = FunctionURLType, topic
+			continue
 		case deploymentType:
 			// The function keeps its role, which limits what Tenka may do. The
 			// reference also keeps both until the deployment is deleted.

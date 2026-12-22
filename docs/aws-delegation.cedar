@@ -32,18 +32,19 @@ permit (principal == Emulator::"tenka", action == Action::"serve", resource == S
 // for these types: an AWS managed policy, a public Lambda layer, MFA that allows
 // only software tokens, booleans in identity provider details, tags of a scalable
 // target, the file copy of AWS CDK's BucketDeployment, the name of an origin
-// access identity in a bucket policy and the builds that a state machine starts.
+// access identity in a bucket policy, function URLs and the builds that a state
+// machine starts.
 forbid (principal == Emulator::"aws", action == Action::"provision", resource)
 when {
   [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool",
    ResourceType::"AWS::Cognito::UserPoolIdentityProvider", ResourceType::"AWS::ApplicationAutoScaling::ScalableTarget",
    ResourceType::"Custom::CDKBucketDeployment", ResourceType::"AWS::S3::BucketPolicy",
-   ResourceType::"AWS::Lambda::Permission", ResourceType::"AWS::StepFunctions::StateMachine"].contains(resource)
+   ResourceType::"AWS::Lambda::Permission", ResourceType::"AWS::Lambda::Url", ResourceType::"AWS::StepFunctions::StateMachine"].contains(resource)
 };
 permit (principal == Emulator::"tenka", action == Action::"provision", resource)
 when {
   [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool",
    ResourceType::"AWS::Cognito::UserPoolIdentityProvider", ResourceType::"AWS::ApplicationAutoScaling::ScalableTarget",
    ResourceType::"Custom::CDKBucketDeployment", ResourceType::"AWS::S3::BucketPolicy",
-   ResourceType::"AWS::Lambda::Permission", ResourceType::"AWS::StepFunctions::StateMachine"].contains(resource)
+   ResourceType::"AWS::Lambda::Permission", ResourceType::"AWS::Lambda::Url", ResourceType::"AWS::StepFunctions::StateMachine"].contains(resource)
 };

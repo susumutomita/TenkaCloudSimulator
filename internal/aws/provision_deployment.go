@@ -50,18 +50,14 @@ func (c *provisionChannel) deployBucket(ctx context.Context, region string, requ
 	if err != nil {
 		return "", nil, err
 	}
-	calls := func(resource stackResource) bool {
-		return resource.Type == "AWS::Lambda::Function" && resource.Physical == parsed.TenkaFunction.Name && lambdaName.MatchString(resource.Physical)
-	}
-	asks := func(resource stackResource) bool {
-		return resource.Type == provision.DeploymentType && resource.Status == status
-	}
-	if !c.confirm(ctx, region, request.StackId, parsed.TenkaFunction.LogicalId, calls) || !c.confirm(ctx, region, request.StackId, request.LogicalResourceId, asks) {
+	if !lambdaName.MatchString(parsed.TenkaFunction.Name) || !c.asks(ctx, region, request, status) {
 		return "", nil, errors.New("the bucket deployment does not belong to a stack that is changing it")
 	}
-	var function struct{ Role string }
-	data, code, err := c.emulator.rest(ctx, region, "lambda", http.MethodGet, "/2015-03-31/functions/"+parsed.TenkaFunction.Name+"/configuration", nil, nil)
-	if err != nil || code != http.StatusOK || json.Unmarshal(data, &function) != nil || function.Role == "" {
+	function, err := c.stackFunction(ctx, region, request.StackId, parsed.TenkaFunction.Name)
+	if err != nil {
+		return "", nil, err
+	}
+	if function.Role == "" {
 		return "", nil, errors.New("cannot read the role of the bucket deployment's function")
 	}
 	d := deployment{parsed, c.emulator, region, function.Role}
@@ -399,13 +395,7 @@ func (c *provisionChannel) tagTarget(ctx context.Context, region string, request
 	}
 	// The physical ID of a scalable target holds its three names.
 	names := strings.Split(wanted.Target, "|")
-	owns := func(resource stackResource) bool {
-		return resource.Type == "AWS::ApplicationAutoScaling::ScalableTarget" && resource.Physical == wanted.Target
-	}
-	asks := func(resource stackResource) bool {
-		return resource.Type == provision.TagsType && resource.Status == status
-	}
-	if len(names) != 3 || !c.confirm(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix), owns) || !c.confirm(ctx, region, request.StackId, request.LogicalResourceId, asks) {
+	if len(names) != 3 || !c.asks(ctx, region, request, status) || !c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix), "AWS::ApplicationAutoScaling::ScalableTarget", wanted.Target) {
 		return "", errors.New("the scalable target does not belong to a stack that is changing it")
 	}
 	call := func(operation string, input, output any) error {
