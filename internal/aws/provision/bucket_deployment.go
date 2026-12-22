@@ -143,8 +143,10 @@ func (d BucketDeployment) Files(sources [][]byte) (map[string][]byte, error) {
 	return d.files(sources, MaxDeployment)
 }
 
+// files does what the function does with one directory for all sources: it
+// extracts a source, then replaces the markers in the files of that source.
 func (d BucketDeployment) files(sources [][]byte, budget int64) (map[string][]byte, error) {
-	files := map[string][]byte{}
+	files, folders := map[string][]byte{}, map[string]bool{}
 	for i, source := range sources {
 		if !d.Extract {
 			files[path.Base(d.SourceObjectKeys[i])] = source
@@ -158,23 +160,44 @@ func (d BucketDeployment) files(sources [][]byte, budget int64) (map[string][]by
 		if err != nil {
 			return nil, err
 		}
+		var names []string
 		for _, file := range reader.File {
-			name := entryName(file.Name)
-			if name == "" || strings.HasSuffix(file.Name, "/") {
+			name, folder := entryName(file.Name), strings.HasSuffix(file.Name, "/")
+			switch {
+			case name == "" && folder:
 				continue
-			}
-			if !utf8.ValidString(name) {
+			case name == "":
+				return nil, NewFault(deploys, "SourceObjectKeys", "a file in a source has no name")
+			case !claim(files, folders, name, folder):
+				return nil, NewFault(deploys, "SourceObjectKeys", "the sources have a file and a folder with the same path")
+			case len(markers) != 0 && (path.Clean(file.Name) != name || strings.HasSuffix(file.Name, "/.")):
+				// The function looks for the markers under the original name.
+				return nil, NewFault(deploys, "SourceObjectKeys", "a source with markers has a path that changes on extraction")
+			case folder:
+				continue
+			case !utf8.ValidString(name):
 				return nil, NewFault(deploys, "SourceObjectKeys", "a file name in a source is not UTF-8")
 			}
 			content, err := readEntry(file, budget)
-			if err == nil {
-				content, err = replaceMarkers(content, markers, budget)
-			}
 			if err != nil {
 				return nil, err
 			}
 			budget -= int64(len(content))
-			files[name] = content
+			files[name], names = content, append(names, name)
+		}
+		if len(markers) == 0 {
+			continue
+		}
+		for _, name := range names {
+			// The function writes the new text to this file first.
+			if _, taken := files[name+".new"]; taken || folders[name+".new"] {
+				return nil, NewFault(deploys, "SourceObjectKeys", "a source with markers has a file whose name with .new exists too")
+			}
+			budget += int64(len(files[name]))
+			if files[name], err = replaceMarkers(files[name], markers, budget); err != nil {
+				return nil, err
+			}
+			budget -= int64(len(files[name]))
 		}
 	}
 	selected, err := d.filter()
@@ -183,6 +206,24 @@ func (d BucketDeployment) files(sources [][]byte, budget int64) (map[string][]by
 	}
 	maps.DeleteFunc(files, func(name string, _ []byte) bool { return !selected(name) })
 	return files, nil
+}
+
+// claim records the folders of an entry. It reports false if a path would be
+// both a file and a folder.
+func claim(files map[string][]byte, folders map[string]bool, name string, folder bool) bool {
+	if !folder {
+		if folders[name] {
+			return false
+		}
+		name = path.Dir(name)
+	}
+	for ; name != "." && !folders[name]; name = path.Dir(name) {
+		if _, file := files[name]; file {
+			return false
+		}
+		folders[name] = true
+	}
+	return true
 }
 
 // replaceMarkers replaces all markers at once. The function replaces one after
@@ -300,8 +341,8 @@ func (c markersConfig) encode(marker string, value any) (string, error) {
 		return "", err
 	}
 	text, isText := value.(string)
-	encoding := c.MarkerEncodings[marker]
-	if encoding == "" {
+	encoding, stated := c.MarkerEncodings[marker]
+	if !stated {
 		encoding = "LITERAL"
 		if c.JSONEscape {
 			encoding = "UNQUOTED_JSON_VALUE"
@@ -322,7 +363,8 @@ func (c markersConfig) encode(marker string, value any) (string, error) {
 	return text, nil
 }
 
-// pythonJSON writes a value as json.dumps of Python does, with sorted keys.
+// pythonJSON writes a value as json.dumps of Python does. That keeps the order
+// of the keys, but a prepared template does not, so one key is the limit.
 func pythonJSON(value any) (string, error) {
 	switch value := value.(type) {
 	case string:
@@ -349,16 +391,15 @@ func pythonJSON(value any) (string, error) {
 		}
 		return "[" + strings.Join(items, ", ") + "]", nil
 	case map[string]any:
-		items := make([]string, 0, len(value))
-		for _, key := range slices.Sorted(maps.Keys(value)) {
-			name, _ := pythonJSON(key)
-			item, err := pythonJSON(value[key])
-			if err != nil {
-				return "", err
-			}
-			items = append(items, name+": "+item)
+		if len(value) > 1 {
+			return "", NewFault(deploys, "SourceMarkers", "the order of the keys in an object is unknown")
 		}
-		return "{" + strings.Join(items, ", ") + "}", nil
+		for key, item := range value {
+			name, _ := pythonJSON(key)
+			text, err := pythonJSON(item)
+			return "{" + name + ": " + text + "}", err
+		}
+		return "{}", nil
 	case json.Number:
 		return pythonNumber(value)
 	}
@@ -370,6 +411,9 @@ func pythonJSON(value any) (string, error) {
 // Python writes a float.
 func pythonNumber(number json.Number) (string, error) {
 	text := number.String()
+	if text == "-0" {
+		return "0", nil
+	}
 	if !strings.ContainsAny(text, ".eE") {
 		return text, nil
 	}

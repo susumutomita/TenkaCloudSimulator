@@ -451,6 +451,17 @@ func TestBucketDeploymentRefusals(t *testing.T) {
 			t.Errorf("update with %s old destination: %+v", name, got)
 		}
 	}
+	// The old files stay until the new ones are known to be usable.
+	for name, properties := range map[string]map[string]any{
+		"a pattern":  deploymentProperties("RetainOnDelete", "false", "Exclude", []string{"[z-a]"}),
+		"metadata":   deploymentProperties("RetainOnDelete", "false", "SystemMetadata", map[string]string{"x": "y"}),
+		"a source":   deploymentProperties("RetainOnDelete", "false", "SourceObjectKeys", []string{"none.zip"}),
+		"the marker": deploymentProperties("RetainOnDelete", "false", "SourceMarkers", []any{map[string]any{"m": 1}}),
+	} {
+		if got := s.ask(t, "Update", properties, deploymentProperties("DestinationBucketName", "former")); got.Status != "FAILED" || len(s.buckets["former"]) != 2 {
+			t.Errorf("%s: %+v %q", name, got, s.buckets["former"])
+		}
+	}
 	// A rollback gets the properties that failed as the old ones.
 	if got := s.ask(t, "Update", deploymentProperties("RetainOnDelete", "false"), deploymentProperties("Prune", "maybe", "SourceBucketNames", nil)); got.Status != "SUCCESS" {
 		t.Errorf("rollback: %+v", got)

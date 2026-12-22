@@ -107,6 +107,14 @@ func (c *provisionChannel) deployBucket(ctx context.Context, region string, requ
 }
 
 func (d deployment) run(ctx context.Context, request customRequest) (map[string]any, error) {
+	var files map[string][]byte
+	if request.RequestType != "Delete" {
+		// Files that cannot be deployed must not cost the old ones.
+		var err error
+		if files, err = d.files(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if !d.RetainOnDelete {
 		var old provision.BucketDeployment
 		switch request.RequestType {
@@ -143,7 +151,7 @@ func (d deployment) run(ctx context.Context, request customRequest) (map[string]
 	}
 	versions := []string{}
 	if request.RequestType != "Delete" {
-		uploaded, err := d.upload(ctx)
+		uploaded, err := d.upload(ctx, files)
 		if err == nil && bool(d.OutputObjectVersionIds) {
 			versions, err = d.versions(ctx, uploaded)
 		}
@@ -170,17 +178,22 @@ func (d deployment) run(ctx context.Context, request customRequest) (map[string]
 	return result, nil
 }
 
-// upload stores the files and removes what they replace. It returns the
-// version of each file.
-func (d deployment) upload(ctx context.Context) (map[string]string, error) {
+// files reads the sources and returns the files to upload. It also refuses
+// metadata that no upload can have.
+func (d deployment) files(ctx context.Context) (map[string][]byte, error) {
+	if _, err := d.Headers(""); err != nil {
+		return nil, err
+	}
 	sources, err := d.sources(ctx, provision.MaxDeployment)
 	if err != nil {
 		return nil, err
 	}
-	files, err := d.Files(sources)
-	if err != nil {
-		return nil, err
-	}
+	return d.Files(sources)
+}
+
+// upload stores the files and removes what they replace. It returns the
+// version of each file.
+func (d deployment) upload(ctx context.Context, files map[string][]byte) (map[string]string, error) {
 	names := slices.Sorted(maps.Keys(files))
 	keys, targets, versions := make([]string, len(names)), make([]string, len(names)), make([]string, len(names))
 	for i, name := range names {

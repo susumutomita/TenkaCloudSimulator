@@ -262,6 +262,10 @@ resolve:
   512 MiB, or if its result exceeds the 4,096 bytes that CloudFormation accepts.
   A slash at the start of the destination prefix is a part of the keys, so
   `/web` and `web` are two destinations. Only the prefix `/` means none.
+  Before it changes a bucket, Tenka reads the sources and refuses what it cannot
+  deploy exactly. This includes sources that need one path for a file and for a
+  folder, and a marker whose value has an object with more than one key, because
+  the prepared template does not keep the order of the keys.
 
 The emulator sends the requests for these three to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.

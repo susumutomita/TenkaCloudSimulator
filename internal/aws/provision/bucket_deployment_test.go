@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -126,6 +127,70 @@ func TestDeploymentFiles(t *testing.T) {
 	}
 }
 
+// The function extracts all sources into one directory. The results are its own,
+// except that it loses a file instead of failing in the cases marked as lost.
+func TestSourcesShareOneDirectory(t *testing.T) {
+	for name, test := range map[string]struct {
+		sources        [][]string
+		plain, markers string // the files, or nothing for a failure
+	}{
+		"a file, then a folder":               {[][]string{{"asset", "asset/index.html"}}, "", ""},
+		"a folder, then a file":               {[][]string{{"asset/index.html", "asset"}}, "", ""},
+		"an entry for a folder, then a file":  {[][]string{{"asset/", "asset"}}, "", ""},
+		"a file, then an entry for a folder":  {[][]string{{"asset", "asset/"}}, "", ""},
+		"a file, then a folder in the second": {[][]string{{"asset"}, {"asset/index.html"}}, "", ""},
+		"a folder, then a file in the second": {[][]string{{"asset/index.html"}, {"asset"}}, "", ""},
+		"a file, then a deeper folder":        {[][]string{{"a/b", "a/b/c/d"}}, "", ""},
+		"an excluded conflict":                {[][]string{{"skip", "skip/a"}}, "", ""},
+		"one file in two sources":             {[][]string{{"asset"}, {"asset"}}, "asset=1", "asset=1"},
+		"one folder in two entries":           {[][]string{{"a/", "a/b", "a/", "a/c"}}, "a/b=0 a/c=0", "a/b=0 a/c=0"},
+		"a file without a name":               {[][]string{{".."}}, "", ""},
+		"a folder without a name":             {[][]string{{"../", "x"}}, "x=0", "x=0"},
+		"an absolute path":                    {[][]string{{"/abs"}}, "abs=0", ""},
+		"a path to the parent":                {[][]string{{"../up"}}, "up=0", ""},
+		"a path through the parent":           {[][]string{{"a/x", "a/../b"}}, "a/b=0 a/x=0", ""},
+		"a file that ends with a dot":         {[][]string{{"a/."}}, "a=0", ""},
+		"a path with empty parts":             {[][]string{{"./x//y"}}, "x/y=0", "x/y=0"},
+		"a, then a.new":                       {[][]string{{"a", "a.new"}}, "a=0 a.new=0", ""},
+		"a.new, then a (lost)":                {[][]string{{"a.new", "a"}}, "a=0 a.new=0", ""},
+		"a and the folder a.new":              {[][]string{{"a", "a.new/b"}}, "a=0 a.new/b=0", ""},
+		"a.new in the first source (lost)":    {[][]string{{"a.new"}, {"a"}}, "a=1 a.new=0", ""},
+		"a.new in the second source":          {[][]string{{"a"}, {"a.new"}}, "a=0 a.new=1", "a=0 a.new=1"},
+	} {
+		sources, keys := make([][]byte, len(test.sources)), make([]string, len(test.sources))
+		markers := make([]map[string]any, len(test.sources))
+		for i, names := range test.sources {
+			var files []string
+			for _, name := range names {
+				content := strconv.Itoa(i)
+				if strings.HasSuffix(name, "/") {
+					content = ""
+				}
+				files = append(files, name, content)
+			}
+			sources[i], keys[i], markers[i] = site(t, files...), "s.zip", map[string]any{"m": "x"}
+		}
+		for _, with := range []struct {
+			markers []map[string]any
+			want    string
+		}{{nil, test.plain}, {markers, test.markers}} {
+			files, err := BucketDeployment{Extract: true, SourceObjectKeys: keys, SourceMarkers: with.markers, Exclude: []string{"skip*"}}.Files(sources)
+			var got []string
+			for _, name := range slices.Sorted(maps.Keys(files)) {
+				got = append(got, name+"="+string(files[name]))
+			}
+			if strings.Join(got, " ") != with.want || (err != nil) != (with.want == "") {
+				t.Errorf("%s with the markers %v: %q, %v", name, with.markers, got, err)
+			}
+		}
+	}
+	// The function reads the list of names, so it replaces twice.
+	d := deploymentOf(t, `,"SourceMarkers":[{"M":"M!"}]`)
+	if files, err := d.Files([][]byte{site(t, "a", "1", "a", "M")}); err != nil || string(files["a"]) != "M!!" {
+		t.Errorf("a file with two entries: %q, %v", files, err)
+	}
+}
+
 func TestReplacedMarkersAreBounded(t *testing.T) {
 	markers := map[string]string{"m": "1234", "n": ""}
 	if content, err := replaceMarkers([]byte("mnm"), markers, 8); err != nil || string(content) != "12341234" {
@@ -232,7 +297,10 @@ func TestMarkerEncodings(t *testing.T) {
 		{`{"jsonEscape":true}`, `["a"]`, `["a"]`},
 		{`{"jsonEscape":true}`, `"\u65e5\u007f<\ud83d\ude00/"`, `\u65e5\u007f<\ud83d\ude00/`},
 		{`{"jsonEscape":true}`, `"\\\n\r\t\f\b\u0001"`, `\\\n\r\t\f\b\u0001`},
-		{`{"jsonEscape":true}`, `{"b":[1,{"c":null}],"a":true}`, `{"a": true, "b": [1, {"c": null}]}`},
+		{`{"jsonEscape":true}`, `{"b":[1,{"c":null}],"a":true}`, ""}, // The prepared template has another order.
+		{`{"jsonEscape":true}`, `[{"b":[1,{"c":null}]},{"\u65e5":{}}]`, `[{"b": [1, {"c": null}]}, {"\u65e5": {}}]`},
+		{`{"jsonEscape":true}`, `[{"b":{"c":1,"d":2}}]`, ""},
+		{`{"jsonEscape":true}`, `[-0,-0.0,-0e0,-1]`, `[0, -0.0, -0.0, -1]`},
 		{`{"jsonEscape":true}`, `[12345678901234567890,1.0,1.50,1e2,1e16,0.00001,-2.5e-7,0.0]`, `[12345678901234567890, 1.0, 1.5, 100.0, 1e+16, 1e-05, -2.5e-07, 0.0]`},
 		{`{"jsonEscape":true}`, `1e999`, ""},
 		{`{"jsonEscape":true,"markerEncodings":{"m":"LITERAL"}}`, `"a\"b"`, `a"b`},
@@ -242,6 +310,7 @@ func TestMarkerEncodings(t *testing.T) {
 		{`{"markerEncodings":{"m":"YAML_STRING"}}`, `"Yes"`, `"Yes"`},
 		{`{"markerEncodings":{"m":"YAML_STRING"}}`, `1`, ""},
 		{`{"markerEncodings":{"m":"OTHER"}}`, `"a"`, ""},
+		{`{"markerEncodings":{"m":""}}`, `"a"`, ""},
 	} {
 		var config markersConfig
 		var value any
