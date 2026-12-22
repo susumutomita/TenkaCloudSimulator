@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
 )
@@ -67,6 +69,98 @@ func (p emulatorPools) SignIn(ctx context.Context, domain string, query, form ur
 		return nil, fmt.Errorf("the AWS Emulator's sign-in page answered with status %d", response.StatusCode)
 	}
 	return url.Parse(response.Header.Get("Location"))
+}
+
+const importPause = 200 * time.Millisecond
+
+// importRole lets an import write its log, which it cannot run without.
+const (
+	importRole   = "tenka-cognito-import"
+	importTrust  = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"cognito-idp.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
+	importPolicy = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["logs:CreateLogGroup","logs:CreateLogStream","logs:DescribeLogStreams","logs:PutLogEvents"],"Resource":"arn:aws:logs:*:*:log-group:/aws/cognito/*"}]}`
+)
+
+func (p emulatorPools) Import(ctx context.Context, pool string, file []byte) (accepted bool, err error) {
+	role, err := p.importRole(ctx)
+	if err != nil {
+		return false, err
+	}
+	type job struct {
+		JobId, PreSignedUrl, Status              string
+		ImportedUsers, SkippedUsers, FailedUsers int
+	}
+	var answer struct{ UserImportJob job }
+	if err := p.Pool(ctx, "CreateUserImportJob", map[string]string{"UserPoolId": pool, "JobName": "tenka-first-sign-in", "CloudWatchLogsRoleArn": role}, &answer); err != nil {
+		return false, err
+	}
+	named := map[string]string{"UserPoolId": pool, "JobId": answer.UserImportJob.JobId}
+	if err := p.upload(ctx, answer.UserImportJob.PreSignedUrl, file); err != nil {
+		return false, err
+	}
+	defer func() {
+		if err != nil {
+			// Nobody would wait for the user of a job that goes on.
+			stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			_ = p.Pool(stop, "StopUserImportJob", named, nil)
+		}
+	}()
+	if err := p.Pool(ctx, "StartUserImportJob", named, nil); err != nil {
+		return false, err
+	}
+	for {
+		if err := p.Pool(ctx, "DescribeUserImportJob", named, &answer); err != nil {
+			return false, err
+		}
+		switch done := answer.UserImportJob; {
+		case done.SkippedUsers != 0:
+			return false, cognitoidp.OwnerFailure{Code: "UsernameExistsException", Message: "the user pool already has this user"}
+		case done.Status != "Pending" && done.Status != "InProgress":
+			return done.ImportedUsers == 1, nil
+		}
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(importPause):
+		}
+	}
+}
+
+// upload stores a file at an address that the AWS Emulator has signed.
+func (p emulatorPools) upload(ctx context.Context, address string, file []byte) error {
+	target, err := url.Parse(address)
+	if err != nil || target.Scheme != "https" || target.Host != p.emulator.host || target.User != nil {
+		return errors.New("the AWS Emulator named another host for an import")
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPut, target.String(), bytes.NewReader(file))
+	if err != nil {
+		return err
+	}
+	request.Header.Set("X-Amz-Server-Side-Encryption", "aws:kms") // The address covers this header.
+	if _, status, err := readEmulator(p.emulator.transport.RoundTrip(request)); err != nil || status != http.StatusOK {
+		return errors.Join(err, fmt.Errorf("the AWS Emulator did not store an import (HTTP %d)", status))
+	}
+	return nil
+}
+
+func (p emulatorPools) importRole(ctx context.Context) (string, error) {
+	create := iamForm("CreateRole", "RoleName", importRole, "AssumeRolePolicyDocument", importTrust, "Description", "Lets Tenka's SAML sign-in import users")
+	_, status, err := p.emulator.query(ctx, browserRegion, "iam", create)
+	if err == nil && status != http.StatusOK && status != http.StatusConflict {
+		err = fmt.Errorf("the AWS Emulator did not create the role %s (HTTP %d)", importRole, status)
+	}
+	if err != nil {
+		return "", err
+	}
+	var written struct{}
+	if err := p.emulator.iam(ctx, browserRegion, iamForm("PutRolePolicy", "RoleName", importRole, "PolicyName", "log", "PolicyDocument", importPolicy), &written); err != nil {
+		return "", err
+	}
+	var role struct {
+		ARN string `xml:"GetRoleResult>Role>Arn"`
+	}
+	err = p.emulator.iam(ctx, browserRegion, iamForm("GetRole", "RoleName", importRole), &role)
+	return role.ARN, err
 }
 
 func (p emulatorPools) Reserve() func() {

@@ -182,7 +182,7 @@ func (f *FederatedSignIn) signIn(ctx context.Context, pool userPool, domain stri
 	call := triggerCall{pool: pool.Id, client: query.Get("client_id"), user: name}
 	var now userAttributes
 	if user == nil {
-		now, err = f.register(ctx, triggers, call, who)
+		now, err = f.register(ctx, pool, triggers, call, who)
 	} else {
 		now, err = f.recognize(ctx, triggers, call, who, *user)
 	}
@@ -202,7 +202,7 @@ func externalAttributes(values map[string]string) map[string]string {
 }
 
 // register creates the user of a first sign-in and returns its attributes.
-func (f *FederatedSignIn) register(ctx context.Context, triggers poolTriggers, call triggerCall, who federatedUser) (userAttributes, error) {
+func (f *FederatedSignIn) register(ctx context.Context, pool userPool, triggers poolTriggers, call triggerCall, who federatedUser) (userAttributes, error) {
 	call.attributes = maps.Clone(who.attributes)
 	call.attributes["cognito:email_alias"], call.attributes["cognito:phone_number_alias"] = "", ""
 	err := f.run(ctx, triggers.PreSignUp, "PreSignUp", "PreSignUp_ExternalProvider", call, map[string]any{"validationData": map[string]string{}},
@@ -210,20 +210,11 @@ func (f *FederatedSignIn) register(ctx context.Context, triggers poolTriggers, c
 	if err != nil {
 		return userAttributes{}, err
 	}
-	user := map[string]any{"UserPoolId": call.pool, "Username": call.user}
-	create := maps.Clone(user)
-	create["MessageAction"], create["UserAttributes"] = "SUPPRESS", attributeList(who.attributes)
-	if err := f.owner.Pool(ctx, "AdminCreateUser", create, nil); err != nil {
-		if ownerSays(err, "InvalidParameterException") || ownerSays(err, "UserLambdaValidationException") {
-			return userAttributes{}, refuse("The user pool did not accept the federated user. Check its required attributes, the provider's attribute mapping and the PreSignUp trigger.")
-		}
+	if err := f.create(ctx, pool, triggers.PreSignUp, call, who.attributes); err != nil {
 		return userAttributes{}, err
 	}
 	if err := f.link(ctx, call, who); err != nil {
-		// Without its identity the user would look like one of the pool's own.
-		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		return userAttributes{}, errors.Join(err, f.owner.Pool(cleanup, "AdminDeleteUser", user, nil))
+		return userAttributes{}, errors.Join(err, f.discard(ctx, call))
 	}
 	created, err := f.find(ctx, call.pool, call.user)
 	if err != nil || created == nil || !created.linkedTo(who) {

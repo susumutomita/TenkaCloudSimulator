@@ -799,8 +799,11 @@ Differences from Cognito:
 - A pool with an inbound federation trigger is refused, and so is a pool whose
   users sign in with an email address or a phone number.
 - The status of a user is `CONFIRMED`, not `EXTERNAL_PROVIDER`.
-- The emulator also calls `PreSignUp` with `PreSignUp_AdminCreateUser` when
-  Tenka creates the user.
+- The first sign-in of a user takes some seconds longer if the pool has a
+  `PreSignUp` trigger. Tenka then adds the user with a user import job of the
+  emulator, because `AdminCreateUser` would run the trigger a second time with
+  `PreSignUp_AdminCreateUser`. The job uses the role `tenka-cognito-import`,
+  which Tenka creates, and appears in `ListUserImportJobs`.
 - There is no Cognito session. Each sign-in goes to the identity provider.
 - Sign-ins in progress are kept in memory and end with the process.
 

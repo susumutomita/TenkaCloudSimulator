@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/csv"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -50,11 +51,38 @@ type library struct {
 	answers   map[string]string // trigger source to the function's answer
 	broken    map[string]error  // operation to its failure
 	reserved  bool
+	imports   int
 	modes     []string
 	home      string          // the pool that answers for the domain
 	forgets   map[string]bool // operations that report success and change nothing
 	leaves    func()          // runs when the pool is reserved
 	page      func(target *url.URL) *url.URL
+	imported  func(name string) (accepted bool, err error) // answers an import after it added the user
+}
+
+// Import adds the user of file as the AWS Emulator does: it knows neither
+// required attributes nor triggers.
+func (l *library) Import(ctx context.Context, pool string, file []byte) (bool, error) {
+	records, err := csv.NewReader(bytes.NewReader(file)).ReadAll()
+	if err != nil || len(records) != 2 || pool != libraryPool {
+		l.t.Fatalf("import into %s: %v %v", pool, records, err)
+	}
+	user := map[string]string{"sub": "sub-1"}
+	for i, name := range records[0] {
+		user[name] = records[1][i]
+	}
+	name := user["cognito:username"]
+	if name == "" || user["cognito:mfa_enabled"] != "false" {
+		l.t.Errorf("incomplete import: %v", user)
+	}
+	delete(user, "cognito:username")
+	delete(user, "cognito:mfa_enabled")
+	l.imports++
+	l.users[name] = user
+	if l.imported != nil {
+		return l.imported(name)
+	}
+	return true, ctx.Err()
 }
 
 func (l *library) Reserve() func() {
@@ -120,6 +148,9 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 		}
 		answer = map[string]any{"UserAttributes": attributeList(user), "Enabled": !l.disabled[in.Username]}
 	case "AdminCreateUser":
+		if triggers, _ := l.pool["LambdaConfig"].(map[string]any); triggers["PreSignUp"] != nil {
+			l.t.Error("the owner would run the PreSignUp trigger again")
+		}
 		if in.MessageAction != "SUPPRESS" {
 			l.t.Error("a federated user would get an invitation")
 		}
@@ -128,6 +159,9 @@ func (l *library) Pool(ctx context.Context, operation string, input, output any)
 			l.users[in.Username][a.Name] = a.Value
 		}
 	case "AdminDeleteUser":
+		if user == nil {
+			return OwnerFailure{"UserNotFoundException", "no user"}
+		}
 		delete(l.users, in.Username)
 	case "AdminUpdateUserAttributes":
 		for _, a := range in.UserAttributes {
@@ -723,6 +757,7 @@ func TestFederatedSignInLeavesNoUserWithoutItsIdentity(t *testing.T) {
 		t.Errorf("an owner that did not record the identity: status %d", w.Code)
 	}
 	d = openReadingDesk(t)
+	d.pool["LambdaConfig"] = map[string]any{}
 	d.broken["AdminCreateUser"] = OwnerFailure{"InvalidParameterException", "email is required"}
 	if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "required attributes") {
 		t.Errorf("status %d %s", w.Code, w.Body)

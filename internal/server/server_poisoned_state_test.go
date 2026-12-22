@@ -21,6 +21,14 @@ func TestCompositionRefusesStateWithForeignObjectsInPlaceOfTablesRemaining(t *te
 	sweepPoisonedState(t, 1)
 }
 
+func TestCompositionRefusesStateWithForeignObjectsInPlaceOfTablesThird(t *testing.T) {
+	sweepPoisonedState(t, 2)
+}
+
+func TestCompositionRefusesStateWithForeignObjectsInPlaceOfTablesFourth(t *testing.T) {
+	sweepPoisonedState(t, 3)
+}
+
 func sweepPoisonedState(t *testing.T, part int) {
 	t.Helper()
 	compose := func(path string) (http.Handler, func() error, error) {
@@ -38,7 +46,7 @@ func sweepPoisonedState(t *testing.T, part int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Each CI shard creates its own reference database. Table names give both shards the same ordering.
+	// Each CI shard creates its own reference database. Table names give all shards the same ordering.
 	rows, err := reference.Query(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('buckets','objects','identity_policies') ORDER BY name`)
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +68,7 @@ func sweepPoisonedState(t *testing.T, part int) {
 		t.Fatalf("reference composition created only %d tables", len(names))
 	}
 	checked, refused := 0, 0
-	for i := part; i < len(names); i += 2 {
+	for i := part; i < len(names); i += 4 {
 		checked++
 		name := names[i]
 		path := filepath.Join(t.TempDir(), "poisoned.db")
@@ -102,12 +110,9 @@ func sweepPoisonedState(t *testing.T, part int) {
 			t.Fatal(err)
 		}
 	}
-	// Split the original minimum between the two shards, assigning any odd refusal to the first.
-	globalMinimum := len(names) / 3
-	minimum := globalMinimum / 2
-	if part == 0 {
-		minimum += globalMinimum % 2
-	}
+	// Split each former parity group in two, retaining its refusal minimum.
+	parityMinimum := (len(names)/3 + 1 - part%2) / 2
+	minimum := (parityMinimum + 1 - part/2) / 2
 	t.Logf("checked %d of %d tables; refused %d (minimum %d)", checked, len(names), refused, minimum)
 	if refused < minimum {
 		t.Fatalf("only %d of %d foreign objects were refused at startup in this shard, want at least %d", refused, checked, minimum)
