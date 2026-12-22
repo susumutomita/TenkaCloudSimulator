@@ -12426,6 +12426,7 @@ REQUIRED_MUTANTS['EntraApplicationGrant'] = {
     'ReaderInstantiates',
 }
 REQUIRED_SOURCE_SCOPES['EntraApplicationGrant'] = {
+    'internal/azure/entragraph/organization.go',
     'internal/azure/entragraph/users.go',
     'internal/azure/entraclaims/identity.go',
     'cmd/simulator/local_identity_transport.go',
@@ -12436,6 +12437,51 @@ REQUIRED_SOURCE_SCOPES['EntraApplicationGrant'] = {
     'cmd/simulator/main.go',
     'cmd/simulator/entra_graph.go',
     'cmd/simulator/entra_graph_register.go',
+}
+
+
+BASE_MODELS.add('EntraTenantSignIn')
+BASE_INVARIANTS['EntraTenantSignIn'] = {
+    'TypeOK',
+    'ConfigureAuthority',
+    'AssignAuthority',
+    'IdentifierUnique',
+    'OpenRegistered',
+    'SignIdentified',
+    'SignRegistered',
+    'SignAssigned',
+    'SignSelected',
+    'OwnKey',
+    'CodeAfterOpen',
+    'CodeReplaced',
+}
+REQUIRED_MUTANTS['EntraTenantSignIn'] = {
+    'ReaderConfigures',
+    'WriterAssignsUser',
+    'TakeIdentifier',
+    'OpenForAnyReply',
+    'KeepMovedIdentifier',
+    'KeepRemovedReply',
+    'IgnoreAssignment',
+    'IgnoreCertificate',
+    'SignWithSharedKey',
+    'AcceptEarlierCode',
+    'KeepUsedCode',
+}
+REQUIRED_SOURCE_SCOPES['EntraTenantSignIn'] = {
+    'cmd/simulator/entra_graph.go',
+    'cmd/simulator/entra_graph_signin.go',
+    'cmd/simulator/entra_graph_signin_test.go',
+    'internal/azure/entragraph/directory.go',
+    'internal/azure/entragraph/graph.go',
+    'internal/azure/entragraph/saml.go',
+    'internal/azure/entragraph/settings.go',
+    'internal/azure/entragraph/settings_test.go',
+    'internal/azure/entragraph/state.go',
+    'internal/azure/entragraph/templates.go',
+    'internal/azure/entraidp/reply.go',
+    'internal/azure/entraidp/tenant.go',
+    'internal/azure/entraidp/tenant_test.go',
 }
 
 
@@ -12476,6 +12522,7 @@ REQUIRED_MUTANTS['EntraDirectorySAML'] = {
     'ImplicitKey',
 }
 REQUIRED_SOURCE_SCOPES['EntraDirectorySAML'] = {
+    'internal/azure/entragraph/settings.go',
     'internal/azure/entragraph/policies.go',
     'internal/azure/entraclaims/mapping.go',
     'cmd/simulator/entra_graph_register.go',

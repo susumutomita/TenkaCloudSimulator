@@ -60408,7 +60408,8 @@
         "cmd/simulator/entra_graph.go",
         "cmd/simulator/entra_graph_register.go",
         "internal/azure/entragraph/users.go",
-        "internal/azure/entraclaims/identity.go"
+        "internal/azure/entraclaims/identity.go",
+        "internal/azure/entragraph/organization.go"
       ],
       "mutants": [
         {
@@ -75279,7 +75280,8 @@
         "cmd/simulator/local_identity_transport.go",
         "internal/azure/entragraph/policies.go",
         "internal/azure/entraclaims/mapping.go",
-        "cmd/simulator/entra_graph_register.go"
+        "cmd/simulator/entra_graph_register.go",
+        "internal/azure/entragraph/settings.go"
       ],
       "mutants": [
         {
@@ -75468,6 +75470,165 @@
             }
           ],
           "expect_invariant": "ReceiptIdentity"
+        }
+      ]
+    },
+    {
+      "id": "EntraTenantSignIn",
+      "model": "formal/EntraTenantSignIn.tla",
+      "config": "formal/EntraTenantSignIn.cfg",
+      "bounds": "Two enterprise applications, one identifier URI that a request names, two reply URLs, one user, one open sign-in form and three login codes. All interleavings of settings changes by a reader, a writer and an assigner with opening, expiry and completion of the form and with one other sign-in that uses the current code.",
+      "properties": [
+        "TypeOK",
+        "ConfigureAuthority",
+        "AssignAuthority",
+        "IdentifierUnique",
+        "OpenRegistered",
+        "SignIdentified",
+        "SignRegistered",
+        "SignAssigned",
+        "SignSelected",
+        "OwnKey",
+        "CodeAfterOpen",
+        "CodeReplaced"
+      ],
+      "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML.",
+      "source_scope": [
+        "cmd/simulator/entra_graph.go",
+        "cmd/simulator/entra_graph_signin.go",
+        "cmd/simulator/entra_graph_signin_test.go",
+        "internal/azure/entragraph/directory.go",
+        "internal/azure/entragraph/graph.go",
+        "internal/azure/entragraph/saml.go",
+        "internal/azure/entragraph/settings.go",
+        "internal/azure/entragraph/settings_test.go",
+        "internal/azure/entragraph/state.go",
+        "internal/azure/entragraph/templates.go",
+        "internal/azure/entraidp/reply.go",
+        "internal/azure/entraidp/tenant.go",
+        "internal/azure/entraidp/tenant_test.go"
+      ],
+      "mutants": [
+        {
+          "id": "ReaderConfigures",
+          "edits": [
+            {
+              "old": "CanConfigure(c) == c = \"writer\"",
+              "new": "CanConfigure(c) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ConfigureAuthority"
+        },
+        {
+          "id": "WriterAssignsUser",
+          "edits": [
+            {
+              "old": "CanAssign(c) == c = \"assigner\"",
+              "new": "CanAssign(c) == c \\in {\"assigner\", \"writer\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AssignAuthority"
+        },
+        {
+          "id": "TakeIdentifier",
+          "edits": [
+            {
+              "old": "FreeIdentifier(app) == holder \\in {\"none\", app}",
+              "new": "FreeIdentifier(app) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "IdentifierUnique"
+        },
+        {
+          "id": "OpenForAnyReply",
+          "edits": [
+            {
+              "old": "KnownReply(app, to) == to \\in replies[app]",
+              "new": "KnownReply(app, to) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OpenRegistered"
+        },
+        {
+          "id": "KeepMovedIdentifier",
+          "edits": [
+            {
+              "old": "SameHolder == holder = form.app",
+              "new": "SameHolder == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SignIdentified"
+        },
+        {
+          "id": "KeepRemovedReply",
+          "edits": [
+            {
+              "old": "SameReply == form.to \\in replies[form.app]",
+              "new": "SameReply == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SignRegistered"
+        },
+        {
+          "id": "IgnoreAssignment",
+          "edits": [
+            {
+              "old": "UserAssigned == form.app \\in assigned",
+              "new": "UserAssigned == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SignAssigned"
+        },
+        {
+          "id": "IgnoreCertificate",
+          "edits": [
+            {
+              "old": "CertificateSelected == form.app \\in selected",
+              "new": "CertificateSelected == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SignSelected"
+        },
+        {
+          "id": "SignWithSharedKey",
+          "edits": [
+            {
+              "old": "SigningKey(app) == app",
+              "new": "SigningKey(app) == \"first\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnKey"
+        },
+        {
+          "id": "AcceptEarlierCode",
+          "edits": [
+            {
+              "old": "Accepts(used) == used >= form.from",
+              "new": "Accepts(used) == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CodeAfterOpen"
+        },
+        {
+          "id": "KeepUsedCode",
+          "edits": [
+            {
+              "old": "NextCode == code + 1",
+              "new": "NextCode == code",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CodeReplaced"
         }
       ]
     }
