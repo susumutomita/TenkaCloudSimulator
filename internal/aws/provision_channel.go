@@ -176,20 +176,15 @@ func (c *provisionChannel) drain(region string) {
 	}()
 }
 
-// open creates or finds the topic, queue and subscription, then starts the
-// region's worker. Every step is idempotent.
+// open creates or finds the topic, queue and subscription, and starts the
+// region's worker if it does not run yet. Every step is idempotent, and each
+// stack repeats them all: somebody can have deleted a part since the last one.
 func (c *provisionChannel) open(ctx context.Context, region string) (string, error) {
 	release, err := c.opening.write(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer release()
-	c.mu.Lock()
-	running := c.topics[region]
-	c.mu.Unlock()
-	if running != "" {
-		return running, nil
-	}
 	failed := errors.New("cannot prepare the provisioning queue in the AWS Emulator")
 	data, status, err := c.emulator.query(ctx, region, "sns", url.Values{"Action": {"CreateTopic"}, "Version": {snsVersion}, "Name": {provisionName}})
 	var topic struct {
@@ -219,13 +214,16 @@ func (c *provisionChannel) open(ctx context.Context, region string) (string, err
 	if err != nil || status != http.StatusOK {
 		return "", failed
 	}
-	if err := c.onlySubscriber(ctx, region, topic.ARN, queueARN); err != nil {
+	if err := c.delivers(ctx, region, topic.ARN, queueARN); err != nil {
 		return "", err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.ctx.Err() != nil {
 		return "", c.ctx.Err() // close waits only for the workers it knows.
+	}
+	if c.topics[region] != "" {
+		return topic.ARN, nil
 	}
 	c.topics[region] = topic.ARN
 	c.workers.Add(1)
@@ -236,34 +234,80 @@ func (c *provisionChannel) open(ctx context.Context, region string) (string, err
 	return topic.ARN, nil
 }
 
-// onlySubscriber refuses a topic that somebody subscribed to before it had its
-// policy. That subscriber could read every request and answer it.
-func (c *provisionChannel) onlySubscriber(ctx context.Context, region, topic, queue string) error {
+// errSubscriber is a subscription that this simulator did not create.
+var errSubscriber = fmt.Errorf("the SNS topic %s has a subscription that TenkaCloud Simulator did not create. Delete it, then try again", provisionName)
+
+// delivers returns nil if every message of the topic reaches the queue as it was
+// sent, and reaches nobody else. The emulator may list a new subscription late.
+func (c *provisionChannel) delivers(ctx context.Context, region, topic, queue string) error {
+	var refused error
+	err := c.poll(ctx, func(ctx context.Context) error {
+		subscription, err := c.onlySubscription(ctx, region, topic, queue)
+		if errors.Is(err, errSubscriber) {
+			refused = err
+			return nil // Another attempt would find it again.
+		} else if err != nil {
+			return err
+		}
+		var answer struct {
+			Attributes []struct {
+				Key   string `xml:"key"`
+				Value string `xml:"value"`
+			} `xml:"GetSubscriptionAttributesResult>Attributes>entry"`
+		}
+		data, status, err := c.emulator.query(ctx, region, "sns", url.Values{"Action": {"GetSubscriptionAttributes"}, "Version": {snsVersion}, "SubscriptionArn": {subscription}})
+		if err != nil || status != http.StatusOK || xml.Unmarshal(data, &answer) != nil {
+			return errors.New("cannot read the subscription of the provisioning queue in the AWS Emulator")
+		}
+		for _, attribute := range answer.Attributes {
+			if attribute.Key == "RawMessageDelivery" && attribute.Value == "true" {
+				return nil
+			}
+		}
+		return fmt.Errorf("the subscription of the SQS queue %s does not have raw message delivery. Delete it, then try again", provisionName)
+	})
+	return cmp.Or(refused, err)
+}
+
+// onlySubscription returns the ARN of the queue's subscription. It refuses a
+// topic that somebody subscribed to before it had its policy. That subscriber
+// could read every request and answer it.
+func (c *provisionChannel) onlySubscription(ctx context.Context, region, topic, queue string) (string, error) {
+	own := ""
 	for token, seen := "", map[string]bool{}; ; {
 		var page struct {
-			Subscriptions []struct{ Protocol, Endpoint string } `xml:"ListSubscriptionsByTopicResult>Subscriptions>member"`
-			Next          string                                `xml:"ListSubscriptionsByTopicResult>NextToken"`
+			Result *struct {
+				Subscriptions []struct{ Protocol, Endpoint, SubscriptionArn string } `xml:"Subscriptions>member"`
+				NextToken     string
+			} `xml:"ListSubscriptionsByTopicResult"`
 		}
 		form := url.Values{"Action": {"ListSubscriptionsByTopic"}, "Version": {snsVersion}, "TopicArn": {topic}}
 		if token != "" {
 			form.Set("NextToken", token)
 		}
 		data, status, err := c.emulator.query(ctx, region, "sns", form)
-		if err != nil || status != http.StatusOK || xml.Unmarshal(data, &page) != nil {
-			return errors.New("cannot read the subscriptions of the provisioning topic in the AWS Emulator")
+		if err != nil || status != http.StatusOK || xml.Unmarshal(data, &page) != nil || page.Result == nil {
+			return "", errors.New("cannot read the subscriptions of the provisioning topic in the AWS Emulator")
 		}
-		for _, subscription := range page.Subscriptions {
+		for _, subscription := range page.Result.Subscriptions {
 			if subscription.Protocol != "sqs" || subscription.Endpoint != queue {
-				return fmt.Errorf("the SNS topic %s has a subscription that TenkaCloud Simulator did not create. Delete it, then try again", provisionName)
+				return "", errSubscriber
+			}
+			// An unconfirmed subscription has a text in place of an ARN.
+			if strings.HasPrefix(subscription.SubscriptionArn, topic+":") {
+				own = subscription.SubscriptionArn
 			}
 		}
-		if page.Next == "" {
-			return nil
+		next := page.Result.NextToken
+		if next == "" && own == "" {
+			return "", errors.New("the AWS Emulator lists no subscription of the provisioning queue")
+		} else if next == "" {
+			return own, nil
 		}
-		if seen[page.Next] {
-			return errors.New("the AWS Emulator lists the subscriptions of the provisioning topic without an end")
+		if seen[next] {
+			return "", errors.New("the AWS Emulator lists the subscriptions of the provisioning topic without an end")
 		}
-		token, seen[page.Next] = page.Next, true
+		token, seen[next] = next, true
 	}
 }
 

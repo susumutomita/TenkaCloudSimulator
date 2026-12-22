@@ -447,29 +447,60 @@ func TestTagsThatNobodyCanCheckFailTheDeletion(t *testing.T) {
 	}
 }
 
-func TestTheTopicHasNoOtherSubscriber(t *testing.T) {
-	const own = "<member><Protocol>sqs</Protocol><Endpoint>arn:aws:sqs:us-east-1:000000000000:tenka-provision</Endpoint></member>"
+// A stack whose requests cannot reach the queue would wait for its whole
+// timeout. One with another reader would show its requests to somebody else.
+func TestTheTopicServesTheQueueAndNobodyElse(t *testing.T) {
+	member := func(protocol, endpoint, arn string) string {
+		return "<member><Protocol>" + protocol + "</Protocol><Endpoint>" + endpoint + "</Endpoint><SubscriptionArn>" + arn + "</SubscriptionArn></member>"
+	}
+	page := func(members, next string) string {
+		return "<R><ListSubscriptionsByTopicResult><Subscriptions>" + members + "</Subscriptions><NextToken>" + next + "</NextToken></ListSubscriptionsByTopicResult></R>"
+	}
+	attributes := func(key, value string) string {
+		return "<R><GetSubscriptionAttributesResult><Attributes><entry><key>Protocol</key><value>true</value></entry><entry><key>" + key + "</key><value>" + value + "</value></entry></Attributes></GetSubscriptionAttributesResult></R>"
+	}
+	const queue, raw = "arn:aws:sqs:us-east-1:000000000000:tenka-provision", "RawMessageDelivery"
+	own, none := member("sqs", queue, testTopic+":1"), page("", "")
 	for name, test := range map[string]struct {
-		pages  map[string]string // token to members and the next token
-		reason string
+		pages      map[string]string // by token
+		empty      int               // lists without a subscription before these pages
+		attributes string
+		reason     string
 	}{
-		"only the queue":   {map[string]string{"": own + "|"}, ""},
-		"another queue":    {map[string]string{"": own + "<member><Protocol>sqs</Protocol><Endpoint>arn:aws:sqs:us-east-1:000000000000:other</Endpoint></member>|"}, "has a subscription"},
-		"another protocol": {map[string]string{"": "<member><Protocol>https</Protocol><Endpoint>arn:aws:sqs:us-east-1:000000000000:tenka-provision</Endpoint></member>|"}, "has a subscription"},
-		"on a later page":  {map[string]string{"": own + "|a", "a": "<member><Protocol>email</Protocol><Endpoint>x</Endpoint></member>|"}, "has a subscription"},
-		"without an end":   {map[string]string{"": own + "|a", "a": "|b", "b": "|a"}, "without an end"},
-		"no answer":        {nil, "cannot read the subscriptions"},
+		"only the queue":        {map[string]string{"": page(own, "")}, 0, attributes(raw, "true"), ""},
+		"on a later page":       {map[string]string{"": page("", "a"), "a": page(own, "")}, 0, attributes(raw, "true"), ""},
+		"listed late":           {map[string]string{"": page(own, "")}, 2, attributes(raw, "true"), ""},
+		"another queue":         {map[string]string{"": page(own+member("sqs", queue+"x", testTopic+":2"), "")}, 0, attributes(raw, "true"), "has a subscription"},
+		"another protocol":      {map[string]string{"": page(member("https", queue, testTopic+":2"), "")}, 0, attributes(raw, "true"), "has a subscription"},
+		"another later":         {map[string]string{"": page(own, "a"), "a": page(member("email", "x", testTopic+":2"), "")}, 0, attributes(raw, "true"), "has a subscription"},
+		"without an end":        {map[string]string{"": page(own, "a"), "a": page("", "b"), "b": page("", "a")}, 0, attributes(raw, "true"), "without an end"},
+		"no list":               {nil, 0, attributes(raw, "true"), "cannot read the subscriptions"},
+		"no subscription":       {map[string]string{"": none}, 0, attributes(raw, "true"), "lists no subscription"},
+		"an empty document":     {map[string]string{"": "<R/>"}, 0, attributes(raw, "true"), "cannot read the subscriptions"},
+		"half of the list":      {map[string]string{"": page(own, "a"), "a": "<R/>"}, 0, attributes(raw, "true"), "cannot read the subscriptions"},
+		"not confirmed":         {map[string]string{"": page(member("sqs", queue, "PendingConfirmation"), "")}, 0, attributes(raw, "true"), "lists no subscription"},
+		"with an envelope":      {map[string]string{"": page(own, "")}, 0, attributes(raw, "false"), "raw message delivery"},
+		"without the attribute": {map[string]string{"": page(own, "")}, 0, attributes("Owner", "true"), "raw message delivery"},
+		"no attributes":         {map[string]string{"": page(own, "")}, 0, "", "cannot read the subscription of"},
 	} {
 		s := newDeploymentStage(t)
+		s.channel.patience = 500 * time.Millisecond
 		s.more = func(w http.ResponseWriter, _ *http.Request, operation string, form url.Values, _ []byte) bool {
-			if operation != "ListSubscriptionsByTopic" {
+			answer := test.attributes
+			switch operation {
+			case "ListSubscriptionsByTopic":
+				answer = test.pages[form.Get("NextToken")]
+				if test.empty--; test.empty >= 0 {
+					answer = none
+				}
+			case "GetSubscriptionAttributes":
+			default:
 				return false
 			}
-			members, next, known := strings.Cut(test.pages[form.Get("NextToken")], "|")
-			if !known || form.Get("TopicArn") != testTopic {
+			if answer == "" || operation == "ListSubscriptionsByTopic" && form.Get("TopicArn") != testTopic || operation == "GetSubscriptionAttributes" && form.Get("SubscriptionArn") != testTopic+":1" {
 				w.WriteHeader(http.StatusServiceUnavailable)
 			}
-			fmt.Fprintf(w, "<R><ListSubscriptionsByTopicResult><Subscriptions>%s</Subscriptions><NextToken>%s</NextToken></ListSubscriptionsByTopicResult></R>", members, next)
+			_, _ = io.WriteString(w, answer)
 			return true
 		}
 		_, err := s.channel.open(t.Context(), "us-east-1")
@@ -481,6 +512,33 @@ func TestTheTopicHasNoOtherSubscriber(t *testing.T) {
 			t.Errorf("%s: serves the queue: %v", name, serving)
 		}
 		s.channel.mu.Unlock()
+	}
+}
+
+func TestEachStackNeedsAQueueThatWorks(t *testing.T) {
+	f := newFakeEmulator(t)
+	routes := provisioningRoutes(t, f)
+	routes.channel.patience = 300 * time.Millisecond
+	source := createStack(testTemplate(testPool))
+	for range 2 {
+		if w := operatorCall(t, routes, source); w.Code != http.StatusOK {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+	}
+	// Somebody deletes the subscription, and the emulator does not make a new one.
+	f.set(func() {
+		f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+			if operation == "ListSubscriptionsByTopic" {
+				_, _ = io.WriteString(w, "<R><ListSubscriptionsByTopicResult><Subscriptions/></ListSubscriptionsByTopicResult></R>")
+			}
+			return operation == "ListSubscriptionsByTopic"
+		}
+	})
+	if w := operatorCall(t, routes, source); w.Code == http.StatusOK || !strings.Contains(w.Body.String(), "lists no subscription") {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	if stacks, queues := f.called("CreateStack"), f.called("CreateQueue"); stacks != 2 || queues != 3 {
+		t.Errorf("%d stacks began, and the queue was prepared %d times", stacks, queues)
 	}
 }
 
