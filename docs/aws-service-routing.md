@@ -205,7 +205,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::IAM::Role` | An AWS managed policy that the emulator does not have, copied from Tenka's own list |
 | `AWS::Lambda::Function` | A public layer version, published from a zip file you provide |
 | `AWS::Cognito::UserPool` | An MFA policy that allows only software tokens |
-| `AWS::Lambda::Function` with a `nodejs` runtime | Node.js APIs that a bundled AWS SDK needs, from a layer that `NODE_OPTIONS` loads |
+| `AWS::Lambda::Function` with a `nodejs` runtime | Node.js APIs that a bundled AWS SDK needs, and [streams that work as in Node.js](#streams-in-a-nodejs-function), from a layer that `NODE_OPTIONS` loads |
 | `AWS::Lambda::Function` with a `nodejs` runtime and [selected hosts](#let-functions-reach-selected-hosts) | A way to send HTTPS requests to these hosts |
 | `AWS::Lambda::Function` with a `python` runtime | `pkgutil.get_data`, which finds no file of a function or a layer in the emulator |
 | `AWS::Lambda::Function` with a layer that holds `pydantic_core` | The same module written in Python, because the emulator cannot load native modules |
@@ -378,6 +378,47 @@ To check this and the MFA policy, Tenka reads the present template of the stack
 as the local operator. It does so for an update whose template has a bucket
 deployment or a user pool without MFA properties. A simulator without these
 statements does it for every update that brings a template.
+
+### Streams in a Node.js function
+
+`tenka-node-compat` also repairs `stream`, `stream/promises`,
+`stream/consumers` and `events` for the whole function. The emulator's runtime
+reads some sources only once, reports `finish` before the last write is done and
+loses errors, so a pipeline could end early and look complete. The layer gives
+the runtime's stream classes the methods of Node.js, and streams from `http`
+and `zlib` get them too. The expected results of its tests come from Node.js 24.
+
+These parts work as in Node.js:
+
+- `pipeline` and `finished`, with a callback or a promise. A pipeline takes
+  streams, iterables, generator functions, an async function as its last step,
+  one array of steps, and the options `signal` and `end`.
+- `Readable.from`, `for await`, `iterator`, `compose`, and `toArray`, `map`,
+  `filter`, `forEach`, `flatMap`, `reduce`, `some`, `every`, `find`, `take` and
+  `drop`.
+- `read(n)`, `unshift`, `setEncoding`, `pipe`, `highWaterMark`, `cork`, `writev`,
+  `final`, `drain`, `destroy`, `construct` and `autoDestroy`.
+- `compose`, `addAbortSignal`, `Duplex.from`, `isReadable`, `isErrored`,
+  `isDisturbed` and `getDefaultHighWaterMark`.
+- The functions of `stream/consumers`, `events.once` and `events.on`.
+
+These parts are missing or differ:
+
+- `finished`, `pipeline`, `compose`, `addAbortSignal` and `Duplex.from` refuse a
+  web stream with an error that names it. Only the first step of a pipeline can
+  be a `ReadableStream`. `Duplex.from` refuses a `Blob`.
+- `fromWeb`, `toWeb` and `stream.duplexPair` do not exist. The `stream` module is
+  not a class, so code must extend `Readable` or another class of it. Other
+  functions of `events`, such as `getEventListeners`, do not exist either.
+- The runtime's `Buffer` and `TextDecoder` can write more replacement characters
+  than Node.js for bytes that are no UTF-8.
+- A stream that fails and has no `error` listener ends the invocation, as in
+  Node.js. The bare runtime ignores such an error, and still does so when code
+  calls `emit("error")` itself.
+- The order of events can differ when code writes to a stream after its end or
+  changes its listeners while data arrives.
+- A runtime whose streams already wait for a slow sink, or that builds them in
+  another way, keeps its own classes.
 
 ### Builds that a state machine starts
 
