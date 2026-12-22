@@ -1355,6 +1355,29 @@ def marker_cases():
         record(f'marker {kind} {context}', lambda: PydanticKnownError(kind, context).message())
 
 
+def polymorphic_cases():
+    """A serializer function reads the setting that the caller gave."""
+    from pydantic_core import SchemaSerializer, to_json, to_jsonable_python
+    from pydantic_core import core_schema as cs
+
+    def told(value, info):
+        return str(info.polymorphic_serialization), repr(info), info.serialize_as_any
+
+    def wrapped(value, handler, info):
+        return str(info.polymorphic_serialization), handler(value)
+
+    asked = cs.any_schema(serialization=cs.plain_serializer_function_ser_schema(told, info_arg=True))
+    listed = cs.list_schema(asked, serialization=cs.wrap_serializer_function_ser_schema(wrapped, info_arg=True, schema=cs.list_schema(asked)))
+    served = type('Served', (), {'__pydantic_serializer__': SchemaSerializer(asked), '__init__': lambda self: setattr(self, 'a', 1)})()
+    plain = SchemaSerializer(cs.any_schema())
+    for given in ({}, {'polymorphic_serialization': False}, {'polymorphic_serialization': None}, {'serialize_as_any': False}):
+        for mode in ('python', 'json'):
+            record(f'polymorphic {mode} {given}', lambda: SchemaSerializer(listed).to_python([1], mode=mode, **given))
+        record(f'polymorphic text {given}', lambda: SchemaSerializer(listed).to_json([1], **given))
+        for function in (to_json, to_jsonable_python, plain.to_json, plain.to_python):
+            record(f'polymorphic own serializer {function.__name__} {given}', lambda: function(served, **given))
+
+
 def public_cases():
     import pydantic_core as core
 
@@ -1398,7 +1421,7 @@ if __name__ == '__main__':
         check_side(os.environ.get('PYTHONPATH'))
         for group in (scalar_cases, json_cases, model_cases, jsonable_cases, core_cases, validator_cases,
                       serializer_cases, validator_boundary_cases, serializer_boundary_cases, random_cases, public_cases,
-                      openapi_cases, sibling_cases, reused_cases, stored_cases, built_url_cases, count_cases, midpoint_cases, marker_cases,
+                      openapi_cases, sibling_cases, reused_cases, stored_cases, built_url_cases, count_cases, midpoint_cases, marker_cases, polymorphic_cases,
                       drawn_cases):
             if group is drawn_cases or 'RANDOM_GROUPS' not in os.environ:
                 group()

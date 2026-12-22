@@ -3797,11 +3797,12 @@ class _Ser:
 
     def __init__(self, mode, by_alias=None, exclude_unset=False, exclude_defaults=False, exclude_none=False,
                  exclude_computed_fields=False, round_trip=False, context=None, fallback=None, inf_nan='null',
-                 warn='none', serialize_unknown=False):
+                 warn='none', serialize_unknown=False, polymorphic=None):
         self.mode, self.json, self.by_alias = mode, mode == 'json', by_alias
         self.exclude_unset, self.exclude_defaults, self.exclude_none = exclude_unset, exclude_defaults, exclude_none
         self.exclude_computed_fields, self.round_trip = exclude_computed_fields, round_trip
         self.context, self.fallback, self.serialize_unknown = context, fallback, serialize_unknown
+        self.polymorphic = polymorphic  # None or False, which a function reads
         self.inf_nan, self.warn, self.warnings = inf_nan, warn, []
         self.check, self.model, self.field_name = 0, None, None
         self.seen, self.depth, self.writing = set(), 0, False
@@ -4954,7 +4955,7 @@ class SerializationInfo:
             **{key: None if value is _NO_RULE else value for key, value in filters.items()}, 'mode': ex.mode, 'by_alias': ex.by_alias,
             'exclude_unset': ex.exclude_unset, 'exclude_defaults': ex.exclude_defaults, 'exclude_none': ex.exclude_none,
             'exclude_computed_fields': ex.exclude_computed_fields, 'round_trip': ex.round_trip,
-            'serialize_as_any': False, 'polymorphic_serialization': None, 'field_name': field_name}
+            'serialize_as_any': False, 'polymorphic_serialization': ex.polymorphic, 'field_name': field_name}
 
     def __getattr__(self, name):
         value = self._values.get(name, _MISSING)
@@ -5394,7 +5395,8 @@ class SchemaSerializer:
         warn = _warnings_mode(warnings)
         _refuse(serialize_as_any, polymorphic_serialization)
         node = self._node()
-        ex = _Ser(mode, by_alias, *flags, context, fallback, self._inf_nan, warn)
+        ex = _Ser(mode, by_alias, *flags, context, fallback, self._inf_nan, warn,
+                  polymorphic=polymorphic_serialization)
         result = _to_value(node, value, ex, include, exclude)
         ex.finish()
         return result
@@ -5410,7 +5412,8 @@ class SchemaSerializer:
         warn = _warnings_mode(warnings)
         _refuse(serialize_as_any, polymorphic_serialization)
         node = self._node()
-        ex = _Ser('json', by_alias, *flags, context, fallback, self._inf_nan, warn)
+        ex = _Ser('json', by_alias, *flags, context, fallback, self._inf_nan, warn,
+                  polymorphic=polymorphic_serialization)
         result = _to_bytes(node, value, ex, include, exclude, indent, ensure_ascii)
         ex.finish()
         return result
@@ -5434,7 +5437,7 @@ def _inferring(by_alias, exclude_none, round_trip, timedelta_mode, temporal_mode
     for key in _CONFIG_MODES:
         _config_mode(key, modes[key])
     return _Ser('json', by_alias, exclude_none=exclude_none, round_trip=round_trip, context=context, fallback=fallback,
-                inf_nan=inf_nan_mode, serialize_unknown=serialize_unknown)
+                inf_nan=inf_nan_mode, serialize_unknown=serialize_unknown, polymorphic=polymorphic_serialization)
 
 
 def to_jsonable_python(value, *, include=None, exclude=None, by_alias=True, exclude_none=False, round_trip=False,
