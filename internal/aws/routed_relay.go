@@ -62,6 +62,11 @@ var connectionHeaders = []string{"Connection", "Expect", "Keep-Alive", "Proxy-Au
 // browserHeaders are the simulator's own decision, not the owner's.
 var browserHeaders = []string{"Content-Security-Policy", "Set-Cookie", "X-Content-Type-Options"}
 
+// interpretedServices have operations that Tenka completes, serves or refuses.
+// It reads the operation from the body or X-Amz-Target of a POST request. AWS
+// also accepts a query operation in the URL, which would escape that reading.
+var interpretedServices = []string{"cloudformation", "cognito-idp", "sts", "wafv2"}
+
 // relayable accepts every AWS request and refuses what is not one.
 func relayable(r *http.Request, service string) error {
 	refuse := func(reason string) error {
@@ -70,8 +75,16 @@ func relayable(r *http.Request, service string) error {
 	if r.URL.IsAbs() || r.URL.Host != "" || r.URL.Opaque != "" || r.URL.User != nil || !strings.HasPrefix(r.URL.Path, "/") {
 		return refuse("its target is not a path")
 	}
-	if strings.HasPrefix(r.URL.Path, "/_") {
+	if strings.HasPrefix(strings.TrimLeft(r.URL.Path, "/"), "_") {
 		return refuse("paths that begin with /_ belong to the simulators")
+	}
+	if slices.Contains(interpretedServices, service) && (r.Method != http.MethodPost || r.URL.Path != "/" || r.URL.RawQuery != "") {
+		return refuse("a " + service + " operation must be a POST request to / without a query")
+	}
+	for owner, prefix := range routeTargets {
+		if owner != service && strings.HasPrefix(r.Header.Get("X-Amz-Target"), prefix) {
+			return refuse("it is signed for " + service + " and its X-Amz-Target names " + owner)
+		}
 	}
 	for part := range strings.SplitSeq(r.URL.Path, "/") {
 		if part == "." || part == ".." {

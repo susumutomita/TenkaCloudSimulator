@@ -463,6 +463,58 @@ func TestARoleReachesEveryServiceOfTheOwner(t *testing.T) {
 	}
 }
 
+// Tenka reads the operation of these services before it forwards them. A second
+// place to name an operation would let a caller reach another one.
+func TestAnOperationHasOnePlace(t *testing.T) {
+	const key, secret, token = "ASIAARCHIVE", "synthetic-key", "synthetic-token"
+	services := append([]string{"s3", "dynamodb", "apigateway"}, interpretedServices...)
+	front, routes, operator, seen := relayFront(t, services, nil)
+	routes.roles.until[roleGrantID(key, token)] = time.Now().Add(time.Hour)
+	form := map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
+	const deleting = "Action=DeleteStack&StackName=archive"
+	type request struct {
+		service, method, target, query string
+		headers                        map[string]string
+	}
+	refused := map[string]request{
+		"a target of another service": {"dynamodb", "POST", "/", "", map[string]string{"Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": "AWSCognitoIdentityProviderService.AdminDeleteUser"}},
+		"a hidden simulator path":     {"apigateway", "GET", "//_simulator/v1/reset", "", nil},
+	}
+	for _, service := range interpretedServices {
+		refused[service+" in a GET query"] = request{service, "GET", "/", deleting, nil}
+		refused[service+" in a POST query"] = request{service, "POST", "/", deleting, form}
+		refused[service+" at another path"] = request{service, "POST", "/stacks", "", form}
+	}
+	for name, tc := range refused {
+		for caller, identity := range map[string][3]string{"the operator": {"TCSIMOPERATOR", operator, ""}, "a role": {key, secret, token}} {
+			headers := map[string]string{}
+			for name, value := range tc.headers {
+				headers[name] = value
+			}
+			if identity[2] != "" {
+				headers["X-Amz-Security-Token"] = identity[2]
+			}
+			target := tc.target
+			if tc.query != "" {
+				target += "?" + tc.query
+			}
+			r := httptest.NewRequest(tc.method, "http://127.0.0.1"+target, http.NoBody)
+			signed := signedAs(identity[0], identity[1], tc.service, tc.method, "/", strings.Replace(tc.target, "//", "/", 1), tc.query, headers, nil)
+			signed.URL = &url.URL{Path: r.URL.Path, RawQuery: r.URL.RawQuery}
+			if status, _, body := deliver(t, front, signed); status != http.StatusBadRequest || !strings.Contains(body, "UnsupportedOperation") {
+				t.Errorf("%s from %s: %d %s", name, caller, status, body)
+			}
+		}
+	}
+	if got := seen(); len(got) != 0 {
+		t.Errorf("the owner received %+v", got)
+	}
+	own := map[string]string{"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": "DynamoDB_20120810.ListTables"}
+	if status, _, body := deliver(t, front, signedAs("TCSIMOPERATOR", operator, "dynamodb", "POST", "/", "/", "", own, []byte("{}"))); status != http.StatusOK {
+		t.Error("a service's own target:", status, body)
+	}
+}
+
 func TestVerificationAttributesUseTheOwnersSpelling(t *testing.T) {
 	const upper = `{"UserPoolId":"p","UserAttributes":[{"Name":"email_verified","Value":"True"},{"Name":"name","Value":"True"},{"Name":"phone_number_verified","Value":"False"}],"Extra":1}`
 	const lower = `{"Extra":1,"UserAttributes":[{"Name":"email_verified","Value":"true"},{"Name":"name","Value":"True"},{"Name":"phone_number_verified","Value":"false"}],"UserPoolId":"p"}`

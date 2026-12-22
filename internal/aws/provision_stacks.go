@@ -504,15 +504,13 @@ func (e *localEmulator) writeObject(ctx context.Context, region string, object t
 
 // verify checks a role's signature before any operator call is made for it.
 // The issuer verifies the forwarded request again and evaluates its policy.
+// relayable has admitted only a POST request to / without a query.
 func (c signer) verify(r *http.Request, sig sdkSignature, body []byte, now time.Time) bool {
 	stamp := r.Header.Get("X-Amz-Date")
-	date, err := time.Parse("20060102T150405Z", stamp)
-	if c.secret == "" || err != nil || date.Format("20060102") != sig.date || date.Before(now.Add(-5*time.Minute)) || date.After(now.Add(5*time.Minute)) ||
-		r.Method != http.MethodPost || r.URL.Path != "/" || r.URL.RawQuery != "" {
+	if c.secret == "" || !signedNow(stamp, sig.date, now) {
 		return false
 	}
-	payload := sha256.Sum256(body)
-	expected := signatureMAC(sig, c.secret, stamp, r.Method, "/", "", signedHeaderBlock(r, strings.Split(sig.headers, ";")), hex.EncodeToString(payload[:]))
+	expected := signatureMAC(sig, c.secret, stamp, http.MethodPost, "/", "", signedHeaderBlock(r, strings.Split(sig.headers, ";")), payloadHash(body))
 	provided, err := hex.DecodeString(sig.signature)
 	return err == nil && hmac.Equal(provided, expected)
 }

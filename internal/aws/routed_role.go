@@ -136,7 +136,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	limit := allowTime(w, sig.service)
 	ctx, cancel := context.WithTimeout(r.Context(), limit)
 	defer cancel()
-	if !slices.Contains([]string{"cloudformation", "cognito-idp", "sts", "wafv2"}, sig.service) {
+	if !slices.Contains(interpretedServices, sig.service) {
 		return routes.finish(w, sig, nil, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, sig, nil, "", r.Body, r.ContentLength)
 		})
