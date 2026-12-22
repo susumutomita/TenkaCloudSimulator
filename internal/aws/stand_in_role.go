@@ -408,7 +408,7 @@ func (s *standIns) describe(ctx context.Context, region, stack string) (state st
 	if err != nil {
 		return state, false, err
 	}
-	if status == http.StatusBadRequest && queryErrorCode(data) == "ValidationError" {
+	if unknownToStacks(status, data) {
 		return state, false, nil
 	}
 	var answer struct {
@@ -513,8 +513,8 @@ func (s *standIns) change(ctx context.Context, region string, form url.Values) e
 	if err != nil {
 		return err
 	}
-	if status != http.StatusOK && (queryErrorCode(data) != "NoSuchEntity" || form.Get("Action") == "PutRolePolicy" || form.Get("Action") == "AttachRolePolicy") {
-		return fmt.Errorf("the AWS Emulator refused %s (HTTP %d, %s)", form.Get("Action"), status, queryErrorCode(data))
+	if code, _ := queryError(data); status != http.StatusOK && (code != "NoSuchEntity" || form.Get("Action") == "PutRolePolicy" || form.Get("Action") == "AttachRolePolicy") {
+		return fmt.Errorf("the AWS Emulator refused %s (HTTP %d, %s)", form.Get("Action"), status, code)
 	}
 	return nil
 }
