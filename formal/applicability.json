@@ -158,9 +158,9 @@
     },
     {
       "path": "cmd/simulator/entra_graph_signin_test.go",
-      "sha256": "869f8cdaf627295066c9ff2231158d2748f60557faf5a2319210271e17c291b5",
+      "sha256": "576f050da1146b655ab9a59fd0683dc890f67e94e8a58c70eca64a6ec5724fd9",
       "disposition": "modeled",
-      "reason": "Runs the real command with two applications that a Graph client configures, and checks its options, a closed output pipe and the files that a run owns.",
+      "reason": "Runs the real command with two applications that a Graph client configures, and checks its options, a closed output pipe, and the files and the directory that a run owns.",
       "models": [
         {
           "id": "EntraTenantSignIn",
@@ -194,9 +194,9 @@
     },
     {
       "path": "cmd/simulator/local_identity_transport.go",
-      "sha256": "39e8691c0e18ee2b83c1a92f3a17e052e9ef0c3b94373b50c4cb6631ca878a44",
+      "sha256": "03f0ef72e11e64675da937b516f520cbe88022dce594c8a62f04e31f6c81bd95",
       "disposition": "modeled",
-      "reason": "Removes a private file that this process created but could not fill, writes nothing to one that it cannot describe, and gives a run the list of its own files. A file that changed since then counts as somebody else's. Creation and permissions are unchanged.",
+      "reason": "Keeps the contents of the files that a run wrote. The run removes or replaces a file only if it still has exactly those contents, and removes it after a failed write. Creation and permissions are unchanged.",
       "models": [
         {
           "id": "LocalSAMLManagedSetup",
@@ -270,9 +270,9 @@
     },
     {
       "path": "cmd/simulator/local_saml_interactive.go",
-      "sha256": "33f6e375c2ee5c30f6242786245af35a9988c2a847ea70d2452bdeb80f0cb89e",
+      "sha256": "13e51d080d966d6aba597cc2a169fc43fa55c6da4d80b76ac193bbe13e97240f",
       "disposition": "modeled",
-      "reason": "Records the code file of a run, so that the end of the run removes that file only. A new code no longer replaces a code file whose size or time changed.",
+      "reason": "Records the code file of a run, so that the end of the run removes that file only. A new code replaces the old file only if its contents are still those of the last code.",
       "models": [
         {
           "id": "LocalSAMLManagedSetup",
@@ -292,9 +292,9 @@
     },
     {
       "path": "cmd/simulator/local_saml_setup_test.go",
-      "sha256": "1863236892d115d72f7fe25e0f2340183f15ddb2648e28c0b6012ba1e03a38fc",
+      "sha256": "fecf51d55716ca98a1004b721098afe67a093a93e62314f0370d00d53bca1216",
       "disposition": "test-support",
-      "reason": "Exercises the removal of a private file after a failed write, a file that cannot be described, and that a file of somebody else keeps its contents.",
+      "reason": "Exercises a private file that cannot be written or closed, or that somebody else changes, up to the end of the run.",
       "models": []
     },
     {
