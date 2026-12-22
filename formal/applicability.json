@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "base_sha": "b7d36f80f9ae5ec4cc4a0d3d199a0e6e460408d5",
+  "base_sha": "d0ffd1cf7e01a97650adcc5af6bc6d8e29fea2eb",
   "changes": [
     {
+      "path": "README.md",
+      "sha256": "06b319e0c7fdf865511a7b406b66305393cf149059bf36ad4b5de78bad6c369d",
+      "disposition": "documentation",
+      "reason": "Describes or tests invitations of the synthetic directory without changing its authority.",
+      "models": []
+    },
+    {
       "path": "cmd/simulator/entra_graph_invitation_test.go",
-      "sha256": "8305eb3aa30b58ed5768ed25960c053dac34b9f68a91cb3025bf9747ed0cc868",
+      "sha256": "00c786c5157e3120e30ab315d4989fa56f85e0dad76013b936f6f2014356ccae",
       "disposition": "modeled",
       "reason": "Tests the grant through the registration command and the flow from the invitation to the role assignment.",
       "models": [
@@ -30,7 +37,7 @@
     },
     {
       "path": "cmd/simulator/entra_graph_register.go",
-      "sha256": "94006371e79b8674b3e4274619f5d7cd94da57e0144d20fcf7f0531ba048ba41",
+      "sha256": "187a9d29cae19163a4e3d79d4be976533ef3260352f8fbc5c360b49fddd5f2df",
       "disposition": "modeled",
       "reason": "Lets the operator grant a registered client the permission to invite, beside the permission to read users.",
       "models": [
@@ -75,7 +82,14 @@
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "c6d67d876251925da89ae0e7f0d22b4ca3f44c2f68116803de062559cefa9751",
+      "sha256": "6ce3e1f365982d0f1511cf9a49c624c80d4597373459ccc4d2f629540f61e845",
+      "disposition": "documentation",
+      "reason": "Describes or tests invitations of the synthetic directory without changing its authority.",
+      "models": []
+    },
+    {
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "06b66a3b8863fcaf17cf6abc7479a5fe7dfe36133ace53af6e6f461b8da1da56",
       "disposition": "documentation",
       "reason": "Describes or tests invitations of the synthetic directory without changing its authority.",
       "models": []
@@ -108,7 +122,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "ee7a1791433b38f45dacf3504b61a80082a88cd519602152faebadf23dbe00ff",
+      "sha256": "881f6b780a606aa592448772c790274dfb75c366f054950ff8902616e9417ea2",
       "disposition": "formal-infrastructure",
       "reason": "Binds the invitation files to the model and states its limits.",
       "models": []
@@ -181,9 +195,9 @@
     },
     {
       "path": "internal/azure/entragraph/graph.go",
-      "sha256": "69e0a3cd14fc7fdf81cd871624290ceeda89c9f3100a9de2c219e032f3ba85c8",
+      "sha256": "7433d3c03d31b98632faf616af6b5a9522a226e3f1082c70ffe3a3b7a77aba91",
       "disposition": "modeled",
-      "reason": "Routes invitations of clients and accepts the grant of their permission once. Sign-in and the other permissions are unchanged.",
+      "reason": "Routes invitations of clients and accepts the grant of their permission once. A request must declare exactly one valid content type; before, the first one or a part of it counted. Sign-in and the other permissions are unchanged.",
       "models": [
         {
           "id": "EntraApplicationGrant",
@@ -247,7 +261,7 @@
     },
     {
       "path": "internal/azure/entragraph/invitations.go",
-      "sha256": "145895e9364aaca9739ec162e889609c7dfe2750c3c04e1f115a0632aa51cd5d",
+      "sha256": "88d2846aa1b53b610820c816cc47b322b4f0c10de49f2b5c18999eb9efbb292e",
       "disposition": "modeled",
       "reason": "Refuses a token without the invitation permission, and refuses every invitation without changing the directory.",
       "models": [
@@ -273,7 +287,7 @@
     },
     {
       "path": "internal/azure/entragraph/invitations_test.go",
-      "sha256": "5b6559f439c8fbf222ef4eef651519024dcf64f97076c3d53e8e76508f4b7d9e",
+      "sha256": "768a01bc12c048947870f32161f6125684427dd13e259eea417787da21728f84",
       "disposition": "modeled",
       "reason": "Tests which tokens can ask for an invitation, the three answers and that nothing changes.",
       "models": [
@@ -343,9 +357,45 @@
       ]
     },
     {
+      "path": "internal/azure/entragraph/settings_test.go",
+      "sha256": "53cc199fac396b911b679d859327c512673dc023415978eb3b731d1af6fdd28d",
+      "disposition": "modeled",
+      "reason": "Tests that the invitation permission, too, is granted only after a permission for applications.",
+      "models": [
+        {
+          "id": "EntraTenantSignIn",
+          "properties": [
+            "ConfigureAuthority",
+            "AssignAuthority",
+            "IdentifierUnique",
+            "OpenRegistered",
+            "SignIdentified",
+            "SignRegistered",
+            "SignAssigned",
+            "SignSelected",
+            "OwnKey",
+            "FormConsumed",
+            "FormKept",
+            "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
+            "CodeReplaced"
+          ],
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
+        }
+      ]
+    },
+    {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "da25c4820f0eeb34b59b2a79f87dd8f54fbefb1ed6c3f017d4a1fb135f7cf108",
+      "sha256": "de019220bdd41059e9234dba31e2dd5fa5d2eaadd4f4cf9b888ec46468abe526",
       "disposition": "formal-infrastructure",
+      "reason": "Describes or tests invitations of the synthetic directory without changing its authority.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/aws_catalog_fixtures.py",
+      "sha256": "273bf85aeb1bc9306bf81895209bdbc2cbc3e7da0cdc19af044723d3efa4f1a7",
+      "disposition": "test-support",
       "reason": "Describes or tests invitations of the synthetic directory without changing its authority.",
       "models": []
     }
