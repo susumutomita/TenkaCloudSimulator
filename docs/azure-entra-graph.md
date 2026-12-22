@@ -196,9 +196,11 @@ An address follows [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986). It can
 also hold the international characters of
 [RFC 3987](https://www.rfc-editor.org/rfc/rfc3987), except in the host of an HTTP
 or HTTPS address. A space, a private character and a text direction mark are
-refused, and so is a user name or an escape before the path. An address has at
-most 256 characters, and an application at most 256 identifiers and 256 redirect
-URIs. A host name does not end with a dot. Entra
+refused, and so is a user name or an escape before the path. A host name does not
+end with a dot.
+
+An address has at most 256 characters, and an application at most 256
+identifiers and 256 redirect URIs. Entra
 [does not support](https://learn.microsoft.com/entra/identity-platform/reply-url)
 international domain names in redirect URIs. This directory therefore refuses a
 label that starts with `xn--` there.
