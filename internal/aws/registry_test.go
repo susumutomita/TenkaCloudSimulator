@@ -101,7 +101,7 @@ func TestTheRelayServesOnlyTheRegistry(t *testing.T) {
 		"a signature":          {host, manifest, "Authorization", "AWS4-HMAC-SHA256 Credential=a"},
 		"two authorizations":   {host, manifest, "Authorization", token, "Authorization", "AWS4-HMAC-SHA256 Credential=a"},
 		"no authorization":     {host, manifest},
-		"a signed query":       {host, manifest + "?x-amz-algorithm=AWS4-HMAC-SHA256", "Authorization", token},
+		"a signed query":       {host, manifest + "?X-Amz-Algorithm=AWS4-HMAC-SHA256", "Authorization", token},
 		"an unclear query":     {host, manifest + "?a;x-amz-algorithm=AWS4-HMAC-SHA256", "Authorization", token},
 		"another host":         {"forecasts.s3.amazonaws.com", manifest, "Authorization", token},
 		"another port":         {tideRegistry + ":1", manifest, "Authorization", token},
