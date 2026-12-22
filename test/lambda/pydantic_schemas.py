@@ -2,12 +2,19 @@
 test_pydantic_core.py, whichever pydantic_core each of them imports. The other files share the classes, `stable` and
 `lacking` with it."""
 import dataclasses
+import decimal
 import enum
 import json
 import random
 import re
+import sys
 
+# A program may change what its new contexts start with before it imports a module.
+decimal.getcontext()
+usual = decimal.DefaultContext.copy()
+decimal.DefaultContext.Emax, decimal.DefaultContext.traps[decimal.FloatOperation] = 3, True
 import pydantic_core
+decimal.DefaultContext.Emax, decimal.DefaultContext.traps = usual.Emax, usual.traps
 from pydantic_core import core_schema as cs
 
 KEYS = ['a', 'b', 'tag', 'c', '1']
@@ -101,6 +108,21 @@ def lacking(schema, config=None):
     settings(config)
     walk(schema)
     return out
+
+
+TOO_DEEP = 'a value or a schema that nests deeper than this interpreter allows'
+
+
+def with_frames(count, function):
+    """Runs a function when only this many frames of the stack are left. The native module needs none of them."""
+    frame, used = sys._getframe(), 1
+    while frame is not None:
+        frame, used = frame.f_back, used + 1
+
+    def dive(left):
+        return function() if left <= 0 else dive(left - 1)
+
+    return dive(sys.getrecursionlimit() - used - count)
 
 
 def same(value):

@@ -1,6 +1,7 @@
 """Draws the cases of pydantic_drawn.py that serialize: values without a schema, schemas with values that fit them more
 or less, and wrong schemas and arguments."""
 import collections
+import contextlib
 import dataclasses
 import datetime
 import decimal
@@ -11,6 +12,7 @@ import pathlib
 import re
 import types
 import uuid
+import warnings
 
 from pydantic_core import (
     ArgsKwargs, MISSING, PydanticCustomError, PydanticOmit, PydanticSerializationError, PydanticSerializationUnexpectedValue, PydanticUndefined, SchemaSerializer,
@@ -362,6 +364,8 @@ def safe(given):
     """The text of a case. An object may have none."""
     try:
         return stable(ascii(given))[:300]
+    except RecursionError:  # the two modules leave a different number of frames
+        raise
     except Exception:
         return f'<{type(given).__name__}>'
 
@@ -417,7 +421,7 @@ def placed(place):
 def careful(given, handler):
     try:
         return handler([given]), handler(given)
-    except NotImplementedError:  # a refusal
+    except (NotImplementedError, RecursionError):  # a refusal, or a sign of how many frames the module has used
         raise
     except Exception as exc:
         return f'{type(exc).__name__}: {exc}'
@@ -637,6 +641,38 @@ def serializers(rng):
         return serializer.to_json(given, **chosen) if way == 'text' else serializer.to_python(given, mode=way, **chosen)
 
     return f'{way} {ascii(schema)} {config} {safe(given)} {safe(chosen)}', run, unwritten(given, 'json' if way == 'text' else way)
+
+
+def later_calls(rng):
+    """The last of several calls on one serializer. What an earlier one left behind, also when it failed, must not show.
+    The pure module lacks a part of the definition `s`, and a union asks that whether a subclass is worth another try."""
+    r, s = cs.definition_reference_schema('r'), cs.definition_reference_schema('s')
+
+    def model(cls, part):
+        return cs.model_schema(cls, cs.model_fields_schema({'a': cs.model_field(part)}))
+
+    lacks = rng.choice([model(Other, cs.date_schema()), model(Other, cs.date_schema()), model(Other, cs.nullable_schema(s)), cs.nullable_schema(r), cs.date_schema()])
+    definitions = {'r': {**model(Model, rng.choice([cs.int_schema(), cs.int_schema(), cs.nullable_schema(r), cs.union_schema([s, r, cs.int_schema()])])), 'ref': 'r'}, 's': {**lacks, 'ref': 's'}}
+    choices = [cs.dict_schema(cs.str_schema(), r), *rng.sample([cs.list_schema(s), s, cs.nullable_schema(s)], rng.randint(1, 2)),
+               *rng.sample([r, cs.list_schema(r), serializer_schema(rng, 1, ['r', 's'])], rng.randint(0, 1))]
+    schema = cs.union_schema(rng.sample(choices, len(choices)))
+    values = [fitting(rng, schema, 5, definitions), *({'x': rng.choice([Model, Model, Child, Other])({'a': rng.choice([1, None, 'x']), 'b': 2})} for _ in range(3))]
+    values = [given for given in values if not iterates(given)]  # an iterator has other items when it is read again
+    calls = [(rng.choice(values), rng.choice(['python', 'json', 'text'])) for _ in range(rng.randint(2, 3))]
+
+    def run():
+        serializer = SchemaSerializer(cs.definitions_schema(schema, list(definitions.values())))
+
+        def write(given, way):
+            return serializer.to_json(given) if way == 'text' else serializer.to_python(given, mode=way)
+
+        for call in calls[:-1]:
+            with contextlib.suppress(Exception), warnings.catch_warnings():
+                warnings.simplefilter('ignore')
+                write(*call)
+        return write(*calls[-1])
+
+    return f'{ascii(schema)} {ascii(definitions)} {safe(calls)}', run, ["serialization of schema type 'date'"]
 
 
 # wrong schemas and arguments
