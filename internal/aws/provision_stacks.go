@@ -386,7 +386,8 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 	if err != nil {
 		return nil, err
 	}
-	if !adapted && !replaced && !connected && !dropped && len(custom) == 0 && len(replacements) == 0 {
+	counted := template.CountLocalHosts(s.types)
+	if !adapted && !replaced && !connected && !dropped && !counted && len(custom) == 0 && len(replacements) == 0 {
 		return nil, nil
 	}
 	topic := ""

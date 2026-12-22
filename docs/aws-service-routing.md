@@ -216,6 +216,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::Lambda::Permission` for `apigateway.amazonaws.com` | `*` in place of a path parameter such as `{itemId}` in `SourceArn`, because the emulator compares it with the path of the request |
 | `AWS::Lambda::Url` | The function URL, which the emulator's CloudFormation cannot create although its Lambda API can |
 | `AWS::WAFv2::WebACL` | The default version of an AWS managed rule group, in place of a published version that the emulator does not have |
+| `AWS::WAFv2::WebACL` with the scope `CLOUDFRONT` | `Count` as the action of the rule `Host_localhost_HEADER`, which otherwise refuses every request of a distribution in the emulator |
 | `AWS::WAFv2::LoggingConfiguration` | The logging configuration, which the emulator's CloudFormation cannot create although its WAF API can |
 | `AWS::CloudFront::Distribution` | A domain name, `<distribution ID in lower case>.cloudfront.net`, in place of `127.0.0.1` and a port |
 | `Custom::CDKBucketDeployment` | The work of the function that AWS CDK's `BucketDeployment` creates |
@@ -293,6 +294,14 @@ resolve:
   published version and the emulator does not list it. The web ACL then has the
   rules of the emulator's default version. A version that nobody published stays
   and fails.
+- The emulator shows the web ACL of a distribution a loopback address as the
+  `Host` header, not the host that the viewer sent. `Host_localhost_HEADER` of
+  `AWSManagedRulesKnownBadInputsRuleSet` refuses such a host, so Tenka adds an
+  override that only counts this rule. In AWS the host is a name of the
+  distribution and the rule refuses nothing. `GetWebACL` shows the override. A
+  template that states an action for this rule, or excludes it, keeps its choice.
+  Web ACLs that a caller creates through the WAF API do not get the override.
+  Other rules that read the `Host` header also see the loopback address.
 - A logging configuration becomes a resource of type
   `Custom::TenkaWebAclLogging` with the same logical ID and the same physical ID,
   the ARN of the web ACL. If that web ACL already has a logging configuration
