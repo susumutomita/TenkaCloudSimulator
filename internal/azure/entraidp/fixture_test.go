@@ -20,6 +20,8 @@ import (
 
 	"github.com/crewjam/saml"
 	dsig "github.com/russellhaering/goxmldsig"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraclaims"
 )
 
 const (
@@ -242,6 +244,46 @@ func TestLocalSAMLResponseAndClaimScope(t *testing.T) {
 	_, next := signed(t, f, sp, relay)
 	if got := serve(f, incoming(t, http.MethodGet, next.String(), nil)).Code; got != 400 {
 		t.Fatal("used synthetic account could start another login", got)
+	}
+}
+
+// mappedAccess is the user of a fixture together with a claims policy.
+type mappedAccess struct {
+	DirectoryAccess
+	user    Publication
+	mapping entraclaims.Mapping
+}
+
+func (a mappedAccess) Subject() (string, string) { return a.user.TenantID, a.user.ObjectID }
+func (a mappedAccess) AssertionMapping(string, string) (entraclaims.Mapping, bool) {
+	return a.mapping, true
+}
+
+// A policy adds the name claim, also if the fixture has no display name.
+func TestLocalSAMLNameClaim(t *testing.T) {
+	for _, tc := range []struct{ display, mapped bool }{{}, {display: true}, {mapped: true}, {true, true}} {
+		f, code, sp := newSPFixture(t)
+		f.includeName, f.access = tc.display, mappedAccess{user: f.Public(), mapping: entraclaims.Mapping{UPNAsName: tc.mapped}}
+		_, target := signed(t, f, sp, "name")
+		page := serve(f, complete(t, f, beginLogin(t, f, target), code)).Body.String()
+		raw, err := base64.StdEncoding.DecodeString(hidden(t, page, "SAMLResponse"))
+		var response saml.Response
+		if err != nil || xml.Unmarshal(raw, &response) != nil || response.Assertion == nil {
+			t.Fatal("no assertion", err)
+		}
+		want := map[bool]string{true: "Synthetic user"}[tc.display]
+		if tc.mapped {
+			want = f.Public().Email()
+		}
+		got := ""
+		for _, attribute := range response.Assertion.AttributeStatements[0].Attributes {
+			if attribute.Name == NameClaimURI {
+				got = attribute.Values[0].Value
+			}
+		}
+		if got != want {
+			t.Fatalf("%+v: name claim %q, want %q", tc, got, want)
+		}
 	}
 }
 

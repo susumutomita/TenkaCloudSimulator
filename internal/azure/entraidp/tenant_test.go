@@ -356,6 +356,9 @@ func TestTenantRequestRules(t *testing.T) {
 		"two prefixes, one schema":  {child(`<samlp:Extensions><x xmlns:b="urn:b" xmlns:c="urn:b" b:a="2" c:a="3"/></samlp:Extensions>`), "", 400},
 		"prefix not declared":       {child(`<samlp:Extensions><q:x/></samlp:Extensions>`), "", 400},
 		"attribute not declared":    {child(`<samlp:Extensions><x q:a="1"/></samlp:Extensions>`), "", 400},
+		"broken query":              {plainRequest, "&%zz", 400},
+		"one of two not declared":   {child(`<samlp:Extensions><x q:a="1" b="2"/></samlp:Extensions>`), "", 400},
+		"logout, all members":       {logout("<NameID>", `<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"/><samlp:Extensions/><NameID>`), "", 200},
 		"year zero":                 {replace(`2001-02-03T`, `0000-02-03T`), "", 400},
 		"short true":                {attribute(`IsPassive="t"`), "", 400},
 		"short false":               {attribute(`IsPassive="f"`), "", 400},
@@ -479,6 +482,14 @@ func TestTenantAssertion(t *testing.T) {
 				a.Subject.SubjectConfirmations[0].SubjectConfirmationData.Recipient != tenantTestACS || a.AuthnStatements[0].SessionNotOnOrAfter != nil {
 				t.Fatal("assertion", a)
 			}
+			if response := x.response(page); response.InResponseTo != "_one" || response.Destination != tenantTestACS || !response.IssueInstant.Equal(a.IssueInstant) {
+				t.Fatal("response", response.InResponseTo, response.Destination, response.IssueInstant)
+			}
+			signIn := a.AuthnStatements[0]
+			if a.Version != "2.0" || !strings.HasPrefix(a.ID, "_") || !strings.HasPrefix(signIn.SessionIndex, "_") || !signIn.AuthnInstant.Equal(a.IssueInstant) ||
+				signIn.AuthnContext.AuthnContextClassRef == nil || signIn.AuthnContext.AuthnContextClassRef.Value != "urn:oasis:names:tc:SAML:2.0:ac:classes:unspecified" {
+				t.Fatal("authentication statement", a.Version, a.ID, signIn)
+			}
 			got := map[string]string{}
 			for _, attribute := range a.AttributeStatements[0].Attributes {
 				got[attribute.Name] = attribute.Values[0].Value
@@ -549,7 +560,7 @@ func TestTenantNameIDs(t *testing.T) {
 		t.Fatal("the identifier changed", bakery, again)
 	}
 	transient := strings.Replace(plainRequest, "</Issuer>", `</Issuer><samlp:NameIDPolicy Format="`+string(saml.TransientNameIDFormat)+`"/>`, 1)
-	if a, b := name(transient), name(transient); a.Value == b.Value {
+	if a, b := name(transient), name(transient); a.Value == b.Value || !strings.HasPrefix(a.Value, "_") {
 		t.Fatal("two sign-ins share a transient identifier", a)
 	}
 	if other := name(dairy); other.Value == bakery.Value || other.SPNameQualifier != "urn:dairy" {
@@ -559,7 +570,7 @@ func TestTenantNameIDs(t *testing.T) {
 	if a, b := name(plainRequest), name(dairy); a.Value != tenantTestUser || b.Value != tenantTestUser {
 		t.Fatal("the policy selects the object ID", a, b)
 	}
-	for written, qualifier := range map[string]string{"urn:group": "urn:group", "team &amp; &lt;A&gt; &quot;\u3042&apos;": "team & <A> \"\u3042'"} {
+	for written, qualifier := range map[string]string{"urn:~group": "urn:~group", "team &amp; &lt;A&gt; &quot;\u3042&apos;": "team & <A> \"\u3042'"} {
 		if got := name(strings.Replace(plainRequest, "</Issuer>", `</Issuer><samlp:NameIDPolicy SPNameQualifier="`+written+`"/>`, 1)); got.SPNameQualifier != qualifier {
 			t.Fatal("qualifier", got)
 		}
@@ -798,6 +809,7 @@ func TestTenantReadsOneCompressedMessage(t *testing.T) {
 			"twice":      {base64.StdEncoding.EncodeToString(append(slices.Clone(packed), packed...)), 400},
 			"extra byte": {base64.StdEncoding.EncodeToString(append(slices.Clone(packed), 0)), 400},
 			"line break": {encoded + "\r\n", 400},
+			"open end":   {encoded + "!", 400},
 			"cut off":    {base64.StdEncoding.EncodeToString(packed[:len(packed)-4]), 400},
 		} {
 			u.RawQuery = url.Values{"SAMLRequest": {tc.value}}.Encode()
@@ -912,7 +924,20 @@ func TestTenantFlowLimits(t *testing.T) {
 	x.tenant.until = time.Now().Add(-time.Second)
 	body(t, x.send("GET", redirectTo(plainRequest, ""), "", nil), 410)
 	x.tenant.until = time.Now().Add(time.Hour)
-	x.tenant.Close()
+	// The run can end while a request looks up its application.
+	x.directory.found = x.tenant.Close
+	body(t, x.send("GET", redirectTo(plainRequest, ""), "", nil), 410)
+	x.directory.found, x.tenant.closed = nil, false
+	if x.tenant.rotate() != nil {
+		t.Fatal("no login code")
+	}
+	late := x.open(plainRequest, "")
+	x.received = x.tenant.Close
+	body(t, x.submit(late, x.code), 410)
+	x.received = nil
+	if len(x.tenant.flows) != 0 {
+		t.Fatal("open forms after the end of the run", len(x.tenant.flows))
+	}
 	body(t, x.send("GET", redirectTo(plainRequest, ""), "", nil), 410)
 }
 
@@ -933,6 +958,9 @@ func TestTenantMetadata(t *testing.T) {
 			t.Fatal("one signing key expected")
 		}
 		return d.IDPSSODescriptors[0].KeyDescriptors[0].KeyInfo.X509Data.X509Certificates[0].Data
+	}
+	if kind := x.send("GET", base+"?appid=app-bakery", "", nil).Header.Get("Content-Type"); kind != "application/samlmetadata+xml" {
+		t.Fatal(kind)
 	}
 	d := read(base + "?appid=app-bakery")
 	role := d.IDPSSODescriptors[0]
@@ -985,13 +1013,28 @@ func TestTenantMetadata(t *testing.T) {
 	if certificate(read(base+"?appid=app-bakery")) != base64.StdEncoding.EncodeToString(x.bakery.der) {
 		t.Fatal("metadata kept the previous certificate")
 	}
+	// Neither address of a GET request takes a body or more than 8,192 bytes of query.
+	for _, address := range []struct {
+		target  string
+		refused int
+	}{{base + "?appid=app-dairy", 404}, {redirectTo(plainRequest, ""), 400}} {
+		_, query, _ := strings.Cut(address.target, "?")
+		full := address.target + strings.Repeat("&", 8192-len(query))
+		body(t, x.send("GET", full, "", nil), 200)
+		body(t, x.send("GET", full+"&", "", nil), address.refused)
+		body(t, x.send("GET", address.target, "", nil, func(r *http.Request) { r.ContentLength = 1 }), address.refused)
+		body(t, x.send("GET", address.target, "", nil, func(r *http.Request) { r.TransferEncoding = []string{"chunked"} }), address.refused)
+	}
 	x.bakery.key = nil
 	for query, status := range map[string]int{"?appid=app-bakery": 404, "?appid=other": 404, "": 400, "?appid=app-dairy&appid=app-dairy": 400, "?appid=app-dairy&x=1": 400} {
 		body(t, x.send("GET", base+query, "", nil), status)
 	}
+	body(t, x.send("GET", base+"?appid=app-dairy&%zz", "", nil), 400)
 	body(t, x.send("POST", base+"?appid=app-dairy", "", nil), 404)
 	body(t, x.send("GET", x.tenant.Public().SignInURL+"/logout", "", nil), 404)
-	body(t, x.send("PUT", x.tenant.Public().SignInURL, "", nil), 400)
+	for _, method := range []string{"PUT", "HEAD"} {
+		body(t, x.send(method, redirectTo(strings.NewReplacer("urn:bakery", "urn:dairy", tenantTestACS, x.dairy.replies[0]).Replace(plainRequest), ""), "", nil), 400)
+	}
 	for path, want := range map[string]bool{"/" + tenantTestID + "/saml2": true, "/" + tenantTestID + "/oauth2/v2.0/token": false, "/v1.0/users": false, "/common/saml2": false,
 		"/" + tenantTestID + "/FederationMetadata/2007-06/FederationMetadata.xml": true} {
 		if x.tenant.Handles(path) != want {
@@ -1009,6 +1052,11 @@ func TestTenantAdmission(t *testing.T) {
 		"other origin": func(r *http.Request) { r.Header.Set("Origin", "https://127.0.0.1:9443") },
 		"forwarded":    func(r *http.Request) { r.Header.Set("X-Forwarded-Host", "login.example") },
 		"bearer":       func(r *http.Request) { r.Header.Set("Authorization", "Bearer x") },
+		"whole URL":    func(r *http.Request) { r.URL.Scheme = "https" },
+		"escaped path": func(r *http.Request) { r.URL.RawPath = "/%2e" },
+		"open query":   func(r *http.Request) { r.URL.ForceQuery = true },
+		"fragment":     func(r *http.Request) { r.URL.Fragment = "a" },
+		"two origins":  func(r *http.Request) { r.Header["Origin"] = []string{tenantTestOrigin, tenantTestOrigin} },
 	} {
 		t.Run(name, func(t *testing.T) { body(t, x.send("GET", redirectTo(plainRequest, ""), "", nil, edit), 403) })
 	}
@@ -1018,8 +1066,61 @@ func TestTenantAdmission(t *testing.T) {
 	body(t, x.send("POST", target, form, f.cookies, func(r *http.Request) { r.Header.Del("Origin") }), 400)
 	body(t, x.send("POST", target+"?code="+x.code, form, f.cookies), 400)
 	body(t, x.send("POST", target, form, append(f.cookies, f.cookies...)), 400)
-	body(t, x.send("POST", target, form, f.cookies), 200)
+	for name, edit := range map[string]func(*http.Request){
+		"other type":    func(r *http.Request) { r.Header.Set("Content-Type", "text/plain") },
+		"no type":       func(r *http.Request) { r.Header.Del("Content-Type") },
+		"broken type":   func(r *http.Request) { r.Header.Set("Content-Type", "application/x-www-form-urlencoded; a") },
+		"two types":     func(r *http.Request) { r.Header.Add("Content-Type", "application/x-www-form-urlencoded") },
+		"open query":    func(r *http.Request) { r.URL.RawQuery = "a" },
+		"another field": nil, "two codes": nil, "two flows": nil, "no code": nil, "no flow": nil, "1,025 bytes": nil,
+	} {
+		sent := map[string]string{"another field": form + "&a=1", "two codes": form + "&code=" + x.code, "two flows": form + "&flow=" + f.flow, "no code": "a=1&flow=" + f.flow, "no flow": "a=1&code=" + x.code,
+			"1,025 bytes": form + strings.Repeat("&", 1025-len(form))}[name]
+		if edit == nil {
+			edit = func(*http.Request) {}
+		} else {
+			sent = form
+		}
+		t.Run(name, func(t *testing.T) { body(t, x.send("POST", target, sent, f.cookies, edit), 400) })
+	}
+	body(t, x.send("POST", target, form+strings.Repeat("&", 1024-len(form)), f.cookies, func(r *http.Request) {
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
+	}), 200)
 }
+
+// A browser sends the form only if the policy of the page permits it. The other
+// pages of the directory have no form.
+func TestTenantPagesPermitOnlyTheirForm(t *testing.T) {
+	x := newTenantTest(t)
+	check := func(r *http.Response, status int, form, referrer string) {
+		t.Helper()
+		body(t, r, status)
+		policy := r.Header.Get("Content-Security-Policy")
+		if !strings.HasPrefix(policy, "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action "+form+"; style-src 'nonce-") || r.Header.Get("Referrer-Policy") != referrer ||
+			r.Header.Get("Cache-Control") != "no-store" || r.Header.Get("X-Content-Type-Options") != "nosniff" || r.Header.Get("X-Frame-Options") != "DENY" {
+			t.Fatal(r.Header)
+		}
+	}
+	check(x.send("GET", redirectTo(plainRequest, ""), "", nil), 200, tenantTestOrigin, "origin")
+	page := body(t, x.send("GET", redirectTo(plainRequest, ""), "", nil), 200)
+	if !strings.Contains(page, `action="`+x.tenant.Public().SignInURL+`"`) || !strings.Contains(page, tenantTestID) {
+		t.Fatal("the form belongs to another address", page)
+	}
+	check(x.submit(x.open(plainRequest, ""), "wrong"), 400, tenantTestOrigin, "origin")
+	check(x.send("GET", redirectTo("hello", ""), "", nil), 400, "'none'", "no-referrer")
+	check(x.send("GET", redirectTo(plainLogout, ""), "", nil), 200, "'none'", "no-referrer")
+	x.bakery.assigned = false
+	denied := x.open(plainRequest, "")
+	check(x.submit(denied, x.code), 403, "'none'", "no-referrer")
+	if page := body(t, x.submit(x.open(plainRequest, ""), x.code), 403); !strings.Contains(page, "このアプリにはサインインできません") {
+		t.Fatal("the page does not name the reason", page)
+	}
+}
+
+// A directory without a usable tenant ID.
+type namelessDirectory struct{ *tenantTestDirectory }
+
+func (namelessDirectory) Subject() (string, string) { return "tenant", tenantTestUser }
 
 func TestNewTenantRefuses(t *testing.T) {
 	good := func() TenantConfig {
@@ -1030,6 +1131,7 @@ func TestNewTenantRefuses(t *testing.T) {
 	}
 	for name, edit := range map[string]func(*TenantConfig){
 		"directory": func(c *TenantConfig) { c.Applications = nil },
+		"tenant ID": func(c *TenantConfig) { c.Applications = namelessDirectory{} },
 		"publisher": func(c *TenantConfig) { c.Publish = nil },
 		"origin":    func(c *TenantConfig) { c.Origin = "https://login.example" },
 		"file":      func(c *TenantConfig) { c.Publish = func(string) error { return errors.New("no") } },
@@ -1136,6 +1238,7 @@ func TestLocalReplies(t *testing.T) {
 		"IPv4 has its own mapping":    {[]string{"https://192.0.2.10/acs"}, "", []string{lastLabel, "https://192.0.2.10=https://127.0.0.1:9445/ten"}, "https://192.0.2.10/acs", "https://127.0.0.1:9445/ten/acs"},
 		"public port":                 {[]string{"https://bakery.login.example:8443/acs"}, "https://bakery.login.example:8443/acs", []string{wildcard}, "", ""},
 		"public query":                {[]string{public + "?a=1"}, public + "?a=1", []string{wildcard}, "", ""},
+		"public, open query":          {[]string{public + "?"}, public + "?", []string{wildcard}, "", ""},
 		"the issuer itself":           {[]string{tenantTestOrigin + "/acs"}, tenantTestOrigin + "/acs", nil, "", ""},
 		"public plain HTTP":           {[]string{"http://bakery.login.example/saml2/acs"}, "http://bakery.login.example/saml2/acs", []string{wildcard}, "", ""},
 		"plain HTTP":                  {[]string{"http://127.0.0.1:9443/acs"}, "http://127.0.0.1:9443/acs", nil, "", ""},
