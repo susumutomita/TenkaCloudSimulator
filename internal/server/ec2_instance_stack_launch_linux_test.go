@@ -60,11 +60,15 @@ func TestEC2InstanceStackLaunchDiscoveryFollowsConcreteRuntime(t *testing.T) {
 				access.ServeHTTP(got, req)
 				var doc struct {
 					Services map[string]struct {
+						Image  string `json:"instanceStackImageId"`
 						Launch string `json:"instanceStackLaunch"`
 					} `json:"services"`
 				}
 				if got.Code != 200 || json.Unmarshal(got.Body.Bytes(), &doc) != nil {
 					t.Fatalf("capabilities status %d %s", got.Code, got.Body.String())
+				}
+				if image := doc.Services["ec2"].Image; want && image != config.ImageIDs[0] || !want && image != "" {
+					t.Fatalf("unexpected default image: %q", image)
 				}
 				if x := doc.Services["ec2"].Launch; (want && x != "CloudFormation/CreateStack") || (!want && x != "") {
 					t.Fatalf("capability = %q, expected availability %v", x, want)

@@ -1,164 +1,307 @@
 {
   "version": 1,
-  "base_sha": "4a7e4ab970e5da5a74161498c2d0e88945c6f8fc",
+  "base_sha": "5bf7a55449968f24111064952075efac69a4021c",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "fb67b6738d70817efd72aa2e05aa95f969452a9eb74425c69796de6143defe03",
+      "sha256": "b55af4a849498eb5bfd9e0dad18835e62032be989c75e668493b7689f29cc640",
       "disposition": "documentation",
-      "reason": "Documents the supported request forms and the limits of provider ownership.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-service-routing.md",
-      "sha256": "e6f6d1181ee4de94a511f6bcddbb45e6b786fab31f4c601a4b373740946d0336",
-      "disposition": "documentation",
-      "reason": "Documents the supported request forms and the limits of provider ownership.",
+      "reason": "Use native stack validation, creation and history in the console with a VPC example and regional EC2 navigation.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "69003d88978208e961d327bf930d59fb2ef145476dbb8a4621b8c8668df3db14",
+      "sha256": "eaa4bce6c91935245855c670a381b7e06fb681b3e8f735303b19ed7c0858736a",
       "disposition": "documentation",
-      "reason": "Documents the supported request forms and the limits of provider ownership.",
+      "reason": "Use native stack validation, creation and history in the console with a VPC example and regional EC2 navigation.",
       "models": []
     },
     {
-      "path": "internal/aws/cloudformation.go",
-      "sha256": "08c6cfcf5e4d24a163a30d108bacc17924e066a4c5381d22cce1b0a9cc341db3",
+      "path": "docs/ec2-read-discovery.md",
+      "sha256": "06cc4b38d5463e7d19c8c7e9ee10a4bab9c96d4111ed9c3c2ff1f0a22790a7a9",
+      "disposition": "documentation",
+      "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
+      "models": []
+    },
+    {
+      "path": "internal/legal/assets/SCALAR-BUNDLED-NOTICES.txt",
+      "sha256": "3efa44ec64d5f33d21e66a40991f8d42596b48f34ae96f1eddd8541d17d5d8b1",
+      "disposition": "documentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
+    },
+    {
+      "path": "internal/server/apidocs/scalar.js",
+      "sha256": "5f34077817aad5eec71905780f7f96dc8502448e5d4f916e80f11138d21b95f2",
+      "disposition": "presentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
+    },
+    {
+      "path": "internal/server/battle_runtime_unix.go",
+      "sha256": "3f0aa0ed6133adefe78a1aee3ad611f083f74e8886de6a7cde44f6c38bb5f7e1",
       "disposition": "modeled",
-      "reason": "Requires native IAM ownership for catalog attachments and preserves the existing checked transaction for roles with inline policies.",
+      "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
       "models": [
         {
-          "id": "IAMBuiltinPinTransaction",
+          "id": "EC2InstanceStackConsole",
           "properties": [
-            "PinPreserved",
-            "RequestedAttachmentACK",
-            "FailureAtomic",
-            "CustomerFrame"
+            "QualifiedMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch"
           ],
-          "limits": "The model describes an admitted pin transaction. Role classification, route selection, and actual document contents require implementation tests."
-        },
-        {
-          "id": "CFNNativeIAMTransaction",
-          "properties": [
-            "AdmissionSound",
-            "RequestedStateACK",
-            "FailureAtomic"
-          ],
-          "limits": "Covers native transaction effects, not the concrete IAM route configuration or SDK serialization."
+          "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
         }
       ]
     },
     {
-      "path": "internal/aws/iam_cfn_pinned_inline_test.go",
-      "sha256": "f5f00209adc6133205e500664443ef4854b5fa428313f1b3918f4115c5c05e48",
+      "path": "internal/server/ec2_instance_stack_launch.go",
+      "sha256": "a9359ca719a9f96edc26bc8750b3678749ed27d646d8c2e967a5330883a039bf",
+      "disposition": "modeled",
+      "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
+      "models": [
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "QualifiedMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch"
+          ],
+          "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/ec2_instance_stack_launch_linux_test.go",
+      "sha256": "f62b7bd3ef589b488051dea1ae53f0e3902a382eb9ac796a9d7def8c7ebcecad",
       "disposition": "test-support",
-      "reason": "Exercises successful operations and refusals without changing runtime behavior.",
+      "reason": "Exercise stack creation and cleanup or default image discovery and editing in isolated regression fixtures.",
       "models": []
     },
     {
-      "path": "internal/aws/iam_cloudformation.go",
-      "sha256": "3070d2501d8a0e006498c3d17a07ae11992044ac42f0ea33a79d176130e7305e",
-      "disposition": "modeled",
-      "reason": "Requires native IAM ownership for catalog attachments and preserves the existing checked transaction for roles with inline policies.",
-      "models": [
-        {
-          "id": "IAMBuiltinPinTransaction",
-          "properties": [
-            "PinPreserved",
-            "RequestedAttachmentACK",
-            "FailureAtomic",
-            "CustomerFrame"
-          ],
-          "limits": "The model describes an admitted pin transaction. Role classification, route selection, and actual document contents require implementation tests."
-        },
-        {
-          "id": "CFNNativeIAMTransaction",
-          "properties": [
-            "AdmissionSound",
-            "RequestedStateACK",
-            "FailureAtomic"
-          ],
-          "limits": "Covers native transaction effects, not the concrete IAM route configuration or SDK serialization."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/routed_pool_mfa.go",
-      "sha256": "d1a1de40db2136aec764fd1910e1116989795341bcc4c27841b8bf68a6c1f009",
-      "disposition": "modeled",
-      "reason": "Checks fresh inventory on admission and revalidates the original binding and software MFA before acknowledging an identical repeat request.",
-      "models": [
-        {
-          "id": "RoutedPoolMFA",
-          "properties": [
-            "ExplicitCreate",
-            "NewPoolOnly",
-            "EmptyInventory",
-            "AcknowledgedWrite",
-            "ExactReadback"
-          ],
-          "limits": "Covers first creation and MFA confirmation. Token syntax, request digest equality, provider responses and repeated reads are Go test obligations."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/routed_pool_mfa_test.go",
-      "sha256": "079194074630f336ca56e31168b6476f44290143fe167f415896986e7c8f50eb",
+      "path": "internal/server/ec2_instance_stack_launch_test.go",
+      "sha256": "b83341aa258ca3ced239324368572b019010961b73329019e099c4486d5cfab8",
       "disposition": "test-support",
-      "reason": "Exercises successful operations and refusals without changing runtime behavior.",
+      "reason": "Exercise stack creation and cleanup or default image discovery and editing in isolated regression fixtures.",
       "models": []
     },
     {
-      "path": "internal/aws/routed_pool_retry_test.go",
-      "sha256": "286c2aaecc4e768b53c4a4d3494bb40d3c519bd0b02e82a79ccdc39bb8ccd4ff",
+      "path": "internal/server/sakura_provider.go",
+      "sha256": "68fb2989b42e103ece4bfdd51df19d6088540222014557c96d35370f3064a4de",
+      "disposition": "modeled",
+      "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
+      "models": [
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "QualifiedMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch"
+          ],
+          "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "02bc95f8cdb786f3431ee8bebff1514b0af0322c28daedd518e75c75764986a4",
+      "disposition": "modeled",
+      "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
+      "models": [
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "QualifiedMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch"
+          ],
+          "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
+        }
+      ]
+    },
+    {
+      "path": "test/console/ec2_instance_stack_launch_dom.cjs",
+      "sha256": "d0c78606c15f405928a74edcbd3a09dcf7e7075b6845638a6244fb262951ea6c",
       "disposition": "test-support",
-      "reason": "Exercises successful operations and refusals without changing runtime behavior.",
+      "reason": "Exercise stack creation and cleanup or default image discovery and editing in isolated regression fixtures.",
       "models": []
     },
     {
-      "path": "internal/aws/routed_stacks.go",
-      "sha256": "578f65b5d2e521ef4e0ed8e95e0b9af78d93855a9f10ddc2dc474d70de94ee66",
+      "path": "test/e2e/cloudformation_events_console.py",
+      "sha256": "1b3d98df7f64398011e9757f72785f4b3a7d4d0be384b7c63e652d621eca6b5d",
+      "disposition": "test-support",
+      "reason": "Exercise stack creation and cleanup or default image discovery and editing in isolated regression fixtures.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/ec2_readonly_console.py",
+      "sha256": "e0e7a0938d3508fcc91edd3206b584562473f086173b226c4bf73be28cb9aa92",
+      "disposition": "test-support",
+      "reason": "Exercise stack creation and cleanup or default image discovery and editing in isolated regression fixtures.",
+      "models": []
+    },
+    {
+      "path": "third_party/SCALAR-BUNDLED-NOTICES.txt",
+      "sha256": "3efa44ec64d5f33d21e66a40991f8d42596b48f34ae96f1eddd8541d17d5d8b1",
+      "disposition": "documentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
+    },
+    {
+      "path": "third_party/color-picker-removal.json",
+      "sha256": "bc1b5978346b5c5413ac60bdd162b149d4a6cd8a0920e60aabad8466512e9fd9",
+      "disposition": "documentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
+    },
+    {
+      "path": "third_party/scalar-bundled-packages.json",
+      "sha256": "e95fe2b17090adba1fd4df59522a4adae2f7af68bc8dba222115ea5bd07ce444",
+      "disposition": "documentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
+    },
+    {
+      "path": "third_party/scalar.json",
+      "sha256": "a1ca9445ac0d350ea042dbead381fbe37ccf66ba0d0560ee077be6ed680ac5f9",
+      "disposition": "documentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "060f97eefab580310c1d119a96db1368c9b333d6ba83f379c523b0f55efa6945",
       "disposition": "modeled",
-      "reason": "Checks fresh inventory on admission and revalidates the original binding and software MFA before acknowledging an identical repeat request.",
+      "reason": "Rebuild the shared console with the EC2 to VPC navigation and stack creation controls. Preserve existing scope and write guards.",
       "models": [
         {
-          "id": "RoutedPoolMFA",
+          "id": "CatalogConsoleEpoch",
           "properties": [
-            "ExplicitCreate",
-            "NewPoolOnly",
-            "EmptyInventory",
-            "AcknowledgedWrite",
-            "ExactReadback"
+            "SingleWriter",
+            "OnlyCurrentReplies"
           ],
-          "limits": "Covers first creation and MFA confirmation. Token syntax, request digest equality, provider responses and repeated reads are Go test obligations."
-        },
-        {
-          "id": "RoutedStackOwnership",
-          "properties": [
-            "ReadyPhysicalBindings",
-            "NoCrossAdoption"
-          ],
-          "limits": "The model constrains ownership. It does not model in-memory create token retention or encode the specific retry protocol."
+          "limits": "Preserves shared console catalog write and response isolation. The bundle inventory, native stack form and generated code require separate build and browser checks."
         }
       ]
     },
     {
-      "path": "internal/server/server.go",
-      "sha256": "598bad45b318f200afaef8e5865e7160ee65ff1f905be665b63b42ff28674126",
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "788b1167cb7193c25c5ac4129e2c29d9c06253a0dbfa802ec8301030992c3dc2",
       "disposition": "modeled",
-      "reason": "Passes the existing service selection to the stack store so attachment operations honor the selected IAM owner.",
+      "reason": "Rebuild the shared console with the EC2 to VPC navigation and stack creation controls. Preserve existing scope and write guards.",
       "models": [
         {
-          "id": "AWSServiceRouting",
+          "id": "CatalogConsoleEpoch",
           "properties": [
-            "SelectedOnce",
-            "AuthorizedSource"
+            "SingleWriter",
+            "OnlyCurrentReplies"
           ],
-          "limits": "The model captures provider selection. Constructor plumbing and the stack store guard are checked in Go."
+          "limits": "Preserves shared console catalog write and response isolation. The bundle inventory, native stack form and generated code require separate build and browser checks."
         }
       ]
+    },
+    {
+      "path": "tools/console/src/cloudformation-create.jsx",
+      "sha256": "0f1139ba844296f1066d13382b92cab9be94ecd50114eb2ef4eafcb23f81fe44",
+      "disposition": "presentation",
+      "reason": "Use native stack validation, creation and history in the console with a VPC example and regional EC2 navigation.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/cloudformation-events.jsx",
+      "sha256": "df5e8c6a8edd974d1cd05c14072ab4c2a25aaee78f26641fcaa5af21b33b357e",
+      "disposition": "presentation",
+      "reason": "Use native stack validation, creation and history in the console with a VPC example and regional EC2 navigation.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/ec2-instance-stack-launch.jsx",
+      "sha256": "c4a1fcac8f525c11b8e37bdb90f893f15820d9707e5ebfcf98fce284b8c2f57e",
+      "disposition": "modeled",
+      "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
+      "models": [
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "QualifiedMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch"
+          ],
+          "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-instance-stack-launch.mjs",
+      "sha256": "46f4f7a509d0b5935c3efa31877f010fa3cae4adda485b0fc42f4998e566707f",
+      "disposition": "modeled",
+      "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
+      "models": [
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "QualifiedMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch"
+          ],
+          "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/ec2-readonly.jsx",
+      "sha256": "015b2d26141be1dda45636e36b1181669291ef9877da82eb28a0c9ce353f4784",
+      "disposition": "modeled",
+      "reason": "Expose the first configured AMI alias inside existing local operator launch discovery and prefill the editable field.",
+      "models": [
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "QualifiedMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch"
+          ],
+          "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/main.jsx",
+      "sha256": "246cc5f68421fdd5bd310eb34896cc2b5597e59ea6d25041bcb731cdbdde3876",
+      "disposition": "modeled",
+      "reason": "Use native stack validation, creation and history in the console with a VPC example and regional EC2 navigation.",
+      "models": [
+        {
+          "id": "EC2InstanceStackConsole",
+          "properties": [
+            "QualifiedMutation",
+            "ReceiptBelongsToView",
+            "VerifiedMeansMatch"
+          ],
+          "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
+        }
+      ]
+    },
+    {
+      "path": "tools/scalar/bundle-digests.json",
+      "sha256": "5eab97a88d2f8955eef126d3373334f30cc7e95dc48d3e16199ab7fd02cf1d4c",
+      "disposition": "presentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
+    },
+    {
+      "path": "tools/scalar/bundle-inputs.json",
+      "sha256": "4a280dae22d701974af5f76f672f4a234920902d0085bbd228fd63b8f0ca28fd",
+      "disposition": "presentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
+    },
+    {
+      "path": "tools/scalar/package-lock.json",
+      "sha256": "e8da340fc13d150b85557e19cdd04a18aae44268c7a50b42586338f60ed8d773",
+      "disposition": "presentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
     }
   ]
 }
