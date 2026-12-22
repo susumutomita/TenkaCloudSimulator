@@ -195,10 +195,9 @@ func (d deployment) files(ctx context.Context) (map[string][]byte, error) {
 // version of each file.
 func (d deployment) upload(ctx context.Context, files map[string][]byte) (map[string]string, error) {
 	names := slices.Sorted(maps.Keys(files))
-	keys, targets, versions := make([]string, len(names)), make([]string, len(names)), make([]string, len(names))
+	keys, versions := make([]string, len(names)), make([]string, len(names))
 	for i, name := range names {
 		keys[i] = d.Prefix() + name
-		targets[i] = objectARN(d.DestinationBucketName, keys[i])
 	}
 	headers, err := d.Headers("")
 	if err != nil {
@@ -208,12 +207,7 @@ func (d deployment) upload(ctx context.Context, files map[string][]byte) (map[st
 	if _, acl := headers["X-Amz-Acl"]; acl {
 		actions = append(actions, "s3:PutObjectAcl")
 	}
-	for _, action := range actions {
-		if err := d.allowed(ctx, action, "DestinationBucketName", targets...); err != nil {
-			return nil, err
-		}
-	}
-	err = parallel(ctx, len(keys), func(ctx context.Context, i int) error {
+	err = d.batches(ctx, d.DestinationBucketName, keys, actions, func(ctx context.Context, i int) error {
 		headers, err := d.Headers(names[i])
 		if err != nil {
 			return err
@@ -300,16 +294,16 @@ func (d deployment) sources(ctx context.Context, budget int64) ([][]byte, error)
 	return sources, nil
 }
 
-// list returns the objects below prefix.
+// list returns the objects below prefix. The role is asked again for each page.
 func (d deployment) list(ctx context.Context, bucket, prefix string) ([]provision.Object, error) {
 	const action, field = "s3:ListBucket", "DestinationBucketName"
-	if err := d.allowed(ctx, action, field, "arn:aws:s3:::"+bucket); err != nil {
-		return nil, err
-	}
 	var objects []provision.Object
 	size := 0
 	read := map[string]bool{"": true}
 	for query := (url.Values{"list-type": {"2"}, "prefix": {prefix}}); ; {
+		if err := d.allowed(ctx, action, field, "arn:aws:s3:::"+bucket); err != nil {
+			return nil, err
+		}
 		response, err := d.s3(ctx, http.MethodGet, bucket, "", query, http.Header{}, nil)
 		data, status, err := readEmulator(response, err)
 		if err != nil || status != http.StatusOK {
@@ -348,20 +342,42 @@ func (d deployment) list(ctx context.Context, bucket, prefix string) ([]provisio
 }
 
 func (d deployment) remove(ctx context.Context, bucket string, objects []provision.Object) error {
-	targets := make([]string, len(objects))
+	keys := make([]string, len(objects))
 	for i, object := range objects {
-		targets[i] = objectARN(bucket, object.Key)
+		keys[i] = object.Key
 	}
-	if err := d.allowed(ctx, "s3:DeleteObject", "DestinationBucketName", targets...); err != nil {
-		return err
-	}
-	return parallel(ctx, len(objects), func(ctx context.Context, i int) error {
-		response, err := d.s3(ctx, http.MethodDelete, bucket, objects[i].Key, nil, http.Header{}, nil)
+	return d.batches(ctx, bucket, keys, []provision.Word{"s3:DeleteObject"}, func(ctx context.Context, i int) error {
+		response, err := d.s3(ctx, http.MethodDelete, bucket, keys[i], nil, http.Header{}, nil)
 		if _, status, err := readEmulator(response, err); err != nil || status != http.StatusNoContent {
 			return unanswered("s3:DeleteObject", "DestinationBucketName", status)
 		}
 		return nil
 	})
+}
+
+// batches runs work for the index of each key. The role is asked about a batch
+// directly before the requests of that batch.
+func (d deployment) batches(ctx context.Context, bucket string, keys []string, actions []provision.Word, work func(ctx context.Context, i int) error) error {
+	targets := make([]string, len(keys))
+	for i, key := range keys {
+		targets[i] = objectARN(bucket, key)
+	}
+	if slices.ContainsFunc(targets, dotted) {
+		return provision.NewFault(actions[0], "DestinationBucketName", unsupportedKey)
+	}
+	first := 0
+	for batch := range slices.Chunk(targets, simulatedResources) {
+		for _, action := range actions {
+			if err := d.allowed(ctx, action, "DestinationBucketName", batch...); err != nil {
+				return err
+			}
+		}
+		if err := parallel(ctx, len(batch), func(ctx context.Context, i int) error { return work(ctx, first+i) }); err != nil {
+			return err
+		}
+		first += len(batch)
+	}
+	return nil
 }
 
 // ownedElsewhere reports a tag of CDK that says another deployment still uses
@@ -403,17 +419,9 @@ func (d deployment) ownedElsewhere(ctx context.Context) (bool, error) {
 }
 
 func (d deployment) invalidate(ctx context.Context, request customRequest) error {
-	const create, read, field = "cloudfront:CreateInvalidation", "cloudfront:GetInvalidation", "DistributionId"
+	const field = "DistributionId"
 	stack := strings.Split(request.StackId, ":")
 	distribution := "arn:aws:cloudfront::" + stack[4] + ":distribution/" + d.DistributionId
-	if err := d.allowed(ctx, create, field, distribution); err != nil {
-		return err
-	}
-	if d.WaitForDistributionInvalidation {
-		if err := d.allowed(ctx, read, field, distribution); err != nil {
-			return err
-		}
-	}
 	type paths struct {
 		Quantity int
 		Items    []string `xml:"Items>Path"`
@@ -428,8 +436,11 @@ func (d deployment) invalidate(ctx context.Context, request customRequest) error
 	}
 	location := "/2020-05-31/distribution/" + url.PathEscape(d.DistributionId) + "/invalidation"
 	operator := signer{d.emulator.key, d.emulator.secret, ""}
-	action := provision.Word(create)
-	for method, want := http.MethodPost, http.StatusCreated; ; method, want, body, action = http.MethodGet, http.StatusOK, nil, read {
+	method, want, action := http.MethodPost, http.StatusCreated, provision.Word("cloudfront:CreateInvalidation")
+	for created := ""; ; {
+		if err := d.allowed(ctx, action, field, distribution); err != nil {
+			return err
+		}
 		headers := http.Header{}
 		if body != nil {
 			headers.Set("Content-Type", "application/xml")
@@ -438,15 +449,27 @@ func (d deployment) invalidate(ctx context.Context, request customRequest) error
 		if err != nil || status != want {
 			return unanswered(action, field, status)
 		}
-		var invalidation struct{ Id, Status string }
-		if xml.Unmarshal(data, &invalidation) != nil || invalidation.Id == "" {
+		var invalidation struct {
+			XMLName    xml.Name `xml:"Invalidation"`
+			Id, Status string
+		}
+		if xml.Unmarshal(data, &invalidation) != nil || invalidation.Id == "" || created != "" && invalidation.Id != created {
 			return provision.NewFault(action, field, incomplete)
 		}
-		if invalidation.Status == "Completed" || !bool(d.WaitForDistributionInvalidation) {
+		switch invalidation.Status {
+		case "Completed":
 			return nil
+		case "InProgress":
+			if !d.WaitForDistributionInvalidation {
+				return nil
+			}
+		default:
+			return provision.NewFault(action, field, incomplete)
 		}
-		if method == http.MethodPost {
-			location += "/" + url.PathEscape(invalidation.Id)
+		if created == "" {
+			created = invalidation.Id
+			location += "/" + url.PathEscape(created)
+			method, want, action, body = http.MethodGet, http.StatusOK, "cloudfront:GetInvalidation", nil
 		}
 		select {
 		case <-ctx.Done():

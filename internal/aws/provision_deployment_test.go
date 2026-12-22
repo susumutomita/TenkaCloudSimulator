@@ -413,6 +413,53 @@ func TestAnswersThatDoNotFitDeleteNothing(t *testing.T) {
 	}
 }
 
+func TestAnInvalidationIsTheOneThatWasCreated(t *testing.T) {
+	answer := func(root, id, status string) string {
+		return "<" + root + "><Id>" + id + "</Id><Status>" + status + "</Status></" + root + ">"
+	}
+	pending, done := answer("Invalidation", "I1", "InProgress"), answer("Invalidation", "I1", "Completed")
+	for name, test := range map[string]struct {
+		created string
+		polled  []string
+		wait    string
+		reason  string
+	}{
+		"complete at once":          {done, nil, "true", ""},
+		"complete later":            {pending, []string{pending, done}, "true", ""},
+		"without a wait":            {pending, nil, "false", ""},
+		"another one completes":     {pending, []string{answer("Invalidation", "I2", "Completed")}, "true", "cloudfront:GetInvalidation"},
+		"no ID in a poll":           {pending, []string{answer("Invalidation", "", "Completed")}, "true", "cloudfront:GetInvalidation"},
+		"another answer to a poll":  {pending, []string{answer("Distribution", "I1", "Completed")}, "true", "cloudfront:GetInvalidation"},
+		"no status in a poll":       {pending, []string{answer("Invalidation", "I1", "")}, "true", "cloudfront:GetInvalidation"},
+		"another answer":            {answer("Distribution", "I1", "Completed"), nil, "true", "cloudfront:CreateInvalidation"},
+		"no ID":                     {answer("Invalidation", "", "Completed"), nil, "true", "cloudfront:CreateInvalidation"},
+		"no status":                 {answer("Invalidation", "I1", ""), nil, "true", "cloudfront:CreateInvalidation"},
+		"no status, without a wait": {answer("Invalidation", "I1", ""), nil, "false", "cloudfront:CreateInvalidation"},
+		"an unknown status":         {answer("Invalidation", "I1", "Deployed"), nil, "false", "cloudfront:CreateInvalidation"},
+	} {
+		s := newDeploymentStage(t)
+		s.during("CREATE_IN_PROGRESS")
+		s.instead("POST /2020-05-31/distribution/E1/invalidation", func(w http.ResponseWriter, _ *http.Request) bool {
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, test.created)
+			return true
+		})
+		polls := 0
+		s.instead("GET /2020-05-31/distribution/E1/invalidation/I1", func(w http.ResponseWriter, _ *http.Request) bool {
+			if polls++; polls > len(test.polled) {
+				t.Errorf("%s: read %d times", name, polls)
+				return false
+			}
+			fmt.Fprint(w, test.polled[polls-1])
+			return true
+		})
+		got := s.ask(t, "Create", deploymentProperties("WaitForDistributionInvalidation", test.wait), nil)
+		if test.reason == "" && got.Status != "SUCCESS" || test.reason != "" && !strings.HasSuffix(got.Reason, test.reason+" failed: DistributionId: "+incomplete) || polls != len(test.polled) {
+			t.Errorf("%s: %+v after %d polls", name, got, polls)
+		}
+	}
+}
+
 func TestBucketDeploymentStaysWithinTheRole(t *testing.T) {
 	for missing, field := range map[string]string{"s3:GetObject": "SourceObjectKeys", "s3:PutObject": "DestinationBucketName", "s3:ListBucket": "DestinationBucketName", "s3:DeleteObject": "DestinationBucketName", "cloudfront:CreateInvalidation": "DistributionId", "cloudfront:GetInvalidation": "DistributionId"} {
 		s := newDeploymentStage(t)
@@ -425,7 +472,7 @@ func TestBucketDeploymentStaysWithinTheRole(t *testing.T) {
 		if wrote := s.buckets["dst"]["web/index.html"] != ""; wrote != (missing != "s3:GetObject" && missing != "s3:PutObject") {
 			t.Errorf("without %s: wrote %v", missing, wrote)
 		}
-		if len(s.started) != 0 {
+		if (len(s.started) != 0) != (missing == "cloudfront:GetInvalidation") {
 			t.Errorf("without %s: invalidated %v", missing, s.started)
 		}
 	}
@@ -434,6 +481,72 @@ func TestBucketDeploymentStaysWithinTheRole(t *testing.T) {
 	s.revoke("s3:GetBucketTagging")
 	if got := s.ask(t, "Delete", deploymentProperties("RetainOnDelete", "false"), nil); got.Status != "FAILED" || len(s.buckets["dst"]) != 2 {
 		t.Errorf("without tags: %+v", got)
+	}
+}
+
+// A request that is never sent needs no permission.
+func TestOnlyAPollNeedsToReadAnInvalidation(t *testing.T) {
+	for name, wait := range map[string]string{"complete at once": "true", "without a wait": "false"} {
+		s := newDeploymentStage(t)
+		s.during("CREATE_IN_PROGRESS")
+		s.revoke("cloudfront:GetInvalidation")
+		if name == "complete at once" {
+			s.instead("POST /2020-05-31/distribution/E1/invalidation", func(w http.ResponseWriter, _ *http.Request) bool {
+				w.WriteHeader(http.StatusCreated)
+				fmt.Fprint(w, "<Invalidation><Id>I1</Id><Status>Completed</Status></Invalidation>")
+				return true
+			})
+		}
+		if got := s.ask(t, "Create", deploymentProperties("WaitForDistributionInvalidation", wait), nil); got.Status != "SUCCESS" {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+// The role can lose a permission while its deployment runs.
+func TestARoleIsAskedBeforeEachRequest(t *testing.T) {
+	refused := func(got customResponse, action string) bool {
+		return got.Status == "FAILED" && strings.Contains(got.Reason, action+" failed: ") && strings.HasSuffix(got.Reason, "is not allowed to do this")
+	}
+	const poll = "GET /2020-05-31/distribution/E1/invalidation/I1"
+	s := newDeploymentStage(t)
+	s.during("CREATE_IN_PROGRESS")
+	s.pending, s.channel.deadline = 1000, 20*time.Second
+	s.instead(poll, func(http.ResponseWriter, *http.Request) bool {
+		if s.pending == 999 { // This is the second poll.
+			s.revoke("cloudfront:GetInvalidation")
+		}
+		return false
+	})
+	if got := s.ask(t, "Create", deploymentProperties(), nil); !refused(got, "cloudfront:GetInvalidation") || s.called(poll) != 2 {
+		t.Errorf("%d polls: %+v", s.called(poll), got)
+	}
+
+	s = newDeploymentStage(t)
+	s.during("CREATE_IN_PROGRESS")
+	s.instead("GET /dst/", func(http.ResponseWriter, *http.Request) bool { s.revoke("s3:ListBucket"); return false })
+	if got := s.ask(t, "Create", deploymentProperties(), nil); !refused(got, "s3:ListBucket") || s.called("GET /dst/") != 1 || s.buckets["dst"]["web/old.txt"] == "" {
+		t.Errorf("%d pages: %+v", s.called("GET /dst/"), got)
+	}
+
+	keys, files, objects := make([]string, 2*simulatedResources+1), map[string][]byte{}, []provision.Object{}
+	for i := range keys {
+		keys[i] = fmt.Sprintf("%03d", i)
+		files[keys[i]], objects = nil, append(objects, provision.Object{Key: "web/" + keys[i]})
+	}
+	for action, work := range map[string]func(deployment) error{
+		"s3:PutObject":    func(d deployment) error { _, err := d.upload(t.Context(), files); return err },
+		"s3:DeleteObject": func(d deployment) error { return d.remove(t.Context(), "dst", objects) },
+	} {
+		s = newDeploymentStage(t)
+		method := map[string]string{"s3:PutObject": "PUT", "s3:DeleteObject": "DELETE"}[action]
+		s.instead(method+" /dst/web/"+keys[simulatedResources], func(http.ResponseWriter, *http.Request) bool { s.revoke(action); return false })
+		d := deployment{emulator: s.channel.emulator, region: "us-east-1", role: "arn:aws:iam::000000000000:role/deploy"}
+		d.DestinationBucketName, d.DestinationBucketKeyPrefix = "dst", "web"
+		err := work(d)
+		if err == nil || !strings.HasPrefix(err.Error(), action+" failed: ") || s.called(method+" /dst/web/"+keys[2*simulatedResources-1]) != 1 || s.called(method+" /dst/web/"+keys[2*simulatedResources]) != 0 {
+			t.Errorf("%s after the second batch: %v", action, err)
+		}
 	}
 }
 

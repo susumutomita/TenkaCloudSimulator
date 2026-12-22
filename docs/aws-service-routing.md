@@ -253,13 +253,15 @@ resolve:
   update removes the tags, Tenka removes them from the target.
 - A bucket deployment calls Tenka instead of its function. Tenka copies the
   files, removes old ones and invalidates the distribution as the function of
-  AWS CDK does. The function must be in the same stack. Before each step, Tenka
-  asks the emulator's IAM whether the function's role allows it. This check
-  covers the policies of the role. It does not read the policy of a bucket or
-  a key, so a `Deny` there has no effect on the copy. The deployment fails if a
-  statement for one of its steps has a condition whose value Tenka does not
-  know, such as `aws:SourceIp`. It also fails if the sources or the files exceed
-  512 MiB, or if its result exceeds the 4,096 bytes that CloudFormation accepts.
+  AWS CDK does. The function must be in the same stack. Directly before a
+  request, Tenka asks the emulator's IAM whether the function's role allows it,
+  and one decision covers one request, one page of a list, or a batch of at most
+  50 uploads or deletions. This check covers the policies of the role. It does
+  not read the policy of a bucket or a key, so a `Deny` there has no effect on
+  the copy. The deployment fails if a statement for one of its steps has a
+  condition whose value Tenka does not know, such as `aws:SourceIp`. It also
+  fails if the sources or the files exceed 512 MiB, or if its result exceeds the
+  4,096 bytes that CloudFormation accepts.
   A slash at the start of the destination prefix is a part of the keys, so
   `/web` and `web` are two destinations. Only the prefix `/` means none.
   Before it changes a bucket, Tenka reads the sources and refuses what it cannot
