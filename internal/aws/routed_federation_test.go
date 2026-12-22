@@ -88,7 +88,7 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 		_, _ = io.WriteString(w, body)
 		return
 	case path == "/readers/login" && r.Method == http.MethodGet:
-		_, _ = io.WriteString(w, `<form method="post"><input type="hidden" name="_csrf" value="once"><input name="username"><input type="password" name="password"></form>`)
+		_, _ = io.WriteString(w, loginPage("https://"+r.Host+path, `<input type="hidden" name="_csrf" value="once">`))
 		return
 	case path == "/readers/login" && form.Get("_csrf") != "once":
 		_, _ = io.WriteString(w, "This sign-in form has expired.")

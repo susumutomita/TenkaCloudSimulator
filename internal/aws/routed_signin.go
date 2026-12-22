@@ -2,6 +2,7 @@ package aws
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/x509"
 	"encoding/json"
@@ -78,12 +79,12 @@ func (p emulatorPools) Trigger(ctx context.Context, function string, event []byt
 	return answer, failed, err
 }
 
-// SignIn fills in the owner's sign-in page as a browser does. The login form
-// can have hidden fields that the owner wants back.
+// SignIn fills in the owner's sign-in page as a browser does. Only a complete
+// page and an answer with exactly one address count.
 func (p reservedPools) SignIn(ctx context.Context, domain string, query, form url.Values) (*url.URL, error) {
-	page := url.URL{Scheme: "https", Host: p.emulator.host, Path: "/" + domain + "/login", RawQuery: query.Encode()}
-	send := func(method, body string) (*http.Response, []byte, error) {
-		request, err := http.NewRequestWithContext(ctx, method, page.String(), strings.NewReader(body))
+	address := "https://" + p.emulator.host + "/" + domain + "/login"
+	send := func(method, body string, status int) (http.Header, []byte, error) {
+		request, err := http.NewRequestWithContext(ctx, method, address+"?"+query.Encode(), strings.NewReader(body))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -95,57 +96,64 @@ func (p reservedPools) SignIn(ctx context.Context, domain string, query, form ur
 			return nil, nil, errors.New("the AWS Emulator is unavailable")
 		}
 		defer response.Body.Close()
-		content, err := io.ReadAll(io.LimitReader(response.Body, routeObjectLimit))
-		if err != nil {
+		content, err := io.ReadAll(io.LimitReader(response.Body, routeObjectLimit+1))
+		if err != nil || len(content) > routeObjectLimit {
 			return nil, nil, errors.New("the AWS Emulator's sign-in page is incomplete")
 		}
-		return response, content, nil
+		if response.StatusCode != status {
+			return nil, nil, fmt.Errorf("the AWS Emulator's sign-in page answered with status %d", response.StatusCode)
+		}
+		return response.Header, content, nil
 	}
-	_, shown, err := send(http.MethodGet, "")
+	_, page, err := send(http.MethodGet, "", http.StatusOK)
 	if err != nil {
 		return nil, err
 	}
-	filled, err := loginFields(shown)
+	filled, err := loginFields(page, address)
 	if err != nil {
 		return nil, err
 	}
 	maps.Copy(filled, form)
-	response, _, err := send(http.MethodPost, filled.Encode())
+	header, _, err := send(http.MethodPost, filled.Encode(), http.StatusFound)
 	if err != nil {
 		return nil, err
 	}
-	if response.StatusCode != http.StatusFound {
-		return nil, fmt.Errorf("the AWS Emulator's sign-in page answered with status %d", response.StatusCode)
+	targets := header.Values("Location")
+	if len(targets) != 1 {
+		return nil, fmt.Errorf("the AWS Emulator's sign-in page named %d addresses instead of one", len(targets))
 	}
-	return url.Parse(response.Header.Get("Location"))
+	return url.Parse(targets[0])
 }
 
 // The part of HTML that loginFields reads. A start or end tag has quoted or
-// plain attribute values. The elements are the ones that do not change how a
-// browser reads the controls of a form, or that hold only text.
+// plain attribute values. The elements and attributes are the ones that do not
+// change what a browser sends, or that loginFields looks at.
 var (
 	pageTag       = regexp.MustCompile("^<(/?)([a-zA-Z][a-zA-Z0-9]*)((?:[\t\n\f ]+[^\t\n\f \"'<>/=]+(?:[\t\n\f ]*=[\t\n\f ]*(?:\"[^\"]*\"|'[^']*'|[^\t\n\f \"'<>=`]+))?)*)[\t\n\f ]*/?>")
 	pageAttribute = regexp.MustCompile("([^\t\n\f \"'<>/=]+)(?:[\t\n\f ]*=[\t\n\f ]*(?:\"([^\"]*)\"|'([^']*)'|([^\t\n\f \"'<>=`]+)))?")
 	pageReference = regexp.MustCompile(`&(amp|lt|gt|quot|#[0-9]+|#x[0-9a-fA-F]+);`)
-	pageTextEnds  = map[string]*regexp.Regexp{}
+	pageTextEnds  = map[string]*regexp.Regexp{
+		"style": regexp.MustCompile(`(?i)</style[\t\n\f />]`),
+		"title": regexp.MustCompile(`(?i)</title[\t\n\f />]`),
+	}
+	// loginControls are the controls that a user fills in or presses, by name.
+	loginControls = map[string]string{"username": "text", "password": "password", "signInSubmitButton": "submit"}
 )
 
-const pageElements = " html head title meta link style script body main header footer section div p span h1 h2 h3 h4 h5 h6 a label br hr img strong em b i small ul ol li form input button "
-
-func init() {
-	for _, name := range []string{"script", "style", "title"} {
-		pageTextEnds[name] = regexp.MustCompile(`(?i)</` + name + `[\t\n\f />]`)
-	}
-}
+const (
+	pageElements   = " html head title meta link style body main header footer section div p span h1 h2 h3 h4 h5 h6 a label br hr img strong em b i small ul ol li form input "
+	pageAttributes = " lang charset content rel href src alt id class for method action name type value autocomplete placeholder required autofocus "
+)
 
 func startsMarkup(c byte) bool {
 	return c == '/' || c == '!' || c == '?' || 'a' <= c|0x20 && c|0x20 <= 'z'
 }
 
-// loginFields returns the enabled hidden fields of the one form that has the
-// inputs username and password. A page with anything that it does not read is
-// refused: a guess could send other fields than a browser does.
-func loginFields(page []byte) (url.Values, error) {
+// loginFields returns the hidden fields of a sign-in page. The page has one
+// form, which posts to address and has each of the loginControls once. Every
+// other control is hidden and has a name of its own. Any other page is refused,
+// also one that a browser could send: a guess could send other fields.
+func loginFields(page []byte, address string) (url.Values, error) {
 	text := strings.ReplaceAll(strings.ReplaceAll(string(page), "\r\n", "\n"), "\r", "\n")
 	unread := func(what string) (url.Values, error) {
 		return nil, fmt.Errorf("the AWS Emulator's sign-in page has %s, which Tenka does not read", what)
@@ -153,9 +161,8 @@ func loginFields(page []byte) (url.Values, error) {
 	if strings.ContainsRune(text, 0) {
 		return unread("a NUL character")
 	}
-	var logins []url.Values
-	var form url.Values // the hidden fields of the open form
-	inputs := map[string]bool{}
+	fields, controls := url.Values{}, map[string]bool{}
+	forms, open := 0, false
 	for at := strings.IndexByte(text, '<'); at >= 0; at = strings.IndexByte(text, '<') {
 		text = text[at:]
 		if body, comment := strings.CutPrefix(text, "<!--"); comment {
@@ -190,62 +197,51 @@ func loginFields(page []byte) (url.Values, error) {
 		}
 		if tag[1] == "/" {
 			if name == "form" {
-				if form == nil {
+				if !open {
 					return unread("the end of a form that is not open")
 				}
-				if inputs["username"] && inputs["password"] {
-					logins = append(logins, form)
-				}
-				form = nil
+				open = false
 			}
 			continue
 		}
 		attributes := map[string]string{}
 		for _, attribute := range pageAttribute.FindAllStringSubmatch(tag[3], -1) {
-			key := strings.ToLower(attribute[1])
-			if _, repeated := attributes[key]; repeated {
-				return unread("a repeated attribute")
+			key, value := strings.ToLower(attribute[1]), attribute[2]+attribute[3]+attribute[4]
+			if _, repeated := attributes[key]; repeated || !strings.Contains(pageAttributes, " "+key+" ") {
+				return unread("a repeated or unknown attribute " + key)
 			}
-			attributes[key] = attribute[2] + attribute[3] + attribute[4]
-		}
-		if _, elsewhere := attributes["form"]; elsewhere {
-			return unread("a control that names its form")
+			if strings.Contains(pageReference.ReplaceAllString(value, ""), "&") {
+				return unread("a character reference other than &amp; &lt; &gt; &quot; and a number")
+			}
+			attributes[key] = html.UnescapeString(value)
 		}
 		switch name {
-		case "script", "style", "title": // Their content is text up to the end tag.
+		case "style", "title": // Their content is text up to the end tag.
 			end := pageTextEnds[name].FindStringIndex(text)
-			if end == nil || name == "script" && strings.Contains(text[:end[0]], "<!--") {
-				return unread("an unclear <" + name + "> element")
+			if end == nil {
+				return unread("an unclosed <" + name + "> element")
 			}
 			text = text[end[0]:]
 		case "form":
-			if form != nil {
-				return unread("a form inside a form")
+			action, _, _ := strings.Cut(attributes["action"], "?")
+			if forms++; forms > 1 || action != address || !strings.EqualFold(attributes["method"], "post") {
+				return unread("a form other than its login form")
 			}
-			form, inputs = url.Values{}, map[string]bool{}
+			open = true
 		case "input":
-			if _, disabled := attributes["disabled"]; disabled || form == nil {
-				continue
+			control := attributes["name"]
+			if !open || control == "" || controls[control] || !strings.EqualFold(attributes["type"], cmp.Or(loginControls[control], "hidden")) {
+				return unread("a control that no user fills in")
 			}
-			for _, key := range []string{"name", "type", "value"} {
-				if strings.Contains(pageReference.ReplaceAllString(attributes[key], ""), "&") {
-					return unread("a character reference other than &amp; &lt; &gt; &quot; and a number")
-				}
-				attributes[key] = html.UnescapeString(attributes[key])
-			}
-			inputs[attributes["name"]] = true
-			if strings.EqualFold(attributes["type"], "hidden") && attributes["name"] != "" {
-				form.Add(attributes["name"], attributes["value"])
+			if controls[control] = true; loginControls[control] == "" {
+				fields.Set(control, attributes["value"])
 			}
 		}
 	}
-	if form != nil {
-		return unread("an unclosed form")
+	if open || len(controls)-len(fields) != len(loginControls) {
+		return nil, errors.New("the AWS Emulator's sign-in page has no complete login form")
 	}
-	if len(logins) != 1 {
-		return nil, fmt.Errorf("the AWS Emulator's sign-in page has %d forms with the inputs username and password instead of one", len(logins))
-	}
-	return logins[0], nil
+	return fields, nil
 }
 
 const importPause = 200 * time.Millisecond
