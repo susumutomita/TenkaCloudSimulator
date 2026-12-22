@@ -29,14 +29,17 @@ permit (principal == Emulator::"tenka", action == Action::"serve", resource == S
 
 // The AWS Emulator creates CloudFormation stacks. Tenka fills in what it lacks
 // for these types: an AWS managed policy, a public Lambda layer, MFA that allows
-// only software tokens and booleans in identity provider details.
+// only software tokens, booleans in identity provider details, tags of a scalable
+// target and the file copy of AWS CDK's BucketDeployment.
 forbid (principal == Emulator::"aws", action == Action::"provision", resource)
 when {
   [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool",
-   ResourceType::"AWS::Cognito::UserPoolIdentityProvider"].contains(resource)
+   ResourceType::"AWS::Cognito::UserPoolIdentityProvider", ResourceType::"AWS::ApplicationAutoScaling::ScalableTarget",
+   ResourceType::"Custom::CDKBucketDeployment"].contains(resource)
 };
 permit (principal == Emulator::"tenka", action == Action::"provision", resource)
 when {
   [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool",
-   ResourceType::"AWS::Cognito::UserPoolIdentityProvider"].contains(resource)
+   ResourceType::"AWS::Cognito::UserPoolIdentityProvider", ResourceType::"AWS::ApplicationAutoScaling::ScalableTarget",
+   ResourceType::"Custom::CDKBucketDeployment"].contains(resource)
 };

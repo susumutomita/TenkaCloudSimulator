@@ -125,6 +125,8 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::Lambda::Function` with a `nodejs` runtime | Node.js APIs that a bundled AWS SDK needs, from a layer that `NODE_OPTIONS` loads |
 | `AWS::Lambda::Function` with a layer that holds `pydantic_core` | The same module written in Python, because the emulator cannot load native modules |
 | `AWS::Cognito::UserPoolIdentityProvider` | Text in place of booleans and numbers in `ProviderDetails` |
+| `AWS::ApplicationAutoScaling::ScalableTarget` | The tags of the target |
+| `Custom::CDKBucketDeployment` | The work of the function that AWS CDK's `BucketDeployment` creates |
 
 ```cedar
 forbid (principal == Emulator::"aws", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");
@@ -158,9 +160,18 @@ resolve:
   Powertools for AWS event handlers use, and raises `NotImplementedError` for the
   rest. A function that carries `pydantic_core` in its own code stays as it is.
 - A software token policy moves to an extra resource, `<logical ID>TenkaMfa`,
-  of type `Custom::TenkaUserPoolMfa`. The emulator sends its requests to the
-  topic and queue named `tenka-provision`. Keep a simulator running until the
-  stack operation finishes.
+  of type `Custom::TenkaUserPoolMfa`. The tags of a scalable target move to
+  `<logical ID>TenkaTags`, of type `Custom::TenkaScalableTargetTags`.
+- A bucket deployment calls Tenka instead of its function. Tenka copies the
+  files, removes old ones and invalidates the distribution as the function of
+  AWS CDK does. The function must be in the same stack. Before each step, Tenka
+  asks the emulator's IAM whether the function's role allows it. This check
+  covers the policies of the role, not those of the bucket or a key.
+
+The emulator sends the requests for these three to the topic and queue named
+`tenka-provision`. Keep a simulator running until the stack operation finishes.
+After you change the owner of a type, the next update of a stack uses the new
+owner. This includes a bucket deployment that already exists.
 
 The emulator creates every other resource itself and keeps the order,
 rollback, update and deletion of the stack. If the template needs none of

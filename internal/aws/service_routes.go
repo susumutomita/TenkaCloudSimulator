@@ -589,12 +589,16 @@ func (e *localEmulator) send(ctx context.Context, s sdkSignature, method, path, 
 
 func (e *localEmulator) sendAs(ctx context.Context, as signer, s sdkSignature, method, path, query string, headers http.Header, body []byte) (*http.Response, error) {
 	endpoint := url.URL{Scheme: "https", Host: e.host, Path: path, RawQuery: query}
+	if s.service == "s3" {
+		// Amazon S3 signs a path in which every reserved character is escaped.
+		endpoint.RawPath = strings.NewReplacer("%2F", "/", "+", "%20").Replace(url.QueryEscape(path))
+	}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint.String(), bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	for _, k := range strings.Split(s.headers, ";") {
-		if strings.HasPrefix(k, "x-amz-") || k == "content-type" || k == "content-md5" || k == "content-encoding" || k == "range" || k == "if-match" || k == "if-none-match" {
+		if strings.HasPrefix(k, "x-amz-") || k == "content-type" || k == "content-md5" || k == "content-encoding" || k == "cache-control" || k == "content-disposition" || k == "content-language" || k == "expires" || k == "range" || k == "if-match" || k == "if-none-match" {
 			req.Header[http.CanonicalHeaderKey(k)] = headers.Values(k)
 		}
 	}

@@ -56,7 +56,7 @@ var signingNames = map[string]string{
 	"AWS::WAFv2":                  "wafv2",
 }
 
-var resourceType = regexp.MustCompile(`^AWS::[A-Za-z0-9]{1,64}::[A-Za-z0-9]{1,64}$`)
+var resourceType = regexp.MustCompile(`^(?:AWS::[A-Za-z0-9]{1,64}::[A-Za-z0-9]{1,64}|Custom::[A-Za-z0-9_@-]{1,60})$`)
 var namespaceName = regexp.MustCompile(`^AWS::[A-Za-z0-9]{1,64}$`)
 
 // Universe lists what this simulator can route. The policy cannot extend it.

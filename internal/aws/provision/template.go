@@ -20,18 +20,26 @@ import (
 )
 
 // Types lists the resource types this package can prepare.
-var Types = []string{roleType, functionType, poolType, providerType}
+var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType}
 
 const (
-	roleType     = "AWS::IAM::Role"
-	functionType = "AWS::Lambda::Function"
-	poolType     = "AWS::Cognito::UserPool"
-	providerType = "AWS::Cognito::UserPoolIdentityProvider"
+	roleType       = "AWS::IAM::Role"
+	functionType   = "AWS::Lambda::Function"
+	poolType       = "AWS::Cognito::UserPool"
+	providerType   = "AWS::Cognito::UserPoolIdentityProvider"
+	targetType     = "AWS::ApplicationAutoScaling::ScalableTarget"
+	deploymentType = "Custom::CDKBucketDeployment"
 
 	// MFAType is the resource that applies a software token policy to a pool.
 	MFAType = "Custom::TenkaUserPoolMfa"
 	// MFASuffix ends its logical ID, after the pool's own.
 	MFASuffix = "TenkaMfa"
+	// TagsType is the resource that applies the tags of a scalable target.
+	TagsType = "Custom::TenkaScalableTargetTags"
+	// TagsSuffix ends its logical ID, after the target's own.
+	TagsSuffix = "TenkaTags"
+	// DeploymentType is CDK's bucket deployment, which Tenka performs itself.
+	DeploymentType = deploymentType
 
 	metadataKey = "TenkaProvisioning"
 	maxSource   = 1 << 20
@@ -353,9 +361,54 @@ func computed(value map[string]any) bool {
 	return false
 }
 
-// SoftwareTokenPools returns the pools that ask only for software tokens.
+// Custom returns the resources that need work through Tenka's custom resource
+// topic: pools that ask only for software tokens, scalable targets with tags,
+// and bucket deployments.
+func (t *Template) Custom(selected []string) ([]string, error) {
+	ids, err := t.softwareTokenPools(selected)
+	if err != nil {
+		return nil, err
+	}
+	err = t.each(selected, func(id, kind string, _, properties map[string]any) error {
+		switch {
+		case kind == targetType && properties["Tags"] != nil:
+			if _, taken := t.resources[id+TagsSuffix]; taken {
+				return fmt.Errorf("logical ID %s is reserved", id+TagsSuffix)
+			}
+			ids = append(ids, id)
+		case kind == deploymentType:
+			if t.deploymentFunction(properties) == "" {
+				return errors.New("the function of a bucket deployment must be in the same stack")
+			}
+			ids = append(ids, id)
+		}
+		return nil
+	})
+	return ids, err
+}
+
+// deploymentFunction returns the logical ID of the function that a bucket
+// deployment calls.
+func (t *Template) deploymentFunction(properties map[string]any) string {
+	call := fields(properties["ServiceToken"])["Fn::GetAtt"]
+	if text, ok := call.(string); ok {
+		id, attribute, _ := strings.Cut(text, ".")
+		call = []any{id, attribute}
+	}
+	parts, _ := call.([]any)
+	if len(parts) != 2 || parts[1] != "Arn" {
+		return ""
+	}
+	id, _ := parts[0].(string)
+	if fields(t.resources[id])["Type"] != functionType {
+		return ""
+	}
+	return id
+}
+
+// softwareTokenPools returns the pools that ask only for software tokens.
 // CreateUserPool reads MfaConfiguration as SMS and needs an SNS role for it.
-func (t *Template) SoftwareTokenPools(selected []string) ([]string, error) {
+func (t *Template) softwareTokenPools(selected []string) ([]string, error) {
 	var pools []string
 	if !slices.Contains(selected, poolType) {
 		return nil, nil
@@ -393,10 +446,10 @@ func (t *Template) SoftwareTokenPools(selected []string) ([]string, error) {
 	return pools, err
 }
 
-// Render applies the replacements and moves each pool's software token
-// policy to a custom resource that topic delivers. The original text travels
-// in the template's metadata, so a later process can return it.
-func (t *Template) Render(selected []string, replacements Replacements, pools []string, topic string) ([]byte, error) {
+// Render applies the replacements and sends the work of the custom resources
+// to topic. The original text travels in the template's metadata, so a later
+// process can return it.
+func (t *Template) Render(selected []string, replacements Replacements, custom []string, topic string) ([]byte, error) {
 	_ = t.each(selected, func(_, kind string, _, properties map[string]any) error {
 		if source, ok := arnProperties[kind]; ok && properties[source.property] != nil {
 			properties[source.property] = t.replace(properties[source.property], func(arn string) (string, bool) {
@@ -406,22 +459,40 @@ func (t *Template) Render(selected []string, replacements Replacements, pools []
 		}
 		return nil
 	})
-	for _, id := range pools {
+	for _, id := range custom {
 		resource := fields(t.resources[id])
 		properties := fields(resource["Properties"])
-		mode := properties["MfaConfiguration"]
-		delete(properties, "MfaConfiguration")
-		delete(properties, "EnabledMfas")
-		policy := map[string]any{"Type": MFAType, "Properties": map[string]any{
-			"ServiceToken": topic, "UserPoolId": map[string]any{"Ref": id}, "MfaConfiguration": mode,
-			// An update of the pool resets its MFA policy. Repeat the pool's
-			// properties so that any change to them also updates this resource.
-			"Pool": properties,
-		}}
-		if condition := resource["Condition"]; condition != nil {
-			policy["Condition"] = condition
+		var added map[string]any
+		suffix := ""
+		switch resource["Type"] {
+		case poolType:
+			mode := properties["MfaConfiguration"]
+			delete(properties, "MfaConfiguration")
+			delete(properties, "EnabledMfas")
+			suffix, added = MFASuffix, map[string]any{"Type": MFAType, "Properties": map[string]any{
+				"ServiceToken": topic, "UserPoolId": map[string]any{"Ref": id}, "MfaConfiguration": mode,
+				// An update of the pool resets its MFA policy. Repeat the pool's
+				// properties so that any change to them also updates this resource.
+				"Pool": properties,
+			}}
+		case targetType:
+			tags := properties["Tags"]
+			delete(properties, "Tags")
+			suffix, added = TagsSuffix, map[string]any{"Type": TagsType, "Properties": map[string]any{
+				"ServiceToken": topic, "Target": map[string]any{"Ref": id}, "Tags": tags,
+			}}
+		case deploymentType:
+			// The function keeps its role, which limits what Tenka may do. The
+			// reference also keeps both until the deployment is deleted.
+			function := t.deploymentFunction(properties)
+			properties["ServiceToken"] = topic
+			properties["TenkaFunction"] = map[string]any{"LogicalId": function, "Name": map[string]any{"Ref": function}}
+			continue
 		}
-		t.resources[id+MFASuffix] = policy
+		if condition := resource["Condition"]; condition != nil {
+			added["Condition"] = condition
+		}
+		t.resources[id+suffix] = added
 	}
 	var packed bytes.Buffer
 	writer := gzip.NewWriter(&packed)

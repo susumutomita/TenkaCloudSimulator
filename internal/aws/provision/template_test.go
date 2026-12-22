@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -133,7 +134,7 @@ func TestAdaptWritesProviderDetailsAsText(t *testing.T) {
 	}
 }
 
-func TestSoftwareTokenPools(t *testing.T) {
+func TestCustomFindsSoftwareTokenPools(t *testing.T) {
 	pool := func(properties string) string {
 		return `{"Resources":{"P":{"Type":"AWS::Cognito::UserPool","Properties":{` + properties + `}}}}`
 	}
@@ -154,12 +155,12 @@ func TestSoftwareTokenPools(t *testing.T) {
 		"no properties":     {`{"Resources":{"P":{"Type":"AWS::Cognito::UserPool"}}}`, nil, false},
 		"another pool type": {`{"Resources":{"P":{"Type":"AWS::Cognito::IdentityPool","Properties":{"EnabledMfas":"x"}}}}`, nil, false},
 	} {
-		pools, err := parse(t, test.source).SoftwareTokenPools(Types)
+		pools, err := parse(t, test.source).Custom(Types)
 		if !reflect.DeepEqual(pools, test.pools) || (err != nil) != test.fails {
 			t.Errorf("%s: %v, %v", name, pools, err)
 		}
 	}
-	if pools, err := parse(t, pool(`"EnabledMfas":["SOFTWARE_TOKEN_MFA"]`)).SoftwareTokenPools([]string{roleType}); pools != nil || err != nil {
+	if pools, err := parse(t, pool(`"EnabledMfas":["SOFTWARE_TOKEN_MFA"]`)).Custom([]string{roleType}); pools != nil || err != nil {
 		t.Errorf("an unselected type was read: %v, %v", pools, err)
 	}
 }
@@ -172,7 +173,7 @@ func TestRenderChangesOnlyWhatIsMissing(t *testing.T) {
 	 "Fn":{"Type":"AWS::Lambda::Function","Properties":{"Layers":["` + layer + `"],"Timeout":60}},
 	 "Pool":{"Type":"AWS::Cognito::UserPool","Condition":"Wanted","Properties":{"UserPoolName":"n","MfaConfiguration":{"Ref":"Mode"},"EnabledMfas":["SOFTWARE_TOKEN_MFA"]}}}}`
 	template := parse(t, source)
-	pools, err := template.SoftwareTokenPools(Types)
+	pools, err := template.Custom(Types)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,5 +229,55 @@ func TestNested(t *testing.T) {
 	}
 	if parse(t, `{"Resources":{"R":{"Type":"AWS::IAM::Role"}}}`).Nested() {
 		t.Error("a plain template is not nested")
+	}
+}
+
+func TestCustomResourcesOfTargetsAndDeployments(t *testing.T) {
+	const function = `"Fn":{"Type":"AWS::Lambda::Function"}`
+	target := func(more string) string {
+		return `"Scale":{"Type":"AWS::ApplicationAutoScaling::ScalableTarget","Condition":"Wanted","Properties":{"MaxCapacity":5` + more + `}}`
+	}
+	deploy := func(token string) string {
+		return `"Deploy":{"Type":"Custom::CDKBucketDeployment","Properties":{"ServiceToken":` + token + `,"Prune":true}}`
+	}
+	template := parse(t, `{"Resources":{`+function+`,`+target(`,"Tags":[{"Key":"a","Value":{"Ref":"B"}}]`)+`,`+deploy(`{"Fn::GetAtt":["Fn","Arn"]}`)+`}}`)
+	custom, err := template.Custom(Types)
+	if err != nil || !slices.Equal(custom, []string{"Deploy", "Scale"}) {
+		t.Fatalf("%q %v", custom, err)
+	}
+	rendered, err := template.Render(Types, nil, custom, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := decoded(t, rendered)
+	for _, check := range []struct{ value, want any }{
+		{at(got, "Resources", "Scale", "Properties"), map[string]any{"MaxCapacity": 5.0}},
+		{at(got, "Resources", "ScaleTenkaTags"), map[string]any{"Type": TagsType, "Condition": "Wanted", "Properties": map[string]any{
+			"ServiceToken": "topic", "Target": map[string]any{"Ref": "Scale"}, "Tags": []any{map[string]any{"Key": "a", "Value": map[string]any{"Ref": "B"}}}}}},
+		{at(got, "Resources", "Deploy"), map[string]any{"Type": DeploymentType, "Properties": map[string]any{
+			"ServiceToken": "topic", "Prune": true, "TenkaFunction": map[string]any{"LogicalId": "Fn", "Name": map[string]any{"Ref": "Fn"}}}}},
+	} {
+		if !reflect.DeepEqual(check.value, check.want) {
+			t.Errorf("got %v, want %v", check.value, check.want)
+		}
+	}
+	for name, test := range map[string]struct {
+		resources string
+		selected  []string
+		want      []string
+		refused   bool
+	}{
+		"text token":       {function + "," + deploy(`{"Fn::GetAtt":"Fn.Arn"}`), Types, []string{"Deploy"}, false},
+		"no tags":          {target(""), Types, nil, false},
+		"types of aws":     {deploy(`"arn"`) + "," + target(`,"Tags":[]`), []string{roleType}, nil, false},
+		"taken ID":         {target(`,"Tags":[]`) + `,"ScaleTenkaTags":{"Type":"AWS::S3::Bucket"}`, Types, nil, true},
+		"other function":   {deploy(`"arn:aws:lambda:us-east-1:000000000000:function:f"`), Types, nil, true},
+		"other attribute":  {function + "," + deploy(`{"Fn::GetAtt":["Fn","Name"]}`), Types, nil, true},
+		"another resource": {`"Fn":{"Type":"AWS::SNS::Topic"},` + deploy(`{"Fn::GetAtt":["Fn","Arn"]}`), Types, nil, true},
+	} {
+		custom, err := parse(t, `{"Resources":{`+test.resources+`}}`).Custom(test.selected)
+		if (err != nil) != test.refused || !test.refused && !slices.Equal(custom, test.want) {
+			t.Errorf("%s: %q %v", name, custom, err)
+		}
 	}
 }

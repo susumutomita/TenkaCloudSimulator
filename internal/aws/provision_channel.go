@@ -141,7 +141,7 @@ func (c *provisionChannel) serve(region, topic, queue string) {
 			Messages []struct{ Body, ReceiptHandle string }
 		}
 		call, cancel := context.WithTimeout(c.ctx, 20*time.Second)
-		err := c.sqs(call, region, "ReceiveMessage", map[string]any{"QueueUrl": queue, "MaxNumberOfMessages": 10, "WaitTimeSeconds": 5}, &batch)
+		err := c.sqs(call, region, "ReceiveMessage", map[string]any{"QueueUrl": queue, "MaxNumberOfMessages": 1, "WaitTimeSeconds": 5}, &batch)
 		cancel()
 		if err != nil {
 			select {
@@ -151,8 +151,10 @@ func (c *provisionChannel) serve(region, topic, queue string) {
 			continue
 		}
 		for _, message := range batch.Messages {
-			call, cancel := context.WithTimeout(c.ctx, 25*time.Second)
-			// An unanswered request becomes visible again and is retried.
+			call, cancel := context.WithTimeout(c.ctx, deploymentDeadline)
+			// An unanswered request becomes visible again and is retried. Copying
+			// files can take longer than the queue hides a message.
+			_ = c.sqs(call, region, "ChangeMessageVisibility", map[string]any{"QueueUrl": queue, "ReceiptHandle": message.ReceiptHandle, "VisibilityTimeout": int(deploymentDeadline / time.Second)}, nil)
 			if c.answer(call, region, topic, []byte(message.Body)) == nil {
 				_ = c.sqs(call, region, "DeleteMessage", map[string]string{"QueueUrl": queue, "ReceiptHandle": message.ReceiptHandle}, nil)
 			}
@@ -164,12 +166,13 @@ func (c *provisionChannel) serve(region, topic, queue string) {
 // customRequest is the CloudFormation custom resource request.
 type customRequest struct {
 	RequestType, ResponseURL, StackId, RequestId, ResourceType, LogicalResourceId, PhysicalResourceId string
-	ResourceProperties                                                                                json.RawMessage
+	ResourceProperties, OldResourceProperties                                                         json.RawMessage
 }
 
 type customResponse struct {
 	Status, PhysicalResourceId, StackId, RequestId, LogicalResourceId string
-	Reason                                                            string `json:",omitempty"`
+	Reason                                                            string         `json:",omitempty"`
+	Data                                                              map[string]any `json:",omitempty"`
 }
 
 // answer returns nil when the request needs no further delivery.
@@ -183,8 +186,8 @@ func (c *provisionChannel) answer(ctx context.Context, region, topic string, mes
 		return nil // Only the pinned emulator can receive an answer.
 	}
 	response := customResponse{Status: "SUCCESS", PhysicalResourceId: request.PhysicalResourceId, StackId: request.StackId, RequestId: request.RequestId, LogicalResourceId: request.LogicalResourceId}
-	physical, err := c.provision(ctx, region, request)
-	if physical != "" {
+	physical, data, err := c.provision(ctx, region, request)
+	if response.Data = data; physical != "" {
 		response.PhysicalResourceId = physical
 	}
 	if err != nil {
@@ -212,18 +215,28 @@ func (c *provisionChannel) answer(ctx context.Context, region, topic string, mes
 	return nil
 }
 
-func (c *provisionChannel) provision(ctx context.Context, region string, request customRequest) (string, error) {
-	if request.ResourceType != provision.MFAType {
-		return "", fmt.Errorf("unknown resource type %s", request.ResourceType)
+func (c *provisionChannel) provision(ctx context.Context, region string, request customRequest) (physical string, data map[string]any, err error) {
+	status := map[string]string{"Create": "CREATE_IN_PROGRESS", "Update": "UPDATE_IN_PROGRESS", "Delete": "DELETE_IN_PROGRESS"}[request.RequestType]
+	switch {
+	case status == "":
+		return "", nil, fmt.Errorf("unknown request type %s", request.RequestType)
+	case request.ResourceType == provision.DeploymentType:
+		return c.deployBucket(ctx, region, request, status)
+	case request.ResourceType != provision.MFAType && request.ResourceType != provision.TagsType:
+		return "", nil, fmt.Errorf("unknown resource type %s", request.ResourceType)
+	case request.RequestType == "Delete":
+		// The MFA policy and the tags end with the pool and the target. One
+		// that stays keeps them.
+		return request.PhysicalResourceId, nil, nil
+	case request.ResourceType == provision.TagsType:
+		physical, err = c.tagTarget(ctx, region, request, status)
+	default:
+		physical, err = c.poolMFA(ctx, region, request, status)
 	}
-	if request.RequestType == "Delete" {
-		// The policy ends with the pool. A pool that stays keeps its MFA.
-		return request.PhysicalResourceId, nil
-	}
-	status := map[string]string{"Create": "CREATE_IN_PROGRESS", "Update": "UPDATE_IN_PROGRESS"}[request.RequestType]
-	if status == "" {
-		return "", fmt.Errorf("unknown request type %s", request.RequestType)
-	}
+	return physical, nil, err
+}
+
+func (c *provisionChannel) poolMFA(ctx context.Context, region string, request customRequest, status string) (string, error) {
 	var policy struct{ UserPoolId, MfaConfiguration string }
 	if json.Unmarshal(request.ResourceProperties, &policy) != nil {
 		return "", errors.New("invalid MFA policy")

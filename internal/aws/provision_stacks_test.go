@@ -59,6 +59,9 @@ type fakeEmulator struct {
 	resources map[string]string
 	unlisted  int            // how many times the pool is not listed yet
 	status    map[string]int // operation to a forced failure
+
+	// more answers the operations of one test before the shared ones.
+	more func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool
 }
 
 func newFakeEmulator(t *testing.T) *fakeEmulator {
@@ -87,6 +90,9 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if status := f.status[operation]; status != 0 {
 		w.WriteHeader(status)
+		return
+	}
+	if f.more != nil && f.more(w, r, operation, form, body) {
 		return
 	}
 	var input map[string]any
@@ -121,7 +127,7 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "<R><GetCallerIdentityResult><Account>000000000000</Account></GetCallerIdentityResult></R>")
 	case "CreateTopic":
 		fmt.Fprintf(w, "<R><CreateTopicResult><TopicArn>%s</TopicArn></CreateTopicResult></R>", testTopic)
-	case "Subscribe", "DeleteMessage":
+	case "Subscribe", "DeleteMessage", "ChangeMessageVisibility":
 	case "CreateQueue":
 		answer(map[string]string{"QueueUrl": "queue"})
 	case "ListQueues":

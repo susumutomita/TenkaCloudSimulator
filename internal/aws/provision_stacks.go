@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -173,7 +174,7 @@ func (s *stackProvisioner) render(ctx context.Context, region string, source []b
 	if template.Nested() {
 		return nil, errors.New("tenka cannot provision resources inside a nested stack. Give every resource type to aws or flatten the stack")
 	}
-	pools, err := template.SoftwareTokenPools(s.types)
+	custom, err := template.Custom(s.types)
 	if err != nil {
 		return nil, err
 	}
@@ -193,16 +194,16 @@ func (s *stackProvisioner) render(ctx context.Context, region string, source []b
 			return nil, err
 		}
 	}
-	if adapted := template.Adapt(s.types, node); !adapted && len(pools) == 0 && len(replacements) == 0 {
+	if adapted := template.Adapt(s.types, node); !adapted && len(custom) == 0 && len(replacements) == 0 {
 		return nil, nil
 	}
 	topic := ""
-	if len(pools) != 0 {
+	if len(custom) != 0 {
 		if topic, err = s.channel.open(ctx, region); err != nil {
 			return nil, err
 		}
 	}
-	return template.Render(s.types, replacements, pools, topic)
+	return template.Render(s.types, replacements, custom, topic)
 }
 
 // supply returns the local ARN for content the emulator lacks, or "" when
@@ -385,12 +386,16 @@ func (e *localEmulator) rest(ctx context.Context, region, service, method, path 
 }
 
 func readEmulator(response *http.Response, err error) ([]byte, int, error) {
+	return readEmulatorObject(response, err, routeObjectLimit)
+}
+
+func readEmulatorObject(response *http.Response, err error, limit int64) ([]byte, int, error) {
 	if err != nil {
 		return nil, 0, errors.New("the AWS Emulator is unavailable")
 	}
 	defer response.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(response.Body, routeObjectLimit+1))
-	if err != nil || len(data) > routeObjectLimit || response.StatusCode >= 300 && response.StatusCode < 400 {
+	data, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
+	if err != nil || int64(len(data)) > limit || response.StatusCode >= 300 && response.StatusCode < 400 {
 		return nil, 0, errors.New("invalid AWS Emulator response")
 	}
 	return data, response.StatusCode, nil
@@ -398,22 +403,26 @@ func readEmulator(response *http.Response, err error) ([]byte, int, error) {
 
 // signed composes a new request for one identity. No caller header is copied.
 func (e *localEmulator) signed(ctx context.Context, as signer, region, service, method, path string, query url.Values, body []byte) (*http.Response, error) {
-	now := time.Now().UTC()
-	signature := sdkSignature{service: service, region: region, date: now.Format("20060102"), headers: "x-amz-date"}
-	signature.scope = signature.date + "/" + region + "/" + service + "/aws4_request"
-	headers := http.Header{"X-Amz-Date": {now.Format("20060102T150405Z")}}
+	headers := http.Header{}
 	if body != nil && service != "s3" {
 		media := "application/json"
 		if service == "cloudformation" {
 			media = "application/x-www-form-urlencoded; charset=utf-8"
 		}
 		headers.Set("Content-Type", media)
-		signature.headers = "content-type;" + signature.headers
 	}
+	return e.signedWith(ctx, as, region, service, method, path, query, headers, body)
+}
+
+func (e *localEmulator) signedWith(ctx context.Context, as signer, region, service, method, path string, query url.Values, headers http.Header, body []byte) (*http.Response, error) {
+	now := time.Now().UTC()
+	signature := sdkSignature{service: service, region: region, date: now.Format("20060102")}
+	signature.scope = signature.date + "/" + region + "/" + service + "/aws4_request"
+	headers.Set("X-Amz-Date", now.Format("20060102T150405Z"))
 	if as.token != "" {
 		headers.Set("X-Amz-Security-Token", as.token)
-		signature.headers += ";x-amz-security-token"
 	}
+	signature.headers = strings.ToLower(strings.Join(slices.Sorted(maps.Keys(headers)), ";"))
 	return e.sendAs(ctx, as, signature, method, path, strings.ReplaceAll(query.Encode(), "+", "%20"), headers, body)
 }
 

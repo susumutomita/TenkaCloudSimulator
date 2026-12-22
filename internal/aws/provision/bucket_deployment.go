@@ -1,0 +1,338 @@
+package provision
+
+import (
+	"archive/zip"
+	"bytes"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+// maxDeployment bounds the files of one deployment, which stay in memory.
+const maxDeployment = 512 << 20
+
+// BucketDeployment holds the properties of CDK's BucketDeployment construct.
+// Its results follow the function that aws-cdk-lib ships for the construct,
+// which runs `aws s3 sync` in Lambda.
+type BucketDeployment struct {
+	SourceBucketNames, SourceObjectKeys               []string
+	SourceMarkers                                     []map[string]any
+	SourceMarkersConfig                               []markersConfig
+	DestinationBucketName, DestinationBucketKeyPrefix string
+	DestinationBucketArn                              any
+	Extract, RetainOnDelete, Prune                    flag
+	OutputObjectKeys, OutputObjectVersionIds          flag
+	Exclude, Include                                  []string
+	UserMetadata, SystemMetadata                      map[string]string
+	DistributionId                                    string
+	DistributionPaths                                 []string
+	WaitForDistributionInvalidation                   flag
+
+	// TenkaFunction is the function that the template asked to do the work.
+	TenkaFunction DeploymentFunction
+}
+
+// DeploymentFunction names a function and its logical ID.
+type DeploymentFunction struct{ LogicalId, Name string }
+
+type markersConfig struct {
+	JSONEscape      flag `json:"jsonEscape"`
+	MarkerEncodings map[string]string
+}
+
+// flag is a boolean that CloudFormation may send as text.
+type flag bool
+
+func (f *flag) UnmarshalJSON(data []byte) error {
+	switch strings.ToLower(strings.Trim(string(data), `"`)) {
+	case "true":
+		*f = true
+	case "false":
+		*f = false
+	default:
+		return fmt.Errorf("%s is not a boolean", data)
+	}
+	return nil
+}
+
+// ParseBucketDeployment reads the properties of a custom resource request.
+func ParseBucketDeployment(properties []byte) (BucketDeployment, error) {
+	d := BucketDeployment{Extract: true, RetainOnDelete: true, Prune: true, OutputObjectKeys: true, WaitForDistributionInvalidation: true}
+	if err := json.Unmarshal(properties, &d); err != nil {
+		return d, fmt.Errorf("invalid bucket deployment: %w", err)
+	}
+	if d.DestinationBucketName == "" || len(d.SourceBucketNames) == 0 || len(d.SourceBucketNames) != len(d.SourceObjectKeys) || len(d.SourceMarkers) > len(d.SourceBucketNames) {
+		return d, errors.New("invalid bucket deployment: it needs a destination, and one bucket and key for each source")
+	}
+	d.DestinationBucketKeyPrefix = strings.TrimPrefix(d.DestinationBucketKeyPrefix, "/")
+	if len(d.DistributionPaths) == 0 {
+		d.DistributionPaths = []string{"/" + d.Prefix() + "*"}
+	}
+	return d, nil
+}
+
+// Prefix ends with a slash unless it is empty.
+func (d BucketDeployment) Prefix() string {
+	if d.DestinationBucketKeyPrefix == "" || strings.HasSuffix(d.DestinationBucketKeyPrefix, "/") {
+		return d.DestinationBucketKeyPrefix
+	}
+	return d.DestinationBucketKeyPrefix + "/"
+}
+
+// Files returns the files to upload by their name below the prefix. sources
+// holds one object for each source.
+func (d BucketDeployment) Files(sources [][]byte) (map[string][]byte, error) {
+	files, total := map[string][]byte{}, int64(0)
+	for i, source := range sources {
+		if !d.Extract {
+			files[path.Base(d.SourceObjectKeys[i])] = source
+			continue
+		}
+		reader, err := zip.NewReader(bytes.NewReader(source), int64(len(source)))
+		if err != nil {
+			return nil, fmt.Errorf("%s is not a zip file", d.SourceObjectKeys[i])
+		}
+		markers, err := d.markers(i)
+		if err != nil {
+			return nil, err
+		}
+		for _, file := range reader.File {
+			name := entryName(file.Name)
+			if name == "" || strings.HasSuffix(file.Name, "/") {
+				continue
+			}
+			if !utf8.ValidString(name) {
+				return nil, fmt.Errorf("%s has a file name that is not UTF-8", d.SourceObjectKeys[i])
+			}
+			content, err := readEntry(file, maxDeployment-total)
+			if err != nil {
+				return nil, fmt.Errorf("%s in %s: %w", name, d.SourceObjectKeys[i], err)
+			}
+			total += int64(len(content))
+			for _, marker := range slices.Sorted(maps.Keys(markers)) {
+				content = bytes.ReplaceAll(content, []byte(marker), []byte(markers[marker]))
+			}
+			files[name] = content
+		}
+	}
+	selected, err := d.filter()
+	if err != nil {
+		return nil, err
+	}
+	maps.DeleteFunc(files, func(name string, _ []byte) bool { return !selected(name) })
+	return files, nil
+}
+
+// entryName drops the parts of a name that would leave the target directory.
+func entryName(name string) string {
+	parts := strings.Split(name, "/")
+	return strings.Join(slices.DeleteFunc(parts, func(part string) bool { return part == "" || part == "." || part == ".." }), "/")
+}
+
+func readEntry(file *zip.File, limit int64) ([]byte, error) {
+	open, err := file.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer open.Close()
+	content, err := io.ReadAll(io.LimitReader(open, limit+1))
+	if err == nil && int64(len(content)) > limit {
+		err = errors.New("the deployment is too large")
+	}
+	return content, err
+}
+
+// markers returns the text for each marker of one source.
+func (d BucketDeployment) markers(source int) (map[string]string, error) {
+	if source >= len(d.SourceMarkers) {
+		return nil, nil
+	}
+	var config markersConfig
+	if source < len(d.SourceMarkersConfig) {
+		config = d.SourceMarkersConfig[source]
+	}
+	result := map[string]string{}
+	for marker, value := range d.SourceMarkers[source] {
+		text, err := config.encode(marker, value)
+		if err != nil {
+			return nil, err
+		}
+		result[marker] = text
+	}
+	return result, nil
+}
+
+var (
+	plainYAML    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]*$`)
+	reservedYAML = []string{"y", "n", "yes", "no", "true", "false", "on", "off", "null"}
+)
+
+func (c markersConfig) encode(marker string, value any) (string, error) {
+	var output bytes.Buffer
+	encoder := json.NewEncoder(&output)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(value); err != nil {
+		return "", err
+	}
+	quoted := strings.TrimSpace(output.String())
+	text, isText := value.(string)
+	encoding := c.MarkerEncodings[marker]
+	if encoding == "" {
+		encoding = "LITERAL"
+		if c.JSONEscape {
+			encoding = "UNQUOTED_JSON_VALUE"
+		}
+	}
+	switch {
+	case encoding == "JSON_VALUE", encoding == "UNQUOTED_JSON_VALUE" && !isText:
+		return quoted, nil
+	case encoding == "UNQUOTED_JSON_VALUE":
+		return quoted[1 : len(quoted)-1], nil
+	case encoding != "LITERAL" && encoding != "YAML_STRING":
+		return "", fmt.Errorf("unknown marker encoding: %s", encoding)
+	case !isText:
+		return "", fmt.Errorf("marker %s needs text for the encoding %s", marker, encoding)
+	case encoding == "YAML_STRING" && (!plainYAML.MatchString(text) || slices.Contains(reservedYAML, strings.ToLower(text))):
+		return quoted, nil
+	}
+	return text, nil
+}
+
+// filter applies Exclude, then Include, as `aws s3 sync` does: the last
+// pattern that matches decides.
+func (d BucketDeployment) filter() (func(name string) bool, error) {
+	exclude, err := globs(d.Exclude)
+	if err != nil {
+		return nil, err
+	}
+	include, err := globs(d.Include)
+	if err != nil {
+		return nil, err
+	}
+	matches := func(patterns []*regexp.Regexp, name string) bool {
+		return slices.ContainsFunc(patterns, func(pattern *regexp.Regexp) bool { return pattern.MatchString(name) })
+	}
+	return func(name string) bool { return !matches(exclude, name) || matches(include, name) }, nil
+}
+
+// globs translates the patterns of Python's fnmatch. A star also matches a
+// slash.
+func globs(patterns []string) ([]*regexp.Regexp, error) {
+	var result []*regexp.Regexp
+	for _, pattern := range patterns {
+		var expression strings.Builder
+		for rest := pattern; rest != ""; {
+			next, size := utf8.DecodeRuneInString(rest)
+			rest = rest[size:]
+			switch next {
+			case '*':
+				expression.WriteString(".*")
+			case '?':
+				expression.WriteString(".")
+			case '[':
+				// A bracket directly after the opening is part of the set.
+				start := len(rest) - len(strings.TrimPrefix(strings.TrimPrefix(rest, "!"), "]"))
+				end := strings.IndexByte(rest[start:], ']')
+				if end < 0 {
+					expression.WriteString(`\[`)
+					continue
+				}
+				set, negated := strings.CutPrefix(rest[:start+end], "!")
+				rest = rest[start+end+1:]
+				expression.WriteString("[")
+				if negated {
+					expression.WriteString("^")
+				}
+				expression.WriteString(strings.NewReplacer(`\`, `\\`, `[`, `\[`, `]`, `\]`, `^`, `\^`).Replace(set) + "]")
+			default:
+				expression.WriteString(regexp.QuoteMeta(string(next)))
+			}
+		}
+		compiled, err := regexp.Compile(`(?s)\A` + expression.String() + `\z`)
+		if err != nil {
+			return nil, fmt.Errorf("unsupported pattern %q", pattern)
+		}
+		result = append(result, compiled)
+	}
+	return result, nil
+}
+
+// Stale returns the keys that the deployment removes from its destination.
+func (d BucketDeployment) Stale(keys []string, files map[string][]byte) ([]string, error) {
+	selected, err := d.filter()
+	if err != nil || !bool(d.Prune) {
+		return nil, err
+	}
+	var stale []string
+	for _, key := range keys {
+		name, below := strings.CutPrefix(key, d.Prefix())
+		if _, uploaded := files[name]; below && !uploaded && !strings.HasSuffix(key, "/") && selected(name) {
+			stale = append(stale, key)
+		}
+	}
+	return stale, nil
+}
+
+var systemHeaders = map[string]string{
+	"cache-control": "Cache-Control", "content-disposition": "Content-Disposition", "content-encoding": "Content-Encoding", "content-language": "Content-Language",
+	"content-type": "Content-Type", "expires": "Expires", "acl": "X-Amz-Acl", "storage-class": "X-Amz-Storage-Class", "website-redirect": "X-Amz-Website-Redirect-Location",
+	"sse": "X-Amz-Server-Side-Encryption", "sse-kms-key-id": "X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id",
+}
+
+// Headers returns the headers that store a file with its metadata.
+func (d BucketDeployment) Headers(name string) (http.Header, error) {
+	headers := http.Header{}
+	if media := contentType(name); media != "" {
+		headers.Set("Content-Type", media)
+	}
+	for key, value := range d.SystemMetadata {
+		header := systemHeaders[strings.ToLower(key)]
+		if header == "" {
+			return nil, fmt.Errorf("unsupported system metadata %s", key)
+		}
+		headers.Set(header, value)
+	}
+	for key, value := range d.UserMetadata {
+		headers.Set("X-Amz-Meta-"+key, value)
+	}
+	return headers, nil
+}
+
+// contentTypes is the table of Python's mimetypes module, which the AWS CLI
+// uses.
+//
+//go:embed content_types.txt
+var contentTypes string
+
+func contentType(name string) string {
+	// Leading dots start a name, not an extension.
+	base := strings.TrimLeft(path.Base(name), ".")
+	found := path.Ext(base)
+	switch found {
+	case ".svgz":
+		found = ".svg"
+	case ".tgz", ".taz", ".tz", ".tbz2", ".txz":
+		found = ".tar"
+	case ".gz", ".Z", ".bz2", ".xz", ".br":
+		found = path.Ext(strings.TrimSuffix(base, found))
+	}
+	if found == "" {
+		return ""
+	}
+	for _, want := range []string{found, strings.ToLower(found)} {
+		if _, rest, ok := strings.Cut("\n"+contentTypes, "\n"+want+" "); ok {
+			media, _, _ := strings.Cut(rest, "\n")
+			return media
+		}
+	}
+	return ""
+}

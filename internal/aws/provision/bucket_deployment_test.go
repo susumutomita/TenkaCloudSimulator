@@ -1,0 +1,230 @@
+package provision
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const deploymentBase = `"SourceBucketNames":["src"],"SourceObjectKeys":["dir/site.zip"],"DestinationBucketName":"dst"`
+
+func deploymentOf(t *testing.T, properties string) BucketDeployment {
+	t.Helper()
+	d, err := ParseBucketDeployment([]byte("{" + deploymentBase + properties + "}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func site(t *testing.T, files ...string) []byte {
+	t.Helper()
+	var archive bytes.Buffer
+	writer := zip.NewWriter(&archive)
+	for i := 0; i < len(files); i += 2 {
+		file, err := writer.Create(files[i])
+		if err == nil {
+			_, err = file.Write([]byte(files[i+1]))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return archive.Bytes()
+}
+
+func texts(files map[string][]byte) map[string]string {
+	result := map[string]string{}
+	for name, content := range files {
+		result[name] = string(content)
+	}
+	return result
+}
+
+func TestParseBucketDeployment(t *testing.T) {
+	d := deploymentOf(t, "")
+	if !bool(d.Extract && d.RetainOnDelete && d.Prune && d.OutputObjectKeys && d.WaitForDistributionInvalidation && !d.OutputObjectVersionIds) || !slices.Equal(d.DistributionPaths, []string{"/*"}) {
+		t.Errorf("unexpected defaults: %+v", d)
+	}
+	d = deploymentOf(t, `,"Extract":"false","Prune":"False","RetainOnDelete":false,"OutputObjectVersionIds":"true","DestinationBucketKeyPrefix":"/web/app"`)
+	if bool(d.Extract || d.Prune || d.RetainOnDelete || !d.OutputObjectVersionIds) || d.Prefix() != "web/app/" || !slices.Equal(d.DistributionPaths, []string{"/web/app/*"}) {
+		t.Errorf("unexpected values: %+v", d)
+	}
+	for prefix, want := range map[string]string{"": "", "/": "", "a": "a/", "a/": "a/"} {
+		if got := deploymentOf(t, `,"DestinationBucketKeyPrefix":"`+prefix+`"`).Prefix(); got != want {
+			t.Errorf("prefix %q became %q", prefix, got)
+		}
+	}
+	if d := deploymentOf(t, `,"DistributionPaths":["/a"]`); !slices.Equal(d.DistributionPaths, []string{"/a"}) {
+		t.Errorf("paths %q", d.DistributionPaths)
+	}
+	for name, properties := range map[string]string{
+		"no JSON":        `[`,
+		"no bucket":      `{"SourceBucketNames":["a"],"SourceObjectKeys":["b"]}`,
+		"no source":      `{"DestinationBucketName":"d"}`,
+		"missing key":    `{"SourceBucketNames":["a","b"],"SourceObjectKeys":["b"],"DestinationBucketName":"d"}`,
+		"excess markers": `{` + deploymentBase + `,"SourceMarkers":[{},{}]}`,
+		"not a boolean":  `{` + deploymentBase + `,"Prune":"maybe"}`,
+	} {
+		if _, err := ParseBucketDeployment([]byte(properties)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestDeploymentFiles(t *testing.T) {
+	d := deploymentOf(t, "")
+	d.SourceObjectKeys = []string{"one.zip", "two.zip"}
+	d.SourceMarkers = []map[string]any{{}, {"<<a>>": "A&B", "<<b>>": "x"}}
+	files, err := d.Files([][]byte{
+		site(t, "index.html", "<<a>>", "dir/", "", "dir/a.js", "first", "../../up.txt", "up", "/abs//./x.txt", "abs"),
+		site(t, "dir/a.js", "<<a>>\n<<b>><<a>>"),
+	})
+	want := map[string]string{"index.html": "<<a>>", "dir/a.js": "A&B\nxA&B", "up.txt": "up", "abs/x.txt": "abs"}
+	if err != nil || !maps.Equal(texts(files), want) {
+		t.Errorf("got %q, %v", texts(files), err)
+	}
+	d.Extract = false
+	if files, err := d.Files([][]byte{[]byte("one"), []byte("<<a>>")}); err != nil || !maps.Equal(texts(files), map[string]string{"one.zip": "one", "two.zip": "<<a>>"}) {
+		t.Errorf("without extraction: %q, %v", texts(files), err)
+	}
+	d.Extract = true
+	d.Exclude = []string{"dir/*"}
+	if files, err := d.Files([][]byte{site(t, "a", "", "dir/b", "")}); err != nil || !maps.Equal(texts(files), map[string]string{"a": ""}) {
+		t.Errorf("excluded files: %q, %v", texts(files), err)
+	}
+	if _, err := d.Files([][]byte{[]byte("text")}); err == nil {
+		t.Error("accepted text as an archive")
+	}
+	if _, err := d.Files([][]byte{site(t, "a\xff.txt", "")}); err == nil {
+		t.Error("accepted a name that is not UTF-8")
+	}
+}
+
+func TestReadEntryIsBounded(t *testing.T) {
+	archive := site(t, "a", "12345")
+	reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if content, err := readEntry(reader.File[0], 5); err != nil || string(content) != "12345" {
+		t.Errorf("%q %v", content, err)
+	}
+	if _, err := readEntry(reader.File[0], 4); err == nil {
+		t.Error("read more than the limit")
+	}
+}
+
+func TestMarkerEncodings(t *testing.T) {
+	for _, test := range []struct{ config, value, want string }{
+		{`{}`, `"a\"<b>"`, `a"<b>`},
+		{`{}`, `["a"]`, ""},
+		{`{"jsonEscape":"true"}`, `"a\"<b>"`, `a\"<b>`},
+		{`{"jsonEscape":true}`, `["a"]`, `["a"]`},
+		{`{"jsonEscape":true,"markerEncodings":{"m":"LITERAL"}}`, `"a\"b"`, `a"b`},
+		{`{"markerEncodings":{"m":"JSON_VALUE"}}`, `"a\"b"`, `"a\"b"`},
+		{`{"markerEncodings":{"m":"YAML_STRING"}}`, `"plain-1.x"`, `plain-1.x`},
+		{`{"markerEncodings":{"m":"YAML_STRING"}}`, `"a: b"`, `"a: b"`},
+		{`{"markerEncodings":{"m":"YAML_STRING"}}`, `"Yes"`, `"Yes"`},
+		{`{"markerEncodings":{"m":"YAML_STRING"}}`, `1`, ""},
+		{`{"markerEncodings":{"m":"OTHER"}}`, `"a"`, ""},
+	} {
+		var config markersConfig
+		var value any
+		if json.Unmarshal([]byte(test.config), &config) != nil || json.Unmarshal([]byte(test.value), &value) != nil {
+			t.Fatal(test)
+		}
+		if got, err := config.encode("m", value); got != test.want || (err != nil) != (test.want == "") {
+			t.Errorf("%s of %s: %q, %v", test.config, test.value, got, err)
+		}
+	}
+	d := deploymentOf(t, `,"SourceMarkers":[{"m":["a"]}]`)
+	if _, err := d.Files([][]byte{site(t, "a", "m")}); err == nil {
+		t.Error("accepted a list as literal text")
+	}
+	d = deploymentOf(t, `,"SourceMarkers":[{"m":["a"]}],"SourceMarkersConfig":[{"jsonEscape":"true"}]`)
+	if files, err := d.Files([][]byte{site(t, "a", "m")}); err != nil || string(files["a"]) != `["a"]` {
+		t.Errorf("%q %v", files, err)
+	}
+}
+
+func TestFilterFollowsTheLastMatch(t *testing.T) {
+	names := []string{"index.html", "assets/a.js", "assets/deep/b.css", "a[1].txt", "日本.txt", "a^b"}
+	for _, test := range []struct {
+		exclude, include []string
+		want             []string
+	}{
+		{nil, nil, names},
+		{[]string{"*"}, nil, nil},
+		{[]string{"*"}, []string{"assets/*"}, []string{"assets/a.js", "assets/deep/b.css"}},
+		{[]string{"assets/*"}, nil, []string{"index.html", "a[1].txt", "日本.txt", "a^b"}},
+		{[]string{"*"}, []string{"日?.txt", "*.htm?"}, []string{"index.html", "日本.txt"}},
+		{[]string{"*"}, []string{"a[[]1].txt", "a[!x]b"}, []string{"a[1].txt", "a^b"}},
+		{[]string{"*"}, []string{"a[^]b", "[a"}, []string{"a^b"}},
+		{[]string{"*"}, []string{"a[]^]b", "assets/[a-c].js"}, []string{"assets/a.js", "a^b"}},
+	} {
+		selected, err := BucketDeployment{Exclude: test.exclude, Include: test.include}.filter()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !selected(name) }); !slices.Equal(got, test.want) {
+			t.Errorf("exclude %q include %q: %q", test.exclude, test.include, got)
+		}
+	}
+	for _, d := range []BucketDeployment{{Exclude: []string{"[z-a]"}}, {Include: []string{"[z-a]"}}} {
+		if _, err := d.Files(nil); err == nil {
+			t.Errorf("%+v: accepted", d)
+		}
+		if _, err := d.Stale(nil, nil); err == nil {
+			t.Errorf("%+v: accepted", d)
+		}
+	}
+}
+
+func TestStale(t *testing.T) {
+	d := deploymentOf(t, `,"DestinationBucketKeyPrefix":"web","Exclude":["keep/*"]`)
+	keys := []string{"web/index.html", "web/old.js", "web/keep/a", "web/folder/", "website/x", "other"}
+	got, err := d.Stale(keys, map[string][]byte{"index.html": nil})
+	if err != nil || !slices.Equal(got, []string{"web/old.js"}) {
+		t.Errorf("%q %v", got, err)
+	}
+	d.Prune = false
+	if got, err := d.Stale(keys, nil); got != nil || err != nil {
+		t.Errorf("%q %v", got, err)
+	}
+}
+
+func TestDeploymentHeaders(t *testing.T) {
+	d := deploymentOf(t, `,"SystemMetadata":{"Cache-Control":"no-cache","acl":"private"},"UserMetadata":{"team":"web"}`)
+	headers, err := d.Headers("a/index.html")
+	if err != nil || !reflect.DeepEqual(map[string][]string(headers), map[string][]string{"Content-Type": {"text/html"}, "Cache-Control": {"no-cache"}, "X-Amz-Acl": {"private"}, "X-Amz-Meta-Team": {"web"}}) {
+		t.Errorf("%v %v", headers, err)
+	}
+	d.SystemMetadata = map[string]string{"content-type": "text/x"}
+	if headers, err := d.Headers("index.html"); err != nil || headers.Get("Content-Type") != "text/x" {
+		t.Errorf("%v %v", headers, err)
+	}
+	d.SystemMetadata = map[string]string{"grants": "all"}
+	if _, err := d.Headers("index.html"); err == nil || !strings.Contains(err.Error(), "grants") {
+		t.Errorf("unsupported metadata: %v", err)
+	}
+}
+
+func TestContentTypeFollowsPython(t *testing.T) {
+	for name, want := range map[string]string{
+		"a.js": "text/javascript", "a.CSS": "text/css", "d.ir/file": "", ".html": "", "..html": "", "a.svgz": "image/svg+xml", "a.tgz": "application/x-tar",
+		"a.js.gz": "text/javascript", "a.gz": "", ".gz": "", "a.woff2": "", "a.unknown": "", "a.": "", "a.map": "",
+	} {
+		if got := contentType("x/" + name); got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+}
