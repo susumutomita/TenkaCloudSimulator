@@ -394,7 +394,7 @@ therefore have the same result, and none of them counts as verified. Only the
 registered reply URLs protect the response.
 
 The [request rules](https://learn.microsoft.com/entra/identity-platform/single-sign-on-saml-protocol)
-of Entra apply. A request is one XML document without a document type. Its
+of Entra apply. A request is one XML document in UTF-8 without a document type. Its
 members have the order of the SAML schema, and `IssueInstant` is a UTC time that
 ends with `Z`. The name formats are persistent, email address, unspecified and
 transient.
