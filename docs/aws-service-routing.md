@@ -225,8 +225,9 @@ The simulator reads the template of `CreateStack`, `UpdateStack` and
 template names. An ARN can be text, or `Fn::Join` and both forms of `Fn::Sub` can
 make it from text, numbers and `AWS::Partition`, `AWS::Region` and
 `AWS::URLSuffix`. It can also be a branch of `Fn::If`. An ARN that depends on
-anything else goes to the emulator as it is. Tenka changes only the references
-that the emulator cannot resolve:
+anything else, or that a function makes longer than 2,048 bytes, goes to the
+emulator as it is. Tenka changes only the references that the emulator cannot
+resolve:
 
 - A copied policy is a customer managed policy under `/tenka/aws-managed/`. Its
   name starts with `tenka.`, and its ARN differs from the AWS managed one.

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -207,6 +208,50 @@ func TestExternalReadsTheMapOfASub(t *testing.T) {
 		got, before := at(decoded(t, rendered), "Resources"), any(parse(t, source).resources)
 		if text, _ := json.Marshal(got); strings.Contains(string(text), `"local"`) != (want != "") || want == "" && !reflect.DeepEqual(numbers(got), numbers(before)) {
 			t.Errorf("%s: sent %s", source, text)
+		}
+	}
+}
+
+// Each level of a nested Fn::Sub can repeat the text of the next one, so a small
+// template can stand for a text without a practical end.
+func TestExternalBoundsTheTextOfACall(t *testing.T) {
+	const policy = "arn:aws:iam::aws:policy/"
+	nested := func(depth int, text string) string {
+		value := `"` + text + `"`
+		for range depth {
+			value = `{"Fn::Sub":["${A}${A}",{"A":` + value + `}]}`
+		}
+		return `{"Fn::Sub":["` + policy + `x${A}",{"A":` + value + `}]}`
+	}
+	join := func(separator string, parts int) string {
+		return `{"Fn::Join":["` + separator + `",["` + policy + `"` + strings.Repeat(`,"x"`, parts) + `]]}`
+	}
+	long := strings.Repeat("x", maxConstant-len(policy))
+	for name, test := range map[string]struct{ value, want string }{
+		"short":                          {nested(3, "y"), policy + "x" + strings.Repeat("y", 8)},
+		"twice as long at each level":    {nested(20, "y"), ""},
+		"empty at each level":            {nested(60, ""), policy + "x"},
+		"text of the greatest length":    {`{"Fn::Sub":["` + policy + `${A}",{"A":"` + long + `"}]}`, policy + long},
+		"one character more":             {`{"Fn::Sub":["` + policy + `x${A}",{"A":"` + long + `"}]}`, ""},
+		"a list of the greatest length":  {`{"Fn::Join":["",["` + policy + `","` + long + `"]]}`, policy + long},
+		"a separator at the limit":       {`{"Fn::Join":["/",["arn:aws:iam::aws:policy","` + long + `"]]}`, policy + long},
+		"a list with one character more": {`{"Fn::Join":["x",["` + policy + `","` + long + `"]]}`, ""},
+		"a separator that repeats":       {join(strings.Repeat("s", 500), 500), ""},
+	} {
+		template := parse(t, `{"Resources":{"R":{"Type":"AWS::IAM::Role","Properties":{"ManagedPolicyArns":[`+test.value+`]}}}}`)
+		found := make(chan []string, 1)
+		go func() { found <- template.External(Types) }()
+		var want []string
+		if test.want != "" {
+			want = []string{test.want}
+		}
+		select {
+		case got := <-found:
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: found %d ARNs, %.80q", name, len(got), got)
+			}
+		case <-time.After(20 * time.Second):
+			t.Errorf("%s: no end", name)
 		}
 	}
 }

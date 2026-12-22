@@ -373,6 +373,22 @@ func results(value any, change func(any) any) any {
 // substitution matches a name in the text of Fn::Sub.
 var substitution = regexp.MustCompile(`\$\{[^}]*\}`)
 
+// maxConstant is more than an ARN needs. Without a limit, each level of nested
+// calls could double the text.
+const maxConstant = 2048
+
+// joined puts constant texts together, unless the result is too long.
+func joined(texts []string, separator string) (string, bool) {
+	size := -len(separator)
+	for _, text := range texts {
+		size += len(separator) + len(text)
+	}
+	if size > maxConstant {
+		return "", false
+	}
+	return strings.Join(texts, separator), true
+}
+
 // constant evaluates the forms CDK uses to build an ARN from pseudo
 // parameters. Anything that depends on the stack is not constant.
 func (t *Template) constant(value any) (string, bool) {
@@ -396,18 +412,25 @@ func (t *Template) constant(value any) (string, bool) {
 		pattern, values = pair[0], fields(pair[1])
 	}
 	if text, ok := pattern.(string); ok && values != nil {
-		constant := true
-		text = substitution.ReplaceAllStringFunc(text, func(name string) string {
-			name = name[2 : len(name)-1]
-			value, own := values[name]
-			if !own {
-				value = map[string]any{"Ref": name}
+		var texts []string
+		end, known := 0, map[string]string{} // A name can be used often, and its value can be another call.
+		for _, at := range substitution.FindAllStringIndex(text, -1) {
+			name := text[at[0]+2 : at[1]-1]
+			result, ok := known[name]
+			if !ok {
+				value, own := values[name]
+				if !own {
+					value = map[string]any{"Ref": name}
+				}
+				if result, ok = t.constant(value); !ok {
+					return "", false
+				}
+				known[name] = result
 			}
-			result, ok := t.constant(value)
-			constant = constant && ok
-			return result
-		})
-		return text, constant
+			texts = append(texts, text[end:at[0]], result)
+			end = at[1]
+		}
+		return joined(append(texts, text[end:]), "")
 	}
 	arguments, _ := call["Fn::Join"].([]any)
 	if len(arguments) != 2 {
@@ -426,7 +449,7 @@ func (t *Template) constant(value any) (string, bool) {
 		}
 		texts[i] = text
 	}
-	return strings.Join(texts, separator), true
+	return joined(texts, separator)
 }
 
 // Adapt rewrites values that the emulator cannot read or run, and reports any
