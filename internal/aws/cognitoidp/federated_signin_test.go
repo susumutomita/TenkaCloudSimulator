@@ -1206,13 +1206,23 @@ func TestFederatedLogoutEndsTheProvidersSession(t *testing.T) {
 			t.Errorf("%s: went to %s", name, w.Header().Get("Location"))
 		}
 	}
-	// A provider that left the pool or the profile is not asked.
-	session, path = begin(d)
-	d.provider.ProviderDetails["IDPSignout"] = "false"
-	r = visit(path)
-	r.AddCookie(session)
-	if w := d.serve(r); w.Header().Get("Location") != libraryHome {
-		t.Fatalf("went to %s", w.Header().Get("Location"))
+	// A provider that left the pool or the profile is not asked. Neither is
+	// another one that has its name now.
+	for name, change := range map[string]func(*poolProvider){
+		"no sign-out":         func(p *poolProvider) { p.ProviderDetails["IDPSignout"] = "false" },
+		"removed":             func(p *poolProvider) { p.ProviderName = "Other" },
+		"another address":     func(p *poolProvider) { p.ProviderDetails["MetadataURL"] = "https://127.0.0.1:9/metadata.xml" },
+		"a document":          func(p *poolProvider) { p.ProviderDetails["MetadataFile"] = "<EntityDescriptor/>" },
+		"of another protocol": func(p *poolProvider) { p.ProviderType = "OIDC" },
+	} {
+		d := openReadingDesk(t)
+		session, path := begin(d)
+		change(&d.provider)
+		r := visit(path)
+		r.AddCookie(session)
+		if w := d.serve(r); w.Header().Get("Location") != libraryHome || len(d.signIn.sessions) != 0 || len(d.signIn.logouts) != 0 {
+			t.Errorf("%s: went to %s", name, w.Header().Get("Location"))
+		}
 	}
 }
 
