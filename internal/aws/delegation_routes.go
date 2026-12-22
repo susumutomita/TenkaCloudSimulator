@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -60,11 +61,13 @@ func delegationFileError(path string, err error) error {
 }
 
 // readUnchanged returns up to one byte more than a policy may hold. A policy
-// that is cut short can still be valid and name other owners, so the file must
-// have the same size and time before and after. A writer that replaces the
-// file by renaming a finished one is never seen half way.
+// that is cut short can still be valid and name other owners, so two reads
+// must agree, and so must the size and time before and after them. That finds
+// most edits in place, not all: a writer can pause for longer than this takes.
+// A writer that renames a finished file over the old one is never seen half
+// way.
 func readUnchanged(file interface {
-	io.Reader
+	io.ReaderAt
 	Stat() (os.FileInfo, error)
 }) ([]byte, error) {
 	before, err := file.Stat()
@@ -74,7 +77,11 @@ func readUnchanged(file interface {
 	if !before.Mode().IsRegular() {
 		return nil, errors.New("not a regular file")
 	}
-	document, err := io.ReadAll(io.LimitReader(file, delegation.MaxPolicyBytes+1))
+	document, err := io.ReadAll(io.NewSectionReader(file, 0, delegation.MaxPolicyBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	again, err := io.ReadAll(io.NewSectionReader(file, 0, delegation.MaxPolicyBytes+1))
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +89,7 @@ func readUnchanged(file interface {
 	if err != nil {
 		return nil, err
 	}
-	if after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) || int64(len(document)) != min(before.Size(), delegation.MaxPolicyBytes+1) {
+	if !bytes.Equal(again, document) || after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) || int64(len(document)) != min(before.Size(), delegation.MaxPolicyBytes+1) {
 		return nil, errors.New("the file changed while it was read")
 	}
 	return document, nil

@@ -11,8 +11,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/iotest"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/delegation"
 )
 
 const delegateAll = `permit (principal == Emulator::"aws", action in [Action::"serve", Action::"provision"], resource);
@@ -71,6 +72,58 @@ permit (principal == Emulator::"tenka", action == Action::"expose", resource) wh
 				t.Fatalf("policy routes\n%v\nwant\n%v", sortedRoutes(got), want)
 			}
 		})
+	}
+}
+
+// Each case has a literal owner, so a change of the names that belong together
+// cannot pass unnoticed. The condition does not depend on the request.
+func TestDelegationPolicyKeepsNamesTogether(t *testing.T) {
+	for condition, want := range map[string]delegation.Owner{
+		`ResourceType::"AWS::Cognito::IdentityPool" in Service::"cognito-idp"`: delegation.Tenka,
+		`ResourceType::"AWS::ECR::PublicRepository" in Service::"ecr"`:         delegation.Tenka,
+		`ResourceType::"AWS::ECR::PublicRepository" in Service::"AWS::ECR"`:    delegation.Tenka,
+		`Service::"AWS::ECR" in Service::"ecr"`:                                delegation.AWS,
+	} {
+		guarded := strings.ReplaceAll(move("ssm"), ");", ") when { "+condition+" };")
+		policy, err := LoadDelegation(delegationFile(t, delegateAll+guarded))
+		if err != nil {
+			t.Errorf("%s: %v", condition, err)
+			continue
+		}
+		if owner, err := policy.Serve("ssm"); owner != want || err != nil {
+			t.Errorf("%s: %s serves ssm, want %s, error %v", condition, owner, want, err)
+		}
+	}
+}
+
+// A team can group types in a list, as this document does.
+func TestDelegationPolicyWithGroupedNames(t *testing.T) {
+	types := `[ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function",
+   ResourceType::"AWS::S3::BucketPolicy"].contains(resource)`
+	document := "// 担当の一覧。\n//   IAM ロール  追加の権限\n" + delegateAll +
+		`forbid (principal == Emulator::"aws", action == Action::"provision", resource) when {
+  ` + types + `
+};
+permit (principal == Emulator::"tenka", action == Action::"provision", resource) when {
+  ` + types + `
+};
+permit (principal == Emulator::"aws", action == Action::"expose", resource) when {
+  [Feature::"cloudfront.viewers", Feature::"browser.endpoints"].contains(resource)
+};
+`
+	policy, err := LoadDelegation(delegationFile(t, document))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind, want := range map[string]delegation.Owner{"AWS::IAM::Role": delegation.Tenka, "AWS::S3::BucketPolicy": delegation.Tenka, "AWS::S3::Bucket": delegation.AWS} {
+		if owner, err := policy.Provision(kind); owner != want || err != nil {
+			t.Errorf("%s: %s %v, want %s", kind, owner, err, want)
+		}
+	}
+	for feature, want := range map[string]bool{"browser.endpoints": true, "cloudfront.viewers": true, "sts.assumed-roles": false} {
+		if on, err := policy.Exposed(feature); on != want || err != nil {
+			t.Errorf("%s: %t %v", feature, on, err)
+		}
 	}
 }
 
@@ -182,80 +235,89 @@ func TestLoadDelegationRejectsUnusableFiles(t *testing.T) {
 	}
 }
 
-// watchedFile runs a change between the first look at a file and the read, or
-// between the read and the second look.
+// watchedFile runs a change in front of one of the calls that read a file.
 type watchedFile struct {
 	*os.File
-	beforeRead, afterRead func()
-	stats                 int
+	change     func()
+	calls, at  int
+	laterParts int // reads that did not start at the beginning
+}
+
+func (f *watchedFile) step() {
+	if f.calls++; f.calls == f.at {
+		f.change()
+	}
 }
 
 func (f *watchedFile) Stat() (os.FileInfo, error) {
-	if f.stats++; f.stats == 2 && f.afterRead != nil {
-		f.afterRead()
+	f.step()
+	return f.File.Stat()
+}
+
+func (f *watchedFile) ReadAt(p []byte, offset int64) (int, error) {
+	f.step()
+	if offset > 0 {
+		f.laterParts++
 	}
-	info, err := f.File.Stat()
-	if f.stats == 1 && f.beforeRead != nil {
-		f.beforeRead()
-	}
-	return info, err
+	return f.File.ReadAt(p, offset)
 }
 
 func TestPolicyThatChangesDuringTheReadIsRefused(t *testing.T) {
-	complete := delegateAll + move("ssm")
+	// Longer than one part of a read, with an owner at each end.
+	complete := delegateAll + move("ssm") + strings.Repeat("// padding\n", 200) + move("ssm")
+	other := strings.ReplaceAll(complete, "ssm", "sqs")
 	check := func(err error) {
 		t.Helper()
 		if err != nil {
-			t.Error(err)
+			t.Fatal(err)
 		}
 	}
 	past := time.Now().Add(-time.Hour)
-	overwrite := func(document string) func(string) {
-		return func(path string) { check(os.WriteFile(path, []byte(document), 0o600)) }
+	// read changes the file in front of one call and returns the calls made.
+	read := func(document string, keepTime bool, at int) (string, *watchedFile, error) {
+		path := delegationFile(t, complete)
+		check(os.Chtimes(path, past, past))
+		file, err := os.Open(path)
+		check(err)
+		defer file.Close()
+		watched := &watchedFile{File: file, at: at, change: func() {
+			check(os.WriteFile(path, []byte(document), 0o600))
+			if keepTime {
+				check(os.Chtimes(path, past, past))
+			}
+		}}
+		result, err := readUnchanged(watched)
+		return string(result), watched, err
 	}
-	// Some file systems keep coarse times, so a new size alone must be enough.
-	overwriteAtTheSameTime := func(document string) func(string) {
-		return func(path string) {
-			overwrite(document)(path)
-			check(os.Chtimes(path, past, past))
+	document, unchanged, err := read("", false, 0)
+	if err != nil || document != complete {
+		t.Fatalf("unchanged: %q %v", document, err)
+	}
+	if unchanged.laterParts < 2 {
+		t.Fatalf("the file is read in %d calls", unchanged.calls)
+	}
+	refused := func(err error) bool { return err != nil && err.Error() == "the file changed while it was read" }
+	for at := 2; at <= unchanged.calls; at++ {
+		// Some file systems keep coarse times, so a new size alone must be enough.
+		for name, document := range map[string]string{"cut short": delegateAll, "grown": complete + "// more\n", "emptied": ""} {
+			if got, _, err := read(document, true, at); !refused(err) {
+				t.Errorf("%s at call %d: %q %v", name, at, got, err)
+			}
+		}
+		if got, _, err := read(other, false, at); !refused(err) {
+			t.Errorf("same size at call %d: %q %v", at, got, err)
+		}
+		// With the old size and time, one finished document may be returned,
+		// but never parts of two.
+		if got, _, err := read(other, true, at); !refused(err) && (err != nil || got != complete && got != other) {
+			t.Errorf("same size and time at call %d: %q %v", at, got, err)
 		}
 	}
-	for name, change := range map[string]func(path string){
-		"cut short": overwriteAtTheSameTime(delegateAll),
-		"grown":     overwriteAtTheSameTime(complete + "// more\n"),
-		"emptied":   overwriteAtTheSameTime(""),
-		"same size": overwrite(strings.ReplaceAll(complete, "ssm", "sqs")),
-	} {
-		for _, late := range []bool{false, true} {
-			path := delegationFile(t, complete)
-			check(os.Chtimes(path, past, past))
-			file, err := os.Open(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			watched := &watchedFile{File: file, beforeRead: func() { change(path) }}
-			if late {
-				watched.beforeRead, watched.afterRead = nil, watched.beforeRead
-			}
-			if document, err := readUnchanged(watched); err == nil || err.Error() != "the file changed while it was read" {
-				t.Errorf("%s, after the read %t: %q %v", name, late, document, err)
-			}
-			check(file.Close())
-		}
-	}
-	file, err := os.Open(delegationFile(t, complete))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if document, err := readUnchanged(file); err != nil || string(document) != complete {
-		t.Errorf("unchanged: %q %v", document, err)
-	}
-	check(file.Close())
 }
 
 // stubFile fails at a chosen step or reports a size that the content lacks.
 type stubFile struct {
-	io.Reader
+	reads []io.ReaderAt
 	stats []func() (os.FileInfo, error)
 }
 
@@ -265,18 +327,31 @@ func (f *stubFile) Stat() (os.FileInfo, error) {
 	return next()
 }
 
+func (f *stubFile) ReadAt(p []byte, offset int64) (int, error) {
+	if offset == 0 && len(f.reads) > 1 {
+		defer func() { f.reads = f.reads[1:] }()
+	}
+	return f.reads[0].ReadAt(p, offset)
+}
+
+type failedRead struct{}
+
+func (failedRead) ReadAt([]byte, int64) (int, error) { return 0, io.ErrUnexpectedEOF }
+
 func TestPolicyThatCannotBeReadIsRefused(t *testing.T) {
-	path := delegationFile(t, delegateAll+move("ssm"))
+	complete := delegateAll + move("ssm")
+	path := delegationFile(t, complete)
 	good := func() (os.FileInfo, error) { return os.Stat(path) }
 	gone := func() (os.FileInfo, error) { return nil, io.ErrClosedPipe }
 	for name, tc := range map[string]struct {
 		file *stubFile
 		want error
 	}{
-		"first look":  {&stubFile{strings.NewReader(""), []func() (os.FileInfo, error){gone}}, io.ErrClosedPipe},
-		"read":        {&stubFile{iotest.ErrReader(io.ErrUnexpectedEOF), []func() (os.FileInfo, error){good, good}}, io.ErrUnexpectedEOF},
-		"second look": {&stubFile{strings.NewReader(delegateAll + move("ssm")), []func() (os.FileInfo, error){good, gone}}, io.ErrClosedPipe},
-		"short read":  {&stubFile{strings.NewReader(delegateAll), []func() (os.FileInfo, error){good, good}}, nil},
+		"first look":  {&stubFile{nil, []func() (os.FileInfo, error){gone}}, io.ErrClosedPipe},
+		"first read":  {&stubFile{[]io.ReaderAt{failedRead{}, strings.NewReader(complete)}, []func() (os.FileInfo, error){good, good}}, io.ErrUnexpectedEOF},
+		"second read": {&stubFile{[]io.ReaderAt{strings.NewReader(complete), failedRead{}}, []func() (os.FileInfo, error){good, good}}, io.ErrUnexpectedEOF},
+		"second look": {&stubFile{[]io.ReaderAt{strings.NewReader(complete)}, []func() (os.FileInfo, error){good, gone}}, io.ErrClosedPipe},
+		"short reads": {&stubFile{[]io.ReaderAt{strings.NewReader(delegateAll)}, []func() (os.FileInfo, error){good, good}}, nil},
 	} {
 		if document, err := readUnchanged(tc.file); err == nil || tc.want != nil && !errors.Is(err, tc.want) {
 			t.Errorf("%s: %q %v", name, document, err)

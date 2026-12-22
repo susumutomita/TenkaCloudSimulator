@@ -123,9 +123,7 @@ permit (principal == Emulator::"tenka", action == Action::"serve", resource == S
   request together. `resource == Service::"AWS::EC2"` in place of
   `resource in` stops the startup.
 - A `when` or `unless` condition is not checked that way. It can be false for
-  every request, and nothing reports that. Entities have no attributes or
-  tags, and the context is empty. A condition that cannot be evaluated, such
-  as `resource.tier == "x"`, stops the startup.
+  every request, and nothing reports that.
 - Resource types and namespaces are not checked against a list, because the
   AWS Emulator can support types that this simulator does not know. Each one
   that you name has a row in the printed list. Check its spelling there.
@@ -140,18 +138,45 @@ permit (principal == Emulator::"tenka", action == Action::"serve", resource == S
   exceptions. A list of `--aws-route` flags that leaves services out has no
   equivalent policy. An omitted service uses its native handler without a
   route. Keep using the flags if you depend on that.
-- The file is read once. A failed request stays with its owner. The file
-  cannot be combined with `--aws-route`.
-- To change the file, write a new one and rename it over the old one. A file
-  that is edited in place can look complete while its last statements are
-  still missing. Startup refuses a file that changes during the read, but it
-  cannot tell that a writer has paused. Check the owners with
-  `--print-aws-delegation`.
-- The file must be UTF-8 text in the
-  [Cedar grammar](https://docs.cedarpolicy.com/policies/syntax-grammar.html).
-  Comments start with `//`, and lines end with LF or CRLF. Block comments and
-  other control characters are refused. So are more than four `!` or `-`, or a
-  mix of both, in front of a value.
+- The file is read at startup only. A failed request stays with its owner. The
+  file cannot be combined with `--aws-route`.
+- To change the file, write a new one and rename it over the old one. Do not
+  edit it in place while the simulator starts. A half-written file can look
+  complete while its last statements are still missing. Startup reads the file
+  twice and stops if it sees a change, but it cannot see every change. Check
+  the owners with `--print-aws-delegation`.
+
+### What a policy file can contain
+
+The file uses a small part of Cedar. Cedar tools read some other parts
+differently, and a different reading could change an owner. Startup stops at
+the first text outside this part and prints its line and column, even if the
+text is valid Cedar.
+
+- Statements start with `permit` or `forbid` and end with `;`. Templates and
+  annotations such as `@id("one")` are refused. Use comments instead.
+- The principal and resource scopes accept `==`, `in`, `is` and `is … in`. The
+  action scope accepts `==`, `in` and `in [ … ]`. A scope has no parentheses.
+- Conditions in `when { … }` and `unless { … }` combine tests with `&&` and
+  `||`. Parentheses can group tests, up to 16 levels deep. One `!` can stand
+  in front of `( … )` or `[ … ].contains( … )`.
+
+| Test | Example |
+|---|---|
+| `==`, `!=` | `resource != Service::"ssm"` |
+| `in` | `resource in [Service::"ssm", Service::"iam"]` |
+| `is` | `resource is Operation`, `resource is Operation in Service::"codebuild"` |
+| `.contains` | `[Service::"ssm", Service::"iam"].contains(resource)` |
+
+- A test compares `principal`, `action`, `resource` and names such as
+  `Service::"ssm"`. A list holds one or more names. Numbers, booleans, other
+  strings, attributes, `context`, `has`, `like`, `if` and functions are refused.
+- A name has no backslash, control character or line break between its quotes.
+- An AWS namespace or type that the simulator does not know has 1 to 64 ASCII
+  letters or digits in each part after `AWS::`.
+- The file is a regular file with at most 65,536 bytes of UTF-8 text. Comments
+  start with `//`. Lines end with LF or CRLF. Block comments and other control
+  characters are refused.
 
 ## Loopback CloudFront viewers
 

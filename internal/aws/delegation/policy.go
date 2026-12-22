@@ -63,10 +63,6 @@ var signingNames = map[string]string{
 var resourceType = regexp.MustCompile(`^AWS::[A-Za-z0-9]{1,64}::[A-Za-z0-9]{1,64}$`)
 var namespaceName = regexp.MustCompile(`^AWS::[A-Za-z0-9]{1,64}$`)
 
-// The library names a position in front of the text it quotes. Some errors
-// have none, and the quoted text can look like one.
-var parsePosition = regexp.MustCompile(`^parser error: (?:parse error at )?<input>:([1-9][0-9]*:[1-9][0-9]*)\b`)
-
 // AnyOther stands for every resource type outside the namespaces in Table.
 // "*" cannot appear in a document, so no statement can name it.
 const AnyOther = "*"
@@ -101,16 +97,13 @@ func Parse(name string, document []byte, universe Universe) (*Policy, error) {
 	}
 	if at := refused(document); at >= 0 {
 		line, column := place(document, at)
-		return nil, fmt.Errorf("invalid delegation policy %q at line:column %d:%d", name, line, column)
+		return nil, fmt.Errorf("unsupported syntax in delegation policy %q at line:column %d:%d", name, line, column)
 	}
 	statements, err := cedar.NewPolicyListFromBytes("", document)
 	if err != nil {
-		// The library quotes the text it stopped at. A mistyped path can name
-		// an unrelated private file, so report the position alone.
-		if position := parsePosition.FindStringSubmatch(err.Error()); position != nil {
-			return nil, fmt.Errorf("invalid delegation policy %q at line:column %s", name, position[1])
-		}
-		return nil, fmt.Errorf("invalid delegation policy %q: a literal is out of range or malformed", name)
+		// The syntax check leaves the library nothing to refuse. Its message
+		// would quote the document, which can be an unrelated private file.
+		return nil, fmt.Errorf("invalid delegation policy %q", name)
 	}
 	if len(statements) == 0 {
 		return nil, fmt.Errorf("delegation policy %q has no statements", name)
@@ -263,8 +256,8 @@ func (p *Policy) permitted(action string, resource cedar.EntityUID) ([]Owner, er
 	var result []Owner
 	for _, owner := range owners {
 		decision, diagnostic := cedar.Authorize(p.set, entities, request(owner, action, resource))
-		// Cedar skips a statement it cannot evaluate. A skipped forbid would
-		// silently change the owner, so treat it as a broken document.
+		// Cedar skips a statement it cannot evaluate. The syntax check admits
+		// none, but a skipped forbid would silently change the owner.
 		if len(diagnostic.Errors) != 0 {
 			// The evaluator's message can repeat text of any length from the file.
 			return nil, fmt.Errorf("cannot evaluate the delegation policy statement at line %d for %s %s", diagnostic.Errors[0].Position.Line, action, resource)
@@ -380,7 +373,6 @@ func (p *Policy) checkNames(statements cedar.PolicyList) error {
 		if err != nil {
 			return fmt.Errorf("cannot read the delegation policy statement at line %d", statement.Position().Line)
 		}
-		// An annotation names nothing. It has no effect on a decision.
 		for _, clause := range []string{"principal", "action", "resource", "conditions"} {
 			kinds := scopeKinds[clause]
 			walkEntities(clauses[clause], func(kind, id string) {

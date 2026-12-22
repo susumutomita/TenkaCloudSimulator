@@ -17,7 +17,7 @@ func TestLineEndingsDoNotHideStatements(t *testing.T) {
 		moved := strings.ReplaceAll(base+override+permit, "\n", ending)
 		p, err := Parse("test.cedar", []byte(moved), universe)
 		if !accepted {
-			if want := `invalid delegation policy "test.cedar" ` + position; err == nil || err.Error() != want {
+			if want := `unsupported syntax in delegation policy "test.cedar" ` + position; err == nil || err.Error() != want {
 				t.Errorf("%q: error %v, want %s", ending, err, want)
 			}
 		} else if err != nil {
@@ -36,89 +36,206 @@ func TestLineEndingsDoNotHideStatements(t *testing.T) {
 	}
 }
 
-// Each document is one condition of a statement that moves nothing.
-func TestOnlyTheCedarGrammarIsAccepted(t *testing.T) {
-	const head = `forbid (principal == Emulator::"tenka", action, resource) when { `
-	condition := func(text string) []byte { return []byte(base + head + text + " };") }
+func TestPermittedStatements(t *testing.T) {
 	for _, valid := range []string{
-		"!!!!true", "!!(!!!false)", "!!!!(!!!!true)", "[!!!!true, !!!!false].contains(!!!!true)", "!!!!true || !!!!false && !!!!true", "if !!!!true then !!!!true else !!!!false",
-		"----1 == 1", "1 ----- 2 == 3", "1 - ----1 * ----1 == 0", "-(----1) < 0", "(1) ----- 1 == 2", `"a" ----- 1 == 2`, "{a: 1} ----- 1 == 2", "{_a: 1}._a ----- 1 == 2", "{a: 1}.a ----- 1 == 2", `{"a": 1}["a"] ----- 1 == 2`, "if true then ----1 == 1 else false",
-		"!(-1 == 1)", "! ! // two of four\n ! !\ttrue", "1 - 2 - 3 - 4 - 5 - 6 < 0",
-		`"// no comment" != "/* no comment */"`, `"\"!!!!!" != "\\"`, `"所有者" != "a"`, "true // 所有者 /* !!!!! \"", "true // a\r\n && true", "// \ufffd\n true",
-		`"a*b" like "a\*b" && "ab" like "a*"`, `{"if": 1, then: 2}.then <= 2 && 1 >= 1 && 1 > 0 && 0 < 1 && 1 + 1 != 3`, `ip("127.0.0.1").isLoopback() && [] has a == false || true`,
+		`forbid (principal, action, resource);`,
+		`forbid (principal in Emulator::"tenka", action == Action::"serve", resource in Service::"s3");`,
+		`forbid (principal is Emulator, action in Action::"serve", resource is Service);`,
+		`forbid (principal is Emulator in Emulator::"tenka", action in [Action::"serve", Action::"expose"], resource is Operation in Service::"codebuild");`,
+		`forbid (principal, action, resource) when { principal == Emulator::"tenka" } unless { action != Action::"serve" };`,
+		`forbid (principal, action, resource) when { resource in principal && !(resource is Service) || !([Service::"s3"].contains(resource)) };`,
+		`forbid (principal, action, resource) when { resource in [Service::"s3", Service::"iam"] && resource is Service in [Service::"s3"] && resource is Service in resource };`,
+		`forbid (principal, action, resource) when { ![Service::"s3", Service::"iam"].contains(resource) };`,
+		"forbid(principal,action,resource)when{resource==Service::\"s3\"};",
+		"\tforbid // \"所有者\" /* { ' \\ \ufffd\r\n\t( principal ,\taction , resource )\r\n when { resource // }\n == Service // a\n :: // b\n \"s3\" } ;// the end",
 	} {
-		if at := refused(condition(valid)); at >= 0 {
-			t.Errorf("%s: refused at %q", valid, condition(valid)[at:])
+		if at := refused([]byte(base + valid)); at >= 0 {
+			t.Errorf("%s: refused at %q", valid, (base + valid)[at:])
 		}
 	}
-	for _, valid := range []string{"!!!!true", "!!(!!!false)", "1 ----- 2 == 3", "// a /* \" !!!!!\r\n true", `"/* */" == "//"`, "// 所有者\n true"} {
-		if _, err := Parse("test.cedar", condition(valid), universe); err != nil {
-			t.Errorf("%s: %v", valid, err)
-		}
-	}
-	// The mark ‸ stands in front of the refused character.
+}
+
+// The subset leaves out valid Cedar on purpose: numbers, attributes, patterns,
+// extension calls and escapes can mean something else to another Cedar tool.
+// The mark ‸ stands in front of the refused text.
+func TestEverythingElseIsRefused(t *testing.T) {
+	const head = `forbid (principal == Emulator::"tenka", action, resource) `
 	for name, text := range map[string]string{
-		"five not":               "!!!!‸!false",
-		"five negations":         "----‸-1 < 0",
-		"five after an operator": "1 - ----‸-1 < 0",
-		"five after a word":      "if ----‸-1 < 0 then true else false",
-		"five after then":        "if true then ----‸-1 < 0 else false",
-		"five after else":        "if true then true else ----‸-1 < 0",
-		"five after in":          "resource in ----‸-1",
-		"five with a comment":    "!! // two\n !!‸!true",
-		"five in a list":         "[1, ----‸-1].contains(1)",
-		"mixed":                  "!‸-1 == 1",
-		"mixed the other way":    "-‸!true == 1",
-		"block comment":          "true ‸/* forbid (principal, action, resource); */",
-		"open block comment":     "true ‸/* a",
-		"block after a comment":  "// a\n ‸/* b */ true",
-		"division":               "4 ‸/ 2 == 2",
-		"remainder":              "4 ‸% 2 == 2",
-		"assignment":             "1 ‸= 1",
-		"slot":                   "resource == ‸?resource",
-		"single and":             "true ‸& true",
-		"single or":              "true ‸| true",
-		"open string":            "resource == ‸\"a",
-		"string over two lines":  "\"a\" == ‸\"a\nb\"",
-		"escaped line break":     "\"a\" == ‸\"a\\\nb\"",
-		"wide letter":            "‸é == 1",
-		"wide space":             "true‸\u00a0",
-		"line separator":         "true‸\u2028",
-		"byte order mark":        "‸\ufefftrue",
-		"form feed":              "true‸\f",
-		"vertical tab":           "true‸\v",
-		"return":                 "true‸\r && true",
-		"return in a comment":    "true // a‸\r && true",
-		"return in a string":     "\"a‸\rb\" == \"a\"",
-		"two returns":            "true‸\r\r\n",
-		"NUL":                    "true ‸\x00",
-		"NUL in a comment":       "// ‸\x00\n true",
-		"NUL in a string":        "\"‸\x00\" == \"a\"",
-		"delete":                 "// ‸\x7f\n true",
-		"next line":              "// ‸\u0085\n true",
-		"escape":                 "\"‸\x1b[2J\" == \"a\"",
-		"half a letter":          "// 所‸\xe6\n true",
-		"half a letter in text":  "\"‸\xff\" == \"a\"",
-		"quote":                  "‸'a' == 'a'",
-		"dollar":                 "‸$a == 1",
+		"annotation":              `‸@id("one") forbid (principal, action, resource);`,
+		"other effect":            `‸allow (principal, action, resource);`,
+		"wrong order":             `forbid (‸action, principal, resource);`,
+		"missing resource":        `forbid (principal, action‸);`,
+		"second comma":            `forbid (principal, action, resource‸,);`,
+		"no semicolon":            `forbid (principal, action, resource) ‸`,
+		"slot":                    `forbid (principal == ‸?principal, action, resource);`,
+		"slot in":                 `forbid (principal, action, resource in ‸?resource);`,
+		"principal list":          `forbid (principal in ‸[Emulator::"aws"], action, resource);`,
+		"resource list":           `forbid (principal, action, resource in ‸[Service::"s3"]);`,
+		"action kind":             `forbid (principal, action ‸is Action, resource);`,
+		"equal action list":       `forbid (principal, action == ‸[Action::"serve"], resource);`,
+		"parentheses in a scope":  `forbid (principal, action, resource == ‸(Service::"s3"));`,
+		"not in a scope":          `forbid (principal, action, resource ‸!= Service::"s3");`,
+		"nested type":             `forbid (principal, action, resource is Service‸::Other);`,
+		"entity without a name":   `forbid (principal, action, resource == Service‸);`,
+		"entity with a word":      `forbid (principal, action, resource == Service::‸s3);`,
+		"text as a type":          `forbid (principal, action, resource is ‸"Service");`,
+		"no colons":               `forbid (principal, action, resource == Service‸"s3");`,
+		"type in a list":          `forbid (principal is Emulator in ‸[Emulator::"aws"], action, resource);`,
+		"action in a variable":    `forbid (principal, action in action‸, resource);`,
+		"open action list":        `forbid (principal, action in [Action::"serve", resource‸);`,
+		"empty action list":       `forbid (principal, action in [‸], resource);`,
+		"trailing comma":          `forbid (principal, action in [Action::"serve", ‸], resource);`,
+		"variable in a list":      `forbid (principal, action in [action‸], resource);`,
+		"other clause":            head + `‸if { resource == Service::"s3" };`,
+		"empty condition":         head + `when { ‸};`,
+		"open condition":          head + `when { resource == Service::"s3" ‸; };`,
+		"boolean":                 head + `when { ‸true };`,
+		"variable alone":          head + `when { resource ‸};`,
+		"entity alone":            head + `when { Service::"s3" ‸};`,
+		"list alone":              head + `when { [Service::"s3"] ‸};`,
+		"text":                    head + `when { ‸"a" == "a" };`,
+		"pattern":                 head + `when { ‸"ssm" like "s*" };`,
+		"like":                    head + `when { resource ‸like "s*" };`,
+		"attribute":               head + `when { resource‸.tier == Service::"s3" };`,
+		"index":                   head + `when { resource‸["tier"] == Service::"s3" };`,
+		"has":                     head + `when { resource ‸has tier };`,
+		"tag":                     head + `when { resource‸.hasTag("tier") };`,
+		"context alone":           head + `when { context ‸== Service::"s3" };`,
+		"context":                 head + `when { context‸.tier == Service::"s3" };`,
+		"number":                  head + `when { ‸1 == 1 };`,
+		"negative number":         head + `when { ‸-1 < 0 };`,
+		"order":                   head + `when { resource ‸< Service::"s3" };`,
+		"sum":                     head + `when { resource ‸+ resource == resource };`,
+		"record":                  head + `when { ‸{a: resource} == resource };`,
+		"if":                      head + `when { ‸if resource == resource then resource == resource else resource == resource };`,
+		"extension":               head + `when { decimal‸("+1.0") == decimal("1.0") };`,
+		"two negations":           head + `when { !‸!(resource == Service::"s3") };`,
+		"not without parentheses": head + `when { !‸resource == Service::"s3" };`,
+		"chain":                   head + `when { resource == Service::"s3" ‸== resource };`,
+		"parentheses as a value":  head + `when { (resource ‸) == Service::"s3" };`,
+		"test as a value":         head + `when { (resource == Service::"s3") ‸== resource };`,
+		"missing operand":         head + `when { resource == ‸};`,
+		"missing test":            head + `when { resource == Service::"s3" && ‸};`,
+		"equal list":              head + `when { resource == ‸[Service::"s3"] };`,
+		"empty list":              head + `when { [‸].contains(resource) };`,
+		"other method":            head + `when { [Service::"s3"].‸containsAll([Service::"s3"]) };`,
+		"contains of a test":      head + `when { [Service::"s3"].contains(resource ‸== resource) };`,
+		"contains without a list": head + `when { resource‸.contains(resource) };`,
+		"result of contains":      head + `when { [Service::"s3"].contains(resource) ‸== resource };`,
+		"open list":               head + `when { [Service::"s3" ‸.contains(resource) };`,
+		"later variable":          head + `when { [Service::"s3", resource‸].contains(resource) };`,
+		"mixed list":              head + `when { [Service::"s3", ‸1].contains(resource) };`,
+		"single and":              head + `when { resource == resource ‸& resource == resource };`,
+		"single or":               head + `when { resource == resource ‸| resource == resource };`,
+		"assignment":              head + `when { resource ‸= resource };`,
+		"escape":                  head + `when { resource == Service::‸"s\x33" };`,
+		"escaped quote":           head + `when { resource == Service::‸"s3\"" };`,
+		"open string":             head + `when { resource == Service::‸"s3 };`,
+		"tab in a string":         head + "when { resource == Service::‸\"s\t3\" };",
+		"string over two lines":   head + "when { resource == Service::‸\"s\n3\" };",
+		"single quotes":           head + `when { resource == Service::‸'s3' };`,
+		"split colons":            head + `when { resource == Service‸: :"s3" };`,
+		"block comment":           head + `‸/* unless { resource == resource } */;`,
+		"wide letter":             `forbid (principal, action, resource is ‸é);`,
+		"wide space":              "forbid‸\u00a0(principal, action, resource);",
+		"line separator":          "forbid‸\u2028(principal, action, resource);",
+		"byte order mark":         "‸\ufeffforbid (principal, action, resource);",
+		"form feed":               "forbid‸\f(principal, action, resource);",
+		"vertical tab":            "forbid‸\v(principal, action, resource);",
+		"return":                  "forbid‸\r(principal, action, resource);",
+		"return in a comment":     "// a‸\rforbid (principal, action, resource);",
+		"return in a string":      "forbid (principal, action, resource == Service::\"s‸\r3\");",
+		"two returns":             "‸\r\r\nforbid (principal, action, resource);",
+		"NUL":                     "// ‸\x00\n",
+		"NUL in a string":         "forbid (principal, action, resource == Service::\"‸\x00\");",
+		"delete":                  "// ‸\x7f\n",
+		"next line":               "// ‸\u0085\n",
+		"terminal escape":         "// ‸\x1b[2J\n",
+		"half a letter":           "// 所‸\xe6\n",
 	} {
 		before, after, _ := strings.Cut(text, "‸")
-		document := condition(before + after)
-		if at := refused(document); at != len(base+head+before) {
-			t.Errorf("%s: refused at %d, want %d", name, at, len(base+head+before))
+		document := []byte(base + before + after)
+		if at := refused(document); at != len(base+before) {
+			t.Errorf("%s: refused at %d, want %d", name, at-len(base), len(before))
 		}
-		if _, err := Parse("test.cedar", document, universe); err == nil || !strings.HasPrefix(err.Error(), `invalid delegation policy "test.cedar" at line:column `) {
+		if _, err := Parse("test.cedar", document, universe); err == nil || !strings.HasPrefix(err.Error(), `unsupported syntax in delegation policy "test.cedar" at line:column 2:`) {
 			t.Errorf("%s: error %v", name, err)
+		}
+	}
+}
+
+func TestReservedWordsAreNoTypes(t *testing.T) {
+	for _, word := range []string{"__cedar", "else", "false", "has", "if", "in", "is", "like", "then", "true"} {
+		for _, text := range []string{`resource is ‸` + word + ` };`, `resource == ‸` + word + `::"x" };`, `‸` + word + `::"x" == resource };`, `resource in [‸` + word + `::"x"] };`} {
+			before, after, _ := strings.Cut(base+`forbid (principal, action, resource) when { `+text, "‸")
+			if at := refused([]byte(before + after)); at != len(before) {
+				t.Errorf("%s: refused at %d, want %d", text, at, len(before))
+			}
+		}
+	}
+	for _, word := range []string{"principal", "when", "context", "_", "iff", "T1"} {
+		if _, err := Parse("test.cedar", []byte(base+`forbid (principal, action, resource == `+word+`::"x");`), universe); err == nil || !strings.Contains(err.Error(), "unknown name "+word+`::"x"`) {
+			t.Errorf("%s: error %v", word, err)
+		}
+	}
+}
+
+func TestParenthesesAreBounded(t *testing.T) {
+	nested := func(depth int) []byte {
+		return []byte(base + `forbid (principal, action, resource) when { ` + strings.Repeat("(", depth) + `resource == Feature::"stack.extension"` + strings.Repeat(")", depth) + ` && (resource == resource) };`)
+	}
+	if _, err := Parse("test.cedar", nested(16), universe); err != nil {
+		t.Error(err)
+	}
+	if at := refused(nested(17)); at != strings.Index(string(nested(17)), "((")+16 {
+		t.Errorf("refused at %d", at)
+	}
+}
+
+// The conditions decide the same with cedar-policy 4.16.0.
+func TestConditionsSelectTheOwner(t *testing.T) {
+	for condition, moved := range map[string][]string{
+		`resource == Service::"s3"`:                                                                            {"s3"},
+		`resource != Service::"s3"`:                                                                            {"codebuild", "dynamodb", "ec2", "iam"},
+		`resource in Service::"codebuild"`:                                                                     {"codebuild", "codebuild:CreateProject", "codebuild:ListProjects"},
+		`resource in [Service::"s3", Service::"iam"]`:                                                          {"iam", "s3"},
+		`[Service::"s3", Service::"codebuild"].contains(resource)`:                                             {"codebuild", "s3"},
+		`resource is Operation`:                                                                                {"codebuild:CreateProject", "codebuild:ListProjects"},
+		`resource is Service in Service::"codebuild"`:                                                          {"codebuild"},
+		`resource is Operation in [Service::"s3", Service::"codebuild"]`:                                       {"codebuild:CreateProject", "codebuild:ListProjects"},
+		`resource == Service::"s3" || resource == Service::"iam" && action == Action::"provision"`:             {"s3"},
+		`(resource == Service::"s3" || resource == Service::"iam") && action == Action::"serve"`:               {"iam", "s3"},
+		`!(resource is Operation) && ![Service::"s3", Service::"iam", Service::"ec2"].contains(resource)`:      {"codebuild", "dynamodb"},
+		`action == Action::"provision" || resource == Service::"s3" // || resource == Service::"iam"` + "\n":   {"s3"},
+		`Operation::"codebuild:ListProjects" in resource && principal in [Emulator::"aws", Emulator::"tenka"]`: {"codebuild", "codebuild:ListProjects"},
+	} {
+		if strings.Contains(condition, "!=") {
+			condition += " && resource is Service"
+		}
+		moves := ` when { ` + condition + ` } when { action == Action::"serve" };`
+		rows, err := parse(t, base+`forbid (principal == Emulator::"aws", action, resource)`+moves+`permit (principal == Emulator::"tenka", action, resource)`+moves).Table()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, row := range rows {
+			if row.Owner == Tenka {
+				got = append(got, row.Resource)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, moved) {
+			t.Errorf("%s: moved %v, want %v", condition, got, moved)
 		}
 	}
 }
 
 func TestPositionsCountLinesAndCharacters(t *testing.T) {
 	for document, want := range map[string]string{
-		"\x00": "1:1", "\n\x00": "2:1", "// 所有者\x00": "1:7", "\r\n\r\n /*": "3:2", base + "\x00": "2:1", base + "// 所\n  $": "3:3", "permit (": "1:9", "\"所\" $": "1:5",
+		"\x00": "1:1", "\n\x00": "2:1", "// 所有者\x00": "1:7", "\r\n\r\n /*": "3:2", base + "\x00": "2:1", base + "// 所\n  $": "3:3", "permit (": "1:9", "permit (principal == Emulator::\"所\" $": "1:36",
 	} {
-		_, err := Parse("test.cedar", []byte(document), universe)
-		if want := `invalid delegation policy "test.cedar" at line:column ` + want; err == nil || err.Error() != want {
+		_, err := Parse("test\n.cedar", []byte(document), universe)
+		if want := `unsupported syntax in delegation policy "test\n.cedar" at line:column ` + want; err == nil || err.Error() != want {
 			t.Errorf("%q: error %v, want %s", document, err, want)
 		}
 	}
