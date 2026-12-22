@@ -205,9 +205,13 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 }
 
 // startDocker starts the Docker daemon of the image, as the images of CodeBuild
-// do in privileged mode.
+// do in privileged mode. In a privileged container, the AppArmor profiles of
+// the engine's host apply to programs with the same path. The one of Ubuntu for
+// unix_chkpwd ignores the capabilities of root, so sudo would fail in an image
+// whose root may not read /etc/shadow without them, such as Amazon Linux.
 func (h *buildHost) startDocker(ctx context.Context) error {
-	const script = `command -v dockerd > /dev/null || exit 3
+	const script = `chmod u+r /etc/shadow 2> /dev/null
+command -v dockerd > /dev/null || exit 3
 log=${0%/*}/docker.log
 dockerd > "$log" 2>&1 &
 for second in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do

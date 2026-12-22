@@ -212,7 +212,7 @@ func dockerBuild(t *testing.T, commands map[string]string) (*buildHost, string, 
 
 func TestAPrivilegedBuildHasADockerDaemon(t *testing.T) {
 	mark := filepath.Join(t.TempDir(), "started")
-	h, dir, _ := dockerBuild(t, map[string]string{"dockerd": "echo $SSL_CERT_FILE > " + mark, "docker": "test -s " + mark, "sleep": "exec /bin/sleep 0.05"})
+	h, dir, _ := dockerBuild(t, map[string]string{"dockerd": "echo $SSL_CERT_FILE > " + mark, "docker": "test -s " + mark, "sleep": "exec /bin/sleep 0.05", "chmod": "echo $@ >> " + mark + ".modes; exit 1"})
 	if _, err := h.Open(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -222,6 +222,9 @@ func TestAPrivilegedBuildHasADockerDaemon(t *testing.T) {
 	}
 	if bundle, _ := os.ReadFile(mark); strings.TrimSpace(string(bundle)) != agentCABundle {
 		t.Errorf("the daemon trusts %s", bundle)
+	}
+	if modes, _ := os.ReadFile(mark + ".modes"); string(modes) != "u+r /etc/shadow\n" {
+		t.Errorf("chmod %s", modes)
 	}
 }
 

@@ -405,7 +405,9 @@ A project with `privilegedMode` can run `docker build` and push the image to
 Amazon ECR. Start the simulator with `--build-privileged`, and use a build image
 that contains `docker` and `dockerd`. As in CodeBuild, the Docker daemon runs
 before the first command. Its images and layers are in a volume that disappears
-with the container.
+with the container. `sudo` works too: the simulator lets the root user of the
+container read `/etc/shadow`, because AppArmor on an Ubuntu host refuses it
+otherwise.
 
 A privileged container controls the host of the container engine. Use this option
 only for builds that may do so. A project without `privilegedMode` still runs
