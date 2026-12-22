@@ -1,164 +1,269 @@
 {
   "version": 1,
-  "base_sha": "4a7e4ab970e5da5a74161498c2d0e88945c6f8fc",
+  "base_sha": "5bf7a55449968f24111064952075efac69a4021c",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "fb67b6738d70817efd72aa2e05aa95f969452a9eb74425c69796de6143defe03",
+      "sha256": "51b89d5de10ac33cc227e1bcd9e28bde74e93a65b05cc70a502db0d1757976fb",
       "disposition": "documentation",
-      "reason": "Documents the supported request forms and the limits of provider ownership.",
+      "reason": "Documents or validates the delegation policy without changing runtime behavior.",
+      "models": []
+    },
+    {
+      "path": "cmd/simulator/delegation_test.go",
+      "sha256": "1b160d36d9abf8ac2fc18372daab7db0c054b51fa2e251939671856504cbd724",
+      "disposition": "modeled",
+      "reason": "Exercises startup refusals and the printed owner table.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/main.go",
+      "sha256": "9ce7e35121188532ca36497ae4bacef4e5da83355ac3f7804ef99252fce27d75",
+      "disposition": "modeled",
+      "reason": "Converts an accepted policy to route assignments before the existing startup checks. Request handling is unchanged.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "docs/aws-delegation.cedar",
+      "sha256": "a0e31aafac582177f109408c88dbea49df1ee621fc153396ddaebf241353dd0d",
+      "disposition": "documentation",
+      "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "e6f6d1181ee4de94a511f6bcddbb45e6b786fab31f4c601a4b373740946d0336",
+      "sha256": "d5a217e6bd7f510f0d21b55a3b6c50e95054bf84a2abf3fbc19e80c97ea2a1a5",
       "disposition": "documentation",
-      "reason": "Documents the supported request forms and the limits of provider ownership.",
+      "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "69003d88978208e961d327bf930d59fb2ef145476dbb8a4621b8c8668df3db14",
+      "sha256": "025ffc953039e37b58b88c1f6ba6b05196f4d3e8dd3c97cf433c82a05de62fb9",
       "disposition": "documentation",
-      "reason": "Documents the supported request forms and the limits of provider ownership.",
+      "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
     },
     {
-      "path": "internal/aws/cloudformation.go",
-      "sha256": "08c6cfcf5e4d24a163a30d108bacc17924e066a4c5381d22cce1b0a9cc341db3",
+      "path": "formal/AWSDelegationPolicy.cfg",
+      "sha256": "41db65fe3b0c6a11ebefdd948f65597de300b9152b211fc9fac3b7c0267bde3b",
       "disposition": "modeled",
-      "reason": "Requires native IAM ownership for catalog attachments and preserves the existing checked transaction for roles with inline policies.",
+      "reason": "Selects the checked invariants.",
       "models": [
         {
-          "id": "IAMBuiltinPinTransaction",
+          "id": "AWSDelegationPolicy",
           "properties": [
-            "PinPreserved",
-            "RequestedAttachmentACK",
-            "FailureAtomic",
-            "CustomerFrame"
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
           ],
-          "limits": "The model describes an admitted pin transaction. Role classification, route selection, and actual document contents require implementation tests."
-        },
-        {
-          "id": "CFNNativeIAMTransaction",
-          "properties": [
-            "AdmissionSound",
-            "RequestedStateACK",
-            "FailureAtomic"
-          ],
-          "limits": "Covers native transaction effects, not the concrete IAM route configuration or SDK serialization."
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
         }
       ]
     },
     {
-      "path": "internal/aws/iam_cfn_pinned_inline_test.go",
-      "sha256": "f5f00209adc6133205e500664443ef4854b5fa428313f1b3918f4115c5c05e48",
-      "disposition": "test-support",
-      "reason": "Exercises successful operations and refusals without changing runtime behavior.",
+      "path": "formal/AWSDelegationPolicy.tla",
+      "sha256": "e540687f557d1ae927385d0faced6e96f72daeb4cbf2a464f8f27b2476d0bdd3",
+      "disposition": "modeled",
+      "reason": "Defines policy admission and owner selection.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "formal/models.json",
+      "sha256": "b2bd702bbc304d4b9bd4964d4be12ac506c5707e2bf95d2e15b31db1583397fc",
+      "disposition": "formal-infrastructure",
+      "reason": "Registers the policy admission model.",
       "models": []
     },
     {
-      "path": "internal/aws/iam_cloudformation.go",
-      "sha256": "3070d2501d8a0e006498c3d17a07ae11992044ac42f0ea33a79d176130e7305e",
+      "path": "go.mod",
+      "sha256": "7c399824cf29e28239571a7cafec6042d2d0ddbce0b486506e3e21e9f5b6000a",
       "disposition": "modeled",
-      "reason": "Requires native IAM ownership for catalog attachments and preserves the existing checked transaction for roles with inline policies.",
+      "reason": "Adds the Cedar library that evaluates the operator's delegation policy at startup.",
       "models": [
         {
-          "id": "IAMBuiltinPinTransaction",
+          "id": "AWSDelegationPolicy",
           "properties": [
-            "PinPreserved",
-            "RequestedAttachmentACK",
-            "FailureAtomic",
-            "CustomerFrame"
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
           ],
-          "limits": "The model describes an admitted pin transaction. Role classification, route selection, and actual document contents require implementation tests."
-        },
-        {
-          "id": "CFNNativeIAMTransaction",
-          "properties": [
-            "AdmissionSound",
-            "RequestedStateACK",
-            "FailureAtomic"
-          ],
-          "limits": "Covers native transaction effects, not the concrete IAM route configuration or SDK serialization."
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
         }
       ]
     },
     {
-      "path": "internal/aws/routed_pool_mfa.go",
-      "sha256": "d1a1de40db2136aec764fd1910e1116989795341bcc4c27841b8bf68a6c1f009",
+      "path": "go.sum",
+      "sha256": "1aa8824f493a10b4b527cc631bda500fc69e6a2048da64eae1677bcb80e93668",
       "disposition": "modeled",
-      "reason": "Checks fresh inventory on admission and revalidates the original binding and software MFA before acknowledging an identical repeat request.",
+      "reason": "Pins the Cedar library and its JSON dependency.",
       "models": [
         {
-          "id": "RoutedPoolMFA",
+          "id": "AWSDelegationPolicy",
           "properties": [
-            "ExplicitCreate",
-            "NewPoolOnly",
-            "EmptyInventory",
-            "AcknowledgedWrite",
-            "ExactReadback"
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
           ],
-          "limits": "Covers first creation and MFA confirmation. Token syntax, request digest equality, provider responses and repeated reads are Go test obligations."
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
         }
       ]
     },
     {
-      "path": "internal/aws/routed_pool_mfa_test.go",
-      "sha256": "079194074630f336ca56e31168b6476f44290143fe167f415896986e7c8f50eb",
-      "disposition": "test-support",
-      "reason": "Exercises successful operations and refusals without changing runtime behavior.",
+      "path": "internal/aws/delegation/policy.go",
+      "sha256": "837ce7d8d0f2c344ef6fee9fa7c02994180d8618ef1be540a992b36427a05d2c",
+      "disposition": "modeled",
+      "reason": "Accepts a policy only when every decision has exactly one owner and every name is known.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/delegation/policy_test.go",
+      "sha256": "d886356f48e86b2c2770133113e7ecb8229e051efaf77578df11a47d7fdd9cc3",
+      "disposition": "modeled",
+      "reason": "Exercises owner selection and refusals.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/delegation_routes.go",
+      "sha256": "61653cee663a48fac0fca63f4c68afdfc548b24f405c3e3123b0efa398f9dab7",
+      "disposition": "modeled",
+      "reason": "Rejects splits the route table cannot represent and keeps optional routes explicit.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/delegation_routes_test.go",
+      "sha256": "bfcd58a13803a9ac9ec580d18d0881e1842c86838139dd6c332c4235460d8515",
+      "disposition": "modeled",
+      "reason": "Compares policy decisions with the equivalent route flags.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        }
+      ]
+    },
+    {
+      "path": "internal/legal/assets/GO-NOTICES.txt",
+      "sha256": "65b6cf254baf8be554b7869bce72a05567e116426e362257d5dc707c51ffd3ab",
+      "disposition": "documentation",
+      "reason": "Regenerated license notices for the modules in the runtime binary.",
       "models": []
     },
     {
-      "path": "internal/aws/routed_pool_retry_test.go",
-      "sha256": "286c2aaecc4e768b53c4a4d3494bb40d3c519bd0b02e82a79ccdc39bb8ccd4ff",
-      "disposition": "test-support",
-      "reason": "Exercises successful operations and refusals without changing runtime behavior.",
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "0d6d0d038764fc4f8a930706813dc5e3d343cc3276b9fdd720f50244f7a2c002",
+      "disposition": "formal-infrastructure",
+      "reason": "Requires the policy admission model, its invariants and its negative controls.",
       "models": []
     },
     {
-      "path": "internal/aws/routed_stacks.go",
-      "sha256": "578f65b5d2e521ef4e0ed8e95e0b9af78d93855a9f10ddc2dc474d70de94ee66",
-      "disposition": "modeled",
-      "reason": "Checks fresh inventory on admission and revalidates the original binding and software MFA before acknowledging an identical repeat request.",
-      "models": [
-        {
-          "id": "RoutedPoolMFA",
-          "properties": [
-            "ExplicitCreate",
-            "NewPoolOnly",
-            "EmptyInventory",
-            "AcknowledgedWrite",
-            "ExactReadback"
-          ],
-          "limits": "Covers first creation and MFA confirmation. Token syntax, request digest equality, provider responses and repeated reads are Go test obligations."
-        },
-        {
-          "id": "RoutedStackOwnership",
-          "properties": [
-            "ReadyPhysicalBindings",
-            "NoCrossAdoption"
-          ],
-          "limits": "The model constrains ownership. It does not model in-memory create token retention or encode the specific retry protocol."
-        }
-      ]
+      "path": "scripts/test-formal-gate.py",
+      "sha256": "09f517f146c9f5611022c5aa93c06eb8c41c40b132a597a457054fbf22358817",
+      "disposition": "formal-infrastructure",
+      "reason": "Names the new model in the independent inventory.",
+      "models": []
     },
     {
-      "path": "internal/server/server.go",
-      "sha256": "598bad45b318f200afaef8e5865e7160ee65ff1f905be665b63b42ff28674126",
-      "disposition": "modeled",
-      "reason": "Passes the existing service selection to the stack store so attachment operations honor the selected IAM owner.",
-      "models": [
-        {
-          "id": "AWSServiceRouting",
-          "properties": [
-            "SelectedOnce",
-            "AuthorizedSource"
-          ],
-          "limits": "The model captures provider selection. Constructor plumbing and the stack store guard are checked in Go."
-        }
-      ]
+      "path": "third_party/GO-NOTICES.txt",
+      "sha256": "65b6cf254baf8be554b7869bce72a05567e116426e362257d5dc707c51ffd3ab",
+      "disposition": "documentation",
+      "reason": "Regenerated license notices for the modules in the runtime binary.",
+      "models": []
     }
   ]
 }

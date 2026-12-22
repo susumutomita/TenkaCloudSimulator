@@ -1,0 +1,132 @@
+package aws
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/delegation"
+)
+
+// Optional routes and the owner that implements each. The names equal the
+// --aws-route names, so either form of configuration selects the same code.
+var routeFeatures = map[string]delegation.Owner{
+	"browser.endpoints":        delegation.AWS,
+	"cloudfront.viewers":       delegation.AWS,
+	"sts.assumed-roles":        delegation.AWS,
+	"cloudformation.resources": delegation.Tenka,
+	"wafv2.cloudfront":         delegation.Tenka,
+}
+
+var routeBackends = map[delegation.Owner]string{delegation.AWS: "aws-emulator", delegation.Tenka: "tenka"}
+
+func delegationUniverse() delegation.Universe {
+	services := []string{"s3", "lambda"}
+	services = slices.AppendSeq(services, maps.Keys(routeTargets))
+	services = slices.AppendSeq(services, maps.Keys(routeVersions))
+	operations := make(map[string][]string)
+	for _, group := range routeGroups {
+		operations[group.service] = slices.AppendSeq(operations[group.service], maps.Keys(group.operations))
+	}
+	return delegation.Universe{Services: services, Operations: operations, Features: routeFeatures}
+}
+
+// LoadDelegation reads one operator-supplied Cedar document. Every decision
+// it can influence is resolved here, before a listener opens.
+func LoadDelegation(path string) (*delegation.Policy, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("delegation policy: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("delegation policy %s is not a regular file", path)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("delegation policy: %w", err)
+	}
+	defer file.Close()
+	document, err := io.ReadAll(io.LimitReader(file, delegation.MaxPolicyBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("delegation policy: %w", err)
+	}
+	return delegation.Parse(path, document, delegationUniverse())
+}
+
+// DelegationRoutes converts resolved decisions to route assignments. They
+// pass the same startup checks as assignments given on the command line.
+func DelegationRoutes(p *delegation.Policy) ([]string, error) {
+	rows, err := p.Table()
+	if err != nil {
+		return nil, err
+	}
+	stacks, err := p.Serve("cloudformation")
+	if err != nil {
+		return nil, err
+	}
+	var routes []string
+	for _, row := range rows {
+		switch {
+		case row.Action == delegation.Provision && row.Owner != stacks:
+			// The owner of a stack creates every resource in it.
+			return nil, fmt.Errorf("%s serves cloudformation and cannot leave %s to %s", stacks, row.Resource, row.Owner)
+		case row.Action == delegation.Expose, row.Action == delegation.Serve && !strings.Contains(row.Resource, ":"):
+			routes = append(routes, row.Resource+"="+routeBackends[row.Owner])
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(routeGroups)) {
+		split, err := groupLeavesService(p, routeGroups[name])
+		if err != nil {
+			return nil, err
+		}
+		if split {
+			routes = append(routes, name+"=aws-emulator")
+		}
+	}
+	return routes, nil
+}
+
+// A group has one alternative owner: the AWS Emulator, while its service
+// stays in Tenka. Its operations share state and cannot be divided.
+func groupLeavesService(p *delegation.Policy, group routeGroup) (bool, error) {
+	service, err := p.Serve(group.service)
+	if err != nil {
+		return false, err
+	}
+	moved := 0
+	for operation := range group.operations {
+		owner, err := p.ServeOperation(group.service, operation)
+		if err != nil {
+			return false, err
+		}
+		if owner != service {
+			moved++
+		}
+	}
+	if moved == 0 {
+		return false, nil
+	}
+	if moved != len(group.operations) || service != delegation.Tenka {
+		names := strings.Join(slices.Sorted(maps.Keys(group.operations)), ", ")
+		return false, errors.New("unsupported split: " + group.service + " can only leave all of " + names + " to aws while tenka serves the rest")
+	}
+	return true, nil
+}
+
+// WriteDelegation prints the resolved owner of every decision.
+func WriteDelegation(w io.Writer, p *delegation.Policy) error {
+	rows, err := p.Table()
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if _, err := fmt.Fprintf(w, "%-10s %-34s %s\n", row.Action, row.Resource, row.Owner); err != nil {
+			return err
+		}
+	}
+	return nil
+}

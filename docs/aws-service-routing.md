@@ -60,6 +60,56 @@ Use a clean client configuration without pre-existing service endpoint overrides
 An SDK that does not support `AWS_ENDPOINT_URL` can use that same URL as an
 explicit client endpoint. For S3 select path-style addressing.
 
+## Name the owners in a policy file
+
+A [Cedar](https://docs.cedarpolicy.com/) policy file can replace the list of
+`--aws-route` flags. It answers one question for each part of AWS: which local
+emulator is permitted to handle it. When the AWS Emulator gains a feature you
+kept in Tenka, delete the statements that moved it.
+
+Start from [the sample policy](aws-delegation.cedar). Print the owners without
+opening a listener, then start with the same file.
+
+```sh
+dist/tenkacloud-simulator --aws-delegation-policy docs/aws-delegation.cedar \
+  --print-aws-delegation
+dist/tenkacloud-simulator --listen 127.0.0.1:4566 --state :memory: \
+  --aws-emulator-dir "$HOME/.aws/emulator/9328" \
+  --aws-delegation-policy docs/aws-delegation.cedar
+```
+
+| Element | Values |
+|---|---|
+| principal | `Emulator::"aws"`, `Emulator::"tenka"` |
+| `Action::"serve"` | Answer API calls for `Service::"ssm"` or `Operation::"codebuild:CreateProject"` |
+| `Action::"provision"` | Create a CloudFormation resource, such as `ResourceType::"AWS::EC2::Instance"` |
+| `Action::"expose"` | Open an optional route, such as `Feature::"cloudfront.viewers"` |
+
+An operation belongs to its service. A resource type belongs to its namespace,
+such as `Service::"AWS::EC2"`, and to the service that signs its calls.
+`resource == Service::"codebuild"` moves the service but leaves its project
+operations. `resource in Service::"codebuild"` moves both.
+
+This pair gives Systems Manager to Tenka:
+
+```cedar
+forbid (principal == Emulator::"aws", action == Action::"serve", resource == Service::"ssm");
+permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"ssm");
+```
+
+- Startup evaluates every supported service, operation group and optional
+  route. It fails when a decision has no owner or two owners, or when the
+  file contains an unknown name.
+- Optional routes stay off until the emulator that implements them is
+  permitted to `expose` them. Their names equal the `--aws-route` names in the
+  sections below, and they keep the same requirements.
+- The five CodeBuild project operations move together. No other operation can
+  leave its service.
+- The owner of CloudFormation creates every resource in its stacks. A policy
+  that splits `provision` between the two emulators fails at startup.
+- The file is read once. A failed request stays with its owner. The file
+  cannot be combined with `--aws-route`.
+
 ## Loopback CloudFront viewers
 
 AWS Emulator can report a distribution address that only listens inside
