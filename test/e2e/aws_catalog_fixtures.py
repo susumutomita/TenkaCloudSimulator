@@ -177,8 +177,13 @@ def main(selected=None):
     # from Organizations and from each other through restart and cleanup.
     shared = []
     for fixture in own:
-        steps = json.loads(fixture.read_text())['steps']
-        if any(step.get('client') == 'organizations' and step.get('op') == 'create_organization' for step in steps):
+        data = json.loads(fixture.read_text())
+        creates_org = any(step.get('client') == 'organizations' and step.get('op') == 'create_organization'
+                          for step in data['steps'])
+        # SWF holds a decision across restart. Other fixtures can exhaust
+        # its 60-second deadline before the team comes back up.
+        holds_task = any('taskToken' in step.get('args', {}) for step in data.get('after_restart', []))
+        if creates_org or holds_task:
             run_group([fixture])
         else:
             shared.append(fixture)

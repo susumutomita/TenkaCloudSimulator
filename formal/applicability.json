@@ -4,9 +4,9 @@
   "changes": [
     {
       "path": "test/e2e/aws_catalog_fixtures.py",
-      "sha256": "d9ec394b9193aa20403b5498dab76a29b4183789e00a8facc5c3420edba59786",
+      "sha256": "c38e7d0ad0d1ce4f38f9fc2a5a880c4c1ae1b10745776050eef6e9cd68e06b20",
       "disposition": "modeled",
-      "reason": "Separate teams for independent organization creators prevent fixture conflicts. Organizations, FMS and Shield keep their original creation, restart, isolation and cleanup assertions. No service transition changes.",
+      "reason": "Give fixtures that create organizations or hold expiring tasks through restart their own teams. Keep all original IAM, isolation, persistence and cleanup assertions. No service transition changes.",
       "models": [
         {
           "id": "OrganizationsMembership",
@@ -15,7 +15,7 @@
             "ActualDirectory",
             "CreationReceipt"
           ],
-          "limits": "Membership transitions cover team isolation and directory state. The Python runner, selection of processes and Serverless Application Repository policies require SDK tests."
+          "limits": "Membership transitions cover team isolation and directory state. The Python runner, selection of processes and Serverless Application Repository policies require SDK tests. The timing of SWF decision tasks across a restart is exercised by the SDK fixture, outside this model."
         },
         {
           "id": "FirewallManagerShieldPolicy",
