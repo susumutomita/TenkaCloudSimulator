@@ -24,6 +24,20 @@
       "models": []
     },
     {
+      "path": "internal/legal/assets/SCALAR-BUNDLED-NOTICES.txt",
+      "sha256": "3efa44ec64d5f33d21e66a40991f8d42596b48f34ae96f1eddd8541d17d5d8b1",
+      "disposition": "documentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
+    },
+    {
+      "path": "internal/server/apidocs/scalar.js",
+      "sha256": "5f34077817aad5eec71905780f7f96dc8502448e5d4f916e80f11138d21b95f2",
+      "disposition": "presentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
+    },
+    {
       "path": "internal/server/battle_runtime_unix.go",
       "sha256": "3f0aa0ed6133adefe78a1aee3ad611f083f74e8886de6a7cde44f6c38bb5f7e1",
       "disposition": "modeled",
@@ -124,6 +138,34 @@
       "sha256": "e0e7a0938d3508fcc91edd3206b584562473f086173b226c4bf73be28cb9aa92",
       "disposition": "test-support",
       "reason": "Exercise stack creation and cleanup or default image discovery and editing in isolated regression fixtures.",
+      "models": []
+    },
+    {
+      "path": "third_party/SCALAR-BUNDLED-NOTICES.txt",
+      "sha256": "3efa44ec64d5f33d21e66a40991f8d42596b48f34ae96f1eddd8541d17d5d8b1",
+      "disposition": "documentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
+    },
+    {
+      "path": "third_party/color-picker-removal.json",
+      "sha256": "bc1b5978346b5c5413ac60bdd162b149d4a6cd8a0920e60aabad8466512e9fd9",
+      "disposition": "documentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
+    },
+    {
+      "path": "third_party/scalar-bundled-packages.json",
+      "sha256": "e95fe2b17090adba1fd4df59522a4adae2f7af68bc8dba222115ea5bd07ce444",
+      "disposition": "documentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
+    },
+    {
+      "path": "third_party/scalar.json",
+      "sha256": "a1ca9445ac0d350ea042dbead381fbe37ccf66ba0d0560ee077be6ed680ac5f9",
+      "disposition": "documentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
       "models": []
     },
     {
@@ -239,6 +281,27 @@
           "limits": "Abstract actor and runtime qualification omit AMI string handling, generic stack creation, React rendering and guest execution."
         }
       ]
+    },
+    {
+      "path": "tools/scalar/bundle-digests.json",
+      "sha256": "5eab97a88d2f8955eef126d3373334f30cc7e95dc48d3e16199ab7fd02cf1d4c",
+      "disposition": "presentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
+    },
+    {
+      "path": "tools/scalar/bundle-inputs.json",
+      "sha256": "4a280dae22d701974af5f76f672f4a234920902d0085bbd228fd63b8f0ca28fd",
+      "disposition": "presentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
+    },
+    {
+      "path": "tools/scalar/package-lock.json",
+      "sha256": "e8da340fc13d150b85557e19cdd04a18aae44268c7a50b42586338f60ed8d773",
+      "disposition": "presentation",
+      "reason": "Rebuild the offline Scalar reference and license inventory with patched parse5 8.1.1 and compatible HTML dependencies for GHSA-wp8c-jm64-5g84.",
+      "models": []
     }
   ]
 }
