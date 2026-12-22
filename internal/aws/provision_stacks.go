@@ -49,9 +49,6 @@ type stackProvisioner struct {
 	local     map[string]string // region and ARN of a managed policy to the ARN of its copy
 }
 
-// stackChanges names the operations that can end a resource of a stack.
-var stackChanges = map[string]bool{"UpdateStack": true, "ExecuteChangeSet": true, "DeleteStack": true, "RollbackStack": true, "ContinueUpdateRollback": true, "CancelUpdateStack": true}
-
 // signer is the identity that a rewritten request keeps.
 type signer struct{ key, secret, token string }
 
@@ -61,7 +58,7 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 	if routes != nil && routes.emulator != nil && routes.external["cloudformation"] {
 		routes.channel = newProvisionChannel(routes.emulator)
 		if routes.stacks != nil {
-			routes.stacks.expect = routes.expectRequests
+			routes.stacks.expect = routes.channel.expect
 		}
 		if routes.roles != nil {
 			// Even without a type for Tenka, an update of a role can need a look
@@ -159,42 +156,43 @@ func takesTemplate(form url.Values) bool {
 	return slices.Contains([]string{"CreateStack", "UpdateStack", "CreateChangeSet"}, form.Get("Action"))
 }
 
-// prepare returns the body to send for the request in form. It is the caller's
-// own body unless a template needs something the emulator cannot supply.
-func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region string, form url.Values, body []byte) ([]byte, error) {
+// prepare returns the body to send for the request in form, and the template
+// that it brings. The body is the caller's own unless a template needs something
+// the emulator cannot supply.
+func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region string, form url.Values, body []byte) (request, template []byte, err error) {
 	if !takesTemplate(form) {
-		return body, nil
+		return body, nil, nil
 	}
 	stack, location := form.Get("StackName"), form.Get("TemplateURL")
 	source, object, err := s.emulator.namedTemplate(ctx, caller, region, form)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(source) == 0 || location == "" && len(source) > inlineTemplateLimit {
-		return body, nil // UsePreviousTemplate, or a template that the emulator refuses
+		return body, nil, nil // UsePreviousTemplate, or a template that the emulator refuses
 	}
 	rendered, err := s.render(ctx, region, stack, source, updatesStack(form))
 	if err != nil {
-		return nil, ssmFailure{"ValidationError", err.Error()}
+		return nil, nil, ssmFailure{"ValidationError", err.Error()}
 	}
 	if rendered == nil {
-		return body, nil
+		return body, source, nil
 	}
 	if location == "" {
 		if len(rendered) > inlineTemplateLimit {
-			return nil, ssmFailure{"ValidationError", "The prepared template exceeds 51200 bytes. Pass the template with TemplateURL."}
+			return nil, nil, ssmFailure{"ValidationError", "The prepared template exceeds 51200 bytes. Pass the template with TemplateURL."}
 		}
 		form.Set("TemplateBody", string(rendered))
-		return []byte(form.Encode()), nil
+		return []byte(form.Encode()), rendered, nil
 	}
 	digest := sha256.Sum256(rendered)
 	object.key += ".tenka-" + hex.EncodeToString(digest[:6]) + ".json"
 	object.version = ""
 	if err := s.emulator.writeObject(ctx, region, object, rendered); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	form.Set("TemplateURL", object.url())
-	return []byte(form.Encode()), nil
+	return []byte(form.Encode()), rendered, nil
 }
 
 // updatesStack reports a request with a template for a stack that can exist.
@@ -342,9 +340,12 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 	}
 	topic := ""
 	if len(custom) != 0 {
-		if topic, err = s.channel.open(ctx, region); err != nil {
+		// The topic can come later. Nobody needs it before the stack begins.
+		account, err := s.emulator.account(ctx, region)
+		if err != nil {
 			return nil, err
 		}
+		topic = "arn:aws:sns:" + region + ":" + account + ":" + provisionName
 	}
 	return template.Render(s.types, replacements, custom, topic, stack, s.emulator.secret)
 }

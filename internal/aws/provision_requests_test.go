@@ -70,7 +70,7 @@ func (s *deploymentStage) open(t *testing.T, messages ...string) {
 	s.mu.Lock()
 	s.messages = messages
 	s.mu.Unlock()
-	if _, err := s.channel.open(t.Context(), "us-east-1"); err != nil {
+	if err := s.channel.open(t.Context(), "us-east-1"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -580,12 +580,12 @@ func TestTheTopicServesTheQueueAndNobodyElse(t *testing.T) {
 			_, _ = io.WriteString(w, answer)
 			return true
 		}
-		_, err := s.channel.open(t.Context(), "us-east-1")
+		err := s.channel.open(t.Context(), "us-east-1")
 		if (err == nil) != (test.reason == "") || err != nil && !strings.Contains(err.Error(), test.reason) {
 			t.Errorf("%s: %v", name, err)
 		}
 		s.channel.mu.Lock()
-		if serving := s.channel.topics["us-east-1"] != ""; serving != (err == nil) {
+		if serving := s.channel.serving["us-east-1"]; serving != (err == nil) {
 			t.Errorf("%s: serves the queue: %v", name, serving)
 		}
 		s.channel.mu.Unlock()
@@ -619,8 +619,8 @@ func TestEachStackNeedsAQueueThatWorks(t *testing.T) {
 	}
 }
 
-// After a restart, the call that changes a stack is the only sign that its
-// requests will arrive. The answer to that call can get lost.
+// The answer to the call that changes a stack can get lost. Its requests still
+// arrive.
 func TestALostAnswerStillServesTheQueue(t *testing.T) {
 	const key, secret, token = "ExampleRole01", "synthetic-role-secret", "synthetic-only-session"
 	const composite = "a composite stack"
@@ -641,7 +641,7 @@ func TestALostAnswerStillServesTheQueue(t *testing.T) {
 		}},
 	} {
 		f := newFakeEmulator(t)
-		f.resources = map[string]string{}
+		f.resources, f.template = map[string]string{}, testAsking
 		f.holdsPool("UPDATE_IN_PROGRESS")
 		routes := typedRoutes(t, f, test.types)
 		if name == composite {

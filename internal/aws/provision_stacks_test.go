@@ -293,8 +293,15 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.hidden = append(f.hidden, input["VisibilityTimeout"])
 	case "CreateQueue":
 		answer(map[string]string{"QueueUrl": "queue"})
-	case "ListQueues":
-		answer(map[string][]string{"QueueUrls": f.queues})
+	case "GetQueueUrl":
+		for _, queue := range f.queues {
+			if strings.HasSuffix(queue, fmt.Sprint("/", input["QueueName"])) {
+				answer(map[string]string{"QueueUrl": queue})
+				return
+			}
+		}
+		w.WriteHeader(http.StatusBadRequest)
+		answer(map[string]string{"__type": "com.amazonaws.sqs#QueueDoesNotExist", "message": "The specified queue does not exist."})
 	case "ReceiveMessage":
 		f.batches = append(f.batches, input["MaxNumberOfMessages"])
 		if len(f.messages) == 0 {
@@ -594,6 +601,9 @@ func TestOnlyCloudFormationSendsRequests(t *testing.T) {
 	}
 }
 
+// testAsking has a resource that asks Tenka for its work.
+var testAsking = testTemplate(`"PoolTenkaMfa":{"Type":"Custom::TenkaUserPoolMfa","Properties":{"ServiceToken":"` + testTopic + `"}}`)
+
 func createStack(template string) url.Values {
 	return url.Values{"Action": {"CreateStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}, "TemplateBody": {template}}
 }
@@ -705,6 +715,9 @@ func TestProvisioningPreparesACompositeStack(t *testing.T) {
 	if w := operatorCall(t, routes, change(padded(size)...)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "exceeds 51200 bytes") || len(f.stack) != 0 {
 		t.Errorf("a prepared template over the limit was sent: %d %.200s", w.Code, w.Body)
 	}
+	if f.called("CreateTopic")+f.called("CreateQueue")+f.called("GetQueueUrl") != 0 || routes.channel.reads() {
+		t.Errorf("a refused stack or a change set needed the queue: %v", f.calls)
+	}
 	source := change(acl, group, logging, testRole, testPool)
 	if w := operatorCall(t, routes, source); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
@@ -805,7 +818,7 @@ func TestProvisioningRefusesBeforeTheStackExists(t *testing.T) {
 		"queue failure":      {testTemplate(testPool), "provisioning queue", map[string]int{"Subscribe": 500}},
 		"open topic":         {testTemplate(testPool), "provisioning queue", map[string]int{"SetTopicAttributes": 500}},
 		"open queue":         {testTemplate(testPool), "provisioning queue", map[string]int{"SetQueueAttributes": 500}},
-		"unknown operator":   {testTemplate(testPool), "cannot read the identity", map[string]int{"GetCallerIdentity": 500}},
+		"unknown account":    {testTemplate(testPool), "cannot read the AWS Emulator account", map[string]int{"GetCallerIdentity": 500}},
 		"topic failure":      {testTemplate(testPool), "provisioning queue", map[string]int{"CreateTopic": 500}},
 		"queue call refused": {testTemplate(testPool), "provisioning queue", map[string]int{"CreateQueue": 400}},
 	} {
@@ -819,6 +832,16 @@ func TestProvisioningRefusesBeforeTheStackExists(t *testing.T) {
 		})
 	}
 	f := newFakeEmulator(t)
+	f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+		if operation == "GetCallerIdentity" {
+			fmt.Fprint(w, "<R><GetCallerIdentityResult><Account>000000000000</Account></GetCallerIdentityResult></R>")
+		}
+		return operation == "GetCallerIdentity"
+	}
+	if w := operatorCall(t, provisioningRoutes(t, f), createStack(testTemplate(testPool))); !strings.Contains(w.Body.String(), "cannot read the identity") || f.called("CreateStack") != 0 {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	f = newFakeEmulator(t)
 	f.status = map[string]int{"POST /2018-10-31/layers/Tools/versions": http.StatusRequestEntityTooLarge}
 	if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+zipFile(t)), createStack(testTemplate(testFunction))); !strings.Contains(w.Body.String(), "too large") {
 		t.Errorf("%d %s", w.Code, w.Body)
@@ -1285,7 +1308,7 @@ func TestAPoolKeepsItsMFAThroughUpdatesThatLeaveItOut(t *testing.T) {
 func (c *provisionChannel) reads() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return len(c.drains)+len(c.topics) != 0
+	return len(c.looked)+len(c.serving) != 0
 }
 
 func TestACompositeStackEndsWithoutAQueue(t *testing.T) {
@@ -1360,12 +1383,72 @@ func TestARefusedChangeOfACompositeStackReadsNoQueue(t *testing.T) {
 			}
 			return operation == "DeleteStack"
 		}
+		f.template = testAsking
 		routes := compositeRoutes(t, f, nil)
 		routes.stacks.plans[testStack] = &routedPlan{region: "us-east-1", name: "s", id: testStack, created: "2026-01-01T00:00:00Z"}
 		test.change.Set("Version", "2010-05-15")
 		if w := operatorCall(t, routes, test.change); (w.Code == http.StatusOK) != test.allowed || routes.channel.reads() != test.allowed || (f.changes() == nil) == test.allowed {
 			t.Errorf("%s: %d %s, changes %v, the queue is read: %v", name, w.Code, w.Body, f.changes(), routes.channel.reads())
 		}
+	}
+}
+
+// Tenka releases its own part of a composite stack only when the emulator can end
+// the rest. A deletion that is refused for its queue leaves the stack usable.
+func TestADeletionWithoutAQueueKeepsACompositeStack(t *testing.T) {
+	config := map[string]any{"ResourceArn": "arn:aws:wafv2:us-east-1:000000000000:regional/webacl/a/00000000-0000-4000-8000-000000000001", "LogDestinationConfigs": []any{"arn:aws:logs:us-east-1:000000000000:log-group:aws-waf-logs-a"}}
+	f := newFakeEmulator(t)
+	f.template = testAsking
+	subscribed := false
+	f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+		switch operation {
+		case "ListSubscriptionsByTopic":
+			if !subscribed {
+				_, _ = io.WriteString(w, "<R><ListSubscriptionsByTopicResult><Subscriptions/></ListSubscriptionsByTopicResult></R>")
+			}
+			return !subscribed
+		case "GetLoggingConfiguration":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"__type":"WAFNonexistentItemException"}`)
+		case "DeleteStack":
+			_, _ = io.WriteString(w, "<DeleteStackResponse/>")
+		default:
+			return false
+		}
+		return true
+	}
+	routes := compositeRoutes(t, f, nil)
+	routes.channel.patience = 50 * time.Millisecond
+	plan := &routedPlan{region: "us-east-1", name: "s", id: testStack, created: "2026-01-01T00:00:00Z", owned: []map[string]any{config}}
+	routes.stacks.plans[testStack] = plan
+	if w := operatorCall(t, routes, changesOfStack()["DeleteStack"]); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "lists no subscription") || plan.failed || len(plan.owned) != 1 || f.called("GetLoggingConfiguration")+f.called("DeleteStack") != 0 {
+		t.Errorf("%d %s, failed %v, calls %v", w.Code, w.Body, plan.failed, f.calls)
+	}
+	f.set(func() { subscribed = true })
+	if w := operatorCall(t, routes, changesOfStack()["DeleteStack"]); w.Code != http.StatusOK || f.called("DeleteStack") != 1 || len(plan.owned)+len(routes.stacks.plans) != 0 {
+		t.Errorf("%d %s, calls %v", w.Code, w.Body, f.calls)
+	}
+}
+
+// The channel sees the template that the emulator gets, and decides before it.
+func TestACompositeStackIsCreatedOnlyIfItsRequestsArrive(t *testing.T) {
+	f := newFakeEmulator(t)
+	routes := compositeRoutes(t, f, nil)
+	var seen []byte
+	var refusal error
+	routes.stacks.poolMFA, routes.stacks.expect = true, func(_ context.Context, _ string, _ url.Values, template []byte) error {
+		seen = template
+		return refusal
+	}
+	create := cfnFields("CreateStack", "s")
+	create.Set("TemplateBody", totpPoolStack)
+	refusal = errors.New("no queue")
+	if w := operatorCall(t, routes, create); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "no queue") || len(f.stack)+len(routes.stacks.plans) != 0 {
+		t.Errorf("%d %s, calls %v", w.Code, w.Body, f.calls)
+	}
+	refusal, seen = nil, nil
+	if operatorCall(t, routes, create); len(seen) == 0 || f.stack.Get("TemplateBody") != string(seen) || strings.Contains(string(seen), "MfaConfiguration") {
+		t.Errorf("announced %q, sent %q", seen, f.stack.Get("TemplateBody"))
 	}
 }
 
@@ -1427,7 +1510,7 @@ func TestProvisioningRefusesAmbiguousRequests(t *testing.T) {
 		for path, open := range paths {
 			f := newFakeEmulator(t)
 			_, send := open(f)
-			if w := send(form); w.Code != http.StatusOK || f.stack.Encode() != form.Encode() || f.called("GetTemplate")+f.called("GetPolicy") != 0 {
+			if w := send(form); w.Code != http.StatusOK || f.stack.Encode() != form.Encode() || f.called("GetTemplate") != 1 || f.called("GetPolicy") != 0 {
 				t.Errorf("%s from %s: %d %s, sent %v", name, path, w.Code, w.Body, f.stack)
 			}
 		}
@@ -1509,30 +1592,265 @@ func TestAnUnchangedTemplateKeepsItsLength(t *testing.T) {
 	}
 }
 
-// A new stack holds no resource of an earlier process, and a queue with a
-// longer name belongs to somebody else.
+// changesOfStack are the calls that can cause a request of a stack that exists.
+// They bring no template of their own.
+func changesOfStack() map[string]url.Values {
+	forms := map[string]url.Values{}
+	for _, action := range []string{"DeleteStack", "RollbackStack", "CancelUpdateStack", "ContinueUpdateRollback"} {
+		forms[action] = url.Values{"Action": {action}, "Version": {"2010-05-15"}, "StackName": {"s"}}
+	}
+	forms["UpdateStack"] = url.Values{"Action": {"UpdateStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}, "UsePreviousTemplate": {"true"}}
+	forms["ExecuteChangeSet"] = url.Values{"Action": {"ExecuteChangeSet"}, "Version": {"2010-05-15"}, "StackName": {"s"}, "ChangeSetName": {"c"}}
+	return forms
+}
+
+// The change of a stack that asks nothing of Tenka makes no queue, also if
+// nobody can say what the stack is.
 func TestOrdinaryStacksNeedNoQueue(t *testing.T) {
-	f := newFakeEmulator(t)
-	routes := provisioningRoutes(t, f)
 	plain := testTemplate(`"T":{"Type":"AWS::SNS::Topic"}`)
-	f.status["ListQueues"] = http.StatusServiceUnavailable
-	if w := operatorCall(t, routes, createStack(plain)); w.Code != http.StatusOK || len(f.calls) != 1 {
+	forms := changesOfStack()
+	forms["CreateStack"], forms["UpdateStack with a template"] = createStack(plain), updateStack(plain)
+	for _, types := range [][]string{provision.Types, nil} {
+		for _, present := range []string{
+			"", plain, `{"Resources":{},"Resources":{}}`, "Resources:\n  T: &topic\n    Type: AWS::SNS::Topic\n",
+			testTemplate(`"C":{"Type":"Custom::Own","Properties":{"ServiceToken":"` + testTopic + `-other"}}`),
+			testTemplate(`"C":{"Type":"Custom::Own","Properties":{"ServiceToken":"arn:aws:sns:us-east-1:000000000000:own-tenka-provision"}}`),
+			testTemplate(`"C":{"Type":"Custom::Own","Properties":{"ServiceToken":"arn:aws:lambda:us-east-1:000000000000:function:tenka-provision"}}`),
+		} {
+			for name, form := range forms {
+				f := newFakeEmulator(t)
+				f.template, f.queues = present, f.queues[:1]
+				w := operatorCall(t, typedRoutes(t, f, types), form)
+				allowed := []string{"EmulatorOperator " + form.Get("Action"), "EmulatorOperator GetTemplate"}
+				if name == "ContinueUpdateRollback" {
+					allowed = append(allowed, "EmulatorOperator GetQueueUrl")
+				}
+				if w.Code != http.StatusOK || f.called(form.Get("Action")) != 1 || slices.ContainsFunc(f.calls, func(call string) bool { return !slices.Contains(allowed, call) }) {
+					t.Errorf("%s of %q: %d %s, calls %v", name, present, w.Code, w.Body, f.calls)
+				}
+				if name == "DeleteStack" && f.called("GetTemplate") != 1 {
+					t.Errorf("read the template %d times", f.called("GetTemplate"))
+				}
+			}
+		}
+	}
+}
+
+// A stack waits for the answer to each of its requests. So a call that can cause
+// one is sent only after the topic serves the queue again. Otherwise it is
+// refused, although the stack could perhaps do without this request.
+func TestAChangeIsSentOnlyIfItsRequestsArrive(t *testing.T) {
+	const change = "arn:aws:cloudformation:us-east-1:000000000000:changeSet/c/1"
+	plain := testTemplate(`"T":{"Type":"AWS::SNS::Topic"}`)
+	type call struct {
+		form             url.Values
+		present, brought string // the templates of the stack and of its change set
+	}
+	calls := map[string]call{"a change set that ends the last one": {changesOfStack()["ExecuteChangeSet"], testAsking, plain}, "a template without the last one": {updateStack(plain), testAsking, ""}}
+	for action, form := range changesOfStack() {
+		calls[action] = call{form, testAsking, ""}
+	}
+	calls["ExecuteChangeSet"] = call{changesOfStack()["ExecuteChangeSet"], plain, testAsking}
+	calls["ContinueUpdateRollback"] = call{changesOfStack()["ContinueUpdateRollback"], plain, ""} // It has left the template.
+	calls["a change set by its ARN"] = call{url.Values{"Action": {"ExecuteChangeSet"}, "ChangeSetName": {change}}, plain, testAsking}
+	calls["the ARN of a change set that ends the last one"] = call{url.Values{"Action": {"ExecuteChangeSet"}, "ChangeSetName": {change}}, testAsking, plain}
+	for name, call := range calls {
+		for variant := range 16 {
+			restarted, restored, role, types := variant&1 != 0, variant&2 != 0, variant&4 != 0, provision.Types
+			if variant&8 != 0 {
+				types = nil // A later policy gives nothing to Tenka.
+			}
+			f := newFakeEmulator(t)
+			routes := typedRoutes(t, f, types)
+			routes.channel.patience = 50 * time.Millisecond
+			if !restarted {
+				if err := routes.channel.open(t.Context(), "us-east-1"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			action, subscribed, sent := call.form.Get("Action"), false, 0
+			f.set(func() {
+				f.template = call.present
+				f.more = func(w http.ResponseWriter, _ *http.Request, operation string, form url.Values, _ []byte) bool {
+					switch operation {
+					case "GetTemplate":
+						template := call.present
+						if form.Get("ChangeSetName") != "" {
+							template = call.brought
+						}
+						if stack := form.Get("StackName"); stack != "s" && stack != testStack {
+							t.Errorf("%s: asked for the template of %q", name, stack)
+						}
+						fmt.Fprintf(w, "<R><GetTemplateResult><TemplateBody>%s</TemplateBody></GetTemplateResult></R>", xmlText(template))
+						return true
+					case "DescribeChangeSet":
+						if form.Has("StackName") || form.Get("ChangeSetName") != change {
+							t.Errorf("%s: asked for %v", name, form)
+						}
+						fmt.Fprintf(w, "<R><DescribeChangeSetResult><StackId>%s</StackId></DescribeChangeSetResult></R>", testStack)
+						return true
+					case "Subscribe":
+						subscribed = restored
+					case "ListSubscriptionsByTopic":
+						if !subscribed {
+							_, _ = io.WriteString(w, "<R><ListSubscriptionsByTopicResult><Subscriptions/></ListSubscriptionsByTopicResult></R>")
+						}
+						return !subscribed
+					case action:
+						if sent++; !subscribed {
+							t.Errorf("%s was sent before the queue had its subscription", name)
+						}
+					}
+					return false
+				}
+			})
+			send := func() *httptest.ResponseRecorder { return operatorCall(t, routes, call.form) }
+			if role {
+				caller := roleCaller(t, routes)
+				send = func() *httptest.ResponseRecorder {
+					return caller(t.Context(), "cloudformation", "", call.form.Encode())
+				}
+			}
+			w := send()
+			if restored && (w.Code != http.StatusOK || sent != 1) || !restored && (w.Code != http.StatusBadRequest || sent != 0 || !strings.Contains(w.Body.String(), "lists no subscription")) {
+				t.Errorf("%s, restarted %v, restored %v, a role %v, types %v: %d %s, sent %d times", name, restarted, restored, role, types, w.Code, w.Body, sent)
+			}
+		}
+	}
+}
+
+// Without the templates, nobody knows whether a request comes.
+func TestAChangeOfAnUnreadableStackIsRefused(t *testing.T) {
+	const change = "arn:aws:cloudformation:us-east-1:000000000000:changeSet/c/1"
+	missing := func(text string) string {
+		return "<ErrorResponse><Error><Code>ChangeSetNotFound</Code><Message>ChangeSet [" + text + "] does not exist</Message></Error></ErrorResponse>"
+	}
+	execute := changesOfStack()["ExecuteChangeSet"]
+	byARN := url.Values{"Action": {"ExecuteChangeSet"}, "ChangeSetName": {change}}
+	for name, test := range map[string]struct {
+		form      url.Values
+		operation string
+		changeSet bool // only the question about the change set gets this answer
+		status    int
+		body      string
+		sent      bool
+	}{
+		"no answer about a deleted stack": {changesOfStack()["DeleteStack"], "GetTemplate", false, 503, "", false}, "half a template": {changesOfStack()["DeleteStack"], "GetTemplate", false, 200, "<R><GetTemplateResult><TemplateBody>{</TemplateBody></GetTemplateResult></R>", false},
+		"no answer about a change set": {execute, "GetTemplate", true, 503, "", false}, "no such change set": {execute, "GetTemplate", true, 404, missing("c"), true}, "another change set": {execute, "GetTemplate", true, 404, missing("d"), false},
+		"no owner of a change set": {byARN, "DescribeChangeSet", false, 503, "", false}, "an empty owner": {byARN, "DescribeChangeSet", false, 200, "<R/>", false}, "no such ARN": {byARN, "DescribeChangeSet", false, 404, missing(change), true},
+		"no look for the queue": {changesOfStack()["ContinueUpdateRollback"], "GetQueueUrl", false, 400, `{"__type":"com.amazonaws.sqs#AccessDenied"}`, false},
+	} {
+		f := newFakeEmulator(t)
+		f.more = func(w http.ResponseWriter, _ *http.Request, operation string, form url.Values, _ []byte) bool {
+			if operation != test.operation || test.changeSet && !form.Has("ChangeSetName") {
+				return false
+			}
+			w.WriteHeader(test.status)
+			_, _ = io.WriteString(w, test.body)
+			return true
+		}
+		w := operatorCall(t, provisioningRoutes(t, f), test.form)
+		if (w.Code == http.StatusOK) != test.sent || (f.called(test.form.Get("Action")) == 1) != test.sent || f.called("CreateTopic")+f.called("CreateQueue") != 0 {
+			t.Errorf("%s: %d %s, calls %v", name, w.Code, w.Body, f.calls)
+		}
+	}
+	// The emulator processes no template with a macro that it does not know. Such
+	// a stack must still end.
+	f := newFakeEmulator(t)
+	f.more = func(w http.ResponseWriter, _ *http.Request, operation string, form url.Values, _ []byte) bool {
+		if operation != "GetTemplate" || form.Get("TemplateStage") == "Original" {
+			return false
+		}
+		w.WriteHeader(http.StatusNotImplemented)
+		return true
+	}
+	f.template = `{"Transform":"Other","Resources":{}}`
+	if w := operatorCall(t, provisioningRoutes(t, f), changesOfStack()["DeleteStack"]); w.Code != http.StatusOK || f.called("DeleteStack") != 1 {
 		t.Errorf("%d %s, calls %v", w.Code, w.Body, f.calls)
 	}
-	f = newFakeEmulator(t)
-	f.queues = f.queues[:1]
-	routes = provisioningRoutes(t, f)
-	if w := operatorCall(t, routes, url.Values{"Action": {"DeleteStack"}, "StackName": {"s"}}); w.Code != http.StatusOK {
-		t.Fatalf("%d %s", w.Code, w.Body)
+}
+
+// Tenka can refuse a template after it has prepared it, or not store the result.
+// Nothing of the queue has changed then. A change set asks for nothing before
+// somebody executes it.
+func TestAPreparationAloneTouchesNoQueue(t *testing.T) {
+	large := func(size int) string {
+		return testTemplate(testPool, `"Pad":{"Type":"AWS::SSM::Parameter","Properties":{"Type":"String","Value":"`+strings.Repeat("x", size)+`"}}`)
 	}
-	for deadline := time.Now().Add(5 * time.Second); f.called("ListQueues") == 0 && time.Now().Before(deadline); {
-		time.Sleep(5 * time.Millisecond)
+	remote := url.Values{"Action": {"CreateStack"}, "StackName": {"s"}, "TemplateURL": {"https://s3.us-east-1.amazonaws.com/templates/t.json"}}
+	small := large(1)
+	for name, test := range map[string]struct {
+		form   url.Values
+		object string
+		reason string
+	}{
+		"a result over the limit of a body":    {createStack(large(50500)), "", "exceeds 51200 bytes"},
+		"a result over the limit of an object": {remote, large(1<<20 - 300), "the prepared template exceeds"},
+		"a result that nobody can store":       {remote, small, "Cannot store the prepared template"},
+		"a change set":                         {url.Values{"Action": {"CreateChangeSet"}, "StackName": {"s"}, "ChangeSetName": {"c"}, "TemplateBody": {small}}, "", ""},
+	} {
+		f := newFakeEmulator(t)
+		f.objects["/templates/t.json"] = test.object
+		f.more = func(w http.ResponseWriter, r *http.Request, _ string, _ url.Values, _ []byte) bool {
+			if r.Method == http.MethodPut {
+				w.WriteHeader(http.StatusForbidden)
+			}
+			return r.Method == http.MethodPut
+		}
+		routes := provisioningRoutes(t, f)
+		w := operatorCall(t, routes, test.form)
+		if (w.Code == http.StatusOK) != (test.reason == "") || !strings.Contains(w.Body.String(), test.reason) || (f.stack == nil) != (test.reason != "") {
+			t.Errorf("%s: %d %.300s", name, w.Code, w.Body)
+		}
+		if f.called("CreateTopic")+f.called("CreateQueue")+f.called("SetQueueAttributes")+f.called("GetQueueUrl") != 0 || routes.channel.reads() {
+			t.Errorf("%s: calls %v", name, f.calls)
+		}
 	}
+}
+
+// Each call checks the queue, but all of them share the reader of the region.
+func TestARegionHasOneReader(t *testing.T) {
+	f := newFakeEmulator(t)
+	reading, most := 0, 0
+	f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+		if operation != "ReceiveMessage" {
+			return false
+		}
+		reading++
+		most = max(most, reading)
+		f.mu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+		f.mu.Lock()
+		reading--
+		_, _ = io.WriteString(w, "{}")
+		return true
+	}
+	routes := provisioningRoutes(t, f)
+	opened := make(chan error, 4)
+	for range cap(opened) {
+		go func() { opened <- routes.channel.open(t.Context(), "us-east-1") }()
+	}
+	for range cap(opened) {
+		if err := soon(t, "an open queue", opened); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.until(t, 5*time.Second, "some polls", func() bool { return f.polls > 5 })
 	routes.Close()
-	slices.Sort(f.calls)
-	if want := []string{"EmulatorOperator DeleteStack", "EmulatorOperator ListQueues"}; !slices.Equal(f.calls, want) {
-		t.Errorf("calls %v", f.calls)
+	if most != 1 {
+		t.Errorf("%d readers at the same time", most)
 	}
+}
+
+// soon returns the next value of a channel. A test ends here if there is none.
+func soon[T any](t *testing.T, what string, values <-chan T) (value T) {
+	t.Helper()
+	select {
+	case value = <-values:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("%s: nothing after five seconds", what)
+	}
+	return value
 }
 
 // A client asks many times. One look for the queue of its region is enough.
@@ -1546,16 +1864,22 @@ func TestQuestionsAboutStacksLookForTheQueueOnce(t *testing.T) {
 				t.Fatalf("%d %s", w.Code, w.Body)
 			}
 		}
-		f.until(t, 5*time.Second, "the end of the look", func() bool { return !routes.channel.reads() })
+		routes.channel.workers.Wait()
 	}
-	if looks := f.called("ListQueues"); looks != 1 || f.called("CreateQueue") != 0 {
+	if looks := f.called("GetQueueUrl"); looks != 1 || f.called("CreateQueue") != 0 {
 		t.Errorf("looked %d times, calls %v", looks, f.calls)
 	}
-	routes.expectRequests("eu-west-1", "DescribeStacks")
-	f.until(t, 5*time.Second, "another region", func() bool { return !routes.channel.reads() })
-	if looks := f.called("ListQueues"); looks != 2 {
+	_ = routes.channel.expect(t.Context(), "eu-west-1", url.Values{"Action": {"DescribeStacks"}}, nil)
+	routes.channel.workers.Wait()
+	if looks := f.called("GetQueueUrl"); looks != 2 {
 		t.Errorf("looked %d times", looks)
 	}
+	// The question can be about all stacks, with a composite one among them.
+	f = newFakeEmulator(t)
+	routes = compositeRoutes(t, f, nil)
+	routes.stacks.plans[testStack] = &routedPlan{region: "us-east-1", name: "s", id: testStack, created: "2026-01-01T00:00:00Z"}
+	operatorCall(t, routes, url.Values{"Action": {"DescribeStacks"}, "Version": {"2010-05-15"}})
+	f.until(t, 5*time.Second, "the look", func() bool { return slices.Contains(f.calls, "EmulatorOperator GetQueueUrl") })
 }
 
 // A stack keeps its original template under every later policy and spelling.
@@ -1877,20 +2201,32 @@ func TestProvisionChannelServesTheQueueAfterRestart(t *testing.T) {
 	for _, action := range []string{"DeleteStack", "ExecuteChangeSet", "RollbackStack", "ContinueUpdateRollback", "CancelUpdateStack", "DescribeStacks", "DescribeStackEvents", "ListStackResources"} {
 		forms[action] = url.Values{"Action": {action}, "StackName": {"s"}}
 	}
+	// The first look can end without an answer about this queue. Another look must
+	// follow without a new question.
+	unclear := map[string]string{"DescribeStacks": "null", "DescribeStackEvents": `{"QueueUrl":"https://emulator.invalid/000000000000/tenka-provision-other"}`, "ListStackResources": `{"QueueUrl":`, "without types": `{"__type":"com.amazonaws.sqs#QueueDoesNotEx`}
 	for name, form := range forms {
-		t.Run(name, func(t *testing.T) { serveQueueAfterRestart(t, form, provision.Types, true) })
+		t.Run(name, func(t *testing.T) { serveQueueAfterRestart(t, form, provision.Types, unclear[name], true) })
 	}
 	// The new policy can give no resource type to Tenka.
-	t.Run("without types", func(t *testing.T) { serveQueueAfterRestart(t, forms["DeleteStack"], nil, true) })
-	t.Run("a question without types", func(t *testing.T) { serveQueueAfterRestart(t, forms["DescribeStacks"], nil, true) })
-	t.Run("without a seal", func(t *testing.T) { serveQueueAfterRestart(t, forms["DeleteStack"], provision.Types, false) })
+	t.Run("without types", func(t *testing.T) { serveQueueAfterRestart(t, forms["DeleteStack"], nil, "", true) })
+	t.Run("a question without types", func(t *testing.T) {
+		serveQueueAfterRestart(t, forms["DescribeStacks"], nil, unclear["without types"], true)
+	})
+	t.Run("without a seal", func(t *testing.T) { serveQueueAfterRestart(t, forms["DeleteStack"], provision.Types, "", false) })
 }
 
-func serveQueueAfterRestart(t *testing.T, form url.Values, types []string, isSealed bool) {
+func serveQueueAfterRestart(t *testing.T, form url.Values, types []string, unclear string, isSealed bool) {
 	f := newFakeEmulator(t)
-	f.resources = map[string]string{}
+	f.resources, f.template = map[string]string{}, testAsking
 	f.holdsPool("UPDATE_IN_PROGRESS")
-	f.failing = map[string]int{"ListQueues": 1} // The next attempt finds the queue.
+	f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+		if operation != "GetQueueUrl" || unclear == "" {
+			return false
+		}
+		_, _ = io.WriteString(w, unclear)
+		unclear = ""
+		return true
+	}
 	routes := typedRoutes(t, f, types)
 	f.messages = []string{f.updateMFA(t, "r", "ON")}
 	want, policy := customResponse{Status: "SUCCESS", PhysicalResourceId: requestPool + "|mfa", StackId: testStack, RequestId: "r", LogicalResourceId: "PoolTenkaMfa"}, "ON"

@@ -332,16 +332,29 @@ most five minutes. It leaves 12 seconds for the answer, or half of the time if
 that is less. Up to 16 requests are answered at the same time, but only one
 bucket deployment holds its files in memory.
 After a restart, the simulator looks for the queue of a region when it receives
-the first request that describes or lists stacks there, and before each request
-that changes one. A client that polls `DescribeStacks` or `DescribeStackEvents`
-is enough. Without such a request, the stack goes on waiting.
+the first request that describes or lists stacks there. It repeats the look until
+the emulator says clearly whether the queue exists. A client that polls
+`DescribeStacks` or `DescribeStackEvents` is enough. Without such a request, the
+stack goes on waiting.
 The policies of the topic and the queue let only CloudFormation send a request
-and only the local operator read one. Each stack that needs the topic first
-checks its subscriptions. The stack fails before it is created if the queue has
-no subscription with raw message delivery, or if somebody else subscribed.
-Delete the wrong subscription first. Tenka also refuses a request without the
-seal that it wrote into the template of the stack, and a request from before the
-operation that runs now.
+and only the local operator read one. Before each call that can make a stack
+send a request, Tenka creates the missing parts and checks the subscriptions of
+the topic:
+
+- `CreateStack`, `UpdateStack`, `ExecuteChangeSet`, `DeleteStack`,
+  `RollbackStack` and `CancelUpdateStack`, if one of these three is in the new
+  template, in the template that the stack has now or in the one of the change
+  set. Tenka reads the last two as the local operator.
+- `ContinueUpdateRollback`, if the region has the queue. The resource that it
+  ends is in no template any more.
+
+Tenka refuses the call, also a deletion, and the stack does not change if the
+queue has no subscription with raw message delivery, if somebody else subscribed,
+or if the emulator does not return these templates. Delete a wrong subscription,
+then try again. A call for another stack needs no queue. `CreateChangeSet` and a
+template that Tenka refuses do not touch it.
+Tenka also refuses a request without the seal that it wrote into the template of
+the stack, and a request from before the operation that runs now.
 Everybody who may read the events of a stack can read why a request failed. The
 reason names the operation, the property and the kind of error, but no value of
 the template and no message of the emulator.

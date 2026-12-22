@@ -61,8 +61,8 @@ type provisionChannel struct {
 	opening gate
 	copying gate // held while the files of a bucket deployment are in memory
 	mu      sync.Mutex
-	topics  map[string]string // region to topic ARN while a worker runs
-	drains  map[string]bool   // regions whose queue drain looks for
+	serving map[string]bool // regions with a worker
+	looked  map[string]bool // regions whose queue drain has looked for, or still does
 	// requests holds the work of each request until its stack stops waiting.
 	// The queue can deliver a message again, but its work runs once.
 	requests map[[sha256.Size]byte]*channelWork
@@ -95,7 +95,7 @@ func (w *channelWork) ended(ctx context.Context) bool {
 func newProvisionChannel(emulator *localEmulator) *provisionChannel {
 	ctx, stop := context.WithCancel(context.Background())
 	return &provisionChannel{emulator: emulator, ctx: ctx, stop: stop, patience: 10 * time.Second, deadline: deploymentDeadline, pause: answerPause, hidden: channelHidden,
-		topics: map[string]string{}, drains: map[string]bool{}, requests: map[[sha256.Size]byte]*channelWork{}, active: map[string][]*channelWork{}}
+		serving: map[string]bool{}, looked: map[string]bool{}, requests: map[[sha256.Size]byte]*channelWork{}, active: map[string][]*channelWork{}}
 }
 
 func (c *provisionChannel) close() {
@@ -152,31 +152,106 @@ func (e emulatorFailure) Unwrap() error {
 
 func (e emulatorFailure) Error() string { return e.Unwrap().Error() }
 
-// resume restarts the worker for a region that already has a queue. An
-// emulator without one has no custom resources of this channel.
-func (c *provisionChannel) resume(ctx context.Context, region string) error {
-	var queue struct{ QueueUrls []string }
-	if err := c.sqs(ctx, region, "ListQueues", map[string]string{"QueueNamePrefix": provisionName}, &queue); err != nil {
+// expect gets ready for the requests that a call to CloudFormation can cause.
+// It is the last step before the call. A call that Tenka refuses needs no queue,
+// and a stack waits for its resources even if the answer to the call gets lost.
+// template is the one that the call brings.
+func (c *provisionChannel) expect(ctx context.Context, region string, form url.Values, template []byte) error {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(queue.QueueUrls, func(address string) bool { return strings.HasSuffix(address, "/"+provisionName) }) {
+	action := form.Get("Action")
+	templates := [][]byte{template}
+	switch action {
+	case "CreateStack":
+	case "UpdateStack", "DeleteStack", "RollbackStack", "CancelUpdateStack", "ExecuteChangeSet":
+		affected, err := c.affected(ctx, region, form)
+		if err != nil {
+			return err
+		}
+		templates = append(templates, affected...)
+	case "ContinueUpdateRollback":
+		// It can end a resource that is in no template and in no list of the stack
+		// any more. The update that made the resource also made the queue.
+		return c.resume(ctx, region)
+	default:
+		if strings.HasPrefix(action, "Describe") || strings.HasPrefix(action, "List") {
+			c.drain(region)
+		}
 		return nil
 	}
-	_, err := c.open(ctx, region)
-	return err
+	if !slices.ContainsFunc(templates, func(text []byte) bool {
+		template, err := provision.Parse(text, region)
+		return err == nil && template.Calls(provisionName)
+	}) {
+		return nil
+	}
+	return c.open(ctx, region)
 }
 
-// drain resumes the worker of a region in the background after a stack began
-// to change. The stack can hold resources of this channel from an earlier
-// process, even if the policy now gives no type to Tenka. Their messages wait
-// in the queue.
+// affected returns the templates of the resources that a change can reach: what
+// the stack has now, and what the change set brings.
+func (c *provisionChannel) affected(ctx context.Context, region string, form url.Values) (templates [][]byte, err error) {
+	stack, change := form.Get("StackName"), ""
+	if form.Get("Action") == "ExecuteChangeSet" {
+		change = form.Get("ChangeSetName")
+	}
+	if stack == "" && change != "" {
+		// The ARN of a change set does not name the stack.
+		var answer struct {
+			Stack string `xml:"DescribeChangeSetResult>StackId"`
+		}
+		if err := c.describe(ctx, region, "DescribeChangeSet", "", &answer, "ChangeSetName", change); errors.Is(err, errMissing) {
+			return nil, nil
+		} else if err != nil || answer.Stack == "" {
+			return nil, errors.New("cannot read the stack of the change set in the AWS Emulator")
+		}
+		stack = answer.Stack
+	}
+	for _, change := range slices.Compact([]string{"", change}) {
+		// This stage exists even if the emulator cannot process the template.
+		question := cfnFields("GetTemplate", stack)
+		question.Set("TemplateStage", "Original")
+		if change != "" {
+			question.Set("ChangeSetName", change)
+		}
+		template, err := c.emulator.presentTemplate(ctx, region, question)
+		if err != nil {
+			return nil, err
+		}
+		templates = append(templates, template)
+	}
+	return templates, nil
+}
+
+// resume restarts the worker for a region that already has a queue. Only the
+// answer that there is none says that no stack there waits for this simulator.
+func (c *provisionChannel) resume(ctx context.Context, region string) error {
+	var queue struct{ QueueUrl string }
+	err := c.sqs(ctx, region, "GetQueueUrl", map[string]string{"QueueName": provisionName}, &queue)
+	var refused emulatorFailure
+	switch {
+	case errors.As(err, &refused) && refused.code == "QueueDoesNotExist":
+		return nil
+	case err != nil:
+		return err
+	case !strings.HasSuffix(queue.QueueUrl, "/"+provisionName):
+		return errors.New("cannot look for the provisioning queue in the AWS Emulator")
+	}
+	return c.open(ctx, region)
+}
+
+// drain resumes the worker of a region in the background when a client first
+// asks about stacks there. One of them can have begun to change before this
+// process started, even if the policy now gives no type to Tenka. Its messages
+// wait in the queue.
 func (c *provisionChannel) drain(region string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.ctx.Err() != nil || c.drains[region] || c.topics[region] != "" {
+	if c.ctx.Err() != nil || c.looked[region] || c.serving[region] {
 		return
 	}
-	c.drains[region] = true
+	c.looked[region] = true
 	c.workers.Add(1)
 	go func() {
 		defer c.workers.Done()
@@ -186,19 +261,16 @@ func (c *provisionChannel) drain(region string) {
 			case <-time.After(wait):
 			}
 		}
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		delete(c.drains, region)
 	}()
 }
 
 // open creates or finds the topic, queue and subscription, and starts the
 // region's worker if it does not run yet. Every step is idempotent, and each
-// stack repeats them all: somebody can have deleted a part since the last one.
-func (c *provisionChannel) open(ctx context.Context, region string) (string, error) {
+// change repeats them all: somebody can have deleted a part since the last one.
+func (c *provisionChannel) open(ctx context.Context, region string) error {
 	release, err := c.opening.write(ctx)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer release()
 	failed := errors.New("cannot prepare the provisioning queue in the AWS Emulator")
@@ -207,47 +279,47 @@ func (c *provisionChannel) open(ctx context.Context, region string) (string, err
 		ARN string `xml:"CreateTopicResult>TopicArn"`
 	}
 	if err != nil || status != http.StatusOK || xml.Unmarshal(data, &topic) != nil || !strings.HasSuffix(topic.ARN, ":"+provisionName) {
-		return "", failed
+		return failed
 	}
 	queueARN := strings.Replace(topic.ARN, ":sns:", ":sqs:", 1)
 	operator, err := c.emulator.operator(ctx, region)
 	if err != nil {
-		return "", err
+		return err
 	}
 	topicPolicy, queuePolicy := provisionPolicies(topic.ARN, queueARN, operator)
 	var queue struct{ QueueUrl string }
 	if err := c.sqs(ctx, region, "CreateQueue", map[string]string{"QueueName": provisionName}, &queue); err != nil || queue.QueueUrl == "" {
-		return "", failed
+		return failed
 	}
 	if err := c.sqs(ctx, region, "SetQueueAttributes", map[string]any{"QueueUrl": queue.QueueUrl, "Attributes": map[string]string{"Policy": queuePolicy, "VisibilityTimeout": strconv.Itoa(int(channelHidden / time.Second))}}, nil); err != nil {
-		return "", failed
+		return failed
 	}
 	if _, status, err = c.emulator.query(ctx, region, "sns", url.Values{"Action": {"SetTopicAttributes"}, "Version": {snsVersion}, "TopicArn": {topic.ARN}, "AttributeName": {"Policy"}, "AttributeValue": {topicPolicy}}); err != nil || status != http.StatusOK {
-		return "", failed
+		return failed
 	}
 	_, status, err = c.emulator.query(ctx, region, "sns", url.Values{"Action": {"Subscribe"}, "Version": {snsVersion}, "TopicArn": {topic.ARN}, "Protocol": {"sqs"}, "Endpoint": {queueARN},
 		"Attributes.entry.1.key": {"RawMessageDelivery"}, "Attributes.entry.1.value": {"true"}})
 	if err != nil || status != http.StatusOK {
-		return "", failed
+		return failed
 	}
 	if err := c.delivers(ctx, region, topic.ARN, queueARN); err != nil {
-		return "", err
+		return err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.ctx.Err() != nil {
-		return "", c.ctx.Err() // close waits only for the workers it knows.
+		return c.ctx.Err() // close waits only for the workers it knows.
 	}
-	if c.topics[region] != "" {
-		return topic.ARN, nil
+	if c.serving[region] {
+		return nil
 	}
-	c.topics[region] = topic.ARN
+	c.serving[region] = true
 	c.workers.Add(1)
 	go func() {
 		defer c.workers.Done()
 		c.serve(region, queue.QueueUrl)
 	}()
-	return topic.ARN, nil
+	return nil
 }
 
 // errSubscriber is a subscription that this simulator did not create.
@@ -565,9 +637,7 @@ func (c *provisionChannel) result(ctx context.Context, region string, request cu
 		}
 	}
 	for _, other := range before {
-		if !other.ended(working) {
-			break // No time is left, so work refuses the request.
-		}
+		other.ended(working) // If no time is left, work refuses the request.
 	}
 	body, err := c.work(working, region, request)
 	if ctx.Err() != nil {

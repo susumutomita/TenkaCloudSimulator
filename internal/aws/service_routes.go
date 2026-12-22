@@ -43,7 +43,6 @@ type ServiceRoutes struct {
 	signIn          *cognitoidp.FederatedSignIn
 	signInOrigin    string
 	metadataCAs     []string
-	watched         sync.Map // regions where a client asked how a stack is doing
 }
 
 // Groups keep related reads and mutations together. Callers cannot supply
@@ -636,7 +635,6 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 			cfnError(w, err)
 			return true
 		}
-		routes.expectRequests(s.region, stack.Get("Action"))
 		renewed, stop := context.WithTimeout(r.Context(), relayDeadline)
 		defer stop()
 		ctx = renewed
@@ -649,37 +647,24 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	return routes.relayResponse(w, r, resp, s, body)
 }
 
-// prepareStack returns the body to send for a CloudFormation request. Without
-// a type for Tenka, it only refuses an update that would undo what Tenka did
-// for the stack under an earlier policy.
+// prepareStack returns the body to send for a CloudFormation request, and gets
+// ready for what the stack will ask of Tenka. Without a type for Tenka, it adds
+// nothing to a template. It then refuses an update that would undo what Tenka
+// did for the stack under an earlier policy.
 func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, region string, form url.Values, body []byte) ([]byte, error) {
+	var template []byte
 	if routes.provisioner != nil {
-		return routes.provisioner.prepare(ctx, caller, region, form, body)
+		var err error
+		if body, template, err = routes.provisioner.prepare(ctx, caller, region, form, body); err != nil {
+			return nil, err
+		}
+	} else if err := routes.emulator.guardUpdate(ctx, caller, region, form); err != nil {
+		return nil, ssmFailure{"ValidationError", err.Error()}
 	}
-	if err := routes.emulator.guardUpdate(ctx, caller, region, form); err != nil {
+	if err := routes.channel.expect(ctx, region, form, template); err != nil {
 		return nil, ssmFailure{"ValidationError", err.Error()}
 	}
 	return body, nil
-}
-
-// expectRequests starts reading the provisioning queue of a region before a
-// call to CloudFormation that can end a resource of a stack there. It does not
-// wait for the answer to the call: the answer can get lost, and the stack still
-// waits for its resource. A call that Tenka refuses changes no stack. The change
-// can also have begun before this process, so the first question about stacks
-// in a region starts the reading, too.
-func (routes *ServiceRoutes) expectRequests(region, action string) {
-	if routes.channel == nil {
-		return
-	}
-	expected := stackChanges[action]
-	if strings.HasPrefix(action, "Describe") || strings.HasPrefix(action, "List") {
-		_, asked := routes.watched.LoadOrStore(region, true)
-		expected = !asked
-	}
-	if expected {
-		routes.channel.drain(region)
-	}
 }
 
 func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, r *http.Request, resp *http.Response, s sdkSignature, body []byte) bool {

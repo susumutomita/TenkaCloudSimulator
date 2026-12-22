@@ -23,16 +23,9 @@ type routedStacks struct {
 	plans   map[string]*routedPlan
 	// render prepares the delegated part of a template, if a policy asks for it.
 	render func(ctx context.Context, region, stack string, source []byte) ([]byte, error)
-	// expect learns of a request before the backend does. See expectRequests.
-	expect func(region, action string)
-}
-
-// send passes the request of a caller on to the backend.
-func (rs *routedStacks) send(ctx context.Context, e *localEmulator, region string, fields url.Values) ([]byte, int, error) {
-	if rs.expect != nil {
-		rs.expect(region, fields.Get("Action"))
-	}
-	return e.stackQuery(ctx, region, fields)
+	// expect gets ready for the requests that a call can cause. It is the last
+	// step before the call. See provisionChannel.
+	expect func(ctx context.Context, region string, fields url.Values, template []byte) error
 }
 
 type routedPlan struct {
@@ -256,12 +249,6 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 					return reject("Unsupported deletion option.")
 				}
 			}
-			// Fence native reads before any destructive call, including a
-			// backend-only delete whose acknowledgement might be lost.
-			p.failed, p.running = true, false
-			if err := p.cleanup(ctx, e); err != nil {
-				return reject("Unable to release owned resources.")
-			}
 		default:
 			cfnError(w, ssmFailure{"NotImplemented", "Operation not supported for stacks with resource extensions."})
 			return true
@@ -270,8 +257,21 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 			fields.Set("StackName", p.id)
 		}
 	}
+	if rs.expect != nil {
+		if err := rs.expect(ctx, region, fields, []byte(fields.Get("TemplateBody"))); err != nil {
+			return reject(err.Error())
+		}
+	}
+	if action == "DeleteStack" {
+		// Fence native reads before any destructive call, including a
+		// backend-only delete whose acknowledgement might be lost.
+		p.failed, p.running = true, false
+		if err := p.cleanup(ctx, e); err != nil {
+			return reject("Unable to release owned resources.")
+		}
+	}
 	w.Header().Set("X-Simulator-AWS-Backend", "tenka+aws-emulator")
-	data, status, err := rs.send(ctx, e, region, fields)
+	data, status, err := e.stackQuery(ctx, region, fields)
 	var result *routedResult
 	if err == nil && status == http.StatusOK {
 		result, err = routedResponse(action, data)
@@ -352,7 +352,13 @@ func (rs *routedStacks) describeAll(ctx context.Context, w http.ResponseWriter, 
 		}
 		pending[plan.id] = plan
 	}
-	data, status, err := rs.send(ctx, e, region, fields)
+	if rs.expect != nil {
+		if err := rs.expect(ctx, region, fields, nil); err != nil {
+			cfnError(w, ssmFailure{"ValidationError", err.Error()})
+			return
+		}
+	}
+	data, status, err := e.stackQuery(ctx, region, fields)
 	if err == nil && status == http.StatusOK {
 		data, err = includeStackSnapshot(data, pending)
 	} else if err == nil && status < http.StatusBadRequest {
