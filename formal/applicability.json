@@ -1328,7 +1328,7 @@
     },
     {
       "path": "internal/aws/provision_deployment.go",
-      "sha256": "3f2dda5ac92fb4f709e56e3cbab0ef866c05c42bb1378954dcd0262eba8c81dc",
+      "sha256": "ef30dc328c63fd957eb2895564f2c2631be360cc24f9b281a46163418a19e33c",
       "disposition": "modeled",
       "reason": "Performs a confirmed bucket deployment within the permissions of its function's role, and tags a confirmed scalable target.",
       "models": [
@@ -1376,7 +1376,7 @@
     },
     {
       "path": "internal/aws/provision_requests_test.go",
-      "sha256": "af2af39a9e0c834609c1d01b807665c843685be920e010bef35b6075a8ed2d00",
+      "sha256": "3591f16cd308bd0823593f94d7dee505378b58e8ab3557308e07315e993c40ee",
       "disposition": "modeled",
       "reason": "Exercises the time, the order, the copies and the limits of custom resource requests.",
       "models": [
@@ -1424,7 +1424,7 @@
     },
     {
       "path": "internal/aws/provision_stacks_test.go",
-      "sha256": "9cb2afba385900239ee0871954d4eca8f957b0b3c80607a53064565dd39895a4",
+      "sha256": "db28b2721f5f7d1c8a26b0a19d4ff0759b7513e5c8a3b5c9493eacab7677a28f",
       "disposition": "modeled",
       "reason": "Exercises preparation, refusals, caller identity and the custom resource exchange.",
       "models": [
@@ -1448,7 +1448,7 @@
     },
     {
       "path": "internal/aws/role_policies.go",
-      "sha256": "317677da5f460fa56e97ca4c85a333c7667f1cd38d06e5450e759f52ca983132",
+      "sha256": "9e647e1888c94470051e810ff8f34a1573fe5999953af51d4336268502dcec92",
       "disposition": "modeled",
       "reason": "Asks the emulator's IAM whether a role may act on a resource, and refuses policies whose conditions it cannot state.",
       "models": [
@@ -1542,7 +1542,7 @@
     },
     {
       "path": "internal/aws/routed_federation_test.go",
-      "sha256": "d799be8e93513929283ad4d5a45d7b456f955ed4d1c9a1828fbd1c54278c8222",
+      "sha256": "2e5ddb93f5da649b7abf8a7c09eff9dc8d81f3a3058c838aee7a6849aef5a560",
       "disposition": "modeled",
       "reason": "Exercises sign-in, sign-out and their failures against a fake emulator.",
       "models": [
@@ -1620,7 +1620,7 @@
     },
     {
       "path": "internal/aws/routed_role.go",
-      "sha256": "01770403496bead538f1e6485f7cb27d466125ba4bdd44e0454843d09e183386",
+      "sha256": "67580c460deff36e084ce2629589f1cc50a4bdabebfe2a0f2d1fd3f447bd3af5",
       "disposition": "modeled",
       "reason": "Keeps a role's signing key only while stack preparation is on, and signs a changed request as the same role. Role requests wait while a sign-in has changed a pool.",
       "models": [
@@ -1757,7 +1757,7 @@
     },
     {
       "path": "internal/aws/routed_signin.go",
-      "sha256": "8c285dafce887e1e1347a03aacac17de14ffa3bcf9bd85a030369718fc9af9ef",
+      "sha256": "82a2ef35ac64b7e7ed8e768385d9ff5889c786ffe3e7fcfe1d669f614f08f395",
       "disposition": "modeled",
       "reason": "Lets the sign-in reach the emulator's pools and triggers with the operator's identity, holds other pool calls back meanwhile, and restores a lifted MFA requirement at the start.",
       "models": [
@@ -1779,7 +1779,7 @@
     },
     {
       "path": "internal/aws/routed_signin_test.go",
-      "sha256": "50f48afad17d8f89a0ba6a065160d9e88c53dc00d4f43f350d91d9e31372ea29",
+      "sha256": "3935b700614798fe633393447805c4a1fa9d7fd7b5a2c2803f469a96c45ed42b",
       "disposition": "modeled",
       "reason": "Exercises the policy, the redirect, the waiting calls and the restoration at startup.",
       "models": [
@@ -1934,7 +1934,7 @@
     },
     {
       "path": "internal/aws/service_routes.go",
-      "sha256": "65607238ddfcd632faf9d6be6b12a32898d07d6efcef1e9a6b9c3b7bc01fa9ba",
+      "sha256": "a93e587599c7a3d43f626234d201a67c70a3e38774e131df64573c01aa65f791",
       "disposition": "modeled",
       "reason": "Checks the optional sign-in route at startup, holds user pool requests back while a sign-in has changed a pool, prepares stack requests before they are sent and shows the original of a sealed template. LocalBrowserAdmission, RoutedPoolMFA and the routing models cover other functions of this file, which are unchanged.",
       "models": [
