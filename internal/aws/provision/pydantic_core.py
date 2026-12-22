@@ -1352,17 +1352,24 @@ def _lossy(text):
     return text if text.isascii() else text.encode('utf-8', 'surrogatepass').decode('utf-8', 'replace')
 
 
+def _buffer(data):
+    """The bytes that a str, bytes or bytearray holds, whatever its class defines."""
+    if isinstance(data, str):
+        return str.encode(data)
+    return bytes((bytes if isinstance(data, bytes) else bytearray).__getitem__(data, slice(None)))
+
+
 def _encodable(text):
     """Whether a text is free of surrogates. The native module cannot read one that has them."""
     try:
-        text.encode()
+        str.encode(text)
     except UnicodeEncodeError:
         return False
     return True
 
 
 def _from_json(data, collect, allow_inf_nan=True):
-    raw = data.encode() if isinstance(data, str) else bytes(data)
+    raw = _buffer(data)
 
     def constant(name):
         if not allow_inf_nan:
@@ -1619,12 +1626,12 @@ _FLOAT_TEXT = re.compile(r'[+-]?(?:inf(?:inity)?|nan|(?:[0-9]+\.?[0-9]*|\.[0-9]+
 def _text_of(v, error):
     """The text in a str or bytes, or None for another value."""
     if isinstance(v, str):
-        if not v.isascii() and not _encodable(v):
+        if not str.isascii(v) and not _encodable(v):
             _fail('string_unicode', v)
         return str.__str__(v)
     if isinstance(v, bytes):
         try:
-            return v.decode()
+            return bytes.decode(v)
         except UnicodeDecodeError:
             _fail(error, v)
     return None
@@ -1865,7 +1872,8 @@ def _to_str(v, st, strict):
     st.floor(_LAX)
     if isinstance(v, (bytes, bytearray)):
         try:
-            return v.decode()
+            # The native module reads bytes from their buffer and asks a bytearray for its text.
+            return bytes.decode(v) if isinstance(v, bytes) else v.decode()
         except UnicodeDecodeError:
             _fail('string_unicode', v)
     if type(type(v)) is enum.EnumMeta and hasattr(v, 'value'):
@@ -3285,16 +3293,16 @@ class _FieldsRun:
         """The entries that no field has used, if they are allowed. Each one that is not is an error."""
         extra, node = {}, self.rules.extras
         for key, value in entries:
-            if not isinstance(key, str) or not (key.isascii() or type(key) is str or _encodable(key)):
+            if not isinstance(key, str) or not (str.isascii(key) or type(key) is str or _encodable(key)):
                 self.errors.append(_Line('invalid_key', key, None, (_loc_key(key),)))
                 continue
-            if not key.isascii() and not _encodable(key):
+            if not str.isascii(key) and not _encodable(key):
                 _fail('string_unicode', key)
-            if key in self.used:
+            if str.__str__(key) in self.used:
                 continue
             if self.behavior == 'forbid':
                 self.errors.append(_Line(forbidden, value, None, (_loc_key(key),)))
-            elif self.behavior == 'allow' and key not in skipped:
+            elif self.behavior == 'allow' and str.__str__(key) not in skipped:
                 try:
                     extra[str.__str__(key)] = node.run(value, self.st) if node else value
                 except _Fail as exc:

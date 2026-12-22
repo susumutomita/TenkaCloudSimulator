@@ -1245,6 +1245,49 @@ def reused_cases():
     record('reused recursive parts', shared)
 
 
+class Stored(bytes):
+    """Bytes whose methods tell of other content than the bytes themselves."""
+
+    def decode(self, *args):
+        return '0'
+
+    def __bytes__(self):
+        return b'8'
+
+
+class Held(bytearray):
+    decode, __bytes__ = Stored.decode, Stored.__bytes__
+
+
+class Told(str):
+    def encode(self, *args):
+        return b'9'
+
+    def isascii(self):
+        return False
+
+
+def stored_cases():
+    """The content of a text or of bytes is read from the object, whatever its class defines."""
+    from pydantic_core import SchemaSerializer, SchemaValidator, Url, from_json, to_json, to_jsonable_python
+    from pydantic_core import core_schema as cs
+
+    for value in (Stored(b'1'), Held(b'1'), Told('1')):
+        name = type(value).__name__
+        for schema in (cs.int_schema(), cs.float_schema(), cs.bool_schema(), cs.str_schema(), cs.str_schema(max_length=3), cs.url_schema(),
+                       cs.literal_schema(['1']), cs.union_schema([cs.int_schema(), cs.str_schema()])):
+            record(f'stored {name} {schema}', lambda: SchemaValidator(schema).validate_python(value))
+            record(f'stored {name} json {schema}', lambda: SchemaValidator(schema).validate_json(value))
+        record(f'stored {name} from_json', lambda: from_json(value))
+        record(f'stored {name} to_json', lambda: (to_json(value), to_jsonable_python(value), to_json({value: value})))
+        record(f'stored {name} written', lambda: SchemaSerializer(cs.any_schema()).to_json(value))
+        record(f'stored {name} url', lambda: str(Url(value)))
+        record(f'stored {name} entries', lambda: SchemaValidator(cs.dict_schema(cs.int_schema(), cs.int_schema())).validate_python({value: value}))
+        record(f'stored {name} field', lambda: SchemaValidator(cs.typed_dict_schema({'1': cs.typed_dict_field(cs.int_schema())})).validate_python({value: value}))
+    alias = cs.typed_dict_schema({'a': cs.typed_dict_field(cs.int_schema(), validation_alias=Told('b'))}, extra_behavior='allow')
+    record('stored alias', lambda: SchemaValidator(alias).validate_python({'b': 1, Told('c'): 2}))
+
+
 def public_cases():
     import pydantic_core as core
 
@@ -1288,7 +1331,7 @@ if __name__ == '__main__':
         check_side(os.environ.get('PYTHONPATH'))
         for group in (scalar_cases, json_cases, model_cases, jsonable_cases, core_cases, validator_cases,
                       serializer_cases, validator_boundary_cases, serializer_boundary_cases, random_cases, public_cases,
-                      openapi_cases, sibling_cases, reused_cases,
+                      openapi_cases, sibling_cases, reused_cases, stored_cases,
                       drawn_cases):
             if group is drawn_cases or 'RANDOM_GROUPS' not in os.environ:
                 group()
