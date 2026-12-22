@@ -350,7 +350,7 @@ func TestDataZoneLimitsAreCountedInTheWriteTransaction(t *testing.T) {
 	inject(t, h.db, fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<%d)
 		INSERT INTO aws_datazone_assets SELECT 'a'||i,'%s','%s','Report',1,20000+i FROM n`, dzMaxAssets-1, domainARN, projectARN))
 	expect(t, h.dz(dzAlice, "POST", w.base+"/assets", map[string]any{"name": "full", "owningProjectIdentifier": w.publisher, "typeIdentifier": "Report"}), 402, "ServiceQuotaExceededException")
-	inject(t, h.db, "DELETE FROM aws_datazone_assets WHERE id LIKE 'a%'")
+	inject(t, h.db, "DELETE FROM aws_datazone_assets WHERE seq>20000")
 
 	for i := 2; i <= dzMaxAssetRevisions; i++ {
 		expect(t, h.dz(dzAlice, "POST", w.base+"/assets/"+w.asset+"/revisions", map[string]any{"name": fmt.Sprint("r", i)}), 200, "")

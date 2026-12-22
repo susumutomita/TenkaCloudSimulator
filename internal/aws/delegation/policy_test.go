@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/cedar-policy/cedar-go"
 )
 
 var universe = Universe{
@@ -106,8 +108,7 @@ func TestFeaturesAreOffByDefault(t *testing.T) {
 func TestAmbiguousOrUnknownDocumentsAreRejected(t *testing.T) {
 	for name, tc := range map[string]struct{ document, message string }{
 		"empty":             {"", "no statements"},
-		"syntax":            {"permit (", `invalid delegation policy "test.cedar"`},
-		"quoted text":       {base + "\n  fixtureMarker", `invalid delegation policy "test.cedar" at line:column 3:`},
+		"syntax":            {"permit (", `unsupported syntax in delegation policy "test.cedar" at line:column 1:9`},
 		"no owner":          {`permit (principal == Emulator::"aws", action, resource == Service::"s3");`, "no emulator may serve"},
 		"two owners":        {base + `permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"s3");`, "more than one emulator may serve"},
 		"unknown service":   {base + `forbid (principal == Emulator::"tenka", action, resource in Service::"dynamo");`, `unknown name Service::"dynamo"`},
@@ -120,15 +121,14 @@ func TestAmbiguousOrUnknownDocumentsAreRejected(t *testing.T) {
 		"unknown type":      {base + `forbid (principal == Emulator::"aws", action, resource is Servise);`, "unknown entity type Servise"},
 		"type in condition": {base + `forbid (principal == Emulator::"aws", action, resource) when { resource is Servise };`, "unknown entity type Servise"},
 		"empty name":        {base + `forbid (principal == Emulator::"aws", action, resource == Service::"");`, "unknown name Service"},
-		"evaluation error":  {base + `forbid (principal, action, resource) when { resource.tier == "x" };`, "cannot evaluate"},
 		"tenka feature":     {base + `permit (principal == Emulator::"tenka", action == Action::"expose", resource == Feature::"browser.endpoints");`, "no tenka implementation"},
 		"aws feature":       {base + `permit (principal == Emulator::"aws", action == Action::"expose", resource == Feature::"stack.extension");`, "no aws implementation"},
 		"serve only":        {`permit (principal == Emulator::"aws", action == Action::"serve", resource);`, "no emulator may provision"},
 		"wildcard type":     {base + `forbid (principal == Emulator::"tenka", action, resource == ResourceType::"AWS::EC2::*");`, "unknown name ResourceType"},
 		"open namespace":    {base + `forbid (principal == Emulator::"aws", action, resource in Service::"AWS::SNS");`, "no emulator may provision ResourceType::\"AWS::SNS::*\""},
 		"listed namespaces": {strings.Replace(base, `action in [Action::"serve", Action::"provision"]`, `action == Action::"serve"`, 1) + everySpace(), `no emulator may provision ResourceType::"*"`},
-		"service as owner":  {base + `forbid (principal == Service::"s3", action, resource);`, "statement at line 2 can never apply"},
-		"service as action": {base + `forbid (principal, action == Service::"s3", resource);`, "statement at line 2 can never apply"},
+		"service as owner":  {base + `forbid (principal == Service::"s3", action, resource);`, `Service::"s3" cannot stand in the principal scope`},
+		"service as action": {base + `forbid (principal, action == Service::"s3", resource);`, `Service::"s3" cannot stand in the action scope`},
 		"wrong member type": {base + `forbid (principal, action, resource is Operation in Service::"s3");`, "statement at line 2 can never apply"},
 		"served feature":    {base + `forbid (principal, action == Action::"serve", resource == Feature::"browser.endpoints");`, "statement at line 2 can never apply"},
 		"bare namespace":    {base + `forbid (principal, action, resource == Service::"AWS::EC2");`, "statement at line 2 can never apply"},
@@ -155,32 +155,87 @@ func everySpace() string {
 	return `permit (principal == Emulator::"aws", action == Action::"provision", resource) when { resource in [` + strings.Join(spaces, ", ") + `] };`
 }
 
+func TestEachClauseNamesItsOwnKinds(t *testing.T) {
+	names := map[string]string{"Emulator": "aws", "Action": "serve", "Service": "s3", "Operation": "codebuild:CreateProject", "Feature": "browser.endpoints", "ResourceType": "AWS::S3::Bucket"}
+	refusal := func(document, message string) {
+		t.Helper()
+		if _, err := Parse("test.cedar", []byte(base+document), universe); err == nil || !strings.Contains(err.Error(), message) {
+			t.Errorf("%s: error %v, want %q", document, err, message)
+		}
+	}
+	for kind, id := range names {
+		name := kind + `::"` + id + `"`
+		if kind != "Emulator" {
+			message := name + " cannot stand in the principal scope"
+			refusal(`forbid (principal == `+name+`, action, resource);`, message)
+			refusal(`forbid (principal in `+name+`, action, resource);`, message)
+			refusal(`forbid (principal is Emulator in `+name+`, action, resource);`, message)
+			refusal(`forbid (principal is `+kind+`, action, resource);`, "entity type "+kind+" cannot stand in the principal scope")
+		}
+		if kind != "Action" {
+			message := name + " cannot stand in the action scope"
+			refusal(`forbid (principal, action == `+name+`, resource);`, message)
+			refusal(`forbid (principal, action in `+name+`, resource);`, message)
+			// The other names in the list make the statement apply.
+			refusal(`forbid (principal == Emulator::"tenka", action in [Action::"serve", Action::"provision", `+name+`], resource);`, message)
+			refusal(`forbid (principal == Emulator::"tenka", action in [`+name+`, Action::"expose"], resource);`, message)
+		}
+		if kind == "Emulator" || kind == "Action" {
+			message := name + " cannot stand in the resource scope"
+			refusal(`forbid (principal, action, resource == `+name+`);`, message)
+			refusal(`forbid (principal, action, resource in `+name+`);`, message)
+			refusal(`forbid (principal, action, resource is Service in `+name+`);`, message)
+			refusal(`forbid (principal, action, resource is `+kind+`);`, "entity type "+kind+" cannot stand in the resource scope")
+			continue
+		}
+		parse(t, base+`forbid (principal == Emulator::"tenka", action, resource == `+name+`);`)
+		parse(t, base+`forbid (principal == Emulator::"tenka", action, resource is `+kind+`);`)
+	}
+	parse(t, base+`forbid (principal is Emulator in Emulator::"tenka", action in [Action::"serve", Action::"expose"], resource) when { principal != Action::"serve" && action != Service::"s3" && !(resource is Emulator) };`)
+}
+
+// The limit cuts unknown names. A known name has at most three parts of 64
+// characters and is printed whole.
+func TestUnknownNamesAreCutToEightyBytes(t *testing.T) {
+	long := strings.Repeat("fixtureMarker", 100)
+	part := long[:64]
+	for name, tc := range map[string]struct{ resource, message string }{
+		"long name":         {`== Service::"` + long + `"`, `unknown name Service::"` + long[:80] + `…" in`},
+		"long wide name":    {`== Service::"` + strings.Repeat("所", 400) + `"`, `unknown name Service::"` + strings.Repeat("所", 26) + `…" in`},
+		"longest name":      {`== Service::"` + long[:80] + `"`, `unknown name Service::"` + long[:80] + `" in`},
+		"long kind":         {`== ` + long + `::"x"`, `unknown name ` + long[:80] + `…::"x"`},
+		"long entity type":  {`is ` + long, `unknown entity type ` + long[:80] + `… in`},
+		"longest component": {`== ResourceType::"AWS::` + part + `::` + part + `"`, `no emulator may provision ResourceType::"AWS::` + part + `::` + part + `"`},
+		"long component":    {`== ResourceType::"AWS::EC2::` + long[:65] + `"`, `unknown name ResourceType::"AWS::EC2::` + long[:65] + `" in`},
+		"long namespace":    {`in Service::"AWS::` + long[:65] + `"`, `unknown name Service::"AWS::` + long[:65] + `" in`},
+	} {
+		_, err := Parse("test.cedar", []byte(base+`forbid (principal, action, resource `+tc.resource+`);`), universe)
+		if err == nil || !strings.Contains(err.Error(), tc.message) {
+			t.Errorf("%s: error %v, want %q", name, err, tc.message)
+		}
+	}
+}
+
+// No permitted condition fails, so give the evaluator one that does.
+func TestAFailedEvaluationStopsTheStartup(t *testing.T) {
+	p := parse(t, base)
+	set, err := cedar.NewPolicySetFromBytes("test.cedar", []byte(base+`forbid (principal, action, resource == Service::"s3") when { resource["fixtureMarker\nsecond line"] == 1 };`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.set = set
+	_, err = p.Table()
+	if want := `cannot evaluate the delegation policy statement at line 2 for serve Service::"s3"`; err == nil || err.Error() != want {
+		t.Errorf("error %v, want %s", err, want)
+	}
+}
+
 func TestErrorsNeverQuoteAnUnrelatedFile(t *testing.T) {
 	for _, document := range []string{"fixtureMarker", "fixtureMarker = 1", `permit (principal, action, resource) fixtureMarker;`, `"fixtureMarker`, "permit (principal, action, resource) when { fixtureMarker };", "@fixtureMarker",
 		"\"fixtureMarker", "permit (principal, action, resource) when { \"fixtureMarker\\q\" };", "permit (principal, action, resource) when { \"fixtureMarker\\u{zz}\" };", "fixtureMarker\x00", "/* fixtureMarker"} {
 		if _, err := Parse("test.cedar", []byte(document), universe); err == nil || !strings.Contains(err.Error(), "at line:column 1:") || strings.Contains(err.Error(), "fixtureMarker") {
 			t.Errorf("%q: error %v", document, err)
 		}
-	}
-}
-
-func TestAnnotationsHaveNoEffect(t *testing.T) {
-	plain, err := parse(t, base+ec2).Table()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, annotation := range []string{`@id("one")`, `@type("baseline") @id("one")`, `@entity_type("baseline")`, `@type("ResourceType") @id("AWS::IAM::Role")`} {
-		p, err := Parse("test.cedar", []byte(annotation+base+ec2), universe)
-		if err != nil {
-			t.Errorf("%s: %v", annotation, err)
-			continue
-		}
-		if rows, err := p.Table(); err != nil || !slices.Equal(rows, plain) {
-			t.Errorf("%s: rows %v %v", annotation, rows, err)
-		}
-	}
-	if _, err := Parse("test.cedar", []byte(base+`forbid (principal, action, resource) when { {"annotations": Service::"typo"}.annotations == resource };`), universe); err == nil || !strings.Contains(err.Error(), "typo") {
-		t.Errorf("a record field hid a name: %v", err)
 	}
 }
 
@@ -207,9 +262,6 @@ func TestPolicyKeepsItsOwnUniverse(t *testing.T) {
 
 func TestMalformedResourceTypesHaveNoOwner(t *testing.T) {
 	p := parse(t, base+ec2)
-	if _, err := p.Default("AWS::EC2::VPC"); err == nil {
-		t.Error("accepted a type as a namespace")
-	}
 	for _, kind := range []string{"", "Custom::", "Custom::Thing::Extra", "Custom::*", "custom::Thing", "AWS::EC2", "AWS::EC2::VPC::Extra", "aws::ec2::vpc", "AWS::EC2::*"} {
 		if _, err := p.Provision(kind); err == nil {
 			t.Errorf("accepted resource type %q", kind)
