@@ -270,21 +270,27 @@ func TestTheReadsOfAStackHaveAnEnd(t *testing.T) {
 			return true
 		}
 	}
-	stack := func(w http.ResponseWriter) bool {
-		_, _ = io.WriteString(w, "<R><DescribeStacksResult><Stacks><member><StackStatus>UPDATE_IN_PROGRESS</StackStatus></member></Stacks></DescribeStacksResult></R>")
-		return true
+	text := func(text string) func(http.ResponseWriter) bool {
+		return func(w http.ResponseWriter) bool { _, _ = io.WriteString(w, text); return true }
+	}
+	const status, operations = "<StackStatus>UPDATE_IN_PROGRESS</StackStatus>", "<LastOperations><member><OperationId>two</OperationId></member></LastOperations>"
+	stack := func(fields string) func(http.ResponseWriter) bool {
+		return text("<R><DescribeStacksResult><Stacks><member>" + fields + "</member></Stacks></DescribeStacksResult></R>")
 	}
 	for name, test := range map[string]struct {
 		operation string
 		answer    func(http.ResponseWriter) bool
 	}{
-		"no answer":         {"DescribeEvents", func(http.ResponseWriter) bool { time.Sleep(600 * time.Millisecond); return false }},
-		"an error":          {"DescribeEvents", func(w http.ResponseWriter) bool { w.WriteHeader(http.StatusServiceUnavailable); return true }},
-		"no event":          {"DescribeEvents", events("")},
-		"another operation": {"DescribeEvents", events("<member><OperationId>one</OperationId><StartTime>2026-01-01T00:00:01Z</StartTime></member>")},
-		"no start":          {"DescribeEvents", events("<member><OperationId>two</OperationId></member>")},
-		"not XML":           {"DescribeEvents", func(w http.ResponseWriter) bool { _, _ = io.WriteString(w, "x"); return true }},
-		"no operation":      {"DescribeStacks", stack},
+		"no answer":          {"DescribeEvents", func(http.ResponseWriter) bool { time.Sleep(600 * time.Millisecond); return false }},
+		"an error":           {"DescribeEvents", func(w http.ResponseWriter) bool { w.WriteHeader(http.StatusServiceUnavailable); return true }},
+		"no event":           {"DescribeEvents", events("")},
+		"another operation":  {"DescribeEvents", events("<member><OperationId>one</OperationId><StartTime>2026-01-01T00:00:01Z</StartTime></member>")},
+		"no start":           {"DescribeEvents", events("<member><OperationId>two</OperationId></member>")},
+		"not XML":            {"DescribeEvents", text("x")},
+		"half of the events": {"DescribeEvents", text("<R><DescribeEventsResult><OperationEvents><member><OperationId>two</OperationId><StartTime>2026-01-01T00:00:01Z</StartTime></member>")},
+		"no operation":       {"DescribeStacks", stack(status)},
+		"no status":          {"DescribeStacks", stack(operations)},
+		"half of the stack":  {"DescribeStacks", text("<R><DescribeStacksResult><Stacks><member>" + status + operations)},
 	} {
 		s := newDeploymentStage(t)
 		s.resources = map[string]string{}
