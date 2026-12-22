@@ -51,8 +51,11 @@ func (c *provisionChannel) deployBucket(ctx context.Context, region string, requ
 	if err != nil {
 		return "", nil, err
 	}
-	if !lambdaName.MatchString(parsed.TenkaFunction.Name) || !c.asks(ctx, region, request, status) {
-		return "", nil, errors.New("the bucket deployment does not belong to a stack that is changing it")
+	if !lambdaName.MatchString(parsed.TenkaFunction.Name) {
+		return "", nil, fmt.Errorf("the bucket deployment %w", errForeign)
+	}
+	if err := c.asks(ctx, region, request, status); err != nil {
+		return "", nil, fmt.Errorf("the bucket deployment %w", err)
 	}
 	function, err := c.stackFunction(ctx, region, request.StackId, parsed.TenkaFunction.Name)
 	if err != nil {
@@ -462,30 +465,47 @@ func (c *provisionChannel) targetARN(ctx context.Context, region, target string)
 
 // untagTarget removes the tags of a target whose template has none any more.
 // If the stack or the target ends, or if the target's own properties hold the
-// tags again, there is nothing to do.
+// tags again, there is nothing to do. If nobody can tell, the deletion fails:
+// no later update would remove the tags.
 func (c *provisionChannel) untagTarget(ctx context.Context, region string, request customRequest) error {
 	var managed targetTags
-	if json.Unmarshal(request.ResourceProperties, &managed) != nil || len(managed.Tags) == 0 {
+	if json.Unmarshal(request.ResourceProperties, &managed) != nil {
+		return errors.New("invalid tags")
+	}
+	if len(managed.Tags) == 0 {
 		return nil // Tenka never tagged this target.
 	}
 	id := strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix)
-	data, status, err := c.emulator.query(ctx, region, "cloudformation", url.Values{"Action": {"GetTemplate"}, "Version": {"2010-05-15"}, "StackName": {request.StackId}})
+	if err := c.asks(ctx, region, request, "DELETE_IN_PROGRESS"); errors.Is(err, errForeign) {
+		return nil // No stack sent this request now.
+	} else if err != nil {
+		return fmt.Errorf("the scalable target %w", err)
+	}
+	var target stackResource
 	var answer struct {
 		Text string `xml:"GetTemplateResult>TemplateBody"`
 	}
-	if err != nil || status != http.StatusOK || xml.Unmarshal(data, &answer) != nil {
-		return errors.New("cannot read the template of the stack")
+	if err := c.poll(ctx, func(ctx context.Context) (err error) {
+		if answer.Text == "" {
+			if err := c.describe(ctx, region, "GetTemplate", request.StackId, &answer); err != nil {
+				return err
+			}
+		}
+		target, err = c.listed(ctx, region, request.StackId, id)
+		return err
+	}); err != nil {
+		return fmt.Errorf("the scalable target %w", err)
 	}
 	source := []byte(answer.Text)
 	if original, ok := provision.Original(source, c.emulator.secret); ok {
 		source = original
 	}
-	if template, err := provision.Parse(source, region); err != nil || !template.Untagged(id) {
-		return nil
+	template, err := provision.Parse(source, region)
+	if err != nil {
+		return errors.New("cannot read the template of the stack")
 	}
-	target, listed := c.listed(ctx, region, request.StackId, id)
-	if !listed || target.Type != provision.TargetType || target.Physical != managed.Target || strings.HasPrefix(target.Status, "DELETE_") || !c.asks(ctx, region, request, "DELETE_IN_PROGRESS") {
-		return nil // The target ends or was replaced, or no stack sent this request.
+	if !template.Untagged(id) || target.Type != provision.TargetType || target.Physical != managed.Target || strings.HasPrefix(target.Status, "DELETE_") {
+		return nil // The target ends, was replaced, or has the tags itself.
 	}
 	arn, err := c.targetARN(ctx, region, managed.Target)
 	if err != nil {
@@ -504,10 +524,16 @@ func (c *provisionChannel) tagTarget(ctx context.Context, region string, request
 	if json.Unmarshal(request.ResourceProperties, &wanted) != nil || len(request.OldResourceProperties) != 0 && json.Unmarshal(request.OldResourceProperties, &old) != nil {
 		return "", errors.New("invalid tags")
 	}
-	if !c.asks(ctx, region, request, status) || !c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix), provision.TargetType, wanted.Target) {
-		return "", errors.New("the scalable target does not belong to a stack that is changing it")
-	}
 	physical := wanted.Target + "|tags"
+	if len(physical) > physicalLimit {
+		return "", errors.New("the ID of the scalable target is too long to have tags")
+	}
+	if err := c.asks(ctx, region, request, status); err != nil {
+		return "", fmt.Errorf("the scalable target %w", err)
+	}
+	if err := c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.TagsSuffix), provision.TargetType, wanted.Target); err != nil {
+		return "", fmt.Errorf("the scalable target %w", err)
+	}
 	arn, err := c.targetARN(ctx, region, wanted.Target)
 	if err != nil {
 		return physical, err

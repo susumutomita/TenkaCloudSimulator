@@ -585,6 +585,7 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		http.Error(w, "Invalid local request", 400)
 		return true
 	}
+	routes.expectRequests(s, body)
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
 	if s.service == "wafv2" && routes.stacks != nil && routes.stacks.edge && routes.stacks.serveEdge(w, s.region, strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets["wafv2"]), body) {
@@ -631,8 +632,23 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	return routes.relayResponse(w, r, resp, s, body)
 }
 
+// expectRequests starts reading the provisioning queue of a region if a call
+// can end a resource of a stack there. It does not wait for the answer to the
+// call: the answer can get lost, and the stack still waits for its resource.
+func (routes *ServiceRoutes) expectRequests(s sdkSignature, body []byte) {
+	if s.service != "cloudformation" || routes.channel == nil {
+		return
+	}
+	if fields, _ := url.ParseQuery(string(body)); stackChanges[fields.Get("Action")] {
+		routes.channel.drain(s.region)
+	}
+}
+
 func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, r *http.Request, resp *http.Response, s sdkSignature, body []byte) bool {
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusOK {
+		routes.expectRequests(s, body)
+	}
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.StatusCode != 304 {
 		http.Error(w, "Local AWS Emulator redirect refused", 502)
 		return true
@@ -649,14 +665,10 @@ func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	if s.service == "cloudformation" && resp.StatusCode == http.StatusOK {
-		fields, _ := url.ParseQuery(string(body))
-		switch action := fields.Get("Action"); {
-		case action == "GetTemplate":
+		if fields, _ := url.ParseQuery(string(body)); fields.Get("Action") == "GetTemplate" {
 			// The stack can come from an earlier policy.
 			response = restoreTemplate(response, routes.emulator.secret)
 			resp.Header.Del("Content-Length")
-		case routes.channel != nil && stackChanges[action]:
-			routes.channel.drain(s.region)
 		}
 	}
 	if s.service == "cognito-idp" {
@@ -699,6 +711,18 @@ func (e *localEmulator) invoke(ctx context.Context, region, service, method, pat
 	return e.send(ctx, sig, method, path, "", h, body)
 }
 
+// forwardedHeader reports whether the emulator receives a header of the caller.
+// Only Amazon S3 keeps metadata in headers of HTTP.
+func forwardedHeader(service, name string) bool {
+	switch name {
+	case "content-type", "content-md5", "content-encoding", "range", "if-match", "if-none-match":
+		return true
+	case "cache-control", "content-disposition", "content-language", "expires":
+		return service == "s3"
+	}
+	return strings.HasPrefix(name, "x-amz-")
+}
+
 func (e *localEmulator) send(ctx context.Context, s sdkSignature, method, path, query string, headers http.Header, body []byte) (*http.Response, error) {
 	return e.sendAs(ctx, signer{e.key, e.secret, ""}, s, method, path, query, headers, body)
 }
@@ -714,7 +738,7 @@ func (e *localEmulator) sendAs(ctx context.Context, as signer, s sdkSignature, m
 		return nil, err
 	}
 	for _, k := range strings.Split(s.headers, ";") {
-		if strings.HasPrefix(k, "x-amz-") || k == "content-type" || k == "content-md5" || k == "content-encoding" || k == "cache-control" || k == "content-disposition" || k == "content-language" || k == "expires" || k == "range" || k == "if-match" || k == "if-none-match" {
+		if forwardedHeader(s.service, k) {
 			req.Header[http.CanonicalHeaderKey(k)] = headers.Values(k)
 		}
 	}

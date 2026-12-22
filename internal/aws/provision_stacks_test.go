@@ -58,6 +58,10 @@ type fakeEmulator struct {
 	received                 string // the signature of the last stack request
 	template                 string
 	messages                 []string
+	posted                   time.Time // of the messages; without one, they are new
+	receipts                 int       // messages that were received
+	removed                  []string  // the receipts that were deleted
+	subscriptions            string    // more members of the topic's subscriptions
 	answers                  []customResponse
 	mfa                      string
 	ignored                  bool // accept an MFA policy without keeping it
@@ -248,6 +252,7 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if f.unlisted--; f.unlisted >= 0 || f.rollback || f.resources[form.Get("LogicalResourceId")] == "" {
 			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, "<ErrorResponse><Error><Code>ValidationError</Code><Message>Resource R does not exist for stack s</Message></Error></ErrorResponse>")
 			return
 		}
 		fmt.Fprintf(w, "<R><DescribeStackResourceResult><StackResourceDetail>%s</StackResourceDetail></DescribeStackResourceResult></R>", f.resources[form.Get("LogicalResourceId")])
@@ -263,7 +268,11 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "<R><GetCallerIdentityResult><Account>000000000000</Account><Arn>arn:aws:iam::000000000000:user/emulator</Arn></GetCallerIdentityResult></R>")
 	case "CreateTopic":
 		fmt.Fprintf(w, "<R><CreateTopicResult><TopicArn>%s</TopicArn></CreateTopicResult></R>", testTopic)
-	case "Subscribe", "DeleteMessage":
+	case "Subscribe":
+	case "ListSubscriptionsByTopic":
+		fmt.Fprintf(w, "<R><ListSubscriptionsByTopicResult><Subscriptions><member><Protocol>sqs</Protocol><Endpoint>arn:aws:sqs:us-east-1:000000000000:tenka-provision</Endpoint></member>%s</Subscriptions></ListSubscriptionsByTopicResult></R>", f.subscriptions)
+	case "DeleteMessage":
+		f.removed = append(f.removed, fmt.Sprint(input["ReceiptHandle"]))
 	case "SetTopicAttributes":
 		if form.Get("AttributeName") == "Policy" && form.Get("TopicArn") == testTopic {
 			f.topicPolicy = form.Get("AttributeValue")
@@ -278,16 +287,24 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(map[string][]string{"QueueUrls": f.queues})
 	case "ReceiveMessage":
 		f.batches = append(f.batches, input["MaxNumberOfMessages"])
-		var batch []map[string]string
-		for _, message := range f.messages {
-			batch = append(batch, map[string]string{"Body": message, "ReceiptHandle": "h"})
-		}
-		if f.messages = nil; batch == nil {
+		if len(f.messages) == 0 {
 			f.mu.Unlock()
 			time.Sleep(10 * time.Millisecond)
 			f.mu.Lock()
+			answer(map[string]any{})
+			return
 		}
-		answer(map[string]any{"Messages": batch})
+		sent := f.posted
+		if sent.IsZero() {
+			sent = time.Now()
+		}
+		f.receipts++
+		message := map[string]any{"Body": f.messages[0], "ReceiptHandle": fmt.Sprint("h", f.receipts)}
+		if reflect.DeepEqual(input["MessageSystemAttributeNames"], []any{"SentTimestamp"}) {
+			message["Attributes"] = map[string]string{"SentTimestamp": fmt.Sprint(sent.UnixMilli())}
+		}
+		f.messages = f.messages[1:]
+		answer(map[string]any{"Messages": []any{message}})
 	case "SetUserPoolMfaConfig":
 		if !f.ignored {
 			f.mfa, _ = input["MfaConfiguration"].(string)
@@ -322,7 +339,7 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "<R><GetTemplateResult><TemplateBody>%s</TemplateBody></GetTemplateResult></R>", xmlText(f.template))
 	case "DescribeStacks":
 		fmt.Fprintf(w, "<R><DescribeStacksResult><Stacks><member><StackStatus>%s</StackStatus></member></Stacks></DescribeStacksResult></R>", f.state)
-	case "DeleteStack", "ExecuteChangeSet", "RollbackStack", "ContinueUpdateRollback":
+	case "DeleteStack", "ExecuteChangeSet", "RollbackStack", "ContinueUpdateRollback", "CancelUpdateStack":
 		fmt.Fprint(w, "<R/>")
 	default:
 		if r.Method == http.MethodPut {
@@ -382,28 +399,29 @@ var resourceStatus = regexp.MustCompile(`<ResourceStatus>[A-Z_]*</ResourceStatus
 // first. Each resource has its state in the running operation. The emulator can
 // record an end ahead of time. Older operations had every other state.
 func (f *fakeEmulator) events(page string) string {
-	const stack = "<member><LogicalResourceId>s</LogicalResourceId><PhysicalResourceId>arn:aws:cloudformation:us-east-1:000000000000:stack/s/1</PhysicalResourceId><ResourceStatus>%s</ResourceStatus></member>"
-	event := func(logical, resource, status string) string {
+	const present, before = "<OperationId>two</OperationId>", "<OperationId>one</OperationId>"
+	const stack = "<member><LogicalResourceId>s</LogicalResourceId><PhysicalResourceId>arn:aws:cloudformation:us-east-1:000000000000:stack/s/1</PhysicalResourceId><ResourceStatus>%s</ResourceStatus>" + present + "</member>"
+	event := func(logical, resource, status, operation string) string {
 		if status != "" {
 			resource = resourceStatus.ReplaceAllString(resource, "<ResourceStatus>"+status+"</ResourceStatus>")
 		}
-		return "<member><LogicalResourceId>" + logical + "</LogicalResourceId>" + resource + "</member>"
+		return "<member><LogicalResourceId>" + logical + "</LogicalResourceId>" + resource + operation + "</member>"
 	}
 	out := ""
 	if page == "" {
 		out = fmt.Sprintf(stack, "UPDATE_ROLLBACK_IN_PROGRESS")
 		for logical, resource := range f.resources {
-			out += event(logical, resource, "DELETE_COMPLETE")
+			out += event(logical, resource, "DELETE_COMPLETE", present)
 		}
 		return "<StackEvents>" + out + "</StackEvents><NextToken>older</NextToken>"
 	}
 	for logical, resource := range f.resources {
-		out += event(logical, resource, "")
+		out += event(logical, resource, "", present)
 	}
 	out += f.earlier + fmt.Sprintf(stack, "UPDATE_IN_PROGRESS")
 	for logical, resource := range f.resources {
 		for _, status := range []string{"CREATE_IN_PROGRESS", "UPDATE_IN_PROGRESS", "DELETE_IN_PROGRESS", "CREATE_COMPLETE"} {
-			out += event(logical, resource, status)
+			out += event(logical, resource, status, before)
 		}
 	}
 	return "<StackEvents>" + out + "</StackEvents>"
@@ -480,19 +498,44 @@ func typedRoutes(t *testing.T, f *fakeEmulator, types []string, layers ...string
 }
 
 // operatorCall sends a CloudFormation query as the verified operator.
-func operatorCall(t *testing.T, routes *ServiceRoutes, form url.Values) *httptest.ResponseRecorder {
-	t.Helper()
+func operatorRequest(form url.Values) *http.Request {
 	r := httptest.NewRequest(http.MethodPost, "https://127.0.0.1/", strings.NewReader(form.Encode()))
 	r.URL = &url.URL{Path: "/"}
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.Header.Set("X-Amz-Date", time.Now().UTC().Format("20060102T150405Z"))
 	signature := sdkSignature{key: "TCSIMOPERATOR", service: "cloudformation", region: "us-east-1", date: time.Now().UTC().Format("20060102"), headers: "content-type;host;x-amz-date"}
 	signature.scope = signature.date + "/us-east-1/cloudformation/aws4_request"
+	return r.WithContext(context.WithValue(r.Context(), routedSignatureKey{}, signature))
+}
+
+func operatorCall(t *testing.T, routes *ServiceRoutes, form url.Values) *httptest.ResponseRecorder {
+	t.Helper()
 	w := httptest.NewRecorder()
-	if !routes.Forward(w, r.WithContext(context.WithValue(r.Context(), routedSignatureKey{}, signature))) {
+	if !routes.Forward(w, operatorRequest(form)) {
 		t.Fatal("CloudFormation was not delegated")
 	}
 	return w
+}
+
+// grantRole is what an AssumeRole of the emulator leaves behind.
+func grantRole(t *testing.T, routes *ServiceRoutes, as signer, end time.Time) {
+	t.Helper()
+	if !routes.roles.remember(fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>%s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
+		as.key, as.secret, as.token, end.UTC().Format(time.RFC3339Nano)), time.Now()) {
+		t.Fatal("grant refused")
+	}
+}
+
+// roleRequest is a CloudFormation request that a role signed at a time.
+func roleRequest(as signer, form url.Values, at time.Time) *http.Request {
+	body, now := []byte(form.Encode()), at.UTC()
+	s := sdkSignature{service: "cloudformation", region: "us-east-1", date: now.Format("20060102"), headers: "content-type;host;x-amz-date;x-amz-security-token"}
+	s.scope = s.date + "/us-east-1/cloudformation/aws4_request"
+	r := httptest.NewRequest(http.MethodPost, "https://127.0.0.1:443/", bytes.NewReader(body))
+	r.URL, r.TLS = &url.URL{Path: "/"}, &tls.ConnectionState{}
+	r.Header = http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "X-Amz-Date": {now.Format("20060102T150405Z")}, "X-Amz-Security-Token": {as.token}}
+	signLikeSDK(r, as, s, body)
+	return r
 }
 
 // Whoever could send to the topic or to its queue could ask for a change that
@@ -922,6 +965,7 @@ func TestOrdinaryStacksNeedNoQueue(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	routes.Close()
+	slices.Sort(f.calls)
 	if want := []string{"EmulatorOperator DeleteStack", "EmulatorOperator ListQueues"}; !slices.Equal(f.calls, want) {
 		t.Errorf("calls %v", f.calls)
 	}
@@ -958,25 +1002,12 @@ func TestProvisioningKeepsTheCallersRole(t *testing.T) {
 	f.secrets[key], f.secrets[other] = secret, otherSecret
 	f.objects["/templates/app/t.json"] = testTemplate(testRole)
 	routes := provisioningRoutes(t, f)
-	grant := func(key, secret, token string) {
-		if !routes.roles.remember(fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>%s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
-			key, secret, token, time.Now().Add(time.Hour).UTC().Format(time.RFC3339)), time.Now()) {
-			t.Fatal("grant refused")
-		}
-	}
-	grant(key, secret, token)
-	grant(other, otherSecret, otherToken)
+	grantRole(t, routes, signer{key, secret, token}, time.Now().Add(time.Hour))
+	grantRole(t, routes, signer{other, otherSecret, otherToken}, time.Now().Add(time.Hour))
 	age := time.Duration(0)
 	sent := "" // the last signature of a role
 	send := func(as signer, form url.Values) *httptest.ResponseRecorder {
-		body := []byte(form.Encode())
-		now := time.Now().UTC().Add(-age)
-		s := sdkSignature{service: "cloudformation", region: "us-east-1", date: now.Format("20060102"), headers: "content-type;host;x-amz-date;x-amz-security-token"}
-		s.scope = s.date + "/us-east-1/cloudformation/aws4_request"
-		r := httptest.NewRequest(http.MethodPost, "https://127.0.0.1:443/", bytes.NewReader(body))
-		r.URL, r.TLS = &url.URL{Path: "/"}, &tls.ConnectionState{}
-		r.Header = http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "X-Amz-Date": {now.Format("20060102T150405Z")}, "X-Amz-Security-Token": {as.token}}
-		signLikeSDK(r, as, s, body)
+		r := roleRequest(as, form, time.Now().Add(-age))
 		sent = r.Header.Get("Authorization")
 		w := httptest.NewRecorder()
 		if !routes.ForwardEmulatorRole(w, r) {
@@ -1031,18 +1062,36 @@ func TestRoleKeysAreKeptOnlyForProvisioning(t *testing.T) {
 	const key, token = "ExampleRole01", "synthetic-session"
 	now := time.Now()
 	grant := fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>s</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>", key, token, now.Add(200*time.Millisecond).UTC().Format(time.RFC3339Nano))
+	secret := func(grants *emulatorRoleGrants, token string, at time.Time) string {
+		as, end, live := grants.signer(key, token, at)
+		if live != at.Before(end) || live && as != (signer{key, as.secret, token}) || !live && as != (signer{}) {
+			t.Errorf("%+v until %v, live %v", as, end, live)
+		}
+		return as.secret
+	}
 	grants := &emulatorRoleGrants{until: map[[32]byte]time.Time{}}
-	if !grants.remember(grant, now) || grants.signer(key, token).secret != "" {
+	if !grants.remember(grant, now) || secret(grants, token, now) != "" {
 		t.Error("a signing key was kept without provisioning")
 	}
 	grants = &emulatorRoleGrants{until: map[[32]byte]time.Time{}, keep: true}
-	if !grants.remember(grant, now) || grants.signer(key, token).secret != "s" || grants.signer(key, "other-session").secret != "" {
+	if !grants.remember(grant, now) || secret(grants, token, now) != "s" || secret(grants, "other-session", now) != "" || secret(grants, token, now.Add(200*time.Millisecond)) != "" {
 		t.Error("the signing key does not belong to its grant")
 	}
-	for deadline := now.Add(5 * time.Second); grants.signer(key, token).secret != ""; time.Sleep(10 * time.Millisecond) {
+	kept := func() int { grants.mu.Lock(); defer grants.mu.Unlock(); return len(grants.keys) }
+	for deadline := now.Add(5 * time.Second); kept() != 0; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("an expired signing key was kept")
 		}
+	}
+	// The end of the first grant leaves a later one of the same session alone.
+	later := bytes.Replace(grant, []byte(now.Add(200*time.Millisecond).UTC().Format(time.RFC3339Nano)), []byte(now.Add(time.Hour).UTC().Format(time.RFC3339Nano)), 1)
+	grants = &emulatorRoleGrants{until: map[[32]byte]time.Time{}, keep: true}
+	if !grants.remember(grant, now) || !grants.remember(later, now.Add(300*time.Millisecond)) {
+		t.Fatal("grant refused")
+	}
+	time.Sleep(time.Until(now.Add(300 * time.Millisecond)))
+	if secret(grants, token, time.Now()) != "s" {
+		t.Error("the end of an earlier grant removed the key of a later one")
 	}
 }
 
@@ -1068,7 +1117,7 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 	home := "https://" + f.server.Listener.Addr().String() + "/answer"
 	answer := func(message []byte) error {
 		defer channel.forget(message)
-		return channel.answer(t.Context(), "us-east-1", testTopic, message)
+		return channel.answer(t.Context(), "us-east-1", time.Now(), message)
 	}
 	request := func(change func(map[string]any)) []byte {
 		value := map[string]any{"RequestType": "Create", "ResponseURL": home, "StackId": "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1", "RequestId": "r", "LogicalResourceId": "PoolTenkaMfa",
@@ -1114,11 +1163,11 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 		}
 	}
 	f.resources["New"] = "<ResourceType>AWS::Cognito::UserPool</ResourceType>"
-	if channel.owns(t.Context(), "us-east-1", testStack, "New", "AWS::Cognito::UserPool", "") {
+	if channel.owns(t.Context(), "us-east-1", testStack, "New", "AWS::Cognito::UserPool", "") != errForeign {
 		t.Error("a stack owns a user pool without an ID")
 	}
 	f.resources["Old"] = "<PhysicalResourceId>us-east-1_Old123</PhysicalResourceId><ResourceType>AWS::Cognito::UserPool</ResourceType><ResourceStatus>DELETE_COMPLETE</ResourceStatus>"
-	if channel.owns(t.Context(), "us-east-1", testStack, "Old", "AWS::Cognito::UserPool", "us-east-1_Old123") {
+	if channel.owns(t.Context(), "us-east-1", testStack, "Old", "AWS::Cognito::UserPool", "us-east-1_Old123") != errForeign {
 		t.Error("a stack owns a user pool that it has deleted")
 	}
 	before := f.called("SetUserPoolMfaConfig")
@@ -1144,7 +1193,7 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 	}
 	stopped, stop := context.WithCancel(t.Context())
 	stop()
-	if err := channel.answer(stopped, "us-east-1", testTopic, request(func(map[string]any) {})); err == nil || len(f.answers) != 1 {
+	if err := channel.answer(stopped, "us-east-1", time.Now(), request(func(map[string]any) {})); err == nil || len(f.answers) != 1 {
 		t.Errorf("an answer after the end of the simulator: %v %+v", err, f.answers)
 	}
 	channel.pause, before = 0, f.called("SetUserPoolMfaConfig")
@@ -1182,11 +1231,6 @@ func TestProvisionChannelAnswersOnlyTheEmulator(t *testing.T) {
 			t.Errorf("%v %+v", err, f.answers)
 		}
 	}
-	f.more = nil
-	f.status = map[string]int{"PUT /answer": 500}
-	if err := answer(request(func(map[string]any) {})); err == nil {
-		t.Error("an unaccepted answer was not retried")
-	}
 }
 
 func TestProvisionChannelServesTheQueueAfterRestart(t *testing.T) {
@@ -1195,40 +1239,41 @@ func TestProvisionChannelServesTheQueueAfterRestart(t *testing.T) {
 	update := createStack(testTemplate(testRole))
 	update.Set("Action", "UpdateStack")
 	forms := map[string]url.Values{"UpdateStack": update}
-	for _, action := range []string{"DeleteStack", "ExecuteChangeSet", "RollbackStack", "ContinueUpdateRollback"} {
+	for _, action := range []string{"DeleteStack", "ExecuteChangeSet", "RollbackStack", "ContinueUpdateRollback", "CancelUpdateStack"} {
 		forms[action] = url.Values{"Action": {action}, "StackName": {"s"}}
 	}
 	for name, form := range forms {
-		t.Run(name, func(t *testing.T) { serveQueueAfterRestart(t, form, provision.Types) })
+		t.Run(name, func(t *testing.T) { serveQueueAfterRestart(t, form, provision.Types, true) })
 	}
 	// The new policy can give no resource type to Tenka.
-	t.Run("without types", func(t *testing.T) { serveQueueAfterRestart(t, forms["DeleteStack"], nil) })
+	t.Run("without types", func(t *testing.T) { serveQueueAfterRestart(t, forms["DeleteStack"], nil, true) })
+	t.Run("without a seal", func(t *testing.T) { serveQueueAfterRestart(t, forms["DeleteStack"], provision.Types, false) })
 }
 
-func serveQueueAfterRestart(t *testing.T, form url.Values, types []string) {
+func serveQueueAfterRestart(t *testing.T, form url.Values, types []string, isSealed bool) {
 	f := newFakeEmulator(t)
+	f.resources = map[string]string{}
+	f.holdsPool("UPDATE_IN_PROGRESS")
 	f.failing = map[string]int{"ListQueues": 1} // The next attempt finds the queue.
 	routes := typedRoutes(t, f, types)
-	f.messages = []string{fmt.Sprintf(`{"RequestType":"Delete","ResponseURL":"https://%s/answer","StackId":"arn:aws:cloudformation:us-east-1:000000000000:stack/s/1","ResourceType":%q,"PhysicalResourceId":"p"}`, f.server.Listener.Addr(), provision.MFAType)}
+	f.messages = []string{f.updateMFA(t, "r", "ON")}
+	want, policy := customResponse{Status: "SUCCESS", PhysicalResourceId: requestPool + "|mfa", StackId: testStack, RequestId: "r", LogicalResourceId: "PoolTenkaMfa"}, "ON"
+	if !isSealed {
+		f.messages[0] = strings.Replace(f.messages[0], "TenkaSeal", "Seal", 1)
+		want.Status, want.Reason, policy = "FAILED", "TenkaCloud Simulator: the request does not come from a template that Tenka prepared for this stack", ""
+	}
 	if w := operatorCall(t, routes, form); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	for deadline := time.Now().Add(5 * time.Second); f.called("DeleteMessage") == 0; time.Sleep(5 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("the queue was not served")
-		}
-	}
+	f.until(t, 5*time.Second, "the queue", func() bool { return len(f.removed) == 1 })
 	routes.Close()
-	if f.called("PUT /answer") != 1 {
-		t.Errorf("answers: %v", f.calls)
+	if !reflect.DeepEqual(f.answers, []customResponse{want}) || f.mfa != policy {
+		t.Errorf("answers %+v, MFA %q", f.answers, f.mfa)
 	}
-	// A request that takes minutes keeps no other one waiting out its own time,
-	// and no second reader receives it meanwhile.
-	f.mu.Lock()
-	if f.batches[0] != 1.0 || !reflect.DeepEqual(f.hidden, []any{(deploymentDeadline + 2*channelCall).Seconds()}) {
-		t.Errorf("batches of %v, hidden for %v", f.batches[0], f.hidden)
+	// A message that waits for a free worker stays in the queue.
+	if f.batches[0] != 1.0 {
+		t.Errorf("batches of %v", f.batches[0])
 	}
-	f.mu.Unlock()
 	polls := func() int { f.mu.Lock(); defer f.mu.Unlock(); return f.polls }
 	stopped := polls()
 	if time.Sleep(100 * time.Millisecond); polls() != stopped {

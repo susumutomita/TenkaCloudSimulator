@@ -50,7 +50,7 @@ type stackProvisioner struct {
 }
 
 // stackChanges names the operations that can end a resource of a stack.
-var stackChanges = map[string]bool{"UpdateStack": true, "ExecuteChangeSet": true, "DeleteStack": true, "RollbackStack": true, "ContinueUpdateRollback": true}
+var stackChanges = map[string]bool{"UpdateStack": true, "ExecuteChangeSet": true, "DeleteStack": true, "RollbackStack": true, "ContinueUpdateRollback": true, "CancelUpdateStack": true}
 
 // signer is the identity that a rewritten request keeps.
 type signer struct{ key, secret, token string }

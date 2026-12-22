@@ -132,7 +132,8 @@ func (e *localEmulator) requestContext(ctx context.Context, region string, princ
 		entries[principalTag+strings.ToLower(tag.Key)] = contextEntry{"string", tag.Value}
 	}
 	for _, key := range keys {
-		known := strings.ToLower(key)
+		// A policy variable can state a default after its key.
+		known, _, _ := strings.Cut(strings.ToLower(key), ",")
 		if _, stated := entries[known]; !stated && !absent(known, action) {
 			return nil, fmt.Errorf("the policies of %s depend on %s, which TenkaCloud Simulator cannot determine", principal.arn, key)
 		}
@@ -208,7 +209,7 @@ func (e *localEmulator) policyDocuments(ctx context.Context, region, role, bound
 	var documents []string
 	add := func(name, encoded string) error {
 		document, err := url.PathUnescape(encoded)
-		if err != nil {
+		if err != nil || document == "" {
 			return fmt.Errorf("the policy %s has no readable document", name)
 		}
 		documents = append(documents, document)
@@ -235,6 +236,9 @@ func (e *localEmulator) policyDocuments(ctx context.Context, region, role, bound
 		}
 		if err := e.iam(ctx, region, iamForm("GetPolicy", "PolicyArn", arn), &policy); err != nil {
 			return nil, err
+		}
+		if policy.Version == "" {
+			return nil, fmt.Errorf("the policy %s has no version", arn)
 		}
 		var version struct {
 			Document string `xml:"GetPolicyVersionResult>PolicyVersion>Document"`
@@ -292,15 +296,21 @@ func namesAction(patterns []string, action string) bool {
 	})
 }
 
-// iam reads one answer. The answer must be the one to the operation, because a
-// missing list of keys means that there are none.
+// iam reads one answer. The answer must be the one to the operation and must
+// have its result, because an empty list of policies or keys means that there
+// are none.
 func (e *localEmulator) iam(ctx context.Context, region string, form url.Values, answer any) error {
 	data, status, err := e.query(ctx, region, "iam", form)
 	if err != nil {
 		return err
 	}
-	var root struct{ XMLName xml.Name }
-	if status != http.StatusOK || xml.Unmarshal(data, &root) != nil || root.XMLName.Local != form.Get("Action")+"Response" || xml.Unmarshal(data, answer) != nil {
+	var root struct {
+		XMLName xml.Name
+		Parts   []struct{ XMLName xml.Name } `xml:",any"`
+	}
+	complete := status == http.StatusOK && xml.Unmarshal(data, &root) == nil && root.XMLName.Local == form.Get("Action")+"Response" &&
+		len(root.Parts) != 0 && root.Parts[0].XMLName.Local == form.Get("Action")+"Result"
+	if !complete || xml.Unmarshal(data, answer) != nil {
 		return fmt.Errorf("the AWS Emulator did not answer %s (HTTP %d)", form.Get("Action"), status)
 	}
 	return nil

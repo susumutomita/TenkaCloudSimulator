@@ -2,11 +2,14 @@ package aws
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -96,6 +99,112 @@ func TestRoutedRoleCompositeReads(t *testing.T) {
 	} {
 		if !denied(query) || s.reserved("cloudformation", "us-west-2", []byte("Action=ListStacks")) {
 			t.Fatal("composite read scope", query)
+		}
+	}
+}
+
+// A caller who cannot sign for the role learns nothing about composite stacks
+// and waits for none of them.
+func TestASignatureIsCheckedBeforeCompositeStacks(t *testing.T) {
+	const key, secret, token = "ExampleRole01", "synthetic-role-secret", "synthetic-only-session"
+	f := newFakeEmulator(t)
+	routes := provisioningRoutes(t, f)
+	routes.stacks = &routedStacks{plans: map[string]*routedPlan{"key": {region: "us-east-1", id: "idA", name: "stackA", changeID: "changeA"}}}
+	grantRole(t, routes, signer{key, secret, token}, time.Now().Add(time.Hour))
+	routes.stacks.mu.Lock() // A stack is changing.
+	defer routes.stacks.mu.Unlock()
+	answered := make(chan int, 1)
+	go func() {
+		w := httptest.NewRecorder()
+		routes.ForwardEmulatorRole(w, roleRequest(signer{key, "another secret", token}, url.Values{"Action": {"DescribeStacks"}, "StackName": {"stackA"}}, time.Now()))
+		answered <- w.Code
+	}()
+	select {
+	case code := <-answered:
+		if code != http.StatusForbidden || len(f.calls) != 0 {
+			t.Errorf("HTTP %d, calls %v", code, f.calls)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("a wrong signature waited for a composite stack")
+	}
+}
+
+func TestAnExpiredGrantSignsNothing(t *testing.T) {
+	const key, secret, token = "ExampleRole01", "synthetic-role-secret", "synthetic-only-session"
+	for name, form := range map[string]url.Values{
+		"a slow template":    {"Action": {"CreateStack"}, "StackName": {"s"}, "TemplateURL": {"https://s3.us-east-1.amazonaws.com/templates/app/t.json"}},
+		"a slow preparation": {"Action": {"CreateStack"}, "StackName": {"s"}, "TemplateBody": {testTemplate(testPool)}},
+	} {
+		f := newFakeEmulator(t)
+		f.secrets[key] = secret
+		f.objects["/templates/app/t.json"] = testTemplate(testPool)
+		routes := provisioningRoutes(t, f)
+		end := time.Now().Add(300 * time.Millisecond)
+		f.more = func(_ http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+			if operation == "GET /templates/app/t.json" || operation == "Subscribe" {
+				time.Sleep(time.Until(end.Add(50 * time.Millisecond)))
+			}
+			return false
+		}
+		grantRole(t, routes, signer{key, secret, token}, end)
+		w := httptest.NewRecorder()
+		if !routes.ForwardEmulatorRole(w, roleRequest(signer{key, secret, token}, form, time.Now())) || w.Code == http.StatusOK || f.called("CreateStack") != 0 {
+			t.Errorf("%s: HTTP %d %s, calls %v", name, w.Code, w.Body, f.calls)
+		}
+	}
+}
+
+func TestOnlyS3KeepsMetadataInHeaders(t *testing.T) {
+	const key, secret, token = "ExampleRole01", "synthetic-role-secret", "synthetic-only-session"
+	metadata := map[string]string{"Cache-Control": "no-cache", "Content-Disposition": "inline", "Content-Language": "en", "Expires": "Thu, 01 Jan 2099 00:00:00 GMT"}
+	var got http.Header
+	backend := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r.Header }))
+	defer backend.Close()
+	routes := &ServiceRoutes{external: map[string]bool{"s3": true, "sqs": true}, roles: &emulatorRoleGrants{until: map[[32]byte]time.Time{}},
+		emulator: &localEmulator{host: backend.Listener.Addr().String(), key: "EmulatorOperator", secret: "s", transport: backend.Client().Transport.(*http.Transport)}}
+	grantRole(t, routes, signer{key, secret, token}, time.Now().Add(time.Hour))
+	for _, test := range []struct{ service, method, path string }{{"s3", http.MethodPut, "/bucket/key"}, {"sqs", http.MethodPost, "/"}} {
+		now := time.Now().UTC()
+		s := sdkSignature{service: test.service, region: "us-east-1", date: now.Format("20060102"), headers: "cache-control;content-disposition;content-language;content-type;expires;host;x-amz-content-sha256;x-amz-date;x-amz-security-token"}
+		s.scope = s.date + "/us-east-1/" + test.service + "/aws4_request"
+		r := httptest.NewRequest(test.method, "https://127.0.0.1:443"+test.path, strings.NewReader("{}"))
+		r.URL, r.TLS = &url.URL{Path: test.path}, &tls.ConnectionState{}
+		digest := sha256.Sum256([]byte("{}"))
+		r.Header = http.Header{"Content-Type": {"application/x-amz-json-1.0"}, "X-Amz-Date": {now.Format("20060102T150405Z")}, "X-Amz-Security-Token": {token}, "X-Amz-Content-Sha256": {hex.EncodeToString(digest[:])}}
+		if test.service == "sqs" {
+			r.Header.Set("X-Amz-Target", "AmazonSQS.ListQueues")
+		}
+		for name, value := range metadata {
+			r.Header.Set(name, value)
+		}
+		signLikeSDK(r, signer{key, secret, token}, s, []byte("{}"))
+		operator := s
+		operator.headers = strings.Replace(s.headers, ";x-amz-security-token", "", 1)
+		for identity, forward := range map[string]func(){
+			"role": func() {
+				w := httptest.NewRecorder()
+				if !routes.ForwardEmulatorRole(w, r) || w.Code != http.StatusOK {
+					t.Errorf("%s: HTTP %d %s", test.service, w.Code, w.Body)
+				}
+			},
+			"operator": func() {
+				response, err := routes.emulator.send(t.Context(), operator, test.method, test.path, "", r.Header, []byte("{}"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				_ = response.Body.Close()
+			},
+		} {
+			got = nil
+			forward()
+			for name, value := range metadata {
+				if want := map[bool]string{true: value}[test.service == "s3"]; got.Get(name) != want {
+					t.Errorf("%s as the %s: %s is %q, want %q", test.service, identity, name, got.Get(name), want)
+				}
+			}
+			if got.Get("Content-Type") != "application/x-amz-json-1.0" {
+				t.Errorf("%s as the %s lost its content type", test.service, identity)
+			}
 		}
 	}
 }

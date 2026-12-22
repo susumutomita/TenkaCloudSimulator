@@ -30,11 +30,16 @@ type emulatorRoleGrants struct {
 	keys  map[[32]byte]string
 }
 
-// signer returns the identity of a live grant, without a key unless kept.
-func (g *emulatorRoleGrants) signer(key, token string) signer {
+// signer returns the identity of a live grant and when it ends. The identity
+// has no secret unless kept. Nobody may use it after the end.
+func (g *emulatorRoleGrants) signer(key, token string, now time.Time) (as signer, end time.Time, live bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return signer{key, g.keys[roleGrantID(key, token)], token}
+	id := roleGrantID(key, token)
+	if end = g.until[id]; !now.Before(end) {
+		return signer{}, end, false
+	}
+	return signer{key, g.keys[id], token}, end, true
 }
 
 func roleGrantID(key, token string) [32]byte {
@@ -69,6 +74,7 @@ func (g *emulatorRoleGrants) remember(data []byte, now time.Time) bool {
 	for hash, end := range g.until {
 		if !now.Before(end) {
 			delete(g.until, hash)
+			delete(g.keys, hash)
 		}
 	}
 	id := roleGrantID(key, token)
@@ -84,7 +90,9 @@ func (g *emulatorRoleGrants) remember(data []byte, now time.Time) bool {
 		time.AfterFunc(exp.Sub(now), func() {
 			g.mu.Lock()
 			defer g.mu.Unlock()
-			delete(g.keys, id)
+			if end, later := g.until[id]; !later || end.Equal(exp) {
+				delete(g.keys, id)
+			}
 		})
 	}
 	return true
@@ -135,15 +143,20 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	if err != nil || int64(len(body)) > limit {
 		return deny()
 	}
+	caller, end, live := routes.roles.signer(sig.key, r.Header.Get("X-Amz-Security-Token"), time.Now())
+	prepares := sig.service == "cloudformation" && routes.provisioner != nil
+	if !live || prepares && !caller.verify(r, sig, body, time.Now()) {
+		return deny()
+	}
 	if routes.stacks != nil && routes.stacks.reserved(sig.service, sig.region, body) {
 		return deny()
 	}
-	if sig.service == "cloudformation" && routes.provisioner != nil {
-		caller := routes.roles.signer(sig.key, r.Header.Get("X-Amz-Security-Token"))
-		if !caller.verify(r, sig, body, time.Now()) {
-			return deny()
-		}
-		prepare, done := context.WithTimeout(r.Context(), provisionDeadline)
+	if prepares {
+		routes.expectRequests(sig, body)
+		// Every request that the role's key signs ends with the grant.
+		granted, expire := context.WithDeadline(r.Context(), end)
+		defer expire()
+		prepare, done := context.WithTimeout(granted, provisionDeadline)
 		defer done()
 		prepared, err := routes.provisioner.prepare(prepare, caller, sig.region, body)
 		if err != nil {
@@ -151,6 +164,9 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			return true
 		}
 		if !bytes.Equal(prepared, body) {
+			if granted.Err() != nil {
+				return deny()
+			}
 			resp, err := routes.emulator.signed(prepare, caller, sig.region, sig.service, http.MethodPost, "/", nil, prepared)
 			if err != nil {
 				http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
@@ -170,7 +186,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	request.Host = r.Host
 	for name, values := range r.Header {
 		lower := strings.ToLower(name)
-		if strings.HasPrefix(lower, "x-amz-") || lower == "authorization" || lower == "content-type" || lower == "content-md5" || lower == "content-encoding" || lower == "range" || lower == "if-match" || lower == "if-none-match" || lower == "amz-sdk-invocation-id" || lower == "amz-sdk-request" {
+		if forwardedHeader(sig.service, lower) || lower == "authorization" || lower == "amz-sdk-invocation-id" || lower == "amz-sdk-request" {
 			request.Header[name] = values
 		}
 	}
@@ -192,6 +208,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	}
 	resp, err := routes.emulator.transport.RoundTrip(request)
 	if err != nil {
+		routes.expectRequests(sig, body) // The emulator can have accepted the call.
 		http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
 		return true
 	}

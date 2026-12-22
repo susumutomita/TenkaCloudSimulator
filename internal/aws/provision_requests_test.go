@@ -1,0 +1,473 @@
+package aws
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
+)
+
+const requestPool = "us-east-1_Abc123"
+
+// message returns a request of the prepared template as the queue holds it.
+func (f *fakeEmulator) message(t *testing.T, request map[string]any) string {
+	t.Helper()
+	request["ResponseURL"], request["StackId"] = "https://"+f.server.Listener.Addr().String()+"/answer", testStack
+	data, err := json.Marshal(sealed(request))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func (f *fakeEmulator) updateMFA(t *testing.T, id, mode string) string {
+	t.Helper()
+	return f.message(t, map[string]any{"RequestType": "Update", "RequestId": id, "LogicalResourceId": "PoolTenkaMfa", "PhysicalResourceId": requestPool + "|mfa", "ResourceType": provision.MFAType,
+		"ResourceProperties": map[string]any{"UserPoolId": requestPool, "MfaConfiguration": mode}, "OldResourceProperties": map[string]any{"UserPoolId": requestPool, "MfaConfiguration": "OFF"}})
+}
+
+func (f *fakeEmulator) deployment(t *testing.T, id string, properties map[string]any) string {
+	t.Helper()
+	return f.message(t, map[string]any{"RequestType": "Create", "RequestId": id, "LogicalResourceId": "Deploy", "ResourceType": provision.DeploymentType, "ResourceProperties": properties})
+}
+
+func (f *fakeEmulator) holdsPool(status string) {
+	f.resources["Pool"] = listed("AWS::Cognito::UserPool", "UPDATE_COMPLETE", requestPool)
+	f.resources["PoolTenkaMfa"] = listed(provision.MFAType, status, requestPool+"|mfa")
+}
+
+// until waits for a state of the fake emulator.
+func (f *fakeEmulator) until(t *testing.T, limit time.Duration, what string, done func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(limit); ; time.Sleep(2 * time.Millisecond) {
+		f.mu.Lock()
+		reached, answers := done(), fmt.Sprintf("%+v", f.answers)
+		f.mu.Unlock()
+		if reached {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s: no result in %v, answers %s", what, limit, answers)
+		}
+	}
+}
+
+// open starts the worker of the region with messages in its queue.
+func (s *deploymentStage) open(t *testing.T, messages ...string) {
+	t.Helper()
+	s.mu.Lock()
+	s.messages = messages
+	s.mu.Unlock()
+	if _, err := s.channel.open(t.Context(), "us-east-1"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAnAnswerArrivesBeforeTheStackGivesUp(t *testing.T) {
+	s := newDeploymentStage(t)
+	s.during("CREATE_IN_PROGRESS")
+	s.pending = 1 << 30 // The invalidation never ends.
+	s.failing["PUT /answer"] = 2
+	begun := time.Now()
+	s.open(t, s.deployment(t, "slow", deploymentProperties("ServiceTimeout", "3")))
+	s.until(t, 3*time.Second-100*time.Millisecond, "a slow deployment", func() bool { return len(s.removed) == 1 })
+	if got := s.answers[0]; got.Status != "FAILED" || !strings.Contains(got.Reason, "did not finish in time") || s.called("PUT /answer") != 3 {
+		t.Errorf("after %v: %+v, calls %v", time.Since(begun), got, s.calls)
+	}
+}
+
+func TestARequestWithoutEnoughTimeDoesNoWork(t *testing.T) {
+	for name, test := range map[string]struct {
+		age   time.Duration
+		pause time.Duration
+	}{"a late message": {time.Minute, 0}, "a short timeout": {0, time.Minute}} {
+		s := newDeploymentStage(t)
+		s.during("CREATE_IN_PROGRESS")
+		s.channel.pause = test.pause
+		body, err := s.channel.result(t.Context(), "us-east-1", customRequest{RequestType: "Create", StackId: testStack, RequestId: "r", LogicalResourceId: "Deploy", ResourceType: provision.DeploymentType,
+			ResourceProperties: []byte(`{"ServiceTimeout":"60"}`), sent: time.Now().Add(-test.age)}, []byte(name))
+		if err != nil || !strings.Contains(string(body), "too little of the ServiceTimeout") || len(s.calls) != 0 {
+			t.Errorf("%s: %s %v, calls %v", name, body, err, s.calls)
+		}
+	}
+}
+
+func TestASlowRequestKeepsNoOtherOneWaiting(t *testing.T) {
+	s := newDeploymentStage(t)
+	s.during("CREATE_IN_PROGRESS")
+	s.holdsPool("UPDATE_IN_PROGRESS")
+	s.pending, s.channel.hidden = 1<<30, 30*time.Millisecond
+	s.open(t, s.deployment(t, "slow", deploymentProperties()), s.updateMFA(t, "quick", "ON"))
+	s.until(t, 5*time.Second, "a quick request", func() bool { return len(s.removed) == 1 })
+	if got := s.answers[0]; got.RequestId != "quick" || got.Status != "SUCCESS" || s.mfa != "ON" {
+		t.Errorf("%+v", got)
+	}
+	// The queue shows the message of the slow request to no other reader.
+	s.until(t, 5*time.Second, "a renewed message", func() bool { return len(s.hidden) >= 2 })
+	if s.hidden[0] != channelHidden.Seconds() {
+		t.Errorf("hidden for %v", s.hidden)
+	}
+	s.channel.close()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.answers) != 1 || len(s.removed) != 1 || len(s.channel.requests) != 1 {
+		t.Errorf("a stop ended the slow request: %+v, deleted %v, kept %d", s.answers, s.removed, len(s.channel.requests))
+	}
+}
+
+// The queue can deliver a message twice, also after the first copy is gone.
+func TestCopiesOfARequestShareItsWork(t *testing.T) {
+	s := newDeploymentStage(t)
+	s.during("CREATE_IN_PROGRESS")
+	s.pending = 1 << 30
+	message := s.deployment(t, "one", deploymentProperties())
+	s.open(t, message, message)
+	s.until(t, 5*time.Second, "the work", func() bool { return len(s.started) != 0 && s.receipts == 2 })
+	s.mu.Lock()
+	s.pending = 0
+	s.mu.Unlock()
+	s.until(t, 5*time.Second, "both copies", func() bool { return len(s.removed) == 2 })
+	s.mu.Lock()
+	s.messages = []string{message}
+	s.mu.Unlock()
+	s.until(t, 5*time.Second, "a third copy", func() bool { return len(s.removed) == 3 })
+	if len(s.started) != 1 || len(s.paths) != 2 || !reflect.DeepEqual(s.answers[0], s.answers[1]) || !reflect.DeepEqual(s.answers[0], s.answers[2]) || s.answers[0].Status != "SUCCESS" {
+		t.Errorf("invalidations %q, writes %q, answers %+v", s.started, s.paths, s.answers)
+	}
+	s.mu.Lock()
+	s.messages = []string{s.deployment(t, "two", deploymentProperties())}
+	s.mu.Unlock()
+	s.until(t, 5*time.Second, "a new request", func() bool { return len(s.removed) == 4 })
+	if len(s.started) != 2 || s.answers[3].RequestId != "two" {
+		t.Errorf("a new request got an old answer: %q %+v", s.started, s.answers[3])
+	}
+}
+
+func TestAnswersAreKeptForALimitedTime(t *testing.T) {
+	channel := newProvisionChannel(nil)
+	now := time.Now()
+	id := func(i int) [sha256.Size]byte { return sha256.Sum256(fmt.Append(nil, i)) }
+	channel.keep(id(0), &channelWork{expiry: now.Add(-time.Second), body: []byte("ended")})
+	channel.keep(id(1), &channelWork{expiry: now.Add(-time.Second)}) // It still works.
+	channel.keep(id(2), &channelWork{expiry: now.Add(time.Minute), body: []byte("first")})
+	if len(channel.requests) != 2 || channel.requests[id(0)] != nil {
+		t.Fatalf("kept %v", channel.requests)
+	}
+	for i := 3; i < channelRequests+10; i++ {
+		channel.keep(id(i), &channelWork{expiry: now.Add(time.Hour), body: []byte("later")})
+	}
+	if len(channel.requests) != channelRequests || channel.requests[id(1)] == nil || channel.requests[id(2)] != nil || channel.requests[id(channelRequests+9)] == nil {
+		t.Errorf("kept %d answers", len(channel.requests))
+	}
+}
+
+// operations makes the emulator report events with their operation and time,
+// the newest one first.
+func (f *fakeEmulator) operations(events ...string) {
+	f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+		if operation == "DescribeStackEvents" {
+			fmt.Fprintf(w, "<R><DescribeStackEventsResult><StackEvents>%s</StackEvents></DescribeStackEventsResult></R>", strings.Join(events, ""))
+		}
+		return operation == "DescribeStackEvents"
+	}
+}
+
+func policyEvent(status, operation string, at time.Time) string {
+	return fmt.Sprintf("<member><LogicalResourceId>PoolTenkaMfa</LogicalResourceId>%s<OperationId>%s</OperationId><Timestamp>%s</Timestamp></member>", listed(provision.MFAType, status, requestPool+"|mfa"), operation, at.UTC().Format(time.RFC3339Nano))
+}
+
+func TestALateRequestDoesNotUndoARollback(t *testing.T) {
+	s := newDeploymentStage(t)
+	s.resources = map[string]string{}
+	s.holdsPool("UPDATE_COMPLETE")
+	s.state = "UPDATE_ROLLBACK_IN_PROGRESS"
+	forward := time.Now().Add(-10 * time.Second).Truncate(time.Millisecond)
+	back := forward.Add(time.Second + 300*time.Microsecond)
+	s.operations(policyEvent("UPDATE_IN_PROGRESS", "rollback", back), policyEvent("UPDATE_COMPLETE", "update", forward.Add(time.Millisecond)), policyEvent("UPDATE_IN_PROGRESS", "update", forward))
+	answer := func(message string, sent time.Time) customResponse {
+		t.Helper()
+		s.answers = nil
+		if err := s.channel.answer(t.Context(), "us-east-1", sent, []byte(message)); err != nil || len(s.answers) != 1 {
+			t.Fatal(err, s.answers)
+		}
+		return s.answers[0]
+	}
+	// The queue counts whole milliseconds, so this time is before the event.
+	if got := answer(s.updateMFA(t, "back", "OPTIONAL"), back.Truncate(time.Millisecond)); got.Status != "SUCCESS" || s.mfa != "OPTIONAL" {
+		t.Fatalf("the rollback: %+v", got)
+	}
+	if got := answer(s.updateMFA(t, "forward", "ON"), forward.Add(5*time.Millisecond)); got.Status != "FAILED" || !strings.Contains(got.Reason, "does not belong") || s.mfa != "OPTIONAL" {
+		t.Errorf("the update before it: %+v, MFA %s", got, s.mfa)
+	}
+}
+
+// A stack that rolls back sends a request while the one before still runs.
+func TestANewRequestEndsTheOneBefore(t *testing.T) {
+	s := newDeploymentStage(t)
+	s.during("CREATE_IN_PROGRESS")
+	s.pending = 1 << 30
+	ended := make(chan error, 1)
+	go func() {
+		ended <- s.channel.answer(t.Context(), "us-east-1", time.Now().Add(-time.Second), []byte(s.deployment(t, "forward", deploymentProperties())))
+	}()
+	s.until(t, 5*time.Second, "the first request", func() bool { return len(s.started) == 1 })
+	s.mu.Lock()
+	s.started = nil
+	s.mu.Unlock()
+	// A message from before the running one has to wait for it.
+	early, stop := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer stop()
+	if err := s.channel.answer(early, "us-east-1", time.Now().Add(-time.Minute), []byte(s.deployment(t, "early", deploymentProperties()))); err == nil || len(ended) != 0 {
+		t.Fatalf("an earlier request ended a later one: %v", err)
+	}
+	waiting := make(chan error, 1)
+	go func() {
+		waiting <- s.channel.answer(t.Context(), "us-east-1", time.Now().Add(-time.Minute), []byte(s.deployment(t, "waiting", deploymentProperties())))
+	}()
+	for s.channel.count() != 2 {
+		time.Sleep(time.Millisecond)
+	}
+	if err := s.channel.answer(t.Context(), "us-east-1", time.Now(), []byte(s.deployment(t, "back", deploymentProperties("DistributionId", nil)))); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(<-ended, <-waiting); err != nil {
+		t.Fatal(err)
+	}
+	slices.SortFunc(s.answers, func(a, b customResponse) int { return strings.Compare(a.RequestId, b.RequestId) })
+	if len(s.answers) != 3 || s.answers[0].RequestId != "back" || s.answers[0].Status != "SUCCESS" || s.answers[1].Status != "FAILED" || s.answers[2].Status != "FAILED" || len(s.started) != 0 || len(s.channel.active) != 0 {
+		t.Errorf("%+v, still running %d", s.answers, len(s.channel.active))
+	}
+}
+
+func (c *provisionChannel) count() (active int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, works := range c.active {
+		active += len(works)
+	}
+	return active
+}
+
+func TestTheReadsOfAStackHaveAnEnd(t *testing.T) {
+	for name, page := range map[string]func(w http.ResponseWriter, token string) bool{
+		"pages in a circle": func(w http.ResponseWriter, token string) bool {
+			next := map[string]string{"": "a", "a": "b", "b": "a"}[token]
+			fmt.Fprintf(w, "<R><DescribeStackEventsResult><StackEvents>%s</StackEvents><NextToken>%s</NextToken></DescribeStackEventsResult></R>", policyEvent("UPDATE_COMPLETE", "update", time.Now()), next)
+			return true
+		},
+		"no answer": func(http.ResponseWriter, string) bool { time.Sleep(600 * time.Millisecond); return false },
+		"an error":  func(w http.ResponseWriter, _ string) bool { w.WriteHeader(http.StatusServiceUnavailable); return true },
+		"not XML":   func(w http.ResponseWriter, _ string) bool { _, _ = io.WriteString(w, "x"); return true },
+	} {
+		s := newDeploymentStage(t)
+		s.resources = map[string]string{}
+		s.holdsPool("UPDATE_IN_PROGRESS")
+		s.channel.patience = 300 * time.Millisecond
+		s.more = func(w http.ResponseWriter, _ *http.Request, operation string, form url.Values, _ []byte) bool {
+			return operation == "DescribeStackEvents" && page(w, form.Get("NextToken"))
+		}
+		begun := time.Now()
+		body, err := s.channel.result(t.Context(), "us-east-1", customRequest{RequestType: "Update", StackId: testStack, RequestId: "r", LogicalResourceId: "PoolTenkaMfa", PhysicalResourceId: "p", ResourceType: provision.MFAType,
+			ResourceProperties: sealedProperties(t, provision.MFAType, "PoolTenkaMfa", map[string]any{"UserPoolId": requestPool, "MfaConfiguration": "ON"}), sent: time.Now()}, []byte(name))
+		if err != nil || !strings.Contains(string(body), "cannot be checked") || time.Since(begun) > 550*time.Millisecond || s.mfa != "" {
+			t.Errorf("%s: %s %v after %v", name, body, err, time.Since(begun))
+		}
+	}
+}
+
+func sealedProperties(t *testing.T, kind, logical string, properties map[string]any) json.RawMessage {
+	t.Helper()
+	data, err := json.Marshal(sealed(map[string]any{"StackId": testStack, "ResourceType": kind, "LogicalResourceId": logical, "ResourceProperties": properties})["ResourceProperties"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestEveryAnswerFitsWithItsIDs(t *testing.T) {
+	s := newDeploymentStage(t)
+	s.holdsPoolOnly("UPDATE_IN_PROGRESS")
+	result := func(physical, id, mode string) (customResponse, int, error) {
+		t.Helper()
+		body, err := s.channel.result(t.Context(), "us-east-1", customRequest{RequestType: "Update", StackId: testStack, RequestId: id, LogicalResourceId: "PoolTenkaMfa", PhysicalResourceId: physical, ResourceType: provision.MFAType,
+			ResourceProperties: sealedProperties(t, provision.MFAType, "PoolTenkaMfa", map[string]any{"UserPoolId": requestPool, "MfaConfiguration": mode}), sent: time.Now()}, []byte(physical+id+mode))
+		var got customResponse
+		if err == nil {
+			err = json.Unmarshal(body, &got)
+		}
+		return got, len(body), err
+	}
+	// The escapes for HTML would make this ID six times as long.
+	if got, size, err := result(strings.Repeat("<", physicalLimit), "r", "MAYBE"); err != nil || got.Status != "FAILED" || got.PhysicalResourceId != strings.Repeat("<", physicalLimit) || size > answerLimit {
+		t.Errorf("%d bytes, %v %+v", size, err, got)
+	}
+	calls := len(s.calls)
+	for name, ids := range map[string][2]string{"a long physical ID": {strings.Repeat("a", physicalLimit+1), "r"}, "quotes": {strings.Repeat(`"`, physicalLimit), strings.Repeat(`"`, 600)}} {
+		if got, size, err := result(ids[0], ids[1], "ON"); err != nil || got.Status != "FAILED" || !strings.Contains(got.Reason, "IDs of the request") || got.PhysicalResourceId != ids[0] || size > answerLimit || len(s.calls) != calls {
+			t.Errorf("%s: %d bytes, %v %+v", name, size, err, got)
+		}
+	}
+	if _, _, err := result("p", strings.Repeat("a", answerLimit), "ON"); err != errNoAnswer || len(s.calls) != calls {
+		t.Errorf("no room for an answer: %v", err)
+	}
+	if err := s.channel.answer(t.Context(), "us-east-1", time.Now(), []byte(s.updateMFA(t, strings.Repeat("a", answerLimit), "ON"))); err != nil || len(s.answers) != 0 {
+		t.Errorf("no room for an answer: %v %v", err, s.answers)
+	}
+	// The reason gets shorter where the IDs need the room.
+	body, err := customResponse{PhysicalResourceId: strings.Repeat(`"`, physicalLimit), RequestId: strings.Repeat("a", 1500)}.refuse(strings.Repeat("é", reasonLimit))
+	if err != nil || len(body) > answerLimit || !strings.Contains(string(body), "Simulator: éé") {
+		t.Errorf("%d bytes, %v", len(body), err)
+	}
+	// A result that is too long leaves the resource with the ID it had.
+	s.during("UPDATE_IN_PROGRESS")
+	long := deploymentProperties("DestinationBucketArn", strings.Repeat("a", answerLimit), "RetainOnDelete", "true")
+	if got := s.ask(t, "Update", long, long); got.Status != "FAILED" || got.PhysicalResourceId != "physical" {
+		t.Errorf("%+v", got)
+	}
+}
+
+func (s *deploymentStage) holdsPoolOnly(status string) {
+	s.resources = map[string]string{}
+	s.holdsPool(status)
+}
+
+func TestATargetWithALongIDGetsNoTags(t *testing.T) {
+	s := newDeploymentStage(t)
+	for length, want := range map[int]string{physicalLimit - len("|tags"): "SUCCESS", physicalLimit - len("|tags") + 1: "FAILED"} {
+		target := strings.Repeat("t", length-len("|d|n")) + "|d|n"
+		s.resources = map[string]string{"Scale": listed(provision.TargetType, "CREATE_COMPLETE", target), "ScaleTenkaTags": listed(provision.TagsType, "CREATE_IN_PROGRESS", "")}
+		s.scaling = nil
+		got := s.send(t, map[string]any{"RequestType": "Create", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": fmt.Sprint(length), "LogicalResourceId": "ScaleTenkaTags", "ResourceType": provision.TagsType,
+			"ResourceProperties": map[string]any{"Target": target, "Tags": []any{map[string]string{"Key": "a", "Value": "1"}}}})
+		if got.Status != want || want == "SUCCESS" && got.PhysicalResourceId != target+"|tags" || want == "FAILED" && len(s.scaling) != 0 {
+			t.Errorf("%d bytes: %s %s, calls %v", length, got.Status, got.Reason, s.scaling)
+		}
+	}
+}
+
+// Without an answer, nobody knows whether the tags have to go. No later update
+// would remove them.
+func TestTagsThatNobodyCanCheckFailTheDeletion(t *testing.T) {
+	const target = "table/t|dynamodb:table:WriteCapacityUnits|dynamodb"
+	scale := testTemplate(`"Scale":{"Type":"AWS::ApplicationAutoScaling::ScalableTarget","Properties":{"MaxCapacity":2}}`)
+	for name, test := range map[string]struct {
+		operation string
+		failures  int
+		template  string
+		status    string
+	}{
+		"a resource read fails once": {"DescribeStackResource", 1, scale, "SUCCESS"}, "every resource read fails": {"DescribeStackResource", 1 << 20, scale, "FAILED"},
+		"an event read fails once": {"DescribeStackEvents", 1, scale, "SUCCESS"}, "every event read fails": {"DescribeStackEvents", 1 << 20, scale, "FAILED"},
+		"a template read fails once": {"GetTemplate", 1, scale, "SUCCESS"}, "every template read fails": {"GetTemplate", 1 << 20, scale, "FAILED"},
+		"every stack read fails": {"DescribeStacks", 1 << 20, scale, "FAILED"}, "no template": {"", 0, "x", "FAILED"},
+	} {
+		s := newDeploymentStage(t)
+		s.resources = map[string]string{"Scale": listed(provision.TargetType, "UPDATE_COMPLETE", target), "ScaleTenkaTags": listed(provision.TagsType, "DELETE_IN_PROGRESS", target+"|tags")}
+		s.template, s.failing[test.operation] = test.template, test.failures
+		got := s.send(t, map[string]any{"RequestType": "Delete", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "ScaleTenkaTags", "PhysicalResourceId": target + "|tags",
+			"ResourceType": provision.TagsType, "ResourceProperties": map[string]any{"Target": target, "Tags": []any{map[string]string{"Key": "a", "Value": "1"}}}})
+		if untagged := slices.ContainsFunc(s.scaling, func(call string) bool { return strings.HasPrefix(call, "UntagResource") }); got.Status != test.status || untagged != (test.status == "SUCCESS") || got.PhysicalResourceId != target+"|tags" {
+			t.Errorf("%s: %+v %q", name, got, s.scaling)
+		}
+	}
+}
+
+func TestTheTopicHasNoOtherSubscriber(t *testing.T) {
+	const own = "<member><Protocol>sqs</Protocol><Endpoint>arn:aws:sqs:us-east-1:000000000000:tenka-provision</Endpoint></member>"
+	for name, test := range map[string]struct {
+		pages  map[string]string // token to members and the next token
+		reason string
+	}{
+		"only the queue":   {map[string]string{"": own + "|"}, ""},
+		"another queue":    {map[string]string{"": own + "<member><Protocol>sqs</Protocol><Endpoint>arn:aws:sqs:us-east-1:000000000000:other</Endpoint></member>|"}, "has a subscription"},
+		"another protocol": {map[string]string{"": "<member><Protocol>https</Protocol><Endpoint>arn:aws:sqs:us-east-1:000000000000:tenka-provision</Endpoint></member>|"}, "has a subscription"},
+		"on a later page":  {map[string]string{"": own + "|a", "a": "<member><Protocol>email</Protocol><Endpoint>x</Endpoint></member>|"}, "has a subscription"},
+		"without an end":   {map[string]string{"": own + "|a", "a": "|b", "b": "|a"}, "without an end"},
+		"no answer":        {nil, "cannot read the subscriptions"},
+	} {
+		s := newDeploymentStage(t)
+		s.more = func(w http.ResponseWriter, _ *http.Request, operation string, form url.Values, _ []byte) bool {
+			if operation != "ListSubscriptionsByTopic" {
+				return false
+			}
+			members, next, known := strings.Cut(test.pages[form.Get("NextToken")], "|")
+			if !known || form.Get("TopicArn") != testTopic {
+				w.WriteHeader(http.StatusServiceUnavailable)
+			}
+			fmt.Fprintf(w, "<R><ListSubscriptionsByTopicResult><Subscriptions>%s</Subscriptions><NextToken>%s</NextToken></ListSubscriptionsByTopicResult></R>", members, next)
+			return true
+		}
+		_, err := s.channel.open(t.Context(), "us-east-1")
+		if (err == nil) != (test.reason == "") || err != nil && !strings.Contains(err.Error(), test.reason) {
+			t.Errorf("%s: %v", name, err)
+		}
+		s.channel.mu.Lock()
+		if serving := s.channel.topics["us-east-1"] != ""; serving != (err == nil) {
+			t.Errorf("%s: serves the queue: %v", name, serving)
+		}
+		s.channel.mu.Unlock()
+	}
+}
+
+// After a restart, the call that changes a stack is the only sign that its
+// requests will arrive. The answer to that call can get lost.
+func TestALostAnswerStillServesTheQueue(t *testing.T) {
+	const key, secret, token = "ExampleRole01", "synthetic-role-secret", "synthetic-only-session"
+	for name, test := range map[string]struct {
+		role  bool
+		types []string
+		lose  func(w http.ResponseWriter, stop context.CancelFunc)
+	}{
+		"the operator's client leaves": {false, provision.Types, func(_ http.ResponseWriter, stop context.CancelFunc) { stop() }},
+		"the connection breaks":        {false, nil, func(w http.ResponseWriter, _ context.CancelFunc) { breakConnection(w) }},
+		"a role's client leaves":       {true, provision.Types, func(_ http.ResponseWriter, stop context.CancelFunc) { stop() }},
+		"a role without types":         {true, nil, func(w http.ResponseWriter, _ context.CancelFunc) { breakConnection(w) }},
+		"half an answer": {true, nil, func(w http.ResponseWriter, _ context.CancelFunc) {
+			w.Header().Set("Content-Length", "100")
+			_, _ = io.WriteString(w, "<R>")
+			breakConnection(w)
+		}},
+	} {
+		f := newFakeEmulator(t)
+		f.resources = map[string]string{}
+		f.holdsPool("UPDATE_IN_PROGRESS")
+		routes := typedRoutes(t, f, test.types)
+		ctx, stop := context.WithCancel(t.Context())
+		f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+			if operation == "DeleteStack" {
+				f.messages = []string{f.updateMFA(t, "r", "ON")}
+				test.lose(w, stop)
+			}
+			return operation == "DeleteStack"
+		}
+		form := url.Values{"Action": {"DeleteStack"}, "StackName": {"s"}}
+		if test.role {
+			f.secrets[key] = secret
+			grantRole(t, routes, signer{key, secret, token}, time.Now().Add(time.Hour))
+			routes.ForwardEmulatorRole(httptest.NewRecorder(), roleRequest(signer{key, secret, token}, form, time.Now()).WithContext(ctx))
+		} else {
+			routes.Forward(httptest.NewRecorder(), operatorRequest(form).WithContext(context.WithValue(ctx, routedSignatureKey{}, operatorRequest(form).Context().Value(routedSignatureKey{}))))
+		}
+		f.until(t, 5*time.Second, name, func() bool { return len(f.answers) == 1 && f.answers[0].Status == "SUCCESS" && f.mfa == "ON" })
+		stop()
+	}
+}
+
+func breakConnection(w http.ResponseWriter) {
+	_ = http.NewResponseController(w).Flush()
+	if connection, _, err := http.NewResponseController(w).Hijack(); err == nil {
+		_ = connection.Close()
+	}
+}
