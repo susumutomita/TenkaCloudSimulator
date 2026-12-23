@@ -428,13 +428,15 @@ func TestCloudTrailRequestIDsDoNotRepeatAcrossProcesses(t *testing.T) {
 }
 
 // Recording a call does not change how a body that is too large is answered.
+// Each body is a little over its limit: the server closes the connection of a
+// far larger one by itself.
 func TestCloudTrailKeepsClosingTheConnectionOfAnOversizedBody(t *testing.T) {
 	n := newNativeTrail(t)
 	n.policy("developer", `{"Effect":"Allow","Action":["lambda:GetFunction","lambda:UpdateFunctionCode","s3:PutBucketPublicAccessBlock"],"Resource":"*"}`)
 	for _, c := range []struct {
 		service, path string
 		size          int
-	}{{"lambda", functionRoot + "/checkout/code", 500 << 10}, {"", "/_simulator/v1/lambda/checkout/source", 8 << 20}, {"s3", "/practice-records?publicAccessBlock", 8 << 10}} {
+	}{{"lambda", functionRoot + "/checkout/code", 500 << 10}, {"", "/_simulator/v1/lambda/checkout/source", 6<<20 + 2048}, {"s3", "/practice-records?publicAccessBlock", 8 << 10}} {
 		resp, body := call(t, n.s, "PUT", c.path, strings.Repeat("x", c.size), map[string]string{"X-Simulator-Principal": "developer", "X-Simulator-Service": c.service})
 		if resp.StatusCode != 400 || !resp.Close {
 			t.Errorf("%s: status %d, connection closed %v: %s", c.path, resp.StatusCode, resp.Close, body)
