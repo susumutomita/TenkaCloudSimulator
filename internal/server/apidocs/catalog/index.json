@@ -709,7 +709,7 @@
  {
   "model": "iot",
   "official": 272,
-  "operations": 57,
+  "operations": 71,
   "protocol": "rest-json",
   "title": "AWS IoT"
  },

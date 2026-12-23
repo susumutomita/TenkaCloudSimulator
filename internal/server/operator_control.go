@@ -26,6 +26,7 @@ func operatorControls(engine *catalog.Engine) map[string]http.Handler {
 		"/_simulator/v1/iotfleetwise/telemetry": operatorControl(1<<20, `{"region", "vehicleName", "samples": [{"signal", "timeMs", "value"}]}`, engine.FleetWiseIngest),
 		"/_simulator/v1/shield/attacks":         operatorControl(1<<20, `{"attacks": [AttackDetail, ...]}`, engine.ShieldSetAttacks),
 		"/_simulator/v1/discovery/agents":       operatorControl(4<<10, `{"hostName", "ipAddress", "macAddress", "version", "health"}`, engine.ReportDiscoveryAgent),
+		"/_simulator/v1/iot/device-metrics":     operatorControl(16<<10, `{"region", "thingName", "metrics": {"aws:num-messages-sent": {"count": 1}}}`, engine.IoTReportDeviceMetrics),
 	}
 }
 

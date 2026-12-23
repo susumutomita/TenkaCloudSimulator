@@ -151,9 +151,10 @@ func (q *request) execute() (map[string]any, error) {
 			}
 		}
 	}
-	// The service authorization reference lists iam:PassRole for the Greengrass service role.
-	if q.b.spec.Model == ggModel && q.op.Name == "AssociateServiceRoleToAccount" {
-		if err := q.authorizeAction("iam:PassRole", dataText(q.input["roleArn"])); err != nil {
+	// The service authorization reference lists iam:PassRole for the Greengrass
+	// service role and for the role of AWS IoT Device Defender audits.
+	if role, sent := q.input["roleArn"].(string); sent && (q.b.spec.Model == ggModel && q.op.Name == "AssociateServiceRoleToAccount" || q.b.spec.Model == "iot" && q.op.Name == "UpdateAccountAuditConfiguration") {
+		if err := q.authorizeAction("iam:PassRole", role); err != nil {
 			return nil, err
 		}
 	}

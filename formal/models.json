@@ -71720,6 +71720,10 @@
       "source_scope": [
         "internal/aws/catalog/iot_certificates.go",
         "internal/aws/catalog/iot_certificates_test.go",
+        "internal/aws/catalog/iot_defender.go",
+        "internal/aws/catalog/iot_defender_detect.go",
+        "internal/aws/catalog/iot_defender_test.go",
+        "internal/server/operator_control.go",
         "internal/aws/catalog/services_edge.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/securityir.go",

@@ -628,7 +628,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == "iot" {
-			if _, err := db.Exec(iotCertSchema); err != nil {
+			if _, err := db.Exec(iotCertSchema + iotDefenderSchema); err != nil {
 				return nil, err
 			}
 		}
