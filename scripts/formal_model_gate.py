@@ -15248,6 +15248,8 @@ REQUIRED_SOURCE_SCOPES['IVSChannelStreamKeys'] = {
     'internal/aws/catalog/ivs_channels.go',
     'internal/aws/catalog/ivs_channels_test.go',
     'internal/aws/catalog/ivs_channels_faults_test.go',
+    'internal/aws/catalog/ivs_playback_keys.go',
+    'internal/aws/catalog/ivs_playback_keys_test.go',
     'internal/aws/catalog/services_media2.go',
     'internal/aws/catalog/services_media2_test.go',
     'internal/aws/catalog/openapi.go',

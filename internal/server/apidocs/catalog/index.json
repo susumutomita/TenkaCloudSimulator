@@ -751,21 +751,21 @@
  {
   "model": "ivs",
   "official": 35,
-  "operations": 26,
+  "operations": 33,
   "protocol": "rest-json",
   "title": "Amazon Interactive Video Service"
  },
  {
   "model": "ivs-realtime",
   "official": 39,
-  "operations": 13,
+  "operations": 16,
   "protocol": "rest-json",
   "title": "Amazon Interactive Video Service RealTime"
  },
  {
   "model": "ivschat",
   "official": 17,
-  "operations": 10,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "Amazon Interactive Video Service Chat"
  },
