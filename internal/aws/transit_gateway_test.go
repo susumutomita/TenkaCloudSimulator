@@ -47,7 +47,12 @@ func TestTransitGatewayRoutesBetweenVPCs(t *testing.T) {
 	call("builder", 403, "CreateTransitGatewayVpcAttachment", first...) // not allowed on the subnet
 	a := id("transitGatewayAttachmentId", "CreateTransitGatewayVpcAttachment", first...)
 	ec2Has(t, call(admin, 400, "CreateTransitGatewayVpcAttachment", first...), "<Code>DuplicateTransitGatewayAttachment</Code>")
-	b := id("transitGatewayAttachmentId", "CreateTransitGatewayVpcAttachment", "TransitGatewayId", hub, "VpcId", there, "SubnetIds.1", to)
+	attach := func(gateway, vpc, subnet string) string {
+		t.Helper()
+		return id("transitGatewayAttachmentId", "CreateTransitGatewayVpcAttachment", "TransitGatewayId", gateway, "VpcId", vpc, "SubnetIds.1", subnet)
+	}
+	b := attach(hub, there, to)
+	ec2Has(t, call(admin, 400, "ModifyTransitGatewayVpcAttachment", "TransitGatewayAttachmentId", b, "Options.Ipv6Support", "enable"), "<Code>UnsupportedOperation</Code>", "Ipv6Support")
 	ec2Has(t, call(admin, 200, "DescribeTransitGatewayAttachments", "Filter.1.Name", "resource-id", "Filter.1.Value.1", there), b, "<association><state>associated</state>")
 
 	routes := id("routeTableId", "CreateRouteTable", "VpcId", here)
@@ -58,6 +63,29 @@ func TestTransitGatewayRoutesBetweenVPCs(t *testing.T) {
 	ec2Has(t, call(admin, 200, "DescribeRouteTables", "RouteTableId.1", routes), "<transitGatewayId>"+hub+"</transitGatewayId><origin>CreateRoute</origin><state>active</state>")
 	decide(admin, 200, `"result":"REACHED"`, `"destinationSubnet":"`+to+`"`, `"target":"`+b+`","state":"active"`, "no packet was sent")
 	decide("builder", 403) // may describe, but not search the transit gateway route table
+
+	// Through a third VPC, whose attachment covers another zone than the source:
+	// the address goes on from the zone where it came out.
+	middle, zoneA := network("10.3.0.0/16", "10.3.0.0/24")
+	zoneB := id("subnetId", "CreateSubnet", "VpcId", middle, "CidrBlock", "10.3.1.0/24", "AvailabilityZone", "us-east-1b")
+	m, onward := attach(hub, middle, zoneB), id("transitGatewayRouteTableId", "CreateTransitGatewayRouteTable", "TransitGatewayId", hub)
+	call(admin, 200, "DisassociateTransitGatewayRouteTable", "TransitGatewayRouteTableId", table, "TransitGatewayAttachmentId", m)
+	call(admin, 200, "AssociateTransitGatewayRouteTable", "TransitGatewayRouteTableId", onward, "TransitGatewayAttachmentId", m)
+	detour := []string{"TransitGatewayRouteTableId", table, "DestinationCidrBlock", "10.2.0.0/16"}
+	call(admin, 200, "CreateTransitGatewayRoute", append(detour, "TransitGatewayAttachmentId", m)...)
+	call(admin, 200, "CreateTransitGatewayRoute", "TransitGatewayRouteTableId", onward, "DestinationCidrBlock", "10.2.0.0/16", "TransitGatewayAttachmentId", b)
+	inside := id("routeTableId", "CreateRouteTable", "VpcId", middle)
+	call(admin, 200, "AssociateRouteTable", "RouteTableId", inside, "SubnetId", zoneB)
+	call(admin, 200, "CreateRoute", "RouteTableId", inside, "DestinationCidrBlock", "10.0.0.0/8", "TransitGatewayId", hub)
+	decide(admin, 200, `"result":"REACHED"`, `"routeTable":"`+inside+`"`, `"routeTable":"`+onward+`"`)
+	second := id("transitGatewayId", "CreateTransitGateway")
+	extra := []string{m, attach(second, middle, zoneA), attach(second, there, to)}
+	call(admin, 200, "CreateRoute", "RouteTableId", inside, "DestinationCidrBlock", "10.2.0.0/16", "TransitGatewayId", second)
+	decide(admin, 200, `"result":"NONE"`, extra[1]+" has no subnet in us-east-1b")
+	for _, attachment := range extra {
+		call(admin, 200, "DeleteTransitGatewayVpcAttachment", "TransitGatewayAttachmentId", attachment)
+	}
+	call(admin, 200, "DeleteTransitGatewayRoute", detour...)
 
 	search := func(name, value string, parts ...string) string {
 		t.Helper()
@@ -81,6 +109,7 @@ func TestTransitGatewayRoutesBetweenVPCs(t *testing.T) {
 		t.Fatal("propagations", left)
 	}
 	decide(admin, 200, `"result":"NONE"`, "No route of "+table)
+	decide("builder", 403) // that a table has no route is what a search tells, too
 	ec2Has(t, call(admin, 400, "DeleteTransitGatewayRouteTable", "TransitGatewayRouteTableId", table), "<Code>IncorrectState</Code>")
 	ec2Has(t, call(admin, 400, "DeleteTransitGateway", "TransitGatewayId", hub), "<Code>IncorrectState</Code>")
 	ec2Has(t, call(admin, 400, "DeleteSubnet", "SubnetId", to), "<Code>DependencyViolation</Code>")

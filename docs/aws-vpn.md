@@ -31,7 +31,7 @@ The route table pages of the console show these routes; only the API creates and
 
 ## Keys
 
-AWS makes two pre-shared keys for a connection and returns them in `CustomerGatewayConfiguration` to everyone who may call `ec2:DescribeVpnConnections`. Since no tunnel would ever use a key, the simulator makes none, accepts none and stores none. `CustomerGatewayConfiguration` and `TunnelOptions` are therefore never in an answer, and a request with `Options.TunnelOptions` or `PreSharedKeyStorage` is refused without repeating the value.
+AWS makes two pre-shared keys for a connection and returns them in `CustomerGatewayConfiguration` to everyone who may call `ec2:DescribeVpnConnections`. Since no tunnel would ever use a key, the simulator makes none, accepts none and stores none. `CustomerGatewayConfiguration` and `TunnelOptions` are therefore never in an answer (`StatusMessage` of each tunnel says that there is no configuration), and a request with `Options.TunnelOptions` or `PreSharedKeyStorage` is refused without repeating the value.
 
 ## Limits
 

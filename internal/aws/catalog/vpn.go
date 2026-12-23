@@ -22,7 +22,7 @@ const (
 	// vpnPerGateway is the quota of connections of a virtual private gateway.
 	vpnPerGateway = 10
 
-	vpnTunnelDown = "The simulator negotiates no IPsec tunnel: no customer gateway device is contacted and no traffic is carried."
+	vpnTunnelDown = "The simulator negotiates no IPsec tunnel: it makes no CustomerGatewayConfiguration for a customer gateway device, contacts none and carries no traffic."
 )
 
 var vpnTunnel = map[string]any{"Status": "DOWN", "StatusMessage": vpnTunnelDown, "AcceptedRouteCount": int64(0), "LastStatusChange": "$now"}

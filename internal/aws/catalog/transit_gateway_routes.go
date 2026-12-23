@@ -20,7 +20,7 @@ const (
 	// ec2RouteHops bounds the VPCs of one answer, so that route tables which
 	// send an address in a circle end it.
 	ec2RouteHops   = 8
-	ec2RouteNotice = "Computed by a rule of this simulator from the stored route tables: no packet was sent. Only the way to the destination is followed, not the way back; security groups, network ACLs, firewalls and whatever answers at the address are not evaluated."
+	ec2RouteNotice = "Computed by a rule of this simulator from the stored route tables: no packet was sent. Only the way to the destination is followed, not the way back; security groups, network ACLs, firewalls and whatever answers at the address are not evaluated. Where an attachment has no subnet in the Availability Zone that an address comes from, AWS picks one of its zones at random and this rule takes its first subnet."
 )
 
 // longestPrefix is the most specific of the routes that contain an address.
@@ -166,6 +166,9 @@ type ec2RouteAnswer struct {
 	DestinationSubnet string         `json:"destinationSubnet,omitempty"`
 	Steps             []ec2RouteStep `json:"steps"`
 	Notice            string         `json:"notice"`
+	// consulted are the transit gateway route tables that were read, also one
+	// without a route to the address, which is in no step.
+	consulted []string
 }
 
 func (a *ec2RouteAnswer) end(result, format string, args ...any) error {
@@ -175,7 +178,7 @@ func (a *ec2RouteAnswer) end(result, format string, args ...any) error {
 
 // ec2Route answers ec2RoutePath. It tells what these operations tell, so the
 // caller needs all of them, and SearchTransitGatewayRoutes on each transit
-// gateway route table in the answer.
+// gateway route table that was read for the answer.
 func (q *request) ec2Route(query url.Values) (any, error) {
 	for _, action := range []string{"DescribeSubnets", "DescribeRouteTables", "DescribeTransitGatewayAttachments"} {
 		if err := q.authorizeAction("ec2:"+action, "*"); err != nil {
@@ -193,11 +196,9 @@ func (q *request) ec2Route(query url.Values) (any, error) {
 	if err := q.readTogether(func(tx *sql.Tx) error { return q.followEC2Route(tx, answer, destination) }); err != nil {
 		return nil, err
 	}
-	for _, step := range answer.Steps {
-		if step.TransitGateway != "" {
-			if err := q.authorizeAction("ec2:SearchTransitGatewayRoutes", q.ec2ARNs("transit-gateway-route-table/" + step.RouteTable)[0]); err != nil {
-				return nil, err
-			}
+	for _, table := range answer.consulted {
+		if err := q.authorizeAction("ec2:SearchTransitGatewayRoutes", q.ec2ARNs("transit-gateway-route-table/" + table)[0]); err != nil {
+			return nil, err
 		}
 	}
 	return answer, nil
@@ -211,7 +212,9 @@ func (q *request) followEC2Route(tx *sql.Tx, answer *ec2RouteAnswer, destination
 	if !found || source.Kind != "AWS::EC2::Subnet" {
 		return ec2Refusal("InvalidSubnetID.NotFound", "The subnet '%s' does not exist.", clip(answer.Subnet))
 	}
-	vpc, subnet := source.VPCID, answer.Subnet
+	// zone is where the address is: behind a transit gateway it is the zone of
+	// the subnet where the address came out, not the one of the source.
+	vpc, subnet, zone := source.VPCID, answer.Subnet, source.AvailabilityZone
 	for range ec2RouteHops {
 		table, route, found, err := q.ec2VPCRoute(tx, vpc, subnet, destination)
 		if err != nil {
@@ -251,10 +254,10 @@ func (q *request) followEC2Route(tx *sql.Tx, answer *ec2RouteAnswer, destination
 		if !attached {
 			return answer.end("NONE", "%s has no attachment to %s.", vpc, route.Target)
 		}
-		if entry, exact, err := ec2ZoneSubnet(tx, q.region, attachment, source.AvailabilityZone); err != nil {
+		if entry, covered, err := ec2ZoneSubnet(tx, q.region, attachment, zone); err != nil {
 			return err
-		} else if !exact {
-			return answer.end("NONE", "%s has no subnet in %s, so a resource there cannot reach the transit gateway (the attachment uses %s).", attachment.ID, source.AvailabilityZone, entry)
+		} else if covered != zone {
+			return answer.end("NONE", "%s has no subnet in %s, so a resource there cannot reach the transit gateway (the attachment uses %s in %s).", attachment.ID, zone, entry, covered)
 		}
 		tables := refValues(attachment.Document, "Association.TransitGatewayRouteTableId")
 		if len(tables) == 0 {
@@ -264,6 +267,7 @@ func (q *request) followEC2Route(tx *sql.Tx, answer *ec2RouteAnswer, destination
 		if err != nil {
 			return err
 		}
+		answer.consulted = append(answer.consulted, transit.ID)
 		routes, err := transitRoutes(tx, transit)
 		if err != nil {
 			return err
@@ -282,7 +286,7 @@ func (q *request) followEC2Route(tx *sql.Tx, answer *ec2RouteAnswer, destination
 			return err
 		}
 		vpc = dataText(exit.Document["VpcId"])
-		if subnet, _, err = ec2ZoneSubnet(tx, q.region, exit, source.AvailabilityZone); err != nil {
+		if subnet, zone, err = ec2ZoneSubnet(tx, q.region, exit, zone); err != nil {
 			return err
 		}
 	}
@@ -317,19 +321,19 @@ func (q *request) ec2VPCRoute(tx *sql.Tx, vpc, subnet string, destination netip.
 	return tables[at].ID, route, found, nil
 }
 
-// ec2ZoneSubnet is the subnet of an attachment in an Availability Zone. Without
-// one it is the first subnet of the attachment, and exact is false.
-func ec2ZoneSubnet(db querier, region string, attachment row, zone string) (subnet string, exact bool, err error) {
+// ec2ZoneSubnet is the subnet of an attachment in the wanted Availability Zone,
+// or the first subnet of an attachment without one there, and its zone.
+func ec2ZoneSubnet(db querier, region string, attachment row, wanted string) (subnet, zone string, err error) {
 	for _, id := range refValues(attachment.Document, "SubnetIds[]") {
 		stored, _, err := cwanReadEC2(db, region, id)
-		if err != nil || stored.AvailabilityZone == zone {
-			return id, err == nil, err
+		if err != nil || stored.AvailabilityZone == wanted {
+			return id, wanted, err
 		}
 		if subnet == "" {
-			subnet = id
+			subnet, zone = id, stored.AvailabilityZone
 		}
 	}
-	return subnet, false, nil
+	return subnet, zone, nil
 }
 
 // ec2SubnetWith is the subnet of a VPC that contains an address, or "".

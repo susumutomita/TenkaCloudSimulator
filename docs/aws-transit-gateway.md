@@ -37,8 +37,10 @@ In a VPC route table, [CreateRoute](https://docs.aws.amazon.com/AWSEC2/latest/AP
 `GET /_ec2/route?subnet=<subnet ID>&destination=<IPv4 address>` with the header `X-Simulator-Service: ec2` follows the stored route tables. It is a rule of this simulator, not an AWS API, and it changes nothing.
 
 1. The route table of the subnet, or the main one, selects the longest prefix. Every VPC route table has the `local` route.
-2. A route to a transit gateway needs an attachment of the VPC with a subnet in the [Availability Zone](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpc-attachments.html) of the source subnet.
-3. The route table associated with that attachment selects the next attachment, and step 1 repeats in its VPC, up to 8 times.
+2. A route to a transit gateway needs an attachment of the VPC with a subnet in the [Availability Zone](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpc-attachments.html) where the address is: the zone of the source subnet at first, and later the zone of the subnet from step 3.
+3. The route table associated with that attachment selects the next attachment. The address comes out in the subnet of that attachment in the same zone, or in its first subnet if it has none there. Step 1 repeats from that subnet, up to 8 times.
+
+Where the simulator takes the first subnet, AWS [uses a random zone](https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html) of the attachment, and with appliance mode it may use any zone of the attachment. The answer holds for all of them only if the subnets of the attachment have the same routes.
 
 The answer has the chosen routes in `steps`, a `reason` and one `result`:
 
@@ -49,7 +51,7 @@ The answer has the chosen routes in `steps`, a `reason` and one `result`:
 | `NONE` | No route, a blackhole, or a virtual private gateway, whose tunnels are always `DOWN`. |
 | `UNKNOWN` | No route table is recorded, which can be so in a VPC of a CloudFormation stack. |
 
-Only the way to the destination is followed: ask again with a subnet of the destination to check the way back. Security groups, network ACLs and firewalls are not evaluated. The caller needs `ec2:DescribeSubnets`, `ec2:DescribeRouteTables` and `ec2:DescribeTransitGatewayAttachments` on `*`, and `ec2:SearchTransitGatewayRoutes` on each transit gateway route table in the answer.
+Only the way to the destination is followed: ask again with a subnet of the destination to check the way back. Security groups, network ACLs and firewalls are not evaluated. The caller needs `ec2:DescribeSubnets`, `ec2:DescribeRouteTables` and `ec2:DescribeTransitGatewayAttachments` on `*`, and `ec2:SearchTransitGatewayRoutes` on each transit gateway route table that was read, also one without a route to the address.
 
 ## Limits
 
@@ -57,8 +59,8 @@ Only the way to the destination is followed: ask again with a subnet of the dest
 
 ## Not available
 
-- VPN, Direct Connect, Connect and peering attachments, multicast domains, prefix list references, policy tables, route table announcements, flow logs, IPv6 routes and `TransitGatewayCidrBlocks`. `ModifyTransitGateway` and `ExportTransitGatewayRoutes` return `UnsupportedOperation`.
-- Sharing with other accounts, so no attachment waits for acceptance. `AutoAcceptSharedAttachments`, `DnsSupport`, `VpnEcmpSupport`, `SecurityGroupReferencingSupport`, `ApplianceModeSupport` and `Ipv6Support` are stored and change nothing here.
+- VPN, Direct Connect, Connect and peering attachments, multicast domains, prefix list references, policy tables, route table announcements, flow logs, IPv6 routes, `Ipv6Support=enable` and `TransitGatewayCidrBlocks`. `ModifyTransitGateway` and `ExportTransitGatewayRoutes` return `UnsupportedOperation`.
+- Sharing with other accounts, so no attachment waits for acceptance. `AutoAcceptSharedAttachments`, `DnsSupport`, `VpnEcmpSupport`, `SecurityGroupReferencingSupport` and `ApplianceModeSupport` are stored and change nothing here.
 - VPCs and route tables of a CloudFormation stack, and the `AWS::EC2::TransitGateway` family of resource types: the stack would meet a dependency that it does not know.
 - Registration in [AWS Network Manager](aws-cloud-wan.md), and firewalls attached to a transit gateway.
 

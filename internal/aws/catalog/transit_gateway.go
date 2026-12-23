@@ -70,7 +70,7 @@ var transitGatewayOps = []Op{
 	{Name: "DeleteTransitGateway", Kind: Delete, Resource: transitGatewayKind, Lookup: "TransitGatewayId", By: "id", Set: transitDeleted,
 		CheckDelete: checkTransitGatewayUnused, Record: deleteTransitTables},
 
-	{Name: "CreateTransitGatewayVpcAttachment", Kind: Create, Resource: transitAttachmentKind, Check: checkTransitSubnetCount, AuthorizeEach: func(q *request) []string {
+	{Name: "CreateTransitGatewayVpcAttachment", Kind: Create, Resource: transitAttachmentKind, Check: checkTransitAttachmentInput, AuthorizeEach: func(q *request) []string {
 		return append(q.transitSubnetARNs("SubnetIds"), q.ec2ARNs("transit-gateway/"+dataText(q.input["TransitGatewayId"]), "transit-gateway-attachment/*", "vpc/"+dataText(q.input["VpcId"]))...)
 	}, Record: joinDefaultTransitTables},
 	ec2Describe("DescribeTransitGatewayAttachments", transitAttachmentKind, "TransitGatewayAttachmentIds", map[string]string{
@@ -80,7 +80,7 @@ var transitGatewayOps = []Op{
 	ec2Describe("DescribeTransitGatewayVpcAttachments", transitAttachmentKind, "TransitGatewayAttachmentIds", map[string]string{
 		"state": "State", "transit-gateway-attachment-id": "TransitGatewayAttachmentId", "transit-gateway-id": "TransitGatewayId", "vpc-id": "VpcId"}),
 	{Name: "ModifyTransitGatewayVpcAttachment", Kind: Update, Resource: transitAttachmentKind, Lookup: "TransitGatewayAttachmentId", By: "id",
-		Accept: []string{"AddSubnetIds", "RemoveSubnetIds", "Options"}, Check: checkTransitSubnetCount, AuthorizeEach: func(q *request) []string {
+		Accept: []string{"AddSubnetIds", "RemoveSubnetIds", "Options"}, Check: checkTransitAttachmentInput, AuthorizeEach: func(q *request) []string {
 			return slices.Concat(q.ec2ARNs("transit-gateway-attachment/"+dataText(q.input["TransitGatewayAttachmentId"])), q.transitSubnetARNs("AddSubnetIds"), q.transitSubnetARNs("RemoveSubnetIds"))
 		}, Record: modifyTransitAttachment},
 	{Name: "DeleteTransitGatewayVpcAttachment", Kind: Delete, Resource: transitAttachmentKind, Lookup: "TransitGatewayAttachmentId", By: "id", Set: transitDeleted},
@@ -256,7 +256,10 @@ func (q *request) transitSubnetARNs(member string) []string {
 	return arns
 }
 
-func checkTransitSubnetCount(input map[string]any) error {
+func checkTransitAttachmentInput(input map[string]any) error {
+	if options, _ := input["Options"].(map[string]any); options["Ipv6Support"] == "enable" {
+		return ec2Refusal("UnsupportedOperation", "Options.Ipv6Support=enable is not supported: the simulator evaluates IPv4 routes only.")
+	}
 	for _, member := range []string{"SubnetIds", "AddSubnetIds", "RemoveSubnetIds"} {
 		if len(refValues(input, member+"[]")) > transitSubnets {
 			return invalid("%s names at most %d subnets.", member, transitSubnets)
