@@ -100,9 +100,6 @@ type Op struct {
 	// Keep reports whether a list request selects a stored document, for a
 	// filter Filters cannot express. Accept names the members it reads.
 	Keep func(input, document map[string]any) bool
-	// Keep reports whether a list request selects a stored document, for a
-	// filter Filters cannot express. Accept names the members it reads.
-	Keep func(input, document map[string]any) bool
 	// Children creates child resources from a list member of a create request.
 	Children *Children
 	// Described publishes a native List handler in the console descriptors,

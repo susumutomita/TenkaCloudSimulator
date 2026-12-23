@@ -43,14 +43,15 @@ func groundStationStations(cfg *Config) []map[string]any {
 // LoadGroundStationData reads and validates the operator's file. A file with
 // any invalid content is refused whole: nothing is loaded from it.
 func LoadGroundStationData(path string) (*GroundStationData, error) {
-	document, err := readOperatorFile(path)
-	if err == nil {
-		var data *GroundStationData
-		if data, err = parseGroundStationData(document); err == nil {
-			return data, nil
-		}
+	document, err := readOperatorDocument("Ground Station data file", path)
+	if err != nil {
+		return nil, err
 	}
-	return nil, fmt.Errorf("Ground Station data file: %w", err)
+	data, err := parseGroundStationData(document)
+	if err != nil {
+		return nil, fmt.Errorf("Ground Station data file: %w", err)
+	}
+	return data, nil
 }
 
 func parseGroundStationData(document map[string]any) (*GroundStationData, error) {

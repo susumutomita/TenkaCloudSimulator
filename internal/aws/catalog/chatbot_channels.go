@@ -39,7 +39,7 @@ var (
 // LoadChatbotWorkspaces reads and validates the operator file; a file with any
 // invalid content is refused whole.
 func LoadChatbotWorkspaces(path string) (ChatbotWorkspaces, error) {
-	data, err := coRead(chatbotFile, path)
+	data, err := readOperatorFile(chatbotFile, path, operatorFileLimit)
 	if err != nil {
 		return ChatbotWorkspaces{}, err
 	}

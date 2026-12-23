@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -53,24 +52,36 @@ func suppliedRow(rows []row, match func(row) bool) (row, error) {
 	return row{}, sql.ErrNoRows
 }
 
-// readOperatorFile reads the one JSON object of a file the operator named at
-// start-up. encoding/json keeps the last of two equal members, so a file that
-// repeats one is refused.
-func readOperatorFile(path string) (map[string]any, error) {
+// readOperatorFile reads a file the operator named at start-up: a regular file
+// of at most limit bytes. Errors call the file what.
+func readOperatorFile(what, path string, limit int64) ([]byte, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", what, err)
 	}
-	if !info.Mode().IsRegular() || info.Size() > operatorFileLimit {
-		return nil, fmt.Errorf("the file must be a regular file, not a link or device, of at most %d bytes", operatorFileLimit)
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s must be a regular file, not a link or device", what)
+	}
+	if info.Size() > limit {
+		return nil, fmt.Errorf("%s is larger than %d bytes", what, limit)
 	}
 	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	return data, nil
+}
+
+// readOperatorDocument reads the one JSON object of such a file. encoding/json
+// keeps the last of two equal members, so a file that repeats one is refused.
+func readOperatorDocument(what, path string) (map[string]any, error) {
+	data, err := readOperatorFile(what, path, operatorFileLimit)
 	if err != nil {
 		return nil, err
 	}
 	document, err := decodeJSONObject(data)
 	if err != nil || !uniqueGroupJSON(data) {
-		return nil, errors.New("the file must hold exactly one JSON object, and no object may repeat a member")
+		return nil, fmt.Errorf("%s must hold exactly one JSON object, and no object may repeat a member", what)
 	}
 	return document, nil
 }

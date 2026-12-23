@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"slices"
 	"strings"
 )
@@ -64,32 +62,11 @@ func (t *AppFabricTenants) log(tenant appFabricTenant) ([]byte, error) {
 // LoadAppFabricTenants reads and validates the operator file. A file with any
 // invalid content is refused whole.
 func LoadAppFabricTenants(path string) (*AppFabricTenants, error) {
-	data, err := readOperatorFile(path, appFabricFileLimit)
+	data, err := readOperatorFile("AppFabric tenants file", path, appFabricFileLimit)
 	if err != nil {
-		return nil, fmt.Errorf("AppFabric tenants file: %w", err)
+		return nil, err
 	}
 	return ParseAppFabricTenants(data)
-}
-
-// readOperatorFile reads a regular file of at most limit bytes.
-func readOperatorFile(path string, limit int64) ([]byte, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, errors.New("it must be a regular file, not a link or device")
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, limit+1))
-	if err == nil && int64(len(data)) > limit {
-		err = fmt.Errorf("it is larger than %d bytes", limit)
-	}
-	return data, err
 }
 
 // ParseAppFabricTenants validates the document of the operator file.

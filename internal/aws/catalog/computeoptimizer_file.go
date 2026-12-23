@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -134,30 +133,11 @@ func init() {
 // that is not a regular file, is too large or has any invalid content is
 // refused whole: nothing is loaded from it.
 func LoadComputeOptimizerFixture(path string) (*ComputeOptimizerFixture, error) {
-	data, err := coRead("Compute Optimizer recommendations file", path)
+	data, err := readOperatorFile("Compute Optimizer recommendations file", path, coFileLimit)
 	if err != nil {
 		return nil, err
 	}
 	return ParseComputeOptimizerFixture(data)
-}
-
-// coRead reads an operator file: a regular file of at most coFileLimit bytes.
-func coRead(what, path string) ([]byte, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", what, err)
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s must be a regular file, not a link or device", what)
-	}
-	if info.Size() > coFileLimit {
-		return nil, fmt.Errorf("%s is larger than %d bytes", what, coFileLimit)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", what, err)
-	}
-	return data, nil
 }
 
 // ParseComputeOptimizerFixture validates the document of the operator file.
