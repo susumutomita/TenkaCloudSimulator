@@ -11904,7 +11904,7 @@
         "tags": [
           "Google Cloud Storage"
         ],
-        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. JSON merge patch of contentType and metadata: members that are not sent stay, null removes a value. The metageneration increases and the generation stays. Other members, such as cacheControl, acl, storageClass or retention, are refused by name.",
+        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. JSON merge patch of contentType and metadata: members that are not sent stay, null removes a value. The metageneration increases and the generation stays. Members that Google sets, such as etag or size, are ignored, and name, storageClass, crc32c and md5Hash can be sent only as they are. Every other member, such as cacheControl, acl or retention, is refused by name.",
         "parameters": [
           {
             "$ref": "#/components/parameters/SimulatorToken"
@@ -12177,69 +12177,37 @@
               }
             }
           },
+          "413": {
+            "description": "The request is larger than the documented local byte budget.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "429": {
             "description": "Documented local state budget exceeded.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "integer"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "errors": {
-                          "type": "array",
-                          "items": {
-                            "type": "object"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Operation is not implemented.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "integer"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "errors": {
-                          "type": "array",
-                          "items": {
-                            "type": "object"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "206": {
-            "description": "The bytes of the requested range, with Content-Range."
-          },
-          "416": {
-            "description": "The object has no byte of the requested range. Content-Range holds its size.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12319,7 +12287,7 @@
         "tags": [
           "Google Cloud Storage"
         ],
-        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. Copies inside this simulator. Needs storage.objects.get on the source and storage.objects.create on the destination, and storage.objects.delete when an object is replaced. Without contentType or metadata in the body the copy keeps those of the source.",
+        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. Copies inside this simulator. Needs storage.objects.get on the source and storage.objects.create on the destination, and storage.objects.delete when an object is replaced. Without contentType or metadata in the body the copy keeps those of the source. Members that Google sets, such as etag or size, are ignored, and so are crc32c and md5Hash, because the content is that of the source.",
         "parameters": [
           {
             "$ref": "#/components/parameters/SimulatorToken"
@@ -12596,69 +12564,37 @@
               }
             }
           },
+          "413": {
+            "description": "The request is larger than the documented local byte budget.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "429": {
             "description": "Documented local state budget exceeded.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "integer"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "errors": {
-                          "type": "array",
-                          "items": {
-                            "type": "object"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Operation is not implemented.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "integer"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "errors": {
-                          "type": "array",
-                          "items": {
-                            "type": "object"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "206": {
-            "description": "The bytes of the requested range, with Content-Range."
-          },
-          "416": {
-            "description": "The object has no byte of the requested range. Content-Range holds its size.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12738,7 +12674,7 @@
         "tags": [
           "Google Cloud Storage"
         ],
-        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. Copies like copyTo and always finishes in one call (done is true); rewriteToken is refused. Needs storage.objects.get on the source and storage.objects.create on the destination, and storage.objects.delete when an object is replaced. Without contentType or metadata in the body the copy keeps those of the source.",
+        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. Copies like copyTo and always finishes in one call (done is true); rewriteToken is refused. Needs storage.objects.get on the source and storage.objects.create on the destination, and storage.objects.delete when an object is replaced. Without contentType or metadata in the body the copy keeps those of the source. Members that Google sets, such as etag or size, are ignored, and so are crc32c and md5Hash, because the content is that of the source.",
         "parameters": [
           {
             "$ref": "#/components/parameters/SimulatorToken"
@@ -13036,69 +12972,37 @@
               }
             }
           },
+          "413": {
+            "description": "The request is larger than the documented local byte budget.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "429": {
             "description": "Documented local state budget exceeded.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "integer"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "errors": {
-                          "type": "array",
-                          "items": {
-                            "type": "object"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Operation is not implemented.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "integer"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "errors": {
-                          "type": "array",
-                          "items": {
-                            "type": "object"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "206": {
-            "description": "The bytes of the requested range, with Content-Range."
-          },
-          "416": {
-            "description": "The object has no byte of the requested range. Content-Range holds its size.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13386,6 +13290,35 @@
               }
             }
           },
+          "413": {
+            "description": "The request is larger than the documented local byte budget.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "429": {
             "description": "Documented local state budget exceeded.",
             "content": {
@@ -13469,7 +13402,7 @@
         "tags": [
           "Google Cloud Storage"
         ],
-        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. The whole content without Content-Range, or a part with it. Every part but the last is a multiple of 256 KiB. Content-Range: bytes */* asks how much was received. Only the identity that began the upload can continue it. At most 100 uploads are kept, for a week, also through a restart; received parts take from the storage budget.",
+        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. The whole content without Content-Range, or a part with it. Every part but the last is a multiple of 256 KiB. Content-Range: bytes */* asks how much was received. The last request can add custom metadata in X-Goog-Meta-KEY headers; any other one with them is refused. Only the identity that began the upload can continue it. At most 100 uploads are kept, for a week, also through a restart; received parts take from the storage budget.",
         "parameters": [
           {
             "$ref": "#/components/parameters/SimulatorToken"
@@ -13721,69 +13654,37 @@
               }
             }
           },
+          "413": {
+            "description": "The request is larger than the documented local byte budget.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "429": {
             "description": "Documented local state budget exceeded.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "integer"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "errors": {
-                          "type": "array",
-                          "items": {
-                            "type": "object"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Operation is not implemented.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "integer"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "errors": {
-                          "type": "array",
-                          "items": {
-                            "type": "object"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "206": {
-            "description": "The bytes of the requested range, with Content-Range."
-          },
-          "416": {
-            "description": "The object has no byte of the requested range. Content-Range holds its size.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13937,125 +13838,6 @@
           },
           "404": {
             "description": "Resource or addressed generation does not exist.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "integer"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "errors": {
-                          "type": "array",
-                          "items": {
-                            "type": "object"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "412": {
-            "description": "ETag/generation precondition failed; saved state unchanged.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "integer"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "errors": {
-                          "type": "array",
-                          "items": {
-                            "type": "object"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Documented local state budget exceeded.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "integer"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "errors": {
-                          "type": "array",
-                          "items": {
-                            "type": "object"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Operation is not implemented.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "integer"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "errors": {
-                          "type": "array",
-                          "items": {
-                            "type": "object"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "206": {
-            "description": "The bytes of the requested range, with Content-Range."
-          },
-          "416": {
-            "description": "The object has no byte of the requested range. Content-Range holds its size.",
             "content": {
               "application/json": {
                 "schema": {

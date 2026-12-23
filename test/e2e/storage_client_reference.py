@@ -1,10 +1,15 @@
-"""Cloud Storage operations that were added for the official clients.
+"""What the Cloud Storage reference gained for the official clients.
 
-The historical inventories name every earlier operation. Projection removes
-only the ones named here, so that those inventories keep their meaning.
+The historical inventories and digests describe the reference before that.
+Projection checks exactly these additions and removes them from a copy.
 """
+import hashlib
+import json
+
 GCP = '/_simulator/providers/gcp/'
-OBJECT = GCP + 'storage/v1/b/{BucketName}/o/{ObjectName}'
+OBJECTS = GCP + 'storage/v1/b/{BucketName}/o'
+OBJECT = OBJECTS + '/{ObjectName}'
+DOWNLOAD = GCP + 'download/storage/v1/b/{BucketName}/o/{ObjectName}'
 DESTINATION = '/b/{DestinationBucket}/o/{DestinationObject}'
 UPLOAD = GCP + 'upload/storage/v1/b/{BucketName}/o'
 OPERATIONS = {
@@ -14,12 +19,53 @@ OPERATIONS = {
     (UPLOAD, 'put'): 'GCPUploadObjectPart',
     (UPLOAD, 'delete'): 'GCPCancelResumableUpload',
 }
+# Parameters, responses and members of the object that earlier operations gained.
+GAINED = {
+    (OBJECT, 'get'): (('ifMetagenerationMatch', 'Range', 'fields'), ('206', '416'), ('metageneration', 'metadata')),
+    (OBJECT, 'delete'): (('ifMetagenerationMatch',), (), ()),
+    (OBJECTS, 'get'): (('versions', 'fields'), (), ()),
+    (DOWNLOAD, 'get'): (('ifMetagenerationMatch', 'Range'), ('206', '416'), ()),
+    (UPLOAD, 'post'): (('ifMetagenerationMatch',), ('413',), ('metageneration', 'metadata')),
+}
+BYTES = ('Use alt=media for original bytes, whole or as one byte range (Range: bytes=0-99);',
+         'Use alt=media for original bytes;')
+# The end of a description, now and before.
+TEXTS = {
+    (OBJECT, 'get'): (BYTES,),
+    (DOWNLOAD, 'get'): (BYTES, ('requires alt=media.', 'requires alt=media. Range/resumable transfers remain unsupported.')),
+    (UPLOAD, 'post'): (
+        ('bounded multipart and resumable are also supported.', 'bounded multipart is also supported.'),
+        ('uploadType=resumable takes JSON metadata or no body and answers with the URL of the upload in Location: '
+         'send the content there with PUT, whole or in parts.', 'Resumable uploads are unsupported.')),
+}
+TAG = 'google-cloud-storage and google-api-python-client work with their default settings.'
+ADDITIONS_SHA256 = '2ce178e71251884289def2ccff9e8d489b179573d6109585c7cb533ea2561c51'
 
 
-def project_before_storage_clients(paths):
-    """Remove the added operations from a caller-owned copy of the paths."""
+def project_before_storage_clients(spec):
+    """Check and remove the additions from a caller-owned copy of the reference."""
+    paths, added = spec['paths'], []
     for (path, method), name in OPERATIONS.items():
         operation = paths[path].pop(method)
         assert operation['operationId'] == name, 'Cloud Storage reference changed at ' + path
+        added.append(operation)
         if set(paths[path]) <= {'parameters'}:
-            del paths[path]
+            added.append(paths.pop(path))
+    for (path, method), (parameters, responses, members) in GAINED.items():
+        operation = paths[path][method]
+        added.append([item for item in operation['parameters'] if item.get('name') in parameters])
+        operation['parameters'] = [item for item in operation['parameters'] if item.get('name') not in parameters]
+        added.append([operation['responses'].pop(status) for status in responses])
+        if members:
+            properties = operation['responses']['200']['content']['application/json']['schema']['properties']
+            added.append([properties.pop(member) for member in members])
+    for (path, method), changes in TEXTS.items():
+        for now, before in changes:
+            text = paths[path][method]['description']
+            assert text.count(now) == 1, 'Cloud Storage description changed at ' + path
+            paths[path][method]['description'] = text.replace(now, before)
+    tag = next(entry for entry in spec['tags'] if entry['name'] == 'Google Cloud Storage')
+    tag['description'], found, text = tag['description'].partition(TAG)
+    added.append(found + text)
+    digest = hashlib.sha256(json.dumps(added, sort_keys=True).encode()).hexdigest()
+    assert digest == ADDITIONS_SHA256, 'Cloud Storage reference changed: ' + digest

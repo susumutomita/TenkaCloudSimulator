@@ -12,7 +12,7 @@ import unittest
 from jsonschema import ValidationError
 from openapi_json10 import validator
 from kms_reference_projection import project_before_kms_grants_and_deletion
-from route53_openapi import project_before_route53, project_before_route53_console
+from route53_openapi import project_before_route53, project_before_route53_console, project_before_storage_clients
 from cloudwatch_reference_projection import project_monitoring
 from iam_key_reference_projection import project_iam_key_metadata
 from s3_default_storage_reference_projection import project_before_s3_default_storage_class
@@ -250,6 +250,7 @@ def project_server_list(spec):
     inherited = copy.deepcopy(spec)
     project_before_route53_console(inherited)
     project_before_ptr(inherited['paths'])
+    project_before_storage_clients(inherited)
     # The older Sakura guard already covered the preceding SSM API. The
     # full SSM projection later still sees and validates all seven operations.
     project_before_ssm_document_versions(inherited)

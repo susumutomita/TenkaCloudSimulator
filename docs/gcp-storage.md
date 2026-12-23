@@ -196,15 +196,21 @@ a selection inside a member, such as `items(name)`, returns 400.
 control list.
 
 A patch follows JSON merge rules: members that are not sent stay, and null
-removes one. `contentType` and `metadata` can change; `cacheControl`, `acl`,
-`storageClass`, retention and every other member return 400 with their name. The
-metageneration increases, the generation stays, and the ETag changes. Objects
-saved by older versions start at metageneration 1.
+removes one. `contentType` and `metadata` can change; `name`, `storageClass`, `crc32c` and
+`md5Hash` can be sent only as they are. The metageneration increases, the
+generation stays, and the ETag changes. Objects saved by older versions start at
+metageneration 1.
 
 A copy gets a new generation and metageneration 1. Without `contentType` and
 `metadata` in the body it keeps those of the source; with one of them it takes
-both from the body. A rewrite always finishes in one call, so `rewriteToken` and
-`maxBytesRewrittenPerCall` return 400.
+both from the body. The checksums are those of the source, whatever `crc32c` and
+`md5Hash` in the body say. A rewrite always finishes in one call, so
+`rewriteToken` and `maxBytesRewrittenPerCall` return 400.
+
+The body of a patch, copy or rewrite can be an object as a client has read it: the
+members that Google sets, such as `etag`, `generation`, `size` and `updated`, are
+ignored. Every other member, such as `cacheControl`, `acl`, `kmsKeyName` or
+retention, returns 400 with its name.
 
 A resumable upload takes the content whole or in parts. Every part but the last
 is a multiple of 256 KiB, and `Content-Range: bytes */*` asks how much was
@@ -213,8 +219,10 @@ restart, and they take from the 64 MiB. An environment keeps at most 100 uploads
 for a week each; a new one replaces the oldest finished one, or returns 429.
 Only the identity that began an upload can continue it, on the same bucket. The
 conditions and permissions are checked when it begins and again with the last
-part, and the checksums with the last part. Bucket deletion removes its
-unfinished uploads. The URL of an upload repeats the `Host` of the request and
+part, and the checksums with the last part. The last request can add custom
+metadata in `X-Goog-Meta-KEY` headers: the keys become lowercase and replace equal
+ones of the first request. Any other request with such a header returns 400. Bucket
+deletion removes its unfinished uploads. The URL of an upload repeats the `Host` of the request and
 the scheme of the connection that the simulator accepted, so it is an `http` URL
 behind a proxy that ends TLS.
 
@@ -228,11 +236,12 @@ and deletes only. Unsupported options are errors rather than success placeholder
 
 ## Official clients
 
-The unmodified clients work with their default settings. Both need the local
-token in the `X-Simulator-Token` header, which here is in `SIMULATOR_TOKEN`:
+The unmodified clients work with their default settings. Every request needs the
+local token in the `X-Simulator-Token` header, which here is in `SIMULATOR_TOKEN`.
+The URL of a resumable upload does not replace it:
 
 ```python
-import json, os
+import io, json, os
 from pathlib import Path
 
 ENDPOINT = 'http://127.0.0.1:4566/_simulator/providers/gcp'
@@ -248,23 +257,32 @@ client = storage.Client(project='tenkacloud-local', credentials=AnonymousCredent
 client.create_bucket('practice').blob('notes.txt').upload_from_string('hello')
 
 # google-api-python-client
+import httplib2
 from googleapiclient import discovery_cache
 from googleapiclient.discovery import build_from_document
-from googleapiclient.http import HttpRequest, build_http
+from googleapiclient.http import MediaIoBaseUpload
 
+class SimulatorHttp(httplib2.Http):
+    """Adds the token to every request, also to each part of a resumable upload."""
+    def request(self, uri, method='GET', body=None, headers=None, **options):
+        return super().request(uri, method, body, {**(headers or {}), 'X-Simulator-Token': TOKEN}, **options)
+
+http = SimulatorHttp(timeout=60)
+http.follow_redirects = False  # 308 asks for the next part of an upload
 document = json.loads((Path(discovery_cache.__file__).parent / 'documents/storage.v1.json').read_text())
 document['rootUrl'] = ENDPOINT + '/'
-
-def request(http, postproc, uri, method='GET', body=None, headers=None, **options):
-    return HttpRequest(http, postproc, uri, method, body, {**(headers or {}), 'X-Simulator-Token': TOKEN}, **options)
-
-service = build_from_document(document, http=build_http(), requestBuilder=request)
-print(service.objects().list(bucket='practice').execute()['items'][0]['name'])
+service = build_from_document(document, http=http)
+service.objects().insert(bucket='practice', name='large.txt', media_body=MediaIoBaseUpload(
+    io.BytesIO(b'hello' * 100_000), 'text/plain', chunksize=256 * 1024, resumable=True)).execute()
+print([item['name'] for item in service.objects().list(bucket='practice').execute()['items']])
 ```
 
-The second client builds its media URLs from `rootUrl` of the discovery document
-and not from `client_options.api_endpoint`: with that option alone, uploads go to
-`https://` on the host and fail. The document is the one that the package ships.
+The class is needed because google-api-python-client sends the parts of an upload
+without the headers of the request that began it: a header set on that request
+alone ends in 401. This client also builds its media URLs from `rootUrl` of the
+discovery document and not from `client_options.api_endpoint`: with that option
+alone, uploads go to `https://` on the host and fail. The document is the one that
+the package ships.
 
 ## Evidence and remaining checks
 

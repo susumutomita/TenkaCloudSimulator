@@ -5,16 +5,48 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"time"
 )
 
-// objectPatch is a JSON merge patch of the members that can be changed.
+// outputOnly are the members of an object that Google sets: its reference does
+// not mark them as writable. A client that sends back an object that it has
+// read sends them too, and they change nothing. kmsKeyName is not among them,
+// because Google refuses it.
+var outputOnly = map[string]bool{
+	"bucket": true, "componentCount": true, "customerEncryption": true, "etag": true, "generation": true,
+	"hardDeleteTime": true, "id": true, "kind": true, "mediaLink": true, "metageneration": true, "owner": true,
+	"restoreToken": true, "retentionExpirationTime": true, "selfLink": true, "size": true, "softDeleteTime": true,
+	"timeCreated": true, "timeDeleted": true, "timeFinalized": true, "timeStorageClassUpdated": true, "updated": true,
+}
+
+// objectPatch is a JSON merge patch of the members that can be changed, and of
+// writable ones that have to stay as they are.
 type objectPatch struct {
-	ContentType json.RawMessage `json:"contentType"`
-	Metadata    json.RawMessage `json:"metadata"`
+	ContentType  json.RawMessage `json:"contentType"`
+	Metadata     json.RawMessage `json:"metadata"`
+	Name         json.RawMessage `json:"name"`
+	StorageClass json.RawMessage `json:"storageClass"`
+	CRC32C       json.RawMessage `json:"crc32c"`
+	MD5          json.RawMessage `json:"md5Hash"`
+}
+
+// keeps refuses another value of a member that a patch cannot change.
+func (p objectPatch) keeps(o storedObject) error {
+	for _, member := range []struct {
+		name string
+		sent json.RawMessage
+		now  string
+	}{{"name", p.Name, o.Name}, {"storageClass", p.StorageClass, "STANDARD"}, {"crc32c", p.CRC32C, o.CRC32C}, {"md5Hash", p.MD5, o.MD5}} {
+		var value any
+		if member.sent != nil && (json.Unmarshal(member.sent, &value) != nil || value != member.now) {
+			return invalid(fmt.Sprintf("The simulator does not support a change of the field %q.", member.name))
+		}
+	}
+	return nil
 }
 
 // apply changes a type and custom metadata. Null removes a value.
@@ -56,7 +88,7 @@ func (s *Store) servePatch(w http.ResponseWriter, r *http.Request, q url.Values,
 	var patch objectPatch
 	data, err := readBounded(r.Body, 64<<10)
 	if err == nil && len(data) > 0 { // A client without changes sends no body.
-		err = decodeJSON(data, &patch, true)
+		err = decodeJSON(data, &patch, true, outputOnly)
 	}
 	if err != nil {
 		writeError(w, err)
@@ -79,6 +111,9 @@ func (s *Store) patchObject(ctx context.Context, tx *sql.Tx, actor Actor, bucket
 		return nil, absent()
 	}
 	if err = match.check(&o); err != nil {
+		return nil, err
+	}
+	if err = patch.keeps(o); err != nil {
 		return nil, err
 	}
 	before, metadata := o.stored(), map[string]string{}
@@ -145,11 +180,14 @@ func (s *Store) serveCopy(w http.ResponseWriter, r *http.Request, q url.Values, 
 		data, err = readBounded(r.Body, 64<<10)
 	}
 	if err == nil && len(data) > 0 {
-		err = strictJSON(data, &c.input)
+		err = decodeJSON(data, &c.input, false, outputOnly)
 	}
 	// Without a type or metadata of its own the copy keeps those of the source.
 	keep := c.input.ContentType == "" && c.input.Metadata == nil
 	c.input.Name = name // The path names the destination, not the body.
+	// The content is that of the source. A client that has read the destination
+	// sends the checksums of what the copy replaces.
+	c.input.CRC32C, c.input.MD5 = "", ""
 	if err == nil {
 		err = c.input.normalize()
 	}

@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -62,6 +63,29 @@ func TestStorageServesTheRequestsOfTheOfficialClients(t *testing.T) {
 		t.Fatal("rewrite", rewritten)
 	}
 	call("exercise-one", "POST", objects+"a%2Fb/copyTo/b/clients/o/copy?ifSourceGenerationMatch=999", "", 412)
+	// A client sends back the object that it has read, with what Google sets and
+	// the checksums of the content that the rewrite replaces.
+	for name, value := range map[string]any{"selfLink": "x", "mediaLink": "x", "componentCount": 1, "owner": map[string]string{"entity": "x"}, "timeStorageClassUpdated": "x"} {
+		copied[name] = value
+	}
+	loaded, _ := json.Marshal(copied)
+	other, _ := call("exercise-one", "POST", uploads+"media&name=other", "other", 200)
+	for _, method := range []string{"copyTo", "rewriteTo"} {
+		replaced, _ := call("exercise-one", "POST", objects+"other/"+method+"/b/clients/o/again", string(loaded), 200)
+		if o, ok := replaced["resource"].(map[string]any); ok {
+			replaced = o
+		}
+		if replaced["md5Hash"] != other["md5Hash"] || replaced["contentType"] != "text/plain" || replaced["metadata"].(map[string]any)["k"] != "v" || replaced["id"] == copied["id"] {
+			t.Fatal(method, replaced)
+		}
+	}
+	call("exercise-one", "PATCH", objects+"copy", string(loaded), 200)
+	for _, attempt := range [][3]string{{"POST", "copy/rewriteTo/b/clients/o/x", "acl"}, {"POST", "copy/rewriteTo/b/clients/o/x", "kmsKeyName"}, {"POST", "copy/copyTo/b/clients/o/x", "temporaryHold"}, {"PATCH", "copy", "storageClass"}, {"PATCH", "copy", "md5Hash"}} {
+		refused, _ := call("exercise-one", attempt[0], objects+attempt[1], `{"size":"1","`+attempt[2]+`":"NEARLINE"}`, 400)
+		if !strings.Contains(refused["error"].(map[string]any)["message"].(string), attempt[2]) {
+			t.Fatal("refusal does not name the member", attempt, refused)
+		}
+	}
 	call("exercise-one", "POST", objects+"copy/compose", `{}`, 501)
 	part, header := call("exercise-one", "GET", objects+"copy?alt=media", "", 206, "Range", "bytes=-3")
 	if part["body"] != "789" || header("Content-Range") != "bytes 7-9/10" {
@@ -71,9 +95,12 @@ func TestStorageServesTheRequestsOfTheOfficialClients(t *testing.T) {
 
 	// Two parts with a restart between them.
 	whole := strings.Repeat("x", chunkUnit) + "end"
-	_, header = call("exercise-one", "POST", uploads+"resumable&name=large", `{"metadata":{"k":"v"}}`, 200, "X-Upload-Content-Type", "text/plain")
+	call("exercise-one", "POST", uploads+"resumable&name=large", "", 400, "X-Goog-Meta-Late", "1")
+	call("exercise-one", "POST", uploads+"media&name=large", "", 400, "X-Goog-Meta-Late", "1")
+	_, header = call("exercise-one", "POST", uploads+"resumable&name=large", `{"metadata":{"k":"v","first":"1"}}`, 200, "X-Upload-Content-Type", "text/plain")
 	_, session, _ := strings.Cut(header("Location"), "/_simulator/providers/gcp")
 	call("exercise-one", "PUT", session, "short", 400, "Content-Range", "bytes 0-4/*")
+	call("exercise-one", "PUT", session, whole[:chunkUnit], 400, "Content-Range", "bytes 0-262143/*", "X-Goog-Meta-Late", "1")
 	if _, header = call("exercise-one", "PUT", session, whole[:chunkUnit], 308, "Content-Range", "bytes 0-262143/*"); header("Range") != "bytes=0-262143" {
 		t.Fatal("received", header("Range"))
 	}
@@ -84,9 +111,13 @@ func TestStorageServesTheRequestsOfTheOfficialClients(t *testing.T) {
 	defer db.Close()
 	call("exercise-one", "PUT", session, "", 308, "Content-Range", "bytes */*")
 	call("exercise-one", "PUT", session, "end", 400, "Content-Range", "bytes 262144-262146/262147", "X-Goog-Hash", "crc32c=AAAAAA==")
-	done, _ := call("exercise-one", "PUT", session, "end", 200, "Content-Range", "bytes 262144-262146/262147")
+	done, _ := call("exercise-one", "PUT", session, "end", 200, "Content-Range", "bytes 262144-262146/262147", "X-Goog-Meta-K", "new", "X-Goog-Meta-Late", "1")
+	if m := done["metadata"].(map[string]any); len(m) != 3 || m["first"] != "1" || m["k"] != "new" || m["late"] != "1" {
+		t.Fatal("metadata of the last request", done)
+	}
+	call("exercise-one", "PUT", session, "", 400, "Content-Range", "bytes */262147", "X-Goog-Meta-Late", "2")
 	crc, _ := checksums([]byte(whole))
-	if again, _ := call("exercise-one", "PUT", session, "", 200, "Content-Range", "bytes */262147"); done["crc32c"] != crc || done["size"] != "262147" || again["generation"] != done["generation"] {
+	if again, _ := call("exercise-one", "PUT", session, "", 200, "Content-Range", "bytes */262147", "X-Goog-Meta-Late", "1"); done["crc32c"] != crc || done["size"] != "262147" || again["generation"] != done["generation"] {
 		t.Fatal("upload", done, again)
 	}
 	_, header = call("exercise-one", "POST", uploads+"resumable&name=cancelled", "", 200)

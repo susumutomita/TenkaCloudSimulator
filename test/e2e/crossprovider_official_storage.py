@@ -225,21 +225,26 @@ def gcp_client(team, token):
                           extra_headers={'X-Simulator-Token': token} if token else {})
 
 
-def discovery_client(team, token):
-    """google-api-python-client from the discovery document that it ships.
+def documented_clients(team):
+    """Run the example of docs/gcp-storage.md as it is, but for the port.
 
-    Its media URLs start at rootUrl and not at client_options.api_endpoint, so
-    rootUrl of the document names the simulator.
+    The google-api-python-client of the example is the only one here, so that
+    nothing but the documented code authenticates its requests.
     """
-    from gcp_catalog_fixtures import TokenHttp
-    from googleapiclient import discovery_cache
-    from googleapiclient.discovery import build_from_document
-
-    document = json.loads((Path(discovery_cache.__file__).parent / 'documents/storage.v1.json').read_text())
-    document['rootUrl'] = team.url + '/_simulator/providers/gcp/'
-    http = TokenHttp(team, token)
-    http.redirect_codes = http.redirect_codes - {308}  # as googleapiclient.http.build_http does
-    return build_from_document(document, http=http)
+    text = (Path(__file__).resolve().parents[2] / 'docs/gcp-storage.md').read_text(encoding='utf-8')
+    code = text.split('## Official clients', 1)[1].split('```python\n', 1)[1].split('```', 1)[0]
+    assert code.count('http://127.0.0.1:4566/') == 1
+    names, printed = {}, io.StringIO()
+    os.environ['SIMULATOR_TOKEN'] = team.token
+    try:
+        with contextlib.redirect_stdout(printed):
+            exec(compile(code.replace('http://127.0.0.1:4566/', team.url + '/'), 'gcp-storage.md', 'exec'), names)
+    finally:
+        del os.environ['SIMULATOR_TOKEN']
+    assert printed.getvalue() == "['large.txt', 'notes.txt']\n"
+    names['client'].bucket('practice').delete(force=True, timeout=3)
+    names['client'].close()
+    return names['service']
 
 
 LARGE = bytes(range(256)) * 1100 * 2  # more than two parts of 256 KiB
@@ -247,10 +252,10 @@ PART = 256 << 10
 
 
 def gcp_clients(team):
-    """Both official clients; returns an upload that the restart interrupts."""
+    """Both official clients; returns one and an upload that the restart interrupts."""
     from googleapiclient.http import MediaInMemoryUpload, MediaIoBaseDownload, MediaIoBaseUpload
 
-    api = discovery_client(team, team.token)
+    api = documented_clients(team)
     buckets, objects = api.buckets(), api.objects()
     assert buckets.insert(project=PROJECT, body={'name': 'sdk-clients'}).execute()['name'] == 'sdk-clients'
     assert buckets.get(bucket='sdk-clients').execute()['metageneration'] == '1'
@@ -269,6 +274,12 @@ def gcp_clients(team):
                                 destinationObject='rewritten', body={}).execute()
     assert rewritten['done'] is True and rewritten['objectSize'] == '10'
     assert rewritten['resource']['md5Hash'] == simple['md5Hash']
+    # What was read can be sent back: the checksums and the ETag are those of 'dir/copy'.
+    whole = objects.copy(sourceBucket='sdk-clients', sourceObject='dir/simple', destinationBucket='sdk-clients',
+                         destinationObject='dir/copy', body=copied).execute()
+    assert whole['metadata'] == {'kept': 'v'} and whole['md5Hash'] == simple['md5Hash']
+    assert objects.patch(bucket='sdk-clients', object='dir/copy', body={**whole, 'metadata': None}).execute()['metadata'] == {}
+    expect_status(400, objects.patch(bucket='sdk-clients', object='dir/copy', body={'storageClass': 'NEARLINE'}).execute)
     assert objects.get(bucket='sdk-clients', object='rewritten', fields='name,size').execute() == {
         'name': 'rewritten', 'size': '10'}
     assert objects.list(bucket='sdk-clients', delimiter='/').execute()['prefixes'] == ['dir/']
@@ -309,7 +320,22 @@ def gcp_clients(team):
     copy = bucket.copy_blob(blob, bucket, 'copied', timeout=3)
     assert copy.metadata == blob.metadata and copy.content_type == 'text/plain'
     assert bucket.rename_blob(copy, 'renamed', timeout=3).exists(timeout=3) and not copy.exists(timeout=3)
-    assert bucket.blob('rewritten-again').rewrite(blob, timeout=3) == (None, len(LARGE), len(LARGE))
+    # A blob that was uploaded, rewritten or loaded sends all that it knows of itself.
+    again = bucket.blob('rewritten-again')
+    again.upload_from_string('replaced', timeout=3)
+    for source in (blob, bucket.blob('rewritten'), blob):
+        source.reload(timeout=3)
+        assert again.rewrite(source, timeout=3) == (None, source.size, source.size)
+        assert again.md5_hash == source.md5_hash and again.size == source.size
+    again.update_storage_class('STANDARD', timeout=3)
+    again.reload(timeout=3)
+    again.patch(timeout=3)
+    assert again.md5_hash == blob.md5_hash and again.metageneration == 2
+    again.storage_class = 'NEARLINE'
+    expect_status(400, lambda: again.patch(timeout=3))
+    again.reload(timeout=3)
+    again.cache_control = 'no-store'
+    expect_status(400, lambda: again.rewrite(blob, timeout=3))
     with bucket.blob('empty').open('wb') as stream:
         stream.write(b'')
     assert bucket.blob('empty').download_as_bytes(timeout=3) == b''
@@ -325,10 +351,13 @@ def gcp_clients(team):
     interrupted = upload('interrupted')
     status, response = interrupted.next_chunk()
     assert response is None and status.resumable_progress == PART
-    return interrupted
+    # The URL of an upload is no credential.
+    expect_status(401, lambda: urllib.request.urlopen(urllib.request.Request(
+        interrupted.resumable_uri, method='PUT', headers={'Content-Range': 'bytes */*'}), timeout=3))
+    return objects, interrupted
 
 
-def gcp_finish_clients(team, interrupted):
+def gcp_finish_clients(team, objects, interrupted):
     response, broken = None, 0
     while response is None:
         try:
@@ -336,7 +365,6 @@ def gcp_finish_clients(team, interrupted):
         except ConnectionError:  # of the stopped process; the client then asks how much was received
             broken += 1
             assert broken < 3
-    objects = discovery_client(team, team.token).objects()
     assert objects.get_media(bucket='sdk-clients', object='interrupted').execute() == LARGE
     assert objects.get(bucket='sdk-clients', object='dir/multipart').execute()['metageneration'] == '2'
     objects.delete(bucket='sdk-clients', object='interrupted', ifGenerationMatch=response['generation']).execute()
@@ -536,7 +564,7 @@ def run(binary, selected):
                         assert team.token == tokens[index]
                 for index, upload in enumerate(interrupted):
                     with acceptance_phase(f'gcp:interrupted-upload:team-{index}'):
-                        gcp_finish_clients(teams[index], upload)
+                        gcp_finish_clients(teams[index], *upload)
                 for provider in selected:
                     verify = gcp_verify_delete if provider == 'gcp' else azure_verify_delete
                     for index, team in enumerate(teams):

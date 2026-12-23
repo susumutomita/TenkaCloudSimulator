@@ -65,7 +65,7 @@ def project_before_route53(spec):
     # absent from the pre-Route53 base.
     projected = project_before_autoscaling_plans(spec)
     project_ssm_documents(projected)
-    project_before_storage_clients(projected['paths'])
+    project_before_storage_clients(projected)
     for path in ROUTE53_PATHS:
         del projected['paths'][path]
     projected['tags'] = [tag for tag in projected['tags'] if tag.get('name') != TAG]

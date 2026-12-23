@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -171,20 +172,28 @@ type contentPart struct {
 	total       int64 // of the content, or unknownSize
 	status      bool  // asks how much was received and carries no data
 	crc32c, md5 string
+	metadata    map[string]string // only the last request can carry it
+}
+
+// metadataHeaders reads the X-Goog-Meta-KEY headers. Keys are lowercase, as
+// Google documents, because names of headers have no case.
+func metadataHeaders(h http.Header) map[string]string {
+	metadata := map[string]string{}
+	for name, values := range h {
+		if key, found := strings.CutPrefix(strings.ToLower(name), "x-goog-meta-"); found {
+			metadata[key] = strings.Join(values, ",")
+		}
+	}
+	return metadata
 }
 
 var contentRangePattern = regexp.MustCompile(`^bytes (?:\*|([0-9]{1,18})-([0-9]{1,18}))/(\*|[0-9]{1,18})$`)
 
 func (s *Store) readPart(r *http.Request) (contentPart, error) {
-	p := contentPart{total: unknownSize}
+	p := contentPart{total: unknownSize, metadata: metadataHeaders(r.Header)}
 	var err error
 	if p.data, err = readBounded(r.Body, s.limits.ObjectBytes); err != nil {
 		return p, err
-	}
-	for name := range r.Header {
-		if strings.HasPrefix(strings.ToLower(name), "x-goog-meta-") {
-			return p, invalid("Custom metadata belongs to the request that begins the upload.")
-		}
 	}
 	for _, value := range strings.Split(strings.Join(r.Header.Values("X-Goog-Hash"), ","), ",") {
 		switch kind, sum, _ := strings.Cut(strings.TrimSpace(value), "="); kind {
@@ -300,6 +309,12 @@ func (s *Store) receive(ctx context.Context, tx *sql.Tx, actor Actor, b bucket, 
 	if session.result != "" {
 		var saved map[string]any
 		err := json.Unmarshal([]byte(session.result), &saved)
+		metadata, _ := saved["metadata"].(map[string]any)
+		for key, value := range p.metadata {
+			if err == nil && metadata[key] != value {
+				err = invalid("The upload is complete. Patch the object to change its metadata.")
+			}
+		}
 		return saved, err
 	}
 	if p.total != unknownSize && session.Total != unknownSize && p.total != session.Total {
@@ -311,6 +326,8 @@ func (s *Store) receive(ctx context.Context, tx *sql.Tx, actor Actor, b bucket, 
 	had, end := int64(len(session.data)), p.first+int64(len(p.data))
 	last := !p.status && p.total == end || p.status && p.total == had
 	switch {
+	case !last && len(p.metadata) > 0:
+		return nil, invalid("X-Goog-Meta headers belong to the last request of a resumable upload.")
 	case p.status:
 	case p.first > had:
 		return nil, invalid(fmt.Sprintf("The upload has received %d bytes. Continue from there.", had))
@@ -331,6 +348,14 @@ func (s *Store) receive(ctx context.Context, tx *sql.Tx, actor Actor, b bucket, 
 			return nil, err
 		}
 		return nil, requireOne(tx.ExecContext(ctx, "UPDATE gcp_storage_uploads SET data=? WHERE environment=? AND id=?", session.data, s.environment, session.id))
+	}
+	// The headers of the last request add to the metadata of the first one.
+	if session.Input.Metadata == nil {
+		session.Input.Metadata = map[string]string{}
+	}
+	maps.Copy(session.Input.Metadata, p.metadata)
+	if err := validateMetadata(session.Input.Metadata); err != nil {
+		return nil, err
 	}
 	o, err := newObject(b.Name, session.Input, session.data)
 	if err != nil {

@@ -62,11 +62,11 @@ type objectInput struct {
 
 // strictJSON rejects duplicate keys, null, non-string metadata and unknown
 // struct fields before execution. It never invokes a caller-provided decoder.
-func strictJSON(data []byte, target any) error { return decodeJSON(data, target, false) }
+func strictJSON(data []byte, target any) error { return decodeJSON(data, target, false, nil) }
 
 // decodeJSON is strictJSON that can keep null, which removes a value in a
-// merge patch.
-func decodeJSON(data []byte, target any, nulls bool) error {
+// merge patch, and that passes over the ignored members.
+func decodeJSON(data []byte, target any, nulls bool, ignored map[string]bool) error {
 	if !jsonwire.ValidUnicode(data) {
 		return invalid("JSON must preserve valid UTF-8 scalar values.")
 	}
@@ -114,7 +114,7 @@ func decodeJSON(data []byte, target any, nulls bool) error {
 					if !ok || seen[name] {
 						return invalid("Duplicate JSON field.")
 					}
-					if depth == 0 && len(allowed) > 0 && !allowed[name] {
+					if depth == 0 && len(allowed) > 0 && !allowed[name] && !ignored[name] {
 						return invalid(fmt.Sprintf("The simulator does not support the field %.64q.", name))
 					}
 					seen[name] = true
@@ -149,7 +149,9 @@ func decodeJSON(data []byte, target any, nulls bool) error {
 		return invalid("Expected exactly one JSON object.")
 	}
 	decode := json.NewDecoder(bytes.NewReader(data))
-	decode.DisallowUnknownFields()
+	if len(ignored) == 0 {
+		decode.DisallowUnknownFields()
+	}
 	if err := decode.Decode(target); err != nil {
 		return invalid("Invalid or unsupported JSON field.")
 	}
@@ -217,6 +219,10 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Header.Get("Range") != "" && (r.Method != http.MethodGet || q.Get("alt") != "media") {
 		writeError(w, invalid("A byte range applies only to a download with alt=media."))
+		return
+	}
+	if len(metadataHeaders(r.Header)) > 0 && (!upload || !q.Has("upload_id") || r.Method == http.MethodDelete) {
+		writeError(w, invalid("X-Goog-Meta headers belong to the last request of a resumable upload. Send the metadata of an object in a JSON body."))
 		return
 	}
 	if !strings.HasPrefix(path, base) {
