@@ -74,8 +74,8 @@ isolated Linux environment instead; do not install the CA globally.
    was created. If a completion page remains, its **Continue to the
    application** link stays in the same enrolled sample flow.
 4. Close the browser profile and stop the launcher with **Ctrl+C**.
-   Normal shutdown and controlled startup failure close listeners and remove
-   temporary SQLite state and per-run files. If cleanup fails, the launcher
+   Normal shutdown, controlled startup failure and a closed standard output
+   close listeners and remove temporary SQLite state and per-run files. If cleanup fails, the launcher
    reports the failure without printing credentials or private paths. A forced
    termination or host crash may leave
    files in the private temporary directory; after establishing that this

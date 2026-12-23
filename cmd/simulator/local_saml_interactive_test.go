@@ -50,11 +50,6 @@ func TestLocalSAMLInteractiveRotatesOnlyOwnedPrivateFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
-		if err := cleanup(); err != nil {
-			t.Fatal(err)
-		}
-	}()
 	root := files.root
 	for range 2 {
 		code := localSSOEntropy()
@@ -77,9 +72,15 @@ func TestLocalSAMLInteractiveRotatesOnlyOwnedPrivateFile(t *testing.T) {
 	if err != nil || len(entries) != 1 {
 		t.Fatal("unexpected rotation residue")
 	}
-	// This workspace removes the published code by its name.
+	// An edited code is no longer the file of this run.
 	if err := root.WriteFile("login-code", []byte("edited"), 0600); err != nil {
 		t.Fatal(err)
+	}
+	if err := cleanup(); err == nil || !strings.Contains(err.Error(), "could not remove login-code from") {
+		t.Error("the edited file is not reported", err)
+	}
+	if left, err := os.ReadFile(filepath.Join(dir, "login-code")); err != nil || string(left) != "edited" {
+		t.Error("the edited file changed", string(left), err)
 	}
 }
 
