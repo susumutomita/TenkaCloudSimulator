@@ -45,8 +45,9 @@ func TestReferenceDefaultsRouteEveryRESTOperation(t *testing.T) {
 				query := r.URL.Query()
 				for _, raw := range operation["parameters"].([]any) {
 					parameter := raw.(map[string]any)
-					value, filled := parameter["schema"].(map[string]any)["default"].(string)
-					if !filled || parameter["required"] != true || parameter["example"] != value {
+					schema := parameter["schema"].(map[string]any)
+					value, filled := schema["default"].(string)
+					if !filled || parameter["required"] != true || parameter["example"] != value || !slices.Equal(schema["enum"].([]any), []any{value}) {
 						continue
 					}
 					if parameter["in"] == "header" {
