@@ -12716,6 +12716,7 @@ REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'] = {
     'internal/aws/repeated_request.go',
     'internal/aws/repeated_request_test.go',
     'internal/aws/role_policies.go',
+    'internal/aws/stack_operations.go',
     'internal/aws/stand_in_role.go',
     'internal/aws/stand_in_role_test.go',
 }
@@ -12901,6 +12902,7 @@ REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
     'internal/aws/provision/python.go',
     'internal/aws/provision/python_pkgutil.py',
     'internal/aws/provision/python_test.go',
+    'internal/aws/provision/senders.go',
     'internal/aws/provision/state_machine.go',
     'internal/aws/provision/state_machine_test.go',
     'internal/aws/provision/subject.go',
@@ -12936,6 +12938,7 @@ REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
     'internal/aws/routed_role_wait_test.go',
     'internal/aws/routed_stacks.go',
     'internal/aws/service_routes.go',
+    'internal/aws/stack_operations.go',
     'internal/aws/stand_in_role.go',
     'internal/aws/stand_in_role_test.go',
 }
