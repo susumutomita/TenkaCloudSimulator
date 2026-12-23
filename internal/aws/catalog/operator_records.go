@@ -79,6 +79,10 @@ func readOperatorDocument(what, path string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return operatorDocument(what, data)
+}
+
+func operatorDocument(what string, data []byte) (map[string]any, error) {
 	document, err := decodeJSONObject(data)
 	if err != nil || !uniqueGroupJSON(data) {
 		return nil, fmt.Errorf("%s must hold exactly one JSON object, and no object may repeat a member", what)

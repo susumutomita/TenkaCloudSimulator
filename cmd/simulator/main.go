@@ -112,6 +112,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	computeOptimizerFile := flags.String("compute-optimizer-recommendations-file", "", "Operator-supplied JSON file of synthetic Compute Optimizer EC2 instance recommendations and utilization samples (not AWS findings); without it the simulator has no recommendations")
 	artifactFile := flags.String("artifact-documents-file", "", "Operator-supplied JSON file of synthetic AWS Artifact reports and customer agreements (not AWS documents); without it the simulator has none")
 	groundStationFile := flags.String("ground-station-data-file", "", "Operator-supplied JSON file of synthetic AWS Ground Station satellites and ground stations (no antenna or satellite exists); without it the simulator has none")
+	inspectorFile := flags.String("inspector-vulnerability-file", "", "Operator-supplied JSON file of vulnerabilities and affected Python package versions that Amazon Inspector compares with the simulator's Lambda functions (not the AWS vulnerability database); without it nothing is found")
 	chatbotWorkspacesFile := flags.String("chatbot-workspaces-file", "", "Operator-supplied JSON file of synthetic Slack workspaces and Microsoft Teams teams for AWS Chatbot channel configurations (nothing is contacted); without it none is authorized")
 	appFabricFile := flags.String("appfabric-tenants-file", "", "Operator-supplied JSON file of synthetic application tenants and their audit records for AWS AppFabric (not data of a real application); without it no app authorization can be connected")
 	defaults := server.DefaultCloudStorageConfig()
@@ -270,6 +271,12 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
+	var inspectorVulnerabilities *catalog.InspectorVulnerabilities
+	if *inspectorFile != "" {
+		if inspectorVulnerabilities, err = catalog.LoadInspectorVulnerabilities(*inspectorFile); err != nil {
+			return err
+		}
+	}
 	var chatbotWorkspaces catalog.ChatbotWorkspaces
 	if *chatbotWorkspacesFile != "" {
 		if chatbotWorkspaces, err = catalog.LoadChatbotWorkspaces(*chatbotWorkspacesFile); err != nil {
@@ -320,6 +327,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
 		CognitoLocalFederationConfig: *cognitoConfig}
 	options.ChatbotWorkspaces = chatbotWorkspaces
+	options.InspectorVulnerabilities = inspectorVulnerabilities
 	if *ssmKeyFile != "" {
 		options.SSMKey, err = loadSSMKey(*ssmKeyFile, *tokenFile, *statePath)
 		if err != nil {

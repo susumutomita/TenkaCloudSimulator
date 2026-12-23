@@ -2087,9 +2087,14 @@
     "UpdateLifecyclePolicy"
   ],
   "inspector2": [
+    "BatchGetAccountStatus",
     "CreateFilter",
     "DeleteFilter",
+    "Disable",
+    "Enable",
+    "ListCoverage",
     "ListFilters",
+    "ListFindings",
     "ListTagsForResource",
     "TagResource",
     "UntagResource",

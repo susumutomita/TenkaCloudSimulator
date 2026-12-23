@@ -297,6 +297,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.ComputeOptimizer = options.ComputeOptimizer
 	catalogConfig.Artifact = options.Artifact
 	catalogConfig.GroundStation = options.GroundStation
+	catalogConfig.InspectorVulnerabilities = options.InspectorVulnerabilities
+	catalogConfig.InspectorFunctions = aws.LocalInspectorFunctions
 	catalogConfig.ChatbotWorkspaces = options.ChatbotWorkspaces
 	catalogConfig.AppFabric = options.AppFabric
 	catalogConfig.AppFabricS3 = aws.LocalB2BIObjects()

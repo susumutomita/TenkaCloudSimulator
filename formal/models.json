@@ -6347,6 +6347,9 @@
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/groundstation_contacts.go",
         "internal/aws/catalog/groundstation_contacts_test.go",
+        "internal/aws/catalog/inspector_scan.go",
+        "internal/aws/catalog/inspector_scan_test.go",
+        "internal/aws/catalog/inspector_vulnerabilities.go",
         "internal/aws/catalog/model.go",
         "internal/aws/catalog/msk_admission.go",
         "internal/aws/catalog/models/account.json",
@@ -6678,6 +6681,7 @@
         "internal/aws/catalog/discovery_agents.go",
         "internal/aws/catalog/discovery_tasks.go",
         "internal/aws/catalog/lattice_targets.go",
+        "internal/aws/inspector_functions.go",
         "internal/aws/lattice_target.go"
       ],
       "mutants": [

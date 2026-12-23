@@ -531,6 +531,17 @@ func (res *Resource) references() []reference {
 // element of a list (dataflowEdges[][] reaches every string of a list of
 // lists).
 func refValues(document map[string]any, path string) []string {
+	out := []string{}
+	for _, value := range refItems(document, path) {
+		if text, ok := value.(string); ok {
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
+// refItems is refValues for values of any type.
+func refItems(document map[string]any, path string) []any {
 	current := []any{document}
 	for _, segment := range strings.Split(path, ".") {
 		name := strings.TrimRight(segment, "[]")
@@ -552,13 +563,7 @@ func refValues(document map[string]any, path string) []string {
 		}
 		current = next
 	}
-	out := []string{}
-	for _, value := range current {
-		if text, ok := value.(string); ok {
-			out = append(out, text)
-		}
-	}
-	return out
+	return current
 }
 
 // referenced refuses deleting a resource whose kind declares InUse while a

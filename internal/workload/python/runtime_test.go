@@ -213,6 +213,16 @@ func TestUntrustedCodeZIP(t *testing.T) {
 			t.Errorf("unsafe entry accepted: %s", name)
 		}
 	}
+	for name, accepted := range map[string]bool{"requirements.txt": true, "demo-1.0.dist-info/METADATA": true, "demo.so": false, "demo.dist-info": false, "requirements.txt/data.bin": false} {
+		var buffer bytes.Buffer
+		z := zip.NewWriter(&buffer)
+		_, _ = z.Create("index.py")
+		_, _ = z.Create(name)
+		_ = z.Close()
+		if _, e := ValidateCode(buffer.Bytes(), "index.handler"); (e == nil) != accepted {
+			t.Errorf("%s beside a source: %v", name, e)
+		}
+	}
 	for _, mode := range []string{"symlink", "duplicate", "bomb", "many"} {
 		var buffer bytes.Buffer
 		z := zip.NewWriter(&buffer)

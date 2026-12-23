@@ -125,6 +125,11 @@ type Config struct {
 	Artifact *ArtifactCatalog
 	// GroundStation holds the operator-supplied synthetic satellites and ground stations. nil means none.
 	GroundStation *GroundStationData
+	// InspectorVulnerabilities holds the operator-supplied vulnerability file. nil finds nothing.
+	InspectorVulnerabilities *InspectorVulnerabilities
+	// InspectorFunctions reads, inside the caller's transaction, the functions
+	// of one Region of the native Lambda store.
+	InspectorFunctions func(ctx context.Context, tx *sql.Tx, region string) ([]InspectorFunction, error)
 	// ChatbotWorkspaces holds the operator-declared synthetic Slack workspaces and Microsoft Teams teams.
 	ChatbotWorkspaces ChatbotWorkspaces
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.

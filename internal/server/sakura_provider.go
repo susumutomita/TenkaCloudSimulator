@@ -27,6 +27,8 @@ type ProviderConfig struct {
 	Artifact *catalog.ArtifactCatalog
 	// GroundStation is the validated operator-supplied synthetic satellites and ground stations file; nil means none.
 	GroundStation *catalog.GroundStationData
+	// InspectorVulnerabilities is the validated operator-supplied vulnerability file of Amazon Inspector scans; nil means none.
+	InspectorVulnerabilities *catalog.InspectorVulnerabilities
 	// AppFabric is the validated operator-supplied synthetic application tenants file; nil means none.
 	AppFabric *catalog.AppFabricTenants
 	// DevOpsGuru is the validated operator-supplied synthetic insights file; nil means none.

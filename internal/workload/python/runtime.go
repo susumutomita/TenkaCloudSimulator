@@ -15,6 +15,7 @@ import (
 	"io"
 	"io/fs"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -65,6 +66,15 @@ type Result struct {
 	LogTail []byte
 }
 
+// PackageMetadata reports whether a ZIP path is inert metadata of a Python
+// package: a pip requirements file, or a file of the *.dist-info directory that
+// pip writes beside an installed package. The runtime never loads such a file.
+func PackageMetadata(name string) bool {
+	parts := strings.Split(name, "/")
+	return parts[len(parts)-1] == "requirements.txt" ||
+		slices.ContainsFunc(parts[:len(parts)-1], func(directory string) bool { return strings.HasSuffix(directory, ".dist-info") })
+}
+
 func ValidateCode(code []byte, handler string) (*zip.Reader, error) {
 	if len(code) == 0 || len(code) > MaxCodeBytes || !handlerName.MatchString(handler) {
 		return nil, errors.New("Use a Python module.function handler and a ZIP of at most 256 KiB")
@@ -78,8 +88,8 @@ func ValidateCode(code []byte, handler string) (*zip.Reader, error) {
 	for _, file := range z.File {
 		name := strings.TrimSuffix(file.Name, "/")
 		_, duplicate := seen[name]
-		if name == "." || !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") || duplicate || file.Mode()&fs.ModeSymlink != 0 || !file.FileInfo().IsDir() && (!file.Mode().IsRegular() || !strings.HasSuffix(name, ".py")) {
-			return nil, errors.New("ZIP may contain only regular Python sources and directories with safe unique paths")
+		if name == "." || !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") || duplicate || file.Mode()&fs.ModeSymlink != 0 || !file.FileInfo().IsDir() && (!file.Mode().IsRegular() || !strings.HasSuffix(name, ".py") && !PackageMetadata(name)) {
+			return nil, errors.New("ZIP may contain only regular Python sources, requirements.txt, *.dist-info package metadata and directories with safe unique paths")
 		}
 		seen[name] = !file.FileInfo().IsDir()
 		if len(seen) > 64 || file.UncompressedSize64 > MaxExpandedBytes-expanded {

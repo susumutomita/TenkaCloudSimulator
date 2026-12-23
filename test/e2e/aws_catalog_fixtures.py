@@ -397,6 +397,11 @@ def run_group(fixtures, owner_flags=()):
                     # A target group registers a native Lambda function.
                     from vpc_lattice_request import make_function
                     saved['function'] = make_function(a)
+                if model == 'inspector2':
+                    # Lambda standard scanning reads the package metadata in a native function's ZIP.
+                    from vpc_lattice_request import make_function
+                    saved['function'] = make_function(a, 'inspected', 'inspected-role', {
+                        'requirements.txt': 'flask==2.2.0\n', 'demo-1.4.dist-info/METADATA': 'Metadata-Version: 2.1\nName: demo\nVersion: 1.4\n'})
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 if model == 'application-autoscaling':
                     observe_target_tracking(a, saved['table'], saved['table_id'], saved['metric_namespace'], saved['metric_name'])
