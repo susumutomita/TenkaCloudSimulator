@@ -298,15 +298,18 @@ func (q *request) comprehendWrite(tx *sql.Tx, role, bucket, key string, archive 
 	return storeRoleObject(q.ctx, tx, q.e.cfg.ComprehendS3, ComprehendS3Request{Region: q.region, Role: role, Bucket: bucket, Key: key, Data: archive})
 }
 
-// storeRoleObject writes one object with a role. A refusal the job reports is
-// returned as its message, and the write is undone with a savepoint so a
-// failed job leaves no object behind.
-func storeRoleObject(ctx context.Context, tx *sql.Tx, s3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error), write ComprehendS3Request) (string, error) {
+// storeRoleObject writes the objects of one job with a role. A refusal the job
+// reports is returned as its message, and every write is undone with a savepoint
+// so a failed job leaves no object behind.
+func storeRoleObject(ctx context.Context, tx *sql.Tx, s3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error), writes ...ComprehendS3Request) (string, error) {
 	if _, err := tx.ExecContext(ctx, "SAVEPOINT role_object_write"); err != nil {
 		return "", err
 	}
-	write.Write = true
-	_, err := s3(ctx, tx, write)
+	var err error
+	for i := 0; i < len(writes) && err == nil; i++ {
+		writes[i].Write = true
+		_, err = s3(ctx, tx, writes[i])
+	}
 	var failed *ComprehendS3Error
 	if errors.As(err, &failed) {
 		if _, err := tx.ExecContext(ctx, "ROLLBACK TO role_object_write"); err != nil {

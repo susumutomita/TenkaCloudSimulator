@@ -256,6 +256,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.KMSKey = aws.LocalKMSKey
 	catalogConfig.CloudTrailEventHistory = true
 	catalogConfig.ComprehendS3 = aws.LocalComprehendS3
+	catalogConfig.ComprehendMedicalS3 = aws.LocalComprehendMedicalS3
 	catalogConfig.SageMakerS3 = aws.LocalSageMakerS3
 	catalogConfig.BraketResult = aws.LocalBraketResult
 	catalogConfig.AuroraSecret = aws.LocalAuroraSecret

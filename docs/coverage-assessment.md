@@ -122,7 +122,7 @@ and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-st
 
 | Issue | Product | Finding |
 | --- | --- | --- |
-| #167 | Amazon Comprehend Medical | Only Detect*, Infer* and analysis-job operations. AWS analyzes real clinical text. The simulator separately records analysis jobs as FAILED, because it has no analysis engine, and refuses Detect* and Infer*. [Job lifecycle](aws-comprehend-medical.md) |
+| #167 | Amazon Comprehend Medical | Only Detect*, Infer* and analysis-job operations. AWS analyzes real clinical text with a trained model, which the simulator does not have. DetectPHI and PHI detection jobs find only written forms of protected health information with the simulator's own rules; the other jobs are recorded as FAILED, and the other Detect* and Infer* are refused. [Rules and job lifecycle](aws-comprehend-medical.md) |
 | #176 | Amazon Machine Learning | Data sources read S3, RDS or Redshift; models train; predictions infer; endpoints are provisioned. |
 | #230 | Amazon Elastic VMware Service | Every operation provisions VMware Cloud Foundation on bare-metal hosts, VLANs and Elastic IPs. The simulator separately stores environment requests that stay CREATING and answers the documented refusals for hosts and VLANs. [Local workflow](aws-evs.md) |
 | #96 | AWS End User Messaging Social | Every resource links a WhatsApp Business Account through Meta, or sends templates and messages to Meta. The simulator separately links local fixture accounts and keeps text messages in a local sink. [Local workflow](aws-socialmessaging.md) |

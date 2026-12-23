@@ -10828,6 +10828,9 @@ REQUIRED_MUTANTS['ComprehendMedicalJobs'] = {
 }
 REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'internal/aws/catalog/comprehendmedical.go',
+    'internal/aws/catalog/comprehendmedical_phi.go',
+    'internal/aws/catalog/comprehendmedical_phi_job.go',
+    'internal/aws/catalog/comprehendmedical_phi_test.go',
     'internal/aws/catalog/comprehendmedical_test.go',
     'internal/aws/catalog/models/comprehendmedical.json',
     'internal/aws/catalog/selection.json',

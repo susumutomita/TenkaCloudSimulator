@@ -1032,6 +1032,7 @@
     "DescribePHIDetectionJob",
     "DescribeRxNormInferenceJob",
     "DescribeSNOMEDCTInferenceJob",
+    "DetectPHI",
     "ListEntitiesDetectionV2Jobs",
     "ListICD10CMInferenceJobs",
     "ListPHIDetectionJobs",

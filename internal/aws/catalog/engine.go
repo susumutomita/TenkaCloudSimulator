@@ -242,6 +242,9 @@ type Config struct {
 	// training and analysis with the request's data access role, inside the
 	// caller's transaction. Refusals are *ComprehendS3Error.
 	ComprehendS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
+	// ComprehendMedicalS3 is the same access for PHI detection jobs of Amazon
+	// Comprehend Medical. nil ends them as FAILED.
+	ComprehendMedicalS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
 	// SageMakerS3 is the same access for training jobs and endpoints of Amazon
 	// SageMaker AI with their execution role. nil refuses both.
 	SageMakerS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
@@ -974,7 +977,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == medicalModel {
-			if _, err := db.Exec(medicalSchema); err != nil {
+			if err := medicalPrepare(db); err != nil {
 				return nil, err
 			}
 		}
@@ -1570,6 +1573,9 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 		decoded, err := d.decode(official.Input, raw, official.Input, 0)
 		if err != nil && b.spec.Model == "cloudtrail" && op.Name == "LookupEvents" {
 			err = cloudTrailLookupFault(raw, err)
+		}
+		if err != nil && b.spec.Model == medicalModel {
+			err = medicalTextFault(raw, err)
 		}
 		if err != nil {
 			e.fail(w, b, op, err)

@@ -58160,7 +58160,7 @@
       "id": "ComprehendMedicalJobs",
       "model": "formal/ComprehendMedicalJobs.tla",
       "config": "formal/ComprehendMedicalJobs.cfg",
-      "bounds": "One job type, two Regions with an endpoint and one without, three client request tokens, two parameter sets, two stored jobs per Region, independent decisions on the operation and on iam:PassRole, refused stops and describes by job ID and Region.",
+      "bounds": "One job type that needs a clinical model, two Regions with an endpoint and one without, three client request tokens, two parameter sets, two stored jobs per Region, independent decisions on the operation and on iam:PassRole, refused stops and describes by job ID and Region.",
       "properties": [
         "TypeOK",
         "OnlyFailedJobs",
@@ -58171,9 +58171,12 @@
         "JobLimit",
         "RegionIsolation"
       ],
-      "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise.",
+      "limits": "The finite model checks that every stored job of a type that needs a clinical model is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types, PHI detection jobs and their output, and the console, which the Go tests and the SDK script exercise.",
       "source_scope": [
         "internal/aws/catalog/comprehendmedical.go",
+        "internal/aws/catalog/comprehendmedical_phi.go",
+        "internal/aws/catalog/comprehendmedical_phi_job.go",
+        "internal/aws/catalog/comprehendmedical_phi_test.go",
         "internal/aws/catalog/comprehendmedical_test.go",
         "internal/aws/catalog/models/comprehendmedical.json",
         "internal/aws/catalog/selection.json",
