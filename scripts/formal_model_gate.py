@@ -15933,6 +15933,8 @@ REQUIRED_SOURCE_SCOPES['GCPServiceOperations'] = {
     'internal/gcp/earthengine/assets.go',
     'internal/gcp/earthengine/earthengine_test.go',
     'internal/gcp/earthengine/imports.go',
+    'internal/gcp/internal/retention/retention.go',
+    'internal/gcp/internal/retention/retention_test.go',
     'internal/gcp/mediacdn/mediacdn_test.go',
     'internal/gcp/mediacdn/store.go',
     'test/e2e/gcp_services_browser.py',

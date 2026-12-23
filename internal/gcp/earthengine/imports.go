@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/jsonwire"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/retention"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/storage"
 )
 
@@ -141,8 +142,7 @@ func (e *Engine) importImage(q *request) (any, error) {
 		if _, err = tx.Exec("INSERT INTO gcp_earthengine_operations(project, id, request, document) VALUES(?,?,?,?)", e.config.Project, id, given.RequestID, text); err != nil {
 			return err
 		}
-		_, err = tx.Exec("DELETE FROM gcp_earthengine_operations WHERE seq <= (SELECT max(seq) FROM gcp_earthengine_operations) - ?", keptOperations)
-		return err
+		return retention.Newest(tx, "gcp_earthengine_operations", e.config.Project, keptOperations, "true")
 	})
 	if err != nil {
 		return nil, err

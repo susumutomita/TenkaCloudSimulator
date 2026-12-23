@@ -125,7 +125,7 @@ Earth Engine has [250 GB and 10,000 assets](https://developers.google.com/earth-
 | Assets of the project | 1,000, and 32 MiB with their metadata. Beyond it the reply is `429 RESOURCE_EXHAUSTED` |
 | Source file and pixels of an image | 1 MiB, the largest object of the [simulated Cloud Storage](gcp-storage.md), 8,192 pixels on a side, 32 bands |
 | Properties of an asset | 100, and 64 KiB with the rest of its metadata |
-| Stored operations | The newest 100 |
+| Stored operations | The newest 100 of the project |
 | Expression | 256 KiB and 200 levels. A function takes one, or two through a `valueReference` |
 | Expression for band names | 200 bytes, and 2,000 instructions when compiled |
 | One computation | 10 seconds, 64 MiB of pixels, 100 bands of an image. One runs at a time |
