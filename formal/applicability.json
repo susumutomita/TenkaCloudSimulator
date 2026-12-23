@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "d440743d7eef5fb9649652c3b93684290da8adf6",
+  "base_sha": "60089c2c63cc0fe00750d6407d648edb1afef975",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "1bdf0d8d375ac826c2c6fffb52534a4cf8519dfa236c76cadb413606d8b7f6e3",
+      "sha256": "e19463902061a71442d1d80c7d92bebca80c4ea58d3f6642877247bb1220def6",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -154,7 +154,7 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "d7056deea539c7243999e9c2e4f2ef842a607f27f3d7a4a2b435bd1090c073ea",
+      "sha256": "3c4c1bf6ec44d8c817ded1bc6cd19f7986c6128ca32cbf61144d16458ce99e43",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -175,7 +175,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "a762cb4b5245d146c418223e558975c91a8a51bb361f80238c253cee8ccb1fe5",
+      "sha256": "0e4521defacb6644c7d26d9e571d346a1ea3aacf9070e0b808f9acd8bc8f07bd",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -189,14 +189,14 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "8f924ceaa52befcc37f3860c44aea375552a5297f287eecca054dabef2dd90f4",
+      "sha256": "7740a2bf4984bf2616326c304d22a1fb74902b9715610631dbaf015407b4477c",
       "disposition": "documentation",
       "reason": "Describes container builds and the requests of functions.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "91e3ca8ae22c40eba351d71b12064aaf15f87be9fe75074d4b50ac3658b6bac3",
+      "sha256": "3c83eaadcaf4af3de25aecc21eeb0e9c48eabd631fea0077edba7fe396f45acc",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scope of their models.",
       "models": []
@@ -1018,7 +1018,7 @@
     },
     {
       "path": "internal/aws/function_egress_test.go",
-      "sha256": "ad00c43e5b32b814ee86fd0cfae0cc6c82f0a40f571cc28cffd6f0d996fd41c9",
+      "sha256": "9e5681396fa9d90574761ed47400e6264dc51921d29377f019a9baedbb5d3a13",
       "disposition": "modeled",
       "reason": "Exercises accepted hosts, the sender, limits and the removal of stored bodies.",
       "models": [
@@ -1507,7 +1507,7 @@
     },
     {
       "path": "internal/aws/role_calls.go",
-      "sha256": "d43ff24dada736c003ad4d0215c719aac0fc214f07cfaed80601d6ec06ac6c8a",
+      "sha256": "184b3394ef6665374ec40a0f97349f0bdd5c710204f67fbd878bfc41166ae167",
       "disposition": "modeled",
       "reason": "Answers the requests of the emulator's functions and state machines for a service of Tenka, after the emulator's IAM allows the role to make them.",
       "models": [
@@ -1545,7 +1545,7 @@
     },
     {
       "path": "internal/aws/role_calls_test.go",
-      "sha256": "223a1ed7b190a7885c85f9f49d90b381d4e0ad94c6d0e65839326f27be529d77",
+      "sha256": "37c72b53672877c05b43b880c8348ca0befb66abc929ec06ce50c4243f9b8531",
       "disposition": "modeled",
       "reason": "Exercises allowed, refused and repeated requests and their limits.",
       "models": [
@@ -1683,7 +1683,7 @@
     },
     {
       "path": "internal/aws/routed_relay.go",
-      "sha256": "db36b2a944a9ac425948b30966d7277656ced0f0c3683a81c906c09ada50d004",
+      "sha256": "2e3d5e3a71c294c4ce83bc2ddf51615bae7c7eebff0f9d9183f1b6665310edcb",
       "disposition": "modeled",
       "reason": "Sends a verified request to its owner with every header and byte of the caller, and relays the answer.",
       "models": [
@@ -1720,7 +1720,7 @@
     },
     {
       "path": "internal/aws/routed_relay_test.go",
-      "sha256": "1cdf4f5c0d1ad443f550879b63a69429107ba0d57485b5b2026d024346712205",
+      "sha256": "19c7e0e9cb399ab113681dcd1a6e01093f8f9e4090ea893886c40ec5bd7a9c7a",
       "disposition": "modeled",
       "reason": "Exercises headers, encodings, limits, streams and signatures of relayed requests.",
       "models": [
@@ -1908,7 +1908,7 @@
     },
     {
       "path": "internal/aws/routed_stack_wait_test.go",
-      "sha256": "db19403282d16c2060dc6e02b2afb5529e31744a148dbb8fedf2c1b648bcadd8",
+      "sha256": "996e9ceb0b1f06c5df86d08ffedccacdf6b35e70a916a9edcf2eb55f2a62a0a1",
       "disposition": "modeled",
       "reason": "Exercises waiting stacks with the relay of this change.",
       "models": [
@@ -1931,6 +1931,79 @@
             "DeliveredDeletion"
           ],
           "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_stacks.go",
+      "sha256": "ceb858fc7a99da5c0aa49c7735feb5a70bc9785b22364a01e81b6521e6f26b2d",
+      "disposition": "modeled",
+      "reason": "Removes the separate time limit of an admitted call. The limit of the whole request now leaves the call its time. Locks and their order are unchanged.",
+      "models": [
+        {
+          "id": "RoutedStackOwnership",
+          "properties": [
+            "BoundChangeIdentity",
+            "ReadyPhysicalBindings",
+            "PrevalidatedPolicy",
+            "NoCrossAdoption",
+            "VerifiedLoggingOwner",
+            "AtomicPublication",
+            "OwnLogRemoval",
+            "FencedStackDeletion",
+            "SnapshotOwnership",
+            "NoForgottenLog",
+            "SilenceKeepsStack",
+            "ExecutedOnce",
+            "NoForgottenStack",
+            "DeliveredDeletion"
+          ],
+          "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
+        },
+        {
+          "id": "RoutedPoolMFA",
+          "properties": [
+            "ExplicitCreate",
+            "NewPoolOnly",
+            "EmptyInventory",
+            "AcknowledgedWrite",
+            "ExactReadback",
+            "RollbackFence",
+            "SilenceKeepsStack"
+          ],
+          "limits": "Finite safety checks for a serialized creation. Plan validation, pool ownership, client inventory and provider responses are symbolic. The model excludes concurrent changes, wire encoding, IAM, actual TOTP enrollment and sign-in, cleanup progress, restart recovery and equivalence to the Go implementation."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
       ]
     },
@@ -2257,7 +2330,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "2640b8b31a632e3bd7938a42612c582bcce68aae9f69c1ab047fcaff22da6a50",
+      "sha256": "ef69a2844fd79599a53c49f2794d3704b8a8b2c708438aef9f852ab2d9b2d84f",
       "disposition": "formal-infrastructure",
       "reason": "Requires the new files in the scope of their models.",
       "models": []
