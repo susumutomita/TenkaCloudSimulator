@@ -487,7 +487,7 @@ concurrency:
           python3 scripts/verify-release.py release --commit "$SOURCE_COMMIT"
           python3 test/ci/release_smoke.py "release/tenkacloud-simulator_$TARGET"
 """
-    RELEASE_PUBLISH_START = """\
+    RELEASE_PUBLISH = r"""
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [validate, formal, build, smoke]
     runs-on: ubuntu-latest
@@ -513,7 +513,24 @@ concurrency:
           python3 scripts/verify-release.py release --commit "$GITHUB_SHA" --version "$RELEASE_TAG"
           python3 scripts/verify-release-tag.py --repository "$GH_REPO" --tag "$RELEASE_TAG" --commit "$GITHUB_SHA"
           cd release
-"""
+          flags=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" --verify-tag --target "$GITHUB_SHA" --draft \
+            --title "$RELEASE_TAG" --notes "Standalone simulator from source $GITHUB_SHA. See BUILDINFO.json and SHA256SUMS for provenance and integrity. Darwin binaries are not signed or notarized. Windows is not a release target." \
+            "${flags[@]}" tenkacloud-simulator_* BUILDINFO.json SHA256SUMS
+          gh release view "$RELEASE_TAG" --json assets > "$RUNNER_TEMP/release-assets.json"
+          python3 - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          expected = {p.name: p.stat().st_size for p in Path('.').iterdir()}
+          assets = json.load(open(os.environ['RUNNER_TEMP'] + '/release-assets.json'))['assets']
+          assert len(assets) == len(expected)
+          assert {a['name']: a['size'] for a in assets} == expected
+          assert all(a['state'] == 'uploaded' for a in assets)
+          PYTHON
+          python3 ../scripts/verify-release-tag.py --repository "$GH_REPO" --tag "$RELEASE_TAG" --commit "$GITHUB_SHA"
+          gh release edit "$RELEASE_TAG" --draft=false
+"""[1:]
 
     def check_release_verification(self, workflow):
         """Refuse a release workflow that could publish a binary nobody checked."""
@@ -525,14 +542,16 @@ concurrency:
                          ['name: Release standalone simulator', 'on:', 'permissions:', 'concurrency:', 'jobs:'])
         head, jobs = text.split('\njobs:\n')
         self.assertEqual(head[head.index('\npermissions:\n') + 1:] + '\n', self.RELEASE_HEAD)
-        parts = re.split(r'(?m)^  (\S.*):\n', jobs)
+        parts = re.split(r'(?m)^  (\S.*)\n', jobs)
         self.assertEqual(parts[0], '')
-        self.assertEqual(parts[1::2], ['validate', 'formal', 'build', 'smoke', 'publish'])
-        job = dict(zip(parts[1::2], parts[2::2]))
+        self.assertEqual(parts[1::2], ['validate:', 'formal:', 'build:', 'smoke:', 'publish:'])
+        job = {name[:-1]: body for name, body in zip(parts[1::2], parts[2::2])}
         self.assertEqual(job['smoke'], self.RELEASE_SMOKE)
-        self.assertEqual(job['publish'][:len(self.RELEASE_PUBLISH_START)], self.RELEASE_PUBLISH_START)
-        # No other job may take more than the read permission of the head.
-        self.assertEqual(text.count('permissions:'), 2)
+        self.assertEqual(job['publish'], self.RELEASE_PUBLISH)
+        # No other job may take more than the read permission of the head, or
+        # go on after a failed command.
+        self.assertEqual(text.count('permissions'), 2)
+        self.assertNotIn('defaults', text)
         self.assertNotIn('continue-on-error', text)
 
     def test_release_checks_every_binary_before_publication(self):
@@ -541,6 +560,8 @@ concurrency:
         verify_run = '          python3 scripts/verify-release.py release --commit "$SOURCE_COMMIT"\n'
         smoke_run = '          python3 test/ci/release_smoke.py "release/tenkacloud-simulator_$TARGET"\n'
         smoke_step = '      - name: Verify every checksum and execute the native artifact\n'
+        enter_release = '          cd release\n'
+        compare_upload = "          assert {a['name']: a['size'] for a in assets} == expected\n"
         publish_needs = '    needs: [validate, formal, build, smoke]\n'
         publish_if = "    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')\n"
         for name, before, after in [
@@ -558,8 +579,15 @@ concurrency:
                 ('write by default', 'permissions:\n  contents: read\n', 'permissions:\n  contents: write\n'),
                 ('all permissions', 'permissions:\n  contents: read\n', 'permissions: write-all\n'),
                 ('write in the build', '  build:\n', '  build:\n    permissions:\n      contents: write\n'),
+                ('write in the build, quoted', '  build:\n', '  build:\n    "permissions":\n      contents: write\n'),
+                ('build that goes on after a failure', '  build:\n',
+                 '  build:\n    defaults:\n      run:\n        shell: bash {0}\n'),
+                ('one more job', '  smoke:\n', '  other: # helper\n    uses: ./.github/workflows/ci.yml\n  smoke:\n'),
+                ('one more job on one line', '  smoke:\n', '  other: {uses: ./.github/workflows/ci.yml}\n  smoke:\n'),
                 ('shell that goes on after a failure', 'jobs:\n',
                  'defaults:\n  run:\n    shell: bash {0}\njobs:\n'),
+                ('binary replaced after the check', enter_release, enter_release + '          rm SHA256SUMS\n'),
+                ('uploaded files not compared', compare_upload, ''),
                 ('publication without the smoke job', publish_needs, '    needs: [validate, formal, build]\n'),
                 ('publication after a failure', publish_if, publish_if[:-1] + ' && !cancelled()\n')]:
             with self.subTest(name):
