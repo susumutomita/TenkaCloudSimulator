@@ -140,6 +140,15 @@ With `--firehose-s3-delivery`, verified DirectPut streams buffer producer bytes 
 
 ### Route AWS CLI and SDK requests through one endpoint
 
+To use the simulator [next to an AWS
+Emulator](docs/aws-service-routing.md#start-next-to-an-aws-emulator), give it the
+emulator's directory with `--aws-emulator-dir`. A default policy names the owner
+of each service. With `--aws-support-dir`, the simulator also makes public Lambda layers
+and container images from public packages, and keeps the parameters and the
+Shield Advanced subscription that you set for the next start. With `--entra-directory`,
+Node.js functions and container builds reach a local Entra directory by its official
+host names. The simulator itself downloads something only for `--aws-support-dir`.
+
 [Select services at startup](docs/aws-service-routing.md) with `--aws-route`.
 For example, `--aws-route '*=aws-emulator' --aws-route ssm=tenka` keeps SSM
 in this process and delegates the other supported signing services to a
@@ -148,9 +157,9 @@ supplies the local port and TLS configuration. Clients keep one
 `AWS_ENDPOINT_URL`. The default startup requires no second process.
 
 You can also keep the owners in a Cedar policy file with
-[`--aws-delegation-policy`](docs/aws-service-routing.md#name-the-owners-in-a-policy-file).
-To move a service between the two emulators, edit the file. Add
-`--print-aws-delegation` to list the resolved owners without starting.
+[`--aws-delegation-policy`](docs/aws-service-routing.md#name-the-owners-in-a-policy-file),
+which replaces the default policy. To move a service between the two emulators,
+edit the file. `--print-aws-delegation` lists the resolved owners without starting.
 
 Every operation of a delegated service reaches the AWS Emulator, which owns
 its parameters, results and errors. S3 objects can have any size. See

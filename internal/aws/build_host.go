@@ -162,7 +162,7 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 			args = append(args, "--add-host", name+":127.0.0.1")
 		}
 	}
-	args = append(args, "--entrypoint", "node", h.builds.images[h.order.Image], "-e", buildAgentSource)
+	args = append(args, "--entrypoint", "node", h.builds.image(h.order.Image), "-e", buildAgentSource)
 	agent, err := startAgent(exec.Command(h.builds.engine, args...), h.log, targets)
 	if err != nil {
 		return nil, err
@@ -526,15 +526,19 @@ func (h *buildHost) deliver(events []LogsInputEvent) {
 func (b *ContainerBuilds) hostProxy() (http.Handler, error) {
 	proxies := map[string]http.Handler{}
 	for name, host := range b.hosts {
-		pem, err := os.ReadFile(host.ca)
-		roots := x509.NewCertPool()
-		if err != nil || !roots.AppendCertsFromPEM(pem) {
-			return nil, &catalog.BuildFailure{Code: "CLIENT_ERROR", Message: "the CA file of the build host " + name + " is not available"}
+		var transport http.RoundTripper = b.routes.entra
+		if host.ca != "" {
+			pem, err := os.ReadFile(host.ca)
+			roots := x509.NewCertPool()
+			if err != nil || !roots.AppendCertsFromPEM(pem) {
+				return nil, &catalog.BuildFailure{Code: "CLIENT_ERROR", Message: "the CA file of the build host " + name + " is not available"}
+			}
+			transport = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}, DisableCompression: true, DisableKeepAlives: true}
 		}
 		target := &url.URL{Scheme: "https", Host: host.address}
 		proxies[name] = &httputil.ReverseProxy{
 			Rewrite:   func(r *httputil.ProxyRequest) { r.SetURL(target) },
-			Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}, DisableCompression: true, DisableKeepAlives: true},
+			Transport: transport,
 			ErrorLog:  log.New(io.Discard, "", 0),
 		}
 	}

@@ -81,7 +81,12 @@ type replyQueue struct {
 // functionHost is where Tenka sends the requests for one host name.
 type functionHost struct {
 	address   string
-	transport *http.Transport
+	transport hostTransport
+}
+
+type hostTransport interface {
+	http.RoundTripper
+	CloseIdleConnections()
 }
 
 // SelectFunctionHosts lets Lambda functions send HTTPS requests to hosts,

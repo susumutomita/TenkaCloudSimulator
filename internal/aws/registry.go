@@ -135,6 +135,13 @@ func (r *emulatorRegistry) or(next http.Handler) http.Handler {
 
 // ServeHTTP passes the requests of a registry client on.
 func (r *emulatorRegistry) ServeHTTP(w http.ResponseWriter, request *http.Request) {
+	if path := request.URL.EscapedPath(); len(request.Header.Values("Authorization")) == 0 && path != "/v2/" && r.serves(request.Host) && registryPath.MatchString(path) {
+		// A client can wait for this answer before it sends its token. Docker does
+		// since its images are in containerd. ECR has no public repository.
+		w.Header().Set("WWW-Authenticate", `Basic realm="https://`+r.authority()+`/",service="ecr.amazonaws.com"`)
+		http.Error(w, "Not Authorized", http.StatusUnauthorized)
+		return
+	}
 	if !r.accepts(request) {
 		http.Error(w, "not a request for the container registry", http.StatusNotFound)
 		return

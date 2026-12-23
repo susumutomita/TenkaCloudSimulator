@@ -6,9 +6,141 @@ isolated AWS Emulator separately if you want to delegate services. Use one
 disposable instance per team, with telemetry disabled. Keep both listeners on
 numeric loopback.
 
+## Start next to an AWS Emulator
+
+Start the AWS Emulator, and an [Entra directory](azure-entra-graph.md) if you
+need one. Then give the simulator their directories. It prepares the rest, so a
+start script needs no policy file, layer archives, images or host lists.
+
+```sh
+umask 077
+state="$HOME/.local/state/tenka-test"
+mkdir -p "$state"
+dist/tenkacloud-simulator --listen 127.0.0.1:0 \
+  --token-file "$state/operator" --aws-sdk-dir "$state/sdk" \
+  --aws-emulator-dir "$HOME/.aws/emulator/9328" \
+  --aws-support-dir "$state/support" \
+  --entra-directory "$state/entra" \
+  --build-engine /usr/local/bin/docker --build-privileged \
+  --aws-lambda-engine /usr/local/bin/docker
+```
+
+| What the AWS Emulator needs | Who prepares it | To do it yourself |
+|---|---|---|
+| An owner for each service, operation and resource type | [The default policy](#name-the-owners-in-a-policy-file), as soon as you give `--aws-emulator-dir` | `--aws-delegation-policy` or `--aws-route` |
+| [Public Lambda layers](#public-lambda-layers) | `--aws-support-dir` | `--aws-lambda-layer` |
+| [Images](#images-for-builds-and-functions) for builds and for functions with a container image | `--aws-support-dir`, if you name an engine | `--build-image`, `--aws-lambda-agent-image` |
+| The way to a [local Entra directory](#a-local-entra-directory), and its CA | `--entra-directory` | `--build-host`, `--aws-lambda-host`, `--aws-lambda-host-ca`, `--aws-saml-metadata-ca` |
+| [Settings that you make once](#settings-that-you-make-once) in an AWS account | `--aws-support-dir` | Make them after each start |
+
+An option in the last column takes precedence. A layer or a host that you name
+yourself replaces only that one. If you name an image for builds, the simulator
+builds none for them, and a project with another image is refused.
+
+`--aws-support-dir` is a private directory that the simulator creates and that
+stays from start to start. Simulators that run at the same time need one each.
+This option is the only one for which the simulator itself downloads something:
+packages from PyPI for a layer, and what the container engine needs to build an
+image. These downloads contain none of your data. You can delete the directory
+while the simulator is stopped. It then prepares everything again, but the
+settings are gone.
+
+### Public Lambda layers
+
+The contents of a public layer are not available without an AWS account. The
+simulator therefore makes the layer from the public packages that its publisher
+put into it. A catalog in the simulator names each layer version, and the exact
+version and SHA-256 of every package. The simulator makes a layer when a stack
+first uses it, and keeps the packages for later.
+
+The catalog has versions 44 and 45 of Powertools for AWS Lambda (Python), for
+Python 3.10 to 3.14 on `x86_64` and `arm64`, in every commercial Region. The
+stack of any other layer version is refused with a message that names the
+version. Supply such a layer with `--aws-lambda-layer`.
+
+- The layer has the same packages as the public one, but not the same bytes. It
+  leaves out tests and command line programs.
+- The [changes to a layer that you provide](#fill-gaps-in-emulator-stacks) also
+  apply to this layer.
+- Powertools also publishes this layer for Python 3.15. The Python of the AWS
+  Emulator cannot load it yet.
+
+### Images for builds and functions
+
+If you name an engine and no image, the simulator builds the image before it
+opens its listener. This happens once for each release of the simulator that
+changes the image, and it can take some minutes. The names of the images start
+with `tenkacloud-simulator/`. The engine keeps them until you remove them.
+
+- The image for builds serves every CodeBuild image whose name starts with
+  `aws/codebuild/`. It has Node.js 24, Python 3, the AWS CLI, Docker with Buildx,
+  Git, `jq`, `zip` and `unzip`. It is not the CodeBuild image: a buildspec that needs
+  another tool, or a certain version of one, needs `--build-image`.
+- The image for functions has Node.js 24 and the programs that run extensions
+  for the other architecture.
+
+The base images have fixed digests, and the packages of the distribution come
+from its current release. The engine uses its own proxy settings.
+
+### A local Entra directory
+
+`--entra-directory` is the directory that `entra-graph serve --directory` uses.
+Node.js functions and container builds then reach the directory as
+`graph.microsoft.com` and `login.microsoftonline.com`, and trust its
+certificate. If the policy exposes `cognito.federation`, user pools can also
+read its federation metadata.
+
+Functions with a container image, and Python functions, do not reach the
+directory. If you give image functions a network, both names lead nowhere in
+their containers. A container that a build starts itself, with `docker run` or
+a `RUN` instruction, does not know the directory either. If the
+build has a network, such a container reaches the real hosts.
+
+You can start the two programs in any order, and restart either one. The
+simulator reads the address and the CA for each connection. While the directory
+does not run, these requests fail. They do not go to the real hosts. A host that
+you name with `--build-host` or `--aws-lambda-host` keeps your address.
+
+### Settings that you make once
+
+The AWS Emulator forgets everything when it ends. In an AWS account, some
+settings are made once and then stay, such as the API key of an external
+service. With `--aws-support-dir`, the simulator keeps these for the next start:
+
+- Systems Manager parameters that the operator sets, with their type, value,
+  description, tier, tags and policies
+- the Shield Advanced subscription
+
+Use the ordinary commands, for example `aws ssm put-parameter --type
+SecureString`. There is no other list of settings, and the start does not ask
+for any. A program that reads a parameter that nobody has set gets
+`ParameterNotFound`, as in AWS.
+
+- The files are encrypted with AES-256-GCM. The key, `settings.key`, is in the same
+  directory, so protect the directory as a whole. The simulator writes no value
+  to its output or its log.
+- Only the operator adds a setting. A parameter that a stack, a function or a
+  build creates comes back when that program runs again. If a role changes or
+  deletes a parameter that is kept, the kept copy follows.
+- The simulator gives the settings to the AWS Emulator at its own start, and
+  requests wait up to 20 seconds for that. If only the AWS Emulator starts again,
+  start the simulator again as well.
+- If you overwrite a parameter that a stack has created, the change is not kept,
+  and the log says so. The stack could not create its parameter again if it
+  were already there. Set the value again after the stack.
+- A restored parameter starts again at version 1. Its history and its labels are
+  not kept.
+- A parameter with its own KMS key is not kept, because the key ends with the
+  AWS Emulator. The log names such a parameter.
+- A function calls the AWS Emulator directly, so the simulator does not see
+  its changes. It keeps the value that it last saw.
+- If the policy gives `ssm` to Tenka, the parameters are in `--state` instead.
+- To forget a setting, delete it with the ordinary command. If the key does not
+  open a file, the simulator does not start and names the file.
+
 ## Run
 
-Use the absolute port directory generated by the local AWS Emulator. Replace
+To choose the owners yourself, use the absolute port directory generated by the local AWS Emulator. Replace
 `9328` with its actual port. This directory must contain its own `ca.pem` and
 private `emulator_credentials` default profile. Never supply real AWS credentials.
 
@@ -62,13 +194,27 @@ explicit client endpoint. For S3 select path-style addressing.
 
 ## Name the owners in a policy file
 
-A [Cedar](https://docs.cedarpolicy.com/) policy file can replace the list of
-`--aws-route` flags. It answers one question for each part of AWS: which local
-emulator is permitted to handle it. When the AWS Emulator gains a feature you
-kept in Tenka, delete the statements that moved it.
+A [Cedar](https://docs.cedarpolicy.com/) policy answers one question for each
+part of AWS: which local emulator is permitted to handle it.
 
-Start from [the sample policy](aws-delegation.cedar). Print the owners without
-opening a listener, then start with the same file.
+With `--aws-emulator-dir` and neither `--aws-route` nor
+`--aws-delegation-policy`, the simulator uses its default policy. Each release
+contains the policy for the AWS Emulator that it was checked with, and the policy names
+that revision. An emulator does not tell its version, so the simulator
+cannot check it. The default policy leaves everything to the AWS Emulator except
+builds and the types in [Fill gaps in emulator
+stacks](#fill-gaps-in-emulator-stacks). With `--aws-sdk-dir` and `--state
+:memory:`, it also opens the routes for browsers. Print the owners without
+opening a listener:
+
+```sh
+dist/tenkacloud-simulator --print-aws-delegation
+```
+
+You need a file only for another division. Start from [the default
+policy](aws-delegation.cedar). When the AWS Emulator gains a feature that
+you kept in Tenka, delete the statements that moved it. Your file replaces the
+default policy completely, so compare the two when you update the simulator.
 
 ```sh
 dist/tenkacloud-simulator --aws-delegation-policy docs/aws-delegation.cedar \
@@ -203,7 +349,7 @@ needs. Let Tenka `provision` the affected type:
 | Type | What Tenka supplies |
 |---|---|
 | `AWS::IAM::Role` | An AWS managed policy that the emulator does not have, copied from Tenka's own list |
-| `AWS::Lambda::Function` | A public layer version, published from a zip file you provide |
+| `AWS::Lambda::Function` | A public layer version, [made from public packages](#public-lambda-layers) or published from a zip file you provide |
 | `AWS::Cognito::UserPool` | An MFA policy that allows only software tokens |
 | `AWS::Lambda::Function` with a `nodejs` runtime | Node.js APIs that a bundled AWS SDK needs, and [streams that work as in Node.js](#streams-in-a-nodejs-function), from a layer that `NODE_OPTIONS` loads |
 | `AWS::Lambda::Function` with a `nodejs` runtime and [selected hosts](#let-functions-reach-selected-hosts) | A way to send HTTPS requests to these hosts |
@@ -229,8 +375,9 @@ forbid (principal == Emulator::"aws", action == Action::"provision", resource ==
 permit (principal == Emulator::"tenka", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");
 ```
 
-Layer contents are not public through an API, so name a zip file for each
-layer version ARN. The flag can be repeated.
+Layer contents are not public through an API. With `--aws-support-dir`, the
+simulator [makes the layers of its catalog](#public-lambda-layers). For any
+other one, name a zip file for the layer version ARN. The flag can be repeated.
 
 ```sh
 --aws-lambda-layer arn:aws:lambda:us-east-1:017000801446:layer:Example:1=/path/to/layer.zip
@@ -293,7 +440,11 @@ resolve:
   is the one of the runtime, except that `get_data` also reads files of
   packages in the function and its layers. A function stays as it is when it
   has five layers or when a template function computes them.
-- In a layer that you provide, `_pydantic_core.py` takes the place of the native
+- In a layer that you provide or that Tenka makes, `typing_extensions` uses the
+  type variables of the interpreter. The emulator tells the version of the
+  runtime, but its `typing` module is that of Python 3.13 or later, and the
+  replacement for an earlier version fails there.
+- In such a layer, `_pydantic_core.py` takes the place of the native
   module. It covers the validation and serialization that pydantic models and
   Powertools for AWS event handlers use, and raises `NotImplementedError` with
   the name of the option for the rest, such as a URL with an internationalized
@@ -855,6 +1006,8 @@ and changes no function for this purpose.
 
 - `direct` sends the requests to the real host over the internet, with the
   credentials that the function puts in them.
+- For a local Entra directory, use [`--entra-directory`](#a-local-entra-directory)
+  instead. It needs no address and no CA file.
 - `https://127.0.0.1:<port>` sends them to a local service, which receives this
   address as `Host`. The file in `--aws-lambda-host-ca` certifies all local
   addresses. It is not used for `direct`.
@@ -932,7 +1085,9 @@ This is off by default, and the simulator needs no engine without it.
 
 - `--aws-lambda-engine` is the absolute path of a Docker-compatible command.
 - `--aws-lambda-agent-image` is a local image with `node`. Its container connects
-  the function to the simulator. Tenka does not pull it.
+  the function to the simulator. Tenka does not pull it. With
+  `--aws-support-dir` you can leave it out, and Tenka [builds
+  one](#images-for-builds-and-functions).
 - `--aws-lambda-network` names a network of the engine. Without it, the function
   reaches the simulator and nothing else. `--aws-lambda-host` has no effect on
   these functions.
@@ -1254,7 +1409,7 @@ so. Tenka handles each request in three steps:
   If that statement can apply to the operation, Tenka refuses the request and
   names the key. The same check protects bucket deployments and the builds of
   state machines.
-- Any other service that Tenka owns, such as `ssm` in the sample policy, still
+- Any other service that Tenka owns, such as `ssm` if your policy says so, still
   refuses requests that a role signs.
 
 ### Conditions of a role's policies

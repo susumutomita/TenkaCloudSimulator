@@ -147,3 +147,34 @@ func TestPortablePydanticLeavesOtherArchives(t *testing.T) {
 		t.Error("accepted a damaged file")
 	}
 }
+
+func TestPortablePydanticLeavesTypeVariablesToTheRuntime(t *testing.T) {
+	const line = `_PEP_696_IMPLEMENTED = sys.version_info >= (3, 13, 0, "beta")`
+	archive := func(content string) []byte {
+		var archive bytes.Buffer
+		writer := zip.NewWriter(&archive)
+		file, err := writer.Create("python/typing_extensions.py")
+		if err == nil {
+			_, err = io.WriteString(file, content)
+		}
+		if err := errors.Join(err, writer.Close()); err != nil {
+			t.Fatal(err)
+		}
+		return archive.Bytes()
+	}
+	changed, err := PortablePydantic(archive("import typing\n" + line + "\nif _PEP_696_IMPLEMENTED:\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, content := unpack(t, changed)
+	if want := "import typing\n" + line + ` or hasattr(typing.TypeVar, "has_default")` + "\nif _PEP_696_IMPLEMENTED:\n"; !slices.Equal(names, []string{"python/typing_extensions.py"}) || content[names[0]] != want {
+		t.Errorf("%q", content)
+	}
+	// A later release can decide in another way.
+	same := archive("import typing\n    " + line + "\n")
+	if got, err := PortablePydantic(same); err != nil || !reflect.DeepEqual(second(unpack(t, got)), second(unpack(t, same))) {
+		t.Errorf("%v: changed %q", err, got)
+	}
+}
+
+func second[A, B any](_ A, b B) B { return b }
