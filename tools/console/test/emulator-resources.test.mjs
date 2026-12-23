@@ -519,3 +519,53 @@ test('a new selection shows no count and no next page of the earlier one', async
   assert.equal(counter(), '(1+)');
   await release();
 });
+
+const menuEntry = (opened, label) => opened.find('button', props => props.role === 'menuitem' && props['aria-label'] === label);
+const description = (opened, entry) => entry.props['aria-describedby'].split(' ')
+  .map(id => opened.text(opened.nodes().find(it => it.props.id === id)).trim()).join(' ');
+
+for (const [locale, words] of [
+  ['en', {services: 'Services', functions: 'Functions in the AWS Emulator (read-only)', groups: 'Log groups in the AWS Emulator (read-only)', run: 'Explore metrics, alarms, and logs',
+    plain: 'Run functions', current: 'Current', search: 'log groups'}],
+  ['ja', {services: 'サービス', functions: 'AWS Emulator の関数（読み取り専用）', groups: 'AWS Emulator のロググループ（読み取り専用）', run: 'メトリクス、アラーム、ログを確認',
+    plain: '関数を実行', current: '選択中', search: 'ロググループ'}],
+]) {
+  const both = {cloudwatch: {console: true, alarms: true, operations: ['DescribeAlarms', 'GetMetricStatistics']}, logs: {console: true}, lambda: {console: true}};
+  const openMenu = async (menuServices, hash = '#/home') => {
+    const opened = await mountConsole({capabilities: {services: menuServices, identitySelection: true, ...delegated}, hash, locale,
+      answer: path => path.startsWith(lists) ? answerOf(path, []) : ''});
+    await press(opened, words.services);
+    return opened;
+  };
+  const searchFor = async (opened, query) => {
+    opened.find('input', props => props.id === 'cloud-service-query').props.onChange({target: {value: query}});
+    await opened.settle();
+  };
+
+  test('a menu entry keeps its name and is described by the page it opens (' + locale + ')', async () => {
+    const opened = await openMenu(both, '#/lambda');
+    assert.equal(description(opened, menuEntry(opened, 'Lambda')), words.functions + ' ' + words.current);
+    // Without a search the CloudWatch entry opens the metrics of the simulator.
+    assert.equal(description(opened, menuEntry(opened, 'CloudWatch')), words.run);
+    await searchFor(opened, words.search);
+    assert.equal(description(opened, menuEntry(opened, 'CloudWatch')), words.groups);
+  });
+
+  test('a CloudWatch that only has logs is described by the delegated list (' + locale + ')', async () => {
+    const opened = await openMenu({logs: {console: true}});
+    assert.equal(description(opened, menuEntry(opened, 'CloudWatch')), words.groups);
+  });
+
+  test('an exercise identity reads the descriptions of the simulator (' + locale + ')', async () => {
+    const opened = await mountConsole({capabilities: {services: both, identitySelection: true, ...delegated}, hash: '#/home', locale, answer: () => ''});
+    opened.find('top-navigation').props.utilities.find(it => it.items?.some(item => item.id === 'identity')).onItemClick({detail: {id: 'identity'}});
+    await opened.settle();
+    opened.find('input', props => props.autoFocus).props.onChange({detail: {value: 'reader'}});
+    opened.nodes();
+    await press(opened, locale === 'en' ? 'Choose identity' : '演習IDを選択');
+    await press(opened, words.services);
+    assert.equal(description(opened, menuEntry(opened, 'Lambda')), words.plain);
+    await searchFor(opened, words.search);
+    assert.equal(description(opened, menuEntry(opened, 'CloudWatch')), words.run);
+  });
+}
