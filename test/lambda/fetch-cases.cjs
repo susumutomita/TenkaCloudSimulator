@@ -1021,7 +1021,8 @@ const fetches = {
     const answer = await fetch(`${origin.replaceAll("/", "\\")}\\a\\b?c\\d`);
     return [seen, answer.url, (await answer.json()).url, await (await fetch("data:,a\\b")).text(), Response.redirect("https:\\\\x.example\\a#\\").headers.get("location")];
   },
-  "fetch reads the address of a redirect as UTF-8": () => Promise.all(["/\u65e5\u672c", "\u3042/..//\u00fc?q=\u00e9&r=\ud83d\ude00#\u3042", `//u\u00e9@${origin.slice(7)}/Z\u00fcrich/\u3042`, "/\ufeffa", "/%E6%97%A5"].map(to => reason(async () => {
+  "an address with space around it": () => Promise.all(["\0 \t\nhttp://x.example/a\u001f \r", "http://x.example/a\u00a0 ", "http://x.example/a?b\u3000", "http://x.example/a#\ufeff", "\u3000http://x.example/a", "\ufeffhttp://x.example/a"].map(to => reason(() => new Request(to).url))),
+  "fetch reads the address of a redirect as UTF-8": () => Promise.all(["/\u65e5\u672c", "\u3042/..//\u00fc?q=\u00e9&r=\ud83d\ude00#\u3042", `//u\u00e9@${origin.slice(7)}/Z\u00fcrich/\u3042`, "/\ufeffa", "\ufeffa", "/\u65e5\u3000", "/a\u00a0", "/%E6%97%A5"].map(to => reason(async () => {
     const response = await fetch(redirect(302, Buffer.from(to).toString("latin1")), {mode: "same-origin"});
     return [response.url.replace(origin.slice(7), "OWN"), (await response.json()).url];
   }))),

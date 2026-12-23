@@ -140,6 +140,11 @@ test("fetch hands over the whole request and returns the whole answer", async ()
   tenka = (message, reply) => reply({status: 200, headers: [["content-encoding", "gzip"], ["x-name", "日本"], ["x-city", "Zürich"]], body: gzipSync("unpacked").toString("base64")});
   const packed = await fetch(api);
   assert.deepEqual([await packed.text(), Buffer.from(packed.headers.get("x-name"), "latin1").toString(), packed.headers.get("x-city")], ["unpacked", "日本", "Zürich"]);
+  // It hands over the address of a redirect as text, not as bytes.
+  for (const [location, path] of [["/é", "/%C3%A9"], ["/Zürich/日本", "/Z%C3%BCrich/%E6%97%A5%E6%9C%AC"]]) {
+    tenka = (message, reply) => reply(message.url.endsWith("/from") ? {status: 302, headers: [["location", location]]} : {status: 200});
+    assert.equal((await fetch(`${api}/from`)).url, new URL(path, api).href);
+  }
 });
 
 test("https.request gets the answer in the runtime's own form", async () => {
