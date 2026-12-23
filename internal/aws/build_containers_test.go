@@ -470,6 +470,23 @@ func TestBuildHostLeadsNamesToLocalServices(t *testing.T) {
 	if leaf, err := x509.ParseCertificate(certificate.Certificate[0]); err != nil || leaf.VerifyHostname("sea.example.test") == nil {
 		t.Error("the certificate holds for an unmapped name")
 	}
+	status := func(proxy http.Handler, name string) int {
+		w := httptest.NewRecorder()
+		proxy.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://"+name+"/", nil))
+		return w.Code
+	}
+	if got := status(proxy, "sea.example.test"); got != http.StatusMisdirectedRequest {
+		t.Errorf("an unmapped name: HTTP %d", got)
+	}
+	if err := os.WriteFile(ca, []byte(authority), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if proxy, err = h.builds.hostProxy(); err != nil {
+		t.Fatal(err)
+	}
+	if got := status(proxy, "sky.example.test"); got != http.StatusBadGateway {
+		t.Errorf("a service with a certificate of another CA: HTTP %d", got)
+	}
 }
 
 func TestBuildLogEvents(t *testing.T) {

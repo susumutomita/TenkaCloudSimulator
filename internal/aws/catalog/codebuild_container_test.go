@@ -728,6 +728,13 @@ func TestContainerBuildStopsAtAnyTime(t *testing.T) {
 	if build := c.run("wait", nil); build["buildStatus"] != "SUCCEEDED" {
 		t.Error(statuses(build))
 	}
+
+	// Nobody would end a build that starts after Close.
+	containers.Close()
+	before = c.dump()
+	if r := c.call("StartBuild", map[string]any{"projectName": "wait"}); r.status != 500 || c.dump() != before {
+		t.Errorf("a build after Close: HTTP %d", r.status)
+	}
 }
 
 func TestContainerBuildOfAnEarlierProcess(t *testing.T) {
