@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -35,10 +36,9 @@ func planRoutedPoolMFA(template string) (string, map[string]string, error) {
 	if !strings.Contains(template, routedPoolType) || !strings.Contains(template, "SOFTWARE_TOKEN_MFA") {
 		return template, nil, nil
 	}
-	var doc, extra yaml.Node
-	dec := yaml.NewDecoder(strings.NewReader(template))
+	doc, err := provision.Document([]byte(template))
 	nodes := 0
-	if len(template) > stackIntrinsicStringBytes || dec.Decode(&doc) != nil || len(doc.Content) != 1 || dec.Decode(&extra) != io.EOF || !validRoutedStackTree(doc.Content[0], 1, &nodes) {
+	if len(template) > stackIntrinsicStringBytes || err != nil || !validRoutedStackTree(doc.Content[0], 1, &nodes) {
 		return "", nil, errPoolPlan
 	}
 	sections := routedStackFields(doc.Content[0])
@@ -92,7 +92,6 @@ func planRoutedPoolMFA(template string) (string, map[string]string, error) {
 		return "", nil, errPoolPlan
 	}
 	var body []byte
-	var err error
 	if json.Valid([]byte(template)) {
 		var model map[string]any
 		d := json.NewDecoder(strings.NewReader(template))
@@ -107,7 +106,7 @@ func planRoutedPoolMFA(template string) (string, map[string]string, error) {
 		}
 		body, err = json.Marshal(model)
 	} else {
-		body, err = yaml.Marshal(&doc)
+		body, err = yaml.Marshal(doc)
 	}
 	if err != nil || len(body) > stackIntrinsicStringBytes {
 		return "", nil, errPoolPlan

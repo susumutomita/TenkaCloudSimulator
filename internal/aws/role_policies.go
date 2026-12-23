@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"reflect"
 	"regexp"
 	"slices"
@@ -90,36 +91,50 @@ func (e *localEmulator) refusal(ctx context.Context, region string, principal ro
 	return "", nil
 }
 
-// requestContext returns the condition keys of a direct HTTPS request, in lower
-// case because IAM ignores their case.
-func (e *localEmulator) requestContext(ctx context.Context, region string, principal rolePrincipal, action string, resources []string) (map[string]contextEntry, error) {
+type emulatorRole struct {
+	ARN        string `xml:"GetRoleResult>Role>Arn"`
+	ID         string `xml:"GetRoleResult>Role>RoleId"`
+	Boundaries []struct {
+		ARN string `xml:"PermissionsBoundaryArn"`
+	} `xml:"GetRoleResult>Role>PermissionsBoundary"`
+	Tags *list[struct {
+		Key   string
+		Value *string
+	}] `xml:"GetRoleResult>Role>Tags"`
+}
+
+func (e *localEmulator) readRole(ctx context.Context, region string, principal rolePrincipal) (role emulatorRole, err error) {
 	if !emulatorRoleARN.MatchString(principal.arn) {
-		return nil, fmt.Errorf("%q is not a role", principal.arn)
+		return role, fmt.Errorf("%q is not a role", principal.arn)
 	}
-	var role struct {
-		ARN        string `xml:"GetRoleResult>Role>Arn"`
-		ID         string `xml:"GetRoleResult>Role>RoleId"`
-		Boundaries []struct {
-			ARN string `xml:"PermissionsBoundaryArn"`
-		} `xml:"GetRoleResult>Role>PermissionsBoundary"`
-		Tags *list[struct {
-			Key   string
-			Value *string
-		}] `xml:"GetRoleResult>Role>Tags"`
-	}
-	name := principal.arn[strings.LastIndex(principal.arn, "/")+1:]
-	if err := e.ask(ctx, region, iamForm("GetRole", "RoleName", name), &role); err != nil {
-		return nil, fmt.Errorf("cannot read the role %s: %w", principal.arn, err)
+	if err := e.ask(ctx, region, iamForm("GetRole", "RoleName", path.Base(principal.arn)), &role); err != nil {
+		return role, fmt.Errorf("cannot read the role %s: %w", principal.arn, err)
 	}
 	// A new role can have the name of a deleted one.
 	if role.ARN != principal.arn || principal.id != "" && role.ID != principal.id {
-		return nil, fmt.Errorf("the role %s is not the role of this session", principal.arn)
+		return role, fmt.Errorf("the role %s is not the role of this session", principal.arn)
+	}
+	return role, nil
+}
+
+// assume begins a session of the role that has this ARN now.
+func (e *localEmulator) assume(ctx context.Context, region, arn, session string) (rolePrincipal, error) {
+	role, err := e.readRole(ctx, region, rolePrincipal{arn: arn})
+	return rolePrincipal{arn, role.ID, session}, err
+}
+
+// requestContext returns the condition keys of a direct HTTPS request, in lower
+// case because IAM ignores their case.
+func (e *localEmulator) requestContext(ctx context.Context, region string, principal rolePrincipal, action string, resources []string) (map[string]contextEntry, error) {
+	role, err := e.readRole(ctx, region, principal)
+	if err != nil {
+		return nil, err
 	}
 	var boundaries []string
 	for _, boundary := range role.Boundaries {
 		boundaries = append(boundaries, boundary.ARN)
 	}
-	keys, err := e.policyKeys(ctx, region, name, boundaries, action, resources)
+	keys, err := e.policyKeys(ctx, region, path.Base(principal.arn), boundaries, action, resources)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the condition keys of %s: %w", principal.arn, err)
 	}

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"go.yaml.in/yaml/v3"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
 type delegatedResource struct {
@@ -24,8 +24,8 @@ type delegatedResource struct {
 // The plan has already validated the syntax and bounds. Remember exactly
 // which resources the backend should create, including conditional ones.
 func routedDelegates(template string) (map[string]delegatedResource, error) {
-	var root yaml.Node
-	if err := yaml.Unmarshal([]byte(template), &root); err != nil || len(root.Content) != 1 {
+	root, err := provision.Document([]byte(template))
+	if err != nil {
 		return nil, errors.New("invalid delegated template")
 	}
 	resources := routedStackFields(routedStackFields(root.Content[0])["Resources"])

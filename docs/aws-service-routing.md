@@ -319,7 +319,8 @@ resolve:
   and one decision covers one request, one page of a list, or a batch of at most
   50 uploads or deletions. This check covers the policies of the role. It does
   not read the policy of a bucket or a key, so a `Deny` there has no effect on
-  the copy. The deployment fails if a statement for one of its steps has a
+  the copy. The deployment fails if its role was deleted since it began, even if a
+  new role has the same name. It also fails if a statement for one of its steps has a
   condition whose value Tenka does not know, such as `aws:SourceIp`. A statement
   for other actions or other resources does not count, but one with a policy
   variable in its resource does. The deployment also fails if the emulator
@@ -335,7 +336,19 @@ resolve:
   - A flag, such as `Prune`, that is neither a boolean nor the text `true` or
     `false`. The function of AWS CDK reads `"True"` as true for some flags and as
     false for others.
-  - A key with a dot segment or with more than 1,024 bytes.
+  - A key with a dot segment or with more than 1,024 bytes, and an empty source
+    key. Also a source key that ends with a slash if `Extract` is `false` or
+    `OutputObjectVersionIds` is `true`, because both need its file name.
+  - A name in a source that is longer than 1,024 bytes, or that has a part
+    between two slashes of more than 255 bytes, or of more than 251 bytes in a
+    source with markers. The function writes every file to a file system first,
+    so this includes the files that it does not upload.
+  - A pattern in `Exclude` or `Include` that starts with a slash, and a
+    destination prefix with `*`, `?` or `[` together with a pattern. `aws s3 sync`
+    compares a pattern with whole paths, so such a pattern can select a file in
+    the source and not the same file at the destination.
+  - An empty list of `DistributionPaths` for a distribution. Leave the property
+    out to invalidate everything below the destination prefix.
   - A name in a zip file that is not ASCII and not marked as UTF-8, that contains
     a NUL, or that has another form in a Unicode path field. The function would
     give such a file another key.
@@ -343,21 +356,44 @@ resolve:
   - Metadata whose name HTTP does not allow, or whose value is not printable ASCII
     or has a space at one of its ends. An `expires` must have the form
     `Thu, 01 Jan 2099 00:00:00 GMT`.
-- A bucket deployment with `RetainOnDelete` set to `false` removes the files of
-  a place that it leaves only if Tenka knows that it wrote there. Its physical ID
-  names the place where its creation stored files, and no other place counts:
+- A place belongs to the bucket deployment that stored files there last. While a
+  deployment stores its files and removes others with `Prune`, no other one
+  stores or removes a file. A deployment with `RetainOnDelete` set to `false` also
+  removes the files of a place that it leaves, because it moves or ends. It
+  removes nothing there, and the log of the simulator says so, if one of these
+  shows that a deployment uses the place:
+  - The bucket has a tag of AWS CDK, `aws-cdk:cr-owned`, for the place, for a
+    folder in it or for a folder around it. The tag for the new place of a move
+    does not count once. As in the function, the tag of `website` also counts for
+    `web`. If the whole stack is deleted, its bucket still has the tag of the
+    deployment itself, so the files stay, as with the function. The role of the
+    function needs `s3:GetBucketTagging` for the bucket.
+  - An object at the place was stored after the running stack operation began, or,
+    in a rollback, after the stack sent the request to remove the files. A list
+    counts whole seconds, so the creation of a deployment with `RetainOnDelete`
+    set to `false` takes at least one second.
+
+  Neither shows another deployment that stored its files in a bucket without
+  these tags before the operation began. AWS CDK sets the tags if the bucket is
+  in the same app. Keep `RetainOnDelete` at its default if two deployments share a
+  place in any other bucket.
+- Tenka also has to know that the deployment itself wrote to the place that it
+  leaves. Its physical ID names the place where its creation stored files, and no
+  other place counts:
   - An update from that place to another one stores the new files, reads their
     versions and invalidates the distribution before it removes an old file. So a
     failure of one of these steps removes none. If `DistributionPaths` covers the
     old place, the cache can take an old file again before the removal.
   - If the creation failed before it stored a file, its rollback removes nothing.
   - If the creation stored no file, for example because `Exclude` left none, the
-    deployment never removes the files of a later update. Tenka does not return a
+    deployment never removes the files of a later update. Its end still
+    invalidates the distribution. Tenka does not return a
     new physical ID from an update, because the emulator does not roll a stack
     back by itself if a resource fails after such an update.
   - A deployment that the function created removes nothing when it ends.
   - The rollback of an update removes nothing at the place that it leaves, even
-    if the update had stored files there.
+    if the update had stored files there. If the update had moved the deployment,
+    its rollback also removes nothing at the place to which it returns.
   - A deployment that has moved leaves its files behind when it moves again or
     ends.
 
@@ -370,7 +406,7 @@ goes on while no simulator runs. It includes the wait for an earlier request of
 the same resource, the work and the sending of the answer. The work ends after at
 most five minutes. It leaves 12 seconds for the answer, or half of the time if
 that is less. In each region, up to 16 requests are answered at the same time.
-Only one bucket deployment of all regions holds its files in memory.
+Only one bucket deployment of all regions reads, stores or removes files.
 After a restart, the simulator looks for the queue of a region when it receives
 the first request that describes or lists stacks there. It repeats the look until
 the emulator says clearly whether the queue exists. A client that polls
@@ -425,6 +461,11 @@ missing feature, delete the two statements.
 
 `GetTemplate` returns your original text of a template that Tenka changed. The
 changed template carries it, sealed with the operator's key of the emulator. A
+transform, such as `AWS::LanguageExtensions`, makes another text of the changed
+template. A question that names no `TemplateStage` then reads the stage
+`Original`, too, with the credentials of its caller, and returns your text. The
+stage `Processed` returns what the stack really has: the result of the transform
+with the extra resources of Tenka. A
 template that needed no change comes back as the emulator returns it, with a
 question mark in the place of each character outside ASCII. The requests of a
 stack have a seal of the same key. If you replace that key, `GetTemplate` returns
@@ -433,8 +474,9 @@ resources of the three kinds above cannot be updated, rolled back or deleted.
 Before you replace the key, finish or delete these stacks. A template that names content neither
 emulator has, or that contains a nested stack, fails before the stack is
 created. So does a template with a repeated key, which two parsers can read
-differently, one whose `Metadata` is not an object, and YAML that has no exact
-JSON form: anchors, aliases, merge keys, several documents, and tags such as
+differently, one whose `Metadata` is not an object, JSON with bytes that are not
+UTF-8 or with half of a surrogate pair, such as `\ud800` alone, and YAML that has
+no exact JSON form: anchors, aliases, merge keys, several documents, and tags such as
 `!!set` or `!!binary`. JSON with a comment is YAML. Tenka also refuses YAML that
 it cannot read, even if the emulator can, such as the directive `%YAML 1.2` or the
 escape `\/` in a template with a comment. A plain number that JSON would change,

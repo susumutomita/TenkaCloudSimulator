@@ -194,7 +194,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 				return true
 			}
 			w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
-			return routes.relayResponse(w, r, resp, sig, prepared)
+			return routes.relayResponse(w, r, resp, sig, caller, prepared)
 		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), relayDeadline)
@@ -237,7 +237,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 		return true
 	}
 	w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
-	return routes.relayResponse(w, r, resp, sig, body)
+	return routes.relayResponse(w, r, resp, sig, caller, body)
 }
 
 // Resource extensions are operator-only. Role calls cannot mutate the

@@ -3,6 +3,7 @@ package aws
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -57,6 +58,7 @@ type fakeEmulator struct {
 	stack                    url.Values
 	received                 string // the signature of the last stack request
 	template                 string
+	processed                string // the template after its transforms, if it has any
 	messages                 []string
 	posted                   time.Time // of the messages; without one, they are new
 	receipts                 int       // messages that were received
@@ -365,7 +367,11 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(w, "<ErrorResponse><Error><Code>ValidationError</Code><Message>Stack with id %s does not exist</Message></Error></ErrorResponse>", form.Get("StackName"))
 			return
 		}
-		fmt.Fprintf(w, "<R><GetTemplateResult><TemplateBody>%s</TemplateBody></GetTemplateResult></R>", xmlText(f.template))
+		text := f.template
+		if form.Get("TemplateStage") != "Original" {
+			text = cmp.Or(f.processed, text)
+		}
+		fmt.Fprintf(w, "<R><GetTemplateResult><TemplateBody>%s</TemplateBody></GetTemplateResult></R>", xmlText(text))
 	case "DescribeStacks":
 		fmt.Fprintf(w, "<R><DescribeStacksResult><Stacks><member><StackStatus>%s</StackStatus><LastOperations>", f.state)
 		for _, id := range f.last {
@@ -740,6 +746,31 @@ func TestProvisioningPreparesACompositeStack(t *testing.T) {
 	if w := operatorCall(t, routes, change(global, testPool, scale)); w.Code != http.StatusOK || len(routes.stacks.plans) != 1 {
 		t.Errorf("distinct names: %d %s", w.Code, w.Body)
 	}
+	// Every reader understands the escapes of JSON, in the caller's template and in
+	// the one that Tenka prepared.
+	for _, text := range []string{"東京", "🚀", `\ud83d\ude80`, `a\/b`} {
+		var want string
+		if err := json.Unmarshal([]byte(`"`+text+`"`), &want); err != nil {
+			t.Fatal(err)
+		}
+		if rest, pools, err := planRoutedPoolMFA(`{"Description":"` + text + `","Resources":{` + testPool + `}}`); err != nil || len(pools) != 1 || !strings.Contains(rest, want) {
+			t.Errorf("a pool with %s: %s, %v", text, rest, err)
+		}
+		for name, edge := range map[string]bool{"a global web ACL": true, "logging": false} {
+			routes.stacks.edge, f.stack = edge, nil
+			clear(routes.stacks.plans)
+			form := change(acl, group, logging, testPool)
+			if edge {
+				form = change(global, testPool, scale)
+			}
+			form.Set("TemplateBody", strings.Replace(form.Get("TemplateBody"), "{", `{"Description":"`+text+`",`, 1))
+			w := operatorCall(t, routes, form)
+			var sent struct{ Description string }
+			if err := json.Unmarshal([]byte(f.stack.Get("TemplateBody")), &sent); w.Code != http.StatusOK || err != nil || sent.Description != want {
+				t.Errorf("%s with %s: %d %s, sent %q", name, text, w.Code, w.Body, sent.Description)
+			}
+		}
+	}
 	routes.stacks.edge, f.stack = false, nil
 	clear(routes.stacks.plans)
 	// The caller's own template is within the limit.
@@ -795,6 +826,92 @@ func TestGetTemplateTrustsOnlySealedOriginals(t *testing.T) {
 		f.template = template
 		if w := operatorCall(t, routes, url.Values{"Action": {"GetTemplate"}, "StackName": {"s"}}); !strings.Contains(w.Body.String(), "<TemplateBody>"+xmlText(want)+"</TemplateBody>") {
 			t.Errorf("stored %s, got %s", template, w.Body)
+		}
+	}
+}
+
+// A transform changes the template that the emulator returns without a stage.
+// Whoever asks reads the original stage, too. The processed stage shows what the
+// stack really has.
+func TestATemplateWithATransformComesBackAsItWas(t *testing.T) {
+	role := signer{"ExampleRole01", "synthetic-role-secret", "synthetic-only-session"}
+	const loop = `"Fn::ForEach::Topics":["Name",["A"],{"Topic${Name}":{"Type":"AWS::SNS::Topic"}}]`
+	source := strings.Replace(testTemplate(loop, testPool), "{", `{"Transform":"AWS::LanguageExtensions",`, 1)
+	for caller, key := range map[string]string{"the operator": "EmulatorOperator", "a role": role.key} {
+		f := newFakeEmulator(t)
+		f.secrets[role.key] = role.secret
+		routes := provisioningRoutes(t, f)
+		grantRole(t, routes, role, time.Now().Add(time.Hour))
+		if w := operatorCall(t, routes, createStack(source)); w.Code != http.StatusOK {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		sealed := f.stack.Get("TemplateBody")
+		expanded := strings.Replace(sealed, loop, `"TopicA":{"Type":"AWS::SNS::Topic"}`, 1)
+		if expanded == sealed {
+			t.Fatalf("no loop in %s", sealed)
+		}
+		for name, test := range map[string]struct {
+			stage, stored, processed string
+			status, refused          int // the answer, and the one of the emulator for the original stage
+			want                     string
+			questions                int
+		}{
+			"no stage":                    {"", sealed, expanded, 200, 0, source, 2},
+			"no stage, without transform": {"", sealed, "", 200, 0, source, 1},
+			"original":                    {"Original", sealed, expanded, 200, 0, source, 1},
+			"processed":                   {"Processed", sealed, expanded, 200, 0, expanded, 1},
+			"another record":              {"", strings.Replace(sealed, "SNS", "SQS", 1), expanded, 200, 0, expanded, 2},
+			"a template of somebody else": {"", loop, "{}", 200, 0, "{}", 1},
+			"no original stage":           {"", sealed, expanded, 502, 503, "", 2},
+		} {
+			f.template, f.processed, f.calls = test.stored, test.processed, nil
+			f.more = func(w http.ResponseWriter, _ *http.Request, operation string, form url.Values, _ []byte) bool {
+				failed := test.refused != 0 && operation == "GetTemplate" && form.Get("TemplateStage") == "Original"
+				if failed {
+					w.WriteHeader(test.refused)
+				}
+				return failed
+			}
+			form := url.Values{"Action": {"GetTemplate"}, "Version": {"2010-05-15"}, "StackName": {"s"}}
+			if test.stage != "" {
+				form.Set("TemplateStage", test.stage)
+			}
+			w := httptest.NewRecorder()
+			if caller == "a role" {
+				routes.ForwardEmulatorRole(w, roleRequest(t.Context(), role, "cloudformation", "", form.Encode(), time.Now()))
+			} else {
+				routes.Forward(w, operatorRequest(t.Context(), "cloudformation", "", form.Encode()))
+			}
+			if w.Code != test.status || test.status == 200 && !strings.Contains(w.Body.String(), "<TemplateBody>"+xmlText(test.want)+"</TemplateBody>") || f.called(key+" GetTemplate") != test.questions || len(f.calls) != test.questions {
+				t.Errorf("%s, %s: %d %s, calls %v", caller, name, w.Code, w.Body, f.calls)
+			}
+		}
+	}
+}
+
+func TestTheQuestionForTheOriginalTemplateEndsWithTheFirstOne(t *testing.T) {
+	f := newFakeEmulator(t)
+	routes := provisioningRoutes(t, f)
+	if w := operatorCall(t, routes, createStack(testTemplate(testPool))); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	f.template, f.calls = f.stack.Get("TemplateBody"), nil
+	changed := strings.Replace(f.template, `"Resources":{`, `"Resources":{"T":{"Type":"AWS::SNS::Topic"},`, 1)
+	form := url.Values{"Action": {"GetTemplate"}, "Version": {"2010-05-15"}, "StackName": {"s"}}
+	for ended, want := range map[bool]int{false: http.StatusOK, true: http.StatusBadGateway} {
+		first, cancel := context.WithCancel(t.Context())
+		if ended {
+			cancel()
+		}
+		request := operatorRequest(t.Context(), "cloudformation", "", form.Encode())
+		w := httptest.NewRecorder()
+		routes.relayResponse(w, request, &http.Response{
+			StatusCode: http.StatusOK, Header: http.Header{}, Request: request.WithContext(first),
+			Body: io.NopCloser(strings.NewReader("<R><GetTemplateResult><TemplateBody>" + xmlText(changed) + "</TemplateBody></GetTemplateResult></R>")),
+		}, sdkSignature{service: "cloudformation", region: "eu-west-1"}, signer{routes.emulator.key, routes.emulator.secret, ""}, []byte(form.Encode()))
+		cancel()
+		if w.Code != want {
+			t.Errorf("first question ended %t: %d %s", ended, w.Code, w.Body)
 		}
 	}
 }
@@ -921,11 +1038,17 @@ func TestProvisioningRefusesYAMLWithoutAnExactForm(t *testing.T) {
 		"a tagged octal":  role + "Metadata:\n  a: !!int 010\n",
 	} {
 		f := newFakeEmulator(t)
-		if w := operatorCall(t, provisioningRoutes(t, f), createStack(template)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "unsupported YAML") || len(f.calls) != 0 {
+		if w := operatorCall(t, provisioningRoutes(t, f), createStack(template)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "unsupported JSON or YAML") || len(f.calls) != 0 {
 			t.Errorf("%s: %d %s %v", name, w.Code, w.Body, f.calls)
 		}
 		if w := operatorCall(t, provisioningRoutes(t, f), updateStack(template)); w.Code != http.StatusBadRequest || len(f.calls) != 0 {
 			t.Errorf("an update with %s: %d %s %v", name, w.Code, w.Body, f.calls)
+		}
+	}
+	for name, half := range map[string]string{"a value": testTemplate(testPool, `"T":{"Type":"AWS::SNS::Topic","Metadata":"\ud800"}`), "a name": testTemplate(testPool, `"\ud800":{"Type":"AWS::SNS::Topic"}`), "bytes": testTemplate(testPool, "\"T\":{\"Type\":\"AWS::SNS::Topic\",\"Metadata\":\"\xff\"}")} {
+		f := newFakeEmulator(t)
+		if w := operatorCall(t, provisioningRoutes(t, f), createStack(half)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "not UTF-8, or with half of a surrogate pair") || len(f.calls) != 0 {
+			t.Errorf("%s without a character: %d %s %v", name, w.Code, w.Body, f.calls)
 		}
 	}
 	f := newFakeEmulator(t)
