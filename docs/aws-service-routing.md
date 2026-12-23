@@ -993,7 +993,8 @@ For step 4 Tenka fills in the emulator's sign-in page. The page must arrive
 completely with status 200 and have one form. That form posts to the address of
 the page. Its query can leave out parameters of the sign-in, as the emulator does
 with `lang` and `nonce`, but it names no other parameter and no other value.
-Tenka sends all of them. The form has the text field `username`, the password
+Tenka sends all of them. If the application asks for no `scope`, Tenka names all
+scopes of the client, as Cognito does. The form has the text field `username`, the password
 field `password`, the button `signInSubmitButton` and otherwise only hidden
 fields, each with its own name. The sign-in fails for any other page, such as
 one with a script, a disabled field or a second form, and for an answer that
@@ -1068,7 +1069,8 @@ Differences from Cognito:
   value of 43 characters in the attribute `zoneinfo`, and only a user with that
   value counts as the imported one. Tenka then puts the mapped value there, or
   removes the attribute, before the user gets the link to the identity. A pool
-  with a `PreSignUp` trigger is refused if `zoneinfo` cannot be changed.
+  with a `PreSignUp` trigger is refused if `zoneinfo` cannot be changed. If the
+  pool allows fewer characters in it, no user is added and the sign-in fails.
 - Sign-ins of the same user run one after another, each until it has its code.
 - There is no Cognito session. Each sign-in goes to the identity provider.
 - Sign-ins in progress are kept in memory and end with the process.

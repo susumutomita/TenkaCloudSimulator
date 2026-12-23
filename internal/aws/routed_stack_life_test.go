@@ -455,23 +455,29 @@ func TestAnUnprovenStackIsNeitherUsedNorDeleted(t *testing.T) {
 			t.Errorf("%s: the other stack is not free: %d %s", action, w.Code, w.Body)
 		}
 	}
-	// A stack with the name of a lost CreateStack can be the one that it made. It
-	// stays hidden, although it can also belong to somebody else.
 	b, rs, send := newLife(t, "CreateStack", lifeTemplate(true, 1))
 	b.lost["CreateStack"] = "after cut"
 	send(b.ask("CreateStack"))
-	b.creation = "not known as the same one"
-	for _, action := range []string{"CreateStack", "DescribeStacks", "DeleteStack"} {
-		if w := send(b.ask(action)); w.Code != http.StatusBadRequest || len(rs.plans) != 1 || slices.Contains(b.calls, "DeleteStack Traffic") {
-			t.Errorf("%s: %d %s, plans %v, calls %v", action, w.Code, w.Body, rs.plans, b.calls)
-		}
-	}
 	// A list of all stacks asks nothing about one without an ID.
 	all := cfnFields("DescribeStacks", "")
 	all.Del("StackName")
 	b.calls = nil
-	if w := send(all); w.Code != http.StatusBadRequest || len(b.calls) != 0 {
+	if w := send(all); w.Code != http.StatusBadRequest || len(b.calls) != 0 || len(rs.plans) != 1 {
 		t.Errorf("all stacks: %d %s, calls %v", w.Code, w.Body, b.calls)
+	}
+	// The emulator knows a stack by the token of its creation. A stack that has the
+	// name and not the token belongs to somebody else.
+	for _, action := range []string{"CreateStack", "DescribeStacks", "DeleteStack"} {
+		b, rs, send := newLife(t, "CreateStack", lifeTemplate(true, 1))
+		b.lost["CreateStack"] = "before cut"
+		send(b.ask("CreateStack"))
+		b.calls, b.creation, b.status = nil, "another creation", "CREATE_COMPLETE"
+		if w := send(b.ask(action)); w.Code != http.StatusBadRequest || len(rs.plans) != 0 || !slices.Equal(b.sent(), []string{"CreateStack Traffic"}) {
+			t.Errorf("%s with the name of another stack: %d %s, sent %v", action, w.Code, w.Body, b.sent())
+		}
+		if w := send(b.ask("DescribeStacks")); w.Code != 0 {
+			t.Errorf("%s: the other stack is not free: %d %s", action, w.Code, w.Body)
+		}
 	}
 	// The answer can name a stack that is not the one of the request.
 	b, rs, send = newLife(t, "CreateChangeSet", lifeTemplate(false, 1))
