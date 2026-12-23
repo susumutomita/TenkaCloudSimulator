@@ -49,12 +49,13 @@ export const voiceRow = item => ({
 
 export const voiceRows = body => Array.isArray(body?.Voices) ? body.Voices.map(voiceRow) : [];
 
-// Every word of the filter must occur in some column.
-export function filterVoices(rows, text) {
+// Every word of the filter must occur in some column as it is shown. The gender
+// is matched from its beginning, because "female" contains "male".
+export function filterVoices(rows, text, genderLabel = gender => gender) {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  return rows.filter(row => {
-    const line = Object.values(row).join(' ').toLowerCase();
-    return words.every(word => line.includes(word));
+  return rows.filter(({gender, ...columns}) => {
+    const line = Object.values(columns).join(' ').toLowerCase(), shown = genderLabel(gender).toLowerCase();
+    return words.every(word => shown.startsWith(word) || line.includes(word));
   });
 }
 

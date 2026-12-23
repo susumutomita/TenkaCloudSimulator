@@ -129,58 +129,60 @@ var pollyVoiceNames = map[string]string{
 	"Vitoria":  "Vitória",
 }
 
-// The language names of the same page. DescribeVoices documents LanguageName
-// only as a "human readable name of the language in English"; the exact words
-// the real service returns were not verified.
+// The words of LanguageName follow the sample responses AWS publishes, not the
+// table headings of the guide: "British English" is in the DescribeVoices
+// example of the pinned model and "US English" in the guide's CLI exercise.
+// The other words use the same form; the guide's document history has most of
+// them. See docs/aws-polly.md for the ones no official text confirms.
 var pollyLanguageNames = map[string]string{
-	"ar-AE":     "Arabic (Gulf)",
+	"ar-AE":     "Gulf Arabic",
 	"arb":       "Arabic",
 	"ca-ES":     "Catalan",
-	"cmn-CN":    "Chinese (Mandarin)",
+	"cmn-CN":    "Chinese Mandarin",
 	"cs-CZ":     "Czech",
 	"cy-GB":     "Welsh",
 	"da-DK":     "Danish",
-	"de-AT":     "German (Austrian)",
-	"de-CH":     "German (Swiss)",
+	"de-AT":     "Austrian German",
+	"de-CH":     "Swiss German",
 	"de-DE":     "German",
-	"en-AU":     "English (Australian)",
-	"en-GB":     "English (British)",
-	"en-GB-WLS": "English (Welsh)",
-	"en-IE":     "English (Ireland)",
-	"en-IN":     "English (Indian)",
-	"en-NZ":     "English (New Zealand)",
-	"en-SG":     "English (Singaporean)",
-	"en-US":     "English (US)",
-	"en-ZA":     "English (South African)",
-	"es-ES":     "Spanish (Spain)",
-	"es-MX":     "Spanish (Mexican)",
-	"es-US":     "Spanish (US)",
+	"en-AU":     "Australian English",
+	"en-GB":     "British English",
+	"en-GB-WLS": "Welsh English",
+	"en-IE":     "Irish English",
+	"en-IN":     "Indian English",
+	"en-NZ":     "New Zealand English",
+	"en-SG":     "Singaporean English",
+	"en-US":     "US English",
+	"en-ZA":     "South African English",
+	"es-ES":     "Castilian Spanish",
+	"es-MX":     "Mexican Spanish",
+	"es-US":     "US Spanish",
 	"fi-FI":     "Finnish",
-	"fr-BE":     "French (Belgian)",
-	"fr-CA":     "French (Canadian)",
+	"fr-BE":     "Belgian French",
+	"fr-CA":     "Canadian French",
 	"fr-FR":     "French",
 	"is-IS":     "Icelandic",
 	"it-IT":     "Italian",
 	"ja-JP":     "Japanese",
 	"ko-KR":     "Korean",
 	"nb-NO":     "Norwegian",
-	"nl-BE":     "Dutch (Belgian)",
+	"nl-BE":     "Belgian Dutch",
 	"nl-NL":     "Dutch",
 	"pl-PL":     "Polish",
-	"pt-BR":     "Portuguese (Brazilian)",
-	"pt-PT":     "Portuguese (European)",
+	"pt-BR":     "Brazilian Portuguese",
+	"pt-PT":     "Portuguese",
 	"ro-RO":     "Romanian",
 	"ru-RU":     "Russian",
 	"sv-SE":     "Swedish",
 	"tr-TR":     "Turkish",
-	"yue-CN":    "Chinese (Cantonese)",
+	"yue-CN":    "Cantonese",
 }
 
 // pollyEngines are the engines in the order DescribeVoices reports them, with
-// the Regions of the simulator that offer each: neural-voices.html,
+// the Regions of the simulator that offer each (nil is all): neural-voices.html,
 // generative-voices.html and long-form-voices.html of the Developer Guide,
-// section "Feature and region compatibility". No page limits the standard
-// engine.
+// section "Feature and region compatibility". The list of
+// standard-voices.html holds all four Regions.
 var pollyEngines = []struct {
 	name, letter string
 	regions      []string
@@ -216,7 +218,7 @@ func pollyVoices(q *request) (map[string]any, error) {
 				engines = append(engines, e.name)
 			}
 		}
-		if len(engines) == 0 || engine != "" && !slices.Contains(engines, any(engine)) {
+		if engine != "" && !slices.Contains(engines, any(engine)) {
 			continue
 		}
 		name := id

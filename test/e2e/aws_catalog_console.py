@@ -217,6 +217,8 @@ def check_polly_voices(page, team):
     [kajal] = [v for v in voices if v['Id'] == 'Kajal']
     expect_record(page, {'Voice ID': 'Kajal', 'Gender': kajal['Gender'], 'Language': '%s (%s)' % (kajal['LanguageName'], kajal['LanguageCode']),
                          'Additional languages': ', '.join(kajal['AdditionalLanguageCodes']), 'Engines': ', '.join(kajal['SupportedEngines'])})
+    page.get_by_label('Filter voices', exact=True).fill('male')
+    expect(page.get_by_text('%d matches' % sum(v['Gender'] == 'Male' for v in voices), exact=True).first).to_be_visible()
     page.get_by_label('Filter voices', exact=True).fill('no such voice')
     expect(page.get_by_text('No voices match your filter.', exact=True)).to_be_visible()
     page.get_by_label('Filter voices', exact=True).fill('')

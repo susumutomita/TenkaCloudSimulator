@@ -41,11 +41,11 @@ test('errors prefer the service message', () => {
 });
 
 test('voices report only what the service returned and are found by any column', () => {
-  const kajal = {Id: 'Kajal', Name: 'Kajal', Gender: 'Female', LanguageCode: 'en-IN', LanguageName: 'English (Indian)',
+  const kajal = {Id: 'Kajal', Name: 'Kajal', Gender: 'Female', LanguageCode: 'en-IN', LanguageName: 'Indian English',
     AdditionalLanguageCodes: ['hi-IN'], SupportedEngines: ['generative', 'neural']};
   const celine = {Id: 'Celine', Name: 'Céline', Gender: 'Female', LanguageCode: 'fr-FR', LanguageName: 'French', SupportedEngines: ['standard']};
   const rows = voiceRows({Voices: [kajal, celine]});
-  assert.deepEqual(rows[0], {id: 'Kajal', name: 'Kajal', gender: 'Female', language: 'English (Indian) (en-IN)', also: 'hi-IN', engines: 'generative, neural'});
+  assert.deepEqual(rows[0], {id: 'Kajal', name: 'Kajal', gender: 'Female', language: 'Indian English (en-IN)', also: 'hi-IN', engines: 'generative, neural'});
   assert.equal(rows[1].also, '');
   assert.deepEqual(voiceRow({Id: 'x'}), {id: 'x', name: '', gender: '', language: '', also: '', engines: ''});
   assert.deepEqual(voiceRows({}), []);
@@ -55,4 +55,16 @@ test('voices report only what the service returned and are found by any column',
   assert.equal(found('céline'), 'Celine');
   assert.equal(found('english neural'), 'Kajal');
   assert.equal(found('french neural'), '');
+});
+
+test('the gender filter follows the shown label and never finds "male" inside "female"', () => {
+  const rows = voiceRows({Voices: [{Id: 'Ruth', Gender: 'Female'}, {Id: 'Joey', Gender: 'Male'}]});
+  const found = (text, label) => filterVoices(rows, text, label).map(row => row.id).join();
+  assert.equal(found('Male'), 'Joey');
+  assert.equal(found('female'), 'Ruth');
+  assert.equal(found('fem'), 'Ruth');
+  const japanese = gender => gender === 'Female' ? '女性' : '男性';
+  assert.equal(found('男性', japanese), 'Joey');
+  assert.equal(found('女', japanese), 'Ruth');
+  assert.equal(found('female', japanese), '');
 });

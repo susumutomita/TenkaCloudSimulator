@@ -24,13 +24,15 @@ export default function PollyLexicons({region, request, onPending}) {
   const [busy, setBusy] = useState(false);
   // null until the Region's list has been read.
   const [voices, setVoices] = useState(null);
+  const [voicesError, setVoicesError] = useState('');
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(1);
   const active = useRef(null);
-  useEffect(() => {refresh().then(open => open && loadVoices()); return () => {if (active.current) {active.current.abort(); active.current = null; onPending(false);}};}, []);
-  async function send(method, path, body) {
+  useEffect(() => {let open = true; refresh().then(() => open && loadVoices()); return () => {open = false; if (active.current) {active.current.abort(); active.current = null; onPending(false);}};}, []);
+  // A failure is reported beside the table or form that asked.
+  async function send(method, path, body, report = showLexiconError) {
     const controller = new AbortController();
-    active.current = controller; setBusy(true); onPending(true); setFeedback(null);
+    active.current = controller; setBusy(true); onPending(true); report('');
     try {
       const response = await request(path, {method, signal: controller.signal,
         headers: {'Content-Type': 'application/json', 'X-Simulator-Service': 'polly', 'X-Simulator-Region': region},
@@ -40,11 +42,14 @@ export default function PollyLexicons({region, request, onPending}) {
       if (!response.ok) throw Error(lexiconError(result, response.status));
       return active.current === controller ? result : null;
     } catch (error) {
-      if (active.current === controller) setFeedback({type: 'error', message: error.message});
+      if (active.current === controller) report(error.message);
       return null;
     } finally {
       if (active.current === controller) {active.current = null; setBusy(false); onPending(false);}
     }
+  }
+  function showLexiconError(message) {
+    setFeedback(message ? {type: 'error', message} : null);
   }
   async function refresh() {
     const result = await send('GET', '/v1/lexicons');
@@ -52,7 +57,7 @@ export default function PollyLexicons({region, request, onPending}) {
     return result !== null;
   }
   async function loadVoices() {
-    const result = await send('GET', '/v1/voices');
+    const result = await send('GET', '/v1/voices', undefined, setVoicesError);
     if (result) setVoices(voiceRows(result));
   }
   async function load(item) {
@@ -62,17 +67,16 @@ export default function PollyLexicons({region, request, onPending}) {
   }
   async function save() {
     if (await send('PUT', lexiconPath(name), {Content: content}) === null) return;
-    setFeedback({type: 'success', message: t('Lexicon saved', 'レキシコンを保存しました')});
-    await refresh();
+    if (await refresh()) setFeedback({type: 'success', message: t('Lexicon saved', 'レキシコンを保存しました')});
   }
   async function remove() {
     if (await send('DELETE', lexiconPath(selected.name)) === null) return;
     setSelected(null); setName(''); setContent('');
-    setFeedback({type: 'success', message: t('Lexicon deleted', 'レキシコンを削除しました')});
-    await refresh();
+    if (await refresh()) setFeedback({type: 'success', message: t('Lexicon deleted', 'レキシコンを削除しました')});
   }
   const length = lexiconContentLength(content);
-  const found = filterVoices(voices || [], filter);
+  const genderLabel = gender => gender === 'Female' ? t('Female', '女性') : t('Male', '男性');
+  const found = filterVoices(voices || [], filter, genderLabel);
   return <SpaceBetween size="m">
     <Alert type="info">{t('Speech synthesis is not available: the simulator has no speech engine, so no listed voice can speak, synthesis tasks are refused and stored lexicons are never applied.',
       '音声合成は利用できません。シミュレーターには音声エンジンがないため、一覧の音声は発話できず、合成タスクは拒否され、保存したレキシコンは適用されません。')}</Alert>
@@ -105,6 +109,7 @@ export default function PollyLexicons({region, request, onPending}) {
     </Container>
     <Container header={<Header variant="h2" counter={voices ? '(' + voices.length + ')' : undefined} description={t('Published voices and the engines this Region offers for them.', '公開されている音声と、このリージョンで使えるエンジンです。')}
       actions={<Button disabled={busy} ariaLabel={t('Refresh voices', '音声の一覧を更新')} onClick={loadVoices}>{t('Refresh', '更新')}</Button>}>{t('Voices', '音声')}</Header>}>
+      {voicesError && <Alert type="error">{voicesError}</Alert>}
       <Table items={found.slice((page - 1) * 10, page * 10)} trackBy="id" variant="embedded" loading={busy && !voices} loadingText={t('Loading voices', '音声を読み込み中')}
         ariaLabels={{tableLabel: t('Voices', '音声')}}
         filter={<TextFilter filteringText={filter} filteringPlaceholder={t('Find voices', '音声を検索')} filteringAriaLabel={t('Filter voices', '音声を絞り込む')}
@@ -116,7 +121,7 @@ export default function PollyLexicons({region, request, onPending}) {
         columnDefinitions={[
           {id: 'name', header: t('Name', '名前'), cell: row => row.name, minWidth: 110},
           {id: 'id', header: t('Voice ID', '音声 ID'), cell: row => row.id, minWidth: 110},
-          {id: 'gender', header: t('Gender', '性別'), cell: row => row.gender === 'Female' ? t('Female', '女性') : t('Male', '男性'), minWidth: 90},
+          {id: 'gender', header: t('Gender', '性別'), cell: row => genderLabel(row.gender), minWidth: 90},
           {id: 'language', header: t('Language', '言語'), cell: row => row.language, minWidth: 200},
           {id: 'also', header: t('Additional languages', '追加の言語'), cell: row => row.also || '-', minWidth: 160},
           {id: 'engines', header: t('Engines', 'エンジン'), cell: row => row.engines, minWidth: 220}]}/>

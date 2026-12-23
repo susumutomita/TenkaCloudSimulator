@@ -45,7 +45,7 @@ def main():
             voices = [v for page in polly.get_paginator('describe_voices').paginate() for v in page['Voices']]
             assert len(voices) == 100, len(voices)
             joanna = next(v for v in voices if v['Id'] == 'Joanna')
-            assert joanna == {'Id': 'Joanna', 'Name': 'Joanna', 'Gender': 'Female', 'LanguageCode': 'en-US', 'LanguageName': 'English (US)',
+            assert joanna == {'Id': 'Joanna', 'Name': 'Joanna', 'Gender': 'Female', 'LanguageCode': 'en-US', 'LanguageName': 'US English',
                               'SupportedEngines': ['generative', 'neural', 'standard']}, joanna
             hindi = call(polly, 'describe_voices', LanguageCode='hi-IN', IncludeAdditionalLanguageCodes=True)['Voices']
             assert [(v['Id'], v['AdditionalLanguageCodes']) for v in hindi] == [('Aditi', ['hi-IN']), ('Kajal', ['hi-IN'])], hindi
