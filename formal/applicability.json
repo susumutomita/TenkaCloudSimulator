@@ -117,6 +117,25 @@
       "models": []
     },
     {
+      "path": "test/e2e/aws_catalog_console.py",
+      "sha256": "084c6d703176674efe75a4e8d2067d608445f013ea934922204f124fe9129fae",
+      "disposition": "modeled",
+      "reason": "The browser sweep of the catalog expects a count where a list has answered, and only the name of a page that has asked for none. Everything else that it checks is unchanged.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
+    },
+    {
       "path": "tools/console/bundle-digests.json",
       "sha256": "fa0d17b22bb81a29e86ea51a1e624d9f4ad4f4921e0d24e3c79c30dc02010349",
       "disposition": "modeled",
