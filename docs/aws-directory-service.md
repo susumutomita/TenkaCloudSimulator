@@ -59,12 +59,12 @@ Call EnableDirectoryDataAccess first. Every operation needs `ds:AccessDSData` an
 - `Realm` and `MemberRealm` accept the directory's own domain only: accounts of a trusted domain are not read.
 - `OtherAttributes` is refused, and `DistinguishedName` is left out.
 - The built-in and AWS Delegated groups are not created, so `GroupScope` `BuiltinLocal` is refused.
-- `ClientToken` is compared for 24 hours on CreateUser, CreateGroup and AddGroupMember. The other operations do not compare it.
-- The `ds-data` condition keys are not evaluated.
+- `ClientToken` is compared for 8 hours, the documented lifetime, on CreateUser, CreateGroup and AddGroupMember. A repeated request answers `ConflictException` when the account it created is gone, also when another kind of account has taken the name. The other operations do not compare it.
+- An IAM policy with a `ds-data:*` condition key is refused, so it never grants access without the condition.
 - Amazon WorkSpaces and other services of the simulator do not use these directories.
 
 ## Not served
 
 These answer HTTP 501 `UnknownOperationException`: Simple AD, AD Connector, hybrid and shared directories, snapshots, further Regions, domain controllers, conditional forwarders, IP routes, LDAPS, RADIUS, client authentication, log forwarding, event topics, schema extensions, settings, single sign-on, UpdateTrust and GetDirectoryLimits, and the ds-data operations SearchUsers and SearchGroups.
 
-IAM actions and resources follow the service authorization references of [Directory Service](https://docs.aws.amazon.com/service-authorization/latest/reference/list_awsdirectoryservice.html) and [Directory Service Data](https://docs.aws.amazon.com/service-authorization/latest/reference/list_awsdirectoryservicedata.html).
+IAM actions and resources follow the service authorization references of [Directory Service](https://docs.aws.amazon.com/service-authorization/latest/reference/list_awsdirectoryservice.html) and [Directory Service Data](https://docs.aws.amazon.com/service-authorization/latest/reference/list_ds-data.html).

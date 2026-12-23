@@ -1468,17 +1468,7 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	defer tx.Rollback()
 	if token != "" {
 		var previous, arn string
-		lifetime := int64(idempotencyLifetime)
-		if r.Service == "appflow" {
-			// The AppFlow API reference states 8 hours for a clientToken, and
-			// appFlowUpdateToken drops AppFlow token rows at that age.
-			lifetime = int64(appFlowTokenLife / time.Second)
-		}
-		if r.Service == "m2" && q.op.Name == "CreateEnvironment" {
-			// The CreateEnvironment clientToken expires after one hour.
-			lifetime = m2EnvironmentTokenLife
-		}
-		err := tx.QueryRow("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-lifetime).Scan(&previous, &arn)
+		err := tx.QueryRow("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-tokenLifetime(r.Service, q.op.Name)).Scan(&previous, &arn)
 		if err == nil {
 			if previous != request {
 				if r.Service == "billingconductor" {
@@ -1494,8 +1484,10 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 				}
 				return nil, &fault{kind: "mismatch", message: "The client token was already used with different parameters."}
 			}
+			// An ARN made of a name can meanwhile belong to another kind: a
+			// Directory Service Data group can take a deleted user's name.
 			existing, err := findARN(tx, r.Service, arn)
-			if err != nil {
+			if err != nil || existing.Kind != r.Kind {
 				return nil, &fault{kind: "conflict", message: "The resource created with this client token no longer exists."}
 			}
 			res.advance(existing, q.now())
@@ -1664,10 +1656,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		}
 	}
 	if token != "" {
-		// AppFlow forgets a token after 8 hours, so its rows leave at that age;
-		// a row left until 24 hours would collide with the insert below.
-		// AWS Mainframe Modernization CreateEnvironment tokens leave after one hour.
-		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE (service!='efs' OR operation!='CreateFileSystem') AND created<=? OR service='appflow' AND created<=? OR service='m2' AND operation='CreateEnvironment' AND created<=?", q.now().Unix()-idempotencyLifetime, q.now().Unix()-int64(appFlowTokenLife/time.Second), q.now().Unix()-m2EnvironmentTokenLife); err != nil {
+		// The operation's own tokens leave at its tokenLifetime: a row left
+		// until 24 hours would collide with the insert below.
+		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE (service!='efs' OR operation!='CreateFileSystem') AND (created<=? OR service=? AND operation=? AND created<=?)", q.now().Unix()-idempotencyLifetime, r.Service, q.op.Name, q.now().Unix()-tokenLifetime(r.Service, q.op.Name)); err != nil {
 			return nil, err
 		}
 		var rows int

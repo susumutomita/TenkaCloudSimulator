@@ -3,6 +3,7 @@ package catalog
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 const dirPassword, dirTrustPassword = "Ordinary.Synthetic8", "synthetic trust 1"
@@ -80,9 +81,11 @@ func TestDirectoryServiceTrustsAndAccounts(t *testing.T) {
 		t.Fatalf("denied %v", denied)
 	}
 	h.policy.deny = map[string]bool{}
-	sid := data("/Users/CreateUser", 200, "", corp, in{"SAMAccountName": "Ana", "GivenName": "Ana"})["SID"]
+	ana := in{"SAMAccountName": "Ana", "GivenName": "Ana", "ClientToken": "once"}
+	sid := data("/Users/CreateUser", 200, "", corp, ana)["SID"]
 	data("/Groups/CreateGroup", 409, "ConflictException", corp, in{"SAMAccountName": "ANA"})
 	data("/Users/UpdateUser", 400, "ValidationException", corp, in{"SAMAccountName": "ana", "GivenName": "B", "UpdateType": "ADD"})
+	ds("ResetUserPassword", "EntityDoesNotExistException", in{"DirectoryId": "d-0000000000", "UserName": "ana", "NewPassword": dirPassword})
 	ds("ResetUserPassword", "InvalidPasswordException", in{"DirectoryId": corp, "UserName": "ana", "NewPassword": "short"})
 	ds("ResetUserPassword", "", in{"DirectoryId": corp, "UserName": "ANA", "NewPassword": dirPassword})
 	if user := data("/Users/DescribeUser", 200, "", corp, in{"SAMAccountName": "ana"}); user["Enabled"] != true || user["SID"] != sid || user["UserPrincipalName"] != "Ana@corp.example.com" {
@@ -100,6 +103,15 @@ func TestDirectoryServiceTrustsAndAccounts(t *testing.T) {
 	data("/Users/DeleteUser", 200, "", corp, in{"SAMAccountName": "ana"})
 	if left := data("/GroupMemberships/ListGroupMembers", 200, "", corp, in{"SAMAccountName": "ops"}); len(left["Members"].([]any)) != 0 {
 		t.Fatalf("members %v", left)
+	}
+	// The token's user is gone and a group has its name; after 8 hours the
+	// token is new again.
+	data("/Groups/CreateGroup", 200, "", corp, in{"SAMAccountName": "ana"})
+	data("/Users/CreateUser", 409, "ConflictException", corp, ana)
+	data("/Groups/DeleteGroup", 200, "", corp, in{"SAMAccountName": "ana"})
+	h.now = h.now.Add(8 * time.Hour)
+	if again := data("/Users/CreateUser", 200, "", corp, ana); again["SID"] == sid {
+		t.Fatalf("user %v has the SID of the deleted one", again)
 	}
 	var clear int
 	if err := h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE instr(document,?) OR instr(document,?)", dirPassword, dirTrustPassword).Scan(&clear); err != nil || clear != 0 {

@@ -19,6 +19,21 @@ const (
 	idempotencyLifetime = 24 * 3600
 )
 
+// tokenLifetime is how many seconds create recognizes a client token of
+// the operation: what the API reference states, else idempotencyLifetime.
+func tokenLifetime(service, operation string) int64 {
+	switch {
+	case service == "appflow":
+		// appFlowUpdateToken drops AppFlow token rows at the same age.
+		return int64(appFlowTokenLife / time.Second)
+	case service == directoryDataModel:
+		return 8 * 3600
+	case service == "m2" && operation == "CreateEnvironment":
+		return m2EnvironmentTokenLife
+	}
+	return idempotencyLifetime
+}
+
 // row is one persisted resource. Document holds stored-JSON members of the
 // official resource shape; Tags holds the resource tag map.
 type row struct {

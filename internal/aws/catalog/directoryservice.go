@@ -102,7 +102,7 @@ func (q *request) directoryARN(id string) string {
 func (q *request) directoryRow(id string) (row, error) {
 	r, err := findIdentity(q.e.store.db, directoryModel, q.region, "directory", "", id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return row{}, &fault{kind: "notfound", message: "The directory " + id + " does not exist."}
+		return row{}, &fault{kind: "notfound", code: "EntityDoesNotExistException", message: "The directory " + id + " does not exist."}
 	}
 	return r, err
 }

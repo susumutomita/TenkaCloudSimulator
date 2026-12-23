@@ -52,7 +52,7 @@ var directoryServiceData = &Service{
 		"UpdateType ADD refuses an attribute that has a value, REMOVE clears the named attribute whatever value is sent, and REPLACE sets it, also when UpdateType is absent.",
 		"A Global group holds users and Global groups, a Universal group also Universal groups, and a DomainLocal group also DomainLocal groups. UpdateGroup refuses a scope that would break this rule for the group, its members or the groups it is in, and a direct change between Global and DomainLocal. ListGroupsForMember and ListGroupMembers list direct memberships only.",
 		"A directory holds 100 users with Admin and 100 groups, and a group 100 members. A page holds at most 100 results.",
-		"ClientToken is compared for 24 hours on CreateUser, CreateGroup and AddGroupMember; the other operations do not compare it. The ds-data condition keys (SAMAccountName, MemberName, Realm, Identifier) are not evaluated.",
+		"ClientToken is compared for 8 hours on CreateUser, CreateGroup and AddGroupMember; the other operations do not compare it. An IAM policy with a ds-data condition key (SAMAccountName, MemberName, Realm, Identifier) is refused.",
 	},
 }
 
