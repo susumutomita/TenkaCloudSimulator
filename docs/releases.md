@@ -57,11 +57,19 @@ a delegated deployment or a federated sign-in.
 
 GitHub cancels a native smoke job when no hosted runner takes it, most often
 for macOS on arm64. The workflow then publishes nothing. When the run has ended,
-check that the cancelled job has no steps (`gh run view <run> --json jobs`) and
-that no release or draft exists for the tag, then repeat only what did not
-succeed with `gh run rerun <run> --failed`. The tag, the commit and the built
-artifacts stay the same. A smoke job that ran and failed is a defect of the
-candidate: do not repeat it.
+list every job that did not succeed:
+
+```sh
+gh run view <run> --json jobs --jq '.jobs[]
+  | select(.conclusion != "success" and .conclusion != "skipped")
+  | "\(.name): \(.conclusion), \(.steps | length) steps"'
+```
+
+If every line is a native smoke job that was cancelled with 0 steps, and no
+release or draft exists for the tag, `gh run rerun <run> --failed` repeats those
+jobs and publishes after they succeed. The tag, the commit and the built
+artifacts stay the same. The command repeats every unsuccessful job, so do not
+use it when the list has another job: that failure is a defect to correct.
 
 ## Prepare from a fixed source
 

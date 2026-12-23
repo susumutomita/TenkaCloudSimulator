@@ -11,7 +11,7 @@
     },
     {
       "path": "docs/releases.md",
-      "sha256": "3c50705c55686e4356cef8945114221e414b2547708d9122b259fa743de52a1b",
+      "sha256": "9a95519a3f6ea78a68c02aab1b171b82b02d1a636a37dd78a3514ad914562e50",
       "disposition": "documentation",
       "reason": "Which hosted runner executes the release checks, how often a check without a runner is repeated and how long a job may take. No simulator state or model input.",
       "models": []
