@@ -99,11 +99,6 @@ def run_steps(team, fixture, steps, saved, called, token=None):
             for path, expected in step.get('expect', {}).items():
                 assert lookup(response, path) == substitute(expected, saved), (step['control'], response)
             continue
-        if 'control' in step:
-            response = team.control('POST', step['control'], substitute(step['args'], saved), token)
-            for path, expected in step['expect'].items():
-                assert lookup(response, path) == substitute(expected, saved), (step['control'], path, response)
-            continue
         name = step.get('client', fixture['client'])
         if name not in clients:
             config = None
