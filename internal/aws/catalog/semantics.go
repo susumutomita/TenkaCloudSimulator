@@ -53,6 +53,8 @@ type request struct {
 	useErr error
 	// ancestorRow is the row an operation's Ancestor member resolved to.
 	ancestorRow *row
+	// passed holds the roles of NotePassRoles the caller may pass.
+	passed map[string]bool
 	// owner is the parent resolved before parentRow runs: the new parent of the
 	// child that childRows prepares, whose row is not stored yet, or the parent
 	// that a Preflight read from another service (Resource.ParentService).
@@ -170,6 +172,18 @@ func (q *request) execute() (map[string]any, error) {
 			if err := q.authorizeAction("iam:PassRole", role); err != nil {
 				return nil, err
 			}
+		}
+	}
+	for _, path := range q.op.NotePassRoles {
+		for _, role := range refValues(q.input, path) {
+			decision, err := q.e.cfg.Authorize(q.ctx, q.principal, "iam:PassRole", role)
+			if err != nil {
+				return nil, err
+			}
+			if q.passed == nil {
+				q.passed = map[string]bool{}
+			}
+			q.passed[role] = decision == "allowed"
 		}
 	}
 	if q.b.spec.Model == "appflow" {

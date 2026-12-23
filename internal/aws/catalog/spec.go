@@ -126,6 +126,10 @@ type Op struct {
 	// Resource.Refs, that hold role ARNs the caller hands to the service. The
 	// caller must be allowed iam:PassRole on each of them.
 	PassRoles []string
+	// NotePassRoles is PassRoles for an operation that existed before its
+	// service used the role: the request needs no new permission, and
+	// request.passed tells Record which roles the caller may pass.
+	NotePassRoles []string
 	// AuthorizeEach returns, in place of AuthorizeResource, every ARN the
 	// request must be allowed on, for an operation whose reference entry
 	// lists more than one resource type.

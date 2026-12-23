@@ -6712,8 +6712,10 @@
         "internal/aws/catalog/discovery_agents.go",
         "internal/aws/catalog/discovery_tasks.go",
         "internal/aws/catalog/lattice_targets.go",
+        "internal/aws/catalog/dlm_runs.go",
         "internal/aws/catalog/ebs_direct.go",
         "internal/aws/catalog/ebs_store.go",
+        "internal/aws/dlm_role.go",
         "internal/aws/ec2_volumes.go",
         "internal/aws/inspector_functions.go",
         "internal/aws/lattice_target.go",
@@ -51292,7 +51294,7 @@
         "DeleteLeavesNothing",
         "StepExpansion"
       ],
-      "limits": "The finite model checks that a schedule read lists only times strictly after the clock, only for an enabled policy, completely, that a refused call stores nothing, that deletion leaves no row, and that a cron step a/n runs to the end of the field range. The expansion is modelled on a three-value field only; the Go tests cover real fields, interval slots and calendar search. That no snapshot is created is not modelled: it holds because no code path creates one, and is stated in the documentation. The model abstracts the HTTP wire, authorization, Regions and SQLite.",
+      "limits": "The finite model checks that a schedule read lists only times strictly after the clock, only for an enabled policy, completely, that a refused call stores nothing, that deletion leaves no row, and that a cron step a/n runs to the end of the field range. The expansion is modelled on a three-value field only; the Go tests cover real fields, interval slots and calendar search. The runs of a policy in dlm_runs.go, which create and delete snapshots, are not modelled; a Go test covers them. The model abstracts the HTTP wire, authorization, Regions and SQLite.",
       "source_scope": [
         "internal/aws/catalog/cron.go",
         "internal/aws/catalog/dlm_schedule.go",

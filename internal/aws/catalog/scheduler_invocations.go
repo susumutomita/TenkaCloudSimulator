@@ -215,11 +215,24 @@ func (e *Engine) RunSchedules(ctx context.Context) {
 	running.Wait()
 }
 
-// scheduleWorker is the one loop that invokes targets. It knows since when it
-// has run without a break, which tells a missed time from a late one.
+// workerClock knows since when a worker loop has run without a break, which
+// tells a missed time from a late one.
+type workerClock struct{ since, seen time.Time }
+
+// tick starts one pass of the loop and returns its time; end ends it. The times
+// lack the monotonic clock, which stands still while a host sleeps.
+func (c *workerClock) tick(clock func() time.Time) (now time.Time, end func()) {
+	now = clock().Round(0)
+	if now.Sub(c.seen) > schedulerPrecision {
+		c.since = now // The process has started, or its host was suspended.
+	}
+	return now, func() { c.seen = clock().Round(0) }
+}
+
+// scheduleWorker is the one loop that invokes targets.
 type scheduleWorker struct {
-	e           *Engine
-	since, seen time.Time
+	e *Engine
+	workerClock
 }
 
 // invokeDue makes one attempt for every due invocation, up to a batch: new
@@ -227,12 +240,8 @@ type scheduleWorker struct {
 // share of the batch kept for retries, so that these always end. An attempt
 // that the store cannot record is undone and made again.
 func (w *scheduleWorker) invokeDue(ctx context.Context) {
-	// Wall time without the monotonic clock, which stands still while a host sleeps.
-	now := w.e.cfg.Now().Round(0)
-	if now.Sub(w.seen) > schedulerPrecision {
-		w.since = now // The process has started, or its host was suspended.
-	}
-	defer func() { w.seen = w.e.cfg.Now().Round(0) }()
+	now, end := w.tick(w.e.cfg.Now)
+	defer end()
 	rows, err := w.e.store.db.QueryContext(ctx, `SELECT schedule, scheduled FROM
  (SELECT schedule, scheduled, due, attempts>0 AS retry, row_number() OVER (PARTITION BY attempts>0 ORDER BY due) AS place FROM aws_scheduler_invocations WHERE due<=?1)
  ORDER BY place > CASE WHEN retry THEN ?2 ELSE ?3-?2 END, retry, due LIMIT ?3`, now.UnixMilli(), schedulerRetryShare, schedulerBatch)

@@ -89,6 +89,9 @@ type Config struct {
 	// Scheduler lets EventBridge Scheduler assume execution roles and invoke
 	// the native targets. nil refuses creating and updating schedules.
 	Scheduler *SchedulerTargets
+	// DLMRole returns what the execution role of a lifecycle policy allows. A
+	// role that cannot be used is a *DLMRefusal. nil runs no policy.
+	DLMRole func(ctx context.Context, tx *sql.Tx, roleARN string) (func(action, resource string) bool, error)
 	// SocialEventPublish publishes one AWS End User Messaging Social event on a
 	// Standard SNS topic whose policy allows the service to publish, inside the
 	// caller's transaction, and returns the SNS message ID. A topic that cannot
@@ -409,6 +412,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == pipesModel {
 			if _, err := db.Exec(pipesSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "dlm" {
+			if _, err := db.Exec(dlmSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -872,7 +880,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
-		if spec.Model == ebsModel {
+		if spec.Model == ebsModel || spec.Model == "dlm" {
 			if err := InitEBSStorage(db); err != nil {
 				return nil, err
 			}

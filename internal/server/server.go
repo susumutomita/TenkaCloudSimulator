@@ -289,6 +289,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.LatticeLambda = aws.LatticeLambda(func() *aws.Gateway { return gateway })
 	catalogConfig.AppSyncLambda = aws.AppSyncLambda(func() *aws.Gateway { return gateway })
 	catalogConfig.Scheduler = aws.SchedulerTargets(func() *aws.Gateway { return gateway })
+	catalogConfig.DLMRole = aws.LocalDLMRole
 	catalogConfig.Pipes = aws.LocalPipes(func() *aws.Gateway { return gateway })
 	catalogConfig.RTBResponder = aws.RTBResponder(func() *aws.Gateway { return gateway })
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay
@@ -557,6 +558,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(schedulesDone); catalogEngine.RunSchedules(healthContext) }()
 	smsEventsDone := make(chan struct{})
 	go func() { defer close(smsEventsDone); catalogEngine.RunSMSEvents(healthContext) }()
+	lifecycleDone := make(chan struct{})
+	go func() { defer close(lifecycleDone); catalogEngine.RunLifecyclePolicies(healthContext) }()
 	pipesDone := make(chan struct{})
 	go func() {
 		defer close(pipesDone)
@@ -586,6 +589,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		}
 		<-schedulesDone
 		<-smsEventsDone
+		<-lifecycleDone
 		<-pipesDone
 		<-scalingDone
 		<-batchDone
