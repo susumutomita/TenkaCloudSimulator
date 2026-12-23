@@ -345,7 +345,9 @@ func (p *ampPass) budgets(db querier, region, workspace string) error {
 		(SELECT arn FROM aws_catalog_resources WHERE service='amp' AND region=? AND kind='ruleGroupsNamespace' AND parent=?)`, region, workspace).Scan(&p.live); err != nil {
 		return err
 	}
-	rows, err := db.Query("SELECT workspace=?, labels FROM aws_amp_recorded_series", p.workspace)
+	// storeSamples removes a series without a sample inside the retention with the next samples; it must not prevent them.
+	rows, err := db.Query(`SELECT workspace=?, labels FROM aws_amp_recorded_series s
+		WHERE EXISTS (SELECT 1 FROM aws_amp_recorded_samples WHERE series=s.id AND ts_ms>=?)`, p.workspace, p.now-ampRetention.Milliseconds())
 	if err != nil {
 		return err
 	}

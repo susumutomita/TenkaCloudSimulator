@@ -126,6 +126,21 @@ func TestManagedPrometheusRecordingRulesAndRanges(t *testing.T) {
 	if got := ampCount(t, h, "aws_amp_recorded_samples"); got == 0 || got > 10 || ampCount(t, h, "aws_amp_samples") != written+2 {
 		t.Fatal(got, ampCount(t, h, "aws_amp_samples"))
 	}
+	// Series past the retention do not use up the bound: as many new ones are recorded in their place.
+	h.now = h.now.Add(ampRetention + time.Hour)
+	ampRecordedSeries = ampCount(t, h, "aws_amp_recorded_series")
+	var fleet []ampTestSeries
+	for i := range ampRecordedSeries - 1 {
+		fleet = append(fleet, ampTestSeries{[][2]string{{"__name__", "fleet"}, {"instance", fmt.Sprint(i)}}, [][2]float64{{1, float64(h.now.UnixMilli())}}})
+	}
+	expect(t, h.ampWrite("us-east-1", id, ampWriteRequest(fleet...)), 200, "")
+	fleetRules := ampB64("groups:\n  - name: fleet\n    rules:\n      - record: fleet:same\n        expr: fleet\n")
+	expect(t, h.rest("amp", "PUT", "/workspaces/"+id+"/rulegroupsnamespaces/ops", map[string]any{"data": fleetRules}), 202, "")
+	h.now = h.now.Add(2 * time.Minute)
+	shows(h.ampQueryAt("us-east-1", id, "count(fleet:same)", ""), fmt.Sprintf(`,"%d"]`, ampRecordedSeries-1))
+	if got := ampCount(t, h, "aws_amp_recorded_series"); got != ampRecordedSeries-1 {
+		t.Fatal(got, "recorded series are stored")
+	}
 	expect(t, h.rest("amp", "DELETE", "/workspaces/"+id, nil), 202, "")
 	if left := ampCount(t, h, "aws_amp_recorded_series") + ampCount(t, h, "aws_amp_recorded_samples") + ampCount(t, h, "aws_amp_rule_groups"); left != 0 {
 		t.Fatal(left, "rows survived the workspace")
