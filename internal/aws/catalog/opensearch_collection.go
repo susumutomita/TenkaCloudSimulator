@@ -118,7 +118,7 @@ func (e *Engine) aossServe(w http.ResponseWriter, r *http.Request, b *binding) e
 	if err != nil {
 		return err
 	}
-	if !aossCovered(policies, "collection", "collection/"+collection.Name, "", nil) {
+	if !aossCovered(policies, "collection", []string{"collection", collection.Name}, "", nil) {
 		w.Header().Set("X-Aoss-Response-Hint", "X01:network-policy-deny")
 		return openSearchRefuse(http.StatusUnauthorized, "", "No network policy opens the collection %s to public networks.", collection.Name)
 	}
@@ -130,7 +130,7 @@ func (e *Engine) aossServe(w http.ResponseWriter, r *http.Request, b *binding) e
 		return err
 	}
 	caller := func(named string) bool { return latticeCallerIs(named, e.cfg.Account, principal) }
-	if !aossCovered(policies, "index", "index/"+collection.Name+"/"+target.path[0], operation.permission, caller) {
+	if !aossCovered(policies, "index", []string{"index", collection.Name, target.path[0]}, operation.permission, caller) {
 		w.Header().Set("X-Aoss-Response-Hint", "X01:gw-helper-deny")
 		return openSearchRefuse(http.StatusForbidden, "", "No data access policy grants %s on the index %s of the collection %s to the caller.", operation.permission, target.path[0], collection.Name)
 	}

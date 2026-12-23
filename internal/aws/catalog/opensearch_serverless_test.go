@@ -50,10 +50,13 @@ func TestOpenSearchServerlessCollectionServesDocumentsUnderItsPolicies(t *testin
 	expect(t, call("CreateCollection", books), 400, "ValidationException") // no encryption policy
 	ok("CreateSecurityPolicy", policy("encryption", "book-policy", `{`+collections+`,"AWSOwnedKey":true}`))
 	expect(t, call("CreateCollection", map[string]any{"name": "books", "type": "TIMESERIES"}), 501, "UnknownOperationException")
+	h.policy.deny = map[string]bool{"aoss:TagResource": true}
+	expect(t, call("CreateCollection", map[string]any{"name": "books", "type": "SEARCH", "tags": []any{map[string]any{"key": "team", "value": "a"}}}), 403, "AccessDeniedException")
 	id := str(ok("CreateCollection", books)["createCollectionDetail"].(map[string]any)["id"])
 	if again := ok("CreateCollection", books)["createCollectionDetail"].(map[string]any); again["id"] != id || again["status"] != "ACTIVE" {
 		t.Fatalf("replay %v", again)
 	}
+	h.policy.deny = nil
 
 	send := func(principal, method, target, body string) reply {
 		req := httptest.NewRequest(method, target, strings.NewReader(body))
@@ -71,7 +74,7 @@ func TestOpenSearchServerlessCollectionServesDocumentsUnderItsPolicies(t *testin
 	endpoint := at.Path
 	check := func(r reply, status int, hint string) {
 		t.Helper()
-		if r.status != status || r.header.Get("X-Aoss-Response-Hint") != hint {
+		if r.status != status || r.header.Get("X-Aoss-Response-Hint") != hint || r.header.Get("Content-Type") != "application/json" {
 			t.Fatalf("got %d %v %s, want %d %q", r.status, r.header, r.raw, status, hint)
 		}
 	}
@@ -81,6 +84,13 @@ func TestOpenSearchServerlessCollectionServesDocumentsUnderItsPolicies(t *testin
 	check(send("writer", "PUT", endpoint+"/novels", mapping), 403, "X01:gw-helper-deny")
 	ok("CreateAccessPolicy", policy("data", "readers", access("aoss:ReadDocument", reader)))
 	ok("CreateAccessPolicy", policy("data", "writers", access("aoss:*", "arn:aws:iam::000000000000:user/writer")))
+	for resource, want := range map[string]int{"index/books/novels": 2, "index/books/nov*": 2, "index/books/*": 0, "index/" + strings.Repeat("/", 200): -1, "index/b*s/novels": -1} {
+		if r := call("ListAccessPolicies", map[string]any{"type": "data", "resource": []any{"index/other/novels", resource}}); want < 0 {
+			expect(t, r, 400, "ValidationException")
+		} else if found, _ := r.body["accessPolicySummaries"].([]any); r.status != 200 || len(found) != want {
+			t.Fatalf("policies for %s: %s", resource, r.raw)
+		}
+	}
 	check(send("writer", "PUT", endpoint+"/novels", mapping), 200, "")
 	check(send("writer", "PUT", endpoint+"/novels", mapping), 400, "")
 	check(send("writer", "PUT", endpoint+"/poems", mapping), 403, "X01:gw-helper-deny")

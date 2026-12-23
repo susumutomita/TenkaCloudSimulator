@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -35,7 +36,7 @@ var openSearchServerless = &Service{
 	Resources: []*Resource{
 		{Kind: aossCollection, Shape: "CollectionDetail", Summary: "CollectionSummary", ID: "alnum:20",
 			ARN:       "arn:{partition}:aoss:{region}:{account}:collection/{id}",
-			ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: 20,
+			ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: 20, TagOnCreate: "TagResource",
 			Generate:        map[string]any{"status": "ACTIVE", "kmsKeyArn": "auto", "createdDate": "$now", "lastModifiedDate": "$now"},
 			ProjectResponse: aossView, CheckCreate: aossEncrypted},
 		aossPolicyKind(aossEncryption, "SecurityPolicy"),
@@ -59,8 +60,8 @@ var openSearchServerless = &Service{
 	Bounds: []string{
 		"Collections of type SEARCH with a bounded local document store, and the encryption, network and data access policies that open them. No OpenSearch Compute Unit, shard, replica or dashboard exists. The types TIMESERIES and VECTORSEARCH, or no type, are refused with UnknownOperationException (HTTP 501), as is every operation that is not listed, including VPC endpoints, security configurations (SAML), lifecycle policies, account settings, GetPoliciesStats and the index operations of the control plane.",
 		"CreateCollection needs an encryption policy whose rule matches the name and answers ValidationException without one. A collection is ACTIVE at once, because its endpoint then answers. standbyReplicas ENABLED is refused, since no replica exists. BatchGetCollection returns collectionEndpoint, a path on the local listener that names the Region and the collection ID; the ID is new for every collection. No dashboardEndpoint is returned.",
-		"A network policy is deleted only after no rule matches a collection. A policy has at most 10240 bytes (the AWS quota) and exactly the documented members. Refused with ValidationException are KmsARN and AWSOwnedKey false (no document is encrypted with a local KMS key), AllowFromPublic false (it needs a VPC endpoint or an AWS service as the source, and neither exists), SAML principals and rules for model resources. The simulator keeps at most 50 policies of each kind and 20 collections per Region.",
-		"A request to the endpoint is signed for aoss with the dummy TCSIM credentials. It needs aoss:APIAccessAll on the collection ARN (HTTP 403), a network policy that opens the collection to public networks (HTTP 401) and a data access policy that grants the caller the permission of the operation on the index (HTTP 403). Served are PUT, GET, HEAD and DELETE /{index}, GET, PUT and POST /{index}/_mapping, PUT, GET and DELETE /{index}/_doc/{id}, and GET and POST /{index}/_search; everything else answers HTTP 501. Mappings, documents, search and their limits are those of the Amazon OpenSearch Service domains here.",
+		"A network policy is deleted only after no rule matches a collection. A list filter for resources takes the forms collection/NAME and index/NAME/INDEX of the policies. A policy has at most 10240 bytes (the AWS quota) and exactly the documented members. Refused with ValidationException are KmsARN and AWSOwnedKey false (no document is encrypted with a local KMS key), AllowFromPublic false (it needs a VPC endpoint or an AWS service as the source, and neither exists), SAML principals and rules for model resources. The simulator keeps at most 50 policies of each kind and 20 collections per Region.",
+		"A request to the endpoint is signed for aoss with the dummy TCSIM credentials or, like the requests of the local console, unsigned with the header X-Simulator-Service: aoss. It needs aoss:APIAccessAll on the collection ARN (HTTP 403), a network policy that opens the collection to public networks (HTTP 401) and a data access policy that grants the caller the permission of the operation on the index (HTTP 403). Served are PUT, GET, HEAD and DELETE /{index}, GET, PUT and POST /{index}/_mapping, PUT, GET and DELETE /{index}/_doc/{id}, and GET and POST /{index}/_search; everything else answers HTTP 501. Mappings, documents, search and their limits are those of the Amazon OpenSearch Service domains here.",
 	},
 }
 
@@ -79,7 +80,7 @@ func aossPolicyOps(name, plural string, kinds map[string]string) []Op {
 	ops := []Op{
 		{Name: "Create" + name, Kind: Create},
 		{Name: "Get" + name, Kind: Read, Lookup: "name", By: "name", Match: match},
-		{Name: "List" + plural, Kind: List, DefaultPage: 20, Filters: map[string]string{"type": "type"}, Accept: []string{"resource"}, Keep: aossApplies},
+		{Name: "List" + plural, Kind: List, DefaultPage: 20, Filters: map[string]string{"type": "type"}, Accept: []string{"resource"}, Handle: aossPolicies},
 		{Name: "Update" + name, Kind: Update, Lookup: "name", By: "name", Match: match, Token: "policyVersion", Fields: []string{"description", "policy"},
 			Accept: token, Touch: []string{"lastModifiedDate"}, Replay: true, CheckUpdate: func(db querier, _, next row) error { return aossCheckPolicy(db, next) }},
 		{Name: "Delete" + name, Kind: Delete, Lookup: "name", By: "name", Match: match, Accept: token, CheckDelete: aossDetached},
@@ -134,18 +135,33 @@ func aossFiltered(input, document map[string]any) bool {
 	return true
 }
 
-// aossApplies keeps the policies with a rule for one of the listed resources.
-func aossApplies(input, document map[string]any) bool {
-	wanted, sent := input["resource"].([]any)
-	var statements []aossStatement
-	if sent && json.Unmarshal([]byte(aossList(dataText(document["policy"]))), &statements) != nil {
-		return false
+// aossPolicies lists the policies with a rule for one of the resources of the
+// request. A resource has the form it has in a rule, so the work is bounded by
+// the stored patterns times the 1,000 values of the model, and it ends between
+// two policies when the client is gone.
+func aossPolicies(q *request) (map[string]any, error) {
+	values, sent := q.input["resource"].([]any)
+	if !sent {
+		return q.executeKind()
 	}
-	return !sent || slices.ContainsFunc(wanted, func(resource any) bool {
-		return slices.ContainsFunc(statements, func(s aossStatement) bool {
-			return slices.ContainsFunc(s.Rules, func(rule aossRule) bool { return rule.covers(dataText(resource)) })
+	var wanted [][]string
+	for _, value := range values {
+		text := dataText(value)
+		if !aossNamed(strings.HasPrefix(text, "index/"), text) {
+			return nil, invalid("Every resource must have the form collection/NAME or index/NAME/INDEX, where a name may be a prefix followed by *.")
+		}
+		wanted = append(wanted, strings.Split(text, "/"))
+	}
+	op := *q.op
+	op.Keep = func(_, document map[string]any) bool {
+		statements, err := aossDecode(dataText(document["policy"]))
+		return err == nil && q.ctx.Err() == nil && slices.ContainsFunc(statements, func(s aossStatement) bool {
+			return slices.ContainsFunc(s.Rules, func(rule aossRule) bool { return slices.ContainsFunc(wanted, rule.covers) })
 		})
-	})
+	}
+	q.op = &op
+	out, err := q.executeKind()
+	return out, cmp.Or(err, q.ctx.Err())
 }
 
 // aossCollections serves BatchGetCollection, which names collections either by
@@ -187,14 +203,31 @@ type aossStatement struct {
 type aossRule struct {
 	ResourceType         string
 	Resource, Permission []string
+	patterns             [][]string // the parts of every Resource
 }
 
-// covers reports whether a resource of the rule, which is a name or a prefix
-// followed by *, matches. An index resource has one for the collection and one
-// for the index.
-func (rule aossRule) covers(resource string) bool {
-	return slices.ContainsFunc(rule.Resource, func(pattern string) bool {
-		return slices.EqualFunc(strings.Split(pattern, "/"), strings.Split(resource, "/"), func(pattern, name string) bool {
+// aossDecode reads a policy document and splits the resources of its rules.
+func aossDecode(text string) ([]aossStatement, error) {
+	var statements []aossStatement
+	if err := json.Unmarshal([]byte(aossList(text)), &statements); err != nil {
+		return nil, err
+	}
+	for _, statement := range statements {
+		for i := range statement.Rules {
+			for _, resource := range statement.Rules[i].Resource {
+				statement.Rules[i].patterns = append(statement.Rules[i].patterns, strings.Split(resource, "/"))
+			}
+		}
+	}
+	return statements, nil
+}
+
+// covers reports whether a resource of the rule matches the parts of a
+// resource: the type, the collection and, for an index, the index. A part of a
+// rule is a name or a prefix followed by *.
+func (rule aossRule) covers(resource []string) bool {
+	return slices.ContainsFunc(rule.patterns, func(pattern []string) bool {
+		return slices.EqualFunc(pattern, resource, func(pattern, name string) bool {
 			prefix, wildcard := strings.CutSuffix(pattern, "*")
 			return pattern == name || wildcard && strings.HasPrefix(name, prefix)
 		})
@@ -204,7 +237,7 @@ func (rule aossRule) covers(resource string) bool {
 // aossCovered reports whether a statement of the caller has a rule of this
 // resource type for the resource. Policies only add permissions; none denies.
 // Encryption and network policies name neither a permission nor a principal.
-func aossCovered(statements []aossStatement, kind, resource, permission string, caller func(principal string) bool) bool {
+func aossCovered(statements []aossStatement, kind string, resource []string, permission string, caller func(principal string) bool) bool {
 	return slices.ContainsFunc(statements, func(s aossStatement) bool {
 		return (permission == "" || slices.ContainsFunc(s.Principal, caller)) && slices.ContainsFunc(s.Rules, func(rule aossRule) bool {
 			granted := permission == "" || slices.Contains(rule.Permission, permission) || slices.Contains(rule.Permission, "aoss:*")
@@ -262,7 +295,6 @@ func aossParse(kind, account, text string) ([]aossStatement, error) {
 	if single := aossList(text) != text; single != (kind == aossEncryption) {
 		return refuse("an encryption policy is one JSON object, a network or data access policy is a JSON array of objects.")
 	}
-	var statements []aossStatement
 	for _, item := range items {
 		members, _ := item.(map[string]any)
 		rules, _ := members["Rules"].([]any)
@@ -288,7 +320,8 @@ func aossParse(kind, account, text string) ([]aossStatement, error) {
 			return refuse("AllowFromPublic false needs SourceVPCEs or SourceServices, and the simulator has neither a VPC endpoint of OpenSearch Serverless nor an AWS service that reads a collection. A collection that no policy opens is closed already.")
 		}
 	}
-	if json.Unmarshal([]byte(aossList(text)), &statements) != nil {
+	statements, err := aossDecode(text)
+	if err != nil {
 		return refuse("a member has a value of the wrong type.")
 	}
 	for _, statement := range statements {
@@ -342,28 +375,38 @@ func aossNamed(index bool, resource string) bool {
 
 // aossStored returns the statements of the policies of one kind in a Region,
 // except the one with the ARN except. A damaged policy grants nothing and does
-// not stop the others.
+// not stop the others. The policies are evaluated after the rows are closed, so
+// that a request to an endpoint does not keep the database connection.
 func aossStored(db querier, region, kind, except string) ([]aossStatement, error) {
 	rows, err := db.Query(`SELECT arn, document FROM aws_catalog_resources WHERE service=? AND region=? AND kind=? AND parent=''`, aossModel, region, kind)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []aossStatement
+	var stored [][2]string
 	for rows.Next() {
 		var arn, text string
 		if err := rows.Scan(&arn, &text); err != nil {
 			return nil, err
 		}
+		if arn != except {
+			stored = append(stored, [2]string{arn, text})
+		}
+	}
+	if err := cmp.Or(rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	var out []aossStatement
+	for _, policy := range stored {
 		var document map[string]any
-		if arn == except || json.Unmarshal([]byte(text), &document) != nil {
+		if json.Unmarshal([]byte(policy[1]), &document) != nil {
 			continue
 		}
-		if statements, err := aossParse(kind, aossAccount(arn), dataText(document["policy"])); err == nil {
+		if statements, err := aossParse(kind, aossAccount(policy[0]), dataText(document["policy"])); err == nil {
 			out = append(out, statements...)
 		}
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func aossAccount(arn string) string {
@@ -383,10 +426,16 @@ func aossCheckPolicy(db querier, r row) error {
 	if err != nil {
 		return err
 	}
+	named := map[string]bool{}
+	for _, rule := range statements[0].Rules {
+		for _, resource := range rule.Resource {
+			named[resource] = true
+		}
+	}
 	for _, other := range others {
 		for _, rule := range other.Rules {
 			for _, resource := range rule.Resource {
-				if slices.ContainsFunc(statements[0].Rules, func(rule aossRule) bool { return slices.Contains(rule.Resource, resource) }) {
+				if named[resource] {
 					return &fault{kind: "conflict", message: "The resource " + resource + " is already in another encryption policy."}
 				}
 			}
@@ -413,7 +462,8 @@ func aossDetached(db querier, r row) error {
 		if err := rows.Scan(&name); err != nil {
 			return err
 		}
-		if aossCovered(statements, "collection", "collection/"+name, "", nil) || aossCovered(statements, "dashboard", "collection/"+name, "", nil) {
+		resource := []string{"collection", name}
+		if aossCovered(statements, "collection", resource, "", nil) || aossCovered(statements, "dashboard", resource, "", nil) {
 			return &fault{kind: "conflict", message: "The network policy still matches the collection " + name + "; delete the collection or change the rules first."}
 		}
 	}
@@ -424,7 +474,7 @@ func aossDetached(db querier, r row) error {
 // them select the AWS owned key, so the most specific rule needs no search.
 func aossEncrypted(db querier, r row) error {
 	policies, err := aossStored(db, r.Region, aossEncryption, "")
-	if err == nil && !aossCovered(policies, "collection", "collection/"+r.Name, "", nil) {
+	if err == nil && !aossCovered(policies, "collection", []string{"collection", r.Name}, "", nil) {
 		err = invalid("No matching security policy of encryption type found for collection name: %s. Please create security policy of encryption type for this collection.", r.Name)
 	}
 	return err
