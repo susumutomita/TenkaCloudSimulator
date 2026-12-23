@@ -59,7 +59,7 @@ Call EnableDirectoryDataAccess first. Every operation needs `ds:AccessDSData` an
 - `Realm` and `MemberRealm` accept the directory's own domain only: accounts of a trusted domain are not read.
 - `OtherAttributes` is refused, and `DistinguishedName` is left out.
 - The built-in and AWS Delegated groups are not created, so `GroupScope` `BuiltinLocal` is refused.
-- `ClientToken` is compared for 8 hours, the documented lifetime, on CreateUser, CreateGroup and AddGroupMember. A repeated request answers `ConflictException` when the account it created is gone, also when another kind of account has taken the name. The other operations do not compare it.
+- `ClientToken` is compared for 8 hours, the documented lifetime, on CreateUser, CreateGroup and AddGroupMember. A repeated request answers `ConflictException` when the account it created is gone, also when another kind of account has taken the name. If an account of the same kind was created again under that name, the answer is that account and its SID. The other operations do not compare it.
 - An IAM policy with a `ds-data:*` condition key is refused, so it never grants access without the condition.
 - Amazon WorkSpaces and other services of the simulator do not use these directories.
 
