@@ -859,7 +859,14 @@ emulator's own page. As in Cognito, PKCE is optional. A request that uses it
 needs `code_challenge_method=S256` and a valid `code_challenge`, or it is
 refused at once. So is a callback URL with a query or a fragment, because the
 emulator appends `?code=` to it as it is, and an empty `state`, because the
-emulator does not return it.
+emulator does not return it. A callback or sign-out address of another scheme
+than HTTP and HTTPS is also refused at once. A client can register one that
+opens an application, but the page that ends the sign-in cannot link to it.
+
+The browser returns only to an address that the client still has when the
+sign-in, the refusal of a trigger or the sign-out is complete. If the address,
+the client or the domain changed in the meantime, the browser gets an error
+page without a link.
 
 After a valid answer from the identity provider, Tenka does the following:
 

@@ -68,6 +68,7 @@ type library struct {
 	asks      func() // runs before somebody reserves the pool
 	leaves    func() // runs when the pool is reserved
 	page      func(target *url.URL) *url.URL
+	triggered func(source string)                       // runs with a trigger
 	imported  func(name string) (added bool, err error) // answers an import after it added the user
 	ended     func() (added bool, err error)            // answers the end of an uncertain import
 }
@@ -315,6 +316,9 @@ func (l *library) Trigger(_ context.Context, function string, event []byte) ([]b
 	}
 	e["function"] = strings.TrimPrefix(function, libraryTrigger)
 	l.events = append(l.events, e)
+	if l.triggered != nil {
+		l.triggered(e["triggerSource"].(string))
+	}
 	if answer, ok := l.answers[e["triggerSource"].(string)]; ok {
 		return []byte(answer), strings.Contains(answer, "errorMessage"), nil
 	}
@@ -618,33 +622,34 @@ func TestFederatedSignInRefusesUnregisteredRequests(t *testing.T) {
 		}
 	}
 	for name, tc := range map[string]refusedRequest{
-		"another domain":            {domain: "archive"},
-		"unknown client":            {query: libraryQuery("client_id", "abcdefghijklmnop0123456789")},
-		"malformed client":          {query: libraryQuery("client_id", "../clients")},
-		"unregistered callback":     {query: libraryQuery("redirect_uri", libraryBack+"/other"), text: "not a callback URL"},
-		"callback with a query":     registered(libraryBack + "?app=one"),
-		"callback with a code":      registered(libraryBack + "?code=own"),
-		"callback with a fragment":  registered(libraryBack + "#top"),
-		"unreadable callback":       registered(libraryBack + "/%zz"),
-		"empty state":               {query: libraryQuery("state", ""), text: "state parameter is empty"},
-		"scope of another client":   {query: libraryQuery("scope", "openid library/write")},
-		"unknown provider":          {query: libraryQuery("identity_provider", "Other")},
-		"implicit flow":             {query: libraryQuery("response_type", "token")},
-		"unsupported parameter":     {query: libraryQuery("prompt", "none")},
-		"repeated parameter":        {query: url.Values{"client_id": {libraryClient, libraryClient}}},
-		"challenge without method":  {query: without("code_challenge_method"), text: "PKCE"},
-		"method without challenge":  {query: without("code_challenge"), text: "PKCE"},
-		"empty challenge":           {query: libraryQuery("code_challenge", ""), text: "PKCE"},
-		"plain challenge":           {query: libraryQuery("code_challenge_method", "plain", "code_challenge", strings.Repeat("v", 43)), text: "PKCE"},
-		"short challenge":           {query: libraryQuery("code_challenge", hostedDigest("v")[:42]), text: "PKCE"},
-		"padded challenge":          {query: libraryQuery("code_challenge", hostedDigest("v")+"="), text: "PKCE"},
-		"challenge with stray bits": {query: libraryQuery("code_challenge", strings.Repeat("A", 42)+"B"), text: "PKCE"},
-		"provider for no client":    {change: func(d readingDesk) { d.client.SupportedIdentityProviders = []string{"COGNITO"} }},
-		"client without OAuth":      {change: func(d readingDesk) { d.client.AllowedOAuthFlowsUserPoolClient = false }},
-		"client without code flow":  {change: func(d readingDesk) { d.client.AllowedOAuthFlows = []string{"implicit"} }},
-		"provider of another type":  {change: func(d readingDesk) { d.provider.ProviderType = "OIDC" }},
-		"encrypted responses":       {change: func(d readingDesk) { d.provider.ProviderDetails["EncryptedResponses"] = "true" }},
-		"token trigger":             {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f" }},
+		"another domain":             {domain: "archive"},
+		"unknown client":             {query: libraryQuery("client_id", "abcdefghijklmnop0123456789")},
+		"malformed client":           {query: libraryQuery("client_id", "../clients")},
+		"unregistered callback":      {query: libraryQuery("redirect_uri", libraryBack+"/other"), text: "not a callback URL"},
+		"callback with a query":      registered(libraryBack + "?app=one"),
+		"callback with a code":       registered(libraryBack + "?code=own"),
+		"callback with a fragment":   registered(libraryBack + "#top"),
+		"unreadable callback":        {query: libraryQuery("redirect_uri", libraryBack+"/%zz"), change: registered(libraryBack + "/%zz").change, text: "not an HTTP or HTTPS address"},
+		"callback of another scheme": {query: libraryQuery("redirect_uri", "bookapp://back"), change: registered("bookapp://back").change, text: "not an HTTP or HTTPS address"},
+		"empty state":                {query: libraryQuery("state", ""), text: "state parameter is empty"},
+		"scope of another client":    {query: libraryQuery("scope", "openid library/write")},
+		"unknown provider":           {query: libraryQuery("identity_provider", "Other")},
+		"implicit flow":              {query: libraryQuery("response_type", "token")},
+		"unsupported parameter":      {query: libraryQuery("prompt", "none")},
+		"repeated parameter":         {query: url.Values{"client_id": {libraryClient, libraryClient}}},
+		"challenge without method":   {query: without("code_challenge_method"), text: "PKCE"},
+		"method without challenge":   {query: without("code_challenge"), text: "PKCE"},
+		"empty challenge":            {query: libraryQuery("code_challenge", ""), text: "PKCE"},
+		"plain challenge":            {query: libraryQuery("code_challenge_method", "plain", "code_challenge", strings.Repeat("v", 43)), text: "PKCE"},
+		"short challenge":            {query: libraryQuery("code_challenge", hostedDigest("v")[:42]), text: "PKCE"},
+		"padded challenge":           {query: libraryQuery("code_challenge", hostedDigest("v")+"="), text: "PKCE"},
+		"challenge with stray bits":  {query: libraryQuery("code_challenge", strings.Repeat("A", 42)+"B"), text: "PKCE"},
+		"provider for no client":     {change: func(d readingDesk) { d.client.SupportedIdentityProviders = []string{"COGNITO"} }},
+		"client without OAuth":       {change: func(d readingDesk) { d.client.AllowedOAuthFlowsUserPoolClient = false }},
+		"client without code flow":   {change: func(d readingDesk) { d.client.AllowedOAuthFlows = []string{"implicit"} }},
+		"provider of another type":   {change: func(d readingDesk) { d.provider.ProviderType = "OIDC" }},
+		"encrypted responses":        {change: func(d readingDesk) { d.provider.ProviderDetails["EncryptedResponses"] = "true" }},
+		"token trigger":              {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f" }},
 		"versioned token trigger": {change: func(d readingDesk) {
 			d.pool["LambdaConfig"].(map[string]any)["PreTokenGenerationConfig"] = map[string]string{"LambdaArn": "f"}
 		}},
@@ -867,6 +872,36 @@ func TestFederatedSignInReportsATriggersRefusal(t *testing.T) {
 	}
 }
 
+// The browser is away for long: at the provider, in the queue behind another
+// sign-in, or during a trigger. It returns only to an address that the client
+// still has.
+func TestASignInReturnsOnlyToAnAddressThatIsStillRegistered(t *testing.T) {
+	withdraw := func(d readingDesk) { d.client.CallbackURLs = []string{libraryBack + "/other"} }
+	move := func(d readingDesk) { d.home, d.pool["Id"] = "us-east-1_archive", "us-east-1_archive" }
+	for name, tc := range map[string]struct {
+		source, answer string // the trigger during which it happens, and its answer
+		change         func(readingDesk)
+	}{
+		"withdrawn before the code":    {"PostConfirmation_ConfirmSignUp", "", withdraw},
+		"withdrawn before the refusal": {"PreSignUp_ExternalProvider", `{"errorMessage":"not on the list"}`, withdraw},
+		"the domain moved":             {"PreSignUp_ExternalProvider", `{"errorMessage":"not on the list"}`, move},
+	} {
+		d := openReadingDesk(t)
+		if tc.answer != "" {
+			d.answers[tc.source] = tc.answer
+		}
+		d.triggered = func(source string) {
+			if source == tc.source {
+				tc.change(d)
+			}
+		}
+		w := d.answer(d.begin(libraryQuery()), withSession)
+		if w.Code != http.StatusBadRequest || strings.Contains(w.Body.String(), libraryBack) || len(d.signIn.sessions) != 0 {
+			t.Errorf("%s: status %d %s, %d sessions", name, w.Code, w.Body, len(d.signIn.sessions))
+		}
+	}
+}
+
 func TestFederatedSignInShortensATriggersMessage(t *testing.T) {
 	d := openReadingDesk(t)
 	d.answers["PreSignUp_ExternalProvider"] = `{"errorMessage":"` + strings.Repeat("あ", 300) + `"}`
@@ -882,6 +917,17 @@ func TestFederatedSignInAcceptsARequestWithoutPKCE(t *testing.T) {
 	query := without("code_challenge", "code_challenge_method")
 	if returned(t, d.answer(d.begin(query), nil)).Get("code") == "" || d.asked.Has("code_challenge") || d.asked.Has("code_challenge_method") {
 		t.Fatalf("the owner's page received %v", d.asked)
+	}
+}
+
+// Cognito lets an application on this computer do without TLS.
+func TestFederatedSignInReturnsToAnHTTPAddress(t *testing.T) {
+	const back = "http://localhost:18447/callback"
+	d := openReadingDesk(t)
+	d.client.CallbackURLs = []string{back}
+	w := d.answer(d.begin(libraryQuery("redirect_uri", back)), nil)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `href="`+back+"?code=code-for-"+libraryReader) {
+		t.Fatalf("status %d %s", w.Code, w.Body)
 	}
 }
 
@@ -997,10 +1043,15 @@ func TestFederatedSignInEndsWhenTheBrowserLeaves(t *testing.T) {
 	d := openReadingDesk(t)
 	login := d.begin(libraryQuery())
 	ctx, leave := context.WithCancel(t.Context())
-	d.leaves = leave
+	d.leaves = func() {
+		if d.asksForCode() {
+			leave()
+		}
+	}
 	r := hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: "reader-1"}, nil))
-	if w := d.serve(r.WithContext(ctx)); w.Code != http.StatusOK || d.mfa != "ON" || len(d.tags) != 0 || len(d.passwords) != 1 {
-		t.Fatalf("status %d, mfa %s, tags %v", w.Code, d.mfa, d.tags)
+	// The page has given its code, but nobody is there to take it.
+	if w := d.serve(r.WithContext(ctx)); w.Code == http.StatusOK || d.asked == nil || d.mfa != "ON" || len(d.tags) != 0 || len(d.passwords) != 1 {
+		t.Fatalf("status %d, asked %v, mfa %s, tags %v", w.Code, d.asked, d.mfa, d.tags)
 	}
 }
 
@@ -1769,11 +1820,18 @@ func TestFederatedLogoutEndsTheProvidersSession(t *testing.T) {
 			t.Fatalf("%s: status %d", other, w.Code)
 		}
 	}
+	// The completion page cannot link to an address of an application.
+	d.client.LogoutURLs = append(d.client.LogoutURLs, "bookapp://out")
+	r := visit(strings.Replace(path, url.QueryEscape(libraryHome), url.QueryEscape("bookapp://out"), 1))
+	r.AddCookie(session)
+	if w := d.serve(r); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "not an HTTP or HTTPS address") || len(d.signIn.sessions) != 1 {
+		t.Fatalf("another scheme: status %d %s", w.Code, w.Body)
+	}
 	// A browser without a session only leaves the application.
 	if w := d.serve(visit(path)); w.Code != http.StatusFound || w.Header().Get("Location") != libraryHome || len(d.signIn.sessions) != 1 {
 		t.Fatalf("status %d to %s", w.Code, w.Header().Get("Location"))
 	}
-	r := visit(path)
+	r = visit(path)
 	r.AddCookie(session)
 	w := d.serve(r)
 	var request saml.LogoutRequest
@@ -1820,6 +1878,20 @@ func TestFederatedLogoutEndsTheProvidersSession(t *testing.T) {
 	}
 	if w := answer(request.ID, saml.StatusSuccess, pending); w.Code != http.StatusBadRequest {
 		t.Errorf("a late answer got %d", w.Code)
+	}
+	// The browser was away at the provider. It returns only to an address that
+	// the client still has.
+	for name, change := range map[string]func(){
+		"address withdrawn": func() { d.client.LogoutURLs = []string{libraryHome + "/other"} },
+		"domain moved":      func() { d.home, d.pool["Id"] = "us-east-1_archive", "us-east-1_archive" },
+	} {
+		client, home := d.client, d.home
+		change()
+		d.signIn.logouts = maps.Clone(held)
+		if w := answer(request.ID, saml.StatusSuccess, pending); w.Code != http.StatusBadRequest || strings.Contains(w.Body.String(), libraryHome) || len(d.signIn.logouts) != 0 {
+			t.Errorf("%s: status %d %s", name, w.Code, w.Body)
+		}
+		d.client, d.home, d.pool["Id"] = client, home, home
 	}
 	d.signIn.logouts = maps.Clone(held)
 	if w := answer(request.ID, saml.StatusSuccess, pending); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `href="`+libraryHome+`"`) || !strings.Contains(w.Body.String(), "Sign-out complete") {
