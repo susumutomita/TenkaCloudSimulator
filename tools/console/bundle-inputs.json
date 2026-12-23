@@ -53425,7 +53425,7 @@
       "format": "esm"
     },
     "src/grafana-workspace.mjs": {
-      "bytes": 9800,
+      "bytes": 10359,
       "imports": [
         {
           "path": "src/amp-workspace.mjs",
@@ -53436,7 +53436,7 @@
       "format": "esm"
     },
     "src/grafana-workspace.jsx": {
-      "bytes": 16188,
+      "bytes": 16222,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -54685,7 +54685,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 127775,
+      "bytes": 128412,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -57815,7 +57815,7 @@
           "bytesInOutput": 56
         },
         "node_modules/react-dom/cjs/react-dom-client.production.js": {
-          "bytesInOutput": 206930
+          "bytesInOutput": 206938
         },
         "node_modules/react-dom/client.js": {
           "bytesInOutput": 261
@@ -61616,7 +61616,7 @@
           "bytesInOutput": 1181
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 79724
+          "bytesInOutput": 80016
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -62552,7 +62552,7 @@
           "bytesInOutput": 2198
         },
         "src/grafana-workspace.jsx": {
-          "bytesInOutput": 13345
+          "bytesInOutput": 13336
         },
         "node_modules/@cloudscape-design/components/line-chart/index.js": {
           "bytesInOutput": 622
@@ -62786,7 +62786,7 @@
           "bytesInOutput": 42
         },
         "src/grafana-workspace.mjs": {
-          "bytesInOutput": 5252
+          "bytesInOutput": 5780
         },
         "src/security-ir-cases.jsx": {
           "bytesInOutput": 3577
@@ -62993,7 +62993,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5256095
+      "bytes": 5256914
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
