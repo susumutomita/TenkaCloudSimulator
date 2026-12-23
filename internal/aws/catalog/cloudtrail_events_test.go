@@ -650,7 +650,7 @@ func TestCloudTrailPruningUsesIndexes(t *testing.T) {
 	if strings.Contains(expired, "TEMP B-TREE") || strings.Contains(expired, "SCAN") || !strings.Contains(expired, "USING") {
 		t.Fatalf("retention pruning plan: %s", expired)
 	}
-	insert := plan(cloudTrailInsert, "us-east-1", "id", 0, "s", "n", "true", "u", "", "{}")
+	insert := plan(cloudTrailInsert, "us-east-1", "id", 0, "s", "n", "true", "u", "", "{}", "[]")
 	if strings.Contains(insert, "SCAN") || strings.Contains(insert, "SEARCH") {
 		t.Fatalf("insert plan reads the history: %s", insert)
 	}

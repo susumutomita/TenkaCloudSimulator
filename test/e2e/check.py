@@ -747,6 +747,9 @@ def handler(event,context):
   from cloudwatch_logs_console import run
   run()
 
+ def test_cloudtrail_native_events_sdk_console_restart_and_two_teams(self):
+  subprocess.run([sys.executable,str(Path(__file__).with_name('cloudtrail_native_events.py'))],check=True,timeout=180)
+
  def test_ssm_document_definition_native_sdk_and_restart(self):
   subprocess.run([sys.executable,str(Path(__file__).with_name('ssm_documents.py'))],check=True,timeout=180)
 

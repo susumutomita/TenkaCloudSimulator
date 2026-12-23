@@ -72,8 +72,8 @@ function TrailsPane({request, capabilities, authenticationRequired, region, prin
     <Button disabled={view.busy} onClick={refresh}>{t('Refresh trails', '証跡一覧を更新')}</Button>
   }>{title}</Header>}>
     <SpaceBetween size="l">
-      <Alert type="info">{t('Trails are saved settings: no log file is delivered. The event history on the trail list records the requests this simulator executes for its catalog services, with or without a trail.',
-        '証跡は保存された設定であり、ログファイルは配信しません。証跡一覧のイベント履歴は、証跡の有無にかかわらず、シミュレーターがカタログサービス向けに実行したリクエストを記録します。')}</Alert>
+      <Alert type="info">{t('Trails are saved settings: no log file is delivered. The event history on the trail list is kept with or without a trail.',
+        '証跡は保存された設定であり、ログファイルは配信しません。証跡一覧のイベント履歴は、証跡の有無にかかわらず記録されます。')}</Alert>
       {!!view.error && <Alert type="error" header={t('Could not load trails', '証跡を取得できませんでした')}>{view.error}</Alert>}
       {view.busy && <Box role="status">{t('Loading CloudTrail settings…', 'CloudTrail の設定を読み込み中…')}</Box>}
       {!view.selected && view.rows && <Table ariaLabels={{tableLabel:title}} trackBy="arn" items={view.rows} columnDefinitions={[

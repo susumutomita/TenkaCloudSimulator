@@ -26,6 +26,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cloudwatchmetrics"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/codestarnotifications"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
@@ -77,6 +78,8 @@ type Gateway struct {
 	Catalog http.Handler
 	// CatalogOwns reports whether a request belongs to Catalog.
 	CatalogOwns func(*http.Request) bool
+	// Audit is optional; without it no native call enters the event history.
+	Audit NativeAudit
 	// BedrockRuntime is the opt-in local inference adapter; nil means
 	// disabled, which answers every inference request with an explicit error.
 	BedrockRuntime *BedrockRuntime
@@ -119,6 +122,7 @@ func fail(w http.ResponseWriter, r *http.Request, code, message string) {
 	case "InvalidRange":
 		status = 416
 	}
+	catalog.NoteError(w, code, message)
 	writeXML(w, status, failure{Code: code, Message: message, Resource: r.URL.Path, RequestID: w.Header().Get("x-amz-request-id")})
 }
 func fromError(w http.ResponseWriter, r *http.Request, err error) {
@@ -197,6 +201,11 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "DELETE" && (r.Header.Get("If-Match") != "" || r.Header.Get("If-None-Match") != "") {
 		fail(w, r, "NotImplemented", "Conditional DELETE is unsupported.")
 		return
+	}
+	if call, ok := g.auditPublicAccess(r, query); ok {
+		var done func()
+		w, done = g.audit(w, r, call)
+		defer done()
 	}
 	principal := r.Header.Get("x-simulator-principal")
 	if principal == "" {

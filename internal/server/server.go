@@ -363,6 +363,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		}
 	}
 	gateway.Catalog, gateway.CatalogOwns = catalogEngine, catalogEngine.Owns
+	gateway.Audit = catalogEngine.AuditNative
 	gateway.BindBuildWorker(options.BuildWorker, options.AWSRoutes)
 	ecrSettings := standaloneECRSettings(catalogEngine, ecrListener)
 	mux := http.NewServeMux()

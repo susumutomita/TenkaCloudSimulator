@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
@@ -27,6 +28,7 @@ func iamWireRole(role IAMRole) IAMRole {
 	return role
 }
 func iamResponse(w http.ResponseWriter, action string, result any) {
+	requestID := iamRequestID(w)
 	w.Header().Set("Content-Type", "text/xml")
 	w.WriteHeader(200)
 	_, _ = io.WriteString(w, xml.Header)
@@ -38,7 +40,7 @@ func iamResponse(w http.ResponseWriter, action string, result any) {
 	}
 	_ = encoder.EncodeElement(struct {
 		RequestID string `xml:"RequestId"`
-	}{fmt.Sprintf("iam-local-%016x", sequence.Add(1))}, xml.StartElement{Name: xml.Name{Local: "ResponseMetadata"}})
+	}{requestID}, xml.StartElement{Name: xml.Name{Local: "ResponseMetadata"}})
 	_ = encoder.EncodeToken(root.End())
 	_ = encoder.Flush()
 }
@@ -75,7 +77,15 @@ func iamError(w http.ResponseWriter, err error) {
 	if status >= 500 && status != 501 {
 		kind = "Receiver"
 	}
-	writeXML(w, status, response{Namespace: iamNamespace, Error: detail{kind, code, message}, RequestID: fmt.Sprintf("iam-local-%016x", sequence.Add(1))})
+	catalog.NoteError(w, code, message)
+	writeXML(w, status, response{Namespace: iamNamespace, Error: detail{kind, code, message}, RequestID: iamRequestID(w)})
+}
+
+// iamRequestID names the response in its body and, as AWS does, in a header.
+func iamRequestID(w http.ResponseWriter) string {
+	id := fmt.Sprintf("iam-local-%016x", sequence.Add(1))
+	w.Header().Set("X-Amzn-RequestId", id)
+	return id
 }
 
 func (g *Gateway) serveIAM(w http.ResponseWriter, r *http.Request) {

@@ -287,7 +287,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	seen := map[string]bool{}
 	for _, spec := range services {
 		if spec != nil && spec.Model == "cloudtrail" {
-			if _, err := db.Exec(cloudTrailSchema); err != nil {
+			if err := initCloudTrailEvents(db); err != nil {
 				return nil, err
 			}
 			e.cloudTrailEvents = cfg.CloudTrailEventHistory

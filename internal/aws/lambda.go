@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
@@ -244,6 +245,7 @@ func lambdaError(w http.ResponseWriter, err error) {
 		}
 	}
 	w.Header().Set("X-Amzn-ErrorType", code)
+	catalog.NoteError(w, code, message)
 	lambdaJSON(w, status, map[string]string{"Type": "User", "message": message})
 }
 func lambdaRegion(r *http.Request) (string, error) {
@@ -446,6 +448,11 @@ func (g *Gateway) serveLambda(w http.ResponseWriter, r *http.Request) {
 	}
 	creating := name == "" && r.Method == "POST"
 	updating := len(parts) == 2 && parts[1] == "code" && r.Method == "PUT"
+	if updating {
+		var done func()
+		w, done = g.audit(w, r, auditLambdaCode(region, name))
+		defer done()
+	}
 	if creating || updating {
 		var input struct {
 			FunctionName string

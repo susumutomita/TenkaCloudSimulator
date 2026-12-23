@@ -71,6 +71,11 @@ func (g *Gateway) serveIAMAccess(w http.ResponseWriter, r *http.Request, action 
 	validName := func(n string) bool {
 		return len(n) <= 64 && iamInlineName.MatchString(n) && !strings.EqualFold(n, core.Administrator)
 	}
+	if action == "UpdateAccessKey" {
+		var done func()
+		w, done = g.audit(w, r, auditAccessKeyStatus(in, validName(name)))
+		defer done()
+	}
 	if action != "ListUsers" && !validName(name) {
 		invalid("Specify an explicit non-reserved IAM user name.")
 		return

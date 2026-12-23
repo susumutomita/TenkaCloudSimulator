@@ -11746,6 +11746,11 @@ REQUIRED_SOURCE_SCOPES['CloudTrailEventHistory'] = {
     'formal/CloudTrailEventHistory.tla',
     'formal/CloudTrailEventHistory.cfg',
     'internal/server/cloudtrail_events_test.go',
+    'internal/aws/catalog/cloudtrail_native.go',
+    'internal/aws/catalog/cloudtrail_native_test.go',
+    'internal/aws/cloudtrail_native.go',
+    'internal/server/cloudtrail_native_events_test.go',
+    'test/e2e/cloudtrail_native_events.py',
 }
 
 

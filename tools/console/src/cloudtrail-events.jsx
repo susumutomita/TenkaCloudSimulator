@@ -29,8 +29,8 @@ export function CloudTrailEventHistory({request, region}) {
   const none = {value:'', label:t('No attribute', '属性なし')};
   const options = [none, ...CLOUDTRAIL_LOOKUP_KEYS.map(name => ({value:name, label:name}))];
   return <Container header={<Header variant="h2" description={t(
-    'Management events of requests this simulator executed for its catalog services in this Region during the last 90 days. Request and response bodies are not recorded.',
-    'このリージョンでシミュレーターがカタログサービス向けに実行したリクエストの、過去 90 日間の管理イベントです。リクエストとレスポンスの本文は記録しません。')}
+    'Management events of this Region during the last 90 days: requests to the catalog services, and changes of Lambda code, IAM access key status and S3 public access settings. Request and response bodies are not recorded.',
+    'このリージョンの過去 90 日間の管理イベントです。カタログサービスへのリクエストと、Lambda のコード、IAM アクセスキーの状態、S3 のパブリックアクセス設定の変更を記録します。リクエストとレスポンスの本文は記録しません。')}
     actions={<SpaceBetween direction="horizontal" size="xs">
       <Button disabled={view.busy || view.page === 0} onClick={() => history.previous()}>{t('Previous page', '前のページ')}</Button>
       <Button disabled={view.busy || !history.hasNext()} onClick={() => history.next()}>{t('Next page', '次のページ')}</Button>
@@ -49,6 +49,8 @@ export function CloudTrailEventHistory({request, region}) {
         {id:'name', header:t('Event name', 'イベント名'), minWidth:180, cell:row => row.name},
         {id:'source', header:t('Event source', 'イベントソース'), minWidth:220, cell:row => row.source},
         {id:'user', header:t('User name', 'ユーザー名'), minWidth:160, cell:row => row.user},
+        {id:'resourceType', header:t('Resource type', 'リソースタイプ'), minWidth:200, cell:row => row.resources.length ? row.resources.map(item => <div key={item.type + item.name}>{item.type}</div>) : '-'},
+        {id:'resourceName', header:t('Resource name', 'リソース名'), minWidth:200, cell:row => row.resources.length ? row.resources.map(item => <div key={item.type + item.name}>{item.name}</div>) : '-'},
         {id:'readOnly', header:t('Read-only', '読み取り専用'), minWidth:120, cell:row => row.readOnly ? t('Yes', 'はい') : t('No', 'いいえ')},
         {id:'error', header:t('Error code', 'エラーコード'), minWidth:200, cell:row => row.errorCode || '-'},
         {id:'id', header:t('Event ID', 'イベント ID'), minWidth:320, cell:row => <code className="resource-identifier">{row.id}</code>},
