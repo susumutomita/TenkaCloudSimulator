@@ -58,7 +58,7 @@
  {
   "model": "appflow",
   "official": 25,
-  "operations": 10,
+  "operations": 14,
   "protocol": "rest-json",
   "title": "Amazon AppFlow"
  },

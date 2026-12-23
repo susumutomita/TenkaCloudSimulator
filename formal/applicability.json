@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "faeecea771db76a996960dd3fa53677a7182dff8",
+  "base_sha": "7930ffb2cd66425b8b56a446772ca972704f1430",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "82513cfd75537081e751ca37ad3148ac06913d97483d4971b9b8352588b6866f",
+      "sha256": "30c5ad32ffb70afaa5665667c48d0727b0db75ed5d2eb12d993e51c6bd5c6fd6",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -154,7 +154,7 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "122785d661710a416bda33bc92c3b0ed2b6eff1f326d5330c1d0d8859c8f27d1",
+      "sha256": "ae3f7b42769ee142bfb82e125801ffd18a2d353eb628dd1f20c77d2dc4091a12",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -189,14 +189,14 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "955ee10d19c4a77e7718ecc5dcf46c0186f9a061b74ce70253af4e6fef0e6e1c",
+      "sha256": "658c78d9186e4243128b8f3e370d1d187d4c0c99a2f362b5b5b0f8cd6f06c24e",
       "disposition": "documentation",
       "reason": "Describes container builds and the requests of functions.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "d549450abda1ecb107472fecf4927bfcb7317aac6f7fdc18c7e2e929b9ae8b24",
+      "sha256": "f7ed74499844cebc377d4182d311cb3dd43eb3cbbe7684e16338bae6e596b622",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scope of their models.",
       "models": []
