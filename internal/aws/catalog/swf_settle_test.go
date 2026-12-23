@@ -66,6 +66,10 @@ func TestSWFManyChildrenTimeOut(t *testing.T) {
 	if closed := swfCount(t, h, `SELECT COUNT(*) FROM swf_executions WHERE close_status='TIMED_OUT'`); closed != n {
 		t.Fatalf("%d executions of %d timed out", closed, n)
 	}
+	if swfCount(t, h, `SELECT COUNT(*) FROM swf_events a JOIN swf_events b ON a.run_id=b.run_id AND b.event_id>a.event_id
+		WHERE a.type='ChildWorkflowExecutionTimedOut' AND b.type=a.type AND json_extract(a.attrs,'$.workflowExecution.runId')>json_extract(b.attrs,'$.workflowExecution.runId')`) != 0 {
+		t.Error("children that end together are not told in the order of their runs")
+	}
 	if told := swfCount(t, h, `SELECT COUNT(*) FROM swf_events WHERE type='ChildWorkflowExecutionTimedOut' AND run_id='`+parent+`'`); told != n {
 		t.Fatalf("the parent was told of %d children of %d", told, n)
 	}
@@ -112,11 +116,11 @@ func TestSWFSettleReadsTasksAndTimersOnce(t *testing.T) {
 func TestSWFSettleQueriesUseIndexes(t *testing.T) {
 	h := swfHarness(t)
 	for query, index := range map[string]string{
-		`SELECT run_id FROM swf_executions WHERE region='r' AND domain='d' AND status='OPEN' AND deadline_ms<=5 ORDER BY deadline_ms, run_id LIMIT 1`: "swf_due",
-		`SELECT ` + swfTaskColumns + ` FROM swf_tasks WHERE region='r' AND domain='d' AND run_id='x' ORDER BY seq`:                                    "swf_task_run",
-		`SELECT COALESCE(MAX(seq),0)+1 FROM swf_tasks`: "swf_task_seq",
+		swfDueExecution: "swf_due",
+		swfRunTasks:     "swf_task_run",
+		swfNextTaskSeq:  "swf_task_seq",
 	} {
-		rows, err := h.db.Query(`EXPLAIN QUERY PLAN ` + query)
+		rows, err := h.db.Query(`EXPLAIN QUERY PLAN `+query, []any{"r", "d", 5}[:strings.Count(query, "?")]...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -155,6 +159,9 @@ func TestSWFEachActivityLimitApplies(t *testing.T) {
 		"works too long":            {limits("20", "200", "30", "40"), true, 35, "START_TO_CLOSE"},
 		"closes too late, working":  {limits("20", "30", "40", "40"), true, 30, "SCHEDULE_TO_CLOSE"},
 		"sends no heartbeat":        {limits("20", "200", "40", "30"), true, 35, "HEARTBEAT"},
+		"starts and closes late":    {limits("30", "30", "40", "NONE"), false, 30, "SCHEDULE_TO_START"},
+		"all limits while working":  {limits("20", "35", "30", "30"), true, 35, "START_TO_CLOSE"},
+		"no heartbeat and closing":  {limits("20", "35", "40", "30"), true, 35, "HEARTBEAT"},
 		"unlimited but for closing": {limits("NONE", "30", "NONE", "NONE"), false, 30, "SCHEDULE_TO_CLOSE"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -184,4 +191,21 @@ func TestSWFEachActivityLimitApplies(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Deadlines at the same moment keep one order: activities before timers, and
+// each of them as they were scheduled.
+func TestSWFDeadlinesAtTheSameMoment(t *testing.T) {
+	h := swfHarness(t)
+	swfSetup(h, "5")
+	run := h.swfStart("w")
+	activity := func(id string) m {
+		return swfDo("ScheduleActivityTask", m{"activityId": id, "activityType": m{"name": "act", "version": "1"}, "scheduleToStartTimeout": "30"})
+	}
+	timer := func(id string) m { return swfDo("StartTimer", m{"timerId": id, "startToFireTimeout": "30"}) }
+	h.swfTurnOn("dl", timer("z"), activity("z"), timer("a"), activity("a"))
+	h.now = h.now.Add(time.Hour / 2)
+	swfSame(t, h.swfTail("w", run, 9, "activityId", "timerId", "scheduledEventId"),
+		`TimerStarted timerId=z`, `ActivityTaskScheduled activityId=z`, `TimerStarted timerId=a`, `ActivityTaskScheduled activityId=a`,
+		`ActivityTaskTimedOut scheduledEventId=6`, `DecisionTaskScheduled`, `ActivityTaskTimedOut scheduledEventId=8`, `TimerFired timerId=z`, `TimerFired timerId=a`)
 }
