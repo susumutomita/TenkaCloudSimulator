@@ -407,6 +407,8 @@ goes on while no simulator runs. It includes the wait for an earlier request of
 the same resource, the work and the sending of the answer. The work ends after at
 most five minutes. It leaves 12 seconds for the answer, or half of the time if
 that is less. In each region, up to 16 requests are answered at the same time.
+The queue can deliver a request again, so Tenka keeps its answer. If Tenka keeps
+1,024 answers whose messages it could not delete, a new request waits in the queue.
 Only one bucket deployment of all regions reads, stores or removes files.
 After a restart, the simulator looks for the queue of a region when it receives
 the first request that describes or lists stacks there. It repeats the look until

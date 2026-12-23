@@ -75,6 +75,7 @@ type channelWork struct {
 	stop         context.CancelFunc
 	done         chan struct{}
 	body         []byte // the answer, or nil if the simulator stopped before it
+	deleted      bool   // The queue does not hold the message any more.
 }
 
 // ended waits for the end of the work. It reports false if ctx ends before.
@@ -505,8 +506,14 @@ func (c *provisionChannel) deliver(region, queue string, message queuedMessage) 
 			}
 		}
 	}()
-	if c.answer(c.ctx, region, message.sent(), []byte(message.Body)) == nil {
-		_ = c.sqs(c.ctx, region, "DeleteMessage", map[string]string{"QueueUrl": queue, "ReceiptHandle": message.ReceiptHandle}, nil)
+	if c.answer(c.ctx, region, message.sent(), []byte(message.Body)) != nil {
+		return
+	}
+	err := c.sqs(c.ctx, region, "DeleteMessage", map[string]string{"QueueUrl": queue, "ReceiptHandle": message.ReceiptHandle}, nil)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if work := c.requests[sha256.Sum256([]byte(message.Body))]; work != nil {
+		work.deleted = err == nil
 	}
 }
 
@@ -632,8 +639,11 @@ func (c *provisionChannel) result(ctx context.Context, region string, request cu
 		}
 		return known.body, nil
 	}
+	if !c.keep(id, work) {
+		c.mu.Unlock()
+		return nil, errors.New("there is no room for another answer")
+	}
 	before := slices.Clone(c.active[resource])
-	c.keep(id, work)
 	c.active[resource] = append(c.active[resource], work)
 	c.mu.Unlock()
 	defer func() {
@@ -667,9 +677,11 @@ func (c *provisionChannel) result(ctx context.Context, region string, request cu
 	return body, err
 }
 
-// keep remembers a request. It forgets those whose stacks no longer wait, and
-// the one with the least time left if there are too many. The caller holds mu.
-func (c *provisionChannel) keep(id [sha256.Size]byte, work *channelWork) {
+// keep remembers a request and reports whether there is room for it. It forgets
+// the requests whose stacks no longer wait. If there are still too many, it
+// forgets the one with the least time left whose message is deleted. The queue
+// can deliver any other message again. The caller holds mu.
+func (c *provisionChannel) keep(id [sha256.Size]byte, work *channelWork) bool {
 	now := time.Now()
 	maps.DeleteFunc(c.requests, func(_ [sha256.Size]byte, known *channelWork) bool {
 		return known.body != nil && now.After(known.expiry)
@@ -678,13 +690,17 @@ func (c *provisionChannel) keep(id [sha256.Size]byte, work *channelWork) {
 		var oldest [sha256.Size]byte
 		var first *channelWork
 		for id, known := range c.requests {
-			if known.body != nil && (first == nil || known.expiry.Before(first.expiry)) {
+			if known.deleted && (first == nil || known.expiry.Before(first.expiry)) {
 				oldest, first = id, known
 			}
+		}
+		if first == nil {
+			return false
 		}
 		delete(c.requests, oldest)
 	}
 	c.requests[id] = work
+	return true
 }
 
 // check returns why a request gets no work. Such a request must not end the work
