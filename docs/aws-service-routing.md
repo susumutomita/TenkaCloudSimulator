@@ -216,6 +216,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::Lambda::Permission` for `apigateway.amazonaws.com` | `*` in place of a path parameter such as `{itemId}` in `SourceArn`, because the emulator compares it with the path of the request |
 | `AWS::Lambda::Url` | The function URL, which the emulator's CloudFormation cannot create although its Lambda API can |
 | `AWS::WAFv2::WebACL` | The default version of an AWS managed rule group, in place of a published version that the emulator does not have |
+| `AWS::WAFv2::WebACL` that exists | [Changes of its rules and other settings](#change-a-web-acl-that-exists), which the emulator's CloudFormation refuses although its WAF API can make them |
 | `AWS::WAFv2::WebACL` with the scope `CLOUDFRONT` | `Count` as the action of the rule `Host_localhost_HEADER`, which otherwise refuses every request of a distribution in the emulator |
 | `AWS::WAFv2::LoggingConfiguration` | The logging configuration, which the emulator's CloudFormation cannot create although its WAF API can |
 | `AWS::CloudFront::Distribution` | A domain name, `<distribution ID in lower case>.cloudfront.net`, in place of `127.0.0.1` and a port |
@@ -487,6 +488,7 @@ permissions.
 | MFA policy | `cognito-idp:SetUserPoolMfaConfig` on the user pool |
 | Tags of a scalable target | `application-autoscaling:TagResource` and `application-autoscaling:UntagResource` on the target |
 | Function URL | `lambda:CreateFunctionUrlConfig`, `lambda:UpdateFunctionUrlConfig` and `lambda:DeleteFunctionUrlConfig` on the function. Tenka states `lambda:FunctionUrlAuthType`. |
+| Changed settings of a web ACL | `wafv2:UpdateWebACL` on the web ACL |
 | Logging of a web ACL | `wafv2:PutLoggingConfiguration`, `wafv2:GetLoggingConfiguration` and `wafv2:DeleteLoggingConfiguration` on the web ACL, and [the permissions for its destination](https://docs.aws.amazon.com/waf/latest/developerguide/logging-destinations.html) |
 
 The local operator needs no permission. Tenka finds the caller in the
@@ -509,6 +511,8 @@ After you change the owner of a type, the next update of a stack uses the new
 owner. An update with `UsePreviousTemplate` keeps the earlier changes.
 To change the owner of `AWS::Lambda::Url` or `AWS::WAFv2::LoggingConfiguration`,
 create the stack again.
+`AWS::WAFv2::WebACL` stays with Tenka once an update has changed a web ACL of the
+stack. With another owner, the next update is refused.
 A bucket deployment that already exists changes its owner only if
 `RetainOnDelete` is left out or `true` in the present and in the new template.
 Otherwise the end of the old deployment could delete the files of the new one,
@@ -517,11 +521,46 @@ reads as `false`. Set `RetainOnDelete` to `true`, update the stack with
 the earlier policy, and then change the policy.
 To check this and the MFA policy, Tenka reads the present template of the stack
 as the local operator. It does so for an update whose template generates
-resources, or has a bucket deployment or a user pool that can lack an MFA
-property. A simulator without these statements does it for every update that
+resources, or has a bucket deployment, a web ACL or a user pool that can lack an
+MFA property. A simulator without these statements does it for every update that
 brings a template. Only a complete answer that repeats the name of the stack and
 says that it does not exist means that there is no such template. After any other
 error, or a present template that is cut or damaged, the update is refused.
+
+### Change a web ACL that exists
+
+The emulator's CloudFormation creates a web ACL and then refuses every change of
+its properties. If a policy gives `AWS::WAFv2::WebACL` to Tenka, an update can
+change the rules, `DefaultAction`, `VisibilityConfig`, `Description` and every
+other setting that `UpdateWebACL` takes. The web ACL keeps its ARN and its ID.
+
+The first update that changes a web ACL adds a resource with the name
+`<logical ID>TenkaSettings` and the type `Custom::TenkaWebAclSettings`. It sets
+the new settings through the WAF API of the emulator. For the emulator's
+CloudFormation the web ACL keeps the properties of its creation, with constants in
+place of parameters, conditions and the ARNs of other WAF resources. The extra
+resource stays until the web ACL ends, also if its first settings come back.
+`GetTemplate` returns the original text. If the update is refused or fails later,
+the web ACL gets its earlier settings again.
+
+Another `Name` or `Scope` makes a new web ACL, as in AWS. These changes are
+refused, and the web ACL stays as it is:
+
+- Another value of `Tags`. `UpdateWebACL` does not change tags.
+- The removal of a resource that the properties of the creation name, if it is
+  not an IP set, a regex pattern set or a rule group.
+- A property that the emulator does not know. Its WAF API drops such a property
+  without an error, so Tenka reads the web ACL again after each change.
+- The first change of a web ACL in an update with `UsePreviousTemplate`. Send the
+  template again.
+- Another value of a function that Tenka does not evaluate in the properties of
+  the creation. This includes the `Ref` of a parameter with `NoEcho`, of a list
+  or of a parameter from Systems Manager. Also `Fn::ImportValue`,
+  `Fn::FindInMap` and an attribute of a resource outside WAF. Here the emulator
+  compares the values and refuses the change.
+
+A change that somebody makes through the WAF API stays until the next update that
+changes the settings in the template. That update replaces it.
 
 ### Update stacks with long API paths
 
