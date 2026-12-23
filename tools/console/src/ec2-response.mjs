@@ -270,3 +270,26 @@ export function parseEC2RouteTables(document, selectedVPC, selectedSubnet='') {
   validateEC2RouteTableSystem(tables,!selectedSubnet);
   return tables.filter(table=>table.vpc===selectedVPC);
 }
+
+const blockStore={
+  volumes:{action:'DescribeVolumes',set:'volumeSet',row:n=>({id:value(n,'volumeId',true),state:value(n,'status',true),size:value(n,'size',true),
+    type:value(n,'volumeType',true),zone:value(n,'availabilityZone',true),snapshot:value(n,'snapshotId')})},
+  snapshots:{action:'DescribeSnapshots',set:'snapshotSet',row:n=>({id:value(n,'snapshotId',true),state:value(n,'status',true),size:value(n,'volumeSize',true),
+    volume:value(n,'volumeId'),started:value(n,'startTime',true),description:value(n,'description')})},
+};
+// Every volume or snapshot of a Region, following the pages of the API.
+export async function readEC2BlockStore(request,region,kind,signal){
+  const {action,set,row}=blockStore[kind],rows=[];
+  for(let token='',page=0;page===0||token;page++){
+    if(page===20)invalid();
+    const response=await request('/',{method:'POST',signal,headers:{'Content-Type':'application/x-www-form-urlencoded','X-Simulator-Service':'ec2','X-Simulator-Region':region},
+      body:new URLSearchParams({Action:action,Version:'2016-11-15',...(token&&{NextToken:token})})});
+    const document=new DOMParser().parseFromString(await response.text(),'application/xml'),root=document.documentElement;
+    if(!response.ok){const failure=parseEC2Error(document);throw Error(failure?failure.code+': '+failure.message:'The request failed.');}
+    if(root?.namespaceURI!==namespace||root.localName!==action+'Response')invalid();
+    rows.push(...nodes(one(root,set,true),'item').map(n=>({...row(n),
+      tags:nodes(one(n,'tagSet'),'item').map(tag=>({key:value(tag,'key',true),value:value(tag,'value',true)}))})));
+    token=value(root,'nextToken');
+  }
+  return rows;
+}

@@ -167,6 +167,9 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	if b.spec.Model == latticeModel && shape != nil {
 		return latticeErrorMembers(shape, f)
 	}
+	if b.spec.Model == ebsModel && shape != nil {
+		return ebsErrorMembers(code, f)
+	}
 	if b.spec.Model == efsModel && shape != nil {
 		return efsErrorMembers(shape, code, f)
 	}

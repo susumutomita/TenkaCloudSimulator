@@ -1505,6 +1505,14 @@
     "UntagResource",
     "UpdateCluster"
   ],
+  "ebs": [
+    "CompleteSnapshot",
+    "GetSnapshotBlock",
+    "ListChangedBlocks",
+    "ListSnapshotBlocks",
+    "PutSnapshotBlock",
+    "StartSnapshot"
+  ],
   "ecr": [
     "CreateRepository",
     "DeleteRepository",

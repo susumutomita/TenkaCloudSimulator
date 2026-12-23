@@ -33,6 +33,8 @@ saved with a fresh synthetic authority, as the owner of a CloudHSM cluster does.
 from datetime import datetime, timedelta, timezone
 from email import policy
 from email.parser import Parser
+import base64
+import hashlib
 import io
 import json
 import os
@@ -412,6 +414,12 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'rds-data':
                     # The Data API secret is generated per run; no password sits in the fixture.
                     saved['secret_string'] = json.dumps({'username': 'admin', 'password': secrets.token_urlsafe(16)})
+                if model == 'ebs':
+                    # Two blocks of the only size the direct APIs take, with their checksums.
+                    for name, block in (('a', b'a' * 524288), ('b', b'b' * 524288)):
+                        digest = hashlib.sha256(block).digest()
+                        saved.update({f'block_{name}': block, f'sum_{name}': base64.b64encode(digest).decode(),
+                                      f'linear_{name}': base64.b64encode(hashlib.sha256(digest).digest()).decode()})
                 if model == 'tnb':
                     # CSAR archives built per run; see tnb_packages.py.
                     from tnb_packages import fixture_values
