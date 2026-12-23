@@ -199,9 +199,14 @@ func (e *Engine) listInstances(q *request) (any, error) {
 }
 
 // list reads one page of a table, the newest row first. Its token is the
-// position of the last row that was returned.
+// position of the last row that was returned, after the name of the list and
+// the values that select its rows, so no other list accepts it.
 func (e *Engine) list(q *request, name, table, columns, where string, values []any, scan func(func(...any) error) (int64, any, error)) (any, error) {
 	size, before := maxPage, int64(1<<62)
+	scope, err := json.Marshal([]any{name, values})
+	if err != nil {
+		return nil, err
+	}
 	if text := q.query.Get("maxResults"); text != "" {
 		given, err := strconv.ParseInt(text, 10, 64)
 		if err != nil || given < 1 {
@@ -211,7 +216,7 @@ func (e *Engine) list(q *request, name, table, columns, where string, values []a
 	}
 	if token := q.query.Get("pageToken"); token != "" {
 		raw, err := base64.RawURLEncoding.DecodeString(token)
-		position, same := strings.CutPrefix(string(raw), name+"/")
+		position, same := strings.CutPrefix(string(raw), string(scope))
 		if err == nil {
 			before, err = strconv.ParseInt(position, 10, 64)
 		}
@@ -228,7 +233,7 @@ func (e *Engine) list(q *request, name, table, columns, where string, values []a
 		defer rows.Close()
 		for rows.Next() {
 			if len(items) == size {
-				reply["nextPageToken"] = base64.RawURLEncoding.EncodeToString([]byte(name + "/" + strconv.FormatInt(before, 10)))
+				reply["nextPageToken"] = base64.RawURLEncoding.EncodeToString(strconv.AppendInt(scope, before, 10))
 				break
 			}
 			at, item, err := scan(rows.Scan)
@@ -367,9 +372,15 @@ func scanOperation(scan func(...any) error) (seq int64, op operation, err error)
 func (op operation) show(project string) map[string]any {
 	out := map[string]any{"kind": "sql#operation", "name": op.id, "operationType": op.kind, "status": "PENDING", "insertTime": op.created,
 		"targetId": op.target, "targetProject": project, "targetLink": apiRoot + project + "/instances/" + op.target, "selfLink": apiRoot + project + "/operations/" + op.id}
+	warn := func(message string) {
+		out["apiWarning"] = map[string]any{"code": "SQL_API_WARNING_CODE_UNSPECIFIED", "message": message}
+	}
 	if op.ended == "" {
-		out["apiWarning"] = map[string]any{"code": "SQL_API_WARNING_CODE_UNSPECIFIED", "message": noServer}
+		warn(noServer)
 		return out
+	}
+	if op.kind == "UPDATE" {
+		warn(storedOnly)
 	}
 	out["status"], out["endTime"] = "DONE", op.ended
 	if op.failure == "" {

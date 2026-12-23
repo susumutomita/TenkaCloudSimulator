@@ -3,7 +3,7 @@
   "info": {
     "title": "Cloud SQL Admin API v1",
     "version": "v1",
-    "description": "Google Cloud SQL on the local simulator, which has no database server. Instances keep their configuration and stay PENDING_CREATE. The configured project owner can use it. Members that are not listed here are refused by name."
+    "description": "Google Cloud SQL on the local simulator, which has no database server. Instances keep their configuration and stay PENDING_CREATE. Cloud SQL itself accepts databases, users, backups and changes only when the instance runs. The configured project owner can use it. Members that are not listed here are refused by name."
   },
   "servers": [
     {
@@ -265,7 +265,7 @@
       "patch": {
         "operationId": "instances.patch",
         "summary": "Change an instance",
-        "description": "Merges objects and maps, replaces lists and removes null members of the stored configuration.",
+        "description": "Merges objects and maps, replaces lists and removes null members of the stored configuration. Cloud SQL itself accepts a change only when the instance runs.",
         "tags": [
           "instances"
         ],
@@ -1226,7 +1226,7 @@
         "properties": {
           "settingsVersion": {
             "type": "string",
-            "description": "Required by a patch that sends it: another value than the current one is refused with 412."
+            "description": "Optional in a patch. Another value than the current one is refused with 412."
           },
           "tier": {
             "type": "string",
@@ -1641,7 +1641,8 @@
                 "type": "string"
               },
               "message": {
-                "type": "string"
+                "type": "string",
+                "description": "On a PENDING operation and on UPDATE: what the simulator did not do, because it has no database server."
               }
             },
             "additionalProperties": false

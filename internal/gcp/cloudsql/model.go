@@ -29,7 +29,9 @@ const (
 
 	pendingCreate = "PENDING_CREATE"
 	enqueued      = "ENQUEUED"
-	noServer      = "The simulator has no database server, so this operation stays PENDING. Passwords are not kept."
+	untilItRuns   = "Cloud SQL itself accepts databases, users, backups and changes only when the instance runs."
+	noServer      = "The simulator has no database server, so this operation stays PENDING. Passwords are not kept. " + untilItRuns
+	storedOnly    = "The simulator has no database server, so only the stored configuration has changed. " + untilItRuns
 	outOfScope    = "the simulator stores a part of the instance settings and has no database server, replica or address."
 )
 
@@ -165,13 +167,18 @@ func (e *Engine) readInstance(stored *instance, raw []byte) (*instance, error) {
 
 func merge(document, change map[string]any) {
 	for name, value := range change {
-		inner, both := value.(map[string]any)
-		held, object := document[name].(map[string]any)
+		inner, object := value.(map[string]any)
 		switch {
 		case value == nil:
 			delete(document, name)
-		case both && object:
+		case object:
+			// Also a new object goes through merge, which leaves out its nulls.
+			held, _ := document[name].(map[string]any)
+			if held == nil {
+				held = map[string]any{}
+			}
 			merge(held, inner)
+			document[name] = held
 		default:
 			document[name] = value
 		}

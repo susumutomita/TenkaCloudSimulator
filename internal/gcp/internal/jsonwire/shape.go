@@ -14,16 +14,22 @@ import (
 // value, which the decoder of the message checks.
 type Shape map[string]Shape
 
+// integer is the shape of an Int64. No member has an empty name.
+var integer = Shape{"": nil}
+
 // Refusal is the reason, for the caller, why a message is refused.
 type Refusal string
 
 func (r Refusal) Error() string { return string(r) }
 
 // ShapeOf returns the shape of a message that is declared as a struct. A type
-// with its own decoder is a value.
+// with its own decoder is a value, of which only Int64 is checked here.
 func ShapeOf(message reflect.Type) Shape {
 	for message.Kind() == reflect.Pointer || message.Kind() == reflect.Slice {
 		message = message.Elem()
+	}
+	if message == reflect.TypeFor[Int64]() {
+		return integer
 	}
 	if message.Kind() != reflect.Struct || reflect.PointerTo(message).Implements(reflect.TypeFor[json.Unmarshaler]()) {
 		return nil
@@ -61,8 +67,13 @@ func (s Shape) Decode(raw []byte, name, why string, target any) error {
 }
 
 func (s Shape) check(d *json.Decoder, path, why string) error {
-	if s == nil {
-		return d.Decode(new(json.RawMessage))
+	if _, number := s[""]; number || s == nil {
+		var value json.RawMessage
+		err := d.Decode(&value)
+		if err == nil && number && json.Unmarshal(value, new(Int64)) != nil {
+			return Refusal(path + " must be a 64-bit integer.")
+		}
+		return err
 	}
 	token, err := d.Token()
 	if err != nil {

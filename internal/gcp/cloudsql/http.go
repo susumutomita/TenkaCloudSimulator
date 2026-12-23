@@ -81,8 +81,8 @@ type request struct {
 	body  []byte
 }
 
-// method is a served method. Its permission is the one that the Cloud SQL
-// permission reference names for it; without one, every identity can call it.
+// method is a served method. docs/gcp-cloudsql.md says where Google
+// names its permission; without one, every identity can call it.
 type method struct {
 	name, permission string
 	query            []string // the query parameters it reads

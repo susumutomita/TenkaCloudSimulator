@@ -17,18 +17,23 @@ const project = "/sqladmin/v1/projects/tenkacloud-local"
 
 func TestInstancesWaitForADatabaseServer(t *testing.T) {
 	directory := t.TempDir()
-	store, err := core.New(filepath.Join(directory, "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
 	subject := "owner"
-	engine, err := New(store.Database(), Config{Project: "tenkacloud-local", Owner: "owner", Regions: []string{"us-central1", "us-east1"},
-		Subject: func(context.Context) (string, bool) { return subject, true },
-		Network: func(_ *sql.Tx, name string) (bool, error) { return strings.HasSuffix(name, "/default"), nil }})
-	if err != nil {
-		t.Fatal(err)
+	var engine *Engine
+	open := func() (stop func()) {
+		t.Helper()
+		store, err := core.New(filepath.Join(directory, "state.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if engine, err = New(store.Database(), Config{Project: "tenkacloud-local", Owner: "owner", Regions: []string{"us-central1", "us-east1"},
+			Subject: func(context.Context) (string, bool) { return subject, true },
+			Network: func(_ *sql.Tx, name string) (bool, error) { return strings.HasSuffix(name, "/default"), nil }}); err != nil {
+			t.Fatal(err)
+		}
+		return func() { store.Close() }
 	}
+	stop := open()
+	defer func() { stop() }()
 	// call checks that the reply, whose members are in a fixed order, has the parts.
 	call := func(method, path, body string, code int, parts ...string) string {
 		t.Helper()
@@ -62,11 +67,12 @@ func TestInstancesWaitForADatabaseServer(t *testing.T) {
 
 	// A patch merges objects and maps, replaces lists and removes what is null.
 	call("PATCH", instance, `{"settings":{"settingsVersion":"1","deletionProtectionEnabled":true,"userLabels":{"stage":null},"databaseFlags":[{"name":"log_connections","value":"on"}],
-		"ipConfiguration":{"ipv4Enabled":false,"privateNetwork":"projects/tenkacloud-local/global/networks/default","authorizedNetworks":[]}}}`, 200, `"operationType":"UPDATE"`, `"status":"DONE"`)
+		"ipConfiguration":{"ipv4Enabled":false,"privateNetwork":"projects/tenkacloud-local/global/networks/default","authorizedNetworks":[]}}}`, 200, `"operationType":"UPDATE"`, `"status":"DONE"`, storedOnly)
 	if reply := call("GET", instance, "", 200, `"settingsVersion":"2"`, tier, `"userLabels":{"team":"red"}`, `"ipv4Enabled":false`, `"value":"on"`); strings.Contains(reply, "0.0.0.0") {
 		t.Fatal("the authorized network is still there", reply)
 	}
 	call("PATCH", instance, `{"settings":{"settingsVersion":"1"}}`, 412, "conditionNotMet")
+	call("PATCH", instance, `{"settings":{"dataDiskSizeGb":"x"}}`, 400, "instance.settings.dataDiskSizeGb must be a 64-bit integer.")
 	call("DELETE", instance, "", 400, "protected")
 
 	// What needs the server waits, and deleting it ends the operation that waits.
@@ -77,7 +83,39 @@ func TestInstancesWaitForADatabaseServer(t *testing.T) {
 	user += call("GET", instance+"/users", "", 200, `"name":"web"`, `"type":"BUILT_IN"`)
 	call("POST", instance+"/backupRuns", `{"description":"before"}`, 200, `"BACKUP_VOLUME"`, `"PENDING"`)
 	call("POST", instance+"/backupRuns", `{"description":"after"}`, 200)
-	call("GET", instance+"/backupRuns?maxResults=1", "", 200, `"description":"after"`, `"status":"ENQUEUED"`, `"nextPageToken"`)
+	token := func(path string) string {
+		t.Helper()
+		var page struct{ NextPageToken string }
+		if err := json.Unmarshal([]byte(call("GET", path+"maxResults=1", "", 200, `"nextPageToken"`)), &page); err != nil {
+			t.Fatal(err)
+		}
+		return "pageToken=" + page.NextPageToken
+	}
+	runs, operations := token(instance+"/backupRuns?"), token(project+"/operations?instance=orders&")
+	call("GET", instance+"/backupRuns?"+runs, "", 200, `"description":"before"`, `"status":"ENQUEUED"`)
+	call("GET", project+"/operations?instance=orders&"+operations, "", 200, `"CREATE_USER"`)
+
+	// A MySQL instance keeps no null of a new object, and takes no token of another list.
+	mysql := project + "/instances/mysql"
+	call("POST", project+"/instances", `{"name":"mysql","databaseVersion":"MYSQL_8_4","settings":{"tier":"db-perf-optimized-N-2","userLabels":{"stage":null}}}`, 200, `"PENDING"`)
+	call("PATCH", mysql, `{"settings":{"userLabels":{"stage":null}}}`, 200)
+	call("POST", mysql+"/databases", `{"name":"app"}`, 200, `"CREATE_DATABASE"`)
+	call("POST", mysql+"/users", `{"name":"web","password":"user-secret"}`, 400, "needs a host")
+	call("POST", mysql+"/users", `{"name":"web","host":"10.0.0.%","password":"user-secret"}`, 200, `"CREATE_USER"`)
+	call("GET", mysql+"/backupRuns?"+runs, "", 400, "pageToken")
+	call("GET", project+"/operations?instance=mysql&"+operations, "", 400, "pageToken")
+	call("GET", project+"/operations?"+operations, "", 400, "pageToken")
+
+	// Everything is still there after a restart.
+	stop()
+	stop = open()
+	if reply := call("GET", mysql, "", 200, `"edition":"ENTERPRISE_PLUS"`, `"settingsVersion":"2"`, `"PENDING_CREATE"`); strings.Contains(reply, "stage") {
+		t.Fatal("a null became a label", reply)
+	}
+	call("GET", mysql+"/databases/app", "", 200, `"charset":"utf8mb4"`, `"collation":"utf8mb4_0900_ai_ci"`)
+	user += call("GET", mysql+"/users/web?host=10.0.0.%25", "", 200, `"host":"10.0.0.%"`)
+	call("GET", waiting, "", 200, `"status":"PENDING"`)
+
 	call("DELETE", instance+"/databases/app%2Fone", "", 200, `"DELETE_DATABASE"`, `"DONE"`)
 	call("GET", waiting, "", 200, `"status":"DONE"`, `"code":"WITHDRAWN"`)
 	call("DELETE", instance+"/users?name=web", "", 200, `"DELETE_USER"`)

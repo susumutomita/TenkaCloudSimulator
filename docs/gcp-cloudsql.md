@@ -12,7 +12,7 @@ An instance stays [`PENDING_CREATE`](https://docs.cloud.google.com/sql/docs/post
 | --- | --- |
 | Create an instance, a database or a user | Stored as requested. The operation stays [`PENDING`](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/operations#SqlOperationStatus) with an `apiWarning` that gives the reason |
 | Request a backup | The run stays `ENQUEUED` and its operation `PENDING`. No data is saved |
-| Change the configuration of an instance | Carried out on the stored configuration. The operation is `DONE` |
+| Change the configuration of an instance | Carried out on the stored configuration. The operation is `DONE`, with an `apiWarning` that no server took the change |
 | Delete any of these | Carried out. The operation is `DONE`, and the operation that waited for the target ends with the error code `WITHDRAWN`, which is the simulator's own |
 
 A client that waits for the end of a create operation therefore waits until its own timeout. Cloud SQL differs in two ways: it runs [one operation of an instance at a time](https://docs.cloud.google.com/sql/docs/troubleshooting), and it accepts databases, users, backups and changes only when the instance runs.
@@ -35,7 +35,7 @@ No IP address, server certificate or service account is returned, because none e
 | [`operations.list`](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/operations/list), also of one `instance` | `cloudsql.instances.get` or `cloudsql.instances.list` |
 | [`flags.list`](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/flags/list), [`tiers.list`](https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/tiers/list) | None |
 
-The permissions are those of the [Cloud SQL permission reference](https://docs.cloud.google.com/sql/docs/postgres/iam-permissions). The simulator does not evaluate Google IAM. The owner of the configured project can use every method, and any other identity receives `403 notAuthorized` before the simulator looks for the instance. `flags.list` is open to every authenticated identity, and so is `tiers.list` for the configured project.
+The permissions are those that the [Cloud SQL permission reference](https://docs.cloud.google.com/sql/docs/postgres/iam-permissions) lists for the methods, with these exceptions. It names the `cloudsql.backupRuns` permissions for the `backups` methods, says that tiers need none only for the `gcloud` command, and has no line for `users.get`; `cloudsql.users.get` is in the [IAM reference of Cloud SQL](https://docs.cloud.google.com/iam/docs/roles-permissions/cloudsql), which does not name the method. The simulator does not evaluate Google IAM. The owner of the configured project can use every method, and any other identity receives `403 notAuthorized` before the simulator looks for the instance. `flags.list` is open to every authenticated identity, and so is `tiers.list` for the configured project.
 
 ## Create and change an instance
 

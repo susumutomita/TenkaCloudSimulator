@@ -7,6 +7,7 @@ package batch
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"strings"
 	"time"
@@ -68,21 +69,15 @@ type environment struct {
 
 func (e environment) IsZero() bool { return len(e.Variables) == 0 }
 
-type shape = jsonwire.Shape
-
-var variables = shape{"variables": nil}
-var jobShape = shape{
-	// Output only: a returned job can be sent again, and Batch ignores them.
-	"name": nil, "uid": nil, "status": nil, "createTime": nil, "updateTime": nil,
-	"priority": nil,
-	"taskGroups": {
-		"name": nil, "taskCount": nil, "parallelism": nil, "schedulingPolicy": nil,
-		"taskSpec": {
-			"environment": variables, "maxRetryCount": nil, "maxRunDuration": nil,
-			"runnables": {"script": {"text": nil}, "environment": variables, "timeout": nil},
-		},
-	},
-}
+// jobShape is a jobSpec with the output-only members: a returned job can be
+// sent again, and Batch ignores them.
+var jobShape = func() jsonwire.Shape {
+	shape := jsonwire.ShapeOf(reflect.TypeFor[jobSpec]())
+	for _, name := range []string{"name", "uid", "status", "createTime", "updateTime"} {
+		shape[name] = nil
+	}
+	return shape
+}()
 
 func decodeJob(raw []byte) (jobSpec, error) {
 	var spec jobSpec

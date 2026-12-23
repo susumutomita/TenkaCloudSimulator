@@ -69,12 +69,12 @@ export default function GCPCloudSQLView({request, capability}) {
     <SpaceBetween direction="horizontal" size="s" alignItems="end">{fields}<Button formAction="submit" disabled={loading || !ready}>{label}</Button></SpaceBetween></form>;
 
   return <ContentLayout header={<Header variant="h1" actions={<Link href={capability.reference}>{t('API reference', 'API リファレンス')}</Link>}
-    description={t('The simulator has no database server. Instances keep their configuration and stay PENDING_CREATE.', 'シミュレーターにはデータベースサーバーがありません。インスタンスは設定だけを保存し、PENDING_CREATE のままです。')}>
+    description={t('The simulator has no database server. Instances keep their configuration and stay PENDING_CREATE. Cloud SQL itself accepts databases, users, backups and changes only when the instance runs.', 'シミュレーターにはデータベースサーバーがありません。インスタンスは設定だけを保存し、PENDING_CREATE のままです。実際の Cloud SQL は、インスタンスが実行中のときだけデータベース、ユーザー、バックアップ、変更を受け付けます。')}>
     {page === 'list' ? t('Instances', 'インスタンス') : page === 'create' ? t('Create instance', 'インスタンスを作成') : name}</Header>}>
     <SpaceBetween size="l">
       {error && <Alert type="error" header={t('The request failed', 'リクエストが失敗しました')}>{error}</Alert>}
       {page === 'list' && <Table items={instances} trackBy="name" loading={loading} loadingText={t('Loading instances', 'インスタンスを読み込み中')} columnDefinitions={[
-        {id: 'name', header: t('Instance ID', 'インスタンス ID'), cell: item => <Button variant="link" onClick={() => open(item.name)}>{item.name}</Button>},
+        {id: 'name', header: t('Instance ID', 'インスタンス ID'), minWidth: 180, cell: item => <Button variant="inline-link" onClick={() => open(item.name)}>{item.name}</Button>},
         {id: 'state', header: t('State', '状態'), cell: item => item.state},
         {id: 'version', header: t('Version', 'バージョン'), cell: item => item.databaseVersion},
         {id: 'edition', header: t('Edition', 'エディション'), cell: item => item.settings.edition},
@@ -92,7 +92,7 @@ export default function GCPCloudSQLView({request, capability}) {
           </SpaceBetween></Container>
         </Form>
       </form>}
-      {page === 'detail' && <>
+      {page === 'detail' && <SpaceBetween size="l">
         <SpaceBetween direction="horizontal" size="s">{back}{refresh}
           <Button disabled={loading || instance.settings.deletionProtectionEnabled} onClick={() => setRemoving(true)}>{t('Delete instance', 'インスタンスを削除')}</Button></SpaceBetween>
         {removing && <Alert type="warning" dismissible onDismiss={() => setRemoving(false)} header={t('Delete this instance with its databases and users?', 'このインスタンスをデータベースとユーザーとともに削除しますか？')}
@@ -103,25 +103,25 @@ export default function GCPCloudSQLView({request, capability}) {
           {label: t('Machine type', 'マシンタイプ'), value: instance.settings.tier}, {label: t('Storage', 'ストレージ'), value: instance.settings.dataDiskSizeGb + ' GB ' + instance.settings.dataDiskType},
           {label: t('Availability', '可用性'), value: instance.settings.availabilityType}, {label: t('Created', '作成日時'), value: instance.createTime}]}/></Container>
         <Table items={detail.databases} trackBy="name" columnDefinitions={[
-          {id: 'name', header: t('Name', '名前'), cell: item => item.name}, {id: 'charset', header: t('Character set', '文字セット'), cell: item => item.charset || '—'},
+          {id: 'name', header: t('Name', '名前'), minWidth: 180, cell: item => item.name}, {id: 'charset', header: t('Character set', '文字セット'), cell: item => item.charset || '—'},
           {id: 'collation', header: t('Collation', '照合順序'), cell: item => item.collation || '—'}, removal(t('Delete database', 'データベースを削除'), (item, signal) => api.removeDatabase(name, item.name, signal))]}
-          header={<Header variant="h2" description={t('Requested databases. They wait for a database server.', '作成を要求したデータベースです。データベースサーバーを待っています。')}>{t('Databases', 'データベース')}</Header>}
+          header={<Header variant="h2" description={t('Requested databases. They wait for a database server. Cloud SQL itself accepts them only when the instance runs.', '作成を要求したデータベースです。データベースサーバーを待っています。実際の Cloud SQL は、インスタンスが実行中のときだけ受け付けます。')}>{t('Databases', 'データベース')}</Header>}
           footer={adding(signal => api.createDatabase(name, child.database, signal), child.database, t('Create database', 'データベースを作成'), text(child, setChild, 'database', t('Database name', 'データベース名')))}
           empty={<Box textAlign="center">{t('No databases.', 'データベースはありません。')}</Box>}/>
         <Table items={detail.users} trackBy={item => item.name + '@' + item.host} columnDefinitions={[
-          {id: 'name', header: t('User name', 'ユーザー名'), cell: item => item.name}, {id: 'host', header: t('Host', 'ホスト'), cell: item => item.host || '—'},
+          {id: 'name', header: t('User name', 'ユーザー名'), minWidth: 180, cell: item => item.name}, {id: 'host', header: t('Host', 'ホスト'), cell: item => item.host || '—'},
           {id: 'type', header: t('Type', '種類'), cell: item => item.type}, removal(t('Delete user', 'ユーザーを削除'), (item, signal) => api.removeUser(name, item, signal))]}
-          header={<Header variant="h2" description={t('Requested users. The simulator does not keep their passwords.', '作成を要求したユーザーです。シミュレーターはパスワードを保存しません。')}>{t('Users', 'ユーザー')}</Header>}
-          footer={adding(signal => api.createUser(name, {name: child.user, ...(isMySQL(instance) && {host: child.host}), ...(child.password && {password: child.password})}, signal), child.user, t('Create user', 'ユーザーを作成'), <>
+          header={<Header variant="h2" description={t('Requested users. The simulator does not keep their passwords. Cloud SQL itself accepts users only when the instance runs.', '作成を要求したユーザーです。シミュレーターはパスワードを保存しません。実際の Cloud SQL は、インスタンスが実行中のときだけ受け付けます。')}>{t('Users', 'ユーザー')}</Header>}
+          footer={adding(signal => api.createUser(name, {name: child.user, ...(isMySQL(instance) && {host: child.host}), ...(child.password && {password: child.password})}, signal), child.user, t('Create user', 'ユーザーを作成'), <SpaceBetween direction="horizontal" size="s" alignItems="end">
             {text(child, setChild, 'user', t('User name', 'ユーザー名'))}{isMySQL(instance) && text(child, setChild, 'host', t('Host', 'ホスト'))}
-            {text(child, setChild, 'password', t('Password', 'パスワード'), {type: 'password', autoComplete: 'new-password'})}</>)}
+            {text(child, setChild, 'password', t('Password', 'パスワード'), {type: 'password', autoComplete: 'new-password'})}</SpaceBetween>)}
           empty={<Box textAlign="center">{t('No users.', 'ユーザーはありません。')}</Box>}/>
         <Table items={detail.operations} trackBy="name" wrapLines columnDefinitions={[
           {id: 'type', header: t('Type', '種類'), cell: item => item.operationType}, {id: 'status', header: t('Status', 'ステータス'), cell: item => item.status},
-          {id: 'started', header: t('Requested', '要求日時'), cell: item => item.insertTime}, {id: 'ended', header: t('Ended', '終了日時'), cell: item => item.endTime || '—'},
+          {id: 'started', header: t('Requested', '要求日時'), minWidth: 230, cell: item => item.insertTime}, {id: 'ended', header: t('Ended', '終了日時'), minWidth: 230, cell: item => item.endTime || '—'},
           {id: 'message', header: t('Message', 'メッセージ'), cell: item => item.error?.errors[0].message || item.apiWarning?.message || '—'}]}
           header={<Header variant="h2" description={t('The newest 50 operations.', '最新の 50 件です。')}>{t('Operations', 'オペレーション')}</Header>}/>
-      </>}
+      </SpaceBetween>}
     </SpaceBetween>
   </ContentLayout>;
 }
