@@ -9,7 +9,7 @@ File systems, volumes and backups are records of the Amazon FSx API. No file ser
 | OpenZFS | File system, root volume, volumes and backups | NFS is not served |
 | Lustre | File system without data repository links; backups of persistent deployments | The Lustre protocol is not served |
 | ONTAP | Refused (`BadRequest`): its volumes belong to storage virtual machines, which are administered with passwords | NFS, SMB, iSCSI and NVMe over TCP are not served |
-| Windows File Server | Refused (`BadRequest`): it joins a Microsoft Active Directory. The simulator has no directory and never stores credentials to join one | SMB is not served |
+| Windows File Server | Refused (`BadRequest`): it joins a Microsoft Active Directory. A directory of AWS Directory Service has no domain controller here, and the simulator never stores credentials to join one | SMB is not served |
 
 Nothing listens for any of these protocols, so nothing can be mounted and no protocol could be verified. No `DNSName` is reported for a file system.
 

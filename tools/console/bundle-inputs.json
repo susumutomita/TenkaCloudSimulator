@@ -49472,7 +49472,7 @@
       "format": "esm"
     },
     "src/workspaces-native.jsx": {
-      "bytes": 5984,
+      "bytes": 5987,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -62717,7 +62717,7 @@
           "bytesInOutput": 5279
         },
         "src/workspaces-native.jsx": {
-          "bytesInOutput": 4919
+          "bytesInOutput": 4925
         },
         "src/workspaces-native.mjs": {
           "bytesInOutput": 3321
@@ -63308,7 +63308,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5287136
+      "bytes": 5287142
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
