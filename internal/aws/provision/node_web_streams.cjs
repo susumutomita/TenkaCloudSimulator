@@ -115,10 +115,12 @@ class Flow {
     this.settle();
   }
 
-  // Tells the reader about the end.
+  // Tells the reader about the end. Nobody can read the chunks or ask the source
+  // any more, so a stream that somebody still has keeps neither.
   settle() {
     if (this.state === "open") return;
-    this.queue = []; // Nobody can read it any more.
+    this.queue = [];
+    this.pull = this.stop = this.measure = undefined;
     if (!this.hold) return;
     const {reads, closed} = this.hold;
     for (const read of reads.splice(0)) this.state === "closed" ? read.resolve({value: undefined, done: true}) : read.reject(this.error);
@@ -146,8 +148,9 @@ class Flow {
     this.disturbed = true;
     if (this.state === "failed") throw this.error;
     if (this.state === "closed") return;
+    const {stop} = this;
     this.finish();
-    await this.stop(reason);
+    await stop(reason);
   }
 }
 

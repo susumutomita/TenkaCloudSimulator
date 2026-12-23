@@ -1247,13 +1247,17 @@ const values = {
   values.web = [[globalThis, crypto.webcrypto].every(owner => imported instanceof owner.CryptoKey), await crypto.subtle.verify("RSASSA-PKCS1-v1_5", imported, Buffer.from(${JSON.stringify(token.signature)}, "base64url"), Buffer.from("header.payload"))];
   const hmac = await crypto.subtle.importKey("raw", Buffer.from("secret"), {name: "HMAC", hash: "SHA-256"}, true, ["sign"]);
   values.web.push(Buffer.from(await crypto.subtle.sign("HMAC", hmac, Buffer.from("x"))).toString("hex") === crypto.createHmac("sha256", "secret").update("x").digest("hex"));
+  values.web.push(types.isCryptoKey(imported) && types.isCryptoKey(hmac) && types.isCryptoKey(await crypto.subtle.generateKey({name: "HMAC", hash: "SHA-256"}, true, ["sign"])));
+  const pair = await crypto.subtle.generateKey({name: "ECDH", namedCurve: "P-256"}, true, ["deriveBits"]);
+  values.web.push([pair.publicKey, pair.privateKey, pair].map(types.isCryptoKey));
+  values.web.push([{}, null, "a", new Uint8Array(await crypto.subtle.exportKey("raw", hmac)), secret].some(types.isCryptoKey));
   values.web.push(await crypto.subtle.generateKey("Ed25519", true, ["sign"]).catch(error => error.message.includes("does not support")));
   console.log(JSON.stringify(values));
 })();
 `, {STAND_IN: "1"});
   assert.deepEqual(result, {
     steps: [false, false, true, true, false], now: true, right: true, wrong: false, names: [], hmac: true, confused: "ERR_CRYPTO_INVALID_KEY_OBJECT_TYPE", derived: true, types: [true, false, false],
-    constants: [6, -1, -2], scrypt: "The AWS Emulator's Lambda runtime does not support scrypt (crypto.scryptSync)", hash: "kept", same: true, spaced: [true, true], texts: texts.map(text => shortest(Buffer.from(text, "base64")).toString("base64url")), own: 1, web: [true, true, true, true],
+    constants: [6, -1, -2], scrypt: "The AWS Emulator's Lambda runtime does not support scrypt (crypto.scryptSync)", hash: "kept", same: true, spaced: [true, true], texts: texts.map(text => shortest(Buffer.from(text, "base64")).toString("base64url")), own: 1, web: [true, true, true, true, [true, true, false], false, true],
   });
 });
 
