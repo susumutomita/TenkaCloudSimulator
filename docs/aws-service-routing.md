@@ -375,17 +375,19 @@ send a request, Tenka creates the missing parts and checks the subscriptions of
 the topic:
 
 - `CreateStack`, `UpdateStack`, `ExecuteChangeSet`, `DeleteStack`,
-  `RollbackStack` and `CancelUpdateStack`, if one of these three is in the new
-  template, in the template that the stack has now or in the one of the change
-  set. Tenka reads the last two as the local operator.
-- `ContinueUpdateRollback`, if the region has the queue. The resource that it
-  ends is in no template any more.
+  `RollbackStack`, `CancelUpdateStack` and `ContinueUpdateRollback`, if one of
+  these three is in the new template, in the template that the stack has now or in
+  the one of the change set. Tenka reads the last two as the local operator.
+- Each of these calls except `CreateStack`, if the status of the stack is neither
+  `REVIEW_IN_PROGRESS` nor ends with `_COMPLETE`. An update that failed or still
+  runs can have left a resource that is in no template any more. So here the topic
+  and the queue can also appear for a stack that has none of these three.
 
 Tenka refuses the call, also a deletion, and the stack does not change if the
 queue has no subscription with raw message delivery, if somebody else subscribed,
-or if the emulator does not return these templates. Delete a wrong subscription,
-then try again. A call for another stack needs no queue. `CreateChangeSet` and a
-template that Tenka refuses do not touch it.
+or if the emulator does not return this status and these templates. Delete a wrong
+subscription, then try again. A call for another stack needs no queue.
+`CreateChangeSet` and a template that Tenka refuses do not touch it.
 Tenka also refuses a request without the seal that it wrote into the template of
 the stack, and a request from before the operation that runs now.
 Everybody who may read the events of a stack can read why a request failed. The
