@@ -71,7 +71,7 @@ func TestGrafanaPanelShowsStoredPrometheusSamples(t *testing.T) {
 		`sum({__name__!=""}` + strings.Repeat("+1", 100) + ")": false, `sum(up{instance=~"` + strings.Repeat(".{0,1000}", 450) + `"})`: false} {
 		expr, err := ampParse(query)
 		if err == nil {
-			_, err = grafanaEvaluate(t.Context(), expr, many, 0, (grafanaPanelPoints-1)*1000, 1000)
+			_, err = ampRange(t.Context(), expr, many, 0, (grafanaPanelPoints-1)*1000, 1000, grafanaPanelSeries)
 		}
 		if (err == nil) != allowed {
 			t.Fatal(query, err)

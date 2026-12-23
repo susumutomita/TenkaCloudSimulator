@@ -107,7 +107,7 @@ Chosen by the simulator or not confirmed: the 3 seconds; that no `modifying` sta
 
 Only an Aurora or Neptune instance needs `rds:CreateDBInstance` on its cluster. A caller who may create instances but not use the cluster can therefore learn from the refusal of an instance of another engine that the cluster exists.
 
-Not served, each with HTTP 501 `UnknownOperationException`: restoring and copying snapshots and their attributes, failover, read replicas, global clusters, custom endpoints, parameter values, engine versions and orderable options, events and event subscriptions, and pending maintenance. Automated backups never appear.
+CopyDBClusterSnapshot and RestoreDBClusterFromSnapshot answer HTTP 400 `InvalidDBClusterSnapshotStateFault` for a `neptune` snapshot, because it holds no data; the RDS service binds them for [Aurora](aws-aurora.md). Not served, each with HTTP 501 `UnknownOperationException`: point-in-time restore, snapshot attributes, failover, read replicas, global clusters, custom endpoints, parameter values, engine versions and orderable options, events and event subscriptions, and pending maintenance. Automated backups never appear.
 
 Dependencies: none is required. Subnet groups, security groups, KMS keys and IAM roles are stored by name and not resolved; S3 (bulk load, export), CloudWatch and VPC endpoints are outside this scope.
 

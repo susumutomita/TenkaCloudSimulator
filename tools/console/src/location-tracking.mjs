@@ -1,4 +1,4 @@
-// Pure helpers of the Amazon Location geofence and tracker panel.
+// Pure helpers of the Amazon Location geofence, tracker and place search panel.
 
 export const SERVICE = 'geo';
 export const eventsPath = region => '/_simulator/v1/location/' + encodeURIComponent(region) + '/events';
@@ -79,6 +79,11 @@ export function fenceRows(entries) {
 export function positionRows(entries) {
   return entries.map(e => ({key: e.DeviceId, device: e.DeviceId, position: (e.Position || []).join(', '), sample: e.SampleTime,
     accuracy: e.Accuracy ? String(e.Accuracy.Horizontal) + ' m' : ''}));
+}
+
+// Only Esri and Grab indexes return a relevance; a missing one is shown as such.
+export function placeRows(results) {
+  return results.map((r, i) => ({key: String(i), label: r.Place.Label, position: r.Place.Geometry.Point.join(', '), relevance: r.Relevance === undefined ? '-' : String(r.Relevance)}));
 }
 
 export function eventRows(data) {

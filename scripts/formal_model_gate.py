@@ -9780,9 +9780,11 @@ REQUIRED_SOURCE_SCOPES['ManagedPrometheusWorkspace'] = {
     'internal/aws/catalog/amp.go',
     'internal/aws/catalog/amp_data.go',
     'internal/aws/catalog/amp_promql.go',
+    'internal/aws/catalog/amp_rules.go',
     'internal/aws/catalog/amp_write.go',
     'internal/aws/catalog/amp_test.go',
     'internal/aws/catalog/amp_promql_test.go',
+    'internal/aws/catalog/amp_rules_test.go',
     'internal/aws/catalog/models/amp.json',
     'test/e2e/catalog_fixtures/amp.json',
     'test/e2e/amp_workspace.py',
@@ -10606,6 +10608,8 @@ REQUIRED_MUTANTS['ControlTowerEnabledControls'] = {
 }
 REQUIRED_SOURCE_SCOPES['ControlTowerEnabledControls'] = {
     'internal/aws/catalog/controltower.go',
+    'internal/aws/catalog/controltower_baselines.go',
+    'internal/aws/catalog/controltower_baselines_test.go',
     'internal/aws/catalog/controltower_catalog.go',
     'internal/aws/catalog/controltower_landingzone.go',
     'internal/aws/catalog/controltower_landingzone_test.go',
@@ -13675,6 +13679,7 @@ REQUIRED_MUTANTS['DocDBClusterLifecycle'] = {
     'ReachPeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['DocDBClusterLifecycle'] = {
+    'internal/aws/catalog/aurora_snapshot.go',
     'internal/aws/catalog/docdb_lifecycle.go',
     'internal/aws/catalog/docdb_lifecycle_test.go',
     'internal/aws/catalog/models/rds.json',
@@ -13838,6 +13843,8 @@ REQUIRED_SOURCE_SCOPES['LocationGeofenceEvents'] = {
     'internal/aws/catalog/location_tracker.go',
     'internal/aws/catalog/location_test.go',
     'internal/aws/catalog/location_boundaries_test.go',
+    'internal/aws/catalog/location_places.go',
+    'internal/aws/catalog/location_places_test.go',
     'internal/aws/catalog/models/location.json',
     'internal/aws/catalog/services_network.go',
     'internal/aws/catalog/selection.json',
@@ -14560,6 +14567,8 @@ REQUIRED_SOURCE_SCOPES['AuroraClusterData'] = {
     'internal/aws/catalog/aurora_lifecycle.go',
     'internal/aws/catalog/aurora_data.go',
     'internal/aws/catalog/aurora_sql.go',
+    'internal/aws/catalog/aurora_snapshot.go',
+    'internal/aws/catalog/aurora_snapshot_test.go',
     'internal/aws/catalog/aurora_test.go',
     'internal/aws/aurora_data_secret.go',
     'internal/aws/aurora_data_secret_test.go',

@@ -208,6 +208,8 @@ type Config struct {
 	// for zonal shifts.
 	ZonalShiftResources func(ctx context.Context, tx *sql.Tx, region string) ([]ZonalResource, error)
 	KMSKey              func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
+	// KMSKeyOrAlias is KMSKey that also resolves a customer alias.
+	KMSKeyOrAlias func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
 	// AppFlowTransfer copies S3 objects for an on-demand AppFlow run inside the caller's transaction.
 	AppFlowTransfer func(context.Context, *sql.Tx, AppFlowCopy) (AppFlowCopied, error)
 
@@ -392,6 +394,9 @@ type Engine struct {
 	// pruning; a Region without an entry has stored none in this process.
 	cloudTrailMu     sync.Mutex
 	cloudTrailStored map[string]int
+	// ampRuling has the one place for a request that evaluates Prometheus rule
+	// groups.
+	ampRuling chan struct{}
 	// omicsJobs has a place for each HealthOmics read set job that may hold
 	// files in memory at once.
 	omicsJobs chan struct{}
@@ -424,7 +429,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
-	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce), appRunnerRequests: make(chan struct{}, appRunnerRequestsAtOnce)}
+	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), ampRuling: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce), appRunnerRequests: make(chan struct{}, appRunnerRequestsAtOnce)}
 	seen := map[string]bool{}
 	for _, spec := range services {
 		if spec != nil && spec.Model == "cloudtrail" {

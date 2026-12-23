@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {batchFailures, canWrite, collectPages, errorText, eventRows, eventsPath, failureAnswer, fenceRows, geometryInput, geometryText, linkableCollections,
-  pageBody, parseBody, positionRows, sectionResult, selectResource} from '../src/location-tracking.mjs';
+  pageBody, parseBody, placeRows, positionRows, sectionResult, selectResource} from '../src/location-tracking.mjs';
 
 test('an empty 200 body is an empty object and errors read the Message member', () => {
   assert.deepEqual(parseBody(''), {});
@@ -36,6 +36,8 @@ test('the geometry form builds a closed polygon ring or a circle and refuses inc
 test('geofences, positions and events become table rows', () => {
   assert.deepEqual(fenceRows([{GeofenceId: 'dock', Geometry: {Polygon: [[[0, 0], [1, 0], [1, 1], [0, 0]]]}, Status: 'ACTIVE', UpdateTime: '2026-11-06T12:00:00.123Z', GeofenceProperties: {type: 'dock'}}]),
     [{key: 'dock', id: 'dock', geometry: 'Polygon (4 vertices)', status: 'ACTIVE', updated: '2026-11-06T12:00:00.123Z', properties: 'type=dock'}]);
+  assert.deepEqual(placeRows([{Place: {Label: 'Paris', Geometry: {Point: [2.35, 48.85]}}, Relevance: 0.5}, {Place: {Label: 'Paris', Geometry: {Point: [-95.55, 33.66]}}}]),
+    [{key: '0', label: 'Paris', position: '2.35, 48.85', relevance: '0.5'}, {key: '1', label: 'Paris', position: '-95.55, 33.66', relevance: '-'}]);
   assert.equal(geometryText({Circle: {Center: [1, 2], Radius: 5}}), 'Circle 1, 2 r=5 m');
   assert.equal(geometryText({MultiPolygon: [[], []]}), 'MultiPolygon (2 polygons)');
   assert.deepEqual(positionRows([{DeviceId: 'car', Position: [139.7, 35.6], SampleTime: 's', Accuracy: {Horizontal: 3.5}}, {DeviceId: 'bike', Position: [1, 2], SampleTime: 't'}]),

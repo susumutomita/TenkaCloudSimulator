@@ -38,6 +38,8 @@ A step with "send" posts its "body" to the local path of a workload, for which
 "headers" and "answer".
 A step with "pack" saves bytes that a JSON string cannot hold: the gzip of a
 text or a ZIP archive of named texts.
+A step with "allow" is sent by a participant whose policy allows only the
+actions that it lists, on every resource.
 A step with "sign_csr" signs a certificate signing request that an earlier step
 saved with a fresh synthetic authority, as the owner of a CloudHSM cluster does.
 """
@@ -152,6 +154,13 @@ def png(color, side=80):
     return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', side, side, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b'')
 
 
+def participant(team, actions):
+    """The access token of an identity that may only call these actions."""
+    team.control('PUT', '/_simulator/v1/iam/principals/catalog-participant/policy',
+                 {'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow', 'Action': actions, 'Resource': '*'}]})
+    return team.control('POST', '/_simulator/v1/access', {'Principal': 'catalog-participant'})['AccessToken']
+
+
 def run_steps(team, fixture, steps, saved, called, token=None):
     # A first invocation of an agent waits for the start of the shared interpreter.
     primary = team.client(fixture['client'], token, config=Config(read_timeout=120) if fixture['client'] == 'bedrock-agentcore' else None)
@@ -203,7 +212,7 @@ def run_steps(team, fixture, steps, saved, called, token=None):
                 config = Config(request_checksum_calculation='when_required',
                                 response_checksum_validation='when_required')
             clients[name] = team.client(name, token, config=config)
-        client = clients[name]
+        client = team.client(name, participant(team, step['allow'])) if 'allow' in step else clients[name]
         args = substitute(step.get('args', {}), saved)
         operation = client.meta.method_to_api_mapping[step['op']]
         try:

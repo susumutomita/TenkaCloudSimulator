@@ -238,7 +238,9 @@ var ram = &Service{
 		{Name: "AssociateResourceShare", Kind: Native, Check: ramCheckPrincipals, Handle: ramOperation},
 		{Name: "DisassociateResourceShare", Kind: Native, Check: ramCheckPrincipals, Handle: ramOperation},
 		{Name: "GetResourceShareAssociations", Kind: Native, Handle: ramOperation},
-		{Name: "ListPrincipals", Kind: Native, Check: ramCheckNoResources, Handle: ramOperation},
+		{Name: "ListPrincipals", Kind: Native, Handle: ramOperation},
+		{Name: "ListResources", Kind: Native, Handle: ramOperation},
+		{Name: "ListResourceTypes", Kind: Native, Handle: ramOperation},
 		{Name: "GetResourceShareInvitations", Kind: Native, Handle: ramOperation},
 		{Name: "AcceptResourceShareInvitation", Kind: Native, Handle: ramOperation},
 		{Name: "RejectResourceShareInvitation", Kind: Native, Handle: ramOperation},
@@ -246,11 +248,13 @@ var ram = &Service{
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceShareArn"},
 	},
 	Bounds: []string{
-		"The simulator account owns every resource share. A principal is a 12-digit account ID; organization, organizational unit, IAM role and IAM user principals are refused with InvalidParameterException. resourceArns, permissionArns and sources are refused: no resource is verified, shared or made accessible, no managed permission is evaluated and no other account gains access.",
+		"The simulator account owns every resource share. A principal is a 12-digit account ID; organization, organizational unit, IAM role and IAM user principals are refused with InvalidParameterException. permissionArns and sources are refused: no managed permission is attached or evaluated.",
+		"A share holds transit gateways and VPC Lattice services and service networks that the account owns in the Region of the share; ListResourceTypes returns these types. Another type, Region or account is refused with InvalidParameterException, and a resource that does not exist with UnknownResourceException. CreateResourceShare and AssociateResourceShare also need ec2:DescribeTransitGateways on * for a transit gateway and vpc-lattice:PutResourcePolicy on a service or service network that they add, before the resource is looked up. EC2 subnets are refused too, because AWS shares them only within an organization and that is not simulated. Deleting the resource removes its associations.",
+		"A resource association is a record. The simulator serves one account per process, so no principal of another account can use a shared resource: the association is ASSOCIATED with a statusMessage that says so, and ListResources reports the resource as UNAVAILABLE. Nothing changes for the owner.",
 		"A new principal association is reported ASSOCIATED and sends one PENDING invitation addressed to that account. The simulator account can list, accept and reject only the invitations addressed to itself, so sharing with its own account ID (accepted as a simulator choice; AWS behavior for self-sharing was not verified) is how a single-account exercise drives the whole lifecycle. An invitation addressed to another account is invisible and answers ResourceShareInvitationArnNotFoundException. Accepting or rejecting does not change the association, and invitations never expire.",
-		"Quotas: 25,000 resource shares and 25,000 principal associations per Region, 5,000 principals per share and 250 pending invitations per Region, each refused with ResourceShareLimitExceededException. The Associate, Disassociate, Create, Accept and Reject operations replay the stored result of a repeated clientToken for 24 hours and refuse a changed request with IdempotentParameterMismatchException. UpdateResourceShare and DeleteResourceShare refuse clientToken. CreateResourceShare with tags also needs ram:TagResource. Native list pages hold at most 500 items by default.",
-		"DisassociateResourceShare and DeleteResourceShare remove the association, its invitation and the share immediately instead of keeping DISASSOCIATED or DELETED records; the response reports DISASSOCIATED once. GetResourceShareAssociations with associationType RESOURCE and ListPrincipals with resourceOwner OTHER-ACCOUNTS return no items, and ListPrincipals refuses the resourceArn and resourceType filters. GetResourceShares returns no shares for resourceOwner OTHER-ACCOUNTS.",
-		"Managed permissions, resource policies, resource types, listing of resources, replace-permission work, organization sharing and promotion operations return UnknownOperationException with HTTP 501.",
+		"Quotas: 25,000 resource shares and 25,000 principal associations per Region, 5,000 principals per share and 250 pending invitations per Region, each refused with ResourceShareLimitExceededException. Resource associations have the same quotas as principal associations, and a request names at most 100 resources. The Associate, Disassociate, Create, Accept and Reject operations replay the stored result of a repeated clientToken for 24 hours and refuse a changed request with IdempotentParameterMismatchException. UpdateResourceShare and DeleteResourceShare refuse clientToken. CreateResourceShare with tags also needs ram:TagResource. Native list pages hold at most 500 items by default.",
+		"DisassociateResourceShare and DeleteResourceShare remove the association, its invitation and the share immediately instead of keeping DISASSOCIATED or DELETED records; the response reports DISASSOCIATED once. ListPrincipals, ListResources and GetResourceShares return no items for resourceOwner OTHER-ACCOUNTS.",
+		"Managed permissions, resource policies, the resources of a pending invitation, replace-permission work, organization sharing and promotion operations return UnknownOperationException with HTTP 501.",
 	},
 }
 

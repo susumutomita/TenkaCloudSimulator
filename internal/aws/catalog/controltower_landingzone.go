@@ -41,7 +41,7 @@ var ctLandingZoneOps = []Op{
 	{Name: "UpdateLandingZone", Kind: Update, Resource: "landingZone", Lookup: "landingZoneIdentifier", Record: ctRecordLandingZone,
 		Fields: []string{"version", "remediationTypes", "manifest"}, Merged: ctLandingZoneValid, CheckReplacement: ctLandingZoneNotOlder},
 	{Name: "DeleteLandingZone", Kind: Delete, Resource: "landingZone", Lookup: "landingZoneIdentifier", Record: ctRecordLandingZone},
-	{Name: "GetLandingZoneOperation", Kind: Native, Handle: ctGetLandingZoneOperation},
+	{Name: "GetLandingZoneOperation", Kind: Native, Handle: ctFinishedOperation(ctZoneHistory, "operationDetails")},
 	{Name: "ListLandingZoneOperations", Kind: Native, Handle: ctListLandingZoneOperations},
 }
 
@@ -92,8 +92,15 @@ const ctManifest4 = ctManifestParts + `
 "securityRoles":{"type":"object","additionalProperties":false,"required":["enabled"],"anyOf":[{"$ref":"#/definitions/Off"},{"required":["accountId"]}],
  "properties":{"accountId":{"$ref":"#/definitions/Account"},"enabled":{"$ref":"#/definitions/Switch"}}}}}`
 
-// ctManifestSchemas maps every served landing zone version to its schema.
-var ctManifestSchemas = func() map[string]*acSchema {
+// ctVersion is a served landing zone version: the schema of its manifest and
+// the newest version of AWSControlTowerBaseline it works with
+// (https://docs.aws.amazon.com/controltower/latest/userguide/table-of-baselines.html).
+type ctVersion struct {
+	manifest *acSchema
+	baseline string
+}
+
+var ctVersions = func() map[string]ctVersion {
 	compile := func(text string) *acSchema {
 		schema, err := acCompileSchema(text)
 		if err != nil {
@@ -102,7 +109,7 @@ var ctManifestSchemas = func() map[string]*acSchema {
 		return schema
 	}
 	three := compile(ctManifest3)
-	return map[string]*acSchema{"3.1": three, "3.2": three, "3.3": three, ctNewestLandingZone: compile(ctManifest4)}
+	return map[string]ctVersion{"3.1": {three, "3.0"}, "3.2": {three, "4.0"}, "3.3": {three, "4.0"}, ctNewestLandingZone: {compile(ctManifest4), "5.0"}}
 }()
 
 // ctManifestReasons words the two combined rules of the schemas above.
@@ -142,7 +149,7 @@ func ctLandingZoneFailure(document map[string]any) string {
 // of the document an update leaves behind.
 func ctLandingZoneValid(document, _ map[string]any) error {
 	version, _ := document["version"].(string)
-	schema := ctManifestSchemas[version]
+	schema := ctVersions[version].manifest
 	if schema == nil {
 		return Failure("ValidationException", "The simulator serves the landing zone versions whose manifest schema AWS publishes: 3.1, 3.2, 3.3 and 4.0.")
 	}
@@ -204,13 +211,16 @@ func ctLandingZoneAllowed(tx querier, r row) error {
 }
 
 // ctRecordLandingZone stores the finished operation of a landing zone write in
-// the transaction of that write.
+// the transaction of that write. The enabled baselines go with their landing
+// zone: AWS deletes its records of the organizational units it governed.
 func ctRecordLandingZone(q *request, tx *sql.Tx, r *row) error {
 	failure := ""
 	if q.op.Kind != Delete {
 		failure = ctLandingZoneFailure(r.Document)
+	} else if err := deleteChildren(tx, r.Service, r.Region, "", []string{ctEnabledBaseline.Kind}); err != nil {
+		return err
 	}
-	id, err := q.ctKeepOperation(tx, "aws_ct_landing_zone_operations", "type, failure", strings.ToUpper(string(q.op.Kind)), failure)
+	id, err := q.ctKeepOperation(tx, ctZoneHistory, "type, failure", strings.ToUpper(string(q.op.Kind)), failure)
 	r.Document["operationIdentifier"] = id
 	return err
 }
@@ -236,13 +246,19 @@ func ctListLandingZones(q *request) (map[string]any, error) {
 	return q.ctOutput(out)
 }
 
-// ctLandingZoneHistory reads the operations of the Region that are still
-// available, newest first.
-func (q *request) ctLandingZoneHistory() ([]ctItem, error) {
+// Tables of finished operations with the columns type and failure.
+const (
+	ctZoneHistory     = "aws_ct_landing_zone_operations"
+	ctBaselineHistory = "aws_ct_baseline_operations"
+)
+
+// ctHistory reads the operations of the Region that are still available in a
+// history table, newest first.
+func (q *request) ctHistory(table string) ([]ctItem, error) {
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
-	rows, err := q.e.store.db.QueryContext(q.ctx, `SELECT id, seq, type, failure, at_ms FROM aws_ct_landing_zone_operations WHERE region=? AND at_ms >= ? ORDER BY seq DESC`,
+	rows, err := q.e.store.db.QueryContext(q.ctx, `SELECT id, seq, type, failure, at_ms FROM `+table+` WHERE region=? AND at_ms >= ? ORDER BY seq DESC`,
 		q.region, q.now().Add(-ctOperationRetention).UnixMilli())
 	if err != nil {
 		return nil, err
@@ -265,21 +281,25 @@ func (q *request) ctLandingZoneHistory() ([]ctItem, error) {
 	return items, rows.Err()
 }
 
-func ctGetLandingZoneOperation(q *request) (map[string]any, error) {
-	items, err := q.ctLandingZoneHistory()
-	if err != nil {
-		return nil, err
-	}
-	for _, item := range items {
-		if item.value["operationIdentifier"] == q.input["operationIdentifier"] {
-			return q.ctOutput(map[string]any{"operationDetails": item.value})
+// ctFinishedOperation answers with one operation of a history table in the
+// named output member.
+func ctFinishedOperation(table, member string) func(*request) (map[string]any, error) {
+	return func(q *request) (map[string]any, error) {
+		items, err := q.ctHistory(table)
+		if err != nil {
+			return nil, err
 		}
+		for _, item := range items {
+			if item.value["operationIdentifier"] == q.input["operationIdentifier"] {
+				return q.ctOutput(map[string]any{member: item.value})
+			}
+		}
+		return nil, ctMissing(fmt.Sprintf("The operation %v", q.input["operationIdentifier"]))
 	}
-	return nil, ctMissing(fmt.Sprintf("The landing zone operation %v", q.input["operationIdentifier"]))
 }
 
 func ctListLandingZoneOperations(q *request) (map[string]any, error) {
-	all, err := q.ctLandingZoneHistory()
+	all, err := q.ctHistory(ctZoneHistory)
 	if err != nil {
 		return nil, err
 	}

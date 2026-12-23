@@ -67,7 +67,7 @@ Only the way to the destination is followed: ask again with a subnet of the dest
 ## Not available
 
 - VPN, Connect and peering attachments, multicast domains, prefix list references, policy tables, route table announcements, flow logs, IPv6 routes, `Ipv6Support=enable` and `TransitGatewayCidrBlocks`. `ModifyTransitGateway` and `ExportTransitGatewayRoutes` return `UnsupportedOperation`.
-- Sharing with other accounts, so no attachment waits for acceptance. `AutoAcceptSharedAttachments`, `DnsSupport`, `VpnEcmpSupport`, `SecurityGroupReferencingSupport` and `ApplianceModeSupport` are stored and change nothing here.
+- Use by other accounts, so no attachment waits for acceptance. A [resource share](aws-resource-access-manager.md#shared-resources) of AWS RAM can hold a transit gateway, but only as a record; deleting the transit gateway removes it from the share. `AutoAcceptSharedAttachments`, `DnsSupport`, `VpnEcmpSupport`, `SecurityGroupReferencingSupport` and `ApplianceModeSupport` are stored and change nothing here.
 - VPCs and route tables of a CloudFormation stack, and the `AWS::EC2::TransitGateway` family of resource types: the stack would meet a dependency that it does not know.
 - Registration in [AWS Network Manager](aws-cloud-wan.md), and firewalls attached to a transit gateway.
 
