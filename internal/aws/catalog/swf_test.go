@@ -1298,6 +1298,10 @@ func TestSWFDecisionPollStartsAtThePreviousTaskRunsBackwardsAndRefusesAForgedTok
 	swfSetup(h, "1")
 	h.swfStart("w")
 	first := h.swfDecision("dl")
+	// The official sample response of a first decision task holds 0.
+	if previous, ok := first.body["previousStartedEventId"].(json.Number); !ok || previous.String() != "0" {
+		t.Fatalf("first decision task: previousStartedEventId %v", first.body["previousStartedEventId"])
+	}
 	h.swfOK("RespondDecisionTaskCompleted", m{"taskToken": first.body["taskToken"], "decisions": []any{
 		m{"decisionType": "RecordMarker", "recordMarkerDecisionAttributes": m{"markerName": "mk"}}}})
 	h.swfOK("SignalWorkflowExecution", m{"domain": "d", "workflowId": "w", "signalName": "go"})

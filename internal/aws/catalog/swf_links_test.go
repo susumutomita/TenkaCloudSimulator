@@ -528,9 +528,11 @@ func TestSWFContinueAsNewOpensANewRun(t *testing.T) {
 		"DecisionTaskScheduled taskList={name:p2}")
 	h.now = h.now.Add(20 * time.Second)
 	h.swfTurnOn("p2", m{"decisionType": "ContinueAsNewWorkflowExecution"})
-	if fourth := h.runOf("p"); fourth == third {
+	fourth := h.runOf("p")
+	if fourth == third {
 		t.Fatal("the attributes are optional")
 	}
+	swfSame(t, h.swfTail("p", fourth, 2, "workflowType", "continuedExecutionRunId")[:1], "WorkflowExecutionStarted workflowType={name:p,version:2} continuedExecutionRunId="+third)
 }
 
 func TestSWFContinuedChildReportsToItsParent(t *testing.T) {
