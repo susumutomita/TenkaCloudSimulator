@@ -115,6 +115,7 @@ async function snapshot(request,region,vpc,options) {
       ...(item.mainAssociation?{mainAssociation:Object.freeze(item.mainAssociation)}:{}),
       ...(item.localRoute?{localRoute:Object.freeze(item.localRoute)}:{}),
       ...(associations?{associations:Object.freeze(item.associations.map(Object.freeze))}:{}),
+      ...(item.gatewayRoutes?{gatewayRoutes:Object.freeze(item.gatewayRoutes)}:{}),
       ...(routeLimit?{routes:Object.freeze(item.routes.map(Object.freeze))}:{})});
     rowScopes.set(row,binding);
     return row;
@@ -289,9 +290,12 @@ export async function loadVpcNativeRouteGateway(request,region,vpc,table,options
 export async function changeVpcNativeIPv4Route(request,region,vpc,table,target,destination,create,options={}) {
   const binding=scopedTable(request,region,vpc,table,options);
   if(!binding.routeLimit)invalid();
-  const cidr=nativeIPv4RouteDestination(destination,vpc.cidr);
-  if(!cidr||binding.routeLimit===1&&cidr!==ipv4DefaultRoute)invalid();
-  const current=table.routes.find(route=>route.cidr===cidr);
+  // A route to a virtual private or transit gateway is only deleted here. Its
+  // destination may contain the VPC, which a route to an internet gateway may not.
+  const held=create?undefined:table.gatewayRoutes?.find(route=>route===target);
+  const cidr=held?held.cidr:nativeIPv4RouteDestination(destination,vpc.cidr);
+  if(!cidr||!held&&binding.routeLimit===1&&cidr!==ipv4DefaultRoute)invalid();
+  const current=held??table.routes.find(route=>route.cidr===cidr);
   if(create ? current||table.routes.length>=binding.routeLimit||gatewayScopes.get(target)!==table :
     !current||current!==target||destination!==cidr) invalid();
   const action=create?'CreateRoute':'DeleteRoute';
@@ -305,7 +309,9 @@ export async function changeVpcNativeIPv4Route(request,region,vpc,table,target,d
   // On deletion, confirm absence of just that prefix in the very same table
   // AND preservation of sibling routes. A stale or partial set cannot become
   // success merely because the selected CIDR is missing.
-  if (next.routes.length!==expected.length||next.routes.some((r,i)=>r.cidr!==expected[i].cidr||r.gateway!==expected[i].gateway)||
+  const others=rows=>JSON.stringify((rows??[]).filter(route=>route!==target).map(route=>[route.cidr,route.gateway]));
+  if (others(next.gatewayRoutes)!==others(table.gatewayRoutes)||
+      next.routes.length!==expected.length||next.routes.some((r,i)=>r.cidr!==expected[i].cidr||r.gateway!==expected[i].gateway)||
       !sameSystemRow(next,table)||next.name!==table.name||JSON.stringify(next.associations)!==JSON.stringify(table.associations)||
       saved[0].id!==table.id) invalid();
   options.signal?.throwIfAborted();

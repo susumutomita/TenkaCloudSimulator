@@ -7,7 +7,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {INSTANCES, KINDS, SERVICE, canCreateInstance, canDeleteInstance, canDeletePackage, canDisable, canEnable, canReadDescriptor, canUpload,
@@ -142,8 +142,8 @@ export default function TelcoNetworkBuilder({region, request, onPending}) {
     <SpaceBetween size="m">
       {listError && <Alert type="error">{listError}</Alert>}
       {notice && <Alert type={notice.type}>{notice.message}</Alert>}
-      <Table items={packages} trackBy={r => r.kind + '/' + r.id} variant="embedded" selectionType="single"
-        ariaLabels={{tableLabel: t('Onboarding packages', 'オンボーディングパッケージ'), itemSelectionLabel: (_, r) => r.id, selectionGroupLabel: t('Package selection', 'パッケージの選択')}}
+      <SelectableTable label={t('Package selection', 'パッケージの選択')} rowName={r => r.id} items={packages} trackBy={r => r.kind + '/' + r.id} variant="embedded"
+        ariaLabels={{tableLabel: t('Onboarding packages', 'オンボーディングパッケージ')}}
         selectedItems={selected ? [selected] : []} onSelectionChange={({detail}) => choose(detail.selectedItems[0] || null)} isItemDisabled={() => off}
         empty={<Box>{t('No packages in this Region', 'このリージョンにパッケージはありません')}</Box>}
         header={<Header variant="h3" counter={'(' + packages.length + ')'} actions={<SpaceBetween direction="horizontal" size="xs">
@@ -181,8 +181,8 @@ export default function TelcoNetworkBuilder({region, request, onPending}) {
           <Input value={instanceName} disabled={off} onChange={({detail}) => setInstanceName(detail.value)}/>
         </FormField>}
       </SpaceBetween>}
-      <Table items={instances} trackBy="id" variant="embedded" selectionType="single"
-        ariaLabels={{tableLabel: t('Network instance records', 'ネットワークインスタンスの記録'), itemSelectionLabel: (_, r) => r.id, selectionGroupLabel: t('Instance selection', 'インスタンスの選択')}}
+      <SelectableTable label={t('Instance selection', 'インスタンスの選択')} rowName={r => r.id} items={instances} trackBy="id" variant="embedded"
+        ariaLabels={{tableLabel: t('Network instance records', 'ネットワークインスタンスの記録')}}
         selectedItems={instance ? [instance] : []} onSelectionChange={({detail}) => setInstance(detail.selectedItems[0] || null)} isItemDisabled={() => off}
         empty={<Box>{t('No network instances in this Region', 'このリージョンにネットワークインスタンスはありません')}</Box>}
         header={<Header variant="h3" counter={'(' + instances.length + ')'}

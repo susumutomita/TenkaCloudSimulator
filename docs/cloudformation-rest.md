@@ -51,12 +51,16 @@ A required parameter may omit its default. The response omits defaults marked
 Validation does not read SSM parameters, create a stack, or run workloads.
 `CreateStack` also checks concrete parameter values, resolves references,
 validates resource properties, and authorizes provisioning. The local API
-rejects `TemplateURL` and external transforms. See the [AWS Query API reference](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_ValidateTemplate.html).
+rejects external transforms. `CreateStack` and `ValidateTemplate` accept one kind of
+`TemplateURL`: the unexpired `TemplateUrl` that `CreateCloudFormationTemplate` of the
+local [Serverless Application Repository](aws-serverlessrepo.md#handing-a-version-to-cloudformation)
+returned. Any other location is refused, also one in a local S3 bucket. See the [AWS Query API reference](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_ValidateTemplate.html).
 
 ## Read the template back, and repeat a deletion
 
 `GetTemplate` takes a stack name or ID and returns the exact text that
-`CreateStack` received, comments included. The simulator refuses transforms, so
+`CreateStack` received, comments included, or the template that its
+`TemplateURL` led to. The simulator refuses transforms, so
 `TemplateStage` `Original` and `Processed` return the same text. The caller needs
 `cloudformation:GetTemplate` on the stack. Exercise participants are refused, as
 they are for stack outputs, because a template can hold an answer. A stack that

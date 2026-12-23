@@ -157,8 +157,8 @@ export default function GameLiftHosting({region, request}) {
   const alert = section => section.feedback && <Alert type={section.feedback.type}>{section.feedback.message}</Alert>;
   const selected = fleetPages.items.find(f => f.FleetId === view.fleet);
 
-  return <Container header={<Header variant="h2" description={t('Builds are read from the local S3 store with their storage role. Anywhere fleets register your own computes. No game server process runs and no game session can be created.',
-    'ビルドはストレージロールでローカル S3 から読み取られます。Anywhere フリートには自分のコンピューティングを登録します。ゲームサーバープロセスは動作せず、ゲームセッションは作成できません。')}>
+  return <Container header={<Header variant="h2" description={t('Builds are read from the local S3 store with their storage role. Anywhere fleets register your own computes. No game server process runs: a game session needs a process that the simulator operator reports, and is used through the API.',
+    'ビルドはストレージロールでローカル S3 から読み取られます。Anywhere フリートには自分のコンピューティングを登録します。ゲームサーバープロセスは動作しません。ゲームセッションには、シミュレーターの運営者が報告したプロセスが必要で、API から使います。')}>
     {t('GameLift builds, fleets and computes', 'GameLift のビルド、フリート、コンピューティング')}</Header>}>
     <SpaceBetween size="l">
       <SpaceBetween size="s">

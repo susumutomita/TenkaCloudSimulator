@@ -79,8 +79,8 @@ export default function AppSyncResolvers({request, region, id, arn, busy, write,
     : <StatusIndicator type="stopped">NOT_APPLICABLE</StatusIndicator>;
   return <SpaceBetween size="l">
     <Container header={<Header variant="h2"
-      description={t('From GetSchemaCreationStatus and GetIntrospectionSchema. The simulator stores the schema; it serves no GraphQL endpoint and runs no query.',
-        'GetSchemaCreationStatus と GetIntrospectionSchema の結果です。シミュレーターはスキーマを保存するだけで、GraphQL エンドポイントは提供せず、クエリも実行しません。')}
+      description={t('From GetSchemaCreationStatus and GetIntrospectionSchema. The local GraphQL endpoint checks queries against the accepted definition.',
+        'GetSchemaCreationStatus と GetIntrospectionSchema の結果です。ローカルの GraphQL エンドポイントは、受理済みの定義に照らしてクエリを検証します。')}
       actions={<Button iconName="refresh" disabled={schemaLoading} ariaLabel={t('Refresh schema', 'スキーマを更新')} onClick={loadSchema}/>}>
       {t('Schema', 'スキーマ')}</Header>}>
       <SpaceBetween size="s">

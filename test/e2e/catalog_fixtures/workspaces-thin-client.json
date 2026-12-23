@@ -12,6 +12,9 @@
     },
     "maintenanceWindow": {
      "type": "SYSTEM"
+    },
+    "deviceCreationTags": {
+     "fleet": "lobby"
     }
    },
    "save": {
@@ -119,10 +122,118 @@
    }
   },
   {
-   "op": "list_devices",
+   "op": "list_software_sets",
    "args": {},
    "error": "UnknownOperationException",
    "status": 501
+  },
+  {
+   "control": "/_simulator/v1/thinclient/devices",
+   "args": {
+    "activationCode": "${code}",
+    "serialNumber": "SYN-0001",
+    "model": "TC-1"
+   },
+   "save": {
+    "device": "id",
+    "deviceArn": "arn"
+   },
+   "expect": {
+    "status": "REGISTERED",
+    "environmentId": "${env}"
+   }
+  },
+  {
+   "op": "get_environment",
+   "args": {
+    "id": "${env}"
+   },
+   "expect": {
+    "environment.registeredDevicesCount": 1
+   }
+  },
+  {
+   "op": "get_device",
+   "args": {
+    "id": "${device}"
+   },
+   "expect": {
+    "device.status": "REGISTERED",
+    "device.serialNumber": "SYN-0001",
+    "device.environmentId": "${env}",
+    "device.softwareSetComplianceStatus": "NONE"
+   }
+  },
+  {
+   "op": "list_devices",
+   "args": {},
+   "expect": {
+    "devices#count": 1,
+    "devices[0].arn": "${deviceArn}"
+   }
+  },
+  {
+   "op": "list_tags_for_resource",
+   "args": {
+    "resourceArn": "${deviceArn}"
+   },
+   "expect": {
+    "tags": {
+     "fleet": "lobby"
+    }
+   }
+  },
+  {
+   "op": "update_device",
+   "args": {
+    "id": "${device}",
+    "name": "Desk 1",
+    "softwareSetUpdateSchedule": "USE_MAINTENANCE_WINDOW"
+   },
+   "expect": {
+    "device.name": "Desk 1"
+   }
+  },
+  {
+   "op": "delete_device",
+   "args": {
+    "id": "${device}"
+   },
+   "error": "ConflictException",
+   "status": 409
+  },
+  {
+   "op": "delete_environment",
+   "args": {
+    "id": "${env}"
+   },
+   "error": "ConflictException",
+   "status": 409
+  },
+  {
+   "op": "deregister_device",
+   "args": {
+    "id": "${device}",
+    "targetDeviceStatus": "ARCHIVED"
+   }
+  },
+  {
+   "op": "get_device",
+   "args": {
+    "id": "${device}"
+   },
+   "expect": {
+    "device.status": "DEREGISTERING"
+   }
+  },
+  {
+   "control": "/_simulator/v1/thinclient/resets",
+   "args": {
+    "deviceId": "${device}"
+   },
+   "expect": {
+    "status": "ARCHIVED"
+   }
   },
   {
    "op": "get_environment",
@@ -139,6 +250,13 @@
    "expect": {
     "environments#count": 0
    }
+  },
+  {
+   "op": "list_devices",
+   "args": {},
+   "expect": {
+    "devices#count": 0
+   }
   }
  ],
  "after_restart": [
@@ -152,9 +270,25 @@
     "environment.desktopType": "appstream",
     "environment.activationCode": "${code}"
    }
+  },
+  {
+   "op": "get_device",
+   "args": {
+    "id": "${device}"
+   },
+   "expect": {
+    "device.status": "ARCHIVED",
+    "device.name": "Desk 1"
+   }
   }
  ],
  "cleanup": [
+  {
+   "op": "delete_device",
+   "args": {
+    "id": "${device}"
+   }
+  },
   {
    "op": "delete_environment",
    "args": {

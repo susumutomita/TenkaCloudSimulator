@@ -143,6 +143,11 @@ func eksPhase(document map[string]any, now time.Time) (status string, gone bool)
 	return status, false
 }
 
+func eksGone(q *request, _ querier, r row) (bool, error) {
+	_, gone := eksPhase(r.Document, q.now())
+	return gone, nil
+}
+
 func eksTime(value any) (time.Time, bool) {
 	text, ok := value.(string)
 	if !ok {
@@ -404,20 +409,9 @@ func eksReservedTags(cluster string, input map[string]any) error {
 	return nil
 }
 
-// eksTagged lets the generic tag operations reach only live rows.
+// eksTagged refuses reserved keys before the shared tag operations.
 func eksTagged(q *request) (map[string]any, error) {
 	if err := eksReservedTags("", q.input); err != nil {
-		return nil, err
-	}
-	arn, _ := q.input["resourceArn"].(string)
-	if r, err := findARN(q.e.store.db, "eks", arn); err == nil {
-		if _, gone := eksPhase(r.Document, q.now()); gone && r.Kind != "accessEntry" {
-			if err := q.authorize(arn); err != nil {
-				return nil, err
-			}
-			return nil, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
-		}
-	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
 	if q.op.Kind == ListTags {

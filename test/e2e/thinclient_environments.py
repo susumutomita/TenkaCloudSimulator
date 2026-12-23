@@ -48,8 +48,8 @@ def main():
             got = sdk.get_environment(id=first['id'])['environment']
             assert got['registeredDevicesCount'] == 0 and got['softwareSetComplianceStatus'] == 'NO_REGISTERED_DEVICES'
 
-            # Devices and software sets are not implemented.
-            refused('UnknownOperationException', lambda: sdk.list_devices(), 501)
+            # Only the operator registers a device, and software sets are not implemented.
+            assert sdk.list_devices()['devices'] == []
             refused('UnknownOperationException', lambda: sdk.list_software_sets(), 501)
 
             # The simulator's Region without a Thin Client endpoint refuses the service.
@@ -79,7 +79,7 @@ def main():
             refused('ResourceNotFoundException', lambda: sdk.get_environment(id=second['id']), 404)
 
             # The console panel lists the same environment and deletes it.
-            with pw.chromium.launch(chromium_sandbox=True, executable_path=os.environ.get('CHROMIUM_EXECUTABLE')) as browser:
+            with pw.chromium.launch(chromium_sandbox=os.environ.get('CHROMIUM_NO_SANDBOX') != '1', executable_path=os.environ.get('CHROMIUM_EXECUTABLE')) as browser:
                 for viewport in ({'width': 1440, 'height': 960}, {'width': 390, 'height': 844}):
                     ctx = browser.new_context(service_workers='block', viewport=viewport)
                     outside, errors = [], []

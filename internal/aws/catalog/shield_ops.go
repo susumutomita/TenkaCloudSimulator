@@ -37,13 +37,10 @@ func shieldSubscriptionDescription(q *request, s *shieldSub) map[string]any {
 	return out
 }
 
-// shieldClear removes every protection, protection group and tag of the
-// account together with the subscription row.
+// shieldClear removes every protection, protection group, tag and attack record
+// of the account together with the subscription row.
 func shieldClear(tx *sql.Tx) error {
-	if _, err := tx.Exec("DELETE FROM aws_catalog_resources WHERE service='shield'"); err != nil {
-		return err
-	}
-	_, err := tx.Exec("DELETE FROM aws_shield_subscription")
+	_, err := tx.Exec("DELETE FROM aws_catalog_resources WHERE service='shield'; DELETE FROM aws_shield_attacks; DELETE FROM aws_shield_subscription")
 	return err
 }
 

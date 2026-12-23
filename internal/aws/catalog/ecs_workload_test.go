@@ -69,14 +69,15 @@ func TestECSRunTaskFailsToStartAfterProvisioningWindow(t *testing.T) {
 	}
 	h.now = created.Add(2 * time.Second)
 	got := ecsTask(t, ecsDescribe(h, arn))
-	if got["lastStatus"] != "STOPPED" || got["desiredStatus"] != "STOPPED" || got["stopCode"] != "TaskFailedToStart" || got["stoppedReason"] != ecsFailedToStart ||
+	reason := containerRefusal("example/app:1", nil)
+	if got["lastStatus"] != "STOPPED" || got["desiredStatus"] != "STOPPED" || got["stopCode"] != "TaskFailedToStart" || got["stoppedReason"] != reason ||
 		got["stoppedAt"] != json.Number(fmt.Sprintf("%.3f", float64(created.Add(2*time.Second).UnixMilli())/1000)) || got["version"] != json.Number("2") {
 		t.Fatalf("want a TaskFailedToStart stop, got %v", got)
 	}
 	if tags := got["tags"].([]any); len(tags) != 1 {
 		t.Fatalf("a failed start keeps tags: %v", got)
 	}
-	if c := got["containers"].([]any)[0].(map[string]any); c["lastStatus"] != "STOPPED" || c["reason"] != ecsFailedToStart {
+	if c := got["containers"].([]any)[0].(map[string]any); c["lastStatus"] != "STOPPED" || c["reason"] != reason {
 		t.Fatalf("container must report the failed start: %v", c)
 	}
 	// Retention: visible for exactly one hour after it stopped, well past one period it is gone.

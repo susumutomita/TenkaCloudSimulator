@@ -10,8 +10,8 @@ import (
 )
 
 // The synthetic reviewer is the team operator's control: an operator acting
-// as a participant, a participant token and the console cannot reach it, and
-// it accepts only one strict JSON request.
+// as a participant, a participant token and the console cannot reach it or
+// any other operator control, and it accepts only one strict JSON request.
 func TestA2ICompletionIsOperatorOnly(t *testing.T) {
 	operator, closeOwner := openSESDomainClient(t, filepath.Join(t.TempDir(), "a2i.db"), "a")
 	defer closeOwner()
@@ -23,10 +23,12 @@ func TestA2ICompletionIsOperatorOnly(t *testing.T) {
 	body := `{"region":"us-east-1","humanLoopName":"missing","answers":[{"answerContent":{"ok":true}}]}`
 	participant := operator
 	participant.token = issued.AccessToken
-	participant.call("", "POST", a2iCompletionPath, body, 403)
 	acting := operator
 	acting.principal = "reviewer"
-	acting.call("", "POST", a2iCompletionPath, body, 403)
+	for path := range operatorControls(nil) {
+		participant.call("", "POST", path, body, 403)
+		acting.call("", "POST", path, body, 403)
+	}
 	operator.call("", "GET", a2iCompletionPath, "", 405)
 	operator.call("", "POST", a2iCompletionPath+"?region=us-east-1", body, 400)
 	operator.call("", "POST", a2iCompletionPath, body+`]`, 400)

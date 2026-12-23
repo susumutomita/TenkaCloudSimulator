@@ -87,6 +87,12 @@ func NewStackStoreWithRoutes(db *sql.DB, routes *ServiceRoutes) (*StackStore, er
 	if err := initEC2NativeRouteTableReplay(db); err != nil {
 		return nil, err
 	}
+	if err := catalog.InitEBSStorage(db); err != nil {
+		return nil, err
+	}
+	if err := catalog.InitEC2Routes(db); err != nil {
+		return nil, err
+	}
 	if _, err := NewAPIGatewayStore(db); err != nil {
 		return nil, err
 	}
@@ -1338,8 +1344,8 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if action == "ValidateTemplate" {
-			if key != "Action" && key != "Version" && key != "TemplateBody" {
-				fail("ValidateTemplate supports inline TemplateBody only.")
+			if key != "Action" && key != "Version" && key != "TemplateBody" && key != "TemplateURL" {
+				fail("ValidateTemplate supports only an inline TemplateBody or a TemplateURL.")
 				return
 			}
 			continue
@@ -1368,7 +1374,7 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		switch key {
-		case "TemplateBody":
+		case "TemplateBody", "TemplateURL":
 			if action != "CreateStack" {
 				fail("CreateStack-only field.")
 				return
@@ -1399,6 +1405,10 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+	}
+	if form.Has("TemplateBody") && form.Has("TemplateURL") {
+		fail("Send an inline TemplateBody or a TemplateURL, not both.")
+		return
 	}
 	// Exercise IAM permission is not permission to read host-private answers.
 	_, nativeSDK := SDKIdentityFromContext(r.Context())
@@ -1446,7 +1456,12 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 			cfnError(w, err)
 			return
 		}
-		result, err := validateStackTemplate(form.Get("TemplateBody"))
+		body, err := g.Stacks.stackTemplateSource(r.Context(), form)
+		if err != nil {
+			cfnError(w, err)
+			return
+		}
+		result, err := validateStackTemplate(body)
 		if err != nil {
 			fail(err.Error())
 			return
@@ -1479,7 +1494,12 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 				tags[key] = form.Get(fmt.Sprintf("Tags.member.%d.Value", i))
 			}
 		}
-		input, _ := json.Marshal([]any{form.Get("TemplateBody"), parameters, tags, form.Get("Capabilities.member.1")})
+		request := []any{form.Get("TemplateBody"), parameters, tags, form.Get("Capabilities.member.1")}
+		if form.Has("TemplateURL") {
+			// The link, not what it resolves to: a replay outlives the template.
+			request = append(request, form.Get("TemplateURL"))
+		}
+		input, _ := json.Marshal(request)
 		digest := sha256.Sum256(input)
 		requestHash := hex.EncodeToString(digest[:])
 		clientToken := form.Get("ClientRequestToken")
@@ -1504,7 +1524,12 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		record, err := compileStackWithResolvers(region, name, form.Get("TemplateBody"), parameters, form.Get("Capabilities.member.1"),
+		body, err := g.Stacks.stackTemplateSource(r.Context(), form)
+		if err != nil {
+			cfnError(w, err)
+			return
+		}
+		record, err := compileStackWithResolvers(region, name, body, parameters, form.Get("Capabilities.member.1"),
 			func(stackID string, keys map[string]string) (map[string]string, error) {
 				// Authorize the actual generated ARN before reading source values.
 				if e := authorize(stackID); e != nil {
@@ -1519,7 +1544,7 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 			})
 		if err == nil {
 			record.Tags, record.ClientToken, record.RequestHash = tags, clientToken, requestHash
-			record.Template = form.Get("TemplateBody")
+			record.Template = body
 			if err = authorize(record.ID); err == nil {
 				err = g.Stacks.createCheckedContext(r.Context(), record, authorizeAction)
 			}

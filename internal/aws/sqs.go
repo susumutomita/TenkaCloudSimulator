@@ -18,7 +18,7 @@ import (
 
 // SQS uses the AWS JSON 1.0 protocol (X-Amz-Target: AmazonSQS.<Operation>,
 // application/x-amz-json-1.0), which is what current AWS SDKs speak.
-// The Query protocol, FIFO queues, dead-letter redrive, encryption settings,
+// The Query protocol, FIFO queues, message move tasks, encryption settings,
 // message timers beyond the documented subset and long-poll waits above the
 // requested value are not simulated; unsupported fields are rejected, never
 // silently ignored.
@@ -260,6 +260,15 @@ func (g *Gateway) serveSQS(w http.ResponseWriter, r *http.Request) {
 		}
 		q := SQSQueue{Name: input.QueueName, VisibilityTimeout: 30, DelaySeconds: 0, RetentionSeconds: 345600}
 		for key, value := range input.Attributes {
+			if key == "RedrivePolicy" {
+				policy, err := parseSQSRedrive(region, value)
+				if err != nil {
+					sqsError(w, err)
+					return
+				}
+				q.Redrive = policy
+				continue
+			}
 			n, err := strconv.Atoi(value)
 			if err != nil {
 				sqsError(w, sqsFailure{"InvalidAttributeValue", "Attribute " + key + " must be an integer string."})
@@ -463,12 +472,7 @@ func (g *Gateway) serveSQS(w http.ResponseWriter, r *http.Request) {
 				"ReceiptHandle": m.ReceiptHandle,
 				"MD5OfBody":     m.MD5OfBody,
 				"Body":          m.Body,
-				"Attributes": map[string]string{
-					"SenderId":                         "000000000000",
-					"SentTimestamp":                    strconv.FormatInt(int64(m.Sent*1000), 10),
-					"ApproximateReceiveCount":          strconv.Itoa(m.ReceiveCount),
-					"ApproximateFirstReceiveTimestamp": strconv.FormatInt(int64(m.Sent*1000), 10),
-				},
+				"Attributes":    sqsSystemAttributes(m),
 			}
 			if len(m.Attributes) > 0 {
 				if len(input.MessageAttributeNames) > 0 {
@@ -553,6 +557,10 @@ func (g *Gateway) serveSQS(w http.ResponseWriter, r *http.Request) {
 			"ApproximateNumberOfMessages":           strconv.Itoa(visible),
 			"ApproximateNumberOfMessagesNotVisible": strconv.Itoa(notVisible),
 		}
+		if q.Redrive != (SQSRedrive{}) {
+			policy, _ := json.Marshal(sqsRedrivePolicy{queueARN(q.Redrive.DeadLetterQueue), q.Redrive.MaxReceiveCount})
+			all["RedrivePolicy"] = string(policy)
+		}
 		out := map[string]string{}
 		if len(input.AttributeNames) == 0 {
 			sqsError(w, sqsFailure{"InvalidAttributeName", "AttributeNames is required; use All for every supported attribute."})
@@ -560,7 +568,7 @@ func (g *Gateway) serveSQS(w http.ResponseWriter, r *http.Request) {
 		}
 		// Validate every name before applying All, so order cannot hide an unsupported field.
 		for _, name := range input.AttributeNames {
-			if _, supported := all[name]; name != "All" && !supported {
+			if _, supported := all[name]; name != "All" && name != "RedrivePolicy" && !supported {
 				sqsError(w, sqsFailure{"InvalidAttributeName", "Unsupported queue attribute: " + name})
 				return
 			}
@@ -570,10 +578,49 @@ func (g *Gateway) serveSQS(w http.ResponseWriter, r *http.Request) {
 				out = all
 				break
 			}
-			out[name] = all[name]
+			if value, set := all[name]; set { // A queue without a redrive policy has no such attribute.
+				out[name] = value
+			}
 		}
 		sqsJSON(w, 200, map[string]any{"Attributes": out})
 	}
+}
+
+// sqsSystemAttributes are the system attributes of a received message.
+func sqsSystemAttributes(m SQSMessage) map[string]string {
+	sent := strconv.FormatInt(int64(m.Sent*1000), 10)
+	return map[string]string{"SenderId": "000000000000", "SentTimestamp": sent, "ApproximateReceiveCount": strconv.Itoa(m.ReceiveCount), "ApproximateFirstReceiveTimestamp": sent}
+}
+
+type sqsRedrivePolicy struct {
+	DeadLetterTargetArn string `json:"deadLetterTargetArn"`
+	MaxReceiveCount     any    `json:"maxReceiveCount"`
+}
+
+// parseSQSRedrive reads the RedrivePolicy attribute: "The dead-letter queue
+// must be in the same account and Region". maxReceiveCount defaults to 10.
+func parseSQSRedrive(region, text string) (SQSRedrive, error) {
+	refuse := func(reason string) (SQSRedrive, error) {
+		return SQSRedrive{}, sqsFailure{"InvalidAttributeValue", "RedrivePolicy: " + reason}
+	}
+	var policy sqsRedrivePolicy
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&policy); err != nil || decoder.Decode(new(any)) != io.EOF {
+		return refuse("use one JSON object with deadLetterTargetArn and maxReceiveCount.")
+	}
+	queue, local := strings.CutPrefix(policy.DeadLetterTargetArn, "arn:aws:sqs:"+region+":000000000000:")
+	if !local || !validQueueName(queue) {
+		return refuse("deadLetterTargetArn must name a Standard queue of this Region and account.")
+	}
+	count := 10
+	if policy.MaxReceiveCount != nil {
+		var err error
+		if count, err = strconv.Atoi(fmt.Sprint(policy.MaxReceiveCount)); err != nil || count < 1 || count > 1000 {
+			return refuse("maxReceiveCount must be an integer from 1 to 1000.")
+		}
+	}
+	return SQSRedrive{queue, count}, nil
 }
 
 // AWS permits XML-compatible Unicode in message bodies. The byte limit is this

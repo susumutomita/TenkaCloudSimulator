@@ -1,6 +1,10 @@
 package catalog
 
-import "regexp"
+import (
+	"database/sql"
+	"regexp"
+	"strings"
+)
 
 // Kind is the reviewed role of one official discovery method.
 type Kind string
@@ -21,7 +25,9 @@ const (
 
 // Binding binds one official discovery method to a reviewed role.
 type Binding struct {
-	// Read handles a provider-owned read-only directory after project authorization.
+	// Read handles a provider-owned read-only directory after project
+	// authorization. A directory that is no resource type of its own, such as
+	// the locations of an API, has no Collection and states its Permission.
 	Read       func(*request) (any, error)
 	Method     string
 	Kind       Kind
@@ -83,8 +89,13 @@ type Collection struct {
 	// (parent/collection/ID) rather than the bare ID, as Cloud Composer
 	// environments do; the named parent must be the request parent.
 	FullName bool
-	// Limit bounds live resources per parent.
-	Limit int
+	// Limit bounds live resources per parent, or with ProjectLimit those of
+	// the project, where the service documents such a limit.
+	Limit        int
+	ProjectLimit bool
+	// EveryLocation lets list take "-" as the location for the resources of
+	// all locations, where the official method documents it.
+	EveryLocation bool
 	// NameOrderedPages selects Compute v1 name-ordered pagination (0–500 results).
 	NameOrderedPages bool
 	// Generate assigns output fields at creation: $name, $now, $uid,
@@ -98,6 +109,11 @@ type Collection struct {
 	// Relax lists fields whose official "Required." marker is superseded
 	// by an alternative field; a Check hook then enforces the alternative.
 	Relax []string
+	// Needs lists the request fields a create requires although the official
+	// schema does not mark them "Required."; "a|b" is met by either field.
+	// The engine enforces the list and descriptors carry it, so that no form
+	// offers a create that cannot succeed.
+	Needs []string
 	// Cascade lets delete remove children: with force=true when the
 	// official delete method has a force parameter, and always when it has
 	// none. Otherwise deleting a parent with children fails with
@@ -115,6 +131,25 @@ type Collection struct {
 	// another resource of the same collection in this API, such as
 	// overlapping subnetwork ranges in one network.
 	Conflict func(candidate, other map[string]any) error
+	// Fit checks a resource about to be stored against the resources its
+	// resolved references name and fills the output fields that depend on
+	// them. It runs inside the writing transaction; previous is the stored
+	// document, or nil at creation.
+	Fit func(q *request, tx *sql.Tx, previous, document map[string]any) error
+	// Settle brings dependent resources up to date in the transaction that
+	// created, updated or deleted the named resource, so no reader sees one
+	// without the other. For a deletion its row is already gone.
+	Settle func(q *request, tx *sql.Tx, name string, document map[string]any) error
+	// Derive fills, on get and list, the output fields that other resources
+	// hold, so that a fact is stored once and its two views cannot differ.
+	Derive func(q *request, db querier, r row) error
+	// Awaits is the reason why the simulator never finishes creating a
+	// resource of this collection. Its create operation then stays not done
+	// with this reason in metadata.statusMessage and ends with an error when
+	// the resource is deleted; an update finishes at once and says that only
+	// the stored configuration changed. The API's operations must carry the
+	// common OperationMetadata message.
+	Awaits string
 	// Protection lists stored field values, such as a deletion protection
 	// flag, that make delete fail with FAILED_PRECONDITION.
 	Protection map[string]any
@@ -188,7 +223,30 @@ type API struct {
 	SelfLink    string
 	Collections []*Collection
 	Bindings    []Binding
-	Bounds      []string
+	// Unavailable lists published zones of the supported regions in which
+	// this API is not offered.
+	Unavailable []string
+	// Unserved gives the reason why an official method is refused, by its ID
+	// or, with a final dot, for all methods below it. Others are refused
+	// without a reason.
+	Unserved map[string]string
+	Bounds   []string
+}
+
+// refusedBy reports whether a key of API.Unserved covers a method.
+func refusedBy(id, method string) bool {
+	return id == method || strings.HasSuffix(id, ".") && strings.HasPrefix(method, id)
+}
+
+// refusal is the message for an official method that is not served.
+func (b *binding) refusal(method string) string {
+	message := "Method " + b.model.Name + "." + method + " is not implemented by the simulator."
+	for id, reason := range b.api.Unserved {
+		if refusedBy(id, method) {
+			message += " " + reason
+		}
+	}
+	return message
 }
 
 func (a *API) collection(id string) *Collection {

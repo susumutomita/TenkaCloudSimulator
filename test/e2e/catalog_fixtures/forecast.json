@@ -19,15 +19,26 @@
   {"client": "iam", "op": "create_role", "args": {"RoleName": "fixture-forecast", "AssumeRolePolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"forecast.amazonaws.com\"},\"Action\":\"sts:AssumeRole\"}]}"}},
   {"client": "iam", "op": "put_role_policy", "args": {"RoleName": "fixture-forecast", "PolicyName": "read", "PolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::forecast-fixture/*\"}]}"}},
   {"client": "s3", "op": "create_bucket", "args": {"Bucket": "forecast-fixture"}},
-  {"client": "s3", "op": "put_object", "args": {"Bucket": "forecast-fixture", "Key": "demand.csv", "Body": "2026-01-01 00:00:00,a,3\n2026-01-02 00:00:00,a,5\n2026-01-01 00:00:00,b,7\n"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "forecast-fixture", "Key": "demand.csv", "Body": "2026-01-01 00:00:00,a,3\n2026-01-02 00:00:00,a,5\n2026-01-03 00:00:00,a,4\n2026-01-01 00:00:00,b,7\n"}},
   {"op": "create_dataset_import_job", "args": {"DatasetImportJobName": "fixture_import", "DatasetArn": "${dataset}", "DataSource": {"S3Config": {"Path": "s3://forecast-fixture/demand.csv", "RoleArn": "arn:aws:iam::000000000000:role/fixture-forecast"}}, "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"job": "DatasetImportJobArn"}, "expect": {"DatasetImportJobArn": "arn:aws:forecast:us-east-1:000000000000:dataset-import-job/fixture_sales/fixture_import"}},
-  {"op": "describe_dataset_import_job", "args": {"DatasetImportJobArn": "${job}"}, "expect": {"Status": "ACTIVE", "FieldStatistics.demand.Count": 3, "FieldStatistics.demand.Max": "7", "FieldStatistics.item_id.CountDistinct": 2}},
+  {"op": "describe_dataset_import_job", "args": {"DatasetImportJobArn": "${job}"}, "expect": {"Status": "ACTIVE", "FieldStatistics.demand.Count": 4, "FieldStatistics.demand.Max": "7", "FieldStatistics.item_id.CountDistinct": 2}},
   {"op": "create_dataset_import_job", "args": {"DatasetImportJobName": "fixture_missing", "DatasetArn": "${dataset}", "DataSource": {"S3Config": {"Path": "s3://forecast-fixture/none.csv", "RoleArn": "arn:aws:iam::000000000000:role/fixture-forecast"}}}, "save": {"failed": "DatasetImportJobArn"}},
   {"op": "describe_dataset_import_job", "args": {"DatasetImportJobArn": "${failed}"}, "expect": {"Status": "CREATE_FAILED"}},
   {"op": "list_dataset_import_jobs", "args": {"Filters": [{"Key": "Status", "Value": "ACTIVE", "Condition": "IS"}]}, "expect": {"DatasetImportJobs#count": 1}},
   {"op": "create_dataset_import_job", "args": {"DatasetImportJobName": "fixture_parquet", "DatasetArn": "${dataset}", "Format": "PARQUET", "DataSource": {"S3Config": {"Path": "s3://forecast-fixture/demand.csv", "RoleArn": "arn:aws:iam::000000000000:role/fixture-forecast"}}}, "error": "InvalidInputException"},
   {"op": "delete_dataset", "args": {"DatasetArn": "${dataset}"}, "error": "ResourceInUseException"},
-  {"op": "create_predictor", "args": {"PredictorName": "p", "ForecastHorizon": 7, "InputDataConfig": {"DatasetGroupArn": "${group}"}, "FeaturizationConfig": {"ForecastFrequency": "D"}}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_predictor", "args": {"PredictorName": "fixture_predictor", "AlgorithmArn": "arn:aws:forecast:::algorithm/TenkaCloudSimulator-Seasonal-Empirical-Baseline", "ForecastHorizon": 1, "InputDataConfig": {"DatasetGroupArn": "${group}"}, "FeaturizationConfig": {"ForecastFrequency": "D"}}, "error": "InvalidInputException"},
+  {"op": "update_dataset_group", "args": {"DatasetGroupArn": "${group}", "DatasetArns": ["${dataset}"]}},
+  {"op": "create_predictor", "args": {"PredictorName": "fixture_predictor", "AlgorithmArn": "arn:aws:forecast:::algorithm/ETS", "ForecastHorizon": 1, "InputDataConfig": {"DatasetGroupArn": "${group}"}, "FeaturizationConfig": {"ForecastFrequency": "D"}}, "error": "InvalidInputException"},
+  {"op": "create_predictor", "args": {"PredictorName": "fixture_predictor", "AlgorithmArn": "arn:aws:forecast:::algorithm/TenkaCloudSimulator-Seasonal-Empirical-Baseline", "ForecastHorizon": 1, "InputDataConfig": {"DatasetGroupArn": "${group}"}, "FeaturizationConfig": {"ForecastFrequency": "D"}, "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"predictor": "PredictorArn"}},
+  {"op": "describe_predictor", "args": {"PredictorArn": "${predictor}"}, "expect": {"Status": "ACTIVE", "AlgorithmArn": "arn:aws:forecast:::algorithm/TenkaCloudSimulator-Seasonal-Empirical-Baseline", "ForecastTypes#count": 3, "DatasetImportJobArns[0]": "${job}"}},
+  {"op": "list_predictors", "args": {"Filters": [{"Key": "DatasetGroupArn", "Value": "${group}", "Condition": "IS"}]}, "expect": {"Predictors#count": 1, "Predictors[0].PredictorName": "fixture_predictor"}},
+  {"op": "create_forecast", "args": {"ForecastName": "fixture_forecast", "PredictorArn": "${predictor}", "ForecastTypes": ["0.5", "mean"]}, "save": {"forecast": "ForecastArn"}},
+  {"op": "describe_forecast", "args": {"ForecastArn": "${forecast}"}, "expect": {"Status": "ACTIVE", "DatasetGroupArn": "${group}", "ForecastTypes#count": 2}},
+  {"op": "list_forecasts", "args": {"Filters": [{"Key": "PredictorArn", "Value": "${predictor}", "Condition": "IS"}]}, "expect": {"Forecasts#count": 1}},
+  {"op": "create_auto_predictor", "args": {"PredictorName": "fixture_auto"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "delete_dataset_group", "args": {"DatasetGroupArn": "${group}"}, "error": "ResourceInUseException"},
+  {"op": "delete_predictor", "args": {"PredictorArn": "${predictor}"}, "error": "ResourceInUseException"},
   {"op": "tag_resource", "args": {"ResourceArn": "${dataset}", "Tags": [{"Key": "aws:reserved", "Value": "x"}]}, "error": "InvalidInputException"},
   {"op": "describe_dataset", "args": {"DatasetArn": "arn:aws:forecast:us-east-1:000000000000:dataset/missing"}, "error": "ResourceNotFoundException", "status": 400}
  ],
@@ -38,15 +49,18 @@
  ],
  "after_restart": [
   {"op": "describe_dataset", "args": {"DatasetArn": "${dataset}"}, "expect": {"Status": "ACTIVE"}},
-  {"op": "describe_dataset_group", "args": {"DatasetGroupArn": "${group}"}, "expect": {"DatasetGroupName": "fixture_group", "DatasetArns#count": 2}},
+  {"op": "describe_dataset_group", "args": {"DatasetGroupArn": "${group}"}, "expect": {"DatasetGroupName": "fixture_group", "DatasetArns#count": 1}},
+  {"op": "describe_forecast", "args": {"ForecastArn": "${forecast}"}, "expect": {"Status": "ACTIVE", "PredictorArn": "${predictor}"}},
   {"op": "describe_dataset_import_job", "args": {"DatasetImportJobArn": "${job}"}, "expect": {"Status": "ACTIVE"}}
  ],
  "cleanup": [
+  {"op": "delete_forecast", "args": {"ForecastArn": "${forecast}"}},
+  {"op": "delete_predictor", "args": {"PredictorArn": "${predictor}"}},
   {"op": "delete_dataset_group", "args": {"DatasetGroupArn": "${group}"}},
   {"op": "delete_dataset_import_job", "args": {"DatasetImportJobArn": "${job}"}},
   {"op": "delete_dataset_import_job", "args": {"DatasetImportJobArn": "${failed}"}},
   {"op": "delete_dataset", "args": {"DatasetArn": "${related}"}},
   {"op": "delete_dataset", "args": {"DatasetArn": "${dataset}"}},
-  {"op": "list_datasets", "args": {}, "expect": {"Datasets#count": 0}}
+  {"op": "describe_dataset", "args": {"DatasetArn": "${dataset}"}, "error": "ResourceNotFoundException"}
  ]
 }

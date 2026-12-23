@@ -72,7 +72,7 @@ def main():
             refused(lambda: other.client('detective').list_members(GraphArn=graph), 'ResourceNotFoundException', 404)
 
             refused(lambda: detective.list_invitations(), 'UnknownOperationException', 501)
-            refused(lambda: detective.list_investigations(GraphArn=graph), 'UnknownOperationException', 501)
+            assert detective.list_investigations(GraphArn=graph)['InvestigationDetails'] == []
 
             team.stop()
             team.start()

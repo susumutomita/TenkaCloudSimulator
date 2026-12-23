@@ -160,6 +160,11 @@ func dsqlAdvance(doc map[string]any, now time.Time) (changed, gone bool) {
 	}
 }
 
+func dsqlGone(q *request, _ querier, r row) (bool, error) {
+	_, gone := dsqlAdvance(cloneDocument(r.Document), q.now())
+	return gone, nil
+}
+
 // dsqlSettleDue writes the due steps of every cluster in every Region, because
 // peered clusters move together. It opens no transaction when nothing is due.
 func (q *request) dsqlSettleDue() error {

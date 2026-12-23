@@ -33,7 +33,7 @@ export default function DetectiveMembers({region,request,onPending}) {
     removed: {type:'success',text:t('The member was removed.','メンバーを削除しました。')},
     unprocessed: {type:'warning',text:t('The account was not processed: ','アカウントは処理されませんでした: ')+write.notice.reason},
   })[write.notice.kind];
-  return <Container header={<Header variant="h2" description={t('Invitations are verified against the local AWS Organizations account ledger. No email is sent and no data is ingested.','招待はローカルの AWS Organizations アカウント台帳と照合されます。メールは送信されず、データも取り込まれません。')}>{t('Behavior graph members','動作グラフのメンバー')}</Header>}>
+  return <Container header={<Header variant="h2" description={t('Invitations are verified against the local AWS Organizations account ledger. No email is sent.','招待はローカルの AWS Organizations アカウント台帳と照合されます。メールは送信されません。')}>{t('Behavior graph members','動作グラフのメンバー')}</Header>}>
     <SpaceBetween size="m">
       {graphs.error&&<Alert type="error" header={t('The behavior graph could not be listed','動作グラフを一覧できませんでした')}>{graphs.error}</Alert>}
       {graphArn ? <Box>{t('Behavior graph','動作グラフ')}: <code>{graphArn}</code></Box>

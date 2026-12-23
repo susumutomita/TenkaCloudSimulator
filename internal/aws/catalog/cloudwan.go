@@ -1079,7 +1079,7 @@ func cwanAttachmentsOf(db querier, core, filter string, args ...any) ([]cwanAtta
 
 // cwanEC2 is one native EC2 network resource: a VPC or a subnet.
 type cwanEC2 struct {
-	Kind, VPCID, CIDR, AvailabilityZone string
+	Kind, StackID, VPCID, CIDR, AvailabilityZone string
 }
 
 // cwanReadEC2 reads a VPC or subnet of the native EC2 network store. A store

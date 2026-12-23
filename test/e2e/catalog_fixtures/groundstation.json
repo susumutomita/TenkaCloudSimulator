@@ -1,5 +1,10 @@
 {
  "client": "groundstation",
+ "operator_file": {"flag": "--ground-station-data-file", "content": {
+  "groundStations": [
+   {"groundStationId": "fixture-station-1", "groundStationName": "Synthetic Station 1", "region": "us-east-1"},
+   {"groundStationId": "fixture-station-2", "groundStationName": "Synthetic Station 2", "region": "us-east-1"}],
+  "satellites": [{"satelliteId": "0f1e2d3c-aaaa-4bbb-8ccc-111122223333", "noradSatelliteID": 99999, "groundStations": ["fixture-station-1"]}]}},
  "steps": [
   {"op": "create_config", "args": {"name": "fixture-tracking", "configData": {"trackingConfig": {"autotrack": "PREFERRED"}}, "tags": {"team": "a"}}, "save": {"tracking": "configId", "trackingArn": "configArn"}, "expect": {"configType": "tracking"}},
   {"op": "create_config", "args": {"name": "fixture-downlink", "configData": {"antennaDownlinkConfig": {"spectrumConfig": {"centerFrequency": {"value": 8000, "units": "MHz"}, "bandwidth": {"value": 40, "units": "MHz"}, "polarization": "RIGHT_HAND"}}}}, "save": {"downlink": "configId", "downlinkArn": "configArn"}, "expect": {"configType": "antenna-downlink"}},
@@ -19,17 +24,33 @@
   {"op": "update_config", "args": {"configId": "${tracking}", "configType": "antenna-downlink", "name": "fixture-tracking", "configData": {"trackingConfig": {"autotrack": "REQUIRED"}}}, "error": "InvalidParameterException", "status": 431},
   {"op": "create_mission_profile", "args": {"name": "fixture-wrong-tracking", "minimumViableContactDurationSeconds": 60, "trackingConfigArn": "${downlinkArn}", "dataflowEdges": []}, "error": "InvalidParameterException", "status": 431},
   {"op": "get_mission_profile", "args": {"missionProfileId": "0f1e2d3c-aaaa-4bbb-8ccc-111122223333"}, "error": "ResourceNotFoundException", "status": 434},
-  {"op": "reserve_contact", "args": {"missionProfileArn": "${profileArn}", "satelliteArn": "arn:aws:groundstation::000000000000:satellite/0f1e2d3c-aaaa-4bbb-8ccc-111122223333", "startTime": 1893456000, "endTime": 1893457000, "groundStation": "Ohio 1"}, "error": "UnknownOperationException", "status": 501}
+  {"op": "list_satellites", "args": {}, "save": {"satelliteArn": "satellites[0].satelliteArn"}, "expect": {"satellites#count": 1, "satellites[0].groundStations": ["fixture-station-1"]}},
+  {"op": "get_satellite", "args": {"satelliteId": "0f1e2d3c-aaaa-4bbb-8ccc-111122223333"}, "expect": {"satelliteArn": "${satelliteArn}", "noradSatelliteID": 99999}},
+  {"op": "list_ground_stations", "args": {}, "expect": {"groundStationList#count": 2}},
+  {"op": "list_ground_stations", "args": {"satelliteId": "0f1e2d3c-aaaa-4bbb-8ccc-111122223333"}, "expect": {"groundStationList#count": 1, "groundStationList[0].groundStationName": "Synthetic Station 1"}},
+  {"op": "reserve_contact", "args": {"missionProfileArn": "${profileArn}", "satelliteArn": "${satelliteArn}", "startTime": "${contact_start}", "endTime": "${contact_end}", "groundStation": "Synthetic Station 2"}, "error": "InvalidParameterException", "status": 431},
+  {"op": "reserve_contact", "args": {"missionProfileArn": "${profileArn}", "satelliteArn": "${satelliteArn}", "startTime": "${contact_start}", "endTime": "${contact_end}", "groundStation": "Synthetic Station 1", "tags": {"team": "a"}}, "save": {"contact": "contactId"}},
+  {"op": "describe_contact", "args": {"contactId": "${contact}"}, "expect": {"contactStatus": "SCHEDULED", "groundStation": "Synthetic Station 1", "satelliteArn": "${satelliteArn}", "missionProfileArn": "${profileArn}", "tags": {"team": "a"}}},
+  {"op": "list_contacts", "args": {"statusList": ["SCHEDULED"], "startTime": 0, "endTime": "${contact_end}"}, "expect": {"contactList#count": 1, "contactList[0].contactId": "${contact}"}},
+  {"op": "list_contacts", "args": {"statusList": ["SCHEDULED"], "startTime": 0, "endTime": "${contact_limit}"}, "expect": {"contactList#count": 0}},
+  {"op": "list_contacts", "args": {"statusList": ["AVAILABLE"], "startTime": 0, "endTime": "${contact_end}"}, "error": "InvalidParameterException", "status": 431},
+  {"op": "get_minute_usage", "args": {"month": 1, "year": 2026}, "error": "UnknownOperationException", "status": 501}
  ],
  "isolation": [
   {"op": "list_configs", "args": {}, "expect": {"configList#count": 0}},
-  {"op": "list_mission_profiles", "args": {}, "expect": {"missionProfileList#count": 0}}
+  {"op": "list_mission_profiles", "args": {}, "expect": {"missionProfileList#count": 0}},
+  {"op": "list_satellites", "args": {}, "expect": {"satellites#count": 0}},
+  {"op": "list_ground_stations", "args": {}, "expect": {"groundStationList#count": 0}}
  ],
  "after_restart": [
   {"op": "get_mission_profile", "args": {"missionProfileId": "${profile}"}, "expect": {"name": "fixture-profile-long"}},
-  {"op": "get_config", "args": {"configId": "${tracking}", "configType": "tracking"}, "expect": {"configData.trackingConfig.autotrack": "REQUIRED"}}
+  {"op": "get_config", "args": {"configId": "${tracking}", "configType": "tracking"}, "expect": {"configData.trackingConfig.autotrack": "REQUIRED"}},
+  {"op": "describe_contact", "args": {"contactId": "${contact}"}, "expect": {"contactStatus": "SCHEDULED"}}
  ],
  "cleanup": [
+  {"op": "cancel_contact", "args": {"contactId": "${contact}"}, "expect": {"contactId": "${contact}"}},
+  {"op": "describe_contact", "args": {"contactId": "${contact}"}, "expect": {"contactStatus": "CANCELLED"}},
+  {"op": "cancel_contact", "args": {"contactId": "${contact}"}, "error": "InvalidParameterException", "status": 431},
   {"op": "delete_config", "args": {"configId": "${tracking}", "configType": "tracking"}, "error": "InvalidParameterException", "status": 431},
   {"op": "get_config", "args": {"configId": "${tracking}", "configType": "antenna-downlink"}, "error": "ResourceNotFoundException", "status": 434},
   {"op": "delete_mission_profile", "args": {"missionProfileId": "${profile}"}},

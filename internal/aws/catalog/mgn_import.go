@@ -202,13 +202,9 @@ func (m *mgnImporter) apply(r mgnImportRow) error {
 				data[k] = v
 			}
 		}
-		m.errors = append(m.errors, map[string]any{"errorDateTime": mgnTime(m.q), "errorType": "VALIDATION_ERROR", "errorData": data})
+		m.errors = append(m.errors, map[string]any{"errorDateTime": serverTime(m.q), "errorType": "VALIDATION_ERROR", "errorData": data})
 	}
 	return nil
-}
-
-func mgnTime(q *request) string {
-	return q.now().Format("2006-01-02T15:04:05.000Z")
 }
 
 // row applies one row: its wave, then its application, then its server.
@@ -353,7 +349,7 @@ func (m *mgnImporter) join(r row, member, ownerID string, a mgnAssociation) erro
 
 // CSV tags follow the same character limits as tags in API requests.
 func (m *mgnImporter) checkTag(key, value string) error {
-	if mgnReservedKey(key) {
+	if reservedKey(key) {
 		return invalid("Tag keys starting with aws: are reserved.")
 	}
 	if err := stringRules(m.q.b.model.shape("TagKey"), key, "Tag key"); err != nil {
@@ -415,7 +411,7 @@ func (m *mgnImporter) container(r mgnImportRow, kind, column string, pattern *re
 		if !pattern.MatchString(id) {
 			return row{}, false, invalid("mgn:%s:id must match %s.", column, pattern.String())
 		}
-		stored, err = mgnRow(q, m.tx, kind, arnKind, id)
+		stored, err = serverRow(q, m.tx, kind, id)
 		if err != nil {
 			return row{}, false, invalid("The %s %s named by mgn:%s:id does not exist.", kind, id, column)
 		}
@@ -510,7 +506,7 @@ func (m *mgnImporter) server(r mgnImportRow, ids map[string]any) (row, bool, err
 		if !mgnServerIDPattern.MatchString(id) {
 			return row{}, false, invalid("mgn:server:id must match s-[0-9a-zA-Z]{17}.")
 		}
-		if stored, err = mgnServer(q, m.tx, id); err != nil {
+		if stored, err = serverRow(q, m.tx, "sourceServer", id); err != nil {
 			return row{}, false, invalid("The source server %s named by mgn:server:id does not exist.", id)
 		}
 	case provided != "":
@@ -543,7 +539,7 @@ func (m *mgnImporter) server(r mgnImportRow, ids map[string]any) (row, bool, err
 		}
 		stored = row{Service: mgnModel, Region: q.region, Kind: "sourceServer", ID: newID, Name: strings.ToLower(provided), ARN: mgnARN(q, "source-server", newID), Seq: seq, Tags: map[string]string{},
 			Document: map[string]any{"isArchived": false, "replicationType": "AGENT_BASED", "userProvidedID": provided,
-				"lifeCycle": map[string]any{"state": "PENDING_INSTALLATION", "addedToServiceDateTime": mgnTime(q)}}}
+				"lifeCycle": map[string]any{"state": "PENDING_INSTALLATION", "addedToServiceDateTime": serverTime(q)}}}
 		if err := insertRow(m.tx, stored); err != nil {
 			return row{}, false, err
 		}
@@ -796,7 +792,7 @@ func mgnStartImport(q *request) (map[string]any, error) {
 			err := tx.QueryRowContext(q.ctx, "SELECT fingerprint,arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", mgnModel, q.region, q.op.Name, token, q.now().Unix()-idempotencyLifetime).Scan(&previous, &arn)
 			if err == nil {
 				if previous != request {
-					return mgnConflict("The client token was already used with different parameters.")
+					return serverConflict("The client token was already used with different parameters.")
 				}
 				out, err = findARN(tx, mgnModel, arn)
 				return err
@@ -849,7 +845,7 @@ func mgnStartImport(q *request) (map[string]any, error) {
 		stored := map[string]any{"bucket": bucket, "key": key, "owner": q.e.cfg.Account}
 		out = row{Service: mgnModel, Region: q.region, Kind: "import", ID: id, ARN: mgnARN(q, "import", id), Seq: seq, Tags: map[string]string{},
 			Document: map[string]any{"importID": id, "s3BucketSource": map[string]any{"s3Bucket": stored["bucket"], "s3Key": stored["key"], "s3BucketOwner": stored["owner"]},
-				"status": status, "progressPercentage": float64(100), "creationDateTime": mgnTime(q), "endDateTime": mgnTime(q), "summary": summary,
+				"status": status, "progressPercentage": float64(100), "creationDateTime": serverTime(q), "endDateTime": serverTime(q), "summary": summary,
 				"errors": []any{}, "errorCount": int64(im.failed)}}
 		if err := im.storeErrors(out.Document); err != nil {
 			return err
@@ -921,7 +917,7 @@ func mgnListImports(q *request) (map[string]any, error) {
 	}
 	filters, _ := q.input["filters"].(map[string]any)
 	ids := mgnStrings(filters["importIDs"])
-	limit, after, err := mgnPage(q, "imports")
+	limit, after, err := serverPage(q, "imports")
 	if err != nil {
 		return nil, err
 	}
@@ -945,44 +941,6 @@ func mgnListImports(q *request) (map[string]any, error) {
 	out := map[string]any{"items": items}
 	if next != "" {
 		out["nextToken"] = next
-	}
-	return q.mqOutput(out)
-}
-
-// mgnListImportErrors serves ListImportErrors, authorized on the import ARN
-// before the import is read. Pages count stored errors.
-func mgnListImportErrors(q *request) (map[string]any, error) {
-	id := dataText(q.input["importID"])
-	if err := q.authorize(mgnARN(q, "import", id)); err != nil {
-		return nil, err
-	}
-	r, err := mgnRow(q, mskReader{q.ctx, q.e.store.db}, "import", "import", id)
-	if err != nil {
-		var f *fault
-		if errors.As(err, &f) {
-			return nil, invalid("The import %s does not exist.", id)
-		}
-		return nil, err
-	}
-	limit, after, err := mgnPage(q, "errors:"+id)
-	if err != nil {
-		return nil, err
-	}
-	all, _ := r.Document["errors"].([]any)
-	all = append([]any{}, all...)
-	// The token offset is never converted to int: the first index at or
-	// past it is found by widening each index instead.
-	start := len(all)
-	for i := range all {
-		if int64(i) >= after {
-			start = i
-			break
-		}
-	}
-	end := min(start+limit, len(all))
-	out := map[string]any{"items": all[start:end]}
-	if end < len(all) {
-		out["nextToken"] = pageToken(q.op.Name, q.region, "errors:"+id, int64(end))
 	}
 	return q.mqOutput(out)
 }

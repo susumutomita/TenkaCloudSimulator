@@ -102,6 +102,60 @@
    "expect": {
     "configurations[0][\"application.name\"]": "discovery application"
    }
+  },
+  {
+   "op": "describe_agents",
+   "args": {
+    "agentIds": [
+     "${agent}"
+    ]
+   },
+   "expect": {
+    "agentsInfo[0].health": "HEALTHY",
+    "agentsInfo[0].collectionStatus": "STOPPED"
+   }
+  },
+  {
+   "op": "stop_data_collection_by_agent_ids",
+   "args": {
+    "agentIds": [
+     "${agent}"
+    ]
+   },
+   "expect": {
+    "agentsConfigurationStatus[0].operationSucceeded": true
+   }
+  },
+  {
+   "op": "start_data_collection_by_agent_ids",
+   "args": {
+    "agentIds": [
+     "${agent}"
+    ]
+   },
+   "expect": {
+    "agentsConfigurationStatus[0].operationSucceeded": true
+   }
+  },
+  {
+   "op": "get_discovery_summary",
+   "args": {},
+   "expect": {
+    "agentSummary.totalAgents": 1,
+    "agentSummary.activeAgents": 0,
+    "connectorSummary.totalConnectors": 0
+   }
+  },
+  {
+   "op": "start_export_task",
+   "args": {
+    "exportDataFormat": [
+     "CSV"
+    ]
+   },
+   "save": {
+    "export": "exportId"
+   }
   }
  ],
  "isolation": [
@@ -112,6 +166,20 @@
    },
    "expect": {
     "configurations#count": 0
+   }
+  },
+  {
+   "op": "describe_agents",
+   "args": {},
+   "expect": {
+    "agentsInfo#count": 0
+   }
+  },
+  {
+   "op": "describe_export_tasks",
+   "args": {},
+   "expect": {
+    "exportsInfo#count": 0
    }
   }
  ],
@@ -142,9 +210,71 @@
    "expect": {
     "configurations[0][\"server.hostName\"]": "discovery.example"
    }
+  },
+  {
+   "op": "describe_agents",
+   "args": {
+    "agentIds": [
+     "${agent}"
+    ]
+   },
+   "expect": {
+    "agentsInfo[0].collectionStatus": "START_SCHEDULED"
+   }
+  },
+  {
+   "op": "describe_export_tasks",
+   "args": {
+    "exportIds": [
+     "${export}"
+    ]
+   },
+   "expect": {
+    "exportsInfo[0].exportStatus": "SUCCEEDED"
+   },
+   "expect_contains": {
+    "exportsInfo[0].configurationsDownloadUrl": "${export}.zip"
+   }
   }
  ],
  "cleanup": [
+  {
+   "op": "start_batch_delete_configuration_task",
+   "args": {
+    "configurationType": "SERVER",
+    "configurationIds": [
+     "${server}"
+    ]
+   },
+   "save": {
+    "deletion": "taskId"
+   }
+  },
+  {
+   "op": "describe_batch_delete_configuration_task",
+   "args": {
+    "taskId": "${deletion}"
+   },
+   "expect": {
+    "task.status": "COMPLETED",
+    "task.deletedConfigurations[0]": "${server}",
+    "task.failedConfigurations#count": 0
+   }
+  },
+  {
+   "op": "batch_delete_agents",
+   "args": {
+    "deleteAgents": [
+     {
+      "agentId": "${agent}",
+      "force": true
+     }
+    ]
+   },
+   "expect": {
+    "errors#count": 0
+   }
+  },
   {
    "op": "batch_delete_import_data",
    "args": {

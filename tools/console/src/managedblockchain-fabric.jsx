@@ -9,6 +9,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {collect, editions, fetchPage, instanceTypes, inviteActions, networkBody, nextPage, nodeBody, proposalBody, send, voteBody} from './managedblockchain-fabric.mjs';
 
@@ -96,7 +97,8 @@ export default function ManagedBlockchainFabric({region, request, onPending}) {
   return <SpaceBetween size="l">
     <Container header={<Header variant="h2" description={t('Hyperledger Fabric control plane only. No ledger or peer runs, so no transaction exists.', 'Hyperledger Fabric のコントロールプレーンのみです。台帳やピアは動作せず、トランザクションは存在しません。')}>{t('Fabric networks', 'Fabric ネットワーク')}</Header>}>
       <SpaceBetween size="m">
-        <Table items={networks} trackBy="Id" selectionType="single" selectedItems={networks.filter(n => n.Id === chosen)}
+        <SelectableTable label={t('Networks', 'ネットワーク')} rowName={n => n.Name + ' ' + n.Id}
+          items={networks} trackBy="Id" selectedItems={networks.filter(n => n.Id === chosen)}
           onSelectionChange={({detail}) => {
             // A write or a page load in flight keeps the current choice until it ends.
             if (active.current && !active.current.replaceable) return;
@@ -143,7 +145,8 @@ export default function ManagedBlockchainFabric({region, request, onPending}) {
             }, members.length > 1 ? t('Member deleted', 'メンバーを削除しました') : t('Last member and its network deleted', '最後のメンバーとネットワークを削除しました'))}>{members.length > 1 ? t('Delete member', 'メンバーを削除') : t('Delete last member and network', '最後のメンバーとネットワークを削除')}</Button>
           </SpaceBetween>}
           <Header variant="h3" description={t('Each member present when a proposal was created votes once; the network voting policy decides it.', '提案作成時のメンバーが一度ずつ投票し、ネットワークの投票ポリシーで決まります。')}>{t('Proposals', '提案')}</Header>
-          <Table items={proposals} trackBy="ProposalId" selectionType="single" selectedItems={proposals.filter(p => p.ProposalId === proposal)}
+          <SelectableTable label={t('Proposals', '提案')} rowName={p => p.ProposalId}
+            items={proposals} trackBy="ProposalId" selectedItems={proposals.filter(p => p.ProposalId === proposal)}
             onSelectionChange={({detail}) => {
               // A write in flight keeps the current proposal until it ends.
               if (active.current && !active.current.replaceable) return;

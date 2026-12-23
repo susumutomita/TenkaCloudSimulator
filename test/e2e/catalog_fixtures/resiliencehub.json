@@ -25,7 +25,15 @@
   {"op": "list_app_versions", "args": {"appArn": "${app}"}, "expect": {"appVersions#count": 1, "appVersions[0].appVersion": "release", "appVersions[0].identifier": 1, "appVersions[0].versionName": "fixture-v1"}},
   {"op": "describe_app_version", "args": {"appArn": "${app}", "appVersion": "release"}, "error": "UnknownOperationException", "status": 501},
   {"op": "import_resources_to_draft_app_version", "args": {"appArn": "${app}", "sourceArns": ["arn:aws:cloudformation:us-east-1:000000000000:stack/shop/1"]}, "error": "UnknownOperationException", "status": 501},
-  {"op": "start_app_assessment", "args": {"appArn": "${app}", "appVersion": "release", "assessmentName": "fixture"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "start_app_assessment", "args": {"appArn": "${app}", "appVersion": "draft", "assessmentName": "fixture"}, "error": "ValidationException", "status": 400},
+  {"op": "start_app_assessment", "args": {"appArn": "${app}", "appVersion": "release", "assessmentName": "fixture", "tags": {"team": "a"}}, "save": {"assessment": "assessment.assessmentArn"}, "expect": {"assessment.assessmentStatus": "Success", "assessment.complianceStatus": "PolicyBreached", "assessment.versionName": "fixture-v1", "assessment.tags": {"team": "a"}}},
+  {"op": "describe_app_assessment", "args": {"assessmentArn": "${assessment}"}, "expect": {"assessment.compliance.AZ.complianceStatus": "PolicyMet", "assessment.compliance.Software.rtoReferenceId": "tenkacloud-simulator:no-backup", "assessment.policy.policyArn": "${policy}"}},
+  {"op": "list_app_component_compliances", "args": {"assessmentArn": "${assessment}"}, "expect": {"componentCompliances#count": 1, "componentCompliances[0].appComponentName": "data", "componentCompliances[0].status": "PolicyBreached"}},
+  {"op": "start_app_assessment", "args": {"appArn": "${app}", "appVersion": "1", "assessmentName": "fixture-second"}, "save": {"second": "assessment.assessmentArn"}},
+  {"op": "delete_app_assessment", "args": {"assessmentArn": "${second}"}, "expect": {"assessmentArn": "${second}", "assessmentStatus": "Success"}},
+  {"op": "list_app_assessments", "args": {"appArn": "${app}"}, "expect": {"assessmentSummaries#count": 1, "assessmentSummaries[0].complianceStatus": "PolicyBreached"}},
+  {"op": "list_app_assessments", "args": {"complianceStatus": "PolicyMet"}, "expect": {"assessmentSummaries#count": 0}},
+  {"op": "list_app_assessments", "args": {"reverseOrder": true}, "error": "ValidationException", "status": 400},
   {"op": "describe_app", "args": {"appArn": "arn:aws:resiliencehub:us-east-1:000000000000:app/00000000-0000-0000-0000-000000000000"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
@@ -33,6 +41,7 @@
   {"op": "list_resiliency_policies", "args": {}, "expect": {"resiliencyPolicies#count": 0}}
  ],
  "after_restart": [
+  {"op": "describe_app_assessment", "args": {"assessmentArn": "${assessment}"}, "expect": {"assessment.complianceStatus": "PolicyBreached"}},
   {"op": "describe_app", "args": {"appArn": "${app}"}, "expect": {"app.description": "Web shop"}},
   {"op": "describe_app_version_template", "args": {"appArn": "${app}", "appVersion": "1"}, "expect": {"appTemplateBody": "{\"resources\":[{\"logicalResourceId\":{\"identifier\":\"orders\",\"logicalStackName\":\"shop\"},\"type\":\"AWS::DynamoDB::Table\",\"name\":\"orders\"}],\"appComponents\":[{\"name\":\"data\",\"type\":\"AWS::ResilienceHub::DatabaseAppComponent\",\"resourceNames\":[\"orders\"]}],\"excludedResources\":{\"logicalResourceIds\":[]},\"version\":2.0}"}},
   {"op": "list_app_versions", "args": {"appArn": "${app}"}, "expect": {"appVersions#count": 1, "appVersions[0].versionName": "fixture-v1"}},
@@ -40,6 +49,7 @@
  ],
  "cleanup": [
   {"op": "delete_app", "args": {"appArn": "${app}"}, "expect": {"appArn": "${app}"}},
+  {"op": "describe_app_assessment", "args": {"assessmentArn": "${assessment}"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "describe_app_version_template", "args": {"appArn": "${app}", "appVersion": "release"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "delete_resiliency_policy", "args": {"policyArn": "${policy}"}, "expect": {"policyArn": "${policy}"}},
   {"op": "list_apps", "args": {}, "expect": {"appSummaries#count": 0}},

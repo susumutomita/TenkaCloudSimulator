@@ -171,13 +171,13 @@ var developerConnect = &API{
 	Key: "developerconnect.v1", Title: "Developer Connect", Issues: []int{385}, Scope: "location",
 	TypeURL: "type.googleapis.com/google.cloud.developerconnect.v1.",
 	Collections: []*Collection{
-		{ID: "connections", Schema: "Connection", IDParam: "connectionId", Limit: 20, Permission: "developerconnect.connections",
+		{ID: "connections", Schema: "Connection", IDParam: "connectionId", Limit: 20, Permission: "developerconnect.connections", Needs: []string{strings.Join(gitConnectionProviders, "|")},
 			Generate: devtoolsOutputs(map[string]any{"uid": "$uid", "etag": "$etag", "reconciling": false}),
 			Mutable:  []string{"labels", "annotations", "disabled"}},
 		{ID: "gitRepositoryLinks", Schema: "GitRepositoryLink", Parent: "connections", IDParam: "gitRepositoryLinkId", Limit: 100, Permission: "developerconnect.gitRepositoryLinks",
 			IDPattern: regexp.MustCompile(`^[A-Za-z0-9._~%!$&'()*+,;=@-]{1,63}$`),
 			Generate:  devtoolsOutputs(map[string]any{"uid": "$uid", "etag": "$etag", "reconciling": false})},
-		{ID: "accountConnectors", Schema: "AccountConnector", IDParam: "accountConnectorId", Limit: 20, Permission: "developerconnect.accountConnectors",
+		{ID: "accountConnectors", Schema: "AccountConnector", IDParam: "accountConnectorId", Limit: 20, Permission: "developerconnect.accountConnectors", Needs: []string{"providerOauthConfig"},
 			Generate: devtoolsOutputs(map[string]any{"uid": "$uid", "etag": "$etag"}),
 			Mutable:  []string{"labels", "annotations"}},
 	},
@@ -344,7 +344,7 @@ var osConfig = &API{
 	TypeURL: "type.googleapis.com/google.cloud.osconfig.v1.",
 	Collections: []*Collection{
 		{ID: "patchDeployments", Schema: "PatchDeployment", IDParam: "patchDeploymentId", Limit: 50, Permission: "osconfig.patchDeployments",
-			Relax:    []string{"oneTimeSchedule", "recurringSchedule"},
+			Relax: []string{"oneTimeSchedule", "recurringSchedule"}, Needs: []string{"oneTimeSchedule|recurringSchedule"},
 			Generate: devtoolsOutputs(map[string]any{"state": "ACTIVE"}),
 			Mutable:  []string{"description", "instanceFilter", "patchConfig", "duration", "rollout"}},
 	},
@@ -489,9 +489,6 @@ func gitConnection(body map[string]any) error {
 func accountConnector(body map[string]any) error {
 	if _, ok := body["customOauthConfig"]; ok {
 		return invalid("Field 'customOauthConfig' requires a plain-text client secret, which the simulator does not store; use providerOauthConfig.")
-	}
-	if _, ok := body["providerOauthConfig"]; !ok {
-		return invalid("Field 'providerOauthConfig' is required.")
 	}
 	return devtoolsNoProxy(body, "proxyConfig")
 }

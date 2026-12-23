@@ -120,6 +120,22 @@ func (q *request) kinesisShards(stream row, cursor kinesisCursor, now time.Time)
 	return out, nil
 }
 
+// kinesisPosition is the sequence number after which TRIM_HORIZON, LATEST or
+// AT_TIMESTAMP starts to read a shard.
+func (q *request) kinesisPosition(tx *sql.Tx, stream, shard int64, kind string, at time.Time) (after int64, err error) {
+	if kind == "TRIM_HORIZON" {
+		return 0, nil
+	}
+	if err = tx.QueryRowContext(q.ctx, "SELECT coalesce(max(sequence),0) FROM aws_kinesis_records WHERE stream=? AND shard=?", stream, shard).Scan(&after); err != nil || kind == "LATEST" {
+		return after, err
+	}
+	var first sql.NullInt64
+	if err = tx.QueryRowContext(q.ctx, "SELECT min(sequence) FROM aws_kinesis_records WHERE stream=? AND shard=? AND arrived>=?", stream, shard, at.UnixMilli()).Scan(&first); first.Valid {
+		after = first.Int64 - 1
+	}
+	return after, err
+}
+
 func (q *request) kinesisIterator(tx *sql.Tx, stream row, now time.Time) (map[string]any, error) {
 	count, err := kinesisShardCount(stream)
 	if err != nil {
@@ -150,21 +166,10 @@ func (q *request) kinesisIterator(tx *sql.Tx, stream row, now time.Time) (map[st
 		if kind == "AT_SEQUENCE_NUMBER" {
 			after--
 		}
-	case "LATEST", "AT_TIMESTAMP":
-		err = tx.QueryRowContext(q.ctx, "SELECT coalesce(max(sequence),0) FROM aws_kinesis_records WHERE stream=? AND shard=?", stream.Seq, shard).Scan(&after)
-		if err != nil {
+	case "LATEST", "AT_TIMESTAMP", "TRIM_HORIZON":
+		if after, err = q.kinesisPosition(tx, stream.Seq, shard, kind, at); err != nil {
 			return nil, err
 		}
-		if hasTime {
-			var first sql.NullInt64
-			if err = tx.QueryRowContext(q.ctx, "SELECT min(sequence) FROM aws_kinesis_records WHERE stream=? AND shard=? AND arrived>=?", stream.Seq, shard, at.UnixMilli()).Scan(&first); err != nil {
-				return nil, err
-			}
-			if first.Valid {
-				after = first.Int64 - 1
-			}
-		}
-	case "TRIM_HORIZON":
 	default:
 		return nil, kinesisInvalid("Unknown shard iterator type.")
 	}

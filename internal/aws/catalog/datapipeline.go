@@ -69,7 +69,8 @@ var dataPipeline = &Service{
 	// Pipelines live in the service's own tables; the resource only names the
 	// ARN shape, so the console and descriptors have a resource to present.
 	Resources: []*Resource{
-		{Kind: "pipeline", Shape: "PipelineDescription", ID: "name", ARN: "arn:{partition}:datapipeline:{region}:{account}:pipeline/{id}", NameMember: "name"},
+		{Kind: "pipeline", Shape: "PipelineDescription", ID: "name", ARN: "arn:{partition}:datapipeline:{region}:{account}:pipeline/{id}", NameMember: "name",
+			Unsearched: "kept in aws_dp_pipelines"},
 	},
 	Ops: []Op{
 		{Name: "CreatePipeline", Kind: Native, Handle: dpCreate},

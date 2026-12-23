@@ -10,7 +10,7 @@ import Modal from '@cloudscape-design/components/modal';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {accessPointInput, collectPages, efsRequest, errorText, fileSystemInput, fileSystemRows, latestGuard,
   loadDetailLists, mountTargetInput, newToken, parseBody, stateType} from './efs-file-systems.mjs';
@@ -132,7 +132,7 @@ export default function EFSFileSystems({region, request, onPending}) {
       </SpaceBetween>
       {listError && <Alert type="error" header={t('File systems could not be listed', 'ファイルシステムを一覧できませんでした')}>{listError}</Alert>}
       {listNote && <Alert type="warning">{listNote}</Alert>}
-      <Table items={rows} selectionType="single" selectedItems={chosen} trackBy="id" isItemDisabled={() => writing}
+      <SelectableTable label={t('File systems', 'ファイルシステム')} rowName={item => item.id} items={rows} selectedItems={chosen} trackBy="id" isItemDisabled={() => writing}
         onSelectionChange={({detail}) => select(detail.selectedItems)}
         header={<Header variant="h3" counter={'(' + rows.length + ')'} actions={<Button disabled={writing || !fileSystem}
           onClick={() => setConfirm({kind: 'fileSystem', id: fileSystem.id, route: '/file-systems/' + fileSystem.id})}>{t('Delete', '削除')}</Button>}>{t('File systems', 'ファイルシステム')}</Header>}
@@ -146,7 +146,8 @@ export default function EFSFileSystems({region, request, onPending}) {
           {id: 'zone', header: t('One Zone', '1 ゾーン'), cell: item => item.zone || '-', minWidth: 120}]}/>
       {fileSystem && <SpaceBetween size="m">
         {pointError && <Alert type="error" header={t('Access points could not be listed', 'アクセスポイントを一覧できませんでした')}>{pointError}</Alert>}
-        <Table items={points} loading={pointsLoading} selectionType="single" selectedItems={pickedPoint} trackBy="id" isItemDisabled={() => writing}
+        <SelectableTable label={t('Access points of ', 'アクセスポイント: ') + fileSystem.id} rowName={item => item.id}
+          items={points} loading={pointsLoading} selectedItems={pickedPoint} trackBy="id" isItemDisabled={() => writing}
           onSelectionChange={({detail}) => setPickedPoint(detail.selectedItems)}
           header={<Header variant="h3" counter={'(' + points.length + ')'} actions={<Button disabled={writing || !pickedPoint[0]}
             onClick={() => setConfirm({kind: 'accessPoint', id: pickedPoint[0].id, route: '/access-points/' + pickedPoint[0].id})}>{t('Delete', '削除')}</Button>}>{t('Access points of ', 'アクセスポイント: ') + fileSystem.id}</Header>}
@@ -163,7 +164,8 @@ export default function EFSFileSystems({region, request, onPending}) {
           <Box margin={{top: 'l'}}><Button disabled={writing} onClick={() => createAccessPoint(fileSystem.id)}>{t('Create access point', 'アクセスポイントを作成')}</Button></Box>
         </SpaceBetween>
         {targetError && <Alert type="error" header={t('Mount targets could not be listed', 'マウントターゲットを一覧できませんでした')}>{targetError}</Alert>}
-        <Table items={targets} loading={targetsLoading} selectionType="single" selectedItems={pickedTarget} trackBy="id" isItemDisabled={() => writing}
+        <SelectableTable label={t('Mount targets of ', 'マウントターゲット: ') + fileSystem.id} rowName={item => item.id}
+          items={targets} loading={targetsLoading} selectedItems={pickedTarget} trackBy="id" isItemDisabled={() => writing}
           onSelectionChange={({detail}) => setPickedTarget(detail.selectedItems)}
           header={<Header variant="h3" counter={'(' + targets.length + ')'} actions={<Button disabled={writing || !pickedTarget[0]}
             onClick={() => setConfirm({kind: 'mountTarget', id: pickedTarget[0].id, route: '/mount-targets/' + pickedTarget[0].id})}>{t('Delete', '削除')}</Button>}>{t('Mount targets of ', 'マウントターゲット: ') + fileSystem.id}</Header>}

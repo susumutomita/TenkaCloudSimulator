@@ -10,6 +10,7 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {certificateDetail, certificateRows, iotAll, iotCall, latestSelection, policyRows, statusActions, thingRows} from './iot-certificates.mjs';
@@ -99,10 +100,9 @@ export default function IoTCertificates({region, request}) {
             <Textarea readOnly value={created.key} rows={4} ariaLabel={t('Private key', '秘密鍵')}/></SpaceBetween></Alert>}
         {listLoading && <StatusIndicator type="loading">{t('Loading', '読み込み中')}</StatusIndicator>}
         {truncated(list)}
-        {list && <Table variant="embedded" items={list.rows} trackBy="id" selectionType="single"
+        {list && <SelectableTable label={t('Certificates', '証明書')} rowName={item => item.id} variant="embedded" items={list.rows} trackBy="id"
           selectedItems={list.rows.filter(row => row.id === selected)}
           onSelectionChange={({detail: change}) => setSelected(change.selectedItems[0]?.id || '')}
-          ariaLabels={{itemSelectionLabel: (_, item) => item.id, selectionGroupLabel: t('Certificates', '証明書')}}
           empty={<Box textAlign="center">{t('No certificates', '証明書はありません')}</Box>}
           columnDefinitions={[
             {id: 'id', header: t('Certificate ID', '証明書 ID'), minWidth: 200, cell: item => exact(item.id.slice(0, 12) + '...')},

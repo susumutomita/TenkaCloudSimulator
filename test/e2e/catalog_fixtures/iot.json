@@ -682,6 +682,172 @@
    },
    "error": "UnknownOperationException",
    "status": 501
+  },
+  {
+   "op": "attach_security_profile",
+   "args": {
+    "securityProfileName": "msg-rate",
+    "securityProfileTargetArn": "arn:aws:iot:us-east-1:000000000000:all/unregistered-things"
+   },
+   "error": "InvalidRequestException",
+   "status": 400
+  },
+  {
+   "op": "attach_security_profile",
+   "args": {
+    "securityProfileName": "msg-rate",
+    "securityProfileTargetArn": "${group}"
+   }
+  },
+  {
+   "op": "list_targets_for_security_profile",
+   "args": {
+    "securityProfileName": "msg-rate"
+   },
+   "expect": {
+    "securityProfileTargets[0].arn": "${group}"
+   }
+  },
+  {
+   "op": "list_security_profiles_for_target",
+   "args": {
+    "securityProfileTargetArn": "${group}"
+   },
+   "expect": {
+    "securityProfileTargetMappings[0].securityProfileIdentifier.name": "msg-rate"
+   }
+  },
+  {
+   "op": "list_active_violations",
+   "args": {
+    "thingName": "sensor-1"
+   },
+   "expect": {
+    "activeViolations#count": 0
+   }
+  },
+  {
+   "op": "list_violation_events",
+   "args": {
+    "startTime": "${audit_start}",
+    "endTime": "${audit_end}"
+   },
+   "expect": {
+    "violationEvents#count": 0
+   }
+  },
+  {
+   "op": "start_on_demand_audit_task",
+   "args": {
+    "targetCheckNames": [
+     "IOT_POLICY_OVERLY_PERMISSIVE_CHECK"
+    ]
+   },
+   "error": "InvalidRequestException",
+   "status": 400
+  },
+  {
+   "op": "update_account_audit_configuration",
+   "args": {
+    "roleArn": "arn:aws:iam::000000000000:role/audit",
+    "auditCheckConfigurations": {
+     "LOGGING_DISABLED_CHECK": {
+      "enabled": true
+     }
+    }
+   },
+   "error": "InvalidRequestException",
+   "status": 400
+  },
+  {
+   "op": "update_account_audit_configuration",
+   "args": {
+    "roleArn": "arn:aws:iam::000000000000:role/audit",
+    "auditCheckConfigurations": {
+     "IOT_POLICY_OVERLY_PERMISSIVE_CHECK": {
+      "enabled": true
+     },
+     "DEVICE_CERTIFICATE_AGE_CHECK": {
+      "enabled": true
+     }
+    }
+   }
+  },
+  {
+   "op": "describe_account_audit_configuration",
+   "args": {},
+   "expect": {
+    "auditCheckConfigurations.IOT_POLICY_OVERLY_PERMISSIVE_CHECK.enabled": true,
+    "auditCheckConfigurations.LOGGING_DISABLED_CHECK.enabled": false
+   }
+  },
+  {
+   "op": "create_policy",
+   "args": {
+    "policyName": "fleet-wide",
+    "policyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"iot:Connect\", \"Resource\": \"arn:aws:iot:us-east-1:000000000000:client/*\"}]}"
+   }
+  },
+  {
+   "op": "start_on_demand_audit_task",
+   "args": {
+    "targetCheckNames": [
+     "IOT_POLICY_OVERLY_PERMISSIVE_CHECK",
+     "DEVICE_CERTIFICATE_AGE_CHECK"
+    ]
+   },
+   "save": {
+    "audit": "taskId"
+   }
+  },
+  {
+   "op": "describe_audit_task",
+   "args": {
+    "taskId": "${audit}"
+   },
+   "expect": {
+    "taskStatus": "COMPLETED",
+    "taskStatistics.nonCompliantChecks": 1,
+    "auditDetails.DEVICE_CERTIFICATE_AGE_CHECK.checkCompliant": true
+   }
+  },
+  {
+   "op": "list_audit_tasks",
+   "args": {
+    "startTime": "${audit_start}",
+    "endTime": "${audit_end}"
+   },
+   "expect": {
+    "tasks[0].taskId": "${audit}"
+   }
+  },
+  {
+   "op": "list_audit_findings",
+   "args": {
+    "taskId": "${audit}"
+   },
+   "save": {
+    "finding": "findings[0].findingId"
+   },
+   "expect": {
+    "findings#count": 1,
+    "findings[0].severity": "CRITICAL"
+   }
+  },
+  {
+   "op": "describe_audit_finding",
+   "args": {
+    "findingId": "${finding}"
+   },
+   "expect": {
+    "finding.nonCompliantResource.resourceIdentifier.policyVersionIdentifier.policyName": "fleet-wide"
+   }
+  },
+  {
+   "op": "delete_policy",
+   "args": {
+    "policyName": "fleet-wide"
+   }
   }
  ],
  "isolation": [
@@ -711,6 +877,13 @@
    "args": {},
    "expect": {
     "certificates#count": 0
+   }
+  },
+  {
+   "op": "list_active_violations",
+   "args": {},
+   "expect": {
+    "activeViolations#count": 0
    }
   }
  ],
@@ -772,9 +945,59 @@
     "certificateDescription.status": "ACTIVE",
     "certificateDescription.certificateMode": "SNI_ONLY"
    }
+  },
+  {
+   "op": "describe_audit_finding",
+   "args": {
+    "findingId": "${finding}"
+   },
+   "expect": {
+    "finding.taskId": "${audit}"
+   }
+  },
+  {
+   "op": "list_targets_for_security_profile",
+   "args": {
+    "securityProfileName": "msg-rate"
+   },
+   "expect": {
+    "securityProfileTargets#count": 1
+   }
   }
  ],
  "cleanup": [
+  {
+   "op": "detach_security_profile",
+   "args": {
+    "securityProfileName": "msg-rate",
+    "securityProfileTargetArn": "${group}"
+   }
+  },
+  {
+   "op": "list_targets_for_security_profile",
+   "args": {
+    "securityProfileName": "msg-rate"
+   },
+   "expect": {
+    "securityProfileTargets#count": 0
+   }
+  },
+  {
+   "op": "delete_account_audit_configuration",
+   "args": {
+    "deleteScheduledAudits": true
+   }
+  },
+  {
+   "op": "start_on_demand_audit_task",
+   "args": {
+    "targetCheckNames": [
+     "IOT_POLICY_OVERLY_PERMISSIVE_CHECK"
+    ]
+   },
+   "error": "InvalidRequestException",
+   "status": 400
+  },
   {
    "op": "remove_thing_from_thing_group",
    "args": {

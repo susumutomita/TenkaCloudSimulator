@@ -11,7 +11,15 @@ import (
 	"unicode"
 )
 
-const snsNotificationService = "codestar-notifications.amazonaws.com"
+const (
+	snsNotificationService = "codestar-notifications.amazonaws.com"
+	snsSocialService       = "social-messaging.amazonaws.com"
+	snsSMSService          = "sms-voice.amazonaws.com"
+)
+
+// snsPublisherServices are the services that publish on local topics and whose
+// access a topic policy can therefore grant.
+var snsPublisherServices = []string{snsNotificationService, snsSocialService, snsSMSService}
 
 func snsPolicyFields(object map[string]any, fields ...string) bool {
 	for name := range object {
@@ -41,9 +49,13 @@ func snsPolicyID(object map[string]any, field string) (string, bool) {
 	return s, ok && len(s) > 0 && len(s) <= 128 && strings.IndexFunc(s, func(r rune) bool { return !unicode.IsPrint(r) }) < 0
 }
 
-// Only evaluate the official notification service's publish statement for
-// this exact topic. Every accepted statement applies to the same request.
 func snsPolicyDecision(policy, arn string) (bool, error) {
+	return snsPolicyAllows(policy, arn, snsNotificationService)
+}
+
+// Only evaluate the publish statements of the local publisher services for
+// this exact topic. Every accepted statement applies to its service's request.
+func snsPolicyAllows(policy, arn, publisher string) (bool, error) {
 	invalid := ssmFailure{"InvalidParameterException", "Policy must contain only supported notification service statements for this topic."}
 	if len(policy) == 0 || len(policy) > 8192 || !kmsUnicode([]byte(policy)) {
 		return false, invalid
@@ -70,7 +82,7 @@ func snsPolicyDecision(policy, arn string) (bool, error) {
 		return false, invalid
 	}
 	seen := map[string]bool{}
-	denied := false
+	allowed, denied := false, false
 	for _, value := range statements {
 		st, ok := value.(map[string]any)
 		if !ok || !snsPolicyFields(st, "Sid", "Effect", "Principal", "Action", "Resource") {
@@ -83,19 +95,21 @@ func snsPolicyDecision(policy, arn string) (bool, error) {
 		seen[sid] = true
 		principal, ok := st["Principal"].(map[string]any)
 		action := snsPolicyString(st["Action"])
-		if !ok || len(principal) != 1 || snsPolicyString(principal["Service"]) != snsNotificationService ||
+		service := snsPolicyString(principal["Service"])
+		if !ok || len(principal) != 1 || !slices.Contains(snsPublisherServices, service) ||
 			len(action) != len("SNS:Publish") || !strings.EqualFold(action, "SNS:Publish") || snsPolicyString(st["Resource"]) != arn {
 			return false, invalid
 		}
 		switch st["Effect"] {
 		case "Allow":
+			allowed = allowed || service == publisher
 		case "Deny":
-			denied = true
+			denied = denied || service == publisher
 		default:
 			return false, invalid
 		}
 	}
-	return !denied, nil
+	return allowed && !denied, nil
 }
 
 func snsStandardNotificationTopic(tx *sql.Tx, arn string) error {
@@ -109,6 +123,10 @@ func snsStandardNotificationTopic(tx *sql.Tx, arn string) error {
 // A sparse policy row identifies a physical topic lifetime to the notification
 // worker. Replacing a policy retains the row, while deleting a topic retires it.
 func snsNotificationTopicGrant(ctx context.Context, tx *sql.Tx, arn string) (int64, bool, error) {
+	return snsServiceTopicGrant(ctx, tx, arn, snsNotificationService)
+}
+
+func snsServiceTopicGrant(ctx context.Context, tx *sql.Tx, arn, publisher string) (int64, bool, error) {
 	if err := snsStandardNotificationTopic(tx, arn); err != nil {
 		return 0, false, err
 	}
@@ -121,7 +139,7 @@ func snsNotificationTopicGrant(ctx context.Context, tx *sql.Tx, arn string) (int
 	if err != nil {
 		return 0, false, err
 	}
-	allowed, err := snsPolicyDecision(policy, arn)
+	allowed, err := snsPolicyAllows(policy, arn, publisher)
 	if err != nil || generation < 1 {
 		return 0, false, errors.New("invalid persisted SNS notification policy")
 	}

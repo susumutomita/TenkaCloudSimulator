@@ -41,12 +41,12 @@ type MedicalImagingObject struct {
 	Data []byte
 }
 
-// MedicalImagingObjects is the trusted local S3 and IAM bridge for import
-// jobs. Every function runs in the caller's transaction.
+// MedicalImagingObjects is the trusted local S3 and IAM bridge for the jobs of
+// one service: HealthImaging imports, HealthLake imports and exports. Every
+// function runs in the caller's transaction.
 type MedicalImagingObjects struct {
-	// Role resolves an existing local IAM role that trusts
-	// medical-imaging.amazonaws.com and returns its identity policy
-	// evaluator, or ErrMedicalImagingRole.
+	// Role resolves an existing local IAM role that trusts the service and
+	// returns its identity policy evaluator, or ErrMedicalImagingRole.
 	Role func(ctx context.Context, tx *sql.Tx, roleARN string) (func(action, resource string) bool, error)
 	// Bucket reports ErrMedicalImagingBucket for a bucket the store lacks or
 	// that is in another Region.
@@ -59,7 +59,7 @@ type MedicalImagingObjects struct {
 }
 
 var (
-	ErrMedicalImagingRole    = errors.New("the data access role is not a local role that trusts medical-imaging.amazonaws.com")
+	ErrMedicalImagingRole    = errors.New("the data access role is not a local role that trusts the service")
 	ErrMedicalImagingBucket  = errors.New("the bucket does not exist in the data store's Region")
 	ErrMedicalImagingStorage = errors.New("the S3 store refused the job output")
 )

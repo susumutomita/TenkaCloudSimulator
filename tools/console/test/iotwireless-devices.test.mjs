@@ -61,7 +61,7 @@ async function mount(request) {
   let slots = [], cursor = 0, effects = [];
   const same = (a, b) => a && b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
   const react = {
-    createElement: (type, props, ...children) => ({type, props: {...props, children: children.flat(Infinity)}}),
+    createElement: (type, props, ...children) => type?.name === 'SelectableTable' ? type(props) : ({type, props: {...props, children: children.flat(Infinity)}}),
     Fragment: 'fragment',
     useState(initial) { const i = cursor++; if (!slots[i]) slots[i] = {value: typeof initial === 'function' ? initial() : initial}; return [slots[i].value, v => { slots[i].value = typeof v === 'function' ? v(slots[i].value) : v; }]; },
     useRef(value) { const i = cursor++; return slots[i] || (slots[i] = {current: value}); },
