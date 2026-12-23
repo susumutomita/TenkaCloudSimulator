@@ -425,10 +425,13 @@ func TestFunctionEgressRefuses(t *testing.T) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
-	for _, sender := range []string{"", "AIDATESTUSER0001", "AROATESTROLE0001", "AROATESTROLE0001:a/b", "AROATESTROLE0001:" + egressTestSender} {
+	pages := c.called("ListRoles")
+	for _, sender := range []string{"", "AIDATESTUSER0001", "AROATESTROLE0001", "AROATESTROLE0001:a/b", "AROATESTROLE0001:" + egressTestSender, "AROAUNKNOWNROLE1:a.b"} {
 		egress.answer("us-east-1", sender, time.Now(), []byte(testMessage(nil)))
 	}
-	pages := c.called("ListRoles")
+	if c.called("ListRoles") != pages {
+		t.Error("a role was looked up for a sender that cannot be a function")
+	}
 	egress.answer("us-east-1", "AROAUNKNOWNROLE1:x", time.Now(), []byte(testMessage(nil)))
 	if pages = c.called("ListRoles") - pages; pages != 2 {
 		t.Errorf("an unknown role took %d pages", pages)
@@ -609,6 +612,14 @@ func TestFunctionEgressStoresLargeBodies(t *testing.T) {
 		c.locked(func() { _, found := c.objects[folder+"/response"]; gone = !found })
 		return gone
 	})
+	// A body that stays in the bucket is not sent.
+	c.locked(func() {
+		c.objects[folder+"/request"], c.status["DELETE "+folder+"/request"] = "x", http.StatusForbidden
+	})
+	c.deliver(egressTestSender, testMessage(func(m map[string]any) { m["method"], m["stored"] = "POST", true }))
+	if reply := c.reply(egressTestSender, testEnvironment); reply.Refused != "failed" || !strings.HasSuffix(reply.Detail, "cannot read the request body") {
+		t.Errorf("a body that cannot be deleted: %+v", reply)
+	}
 }
 
 func TestFunctionEgressPreparesARegionOnce(t *testing.T) {
