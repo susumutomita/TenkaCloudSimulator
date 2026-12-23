@@ -1,0 +1,457 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cloud Profiler v2",
+    "version": "v2",
+    "description": "Google Cloud Profiler profiles on the local simulator. The configured project owner can create, update and list them."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp/cloudprofiler/v2"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Profiles"
+    }
+  ],
+  "paths": {
+    "/projects/{projectId}/profiles": {
+      "post": {
+        "operationId": "create",
+        "summary": "Create a profile in the online mode",
+        "description": "Starts one profiling session and names the type to collect. A deployment gets one session a minute for each type. When none is due, the answer is 409 ABORTED and RetryInfo holds the delay before the next request. Requires cloudprofiler.profiles.create.",
+        "tags": [
+          "Profiles"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Configured local project ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful local Profiler operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Project, validation, capacity or storage error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ABORTED: no session is due. Retry after retryDelay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProfileRequest"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "list",
+        "summary": "List collected profiles",
+        "description": "Newest start first, with the profile bytes and labels. A page also ends after 4 MiB of profile bytes. Online sessions without a profile are not listed. Requires cloudprofiler.profiles.list.",
+        "tags": [
+          "Profiles"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Configured local project ID."
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "default": 1000
+            },
+            "description": "At most 1000 profiles."
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "nextPageToken of a request with the same pageSize."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful local Profiler operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListProfilesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Project, validation, capacity or storage error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/profiles:createOffline": {
+      "post": {
+        "operationId": "createOffline",
+        "summary": "Create a profile in the offline mode",
+        "description": "Checks and stores a profile that was already collected. Requires cloudprofiler.profiles.create.",
+        "tags": [
+          "Profiles"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Configured local project ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful local Profiler operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Project, validation, capacity or storage error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfflineProfile"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/profiles/{profileId}": {
+      "patch": {
+        "operationId": "patch",
+        "summary": "Upload the bytes of an online profile",
+        "description": "Updates profileBytes and labels of a profile created in the online mode. Requires cloudprofiler.profiles.update.",
+        "tags": [
+          "Profiles"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Configured local project ID."
+          },
+          {
+            "name": "profileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Last part of the profile name that create returned."
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "profileBytes, labels or both, separated by a comma. Without a mask both are overwritten."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful local Profiler operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Project, validation, capacity or storage error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Profile"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Deployment": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "description": "The configured local project ID."
+          },
+          "target": {
+            "type": "string",
+            "pattern": "^[a-z0-9]([-a-z0-9_.]{0,253}[a-z0-9])?$",
+            "description": "Service name that groups deployments."
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "description": "Names of 1 to 63 lowercase letters, digits or hyphens. All names and values together have at most 1024 bytes."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "projectId",
+          "target"
+        ]
+      },
+      "Profile": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "readOnly": true,
+            "description": "projects/{project}/profiles/{profile}"
+          },
+          "profileType": {
+            "type": "string",
+            "enum": [
+              "CPU",
+              "WALL",
+              "HEAP",
+              "THREADS",
+              "CONTENTION",
+              "PEAK_HEAP",
+              "HEAP_ALLOC"
+            ]
+          },
+          "deployment": {
+            "$ref": "#/components/schemas/Deployment"
+          },
+          "duration": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]{1,9})?s$",
+            "description": "Duration of the profiling session, such as 10s."
+          },
+          "profileBytes": {
+            "type": "string",
+            "format": "byte",
+            "description": "gzip-compressed pprof profile: at most 1 MiB, and 8 MiB after decompression."
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "description": "Names of 1 to 63 lowercase letters, digits or hyphens. All names and values together have at most 1024 bytes."
+          },
+          "startTime": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true,
+            "description": "Only in the answer of list."
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfflineProfile": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Profile"
+          },
+          {
+            "type": "object",
+            "required": [
+              "profileType",
+              "deployment",
+              "profileBytes"
+            ]
+          }
+        ]
+      },
+      "CreateProfileRequest": {
+        "type": "object",
+        "properties": {
+          "deployment": {
+            "$ref": "#/components/schemas/Deployment"
+          },
+          "profileType": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 7,
+            "items": {
+              "type": "string",
+              "enum": [
+                "CPU",
+                "WALL",
+                "HEAP",
+                "THREADS",
+                "CONTENTION",
+                "PEAK_HEAP",
+                "HEAP_ALLOC"
+              ]
+            },
+            "description": "The types that the agent can collect."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "deployment",
+          "profileType"
+        ]
+      },
+      "ListProfilesResponse": {
+        "type": "object",
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Profile"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "profiles"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "@type": {
+                      "type": "string"
+                    },
+                    "retryDelay": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "@type"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "message",
+              "status"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ]
+      }
+    }
+  }
+}

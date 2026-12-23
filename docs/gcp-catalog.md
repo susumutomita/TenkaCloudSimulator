@@ -303,7 +303,7 @@ single permanent application and runs Python code deployments. [App Engine guide
 | #369 | Spectrum Access System | `sasportal.v1alpha1` names resources under `customers/` and `nodes/`, not `projects/` |
 | #370 | Telecom Network Automation | No discovery document in the pinned corpus |
 | #373 | Error Reporting | [Dedicated native reporting and Logging readback](gcp-error-reporting.md). Reports derive groups, `groups.update` changes tracking metadata, and project-wide reset preserves source logs. |
-| #375 | Cloud Profiler | `profiles.create` and `createOffline` collect profile data from a profiling agent; there is no configuration resource |
+| #375 | Cloud Profiler | Profiles are collected data, not configuration. The dedicated v2 handler checks and stores the pprof data that agents or offline uploads send. [Methods and limits](gcp-profiler.md) |
 | #376 | Cloud Trace | The dedicated v1 handler appends span observations and serves complete get and paged MINIMAL, ROOTSPAN and COMPLETE list views for the local project owner. The Trace explorer reads the same stored spans. [Native data contract and implementation scope](gcp-trace.md) |
 | #378 | Android Device Streaming | `testing.v1` `deviceSessions.create` opens a streaming session on a test device |
 | #380 | Assured Open Source Software | No discovery document in the pinned corpus |

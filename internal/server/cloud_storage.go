@@ -15,6 +15,7 @@ import (
 	gcpdns "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/dns"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/errorreporting"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/licensemanager"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/profiler"
 	gcpstorage "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/storage"
 	gcptrace "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/trace"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
@@ -82,6 +83,16 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	profiles, err := profiler.New(db, profiler.Config{
+		Project: cfg.GCPProject, Owner: cfg.GCPOwner,
+		Subject: func(ctx context.Context) (string, bool) {
+			actor, ok := provider.ActorFromContext(ctx)
+			return actor.ExerciseIdentity, ok
+		},
+	})
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	errorReports, err := errorreporting.New(db, errorreporting.Config{
 		Project: cfg.GCPProject, Owner: cfg.GCPOwner,
 		Subject: func(ctx context.Context) (string, bool) {
@@ -132,6 +143,8 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			dns.ServeHTTP(w, r)
 		case r.URL.EscapedPath() == "/cloudtrace" || strings.HasPrefix(r.URL.EscapedPath(), "/cloudtrace/"):
 			trace.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), "/cloudprofiler/"):
+			profiles.ServeHTTP(w, r)
 		case appEngine.Owns(r):
 			appEngine.ServeHTTP(w, r)
 		case errorreporting.Owns(r):

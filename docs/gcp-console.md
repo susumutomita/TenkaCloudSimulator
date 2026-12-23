@@ -18,6 +18,8 @@ An enrolled project exposes **License Manager** to its configured owner. Select 
 
 The **Trace** service opens the project owner’s Trace explorer. Set a time range to list saved traces, open a trace ID to inspect its span observations, and use the page controls for longer results. [Cloud Trace v1 operations and limits](gcp-trace.md)
 
+The **Profiler** service lists the project owner’s collected profiles, newest start time first, with their type, service, start time and size. It draws no flame graph. [Cloud Profiler v2 methods and limits](gcp-profiler.md)
+
 The project owner can open **Error Reporting → Error groups**, select a reporting period and inspect the individual events in each group. Saving a resolution status updates the native API record. [Reporting and source logs](gcp-error-reporting.md)
 
 ## Shell, language and integration

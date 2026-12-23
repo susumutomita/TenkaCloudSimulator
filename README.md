@@ -330,6 +330,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Google Cloud License Manager regional configurations and operation receipts](docs/gcp-license-manager.md),
   [Error Reporting groups, event triage and source log readback](docs/gcp-error-reporting.md),
   [Cloud Trace v1 ingestion, paginated trace views and lookup by saved ID](docs/gcp-trace.md),
+  [Cloud Profiler v2 profile collection by agents or offline upload, with checked pprof data](docs/gcp-profiler.md),
   [Google Cloud console](docs/gcp-console.md),
   [saved Compute Engine global operations](docs/gcp-catalog.md#console-and-api-reference),
   [Azure console](docs/azure-console.md),

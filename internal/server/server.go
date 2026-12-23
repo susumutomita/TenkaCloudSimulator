@@ -458,6 +458,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addGCPDNSConsoleCapability(r, capabilities, cloudConfig)
 		addGCPTraceCapability(r, capabilities, cloudConfig)
 		addGCPErrorReportingCapability(r, capabilities, cloudConfig)
+		addGCPProfilerCapability(r, capabilities, cloudConfig)
 		addLicenseManagerCapability(r, capabilities, cloudConfig, licenses)
 		_, trustedSupportActor := provider.ActorFromContext(r.Context())
 		showSupportConsole := trustedSupportActor && w.Header().Get("X-Simulator-Authentication") == "required" && consoleScopeFromRequest(r) == nil
