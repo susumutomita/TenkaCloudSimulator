@@ -65,7 +65,10 @@ TypeOK == /\ bundle \in BOOLEAN /\ orphaned \in BOOLEAN
 ParentsExist == ((\E a \in Ids : auth[a]#"none") \/ (\E t \in Tenants : ing[t]#"none")) => bundle
 DestinationsHaveIngestion == \A t \in Tenants : dest[t]>0 => ing[t]#"none"
 NoDanglingAuthorizationDelete == ~orphaned
-ConnectedOnlyWhenDeclared == \A a \in Ids : status[a]="Connected" => auth[a] \in Declared
+\* Both hold for every tenant the operator did not declare, and so for all of
+\* them when the simulator runs without the operator file.
+AuthorizationNeverConnected == \A a \in Ids : auth[a] \notin Declared => status[a] \in {"none","PendingConnect"}
+IngestionStaysDisabled == \A t \in Tenants : t \notin Declared => ing[t] \in {"none","disabled"}
 EnabledOnlyWithAuthorization == \A t \in Tenants : ing[t]="enabled" => t \in Declared /\ \E a \in Ids : auth[a]=t
 DestinationQuota == \A t \in Tenants : dest[t] =< Cap
 CredentialsNotStored == secrets={}

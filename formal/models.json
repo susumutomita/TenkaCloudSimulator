@@ -54344,12 +54344,13 @@
         "ParentsExist",
         "DestinationsHaveIngestion",
         "NoDanglingAuthorizationDelete",
-        "ConnectedOnlyWhenDeclared",
+        "AuthorizationNeverConnected",
+        "IngestionStaysDisabled",
         "EnabledOnlyWithAuthorization",
         "DestinationQuota",
         "CredentialsNotStored"
       ],
-      "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that only an authorization of a tenant the operator declared is Connected, that an enabled ingestion has an authorization of its declared tenant, and that a credential is not kept (the Persist decision). It abstracts the delivery to Amazon S3 and the status of a destination, the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation.",
+      "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations and ingestions of a tenant the operator did not declare stay PendingConnect and disabled, that an enabled ingestion has an authorization of its declared tenant, and that a credential is not kept (the Persist decision). It abstracts the delivery to Amazon S3 and the status of a destination, the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/appfabric.go",
         "internal/aws/catalog/appfabric_ingestion.go",
@@ -54427,7 +54428,7 @@
               "count": 2
             }
           ],
-          "expect_invariant": "ConnectedOnlyWhenDeclared"
+          "expect_invariant": "AuthorizationNeverConnected"
         },
         {
           "id": "EnableOnCreate",
