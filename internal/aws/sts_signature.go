@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -56,11 +57,8 @@ func parseScopedSignature(r *http.Request, routes *ServiceRoutes, emulatorRole b
 	if len(parts) != 5 || strings.HasPrefix(parts[0], "TCSIM") == emulatorRole || len(parts[1]) != 8 || parts[4] != "aws4_request" {
 		return fail()
 	}
-	regionSupported := false
-	for _, region := range Regions {
-		regionSupported = regionSupported || region == parts[2]
-	}
-	if !regionSupported {
+	region := slices.Index(Regions, parts[2])
+	if region < 0 {
 		return fail()
 	}
 	// This native credential surface is the exact subset needed by unchanged
@@ -82,7 +80,8 @@ func parseScopedSignature(r *http.Request, routes *ServiceRoutes, emulatorRole b
 	if err != nil || len(decoded) != 32 {
 		return fail()
 	}
-	signature := sdkSignature{parts[0], parts[1], parts[2], parts[3], strings.Join(parts[1:], "/"), fields["SignedHeaders"], fields["Signature"]}
+	// The Region is the one of the list, so a log that names it shows nothing of the header.
+	signature := sdkSignature{parts[0], parts[1], Regions[region], parts[3], strings.Join(parts[1:], "/"), fields["SignedHeaders"], fields["Signature"]}
 	if emulatorRole && !forwarded || !serviceSupported && !routed {
 		if routes == nil {
 			return fail()
