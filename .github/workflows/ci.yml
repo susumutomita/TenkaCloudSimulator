@@ -519,7 +519,8 @@ jobs:
     name: Real binary, SDK, console and API reference E2E
     if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    # Full runs have taken from 32 to 45 minutes on hosted runners (#1025).
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
         with:
