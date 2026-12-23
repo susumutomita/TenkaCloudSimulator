@@ -60,6 +60,10 @@ test('rows show what the API lists', () => {
   assert.deepEqual(checkRows({checkSummaries: [{id: 'c', arn: 'x', name: 'n', source: 'manual', pillars: ['security'], awsServices: ['s3', 'ec2']}]})[0].services, 's3, ec2');
   assert.deepEqual(resourceRows({recommendationResourceSummaries: [{id: 'x', arn: 'y', awsResourceId: 'b', regionCode: 'us-east-1', status: 'ok', exclusionStatus: 'excluded'}]})[0].excluded, true);
   assert.deepEqual([recommendationRows({}), checkRows(undefined), resourceRows(null)], [[], [], []]);
+  // The origin comes from the reserved ID prefix and metadata entry, never from a name.
+  assert.deepEqual(recommendationRows({recommendationSummaries: [{id: 'simulator-evaluated-x'}, {id: 'x', name: 'simulator-evaluated-x'}]}).map(r => r.evaluated), [true, false]);
+  assert.equal(checkRows({checkSummaries: [{metadata: {0: 'Region', simulatorProvenance: 'p'}}]})[0].provenance, 'p');
+  assert.equal(resourceRows({recommendationResourceSummaries: [{metadata: {0: 'us-east-1', 1: '', 2: 'sg-1', simulatorProvenance: 'p'}}]})[0].details, 'us-east-1 / sg-1');
   assert.deepEqual(['ok', 'warning', 'error', 'x'].map(statusType), ['success', 'warning', 'error', 'info']);
 });
 

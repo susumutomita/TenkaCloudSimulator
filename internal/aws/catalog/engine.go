@@ -101,6 +101,10 @@ type Config struct {
 	HealthEvents *HealthEventsCatalog
 	// TrustedAdvisor holds the operator-supplied synthetic checks, recommendations and resources. nil means none.
 	TrustedAdvisor *TrustedAdvisorData
+	// TrustedAdvisorFacts reads, inside the caller's transaction, the native
+	// security groups and buckets that the evaluated Trusted Advisor checks
+	// cover. nil serves no evaluated check.
+	TrustedAdvisorFacts func(context.Context, *sql.Tx) (TrustedAdvisorFacts, error)
 	// ComputeOptimizer holds the operator-supplied synthetic recommendations. nil means none.
 	ComputeOptimizer *ComputeOptimizerFixture
 	// AppFabric holds the operator-supplied synthetic application tenants and

@@ -10750,7 +10750,10 @@ REQUIRED_MUTANTS['TrustedAdvisorAuthoredState'] = {
 REQUIRED_SOURCE_SCOPES['TrustedAdvisorAuthoredState'] = {
     'internal/aws/catalog/trustedadvisor.go',
     'internal/aws/catalog/trustedadvisor_data.go',
+    'internal/aws/catalog/trustedadvisor_rules.go',
     'internal/aws/catalog/trustedadvisor_test.go',
+    'internal/aws/trusted_advisor_facts.go',
+    'internal/aws/trusted_advisor_facts_test.go',
     'internal/aws/catalog/models/trustedadvisor.json',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services.go',
