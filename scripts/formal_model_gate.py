@@ -9725,6 +9725,8 @@ REQUIRED_SOURCE_SCOPES['SavingsPlanPurchase'] = {
     'internal/aws/catalog/savingsplans.go',
     'internal/aws/catalog/savingsplans_catalog.go',
     'internal/aws/catalog/savingsplans_test.go',
+    'internal/aws/catalog/savingsplans_utilization.go',
+    'internal/aws/catalog/savingsplans_utilization_test.go',
     'internal/aws/catalog/models/savingsplans.json',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services.go',

@@ -620,6 +620,8 @@
     "GetCostAndUsage",
     "GetCostForecast",
     "GetDimensionValues",
+    "GetSavingsPlansUtilization",
+    "GetSavingsPlansUtilizationDetails",
     "GetTags",
     "ListCostCategoryDefinitions",
     "ListTagsForResource",

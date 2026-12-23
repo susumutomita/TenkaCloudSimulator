@@ -78,7 +78,7 @@ Amazon Q Business は、ANONYMOUS アプリケーションのネイティブイ�
 
 
 
-AWS Savings Plans は、プランと状態・タグ・clientToken を、チームごとの SQLite に保存する。AWS の価格データである提供内容（オファリング）と料金は公式 API で作成できないため、本体は何も持たず、オペレーターが `--savingsplans-offerings-file` で渡す合成データの JSON だけを起動時に厳密に検証して読み込む（不正なファイルは起動を止め、一部だけ読むことはない）。購入は記録のみで支払い・請求・割引・利用率は扱わず、状態は常にエンジンの時計で読み取り時に評価する。公式モデルの 10 操作を提供し、グローバルサービスとして us-east-1 の署名のみ受け付ける。[仕様](../aws-savings-plans.md)
+AWS Savings Plans は、プランと状態・タグ・clientToken を、チームごとの SQLite に保存する。AWS の価格データである提供内容（オファリング）と料金は公式 API で作成できないため、本体は何も持たず、オペレーターが `--savingsplans-offerings-file` で渡す合成データの JSON だけを起動時に厳密に検証して読み込む（不正なファイルは起動を止め、一部だけ読むことはない）。購入は記録のみで支払い・請求・割引は扱わない。同じファイルに合成の時間別使用量があるときだけ、Cost Explorer の GetSavingsPlansUtilization と GetSavingsPlansUtilizationDetails が、保存済みプランの約定額に対する利用率を計算して返す（使用量がなければ DataUnavailableException）。状態は常にエンジンの時計で読み取り時に評価する。公式モデルの 10 操作を提供し、グローバルサービスとして us-east-1 の署名のみ受け付ける。[仕様](../aws-savings-plans.md)
 
 AWS Launch Wizard は、デプロイとそのイベント・タグをリージョンごとにチームの SQLite に保存する。ワークロードとデプロイパターンは AWS が所有するカタログで公式 API では作成できないため、本体は何も持たず、オペレーターが `--launchwizard-workloads-file` で渡すローカルのワークロード定義 JSON だけを起動時に厳密に検証して読み込む（不正なファイルは起動を止める）。CreateDeployment は選択したパターンの仕様項目（名前・許可値・条件付き必須）で specifications を検証し、dryRun は DryRunOperation を返して何も保存しない。実際のプロビジョニングは行わないため、受け付けたデプロイは常に FAILED と、その理由を記した ResourceProvisioning イベントで記録し、DeleteDeployment は即座に削除して DELETED を返す。アクティブなデプロイはリージョンごとに公式クォータの 75 件まで。公式モデルの 12 操作を提供する。[仕様](../aws-launch-wizard.md)
 
