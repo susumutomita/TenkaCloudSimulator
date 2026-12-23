@@ -3,7 +3,8 @@
 A resource tab can be chosen while the panel of App Runner reads, and the late
 answers do not reach the new tab. A write of the list holds the tabs. While a
 panel writes, the service picker is off, and it is back after both outcomes.
-Only the answers wait in the browser: every accepted write reaches the simulator.
+A held request waits in the browser. A refused one stops there, and every other
+one reaches the simulator on release.
 
 The service-scripts job of a manual CI run starts it.
 """
@@ -75,7 +76,8 @@ def tabs(team, reference):
             expect(link).to_have_attribute('aria-selected', 'true')
             row = page.get_by_role('row').filter(has_text='e2e-link')
             expect(row).to_be_visible()
-            release()
+            with page.expect_response(lambda response: operation(response.request) == 'ListAutoScalingConfigurations'):
+                release()
             expect(page.get_by_role('button', name=re.compile('^Catalog service'))).to_be_enabled()
         expect(link).to_have_attribute('aria-selected', 'true')
         expect(row).to_be_visible()
