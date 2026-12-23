@@ -130,7 +130,7 @@
     },
     {
       "path": "docs/ci.md",
-      "sha256": "9cc5384a252f4ca85a39215df6370850a670410b09c7b7d74b829dc4837e80b9",
+      "sha256": "cf4850b14b0f56bd2b306d4eb71d2d1fe5375885c761ca296c3d4acfb741350d",
       "disposition": "documentation",
       "reason": "States the current shards and why the catalog has five.",
       "models": []
