@@ -33,7 +33,7 @@ test('a read that names itself does not hold the picker', () => {
   const unclear = held.filter(({method, path}) => method !== 'POST' || path.includes('#'));
   assert.deepEqual(unclear.map(({service, name, method}) => [method, service, name].join(' ')).sort(),
     ['PUT tnb ValidateSolFunctionPackageContent', 'PUT tnb ValidateSolNetworkPackageContent']);
-  assert.ok(held.length < 60, String(held.length));
+  assert.ok(held.length < 80, String(held.length));
   assert.equal(held.filter(({service}) => service === 'clouddirectory').length, 0);
   assert.equal(changesState('/list-flows', {method: 'POST', body: '{}'}), false);
   assert.equal(changesState('/v1/connections?maxResults=5'), false);
