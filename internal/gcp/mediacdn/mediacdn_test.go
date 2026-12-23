@@ -135,6 +135,17 @@ func TestServiceRoutesSignsAndCachesTheObjectsOfALocalBucket(t *testing.T) {
 	cookie = "Edge-Cache-Cookie=" + sign(strings.ReplaceAll(prefix, "&", ":"), ":")
 	get("/vip/a.ts", 200, "second")
 
+	// The answer of a route with a policy is still a hit after the policy is gone.
+	call(cdn, "owner", "PATCH", root+svc+"?updateMask=routing", `{"routing":{"hostRules":[{"hosts":["*"],"pathMatcher":"m"}],"pathMatchers":[{"name":"m","routeRules":[{"priority":1,"matchRules":[{"prefixMatch":"/"}],"origin":"films"}]}]}}`, 200)
+	get("/en/hls/a.ts?a=1&b=2", 200, "Cache:["+hit, "second", "public,max-age=60")
+	// A key counts for the size of the cache, also without a body.
+	for i := range 40 {
+		cdn.cache.put(&entry{service: -1, key: fmt.Sprint(i), path: strings.Repeat("p", 1<<20)}, cdn.cache.epoch)
+	}
+	if n := cdn.cache.used.Len(); n > 32 {
+		t.Errorf("the cache holds %d paths of 1 MiB", n)
+	}
+
 	call(cdn, "", "GET", "/edgecache/svc/media.example.com/none", "", 401)
 	call(cdn, "player", "GET", root+"edgeCacheServices/none", "", 403, "networkservices.edgeCacheServices.get")
 	call(cdn, "owner", "PATCH", root+svc, `{"requireTls":true}`, 400, "EdgeCacheService.requireTls is not supported")

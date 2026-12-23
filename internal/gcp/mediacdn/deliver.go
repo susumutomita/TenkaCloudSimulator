@@ -176,7 +176,7 @@ func (e *Engine) answer(w http.ResponseWriter, r *http.Request, seq int64, s *se
 	if state == hit {
 		w.Header().Set("Age", strconv.FormatInt(int64(e.config.Now().Sub(got.filled)/time.Second), 10))
 	}
-	w.Header().Set(report+"Cache-Control", p.clientControl(got.status, state))
+	w.Header().Set(report+"Cache-Control", p.clientControl(got, state))
 	if got.status != http.StatusOK {
 		c.respond(w, a, state, got.origin)
 		w.WriteHeader(got.status)
@@ -243,14 +243,18 @@ func (p *cdnPolicy) ttl(status int) (int64, string) {
 	return 0, "negativeCachingPolicy does not name this status code."
 }
 
-// clientControl is the Cache-Control that Media CDN sends with an answer.
-func (p *cdnPolicy) clientControl(status int, state string) string {
+// clientControl is the Cache-Control that Media CDN sends with an answer. A
+// hit may come from another route, or from before a change of the route, whose
+// policy may be absent now. So the time is the one with which it was stored.
+func (p *cdnPolicy) clientControl(got *entry, state string) string {
 	if state != hit && state != miss {
 		return "private"
 	}
-	value, _ := p.ttl(status)
-	if client, given := seconds(p.ClientTTL); given {
-		value = client
+	value := int64(got.expires.Sub(got.filled) / time.Second)
+	if p != nil {
+		if client, given := seconds(p.ClientTTL); given {
+			value = client
+		}
 	}
 	return fmt.Sprintf("public,max-age=%d", value)
 }
@@ -276,7 +280,8 @@ func (e *Engine) fetch(ctx context.Context, seq int64, c *chosen, a *asked) (*en
 		return found, hit, "", nil
 	}
 	got, why, err := e.fill(ctx, c, a.path)
-	next := &entry{answer: got, service: seq, key: key, host: a.host, path: a.path, filled: e.config.Now()}
+	// The host is a part of the whole URL, which must not stay in memory with it.
+	next := &entry{answer: got, service: seq, key: key, host: strings.Clone(a.host), path: a.path, filled: e.config.Now()}
 	if err != nil || got.origin == "" {
 		return next, uncached, why, err
 	}

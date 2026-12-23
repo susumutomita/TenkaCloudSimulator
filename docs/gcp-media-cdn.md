@@ -4,6 +4,8 @@ Issue [#360](https://github.com/susumutomita/TenkaCloudSimulator/issues/360). Th
 
 There is no edge location, IP address, TLS certificate or DNS name. A service has no `ipv4Addresses` or `ipv6Addresses`, because none exists.
 
+**Who can read what:** every token of the simulator, a participant's included, can read by name each object that a route exposes. This holds also when the Cloud Storage API refuses that identity, as with a CDN in front of a private bucket. A route with [signed requests](#signed-requests) needs the signature as well. Do not route to a bucket whose objects a participant must not see.
+
 The endpoint is `/_simulator/providers/gcp/networkservices/v1/`. The discovery document of `networkservices.v1` has only IAM methods for these resources, so names and members follow the [REST reference of Media CDN](https://docs.cloud.google.com/media-cdn/docs/reference/rest).
 
 ## Operations
@@ -82,12 +84,12 @@ The simulator reads an origin with the address `gs://BUCKET` or `BUCKET.storage.
 
 An answer of a private bucket has [`cache-control: private`](https://docs.cloud.google.com/media-cdn/docs/configure-origin). The buckets here are private, so only `FORCE_CACHE_ALL` caches their objects. `CACHE_ALL_STATIC`, the default, and `USE_ORIGIN_HEADERS` answer `fetch, uncacheable`.
 
-- `defaultTtl` is 3600 seconds if it is not set. `clientTtl` changes only what the client is told.
+- `defaultTtl` is 3600 seconds if it is not set. `clientTtl` changes only what the client is told. After a change of the route, a cached answer keeps the time with which it was stored.
 - `negativeCaching` caches errors with the documented times, or with those of `negativeCachingPolicy`.
 - The [cache key](https://docs.cloud.google.com/media-cdn/docs/caching#cache-keys) has the host, path and query, without the signature. `cacheKeyPolicy` changes it.
 - `invalidateCache` removes the answers that match `host`, `path` and one of the `cacheTags`, at most ten times a minute for a service.
 
-The cache is in the memory of the process: 32 MiB and 2,000 answers for all services. The answer that was not used for the longest time leaves first, and a restart empties the cache. An answer whose time is over is read again as `fetch, miss`; there is no separate revalidation. Two requests at the same time can both reach the origin.
+The cache is in the memory of the process: 2,000 answers and 32 MiB for all services, counting the bodies, cache keys, hosts and paths. The answer that was not used for the longest time leaves first, and a restart empties the cache. An answer whose time is over is read again as `fetch, miss`; there is no separate revalidation. Two requests at the same time can both reach the origin.
 
 ## Limits
 

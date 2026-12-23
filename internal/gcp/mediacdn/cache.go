@@ -37,6 +37,12 @@ type cache struct {
 	invalid map[int64][]time.Time // the invalidations of the last minute by service
 }
 
+// size is what an entry counts for in maxCacheBytes. The key and the path come
+// from the client and can be longer than the body.
+func (e *entry) size() int {
+	return len(e.Data) + len(e.ContentType) + len(e.ETag) + len(e.key) + len(e.host) + len(e.path)
+}
+
 func newCache() *cache { return &cache{used: list.New(), invalid: map[int64][]time.Time{}} }
 
 func (c *cache) find(keep func(*entry) bool) []*list.Element {
@@ -50,7 +56,7 @@ func (c *cache) find(keep func(*entry) bool) []*list.Element {
 }
 
 func (c *cache) remove(at *list.Element) {
-	c.bytes -= len(at.Value.(*entry).Data)
+	c.bytes -= at.Value.(*entry).size()
 	c.used.Remove(at)
 }
 
@@ -73,14 +79,14 @@ func (c *cache) get(service int64, key string, now time.Time) (*entry, int) {
 func (c *cache) put(e *entry, epoch int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if epoch != c.epoch || len(e.Data) > maxCacheBytes {
+	if epoch != c.epoch || e.size() > maxCacheBytes {
 		return
 	}
 	for _, at := range c.find(func(old *entry) bool { return old.service == e.service && old.key == e.key }) {
 		c.remove(at)
 	}
 	c.used.PushFront(e)
-	c.bytes += len(e.Data)
+	c.bytes += e.size()
 	for c.bytes > maxCacheBytes || c.used.Len() > maxCacheEntries {
 		c.remove(c.used.Back())
 	}
