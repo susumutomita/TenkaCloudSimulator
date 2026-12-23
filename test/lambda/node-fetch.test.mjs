@@ -26,6 +26,7 @@ const kept = present();
 const recorded = {
   "an iterable with empty text as a body": "d",
   "formData of unusual multipart text": [[["a", ""]], [["a\r\nb\"", "File", "\"\r\n.txt", "text/plain", "x"]], [["a", "File", "あ.txt", "text/plain", "x"]], [["a", "File", "c", "text/plain", "x"]], "ERR TypeError", [["a", "\ufeffa"]]],
+  "ReadableStream.from waits for the promises of an iterator": [1, 1, 1, "ERR RangeError", "ERR RangeError"],
   "Request copies have the usual referrer": ["about:client", ""],
   "fetch and a signal with a reason after the answer": "ERR RangeError",
 };

@@ -690,6 +690,17 @@ const streams = {
     return [reads, log, await collect(ReadableStream.from(["a", "b"])), await collect(ReadableStream.from("cd")), await collect(ReadableStream.from(stream([5]))), ...await outcomes(() => ReadableStream.from(1), () => ReadableStream.from(null), () => ReadableStream.from({}),
       () => collect(ReadableStream.from((async function* () { yield 1; throw new RangeError("broken"); })())))];
   },
+  "ReadableStream.from waits for the promises of an iterator": async () => {
+    const promise = Promise.resolve(1);
+    const failed = Promise.reject(new RangeError("broken"));
+    failed.catch(() => {});
+    const iterable = values => ({[Symbol.asyncIterator]: () => ({next: async () => values.length > 0 ? {value: values.shift(), done: false} : {done: true}})});
+    const read = async source => {
+      const {value} = await ReadableStream.from(source).getReader().read();
+      return value === promise ? "a promise" : value;
+    };
+    return outcomes(() => read([promise]), () => read(iterable([promise])), () => read(stream([promise])), () => read([failed]), () => read(iterable([failed])));
+  },
   "a start that is no function": () => outcome(() => new ReadableStream({start: 1})).then(text => text.startsWith("ERR TypeError")),
   "sources and strategies that are wrong": () => outcomes(() => new ReadableStream(null), () => new ReadableStream(1), () => new ReadableStream({pull: "a"}), () => new ReadableStream({cancel: {}}), () => new ReadableStream({type: "x"}), () => new ReadableStream({}, {highWaterMark: -1}), () => new ReadableStream({}, {highWaterMark: "a"}),
     () => new ReadableStream({}, {highWaterMark: "2"}).locked, () => new ReadableStream({}, {size: 1}), () => new ReadableStream({}, {highWaterMark: Infinity}).locked, () => new ReadableStream({}, null).locked, () => stream([]).getReader({mode: "x"}), () => stream([]).getReader({}).constructor.name, () => new ReadableStream({type: "bytes"}, {size: () => 1})),
