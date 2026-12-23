@@ -162,6 +162,37 @@ func TestAConditionChoosesTheImage(t *testing.T) {
 	}
 }
 
+func TestAFunctionThatIsNotCreatedNeedsNoImage(t *testing.T) {
+	source := func(properties string) string {
+		return strings.Replace(functionTemplate(properties), `"Type":"AWS::Lambda::Function"`, `"Type":"AWS::Lambda::Function","Condition":"Image"`, 1)
+	}
+	always, chosen := `{"Code":{"ImageUri":"a:1"}}`, `{"Code":{"Fn::If":["Image",{"ImageUri":"a:1"},{"ZipFile":"a"}]}}`
+	for _, tc := range []struct {
+		properties string
+		given      map[string]string
+		want       string
+	}{
+		{always, map[string]string{"Mode": "zip"}, "none"},
+		{`{"Code":{"ImageUri":"a:1"},"ImageConfig":{"Command":[{"Ref":"Bucket"}]}}`, map[string]string{"Mode": "zip"}, "none"},
+		{always, map[string]string{"Mode": "image"}, "certain"},
+		{always, nil, "possible"},
+		{chosen, map[string]string{"Mode": "image"}, "certain"},
+		{chosen, nil, "possible"},
+		// The code is certain, and the function is not.
+		{strings.Replace(chosen, `"Image"`, `"Always"`, 1), nil, "possible"},
+	} {
+		template := parseTemplate(t, strings.Replace(source(tc.properties), `"Conditions":{`, `"Conditions":{"Always":{"Fn::Equals":["a","a"]},`, 1))
+		found, err := template.ImageFunctions(Types, template.Values(tc.given, nil))
+		got := "none"
+		if len(found) == 1 {
+			got = map[bool]string{true: "certain", false: "possible"}[found[0].Certain]
+		}
+		if got != tc.want || err != nil {
+			t.Errorf("%s with %v: %s, %v, want %s", tc.properties, tc.given, got, err, tc.want)
+		}
+	}
+}
+
 func TestAConditionalImageKeepsValuesOfOtherConditions(t *testing.T) {
 	template := parseTemplate(t, functionTemplate(`{"Code":{"Fn::If":["Image",{"ImageUri":"a:1"},{"S3Bucket":"code"}]},"Architectures":{"Fn::If":["Image",{"Ref":"AWS::NoValue"},["arm64"]]},
 		"Layers":{"Fn::If":["Large",["big:1"],["small:1"]]}}`))

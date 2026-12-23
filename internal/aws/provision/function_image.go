@@ -29,7 +29,8 @@ type ImageConfig struct {
 // ImageFunction is a function whose code is a container image, at least under
 // a condition.
 type ImageFunction struct {
-	// Certain is false if a condition decides and its result is not known.
+	// Certain is false if a condition of the function or of its code decides and
+	// the result is not known.
 	Certain bool
 	// URI and Architecture are empty if they depend on the stack.
 	URI, Architecture string
@@ -42,14 +43,21 @@ type ImageFunction struct {
 }
 
 // ImageFunctions finds the functions with a container image. It leaves out one
-// that the request turns into another kind of function.
+// that the request does not create or turns into another kind of function.
 func (t *Template) ImageFunctions(selected []string, values Values) ([]ImageFunction, error) {
 	var found []ImageFunction
-	err := t.each(selected, func(id, kind string, _, properties map[string]any) error {
+	err := t.each(selected, func(id, kind string, resource, properties map[string]any) error {
 		if kind != functionType {
 			return nil
 		}
 		f := ImageFunction{id: id, properties: properties, Certain: true}
+		if name, ok := resource["Condition"].(string); ok {
+			created, known := values.condition(name, 0)
+			if known && !created {
+				return nil
+			}
+			f.Certain = known
+		}
 		code := properties["Code"]
 		if branches := conditional(fields(code)); branches != nil {
 			f.condition, _ = branches[0].(string)
@@ -65,7 +73,7 @@ func (t *Template) ImageFunctions(selected []string, values Values) ([]ImageFunc
 			if known && holds == f.otherwise {
 				return nil
 			}
-			f.Certain = known
+			f.Certain = f.Certain && known
 		}
 		if f.uri = fields(code)["ImageUri"]; f.uri == nil {
 			return nil

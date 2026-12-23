@@ -785,9 +785,11 @@ In the stack, a small Node.js function takes the place of the image. It keeps
 the name, role, variables, memory, timeout, permissions, triggers and log group
 of your function. For each event it asks Tenka, which starts the image and
 returns its answer, its error and its log. The first line of its code names the
-image and the `ImageConfig`. `Code`, `PackageType` and `ImageConfig`
-can depend on a condition of the template. Tenka evaluates the condition, or
-leaves it to the emulator if it depends on the stack.
+image and the `ImageConfig`. The function, or only its `Code`, `PackageType` and
+`ImageConfig`, can depend on a condition of the template. Tenka evaluates the
+condition, or leaves it to the emulator if it depends on the stack. An image that
+the condition turns off need not exist and gets no Node.js function. To turn it
+on, send the template again instead of `UsePreviousTemplate`.
 
 The container has what Lambda gives an image:
 
