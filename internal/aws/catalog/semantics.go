@@ -2788,6 +2788,9 @@ func (q *request) output(r row, parent *row) map[string]any {
 			value, ok = enc.project(member.Shape, q.responseDocument(res, r, member.Shape), 0)
 		case name == tagsMember:
 			value, ok = enc.project(member.Shape, q.renderTags(member.Shape, r.Tags), 0)
+		case q.b.model.EC2 && name == "Return":
+			// "Returns true if the request succeeds; otherwise, it returns an error."
+			value, ok = true, true
 		default:
 			if stored, present := members[name]; present {
 				value, ok = enc.project(member.Shape, stored, 0)

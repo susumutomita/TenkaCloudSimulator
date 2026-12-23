@@ -6762,7 +6762,11 @@
         "internal/gcp/bigquery/parse.go",
         "internal/gcp/bigquery/resources.go",
         "internal/gcp/bigquery/rows.go",
-        "internal/gcp/bigquery/value.go"
+        "internal/gcp/bigquery/value.go",
+        "internal/aws/catalog/ec2_network.go",
+        "internal/aws/catalog/privatelink.go",
+        "internal/aws/ec2_endpoint_network.go",
+        "internal/aws/elb_network.go"
       ],
       "mutants": [
         {
@@ -18572,6 +18576,7 @@
         "internal/aws/elb_dispatch.go",
         "internal/aws/elb_query.go",
         "internal/aws/elb_target.go",
+        "internal/aws/elb_network.go",
         "internal/aws/apirouting/alb_headers.go",
         "internal/aws/lambda_permissions.go",
         "internal/aws/s3.go",

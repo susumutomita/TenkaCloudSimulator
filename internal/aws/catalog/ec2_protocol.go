@@ -189,6 +189,18 @@ func (q *request) ec2Execute() (map[string]any, error) {
 	return out, err
 }
 
+// ec2Answer renders the output members that a handler returns, as output does for
+// a generic operation.
+func (q *request) ec2Answer(members map[string]any) map[string]any {
+	enc, shape, out := &encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}, q.b.model.shape(q.official.Output), map[string]any{}
+	for name, value := range members {
+		if rendered, ok := enc.project(shape.Members[name].Shape, value, 0); ok {
+			out[name] = rendered
+		}
+	}
+	return out
+}
+
 func ec2DryRun() error {
 	return &fault{kind: "missing", code: "DryRunOperation", message: "Request would have succeeded, but DryRun flag is set."}
 }

@@ -820,7 +820,10 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   setFieldErrors(problems);if(Object.keys(problems).length)return;
   const op=resource.operations.delete;setConfirm(null);fresh();setBusy(true);onSaving(true);setError('');setNotice('');
   let removed=false;
-  try{await call(op,{...parentInput(op),...input,[op.lookup]:lookupValue(item,op)});removed=true}
+  // An operation that deletes several resources takes a list, and reports in
+  // its answer the ones it did not delete.
+  const listed=op.members?.find(m=>m.name===op.lookup)?.type==='list',target=lookupValue(item,op);
+  try{const kept=(await call(op,{...parentInput(op),...input,[op.lookup]:listed?[target]:target}))?.Unsuccessful?.[0];if(kept)throw Error(kept.Error?.Code+': '+kept.Error?.Message);removed=true}
   catch(e){if(alive.current)setError(e.message)}finally{if(alive.current){setBusy(false);settle()}}
   if(removed&&alive.current){await load();if(alive.current)setNotice(t('Resource deleted.','リソースを削除しました。'))}
  }

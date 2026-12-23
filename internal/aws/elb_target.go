@@ -354,6 +354,7 @@ func elbPlainError(w http.ResponseWriter, status int, reason string) {
 type elbRoute struct {
 	listener ELBListener
 	target   string
+	port     int // of the listener
 }
 
 // resolveELBRoute reads one consistent snapshot of the route: load balancer,
@@ -368,11 +369,16 @@ func (s *ELBStore) resolveELBRoute(ctx context.Context, region, name string, por
 	if err != nil {
 		return elbRoute{}, err
 	}
-	route := elbRoute{}
+	route := elbRoute{port: port}
 	if route.listener, err = elbReadListener(ctx, tx, "load_balancer=? AND port=?", lb.ARN, port); err != nil {
 		return elbRoute{}, err
 	}
-	if route.listener.Action.Type == "forward" {
+	if lb.Type == elbNetwork {
+		if route, err = elbThroughNetwork(ctx, tx, route); err != nil {
+			return elbRoute{}, err
+		}
+	}
+	if route.listener.Protocol != "TCP" && route.listener.Action.Type == "forward" {
 		err = tx.QueryRowContext(ctx, "SELECT function_arn FROM aws_elb_targets WHERE target_group=?", route.listener.Action.TargetGroupARN).Scan(&route.target)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return elbRoute{}, err
@@ -423,7 +429,9 @@ func (g *Gateway) answerELB(w http.ResponseWriter, r *http.Request, region, name
 	}
 	route, err := g.ELB.resolveELBRoute(r.Context(), region, name, port)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 404, "No load balancer has an HTTP listener on this name and port."
+		return 404, "No load balancer has a listener on this name and port."
+	} else if errors.Is(err, errELBNoBackend) {
+		return 503, err.Error()
 	} else if err != nil {
 		return 500, "Load balancer state could not be read."
 	}
@@ -441,7 +449,7 @@ func (g *Gateway) answerELB(w http.ResponseWriter, r *http.Request, region, name
 	if route.target == "" {
 		return 503, "The target group has no registered targets."
 	}
-	event, err := elbBuildEvent(r, action.TargetGroupARN, path, port, body)
+	event, err := elbBuildEvent(r, action.TargetGroupARN, path, route.port, body)
 	if err != nil {
 		return 400, "Request headers, query or body cannot form a bounded Lambda event."
 	}
@@ -514,7 +522,14 @@ func (g *Gateway) RunELBHealthChecks(ctx context.Context, now func() time.Time, 
 	for _, check := range checks {
 		region := elbTGARNPattern.FindStringSubmatch(check.group)[1]
 		started := now()
-		payload, err := g.invokeELBTarget(ctx, region, check.group, check.function, elbHealthEvent(check.group, check.health.Path), time.Duration(check.health.Timeout)*time.Second)
+		var status int
+		var payload []byte
+		network := elbLBARNPattern.MatchString(check.function)
+		if network {
+			status, err = g.checkLoadBalancerTarget(ctx, region, check)
+		} else {
+			payload, err = g.invokeELBTarget(ctx, region, check.group, check.function, elbHealthEvent(check.group, check.health.Path), time.Duration(check.health.Timeout)*time.Second)
+		}
 		reason, description := "", ""
 		switch {
 		case errors.Is(err, errELBTargetTimeout):
@@ -524,7 +539,10 @@ func (g *Gateway) RunELBHealthChecks(ctx context.Context, now func() time.Time, 
 		case err != nil:
 			reason, description = "Target.FailedHealthChecks", "Health checks failed"
 		default:
-			status, _, _, parseErr := elbParseResponse(payload)
+			var parseErr error
+			if !network {
+				status, _, _, parseErr = elbParseResponse(payload)
+			}
 			if parseErr != nil {
 				reason, description = "Target.FailedHealthChecks", "Health checks failed"
 			} else if !elbMatches(check.health.Matcher, status) {
@@ -606,7 +624,7 @@ func (s *ELBStore) recordCheck(ctx context.Context, check elbCheck, now time.Tim
 }
 
 // ELBHealthLoop runs due checks until ctx ends. Each pass is bounded and runs
-// guest code only for health-enabled Lambda target groups used by a listener.
+// guest code only for health-enabled target groups used by a listener.
 func (g *Gateway) ELBHealthLoop(ctx context.Context, tick time.Duration) {
 	ticker := time.NewTicker(tick)
 	defer ticker.Stop()

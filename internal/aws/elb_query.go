@@ -259,6 +259,11 @@ type elbLBWire struct {
 type elbTGWire struct {
 	TargetGroupArn             string
 	TargetGroupName            string
+	Protocol                   string `xml:",omitempty"`
+	Port                       int    `xml:",omitempty"`
+	VpcId                      string `xml:",omitempty"`
+	HealthCheckProtocol        string `xml:",omitempty"`
+	HealthCheckPort            string `xml:",omitempty"`
 	HealthCheckEnabled         bool
 	HealthCheckIntervalSeconds int
 	HealthCheckTimeoutSeconds  int
@@ -300,7 +305,8 @@ type elbListenerWire struct {
 }
 type elbHealthWire struct {
 	Target struct {
-		ID string `xml:"Id"`
+		ID   string `xml:"Id"`
+		Port int    `xml:",omitempty"`
 	}
 	TargetHealth struct {
 		State       string
@@ -311,6 +317,9 @@ type elbHealthWire struct {
 
 func elbLBOut(lb ELBLoadBalancer) elbLBWire {
 	out := elbLBWire{VPCID: lb.VPCID, LoadBalancerArn: lb.ARN, DNSName: lb.DNSName, CreatedTime: lb.Created, LoadBalancerName: lb.Name, Scheme: lb.Scheme, Type: "application", SecurityGroups: lb.SecurityGroups, IPAddressType: "ipv4"}
+	if lb.Type != "" {
+		out.Type = lb.Type
+	}
 	out.State.Code = "active"
 	for _, subnet := range lb.Subnets {
 		out.AvailabilityZones = append(out.AvailabilityZones, elbAZWire{SubnetID: subnet, ZoneName: lb.SubnetZones[subnet]})
@@ -320,6 +329,9 @@ func elbLBOut(lb ELBLoadBalancer) elbLBWire {
 func elbTGOut(tg ELBTargetGroup) elbTGWire {
 	h := tg.Health
 	out := elbTGWire{TargetGroupArn: tg.ARN, TargetGroupName: tg.Name, HealthCheckEnabled: h.Enabled, HealthCheckIntervalSeconds: h.Interval, HealthCheckTimeoutSeconds: h.Timeout, HealthyThresholdCount: h.Healthy, UnhealthyThresholdCount: h.Unhealthy, HealthCheckPath: h.Path, LoadBalancerArns: tg.LoadBalancerARNs, TargetType: "lambda"}
+	if tg.Type == elbTargetALB {
+		out.TargetType, out.Protocol, out.Port, out.VpcId, out.HealthCheckProtocol, out.HealthCheckPort = tg.Type, "TCP", tg.Port, tg.VPCID, "HTTP", "traffic-port"
+	}
 	out.Matcher.HTTPCode = h.Matcher
 	return out
 }

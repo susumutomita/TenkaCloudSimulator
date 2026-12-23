@@ -13,8 +13,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-// ec2CatalogGateway serves the EC2 Query API over an empty store. The returned
-// call posts one form as the named principal and expects the status.
+// ec2CatalogGateway serves the EC2 Query API over an empty store.
 func ec2CatalogGateway(t *testing.T, policy string) (*Gateway, func(principal string, status int, action string, pairs ...string) string) {
 	t.Helper()
 	db, err := core.New(":memory:")
@@ -31,13 +30,21 @@ func ec2CatalogGateway(t *testing.T, policy string) (*Gateway, func(principal st
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine, err := catalog.New(db.Database(), catalog.Config{Regions: Regions, Account: "000000000000", DefaultPrincipal: core.Administrator, Authorize: identities.DecisionContext, EC2RouteTables: LocalEC2RouteTables},
-		slices.DeleteFunc(catalog.Services(), func(s *catalog.Service) bool { return s.Model != "ec2" }))
+	gateway := &Gateway{Store: db, Identities: identities, Stacks: stacks}
+	return gateway, ec2CatalogCaller(t, gateway)
+}
+
+// ec2CatalogCaller composes the catalog's EC2 kinds with a gateway and returns
+// call, which posts one form as the named principal and expects the status.
+func ec2CatalogCaller(t *testing.T, gateway *Gateway) func(principal string, status int, action string, pairs ...string) string {
+	t.Helper()
+	engine, err := catalog.New(gateway.Store.Database(), catalog.Config{Regions: Regions, Account: "000000000000", DefaultPrincipal: core.Administrator, Authorize: gateway.Identities.DecisionContext,
+		EC2RouteTables: LocalEC2RouteTables, EC2: EC2Network(func() *Gateway { return gateway })}, slices.DeleteFunc(catalog.Services(), func(s *catalog.Service) bool { return s.Model != "ec2" }))
 	if err != nil {
 		t.Fatal(err)
 	}
-	gateway := &Gateway{Store: db, Identities: identities, Stacks: stacks, Catalog: engine, CatalogOwns: engine.Owns}
-	return gateway, func(principal string, status int, action string, pairs ...string) string {
+	gateway.Catalog, gateway.CatalogOwns = engine, engine.Owns
+	return func(principal string, status int, action string, pairs ...string) string {
 		t.Helper()
 		form := url.Values{"Action": {action}, "Version": {"2016-11-15"}}
 		for i := 0; i < len(pairs); i += 2 {

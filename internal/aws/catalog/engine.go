@@ -289,6 +289,9 @@ type Config struct {
 	// the status and the reason: 408 when the responder missed the limit and 503
 	// when the request could not be delivered. nil delivers none.
 	RTBResponder func(w http.ResponseWriter, r *http.Request, f RTBForward) (int, string)
+	// EC2 is the native VPC and load balancer composition of the EC2 kinds that
+	// the catalog serves. nil refuses the ones that need it.
+	EC2 *EC2Network
 }
 
 // binding joins one reviewed specification with its official model.

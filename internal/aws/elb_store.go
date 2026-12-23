@@ -17,9 +17,10 @@ import (
 	"github.com/ncruces/go-sqlite3"
 )
 
-// ELBStore owns bounded Application Load Balancer control-plane state in the
-// provider SQLite database. Native EC2 placement is configuration metadata.
-// Only Lambda targets can run.
+// ELBStore owns bounded Application and Network Load Balancer control-plane
+// state in the provider SQLite database. Native EC2 placement is configuration
+// metadata. Only Lambda targets can run; elb_network.go puts a Network Load
+// Balancer in front of an Application Load Balancer.
 // Hosts must allocate a separate database, process and token authority per team.
 type ELBStore struct{ db *sql.DB }
 
@@ -45,6 +46,8 @@ const (
 )
 
 type ELBLoadBalancer struct {
+	// Type is "network", or "" for an Application Load Balancer.
+	Type                                            string `json:",omitempty"`
 	ARN, Name, ID, Region, Scheme, DNSName, Created string
 	Subnets, SecurityGroups                         []string
 	VPCID                                           string            `json:",omitempty"`
@@ -60,7 +63,10 @@ type ELBHealthCheck struct {
 type ELBTargetGroup struct {
 	ARN, Name, ID, Region, Created string
 	Health                         ELBHealthCheck
-	LoadBalancerARNs               []string `json:"-"`
+	// Type is "alb", with the port and VPC of the target group, or "" for lambda.
+	Type, VPCID      string   `json:",omitempty"`
+	Port             int      `json:",omitempty"`
+	LoadBalancerARNs []string `json:"-"`
 }
 
 // ELBAction is one listener default action. Only forward to one Lambda target
@@ -80,6 +86,8 @@ type ELBListener struct {
 // ELBTargetHealth is the reported state of one target description.
 type ELBTargetHealth struct {
 	Target, State, Reason, Description string
+	// Port is set for a target that is a load balancer.
+	Port int
 }
 
 var (
@@ -87,8 +95,9 @@ var (
 	elbSubnetPattern = regexp.MustCompile(`^subnet-(?:[0-9a-f]{8}|[0-9a-f]{17})$`)
 	elbGroupPattern  = regexp.MustCompile(`^sg-(?:[0-9a-f]{8}|[0-9a-f]{17})$`)
 	elbLBARNPattern  = regexp.MustCompile(`^arn:aws:elasticloadbalancing:([a-z0-9-]{1,32}):000000000000:loadbalancer/app/([A-Za-z0-9-]{1,32})/([0-9a-f]{16})$`)
+	elbAnyARNPattern = regexp.MustCompile(`^arn:aws:elasticloadbalancing:([a-z0-9-]{1,32}):000000000000:loadbalancer/(?:app|net)/([A-Za-z0-9-]{1,32})/([0-9a-f]{16})$`)
 	elbTGARNPattern  = regexp.MustCompile(`^arn:aws:elasticloadbalancing:([a-z0-9-]{1,32}):000000000000:targetgroup/([A-Za-z0-9-]{1,32})/([0-9a-f]{16})$`)
-	elbLsARNPattern  = regexp.MustCompile(`^arn:aws:elasticloadbalancing:([a-z0-9-]{1,32}):000000000000:listener/app/([A-Za-z0-9-]{1,32})/([0-9a-f]{16})/([0-9a-f]{16})$`)
+	elbLsARNPattern  = regexp.MustCompile(`^arn:aws:elasticloadbalancing:([a-z0-9-]{1,32}):000000000000:listener/(?:app|net)/([A-Za-z0-9-]{1,32})/([0-9a-f]{16})/([0-9a-f]{16})$`)
 	elbFnARNPattern  = regexp.MustCompile(`^arn:aws:lambda:([a-z0-9-]{1,32}):000000000000:function:([a-zA-Z0-9_-]{1,64})$`)
 )
 
@@ -103,6 +112,13 @@ func NewELBStore(db *sql.DB) (*ELBStore, error) {
     FOREIGN KEY(region,resource_id) REFERENCES aws_ec2_network_resources(region,id) ON DELETE RESTRICT
  ) WITHOUT ROWID;
  CREATE INDEX IF NOT EXISTS aws_elb_placement_by_network ON aws_elb_placement_refs(region,resource_id);
+ CREATE TABLE IF NOT EXISTS aws_ec2_endpoint_refs(
+    owner TEXT NOT NULL, balancer TEXT REFERENCES aws_elb_load_balancers(arn) ON DELETE RESTRICT,
+    region TEXT, resource_id TEXT, UNIQUE(owner,resource_id), CHECK((balancer IS NULL)<>(resource_id IS NULL)),
+    FOREIGN KEY(region,resource_id) REFERENCES aws_ec2_network_resources(region,id) ON DELETE RESTRICT
+ );
+ CREATE UNIQUE INDEX IF NOT EXISTS aws_ec2_endpoint_service_of_balancer ON aws_ec2_endpoint_refs(balancer) WHERE owner GLOB '*:vpc-endpoint-service/*';
+ CREATE INDEX IF NOT EXISTS aws_ec2_endpoint_by_network ON aws_ec2_endpoint_refs(region,resource_id);
  CREATE TABLE IF NOT EXISTS aws_elb_target_groups(arn TEXT PRIMARY KEY,region TEXT NOT NULL,name TEXT NOT NULL,document TEXT NOT NULL,epoch INTEGER NOT NULL,checks INTEGER NOT NULL,UNIQUE(region,name));
  CREATE TABLE IF NOT EXISTS aws_elb_listeners(arn TEXT PRIMARY KEY,region TEXT NOT NULL,load_balancer TEXT NOT NULL REFERENCES aws_elb_load_balancers(arn) ON DELETE CASCADE,port INTEGER NOT NULL,target_group TEXT REFERENCES aws_elb_target_groups(arn),document TEXT NOT NULL,UNIQUE(load_balancer,port));
  CREATE TABLE IF NOT EXISTS aws_elb_targets(target_group TEXT PRIMARY KEY REFERENCES aws_elb_target_groups(arn) ON DELETE CASCADE,function_arn TEXT NOT NULL,epoch INTEGER NOT NULL,state TEXT NOT NULL,reason TEXT NOT NULL,description TEXT NOT NULL,successes INTEGER NOT NULL,failures INTEGER NOT NULL,due INTEGER NOT NULL);`)
@@ -304,7 +320,7 @@ func (s *ELBStore) CreateLoadBalancer(ctx context.Context, lb ELBLoadBalancer, a
 		if err = authorize("elasticloadbalancing:CreateLoadBalancer", existing.ARN); err != nil {
 			return ELBLoadBalancer{}, err
 		}
-		if existing.Scheme != lb.Scheme || !elbSameSet(existing.Subnets, lb.Subnets) || !elbSameSet(existing.SecurityGroups, lb.SecurityGroups) {
+		if existing.Type != lb.Type || existing.Scheme != lb.Scheme || !elbSameSet(existing.Subnets, lb.Subnets) || !elbSameSet(existing.SecurityGroups, lb.SecurityGroups) {
 			return ELBLoadBalancer{}, elbErr("DuplicateLoadBalancerName", "A load balancer with the same name '"+lb.Name+"' exists, but with different settings.")
 		}
 		if err = checkELBPlacementRefs(ctx, tx, existing); err != nil {
@@ -318,7 +334,9 @@ func (s *ELBStore) CreateLoadBalancer(ctx context.Context, lb ELBLoadBalancer, a
 	if lb.ID, err = elbID(); err != nil {
 		return ELBLoadBalancer{}, err
 	}
-	lb.ARN = elbLoadBalancerARN(lb.Region, lb.Name, lb.ID)
+	if lb.ARN = elbLoadBalancerARN(lb.Region, lb.Name, lb.ID); lb.Type == elbNetwork {
+		lb.ARN = elbNetworkARN(lb.Region, lb.Name, lb.ID)
+	}
 	if err = authorize("elasticloadbalancing:CreateLoadBalancer", lb.ARN); err != nil {
 		return ELBLoadBalancer{}, err
 	}
@@ -363,7 +381,7 @@ func (s *ELBStore) CreateLoadBalancer(ctx context.Context, lb ELBLoadBalancer, a
 // DeleteLoadBalancer deletes the load balancer and its listeners atomically. A
 // missing load balancer succeeds, as the official operation documents.
 func (s *ELBStore) DeleteLoadBalancer(ctx context.Context, region, arn string, authorize func(string, string) error) error {
-	if err := elbARN(elbLBARNPattern, region, arn, "load balancer"); err != nil {
+	if err := elbARN(elbAnyARNPattern, region, arn, "load balancer"); err != nil {
 		return err
 	}
 	if err := authorize("elasticloadbalancing:DeleteLoadBalancer", arn); err != nil {
@@ -379,6 +397,13 @@ func (s *ELBStore) DeleteLoadBalancer(ctx context.Context, region, arn string, a
 	} else if err != nil {
 		return err
 	}
+	var registered bool
+	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM aws_elb_targets WHERE function_arn=?)", arn).Scan(&registered); err != nil {
+		return err
+	}
+	if registered {
+		return elbErr("ResourceInUse", "This load balancer is registered as a target; deregister it from all target groups before deleting it.")
+	}
 	groups, err := elbStrings(ctx, tx, "SELECT DISTINCT target_group FROM aws_elb_listeners WHERE load_balancer=? AND target_group IS NOT NULL", arn)
 	if err != nil {
 		return err
@@ -388,7 +413,7 @@ func (s *ELBStore) DeleteLoadBalancer(ctx context.Context, region, arn string, a
 	}
 	if _, err = tx.ExecContext(ctx, "DELETE FROM aws_elb_load_balancers WHERE arn=?", arn); err != nil {
 		if errors.Is(err, sqlite3.CONSTRAINT_FOREIGNKEY) || (errors.Is(err, sqlite3.CONSTRAINT_TRIGGER) && strings.Contains(err.Error(), "FOREIGN KEY constraint failed")) {
-			return elbErr("ResourceInUse", "Remove origins associated with this load balancer before deleting it.")
+			return elbErr("ResourceInUse", "Remove the CloudFront origins and VPC endpoint services associated with this load balancer before deleting it.")
 		}
 		return err
 	}
@@ -435,7 +460,7 @@ func (s *ELBStore) CreateTargetGroup(ctx context.Context, tg ELBTargetGroup, aut
 		if err = authorize("elasticloadbalancing:CreateTargetGroup", existing.ARN); err != nil {
 			return ELBTargetGroup{}, err
 		}
-		if existing.Health != tg.Health {
+		if existing.Health != tg.Health || existing.Type != tg.Type || existing.Port != tg.Port || existing.VPCID != tg.VPCID {
 			return ELBTargetGroup{}, elbErr("DuplicateTargetGroupName", "A target group with the same name '"+tg.Name+"' exists, but with different settings.")
 		}
 		return existing, nil
@@ -456,6 +481,13 @@ func (s *ELBStore) CreateTargetGroup(ctx context.Context, tg ELBTargetGroup, aut
 	}
 	if count >= elbTargetGroupLimit {
 		return ELBTargetGroup{}, elbErr("TooManyTargetGroups", fmt.Sprintf("This local region supports at most %d target groups.", elbTargetGroupLimit))
+	}
+	if tg.Type == elbTargetALB {
+		if vpc, err := networkRead(ctx, tx, tg.Region, tg.VPCID); errors.Is(err, sql.ErrNoRows) || err == nil && vpc.Kind != ec2RTVPC {
+			return ELBTargetGroup{}, elbInvalid("The VPC of the target group does not exist in this region.")
+		} else if err != nil {
+			return ELBTargetGroup{}, err
+		}
 	}
 	tg.Created = elbNow()
 	data, _ := json.Marshal(tg)
@@ -486,6 +518,9 @@ func (s *ELBStore) ModifyTargetGroup(ctx context.Context, region, arn string, ch
 	next, err := change(tg.Health)
 	if err != nil {
 		return ELBTargetGroup{}, err
+	}
+	if tg.Type == elbTargetALB && !next.Enabled {
+		return ELBTargetGroup{}, elbConfig("Health checks cannot be disabled for a target group of type alb.")
 	}
 	if next == tg.Health {
 		return tg, tx.Commit() // An unchanged configuration keeps the current health.
@@ -555,9 +590,12 @@ func (s *ELBStore) RegisterTarget(ctx context.Context, region, arn, function str
 		return err
 	}
 	defer tx.Rollback()
-	_, epoch, err := elbTargetGroupFor(ctx, tx, region, arn)
+	tg, epoch, err := elbTargetGroupFor(ctx, tx, region, arn)
 	if err != nil {
 		return err
+	}
+	if tg.Type != "" {
+		return elbErr("InvalidTarget", "A target group of type alb holds an Application Load Balancer, not a Lambda function.")
 	}
 	var current string
 	switch err = tx.QueryRowContext(ctx, "SELECT function_arn FROM aws_elb_targets WHERE target_group=?", arn).Scan(&current); {
@@ -620,7 +658,7 @@ func (s *ELBStore) DeregisterTarget(ctx context.Context, region, arn, function s
 }
 
 func (s *ELBStore) CreateListener(ctx context.Context, listener ELBListener, authorize func(string, string) error) (ELBListener, error) {
-	if err := elbARN(elbLBARNPattern, listener.Region, listener.LoadBalancerARN, "load balancer"); err != nil {
+	if err := elbARN(elbAnyARNPattern, listener.Region, listener.LoadBalancerARN, "load balancer"); err != nil {
 		return ELBListener{}, err
 	}
 	if listener.Action.Type == "forward" {
@@ -652,6 +690,7 @@ func (s *ELBStore) CreateListener(ctx context.Context, listener ELBListener, aut
 		return ELBListener{}, err
 	}
 	var group any
+	var forward *ELBTargetGroup
 	wasUsed := true
 	if listener.Action.Type == "forward" {
 		group = listener.Action.TargetGroupARN
@@ -659,12 +698,16 @@ func (s *ELBStore) CreateListener(ctx context.Context, listener ELBListener, aut
 		if err != nil {
 			return ELBListener{}, err
 		}
+		forward = &tg
 		for _, other := range tg.LoadBalancerARNs {
 			if other != lb.ARN {
 				return ELBListener{}, elbErr("TargetGroupAssociationLimit", "The following target groups cannot be associated with more than one load balancer: "+tg.ARN)
 			}
 		}
 		wasUsed = len(tg.LoadBalancerARNs) > 0
+	}
+	if err := elbListenerFits(lb, listener, forward); err != nil {
+		return ELBListener{}, err
 	}
 	var count int
 	if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM aws_elb_listeners WHERE load_balancer=?", lb.ARN).Scan(&count); err != nil {
@@ -677,7 +720,7 @@ func (s *ELBStore) CreateListener(ctx context.Context, listener ELBListener, aut
 	if err != nil {
 		return ELBListener{}, err
 	}
-	listener.ARN = elbPrefix(listener.Region) + "listener/app/" + lb.Name + "/" + lb.ID + "/" + id
+	listener.ARN = elbPrefix(listener.Region) + "listener/" + lb.kind() + "/" + lb.Name + "/" + lb.ID + "/" + id
 	data, _ := json.Marshal(listener)
 	if _, err = tx.ExecContext(ctx, "INSERT INTO aws_elb_listeners(arn,region,load_balancer,port,target_group,document) VALUES(?,?,?,?,?,?)", listener.ARN, listener.Region, lb.ARN, listener.Port, group, string(data)); err != nil {
 		return ELBListener{}, err
@@ -735,7 +778,7 @@ func (s *ELBStore) DescribeLoadBalancers(ctx context.Context, region string, arn
 	switch {
 	case len(arns) > 0:
 		for _, arn := range arns {
-			if err = elbARN(elbLBARNPattern, region, arn, "load balancer"); err != nil {
+			if err = elbARN(elbAnyARNPattern, region, arn, "load balancer"); err != nil {
 				return nil, err
 			}
 		}
@@ -789,7 +832,7 @@ func (s *ELBStore) DescribeTargetGroups(ctx context.Context, region, loadBalance
 	where := "arn=? AND region=?"
 	switch {
 	case loadBalancer != "":
-		if err = elbARN(elbLBARNPattern, region, loadBalancer, "load balancer"); err != nil {
+		if err = elbARN(elbAnyARNPattern, region, loadBalancer, "load balancer"); err != nil {
 			return nil, err
 		}
 		if _, err = elbReadLoadBalancer(ctx, tx, "arn=? AND region=?", loadBalancer, region); errors.Is(err, sql.ErrNoRows) {
@@ -836,7 +879,7 @@ func (s *ELBStore) DescribeListeners(ctx context.Context, region, loadBalancer s
 	defer tx.Rollback()
 	keys := arns
 	if loadBalancer != "" {
-		if err = elbARN(elbLBARNPattern, region, loadBalancer, "load balancer"); err != nil {
+		if err = elbARN(elbAnyARNPattern, region, loadBalancer, "load balancer"); err != nil {
 			return nil, err
 		}
 		if _, err = elbReadLoadBalancer(ctx, tx, "arn=? AND region=?", loadBalancer, region); errors.Is(err, sql.ErrNoRows) {
@@ -878,6 +921,9 @@ func (s *ELBStore) DescribeTargetHealth(ctx context.Context, region, arn string,
 		return nil, err
 	}
 	for _, target := range targets {
+		if elbARN(elbLBARNPattern, region, target, "") == nil {
+			continue // A target of a target group of type alb.
+		}
 		if _, err := elbFunctionName(region, target); err != nil {
 			return nil, err
 		}
@@ -899,7 +945,7 @@ func (s *ELBStore) DescribeTargetHealth(ctx context.Context, region, arn string,
 	} else if err != nil {
 		return nil, err
 	}
-	health := ELBTargetHealth{Target: function, State: state, Reason: reason, Description: description}
+	health := ELBTargetHealth{Target: function, State: state, Reason: reason, Description: description, Port: tg.Port}
 	switch {
 	case len(tg.LoadBalancerARNs) == 0:
 		health.State, health.Reason, health.Description = "unused", "Target.NotInUse", "Target group is not configured to receive traffic from the load balancer"

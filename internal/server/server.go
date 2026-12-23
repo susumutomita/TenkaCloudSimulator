@@ -295,6 +295,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DLMRole = aws.LocalDLMRole
 	catalogConfig.Pipes = aws.LocalPipes(func() *aws.Gateway { return gateway })
 	catalogConfig.RTBResponder = aws.RTBResponder(func() *aws.Gateway { return gateway })
+	catalogConfig.EC2 = aws.EC2Network(func() *aws.Gateway { return gateway })
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay
 	catalogConfig.SavingsPlans = options.SavingsPlans
 	catalogConfig.DevOpsGuru = options.DevOpsGuru
@@ -717,5 +718,5 @@ func addGCPTraceCapability(r *http.Request, capabilities map[string]any, cfg Clo
 
 // elbCapabilities describes the bounded Elastic Load Balancing v2 subset.
 func elbCapabilities() map[string]any {
-	return map[string]any{"operations": aws.ELBOperations, "protocol": "Query/XML 2015-12-01", "loadBalancerTypes": []string{"application"}, "listenerProtocols": []string{"HTTP"}, "targetTypes": []string{"lambda"}, "actions": []string{"forward", "fixed-response"}, "loadBalancerLimit": 50, "targetGroupLimit": 100, "listenersPerLoadBalancer": 10, "targetsPerTargetGroup": 1, "subnets": "2-3 native subnets in distinct Availability Zones with 1-5 explicit security groups in the same regional VPC; historical ALBs retain ID-only placement", "dataPlane": "/_elb/{region}/{name}/{port}/{path} behind host token authentication; responses are non-executing attachments", "healthChecks": "periodic local Lambda invocations for health-enabled target groups in use by a listener", "classicLoadBalancers": false, "tags": false, "console": true, "cloudFormation": false}
+	return map[string]any{"operations": aws.ELBOperations, "protocol": "Query/XML 2015-12-01", "loadBalancerTypes": []string{"application", "network"}, "listenerProtocols": []string{"HTTP", "TCP"}, "targetTypes": []string{"lambda", "alb"}, "actions": []string{"forward", "fixed-response"}, "loadBalancerLimit": 50, "targetGroupLimit": 100, "listenersPerLoadBalancer": 10, "targetsPerTargetGroup": 1, "subnets": "2-3 native subnets (1-3 for a Network Load Balancer) in distinct Availability Zones with 1-5 explicit security groups (optional for a Network Load Balancer) in the same regional VPC; historical ALBs retain ID-only placement", "dataPlane": "/_elb/{region}/{name}/{port}/{path} behind host token authentication; responses are non-executing attachments", "healthChecks": "periodic local Lambda invocations, or requests to the Application Load Balancer behind a Network Load Balancer, for health-enabled target groups in use by a listener", "classicLoadBalancers": false, "tags": false, "console": true, "cloudFormation": false}
 }

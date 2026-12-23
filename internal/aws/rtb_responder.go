@@ -17,7 +17,7 @@ func RTBResponder(gateway func() *Gateway) func(http.ResponseWriter, *http.Reque
 	return func(w http.ResponseWriter, r *http.Request, f catalog.RTBForward) (int, string) {
 		g, name, err := gateway(), "", sql.ErrNoRows
 		if g.ELB != nil {
-			err = g.ELB.db.QueryRowContext(r.Context(), "SELECT name FROM aws_elb_load_balancers WHERE region=? AND CASE WHEN json_valid(document) THEN json_extract(document,'$.DNSName') END=?", f.Region, strings.ToLower(f.Domain)).Scan(&name)
+			err = g.ELB.db.QueryRowContext(r.Context(), "SELECT name FROM aws_elb_load_balancers WHERE region=? AND instr(arn,':loadbalancer/app/')>0 AND CASE WHEN json_valid(document) THEN json_extract(document,'$.DNSName') END=?", f.Region, strings.ToLower(f.Domain)).Scan(&name)
 		}
 		if errors.Is(err, sql.ErrNoRows) {
 			return 503, "The domain name of the responder gateway is not the DNS name of a local Application Load Balancer of this Region."

@@ -520,7 +520,8 @@ children through their own APIs, including [native gateways](ec2-internet-gatewa
 `DeleteVpc` never cascades. The console's **Delete VPC** dialog reviews these children and
 [deletes them one by one before the VPC](ec2-vpc-console.md#delete-a-vpc-with-its-components).
 [Local DNS settings](ec2-vpc-dns-attributes.md) are available through
-`DescribeVpcAttribute` and `ModifyVpcAttribute`. VPC endpoints are not implemented.
+`DescribeVpcAttribute` and `ModifyVpcAttribute`. Interface endpoints to local endpoint services are described in
+[AWS PrivateLink](aws-privatelink.md); no other VPC endpoint is implemented.
 Tags can be edited on [native VPCs](#native-vpc-tag-editing),
 [subnets](ec2-native-subnet.md#native-subnet-tag-editing),
 [internet gateways](ec2-internet-gateways.md#gateway-tags),
