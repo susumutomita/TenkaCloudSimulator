@@ -63,30 +63,35 @@ func (f *FederatedSignIn) applyClaims(ctx context.Context, function string, call
 			return err
 		}
 	}
-	wanted := maps.Clone(now.unclaimed)
-	maps.Copy(wanted, claims)
-	supplied, possible := map[string]suppliedClaim{}, map[string]suppliedClaim{}
-	for name, value := range now.stored {
-		if value != now.unclaimed[name] {
-			possible[name] = suppliedClaim{[]string{value}, now.unclaimed[name]}
-		}
-	}
-	for name, value := range claims {
-		supplied[name] = suppliedClaim{[]string{value}, now.unclaimed[name]}
-		possible[name] = suppliedClaim{append(possible[name].values, value), now.unclaimed[name]}
-	}
 	user := claimedUser{call.pool, own.Value}
-	if changed := difference(now.stored, wanted); len(changed) > 0 {
+	if len(claims) == 0 && maps.Equal(now.stored, now.unclaimed) {
+		f.rememberClaims(user, nil)
+		return nil
+	}
+	return f.change(ctx, call, own, func(ctx context.Context, pools ReservedPools, current *poolUser) error {
+		// What a function or somebody else has changed since then is no claim.
+		unclaimed := maps.Clone(now.unclaimed)
+		maps.Copy(unclaimed, difference(now.stored, current.attributes))
+		maps.DeleteFunc(unclaimed, func(_, value string) bool { return value == "" })
+		wanted := maps.Clone(unclaimed)
+		maps.Copy(wanted, claims)
+		supplied, possible := map[string]suppliedClaim{}, map[string]suppliedClaim{}
+		for name, value := range current.attributes {
+			if value != unclaimed[name] {
+				possible[name] = suppliedClaim{[]string{value}, unclaimed[name]}
+			}
+		}
+		for name, value := range claims {
+			supplied[name] = suppliedClaim{[]string{value}, unclaimed[name]}
+			possible[name] = suppliedClaim{append(possible[name].values, value), unclaimed[name]}
+		}
 		f.rememberClaims(user, possible)
-		err := f.change(ctx, call, own, func(ctx context.Context, pools ReservedPools, _ *poolUser) error {
-			return setAttributes(ctx, pools, call, changed, errUnacceptedClaim)
-		})
-		if err != nil {
+		if err := setAttributes(ctx, pools, call, difference(current.attributes, wanted), errUnacceptedClaim); err != nil {
 			return err
 		}
-	}
-	f.rememberClaims(user, supplied)
-	return nil
+		f.rememberClaims(user, supplied)
+		return nil
+	})
 }
 
 func (f *FederatedSignIn) rememberClaims(user claimedUser, claims map[string]suppliedClaim) {
