@@ -895,11 +895,13 @@ its answer, which it does after ten seconds.
 
 For step 4 Tenka fills in the emulator's sign-in page. The page must arrive
 completely with status 200 and have one form. That form posts to the address of
-the page and has the text field `username`, the password field `password`, the
-button `signInSubmitButton` and otherwise only hidden fields, each with its own
-name. The sign-in fails for any other page, such as one with a script, a
-disabled field or a second form, and for an answer that does not name exactly
-one address.
+the page. Its query can leave out parameters of the sign-in, as the emulator does
+with `lang` and `nonce`, but it names no other parameter and no other value.
+Tenka sends all of them. The form has the text field `username`, the password
+field `password`, the button `signInSubmitButton` and otherwise only hidden
+fields, each with its own name. The sign-in fails for any other page, such as
+one with a script, a disabled field or a second form, and for an answer that
+does not name exactly one address.
 
 The emulator gives no code while a pool requires MFA. For such a pool Tenka
 sets MFA to optional for the length of step 4 and then restores it. Requests

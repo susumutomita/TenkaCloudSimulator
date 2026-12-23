@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"maps"
 	"net/http"
@@ -597,9 +598,12 @@ const (
 	loginInputs  = `<input id="username" name="username" type="text"><input id="password" name="password" type="password"><input name="signInSubmitButton" type="submit" value="Sign in">`
 )
 
+// loginQuery is the query of the tests' sign-in pages.
+var loginQuery = url.Values{"client_id": {"c"}, "nonce": {"n 1"}, "state": {"a b"}}
+
 // loginPage is a login form for address with these controls before its own.
-func loginPage(address, controls string) string {
-	return `<form method="post" action="` + address + `?client_id=c&amp;state=s">` + controls + loginInputs + `</form>`
+func loginPage(address string, query url.Values, controls string) string {
+	return `<form method="post" action="` + address + "?" + html.EscapeString(query.Encode()) + `">` + controls + loginInputs + `</form>`
 }
 
 func TestASignInNeedsACompletePageAndOneAddress(t *testing.T) {
@@ -636,25 +640,25 @@ func TestASignInNeedsACompletePageAndOneAddress(t *testing.T) {
 			if r.Method == http.MethodPost {
 				posts++
 				next = tc.answer
-				if body != "password=p&signInSubmitButton=Sign+in&stage=login&username=u" || r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
+				if body != "password=p&signInSubmitButton=Sign+in&stage=login&username=u%26v" || r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
 					t.Errorf("%s: sent %q", name, body)
 				}
 			}
-			if r.URL.Path != "/books/login" || r.URL.RawQuery != "client_id=c" || r.Header.Get("Authorization") != "" {
+			if r.URL.Path != "/books/login" || r.URL.RawQuery != loginQuery.Encode() || r.Header.Get("Authorization") != "" {
 				t.Errorf("%s: asked for %s", name, r.URL)
 			}
 			for _, location := range next.locations {
 				w.Header().Add("Location", location)
 			}
 			w.WriteHeader(next.status)
-			_, _ = io.WriteString(w, next.page(loginPage("https://"+r.Host+"/books/login", stage)))
+			_, _ = io.WriteString(w, next.page(loginPage("https://"+r.Host+"/books/login", loginQuery, stage)))
 		})}
-		filled := url.Values{"username": {"u"}, "password": {"p"}, "signInSubmitButton": {"Sign in"}}
-		target, err := pools.SignIn(t.Context(), "books", url.Values{"client_id": {"c"}}, filled)
+		filled := url.Values{"username": {"u&v"}, "password": {"p"}}
+		target, err := pools.SignIn(t.Context(), "books", loginQuery, filled)
 		if (err == nil) != tc.accepted || tc.accepted && target.String() != back || !tc.accepted && target != nil || posts != tc.posts {
 			t.Errorf("%s: %v %v after %d posts", name, target, err, posts)
 		}
-		if len(filled) != 3 {
+		if len(filled) != 2 {
 			t.Errorf("%s: the caller's form changed: %v", name, filled)
 		}
 	}
@@ -670,7 +674,7 @@ func TestLoginFieldsAreTheHiddenOnesOfTheLoginForm(t *testing.T) {
 <body>
 <h1>Sign in</h1>
 <p id="notice">This sign-in form has expired. Sign in again.</p>
-<form method="post" action="https://127.0.0.1:9328/pool/login?client_id=c&amp;state=abc">
+<form method="post" action="https://127.0.0.1:9328/pool/login?client_id=c&amp;state=a+b">
 <input type="hidden" name="_csrf" value="ce13172207b14803">
 <label for="username">Username</label>
 <input id="username" name="username" type="text" autocomplete="username">
@@ -680,12 +684,15 @@ func TestLoginFieldsAreTheHiddenOnesOfTheLoginForm(t *testing.T) {
 </form>
 </body>
 </html>
-`, "_csrf=ce13172207b14803"},
-		"no hidden field":             {loginPage(loginAddress, ""), ""},
-		"controls in text":            {`<!-- <input type="hidden" name="a"> --><title><input type="hidden" name="b"></title><style><input type="hidden" name="c"></style><p>1 < 2</p>` + loginPage(loginAddress, stage), "stage=login"},
-		"plain values and references": {loginPage(loginAddress, "<INPUT TYPE=HIDDEN NAME=step><input type='hidden' name=\"_csrf\"\r\nvalue='a&amp;b&#33;&#x21;'/>"), "_csrf=a%26b%21%21&step="},
+`, "_csrf=ce13172207b14803&signInSubmitButton=Sign+in"},
+		"no hidden field":             {loginPage(loginAddress, loginQuery, ""), "signInSubmitButton=Sign+in"},
+		"another button text":         {strings.Replace(loginPage(loginAddress, loginQuery, ""), "Sign in", "Go &gt;", 1), "signInSubmitButton=Go+%3E"},
+		"a query in another order":    {strings.Replace(loginPage(loginAddress, loginQuery, ""), "client_id=c&amp;nonce=n+1&amp;state=a+b", "state=a%20b&amp;nonce=n+1&amp;client_id=%63", 1), "signInSubmitButton=Sign+in"},
+		"a query without the nonce":   {strings.Replace(loginPage(loginAddress, loginQuery, ""), "&amp;nonce=n+1", "", 1), "signInSubmitButton=Sign+in"},
+		"controls in text":            {`<!-- <input type="hidden" name="a"> --><title><input type="hidden" name="b"></title><style><input type="hidden" name="c"></style><p>1 < 2</p>` + loginPage(loginAddress, loginQuery, stage), "signInSubmitButton=Sign+in&stage=login"},
+		"plain values and references": {loginPage(loginAddress, loginQuery, "<INPUT TYPE=HIDDEN NAME=step><input type='hidden' name=\"_csrf\"\r\nvalue='a&amp;b&#33;&#x21;'/>"), "_csrf=a%26b%21%21&signInSubmitButton=Sign+in&step="},
 	} {
-		if got, err := loginFields([]byte(tc.page), loginAddress); err != nil || got.Encode() != tc.want {
+		if got, err := loginFields([]byte(tc.page), loginAddress, loginQuery); err != nil || got.Encode() != tc.want {
 			t.Errorf("%s: %q %v", name, got.Encode(), err)
 		}
 	}
@@ -694,7 +701,7 @@ func TestLoginFieldsAreTheHiddenOnesOfTheLoginForm(t *testing.T) {
 // Only the known form is filled in. That refuses, on purpose, also pages that a
 // browser could send without harm, such as one with a second form.
 func TestLoginFieldsRefusesEveryOtherPage(t *testing.T) {
-	login := loginPage(loginAddress, "")
+	login := loginPage(loginAddress, loginQuery, "")
 	replace := func(old, new string) string {
 		if !strings.Contains(login, old) {
 			t.Fatalf("the login page has no %s", old)
@@ -708,25 +715,30 @@ func TestLoginFieldsRefusesEveryOtherPage(t *testing.T) {
 		"no password":                   replace(`<input id="password" name="password" type="password">`, ""),
 		"no button":                     replace(`<input name="signInSubmitButton" type="submit" value="Sign in">`, ""),
 		"only hidden login fields":      replace(loginInputs, `<input type="hidden" name="username"><input type="hidden" name="password"><input type="hidden" name="signInSubmitButton">`),
-		"a hidden user name as well":    loginPage(loginAddress, `<input type="hidden" name="username" value="u">`),
+		"a hidden user name as well":    loginPage(loginAddress, loginQuery, `<input type="hidden" name="username" value="u">`),
 		"a hidden password at the end":  replace(`</form>`, `<input type="hidden" name="password"></form>`),
 		"a password that is shown":      replace(`type="password"`, `type="text"`),
 		"a control without a type":      replace(` type="text"`, ""),
 		"a disabled login field":        replace(`type="password"`, `type="password" disabled`),
 		"a login field for reading":     replace(`type="text"`, `type="text" readonly`),
 		"a button with its own address": replace(`type="submit"`, `type="submit" formaction="/other"`),
-		"a hidden field twice":          loginPage(loginAddress, `<input type="hidden" name="a"><input type="hidden" name="a">`),
-		"a hidden field without a name": loginPage(loginAddress, `<input type="hidden" value="a">`),
-		"a disabled hidden field":       loginPage(loginAddress, `<input type="hidden" name="old" disabled>`),
-		"one more field to fill in":     loginPage(loginAddress, `<input type="text" name="code">`),
-		"another button":                loginPage(loginAddress, `<button name="cancel">Cancel</button>`),
+		"a hidden field twice":          loginPage(loginAddress, loginQuery, `<input type="hidden" name="a"><input type="hidden" name="a">`),
+		"a hidden field without a name": loginPage(loginAddress, loginQuery, `<input type="hidden" value="a">`),
+		"a disabled hidden field":       loginPage(loginAddress, loginQuery, `<input type="hidden" name="old" disabled>`),
+		"one more field to fill in":     loginPage(loginAddress, loginQuery, `<input type="text" name="code">`),
+		"another button":                loginPage(loginAddress, loginQuery, `<button name="cancel">Cancel</button>`),
 		"a control before the form":     `<input type="hidden" name="a">` + login,
 		"a control after the form":      login + `<input type="hidden" name="a">`,
 		"two login forms":               login + login,
 		"another form":                  login + `<form method="post" action="` + loginAddress + `"></form>`,
-		"a form inside a form":          loginPage(loginAddress, login),
-		"a form for another page":       loginPage("https://127.0.0.1:9328/other/login", ""),
-		"a form without an address":     replace(` action="`+loginAddress+`?client_id=c&amp;state=s"`, ""),
+		"a form inside a form":          loginPage(loginAddress, loginQuery, login),
+		"a form for another page":       loginPage("https://127.0.0.1:9328/other/login", loginQuery, ""),
+		"a form for another request":    replace("state=a+b", "state=a+c"),
+		"a form with an empty value":    replace("state=a+b", "state="),
+		"a form with a query too many":  replace("state=a+b", "state=a+b&amp;next=x"),
+		"a form with a repeated query":  replace("state=a+b", "state=a+b&amp;state=a+b"),
+		"a form with an unclear query":  replace("state=a+b", "state=a+b&amp;%zz"),
+		"a form without an address":     replace(` action="`+loginAddress+`?client_id=c&amp;nonce=n+1&amp;state=a+b"`, ""),
 		"a form that is a query":        replace(`method="post"`, `method="get"`),
 		"a form in another encoding":    replace(`method="post"`, `method="post" enctype="multipart/form-data"`),
 		"an unclosed form":              replace(`</form>`, ""),
@@ -738,15 +750,15 @@ func TestLoginFieldsRefusesEveryOtherPage(t *testing.T) {
 		"an unclosed tag":               login + `<p id="x"`,
 		"an unclosed quote":             `<p class="x>` + login,
 		"a template":                    `<template>` + login + `</template>`,
-		"a disabled field set":          loginPage(loginAddress, `<fieldset disabled><input type="hidden" name="old"></fieldset>`),
-		"a repeated attribute":          loginPage(loginAddress, `<input type="hidden" name="a" name="b">`),
-		"a control of another form":     loginPage(loginAddress, `<input type="hidden" name="a" form="other">`),
-		"a named reference":             loginPage(loginAddress, `<input type="hidden" name="a" value="&copy">`),
+		"a disabled field set":          loginPage(loginAddress, loginQuery, `<fieldset disabled><input type="hidden" name="old"></fieldset>`),
+		"a repeated attribute":          loginPage(loginAddress, loginQuery, `<input type="hidden" name="a" name="b">`),
+		"a control of another form":     loginPage(loginAddress, loginQuery, `<input type="hidden" name="a" form="other">`),
+		"a named reference":             loginPage(loginAddress, loginQuery, `<input type="hidden" name="a" value="&copy">`),
 		"a page that moves the browser": `<meta http-equiv="refresh" content="0">` + login,
 		"a processing instruction":      `<?xml version="1.0"?>` + login,
 		"a NUL character":               login + "\x00",
 	} {
-		if got, err := loginFields([]byte(page), loginAddress); err == nil {
+		if got, err := loginFields([]byte(page), loginAddress, loginQuery); err == nil {
 			t.Errorf("%s: %q", name, got.Encode())
 		}
 	}

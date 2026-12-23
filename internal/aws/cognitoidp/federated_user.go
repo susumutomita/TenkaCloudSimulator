@@ -408,7 +408,7 @@ func (f *FederatedSignIn) code(ctx context.Context, call triggerCall, own poolAt
 	}
 	page := maps.Clone(query)
 	delete(page, "identity_provider")
-	target, err = pools.SignIn(ctx, domain, page, url.Values{"username": {call.user}, "password": {once}, "signInSubmitButton": {"Sign in"}})
+	target, err = pools.SignIn(ctx, domain, page, url.Values{"username": {call.user}, "password": {once}})
 	if err != nil {
 		return nil, err
 	}

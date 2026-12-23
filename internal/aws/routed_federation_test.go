@@ -90,9 +90,11 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 		_, _ = io.WriteString(w, body)
 		return
 	case path == "/readers/login" && r.Method == http.MethodGet:
-		_, _ = io.WriteString(w, loginPage("https://"+r.Host+path, `<input type="hidden" name="_csrf" value="once">`))
+		named := r.URL.Query() // The emulator's form does not name every parameter.
+		maps.DeleteFunc(named, func(name string, _ []string) bool { return name == "lang" || name == "nonce" })
+		_, _ = io.WriteString(w, loginPage("https://"+r.Host+path, named, `<input type="hidden" name="_csrf" value="once">`))
 		return
-	case path == "/readers/login" && form.Get("_csrf") != "once":
+	case path == "/readers/login" && (form.Get("_csrf") != "once" || r.URL.Query().Get("nonce") != "n1"):
 		_, _ = io.WriteString(w, "This sign-in form has expired.")
 		return
 	case path == "/readers/login":
@@ -279,7 +281,7 @@ func (d readersDesk) visit(ctx context.Context, method, path string, form url.Va
 	return w
 }
 
-const readersStart = "/readers/oauth2/authorize?response_type=code&scope=openid&state=s1&identity_provider=Directory&client_id=" + readersClient + "&redirect_uri=https%3A%2F%2F127.0.0.1%3A43210%2Fback"
+const readersStart = "/readers/oauth2/authorize?response_type=code&scope=openid&state=s1&nonce=n1&lang=ja&identity_provider=Directory&client_id=" + readersClient + "&redirect_uri=https%3A%2F%2F127.0.0.1%3A43210%2Fback"
 
 // begin starts a sign-in and returns what brings the provider's answer back.
 func (d readersDesk) begin(reader string) func(ctx context.Context) *httptest.ResponseRecorder {

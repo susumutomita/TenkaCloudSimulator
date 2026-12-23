@@ -110,7 +110,7 @@ func (p reservedPools) SignIn(ctx context.Context, domain string, query, form ur
 	if err != nil {
 		return nil, err
 	}
-	filled, err := loginFields(page, address)
+	filled, err := loginFields(page, address, query)
 	if err != nil {
 		return nil, err
 	}
@@ -150,11 +150,14 @@ func startsMarkup(c byte) bool {
 	return c == '/' || c == '!' || c == '?' || 'a' <= c|0x20 && c|0x20 <= 'z'
 }
 
-// loginFields returns the hidden fields of a sign-in page. The page has one
-// form, which posts to address and has each of the loginControls once. Every
-// other control is hidden and has a name of its own. Any other page is refused,
-// also one that a browser could send: a guess could send other fields.
-func loginFields(page []byte, address string) (url.Values, error) {
+// loginFields returns what a browser sends from a sign-in page besides the user
+// name and the password. The page has one form, which posts to address and has
+// each of the loginControls once. Its address names no parameter that the query
+// lacks or has with another value. It can name fewer: the emulator leaves out
+// lang and nonce. Every other control is hidden and has a name of its own. Any
+// other page is refused, also one that a browser could send: a guess could send
+// other fields.
+func loginFields(page []byte, address string, query url.Values) (url.Values, error) {
 	text := strings.ReplaceAll(strings.ReplaceAll(string(page), "\r\n", "\n"), "\r", "\n")
 	unread := func(what string) (url.Values, error) {
 		return nil, fmt.Errorf("the AWS Emulator's sign-in page has %s, which Tenka does not read", what)
@@ -224,8 +227,10 @@ func loginFields(page []byte, address string) (url.Values, error) {
 			}
 			text = text[end[0]:]
 		case "form":
-			action, _, _ := strings.Cut(attributes["action"], "?")
-			if forms++; forms > 1 || action != address || !strings.EqualFold(attributes["method"], "post") {
+			action, named, _ := strings.Cut(attributes["action"], "?")
+			others, err := url.ParseQuery(named)
+			maps.DeleteFunc(others, func(name string, values []string) bool { return slices.Equal(values, query[name]) })
+			if forms++; forms > 1 || action != address || err != nil || len(others) != 0 || !strings.EqualFold(attributes["method"], "post") {
 				return unread("a form other than its login form")
 			}
 			open = true
@@ -234,12 +239,12 @@ func loginFields(page []byte, address string) (url.Values, error) {
 			if !open || control == "" || controls[control] || !strings.EqualFold(attributes["type"], cmp.Or(loginControls[control], "hidden")) {
 				return unread("a control that no user fills in")
 			}
-			if controls[control] = true; loginControls[control] == "" {
+			if controls[control] = true; control != "username" && control != "password" {
 				fields.Set(control, attributes["value"])
 			}
 		}
 	}
-	if open || len(controls)-len(fields) != len(loginControls) {
+	if open || !controls["username"] || !controls["password"] || !controls["signInSubmitButton"] {
 		return nil, errors.New("the AWS Emulator's sign-in page has no complete login form")
 	}
 	return fields, nil
