@@ -590,7 +590,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_container_spec.go",
-      "sha256": "3ea0fe930ed056a68ff8c3e036d3265149029817b1d1c5fec0a53f5813532e60",
+      "sha256": "490f50eeac14586dd95accbfe76cda7b6ed4ad4cbe23a15ea80ac86ee8506a3e",
       "disposition": "modeled",
       "reason": "Accepts a project and a buildspec only if a container build supports every setting.",
       "models": [
@@ -611,7 +611,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_container_test.go",
-      "sha256": "74484ff0d28139b0b6515ac2bb84e279151a0d16c74e0473cec146f969ccd55a",
+      "sha256": "d442a320db037faaeccbd4f7a1928118ee7dc3b3a72c24bcbf47f5d7ed83467b",
       "disposition": "modeled",
       "reason": "Exercises phases, failures, variables, artifacts and refused settings.",
       "models": [

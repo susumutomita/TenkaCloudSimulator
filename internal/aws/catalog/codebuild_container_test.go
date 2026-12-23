@@ -479,6 +479,20 @@ phases:
 	if build := c.run("ledger", export); build["buildStatus"] != "FAILED" || len(build["exportedEnvironmentVariables"].([]any)) != 0 {
 		t.Error(statuses(build))
 	}
+	// Only the definition that counts decides whether a variable is a secret.
+	h.secrets["ledger||"] = `{"user":"clerk"}`
+	for name, reference := range map[string]string{"KEY": "parameter-store: {KEY: /ledger/key}", "USER_NAME": `secrets-manager: {USER_NAME: "ledger:user"}`} {
+		export["buildspecOverride"] = "version: 0.2\nenv:\n  " + reference + "\n  exported-variables: [" + name + "]\nphases: {build: {commands: [true]}}\n"
+		delete(export, "environmentVariablesOverride")
+		if build := c.run("ledger", export); build["buildStatus"] != "FAILED" || len(build["exportedEnvironmentVariables"].([]any)) != 0 {
+			t.Errorf("%s: %s", name, statuses(build))
+		}
+		export["environmentVariablesOverride"] = []any{map[string]any{"name": name, "value": "plain", "type": "PLAINTEXT"}}
+		build := c.run("ledger", export)
+		if got, _ := json.Marshal(build["exportedEnvironmentVariables"]); build["buildStatus"] != "SUCCEEDED" || string(got) != `[{"name":"`+name+`","value":"plain"}]` {
+			t.Errorf("%s: %s, exported %s", name, statuses(build), got)
+		}
+	}
 }
 
 func TestContainerBuildReadsOnlyTheVariablesThatCount(t *testing.T) {
