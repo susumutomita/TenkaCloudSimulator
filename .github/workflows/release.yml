@@ -60,12 +60,9 @@ jobs:
           path: dist/release/*
           if-no-files-found: error
           retention-days: 14
-  # A hosted runner may be refused before a job starts, most often for macOS on
-  # arm64. GitHub then cancels the job without a result for the binary. Only that
-  # outcome gets another attempt; a check that ran and failed stays failed.
   smoke:
     needs: build
-    strategy: &smoke-targets
+    strategy:
       fail-fast: false
       matrix:
         include:
@@ -79,7 +76,7 @@ jobs:
             target: darwin_arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
-    steps: &smoke-steps
+    steps:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -89,53 +86,15 @@ jobs:
           name: simulator-release-${{ github.event.pull_request.head.sha || github.sha }}
           path: release
       - name: Verify every checksum and execute the native artifact
-        # The limit of a step is a failure. The limit of a job is a cancellation,
-        # which would hide a binary that hangs behind the next attempt.
-        timeout-minutes: 5
         env:
           SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           TARGET: ${{ matrix.target }}
         run: |
           python3 scripts/verify-release.py release --commit "$SOURCE_COMMIT"
           python3 test/ci/release_smoke.py "release/tenkacloud-simulator_$TARGET"
-  smoke-second:
-    needs: [build, smoke]
-    if: "!cancelled() && needs.build.result == 'success' && needs.smoke.result == 'cancelled'"
-    strategy: *smoke-targets
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
-    steps: *smoke-steps
-  smoke-third:
-    needs: [build, smoke-second]
-    if: "!cancelled() && needs.build.result == 'success' && needs.smoke-second.result == 'cancelled'"
-    strategy: *smoke-targets
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
-    steps: *smoke-steps
-  native:
-    name: Native execution on every target
-    needs: [smoke, smoke-second, smoke-third]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Require one attempt that succeeded on every target
-        env:
-          ATTEMPTS: ${{ needs.smoke.result }} ${{ needs.smoke-second.result }} ${{ needs.smoke-third.result }}
-        run: |
-          echo "attempts: $ATTEMPTS"
-          case "$ATTEMPTS" in
-            'success skipped skipped' | 'cancelled success skipped' | 'cancelled cancelled success') ;;
-            *) exit 1 ;;
-          esac
   publish:
-    # A cancelled attempt is an ancestor of this job, so the default condition
-    # would skip it. Every gate is therefore required by name.
-    if: >-
-      !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-      && needs.validate.result == 'success' && needs.formal.result == 'success'
-      && needs.build.result == 'success' && needs.native.result == 'success'
-    needs: [validate, formal, build, native]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [validate, formal, build, smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

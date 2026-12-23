@@ -55,10 +55,13 @@ The job records the tested binary's SHA-256 and continues with the existing
 startup, authentication and restart checks. These checks do not exercise
 a delegated deployment or a federated sign-in.
 
-GitHub cancels a native smoke job when no hosted runner takes it. The release
-workflow then repeats the checks of every target, up to two more times.
-A check that ran and failed is not repeated. Publication requires one attempt
-that succeeded on all four targets.
+GitHub cancels a native smoke job when no hosted runner takes it, most often
+for macOS on arm64. The workflow then publishes nothing. When the run has ended,
+check that the cancelled job has no steps (`gh run view <run> --json jobs`) and
+that no release or draft exists for the tag, then repeat only what did not
+succeed with `gh run rerun <run> --failed`. The tag, the commit and the built
+artifacts stay the same. A smoke job that ran and failed is a defect of the
+candidate: do not repeat it.
 
 ## Prepare from a fixed source
 

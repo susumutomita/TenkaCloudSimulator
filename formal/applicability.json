@@ -10,22 +10,15 @@
       "models": []
     },
     {
-      "path": ".github/workflows/release.yml",
-      "sha256": "a4cb8cabeb478c2a1356a3a96440bfeb7e0fa4c5302e09de845bce56c633e797",
-      "disposition": "formal-infrastructure",
-      "reason": "Which hosted runner executes the release checks, how often a check without a runner is repeated and how long a job may take. No simulator state or model input.",
-      "models": []
-    },
-    {
       "path": "docs/releases.md",
-      "sha256": "4ed595ca2dc9e47a54a32aed49773edb8137f0c5e2b29b6cd6e8fc7f9e8ca5a4",
+      "sha256": "3c50705c55686e4356cef8945114221e414b2547708d9122b259fa743de52a1b",
       "disposition": "documentation",
       "reason": "Which hosted runner executes the release checks, how often a check without a runner is repeated and how long a job may take. No simulator state or model input.",
       "models": []
     },
     {
       "path": "test/ci/release_pipeline.py",
-      "sha256": "db04a4895abe2eb14cbad372241d675282358b4f7ca11083a0caebccf022daa3",
+      "sha256": "54b51ea3eb563f6db183c26042d3210da47c12954ae2a6df3310602dfe5c8812",
       "disposition": "test-support",
       "reason": "Which hosted runner executes the release checks, how often a check without a runner is repeated and how long a job may take. No simulator state or model input.",
       "models": []
