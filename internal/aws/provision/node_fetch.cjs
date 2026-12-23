@@ -537,14 +537,20 @@ const unpack = (bytes, encoding) => {
   return names.reduce((packed, name) => packed.length > 0 ? unpackers[name](packed) : packed, bytes);
 };
 // The body of an answer. Its end comes with the read after the chunk, so that a
-// signal can still end it before.
+// signal can still end it before. A body that has ended keeps no bytes.
 const received = ({bytes, headers}, signal) => {
   let stop;
-  const forget = () => signal.removeEventListener("abort", stop);
+  const forget = () => {
+    signal.removeEventListener("abort", stop);
+    bytes = undefined;
+  };
   return new ReadableStream({
     type: "bytes",
     start(controller) {
-      stop = () => controller.error(signal.reason);
+      stop = () => {
+        forget();
+        controller.error(signal.reason);
+      };
       signal.addEventListener("abort", stop);
     },
     pull(controller) {

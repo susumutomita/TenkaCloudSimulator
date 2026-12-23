@@ -143,7 +143,7 @@
     },
     {
       "path": "internal/aws/provision/node_fetch.cjs",
-      "sha256": "f12fc38afc951fb6367b30d4d055472617b45b08e20861f3c8523fe9bfd18d80",
+      "sha256": "db982cc94824390865da3fd263074fb7427d3469b25fa7756a21e9a228de1e83",
       "disposition": "modeled",
       "reason": "Adds Request, Response, Headers and FormData. It runs inside the emulator's functions and holds no simulator state.",
       "models": [
@@ -169,7 +169,7 @@
     },
     {
       "path": "internal/aws/provision/node_stream.cjs",
-      "sha256": "889f2e5ea93ce543321e6ad6f7a90b007512eddf26a835221cf488f0f05721dc",
+      "sha256": "7e8d54ac453c96abea180cc4e5e93278b650f83dae4f042551507dbb8b76a91c",
       "disposition": "modeled",
       "reason": "Gives the stream classes of the runtime the methods of Node.js. It runs inside the emulator's functions and holds no simulator state.",
       "models": [
@@ -221,7 +221,7 @@
     },
     {
       "path": "internal/aws/provision/node_web_streams.cjs",
-      "sha256": "5b307809bce1af30dd031913da069f879a07124849c2bc3180ea275743992719",
+      "sha256": "2165b240d23cae86121654581e3399ddf4f766e68b8942ef7267443a3775316c",
       "disposition": "modeled",
       "reason": "Adds web streams. It runs inside the emulator's functions and holds no simulator state.",
       "models": [
@@ -261,7 +261,7 @@
     },
     {
       "path": "test/lambda/fetch-cases.cjs",
-      "sha256": "4c6c84664dcfb546656458483d6b6589b9f3a8affa20ec253aca2d821a29abb5",
+      "sha256": "435ecc4c6e6cf46a69e0775b76eef6c4fc65751bc10b58b8abaad12ec22e677d",
       "disposition": "test-support",
       "reason": "Cases for the Fetch API.",
       "models": []
@@ -289,7 +289,7 @@
     },
     {
       "path": "test/lambda/node-fetch.test.mjs",
-      "sha256": "0dfd7247138cefff37d69f368f727792633fb27317e1093d6848434be309cc36",
+      "sha256": "5b26ebc86c94b5fab324cc1fc1c40b67322a9ec887f7a1df1034fbf22dbccaeb",
       "disposition": "test-support",
       "reason": "Compares the Fetch API with that of Node.js.",
       "models": []
@@ -345,7 +345,7 @@
     },
     {
       "path": "test/lambda/node-stream.test.mjs",
-      "sha256": "0f10f224b977f6d2c47ca958d86e07d27d0853a65c2599b1a0dcb0b10ea840bf",
+      "sha256": "b036139d5a7c33772369bbb27dddc2ae744644e3538a513244958ee96aa5217a",
       "disposition": "test-support",
       "reason": "Compares streams with those of Node.js.",
       "models": []

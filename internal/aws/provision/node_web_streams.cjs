@@ -297,8 +297,10 @@ class ReadableStream {
   }
 
   get locked() { return flowOf(this, ReadableStream).hold !== undefined; }
-  // Node.js has the same symbol. The bodies of tenka-fetch.cjs need it.
+  // Node.js has the same symbols. The stream module and tenka-fetch.cjs ask for them.
   get [Symbol.for("nodejs.stream.disturbed")]() { return flowOf(this, ReadableStream).disturbed; }
+  get [Symbol.for("nodejs.stream.errored")]() { return flowOf(this, ReadableStream).state === "failed"; }
+  get [Symbol.for("nodejs.stream.readable")]() { return flowOf(this, ReadableStream).state === "open"; }
 
   getReader(options) {
     const mode = options?.mode;
