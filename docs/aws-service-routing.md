@@ -285,7 +285,9 @@ that profile, add `--sdk-profile` to the [cross-service test](aws-codebuild.md#r
 For a Node.js SDK client, pass the same CA file via `NODE_EXTRA_CA_CERTS`.
 The listener binds to `127.0.0.1`. Its certificate lasts 24 hours. The
 directory must be absent at startup. Files are private and removed at clean
-shutdown. Protect the directory after an interrupted run. Never commit the
+shutdown. If the standard output is a pipe whose reader has already gone, the
+start fails and removes them too. Protect the directory after a forced stop
+or a host crash. Never commit the
 profile, operator token, key or database. Keep the profile outside any
 application bundle or guest filesystem.
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/tls"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -176,4 +178,86 @@ func TestLocalSDKViewersRequireEphemeralProfile(t *testing.T) {
 	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
 		t.Fatal("invalid viewer flags created state")
 	}
+}
+
+// The profile holds the operator token, so it must not outlive the server.
+func TestLocalSDKProfileIsRemovedAfterABrokenPipe(t *testing.T) {
+	start := func(t *testing.T) (profile string, args []string) {
+		dir := t.TempDir()
+		profile = filepath.Join(dir, "sdk")
+		return profile, []string{"--listen", "127.0.0.1:0", "--state", filepath.Join(dir, "state.db"),
+			"--token-file", filepath.Join(dir, "token"), "--aws-sdk-dir", profile}
+	}
+	removed := func(t *testing.T, profile string) {
+		t.Helper()
+		if _, err := os.Lstat(profile); !os.IsNotExist(err) {
+			t.Error("the SDK profile is still there", err)
+		}
+	}
+	closedPipe := func(t *testing.T) *os.File {
+		t.Helper()
+		reader, writer, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		reader.Close()
+		t.Cleanup(func() { writer.Close() })
+		return writer
+	}
+
+	t.Run("before the start lines", func(t *testing.T) {
+		t.Parallel()
+		profile, args := start(t)
+		command, message := brokenPipeCommand(t, args...)
+		command.Stdout = closedPipe(t)
+		_ = command.Run()
+		if command.ProcessState.ExitCode() != 1 || !strings.Contains(message.String(), "could not print the console and endpoint addresses") {
+			t.Errorf("%v: %s", command.ProcessState, message)
+		}
+		removed(t, profile)
+	})
+
+	// As after `2>&1 | head -4`: the server goes on, also when it writes a log line.
+	t.Run("after the start lines", func(t *testing.T) {
+		t.Parallel()
+		profile, args := start(t)
+		command, _ := brokenPipeCommand(t, args...)
+		command.Stderr = closedPipe(t)
+		output, err := command.StdoutPipe()
+		if err != nil || command.Start() != nil {
+			t.Fatal("the server does not start", err)
+		}
+		endpoint, lines := "", bufio.NewScanner(output)
+		for endpoint == "" && lines.Scan() {
+			_, endpoint, _ = strings.Cut(lines.Text(), "AWS simulation endpoint ")
+		}
+		output.Close()
+		ca, err := os.ReadFile(filepath.Join(profile, "ca.pem"))
+		roots := x509.NewCertPool()
+		if err != nil || !roots.AppendCertsFromPEM(ca) {
+			t.Fatal("no certificate", err)
+		}
+		// The server logs the handshake that this client refuses.
+		untrusting := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: x509.NewCertPool()}}}
+		if _, err := untrusting.Get(endpoint + "/_simulator/health"); err == nil {
+			t.Fatal("a client without the certificate connected")
+		}
+		transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}, DisableKeepAlives: true}
+		client := &http.Client{Timeout: 10 * time.Second, Transport: transport}
+		for range 3 {
+			response, err := client.Get(endpoint + "/_simulator/health")
+			if err != nil {
+				t.Fatal("the server stopped", err)
+			}
+			response.Body.Close()
+			time.Sleep(50 * time.Millisecond)
+		}
+		if err := command.Process.Signal(syscall.SIGTERM); err != nil {
+			t.Fatal(err)
+		}
+		if err := command.Wait(); err != nil {
+			t.Error("the server did not stop cleanly", err)
+		}
+		removed(t, profile)
+	})
 }

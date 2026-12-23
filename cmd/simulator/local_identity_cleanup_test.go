@@ -71,7 +71,8 @@ func TestSignInCommandsCleanUpAfterABrokenPipe(t *testing.T) {
 		}
 		os.Args = append([]string{"simulator"}, args...)
 		main()
-		return
+		// The test itself would print its result to the output without a reader.
+		os.Exit(0)
 	}
 	withoutReader := func(t *testing.T, command *exec.Cmd) {
 		t.Helper()

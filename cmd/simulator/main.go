@@ -342,6 +342,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
+	// A lost reader of the output or the log must not end the server before it
+	// removes the private SDK profile.
+	defer reportBrokenPipes()()
 	l, err := net.Listen("tcp", *listen)
 	if err != nil {
 		return err
@@ -361,6 +364,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	defer func() { result = errors.Join(result, closeState()) }()
 	scheme := "http"
+	var start strings.Builder
 	if !*unsafe {
 		token, err := operatorToken(*tokenFile)
 		if err != nil {
@@ -382,11 +386,11 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			l = wrapped
 			scheme = "https"
 		}
-		fmt.Fprintf(output, "Operator token file: %s (never share with participants)\n", *tokenFile)
+		fmt.Fprintf(&start, "Operator token file: %s (never share with participants)\n", *tokenFile)
 		if *showToken && interactiveTokenOutput(output) {
-			fmt.Fprintf(output, "Operator access token: %s\n", token)
+			fmt.Fprintf(&start, "Operator access token: %s\n", token)
 		} else {
-			fmt.Fprintln(output, "Sign in using the operator token saved in that file.")
+			fmt.Fprintln(&start, "Sign in using the operator token saved in that file.")
 		}
 	}
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
@@ -394,12 +398,16 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		// Cancel bounded local generations as soon as shutdown begins.
 		srv.RegisterOnShutdown(bedrockRuntime.Close)
 	}
+	fmt.Fprintf(&start, "TenkaCloud Simulator · independent local simulation\nConsole %s://%s/_simulator/console/\nAWS simulation endpoint %s://%s\n", scheme, l.Addr(), scheme, l.Addr())
+	if bedrockRuntime != nil {
+		fmt.Fprintf(&start, "Bedrock Runtime: local %s backend, %d mapped model(s); no cloud or synthetic fallback\n", bedrockRuntime.BackendName(), len(bedrockRuntime.ModelIDs()))
+	}
+	// The listener already accepts connections; they wait for Serve.
+	if _, err := io.WriteString(output, start.String()); err != nil {
+		return errors.Join(fmt.Errorf("could not print the console and endpoint addresses: %w", err), l.Close())
+	}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(l) }()
-	fmt.Fprintf(output, "TenkaCloud Simulator · independent local simulation\nConsole %s://%s/_simulator/console/\nAWS simulation endpoint %s://%s\n", scheme, l.Addr(), scheme, l.Addr())
-	if bedrockRuntime != nil {
-		fmt.Fprintf(output, "Bedrock Runtime: local %s backend, %d mapped model(s); no cloud or synthetic fallback\n", bedrockRuntime.BackendName(), len(bedrockRuntime.ModelIDs()))
-	}
 	select {
 	case err := <-done:
 		if err != http.ErrServerClosed {
@@ -407,7 +415,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		}
 		return nil
 	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		// Shutdown waits up to six seconds for a connection that has sent no
+		// request yet, such as a spare one of a browser. That is not an error.
+		shutdown, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
 		return srv.Shutdown(shutdown)
 	}
