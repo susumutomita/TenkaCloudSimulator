@@ -411,7 +411,11 @@ func (g *Gateway) serveELBTraffic(w http.ResponseWriter, r *http.Request) {
 	if len(parts) == 4 {
 		path += parts[3]
 	}
-	if status, reason := g.answerELB(w, r, region, name, port, path, 0); status != 0 {
+	r, status, reason := g.filterELBRequest(w, r, region, name, uint16(port))
+	if status == 0 {
+		status, reason = g.answerELB(w, r, region, name, port, path, 0)
+	}
+	if status != 0 {
 		elbPlainError(w, status, reason)
 	}
 }

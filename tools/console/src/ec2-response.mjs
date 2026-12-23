@@ -158,7 +158,7 @@ function routePageMembers(node,name,max) {
 }
 
 const whole=(pattern,text)=>pattern.exec(text)?.[0]===text;
-const vpnGatewayId=/^vgw-[0-9a-f]{17}$/,transitGatewayId=/^tgw-[0-9a-f]{17}$/;
+const vpnGatewayId=/^vgw-[0-9a-f]{17}$/,firewallEndpointId=/^vpce-[0-9a-f]{17}$/,transitGatewayId=/^tgw-[0-9a-f]{17}$/;
 function distinct(set,id) {
   if (set.has(id)) invalid();
   set.add(id);
@@ -180,9 +180,9 @@ export function parseEC2RouteTableWireRow(item) {
     const prefix=ec2IPv4Prefix(cidr),origin=routePageValue(route,'origin',true),state=routePageValue(route,'state',true);
     if (!prefix||prefix.masked!==cidr||previous&&compareIPv4RoutePrefixes(previous,prefix)>=0) invalid();
     previous=prefix;
-    // A route to a virtual private or transit gateway is shown, but the console
-    // changes it only when it deletes the VPC.
-    if (transit||whole(vpnGatewayId,gateway)) {
+    // A route to a virtual private gateway, a transit gateway or a firewall
+    // endpoint is shown, but the console changes it only when it deletes the VPC.
+    if (transit||whole(vpnGatewayId,gateway)||whole(firewallEndpointId,gateway)) {
       if (origin!=='CreateRoute'||state!=='active'&&state!=='blackhole') invalid();
       gatewayRoutes.push({cidr,gateway,state});
       continue;
@@ -199,20 +199,24 @@ export function parseEC2RouteTableWireRow(item) {
     }
   }
   let mainAssociation=null;
-  const associationIds=new Set(),subnetIds=new Set(),associations=[];
+  const associationIds=new Set(),subnetIds=new Set(),associations=[],gatewayAssociations=[];
   for (const association of routePageMembers(item,'associationSet',routeTableInventoryLimit)) {
-    routePageFields(association,['routeTableAssociationId','routeTableId','subnetId','main','associationState']);
+    routePageFields(association,['routeTableAssociationId','routeTableId','subnetId','gatewayId','main','associationState']);
     const assoc=routePageValue(association,'routeTableAssociationId',true), main=routePageValue(association,'main',true);
     if (!whole(/^rtbassoc-[0-9a-f]{17}$/,assoc)||routePageValue(association,'routeTableId',true)!==id) invalid();
     distinct(associationIds,assoc);
     const state=one(association,'associationState');
     if (main==='true') {
-      if (!localRoute||mainAssociation||one(association,'subnetId')) invalid();
+      if (!localRoute||mainAssociation||one(association,'subnetId')||one(association,'gatewayId')) invalid();
       if (state) {
         routePageFields(state,['state']);
         if (routePageValue(state,'state',true)!=='associated') invalid();
       }
       mainAssociation={id:assoc};
+    } else if (one(association,'gatewayId')) {
+      const gateway=routePageValue(association,'gatewayId',true);
+      if (main!=='false'||state||one(association,'subnetId')||gatewayAssociations.length||!whole(/^igw-[0-9a-f]{17}$/,gateway)) invalid();
+      gatewayAssociations.push({id:assoc,gateway});
     } else {
       const subnet=routePageValue(association,'subnetId',true);
       if (main!=='false'||state||!whole(/^subnet-[0-9a-f]{17}$/,subnet)) invalid();
@@ -229,7 +233,7 @@ export function parseEC2RouteTableWireRow(item) {
     return {key,value:val};
   });
   if (mainAssociation&&tags.length) invalid();
-  return {id,vpc,routes,associations,tags,...(gatewayRoutes.length?{gatewayRoutes}:{}),...(localRoute?{localRoute}:{}),...(mainAssociation?{mainAssociation}:{})};
+  return {id,vpc,routes,associations,tags,...(gatewayRoutes.length?{gatewayRoutes}:{}),...(gatewayAssociations.length?{gatewayAssociations}:{}),...(localRoute?{localRoute}:{}),...(mainAssociation?{mainAssociation}:{})};
 }
 
 // Only a complete inventory must include every main row. An exact table

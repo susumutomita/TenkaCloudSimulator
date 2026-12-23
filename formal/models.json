@@ -6328,7 +6328,7 @@
         "TokenBinding",
         "TokenOnce"
       ],
-      "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
+      "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade) and by the Google Cloud services with their own store, for which a scope is the database of one team: authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
       "source_scope": [
         "internal/aws/arc_zonal_shift.go",
         "internal/server/discovery_export.go",
@@ -6351,6 +6351,7 @@
         "internal/aws/catalog/detective_investigations.go",
         "internal/aws/catalog/detective_investigations_test.go",
         "internal/aws/catalog/directconnect.go",
+        "internal/aws/catalog/directconnect_associations.go",
         "internal/aws/catalog/directconnect_test.go",
         "internal/aws/catalog/directoryservice.go",
         "internal/aws/catalog/directoryservice_data.go",
@@ -6634,6 +6635,7 @@
         "internal/gcp/cloudsql/model.go",
         "internal/gcp/cloudsql/reference.go",
         "internal/gcp/cloudsql/store.go",
+        "internal/gcp/firebasestorage/handler.go",
         "internal/gcp/internal/dataplane/dataplane.go",
         "internal/gcp/mediacdn/cache.go",
         "internal/gcp/mediacdn/deliver.go",
@@ -6737,6 +6739,8 @@
         "internal/aws/catalog/fsx_openzfs.go",
         "internal/aws/catalog/fsx_openzfs_test.go",
         "internal/aws/catalog/discovery_agents.go",
+        "internal/aws/catalog/discovery_collector.go",
+        "internal/aws/catalog/discovery_collector_test.go",
         "internal/aws/catalog/discovery_tasks.go",
         "internal/aws/catalog/lattice_targets.go",
         "internal/aws/catalog/dlm_runs.go",
@@ -6787,6 +6791,14 @@
         "internal/gcp/dataflow/jobs.go",
         "internal/gcp/dataflow/wordcount.go",
         "internal/gcp/dataflow/worker.go",
+        "internal/server/gcp_earthengine.go",
+        "internal/gcp/earthengine/algorithms.go",
+        "internal/gcp/earthengine/assets.go",
+        "internal/gcp/earthengine/expression.go",
+        "internal/gcp/earthengine/geotiff.go",
+        "internal/gcp/earthengine/http.go",
+        "internal/gcp/earthengine/image.go",
+        "internal/gcp/earthengine/imports.go",
         "internal/aws/catalog/ec2_network.go",
         "internal/aws/catalog/privatelink.go",
         "internal/aws/catalog/verified_access_policy.go",
@@ -6804,6 +6816,8 @@
         "internal/aws/catalog/batch_worker.go",
         "internal/workload/python/program.go",
         "internal/workload/python/run_program.py",
+        "internal/workload/python/run_server.py",
+        "internal/workload/python/server.go",
         "internal/aws/container_logs.go",
         "internal/aws/container_logs_test.go",
         "internal/aws/catalog/container_programs.go"
@@ -6848,6 +6862,17 @@
             {
               "old": "committed == IF status = \"Accepted\" THEN candidate ELSE before",
               "new": "committed == IF status \\in {\"Accepted\", \"Denied\"} THEN candidate ELSE before",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizationFirst"
+        },
+        {
+          "id": "MissingBeforeDenied",
+          "edits": [
+            {
+              "old": "IF ~allowed THEN \"Denied\"",
+              "new": "IF ~allowed /\\ (exists \\/ op \\notin {\"Update\", \"Delete\", \"AddChild\"}) THEN \"Denied\"",
               "count": 1
             }
           ],
@@ -18614,6 +18639,7 @@
       "source_scope": [
         "internal/aws/elb_store.go",
         "internal/aws/elb_dispatch.go",
+        "internal/aws/elb_firewall.go",
         "internal/aws/elb_query.go",
         "internal/aws/elb_target.go",
         "internal/aws/elb_network.go",
@@ -24750,6 +24776,7 @@
       "limits": "Atomic metadata only. Effective grants are inputs, including for parent deletes and DescribeRouteTables; no IAM/SigV4, parser, malformed SQLite state, real rollback, ID entropy/retirement guarantee, quotas, lifecycle beyond this subset or Go refinement. Parent deletion considers only modeled dependencies and never cascades. No native routes, gateway/main associations, fallback, forwarding, browser/Scalar or AWS compatibility proof.",
       "source_scope": [
         "internal/aws/ec2_read.go",
+        "internal/aws/ec2_edge_association.go",
         "internal/aws/ec2_route_association_native_query.go",
         "internal/aws/ec2_route_association_native_store.go",
         "internal/aws/ec2_route_tables_native.go",
@@ -53774,8 +53801,10 @@
         "ConfigInUseProtected",
         "PeerFrame"
       ],
-      "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none.",
+      "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It ends every operation by the clock and knows no failure. In the simulator only pause and delete end that way: a deployment ends with the health check of a worker, can fail and then leaves the last healthy version or CREATE_FAILED. The native tests check that, not this model.",
       "source_scope": [
+        "internal/aws/catalog/apprunner_runs.go",
+        "internal/aws/catalog/apprunner_runs_test.go",
         "internal/aws/catalog/apprunner_service.go",
         "internal/aws/catalog/apprunner_service_test.go",
         "internal/aws/catalog/services_compute.go",
@@ -55081,12 +55110,15 @@
         "CurrentVersionRuntime",
         "EarlierVersionsKeepRuntime"
       ],
-      "limits": "The finite model checks that a refused request changes nothing (runtimes included), that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, that a duplicate create is refused, and that an in-place runtime upgrade of a READY application keeps the application within Apache Flink (a Studio application never changes its runtime), sets the current version's runtime and never rewrites an earlier version's runtime. It abstracts the HTTP wire, SQLite, tags, pagination, the concrete runtime names and closed Flink versions, the migration of version rows of the previous release and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none.",
+      "limits": "The finite model checks that a refused request changes nothing (runtimes included), that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, that a duplicate create is refused, and that an in-place runtime upgrade of a READY application keeps the application within Apache Flink (a Studio application never changes its runtime), sets the current version's runtime and never rewrites an earlier version's runtime. It abstracts the HTTP wire, SQLite, tags, pagination, the concrete runtime names and closed Flink versions, the migration of version rows of the previous release and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none: application code, starts that fail, their operation records and the answers of the stop, rollback and snapshot operations are outside the model and are exercised by the native tests and the SDK fixture.",
       "source_scope": [
         "formal/ManagedFlinkApplications.tla",
         "formal/ManagedFlinkApplications.cfg",
         "internal/aws/catalog/flink.go",
         "internal/aws/catalog/flink_test.go",
+        "internal/aws/catalog/flink_operations.go",
+        "internal/aws/catalog/flink_operations_test.go",
+        "internal/aws/flink_access.go",
         "internal/aws/catalog/models/kinesisanalyticsv2.json",
         "internal/aws/catalog/services_analytics2.go",
         "internal/aws/catalog/services.go",
@@ -71459,13 +71491,16 @@
         "AssociationCount",
         "PeerFrame"
       ],
-      "limits": "The finite model checks that a live firewall always uses an existing policy, the per-Region firewall quota, that a denied, stale, foreign-Region or guarded request changes nothing, the three protection flags and their TRUE defaults, the read-time association count and peer Region isolation. It abstracts the HTTP wire, SQLite, tags, descriptions, subnet identifiers and the console, which are exercised by the Go tests and the boto3 script. It does not model the local evaluation of stored rules, which only reads state and moves no packet, and is not a proof of the implementation.",
+      "limits": "The finite model checks that a live firewall always uses an existing policy, the per-Region firewall quota, that a denied, stale, foreign-Region or guarded request changes nothing, the three protection flags and their TRUE defaults, the read-time association count and peer Region isolation. It abstracts the HTTP wire, SQLite, tags, descriptions, subnet identifiers and the console, which are exercised by the Go tests and the boto3 script. It does not model the local evaluation of stored rules, the endpoints, the alert log or the filter for requests to a load balancer, and is not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/network_firewall.go",
+        "internal/aws/catalog/network_firewall_endpoints.go",
         "internal/aws/catalog/network_firewall_evaluate.go",
         "internal/aws/catalog/network_firewall_evaluate_test.go",
+        "internal/aws/catalog/network_firewall_logging.go",
         "internal/aws/catalog/network_firewall_rules.go",
         "internal/aws/catalog/network_firewall_test.go",
+        "internal/aws/catalog/network_firewall_traffic.go",
         "internal/aws/catalog/services_engine2.go",
         "internal/aws/catalog/services_engine2_test.go",
         "internal/aws/catalog/models/network-firewall.json",
@@ -77063,6 +77098,235 @@
             }
           ],
           "expect_invariant": "ServedStack"
+        }
+      ]
+    },
+    {
+      "id": "GCPServiceOperations",
+      "model": "formal/GCPServiceOperations.tla",
+      "config": "formal/GCPServiceOperations.cfg",
+      "bounds": "One team database with two generations of one name, each of one of four kinds: its create operation ends at once, waits for something that the simulator does not have, is work for the one worker, or is an import that reads a file between two checks of the name and may fail. Four requests, three runs and two stops at any point. A transaction has two writes and at most one is open. The worker may miss that the commit of a finished run succeeded.",
+      "properties": [
+        "TypeOK",
+        "OneResource",
+        "RefusedUnchanged",
+        "OperationWithState",
+        "AcceptedWorkKept",
+        "WaitingEndsWithTarget",
+        "NoFalseSuccess",
+        "FailedImportStoresNothing",
+        "ResultWithFinalState",
+        "ResultOnce"
+      ],
+      "limits": "Abstract states only. Permission before existence, the frame of a refusal and two separate databases are in CatalogResourceLifecycle. Not covered: names, quotas, queue order, priorities, several tasks of a Batch job, the number of retries, the four runs of a Dataflow job, the removal of old operations, progress (no liveness), an import that replaces an image, two imports at once, the isolation of the guest, SQL, HTTP and refinement to Go. A BigQuery query and a change that ends at once are the kind stored; the writes of a transaction beyond two are not distinguished. The tests in source_scope and the browser check exercise the same rules on the real code.",
+      "source_scope": [
+        "internal/gcp/batch/batch_test.go",
+        "internal/gcp/batch/http.go",
+        "internal/gcp/batch/store.go",
+        "internal/gcp/batch/worker.go",
+        "internal/gcp/bigquery/bigquery_test.go",
+        "internal/gcp/bigquery/jobs.go",
+        "internal/gcp/bigtable/admin.go",
+        "internal/gcp/bigtable/bigtable_test.go",
+        "internal/gcp/bigtable/store.go",
+        "internal/gcp/catalog/apis_lustre.go",
+        "internal/gcp/catalog/apis_lustre_test.go",
+        "internal/gcp/catalog/edges_test.go",
+        "internal/gcp/catalog/engine.go",
+        "internal/gcp/catalog/flat.go",
+        "internal/gcp/catalog/semantics.go",
+        "internal/gcp/catalog/storage_faults_test.go",
+        "internal/gcp/catalog/store.go",
+        "internal/gcp/cloudsql/cloudsql_test.go",
+        "internal/gcp/cloudsql/store.go",
+        "internal/gcp/dataflow/dataflow_test.go",
+        "internal/gcp/dataflow/jobs.go",
+        "internal/gcp/dataflow/worker.go",
+        "internal/gcp/earthengine/assets.go",
+        "internal/gcp/earthengine/earthengine_test.go",
+        "internal/gcp/earthengine/imports.go",
+        "internal/gcp/internal/retention/retention.go",
+        "internal/gcp/internal/retention/retention_test.go",
+        "internal/gcp/mediacdn/mediacdn_test.go",
+        "internal/gcp/mediacdn/store.go",
+        "test/e2e/gcp_services_browser.py"
+      ],
+      "mutants": [
+        {
+          "id": "WriteBeforeCommit",
+          "edits": [
+            {
+              "old": "db' = db (* nothing is visible before the commit *)",
+              "new": "db' = First(db, verb, id, kind)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OperationWithState"
+        },
+        {
+          "id": "RollbackKeepsFirstWrite",
+          "edits": [
+            {
+              "old": "db' = db (* rollback *)",
+              "new": "db' = tx.db",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedUnchanged"
+        },
+        {
+          "id": "AcceptWithoutStoredWork",
+          "edits": [
+            {
+              "old": "!.work[id] = \"pending\"]\n    [] verb = \"delete\"",
+              "new": "!.work[id] = \"none\"]\n    [] verb = \"delete\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedWorkKept"
+        },
+        {
+          "id": "StopLosesQueue",
+          "edits": [
+            {
+              "old": "db' = db (* a stop *)",
+              "new": "db' = [db EXCEPT !.work = [i \\in IDs |-> IF @[i] = \"pending\" THEN \"none\" ELSE @[i]]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedWorkKept"
+        },
+        {
+          "id": "CreateWaitsForDeletedTarget",
+          "edits": [
+            {
+              "old": "!.create[id] = IF @ = \"waiting\" THEN \"withdrawn\" ELSE @",
+              "new": "!.create[id] = @",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WaitingEndsWithTarget"
+        },
+        {
+          "id": "DeleteLeavesQueuedWork",
+          "edits": [
+            {
+              "old": "!.work[id] = IF @ = \"pending\" THEN \"cancelled\" ELSE @",
+              "new": "!.work[id] = @",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WaitingEndsWithTarget"
+        },
+        {
+          "id": "DeletionNeverEnds",
+          "edits": [
+            {
+              "old": "verb = \"finish\" -> IF d.row[id] = \"deleting\"",
+              "new": "verb = \"finish\" -> IF FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WaitingEndsWithTarget"
+        },
+        {
+          "id": "ReportWaitingAsDone",
+          "edits": [
+            {
+              "old": "!.create[id] = \"waiting\"]",
+              "new": "!.create[id] = \"done\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoFalseSuccess"
+        },
+        {
+          "id": "ImportChecksOnce",
+          "edits": [
+            {
+              "old": "IF Free (* checked again *)",
+              "new": "IF TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneResource"
+        },
+        {
+          "id": "ImportWithoutOperation",
+          "edits": [
+            {
+              "old": "[d EXCEPT !.create[id] = \"done\"] (* with the resource *)",
+              "new": "d",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OperationWithState"
+        },
+        {
+          "id": "FailedImportStoresResource",
+          "edits": [
+            {
+              "old": "!.row[id] = \"failed\"] (* no resource *)",
+              "new": "!.row[id] = \"live\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedImportStoresNothing"
+        },
+        {
+          "id": "FailedImportIsDone",
+          "edits": [
+            {
+              "old": "!.create[id] = \"failed\"]",
+              "new": "!.create[id] = \"done\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedImportStoresNothing"
+        },
+        {
+          "id": "RunWritesResult",
+          "edits": [
+            {
+              "old": "db' = db (* a run writes nothing *)",
+              "new": "db' = [db EXCEPT !.result[guest] = @ + 1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultWithFinalState"
+        },
+        {
+          "id": "InterruptedRunIsDone",
+          "edits": [
+            {
+              "old": "end \\in {\"pending\", \"failed\"}",
+              "new": "end \\in {\"pending\", \"done\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultWithFinalState"
+        },
+        {
+          "id": "RunEndedWorkAgain",
+          "edits": [
+            {
+              "old": "db.work[id] \\in {\"pending\"}",
+              "new": "db.work[id] \\in {\"pending\", \"done\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultWithFinalState"
+        },
+        {
+          "id": "RecordEndTwice",
+          "edits": [
+            {
+              "old": "db.work[guest] = \"running\" (* the end is not recorded yet *)",
+              "new": "db.work[guest] \\in {\"running\", \"done\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultOnce"
         }
       ]
     }

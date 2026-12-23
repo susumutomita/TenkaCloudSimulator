@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/retention"
 )
 
 // gcp_batch_tasks holds what is left to run: the worker takes PENDING tasks of
@@ -248,7 +250,7 @@ func (e *Engine) withdraw(tx *sql.Tx, j *job, verb string) (operation, error) {
 		e.config.Project, op.location, op.id, j.seq, op.target, op.verb, op.created)); err != nil {
 		return op, err
 	}
-	if _, err := tx.Exec("DELETE FROM gcp_batch_operations WHERE seq <= (SELECT max(seq) FROM gcp_batch_operations) - ? AND ended<>''", maxOperations); err != nil {
+	if err := retention.Newest(tx, "gcp_batch_operations", e.config.Project, maxOperations, "ended<>''"); err != nil {
 		return op, err
 	}
 	if err := e.settle(tx, j); err != nil {

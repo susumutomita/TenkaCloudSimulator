@@ -302,6 +302,11 @@ func (s *StackStore) deleteNativeRouteTable(ctx context.Context, region, id stri
 	if referenced {
 		return ec2Invalid("DependencyViolation", "The route table has a network dependency and cannot be removed.")
 	}
+	if edge, found, err := edgeOfTable(tx, region, id); err != nil {
+		return err
+	} else if found {
+		return ec2Invalid("DependencyViolation", "The route table is associated with "+edge.Gateway+"; disassociate it first.")
+	}
 	if err := catalog.ForgetEC2RouteTable(tx, region, id); err != nil {
 		return err
 	}

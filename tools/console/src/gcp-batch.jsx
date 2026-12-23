@@ -65,7 +65,7 @@ export default function GCPBatchView({request, capability}) {
   const field = (key, label, description, control = Input, extra = {}) => <FormField label={label} description={description} controlId={'gcp-batch-' + key}>
     {React.createElement(control, {value: form[key], disabled: loading, onChange: event => setForm(current => ({...current, [key]: event.detail.value})), ...extra})}</FormField>;
   const refresh = <Button iconName="refresh" disabled={loading} onClick={page === 'detail' ? () => open(id) : list}>{t('Refresh', '更新')}</Button>;
-  const back = <Button disabled={loading} onClick={list}>{t('Back to jobs', 'ジョブ一覧に戻る')}</Button>;
+  const back = <Button formAction="none" disabled={loading} onClick={list}>{t('Back to jobs', 'ジョブ一覧に戻る')}</Button>;
 
   return <ContentLayout header={<Header variant="h1" actions={<Link href={capability.reference}>{t('API reference', 'API リファレンス')}</Link>}
     description={t('Jobs run Python scripts in the contained local interpreter. Script output is not stored.', 'ジョブは隔離されたローカルのインタープリターで Python スクリプトを実行します。スクリプトの出力は保存されません。')}>

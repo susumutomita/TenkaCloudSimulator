@@ -98,7 +98,7 @@ export default function GCPBigtableView({request, capability}) {
           <Button variant="primary" disabled={loading} onClick={() => { setForm(newInstance); setError(''); setPage('create'); }}>{t('Create instance', 'インスタンスを作成')}</Button></SpaceBetween>}>{t('Instances', 'インスタンス')}</Header>}
         empty={<Box textAlign="center">{t('No instances.', 'インスタンスはありません。')}</Box>}/>}
       {page === 'create' && <form onSubmit={event => { event.preventDefault(); openInstance('projects/' + capability.project + '/instances/' + form.id, signal => api.createInstance(form, signal)); }}>
-        <Form actions={<SpaceBetween direction="horizontal" size="s"><Button disabled={loading} onClick={() => list()}>{t('Back to instances', 'インスタンス一覧に戻る')}</Button>
+        <Form actions={<SpaceBetween direction="horizontal" size="s"><Button formAction="none" disabled={loading} onClick={() => list()}>{t('Back to instances', 'インスタンス一覧に戻る')}</Button>
           <Button variant="primary" formAction="submit" loading={loading} disabled={!form.id || !form.displayName || !form.clusterId}>{t('Create', '作成')}</Button></SpaceBetween>}>
           <Container><SpaceBetween size="m">
             {field(form, setForm, 'id', t('Instance ID', 'インスタンス ID'))}

@@ -106,36 +106,31 @@ type request struct {
 	body     []byte
 }
 
+// method is a served method. The permission is empty where Google names none.
 type method struct {
-	query []string // the query parameters it reads
-	body  bool
-	serve func(*Engine, *request) (any, error)
+	permission string
+	query      []string // the query parameters it reads
+	body       bool
+	serve      func(*Engine, *request) (any, error)
 }
 
 // methods holds the served methods by their HTTP method and the path after the location.
 var methods = map[string]method{
-	"POST jobs":                       {[]string{"jobId", "job_id"}, true, (*Engine).createJob},
-	"GET jobs":                        {[]string{"pageSize", "pageToken", "orderBy"}, false, (*Engine).listJobs},
-	"GET jobs/*":                      {nil, false, (*Engine).getJob},
-	"DELETE jobs/*":                   {nil, false, (*Engine).deleteJob},
-	"POST jobs/*:cancel":              {nil, true, (*Engine).cancelJob},
-	"GET jobs/*/taskGroups/*/tasks":   {[]string{"pageSize", "pageToken"}, false, (*Engine).listTasks},
-	"GET jobs/*/taskGroups/*/tasks/*": {nil, false, (*Engine).getTask},
-	"GET operations/*":                {nil, false, (*Engine).getOperation},
+	"POST jobs":                       {"batch.jobs.create", []string{"jobId", "job_id"}, true, (*Engine).createJob},
+	"GET jobs":                        {"batch.jobs.list", []string{"pageSize", "pageToken", "orderBy"}, false, (*Engine).listJobs},
+	"GET jobs/*":                      {"batch.jobs.get", nil, false, (*Engine).getJob},
+	"DELETE jobs/*":                   {"batch.jobs.delete", nil, false, (*Engine).deleteJob},
+	"POST jobs/*:cancel":              {"", nil, true, (*Engine).cancelJob},
+	"GET jobs/*/taskGroups/*/tasks":   {"batch.tasks.list", []string{"pageSize", "pageToken"}, false, (*Engine).listTasks},
+	"GET jobs/*/taskGroups/*/tasks/*": {"batch.tasks.get", nil, false, (*Engine).getTask},
+	"GET operations/*":                {"batch.operations.get", nil, false, (*Engine).getOperation},
 }
 
 func (e *Engine) handle(w http.ResponseWriter, r *http.Request) (any, error) {
-	subject, ok := e.config.Subject(r.Context())
-	if !ok || subject != e.config.Owner {
-		return nil, &apiError{403, "PERMISSION_DENIED", "The local project owner is required."}
-	}
 	unknown := &apiError{501, "UNIMPLEMENTED", "The simulator does not serve this Batch method."}
 	parts := strings.Split(strings.TrimPrefix(r.URL.EscapedPath(), Prefix), "/")
 	if len(parts) < 5 || parts[0] != "projects" || parts[2] != "locations" {
 		return nil, unknown
-	}
-	if parts[1] != e.config.Project {
-		return nil, &apiError{403, "PERMISSION_DENIED", "Project is outside the local scope."}
 	}
 	q := &request{ctx: r.Context(), location: parts[3]}
 	key := r.Method + " " + parts[4]
@@ -153,6 +148,16 @@ func (e *Engine) handle(w http.ResponseWriter, r *http.Request) (any, error) {
 	m, served := methods[key]
 	if !served {
 		return nil, unknown
+	}
+	// The owner of the configured project holds every permission of it, any
+	// other identity none.
+	w.Header().Set("X-Simulator-GCP-Permission", m.permission)
+	if subject, ok := e.config.Subject(r.Context()); !ok || subject != e.config.Owner || parts[1] != e.config.Project {
+		message := "The local project owner is required."
+		if m.permission != "" {
+			message = "Permission " + m.permission + " denied on the project: " + message
+		}
+		return nil, &apiError{403, "PERMISSION_DENIED", message}
 	}
 	if !slices.Contains(e.config.Locations, q.location) {
 		return nil, notFound(e.location(q.location))

@@ -37,7 +37,7 @@ A REST client works, for example `google-api-python-client` with `api_endpoint` 
 | [`tables.mutateRow`](https://docs.cloud.google.com/bigtable/docs/reference/data/rpc/google.bigtable.v2#google.bigtable.v2.Bigtable.MutateRow), [`mutateRows`](https://docs.cloud.google.com/bigtable/docs/reference/data/rpc/google.bigtable.v2#google.bigtable.v2.Bigtable.MutateRows) | `bigtable.tables.mutateRows` |
 | [`tables.checkAndMutateRow`](https://docs.cloud.google.com/bigtable/docs/reference/data/rpc/google.bigtable.v2#google.bigtable.v2.Bigtable.CheckAndMutateRow), [`readModifyWriteRow`](https://docs.cloud.google.com/bigtable/docs/reference/data/rpc/google.bigtable.v2#google.bigtable.v2.Bigtable.ReadModifyWriteRow) | `bigtable.tables.readRows`, `bigtable.tables.mutateRows` |
 
-The pages of `partialUpdateInstance`, `partialUpdateCluster` and `tables.patch` name no permission; those above are the update permissions of the [IAM reference](https://docs.cloud.google.com/iam/docs/roles-permissions/bigtable). The simulator does not evaluate Google IAM. The owner of the configured project can use every method, and any other identity receives `403 PERMISSION_DENIED` before the simulator looks for the resource.
+The pages of `partialUpdateInstance`, `partialUpdateCluster` and `tables.patch` name no permission; those above are the update permissions of the [IAM reference](https://docs.cloud.google.com/iam/docs/roles-permissions/bigtable). The simulator does not evaluate Google IAM. The owner of the configured project can use every method, and any other identity receives `403 PERMISSION_DENIED` with the names of the permissions before the simulator looks for the resource.
 
 ## Instances, clusters and app profiles
 

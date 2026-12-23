@@ -477,7 +477,7 @@ BASE_INVARIANTS = {'BedrockRuntimeAdmission': {'AuthorizationFirst', 'TypeOK', '
  'LoginInputIntent': {'LocaleIntentFrame', 'NoEmptyPOST', 'IntentInvalidatesAsync', 'TypeOK', 'SubmissionSelectionExact', 'NoPOSTWhileBlocked', 'StaleFileCompletionFrame', 'AdoptedValueExact'}}
 # Established controls require an explicit gate-policy change before retirement.
 REQUIRED_MUTANTS = {'BedrockRuntimeAdmission': {'FallbackBackend', 'OmitMapping', 'ShutdownClaimsBackendFailure', 'OmitEnablement', 'AdmitAfterClose', 'PersistPrompt', 'MisreportMissingModel', 'OmitAuthorization', 'SyntheticDisabledSuccess', 'OmitValidation', 'CallUnsupportedOperation', 'LeakSlot', 'MapBeforeAuthorization', 'IgnoreConcurrency'}, 'ELBTargetLifecycle': {'OmitInUseGuard', 'OmitListenerCascade', 'OmitTargetCascade', 'OmitEpochGuard', 'OmitUnuseReset', 'CheckUnusedGroup', 'OmitAuthorization', 'ChangeOtherTeam'}, 'AppEngineTraffic': {'PartialSplit', 'DeleteDefaultService', 'DeployWithoutApplication', 'OmitOwnerCheck', 'KeepSplitOfDeletedService', 'DeleteVersionWithTraffic', 'OmitDefaultFirst', 'DeleteApplication', 'SplitNamesMissingVersion', 'ChangeOtherTeam', 'ServeUnroutedVersion', 'ServePastFirewall', 'FirstVersionWithoutTraffic'}, 'Route53AtomicBatch': {'ChangeSentinel', 'ExposePendingState', 'HalfBatch', 'OmitAuthorization', 'ChangeOtherTeam', 'OmitValidation'}, 'S3MultipartState': {'OmitPartBudget', 'OmitUploadParent', 'RetainCompletedParts', 'PartialFailure', 'OmitUploadBinding'}, 'CatalogConsoleEpoch': {'OmitReplyEpochGuard', 'DropFailureError', 'ReloadAfterFailedWrite', 'AcceptAfterUnmount', 'AllowConcurrentWrites'},
- 'CatalogResourceLifecycle': {'AllowDuplicateNames', 'RenameToUsedName', 'ReplayCommits', 'IgnoreGeneration', 'TokenToFutureID', 'UpdateKeepsGeneration', 'ReplayCreatesRow', 'WritePeerScope', 'ReuseDeletedID', 'IgnoreQuota', 'DeleteParentWithChildren', 'FaultCommits', 'DeniedCommits'},
+ 'CatalogResourceLifecycle': {'MissingBeforeDenied', 'AllowDuplicateNames', 'RenameToUsedName', 'ReplayCommits', 'IgnoreGeneration', 'TokenToFutureID', 'UpdateKeepsGeneration', 'ReplayCreatesRow', 'WritePeerScope', 'ReuseDeletedID', 'IgnoreQuota', 'DeleteParentWithChildren', 'FaultCommits', 'DeniedCommits'},
  'AzureBlobState': {'ContainerDeleteErasesPeer',
                     'ContainerDeleteLeavesBlobs',
                     'FailedPutCommits',
@@ -878,7 +878,7 @@ REQUIRED_MUTANTS = {'BedrockRuntimeAdmission': {'FallbackBackend', 'OmitMapping'
                           'WrongDetailProjection',
                           'WrongProviderDefault'},
  'LoginInputIntent': {'FileCompletionIgnoresRevision', 'NonemptyDOMUsesControlledState', 'UnmountedFileCompletionPublishes', 'LocaleClearsIntent', 'LocaleInvalidatesCurrentFile', 'SubmitIgnoresBusy', 'CurrentFileErrorDiscarded', 'FlushDoesNotAdoptNativeValue', 'NativeAdoptionSkipsNewIntent', 'EmptyDOMReusesOldCredential', 'OldPasteSurvivesNewIntent', 'SubmitIgnoresFileGate', 'FocusSkipsNativeAdoption', 'KeyDownSkipsNativeAdoption'}}
-REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift', 'cmd/simulator/bedrock_flags.go', 'cmd/simulator/main.go', 'internal/aws/bedrock_runtime_messages.go', 'internal/inference/apple.go', 'internal/aws/ssm.go', 'internal/aws/bedrock_runtime.go', 'internal/aws/s3.go', 'internal/inference/ollama.go', 'internal/server/server.go', 'internal/server/bedrock_runtime.go', 'internal/server/sakura_provider.go', 'internal/inference/inference.go'}, 'ELBTargetLifecycle': {'internal/aws/elb_store.go', 'internal/aws/elb_dispatch.go', 'internal/aws/elb_query.go', 'internal/aws/elb_target.go', 'internal/aws/elb_network.go', 'internal/aws/apirouting/alb_headers.go', 'internal/aws/lambda_permissions.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'}, 'AppEngineTraffic': {'internal/gcp/appengine/deploy.go', 'internal/gcp/appengine/wsgi.py', 'internal/server/cloud_storage.go', 'tools/gcpmodels/appengine.py', 'internal/gcp/appengine/store.go', 'internal/gcp/appengine/apps.go', 'internal/gcp/storage/source.go', 'internal/gcp/appengine/services.go', 'internal/gcp/appengine/model.go', 'internal/gcp/appengine/openapi.go', 'internal/server/server.go', 'internal/gcp/appengine/engine.go', 'internal/gcp/appengine/firewall.go', 'internal/gcp/appengine/serve.go', 'internal/gcp/appengine/model.json'}, 'Route53AtomicBatch': {'internal/aws/s3.go', 'internal/aws/route53_http.go', 'internal/server/server.go', 'internal/aws/ssm.go', 'internal/aws/route53_store.go', 'internal/aws/route53_dispatch.go'}, 'CFNConditionAdmission': {'internal/aws/cloudformation.go',
+REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift', 'cmd/simulator/bedrock_flags.go', 'cmd/simulator/main.go', 'internal/aws/bedrock_runtime_messages.go', 'internal/inference/apple.go', 'internal/aws/ssm.go', 'internal/aws/bedrock_runtime.go', 'internal/aws/s3.go', 'internal/inference/ollama.go', 'internal/server/server.go', 'internal/server/bedrock_runtime.go', 'internal/server/sakura_provider.go', 'internal/inference/inference.go'}, 'ELBTargetLifecycle': {'internal/aws/elb_store.go', 'internal/aws/elb_dispatch.go', 'internal/aws/elb_firewall.go', 'internal/aws/elb_query.go', 'internal/aws/elb_target.go', 'internal/aws/elb_network.go', 'internal/aws/apirouting/alb_headers.go', 'internal/aws/lambda_permissions.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'}, 'AppEngineTraffic': {'internal/gcp/appengine/deploy.go', 'internal/gcp/appengine/wsgi.py', 'internal/server/cloud_storage.go', 'tools/gcpmodels/appengine.py', 'internal/gcp/appengine/store.go', 'internal/gcp/appengine/apps.go', 'internal/gcp/storage/source.go', 'internal/gcp/appengine/services.go', 'internal/gcp/appengine/model.go', 'internal/gcp/appengine/openapi.go', 'internal/server/server.go', 'internal/gcp/appengine/engine.go', 'internal/gcp/appengine/firewall.go', 'internal/gcp/appengine/serve.go', 'internal/gcp/appengine/model.json'}, 'Route53AtomicBatch': {'internal/aws/s3.go', 'internal/aws/route53_http.go', 'internal/server/server.go', 'internal/aws/ssm.go', 'internal/aws/route53_store.go', 'internal/aws/route53_dispatch.go'}, 'CFNConditionAdmission': {'internal/aws/cloudformation.go',
                            'internal/aws/cloudformation_conditions.go',
                            'internal/aws/cloudformation_conditions_link.go',
                            'internal/aws/cloudformation_intrinsics.go'},
@@ -1951,6 +1951,7 @@ REQUIRED_MUTANTS['EC2NativeRouteAssociationLifecycle'] = {
     'ProjectPeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['EC2NativeRouteAssociationLifecycle'] = {
+    'internal/aws/ec2_edge_association.go',
     'internal/aws/ec2_read.go',
     'internal/aws/ec2_route_association_native_query.go',
     'internal/aws/ec2_route_association_native_store.go',
@@ -9463,6 +9464,8 @@ REQUIRED_MUTANTS['AppRunnerServiceLifecycle'] = {
     'TouchPeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['AppRunnerServiceLifecycle'] = {
+    'internal/aws/catalog/apprunner_runs.go',
+    'internal/aws/catalog/apprunner_runs_test.go',
     'internal/aws/catalog/apprunner_service.go',
     'internal/aws/catalog/apprunner_service_test.go',
     'internal/aws/catalog/services_compute.go',
@@ -9822,6 +9825,9 @@ REQUIRED_SOURCE_SCOPES['ManagedFlinkApplications'] = {
     'formal/ManagedFlinkApplications.cfg',
     'internal/aws/catalog/flink.go',
     'internal/aws/catalog/flink_test.go',
+    'internal/aws/catalog/flink_operations.go',
+    'internal/aws/catalog/flink_operations_test.go',
+    'internal/aws/flink_access.go',
     'internal/aws/catalog/models/kinesisanalyticsv2.json',
     'internal/aws/catalog/services_analytics2.go',
     'internal/aws/catalog/services.go',
@@ -14791,10 +14797,13 @@ REQUIRED_MUTANTS['NetworkFirewallFirewalls'] = {
 }
 REQUIRED_SOURCE_SCOPES['NetworkFirewallFirewalls'] = {
     'internal/aws/catalog/network_firewall.go',
+    'internal/aws/catalog/network_firewall_endpoints.go',
     'internal/aws/catalog/network_firewall_evaluate.go',
     'internal/aws/catalog/network_firewall_evaluate_test.go',
+    'internal/aws/catalog/network_firewall_logging.go',
     'internal/aws/catalog/network_firewall_rules.go',
     'internal/aws/catalog/network_firewall_test.go',
+    'internal/aws/catalog/network_firewall_traffic.go',
     'internal/aws/catalog/services_engine2.go',
     'internal/aws/catalog/services_engine2_test.go',
     'internal/aws/catalog/models/network-firewall.json',
@@ -15967,4 +15976,69 @@ REQUIRED_SOURCE_SCOPES['ThinClientEnvironments'] = {
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
+}
+
+# Google Cloud services with a store of their own: one transaction for a change, its operation and its work; a result once.
+BASE_MODELS.add('GCPServiceOperations')
+BASE_INVARIANTS['GCPServiceOperations'] = {
+    'TypeOK',
+    'OneResource',
+    'RefusedUnchanged',
+    'OperationWithState',
+    'AcceptedWorkKept',
+    'WaitingEndsWithTarget',
+    'NoFalseSuccess',
+    'FailedImportStoresNothing',
+    'ResultWithFinalState',
+    'ResultOnce',
+}
+REQUIRED_MUTANTS['GCPServiceOperations'] = {
+    'WriteBeforeCommit',
+    'RollbackKeepsFirstWrite',
+    'AcceptWithoutStoredWork',
+    'StopLosesQueue',
+    'CreateWaitsForDeletedTarget',
+    'DeleteLeavesQueuedWork',
+    'DeletionNeverEnds',
+    'ReportWaitingAsDone',
+    'ImportChecksOnce',
+    'ImportWithoutOperation',
+    'FailedImportStoresResource',
+    'FailedImportIsDone',
+    'RunWritesResult',
+    'InterruptedRunIsDone',
+    'RunEndedWorkAgain',
+    'RecordEndTwice',
+}
+REQUIRED_SOURCE_SCOPES['GCPServiceOperations'] = {
+    'internal/gcp/batch/batch_test.go',
+    'internal/gcp/batch/http.go',
+    'internal/gcp/batch/store.go',
+    'internal/gcp/batch/worker.go',
+    'internal/gcp/bigquery/bigquery_test.go',
+    'internal/gcp/bigquery/jobs.go',
+    'internal/gcp/bigtable/admin.go',
+    'internal/gcp/bigtable/bigtable_test.go',
+    'internal/gcp/bigtable/store.go',
+    'internal/gcp/catalog/apis_lustre.go',
+    'internal/gcp/catalog/apis_lustre_test.go',
+    'internal/gcp/catalog/edges_test.go',
+    'internal/gcp/catalog/engine.go',
+    'internal/gcp/catalog/flat.go',
+    'internal/gcp/catalog/semantics.go',
+    'internal/gcp/catalog/storage_faults_test.go',
+    'internal/gcp/catalog/store.go',
+    'internal/gcp/cloudsql/cloudsql_test.go',
+    'internal/gcp/cloudsql/store.go',
+    'internal/gcp/dataflow/dataflow_test.go',
+    'internal/gcp/dataflow/jobs.go',
+    'internal/gcp/dataflow/worker.go',
+    'internal/gcp/earthengine/assets.go',
+    'internal/gcp/earthengine/earthengine_test.go',
+    'internal/gcp/earthengine/imports.go',
+    'internal/gcp/internal/retention/retention.go',
+    'internal/gcp/internal/retention/retention_test.go',
+    'internal/gcp/mediacdn/mediacdn_test.go',
+    'internal/gcp/mediacdn/store.go',
+    'test/e2e/gcp_services_browser.py',
 }

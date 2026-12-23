@@ -455,7 +455,7 @@ sends the query parameter, which the entry fills in.
   produced by botocore's own Query serializer
   (`test/fixtures/catalog-query/generate.py`); the Go decoder and the console request
   builder are both checked against them.
-- `formal/CatalogResourceLifecycle.tla` checks bounded store invariants with 13
+- `formal/CatalogResourceLifecycle.tla` checks bounded store invariants with 14
   mutation controls, and `formal/CatalogConsoleEpoch.tla` checks view epochs,
   single writes and failure visibility with 5. They do not prove the Go or
   JavaScript implementation.

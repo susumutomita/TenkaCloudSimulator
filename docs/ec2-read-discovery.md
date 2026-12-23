@@ -468,7 +468,9 @@ after an unconfirmed reply; the Console does not replay the write.
 
 Remove an association before deleting its table or subnet; both deletes
 otherwise return `DependencyViolation`. Replacement reuses one slot in the
-same 1,000-resource network bound. `GatewayId`, `PublicIpv4Pool`, `ClientToken`,
+same 1,000-resource network bound. `GatewayId` instead of `SubnetId` associates the
+table with an [internet gateway](ec2-native-default-route.md#routes-to-a-firewall-endpoint);
+its row in `associationSet` has `gatewayId`. `PublicIpv4Pool`, `ClientToken`,
 main-table/gateway association replacement and CloudFormation mutations remain
 outside this subset. Disassociation removes the explicit row. In a new native
 VPC, that subnet then uses the main table in the saved configuration; there is

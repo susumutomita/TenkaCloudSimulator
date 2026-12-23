@@ -1,9 +1,11 @@
 // Native Managed Service for Apache Flink calls. The simulator stores
-// applications, versions and tags only: no job runs, so every application is
-// READY and Start, Stop and the snapshot operations are not offered. The
-// in-place runtime upgrade of a READY application is offered.
+// applications, versions, tags and where the application code is: no Flink
+// engine exists, so every application is READY and a start fails with its
+// reason. Stop and the snapshot operations need a running application and are
+// not offered. The in-place runtime upgrade of a READY application is offered.
 export const flinkTarget = 'KinesisAnalytics_20180523';
-export const flinkOperations = ['CreateApplication', 'DescribeApplication', 'ListApplications', 'UpdateApplication', 'DeleteApplication', 'ListApplicationVersions'];
+export const flinkOperations = ['CreateApplication', 'DescribeApplication', 'ListApplications', 'UpdateApplication', 'DeleteApplication', 'ListApplicationVersions',
+  'StartApplication', 'ListApplicationOperations', 'DescribeApplicationOperation'];
 // SQL-1_0, FLINK-1_6, FLINK-1_8 and FLINK-1_11 cannot be created any more (AWS closed them on
 // 2025-10-15 and 2024-11-05), so the simulator refuses them and the panel does not offer them.
 export const flinkRuntimes = ['FLINK-1_20', 'FLINK-1_19', 'FLINK-1_18', 'FLINK-1_15', 'FLINK-1_13', 'ZEPPELIN-FLINK-3_0', 'ZEPPELIN-FLINK-2_0', 'ZEPPELIN-FLINK-1_0'];
@@ -63,9 +65,9 @@ export async function flinkPages(request, region, operation, input, member, sign
   throw Error(operation + ' did not finish within ' + maxPages + ' pages.');
 }
 
-// The API refuses the version operations for a stored SQL application (the
-// model serves them for Managed Service for Apache Flink only), so such an
-// application shows no versions instead of an error.
+// The API refuses the version and operation lists for a stored SQL application
+// (the model serves them for Managed Service for Apache Flink only), so such an
+// application shows none instead of an error.
 export function listsVersions(application) {
   return !String(application?.RuntimeEnvironment ?? '').startsWith('SQL-');
 }
@@ -75,11 +77,37 @@ export async function applicationVersions(request, region, application, signal) 
   return flinkPages(request, region, 'ListApplicationVersions', {ApplicationName: application.ApplicationName}, 'ApplicationVersionSummaries', signal);
 }
 
-export function createInput(name, runtime, role) {
+// The newest start of an application with the reason it failed, as text. A
+// principal without permission for the operation history sees that refusal here,
+// and the rest of the panel keeps working.
+export async function lastStart(request, region, application, signal) {
+  if (!listsVersions(application)) return '';
+  const input = {ApplicationName: application.ApplicationName};
+  try {
+    const [newest] = (await flinkCall(request, region, 'ListApplicationOperations', {...input, Operation: 'StartApplication', Limit: 1}, signal)).ApplicationOperationInfoList;
+    if (!newest) return '';
+    const start = (await flinkCall(request, region, 'DescribeApplicationOperation', {...input, OperationId: newest.OperationId}, signal)).ApplicationOperationInfoDetails;
+    return [start.OperationStatus, new Date(start.EndTime * 1000).toISOString(), start.OperationFailureDetails?.ErrorInfo?.ErrorString].join(' ');
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return error.message;
+  }
+}
+
+// Studio notebooks take no application code.
+export function takesCode(runtime) {
+  return String(runtime ?? '').startsWith('FLINK-');
+}
+
+export function createInput(name, runtime, role, bucket, key) {
   if (!validApplicationName(name)) throw Error('Invalid application name.');
   if (!flinkRuntimes.includes(runtime)) throw Error('Unknown runtime.');
   if (!validRole(role)) throw Error('Invalid role ARN.');
-  return {ApplicationName: name, RuntimeEnvironment: runtime, ServiceExecutionRole: role.trim()};
+  const input = {ApplicationName: name, RuntimeEnvironment: runtime, ServiceExecutionRole: role.trim()};
+  if (!takesCode(runtime) || !bucket && !key) return input;
+  if (!bucket || !key) throw Error('Application code needs a bucket and an object key.');
+  return {...input, ApplicationConfiguration: {ApplicationCodeConfiguration: {CodeContentType: 'ZIPFILE',
+    CodeContent: {S3ContentLocation: {BucketARN: 'arn:aws:s3:::' + bucket, FileKey: key}}}}};
 }
 
 // Deleting needs the CreateTimestamp that DescribeApplication reports.

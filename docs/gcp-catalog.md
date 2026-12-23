@@ -454,7 +454,7 @@ single permanent application and runs Python code deployments. [App Engine guide
 | #392 | Data Studio (formerly Looker Studio) | The API searches assets and manages their permissions for authorized organizations. [P0 scope and API reference](coverage-assessment.md#data-studio) |
 | #393 | Data Studio Pro | No discovery document in the pinned corpus |
 | #395 | Dataflow | Every resource-creating method runs or launches a pipeline, and the paths use `{projectId}` and `{location}` without AIP resource names. The dedicated v1b3 handler runs the classic batch template Word_Count over the simulated Cloud Storage. [Operations and limits](gcp-dataflow.md) |
-| #398 | Earth Engine | No discovery document in the pinned corpus |
+| #398 | Earth Engine | The pinned corpus lacks it; Google publishes the document of `earthengine.v1` on its own host. Its images hold pixels and its other methods compute over them. The dedicated v1 handler imports GeoTIFF objects of the simulated Cloud Storage and evaluates expressions over them. [Operations and limits](gcp-earth-engine.md) |
 
 Served Issues also leave parts out: Cloud Build v2 (#381; the engine serves
 one version per API name, so v1 is served), VMware Engine private clouds
@@ -490,6 +490,8 @@ The global Compute v1 methods `interconnectLocations.{get,list}` (#346) and `int
   Compute Engine networks, and the read-only notes for Firestore indexes and
   Spanner instances, and confirms that the discovery client sees the same
   state.
+- `test/e2e/gcp_services_browser.py` is a [check with a browser and two teams](gcp-console.md#check-eleven-services-in-two-teams)
+  of Managed Lustre, Private Service Connect and nine other services.
 - The formal `CatalogResourceLifecycle` and `CatalogConsoleEpoch` models
   declare these sources in scope. They cover only the store and view
   projections described in [formal validation](formal-validation.md).

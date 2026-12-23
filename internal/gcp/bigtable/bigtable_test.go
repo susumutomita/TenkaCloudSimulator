@@ -61,8 +61,8 @@ func TestRowsLiveInTables(t *testing.T) {
 	const create = `{"instanceId":"orders-1","instance":{"displayName":"Orders"},"clusters":{"orders-c1":{"location":"projects/local-project/locations/us-central1-a","serveNodes":1}}}`
 
 	subject = "other"
-	call("POST", admin+project+"/instances", create, 403, "PERMISSION_DENIED")
-	call("POST", rows+":readRows", `{}`, 403, "PERMISSION_DENIED") // before the table is looked for
+	call("POST", admin+project+"/instances", create, 403, "bigtable.instances.create")
+	call("POST", rows+":readRows", `{}`, 403, "bigtable.tables.readRows") // before the table is looked for
 	subject = "owner"
 	operation := call("POST", admin+project+"/instances", create, 200, `"done":true`, `"metadata"`, `"response"`, `"READY"`)
 	name := regexp.MustCompile(`"name":"(operations/[^"]+)"`).FindStringSubmatch(operation)[1]

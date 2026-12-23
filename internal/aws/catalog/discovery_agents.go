@@ -13,22 +13,27 @@ import (
 )
 
 // The Application Discovery API has no operation that registers an agent: the
-// AWS Discovery Agent does it from the host it runs on. The simulator runs no
-// agent and no collector, so an agent exists only after the team operator
-// reported it through ReportDiscoveryAgent.
+// AWS Discovery Agent does it from the host it runs on. Here an agent is one
+// that the team operator reported through ReportDiscoveryAgent, which collects
+// nothing, or the exercise collector (discovery_collector.go).
 
 const (
 	discoveryAgentLimit = 100
 	// discoveryTime is the format of the agent's text timestamps. Its fixed
 	// width keeps stored values in time order.
 	discoveryTime = "2006-01-02T15:04:05Z"
+	// discoveryAgentID generates the documented form: o- and 17 hexadecimal characters.
+	discoveryAgentID = "hex:17:o-"
 )
 
+// discoveryAgentTables hold the reported agents and the collectors. An agent ID
+// is in one of them.
+var discoveryAgentTables = []string{"aws_ads_agents", "aws_ads_collectors"}
+
 // discoveryAgentHealth maps the health of an agent to its GetDiscoverySummary
-// counter. RUNNING and BLACKLISTED are absent because no agent of the
-// simulator collects data or is deny-listed.
+// counter. BLACKLISTED is absent because the simulator deny-lists no agent.
 var discoveryAgentHealth = map[string]string{
-	"HEALTHY": "healthyAgents", "UNHEALTHY": "unhealthyAgents", "SHUTDOWN": "shutdownAgents", "UNKNOWN": "unknownAgents",
+	"RUNNING": "activeAgents", "HEALTHY": "healthyAgents", "UNHEALTHY": "unhealthyAgents", "SHUTDOWN": "shutdownAgents", "UNKNOWN": "unknownAgents",
 }
 
 // DiscoveryAgentRegistration answers a report with the ID of the host's agent.
@@ -57,16 +62,15 @@ func (e *Engine) ReportDiscoveryAgent(ctx context.Context, report DiscoveryAgent
 		!slices.Contains([]string{"HEALTHY", "UNHEALTHY", "SHUTDOWN"}, report.Health) {
 		return agent, controlRefusal(http.StatusBadRequest, "Supply hostName, ipAddress, macAddress, version and a health of HEALTHY, UNHEALTHY or SHUTDOWN.")
 	}
-	id, err := migrationID("o-", 9)
+	id, err := newID(discoveryAgentID, "")
 	if err != nil {
 		return agent, err
 	}
-	// The documented form is o- and 17 hexadecimal characters.
 	err = e.store.db.QueryRowContext(ctx, `INSERT INTO aws_ads_agents(id,region,host,ip,mac,version,health,registered,pinged)
 	SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?8 WHERE EXISTS(SELECT 1 FROM aws_ads_agents WHERE region=?2 AND host=?3)
 	OR (SELECT count(*) FROM aws_ads_agents WHERE region=?2)<?9
 	ON CONFLICT(region,host) DO UPDATE SET ip=excluded.ip,mac=excluded.mac,version=excluded.version,health=excluded.health,pinged=excluded.pinged
-	RETURNING id`, id[:19], migrationHomeRegion, report.HostName, ip.String(), mac.String(), report.Version, report.Health,
+	RETURNING id`, id, migrationHomeRegion, report.HostName, ip.String(), mac.String(), report.Version, report.Health,
 		e.cfg.Now().UTC().Format(discoveryTime), discoveryAgentLimit).Scan(&agent.AgentID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return agent, controlRefusal(http.StatusConflict, "The local limit of %d agents was reached.", discoveryAgentLimit)
@@ -75,15 +79,18 @@ func (e *Engine) ReportDiscoveryAgent(ctx context.Context, report DiscoveryAgent
 }
 
 // discoveryAgents reads every agent as its official AgentInfo. An agent that
-// reported nothing for over an hour is UNKNOWN unless it said it shut down
+// reported nothing for over an hour is UNKNOWN unless it said it shut down, and
+// one that collects is RUNNING
 // (https://docs.aws.amazon.com/application-discovery/latest/userguide/sort-data-collectors.html).
-// Nothing collects data here, so a start instruction stays START_SCHEDULED and
-// a stop instruction leaves the agent STOPPED.
+// An instruction is SCHEDULED until the agent received it. Only the collector
+// receives any.
 func discoveryAgents(q *request, tx *sql.Tx) ([]map[string]any, error) {
 	rows, err := tx.QueryContext(q.ctx, `SELECT id,host,ip,mac,version,registered,pinged,
-	CASE WHEN health<>'SHUTDOWN' AND pinged<? THEN 'UNKNOWN' ELSE health END,
-	CASE WHEN start_requested THEN 'START_SCHEDULED' ELSE 'STOPPED' END
-	FROM aws_ads_agents WHERE region=? ORDER BY id`, q.now().Add(-time.Hour).Format(discoveryTime), q.region)
+	CASE WHEN health<>'SHUTDOWN' AND pinged<?1 THEN 'UNKNOWN' WHEN collecting THEN 'RUNNING' ELSE health END,
+	CASE WHEN start_requested THEN iif(collecting,'STARTED','START_SCHEDULED') ELSE iif(collecting,'STOP_SCHEDULED','STOPPED') END
+	FROM (SELECT id,host,ip,mac,version,registered,pinged,health,start_requested,0 AS collecting FROM aws_ads_agents
+	UNION ALL SELECT id,service||'.cloud-map-collector.simulator','','','exercise-1',registered,pinged,health,start_requested,collecting FROM aws_ads_collectors)
+	ORDER BY id`, q.now().Add(-time.Hour).Format(discoveryTime))
 	if err != nil {
 		return nil, err
 	}
@@ -94,13 +101,37 @@ func discoveryAgents(q *request, tx *sql.Tx) ([]map[string]any, error) {
 		if err := rows.Scan(&id, &host, &ip, &mac, &version, &registered, &pinged, &health, &collection); err != nil {
 			return nil, err
 		}
-		agents = append(agents, map[string]any{
+		agent := map[string]any{
 			"agentId": id, "hostName": host, "version": version, "health": health, "collectionStatus": collection,
 			"registeredTime": registered, "lastHealthPingTime": pinged,
-			"agentNetworkInfoList": []any{map[string]any{"ipAddress": ip, "macAddress": mac}},
-		})
+		}
+		if ip != "" { // The collector is part of this process and has no network interface of its own.
+			agent["agentNetworkInfoList"] = []any{map[string]any{"ipAddress": ip, "macAddress": mac}}
+		}
+		agents = append(agents, agent)
 	}
 	return agents, rows.Err()
+}
+
+// changeDiscoveryAgent runs a statement on the one row of an agent. The
+// statement names its table as $agents.
+func changeDiscoveryAgent(q *request, tx *sql.Tx, statement string, args ...any) error {
+	var changed int64
+	for _, table := range discoveryAgentTables {
+		result, err := tx.ExecContext(q.ctx, strings.Replace(statement, "$agents", table, 1), args...)
+		if err != nil {
+			return err
+		}
+		rows, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		changed += rows
+	}
+	if changed != 1 {
+		return errors.New("a Discovery agent was not changed")
+	}
+	return nil
 }
 
 func findDiscoveryAgent(agents []map[string]any, id string) map[string]any {
@@ -170,27 +201,32 @@ func describeDiscoveryAgents(q *request, tx *sql.Tx) (map[string]any, error) {
 
 // instructDiscoveryAgents records a start or stop instruction. As documented,
 // an unknown agent is reported in the description and does not fail the call.
+// The description also tells an instruction that the agent already had.
 func instructDiscoveryAgents(start bool) func(*request, *sql.Tx) (map[string]any, error) {
 	return func(q *request, tx *sql.Tx) (map[string]any, error) {
 		ids := migrationValues(q.input["agentIds"])
 		if err := distinctIDs(ids, 1, 100, "agent"); err != nil {
 			return nil, err
 		}
+		agents, err := discoveryAgents(q, tx)
+		if err != nil {
+			return nil, err
+		}
 		results := make([]any, 0, len(ids))
 		for _, id := range ids {
-			updated, err := tx.ExecContext(q.ctx, "UPDATE aws_ads_agents SET start_requested=? WHERE region=? AND id=?", start, q.region, id)
-			if err != nil {
-				return nil, err
-			}
-			found, err := updated.RowsAffected()
-			if err != nil {
-				return nil, err
-			}
+			agent := findDiscoveryAgent(agents, id)
 			description := "Succeeded"
-			if found == 0 {
+			switch {
+			case agent == nil:
 				description = "Failed"
+			case strings.HasPrefix(agent["collectionStatus"].(string), "START") == start:
+				description = "Succeeded. The agent already had this instruction."
+			default:
+				if err := changeDiscoveryAgent(q, tx, "UPDATE $agents SET start_requested=? WHERE id=?", start, id); err != nil {
+					return nil, err
+				}
 			}
-			results = append(results, map[string]any{"agentId": id, "operationSucceeded": found == 1, "description": description})
+			results = append(results, map[string]any{"agentId": id, "operationSucceeded": agent != nil, "description": description})
 		}
 		return map[string]any{"agentsConfigurationStatus": results}, nil
 	}
@@ -219,10 +255,10 @@ func deleteDiscoveryAgents(q *request, tx *sql.Tx) (map[string]any, error) {
 		switch {
 		case agent == nil:
 			fail(id, "NOT_FOUND", "The agent does not exist.")
-		case !force && (agent["health"] == "HEALTHY" || agent["health"] == "UNHEALTHY"):
+		case !force && slices.Contains([]string{"HEALTHY", "UNHEALTHY", "RUNNING"}, agent["health"].(string)):
 			fail(id, "AGENT_IN_USE", "Set force to delete an agent that is reporting its health.")
 		default:
-			if err := exactlyOne(tx.ExecContext(q.ctx, "DELETE FROM aws_ads_agents WHERE region=? AND id=?", q.region, id)); err != nil {
+			if err := changeDiscoveryAgent(q, tx, "DELETE FROM $agents WHERE id=?", id); err != nil {
 				return nil, err
 			}
 		}
