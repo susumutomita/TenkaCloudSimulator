@@ -42826,7 +42826,7 @@
       "format": "esm"
     },
     "src/docdb-lifecycle.mjs": {
-      "bytes": 7125,
+      "bytes": 7280,
       "imports": [
         {
           "path": "src/catalog-query.mjs",
@@ -42837,7 +42837,7 @@
       "format": "esm"
     },
     "src/docdb-lifecycle.jsx": {
-      "bytes": 7687,
+      "bytes": 7960,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -59212,7 +59212,7 @@
           "bytesInOutput": 2364
         },
         "src/docdb-lifecycle.jsx": {
-          "bytesInOutput": 6347
+          "bytesInOutput": 6657
         },
         "src/catalog-input.mjs": {
           "bytesInOutput": 5682
@@ -59221,7 +59221,7 @@
           "bytesInOutput": 3321
         },
         "src/docdb-lifecycle.mjs": {
-          "bytesInOutput": 3295
+          "bytesInOutput": 3333
         },
         "src/lex-conversation.jsx": {
           "bytesInOutput": 7048
@@ -60076,7 +60076,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5132206
+      "bytes": 5132554
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -66922,7 +66922,7 @@
       "id": "DocDBClusterLifecycle",
       "model": "formal/DocDBClusterLifecycle.tla",
       "config": "formal/DocDBClusterLifecycle.cfg",
-      "bounds": "One tracked docdb cluster in one Region and a peer Region, at most two instances, two snapshot names with a quota of one, a transition of 1 and a stop span of 2 time units, a clock from 0 to 6, and an allow, explicit or implicit deny on every attempt.",
+      "bounds": "One tracked docdb or neptune cluster (both engines run the same code) in one Region and a peer Region, at most two instances, two snapshot names with a quota of one, a transition of 1 and a stop span of 2 time units, a clock from 0 to 6, and an allow, explicit or implicit deny on every attempt.",
       "properties": [
         "TypeOK",
         "DeniedFrame",
@@ -66935,11 +66935,12 @@
         "FinalWithDelete",
         "PeerIsolation"
       ],
-      "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console and records stored by earlier releases; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation.",
+      "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console, records stored by earlier releases and the pairing of an instance with a cluster of its own engine; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and neptune_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/docdb_lifecycle.go",
         "internal/aws/catalog/docdb_lifecycle_test.go",
         "internal/aws/catalog/models/rds.json",
+        "internal/aws/catalog/neptune_lifecycle_test.go",
         "internal/aws/catalog/rds_instance_groups_test.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/semantics.go",
@@ -66947,6 +66948,7 @@
         "internal/aws/catalog/services_records_test.go",
         "internal/server/web/app.js",
         "test/e2e/catalog_fixtures/docdb.json",
+        "test/e2e/catalog_fixtures/neptune.json",
         "test/e2e/catalog_fixtures/rds.json",
         "test/e2e/docdb_lifecycle.py",
         "tools/console/bundle-digests.json",
