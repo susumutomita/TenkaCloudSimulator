@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"slices"
 	"time"
 
 	"github.com/crewjam/saml"
@@ -91,12 +90,14 @@ func (f *FederatedSignIn) logout(w http.ResponseWriter, r *http.Request, domain 
 }
 
 // signOutAddress returns the address to which a client's sign-out leads now.
-func (f *FederatedSignIn) signOutAddress(ctx context.Context, pool, id, address string) (*url.URL, error) {
-	client, err := f.client(ctx, pool, id)
-	switch {
-	case err != nil:
+func signOutAddress(ctx context.Context, pools poolCaller, pool, id, asked string) (*url.URL, error) {
+	client, err := findClient(ctx, pools, pool, id)
+	if err != nil {
 		return nil, err
-	case !slices.Contains(client.LogoutURLs, address):
+	}
+	address := registered(client.LogoutURLs, asked)
+	switch {
+	case address == "":
 		return nil, refuse("logout_uri is not a sign-out URL of this client.")
 	case !linkable(address):
 		return nil, refuse("logout_uri is not an HTTP or HTTPS address, and the page that ends the sign-out cannot open another one.")
@@ -111,24 +112,31 @@ func (f *FederatedSignIn) signOut(w http.ResponseWriter, r *http.Request, domain
 	if err != nil || len(q["client_id"]) != 1 || len(q["logout_uri"]) != 1 {
 		return nil, refuse("A sign-out needs one client_id and one logout_uri.")
 	}
-	pool, err := f.pool(r.Context(), domain)
-	if err != nil {
-		return nil, err
-	}
-	target, err := f.signOutAddress(r.Context(), pool.Id, q.Get("client_id"), q.Get("logout_uri"))
-	if err != nil {
-		return nil, err
-	}
-	session, ok := f.session(r, domain, pool.Id)
-	if ok {
+	var pool userPool
+	var target *url.URL
+	var session federatedSession
+	var ok bool
+	err = f.decide(r.Context(), func(pools ReservedPools) (err error) {
+		if pool, err = findPool(r.Context(), pools, domain); err != nil {
+			return err
+		}
+		if target, err = signOutAddress(r.Context(), pools, pool.Id, q.Get("client_id"), q.Get("logout_uri")); err != nil {
+			return err
+		}
+		if session, ok = f.session(r, domain, pool.Id); !ok {
+			return nil
+		}
 		// A provider that was removed or replaced since the sign-in does not know
 		// the session. Another one with its name must not receive it either.
-		provider, err := f.provider(r.Context(), pool.Id, session.provider)
-		var gone refusal
-		if err != nil && !errors.As(err, &gone) {
-			return nil, err // The browser keeps its session and can try again.
-		}
+		provider, err := findProvider(r.Context(), pools, pool.Id, session.provider)
 		ok = err == nil && provider.ProviderType == "SAML" && provider.trustedMetadata() == session.trust && signsOut(provider)
+		if errors.As(err, new(refusal)) {
+			return nil
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err // The browser keeps its session and can try again.
 	}
 	if !ok || session.idp.SignoutURL == "" {
 		f.mu.Lock()
@@ -186,14 +194,17 @@ func (f *FederatedSignIn) finishLogout(w http.ResponseWriter, r *http.Request, d
 		return refuse("The identity provider did not confirm the sign-out.")
 	}
 	// The client can have lost the address while the browser was away.
-	pool, err := f.pool(r.Context(), domain)
-	if err != nil {
+	var target *url.URL
+	err = f.decide(r.Context(), func(pools ReservedPools) error {
+		pool, err := findPool(r.Context(), pools, domain)
+		if err == nil && pool.Id != pending.pool {
+			err = refuse("The domain moved to another user pool during the sign-out.")
+		}
+		if err == nil {
+			target, err = signOutAddress(r.Context(), pools, pool.Id, pending.client, pending.address)
+		}
 		return err
-	}
-	if pool.Id != pending.pool {
-		return refuse("The domain moved to another user pool during the sign-out.")
-	}
-	target, err := f.signOutAddress(r.Context(), pool.Id, pending.client, pending.address)
+	})
 	if err != nil {
 		return err
 	}

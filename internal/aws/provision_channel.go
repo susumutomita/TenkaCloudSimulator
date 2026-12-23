@@ -77,6 +77,7 @@ type channelWork struct {
 	stop         context.CancelFunc
 	done         chan struct{}
 	body         []byte // the answer, or nil if the simulator stopped before it
+	deleted      bool   // The queue does not hold the message any more.
 }
 
 // ended waits for the end of the work. It reports false if ctx ends before.
@@ -163,7 +164,7 @@ func (c *provisionChannel) expect(ctx context.Context, region string, form url.V
 		return err
 	}
 	action := form.Get("Action")
-	needed := asksTenka(template, region)
+	needed := provision.AsksTenka(template)
 	switch action {
 	case "CreateStack":
 	case "UpdateStack", "DeleteStack", "RollbackStack", "CancelUpdateStack", "ContinueUpdateRollback", "ExecuteChangeSet":
@@ -182,12 +183,6 @@ func (c *provisionChannel) expect(ctx context.Context, region string, form url.V
 		return nil
 	}
 	return c.open(ctx, region)
-}
-
-// asksTenka reports whether a resource of the template sends its requests to Tenka.
-func asksTenka(text []byte, region string) bool {
-	template, err := provision.Parse(text, region)
-	return err == nil && template.Calls(provisionName)
 }
 
 // affected reports whether the change of a stack that exists can cause a request:
@@ -228,7 +223,7 @@ func (c *provisionChannel) affected(ctx context.Context, region string, form url
 			question.Set("ChangeSetName", change)
 		}
 		template, err := c.emulator.presentTemplate(ctx, region, question)
-		if err != nil || asksTenka(template, region) {
+		if err != nil || provision.AsksTenka(template) {
 			return err == nil, err
 		}
 	}
@@ -507,8 +502,14 @@ func (c *provisionChannel) deliver(region, queue string, message queuedMessage) 
 			}
 		}
 	}()
-	if c.answer(c.ctx, region, message.sent(), []byte(message.Body)) == nil {
-		_ = c.sqs(c.ctx, region, "DeleteMessage", map[string]string{"QueueUrl": queue, "ReceiptHandle": message.ReceiptHandle}, nil)
+	if c.answer(c.ctx, region, message.sent(), []byte(message.Body)) != nil {
+		return
+	}
+	err := c.sqs(c.ctx, region, "DeleteMessage", map[string]string{"QueueUrl": queue, "ReceiptHandle": message.ReceiptHandle}, nil)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if work := c.requests[sha256.Sum256([]byte(message.Body))]; work != nil {
+		work.deleted = err == nil
 	}
 }
 
@@ -634,8 +635,11 @@ func (c *provisionChannel) result(ctx context.Context, region string, request cu
 		}
 		return known.body, nil
 	}
+	if !c.keep(id, work) {
+		c.mu.Unlock()
+		return nil, errors.New("there is no room for another answer")
+	}
 	before := slices.Clone(c.active[resource])
-	c.keep(id, work)
 	c.active[resource] = append(c.active[resource], work)
 	c.mu.Unlock()
 	defer func() {
@@ -669,9 +673,11 @@ func (c *provisionChannel) result(ctx context.Context, region string, request cu
 	return body, err
 }
 
-// keep remembers a request. It forgets those whose stacks no longer wait, and
-// the one with the least time left if there are too many. The caller holds mu.
-func (c *provisionChannel) keep(id [sha256.Size]byte, work *channelWork) {
+// keep remembers a request and reports whether there is room for it. It forgets
+// the requests whose stacks no longer wait. If there are still too many, it
+// forgets the one with the least time left whose message is deleted. The queue
+// can deliver any other message again. The caller holds mu.
+func (c *provisionChannel) keep(id [sha256.Size]byte, work *channelWork) bool {
 	now := time.Now()
 	maps.DeleteFunc(c.requests, func(_ [sha256.Size]byte, known *channelWork) bool {
 		return known.body != nil && now.After(known.expiry)
@@ -680,13 +686,17 @@ func (c *provisionChannel) keep(id [sha256.Size]byte, work *channelWork) {
 		var oldest [sha256.Size]byte
 		var first *channelWork
 		for id, known := range c.requests {
-			if known.body != nil && (first == nil || known.expiry.Before(first.expiry)) {
+			if known.deleted && (first == nil || known.expiry.Before(first.expiry)) {
 				oldest, first = id, known
 			}
+		}
+		if first == nil {
+			return false
 		}
 		delete(c.requests, oldest)
 	}
 	c.requests[id] = work
+	return true
 }
 
 // check returns why a request gets no work. Such a request must not end the work
@@ -704,7 +714,7 @@ func (c *provisionChannel) check(request customRequest) error {
 	case !provision.Sealed(request.ResourceProperties, provision.RequestSeal(c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)):
 		return provision.NewFault(answers, "TenkaSeal", "the request does not come from a template that Tenka prepared for this stack")
 	case !slices.Contains([]string{provision.DeploymentType, provision.MFAType, provision.TagsType,
-		provision.FunctionURLType, provision.WebACLLoggingType, provision.DomainType}, request.ResourceType):
+		provision.FunctionURLType, provision.WebACLLoggingType, provision.WebACLSettingsType, provision.DomainType}, request.ResourceType):
 		return provision.NewFault(answers, "ResourceType", "unknown resource type")
 	}
 	return nil
@@ -779,7 +789,8 @@ func (r customResponse) refuse(err error) ([]byte, error) {
 func (c *provisionChannel) provision(ctx context.Context, region string, request customRequest) (physical string, data map[string]any, err error) {
 	switch {
 	case request.ResourceType == provision.DeploymentType && request.RequestType == "Delete" && !strings.HasPrefix(request.PhysicalResourceId, writtenPrefix):
-		// The deployment never stored a file. Its properties can be invalid.
+		// Its properties can be invalid.
+		request.keepsFiles("its creation failed")
 		return request.PhysicalResourceId, nil, nil
 	case request.ResourceType == provision.DeploymentType:
 		return c.deployBucket(ctx, region, request)
@@ -787,6 +798,8 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 		return c.functionURL(ctx, region, request)
 	case request.ResourceType == provision.WebACLLoggingType:
 		return c.webACLLogging(ctx, region, request)
+	case request.ResourceType == provision.WebACLSettingsType:
+		return request.PhysicalResourceId, nil, c.webACLSettings(ctx, region, request)
 	case request.ResourceType == provision.DomainType:
 		return distributionDomain(request)
 	case request.ResourceType == provision.TagsType && request.RequestType == "Delete":

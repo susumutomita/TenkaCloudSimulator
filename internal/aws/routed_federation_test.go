@@ -359,13 +359,13 @@ func TestEveryPathToThePoolsWaitsForARepair(t *testing.T) {
 			}
 		},
 		"after a sign-in": func(d readersDesk, first func(context.Context) *httptest.ResponseRecorder) {
-			if w := first(t.Context()); w.Code != http.StatusBadGateway {
+			if w := first(briefly(t)); w.Code != http.StatusBadGateway {
 				t.Fatalf("a sign-in without a restored pool: %d %s", w.Code, w.Body)
 			}
 		},
 	} {
 		d := openReadersDesk(t)
-		endpoints, err := d.routes.BrowserInventory(t.Context())
+		endpoints, err := d.routes.BrowserInventory(briefly(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -400,11 +400,11 @@ func TestEveryPathToThePoolsWaitsForARepair(t *testing.T) {
 			t.Errorf("%s: the answer of a provider got %d %s", name, w.Code, w.Body)
 		}
 		done()
-		if _, err := d.routes.BrowserInventory(t.Context()); err != nil {
+		if _, err := d.routes.BrowserInventory(briefly(t)); err != nil {
 			t.Errorf("%s: the names of the endpoints got lost: %v", name, err)
 		}
 		waiting := make(chan *httptest.ResponseRecorder, 1)
-		go func() { waiting <- callback(t.Context()) }()
+		go func() { waiting <- callback(briefly(t)) }()
 		time.Sleep(50 * time.Millisecond)
 		if others := d.others(); len(others) != 0 {
 			t.Errorf("%s: %q reached the emulator", name, others)
@@ -415,7 +415,7 @@ func TestEveryPathToThePoolsWaitsForARepair(t *testing.T) {
 			t.Errorf("%s: the waiting sign-in got %d %s", name, w.Code, w.Body)
 		}
 		for way, call := range ways {
-			if w := call(t.Context()); w.Code != http.StatusOK && w.Code != http.StatusFound {
+			if w := call(briefly(t)); w.Code != http.StatusOK && w.Code != http.StatusFound {
 				t.Errorf("%s: afterwards the %s got %d %s", name, way, w.Code, w.Body)
 			}
 		}
@@ -443,7 +443,7 @@ func TestALateImportDoesNotBlockTheNextSignIn(t *testing.T) {
 		leave()
 		second := d.begin("ann")
 		done := make(chan *httptest.ResponseRecorder, 1)
-		go func() { done <- second(t.Context()) }()
+		go func() { done <- second(briefly(t)) }()
 		select {
 		case w := <-done:
 			t.Fatalf("%s: the next sign-in did not wait for the job: %d %s", name, w.Code, w.Body)
@@ -475,7 +475,7 @@ func TestASignInWithoutAUsableImportRoleSaysWhy(t *testing.T) {
 
 func TestAReservedPoolEndsAWaitWithItsOwnError(t *testing.T) {
 	pools := emulatorPools{&localEmulator{}}
-	_, release, err := pools.Reserve(t.Context())
+	_, release, err := pools.Reserve(briefly(t))
 	if err != nil {
 		t.Fatal(err)
 	}

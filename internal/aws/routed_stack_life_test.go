@@ -23,15 +23,16 @@ type lifeBackend struct {
 	t        *testing.T
 	kind     string // of the client's creation: CreateChangeSet or CreateStack
 	template string
-	creation string            // the creation that made the stack
-	status   string            // of the stack; empty without one
-	lost     map[string]string // operation to what happens to its next call
-	calls    []string          // operation and stack
-	owned    map[string]any    // logging configurations and MFA policies
-	denied   string            // the owner refuses a logging configuration of this web ACL
-	budget   int               // how many calls for Tenka's part still get an answer
-	foreign  int               // how many reads show the logging configuration of somebody else
-	forgets  bool              // a deleted stack is unknown at once
+	creation string                 // the creation that made the stack
+	status   string                 // of the stack; empty without one
+	lost     map[string]string      // operation to what happens to its next call
+	calls    []string               // operation and stack
+	owned    map[string]any         // logging configurations and MFA policies
+	denied   string                 // the owner refuses a logging configuration of this web ACL
+	budget   int                    // how many calls for Tenka's part still get an answer
+	foreign  int                    // how many reads show the logging configuration of somebody else
+	forgets  bool                   // a deleted stack is unknown at once
+	during   func(operation string) // runs before each answer
 }
 
 const (
@@ -102,6 +103,9 @@ func (b *lifeBackend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, target, _ := strings.Cut(r.Header.Get("X-Amz-Target"), ".")
 	operation := form.Get("Action") + target
 	b.calls = append(b.calls, strings.TrimSpace(operation+" "+form.Get("StackName")))
+	if b.during != nil {
+		b.during(operation)
+	}
 	fate := b.lost[operation]
 	delete(b.lost, operation)
 	answer := httptest.NewRecorder()
@@ -351,6 +355,37 @@ func TestAnExecutionIsRepeatedOnlyAfterALookAtTheStack(t *testing.T) {
 			t.Errorf("%d %s, want %d, sent %v", w.Code, w.Body, want, b.sent())
 		}
 	}
+	// The late answer belongs to that one request. A different one gets its own answer
+	// and leaves the late one.
+	b, _, send = newLife(t, "CreateChangeSet", lifeTemplate(false, 1))
+	send(b.ask("CreateChangeSet"))
+	kept := b.ask("ExecuteChangeSet")
+	kept.Set("DisableRollback", "true")
+	if w := send(kept); w.Code != http.StatusBadRequest || b.status != stackInReview {
+		t.Errorf("a first execution that keeps failed resources: %d %s, calls %v", w.Code, w.Body, b.calls)
+	}
+	b.lost["ExecuteChangeSet"] = "after cut"
+	send(b.ask("ExecuteChangeSet"))
+	b.calls = nil
+	for name, change := range map[string]func(form url.Values){
+		"keeps failed resources": func(form url.Values) { form.Set("DisableRollback", "true") },
+		"names no change set":    func(form url.Values) { form.Del("ChangeSetName") },
+		"has another token":      func(form url.Values) { form.Set("ClientRequestToken", "another") },
+	} {
+		form := b.ask("ExecuteChangeSet")
+		change(form)
+		if w := send(form); w.Code != http.StatusBadRequest || slices.Contains(b.calls, "ExecuteChangeSet "+lifeStack) {
+			t.Errorf("an execution that %s: %d %s, calls %v", name, w.Code, w.Body, b.calls)
+		}
+	}
+	exact := b.ask("ExecuteChangeSet")
+	exact.Set("StackName", lifeStack)
+	exact.Set("ChangeSetName", lifeChange)
+	for _, want := range []int{http.StatusOK, http.StatusBadRequest} {
+		if w := send(exact); w.Code != want || slices.Contains(b.calls, "ExecuteChangeSet "+lifeStack) {
+			t.Errorf("%d %s, want %d, calls %v", w.Code, w.Body, want, b.calls)
+		}
+	}
 }
 
 // A list that leaves a resource out is no answer. The stack waits for a whole one. A
@@ -550,15 +585,78 @@ func TestAChangeSetThatIsGoneFreesItsNames(t *testing.T) {
 	if w := send(b.ask("CreateChangeSet")); w.Code != http.StatusOK {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
-	// After an execution without an answer, a change set can be gone because it ran.
-	b.lost["ExecuteChangeSet"], b.lost["DeleteChangeSet"] = "before cut", "before unknown"
-	send(b.ask("ExecuteChangeSet"))
-	if send(b.ask("DeleteChangeSet")); rs.plans[lifeStack] == nil {
-		t.Errorf("plans %v, calls %v", rs.plans, b.calls)
+	// After an execution without an answer, a change set can also be gone because it ran,
+	// even since the last look. Only a stack that is still in review has not run it.
+	for name, test := range map[string]struct {
+		during func(b *lifeBackend) // the second deletion of the change set
+		freed  bool
+	}{
+		"the stack is in review":  {func(*lifeBackend) {}, true},
+		"the change set runs now": {func(b *lifeBackend) { b.creation, b.status = "it has run", "CREATE_COMPLETE" }, false},
+		"nobody shows the stack":  {func(b *lifeBackend) { b.lost["DescribeStacks"] = "before unavailable" }, false},
+	} {
+		b, rs, send := newLife(t, "CreateChangeSet", lifeTemplate(false, 1))
+		send(b.ask("CreateChangeSet"))
+		b.lost["ExecuteChangeSet"], b.lost["DeleteChangeSet"] = "before cut", "after cut"
+		send(b.ask("ExecuteChangeSet"))
+		if w := send(b.ask("DeleteChangeSet")); w.Code < 500 || rs.plans[lifeStack] == nil {
+			t.Fatalf("%s: %d %s, plans %v", name, w.Code, w.Body, rs.plans)
+		}
+		b.lost["DeleteChangeSet"] = "before unknown"
+		b.during = func(operation string) {
+			if operation == "DeleteChangeSet" {
+				test.during(b)
+			}
+		}
+		if send(b.ask("DeleteChangeSet")); (rs.plans[lifeStack] == nil) != test.freed {
+			t.Errorf("%s: plans %v, calls %v", name, rs.plans, b.calls)
+		}
+		b.during = nil
+		if b.status != stackInReview {
+			if w := send(b.ask("DescribeStacks")); w.Code != http.StatusOK || len(b.owned) != 1 {
+				t.Errorf("%s: %d %s, Tenka's part %v", name, w.Code, w.Body, b.owned)
+			}
+			continue
+		}
+		if send(b.ask("DeleteChangeSet")); len(rs.plans) != 0 {
+			t.Errorf("%s: plans %v, calls %v", name, rs.plans, b.calls)
+		}
+		if w := send(b.ask("CreateChangeSet")); w.Code != http.StatusOK {
+			t.Errorf("%s: the names are not free: %d %s", name, w.Code, w.Body)
+		}
 	}
-	send(b.ask("ExecuteChangeSet"))
-	if w := send(b.ask("DeleteChangeSet")); w.Code != http.StatusBadRequest || rs.plans[lifeStack] == nil {
-		t.Errorf("%d %s, plans %v", w.Code, w.Body, rs.plans)
+}
+
+// The creation of another stack got no answer, and it has the same name for its
+// change set. An exact ARN of this stack is still about this stack.
+func TestAnExactARNIsNotAboutAnUnconfirmedCreation(t *testing.T) {
+	b, rs, send := newLife(t, "CreateChangeSet", lifeTemplate(false, 1))
+	send(b.ask("CreateChangeSet"))
+	other := b.ask("CreateChangeSet")
+	other.Set("StackName", "Other")
+	b.lost["CreateChangeSet"] = "before cut"
+	if w := send(other); w.Code < 400 || len(rs.plans) != 2 {
+		t.Fatalf("%d %s, plans %v", w.Code, w.Body, rs.plans)
+	}
+	b.calls = nil
+	for _, action := range []string{"DescribeChangeSet", "ExecuteChangeSet"} {
+		for _, stack := range []string{"", lifeStack} {
+			form := cfnFields(action, stack)
+			if stack == "" {
+				form.Del("StackName")
+			}
+			form.Set("ChangeSetName", lifeChange)
+			want := http.StatusOK
+			if action == "ExecuteChangeSet" && stack != "" {
+				want = http.StatusBadRequest // It has run.
+			}
+			if w := send(form); w.Code != want {
+				t.Errorf("%s of stack %q: %d %s", action, stack, w.Code, w.Body)
+			}
+		}
+	}
+	if len(rs.plans) != 2 || slices.Contains(b.calls, "CreateChangeSet Other") {
+		t.Errorf("plans %v, calls %v", rs.plans, b.calls)
 	}
 }
 
@@ -623,20 +721,48 @@ func TestADeletionThatBeginsEndsTheCreation(t *testing.T) {
 	}
 }
 
-// The emulator confirms the deletion of a stack with pools only later. An answer
-// that does not arrive is no confirmation, and an unknown stack is one.
-func TestADeletionOfPoolsNeedsItsConfirmation(t *testing.T) {
-	b, rs, send := newLife(t, "CreateStack", lifeTemplate(true, 1))
-	send(b.ask("CreateStack"))
-	b.forgets, b.lost["DescribeStacks"] = true, "before unavailable"
-	if w := send(b.ask("DeleteStack")); w.Code != http.StatusBadRequest || rs.plans[lifeStack] == nil {
-		t.Errorf("%d %s, plans %v", w.Code, w.Body, rs.plans)
-	}
-	b, rs, send = newLife(t, "CreateStack", lifeTemplate(true, 1))
-	send(b.ask("CreateStack"))
-	b.forgets = true
-	if w := send(b.ask("DeleteStack")); w.Code != http.StatusOK || len(rs.plans) != 0 {
-		t.Errorf("%d %s, plans %v", w.Code, w.Body, rs.plans)
+// The emulator confirms the deletion of a stack only later, or never. An answer that
+// does not arrive is no confirmation, and an unknown stack is one.
+func TestADeletionNeedsItsConfirmation(t *testing.T) {
+	for _, pools := range []bool{false, true} {
+		for name, test := range map[string]struct {
+			after func(b *lifeBackend, look int) // before each look at the stack after its deletion
+			want  int
+		}{
+			"no answer":        {func(b *lifeBackend, _ int) { b.lost["DescribeStacks"] = "before unavailable" }, http.StatusBadRequest},
+			"a failure":        {func(b *lifeBackend, _ int) { b.status = "DELETE_FAILED" }, http.StatusBadRequest},
+			"nothing happened": {func(b *lifeBackend, _ int) { b.status = "CREATE_COMPLETE" }, http.StatusBadRequest},
+			"a later end": {func(b *lifeBackend, look int) {
+				b.status = []string{"DELETE_IN_PROGRESS", "DELETE_COMPLETE"}[min(look, 1)]
+			}, http.StatusOK},
+			"an unknown stack": {func(b *lifeBackend, _ int) { b.status = "" }, http.StatusOK},
+		} {
+			b, rs, send := newLife(t, "CreateChangeSet", lifeTemplate(pools, 1))
+			send(b.ask("CreateChangeSet"))
+			send(b.ask("ExecuteChangeSet"))
+			looks := -1
+			b.during = func(operation string) {
+				if operation == "DeleteStack" {
+					looks = 0
+				} else if operation == "DescribeStacks" && looks >= 0 {
+					test.after(b, looks)
+					looks++
+				}
+			}
+			if w := send(b.ask("DeleteStack")); w.Code != test.want || (len(rs.plans) == 0) != (test.want == http.StatusOK) {
+				t.Errorf("pools %v, %s: %d %s, plans %v", pools, name, w.Code, w.Body, rs.plans)
+			}
+			b.during = nil
+			if len(rs.plans) == 0 {
+				continue
+			}
+			if w := send(b.ask("DescribeStacks")); w.Code != http.StatusBadRequest {
+				t.Errorf("pools %v, %s: a stack without its deletion was shown: %d %s", pools, name, w.Code, w.Body)
+			}
+			if w := send(b.ask("DeleteStack")); w.Code != http.StatusOK || len(rs.plans) != 0 {
+				t.Errorf("pools %v, %s: %d %s, plans %v", pools, name, w.Code, w.Body, rs.plans)
+			}
+		}
 	}
 }
 
@@ -651,6 +777,19 @@ func TestAConfigurationOfSomebodyElseStopsTheRollback(t *testing.T) {
 	}
 	if w := send(b.ask("DeleteStack")); w.Code != http.StatusOK || len(rs.plans)+len(b.owned) != 0 {
 		t.Errorf("%d %s, Tenka's part %v", w.Code, w.Body, b.owned)
+	}
+}
+
+// CloudFormation reads the escapes of a template. So a factor with an escape is a part
+// of Tenka, too, and the caller gets the own text back.
+func TestAFactorWithAnEscapeIsAPartOfTenka(t *testing.T) {
+	template := strings.Replace(lifeTemplate(true, 1), "SOFTWARE_TOKEN_MFA", `"SOFTWARE_TOKEN_MF\x41"`, 1)
+	b, _, send := newLife(t, "CreateStack", template)
+	if w := send(b.ask("CreateStack")); w.Code != http.StatusOK || len(b.owned) != 1 || strings.Contains(b.creation, "EnabledMfas") {
+		t.Fatalf("%d %s, Tenka's part %v, sent %s", w.Code, w.Body, b.owned, b.creation)
+	}
+	if w := send(b.ask("GetTemplate")); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "<TemplateBody>"+xmlText(template)+"</TemplateBody>") {
+		t.Errorf("%d %s", w.Code, w.Body)
 	}
 }
 
@@ -716,7 +855,7 @@ func TestASlowCompositeStackFinishesOverSeveralRequests(t *testing.T) {
 		pools        bool
 		count, calls int // of the items, and of the calls that one request can make
 	}{
-		"eight pools": {"CreateStack", true, 8, 7}, "six logging configurations": {"CreateChangeSet", false, 6, 4},
+		"eight pools": {"CreateStack", true, 8, 7}, "a pool, two calls": {"CreateStack", true, 1, 2}, "a pool, one call": {"CreateStack", true, 1, 1}, "six logging configurations": {"CreateChangeSet", false, 6, 4},
 		"a logging configuration without its last read": {"CreateChangeSet", false, 3, 2},
 	} {
 		b, rs, send := newLife(t, test.kind, lifeTemplate(test.pools, test.count))

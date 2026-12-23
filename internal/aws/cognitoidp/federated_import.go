@@ -85,7 +85,7 @@ func (f *FederatedSignIn) create(ctx context.Context, pool userPool, trigger str
 
 // unfinished is the failure of a first sign-in that can have left its user.
 // Without its identity, that user would block the next sign-in. remove returns
-// nil when nothing of this sign-in is left.
+// nil or errReplaced when nothing of this sign-in is left.
 type unfinished struct {
 	error
 	remove func(context.Context) error
@@ -94,13 +94,20 @@ type unfinished struct {
 func (e unfinished) Unwrap() error { return e.error }
 
 // undo removes the user of a failed first sign-in, also if the browser has left.
+// The answer to the browser is the failure, or that somebody has replaced or
+// removed this user.
 func undo(ctx context.Context, failure error, remove func(context.Context) error) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	if err := remove(ctx); err != nil {
+	err := remove(ctx)
+	switch {
+	case err == nil:
+		return failure
+	case errors.Is(err, errReplaced):
+		return err
+	default:
 		return unfinished{errors.Join(failure, err), remove}
 	}
-	return failure
 }
 
 // discard removes the user that this sign-in made, and leaves any other one.
@@ -108,7 +115,7 @@ func (f *FederatedSignIn) discard(ctx context.Context, call triggerCall, own poo
 	err := f.change(ctx, call, own, func(ctx context.Context, pools ReservedPools, _ *poolUser) error {
 		return pools.Pool(ctx, "AdminDeleteUser", map[string]string{"UserPoolId": call.pool, "Username": call.user}, nil)
 	})
-	if errors.Is(err, errReplaced) || ownerSays(err, "ResourceNotFoundException") { // Somebody has deleted the pool.
+	if ownerSays(err, "ResourceNotFoundException") { // Somebody has deleted the pool.
 		return nil
 	}
 	return err

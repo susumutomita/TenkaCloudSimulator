@@ -111,7 +111,7 @@ func TestAnAnswerMeetsAShortTimeout(t *testing.T) {
 			}
 			first = false
 			s.mu.Unlock()
-			<-r.Context().Done()
+			left(t, r)
 			s.mu.Lock()
 			return true
 		})
@@ -241,17 +241,66 @@ func TestAnswersAreKeptForALimitedTime(t *testing.T) {
 	channel := newProvisionChannel(nil)
 	now := time.Now()
 	id := func(i int) [sha256.Size]byte { return sha256.Sum256(fmt.Append(nil, i)) }
-	channel.keep(id(0), &channelWork{expiry: now.Add(-time.Second), body: []byte("ended")})
-	channel.keep(id(1), &channelWork{expiry: now.Add(-time.Second)}) // It still works.
-	channel.keep(id(2), &channelWork{expiry: now.Add(time.Minute), body: []byte("first")})
-	if len(channel.requests) != 2 || channel.requests[id(0)] != nil {
+	keep := func(i int, work channelWork) bool { return channel.keep(id(i), &work) }
+	if !keep(0, channelWork{expiry: now.Add(-time.Second), body: []byte("ended")}) || !keep(1, channelWork{expiry: now.Add(-time.Second)}) || // The second one still works.
+		!keep(2, channelWork{expiry: now.Add(time.Minute), body: []byte("in the queue")}) || !keep(3, channelWork{expiry: now.Add(2 * time.Minute), body: []byte("deleted"), deleted: true}) {
+		t.Fatal("no room for the first answers")
+	}
+	if len(channel.requests) != 3 || channel.requests[id(0)] != nil {
 		t.Fatalf("kept %v", channel.requests)
 	}
-	for i := 3; i < channelRequests+10; i++ {
-		channel.keep(id(i), &channelWork{expiry: now.Add(time.Hour), body: []byte("later")})
+	for i := 4; i <= channelRequests; i++ {
+		if !keep(i, channelWork{expiry: now.Add(time.Hour), body: []byte("later"), deleted: i == 4}) {
+			t.Fatalf("no room for the answer %d", i)
+		}
 	}
-	if len(channel.requests) != channelRequests || channel.requests[id(1)] == nil || channel.requests[id(2)] != nil || channel.requests[id(channelRequests+9)] == nil {
-		t.Errorf("kept %d answers", len(channel.requests))
+	for i := channelRequests + 1; i < channelRequests+3; i++ {
+		if !keep(i, channelWork{expiry: now.Add(time.Second), body: []byte("in the queue")}) || len(channel.requests) != channelRequests || channel.requests[id(3)] != nil || (channel.requests[id(4)] == nil) != (i == channelRequests+2) {
+			t.Errorf("the request %d: %d are kept", i, len(channel.requests))
+		}
+	}
+	// The queue can deliver every other message again.
+	if keep(channelRequests+3, channelWork{}) || len(channel.requests) != channelRequests || channel.requests[id(1)] == nil || channel.requests[id(2)] == nil {
+		t.Errorf("an answer was lost, %d are kept", len(channel.requests))
+	}
+}
+
+// The loss of a deletion must not repeat the work, however many other requests
+// arrive before the queue delivers the message again.
+func TestAnAnswerIsKeptWhileTheQueueHoldsItsMessage(t *testing.T) {
+	s := newDeploymentStage(t)
+	s.during("CREATE_IN_PROGRESS")
+	s.failing["DeleteMessage"] = 1
+	first, second := s.deployment(t, "first", deploymentProperties("ServiceTimeout", "120")), s.deployment(t, "second", deploymentProperties())
+	s.open(t, first)
+	s.until(t, 5*time.Second, "a lost deletion", func() bool { return s.failing["DeleteMessage"] == 0 })
+	s.channel.mu.Lock()
+	for i := range channelRequests - 1 {
+		s.channel.requests[sha256.Sum256(fmt.Append(nil, i))] = &channelWork{expiry: time.Now().Add(time.Hour), body: []byte("other")}
+	}
+	s.channel.mu.Unlock()
+	if err := s.channel.answer(t.Context(), "us-east-1", time.Now(), []byte(second)); err == nil || len(s.answers) != 1 || len(s.started) != 1 || s.channel.count() != 0 {
+		t.Fatalf("a request without room: %v, answers %+v, invalidations %q", err, s.answers, s.started)
+	}
+	deliver := func(message string, receipts int) {
+		t.Helper()
+		s.mu.Lock()
+		s.messages = []string{message}
+		s.mu.Unlock()
+		s.until(t, 5*time.Second, "another delivery", func() bool {
+			s.channel.mu.Lock()
+			defer s.channel.mu.Unlock()
+			work := s.channel.requests[sha256.Sum256([]byte(message))]
+			return len(s.removed) == receipts && work != nil && work.deleted
+		})
+	}
+	deliver(first, 1)
+	if len(s.started) != 1 || len(s.paths) != 2 || !reflect.DeepEqual(s.answers[0], s.answers[1]) || s.answers[0].Status != "SUCCESS" {
+		t.Errorf("invalidations %q, writes %q, answers %+v", s.started, s.paths, s.answers)
+	}
+	deliver(second, 2)
+	if len(s.started) != 2 || s.answers[2].RequestId != "second" || s.answers[2].Status != "SUCCESS" {
+		t.Errorf("invalidations %q, answers %+v", s.started, s.answers)
 	}
 }
 
@@ -363,7 +412,7 @@ func TestAWaitEndsWithTheLastCompleteAnswer(t *testing.T) {
 		if attempts++; attempts == 1 {
 			return errForeign
 		}
-		<-ctx.Done()
+		soon(t, "the end of an attempt", ctx.Done())
 		return errUnread
 	})
 	if err != errForeign || attempts != 2 {

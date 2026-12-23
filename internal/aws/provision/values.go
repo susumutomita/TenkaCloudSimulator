@@ -13,6 +13,7 @@ import (
 type Values struct {
 	template   *Template
 	parameters map[string]string
+	arns       map[string]string // of resources, by logical ID
 }
 
 // Values returns the values for one request. given holds the parameters whose
@@ -31,7 +32,7 @@ func (t *Template) Values(given map[string]string, kept []string) Values {
 			parameters[name] = text
 		}
 	}
-	return Values{t, parameters}
+	return Values{template: t, parameters: parameters}
 }
 
 // scalar returns the text of a constant as CloudFormation compares it.
@@ -170,4 +171,41 @@ func (v Values) decide(value any, depth int) (holds, known bool) {
 		}
 	}
 	return false, false
+}
+
+// fixed returns a value with the results of its functions, as far as they are
+// known. The other functions stay.
+func (v Values) fixed(value any) any {
+	left := func(value any) bool { return fields(value)["Ref"] == noValue }
+	switch value := value.(type) {
+	case []any:
+		result := []any{}
+		for _, item := range value {
+			if item = v.fixed(item); !left(item) {
+				result = append(result, item)
+			}
+		}
+		return result
+	case map[string]any:
+		if branch, ok := v.branch(value); ok {
+			return v.fixed(branch)
+		}
+		if id, attribute := attributeOf(value); attribute == "Arn" && v.arns[id] != "" {
+			return v.arns[id]
+		}
+		if computed(value) {
+			if text, ok := v.text(value); ok {
+				return text
+			}
+			return value
+		}
+		result := make(map[string]any, len(value))
+		for name, item := range value {
+			if item = v.fixed(item); !left(item) {
+				result[name] = item
+			}
+		}
+		return result
+	}
+	return value
 }

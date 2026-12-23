@@ -666,6 +666,12 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		cfnError(w, err)
 		return true
 	}
+	left, err := routes.enterStacks(ctx, s, stack)
+	if err != nil {
+		cfnError(w, err)
+		return true
+	}
+	defer left()
 	return routes.finish(w, r, s, operator, body, func() (*http.Response, error) {
 		return routes.emulator.relay(ctx, r, s, &operator.signer, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 	})
@@ -713,6 +719,18 @@ func (routes *ServiceRoutes) enterPools(ctx context.Context, s sdkSignature, tar
 	}, nil
 }
 
+// enterStacks lets no composite stack begin until the answer to a request about
+// another stack is there. It refuses the request if one has begun since the
+// first look at the plans.
+func (routes *ServiceRoutes) enterStacks(ctx context.Context, s sdkSignature, stack url.Values) (leave func(), err error) {
+	if s.service != "cloudformation" || routes.stacks == nil {
+		return func() {}, nil
+	}
+	wait, cancel := context.WithTimeout(ctx, relayDeadline)
+	defer cancel()
+	return routes.stacks.admit(wait, s.region, stack)
+}
+
 // complete returns the request body with what the AWS Emulator needs and the
 // caller cannot know. It is the caller's own body in all other cases. stack is
 // the form of a CloudFormation request.
@@ -740,13 +758,13 @@ func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, re
 			return nil, err
 		}
 	} else {
-		if err := routes.emulator.guardUpdate(ctx, caller, region, form); err != nil {
+		var err error
+		if template, err = routes.emulator.guardUpdate(ctx, caller, region, form); err != nil {
 			return nil, ssmFailure{"ValidationError", err.Error()}
 		}
 		// An earlier policy can have prepared the template for this stack. A change
 		// set is read again when somebody executes it.
-		if action := form.Get("Action"); action == "CreateStack" || action == "UpdateStack" {
-			var err error
+		if action := form.Get("Action"); template == nil && (action == "CreateStack" || action == "UpdateStack") {
 			if template, _, err = routes.emulator.namedTemplate(ctx, caller, region, form); err != nil {
 				return nil, err
 			}

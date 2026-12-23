@@ -125,7 +125,9 @@ func (e *localEmulator) refusal(ctx context.Context, region string, principal ro
 			}
 		}
 	}
-	return "", nil
+	// The simulation finds a role by its name, so it can have used a new one.
+	_, err = e.readRole(ctx, region, principal)
+	return "", err
 }
 
 // stateContext adds the condition keys of a request to a simulation.
