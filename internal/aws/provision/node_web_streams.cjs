@@ -117,7 +117,9 @@ class Flow {
 
   // Tells the reader about the end.
   settle() {
-    if (!this.hold || this.state === "open") return;
+    if (this.state === "open") return;
+    this.queue = []; // Nobody can read it any more.
+    if (!this.hold) return;
     const {reads, closed} = this.hold;
     for (const read of reads.splice(0)) this.state === "closed" ? read.resolve({value: undefined, done: true}) : read.reject(this.error);
     this.state === "closed" ? closed.resolve() : closed.reject(this.error);

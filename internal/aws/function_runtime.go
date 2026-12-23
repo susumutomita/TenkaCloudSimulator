@@ -25,6 +25,7 @@ const (
 // container, which handles one event at a time.
 type functionRuntime struct {
 	function hostedFunction
+	handler  string // the first word of the command that the container runs
 
 	mu         sync.Mutex
 	change     chan struct{} // closed when anything below changes
@@ -319,7 +320,7 @@ func (r *functionRuntime) register(w http.ResponseWriter, request *http.Request,
 	r.changed()
 	r.mu.Unlock()
 	w.Header().Set(extensionToken, token)
-	runtimeAnswer(w, http.StatusOK, map[string]string{"functionName": r.function.name, "functionVersion": r.function.version, "handler": strings.Join(r.function.config.Command[:min(1, len(r.function.config.Command))], ""), "accountId": r.function.account})
+	runtimeAnswer(w, http.StatusOK, map[string]string{"functionName": r.function.name, "functionVersion": r.function.version, "handler": r.handler, "accountId": r.function.account})
 }
 
 func (r *functionRuntime) nextFor(w http.ResponseWriter, request *http.Request) {

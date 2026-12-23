@@ -9,8 +9,6 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
 // runtimeCall sends one request of a container.
@@ -94,7 +92,8 @@ func TestTheRuntimeAPIAnswersOneEventAtATime(t *testing.T) {
 
 func TestARuntimeIsReadyWithItsExtensions(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newFunctionRuntime(hostedFunction{name: "tides", version: "3", account: "000000000000", config: provision.ImageConfig{Command: []string{"app.handler", "x"}}})
+		r := newFunctionRuntime(hostedFunction{name: "tides", version: "3", account: "000000000000"})
+		r.handler = "app.handler"
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		ready := make(chan bool, 1)

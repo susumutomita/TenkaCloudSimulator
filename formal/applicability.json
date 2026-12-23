@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "fbb4ae47ee03201ef69a3391608cfb6992888699",
+  "base_sha": "40b2b8b294cb2f5453ed8095cfcbab68235c7510",
   "changes": [
     {
       "path": "README.md",
@@ -410,7 +410,7 @@
     },
     {
       "path": "internal/aws/function_containers_test.go",
-      "sha256": "7f77054841436b0f6d9710cb4a14a0dccfc0f26368a6887384e40559985a66c5",
+      "sha256": "3bf52718581b91dff1ddd21fc7074b678d4d15ee81079840fc300542fc5dccce",
       "disposition": "modeled",
       "reason": "Exercises a container with a network and a local Entra directory, and waits for the end of an event before it takes every place.",
       "models": [
@@ -474,7 +474,7 @@
     },
     {
       "path": "internal/aws/function_environment.go",
-      "sha256": "24e8bd9d0da53c0d99695fb41c716680662bbf6f1a6af729e8613b88a3bf5ef2",
+      "sha256": "3ce66a098765505501744c2100630954181ce18611858883ea70844e363b5fcd",
       "disposition": "modeled",
       "reason": "Keeps the two host names of the local Entra directory from the network of a container.",
       "models": [

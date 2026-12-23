@@ -5,6 +5,8 @@ import {getEventListeners} from "node:events";
 import http from "node:http";
 import {createRequire} from "node:module";
 import test from "node:test";
+import {setFlagsFromString} from "node:v8";
+import {runInNewContext} from "node:vm";
 
 const require = createRequire(import.meta.url);
 const stream = require("node:stream");
@@ -171,6 +173,38 @@ test("fetch stops when its signal aborts as an answer ends", async () => {
     http.request = request;
     server.close();
   }
+});
+
+test("a stream that has ended keeps no chunk that nobody has read", async () => {
+  setFlagsFromString("--expose-gc");
+  const collect = runInNewContext("gc");
+  const later = () => new Promise(resolve => setTimeout(resolve, 2));
+  const ends = {
+    cancel: ({stream}) => stream.cancel(),
+    "cancel of a reader": ({stream}) => stream.getReader().cancel(),
+    error: ({controller}) => controller.error(new Error("broken")),
+    nothing: () => {},
+  };
+  const seen = {}, ended = [];
+  for (const [name, end] of Object.entries(ends)) {
+    const one = {};
+    one.stream = new ReadableStream({start(controller) {
+      one.controller = controller;
+      const chunk = new Array(1000).fill(0);
+      one.chunk = new WeakRef(chunk);
+      controller.enqueue(chunk);
+    }});
+    ended.push(one);
+    await later();
+    await end(one);
+    for (let round = 0; round < 10 && one.chunk.deref(); round++) {
+      await later();
+      collect();
+    }
+    seen[name] = one.chunk.deref() === undefined;
+  }
+  assert.deepEqual(seen, {cancel: true, "cancel of a reader": true, error: true, nothing: false});
+  assert.equal(ended.length, 4); // They are all still there.
 });
 
 // Node.js sends while it reads. If it has a connection, it reads on after the
