@@ -305,6 +305,14 @@
     "UpdateGraphqlApi",
     "UpdateResolver"
   ],
+  "arc-zonal-shift": [
+    "CancelZonalShift",
+    "GetManagedResource",
+    "ListManagedResources",
+    "ListZonalShifts",
+    "StartZonalShift",
+    "UpdateZonalShift"
+  ],
   "artifact": [
     "GetAccountSettings",
     "GetReportMetadata",

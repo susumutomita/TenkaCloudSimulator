@@ -148,7 +148,11 @@ type Config struct {
 	// Region, or of the native CloudFront distributions, that a Firewall
 	// Manager policy of that resource type covers.
 	FirewallManagerResources func(ctx context.Context, tx *sql.Tx, resourceType, region string) ([]string, error)
-	KMSKey                   func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
+	// ZonalShiftResources lists, in Seq order, the native load balancers of a
+	// Region that have Availability Zones. Without it no resource is managed
+	// for zonal shifts.
+	ZonalShiftResources func(ctx context.Context, tx *sql.Tx, region string) ([]ZonalResource, error)
+	KMSKey              func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
 	// AppFlowTransfer copies S3 objects for an on-demand AppFlow run inside the caller's transaction.
 	AppFlowTransfer func(context.Context, *sql.Tx, AppFlowCopy) (AppFlowCopied, error)
 
@@ -498,6 +502,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == arcConfigModel || spec.Model == arcClusterModel {
 			if _, err := db.Exec(arcSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == arcZonalModel {
+			if _, err := db.Exec(arcZonalSchema); err != nil {
 				return nil, err
 			}
 		}

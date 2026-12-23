@@ -256,6 +256,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.ShieldResource = aws.LocalShieldResource
 	catalogConfig.LoadBalancerHealth = aws.LocalLoadBalancerHealth
 	catalogConfig.FirewallManagerResources = aws.LocalFirewallManagerResources
+	catalogConfig.ZonalShiftResources = aws.LocalZonalShiftResources
 	catalogConfig.ResourceExplorerInventory = aws.LocalResourceExplorerInventory
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
 	catalogConfig.ServiceCatalogStacks = aws.ServiceCatalogStacks(stacks)

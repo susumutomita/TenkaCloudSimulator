@@ -6331,6 +6331,8 @@
       "source_scope": [
         "internal/aws/catalog/appflow_profiles.go",
         "internal/aws/catalog/appflow_profiles_test.go",
+        "internal/aws/catalog/arc_zonal_shift.go",
+        "internal/aws/catalog/arc_zonal_shift_test.go",
         "internal/aws/catalog/batch_job_definitions.go",
         "internal/aws/catalog/canceled_writes_test.go",
         "internal/aws/catalog/chatbot_channels.go",
@@ -6354,6 +6356,7 @@
         "internal/aws/catalog/models/apprunner.json",
         "internal/aws/catalog/models/appstream.json",
         "internal/aws/catalog/models/appsync.json",
+        "internal/aws/catalog/models/arc-zonal-shift.json",
         "internal/aws/catalog/models/artifact.json",
         "internal/aws/catalog/models/athena.json",
         "internal/aws/catalog/models/auditmanager.json",
