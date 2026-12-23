@@ -256,7 +256,7 @@
     },
     {
       "path": "tools/console/test/emulator-resources.test.mjs",
-      "sha256": "1b81c7eff10f6fcb52faca5518658fa5d4a9c62cdf58f35e45fbd23cd5b29654",
+      "sha256": "7ef781aa84ff7a47ac666cf0af3b2f11e8e1ff9fd7873d96701a822fc9738888",
       "disposition": "modeled",
       "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
