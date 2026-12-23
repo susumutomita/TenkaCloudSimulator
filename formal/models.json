@@ -6688,7 +6688,12 @@
         "internal/aws/lattice_target.go",
         "internal/aws/catalog/models/pipes.json",
         "internal/aws/catalog/pipes.go",
-        "internal/aws/pipes_bridge.go"
+        "internal/aws/pipes_bridge.go",
+        "internal/aws/catalog/healthlake_fhir.go",
+        "internal/aws/catalog/healthlake_jobs.go",
+        "internal/aws/catalog/healthlake_search.go",
+        "internal/aws/catalog/healthlake_test.go",
+        "internal/aws/catalog/healthlake_types.go"
       ],
       "mutants": [
         {

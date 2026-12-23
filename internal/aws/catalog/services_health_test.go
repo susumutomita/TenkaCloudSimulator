@@ -179,7 +179,7 @@ func TestHealthLakeDatastoreLifecycle(t *testing.T) {
 		t.Fatalf("created %v", created.body)
 	}
 	if _, present := created.body["DatastoreEndpoint"]; present {
-		t.Fatal("the endpoint must not be reported")
+		t.Fatal("a request without a loopback socket has no endpoint to report")
 	}
 	if replay := h.json1("healthlake", "CreateFHIRDatastore", create); replay.body["DatastoreId"] != id {
 		t.Fatalf("replay %v", replay.body)
@@ -195,9 +195,6 @@ func TestHealthLakeDatastoreLifecycle(t *testing.T) {
 	}
 	if kms := props["SseConfiguration"].(map[string]any)["KmsEncryptionConfig"].(map[string]any); kms["CmkType"] != "AWS_OWNED_KMS_KEY" {
 		t.Fatalf("default encryption %v", props["SseConfiguration"])
-	}
-	if _, present := props["DatastoreEndpoint"]; present {
-		t.Fatal("the endpoint must not be reported")
 	}
 	keyed := h.json1("healthlake", "CreateFHIRDatastore", map[string]any{"DatastoreTypeVersion": "R4",
 		"SseConfiguration": map[string]any{"KmsEncryptionConfig": map[string]any{"CmkType": "CUSTOMER_MANAGED_KMS_KEY", "KmsKeyId": "alias/records"}}})
@@ -221,6 +218,10 @@ func TestHealthLakeDatastoreLifecycle(t *testing.T) {
 	}
 	if items := h.json1("healthlake", "ListFHIRDatastores", map[string]any{"Filter": map[string]any{"DatastoreStatus": "CREATING"}}).body["DatastorePropertiesList"].([]any); len(items) != 2 {
 		t.Fatalf("matching status filter %v", items)
+	}
+	h.now = h.now.Add(healthLakeActiveAfter)
+	if items := h.json1("healthlake", "ListFHIRDatastores", map[string]any{"Filter": map[string]any{"DatastoreStatus": "ACTIVE"}}).body["DatastorePropertiesList"].([]any); len(items) != 2 {
+		t.Fatalf("status filter after creation %v", items)
 	}
 	paged := h.json1("healthlake", "ListFHIRDatastores", map[string]any{"MaxResults": 1})
 	if len(paged.body["DatastorePropertiesList"].([]any)) != 1 || str(paged.body["NextToken"]) == "" {
@@ -252,7 +253,7 @@ func TestHealthLakeDatastoreLifecycle(t *testing.T) {
 	expect(t, h.json1("healthlake", "DeleteFHIRDatastore", map[string]any{"DatastoreId": id}), 400, "ResourceNotFoundException")
 }
 
-func TestHealthLakeFaultsAndUnboundOperations(t *testing.T) {
+func TestHealthLakeFaults(t *testing.T) {
 	h := healthHarness(t)
 	expect(t, h.json1("healthlake", "CreateFHIRDatastore", map[string]any{}), 400, "ValidationException")
 	expect(t, h.json1("healthlake", "CreateFHIRDatastore", map[string]any{"DatastoreTypeVersion": "R5"}), 400, "ValidationException")
@@ -264,9 +265,6 @@ func TestHealthLakeFaultsAndUnboundOperations(t *testing.T) {
 		expect(t, h.json1("healthlake", "CreateFHIRDatastore", map[string]any{"DatastoreTypeVersion": "R4"}), 200, "")
 	}
 	expect(t, h.json1("healthlake", "CreateFHIRDatastore", map[string]any{"DatastoreTypeVersion": "R4"}), 400, "ValidationException")
-	for _, op := range []string{"StartFHIRImportJob", "DescribeFHIRImportJob", "ListFHIRImportJobs", "StartFHIRExportJob", "DescribeFHIRExportJob", "ListFHIRExportJobs"} {
-		expect(t, h.json1("healthlake", op, map[string]any{"DatastoreId": strings.Repeat("a", 32)}), 501, "UnknownOperationException")
-	}
 }
 
 func TestOmicsNumericIdentifiers(t *testing.T) {

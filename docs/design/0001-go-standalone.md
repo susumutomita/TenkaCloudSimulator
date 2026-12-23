@@ -774,6 +774,10 @@ AWS Elemental MediaConnect のフロー、ソース、出力は、AWS カタロ�
 AWS HealthImaging は、データストアとイメージセットを汎用カタログの行に、インポートジョブを `aws_mi_jobs`、イメージセットの各バージョンのメタデータを `aws_mi_versions` に保存する。`StartDICOMImportJob` はデータストアに対する認可と `dataAccessRoleArn` への `iam:PassRole` を評価し、ACTIVE のデータストアでのみリクエストの中でジョブを最後まで実行する。ロールは medical-imaging.amazonaws.com を信頼するローカル IAM ロールでなければならず、そのポリシーで s3:ListBucket、s3:GetObject、s3:PutObject を評価する。ジョブはローカル S3 の DICOM P10 ファイル（暗黙的または明示的 VR リトルエンディアン、最大 200 件）を有界なパーサーで読み、決まった要素だけをメタデータに残し、結果ファイルとともに 1 つのセーブポイントでコミットする。失敗したジョブはイメージセットも結果ファイルも残さない。ピクセルデータは読まず保存もしないため、ImageFrames は返さず、`GetImageFrame` と `CopyImageSet` は HTTP 501 とする。更新は最新バージョン ID を要求し、非プライマリのイメージセットの保護属性は force がある場合のみ変更する。有限モデル `formal/HealthImagingImports.tla` は実装の証明ではない。詳細は [AWS HealthImaging](../aws-healthimaging.md) に記す。
 
 
+### HealthLake の FHIR リソースとジョブ
+
+AWS HealthLake のデータストア、インポートジョブ、エクスポートジョブは汎用カタログの行に、FHIR リソースの現在のバージョンは `aws_healthlake_resources` に保存する。データストアを削除すると、そのリソースとジョブも同じトランザクションで消える。データストアは作成から 1 秒後に ACTIVE と読め、`DatastoreEndpoint` は要求を受けたループバックのアドレスにある公式のパス `/datastore/{データストア ID}/r4/` を返す。このパスは署名スコープ healthlake で選び、データストアの ARN に対する `healthlake:CreateResource`、`ReadResource`、`UpdateResource`、`DeleteResource`、`SearchWithGet`、`SearchWithPost` を、データストアを読む前に評価する。扱うのは Patient、Encounter、Observation、Condition の作成、読み取り、更新、削除、検索だけで、要素名、JSON の型、必須要素、code 要素の値を R4 の定義の表と照合する。プロファイル、不変条件、用語集は検証しないため、完全な FHIR 検証とは主張しない。表にない要素、検索パラメーター、修飾子、ヘッダーは無視せず拒否する。トークンを検証しないため、SMART on FHIR のデータストアへの FHIR 要求は HTTP 501 とする。`StartFHIRImportJob` と `StartFHIRExportJob` は `iam:PassRole` を評価し、healthlake.amazonaws.com を信頼するローカルの IAM ロールの権限で、ローカル S3 の NDJSON をリクエストの中で読み書きする。ジョブの結果はジョブの行と同じトランザクションに入り、FAILED のジョブはリソースも結果ファイルも残さない。合成データ専用である。詳細は [AWS HealthLake](../aws-healthlake.md) に記す。
+
 ### Native AWS-managed IAM policy catalog
 
 Native IAM owns an explicit catalog of immutable AWS-managed policy pins.

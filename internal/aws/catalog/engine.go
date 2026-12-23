@@ -80,6 +80,8 @@ type Config struct {
 	GameLiftStreamsContent GameLiftStreamsContent
 	// MedicalImagingS3 is the trusted local S3 and IAM bridge for HealthImaging import jobs.
 	MedicalImagingS3 *MedicalImagingObjects
+	// HealthLakeS3 is the same bridge for HealthLake import and export jobs.
+	HealthLakeS3 *MedicalImagingObjects
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
@@ -892,6 +894,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == healthLakeModel {
+			if _, err := db.Exec(healthLakeSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "bedrock-agentcore-control" {
 			if _, err := db.Exec(agcSchema); err != nil {
 				return nil, err
@@ -1309,7 +1316,7 @@ func (e *Engine) Owns(r *http.Request) bool {
 	}
 	service := restService(r)
 	_, owned := e.bySigning[service]
-	if owned || e.byQuery[service] != nil {
+	if owned || e.byQuery[service] != nil || e.healthLakeFHIR(r) != nil {
 		return true
 	}
 	b, _ := e.question(r)
@@ -1345,7 +1352,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {
@@ -1894,7 +1901,7 @@ func accessDeniedIsBadRequest(model string) bool {
 	switch model {
 	// The IAM Identity Center API reference documents AccessDeniedException
 	// as HTTP 400 in the Errors section of every operation.
-	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, odbModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel:
+	case "service-quotas", "organizations", "lightsail", healthLakeModel, pcModel, "license-manager", arcClusterModel, smsModel, gaModel, odbModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel:
 		return true
 	}
 	return false

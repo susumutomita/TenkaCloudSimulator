@@ -14,8 +14,8 @@ import (
 
 // Health and life-science data stores and workspaces served as stored
 // configuration: AWS HealthImaging, AWS HealthLake, AWS HealthOmics, Amazon
-// Keyspaces and Amazon Managed Grafana. Nothing that imports, exports,
-// queries, runs or stores data is bound.
+// Keyspaces and Amazon Managed Grafana. HealthImaging imports run in
+// medicalimaging*.go and the FHIR data plane of HealthLake in healthlake_*.go.
 
 // healthImaging serves HealthImaging data stores, DICOM import jobs and the
 // image sets they create (medicalimaging*.go).
@@ -62,30 +62,51 @@ var healthImaging = &Service{
 	},
 }
 
-// healthLake serves HealthLake FHIR data stores as configuration records.
+// healthLake serves HealthLake FHIR data stores and their import and export
+// jobs. The resources of a data store are served at its FHIR endpoint
+// (healthlake_fhir.go). A job is authorized on its data store; its own ARN is
+// internal and cannot be tagged.
 var healthLake = &Service{
-	Model: "healthlake", Title: "Amazon HealthLake", IAMPrefix: "healthlake", Issues: []int{172},
+	Model: healthLakeModel, Title: "Amazon HealthLake", IAMPrefix: "healthlake", Issues: []int{172},
 	Resources: []*Resource{
 		{Kind: "datastore", Shape: "DatastoreProperties", ID: "alnum:32",
 			ARN:       "arn:{partition}:healthlake:{region}:{account}:datastore/fhir/{id}",
-			ARNMember: "DatastoreArn", IDMember: "DatastoreId", NameMember: "DatastoreName", Limit: 10,
+			ARNMember: "DatastoreArn", IDMember: "DatastoreId", NameMember: "DatastoreName", Limit: 10, At: healthLakeAt, Cascade: true,
 			Generate: map[string]any{"DatastoreStatus": "CREATING", "CreatedAt": "$now",
 				"SseConfiguration": map[string]any{"KmsEncryptionConfig": map[string]any{"CmkType": "AWS_OWNED_KMS_KEY"}}}},
+		{Kind: "importJob", Shape: "ImportJobProperties", ID: "hex:32", Parent: "datastore", ParentMember: "DatastoreId",
+			ARN: "arn:{partition}:healthlake:{region}:{account}:importjob/{parent}/{id}", IDMember: "JobId", NameMember: "JobName", Limit: healthLakeJobs,
+			Generate: map[string]any{"DatastoreId": "$parentId", "SubmitTime": "$now"}},
+		{Kind: "exportJob", Shape: "ExportJobProperties", ID: "hex:32", Parent: "datastore", ParentMember: "DatastoreId",
+			ARN: "arn:{partition}:healthlake:{region}:{account}:exportjob/{parent}/{id}", IDMember: "JobId", NameMember: "JobName", Limit: healthLakeJobs,
+			Generate: map[string]any{"DatastoreId": "$parentId", "SubmitTime": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreateFHIRDatastore", Kind: Create, Resource: "datastore", Check: healthLakeCreate},
-		{Name: "DescribeFHIRDatastore", Kind: Read, Resource: "datastore", Lookup: "DatastoreId"},
+		{Name: "CreateFHIRDatastore", Kind: Create, Resource: "datastore", Check: healthLakeCreate, Handle: healthLakeDatastores, Described: true},
+		{Name: "DescribeFHIRDatastore", Kind: Read, Resource: "datastore", Lookup: "DatastoreId", Handle: healthLakeDatastores, Described: true},
 		{Name: "ListFHIRDatastores", Kind: List, Resource: "datastore", Check: healthLakeList,
-			Filters: map[string]string{"DatastoreName": "DatastoreName", "DatastoreStatus": "DatastoreStatus"}},
-		{Name: "DeleteFHIRDatastore", Kind: Delete, Resource: "datastore", Lookup: "DatastoreId", Set: map[string]any{"DatastoreStatus": "DELETING"}},
+			Filters: map[string]string{"DatastoreName": "DatastoreName", "DatastoreStatus": "DatastoreStatus"}, Handle: healthLakeDatastores, Described: true},
+		{Name: "DeleteFHIRDatastore", Kind: Delete, Resource: "datastore", Lookup: "DatastoreId", Set: map[string]any{"DatastoreStatus": "DELETING"},
+			Handle: healthLakeDatastores, Described: true},
+		{Name: "StartFHIRImportJob", Kind: Create, Resource: "importJob", Parent: "DatastoreId", AuthorizeParent: true, PassRoles: []string{"DataAccessRoleArn"},
+			Check: healthLakeJobInput, Record: healthLakeJob("JobOutputDataConfig", "-FHIR_IMPORT-", healthLakeImport)},
+		{Name: "DescribeFHIRImportJob", Kind: Read, Resource: "importJob", Parent: "DatastoreId", AuthorizeParent: true, Lookup: "JobId", By: "id"},
+		{Name: "ListFHIRImportJobs", Kind: List, Resource: "importJob", Parent: "DatastoreId", AuthorizeParent: true, Filters: map[string]string{"JobName": "JobName", "JobStatus": "JobStatus"},
+			Accept: []string{"SubmittedBefore", "SubmittedAfter"}, Keep: healthLakeSubmitted},
+		{Name: "StartFHIRExportJob", Kind: Create, Resource: "exportJob", Parent: "DatastoreId", AuthorizeParent: true, PassRoles: []string{"DataAccessRoleArn"},
+			Check: healthLakeJobInput, Record: healthLakeJob("OutputDataConfig", "-FHIR_EXPORT-", healthLakeExport)},
+		{Name: "DescribeFHIRExportJob", Kind: Read, Resource: "exportJob", Parent: "DatastoreId", AuthorizeParent: true, Lookup: "JobId", By: "id"},
+		{Name: "ListFHIRExportJobs", Kind: List, Resource: "exportJob", Parent: "DatastoreId", AuthorizeParent: true, Filters: map[string]string{"JobName": "JobName", "JobStatus": "JobStatus"},
+			Accept: []string{"SubmittedBefore", "SubmittedAfter"}, Keep: healthLakeSubmitted},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceARN"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceARN"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
 	},
 	Bounds: []string{
-		"FHIR data stores are stored configuration records that stay CREATING: no FHIR store, endpoint or data plane exists, DatastoreEndpoint is never returned, and StartFHIRImportJob, DescribeFHIRImportJob, ListFHIRImportJobs, StartFHIRExportJob, DescribeFHIRExportJob and ListFHIRExportJobs return UnknownOperationException with HTTP 501. No import, export or FHIR request is ever processed.",
-		"PreloadDataConfig is refused because the Synthea sample data it loads is AWS-owned data the simulator does not hold. Without SseConfiguration the record reports the AWS_OWNED_KMS_KEY type; a customer managed key needs its KmsKeyId, which is stored without contacting KMS and is refused with the AWS owned type. IdentityProviderConfiguration is stored but never consulted: AWS_AUTH takes no metadata, Lambda function or fine-grained flag, SMART_ON_FHIR strategies accept Metadata only as a JSON object whose grant_types_supported lists authorization_code or client_credentials and whose code_challenge_methods_supported includes S256, and IdpLambdaArn is not invoked.",
-		"ListFHIRDatastores accepts the Filter members DatastoreName and DatastoreStatus as equality filters on the stored values and refuses CreatedBefore and CreatedAfter. Data store names need not be unique and are optional. DeleteFHIRDatastore returns the identifier, ARN and status DELETING and removes the record, even though AWS refuses to delete a data store that is not ACTIVE. Quota failures use the operation's ValidationException because the official operations model no quota exception; resource counts per Region (10 data stores) are local limits.",
+		"For synthetic records only. A data store answers CREATING and reads ACTIVE one second later on the engine clock (a simulator choice; rows stored as CREATING by earlier versions read ACTIVE the same way). DatastoreEndpoint is http://127.0.0.1:PORT/datastore/ID/r4/ from the loopback socket that accepted the request. An ACTIVE data store with the AWS_AUTH strategy serves FHIR R4 create, read, update, delete and search (GET and POST _search) of Condition, Encounter, Observation and Patient there, signed for healthlake and authorized as healthlake:CreateResource, ReadResource, UpdateResource, DeleteResource, SearchWithGet and SearchWithPost on the data store. This is not full FHIR validation: element names, JSON types, required elements and the code lists of plain code elements are checked, while profiles, invariants, terminology and the content of backbone elements, extensions and narratives are not. Every other resource type and interaction (history, version reads, patch, Bundle, conditional interactions, metadata, $operations) is refused with HTTP 501, and so is every FHIR request to a SMART_ON_FHIR data store, because no token is validated.",
+		"StartFHIRImportJob and StartFHIRExportJob check iam:PassRole on DataAccessRoleArn and run the job inside the request, so the answer carries the final status: COMPLETED, COMPLETED_WITH_ERRORS (an import line was refused) or FAILED with a Message and no effect. The role must be a local role that trusts healthlake.amazonaws.com without conditions and allows s3:ListBucket and s3:GetObject on the input, s3:PutObject on the output, and kms:DescribeKey and kms:GenerateDataKey on KmsKeyId, an enabled KMS key of the Region; the key is checked, but the objects are not encrypted with it. An import stores each NDJSON line under its own id and writes manifest.json, SUCCESS/ and FAILURE/ under <output>/<datastoreId>-FHIR_IMPORT-<jobId>/; an export writes <output>/<datastoreId>-FHIR_EXPORT-<jobId>/<Type>/<Type>-N.ndjson. ValidationLevel is refused. Simulator limits: 1000 resource ids per data store (deleted ones included), 32 KiB per resource, 100 objects and 1000 resources per import, and 100 import and 100 export jobs per data store.",
+		"PreloadDataConfig is refused because the Synthea sample data it loads is AWS-owned data the simulator does not hold. Without SseConfiguration the record reports the AWS_OWNED_KMS_KEY type; a customer managed key needs its KmsKeyId, which is stored without contacting KMS and is refused with the AWS owned type. IdentityProviderConfiguration is stored; only its AuthorizationStrategy has an effect: AWS_AUTH takes no metadata, Lambda function or fine-grained flag, SMART_ON_FHIR strategies accept Metadata only as a JSON object whose grant_types_supported lists authorization_code or client_credentials and whose code_challenge_methods_supported includes S256, and IdpLambdaArn is not invoked.",
+		"ListFHIRDatastores accepts the Filter members DatastoreName and DatastoreStatus as equality filters and refuses CreatedBefore and CreatedAfter. Data store names need not be unique and are optional. DeleteFHIRDatastore returns the identifier, ARN and status DELETING and removes the record with its resources and jobs, even though AWS refuses to delete a data store that is not ACTIVE; job output in S3 stays. Quota failures use the operation's ValidationException because the official operations model no quota exception; resource counts per Region (10 data stores) are local limits.",
 	},
 }
 

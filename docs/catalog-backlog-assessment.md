@@ -204,8 +204,8 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 
 ### #172 AWS HealthLake — A (thin, datastore container only)
 - healthlake / JSON 1.0 / signing `healthlake`, target `HealthLake`.
-- datastore: CreateFHIRDatastore, DescribeFHIRDatastore, ListFHIRDatastores, DeleteFHIRDatastore, Tag/Untag/ListTags. No update. Refuse PreloadDataConfig (Synthea data is AWS-owned), do not report DatastoreEndpoint. Skeptic note: a FHIR store is a provisioned service; justified only by the dsql/timestream precedent.
-- Unbound: Start/Describe/List FHIR import and export jobs (real data movement).
+- datastore: CreateFHIRDatastore, DescribeFHIRDatastore, ListFHIRDatastores, DeleteFHIRDatastore, Tag/Untag/ListTags. No update. Refuse PreloadDataConfig (Synthea data is AWS-owned). Skeptic note: a FHIR store is a provisioned service; justified only by the dsql/timestream precedent.
+- Added later: a bounded FHIR R4 endpoint per data store, and import and export jobs over the local S3 ([AWS HealthLake](aws-healthlake.md)).
 
 ### #173 AWS HealthOmics — A
 - omics / REST-JSON / signing `omics` (several hostPrefix values; irrelevant locally). Requests carry required requestId.
