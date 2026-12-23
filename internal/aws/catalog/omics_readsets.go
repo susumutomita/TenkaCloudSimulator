@@ -37,10 +37,13 @@ const (
 	omicsReadSets      = 1000
 	omicsReadSetJobs   = 1000
 	omicsFileBytes     = 8 << 20   // one source file as uploaded
-	omicsJobBytes      = 32 << 20  // the files of one job as uploaded
+	omicsJobBytes      = 32 << 20  // the files of one job as uploaded, whether they pass or not
 	omicsExpandedBytes = 128 << 20 // what the files of one import job expand to
 	omicsContentBytes  = 128 << 20 // the files of every read set
 	omicsLineBytes     = 1 << 20
+	// How many import and export jobs hold files in memory at once. AWS allows
+	// 5 of each; here both share it, which bounds the memory they use.
+	omicsJobsAtOnce = 5
 )
 
 // The hash of each eTagAlgorithmFamily of a sequence store.
@@ -60,12 +63,34 @@ type omicsReads struct {
 	reads, bases int64
 }
 
+// omicsBudget is what is left of the two bounds of an import job. Every file
+// that is read counts, so a job of files that fail costs no more than another.
+type omicsBudget struct {
+	uploaded int
+	expanded int64
+}
+
+// omicsContext reads until its context ends. gzip asks it for the compressed
+// bytes piece by piece, also between empty members, which expand to nothing.
+type omicsContext struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c omicsContext) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
+}
+
 // omicsFASTQ reads one gzip FASTQ file to its end. budget is how many bytes
 // the file may still expand to, and becomes what is left of it. The digest is
-// taken over the uncompressed file, as the ETag documentation describes.
-func omicsFASTQ(data []byte, sum hash.Hash, budget *int64) (omicsReads, error) {
+// taken over the uncompressed file, as the ETag documentation describes. When
+// ctx ends the error says nothing about the file.
+func omicsFASTQ(ctx context.Context, data []byte, sum hash.Hash, budget *int64) (omicsReads, error) {
 	out := omicsReads{data: data}
-	unzipped, err := gzip.NewReader(bytes.NewReader(data))
+	unzipped, err := gzip.NewReader(omicsContext{ctx, bytes.NewReader(data)})
 	if err != nil {
 		return out, errors.New("The source file is not gzip; a sequence store accepts FASTQ only as gzip.")
 	}
@@ -127,7 +152,8 @@ func omicsFASTQ(data []byte, sum hash.Hash, budget *int64) (omicsReads, error) {
 type omicsFinish func(tx *sql.Tx, store row, job *row) (int, error)
 
 // omicsReadSetJob runs one import or export job of a sequence store. work does
-// everything that reads or checks files, without an open transaction.
+// everything that reads or checks files, without an open transaction. The files
+// stay in memory until the job is stored, so only a few jobs run at once.
 func (q *request) omicsReadSetJob(kind string, work func(store row, role string) (omicsFinish, error)) (map[string]any, error) {
 	role, err := q.omicsRole()
 	if err != nil {
@@ -153,6 +179,12 @@ func (q *request) omicsReadSetJob(kind string, work func(store row, role string)
 		return nil, err
 	} else if job != nil {
 		return q.output(*job, &store), nil
+	}
+	select {
+	case q.e.omicsJobs <- struct{}{}:
+		defer func() { <-q.e.omicsJobs }()
+	default:
+		return nil, &fault{kind: "limit", message: fmt.Sprintf("At most %d read set import and export jobs run at once.", omicsJobsAtOnce)}
 	}
 	finish, err := work(store, role)
 	if err != nil {
@@ -324,10 +356,10 @@ func omicsImportReadSets(q *request) (map[string]any, error) {
 		if omicsHashes[family] == nil {
 			family = "MD5up" // the default of a store that records none
 		}
-		uploaded, expanded := omicsJobBytes, int64(omicsExpandedBytes)
+		left := omicsBudget{uploaded: omicsJobBytes, expanded: omicsExpandedBytes}
 		for _, s := range sources {
 			for _, file := range s.files {
-				reads, failure, err := q.omicsReadFile(OmicsObjectRequest{Region: q.region, RoleARN: role, Bucket: file[0], Key: file[1], MaxBytes: min(omicsFileBytes, uploaded)}, omicsHashes[family](), &expanded)
+				reads, failure, err := q.omicsReadFile(OmicsObjectRequest{Region: q.region, RoleARN: role, Bucket: file[0], Key: file[1], MaxBytes: omicsFileBytes}, omicsHashes[family](), &left)
 				if err != nil {
 					return nil, err
 				}
@@ -335,7 +367,6 @@ func omicsImportReadSets(q *request) (map[string]any, error) {
 					s.failure, s.reads = failure, nil
 					break
 				}
-				uploaded -= len(reads.data)
 				s.reads = append(s.reads, reads)
 			}
 		}
@@ -346,8 +377,13 @@ func omicsImportReadSets(q *request) (map[string]any, error) {
 }
 
 // omicsReadFile reads one source file in its own short transaction and checks
-// it after that transaction ended. A refusal of the file is a message.
-func (q *request) omicsReadFile(object OmicsObjectRequest, sum hash.Hash, expanded *int64) (omicsReads, string, error) {
+// it after that transaction ended. A refusal of the file is a message. Once the
+// job has read its limit, no further file is read.
+func (q *request) omicsReadFile(object OmicsObjectRequest, sum hash.Hash, left *omicsBudget) (omicsReads, string, error) {
+	over := fmt.Sprintf("The files of the job are larger than %d bytes together, failed ones included.", omicsJobBytes)
+	if left.uploaded <= 0 {
+		return omicsReads{}, over, nil
+	}
 	var data []byte
 	err := q.commit(func(tx *sql.Tx) error {
 		var err error
@@ -361,7 +397,13 @@ func (q *request) omicsReadFile(object OmicsObjectRequest, sum hash.Hash, expand
 	if err != nil {
 		return omicsReads{}, "", err
 	}
-	reads, err := omicsFASTQ(data, sum, expanded)
+	if left.uploaded -= len(data); left.uploaded < 0 {
+		return omicsReads{}, over, nil
+	}
+	reads, err := omicsFASTQ(q.ctx, data, sum, &left.expanded)
+	if ended := q.ctx.Err(); ended != nil {
+		return omicsReads{}, "", ended
+	}
 	if err != nil {
 		return omicsReads{}, err.Error(), nil
 	}

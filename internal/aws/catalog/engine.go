@@ -269,6 +269,9 @@ type Config struct {
 	// HealthOmics export role inside the caller's transaction. A refusal is an
 	// *ObjectRefusal.
 	OmicsExport func(context.Context, *sql.Tx, OmicsObjectRequest, []byte) error
+	// OmicsRole checks inside the caller's transaction that a role exists and
+	// trusts HealthOmics. A refusal is an *OmicsProblem.
+	OmicsRole func(context.Context, *sql.Tx, string) error
 	// QuickSightObject reads one bounded object of the native S3 store in the
 	// caller's transaction for a Quick Sight SPICE ingestion.
 	QuickSightObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
@@ -340,6 +343,9 @@ type Engine struct {
 	// pruning; a Region without an entry has stored none in this process.
 	cloudTrailMu     sync.Mutex
 	cloudTrailStored map[string]int
+	// omicsJobs has a place for each HealthOmics read set job that may hold
+	// files in memory at once.
+	omicsJobs chan struct{}
 }
 
 // New validates every reviewed specification against its embedded official
@@ -363,7 +369,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
-	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}}
+	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce)}
 	seen := map[string]bool{}
 	for _, spec := range services {
 		if spec != nil && spec.Model == "cloudtrail" {

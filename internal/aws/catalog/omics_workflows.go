@@ -4,7 +4,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
+	"errors"
 	"path"
 	"slices"
 	"sort"
@@ -15,7 +17,8 @@ import (
 // check of a definition: which file of the ZIP archive is the main one, the
 // engine it is written for and the parameter template. There is no WDL,
 // Nextflow or CWL engine, so nothing in the archive is parsed or run, and a
-// run whose request is valid is stored as FAILED with that reason.
+// run whose request is valid is stored as FAILED: with that reason, or with the
+// documented one when HealthOmics couldn't assume its role.
 
 const (
 	omicsWorkflowKind = "workflow"
@@ -90,7 +93,8 @@ func omicsStorage(document, supplied map[string]any) error {
 
 // omicsDefinition finds the main definition file by the rules of "Package and
 // supply a HealthOmics workflow definition". Only the file list of the archive
-// is read. failure is the status message of a workflow that can't be resolved.
+// is read. failure is the status message of a workflow that can't be resolved:
+// the two with "multiple" are in that guide, the other two are the simulator's.
 func omicsDefinition(archive []byte, engine, main string) (foundEngine, foundMain, failure string, err error) {
 	files, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
 	if err != nil {
@@ -178,6 +182,25 @@ func omicsRunTargets(q *request) []string {
 		}
 	}
 	return arns
+}
+
+// omicsRunRole records why the run failed when HealthOmics couldn't assume its
+// role, which comes before the missing engine.
+func omicsRunRole(q *request, tx *sql.Tx, run *row) error {
+	role, err := q.omicsRole()
+	if err != nil {
+		return err
+	}
+	if q.e.cfg.OmicsRole == nil {
+		return omicsInvalid("This simulator has no local IAM store attached.")
+	}
+	err = q.e.cfg.OmicsRole(q.ctx, tx, role)
+	var problem *OmicsProblem
+	if errors.As(err, &problem) {
+		run.Document["failureReason"], run.Document["statusMessage"] = "ASSUME_ROLE_FAILED", problem.Message
+		return nil
+	}
+	return err
 }
 
 // omicsRunReference checks a new run against the workflow it names and takes

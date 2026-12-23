@@ -24,25 +24,36 @@ func omicsProblem(format string, args ...any) error {
 	return &catalog.OmicsProblem{Message: fmt.Sprintf(format, args...)}
 }
 
-// omicsRoleAllows checks that the role trusts the service and that its
-// policies allow the action on the object. A refusal is a *catalog.OmicsProblem.
-func omicsRoleAllows(ctx context.Context, tx *sql.Tx, req catalog.OmicsObjectRequest, action, file string) error {
-	name := req.RoleARN[strings.LastIndex(req.RoleARN, "/")+1:]
+// OmicsRole checks that the role exists and trusts the service. A refusal is a
+// *catalog.OmicsProblem.
+func OmicsRole(ctx context.Context, tx *sql.Tx, roleARN string) error {
+	name := omicsRoleName(roleARN)
 	if !iamRoleName.MatchString(name) {
-		return omicsProblem("The role %s is not a local IAM role.", req.RoleARN)
+		return omicsProblem("The role %s is not a local IAM role.", roleARN)
 	}
 	role, err := iamReadRole(ctx, tx, name, false)
 	var missing ssmFailure
-	if errors.As(err, &missing) && missing.code == "NoSuchEntity" || err == nil && role.Arn != req.RoleARN {
-		return omicsProblem("The role %s does not exist.", req.RoleARN)
+	if errors.As(err, &missing) && missing.code == "NoSuchEntity" || err == nil && role.Arn != roleARN {
+		return omicsProblem("The role %s does not exist.", roleARN)
 	}
 	if err != nil {
 		return err
 	}
 	if trusted, err := iamTrustForService(role.AssumeRolePolicyDocument, omicsService); err != nil || !trusted {
-		return omicsProblem("The role %s does not trust %s.", req.RoleARN, omicsService)
+		return omicsProblem("The role %s does not trust %s.", roleARN, omicsService)
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT document FROM identity_policies WHERE name=?", role.RoleName)
+	return nil
+}
+
+func omicsRoleName(roleARN string) string { return roleARN[strings.LastIndex(roleARN, "/")+1:] }
+
+// omicsRoleAllows checks the role and that its policies allow the action on
+// the object. A refusal is a *catalog.OmicsProblem.
+func omicsRoleAllows(ctx context.Context, tx *sql.Tx, req catalog.OmicsObjectRequest, action, file string) error {
+	if err := OmicsRole(ctx, tx, req.RoleARN); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT document FROM identity_policies WHERE name=?", omicsRoleName(req.RoleARN))
 	if err != nil {
 		return err
 	}
@@ -106,22 +117,23 @@ func OmicsObject(ctx context.Context, tx *sql.Tx, req catalog.OmicsObjectRequest
 	if err != nil {
 		return nil, err
 	}
-	q := &s3RequestTx{Tx: tx, context: ctx}
-	if err = s3Import(q, req.Bucket, req.Key); err != nil {
-		return nil, err
-	}
-	source, err := s3Latest(q, req.Bucket, req.Key)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && source.Marker {
+	// A refused object is refused before its bytes are read.
+	var etag string
+	var size int
+	err = tx.QueryRowContext(ctx, "SELECT etag,length(data) FROM objects WHERE bucket=? AND key=?", req.Bucket, req.Key).Scan(&etag, &size)
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, omicsProblem("The source file does not exist.")
 	}
 	if err != nil {
 		return nil, err
 	}
-	if strings.Contains(strings.Trim(source.ETag, `"`), "-") {
+	if strings.Contains(strings.Trim(etag, `"`), "-") {
 		return nil, omicsProblem("The source file was uploaded in several parts; only single-part objects are read.")
 	}
-	if len(source.Data) > req.MaxBytes {
+	if size > req.MaxBytes {
 		return nil, omicsProblem("The source file is larger than %d bytes.", req.MaxBytes)
 	}
-	return source.Data, nil
+	var data []byte
+	err = tx.QueryRowContext(ctx, "SELECT data FROM objects WHERE bucket=? AND key=?", req.Bucket, req.Key).Scan(&data)
+	return data, err
 }

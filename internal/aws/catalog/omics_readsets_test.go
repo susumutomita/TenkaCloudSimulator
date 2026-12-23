@@ -100,13 +100,77 @@ func TestOmicsReadSetsAreReadStoredAndExported(t *testing.T) {
 		t.Fatalf("left %d %v", left, err)
 	}
 	budget := int64(20)
-	if _, err := omicsFASTQ([]byte(packed), md5.New(), &budget); err == nil || !strings.Contains(err.Error(), "expand") || budget != 0 {
+	if _, err := omicsFASTQ(t.Context(), []byte(packed), md5.New(), &budget); err == nil || !strings.Contains(err.Error(), "expand") || budget != 0 {
 		t.Fatalf("a file beyond the expansion bound: %v, %d left", err, budget)
+	}
+}
+
+// omicsEndingContext ends when it was asked for the third time.
+type omicsEndingContext struct {
+	context.Context
+	asked int
+}
+
+func (c *omicsEndingContext) Err() error {
+	if c.asked++; c.asked < 3 {
+		return nil
+	}
+	return context.Canceled
+}
+
+func TestOmicsReadSetJobsAreBounded(t *testing.T) {
+	h := omicsHarness(t)
+	reads := 0
+	h.engine.cfg.OmicsObject = func(_ context.Context, _ *sql.Tx, o OmicsObjectRequest) ([]byte, error) {
+		if reads++; len(h.engine.omicsJobs) != 1 {
+			t.Errorf("%d jobs counted", len(h.engine.omicsJobs))
+		}
+		return make([]byte, o.MaxBytes), nil // as large as a file may be, and not gzip
+	}
+	h.engine.cfg.OmicsExport = func(context.Context, *sql.Tx, OmicsObjectRequest, []byte) error { return nil }
+	base := "/sequencestore/" + str(h.rest("omics", "POST", "/sequencestore", map[string]any{"name": "reads"}).body["id"])
+	var sources []any
+	for range 100 {
+		sources = append(sources, map[string]any{"sourceFileType": "FASTQ", "subjectId": "s", "sampleId": "a", "sourceFiles": map[string]any{"source1": "s3://genomes/same.gz"}})
+	}
+	request := map[string]any{"roleArn": omicsTestRole, "clientToken": "one", "sources": sources}
+	started := h.rest("omics", "POST", base+"/importjob", request)
+	expect(t, started, 200, "")
+	got := h.rest("omics", "GET", base+"/importjob/"+str(started.body["id"]), nil).body["sources"].([]any)
+	message := func(i int) string { return str(got[i].(map[string]any)["statusMessage"]) }
+	if reads != 4 || !strings.Contains(message(3), "only as gzip") || !strings.Contains(message(4), "33554432 bytes together") || message(99) != message(4) {
+		t.Fatalf("%d files read; %q, %q, %q", reads, message(3), message(4), message(99))
+	}
+	// A full set of running jobs refuses new ones before they read, and still
+	// answers a job that is already stored.
+	for range omicsJobsAtOnce {
+		h.engine.omicsJobs <- struct{}{}
+	}
+	expect(t, h.rest("omics", "POST", base+"/importjob", request), 200, "")
+	request["clientToken"] = "two"
+	expect(t, h.rest("omics", "POST", base+"/importjob", request), 402, "ServiceQuotaExceededException")
+	export := map[string]any{"roleArn": omicsTestRole, "destination": "s3://genomes/out/", "sources": []any{map[string]any{"readSetId": "1234567890"}}}
+	expect(t, h.rest("omics", "POST", base+"/exportjob", export), 402, "ServiceQuotaExceededException")
+	<-h.engine.omicsJobs
+	expect(t, h.rest("omics", "POST", base+"/exportjob", export), 200, "")
+	if reads != 4 || len(h.engine.omicsJobs) != omicsJobsAtOnce-1 {
+		t.Fatalf("%d files read, %d jobs counted", reads, len(h.engine.omicsJobs))
+	}
+	// Empty gzip members expand to nothing; the context still ends their file.
+	ending, budget := &omicsEndingContext{Context: t.Context()}, int64(omicsExpandedBytes)
+	if _, err := omicsFASTQ(ending, []byte(strings.Repeat(omicsGzip(""), 4000)), md5.New(), &budget); err == nil || ending.asked != 3 {
+		t.Fatalf("%v after %d reads", err, ending.asked)
 	}
 }
 
 func TestOmicsRunFailsWithoutAnEngine(t *testing.T) {
 	h := healthHarness(t)
+	h.engine.cfg.OmicsRole = func(_ context.Context, _ *sql.Tx, role string) error {
+		if role != omicsTestRole {
+			return &OmicsProblem{Message: "The role " + role + " does not exist."}
+		}
+		return nil
+	}
 	workflow := func(token string, files ...string) map[string]any {
 		var archive bytes.Buffer
 		w := zip.NewWriter(&archive)
@@ -118,8 +182,9 @@ func TestOmicsRunFailsWithoutAnEngine(t *testing.T) {
 		expect(t, created, 201, "")
 		return h.rest("omics", "GET", "/workflow/"+str(created.body["id"]), nil).body
 	}
+	role := omicsTestRole
 	run := func(id any, parameters map[string]any) reply {
-		return h.rest("omics", "POST", "/run", map[string]any{"requestId": "r", "roleArn": omicsTestRole, "outputUri": "s3://genomes/out", "workflowId": id, "parameters": parameters})
+		return h.rest("omics", "POST", "/run", map[string]any{"requestId": role, "roleArn": role, "outputUri": "s3://genomes/out", "workflowId": id, "parameters": parameters})
 	}
 	mixed := workflow("mixed", "main.wdl", "main.nf")
 	if mixed["status"] != "FAILED" || mixed["statusMessage"] != "Zip file contains multiple workflow definition types" {
@@ -138,4 +203,13 @@ func TestOmicsRunFailsWithoutAnEngine(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 	expect(t, h.rest("omics", "DELETE", "/run/"+str(started.body["id"]), nil), 202, "")
+	role = omicsTestRole + "-absent"
+	started = run(good["id"], map[string]any{"a.b": 1})
+	expect(t, started, 201, "")
+	got = h.rest("omics", "GET", "/run/"+str(started.body["id"]), nil).body
+	if got["status"] != "FAILED" || got["failureReason"] != "ASSUME_ROLE_FAILED" || got["statusMessage"] != "The role "+role+" does not exist." {
+		t.Fatalf("%v", got)
+	}
+	role = "arn:aws:iam::111111111111:role/omics-import"
+	expect(t, run(good["id"], map[string]any{"a.b": 1}), 400, "ValidationException")
 }
