@@ -39890,12 +39890,12 @@
       "format": "esm"
     },
     "src/ram-sharing.mjs": {
-      "bytes": 2763,
+      "bytes": 2937,
       "imports": [],
       "format": "esm"
     },
     "src/ram-sharing.jsx": {
-      "bytes": 6692,
+      "bytes": 8305,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -39906,6 +39906,11 @@
           "path": "node_modules/@cloudscape-design/components/alert/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
         },
         {
           "path": "node_modules/@cloudscape-design/components/button/index.js",
@@ -41284,12 +41289,12 @@
       "format": "esm"
     },
     "src/location-tracking.mjs": {
-      "bytes": 5353,
+      "bytes": 5674,
       "imports": [],
       "format": "esm"
     },
     "src/location-tracking.jsx": {
-      "bytes": 19619,
+      "bytes": 22902,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48888,7 +48893,7 @@
       "format": "esm"
     },
     "src/aurora.jsx": {
-      "bytes": 7634,
+      "bytes": 7620,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -54969,7 +54974,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 130117,
+      "bytes": 130216,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -62755,7 +62760,7 @@
           "bytesInOutput": 1181
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 80724
+          "bytesInOutput": 80877
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -62794,10 +62799,10 @@
           "bytesInOutput": 2802
         },
         "src/ram-sharing.jsx": {
-          "bytesInOutput": 5428
+          "bytesInOutput": 7061
         },
         "src/ram-sharing.mjs": {
-          "bytesInOutput": 1396
+          "bytesInOutput": 1457
         },
         "src/license-associations.jsx": {
           "bytesInOutput": 8614
@@ -62899,10 +62904,10 @@
           "bytesInOutput": 3199
         },
         "src/location-tracking.jsx": {
-          "bytesInOutput": 14869
+          "bytesInOutput": 17695
         },
         "src/location-tracking.mjs": {
-          "bytesInOutput": 2658
+          "bytesInOutput": 2831
         },
         "src/forecast-imports.jsx": {
           "bytesInOutput": 10143
@@ -63490,7 +63495,7 @@
           "bytesInOutput": 3952
         },
         "src/aurora.jsx": {
-          "bytesInOutput": 6640
+          "bytesInOutput": 6611
         },
         "src/aurora.mjs": {
           "bytesInOutput": 5481
@@ -64162,7 +64167,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5404483
+      "bytes": 5409300
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
