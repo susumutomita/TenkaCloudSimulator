@@ -1817,12 +1817,12 @@ func TestEveryPassOverTheFilesEndsWithItsContext(t *testing.T) {
 	}
 	for name, test := range map[string]struct {
 		after  string // the last request before the passes, or none
-		passes int
+		passes int    // before the next request, with the ones of the archive
 		work   func(ctx context.Context, d deployment) error
 	}{
 		"an upload":  {"", 2, func(ctx context.Context, d deployment) error { _, err := d.upload(ctx, files); return err }},
 		"a deletion": {"", 1, func(ctx context.Context, d deployment) error { return d.remove(ctx, "dst", keys) }},
-		"a publication": {"GET /src/site.zip", 5, func(ctx context.Context, d deployment) error {
+		"a publication": {"GET /src/site.zip", 9, func(ctx context.Context, d deployment) error {
 			_, err := d.replace(ctx, provision.BucketDeployment{})
 			return err
 		}},
