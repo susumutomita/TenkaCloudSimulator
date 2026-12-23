@@ -72,7 +72,7 @@ For each service, one team creates a resource with google-api-python-client, or 
 - another identity, and a request that names another project, get `403` with the missing permission;
 - malformed, conflicting, unknown and unsupported requests change nothing. Cloud Storage for Firebase has no conflict, because a second link of a bucket keeps the first;
 - the resource is used for real, for example by a job, a query, a row read, a request through the CDN or a computation over pixels, or its operation waits where the simulator has no server;
-- the page works at 1440 px and 390 px with the keyboard alone, its lists included, shows an error, does not scroll sideways and passes the axe rules for WCAG 2.1 A and AA. The error is a refusal of the simulator. Only Profiler, whose page has nothing to refuse, shows a lost connection instead;
+- the page works at 1440 px and 390 px with the keyboard alone, its lists included, does not scroll sideways and passes the axe rules for WCAG 2.1 A and AA. At 390 px it also shows an error and, if it can delete, deletes the resource. The error is a refusal of the simulator. Only Profiler, whose page has nothing to refuse, shows a lost connection instead;
 - a second location of Batch, Dataflow, Managed Lustre and Private Service Connect does not have the resource, and the API and the page of the other team show nothing;
 - a restart keeps everything. A Batch job and a Dataflow job that have not ended in the database of the stopped process end after the start;
 - after the deletion the database holds only finished operations, jobs and profiles that the APIs keep.

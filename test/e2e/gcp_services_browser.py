@@ -114,6 +114,9 @@ def every(answer, member):
     return {item.get('name') or item.get('id'): item for item in answer.get(member, [])}
 
 
+ERROR = 'main :is([class*=awsui_type-error], .gcp-storage-error)'  # An error message of a page.
+
+
 class Keys:
     """A page that is used without a mouse."""
 
@@ -158,6 +161,11 @@ class Keys:
 
     def sees(self, text, exact=True):
         expect(self.page.locator('main').get_by_text(text, exact=exact).first).to_be_visible(timeout=15000)
+
+    def sees_nothing(self, text):
+        """An empty list that was read. A page whose list request failed also shows one, below the error."""
+        self.sees(text)
+        expect(self.page.locator(ERROR)).to_have_count(0)
 
 
 class Service:
@@ -227,7 +235,7 @@ class Batch(Service):
 
     def open(self, keys):
         keys.choose('Location', OTHER_REGION)
-        keys.sees(self.nothing)
+        keys.sees_nothing(self.nothing)
         keys.choose('Location', REGION)
         keys.press('nightly')
         keys.sees('SUCCEEDED')
@@ -295,7 +303,7 @@ class Lustre(Service):
 
     def open(self, keys):
         keys.choose('Zone', OTHER_ZONE)
-        keys.sees(self.nothing)
+        keys.sees_nothing(self.nothing)
         keys.choose('Zone', ZONE)
         keys.press('scratch')
         keys.sees('"state": "CREATING"', exact=False)
@@ -426,7 +434,7 @@ class Bigtable(Service):
         keys.press('Back to the instance')
         keys.press('Delete instance')
         keys.press('Confirm deletion')
-        keys.sees(self.nothing)
+        keys.sees_nothing(self.nothing)
 
 
 class CloudSQL(Service):
@@ -483,7 +491,7 @@ class CloudSQL(Service):
         keys.press('orders')
         keys.press('Delete instance')
         keys.press('Confirm deletion')
-        keys.sees(self.nothing)
+        keys.sees_nothing(self.nothing)
         assert {item['status'] for item in self.operations(me)} == {'DONE'}
 
 
@@ -605,7 +613,7 @@ class PrivateServiceConnect(Service):
 
     def open(self, keys):
         keys.choose('Region', OTHER_REGION)
-        keys.sees(self.nothing)
+        keys.sees_nothing(self.nothing)
         keys.choose('Region', REGION)
         keys.press('published')
         keys.sees('"status": "ACCEPTED"', exact=False)
@@ -734,7 +742,7 @@ class BigQuery(Service):
         refused(me.google('bigquery.v2').datasets().delete(projectId=me.project, datasetId='shop'), 400, 'resourceInUse')
         me.plain('DELETE', f'bigquery/v2/projects/{me.project}/datasets/shop?deleteContents=true', decode=bytes).execute()
         keys.press('Refresh')
-        keys.sees(self.nothing)
+        keys.sees_nothing(self.nothing)
 
 
 class Dataflow(Service):
@@ -914,7 +922,7 @@ class EarthEngine(Service):
         image = 'Delete image', 'Confirm deletion'
         for name in (*image, 'plot', *image, 'Delete folder', 'Confirm deletion', 'field', *image):
             keys.press(name)
-        keys.sees(self.nothing)
+        keys.sees_nothing(self.nothing)
         me.drop_bucket('scenes')
 
 
@@ -924,7 +932,11 @@ RECORDS = ('_operations', 'gcp_bigquery_jobs', 'gcp_dataflow_jobs', 'gcp_profile
 
 
 def pages(reference, team, outside, errors):
-    """New pages of one signed-in browser that can reach only their own team."""
+    """New pages of one signed-in browser that can reach only their own team.
+
+    A request of a page goes on only while the script waits for the page. So a
+    step waits for the answer in the page before it asks the API for the result.
+    """
     def local_only(route):
         target = urlsplit(route.request.url)
         if target.scheme in ('http', 'https') and target.netloc != urlsplit(team.endpoint).netloc:
@@ -1008,7 +1020,7 @@ def main(selected):
                     fits(page)
                     page.close()
                     page = other(service, width)
-                    expect(page.locator('main').get_by_text(service.nothing, exact=True).first).to_be_visible(timeout=15000)
+                    Keys(page).sees_nothing(service.nothing)
                     assert page.get_by_text(service.shown, exact=True).count() == 0, 'the page of the other team shows the resource'
                     fits(page)
                     page.close()
@@ -1018,6 +1030,7 @@ def main(selected):
                 held = service.state(owner)
                 if message := service.fail(Keys(page)):
                     Keys(page).sees(message, exact=False)
+                    expect(page.locator(ERROR)).not_to_have_count(0)
                     fits(page)
                     assert service.state(owner) == held, 'a refused request of the page changed the state'
                 page.close()
