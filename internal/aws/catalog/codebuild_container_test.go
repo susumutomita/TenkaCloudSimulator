@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -399,6 +401,51 @@ artifacts:
 	missing := map[string]any{"buildspecOverride": "version: 0.2\nphases: {build: {commands: [echo built]}}\nartifacts: {files: [absent.txt]}\n"}
 	if got := statuses(c.run("plain", missing)); !strings.Contains(got, "UPLOAD_ARTIFACTS=FAILED") || !strings.HasPrefix(got, "FAILED") {
 		t.Error(got)
+	}
+}
+
+// linkHost archives the files as a container engine does: a further name of a
+// file is a hard link to the first one. The names are sorted.
+type linkHost struct{ *shellHost }
+
+func (h linkHost) Files(_ context.Context, dir string) (io.ReadCloser, error) {
+	args := []string{"-C", h.here(dir), "-cf", "-"}
+	err := fs.WalkDir(os.DirFS(h.here(dir)), ".", func(name string, entry fs.DirEntry, err error) error {
+		if !entry.IsDir() {
+			args = append(args, "./"+name)
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out, err := exec.Command("tar", args...).Output()
+	return io.NopCloser(bytes.NewReader(out)), err
+}
+
+func TestContainerBuildStoresHardLinks(t *testing.T) {
+	c, h := containerTest(t)
+	c.engine.cfg.BuildContainers = NewBuildContainers([]string{"aws/codebuild/standard:7.0"}, func(order BuildOrder) BuildHost {
+		h.order = order
+		return linkHost{h}
+	})
+	expect(t, c.call("CreateProject", cbProject("links", `version: 0.2
+phases:
+  build:
+    commands:
+      - mkdir -p dist/a; echo out >all.txt; cd dist
+      - ln ../all.txt outside; echo cut >a/cut; ln a/cut excluded; echo two >b1; ln b1 b2; ln b1 b3; touch c1; ln c1 c2; ln -s b1 d1; ln d1 d2
+artifacts: {files: ['**/*'], exclude-paths: ['a/*'], base-directory: dist}
+`, func(p map[string]any) {
+		p["artifacts"] = map[string]any{"type": "S3", "location": "outbox", "name": "out", "packaging": "NONE"}
+	})), 200, "")
+	build := c.run("links", nil)
+	got := map[string]string{}
+	for name, data := range h.stored {
+		got[strings.TrimPrefix(name, "outbox/out/")] = string(data)
+	}
+	if want := map[string]string{"outside": "out\n", "excluded": "cut\n", "b1": "two\n", "b2": "two\n", "b3": "two\n", "c1": "", "c2": ""}; build["buildStatus"] != "SUCCEEDED" || !maps.Equal(got, want) {
+		t.Errorf("%s: %q\n%s", statuses(build), got, strings.Join(h.lines, "\n"))
 	}
 }
 

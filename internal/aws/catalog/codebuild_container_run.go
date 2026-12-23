@@ -466,47 +466,98 @@ func (r *cbContainerRun) collect(ctx context.Context, spec *cbSpecArtifacts) ([]
 	if base == "." {
 		depth = 0
 	}
-	stream, err := r.host.Files(ctx, cbSourceDir)
-	if err != nil {
-		return nil, err
-	}
-	defer stream.Close()
-	var files []BuildFile
-	seen := map[string]bool{}
-	total := 0
-	for archive := tar.NewReader(stream); ; {
-		header, err := archive.Next()
-		if err == io.EOF {
-			// An engine that fails may still have written a whole archive.
-			return files, stream.Close()
-		}
+	tooLarge := &BuildFailure{"CLIENT_ERROR", "the artifacts are larger than the simulator limits of 16 MiB for a file and 256 MiB together"}
+	contents, held := map[string][]byte{}, 0
+	// members visits the files of the container. want tells if it needs the
+	// content of a regular one.
+	members := func(want func(name string, header *tar.Header) (bool, error)) error {
+		stream, err := r.host.Files(ctx, cbSourceDir)
 		if err != nil {
-			return nil, errors.New("cannot read the files of the build container")
+			return err
 		}
-		name := path.Clean(header.Name)
+		defer stream.Close()
+		for archive := tar.NewReader(stream); ; {
+			header, err := archive.Next()
+			if err == io.EOF {
+				// An engine that fails may still have written a whole archive.
+				return stream.Close()
+			}
+			if err != nil {
+				return errors.New("cannot read the files of the build container")
+			}
+			name := path.Clean(header.Name)
+			if needed, err := want(name, header); err != nil {
+				return err
+			} else if !needed {
+				continue
+			}
+			data, err := io.ReadAll(io.LimitReader(archive, cbMaxArtifact+1))
+			if err != nil {
+				return err
+			}
+			if held += len(data); len(data) > cbMaxArtifact || held > cbMaxArtifacts {
+				return tooLarge
+			}
+			contents[name] = data
+		}
+	}
+	var files []BuildFile
+	var origins []string // of the content of each file
+	seen := map[string]bool{}
+	err := members(func(origin string, header *tar.Header) (bool, error) {
+		name := origin
 		if parts := strings.SplitN(name, "/", depth+1); depth > 0 {
 			if len(parts) <= depth || !top.MatchString(strings.Join(parts[:depth], "/")) {
-				continue
+				return false, nil
 			}
 			name = parts[depth]
 		}
-		if header.Typeflag != tar.TypeReg || !matches(selected, name) || matches(excluded, name) {
-			continue
+		// The archive has a file with two names once. The second name is a link.
+		link := header.Typeflag == tar.TypeLink
+		if header.Typeflag != tar.TypeReg && !link || !matches(selected, name) || matches(excluded, name) {
+			return false, nil
 		}
 		if spec.discard {
 			name = path.Base(name)
 		}
 		if seen[name] {
-			return nil, &BuildFailure{"CLIENT_ERROR", "two artifacts have the name " + name}
+			return false, &BuildFailure{"CLIENT_ERROR", "two artifacts have the name " + name}
 		}
 		seen[name] = true
-		data, err := io.ReadAll(io.LimitReader(archive, cbMaxArtifact+1))
-		if err != nil {
+		if link {
+			origin = path.Clean(header.Linkname)
+		}
+		files, origins = append(files, BuildFile{Path: name, Mode: header.Mode}), append(origins, origin)
+		return !link, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	// The first name of a file may be no artifact. Then its content is still missing.
+	missing := map[string]bool{}
+	for _, origin := range origins {
+		if _, found := contents[origin]; !found {
+			missing[origin] = true
+		}
+	}
+	if len(missing) != 0 {
+		if err := members(func(name string, header *tar.Header) (bool, error) {
+			return missing[name] && header.Typeflag == tar.TypeReg, nil
+		}); err != nil {
 			return nil, err
 		}
-		if total += len(data); len(data) > cbMaxArtifact || total > cbMaxArtifacts {
-			return nil, &BuildFailure{"CLIENT_ERROR", "the artifacts are larger than the simulator limits of 16 MiB for a file and 256 MiB together"}
-		}
-		files = append(files, BuildFile{Path: name, Mode: header.Mode, Data: data})
 	}
+	total, kept := 0, files[:0]
+	for i, file := range files {
+		data, found := contents[origins[i]]
+		if !found {
+			continue // The link leads to no regular file.
+		}
+		if total += len(data); total > cbMaxArtifacts {
+			return nil, tooLarge
+		}
+		file.Data = data
+		kept = append(kept, file)
+	}
+	return kept, nil
 }
