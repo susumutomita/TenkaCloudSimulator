@@ -661,7 +661,10 @@ func TestNobodyStoresFilesWhileAnotherDeploymentRemovesThem(t *testing.T) {
 			return false
 		})
 		got := s.ask(t, kind, properties, deploymentProperties())
-		<-other
+		if other == nil {
+			t.Fatalf("%s: the old place was not listed", kind)
+		}
+		soon(t, "the other deployment", other)
 		last := 0
 		for i, call := range s.calls {
 			if strings.Contains(call, "DELETE /dst/web/") {
