@@ -28,14 +28,18 @@ const (
 	settingKeyMark    = "TCSIM-SETTINGS-KEY-1\x00"
 	settingSuffix     = ".setting"
 	settingFileLimit  = 1 << 20
-	settingWait       = 20 * time.Second // for the settings at the start
 	settingCall       = 10 * time.Second
 	settingChange     = time.Minute // with every wait, because others wait for it
-	settingRetry      = time.Second
-	settingRounds     = 5 // for an emulator that answers with a fault of its own
+	settingPause      = time.Minute // between two late attempts
 	shieldTarget      = "AWSShield_20160616."
 	shieldRegion      = "us-east-1" // Shield is a global service.
 	defaultSSMKeyName = "alias/aws/ssm"
+)
+
+// Tests shorten these times.
+var (
+	settingWait  = 20 * time.Second // for the settings at the start
+	settingRetry = time.Second
 )
 
 // setting is one thing that somebody sets once in an AWS account.
@@ -126,7 +130,11 @@ func (f *settingFiles) write(s setting) error {
 		return err
 	}
 	name := s.id() + settingSuffix
-	return replaceFile(f.root, name, f.sealer.Seal(nil, nil, data, []byte(name)))
+	sealed := f.sealer.Seal(nil, nil, data, []byte(name))
+	if len(sealed) > settingFileLimit {
+		return errors.New("it is larger than 1 MiB") // read would refuse the file.
+	}
+	return replaceFile(f.root, name, sealed)
 }
 
 func (f *settingFiles) remove(s setting) error {
@@ -180,16 +188,25 @@ type keptSettings struct {
 	emulator *localEmulator
 	files    *settingFiles
 	stop     context.CancelFunc
-	restored chan struct{} // closed when the emulator has the settings
+	restored chan struct{} // closed when no request waits for a setting any more
 	hurry    chan struct{} // asks for the next round now
 	workers  sync.WaitGroup
 
 	gate sync.Mutex
 	away chan struct{} // closed after a round that did not reach the emulator
 
-	turn chan struct{} // full while a setting is read and written
-	kept map[string]setting
+	turn    chan struct{} // full while a setting is read and written
+	kept    map[string]setting
+	lacking map[string]lack // the kept ones that the emulator does not have
 }
+
+// lack says why the emulator does not have a kept setting.
+type lack int
+
+const (
+	lackOwed    lack = iota + 1 // The simulator still tries to give it.
+	lackRefused                 // What the emulator has under this name is something else.
+)
 
 // keepSettings returns the settings of earlier starts to the AWS Emulator and
 // keeps the ones that the operator adds.
@@ -199,7 +216,7 @@ func (r *ServiceRoutes) keepSettings(support *Support) error {
 		return err
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	s := &keptSettings{emulator: r.emulator, files: support.settings, stop: stop, restored: make(chan struct{}), hurry: make(chan struct{}, 1), away: make(chan struct{}), turn: make(chan struct{}, 1), kept: kept}
+	s := &keptSettings{emulator: r.emulator, files: support.settings, stop: stop, restored: make(chan struct{}), hurry: make(chan struct{}, 1), away: make(chan struct{}), turn: make(chan struct{}, 1), kept: kept, lacking: map[string]lack{}}
 	r.settings = s
 	// A policy can have given a service to Tenka since the last start.
 	pending := slices.SortedFunc(func(yield func(setting) bool) {
@@ -209,6 +226,9 @@ func (r *ServiceRoutes) keepSettings(support *Support) error {
 			}
 		}
 	}, func(a, b setting) int { return cmp.Compare(a.id(), b.id()) })
+	for _, one := range pending {
+		s.lacking[one.id()] = lackOwed
+	}
 	s.workers.Go(func() { s.restore(ctx, pending) })
 	return nil
 }
@@ -220,69 +240,143 @@ func (k *keptSettings) close() {
 	}
 }
 
+// restore gives the emulator every setting that it takes. Requests wait for that
+// until an emulator that answers has had its time. The attempts go on after that,
+// because a kept setting that is missing is a fault that nobody sees.
 func (k *keptSettings) restore(ctx context.Context, pending []setting) {
-	defer close(k.restored)
-	for round := 1; ; round++ {
-		reached := true
+	release := sync.OnceFunc(func() { close(k.restored) })
+	defer release()
+	var since time.Time // the first of the last answers without a gap
+	late, pause := false, settingRetry
+	for {
+		reached, last := true, !late && !since.IsZero() && time.Since(since) >= settingWait
 		pending = slices.DeleteFunc(pending, func(s setting) bool {
 			if !reached {
 				return false
 			}
-			err := k.add(ctx, s)
-			var refused emulatorFailure
-			if errors.As(err, &refused) && (refused.status < http.StatusInternalServerError || round >= settingRounds) {
-				log.Printf("the AWS Emulator does not take %v of an earlier start: %v", s, publicFailure(err))
-				return true
+			err := k.add(ctx, s, late)
+			var failure emulatorFailure
+			reached = err == nil || errors.As(err, &failure)
+			if last && reached && err != nil {
+				log.Printf("the AWS Emulator does not take %v of an earlier start yet: %v. The simulator keeps trying", s, publicFailure(err))
 			}
-			reached = err == nil || refused.status != 0
 			return err == nil
 		})
 		if len(pending) == 0 {
 			return
 		}
 		var hurry <-chan struct{}
-		if !reached {
-			round-- // An emulator that starts later still gets every round.
-			hurry = k.hurry
+		switch {
+		case !reached: // An emulator that starts later still gets all its time.
+			since, hurry = time.Time{}, k.hurry
 			k.gate.Lock()
 			close(k.away)
 			k.away = make(chan struct{})
 			k.gate.Unlock()
+		case since.IsZero():
+			since = time.Now()
+		case last:
+			late = true
+			release()
+		}
+		if late {
+			pause = min(2*pause, settingPause)
 		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-hurry:
-		case <-time.After(settingRetry):
+		case <-time.After(pause):
 		}
 	}
 }
 
-// add creates one setting unless the emulator already has it. What is there is
-// newer than the copy: only the simulator has started again. A request can have
-// changed or deleted the setting since the start.
-func (k *keptSettings) add(ctx context.Context, s setting) error {
+// add creates one setting that the emulator still lacks. A request can have
+// changed or deleted the setting since the start. While requests wait, what is
+// there already is newer than the copy: only the simulator has started again.
+// Later, a program can have created it, because it did not find the setting.
+func (k *keptSettings) add(ctx context.Context, s setting, late bool) error {
 	ctx, cancel := context.WithTimeout(ctx, settingCall)
 	defer cancel()
 	if err := k.enter(ctx); err != nil {
 		return err
 	}
 	defer k.leave()
-	s, kept := k.kept[s.id()]
-	if !kept {
+	id := s.id()
+	if k.lacking[id] != lackOwed {
 		return nil
 	}
+	s = k.kept[id]
+	err := k.give(ctx, s)
+	switch {
+	case err == nil:
+		delete(k.lacking, id)
+	case err == errPresentSetting && !late:
+		delete(k.lacking, id)
+		k.update(ctx, s, false)
+	case err == errPresentSetting || final(err):
+		k.refuse(s, err)
+	default:
+		return err
+	}
+	return nil
+}
+
+var errPresentSetting = errors.New("the AWS Emulator has another one with this name")
+
+// give creates a setting in the emulator, but never replaces one.
+func (k *keptSettings) give(ctx context.Context, s setting) error {
 	operation, input := shieldTarget+"CreateSubscription", map[string]any{}
 	if s.Service == "ssm" {
 		operation, input = "PutParameter", s.Parameter
 	}
 	err := k.emulator.jsonCall(ctx, s.Region, s.Service, cognitoMedia, operation, input, nil)
-	var refused emulatorFailure
-	if !errors.As(err, &refused) || refused.code != "ParameterAlreadyExists" && refused.code != "ResourceAlreadyExistsException" {
-		return err
+	var failure emulatorFailure
+	if errors.As(err, &failure) && (failure.code == "ParameterAlreadyExists" || failure.code == "ResourceAlreadyExistsException") {
+		return errPresentSetting
 	}
-	k.update(ctx, s, false)
-	return nil
+	return err
+}
+
+// final reports whether the emulator refuses a setting itself, so that another
+// attempt has the same end.
+func final(err error) bool {
+	var failure emulatorFailure
+	return errors.As(err, &failure) && failure.status < http.StatusInternalServerError && failure.status != http.StatusTooManyRequests && !strings.Contains(failure.code, "Throttl") && failure.code != "TooManyUpdates"
+}
+
+func (k *keptSettings) refuse(s setting, err error) {
+	k.lacking[s.id()] = lackRefused
+	log.Printf("the AWS Emulator does not take %v of an earlier start: %v", s, publicFailure(err))
+}
+
+// ensure gives the emulator the settings that somebody is about to change. It
+// can have lost them, for example in a start of its own. Without them, a role
+// that creates a parameter only if it is missing would replace the operator's
+// value. The result has the settings that the request then really changes.
+func (k *keptSettings) ensure(ctx context.Context, settings []setting) ([]setting, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settingCall)
+	defer cancel()
+	var present []setting
+	for _, s := range settings {
+		state := k.lacking[s.id()]
+		if state == lackRefused {
+			continue
+		}
+		err := k.give(ctx, s)
+		switch {
+		case err == nil:
+			delete(k.lacking, s.id())
+			present = append(present, s)
+		case err == errPresentSetting && state != lackOwed:
+			present = append(present, s)
+		case err == errPresentSetting || final(err):
+			k.refuse(s, err)
+		default:
+			return nil, err
+		}
+	}
+	return present, nil
 }
 
 // enter waits for whoever reads and writes a setting. The emulator can take long
@@ -356,7 +450,8 @@ func (k *keptSettings) through(ctx context.Context, s sdkSignature, target strin
 }
 
 // change has the settings for itself until the copy is right, so neither a
-// restoration nor another change comes in between.
+// restoration nor another change comes in between. Only an operator who sets or
+// deletes a setting decides about it without the kept one.
 func (k *keptSettings) change(ctx context.Context, s sdkSignature, target string, body []byte, send func() (*http.Response, error)) (*http.Response, error) {
 	wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), relayDeadline)
 	defer cancel()
@@ -364,52 +459,65 @@ func (k *keptSettings) change(ctx context.Context, s sdkSignature, target string
 		return nil, err
 	}
 	defer k.leave()
+	operator, deleted := s.key == "TCSIMOPERATOR", strings.Contains(target, ".Delete")
+	changed, created := k.meant(s, target, body)
+	if !operator || strings.Contains(target, "Tags") {
+		var err error
+		if changed, err = k.ensure(ctx, changed); err != nil {
+			return nil, err
+		}
+	}
+	if operator && !deleted && created != nil {
+		changed = append(changed, *created)
+	}
 	resp, err := send()
 	status := 0
 	if err == nil {
 		status = resp.StatusCode
 	}
-	k.follow(ctx, s, target, status, body)
+	k.follow(ctx, changed, operator, deleted, status)
 	return resp, err
 }
 
-// follow keeps what a request has changed in the emulator, and only the settings
-// that it names: the emulator can lack another one that nobody has deleted. The
-// operator adds settings. A role only changes or removes the ones that are
-// already kept: its own parameters come back with the stack or the program that
-// makes them. The status is 0 if the answer is lost, because the change can have
-// happened. The operator can also delete a setting that the emulator does not
-// take any more, and gets the answer that it does not exist. The caller has
-// entered.
-func (k *keptSettings) follow(ctx context.Context, s sdkSignature, target string, status int, body []byte) {
-	operator, deleted := s.key == "TCSIMOPERATOR", strings.Contains(target, ".Delete")
-	if status != http.StatusOK && status != 0 && !(operator && deleted) {
-		return
-	}
+// meant returns the kept settings that a request names, because the emulator can
+// lack another one that nobody has deleted. If the request creates a setting that
+// is not kept yet, created is that one.
+func (k *keptSettings) meant(s sdkSignature, target string, body []byte) (kept []setting, created *setting) {
 	var input struct {
 		Name, ResourceId, ResourceType string
 		Names                          []string
 	}
 	if s.service == "ssm" && json.Unmarshal(body, &input) != nil {
-		return
+		return nil, nil
 	}
 	names := append(input.Names, input.Name)
 	if input.ResourceType == "Parameter" {
 		names = append(names, input.ResourceId)
 	}
-	var changed []setting
 	for _, one := range k.kept {
 		if one.Service == s.service && (s.service == "shield" || one.Region == s.region && slices.ContainsFunc(names, one.named)) {
-			changed = append(changed, one)
+			kept = append(kept, one)
 		}
 	}
-	if operator && !deleted && len(changed) == 0 {
-		switch {
-		case s.service == "shield":
-			changed = []setting{{Service: "shield", Region: shieldRegion}}
-		case strings.HasSuffix(target, ".PutParameter"):
-			changed = []setting{{Service: "ssm", Region: s.region, Name: input.Name}}
-		}
+	switch {
+	case len(kept) != 0:
+	case s.service == "shield":
+		created = &setting{Service: "shield", Region: shieldRegion}
+	case strings.HasSuffix(target, ".PutParameter"):
+		created = &setting{Service: "ssm", Region: s.region, Name: input.Name}
+	}
+	return kept, created
+}
+
+// follow keeps what a request has changed in the emulator. The operator adds
+// settings. A role only changes or removes the ones that are already kept: its
+// own parameters come back with the stack or the program that makes them. The
+// status is 0 if the answer is lost, because the change can have happened. The
+// operator can also delete a setting that the emulator does not take any more,
+// and gets the answer that it does not exist. The caller has entered.
+func (k *keptSettings) follow(ctx context.Context, changed []setting, operator, deleted bool, status int) {
+	if status != http.StatusOK && status != 0 && !(operator && deleted) {
+		return
 	}
 	wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), settingCall)
 	defer cancel()
@@ -460,12 +568,14 @@ func (k *keptSettings) readBack(ctx context.Context, s setting, deleted bool) er
 			return err
 		}
 		k.kept[s.id()] = s
+		delete(k.lacking, s.id())
 		return nil
 	}
 	if err := k.files.remove(s); err != nil {
 		return err
 	}
 	delete(k.kept, s.id())
+	delete(k.lacking, s.id())
 	return nil
 }
 

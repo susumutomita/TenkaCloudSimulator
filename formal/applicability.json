@@ -117,7 +117,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "fde9fb02353e36434ecac3cbd86a6dc7f85e0ee910945baccb4a430ebbbb2b50",
+      "sha256": "03fad59ba544484fcb0825b79c21012d23a4d7060d179336115da435e07c2ef2",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -131,7 +131,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "64d797c161f99e2d9938d3f7d6ab32e9422fb123a67ae5d567ed9d4463da5c0d",
+      "sha256": "07e0c847365c4be3caf9166d2280295be97736a0b25cdd1de16ff9817e5ec1b2",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -221,6 +221,27 @@
       "sha256": "2932696a096abad586310ae1c9de68d6acb712add5527a35790a79432a285f1a",
       "disposition": "modeled",
       "reason": "Lets one local image stand for every image name with the same beginning. The admission of a build is otherwise the same.",
+      "models": [
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "LimitHolds",
+            "TimeoutEnds",
+            "TimedOutOnlyWhenLonger",
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning",
+            "DeletedWasComplete",
+            "NumbersNeverReused"
+          ],
+          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/codebuild_container_test.go",
+      "sha256": "a99fd9ddd0c9690d369fd85b89c23f06d13e4e1419077a5e9063bcb64fb1b3ef",
+      "disposition": "modeled",
+      "reason": "Exercises which local image stands for the name of an image.",
       "models": [
         {
           "id": "CodeBuildBuildLifecycle",
@@ -846,7 +867,7 @@
     },
     {
       "path": "internal/aws/publiclayer/layer_test.go",
-      "sha256": "744baab66ca7fad7512294d6c9470dc606943217c2f4ed81393c7c048913a79a",
+      "sha256": "a8f17ac0be3c8b26a0bd7d4a0e4b5169a8f0f27901649f4f6faa79ff3f00898e",
       "disposition": "modeled",
       "reason": "Exercises the archive, changed packages and unknown layers.",
       "models": [
@@ -1318,9 +1339,9 @@
     },
     {
       "path": "internal/aws/support_settings.go",
-      "sha256": "a4d4f5c8ea1b5a1e17efc3f16f68cbdd8781d23d420cade2af1f4c7feaa3fedd",
+      "sha256": "75a5395f59af66c740bd7084c05bf8bdb94fabb0b09cd07f649781e95ec7c49a",
       "disposition": "modeled",
-      "reason": "Keeps settings of the operator from start to start, and gives them to the one backend that owns their service.",
+      "reason": "Keeps settings of the operator from start to start, and gives them to the one backend that owns their service: at the start, and before a role changes one that the backend can have lost. The request itself still goes to that backend once, or not at all.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -1338,7 +1359,7 @@
     },
     {
       "path": "internal/aws/support_test.go",
-      "sha256": "31568cc983217489df060dd3410eff7f9ec45256c7f2972303c71e20e66a2005",
+      "sha256": "9fe1464e560201d218aba1d0835dc7fc6858b57d62df4e3812773bfbf99e8240",
       "disposition": "modeled",
       "reason": "Exercises the settings, the images and the local Entra directory.",
       "models": [

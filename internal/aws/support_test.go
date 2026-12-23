@@ -20,6 +20,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
 // tideAccount is an AWS Emulator with parameters and a Shield subscription.
@@ -131,6 +133,17 @@ func (a *tideAccount) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		delete(a.parameters, region+name)
 		answer(map[string]any{})
+	case "DeleteParameters":
+		deleted, invalid := []string{}, []string{}
+		for _, name := range input["Names"].([]any) {
+			if a.parameters[region+name.(string)] == nil {
+				invalid = append(invalid, name.(string))
+				continue
+			}
+			delete(a.parameters, region+name.(string))
+			deleted = append(deleted, name.(string))
+		}
+		answer(map[string]any{"DeletedParameters": deleted, "InvalidParameters": invalid})
 	case "GetSubscriptionState":
 		answer(map[string]string{"SubscriptionState": map[bool]string{true: "ACTIVE", false: "INACTIVE"}[a.subscribed]})
 	case "CreateSubscription":
@@ -465,6 +478,228 @@ func TestACopyIsNeitherLostNorStale(t *testing.T) {
 	}
 }
 
+// A start of the emulator alone loses every setting, and nobody has deleted one.
+func TestARoleFindsTheSettingsThatTheEmulatorHasLost(t *testing.T) {
+	const operator, role = "TCSIMOPERATOR", "ASIACALLER01"
+	keep := map[string]any{"Name": "/tide/key", "Type": "SecureString", "Value": "placeholder"}
+	for name, test := range map[string]struct {
+		caller, service, operation string
+		input                      map[string]any
+		status                     int
+		want                       any // the value at the next start
+		subscribed                 bool
+		refuse                     string // an error code for the kept setting
+	}{
+		"a role that creates what is missing":    {role, "ssm", "PutParameter", keep, http.StatusBadRequest, "spring-tide", true, ""},
+		"a role that replaces it":                {role, "ssm", "PutParameter", map[string]any{"Name": "/tide/key", "Value": "ebb-tide", "Overwrite": true}, http.StatusOK, "ebb-tide", true, ""},
+		"a role that deletes several":            {role, "ssm", "DeleteParameters", map[string]any{"Names": []string{"/tide/none", "/tide/key"}}, http.StatusOK, nil, true, ""},
+		"a role that deletes others":             {role, "ssm", "DeleteParameters", map[string]any{"Names": []string{"/tide/none"}}, http.StatusOK, "spring-tide", true, ""},
+		"a role that subscribes":                 {role, "shield", "CreateSubscription", nil, http.StatusBadRequest, "spring-tide", true, ""},
+		"a role that ends the subscription":      {role, "shield", "DeleteSubscription", nil, http.StatusOK, "spring-tide", false, ""},
+		"an operator who sets the value again":   {operator, "ssm", "PutParameter", keep, http.StatusOK, "placeholder", true, ""},
+		"an operator who changes the tags of it": {operator, "ssm", "AddTagsToResource", map[string]any{"ResourceType": "Parameter", "ResourceId": "/tide/key"}, http.StatusOK, "spring-tide", true, ""},
+		"a role that deletes what is refused":    {role, "ssm", "DeleteParameters", map[string]any{"Names": []string{"/tide/key"}}, http.StatusOK, "spring-tide", true, "ParameterLimitExceeded"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			directory := filepath.Join(t.TempDir(), "support")
+			account := newTideAccount(t)
+			routes, call := account.start(directory)
+			call(operator, "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "SecureString", "Value": "spring-tide"})
+			call(operator, "shield", "us-east-1", "CreateSubscription", nil)
+			account.mu.Lock()
+			clear(account.parameters)
+			account.subscribed = false
+			if test.refuse != "" {
+				account.refuse["PutParameter"] = test.refuse
+			}
+			account.mu.Unlock()
+			if status := call(test.caller, test.service, "us-east-1", test.operation, test.input); status != test.status {
+				t.Errorf("%s: HTTP %d", test.operation, status)
+			}
+			if test.operation == "AddTagsToResource" && account.parameters["us-east-1/tide/key"]["Value"] != "spring-tide" {
+				t.Error("the emulator does not have the parameter again")
+			}
+			routes.Close()
+			next := newTideAccount(t)
+			routes, _ = next.start(directory)
+			routes.settings.wait(t.Context())
+			if got := next.parameters["us-east-1/tide/key"]["Value"]; got != test.want || next.subscribed != test.subscribed {
+				t.Errorf("the next start has %v and the subscription %t, want %v and %t", got, next.subscribed, test.want, test.subscribed)
+			}
+		})
+	}
+}
+
+// What a role creates in the place of a setting that the emulator refuses is not
+// that setting.
+func TestARoleDoesNotReplaceARefusedSetting(t *testing.T) {
+	const operator, role = "TCSIMOPERATOR", "ASIACALLER01"
+	directory := filepath.Join(t.TempDir(), "support")
+	start := func(refuse string) (*tideAccount, *ServiceRoutes, func(caller, service, region, operation string, input any) int) {
+		account := newTideAccount(t)
+		if refuse != "" {
+			account.refuse["PutParameter"] = refuse
+		}
+		routes, call := account.start(directory)
+		routes.settings.wait(t.Context())
+		delete(account.refuse, "PutParameter")
+		return account, routes, call
+	}
+	create := map[string]any{"Name": "/tide/key", "Type": "String", "Value": "placeholder"}
+	_, routes, call := start("")
+	call(operator, "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "SecureString", "Value": "spring-tide"})
+	routes.Close()
+
+	_, routes, call = start("ParameterLimitExceeded")
+	for _, change := range []struct {
+		operation string
+		input     map[string]any
+	}{
+		{"PutParameter", create},
+		{"AddTagsToResource", map[string]any{"ResourceType": "Parameter", "ResourceId": "/tide/key"}},
+		{"PutParameter", map[string]any{"Name": "/tide/key", "Value": "ebb-tide", "Overwrite": true}},
+		{"DeleteParameters", map[string]any{"Names": []string{"/tide/key"}}},
+	} {
+		if status := call(role, "ssm", "us-east-1", change.operation, change.input); status != http.StatusOK {
+			t.Errorf("%s: HTTP %d", change.operation, status)
+		}
+	}
+	routes.Close()
+
+	account, routes, call := start("ParameterLimitExceeded")
+	if got := routes.settings.kept[setting{Service: "ssm", Region: "us-east-1", Name: "/tide/key"}.id()].Parameter["Value"]; got != "spring-tide" {
+		t.Errorf("the copy is %v", got)
+	}
+	// The operator decides, and a role can change the new value.
+	call(role, "ssm", "us-east-1", "PutParameter", create)
+	call(operator, "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Value": "neap-tide", "Overwrite": true})
+	call(role, "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Value": "slack-tide", "Overwrite": true})
+	routes.Close()
+	if account.parameters["us-east-1/tide/key"]["Value"] != "slack-tide" {
+		t.Errorf("parameters: %v", account.parameters)
+	}
+	account, _, _ = start("")
+	if got := account.parameters["us-east-1/tide/key"]["Value"]; got != "slack-tide" {
+		t.Errorf("the next start has %v", got)
+	}
+}
+
+// Nobody knows what the emulator has while it answers with a fault of its own.
+func TestARoleWaitsForAnEmulatorWithAFault(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "support")
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "SecureString", "Value": "spring-tide"})
+	remove := map[string]any{"Names": []string{"/tide/key"}}
+	for _, code := range []string{"InternalServerError", "ThrottlingException", "TooManyUpdates"} {
+		account.refuse["PutParameter"] = code
+		if status := call("ASIACALLER01", "ssm", "us-east-1", "DeleteParameters", remove); status != http.StatusBadGateway || account.count("DeleteParameters") != 0 {
+			t.Errorf("%s: HTTP %d after %d deletions", code, status, account.count("DeleteParameters"))
+		}
+	}
+	delete(account.refuse, "PutParameter")
+	if status := call("ASIACALLER01", "ssm", "us-east-1", "DeleteParameters", remove); status != http.StatusOK || len(account.parameters) != 0 || len(routes.settings.kept) != 0 {
+		t.Errorf("HTTP %d, parameters %v, %d copies", status, account.parameters, len(routes.settings.kept))
+	}
+}
+
+func TestTheRestorationGoesOnAfterTheWait(t *testing.T) {
+	for _, code := range []string{"InternalServerError", "ThrottlingException"} {
+		t.Run(code, func(t *testing.T) {
+			output := captureLog(t)
+			shorten(t, &settingWait, 100*time.Millisecond)
+			shorten(t, &settingRetry, 10*time.Millisecond)
+			directory := filepath.Join(t.TempDir(), "support")
+			account := newTideAccount(t)
+			routes, call := account.start(directory)
+			for _, name := range []string{"/tide/key", "/tide/other"} {
+				call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": name, "Type": "SecureString", "Value": "spring-tide"})
+			}
+			routes.Close()
+			next := newTideAccount(t)
+			next.refuse["PutParameter"] = code
+			routes, _ = next.start(directory)
+			select {
+			case <-routes.settings.restored: // No request waits any longer.
+			case <-time.After(10 * time.Second):
+				t.Fatal("the requests still wait")
+			}
+			if next.count("PutParameter") < 4 {
+				t.Errorf("%d attempts", next.count("PutParameter"))
+			}
+			next.mu.Lock()
+			// A function has created it in the meantime.
+			next.parameters["us-east-1/tide/other"] = map[string]any{"Name": "/tide/other", "Type": "String", "Value": "placeholder"}
+			delete(next.refuse, "PutParameter")
+			next.mu.Unlock()
+			eventually(t, "the setting", func() bool {
+				next.mu.Lock()
+				defer next.mu.Unlock()
+				return next.parameters["us-east-1/tide/key"] != nil
+			})
+			eventually(t, "the end of the restoration", func() bool {
+				_ = routes.settings.enter(t.Context())
+				defer routes.settings.leave()
+				return routes.settings.lacking[setting{Service: "ssm", Region: "us-east-1", Name: "/tide/other"}.id()] == lackRefused
+			})
+			routes.Close()
+			for _, one := range routes.settings.kept {
+				if one.Parameter["Value"] != "spring-tide" {
+					t.Errorf("the copy of %v has changed", one)
+				}
+			}
+			for _, want := range []string{
+				`does not take the parameter "/tide/key" in us-east-1 of an earlier start yet: the AWS Emulator answered PutParameter with ` + code + `. The simulator keeps trying`,
+				`does not take the parameter "/tide/other" in us-east-1 of an earlier start: the AWS Emulator has another one with this name`,
+			} {
+				if strings.Count(output.String(), want) != 1 {
+					t.Errorf("missing %q in %s", want, output)
+				}
+			}
+		})
+	}
+}
+
+func TestARequestWaitsForALimitedTime(t *testing.T) {
+	shorten(t, &settingWait, 100*time.Millisecond)
+	settings := &keptSettings{restored: make(chan struct{}), hurry: make(chan struct{}, 1), away: make(chan struct{})}
+	waited := make(chan struct{})
+	go func() { defer close(waited); settings.wait(t.Context()) }()
+	select {
+	case <-waited:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the request still waits")
+	}
+	// A change outlives its caller, so it has a limit of its own.
+	for operation, limit := range map[string]time.Duration{"PutParameter": settingChange, "GetParameter": time.Hour} {
+		r := httptest.NewRequest(http.MethodPost, "/", nil)
+		r.Header.Set("X-Amz-Target", routeTargets["ssm"]+operation)
+		began := time.Now()
+		ctx, cancel := settings.lifetime(r, "ssm", time.Hour)
+		cancel()
+		if end, _ := ctx.Deadline(); end.Sub(began).Round(time.Second) != limit {
+			t.Errorf("%s ends after %s", operation, end.Sub(began))
+		}
+	}
+}
+
+// The next start refuses such a file, and does not start without it.
+func TestASettingThatIsTooLargeIsNotKept(t *testing.T) {
+	output := captureLog(t)
+	directory := filepath.Join(t.TempDir(), "support")
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "String", "Value": "spring-tide"})
+	call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Value": strings.Repeat("x", settingFileLimit), "Overwrite": true})
+	routes.Close()
+	next := newTideAccount(t)
+	routes, _ = next.start(directory)
+	routes.settings.wait(t.Context())
+	if got := next.parameters["us-east-1/tide/key"]["Value"]; got != "spring-tide" || !strings.Contains(output.String(), `the next start will not have the change to the parameter "/tide/key" in us-east-1: it is larger than 1 MiB`) {
+		t.Errorf("the next start has %v, log: %s", got, output)
+	}
+}
+
 func TestADeletedSettingIsNotRestored(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "support")
 	account := newTideAccount(t)
@@ -653,6 +888,34 @@ func TestRequestsDoNotWaitForAnEmulatorThatIsAway(t *testing.T) {
 	next.mu.Unlock()
 	if code := call("TCSIMOPERATOR", "ssm", "us-east-1", "GetParameter", map[string]any{"Name": "/tide/key"}); code != http.StatusOK {
 		t.Errorf("HTTP %d after the emulator has started", code)
+	}
+}
+
+// The stack of a layer version that no archive covers asks the public layers.
+func TestSupportSuppliesPublicLayers(t *testing.T) {
+	support, err := OpenSupport(filepath.Join(t.TempDir(), "support"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(support.Close)
+	f := newFakeEmulator(t)
+	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true, "sts": true}, browser: true, roles: &emulatorRoleGrants{},
+		emulator: &localEmulator{host: f.server.Listener.Addr().String(), key: "EmulatorOperator", secret: "operator-secret", transport: f.server.Client().Transport.(*http.Transport).Clone()}}
+	if err := routes.UseSupport(support); err != nil {
+		t.Fatal(err)
+	}
+	if err := routes.ConfigureProvisioning(provision.Types, nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(routes.Close)
+	for layer, want := range map[string]string{
+		"017000801446:layer:AWSLambdaPowertoolsPythonV3-python313-x86_64:1": "the simulator cannot prepare this layer version, only ",
+		"017000801446:layer:Tools:46":                                       "the simulator cannot prepare this layer version. Supply",
+	} {
+		w := operatorCall(t, routes, createStack(testTemplate(`"Fn":{"Type":"AWS::Lambda::Function","Properties":{"Layers":["arn:aws:lambda:us-east-1:`+layer+`"]}}`)))
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), want) || f.called("CreateStack") != 0 {
+			t.Errorf("%s: %d %s", layer, w.Code, w.Body)
+		}
 	}
 }
 

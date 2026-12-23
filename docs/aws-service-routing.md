@@ -41,7 +41,9 @@ builds none for them, and a project with another image is refused.
 stays from start to start. Simulators that run at the same time need one each.
 This option is the only one for which the simulator itself downloads something:
 packages from PyPI for a layer, and what the container engine needs to build an
-image. These downloads contain none of your data. You can delete the directory
+image. These downloads contain none of your data. The packages, at most 32 MiB
+each, come through the proxy that `HTTPS_PROXY` names, if there is one. Building an
+image ends after 20 minutes. You can delete the directory
 while the simulator is stopped. It then prepares everything again, but the
 settings are gone.
 
@@ -122,9 +124,19 @@ for any. A program that reads a parameter that nobody has set gets
 - Only the operator adds a setting. A parameter that a stack, a function or a
   build creates comes back when that program runs again. If a role changes or
   deletes a parameter that is kept, the kept copy follows.
-- The simulator gives the settings to the AWS Emulator at its own start, and
-  requests wait up to 20 seconds for that. If only the AWS Emulator starts again,
-  start the simulator again as well.
+- The simulator gives the settings to the AWS Emulator at its own start. Requests
+  wait for that until the emulator has answered for 20 seconds. If it still answers
+  with a fault of its own, the simulator keeps trying, and the log names each
+  setting that is missing.
+- If only the AWS Emulator starts again, start the simulator again as well. Until
+  then, reads do not find the settings. A role cannot replace one by accident:
+  before a role changes a kept setting, the simulator gives it to the emulator
+  again. A role that creates a parameter only if it is missing gets
+  `ParameterAlreadyExists`, as in AWS.
+- If the AWS Emulator refuses a setting, the log says so and the copy stays. What a
+  role then creates under the same name is not kept. Set the value again, or
+  delete it.
+- A setting larger than 1 MiB is not kept, and the log says so.
 - If you overwrite a parameter that a stack has created, the change is not kept,
   and the log says so. The stack could not create its parameter again if it
   were already there. Set the value again after the stack.
@@ -205,16 +217,20 @@ cannot check it. The default policy leaves everything to the AWS Emulator except
 builds and the types in [Fill gaps in emulator
 stacks](#fill-gaps-in-emulator-stacks). With `--aws-sdk-dir` and `--state
 :memory:`, it also opens the routes for browsers. Print the owners without
-opening a listener:
+opening a listener. Give the same `--aws-sdk-dir` and `--state` as for the start,
+because they decide about the routes for browsers:
 
 ```sh
-dist/tenkacloud-simulator --print-aws-delegation
+dist/tenkacloud-simulator --print-aws-delegation \
+  --aws-sdk-dir "$state/sdk" --state :memory:
 ```
 
 You need a file only for another division. Start from [the default
 policy](aws-delegation.cedar). When the AWS Emulator gains a feature that
 you kept in Tenka, delete the statements that moved it. Your file replaces the
-default policy completely, so compare the two when you update the simulator.
+default policy completely, so compare the two when you update the simulator. To
+keep the routes for browsers, add [their
+statements](../internal/aws/default_delegation_browser.cedar) to your file.
 
 ```sh
 dist/tenkacloud-simulator --aws-delegation-policy docs/aws-delegation.cedar \
