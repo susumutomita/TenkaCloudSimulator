@@ -46,6 +46,7 @@ type buildHost struct {
 	agent  *buildAgent
 	local  []*http.Server
 	once   sync.Once
+	sites  siteNames
 
 	mu      sync.Mutex
 	session roleSession
@@ -138,22 +139,27 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 	token := hex.EncodeToString(secret[:])
 	h.log.hide(token)
 	ports := []int{h.builds.port, 0}
-	targets := []agentTarget{h.builds.dial, h.serve(h.credentials(token), nil)}
+	targets := []agentTarget{dialer(h.builds.front.host), h.serve(h.credentials(token), nil)}
 	ca := h.builds.ca
 	args := []string{"run", "--interactive", "--rm", "--pull=never", "--name", h.name, "--network", h.builds.network, "--user", "0"}
-	if len(h.builds.hosts) != 0 {
-		proxy, err := h.builds.hostProxy()
-		if err != nil {
-			return nil, err
-		}
-		authority, certificate, err := hostCertificate(h.builds.hostNames(), time.Now())
+	hosts, err := h.hosts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if h.order.Privileged {
+		args = append(args, "--privileged", "--volume", "/var/lib/docker")
+	}
+	if len(hosts.services) != 0 {
+		authority, certificate, err := hostCertificate(hosts.certified(), time.Now())
 		if err != nil {
 			return nil, err
 		}
 		ca += authority
-		ports = append(ports, 443)
-		targets = append(targets, h.serve(proxy, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{certificate}}))
-		for _, name := range h.builds.hostNames() {
+		for port, service := range hosts.services {
+			ports = append(ports, port)
+			targets = append(targets, h.serve(service, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{certificate}}))
+		}
+		for _, name := range hosts.names {
 			args = append(args, "--add-host", name+":127.0.0.1")
 		}
 	}
@@ -167,6 +173,14 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(hosts.zones) != 0 {
+		go h.sites.follow(agent.open, h.builds.routes.emulator, agent.resolve)
+	}
+	if h.order.Privileged {
+		if err := h.startDocker(ctx); err != nil {
+			return nil, err
+		}
+	}
 	env := map[string]string{
 		"AWS_REGION": h.order.Region, "AWS_DEFAULT_REGION": h.order.Region, "AWS_ENDPOINT_URL": "https://127.0.0.1:" + strconv.Itoa(h.builds.port),
 		"AWS_CONTAINER_CREDENTIALS_FULL_URI": "http://127.0.0.1:" + strconv.Itoa(open[1]) + "/role", "AWS_CONTAINER_AUTHORIZATION_TOKEN": token,
@@ -174,10 +188,91 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 		// The simulator reads whole requests, without checksum trailers.
 		"AWS_REQUEST_CHECKSUM_CALCULATION": "when_required", "AWS_RESPONSE_CHECKSUM_VALIDATION": "when_required",
 	}
-	for _, name := range []string{"AWS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE"} {
+	for _, name := range []string{"AWS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO"} {
 		env[name] = agentCABundle
 	}
 	return env, nil
+}
+
+// hostedServices are the hosts that a build reaches on its own loopback.
+type hostedServices struct {
+	names    []string             // known when the container starts
+	zones    []string             // whose names appear during the build
+	services map[int]http.Handler // by the port that the container calls
+}
+
+// certified are the names that the certificate of these services needs.
+func (h *hostedServices) certified() []string { return slices.Concat(h.zones, h.names) }
+
+func (h *buildHost) hosts(ctx context.Context) (*hostedServices, error) {
+	hosts := &hostedServices{names: h.builds.hostNames(), services: map[int]http.Handler{}}
+	published := h.builds.routes.namesDistributions()
+	if len(hosts.names) != 0 || published {
+		proxy, err := h.builds.hostProxy()
+		if err != nil {
+			return nil, err
+		}
+		if published {
+			proxy = h.sites.or(h.builds.routes.emulator, proxy)
+			hosts.zones = []string{"*." + distributionZone}
+		}
+		hosts.services[443] = proxy
+	}
+	if !h.order.Privileged || !h.builds.routes.delegated("ecr") {
+		return hosts, nil
+	}
+	registry, err := h.builds.routes.emulator.registry(ctx, h.order.Region)
+	if err != nil {
+		return nil, &catalog.BuildFailure{Code: "CLIENT_ERROR", Message: err.Error()}
+	}
+	if registry == nil {
+		return hosts, nil
+	}
+	// The AWS Emulator replaces the registry's name in AWS by its own in some
+	// properties of a stack, and keeps it in others.
+	for _, place := range []struct {
+		name string
+		port int
+	}{{registry.name, registry.port}, {registry.official, 443}} {
+		known := slices.Contains(hosts.names, place.name)
+		if place.name == "" || known && place.port == 443 {
+			continue // --build-host decides about this name.
+		}
+		if !known {
+			hosts.names = append(hosts.names, place.name)
+		}
+		hosts.services[place.port] = registry.or(hosts.services[place.port])
+	}
+	return hosts, nil
+}
+
+// startDocker starts the Docker daemon of the image, as the images of CodeBuild
+// do in privileged mode. In a privileged container, the AppArmor profiles of
+// the engine's host apply to programs with the same path. The one of Ubuntu for
+// unix_chkpwd ignores the capabilities of root, so sudo would fail in an image
+// whose root may not read /etc/shadow without them, such as Amazon Linux.
+func (h *buildHost) startDocker(ctx context.Context) error {
+	const script = `chmod u+r /etc/shadow 2> /dev/null
+command -v dockerd > /dev/null || exit 3
+log=${0%/*}/docker.log
+dockerd > "$log" 2>&1 &
+for second in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+  docker version > /dev/null 2>&1 && exit 0
+  sleep 1
+done
+tail -n 5 "$log" >&2
+exit 1
+`
+	code, err := h.agent.run(ctx, agentCommand{"/bin/sh", script, map[string]string{"SSL_CERT_FILE": agentCABundle}}, nil)
+	switch {
+	case err != nil:
+		return err
+	case code == 3:
+		h.log.line("[Container] The local image has no Docker daemon")
+	case code != 0:
+		return &catalog.BuildFailure{Code: "CLIENT_ERROR", Message: "the Docker daemon of the build image does not start"}
+	}
+	return nil
 }
 
 // credentials is the container credential endpoint that AWS SDKs read.
@@ -220,10 +315,16 @@ func (l *pipeListener) Addr() net.Addr {
 }
 
 func (h *buildHost) serve(handler http.Handler, secure *tls.Config) agentTarget {
+	server, target := pipeServer(handler, secure)
+	h.local = append(h.local, server)
+	return target
+}
+
+// pipeServer serves the connections that the returned target opens.
+func pipeServer(handler http.Handler, secure *tls.Config) (*http.Server, agentTarget) {
 	l := &pipeListener{conns: make(chan net.Conn)}
 	l.ended, l.end = context.WithCancel(context.Background())
 	server := &http.Server{Handler: handler, TLSConfig: secure, ReadHeaderTimeout: 30 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}
-	h.local = append(h.local, server)
 	go func() {
 		if secure != nil {
 			_ = server.ServeTLS(l, "", "")
@@ -231,7 +332,7 @@ func (h *buildHost) serve(handler http.Handler, secure *tls.Config) agentTarget 
 		}
 		_ = server.Serve(l)
 	}()
-	return func(ctx context.Context) (net.Conn, error) {
+	return server, func(ctx context.Context) (net.Conn, error) {
 		near, far := net.Pipe()
 		select {
 		case l.conns <- far:
@@ -291,7 +392,7 @@ func (h *buildHost) Close() {
 			ctx, cancel := context.WithTimeout(context.Background(), buildEngineWait)
 			defer cancel()
 			h.agent.close()
-			_ = exec.CommandContext(ctx, h.builds.engine, "rm", "--force", h.name).Run()
+			_ = exec.CommandContext(ctx, h.builds.engine, "rm", "--force", "--volumes", h.name).Run()
 			select {
 			case <-h.agent.done:
 			case <-ctx.Done():

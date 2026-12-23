@@ -213,14 +213,22 @@ func testMessage(change func(map[string]any)) string {
 	return string(data)
 }
 
-// deliver puts a message of a sender in the queue, as SQS records it.
-func (c *egressCloud) deliver(sender, message string) {
-	c.deliverSent(sender, message, time.Now())
+func parsedMessage(t *testing.T, message string) (request functionRequest) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(message), &request); err != nil {
+		t.Fatal(err)
+	}
+	return request
 }
 
-func (c *egressCloud) deliverSent(sender, message string, sent time.Time) {
+// deliver puts a message of a sender in the queue, as SQS records it.
+func (c *egressCloud) deliver(sender, message string) {
+	c.deliverSent(sender, message, time.Now(), time.Now())
+}
+
+func (c *egressCloud) deliverSent(sender, message string, sent, received time.Time) {
 	c.locked(func() {
-		c.waiting[egressName] = append(c.waiting[egressName], map[string]any{"Body": message, "ReceiptHandle": "h", "Attributes": map[string]string{"SenderId": sender, "SentTimestamp": strconv.FormatInt(sent.UnixMilli(), 10)}})
+		c.waiting[egressName] = append(c.waiting[egressName], map[string]any{"Body": message, "ReceiptHandle": "h", "Attributes": map[string]string{"SenderId": sender, "SentTimestamp": strconv.FormatInt(sent.UnixMilli(), 10), "ApproximateFirstReceiveTimestamp": strconv.FormatInt(received.UnixMilli(), 10)}})
 	})
 }
 
@@ -419,7 +427,7 @@ func TestFunctionEgressRefuses(t *testing.T) {
 		"no environment":   {func(m map[string]any) { m["environment"] = "" }, ""},
 	} {
 		if test.refused == "" {
-			if stored := egress.answer("us-east-1", egressTestSender, time.Now(), []byte(testMessage(test.change))); stored != "" {
+			if stored := egress.answer("us-east-1", egressTestSender, time.Now(), parsedMessage(t, testMessage(test.change))); stored != "" {
 				t.Errorf("%s: answered", name)
 			}
 			continue
@@ -431,12 +439,12 @@ func TestFunctionEgressRefuses(t *testing.T) {
 	}
 	pages := c.called("ListRoles")
 	for _, sender := range []string{"", "AIDATESTUSER0001", "AROATESTROLE0001", "AROATESTROLE0001:a/b", "AROATESTROLE0001:" + egressTestSender, "AROAUNKNOWNROLE1:a.b"} {
-		egress.answer("us-east-1", sender, time.Now(), []byte(testMessage(nil)))
+		egress.answer("us-east-1", sender, time.Now(), parsedMessage(t, testMessage(nil)))
 	}
 	if c.called("ListRoles") != pages {
 		t.Error("a role was looked up for a sender that cannot be a function")
 	}
-	egress.answer("us-east-1", "AROAUNKNOWNROLE1:x", time.Now(), []byte(testMessage(nil)))
+	egress.answer("us-east-1", "AROAUNKNOWNROLE1:x", time.Now(), parsedMessage(t, testMessage(nil)))
 	if pages = c.called("ListRoles") - pages; pages != 2 {
 		t.Errorf("an unknown role took %d pages", pages)
 	}
@@ -514,7 +522,7 @@ func TestFunctionEgressServesFunctionsOnly(t *testing.T) {
 		sender := "AROATESTROLE0001:" + test.function
 		for _, message := range messages {
 			if test.function == "narrow" || test.function == "ledger" {
-				egress.answer("us-east-1", sender, test.sent, []byte(message))
+				egress.answer("us-east-1", sender, test.sent, parsedMessage(t, message))
 				c.locked(func() {
 					if c.queues[replyQueueName(sender, testEnvironment)] != nil {
 						t.Errorf("%s: got a queue of replies", name)
@@ -522,7 +530,7 @@ func TestFunctionEgressServesFunctionsOnly(t *testing.T) {
 				})
 				continue
 			}
-			c.deliverSent(sender, message, test.sent)
+			c.deliverSent(sender, message, test.sent, test.sent)
 			if reply := c.reply(sender, testEnvironment); (reply.Status == http.StatusOK) != test.served || !test.served && (reply.Refused != "failed" || !strings.Contains(reply.Detail, "policies, tags or MFA")) {
 				t.Errorf("%s: %+v", name, reply)
 			}
@@ -539,7 +547,7 @@ func TestFunctionEgressServesFunctionsOnly(t *testing.T) {
 		}
 	}
 	c.locked(func() { c.endless = true })
-	egress.answer("us-east-1", "AROATESTROLE0001:ledger", time.Now(), []byte(messages[0]))
+	egress.answer("us-east-1", "AROATESTROLE0001:ledger", time.Now(), parsedMessage(t, messages[0]))
 	if pages := c.called("GET /2015-03-31/functions/ledger/versions"); pages != 2*len(messages)+egressVersionPages {
 		t.Errorf("%d pages of versions", pages)
 	}
@@ -561,11 +569,55 @@ func TestFunctionEgressSendsAtMostOnce(t *testing.T) {
 		delete(c.status, "DeleteMessage")
 		c.status["CreateQueue"] = http.StatusInternalServerError
 	})
-	egress.answer("us-east-1", egressTestSender, time.Now(), []byte(testMessage(nil)))
+	egress.answer("us-east-1", egressTestSender, time.Now(), parsedMessage(t, testMessage(nil)))
 	c.locked(func() { delete(c.status, "CreateQueue") })
 	c.deliver(egressTestSender, testMessage(func(m map[string]any) { m["id"] = strings.Repeat("b", 32) }))
 	if reply := c.reply(egressTestSender, testEnvironment); reply.ID != strings.Repeat("b", 32) || calls.Load() != 1 {
 		t.Errorf("%d requests were sent, last reply %+v", calls.Load(), reply)
+	}
+}
+
+// A question of a stand-in can wait behind other requests. The function still
+// gets the answer in time, and never misses a result that is there.
+func TestAQuestionAboutAnImageThatWaited(t *testing.T) {
+	var unknown queuedMessage
+	if unknown.Attributes.SentTimestamp = "1766500000000"; unknown.waited() != 0 {
+		t.Errorf("without the time of the receipt: %v", unknown.waited())
+	}
+	c := newEgressCloud(t)
+	egress := egressRoutes(t, c, http.NotFoundHandler(), nil)
+	for name, test := range map[string]struct {
+		waited      time.Duration
+		ahead       time.Duration // the clock of the emulator
+		ended       bool
+		least, most time.Duration
+		want        string
+	}{
+		"most of the time": {imageAnswerTime - time.Second, 0, false, 800 * time.Millisecond, 10 * time.Second, `{"running":true}`},
+		"a slow clock":     {imageAnswerTime - time.Second, -time.Minute, false, 800 * time.Millisecond, 10 * time.Second, `{"running":true}`},
+		"a fast clock":     {imageAnswerTime - time.Second, time.Minute, false, 800 * time.Millisecond, 10 * time.Second, `{"running":true}`},
+		"all the time":     {imageAnswerTime + time.Second, 0, false, 0, 10 * time.Second, `{"running":true}`},
+		"a result":         {imageAnswerTime + time.Second, 0, true, 0, 10 * time.Second, `{"payload":"high tide"}`},
+	} {
+		for range 10 {
+			call := &imageCall{done: make(chan struct{}), taken: make(chan struct{}), answer: imageAnswer{Payload: []byte(`"high tide"`)}}
+			if test.ended {
+				close(call.done)
+			}
+			egress.images = &FunctionContainers{ctx: t.Context(), slots: make(chan struct{}, 1), change: make(chan struct{}), calls: map[string]*imageCall{"us-east-1 AROATESTROLE0001 reports-export event-1": call}}
+			begun := time.Now()
+			c.deliverSent(egressTestSender, testMessage(func(m map[string]any) {
+				m["method"], m["url"], m["body"] = "POST", "https://"+provision.ImageHost+"/wait", []byte(`{"id":"event-1"}`)
+			}), begun.Add(test.ahead-test.waited), begun.Add(test.ahead))
+			reply := c.reply(egressTestSender, testEnvironment)
+			took := time.Since(begun)
+			if took < test.least || took > test.most || string(reply.Body) != test.want {
+				t.Fatalf("%s: %s after %v: %+v", name, reply.Body, took, reply)
+			}
+			if !test.ended {
+				break
+			}
+		}
 	}
 }
 
@@ -575,13 +627,13 @@ func TestFunctionEgressReportsUnreachableHosts(t *testing.T) {
 	request := functionRequest{Method: "GET", URL: "https://api.example.com/?key=secret"}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
-	if reply := egress.send(ctx, roleCaller{}, request); reply.Refused != "timed_out" || !strings.Contains(reply.Detail, "api.example.com did not answer in time") {
+	if reply := egress.send(ctx, "us-east-1", roleCaller{}, request); reply.Refused != "timed_out" || !strings.Contains(reply.Detail, "api.example.com did not answer in time") {
 		t.Errorf("a slow host: %+v", reply)
 	}
 	untrusted := httptest.NewTLSServer(http.NotFoundHandler())
 	untrusted.Close()
 	egress.hosts["api.example.com"] = functionHost{untrusted.Listener.Addr().String(), egress.hosts["api.example.com"].transport}
-	if reply := egress.send(t.Context(), roleCaller{}, request); reply.Refused != "failed" || !strings.HasPrefix(reply.Detail, "TenkaCloud Simulator: cannot reach api.example.com: ") || strings.Contains(reply.Detail, "secret") {
+	if reply := egress.send(t.Context(), "us-east-1", roleCaller{}, request); reply.Refused != "failed" || !strings.HasPrefix(reply.Detail, "TenkaCloud Simulator: cannot reach api.example.com: ") || strings.Contains(reply.Detail, "secret") {
 		t.Errorf("an unreachable host: %+v", reply)
 	}
 }

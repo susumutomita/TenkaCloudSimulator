@@ -47,6 +47,7 @@ type stackProvisioner struct {
 	builds   *buildBridge            // nil until ServeOwned connects Tenka's CodeBuild
 	hosts    map[string]functionHost // that functions may reach
 	egress   *functionEgress         // nil until ServeOwned, or if functions may reach nothing
+	images   *FunctionContainers     // nil if nobody runs container images
 
 	supplying gate
 	local     map[string]string // region and ARN of a managed policy to the ARN of its copy
@@ -79,6 +80,9 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 	if routes == nil || routes.emulator == nil || !routes.external["cloudformation"] {
 		return errors.New("stack provisioning requires CloudFormation in the AWS Emulator")
 	}
+	if slices.Contains(types, "AWS::CloudFront::Distribution") && !routes.browser {
+		return errors.New("the names of AWS::CloudFront::Distribution require the feature browser.endpoints")
+	}
 	archives := make(map[string]string, len(layers))
 	for _, layer := range layers {
 		arn, path, ok := strings.Cut(layer, "=")
@@ -95,8 +99,9 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 	}
 	routes.provisioner = &stackProvisioner{types: types, emulator: routes.emulator, layers: archives, channel: routes.channel, local: map[string]string{}}
 	if routes.stacks != nil {
-		routes.stacks.render = func(ctx context.Context, region, stack string, source []byte) ([]byte, error) {
-			return routes.provisioner.render(ctx, region, stack, source, false)
+		routes.stacks.render = func(ctx context.Context, region, stack string, source []byte, input stackInput) ([]byte, error) {
+			input.update = false // This owner accepts new stacks only.
+			return routes.provisioner.render(ctx, region, stack, source, input)
 		}
 		// One owner per type: the composite stack extension leaves pools alone.
 		routes.stacks.poolMFA = routes.stacks.poolMFA && !slices.Contains(types, "AWS::Cognito::UserPool")
@@ -182,11 +187,15 @@ func stackForm(body []byte) (url.Values, error) {
 	if !takesTemplate(form) {
 		return form, nil
 	}
-	previous := form.Get("UsePreviousTemplate")
-	if reused := previous != "" && !strings.EqualFold(previous, "false"); form.Get("StackName") == "" || form.Has("TemplateBody") && form.Has("TemplateURL") || reused && (form.Has("TemplateBody") || form.Has("TemplateURL")) {
+	if reused := reusesTemplate(form); form.Get("StackName") == "" || form.Has("TemplateBody") && form.Has("TemplateURL") || reused && (form.Has("TemplateBody") || form.Has("TemplateURL")) {
 		return nil, ssmFailure{"ValidationError", "Specify one StackName and only one of TemplateBody, TemplateURL and UsePreviousTemplate."}
 	}
 	return form, nil
+}
+
+func reusesTemplate(form url.Values) bool {
+	previous := form.Get("UsePreviousTemplate")
+	return previous != "" && !strings.EqualFold(previous, "false")
 }
 
 func takesTemplate(form url.Values) bool {
@@ -205,16 +214,29 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(source) == 0 || location == "" && len(source) > inlineTemplateLimit {
+	input, reused := inputOf(form), reusesTemplate(form)
+	var present []byte
+	if reused && input.update && len(input.given) != 0 {
+		if source, present, err = s.previousTemplate(ctx, region, stack); err != nil {
+			return nil, nil, ssmFailure{"ValidationError", err.Error()}
+		}
+	}
+	if len(source) == 0 || !reused && location == "" && len(source) > inlineTemplateLimit {
 		return body, nil, nil // UsePreviousTemplate, or a template that the emulator refuses
 	}
-	rendered, err := s.render(ctx, region, stack, source, updatesStack(form))
+	rendered, err := s.render(ctx, region, stack, source, input)
 	if err != nil {
 		return nil, nil, ssmFailure{"ValidationError", err.Error()}
 	}
-	if rendered == nil {
+	switch {
+	case rendered == nil && !reused:
 		return body, source, nil
+	case reused && bytes.Equal(rendered, present):
+		return body, nil, nil // The parameters change no stand-in.
+	case rendered == nil:
+		rendered = source
 	}
+	form.Del("UsePreviousTemplate")
 	if location == "" {
 		if len(rendered) > inlineTemplateLimit {
 			return nil, nil, ssmFailure{"ValidationError", "The prepared template exceeds 51200 bytes. Pass the template with TemplateURL."}
@@ -230,6 +252,52 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	}
 	form.Set("TemplateURL", object.url())
 	return []byte(form.Encode()), rendered, nil
+}
+
+// previousTemplate returns the caller's own template of a stack and the prepared
+// one that the stack has, if that has the stand-in of a container image. A
+// stand-in holds the values that the parameters had, so other ones need another
+// stand-in. It returns nothing for every other stack.
+func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack string) (source, present []byte, err error) {
+	if s.images == nil || s.egress == nil {
+		return nil, nil, nil
+	}
+	question := cfnFields("GetTemplate", stack)
+	question.Set("TemplateStage", "Original") // A transform would break the seal.
+	if present, err = s.emulator.presentTemplate(ctx, region, question); err != nil {
+		return nil, nil, err
+	}
+	if template, err := provision.Parse(present, region); err != nil || !template.HasStandIns() {
+		return nil, nil, nil
+	}
+	source, sealed := provision.Original(present, s.emulator.secret)
+	if !sealed {
+		return nil, nil, errors.New("the parameters can change a function with a container image, and tenka cannot read the original template of the stack. Send the template again instead of UsePreviousTemplate")
+	}
+	return source, present, nil
+}
+
+// stackInput is what a request says about its stack besides the template.
+type stackInput struct {
+	given  map[string]string // the parameters whose value the request states
+	kept   []string          // the parameters that keep their value
+	update bool              // the stack can exist
+}
+
+func inputOf(form url.Values) stackInput {
+	input := stackInput{given: map[string]string{}, update: updatesStack(form)}
+	for field := range form {
+		member, ok := strings.CutSuffix(field, ".ParameterKey")
+		if !ok || !strings.HasPrefix(member, "Parameters.member.") {
+			continue
+		}
+		if name := form.Get(field); form.Get(member+".UsePreviousValue") == "true" {
+			input.kept = append(input.kept, name)
+		} else {
+			input.given[name] = form.Get(member + ".ParameterValue")
+		}
+	}
+	return input
 }
 
 // updatesStack reports a request with a template for a stack that can exist.
@@ -330,9 +398,8 @@ func (e *localEmulator) guardUpdate(ctx context.Context, caller signer, region s
 	return source, err
 }
 
-// render returns nil when the emulator can use the template as it is. update
-// says that the stack can exist.
-func (s *stackProvisioner) render(ctx context.Context, region, stack string, source []byte, update bool) ([]byte, error) {
+// render returns nil when the emulator can use the template as it is.
+func (s *stackProvisioner) render(ctx context.Context, region, stack string, source []byte, input stackInput) ([]byte, error) {
 	template, err := provision.Parse(source, region)
 	if errors.Is(err, provision.ErrDuplicate) || errors.Is(err, provision.ErrUnsupported) {
 		return nil, err
@@ -347,12 +414,16 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 	if template.Nested() {
 		return nil, errors.New("tenka cannot provision resources inside a nested stack. Give every resource type to aws or flatten the stack")
 	}
-	if update && template.Succeeds() {
-		present, err := s.emulator.presentTemplate(ctx, region, cfnFields("GetTemplate", stack))
-		if err == nil && present != nil {
-			err = template.Succeed(present, s.types)
+	var present []byte
+	deep := s.provisions(provision.PathType) && template.HasDeepPaths()
+	images := s.images != nil && s.egress != nil && template.HasImages(s.types)
+	if input.update && (template.Succeeds() || deep || images) {
+		if present, err = s.emulator.presentTemplate(ctx, region, cfnFields("GetTemplate", stack)); err != nil {
+			return nil, err
 		}
-		if err != nil {
+	}
+	if present != nil && template.Succeeds() {
+		if err := template.Succeed(present, s.types); err != nil {
 			return nil, err
 		}
 	}
@@ -383,13 +454,44 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 			return nil, err
 		}
 	}
+	var functions []provision.ImageFunction
+	account := ""
+	if images {
+		if account, err = s.emulator.account(ctx, region); err != nil {
+			return nil, err
+		}
+		if functions, err = s.imageFunctions(ctx, region, account, stack, template, present, input); err != nil {
+			return nil, err
+		}
+	}
 	adapted := template.Adapt(s.types, layers)
+	replaced, err := s.prepareImages(ctx, region, account, functions)
+	if err != nil {
+		return nil, err
+	}
 	connected, err := s.connectBuilds(ctx, region, template)
 	if err != nil {
 		return nil, err
 	}
-	if !adapted && !connected && len(custom) == 0 && len(replacements) == 0 {
-		return nil, nil
+	dropped, err := template.DropRuleVersions(s.types, func(version provision.RuleVersion) (bool, error) {
+		return s.lacksRuleVersion(ctx, region, version)
+	})
+	if err != nil {
+		return nil, err
+	}
+	counted := template.CountLocalHosts(s.types)
+	if present != nil && s.provisions(stackWebACL) && template.Has(stackWebACL) {
+		changed, err := s.keepWebACLs(ctx, region, stack, template, present, input)
+		if err != nil {
+			return nil, err
+		}
+		custom = append(custom, changed...)
+	}
+	if !adapted && !replaced && !connected && !dropped && !counted && len(custom) == 0 && len(replacements) == 0 {
+		if present == nil || !deep {
+			return nil, nil
+		}
+		return s.keepParents(ctx, region, stack, template, present, nil, input)
 	}
 	topic := ""
 	if len(custom) != 0 {
@@ -400,7 +502,67 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		}
 		topic = "arn:aws:sns:" + region + ":" + account + ":" + provisionName
 	}
-	return template.Render(s.types, replacements, custom, topic, stack, s.emulator.secret)
+	rendered, err := template.Render(s.types, replacements, custom, topic, stack, s.emulator.secret)
+	if err != nil || present == nil || !deep {
+		return rendered, err
+	}
+	return s.keepParents(ctx, region, stack, template, present, rendered, input)
+}
+
+// keepParents completes the template of an update for a stack with paths that
+// the emulator cannot plan. rendered is what the update would send without it,
+// or nil for the source. If the stack has just that already, it stays without
+// the change, so that CloudFormation still answers that there is none.
+func (s *stackProvisioner) keepParents(ctx context.Context, region, stack string, template *provision.Template, present, rendered []byte, input stackInput) ([]byte, error) {
+	if len(input.given) == 0 && (bytes.Equal(rendered, present) || rendered == nil && template.Is(present)) {
+		return rendered, nil
+	}
+	ids, err := s.emulator.stackIDs(ctx, region, stack, func(resource stackResource) string {
+		if resource.Type != provision.PathType {
+			return ""
+		}
+		return resource.Physical
+	})
+	if err != nil {
+		return nil, err
+	}
+	if kept, err := template.KeepParents(present, ids); err != nil || !kept {
+		return rendered, err
+	}
+	return template.Render(s.types, nil, nil, "", stack, s.emulator.secret)
+}
+
+// stackIDs returns what name makes of the resources that the stack has, by
+// logical ID. It leaves out those that get no name.
+func (e *localEmulator) stackIDs(ctx context.Context, region, stack string, name func(stackResource) string) (map[string]string, error) {
+	ids := map[string]string{}
+	question := cfnFields("ListStackResources", stack)
+	for seen := map[string]bool{}; ; {
+		data, status, err := e.query(ctx, region, "cloudformation", question)
+		var answer struct {
+			Result *struct {
+				Resources []stackResource `xml:"StackResourceSummaries>member"`
+				NextToken string
+			} `xml:"ListStackResourcesResult"`
+		}
+		if err != nil {
+			return nil, err
+		}
+		if status != http.StatusOK || xml.Unmarshal(data, &answer) != nil || answer.Result == nil || seen[answer.Result.NextToken] {
+			return nil, fmt.Errorf("cannot read the resources of the stack %s (HTTP %d)", stack, status)
+		}
+		for _, resource := range answer.Result.Resources {
+			if id := name(resource); id != "" && strings.HasSuffix(resource.Status, "_COMPLETE") && resource.Status != "DELETE_COMPLETE" {
+				ids[resource.Logical] = id
+			}
+		}
+		next := answer.Result.NextToken
+		if next == "" {
+			return ids, nil
+		}
+		seen[next] = true
+		question.Set("NextToken", next)
+	}
 }
 
 // connectBuilds prepares what Tenka needs to run the builds of a stack: tasks

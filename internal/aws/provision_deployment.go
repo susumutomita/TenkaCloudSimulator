@@ -815,7 +815,7 @@ func (c *provisionChannel) retag(ctx context.Context, region string, request cus
 		changes = append(changes, change{"TagResource", "Tags", tags})
 	}
 	for _, change := range changes {
-		if err := c.allow(ctx, region, request, "application-autoscaling:"+change.operation, change.field, arn); err != nil {
+		if err := c.allow(ctx, region, request, "application-autoscaling:"+change.operation, change.field, arn, nil); err != nil {
 			return err
 		}
 	}

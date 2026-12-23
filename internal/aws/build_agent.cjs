@@ -91,6 +91,8 @@ const receive = {
     shared.id = id;
     shared.stdio[9].write("\n");
   },
+  // Names that lead to a listener of this container from now on.
+  h(id, data) { fs.appendFileSync("/etc/hosts", JSON.parse(data).map(name => `127.0.0.1 ${name}\n`).join("")); },
   d(id, data) { sockets.get(id)?.write(data); },
   e(id) { sockets.get(id)?.end(); },
   z(id) { const socket = sockets.get(id); sockets.delete(id); socket?.destroy(); },

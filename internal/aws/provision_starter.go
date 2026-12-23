@@ -85,23 +85,37 @@ func (c *provisionChannel) running(ctx context.Context, region, stack string) (o
 }
 
 // rolledBack returns the operation that a rollback undoes, without its events.
-func (c *provisionChannel) rolledBack(ctx context.Context, region, stack, rollback string) (operation stackOperation, err error) {
-	var answer struct {
-		Created    time.Time `xml:"DescribeStacksResult>Stacks>member>CreationTime"`
-		Updated    time.Time `xml:"DescribeStacksResult>Stacks>member>LastUpdatedTime"`
-		Operations []struct {
-			ID   string `xml:"OperationId"`
-			Kind string `xml:"OperationType"`
-		} `xml:"DescribeStacksResult>Stacks>member>LastOperations>member"`
+func (c *provisionChannel) rolledBack(ctx context.Context, region, stack, rollback string) (stackOperation, error) {
+	last, err := c.lastChange(ctx, region, stack)
+	if err != nil || len(last.Operations) < 2 || last.Operations[0].ID != rollback {
+		return stackOperation{}, errUnread
 	}
-	if err := c.describe(ctx, region, "DescribeStacks", stack, &answer); err != nil || len(answer.Operations) < 2 || answer.Operations[0].ID != rollback || answer.Created.IsZero() {
-		return operation, errUnread
+	return stackOperation{id: last.Operations[1].ID, kind: last.Operations[1].Kind, start: last.start(), rollback: rollback}, nil
+}
+
+// stackChange is what a stack tells about its last change without its events.
+// A rollback belongs to the change that it undoes.
+type stackChange struct {
+	Created    time.Time `xml:"DescribeStacksResult>Stacks>member>CreationTime"`
+	Updated    time.Time `xml:"DescribeStacksResult>Stacks>member>LastUpdatedTime"`
+	Operations []struct {
+		ID   string `xml:"OperationId"`
+		Kind string `xml:"OperationType"`
+	} `xml:"DescribeStacksResult>Stacks>member>LastOperations>member"`
+}
+
+func (s stackChange) start() time.Time {
+	if s.Updated.After(s.Created) {
+		return s.Updated
 	}
-	operation = stackOperation{id: answer.Operations[1].ID, kind: answer.Operations[1].Kind, start: answer.Created, rollback: rollback}
-	if answer.Updated.After(operation.start) {
-		operation.start = answer.Updated
+	return s.Created
+}
+
+func (c *provisionChannel) lastChange(ctx context.Context, region, stack string) (last stackChange, err error) {
+	if err = c.describe(ctx, region, "DescribeStacks", stack, &last); err == nil && last.Created.IsZero() {
+		err = errUnread
 	}
-	return operation, nil
+	return last, err
 }
 
 // called returns the newest operation that a call started, and the ones of the

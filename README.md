@@ -162,6 +162,10 @@ Node.js functions in the AWS Emulator can call hosts outside it if you
 with `--aws-lambda-host`. Tenka then sends these requests to the real host or to
 a local service. This is off by default.
 
+The AWS Emulator does not run Lambda functions with a container image. With
+[`--aws-lambda-engine`](docs/aws-service-routing.md#run-functions-with-a-container-image),
+Tenka runs these images in a local container engine. This is also off by default.
+
 You can also delegate Application Auto Scaling and CodePipeline to inspect
 resources created by the same backend's CloudFormation service.
 
@@ -210,7 +214,8 @@ the creation receipt. It does not grant access or replace the signing key.
 
 When AWS Emulator runs in a container, opt in to
 [loopback CloudFront viewers](docs/aws-service-routing.md#loopback-cloudfront-viewers)
-to read objects from S3-backed distributions on the host.
+to read objects from S3-backed distributions on the host, or give every distribution
+[a domain name](docs/aws-service-routing.md#names-of-distributions).
 
 For an isolated [HTTPS SDK profile](docs/aws-service-routing.md#temporary-https-sdk-profile),
 add `--aws-sdk-dir` with a new directory path. The generated profile uses

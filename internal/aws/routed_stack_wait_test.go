@@ -543,7 +543,7 @@ func TestRequestsBehindACompositeStackCanBeCancelled(t *testing.T) {
 	release := sync.OnceFunc(func() { close(finish) })
 	t.Cleanup(release)
 	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true, "cognito-idp": true, "wafv2": true}, emulator: emulator}
-	routes.stacks = &routedStacks{edge: true, waf: true, poolMFA: true, plans: map[string]*routedPlan{}, render: func(context.Context, string, string, []byte) ([]byte, error) {
+	routes.stacks = &routedStacks{edge: true, waf: true, poolMFA: true, plans: map[string]*routedPlan{}, render: func(context.Context, string, string, []byte, stackInput) ([]byte, error) {
 		entered <- struct{}{}
 		<-finish
 		return nil, nil

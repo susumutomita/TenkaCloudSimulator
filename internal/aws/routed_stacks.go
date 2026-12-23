@@ -28,7 +28,7 @@ type routedStacks struct {
 	waf     bool
 	plans   map[string]*routedPlan
 	// render prepares the delegated part of a template, if a policy asks for it.
-	render func(ctx context.Context, region, stack string, source []byte) ([]byte, error)
+	render func(ctx context.Context, region, stack string, source []byte, input stackInput) ([]byte, error)
 	// expect gets ready for the requests that a call can cause. It is the last
 	// step before the call. See provisionChannel.
 	expect func(ctx context.Context, region string, fields url.Values, template []byte) error
@@ -247,7 +247,7 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 		}
 		if rs.render != nil {
 			prepare, done := context.WithTimeout(caller, provisionDeadline)
-			prepared, err := rs.render(prepare, region, stack, []byte(rest))
+			prepared, err := rs.render(prepare, region, stack, []byte(rest), inputOf(fields))
 			done()
 			if err != nil {
 				return reject(err.Error())

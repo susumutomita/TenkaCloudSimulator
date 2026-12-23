@@ -32,6 +32,8 @@ import (
 type rolePrincipal struct {
 	arn, id, session string
 	forwarded        bool // an AWS service asks in the name of the role
+	// stated holds text condition keys that only this request has, in lower case.
+	stated map[string]string
 }
 
 var emulatorRoleARN = regexp.MustCompile(`^arn:aws:iam::[0-9]{12}:role/[\w+=,.@/-]{1,512}$`)
@@ -194,6 +196,9 @@ func (e *localEmulator) requestContext(ctx context.Context, region string, princ
 	}
 	if principal.session != "" {
 		entries["aws:userid"] = contextEntry{"string", role.ID + ":" + principal.session}
+	}
+	for key, value := range principal.stated {
+		entries[key] = contextEntry{"string", value}
 	}
 	for _, tag := range role.Tags.Members {
 		entries[principalTag+strings.ToLower(tag.Key)] = contextEntry{"string", *tag.Value}

@@ -179,7 +179,7 @@ func TestAStackNeedsThePermissionsForTheWorkOfTenka(t *testing.T) {
 	} {
 		f, channel := stage(t)
 		unknown(f)
-		if err := channel.allow(t.Context(), "us-east-1", customRequest{StackId: testStack}, "a:B", "Field", "*"); err == nil {
+		if err := channel.allow(t.Context(), "us-east-1", customRequest{StackId: testStack}, "a:B", "Field", "*", nil); err == nil {
 			t.Errorf("%s: the service role of the stack is unknown, and its work was allowed", name)
 		}
 	}

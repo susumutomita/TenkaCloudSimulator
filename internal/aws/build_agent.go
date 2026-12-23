@@ -142,6 +142,13 @@ func (a *buildAgent) send(id uint32, kind byte, parts ...[]byte) error {
 	return err
 }
 
+// resolve makes names lead to the listeners of the container.
+func (a *buildAgent) resolve(names []string) {
+	if data, err := json.Marshal(names); err == nil {
+		_ = a.send(0, 'h', data)
+	}
+}
+
 func (a *buildAgent) receive(from io.Reader) {
 	var head [9]byte
 	for {

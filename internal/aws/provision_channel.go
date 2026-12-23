@@ -68,6 +68,7 @@ type provisionChannel struct {
 	// The queue can deliver a message again, but its work runs once.
 	requests map[[sha256.Size]byte]*channelWork
 	active   map[string][]*channelWork // by resource, in the order of arrival
+	logged   map[string]madeLogging    // by stack and logical ID
 }
 
 // channelWork is the work for one request.
@@ -97,7 +98,7 @@ func (w *channelWork) ended(ctx context.Context) bool {
 func newProvisionChannel(emulator *localEmulator) *provisionChannel {
 	ctx, stop := context.WithCancel(context.Background())
 	return &provisionChannel{emulator: emulator, ctx: ctx, stop: stop, patience: 10 * time.Second, deadline: deploymentDeadline, pause: answerPause, hidden: channelHidden,
-		serving: map[string]bool{}, looked: map[string]bool{}, requests: map[[sha256.Size]byte]*channelWork{}, active: map[string][]*channelWork{}}
+		serving: map[string]bool{}, looked: map[string]bool{}, requests: map[[sha256.Size]byte]*channelWork{}, active: map[string][]*channelWork{}, logged: map[string]madeLogging{}}
 }
 
 func (c *provisionChannel) close() {
@@ -449,11 +450,20 @@ func (e *localEmulator) operator(ctx context.Context, region string) (string, er
 // queuedMessage is a message of the queue with the time when it was sent.
 type queuedMessage struct {
 	Body, ReceiptHandle string
-	Attributes          struct{ SenderId, SentTimestamp string }
+	Attributes          struct{ SenderId, SentTimestamp, ApproximateFirstReceiveTimestamp string }
 }
 
-func (m queuedMessage) sent() time.Time {
-	milliseconds, _ := strconv.ParseInt(m.Attributes.SentTimestamp, 10, 64)
+func (m queuedMessage) sent() time.Time { return queueTime(m.Attributes.SentTimestamp) }
+
+// waited returns the time that a message was in the queue. Both ends of it are
+// times of the emulator, whose clock can differ from the one of this process. If
+// it does not tell when somebody first received the message, this is zero.
+func (m queuedMessage) waited() time.Duration {
+	return max(0, queueTime(m.Attributes.ApproximateFirstReceiveTimestamp).Sub(m.sent()))
+}
+
+func queueTime(text string) time.Time {
+	milliseconds, _ := strconv.ParseInt(text, 10, 64)
 	return time.UnixMilli(milliseconds)
 }
 
@@ -712,7 +722,8 @@ func (c *provisionChannel) check(request customRequest) error {
 		return provision.NewFault(answers, "PhysicalResourceId", "an update or a deletion needs a physical resource ID")
 	case !provision.Sealed(request.ResourceProperties, provision.RequestSeal(c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)):
 		return provision.NewFault(answers, "TenkaSeal", "the request does not come from a template that Tenka prepared for this stack")
-	case !slices.Contains([]string{provision.DeploymentType, provision.MFAType, provision.TagsType}, request.ResourceType):
+	case !slices.Contains([]string{provision.DeploymentType, provision.MFAType, provision.TagsType,
+		provision.FunctionURLType, provision.WebACLLoggingType, provision.WebACLSettingsType, provision.DomainType}, request.ResourceType):
 		return provision.NewFault(answers, "ResourceType", "unknown resource type")
 	}
 	return nil
@@ -792,6 +803,14 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 		return request.PhysicalResourceId, nil, nil
 	case request.ResourceType == provision.DeploymentType:
 		return c.deployBucket(ctx, region, request)
+	case request.ResourceType == provision.FunctionURLType:
+		return c.functionURL(ctx, region, request)
+	case request.ResourceType == provision.WebACLLoggingType:
+		return c.webACLLogging(ctx, region, request)
+	case request.ResourceType == provision.WebACLSettingsType:
+		return request.PhysicalResourceId, nil, c.webACLSettings(ctx, region, request)
+	case request.ResourceType == provision.DomainType:
+		return distributionDomain(request)
 	case request.ResourceType == provision.TagsType && request.RequestType == "Delete":
 		return request.PhysicalResourceId, nil, c.untagTarget(ctx, region, request)
 	case request.RequestType == "Delete":
@@ -818,15 +837,39 @@ func (c *provisionChannel) poolMFA(ctx context.Context, region string, request c
 	}
 	return c.applyPoolMFA(ctx, region, policy.UserPoolId, policy.MfaConfiguration, func() error {
 		account := strings.Split(request.StackId, ":")[4]
-		return c.allow(ctx, region, request, "cognito-idp:SetUserPoolMfaConfig", "UserPoolId", "arn:aws:cognito-idp:"+region+":"+account+":userpool/"+policy.UserPoolId)
+		return c.allow(ctx, region, request, "cognito-idp:SetUserPoolMfaConfig", "UserPoolId", "arn:aws:cognito-idp:"+region+":"+account+":userpool/"+policy.UserPoolId, nil)
 	})
 }
 
 // allow refuses what the stack itself may not do. CloudFormation works as the
 // service role of the stack, or else in the name of the caller. If several
 // callers are possible, each of them needs the permission. field names the
-// property that the resource comes from.
-func (c *provisionChannel) allow(ctx context.Context, region string, request customRequest, action, field provision.Word, resource string) error {
+// property that the resource comes from, and stated has condition keys that only
+// this action has.
+func (c *provisionChannel) allow(ctx context.Context, region string, request customRequest, action, field provision.Word, resource string, stated map[string]string) error {
+	return c.allowAll(ctx, region, request, field, stackAction{action, resource, stated})
+}
+
+// stackAction is an action on a resource that a stack needs a permission for.
+type stackAction struct {
+	name     provision.Word
+	resource string
+	stated   map[string]string
+}
+
+// allowAll is allow for several actions. The first one stands for all of them
+// if nobody can be asked.
+func (c *provisionChannel) allowAll(ctx context.Context, region string, request customRequest, field provision.Word, actions ...stackAction) error {
+	action := actions[0].name
+	permit := func(principal rolePrincipal, role provision.Word) error {
+		for _, one := range actions {
+			principal.stated = one.stated
+			if err := c.emulator.permit(ctx, region, principal, role, one.name, field, one.resource); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	var stack struct {
 		Status string `xml:"DescribeStacksResult>Stacks>member>StackStatus"`
 		Role   string `xml:"DescribeStacksResult>Stacks>member>RoleARN"`
@@ -835,7 +878,7 @@ func (c *provisionChannel) allow(ctx context.Context, region string, request cus
 		return provision.NewFault(action, field, "the service role of the stack cannot be read")
 	}
 	if stack.Role != "" {
-		return c.emulator.permit(ctx, region, rolePrincipal{arn: stack.Role, session: "AWSCloudFormation"}, "the service role of the stack", action, field, resource)
+		return permit(rolePrincipal{arn: stack.Role, session: "AWSCloudFormation"}, "the service role of the stack")
 	}
 	keys, err := c.starters(ctx, region, request.StackId)
 	if err != nil {
@@ -855,7 +898,7 @@ func (c *provisionChannel) allow(ctx context.Context, region string, request cus
 		if err != nil {
 			return provision.NewFault(action, field, caller+" cannot be found")
 		}
-		if err := c.emulator.permit(ctx, region, rolePrincipal{arn: arn, id: parts[1], session: parts[2], forwarded: true}, caller, action, field, resource); err != nil {
+		if err := permit(rolePrincipal{arn: arn, id: parts[1], session: parts[2], forwarded: true}, caller); err != nil {
 			return err
 		}
 	}

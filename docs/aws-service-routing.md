@@ -209,11 +209,19 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::Lambda::Function` with a `nodejs` runtime and [selected hosts](#let-functions-reach-selected-hosts) | A way to send HTTPS requests to these hosts |
 | `AWS::Lambda::Function` with a `python` runtime | `pkgutil.get_data`, which finds no file of a function or a layer in the emulator |
 | `AWS::Lambda::Function` with a layer that holds `pydantic_core` | The same module written in Python, because the emulator cannot load native modules |
+| `AWS::Lambda::Function` with `PackageType: Image` and [a container engine](#run-functions-with-a-container-image) | The execution of the image, which the emulator accepts and then cannot run |
 | `AWS::Cognito::UserPoolIdentityProvider` | Text in place of booleans and numbers in `ProviderDetails` |
 | `AWS::ApplicationAutoScaling::ScalableTarget` | The tags of the target |
 | `AWS::S3::BucketPolicy` | The ARN of a CloudFront origin access identity in place of its canonical user, which the emulator refuses next to a `Deny` |
 | `AWS::Lambda::Permission` for `apigateway.amazonaws.com` | `*` in place of a path parameter such as `{itemId}` in `SourceArn`, because the emulator compares it with the path of the request |
+| `AWS::Lambda::Url` | The function URL, which the emulator's CloudFormation cannot create although its Lambda API can |
+| `AWS::WAFv2::WebACL` | The default version of an AWS managed rule group, in place of a published version that the emulator does not have |
+| `AWS::WAFv2::WebACL` that exists | [Changes of its rules and other settings](#change-a-web-acl-that-exists), which the emulator's CloudFormation refuses although its WAF API can make them |
+| `AWS::WAFv2::WebACL` with the scope `CLOUDFRONT` | `Count` as the action of the rule `Host_localhost_HEADER`, which otherwise refuses every request of a distribution in the emulator |
+| `AWS::WAFv2::LoggingConfiguration` | The logging configuration, which the emulator's CloudFormation cannot create although its WAF API can |
+| `AWS::CloudFront::Distribution` | A domain name, `<distribution ID in lower case>.cloudfront.net`, in place of `127.0.0.1` and a port |
 | `Custom::CDKBucketDeployment` | The work of the function that AWS CDK's `BucketDeployment` creates |
+| `AWS::ApiGateway::Resource` | An update of a stack with [more than three parts in an API path](#update-stacks-with-long-api-paths) |
 | `AWS::StepFunctions::StateMachine` | The builds of `codebuild:startBuild` and `codebuild:startBuild.sync` tasks, which the emulator cannot start, and quotes around the text in a JSONPath filter |
 
 ```cedar
@@ -252,20 +260,21 @@ resolve:
   option in `NODE_OPTIONS`. The layer adds `AbortSignal.abort`,
   `AbortSignal.any`, `AbortSignal.timeout`, `TextEncoder.encodeInto`,
   `URL.canParse`, `URL.parse` and RSA signatures from `crypto.sign` and
-  `crypto.createSign`, and lets code extend `globalThis.awslambda`. It leaves
-  every API that the runtime already has. Only a runtime without
-  `AbortSignal.any` also gets another `AbortSignal.timeout` and
-  `AbortController.prototype.abort`, because a combined signal must abort before
-  the listeners of its sources run. The layer does not keep a combined signal
-  that nobody listens to, and one that has aborted keeps none of its sources.
-  Its `AbortSignal.timeout` stays until the time has passed, even if nothing
-  refers to it. AWS Emulator waits for every timer, also after `unref`, before
-  it ends a handler that answers by `callback`. Such a handler sets
-  `callbackWaitsForEmptyEventLoop` to `false`. When the runtime itself aborts a
-  source, without a controller, the listeners of the combined signal can run
-  before listeners of the source that were added later. A runtime without
-  `events.addAbortListener` does not call them if another listener of such a
-  source stops the event, although the signal reads as aborted. A listener added
+  `crypto.createSign`, sends the headers that code gives to `fetch`, and lets
+  code extend `globalThis.awslambda`. It leaves every API that the runtime
+  already has. Only a runtime without `AbortSignal.any` also gets another
+  `AbortSignal.timeout` and `AbortController.prototype.abort`, because a
+  combined signal must abort before the listeners of its sources run. The layer
+  does not keep a combined signal that nobody listens to, and one that has
+  aborted keeps none of its sources. Its `AbortSignal.timeout` stays until the
+  time has passed, even if nothing refers to it. AWS Emulator waits for every
+  timer, also after `unref`, before it ends a handler that answers by
+  `callback`. Such a handler sets `callbackWaitsForEmptyEventLoop` to `false`.
+  When the runtime itself aborts a source, without a controller, the listeners
+  of the combined signal can run before listeners of the source that were added
+  later. A runtime without `events.addAbortListener` does not call them if
+  another listener of such a source stops the event, although the signal reads
+  as aborted. A listener added
   with `EventTarget.prototype.addEventListener.call` does not keep a combined
   signal. `crypto.sign` and `crypto.createSign` take SHA-256, SHA-384 and
   SHA-512 by their usual names (`sha256`, `sha-256`, `RSA-SHA256`), in any case,
@@ -326,6 +335,33 @@ resolve:
   name. The tags of a scalable target move to
   `<logical ID>TenkaTags`, of type `Custom::TenkaScalableTargetTags`. If an
   update removes the tags, Tenka removes them from the target.
+- A function URL becomes a resource of type `Custom::TenkaFunctionUrl` with the
+  same logical ID. `Ref`, `FunctionArn` and `FunctionUrl` have the values of a
+  function URL. The function must be in the same stack. If an update moves a URL to
+  another function and fails later, the emulator leaves the stack in
+  `UPDATE_FAILED`. Delete the stack then.
+- The version of a managed rule group is removed only if Tenka knows it as a
+  published version and the emulator does not list it. The web ACL then has the
+  rules of the emulator's default version. A version that nobody published stays
+  and fails.
+- The emulator shows the web ACL of a distribution a loopback address as the
+  `Host` header, not the host that the viewer sent. `Host_localhost_HEADER` of
+  `AWSManagedRulesKnownBadInputsRuleSet` refuses such a host, so Tenka adds an
+  override that only counts this rule. In AWS the host is a name of the
+  distribution and the rule refuses nothing. `GetWebACL` shows the override. A
+  template that states an action for this rule, or excludes it, keeps its choice.
+  Web ACLs that a caller creates through the WAF API do not get the override.
+  Other rules that read the `Host` header also see the loopback address.
+- A logging configuration becomes a resource of type
+  `Custom::TenkaWebAclLogging` with the same logical ID and the same physical ID,
+  the ARN of the web ACL. If that web ACL already has a logging configuration
+  that the stack did not make, the resource fails. Its log destination is stored
+  and no request is logged there.
+- Every `Fn::GetAtt` and `Fn::Sub` that reads the `DomainName` of a distribution
+  reads it from an extra resource, `<logical ID>TenkaDomain`, of type
+  `Custom::TenkaDistributionDomain`. The answers of the CloudFront API have the
+  same name. [The browser entry](#names-of-distributions) serves it, so this type
+  needs the route `browser.endpoints`.
 - A bucket deployment calls Tenka instead of its function. Tenka copies the
   files, removes old ones and invalidates the distribution as the function of
   AWS CDK does. The function must be in the same stack. Directly before a
@@ -413,7 +449,7 @@ resolve:
 - A deployment whose creation succeeded without a file still invalidates the
   distribution when it ends.
 
-The emulator sends the requests for these three to the topic and queue named
+The emulator sends the requests for these resources to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.
 A stack waits for an answer for its `ServiceTimeout`, or for one hour. That time
 goes on while no simulator runs. It includes the wait for an earlier request of
@@ -458,6 +494,9 @@ permissions.
 | --- | --- |
 | MFA policy | `cognito-idp:SetUserPoolMfaConfig` on the user pool |
 | Tags of a scalable target | `application-autoscaling:TagResource` and `application-autoscaling:UntagResource` on the target |
+| Function URL | `lambda:CreateFunctionUrlConfig`, `lambda:UpdateFunctionUrlConfig` and `lambda:DeleteFunctionUrlConfig` on the function. Tenka states `lambda:FunctionUrlAuthType`. |
+| Changed settings of a web ACL | `wafv2:UpdateWebACL` on the web ACL and on each IP set, regex pattern set and rule group that its rules name. Tenka does not check managed rule groups, because a rule does not state their ARN. |
+| Logging of a web ACL | `wafv2:PutLoggingConfiguration`, `wafv2:GetLoggingConfiguration` and `wafv2:DeleteLoggingConfiguration` on the web ACL, and [the permissions for its destination](https://docs.aws.amazon.com/waf/latest/developerguide/logging-destinations.html) |
 
 The local operator needs no permission. Tenka finds the caller in the
 emulator's CloudTrail records. It can evaluate a role session that was assumed
@@ -478,7 +517,13 @@ call if it cannot read the object. Every template with the word `TenkaSeal` as a
 or a value counts as one that Tenka prepared. So does one that Tenka cannot read, if
 it has this word or a backslash. Before such a call, Tenka prepares its queue.
 After you change the owner of a type, the next update of a stack uses the new
-owner. An update with `UsePreviousTemplate` keeps the earlier changes.
+owner. An update with `UsePreviousTemplate` keeps the earlier changes, except in a
+stack with [a container image](#run-functions-with-a-container-image) if it states
+the value of a parameter.
+To change the owner of `AWS::Lambda::Url` or `AWS::WAFv2::LoggingConfiguration`,
+create the stack again.
+`AWS::WAFv2::WebACL` stays with Tenka once an update has changed a web ACL of the
+stack. With another owner, the next update is refused.
 A bucket deployment that already exists changes its owner only if
 `RetainOnDelete` is left out or `true` in the present and in the new template.
 Otherwise the end of the old deployment could delete the files of the new one,
@@ -487,11 +532,69 @@ reads as `false`. Set `RetainOnDelete` to `true`, update the stack with
 the earlier policy, and then change the policy.
 To check this and the MFA policy, Tenka reads the present template of the stack
 as the local operator. It does so for an update whose template generates
-resources, or has a bucket deployment or a user pool that can lack an MFA
-property. A simulator without these statements does it for every update that
+resources, or has a bucket deployment, a web ACL or a user pool that can lack an
+MFA property. A simulator without these statements does it for every update that
 brings a template. Only a complete answer that repeats the name of the stack and
 says that it does not exist means that there is no such template. After any other
 error, or a present template that is cut or damaged, the update is refused.
+
+### Change a web ACL that exists
+
+The emulator's CloudFormation creates a web ACL and then refuses every change of
+its properties. If a policy gives `AWS::WAFv2::WebACL` to Tenka, an update can
+change the rules, `DefaultAction`, `VisibilityConfig`, `Description` and every
+other setting that `UpdateWebACL` takes. The web ACL keeps its ARN and its ID.
+
+The first update that changes a web ACL adds a resource with the name
+`<logical ID>TenkaSettings` and the type `Custom::TenkaWebAclSettings`. It sets
+the new settings through the WAF API of the emulator. For the emulator's
+CloudFormation the web ACL keeps the properties of its creation, with constants in
+place of parameters, conditions and the ARNs of other WAF resources. The extra
+resource stays until the web ACL ends, also if its first settings come back.
+`GetTemplate` returns the original text. If the update is refused or fails later,
+the web ACL gets its earlier settings again.
+
+Another `Name` or `Scope` makes a new web ACL, as in AWS. These changes are
+refused, and the web ACL stays as it is:
+
+- Another value of `Tags`. `UpdateWebACL` does not change tags.
+- The removal of a resource that the properties of the creation name, if it is
+  not an IP set, a regex pattern set or a rule group.
+- A property that the emulator does not know. Its WAF API drops such a property
+  without an error, so Tenka reads the web ACL again after each change.
+- The first change of a web ACL in an update with `UsePreviousTemplate`. Send the
+  template again.
+- Another value of a function that Tenka does not evaluate in the properties of
+  the creation. This includes the `Ref` of a parameter with `NoEcho`, of a list
+  or of a parameter from Systems Manager. Also `Fn::ImportValue`,
+  `Fn::FindInMap` and an attribute of a resource outside WAF. Here the emulator
+  compares the values and refuses the change.
+
+A change that somebody makes through the WAF API stays until the next update that
+changes the settings in the template. That update replaces it.
+
+### Update stacks with long API paths
+
+The emulator creates a REST API whose paths have more than three parts, such as
+`/desks/{deskId}/loans/{loanId}`. It then refuses every update of that stack,
+because it looks for the parent of a deep part with an ID that is not the
+parent's. An update works if such a part names its parent by the physical ID.
+
+If a policy gives `AWS::ApiGateway::Resource` to Tenka, an update gets these IDs.
+The emulator still makes every part. From the fourth part on, Tenka writes the
+physical ID of the parent in place of `Ref`, if the update leaves that parent and
+every part above it as they are. A part whose parent changes keeps its `Ref`, so
+the emulator makes it anew. `GetTemplate` returns the original text.
+
+Tenka names only a parent that is in the template of the stack before and after
+the update. That parent has no condition, a constant `PathPart`, and an API from
+the same template. Below any other parent the emulator still refuses the update.
+So it does if the template comes with `UsePreviousTemplate`.
+
+A template that is sent again without a change stays without a change. The first
+update after the creation can contain only the new form of these references if
+it states the value of a parameter, or if the template has characters outside
+ASCII. It changes no resource.
 
 ### Builds that a state machine starts
 
@@ -625,8 +728,9 @@ sends the request, and a response body after one minute.
 The emulator enforces who may use them. A function can send messages, read its
 own answers, store its own request bodies and read its own response bodies. This
 also holds for a role that allows every action, because the policies of the
-queues and the bucket deny everything else. Tenka takes the identity of the function from SQS and not from
-the message. The roles of the functions stay as they are.
+queues and the bucket deny everything else. Tenka takes the identity of the
+function from SQS and not from the message. The roles of the functions stay as
+they are.
 
 Any session of a role in the account can send a message, but Tenka serves only
 functions. The session must have the name of a function in the same Region, and
@@ -662,6 +766,108 @@ To remove the layer, create the stack again. If the template has no layers and
 variables of its own, one update with `"Layers": []` and
 `"Environment": {"Variables": {}}` does the same. The queues and the bucket stay
 in the emulator.
+
+## Run functions with a container image
+
+The AWS Emulator accepts a function with `PackageType: Image`, and every
+invocation then fails with `InvalidRuntimeException`. If Tenka may `provision`
+`AWS::Lambda::Function`, it can run these images with a local container engine.
+This is off by default, and the simulator needs no engine without it. A stack
+with such a function then goes to the emulator without a change for the image.
+
+```sh
+--aws-sdk-dir /path/to/new/profile \
+--aws-lambda-engine /usr/local/bin/docker \
+--aws-lambda-agent-image local-node:1 \
+--aws-lambda-network bridge
+```
+
+- `--aws-lambda-engine` is the absolute path of a Docker-compatible command.
+- `--aws-lambda-agent-image` is a local image with `node`. Its container connects
+  the function to the simulator. Tenka does not pull it.
+- `--aws-lambda-network` names a network of the engine. Without it, the function
+  reaches the simulator and nothing else. `--aws-lambda-host` has no effect on
+  these functions.
+
+The image must be in an Amazon ECR repository of the same account in the AWS
+Emulator, for example from [a privileged build](aws-codebuild.md) that ran
+`docker push`. A stack with an image that does not exist fails before the
+emulator creates anything.
+
+In the stack, a small Node.js function takes the place of the image. It keeps
+the name, role, variables, memory, timeout, permissions, triggers and log group
+of your function. For each event it asks Tenka, which starts the image and
+returns its answer, its error and its log. The first line of its code names the
+image and the `ImageConfig`. The function, or only its `Code`, `PackageType` and
+`ImageConfig`, can depend on a condition of the template. Tenka evaluates the
+condition, or leaves it to the emulator if it depends on the stack. The `Code`
+must not choose an image under a condition within another condition. A condition
+within `ImageConfig` must not depend on the stack. An image that the condition
+turns off need not exist and gets no Node.js function.
+
+The Node.js function holds the values that the parameters had. If an update with
+`UsePreviousTemplate` states the value of a parameter, Tenka prepares your original
+template again, as if you had sent it, and the emulator gets the result if it
+differs. Tenka refuses the update if it cannot read the original template, for
+example after you replaced the operator's key. Send the template again then. It also
+refuses a result of more than 51,200 bytes. Pass the template with `TemplateURL`
+then. In a stack without such a Node.js function, `UsePreviousTemplate` changes
+nothing. If a condition turns off its only image, send the template again to turn
+the image on.
+
+As in Lambda, the function keeps the image that its tag named at the deployment.
+An update with the same `ImageUri` does not notice that the tag moved, as in
+CloudFormation. Name another tag or a digest to change the image. If `ImageUri`
+depends on the stack, Tenka cannot look the tag up at the deployment. It does so
+with the first event after each update and each start of the simulator.
+
+The container has what Lambda gives an image:
+
+- The Runtime API and the Extensions API, so base images of AWS, custom runtimes
+  and the Lambda Web Adapter work.
+- The credentials of the function's role and the variables of the function. AWS
+  SDKs find the simulator through `AWS_ENDPOINT_URL`.
+- A user without privileges, a read-only file system, and `/tmp` with the size
+  from `EphemeralStorage`.
+
+A container handles one event at a time and stays for the next one. It takes that
+one when its runtime and all of its extensions ask for it. The answer does not wait
+for the extensions, but their work counts for the timeout of the function. A
+container ends after a timeout, an update of the function, 10 minutes without an
+event, or one hour. A function has up to two containers, and all functions together
+up to eight. Further events wait. The containers end with the simulator, also when
+it is killed.
+
+### Limits of container images
+
+- Only stacks get this. A function that you create or update with
+  `CreateFunction` or `UpdateFunctionCode` fails as before.
+- `GetFunction` describes the Node.js function. Published versions and aliases
+  run the image of the unpublished function.
+- A principal that may update the code of the function can choose the image that
+  it runs. The repository policy is not evaluated.
+- The simulator checks and copies the image with its own credentials, before the
+  emulator decides whether the caller may change the stack. A role that cannot
+  deploy can therefore learn whether an image exists, but not read it.
+- A variable of the function must have one line. The engine cannot take others.
+- A function has up to 64 events that wait or run, and all functions together
+  have up to 256. Further events fail.
+- Response streaming, the Telemetry API and the `SHUTDOWN` event are not
+  supported. A container keeps running between two events, and Lambda would
+  freeze it.
+- The event passes through JavaScript. A whole number above 2<sup>53</sup> loses
+  digits.
+- The first event can wait for the copy of the image. If the function times out
+  meanwhile, the container keeps starting for the next event.
+- The container gets 256 MiB more than `MemorySize`, because the engine counts
+  the memory of `/tmp` as well.
+- An image for another architecture runs through the emulation of the engine. For
+  its extensions, Tenka uses `/usr/bin/qemu-x86_64` or `/usr/bin/qemu-aarch64`
+  of the agent image if it exists. A static one of version 7.2 or later also
+  runs extensions that need AVX2.
+
+To return to the emulator alone, remove the flags and give
+`AWS::Lambda::Function` back to `aws`. Then create the stacks again.
 
 ## See delegated resources in the console
 
@@ -928,6 +1134,39 @@ so. Tenka handles each request in three steps:
 - Any other service that Tenka owns, such as `ssm` in the sample policy, still
   refuses requests that a role signs.
 
+### Names of distributions
+
+In AWS, the viewers of a distribution send a host name without a port. Some
+applications build their public address from that header, for example the return
+address of a sign-in. Give `AWS::CloudFront::Distribution` to Tenka to get such
+names:
+
+```cedar
+forbid (principal == Emulator::"aws", action == Action::"provision", resource == ResourceType::"AWS::CloudFront::Distribution");
+permit (principal == Emulator::"tenka", action == Action::"provision", resource == ResourceType::"AWS::CloudFront::Distribution");
+```
+
+The AWS Emulator still creates and serves the distribution. Every enabled one gets
+the name `<distribution ID in lower case>.cloudfront.net`, also with a custom
+origin. The names replace the listeners above.
+
+- The [isolated browser endpoints](#isolated-browser-endpoints) serve these names.
+  The settings for the browser cover all of `cloudfront.net`, so a page can open a
+  distribution that appears after the browser started. A name that belongs to no
+  local distribution is refused.
+- The request goes to the distribution with its method, body, cookies and `Host`
+  header. Cookies, redirects and streamed answers come back unchanged. The behaviors,
+  functions and origin access of the distribution are the emulator's.
+- The emulator refuses viewers that come from another site, which CloudFront does
+  not. For these, Tenka puts `none` in front of the value of `Sec-Fetch-Site`. The
+  origin gets both, for example `none,cross-site`. If its application compares the
+  header with one word, let it look at `Origin`, which is unchanged.
+- A [build in a container](aws-codebuild.md#optional-container-builds) reaches the names too. Tenka looks for new
+  distributions once a second and adds them to `/etc/hosts` of the container. Its
+  CA bundle has the certificate.
+- Alternate domain names lead nowhere, and functions of the emulator cannot call
+  the names.
+
 ## CloudFormation resource providers
 
 Use an isolated, fresh local AWS Emulator with an in-memory simulator. Keep
@@ -1124,6 +1363,11 @@ bindings. Only the originating viewer can forward the issued ID or access
 token as a Bearer header to an inventoried API, on GET and DELETE without a
 body and on POST, PUT and PATCH with JSON (up to 1 MiB) or no body. The resource server must still validate the token and check tenant
 membership and permissions. API CORS policy remains with the API.
+
+A registered viewer can send the same requests without a token, for example to
+a route that accepts an invitation. The authorizer of the route decides who may
+use it. The listener refuses such a request if it has no `Origin` header or
+names another origin.
 
 The AWS Emulator refuses a REST API request from another site, even when the
 API allows every origin. The listener has already matched the origin with a
