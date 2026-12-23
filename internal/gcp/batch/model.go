@@ -5,12 +5,9 @@
 package batch
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -34,27 +31,7 @@ const (
 	maxParallelism = 5000
 )
 
-// integer is an int64, which protobuf JSON writes as a string and also reads
-// from a number.
-type integer int64
-
-func (n integer) MarshalJSON() ([]byte, error) { return json.Marshal(strconv.FormatInt(int64(n), 10)) }
-
-func (n *integer) UnmarshalJSON(raw []byte) error {
-	text := string(raw)
-	if text == "null" {
-		return nil
-	}
-	if len(text) > 1 && text[0] == '"' {
-		text = text[1 : len(text)-1]
-	}
-	value, err := strconv.ParseInt(text, 10, 64)
-	if err != nil {
-		return invalid("priority, taskCount and parallelism must be integers.")
-	}
-	*n = integer(value)
-	return nil
-}
+type integer = jsonwire.Int64
 
 // jobSpec is the part of a Job that the caller configures.
 type jobSpec struct {
@@ -91,9 +68,7 @@ type environment struct {
 
 func (e environment) IsZero() bool { return len(e.Variables) == 0 }
 
-// shape names the members that the simulator reads. A nil shape is a value,
-// which the decoder checks.
-type shape map[string]shape
+type shape = jsonwire.Shape
 
 var variables = shape{"variables": nil}
 var jobShape = shape{
@@ -109,72 +84,11 @@ var jobShape = shape{
 	},
 }
 
-// checkShape refuses, by its path, the first member that the simulator does
-// not read. The struct decoder would accept a repeated member and one in
-// another letter case, and could not name the path.
-func checkShape(d *json.Decoder, known shape, path string) error {
-	if known == nil {
-		return d.Decode(new(json.RawMessage))
-	}
-	token, err := d.Token()
-	if err != nil {
-		return err
-	}
-	switch token {
-	case json.Delim('['):
-		if strings.HasSuffix(path, "]") {
-			return invalid(path + " must be an object.")
-		}
-		for i := 0; d.More(); i++ {
-			if err := checkShape(d, known, fmt.Sprintf("%s[%d]", path, i)); err != nil {
-				return err
-			}
-		}
-	case json.Delim('{'):
-		seen := map[string]bool{}
-		for d.More() {
-			key, err := d.Token()
-			if err != nil {
-				return err
-			}
-			name, _ := key.(string)
-			child, read := known[name]
-			if !read {
-				return invalid(fmt.Sprintf("%s.%.64s is not supported: the simulator runs one Python script per task, without VMs, containers, volumes or stored logs.", path, name))
-			}
-			if seen[name] {
-				return invalid(path + "." + name + " appears twice.")
-			}
-			seen[name] = true
-			if err := checkShape(d, child, path+"."+name); err != nil {
-				return err
-			}
-		}
-	default:
-		return nil // The struct decoder checks the type of a scalar.
-	}
-	_, err = d.Token()
-	return err
-}
-
 func decodeJob(raw []byte) (jobSpec, error) {
 	var spec jobSpec
-	var refusal *apiError
-	if !jsonwire.ValidUnicode(raw) {
-		return spec, invalid("The job must be valid UTF-8 JSON.")
-	}
-	err := checkShape(json.NewDecoder(bytes.NewReader(raw)), jobShape, "job")
-	if err == nil {
-		err = json.Unmarshal(raw, &spec)
-	}
-	var wrong *json.UnmarshalTypeError
-	switch {
-	case errors.As(err, &refusal):
-		return spec, refusal
-	case errors.As(err, &wrong):
-		return spec, invalid(strings.TrimSuffix("job."+wrong.Field, ".") + " has the wrong JSON type.")
-	case err != nil:
-		return spec, invalid("The request body must be one JSON object, a Job.")
+	err := jobShape.Decode(raw, "job", "the simulator runs one Python script per task, without VMs, containers, volumes or stored logs.", &spec)
+	if err != nil {
+		return spec, invalid(err.Error())
 	}
 	return spec, spec.accept()
 }

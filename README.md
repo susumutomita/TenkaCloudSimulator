@@ -333,6 +333,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Cloud Trace v1 ingestion, paginated trace views and lookup by saved ID](docs/gcp-trace.md),
   [Cloud Profiler v2 profiles posted by a REST client in the agent protocol or offline, with checked pprof data](docs/gcp-profiler.md),
   [Batch jobs that run a Python script per task in the contained interpreter](docs/gcp-batch.md),
+  [Cloud SQL instance, database and user configuration without a database server](docs/gcp-cloudsql.md),
   [Google Cloud console](docs/gcp-console.md),
   [saved Compute Engine global operations](docs/gcp-catalog.md#console-and-api-reference),
   [Azure console](docs/azure-console.md),
