@@ -378,7 +378,7 @@ func emrFinish(q *request, tx *sql.Tx, s *emrStep, state string, now time.Time, 
 		return err
 	}
 	if n, err := res.RowsAffected(); err != nil || n != 1 {
-		return errors.New("exactly one EMR step must change state")
+		return fmt.Errorf("finishing an EMR step: %w", errNotOneRow)
 	}
 	s.state, s.started, s.ended = state, sql.NullInt64{Int64: emrMS(now), Valid: true}, sql.NullInt64{Int64: emrMS(now), Valid: true}
 	return nil

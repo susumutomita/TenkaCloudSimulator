@@ -976,7 +976,6 @@ func TestSignerUnboundOperationsStayUnimplemented(t *testing.T) {
 	l := newSignerLab(t)
 	l.profile("unbound_profile", notation, nil)
 	for _, c := range []struct{ method, path string }{
-		{"POST", "/signing-jobs"},
 		{"GET", "/signing-platforms"},
 		{"GET", "/signing-platforms/" + notation},
 		{"POST", "/signing-profiles/unbound_profile/permissions"},

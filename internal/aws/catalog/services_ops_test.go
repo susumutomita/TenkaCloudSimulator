@@ -171,7 +171,7 @@ func TestChatbotWebhooksCustomActionsAndPreferences(t *testing.T) {
 	if prefs := h.rest("chatbot", "POST", "/get-account-preferences", nil).body["AccountPreferences"].(map[string]any); prefs["UserAuthorizationRequired"] != true {
 		t.Fatalf("preferences %v", prefs)
 	}
-	expect(t, h.rest("chatbot", "POST", "/create-slack-channel-configuration", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, h.rest("chatbot", "POST", "/describe-slack-user-identities", map[string]any{}), 501, "UnknownOperationException")
 	expect(t, h.rest("chatbot", "POST", "/delete-chime-webhook-configuration", map[string]any{"ChatConfigurationArn": arn}), 204, "")
 	expect(t, h.rest("chatbot", "POST", "/delete-custom-action", map[string]any{"CustomActionArn": actionArn}), 204, "")
 	expect(t, h.rest("chatbot", "POST", "/get-custom-action", map[string]any{"CustomActionArn": actionArn}), 404, "ResourceNotFoundException")
@@ -251,7 +251,7 @@ func TestResilienceHubPoliciesAndApps(t *testing.T) {
 		t.Fatalf("policies %v", listed.body)
 	}
 	expect(t, h.rest("resiliencehub", "POST", "/update-app", map[string]any{"appArn": appArn, "clearResiliencyPolicyArn": true}), 400, "ValidationException")
-	expect(t, h.rest("resiliencehub", "POST", "/start-app-assessment", map[string]any{"appArn": appArn, "appVersion": "release", "assessmentName": "a"}), 501, "UnknownOperationException")
+	expect(t, h.rest("resiliencehub", "POST", "/start-app-assessment", map[string]any{"appArn": appArn, "appVersion": "release", "assessmentName": "first"}), 404, "ResourceNotFoundException")
 	expect(t, h.rest("resiliencehub", "POST", "/delete-app", map[string]any{"appArn": appArn, "forceDelete": true}), 200, "")
 	expect(t, h.rest("resiliencehub", "POST", "/delete-resiliency-policy", map[string]any{"policyArn": policyArn}), 200, "")
 }

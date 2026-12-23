@@ -2,6 +2,7 @@
 the local sink, message feedback, a participant's policy, a second team, a restart and the cleanup."""
 import json
 import tempfile
+import time
 import urllib.error
 import urllib.request
 
@@ -32,6 +33,16 @@ def sink(team, suffix='', method='GET', token=None, region='us-east-1'):
             return response.status, json.loads(text) if text else None
     except urllib.error.HTTPError as error:
         return error.code, None
+
+
+def settled(team):
+    """The Region's messages once every one has reached its simulated outcome, two seconds after acceptance."""
+    deadline = time.monotonic() + 10
+    while True:
+        status, listed = sink(team)
+        if all(m['history'][-1]['isFinal'] for m in listed['messages']) or time.monotonic() > deadline:
+            return status, listed
+        time.sleep(0.2)
 
 
 def main():
@@ -71,10 +82,12 @@ def main():
             refused(lambda: sms.send_text_message(DestinationPhoneNumber=SUCCESS, OriginationIdentity='Shop', MessageBody='x', TimeToLive=60), 'ValidationException')
             refused(lambda: sms.send_voice_message(DestinationPhoneNumber=SUCCESS, OriginationIdentity='Shop'), 'UnknownOperationException', status=501)
 
-            status, listed = sink(team)
+            status, listed = settled(team)
             records = {m['messageId']: m for m in listed['messages']}
             assert status == 200 and [m['messageId'] for m in listed['messages']] == [failing, german, accepted], listed
             assert records[accepted]['outcome'] == 'SUCCESS' and records[accepted]['feedback'] == 'PENDING' and records[accepted]['body'] == 'Your code is 1234'
+            assert [s['status'] for s in records[accepted]['history']] == ['QUEUED', 'PENDING', 'SUCCESSFUL'] and records[failing]['status'] == 'UNKNOWN'
+            assert 'not sent to a carrier' in records[accepted]['statusDescription']
             assert records[accepted]['originationIdentity'] == sender['SenderIdArn'] and records[accepted]['pool'] == pool['PoolArn']
             assert records[german]['country'] == 'DE' and records[german]['originationIdentity'].endswith(':sender-id/Berlin/DE')
             assert records[failing]['outcome'] == 'FAILURE' and records[failing]['feedback'] == 'NOT_REQUESTED' and 'pool' not in records[failing]

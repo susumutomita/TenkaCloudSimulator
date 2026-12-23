@@ -66,7 +66,8 @@ type Route struct {
 	FlatPath   string `json:"flatPath"`
 }
 
-// Source records the exact official discovery document.
+// Source records the exact official discovery document. File is its path in
+// Package, or its address for one that only Google itself publishes.
 type Source struct {
 	Package  string `json:"package"`
 	Version  string `json:"version"`
@@ -105,7 +106,8 @@ func loadModel(key string) (*Model, error) {
 
 // validateModel requires official provenance and closed schema references.
 func validateModel(m *Model) error {
-	if m.Source.Package != "google-api-python-client" || m.Source.SHA256 == "" || m.Name == "" || m.Version == "" {
+	published := strings.HasPrefix(m.Source.File, "https://"+m.Name+".googleapis.com/$discovery/rest?")
+	if m.Source.Package != "google-api-python-client" && !published || m.Source.SHA256 == "" || m.Name == "" || m.Version == "" {
 		return fmt.Errorf("GCP catalog model %s lacks official provenance", m.Key)
 	}
 	for id, method := range m.Methods {

@@ -80,6 +80,9 @@ func (a *auditWriter) WriteHeader(status int) {
 	a.ResponseWriter.WriteHeader(status)
 }
 
+// Unwrap lets a handler that runs long extend the deadlines of its connection.
+func (a *auditWriter) Unwrap() http.ResponseWriter { return a.ResponseWriter }
+
 // noteError receives the code and message of an error the engine's common
 // error writers are about to send.
 func (a *auditWriter) noteError(code, message string) { a.code, a.message = code, message }

@@ -304,8 +304,8 @@ func TestSageMakerStudioAuthorizationAndUnsupportedOperations(t *testing.T) {
 	if got := h.json1("sagemaker", "DescribeDomain", map[string]any{"DomainId": made.body["DomainId"]}); got.body["VpcId"] != "vpc-0a1b2c" {
 		t.Fatalf("denied update changed the domain: %v", got.body)
 	}
-	// Studio users, apps, spaces, presigned URLs and compute are not served.
-	for _, op := range []string{"CreateUserProfile", "CreateApp", "CreateSpace", "CreatePresignedDomainUrl", "CreateTrainingJob", "CreateNotebookInstance", "CreateEndpoint"} {
+	// Studio users, apps, spaces, presigned URLs, processing and transform jobs and notebooks are not served.
+	for _, op := range []string{"CreateUserProfile", "CreateApp", "CreateSpace", "CreatePresignedDomainUrl", "CreateProcessingJob", "CreateNotebookInstance", "CreateTransformJob"} {
 		expect(t, h.json1("sagemaker", op, map[string]any{}), 501, "UnknownOperationException")
 	}
 }

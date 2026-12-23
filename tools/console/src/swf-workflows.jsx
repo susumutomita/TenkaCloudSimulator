@@ -8,6 +8,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {collectPages, domainRows, executionRows, formatTime, parseBody, startInput, startProblem, targetFor, validName, validRetention} from './swf-workflows.mjs';
 
@@ -85,8 +86,9 @@ export default function SimpleWorkflow({region,request,onPending}) {
   const problem = startProblem(start);
   return <Container header={<Header variant="h2">{t('Workflows','ワークフロー')}</Header>}>
     <SpaceBetween size="m">
-      <Table variant="embedded" loading={loading} loadingText={t('Loading','読み込み中')} items={domains} trackBy="name"
-        selectionType="single" selectedItems={domains.filter(d=>d.name===domain)} onSelectionChange={({detail})=>setDomain(detail.selectedItems[0]?.name||'')}
+      <SelectableTable label={t('Domains','ドメイン')} rowName={d => d.name}
+        variant="embedded" loading={loading} loadingText={t('Loading','読み込み中')} items={domains} trackBy="name"
+        selectedItems={domains.filter(d=>d.name===domain)} onSelectionChange={({detail})=>setDomain(detail.selectedItems[0]?.name||'')}
         header={<Header counter={'('+domains.length+')'} actions={<Button iconName="refresh" disabled={busy||loading} onClick={loadDomains}>{t('Refresh','更新')}</Button>}>{t('Domains','ドメイン')}</Header>}
         empty={<Box textAlign="center">{t('No domains','ドメインがありません')}</Box>}
         columnDefinitions={[{id:'name',header:t('Name','名前'),cell:d=>d.name,minWidth:140},{id:'status',header:t('Status','ステータス'),cell:d=>d.status,minWidth:120},
@@ -97,8 +99,9 @@ export default function SimpleWorkflow({region,request,onPending}) {
         <Button variant="primary" disabled={busy||!validName(name)||!validRetention(retention)} onClick={()=>run(t('Domain registered','ドメインを登録しました'),async()=>{
           await call('RegisterDomain',{name,workflowExecutionRetentionPeriodInDays:retention.trim()});setName('');await loadDomains();})}>{t('Register domain','ドメインを登録')}</Button>
       </SpaceBetween>
-      <Table variant="embedded" loading={loading} loadingText={t('Loading','読み込み中')} items={executions} trackBy="key"
-        selectionType="single" selectedItems={executions.filter(e=>e.key===selected?.key)}
+      <SelectableTable label={t('Executions','実行')} rowName={e => e.workflowId + ' ' + e.runId}
+        variant="embedded" loading={loading} loadingText={t('Loading','読み込み中')} items={executions} trackBy="key"
+        selectedItems={executions.filter(e=>e.key===selected?.key)}
         onSelectionChange={({detail})=>{const item=detail.selectedItems[0]||null;setSelected(item);setEvents([]);}}
         header={<Header counter={'('+executions.length+')'} actions={<SpaceBetween direction="horizontal" size="xs">
           <Button disabled={busy||!selected} onClick={()=>run(t('History loaded','履歴を読み込みました'),async()=>{

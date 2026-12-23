@@ -11,9 +11,10 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
-import {MESSAGE_TYPES, SENDER_COUNTRIES, collectPages, failureText, operationRequest, originOptions, parseBody, sectionErrors, selectionLoader, sendRequest, senderRequest, sinkPath, sinkRows, statusType} from './sms-messaging.mjs';
+import {MESSAGE_TYPES, SENDER_COUNTRIES, collectPages, failureText, historyText, operationRequest, originOptions, parseBody, sectionErrors, selectionLoader, sendRequest, senderRequest, sinkPath, sinkRows, statusType} from './sms-messaging.mjs';
 
 export default function SMSMessaging({region, request, onPending}) {
   const {t} = useLocale();
@@ -142,7 +143,8 @@ export default function SMSMessaging({region, request, onPending}) {
         <Box margin={{top: 'l'}}><Button variant="primary" disabled={busy || !sender.id} onClick={requestSender}>{t('Request sender ID', '送信者 ID をリクエスト')}</Button></Box>
       </SpaceBetween>
       {failed('senders')}
-      <Table items={senders} trackBy="SenderIdArn" selectionType="single" selectedItems={chosenSender} onSelectionChange={({detail}) => setChosenSender(detail.selectedItems)}
+      <SelectableTable label={t('Sender IDs', '送信者 ID')} rowName={item => item.SenderId + ' ' + item.IsoCountryCode}
+        items={senders} trackBy="SenderIdArn" selectedItems={chosenSender} onSelectionChange={({detail}) => setChosenSender(detail.selectedItems)}
         header={<Header variant="h3" counter={'(' + senders.length + ')'} actions={<SpaceBetween direction="horizontal" size="xs">
           <Select selectedOption={option(poolType, typeOptions)} disabled={busy} options={typeOptions} ariaLabel={t('Pool message type', 'プールのメッセージタイプ')} onChange={({detail}) => setPoolType(detail.selectedOption.value)}/>
           <Button disabled={busy || !chosenSender[0]} onClick={createPool}>{t('Create pool from sender ID', '送信者 ID からプールを作成')}</Button>
@@ -154,7 +156,8 @@ export default function SMSMessaging({region, request, onPending}) {
           {id: 'types', header: t('Message types', 'メッセージタイプ'), cell: item => (item.MessageTypes || []).join(', ') || '-', minWidth: 220},
           {id: 'arn', header: 'ARN', cell: item => item.SenderIdArn, minWidth: 360}]}/>
       {failed('pools')}
-      <Table items={pools} trackBy="PoolId" selectionType="single" selectedItems={chosenPool} onSelectionChange={({detail}) => selectPool(detail.selectedItems)}
+      <SelectableTable label={t('Pools', 'プール')} rowName={item => item.PoolId}
+        items={pools} trackBy="PoolId" selectedItems={chosenPool} onSelectionChange={({detail}) => selectPool(detail.selectedItems)}
         header={<Header variant="h3" counter={'(' + pools.length + ')'} actions={<Button disabled={busy || !chosenPool[0]} onClick={deletePool}>{t('Delete pool', 'プールを削除')}</Button>}>{t('Pools', 'プール')}</Header>}
         empty={<Box textAlign="center">{t('No pools', 'プールはありません')}</Box>}
         columnDefinitions={[
@@ -186,7 +189,8 @@ export default function SMSMessaging({region, request, onPending}) {
         <Button variant="primary" disabled={busy} onClick={sendMessage}>{t('Send to the local sink', 'ローカルシンクに送信')}</Button>
       </SpaceBetween>
       {failed('messages')}
-      <Table items={messages} trackBy="messageId" selectionType="single" selectedItems={chosenMessage} onSelectionChange={({detail}) => setChosenMessage(detail.selectedItems)}
+      <SelectableTable label={t('Local sink messages', 'ローカルシンクのメッセージ')} rowName={item => item.destination + ' ' + item.acceptedAt}
+        items={messages} trackBy="messageId" selectedItems={chosenMessage} onSelectionChange={({detail}) => setChosenMessage(detail.selectedItems)}
         header={<Header variant="h3" counter={'(' + messages.length + ')'} description={t('Read by the team operator only. The service has no operation that returns a message.', 'チームのオペレーターだけが読み取れます。このサービスにはメッセージを返す操作がありません。')}
           actions={<SpaceBetween direction="horizontal" size="xs">
             <Button disabled={busy || chosenMessage[0]?.feedback === 'NOT_REQUESTED' || !chosenMessage[0]} onClick={() => putFeedback('RECEIVED')}>{t('Set feedback RECEIVED', 'フィードバックを RECEIVED に設定')}</Button>
@@ -196,7 +200,8 @@ export default function SMSMessaging({region, request, onPending}) {
         columnDefinitions={[
           {id: 'accepted', header: t('Accepted', '受付日時'), cell: item => item.acceptedAt, minWidth: 220},
           {id: 'destination', header: t('Destination', '宛先'), cell: item => item.destination, minWidth: 170},
-          {id: 'outcome', header: t('Outcome', '結果'), cell: item => indicator(item.outcome), minWidth: 130},
+          {id: 'status', header: t('Status', 'ステータス'), cell: item => indicator(item.status), minWidth: 150},
+          {id: 'history', header: t('Simulated delivery', '模擬した配信の経過'), cell: item => historyText(item), minWidth: 280},
           {id: 'feedback', header: t('Feedback', 'フィードバック'), cell: item => indicator(item.feedback), minWidth: 170},
           {id: 'origin', header: t('Origination identity', '発信元 ID'), cell: item => item.originationIdentity, minWidth: 360},
           {id: 'body', header: t('Body', '本文'), cell: item => item.body, minWidth: 240},

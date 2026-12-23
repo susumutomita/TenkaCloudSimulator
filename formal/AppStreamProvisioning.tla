@@ -2,9 +2,9 @@
 \* Amazon WorkSpaces Applications in two Regions with one fleet, one stack and
 \* one user-pool user each: Elastic fleet creation (refused with an image or
 \* without iam:PassRole), fleet-stack and user-stack associations, deletes that
-\* refuse or cascade, and a user pool that sends no email. No fleet is ever
-\* started and no streaming session exists. A refused request changes nothing;
-\* a request touches only its own Region.
+\* refuse or cascade, and a user pool that sends no email. Every start of a
+\* fleet fails, so no fleet leaves STOPPED and no streaming session exists. A
+\* refused request changes nothing; a request touches only its own Region.
 EXTENDS Naturals
 
 Regions == {"r1", "r2"}
@@ -85,7 +85,8 @@ Assign(r, allowed, on) ==
     /\ Keep(<<fleet, stack, user, fleetStack, sessions>>)
     /\ Done("assign", r, allowed)
 
-\* StartFleet is not served: there are no streaming instances.
+\* A successful start, which never happens: there are no streaming instances, so
+\* StartFleet only records a fleet error, which this model leaves out.
 StartFleet(r) ==
     /\ FALSE
     /\ fleet' = [fleet EXCEPT ![r] = "RUNNING"]

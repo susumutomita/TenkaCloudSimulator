@@ -1,6 +1,6 @@
 # AWS Serverless Application Repository
 
-The simulator stores applications, their versions and their sharing policies for one team, in the team's own SQLite database and Region. Nothing is deployed, no S3 object is read or written, and the CloudFormation service of the simulator is not called.
+The simulator stores applications, their versions and their sharing policies for one team, in the team's own SQLite database and Region. Publishing deploys nothing, and no S3 object is read or written. A version can be [handed to the simulator's CloudFormation](#handing-a-version-to-cloudformation), which deploys it when asked to.
 
 ## Operations
 
@@ -12,25 +12,37 @@ The simulator stores applications, their versions and their sharing policies for
 | `ListApplicationVersions` | `serverlessrepo:ListApplicationVersions` on the application ARN | Lists version summaries in creation order, `MaxItems` 1 to 100 (without `MaxItems` the simulator returns up to 100, its own choice: the model states no default), with a `NextToken` bound to the application and Region. |
 | `ListApplicationDependencies` | `serverlessrepo:ListApplicationDependencies` on the application ARN | Lists the nested applications recorded for the latest version, or for the version named by `SemanticVersion`. See [Nested applications](#nested-applications). |
 | `UnshareApplication` | `serverlessrepo:UnshareApplication` on the application ARN | Removes the team's own organization from the application policy and records that the application cannot be shared with it again. See [Unsharing from an organization](#unsharing-from-an-organization). |
-| `UpdateApplication`, `DeleteApplication`, `ListApplications`, `PutApplicationPolicy`, `GetApplicationPolicy` | the action of the same name | As in the earlier release; `UpdateApplication` also returns the latest version. Deleting an application deletes its versions, its policy and its unshare records. `PutApplicationPolicy` refuses an organization the application was unshared from. |
+| [`CreateCloudFormationTemplate`](https://docs.aws.amazon.com/serverlessrepo/latest/devguide/applications-applicationid-templates.html) | `serverlessrepo:CreateCloudFormationTemplate` on the application ARN | Hands one version to the local CloudFormation for one hour. See [Handing a version to CloudFormation](#handing-a-version-to-cloudformation). |
+| [`GetCloudFormationTemplate`](https://docs.aws.amazon.com/serverlessrepo/latest/devguide/applications-applicationid-templates-templateid.html) | `serverlessrepo:GetCloudFormationTemplate` on the application ARN | Returns that template with its status, `ACTIVE` or `EXPIRED`. |
+| `UpdateApplication`, `DeleteApplication`, `ListApplications`, `PutApplicationPolicy`, `GetApplicationPolicy` | the action of the same name | As in the earlier release; `UpdateApplication` also returns the latest version. Deleting an application deletes its versions, its templates, its policy and its unshare records. `PutApplicationPolicy` refuses an organization the application was unshared from. |
 
-The IAM actions and resources were read from the AWS service authorization reference (`serverlessrepo.json`, version v1.5, read again on 2026-12-13): every operation is authorized on the `applications` resource, and the reference lists no dependent actions for any of them. Every operation is authorized before anything is read, so a denied caller gets `AccessDeniedException` (HTTP 403) whether or not the application exists. `CreateCloudFormationChangeSet`, `CreateCloudFormationTemplate` and `GetCloudFormationTemplate` answer HTTP 501 `UnknownOperationException`.
+The IAM actions and resources were read from the AWS service authorization reference (`serverlessrepo.json`, version v1.5, read again on 2026-12-23): every operation is authorized on the `applications` resource, and the reference lists no dependent actions for any of them. Every operation is authorized before anything is read, so a denied caller gets `AccessDeniedException` (HTTP 403) whether or not the application exists. `CreateCloudFormationChangeSet` answers HTTP 501 `UnknownOperationException`. The condition key `serverlessrepo:applicationType` is not evaluated.
 
 A write whose request is cancelled (the client disconnects or its deadline passes) before its write transaction begins stores nothing, and a request whose body ends before its announced length is refused before anything is read or written.
 
-## Why there is no hand-off to CloudFormation
+## Handing a version to CloudFormation
 
-The simulator's CloudFormation accepts only `CreateStack`, `DescribeStacks`, `DescribeStackEvents`, `DeleteStack` and `ValidateTemplate`, an inline `TemplateBody`, and a fixed list of resource types. It has no change sets, no SAM transform (`AWS::Serverless::*` resources are not among its types) and serves no template URL.
+`CreateCloudFormationTemplate` returns a template that names one version, and a `TemplateUrl` that the simulator's own CloudFormation accepts as `TemplateURL`:
 
-- `CreateCloudFormationChangeSet` returns the ARN of a CloudFormation change set and the ID of its stack. Without change sets and the SAM transform in the simulator's CloudFormation, those identifiers would name something nothing created.
-- `CreateCloudFormationTemplate` and `GetCloudFormationTemplate` return `TemplateUrl`, documented as "a link to the template that can be used to deploy the application using AWS CloudFormation", with a status of `PREPARING`, `ACTIVE` or `EXPIRED` (templates expire one hour after creation). The simulator keeps no template body and serves no link to one, so a template record would have no usable link.
+```python
+template = serverlessrepo.create_cloud_formation_template(ApplicationId=arn, SemanticVersion='1.0.0')
+cloudformation.create_stack(StackName='my-app', TemplateURL=template['TemplateUrl'], Capabilities=['CAPABILITY_IAM'])
+```
 
-The three operations therefore stay refused, and the issue's hand-off of templates to CloudFormation is not delivered. Delivering it needs either change sets and the SAM transform in the simulator's CloudFormation, or a simulator-served template link plus a stored template body; both are outside this service.
+- Without `SemanticVersion` the most recently created version is handed over. An application without versions, and an unknown version, answer `NotFoundException`.
+- Only a version the local CloudFormation can take gets a template. The declarations are checked with the code that `ValidateTemplate` and `CreateStack` share; otherwise the request answers `BadRequestException` with CloudFormation's reason and stores nothing. In particular there is no SAM transform: a template with a `Transform` section, or with any `AWS::Serverless::*` resource, is refused. The accepted resource types are listed in [CloudFormation REST](cloudformation-rest.md#supported-resources-and-boundaries).
+- `ACTIVE` therefore says that `CreateStack` will read the template and accept its declarations. `CreateStack` still checks parameter values, resource properties, `Capabilities` and the caller's own permissions, and can refuse.
+- A template is `ACTIVE` at once (`PREPARING` never occurs) and `EXPIRED` from its `ExpirationTime`, one hour after creation as documented. Deleting the application deletes its templates. A `CreateStack` request repeated with its `ClientRequestToken` still returns the stack it created, even after the link has expired.
+- The link is `https://serverlessrepo.<region>.simulator.invalid/templates/<TemplateId>`. No HTTP server answers it: only `CreateStack` and `ValidateTemplate` of this simulator resolve it, in any Region. Holding the unguessable link is enough to deploy or validate that one template; no permission on the application is checked again. The reference does not document the permissions behind the link, so this is the simulator's choice.
+- An application holds at most 100 templates (local limit). When it is reached, the oldest template, if it has expired, gives way to the new one.
+- A version stored by an earlier release has no stored template and answers `BadRequestException` asking for a new version. `CreateCloudFormationTemplate` answers the same error for every version when the operator routes `cloudformation` to another backend, which could not read the link.
+
+`CreateCloudFormationChangeSet` is not implemented. It returns the ARN of a change set and the ID of its stack, and the simulator's CloudFormation has no change sets, so those identifiers would name something nothing created.
 
 ## Template and version rules
 
-- `TemplateBody` is JSON or YAML of 1 to 51,200 bytes (the CloudFormation limit, chosen here by the simulator): one document, no byte-order mark, no anchors or aliases, at most 64 nesting levels, a `Resources` mapping of 1 to 500 resources each with a `Type`, and only the usual top-level sections. Anything else is refused with `BadRequestException` and stores nothing. The body is reduced to the derived members below and not kept.
-- `TemplateUrl`, `SourceCodeArchiveUrl`, `LicenseBody`, `LicenseUrl`, `ReadmeBody` and `ReadmeUrl` are refused: the simulator reads no S3 object and serves no URL. A version therefore has no `TemplateUrl` and no `ResourcesSupported` (the official shape requires both; the simulator cannot determine Regional resource support).
+- `TemplateBody` is JSON or YAML of 1 to 51,200 bytes (the CloudFormation limit, chosen here by the simulator): one document, no byte-order mark, no anchors or aliases, at most 64 nesting levels, a `Resources` mapping of 1 to 500 resources each with a `Type`, and only the usual top-level sections. Anything else is refused with `BadRequestException` and stores nothing. The members below are derived from the body, which is kept with the version for `CreateCloudFormationTemplate`; no operation returns it.
+- `TemplateUrl`, `SourceCodeArchiveUrl`, `LicenseBody`, `LicenseUrl`, `ReadmeBody` and `ReadmeUrl` are refused: the simulator reads no S3 object and serves no URL. A version itself therefore has no `TemplateUrl` and no `ResourcesSupported` (the official shape requires both; the simulator cannot determine Regional resource support).
 - `SemanticVersion` follows semver.org, up to 255 characters; build metadata is refused because the service's treatment of it is not documented. A version that exists answers `ConflictException`. An unknown application, including one deleted while the version is added, answers `BadRequestException` for `CreateApplicationVersion` (it declares no `NotFoundException`) and `NotFoundException` for the reads.
 - At most 100 versions exist per application and 50 applications per Region (local limits). `SourceCodeUrl` is 1 to 1,024 characters, counted as characters rather than bytes (local limit).
 - `GetApplication` and `UpdateApplication` report the most recently created version. The documentation does not say whether the service orders by creation or by semantic precedence; the simulator uses creation order.
@@ -69,13 +81,13 @@ The developer guide also says that a policy that shares an application with an o
 
 ## Compatibility with the earlier release
 
-- Start-up adds the nullable `dependencies` column to `aws_sar_versions` and creates `aws_sar_unshared`. Applications, versions and policies stored by the earlier release load, list, update and delete as before.
-- `ListApplicationDependencies` and `UnshareApplication` no longer answer HTTP 501.
+- Start-up adds the nullable `dependencies` and `template` columns to `aws_sar_versions` and creates `aws_sar_unshared`. Applications, versions and policies stored by the earlier release load, list, update and delete as before.
+- `ListApplicationDependencies`, `UnshareApplication`, `CreateCloudFormationTemplate` and `GetCloudFormationTemplate` no longer answer HTTP 501.
 - `CreateApplication` and `CreateApplicationVersion` now refuse a template with an `AWS::Serverless::Application` resource whose `Location` cannot be read as described above.
 
 ## Verification
 
-Go tests in `internal/aws/catalog/serverlessrepo_versions_test.go` cover wire shapes, refusals without side effects, limits counted in characters, 32-bit parameter bounds, pagination, Region isolation, authorization, an application deleted while a version is added, storage faults, restart, a database written by the earlier release and damaged rows. `internal/aws/catalog/serverlessrepo_sharing_test.go` covers nested applications (logical-ID order, deduplication, pinned and unknown versions, Region isolation, page tokens including a forged one, every refused `Location` form, versions written by the earlier release, damaged rows) and `UnshareApplication` (statement editing, the refusal to share again, management, member and missing organizations, input validation before authorization, allow, deny and explicit deny, a replaced application, a cancelled request, concurrent writes, storage faults, damaged policies and restart).
+Go tests in `internal/aws/catalog/serverlessrepo_versions_test.go` cover wire shapes, refusals without side effects, limits counted in characters, 32-bit parameter bounds, pagination, Region isolation, authorization, an application deleted while a version is added, storage faults, restart, a database written by the earlier release and damaged rows. `internal/aws/catalog/serverlessrepo_sharing_test.go` covers nested applications (logical-ID order, deduplication, pinned and unknown versions, Region isolation, page tokens including a forged one, every refused `Location` form, versions written by the earlier release, damaged rows) and `UnshareApplication` (statement editing, the refusal to share again, management, member and missing organizations, input validation before authorization, allow, deny and explicit deny, a replaced application, a cancelled request, concurrent writes, storage faults, damaged policies and restart). `internal/aws/serverlessrepo_handoff_test.go` deploys a handed-over version with the local CloudFormation and covers the refused SAM template, both missing permissions, expiry, deletion and the replay of `CreateStack`.
 
 The finite model `formal/ServerlessRepoVersions.tla` covers versions and, since this change, sharing with and unsharing from two organizations; it is bounded model checking, not a proof of the implementation.
 

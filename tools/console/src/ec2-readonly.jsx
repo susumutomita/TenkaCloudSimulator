@@ -1,7 +1,7 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Button from '@cloudscape-design/components/button';
 import Alert from '@cloudscape-design/components/alert';
 import SpaceBetween from '@cloudscape-design/components/space-between';
@@ -30,6 +30,7 @@ import VPCNetworkACLs from './ec2-vpc-network-acls.jsx';
 import VPCRouteTables from './ec2-vpc-route-tables.jsx';
 import VPCNativeRouteTables from './ec2-vpc-native-route-tables.jsx';
 import VPCInternetGateways from './ec2-vpc-internet-gateways.jsx';
+import EC2Volumes from './ec2-volumes.jsx';
 import {nativeRouteTableTarget} from './ec2-native-route-tables.mjs';
 
 import {parseEC2Document,parseCreateVpc,parseDeleteVpc,parseEC2Error,createVpcParameters} from './ec2-response.mjs';
@@ -221,8 +222,8 @@ export default function EC2Readonly({kind,region,request,sessionInstance,onSessi
       'インスタンスの作成には、明示的に設定したローカル VM 実行環境（--battle-runtime-config）が必要です。VM なしでもテンプレートのプレビューと VPC の作成ができます。')}</Alert>}
     {notice&&<Alert type="success" dismissible dismissAriaLabel={t('Dismiss','閉じる')} onDismiss={()=>setNotice('')}>{notice}</Alert>}
     {error&&<Alert type="error" header={t('Could not load resources','リソースを読み込めませんでした')}>{error}</Alert>}
-    <Table trackBy="id" selectionType="single" selectedItems={selected} onSelectionChange={({detail})=>{if(!selectionLocked())setSelected(detail.selectedItems);}}
-      ariaLabels={{selectionGroupLabel:t('Select a resource','リソースを選択'),itemSelectionLabel:(_,item)=>t('Select ','選択: ')+item.id}}
+    <SelectableTable label={t('Select a resource','リソースを選択')} rowName={item=>t('Select ','選択: ')+item.id}
+      trackBy="id" selectedItems={selected} onSelectionChange={({detail})=>{if(!selectionLocked())setSelected(detail.selectedItems);}}
       loading={loading} loadingText={t('Loading resources','リソースを読み込み中')}
       items={filtered.slice((page-1)*20,page*20)} columnDefinitions={fields.slice(0,instance?5:4).map(([id,en,ja])=>({id,header:t(en,ja),cell:item=>idCell(display(id,item))}))}
       header={<Header variant={instance?'h1':'h2'} description={instance?t('CloudFormation manages these instances. Recorded state does not indicate guest health.', 'CloudFormation 管理のインスタンスです。表示は保存時の状態で、ゲストの稼働確認は行いません。'):undefined} counter={'('+items.length+')'} actions={<SpaceBetween direction="horizontal" size="xs">{sessionInstance&&<Button variant="primary" disabled={selected[0]?.id!==sessionInstance} onClick={onSession}>{t('Connect with Session Manager','Session Manager で接続')}</Button>}<Button iconName="refresh" loading={loading} disabled={saving} onClick={()=>load(detail?.id||initialVpcId)}>{t('Refresh','更新')}</Button>
@@ -270,6 +271,7 @@ export default function EC2Readonly({kind,region,request,sessionInstance,onSessi
     </Container>}
     {!instance&&vpcInternetGateways&&<VPCInternetGateways request={request} region={region}
       writeBlocked={siblingBusy('igw')} acquireWrite={()=>acquireNetworkWrite('igw')}/>}
+    {instance&&!sessionInstance&&<EC2Volumes request={request} region={region}/>}
     {instance&&!sessionInstance&&preview&&<EC2TemplatePreview region={region} request={request} onDismiss={()=>setPreview(false)}/>}
     {manage&&<Modal visible={!!deleting} size={deleteAccess.cascade?'medium':undefined} onDismiss={closeDelete} header={t('Delete VPC','VPC を削除')} closeAriaLabel={t('Close dialog','ダイアログを閉じる')}>
       <form onSubmit={remove}><Form errorText={deleteError} actions={<SpaceBetween direction="horizontal" size="xs"><Button formAction="none" disabled={busy} onClick={closeDelete}>{t('Cancel','キャンセル')}</Button><Button variant="primary" formAction="submit" loading={busy} disabled={confirmation!=='delete'||writeLeases.size>0||deleteAccess.cascade&&!vpcDeleteReady(review?.plan)}>{t('Delete','削除')}</Button></SpaceBetween>}>

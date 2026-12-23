@@ -1,8 +1,8 @@
-# Amazon Application Recovery Controller routing control
+# Amazon Application Recovery Controller routing control and zonal shift
 
-Issue #242 asked for routing controls, safety rules and zonal shift state with bounded failover constraints. This page records the decisions behind the part that is implemented: the routing control configuration API (`route53-recovery-control-config`) and the routing control data plane (`route53-recovery-cluster`). Zonal shift is not implemented, so the pull request says "Part of #242".
+Issue #242 asked for routing controls, safety rules and zonal shift state with bounded failover constraints. This page records the decisions behind the three APIs that serve them: the routing control configuration API (`route53-recovery-control-config`), the routing control data plane (`route53-recovery-cluster`) and [zonal shift](#zonal-shift) (`arc-zonal-shift`).
 
-Both APIs follow the pinned botocore 1.41.6 models. Each team runs its own process, SQLite database and token authority. In AWS the control plane is served only from us-west-2, and the data plane through five Regional cluster endpoints (one per Region, tried in turn). The simulator has one listener per team and both services are global there: a request signed for any supported simulator Region reads and changes the same state, and no endpoint list exists to try.
+All three follow the pinned botocore 1.41.6 models. Each team runs its own process, SQLite database and token authority. In AWS the control plane is served only from us-west-2, and the data plane through five Regional cluster endpoints (one per Region, tried in turn). The simulator has one listener per team and both routing control services are global there: a request signed for any supported simulator Region reads and changes the same state, and no endpoint list exists to try.
 
 ## Operations
 
@@ -10,6 +10,7 @@ Both APIs follow the pinned botocore 1.41.6 models. Each team runs its own proce
 | --- | --- | --- |
 | Configuration | Create, Describe, List, Update, Delete of clusters, control panels, routing controls and safety rules; TagResource, UntagResource, ListTagsForResource | GetResourcePolicy, ListAssociatedRoute53HealthChecks |
 | Data plane | GetRoutingControlState, ListRoutingControls, UpdateRoutingControlState, UpdateRoutingControlStates | none |
+| Zonal shift | ListManagedResources, GetManagedResource, StartZonalShift, UpdateZonalShift, CancelZonalShift, ListZonalShifts | the zonal autoshift, practice run and autoshift observer notification operations |
 
 ## Official rules that are enforced
 
@@ -42,23 +43,53 @@ These were not verified against AWS and are the simulator's reading.
 - The `limitCode` and `serviceCode` members of `ServiceLimitExceededException` and the `resourceType` values are simulator-chosen identifiers.
 - CreateSafetyRule documents no quota or conflict exception, so those failures use `ValidationException`.
 
+## Zonal shift
+
+A zonal shift records that a load balancer should leave one Availability Zone for a limited time. **It moves no traffic here.** The simulator's Application Load Balancer answers on one loopback route and forwards to one Lambda target with the zone `all` ([docs/elb.md](elb.md)), so there is no traffic per zone to move. `appliedStatus: APPLIED` and an `appliedWeights` value of 0 say that ARC holds an active shift away from the zone. They do not say that requests avoid it.
+
+| Operation | What it does | IAM |
+| --- | --- | --- |
+| [ListManagedResources](https://docs.aws.amazon.com/arc-zonal-shift/latest/api/API_ListManagedResources.html) | Lists the load balancers of the Region with their zone IDs, weights and active shift | `arc-zonal-shift:ListManagedResources` on `*` |
+| [GetManagedResource](https://docs.aws.amazon.com/arc-zonal-shift/latest/api/API_GetManagedResource.html) | Reads one load balancer by its ARN | `arc-zonal-shift:GetManagedResource` on the load balancer ARN |
+| [StartZonalShift](https://docs.aws.amazon.com/arc-zonal-shift/latest/api/API_StartZonalShift.html) | Starts a shift away from one zone with an expiry and a comment | `arc-zonal-shift:StartZonalShift` on the load balancer ARN |
+| [UpdateZonalShift](https://docs.aws.amazon.com/arc-zonal-shift/latest/api/API_UpdateZonalShift.html) | Sets a new expiry, counted from now, or a new comment on an active shift | `arc-zonal-shift:UpdateZonalShift` on the load balancer ARN |
+| [CancelZonalShift](https://docs.aws.amazon.com/arc-zonal-shift/latest/api/API_CancelZonalShift.html) | Ends an active shift; it stays readable as CANCELED | `arc-zonal-shift:CancelZonalShift` on the load balancer ARN |
+| [ListZonalShifts](https://docs.aws.amazon.com/arc-zonal-shift/latest/api/API_ListZonalShifts.html) | Lists active, expired and canceled shifts, by status or load balancer | `arc-zonal-shift:ListZonalShifts` on `*` |
+
+The actions and resources follow the [Service Authorization Reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_arc-zonal-shift.html). An unknown shift ID is authorized on `loadbalancer/*`. The condition keys of the service are not evaluated, because the local policy language does not support them.
+
+Rules from the documentation:
+
+- A shift lasts at most three days and can be extended ([how it works](https://docs.aws.amazon.com/r53recovery/latest/dg/arc-zonal-shift.how-it-works.html)). `expiresIn` is a number of minutes or hours, from `1m` to `72h`.
+- A resource with an active shift refuses another one ([components](https://docs.aws.amazon.com/r53recovery/latest/dg/introduction-components-zonal.html)): `ConflictException` with the reason `ZonalShiftAlreadyExists` and the ID of the active shift. Updating or canceling a shift that ended answers `ZonalShiftStatusNotActive`.
+- `awayFrom` is an Availability Zone ID such as `use1-az1`, not a zone name.
+
+Simulator decisions:
+
+- Managed resources are the native Application Load Balancers created in subnets. AWS manages one only after its attribute `zonal_shift.config.enabled` is set ([Application Load Balancers](https://docs.aws.amazon.com/r53recovery/latest/dg/arc-zonal-shift.resource-types.app-load-balancers.html)). The simulator has no load balancer attributes and treats every one as enabled. A load balancer stored by a release without subnets has no zones and is not managed.
+- Zones a, b and c of a Region are az1, az2 and az3. AWS chooses this mapping for each account, so read the IDs from GetManagedResource instead of writing them down.
+- The status is computed from the engine clock on every request. No background task runs and a restart changes nothing.
+- The newest 100 shifts of a load balancer are kept, and deleting the load balancer removes them. UpdateZonalShift with neither a comment nor an expiry is refused.
+- Network Load Balancers, Auto Scaling groups and Amazon EKS clusters are not managed. Zonal autoshift and practice runs are not implemented: their states are reported as DISABLED and `autoshifts` is empty.
+
 ## Limits and what is not done
 
 - No Regional cluster endpoints exist: ClusterEndpoints stay empty and the SDK is pointed at the simulator endpoint. Per-endpoint throttling (3 mutating calls per second) and `EndpointTemporarilyUnavailableException` are not simulated.
 - The `route53-recovery-cluster:AllowSafetyRulesOverrides` condition key is not evaluated; the local policy language rejects unsupported condition keys at attach time. `aws:ResourceTag` conditions are not evaluated for control panels and safety rules.
 - Routing controls are not connected to Route 53 health checks, so changing a state redirects no traffic. Cross-account sharing through RAM and resource policies are unsupported.
-- Readiness checks, Region switch and **zonal shift are not implemented**. Zonal shift manages load balancers and Auto Scaling groups per Availability Zone. The simulator's load balancers have no Availability Zone traffic model, so a StartZonalShift success would claim a traffic shift that nothing observes. No `arc-zonal-shift` operation is bound.
-- Other AWS services are not required: no dependency on EC2, ELB or Route 53 exists in this subset.
+- Readiness checks and Region switch are not implemented.
+- Routing control needs no other AWS service. Zonal shift needs a native Application Load Balancer.
 
 ## Re-check of the open items (2026-12-11, main 93cc32a)
 
-- **Zonal shift** stays unbound. The native Elastic Load Balancing service still forwards only to one Python Lambda target per target group, and a Lambda target is registered with the Availability Zone `all` (docs/elb.md). No request reaches a load balancer through one zone, so a StartZonalShift success would describe a traffic change that nothing in the simulator performs. The botocore model of `arc-zonal-shift` (API version 2022-10-30) is not extracted and no catalog service claims its requests: a boto3 `arc-zonal-shift` call such as ListZonalShifts (GET /zonalshifts) currently falls through to the simulator's S3 endpoint, which answers HTTP 501 `NotImplemented` as if `zonalshifts` were a bucket. Nothing is stored either way.
 - **Route 53 health checks**: the simulator has no native Route 53 health check (no `CreateHealthCheck`), so ListAssociatedRoute53HealthChecks could only ever report an empty list and no DNS answer would follow a routing control. It stays HTTP 501.
 - **Readiness checks** (`route53-recovery-readiness`) evaluate the configuration of resources in each cell. The simulator has no rules engine over those resources, so readiness is not served. It is not part of the scope named in issue #242.
 
 ## Console and SDK
 
 Open **AWS service catalog**, select **Amazon Application Recovery Controller - Recovery Cluster** to list routing controls, set them On or Off and name safety rules to override. The generic catalog views of both services and the API reference use the same API and state as boto3.
+
+Select **Amazon Application Recovery Controller - Zonal Shift** to list the managed load balancers and to start, list and update zonal shifts. Cancel a shift through the SDK or the API reference: the console's only end action is a delete, and a canceled shift is not deleted.
 
 Selecting **Amazon Application Recovery Controller - Recovery Cluster** in the catalog crashed the console page on main 93cc32a. That service has no catalog resource, but the page still drew the generic resource view below the routing control panel. The generic view is now drawn only for a service that has a resource (tools/console/src/catalog.jsx), and `tools/console/test/arc-routing.test.mjs` checks this.
 

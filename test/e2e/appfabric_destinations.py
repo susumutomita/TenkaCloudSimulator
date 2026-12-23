@@ -1,4 +1,11 @@
-"""Drive AppFabric authorizations and ingestion destinations through the real SDK, with a restart."""
+"""Drive AppFabric authorizations and ingestion destinations through the real SDK, with a restart.
+
+tenants_flags() starts a simulator with one operator-declared synthetic tenant;
+its records are fixture data, not data of a real application.
+"""
+from contextlib import contextmanager
+import json
+from pathlib import Path
 import tempfile
 
 from botocore.exceptions import ClientError
@@ -6,6 +13,15 @@ from aws_catalog import Team, refused
 
 CREDENTIAL = {'apiKeyCredential': {'apiKey': 'local-only-key'}}
 TENANT = {'tenantIdentifier': 'example.okta.com', 'tenantDisplayName': 'Example'}
+
+
+@contextmanager
+def tenants_flags():
+    with tempfile.TemporaryDirectory(prefix='tcsim-appfabric-') as directory:
+        path = Path(directory) / 'tenants.json'
+        path.write_text(json.dumps({'tenants': [{'app': 'OKTA', 'tenantIdentifier': TENANT['tenantIdentifier'],
+            'auditLogs': [{'eventType': 'user.session.start', 'actor': 'synthetic@example.test'}]}]}))
+        yield ('--appfabric-tenants-file', str(path))
 
 
 def destination(bucket):
@@ -31,11 +47,11 @@ def main():
                 **destination('audit-local'))['ingestionDestination']
             assert created['ingestionArn'] == ingestion and 'status' not in created
             dest_arn = created['arn']
-            # Connecting and collecting need a real application and are refused.
-            refused('UnknownOperationException', lambda: sdk.connect_app_authorization(
-                appBundleIdentifier=bundle, appAuthorizationIdentifier=auth_arn), 501)
-            refused('UnknownOperationException', lambda: sdk.start_ingestion(
-                appBundleIdentifier=bundle, ingestionIdentifier=ingestion), 501)
+            # Without an operator-declared tenant nothing connects and nothing is collected.
+            refused('ValidationException', lambda: sdk.connect_app_authorization(
+                appBundleIdentifier=bundle, appAuthorizationIdentifier=auth_arn))
+            refused('ConflictException', lambda: sdk.start_ingestion(
+                appBundleIdentifier=bundle, ingestionIdentifier=ingestion), 409)
             # Dependencies are enforced in order, and refusals change nothing.
             refused('ValidationException', lambda: sdk.delete_ingestion(appBundleIdentifier=bundle, ingestionIdentifier=ingestion))
             refused('ValidationException', lambda: sdk.delete_app_authorization(

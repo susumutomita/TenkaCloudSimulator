@@ -25,9 +25,10 @@ import (
 
 // AWS Certificate Manager keeps one local certificate beside the catalog row
 // of every certificate that exists: a private certificate signed by a local
-// AWS Private CA authority, or an imported one. A certificate request that no
-// authority signs has no certificate and no key, so it has no row here. Every
-// row follows its catalog row, so deleting the certificate deletes the key.
+// AWS Private CA authority, a validated public one signed by the local test CA
+// (acm_validation.go), or an imported one. A request that is not validated has
+// no certificate and no key, so it has no row here. Every row follows its
+// catalog row, so deleting the certificate deletes the key.
 const acmSchema = `
 CREATE TABLE IF NOT EXISTS aws_acm_certificates(
  arn TEXT PRIMARY KEY REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
@@ -39,6 +40,8 @@ const (
 	// acmPrivateValidity is the validity of a certificate issued from a local
 	// authority. The simulator chooses it; no source states the ACM value.
 	acmPrivateValidity = 395 * 24 * time.Hour
+	// maxACMNames is the default ACM quota of domain names per certificate.
+	maxACMNames = 10
 	// maxACMChainCertificates bounds an imported chain; a simulator budget.
 	maxACMChainCertificates = 10
 	// acmExportIterations is the PBKDF2 cost of an exported private key.
@@ -102,12 +105,22 @@ func acmCheckRequest(input map[string]any) error {
 		return Failure("InvalidParameterException", "Certificates managed by another service are not supported by the simulator.")
 	}
 	if _, ok := input["DomainValidationOptions"]; ok {
-		return Failure("InvalidParameterException", "The simulator performs no domain validation, so DomainValidationOptions would be ignored.")
+		return Failure("InvalidParameterException", "DomainValidationOptions names the domain that receives validation emails; the simulator sends none.")
+	}
+	if input["ValidationMethod"] == "HTTP" {
+		return Failure("InvalidParameterException", "HTTP validation is for certificates requested through CloudFront, which the simulator does not support; use DNS.")
+	}
+	sans, _ := input["SubjectAlternativeNames"].([]any)
+	if len(acmNames(dataText(input["DomainName"]), sans)) > maxACMNames {
+		return Failure("LimitExceededException", "A certificate has at most 10 domain names, the default ACM quota.")
 	}
 	if algorithm, ok := input["KeyAlgorithm"].(string); ok && !containsString(acmRequestKeys, algorithm) {
 		return Failure("InvalidParameterException", "The simulator accepts the key algorithms RSA_2048, EC_prime256v1 and EC_secp384r1 for a certificate request; the other listed algorithms are for imported certificates only.")
 	}
 	if _, private := input["CertificateAuthorityArn"]; private {
+		if _, ok := input["ValidationMethod"]; ok {
+			return Failure("InvalidParameterException", "ValidationMethod applies to public certificates; the domains of a private certificate are not validated.")
+		}
 		if _, ok := input["Options"]; ok {
 			return Failure("InvalidParameterException", "Options apply to public certificates; a certificate from a private authority carries none.")
 		}
@@ -148,6 +161,28 @@ func acmCheckExport(input map[string]any) error {
 func acmCheckOptions(document, _ map[string]any) error {
 	if document["Type"] != "AMAZON_ISSUED" {
 		return Failure("InvalidStateException", "Certificate options apply only to certificates requested through ACM without a private authority.")
+	}
+	return nil
+}
+
+// acmExportable reports whether the request of a public certificate opted in
+// to the export of its key.
+func acmExportable(document map[string]any) bool {
+	return lookupPath(document, "Options.Export") == "ENABLED"
+}
+
+// acmPatchOptions keeps the export choice of the request. CertificateOptions:
+// "You cannot update the value of Export after the certificate is created."
+func acmPatchOptions(previous, document map[string]any) error {
+	options, _ := document["Options"].(map[string]any)
+	if options == nil {
+		return nil
+	}
+	if _, given := options["Export"]; given && acmExportable(document) != acmExportable(previous) {
+		return Failure("InvalidStateException", "Options.Export cannot be changed after the certificate is created; request another certificate.")
+	}
+	if before := lookupPath(previous, "Options.Export"); before != nil {
+		options["Export"] = before
 	}
 	return nil
 }
@@ -255,21 +290,35 @@ func acmChainPEM(certificates ...*x509.Certificate) string {
 	return chain.String()
 }
 
-// acmIssue signs a private certificate with a local Private CA authority. It
-// returns nil when the request names no authority. The key pair is generated
-// here, outside the write transaction; the authority row is checked again
-// where the certificate is stored.
+// acmNames returns the names of a certificate: the domain name first, then
+// the alternative names, without duplicates.
+func acmNames(domain string, sans []any) []string {
+	names := []string{domain}
+	for _, item := range sans {
+		if name := dataText(item); !containsString(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// acmIssue signs a private certificate with a local Private CA authority. A
+// request that names no authority is public: it returns nil and leaves the
+// domains to be validated. The key pair is generated here, outside the write
+// transaction; the authority row is checked again where the certificate is
+// stored.
 func (q *request) acmIssue(r *row) (*acmMaterial, error) {
+	domain := dataText(q.input["DomainName"])
+	sans, _ := q.input["SubjectAlternativeNames"].([]any)
 	arn, ok := q.input["CertificateAuthorityArn"].(string)
 	if !ok {
+		acmAwaitValidation(r.Document, q.e.cfg.Account, acmNames(domain, sans), dataText(q.input["ValidationMethod"]))
 		return nil, nil
 	}
 	algorithm := dataText(q.input["KeyAlgorithm"])
 	if algorithm == "" {
 		algorithm = "RSA_2048"
 	}
-	domain := dataText(q.input["DomainName"])
-	sans, _ := q.input["SubjectAlternativeNames"].([]any)
 	material, err := q.acmSign(r, arn, algorithm, domain, sans)
 	if err != nil {
 		return nil, err
@@ -316,51 +365,56 @@ func (q *request) acmSign(r *row, arn, algorithm, domain string, sans []any) (*a
 	if want := pcaKeyAlgorithms[algorithm].family; want != pcaFamily(key) {
 		return nil, acmFailure("InvalidParameterException", "The %s key algorithm %s does not match the %s key of the certificate authority; the algorithm family must match.", want, algorithm, pcaFamily(key))
 	}
-	certificateKey, err := pcaKeyAlgorithms[algorithm].generate()
-	if err != nil {
-		return nil, err
-	}
-	names := []string{domain}
-	for _, item := range sans {
-		if name := dataText(item); !containsString(names, name) {
-			names = append(names, name)
-		}
-	}
-	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: domain}, DNSNames: names}, certificateKey)
-	if err != nil {
-		return nil, acmFailure("InvalidParameterException", "The domain names cannot be encoded in a certificate: %v", err)
-	}
-	csr, err := x509.ParseCertificateRequest(der)
-	if err != nil {
-		return nil, err
-	}
 	signature := pcaSignatures[dataText(lookupPath(authorityRow.Document, "CertificateAuthorityConfiguration.SigningAlgorithm"))]
-	signed, _, err := pcaSign(pcaEndEntityTemplate, csr, issued, notAfter, signature.algorithm, authority)
-	if err != nil {
-		return nil, acmFailure("InvalidParameterException", "The certificate cannot be signed: %v", err)
-	}
-	certificate, err := x509.ParseCertificate(signed)
+	material, certificate, err := acmLeaf(authority, signature.algorithm, algorithm, acmNames(domain, sans), issued, notAfter)
 	if err != nil {
 		return nil, err
 	}
-	pkcs8, err := x509.MarshalPKCS8PrivateKey(certificateKey)
-	if err != nil {
-		return nil, err
-	}
-	chain := []*x509.Certificate{authority.certificate}
-	if authority.chain != "" {
-		rest, err := pcaParseCertificates([]byte(authority.chain), "CertificateChain")
-		if err != nil {
-			return nil, fmt.Errorf("the stored certificate chain of the authority is unusable: %v", err)
-		}
-		chain = append(chain, rest...)
-	}
+	material.authority = &authorityRow
 	acmDescribe(r.Document, certificate, algorithm)
 	r.Document["Status"] = "ISSUED"
 	r.Document["Type"] = "PRIVATE"
 	delete(r.Document, "Options")
 	r.Document["IssuedAt"] = now.Format(time.RFC3339Nano)
-	return &acmMaterial{certificate: signed, chain: acmChainPEM(chain...), pkcs8: pkcs8, authority: &authorityRow}, nil
+	return material, nil
+}
+
+// acmLeaf generates a key pair and has an authority sign the end-entity
+// certificate of names, the first of which is the common name.
+func acmLeaf(authority *pcaAuthority, signature x509.SignatureAlgorithm, algorithm string, names []string, issued, notAfter time.Time) (*acmMaterial, *x509.Certificate, error) {
+	key, err := pcaKeyAlgorithms[algorithm].generate()
+	if err != nil {
+		return nil, nil, err
+	}
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: names[0]}, DNSNames: names}, key)
+	if err != nil {
+		return nil, nil, acmFailure("InvalidParameterException", "The domain names cannot be encoded in a certificate: %v", err)
+	}
+	csr, err := x509.ParseCertificateRequest(der)
+	if err != nil {
+		return nil, nil, err
+	}
+	signed, _, err := pcaSign(pcaEndEntityTemplate, csr, issued, notAfter, signature, authority)
+	if err != nil {
+		return nil, nil, acmFailure("InvalidParameterException", "The certificate cannot be signed: %v", err)
+	}
+	certificate, err := x509.ParseCertificate(signed)
+	if err != nil {
+		return nil, nil, err
+	}
+	pkcs8, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return nil, nil, err
+	}
+	chain := []*x509.Certificate{authority.certificate}
+	if authority.chain != "" {
+		rest, err := pcaParseCertificates([]byte(authority.chain), "CertificateChain")
+		if err != nil {
+			return nil, nil, fmt.Errorf("the stored certificate chain of the authority is unusable: %v", err)
+		}
+		chain = append(chain, rest...)
+	}
+	return &acmMaterial{certificate: signed, chain: acmChainPEM(chain...), pkcs8: pkcs8}, certificate, nil
 }
 
 // acmSignatureFamily is the key family of the CA that made a signature.
@@ -546,7 +600,7 @@ func (q *request) acmLoad() (row, *acmMaterial, error) {
 		return r, nil, err
 	}
 	if status := r.Document["Status"]; status != "ISSUED" && status != "REVOKED" {
-		return r, nil, acmFailure("RequestInProgressException", "The certificate request is pending validation; the simulator never validates a public certificate, so none is issued.")
+		return r, nil, acmFailure("RequestInProgressException", "The certificate is not issued; the status of the request is %v.", acmStatus(r.Document, q.now()))
 	}
 	material := &acmMaterial{}
 	err = q.e.store.db.QueryRowContext(q.ctx, "SELECT certificate, chain, pkcs8 FROM aws_acm_certificates WHERE arn=?", r.ARN).Scan(&material.certificate, &material.chain, &material.pkcs8)
@@ -620,8 +674,11 @@ func (q *request) acmExport() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if r.Document["Type"] != "PRIVATE" {
-		return nil, acmFailure("ValidationException", "The simulator exports only certificates issued from a private certificate authority; this certificate is %v.", r.Document["Type"])
+	if r.Document["Type"] == "IMPORTED" {
+		return nil, acmFailure("ValidationException", "An imported certificate is not exported: you already hold its private key.")
+	}
+	if r.Document["Type"] != "PRIVATE" && !acmExportable(r.Document) {
+		return nil, acmFailure("ValidationException", "This public certificate was requested without Options.Export ENABLED, so its private key cannot be exported.")
 	}
 	if r.Document["Status"] == "REVOKED" {
 		return nil, acmFailure("ValidationException", "The certificate was revoked; a revoked certificate cannot be exported for reuse.")
@@ -634,10 +691,7 @@ func (q *request) acmExport() (map[string]any, error) {
 		// Only the first export records Exported; the others change nothing
 		// and still return the certificate and its key.
 		err := q.commit(func(tx *sql.Tx) error {
-			current, err := findARN(tx, r.Service, r.ARN)
-			if errors.Is(err, sql.ErrNoRows) {
-				return q.missingResource(r.Kind, r.ARN, fmt.Sprintf("The certificate %s does not exist.", r.ARN))
-			}
+			current, err := q.acmReread(tx, r)
 			if err != nil || current.Document["Exported"] == true {
 				return err
 			}
@@ -652,8 +706,11 @@ func (q *request) acmExport() (map[string]any, error) {
 }
 
 // acmSummarize lists usage names, the form of CertificateSummary, where
-// CertificateDetail lists objects.
+// CertificateDetail lists objects, and the export choice of the request.
 func acmSummarize(document map[string]any) {
+	if option := lookupPath(document, "Options.Export"); option != nil {
+		document["ExportOption"] = option
+	}
 	for _, member := range []string{"KeyUsages", "ExtendedKeyUsages"} {
 		if items, ok := document[member].([]any); ok {
 			names := make([]any, len(items))
@@ -681,13 +738,19 @@ func acmFingerprint(document map[string]any) string {
 	return dataText(document["Serial"]) + "|" + dataText(document["Status"])
 }
 
-// acmCurrent re-reads the certificate inside the write transaction and
-// refuses the write when it was deleted, renewed or revoked since it was read.
-func (q *request) acmCurrent(tx *sql.Tx, read row, code string) (row, error) {
+// acmReread reads the certificate again inside the write transaction.
+func (q *request) acmReread(tx *sql.Tx, read row) (row, error) {
 	current, err := findARN(tx, read.Service, read.ARN)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && current.ID != read.ID {
 		return current, q.missingResource(read.Kind, read.ARN, fmt.Sprintf("The certificate %s does not exist.", read.ARN))
 	}
+	return current, err
+}
+
+// acmCurrent re-reads the certificate inside the write transaction and
+// refuses the write when it was deleted, renewed or revoked since it was read.
+func (q *request) acmCurrent(tx *sql.Tx, read row, code string) (row, error) {
+	current, err := q.acmReread(tx, read)
 	if err != nil {
 		return current, err
 	}

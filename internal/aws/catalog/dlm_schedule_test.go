@@ -59,9 +59,11 @@ func TestDLMRefusesPolicyDetailsTheSimulatorWouldIgnore(t *testing.T) {
 		"outpost location":    mutate(func(d, _, _ map[string]any) { d["ResourceLocations"] = []any{"OUTPOST"} }),
 		"simplified language": mutate(func(d, _, _ map[string]any) { d["PolicyLanguage"] = "SIMPLIFIED" }),
 		"zero retain count":   mutate(func(_, s, _ map[string]any) { s["RetainRule"] = map[string]any{"Count": 0} }),
-		"tags to add":         mutate(func(_, s, _ map[string]any) { s["TagsToAdd"] = []any{map[string]any{"Key": "a", "Value": "b"}} }),
-		"copy tags":           mutate(func(_, s, _ map[string]any) { s["CopyTags"] = true }),
-		"cross region copy":   mutate(func(_, s, _ map[string]any) { s["CrossRegionCopyRules"] = []any{} }),
+		"tags to add": mutate(func(d, s, _ map[string]any) {
+			d["PolicyType"], s["TagsToAdd"] = "IMAGE_MANAGEMENT", []any{map[string]any{"Key": "a", "Value": "b"}}
+		}),
+		"copy tags":         mutate(func(d, s, _ map[string]any) { d["ResourceTypes"], s["CopyTags"] = []any{"INSTANCE"}, true }),
+		"cross region copy": mutate(func(_, s, _ map[string]any) { s["CrossRegionCopyRules"] = []any{} }),
 		"fast restore": mutate(func(_, s, _ map[string]any) {
 			s["FastRestoreRule"] = map[string]any{"AvailabilityZones": []any{"us-east-1a"}, "Count": 1}
 		}),

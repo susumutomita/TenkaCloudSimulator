@@ -1,0 +1,29 @@
+{
+ "api": "lustre.v1",
+ "steps": [
+  {"call": "projects.locations.list", "args": {"name": "projects/tenkacloud-local"}, "expect": {"locations[0].name": "projects/tenkacloud-local/locations/us-central1-a", "locations[0].locationId": "us-central1-a"}},
+  {"call": "projects.locations.get", "args": {"name": "projects/tenkacloud-local/locations/us-central1-a"}, "expect": {"labels": {"cloud.googleapis.com/region": "us-central1"}}},
+  {"api": "compute.v1", "call": "networks.insert", "args": {"project": "tenkacloud-local"}, "body": {"name": "fixture-lustre", "autoCreateSubnetworks": false}},
+  {"call": "projects.locations.instances.create", "args": {"parent": "projects/tenkacloud-local/locations/us-central1-a", "instanceId": "fixture", "requestId": "0a4f4f2c-6a4e-4e1f-9d3b-1f6d5a1c7b10"}, "body": {"filesystem": "testfs", "capacityGib": "9000", "perUnitStorageThroughput": "1000", "network": "projects/tenkacloud-local/global/networks/fixture-lustre", "labels": {"team": "a"}}, "save": {"op": "name", "instance": "metadata.target"}, "expect": {"done": false, "metadata.verb": "create"}},
+  {"call": "projects.locations.operations.get", "args": {"name": "${op}"}, "expect": {"done": false, "metadata.target": "${instance}"}},
+  {"call": "projects.locations.operations.list", "args": {"name": "projects/tenkacloud-local/locations/us-central1-a", "pageSize": 1}, "expect": {"operations#count": 1}},
+  {"call": "projects.locations.instances.get", "args": {"name": "${instance}"}, "expect": {"state": "CREATING", "labels.team": "a"}},
+  {"call": "projects.locations.instances.list", "args": {"parent": "projects/tenkacloud-local/locations/-"}, "expect": {"instances#count": 1}},
+  {"call": "projects.locations.instances.patch", "args": {"name": "${instance}", "updateMask": "capacityGib"}, "body": {"capacityGib": "18000"}, "expect": {"done": true, "response.state": "CREATING"}},
+  {"call": "projects.locations.instances.create", "args": {"parent": "projects/tenkacloud-local/locations/us-central1-a", "instanceId": "step"}, "body": {"filesystem": "testfs", "capacityGib": "10000", "perUnitStorageThroughput": "1000", "network": "projects/tenkacloud-local/global/networks/fixture-lustre"}, "error": "INVALID_ARGUMENT", "status": 400},
+  {"call": "projects.locations.instances.list", "args": {"parent": "projects/other-project/locations/us-central1-a"}, "error": "PERMISSION_DENIED", "status": 403},
+  {"api": "compute.v1", "call": "networks.delete", "args": {"project": "tenkacloud-local", "network": "fixture-lustre"}}
+ ],
+ "isolation": [
+  {"call": "projects.locations.instances.list", "args": {"parent": "projects/tenkacloud-local/locations/-"}, "expect": {"instances#count": 0}}
+ ],
+ "after_restart": [
+  {"call": "projects.locations.instances.get", "args": {"name": "${instance}"}, "expect": {"state": "CREATING", "capacityGib": "18000"}},
+  {"call": "projects.locations.operations.get", "args": {"name": "${op}"}, "expect": {"done": false}}
+ ],
+ "cleanup": [
+  {"call": "projects.locations.instances.delete", "args": {"name": "${instance}"}, "expect": {"done": true}},
+  {"call": "projects.locations.operations.get", "args": {"name": "${op}"}, "expect": {"done": true, "error.code": 10}},
+  {"call": "projects.locations.instances.list", "args": {"parent": "projects/tenkacloud-local/locations/us-central1-a"}, "expect": {"instances#count": 0}}
+ ]
+}

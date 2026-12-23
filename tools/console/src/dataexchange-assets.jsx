@@ -9,6 +9,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {dataExchangeCall, exportJob, importJob, listAssets, listDataSets, listJobs, listRevisions, runJob} from './dataexchange-assets.mjs';
 import {useLocale} from './i18n.jsx';
 
@@ -105,8 +106,9 @@ export default function DataExchangeAssets({region, request, onPending}) {
           <Button variant="primary" disabled={busy || !bucket || !key || chosen?.finalized} onClick={() => run(importJob(ids, bucket, key), t('Import', 'インポート'))}>{t('Import from S3', 'S3 からインポート')}</Button>
           <Button disabled={busy || !bucket || !asset} onClick={() => run(exportJob(ids, asset.id, bucket, key), t('Export', 'エクスポート'))}>{t('Export selected asset', '選択したアセットをエクスポート')}</Button>
         </SpaceBetween>
-        <Table items={assets} trackBy="id" wrapLines selectionType="single" selectedItems={selected} onSelectionChange={({detail}) => setSelected(detail.selectedItems)}
-          ariaLabels={{tableLabel: t('Assets', 'アセット'), selectionGroupLabel: t('Select an asset', 'アセットを選択'), itemSelectionLabel: (_, item) => item.name}}
+        <SelectableTable label={t('Select an asset', 'アセットを選択')} rowName={item => item.name}
+          items={assets} trackBy="id" wrapLines selectedItems={selected} onSelectionChange={({detail}) => setSelected(detail.selectedItems)}
+          ariaLabels={{tableLabel: t('Assets', 'アセット')}}
           empty={<Box textAlign="center" color="inherit">{t('This revision has no assets.', 'このリビジョンにアセットはありません。')}</Box>}
           header={<Header variant="h3" counter={'(' + assets.length + ')'} actions={<SpaceBetween direction="horizontal" size="xs">
             <Input value={name} onChange={({detail}) => setName(detail.value)} placeholder={t('New asset name', '新しいアセット名')} ariaLabel={t('New asset name', '新しいアセット名')} disabled={busy}/>

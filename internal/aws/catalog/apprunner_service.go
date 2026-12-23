@@ -255,6 +255,11 @@ func (q *request) appRunnerDeletedBefore() int64 {
 	return q.now().UnixMilli() - appRunnerWindow.Milliseconds()
 }
 
+func appRunnerGone(q *request, db querier, r row) (gone bool, err error) {
+	err = db.QueryRow("SELECT "+appRunnerDeleted+" FROM aws_catalog_resources WHERE arn=?", q.appRunnerDeletedBefore(), r.ARN).Scan(&gone)
+	return gone, err
+}
+
 // appRunnerLive lists the services of a Region whose deletion has not finished.
 func appRunnerLive(db querier, region string, deletedBefore int64) ([]row, error) {
 	rows, err := db.Query("SELECT "+columns+" FROM aws_catalog_resources WHERE service='apprunner' AND region=? AND kind='service' AND NOT "+appRunnerDeleted+" ORDER BY seq", region, deletedBefore)

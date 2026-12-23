@@ -3,9 +3,11 @@
 The simulator never contacts Meta. The local signup fixture token
 tcsim-local-whatsapp-signup-NN stands in for Meta's embedded signup and names
 the fictional number +1206555 01NN. This script links a WhatsApp Business
-Account, configures it, restarts the process, re-reads it and disassociates it.
+Account, configures it, sends a message into the local sink, restarts the
+process, re-reads both and disassociates it.
 Run it by hand with the pinned virtualenv after building dist/tenkacloud-simulator.
 """
+import json
 import tempfile
 
 from botocore.exceptions import ClientError
@@ -66,14 +68,18 @@ def main():
             phone = sdk.get_linked_whatsapp_business_account_phone_number(id=second['phone_id'])
             assert phone['linkedWhatsAppBusinessAccountId'] == second['waba_id']
             sdk.tag_resource(resourceArn=phone['phoneNumber']['arn'], tags=[{'key': 'line', 'value': 'b'}])
-            assert refused('UnknownOperationException', sdk.send_whatsapp_message, originationPhoneNumberId=second['phone_id'],
-                           message=b'{}', metaApiVersion='v20.0') == 501
+            assert refused('InvalidParametersException', sdk.send_whatsapp_message, originationPhoneNumberId=second['phone_id'],
+                           message=b'{}', metaApiVersion='v20.0') == 400
+            text = {'messaging_product': 'whatsapp', 'to': '14255550150', 'type': 'text', 'text': {'body': 'Hello'}}
+            sent = sdk.send_whatsapp_message(originationPhoneNumberId=second['phone_id'], message=json.dumps(text), metaApiVersion='v20.0')
             assert sdk.list_linked_whatsapp_business_accounts(maxResults=1).get('nextToken')
             team.stop()
             team.start()
             sdk = team.client('socialmessaging')
             account = sdk.get_linked_whatsapp_business_account(id=first['waba_id'])['account']
             assert account['eventDestinations'] == [{'eventDestinationArn': 'arn:aws:sns:us-east-1:000000000000:whatsapp-events'}]
+            [kept] = team.control('GET', f"/_simulator/v1/social/sink/us-east-1/{second['phone_id']}/messages")['messages']
+            assert (kept['messageId'], kept['direction'], kept['payload']) == (sent['messageId'], 'OUTBOUND', text)
             assert sdk.list_tags_for_resource(resourceArn=phone['phoneNumber']['arn'])['tags'] == [{'key': 'line', 'value': 'b'}]
             assert refused('ValidationException', sdk.list_linked_whatsapp_business_accounts, nextToken=page['nextToken']) == 400
             assert not team.client('socialmessaging', region='ap-northeast-1').list_linked_whatsapp_business_accounts()['linkedAccounts']
@@ -83,7 +89,7 @@ def main():
             assert not sdk.list_linked_whatsapp_business_accounts()['linkedAccounts']
         finally:
             team.stop()
-    print('End User Messaging Social local signup, restart and cleanup passed')
+    print('End User Messaging Social local signup, sink, restart and cleanup passed')
 
 
 if __name__ == '__main__':

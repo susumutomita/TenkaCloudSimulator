@@ -1,6 +1,6 @@
 {
  "client": "shield",
- "not_exercised": {"DescribeAttack": "No attack ever happens, so every attack ID answers AccessDeniedException as documented.", "DeleteSubscription": "The one-year commitment cannot complete in a real-time run; the success path is covered by the Go tests with a settable clock."},
+ "not_exercised": {"DeleteSubscription": "The one-year commitment cannot complete in a real-time run; the success path is covered by the Go tests with a settable clock."},
  "steps": [
   {"op": "get_subscription_state", "args": {}, "expect": {"SubscriptionState": "INACTIVE"}},
   {"op": "describe_subscription", "args": {}, "error": "ResourceNotFoundException"},
@@ -42,6 +42,8 @@
   {"op": "list_attacks", "args": {}, "expect": {"AttackSummaries#count": 0}},
   {"op": "describe_attack", "args": {"AttackId": "fixture-attack"}, "error": "AccessDeniedException"},
   {"op": "describe_attack_statistics", "args": {}, "expect": {"DataItems#count": 1, "DataItems[0].AttackCount": 0}},
+  {"control": "/_simulator/v1/shield/attacks", "args": {"attacks": [{"AttackId": "synthetic-fixture", "ResourceArn": "${accelerator}", "StartTime": "2026-01-01T00:00:00Z", "EndTime": "2026-01-01T01:00:00Z", "SubResources": [{"Type": "IP", "Id": "192.0.2.1", "AttackVectors": [{"VectorType": "SYN_FLOOD", "VectorCounters": [{"Name": "SYN_FLOOD_BPS", "Max": 5000, "Unit": "BPS"}]}]}]}]}},
+  {"op": "list_attacks", "args": {"ResourceArns": ["${accelerator}"]}, "expect": {"AttackSummaries#count": 1, "AttackSummaries[0].AttackId": "synthetic-fixture", "AttackSummaries[0].AttackVectors": [{"VectorType": "SYN_FLOOD"}]}},
   {"op": "associate_drt_log_bucket", "args": {"LogBucket": "fixture-logs"}, "error": "NoAssociatedRoleException"},
   {"op": "associate_drt_role", "args": {"RoleArn": "arn:aws:iam::000000000000:role/fixture-drt"}},
   {"op": "associate_drt_log_bucket", "args": {"LogBucket": "fixture-logs"}},
@@ -63,9 +65,11 @@
   {"op": "describe_protection_group", "args": {"ProtectionGroupId": "missing"}, "error": "ResourceNotFoundException"}
  ],
  "isolation": [
+  {"op": "list_attacks", "args": {}, "expect": {"AttackSummaries#count": 0}},
   {"op": "get_subscription_state", "args": {}, "expect": {"SubscriptionState": "INACTIVE"}}
  ],
  "after_restart": [
+  {"op": "describe_attack", "args": {"AttackId": "synthetic-fixture"}, "expect": {"Attack.ResourceArn": "${accelerator}", "Attack.SubResources[0].Id": "192.0.2.1", "Attack.Mitigations": []}},
   {"op": "get_subscription_state", "args": {}, "expect": {"SubscriptionState": "ACTIVE"}},
   {"op": "describe_protection", "args": {"ProtectionId": "${protection}"}, "expect": {"Protection.ResourceArn": "${accelerator}"}},
   {"op": "describe_protection_group", "args": {"ProtectionGroupId": "fixture-all"}, "expect": {"ProtectionGroup.Aggregation": "SUM"}},

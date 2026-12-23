@@ -1,0 +1,1674 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Media CDN (Network Services API v1)",
+    "version": "v1",
+    "description": "The local subset of the Media CDN resources. A service has no edge location, address, certificate or DNS name. The simulator answers a request to /_simulator/providers/gcp/edgecache/SERVICE/HOST/PATH, its own local path, from the buckets of the project. It refuses every member that it does not evaluate."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp/networkservices/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "edgeCacheServices"
+    },
+    {
+      "name": "edgeCacheOrigins"
+    },
+    {
+      "name": "edgeCacheKeysets"
+    }
+  ],
+  "paths": {
+    "/projects/{project}/locations/global/edgeCacheServices": {
+      "post": {
+        "operationId": "edgeCacheServices.create",
+        "summary": "Create a service",
+        "description": "Permission: networkservices.edgeCacheServices.create.",
+        "tags": [
+          "edgeCacheServices"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/media-cdn/docs/reference/rest/v1/projects.locations.edgeCacheServices/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/serviceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EdgeCacheService"
+              },
+              "example": {
+                "routing": {
+                  "hostRules": [
+                    {
+                      "hosts": [
+                        "media.example.com"
+                      ],
+                      "pathMatcher": "routes"
+                    }
+                  ],
+                  "pathMatchers": [
+                    {
+                      "name": "routes",
+                      "routeRules": [
+                        {
+                          "priority": "1",
+                          "matchRules": [
+                            {
+                              "prefixMatch": "/"
+                            }
+                          ],
+                          "origin": "my-origin",
+                          "routeAction": {
+                            "cdnPolicy": {
+                              "cacheMode": "FORCE_CACHE_ALL",
+                              "defaultTtl": "60s"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "edgeCacheServices.list",
+        "summary": "List services",
+        "description": "Permission: networkservices.edgeCacheServices.list.",
+        "tags": [
+          "edgeCacheServices"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/media-cdn/docs/reference/rest/v1/projects.locations.edgeCacheServices/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/pageSize"
+          },
+          {
+            "$ref": "#/components/parameters/pageToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "edgeCacheServices": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EdgeCacheService"
+                      }
+                    },
+                    "nextPageToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/global/edgeCacheServices/{service}": {
+      "get": {
+        "operationId": "edgeCacheServices.get",
+        "summary": "Get the service",
+        "description": "Permission: networkservices.edgeCacheServices.get.",
+        "tags": [
+          "edgeCacheServices"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/media-cdn/docs/reference/rest/v1/projects.locations.edgeCacheServices/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/service"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EdgeCacheService"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "edgeCacheServices.patch",
+        "summary": "Update the service",
+        "description": "Permission: networkservices.edgeCacheServices.update.",
+        "tags": [
+          "edgeCacheServices"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/media-cdn/docs/reference/rest/v1/projects.locations.edgeCacheServices/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/service"
+          },
+          {
+            "$ref": "#/components/parameters/updateMask"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EdgeCacheService"
+              },
+              "example": {
+                "routing": {
+                  "hostRules": [
+                    {
+                      "hosts": [
+                        "media.example.com"
+                      ],
+                      "pathMatcher": "routes"
+                    }
+                  ],
+                  "pathMatchers": [
+                    {
+                      "name": "routes",
+                      "routeRules": [
+                        {
+                          "priority": "1",
+                          "matchRules": [
+                            {
+                              "prefixMatch": "/"
+                            }
+                          ],
+                          "origin": "my-origin",
+                          "routeAction": {
+                            "cdnPolicy": {
+                              "cacheMode": "FORCE_CACHE_ALL",
+                              "defaultTtl": "60s"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "edgeCacheServices.delete",
+        "summary": "Delete the service",
+        "description": "Permission: networkservices.edgeCacheServices.delete.",
+        "tags": [
+          "edgeCacheServices"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/media-cdn/docs/reference/rest/v1/projects.locations.edgeCacheServices/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/service"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/global/edgeCacheOrigins": {
+      "post": {
+        "operationId": "edgeCacheOrigins.create",
+        "summary": "Create an origin",
+        "description": "Permission: networkservices.edgeCacheOrigins.create.",
+        "tags": [
+          "edgeCacheOrigins"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/media-cdn/docs/reference/rest/v1/projects.locations.edgeCacheOrigins/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/originId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EdgeCacheOrigin"
+              },
+              "example": {
+                "originAddress": "gs://my-bucket"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "edgeCacheOrigins.list",
+        "summary": "List origins",
+        "description": "Permission: networkservices.edgeCacheOrigins.list.",
+        "tags": [
+          "edgeCacheOrigins"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/media-cdn/docs/reference/rest/v1/projects.locations.edgeCacheOrigins/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/pageSize"
+          },
+          {
+            "$ref": "#/components/parameters/pageToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "edgeCacheOrigins": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EdgeCacheOrigin"
+                      }
+                    },
+                    "nextPageToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/global/edgeCacheOrigins/{origin}": {
+      "get": {
+        "operationId": "edgeCacheOrigins.get",
+        "summary": "Get the origin",
+        "description": "Permission: networkservices.edgeCacheOrigins.get.",
+        "tags": [
+          "edgeCacheOrigins"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/media-cdn/docs/reference/rest/v1/projects.locations.edgeCacheOrigins/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/origin"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EdgeCacheOrigin"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "edgeCacheOrigins.patch",
+        "summary": "Update the origin",
+        "description": "Permission: networkservices.edgeCacheOrigins.update.",
+        "tags": [
+          "edgeCacheOrigins"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/media-cdn/docs/reference/rest/v1/projects.locations.edgeCacheOrigins/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/origin"
+          },
+          {
+            "$ref": "#/components/parameters/updateMask"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EdgeCacheOrigin"
+              },
+              "example": {
+                "originAddress": "gs://my-bucket"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "edgeCacheOrigins.delete",
+        "summary": "Delete the origin",
+        "description": "Refused while another resource names it. Permission: networkservices.edgeCacheOrigins.delete.",
+        "tags": [
+          "edgeCacheOrigins"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/media-cdn/docs/reference/rest/v1/projects.locations.edgeCacheOrigins/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/origin"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/global/edgeCacheKeysets": {
+      "post": {
+        "operationId": "edgeCacheKeysets.create",
+        "summary": "Create a keyset",
+        "description": "Permission: networkservices.edgeCacheKeysets.create.",
+        "tags": [
+          "edgeCacheKeysets"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/media-cdn/docs/reference/rest/v1/projects.locations.edgeCacheKeysets/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/keysetId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EdgeCacheKeyset"
+              },
+              "example": {
+                "publicKeys": [
+                  {
+                    "id": "key-1",
+                    "value": "PUBLIC_KEY_IN_URL_SAFE_BASE64"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "edgeCacheKeysets.list",
+        "summary": "List keysets",
+        "description": "Permission: networkservices.edgeCacheKeysets.list.",
+        "tags": [
+          "edgeCacheKeysets"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/media-cdn/docs/reference/rest/v1/projects.locations.edgeCacheKeysets/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/pageSize"
+          },
+          {
+            "$ref": "#/components/parameters/pageToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "edgeCacheKeysets": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EdgeCacheKeyset"
+                      }
+                    },
+                    "nextPageToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/global/edgeCacheKeysets/{keyset}": {
+      "get": {
+        "operationId": "edgeCacheKeysets.get",
+        "summary": "Get the keyset",
+        "description": "Permission: networkservices.edgeCacheKeysets.get.",
+        "tags": [
+          "edgeCacheKeysets"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/media-cdn/docs/reference/rest/v1/projects.locations.edgeCacheKeysets/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/keyset"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EdgeCacheKeyset"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "edgeCacheKeysets.patch",
+        "summary": "Update the keyset",
+        "description": "Permission: networkservices.edgeCacheKeysets.update.",
+        "tags": [
+          "edgeCacheKeysets"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/media-cdn/docs/reference/rest/v1/projects.locations.edgeCacheKeysets/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/keyset"
+          },
+          {
+            "$ref": "#/components/parameters/updateMask"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EdgeCacheKeyset"
+              },
+              "example": {
+                "publicKeys": [
+                  {
+                    "id": "key-1",
+                    "value": "PUBLIC_KEY_IN_URL_SAFE_BASE64"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "edgeCacheKeysets.delete",
+        "summary": "Delete the keyset",
+        "description": "Refused while another resource names it. Permission: networkservices.edgeCacheKeysets.delete.",
+        "tags": [
+          "edgeCacheKeysets"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/media-cdn/docs/reference/rest/v1/projects.locations.edgeCacheKeysets/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/keyset"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/global/edgeCacheServices/{service}:invalidateCache": {
+      "post": {
+        "operationId": "edgeCacheServices.invalidateCache",
+        "summary": "Invalidate cached answers",
+        "description": "At most 10 per minute and service. Permission: networkservices.edgeCacheServices.invalidateCache.",
+        "tags": [
+          "edgeCacheServices"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/media-cdn/docs/reference/rest/v1/projects.locations.edgeCacheServices/invalidateCache"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/service"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvalidateCacheRequest"
+              },
+              "example": {
+                "path": "/videos/*"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Configured local project ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "updateMask": {
+        "name": "updateMask",
+        "in": "query",
+        "description": "Fields of the first level, with commas. Without it the request replaces every field.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "pageSize": {
+        "name": "pageSize",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "pageToken": {
+        "name": "pageToken",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "service": {
+        "name": "service",
+        "in": "path",
+        "required": true,
+        "description": "ID of the service.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "serviceId": {
+        "name": "edgeCacheServiceId",
+        "in": "query",
+        "required": true,
+        "description": "ID of the new service.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+        }
+      },
+      "origin": {
+        "name": "origin",
+        "in": "path",
+        "required": true,
+        "description": "ID of the origin.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "originId": {
+        "name": "edgeCacheOriginId",
+        "in": "query",
+        "required": true,
+        "description": "ID of the new origin.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+        }
+      },
+      "keyset": {
+        "name": "keyset",
+        "in": "path",
+        "required": true,
+        "description": "ID of the keyset.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "keysetId": {
+        "name": "edgeCacheKeysetId",
+        "in": "query",
+        "required": true,
+        "description": "ID of the new keyset.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+        }
+      }
+    },
+    "schemas": {
+      "EdgeCacheService": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A Media CDN service. It has no address, certificate or DNS name here.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Full resource name. A request may leave it out, and may give the ID only."
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only.",
+            "format": "date-time"
+          },
+          "updateTime": {
+            "type": "string",
+            "description": "Output only.",
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "object",
+            "maxProperties": 64,
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "routing": {
+            "$ref": "#/components/schemas/Routing"
+          }
+        },
+        "required": [
+          "routing"
+        ]
+      },
+      "Routing": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "hostRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HostRule"
+            },
+            "minItems": 1,
+            "maxItems": 50
+          },
+          "pathMatchers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathMatcher"
+            },
+            "minItems": 1,
+            "maxItems": 50
+          }
+        },
+        "required": [
+          "hostRules",
+          "pathMatchers"
+        ]
+      },
+      "HostRule": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Lowercase host names, with a wildcard at the beginning or the end.",
+            "minItems": 1,
+            "maxItems": 10
+          },
+          "pathMatcher": {
+            "type": "string",
+            "description": "Name of a path matcher of the service."
+          }
+        },
+        "required": [
+          "hosts",
+          "pathMatcher"
+        ]
+      },
+      "PathMatcher": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "routeRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteRule"
+            },
+            "description": "At most 200 in the whole service.",
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "name",
+          "routeRules"
+        ]
+      },
+      "RouteRule": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "priority": {
+            "type": "string",
+            "description": "1 to 999. The smallest number is evaluated first.",
+            "format": "int64"
+          },
+          "description": {
+            "type": "string"
+          },
+          "matchRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchRule"
+            },
+            "description": "The route matches if one of them does.",
+            "minItems": 1,
+            "maxItems": 5
+          },
+          "routeMethods": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "allowedMethods": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "GET",
+                    "HEAD",
+                    "OPTIONS"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "allowedMethods"
+            ]
+          },
+          "headerAction": {
+            "$ref": "#/components/schemas/HeaderAction"
+          },
+          "routeAction": {
+            "$ref": "#/components/schemas/RouteAction"
+          },
+          "origin": {
+            "type": "string",
+            "description": "Name of an origin. Exactly one of origin and urlRedirect."
+          },
+          "urlRedirect": {
+            "$ref": "#/components/schemas/UrlRedirect"
+          }
+        },
+        "required": [
+          "priority",
+          "matchRules"
+        ]
+      },
+      "MatchRule": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "prefixMatch": {
+            "type": "string",
+            "description": "Exactly one of prefixMatch, fullPathMatch and pathTemplateMatch."
+          },
+          "fullPathMatch": {
+            "type": "string"
+          },
+          "pathTemplateMatch": {
+            "type": "string",
+            "description": "Path with the operators *, **, {name} and {name=PATTERN}.",
+            "maxLength": 255
+          },
+          "ignoreCase": {
+            "type": "boolean",
+            "description": "For prefixMatch and fullPathMatch."
+          },
+          "headerMatches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeaderMatch"
+            },
+            "maxItems": 3
+          },
+          "queryParameterMatches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryParameterMatcher"
+            },
+            "maxItems": 5
+          }
+        }
+      },
+      "HeaderMatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "headerName": {
+            "type": "string",
+            "description": "A header, or :method."
+          },
+          "invertMatch": {
+            "type": "boolean"
+          },
+          "presentMatch": {
+            "type": "boolean"
+          },
+          "exactMatch": {
+            "type": "string"
+          },
+          "prefixMatch": {
+            "type": "string"
+          },
+          "suffixMatch": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "headerName"
+        ]
+      },
+      "QueryParameterMatcher": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "presentMatch": {
+            "type": "boolean"
+          },
+          "exactMatch": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "HeaderAction": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestHeadersToAdd": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddHeader"
+            },
+            "maxItems": 25
+          },
+          "responseHeadersToAdd": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddHeader"
+            },
+            "maxItems": 25
+          },
+          "requestHeadersToRemove": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoveHeader"
+            },
+            "maxItems": 25
+          },
+          "responseHeadersToRemove": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoveHeader"
+            },
+            "maxItems": 25
+          }
+        }
+      },
+      "AddHeader": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "headerName": {
+            "type": "string"
+          },
+          "headerValue": {
+            "type": "string",
+            "description": "Can have {host}, and in a response also {cdn_cache_status} and {origin_name}."
+          },
+          "replace": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "headerName",
+          "headerValue"
+        ]
+      },
+      "RemoveHeader": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "headerName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "headerName"
+        ]
+      },
+      "RouteAction": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cdnPolicy": {
+            "$ref": "#/components/schemas/CDNPolicy"
+          },
+          "urlRewrite": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "pathPrefixRewrite": {
+                "type": "string"
+              },
+              "pathTemplateRewrite": {
+                "type": "string",
+                "maxLength": 255
+              }
+            }
+          }
+        }
+      },
+      "UrlRedirect": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "hostRedirect": {
+            "type": "string"
+          },
+          "pathRedirect": {
+            "type": "string"
+          },
+          "prefixRedirect": {
+            "type": "string"
+          },
+          "redirectResponseCode": {
+            "type": "string",
+            "enum": [
+              "MOVED_PERMANENTLY_DEFAULT",
+              "FOUND",
+              "SEE_OTHER",
+              "TEMPORARY_REDIRECT",
+              "PERMANENT_REDIRECT"
+            ]
+          },
+          "stripQuery": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CDNPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cacheMode": {
+            "type": "string",
+            "description": "An answer of a local bucket is private, so only FORCE_CACHE_ALL caches it.",
+            "enum": [
+              "CACHE_ALL_STATIC",
+              "FORCE_CACHE_ALL",
+              "USE_ORIGIN_HEADERS",
+              "BYPASS_CACHE"
+            ],
+            "default": "CACHE_ALL_STATIC"
+          },
+          "defaultTtl": {
+            "type": "string",
+            "description": "3600s if it is not set. Whole seconds, such as 60s.",
+            "pattern": "^[0-9]+s$"
+          },
+          "maxTtl": {
+            "type": "string",
+            "description": "CACHE_ALL_STATIC only. Whole seconds, such as 60s.",
+            "pattern": "^[0-9]+s$"
+          },
+          "clientTtl": {
+            "type": "string",
+            "description": "At most defaultTtl. Whole seconds, such as 60s.",
+            "pattern": "^[0-9]+s$"
+          },
+          "negativeCaching": {
+            "type": "boolean"
+          },
+          "negativeCachingPolicy": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "TTL by status code."
+          },
+          "cacheKeyPolicy": {
+            "$ref": "#/components/schemas/CacheKeyPolicy"
+          },
+          "signedRequestMode": {
+            "type": "string",
+            "enum": [
+              "DISABLED",
+              "REQUIRE_SIGNATURES"
+            ]
+          },
+          "signedRequestKeyset": {
+            "type": "string",
+            "description": "Name of a keyset."
+          },
+          "signedRequestMaximumExpirationTtl": {
+            "type": "string",
+            "description": "How far in the future a signature can expire. Whole seconds, such as 60s.",
+            "pattern": "^[0-9]+s$"
+          }
+        }
+      },
+      "CacheKeyPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "includeProtocol": {
+            "type": "boolean"
+          },
+          "excludeHost": {
+            "type": "boolean"
+          },
+          "excludeQueryString": {
+            "type": "boolean"
+          },
+          "includedQueryParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          },
+          "excludedQueryParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          },
+          "includedHeaderNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5
+          },
+          "includedCookieNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3
+          }
+        }
+      },
+      "EdgeCacheOrigin": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Full resource name. A request may leave it out, and may give the ID only."
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only.",
+            "format": "date-time"
+          },
+          "updateTime": {
+            "type": "string",
+            "description": "Output only.",
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "object",
+            "maxProperties": 64,
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "originAddress": {
+            "type": "string",
+            "description": "gs://BUCKET or BUCKET.storage.googleapis.com for a local bucket. The simulator stores another address and never contacts it."
+          },
+          "failoverOrigin": {
+            "type": "string",
+            "description": "Name of another origin."
+          },
+          "maxAttempts": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4
+          },
+          "retryConditions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "CONNECT_FAILURE",
+                "HTTP_5XX",
+                "GATEWAY_ERROR",
+                "RETRIABLE_4XX",
+                "NOT_FOUND",
+                "FORBIDDEN"
+              ]
+            }
+          }
+        },
+        "required": [
+          "originAddress"
+        ]
+      },
+      "EdgeCacheKeyset": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Full resource name. A request may leave it out, and may give the ID only."
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only.",
+            "format": "date-time"
+          },
+          "updateTime": {
+            "type": "string",
+            "description": "Output only.",
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "object",
+            "maxProperties": 64,
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "publicKeys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string",
+                  "description": "Ed25519 public key of 32 bytes in URL-safe base64. Never send a private key."
+                }
+              },
+              "required": [
+                "id",
+                "value"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 3
+          }
+        },
+        "required": [
+          "publicKeys"
+        ]
+      },
+      "InvalidateCacheRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Answers that match host, path and one of the tags leave the cache.",
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "Host name, which can have a wildcard."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path, which can end in *."
+          },
+          "cacheTags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "status=CODE, origin=NAME or content-type=TYPE.",
+            "maxItems": 10
+          }
+        }
+      },
+      "Operation": {
+        "type": "object",
+        "description": "A finished operation, also readable through operations.get and operations.list.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "response": {
+            "type": "object"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

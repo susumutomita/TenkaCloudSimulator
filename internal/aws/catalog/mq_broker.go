@@ -607,29 +607,6 @@ func mqDeleteBroker(q *request) (map[string]any, error) {
 	return q.mqOutput(map[string]any{"BrokerId": r.ID})
 }
 
-// mqTags guards the shared tag operations: a broker whose deletion has
-// completed is gone even though its row is purged lazily.
-func mqTags(q *request) (map[string]any, error) {
-	r, err := q.tagged()
-	if err != nil {
-		return nil, err
-	}
-	if r.Kind == "broker" {
-		b, err := q.mqBrokerOf(r)
-		if err != nil {
-			return nil, err
-		}
-		if _, gone := b.state(q.now()); gone {
-			return nil, mqNotFound("Resource")
-		}
-	}
-	switch q.op.Kind {
-	case ListTags:
-		return q.listTags()
-	}
-	return q.tag()
-}
-
 // mqReplayIdentity lists the CreateBroker members that identify a replay. It
 // names members explicitly and copies only the non-secret parts of each user,
 // so nothing derived from a password is ever hashed or stored.

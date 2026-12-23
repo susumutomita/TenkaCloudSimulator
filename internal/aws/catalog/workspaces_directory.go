@@ -68,7 +68,7 @@ func (q *request) wspRegisterDirectory() (map[string]any, error) {
 		if found {
 			return nil, wspExists("The directory %s is already registered.", id)
 		}
-		return nil, wspMissing(id, "The directory %s does not exist: the simulator has no AWS Directory Service, so only registrations with a WorkspaceDirectoryName are served.", id)
+		return nil, wspMissing(id, "The directory %s is not registered: WorkSpaces does not use the directories of AWS Directory Service, which are records without a domain controller. Only registrations with a WorkspaceDirectoryName are served.", id)
 	}
 	name, _ := q.input["WorkspaceDirectoryName"].(string)
 	if name == "" {
@@ -83,7 +83,7 @@ func (q *request) wspRegisterDirectory() (map[string]any, error) {
 	identity, _ := q.input["UserIdentityType"].(string)
 	directoryType, ok := wspDirectoryTypes[identity]
 	if !ok {
-		return nil, wspInvalid("A registration without a DirectoryId needs UserIdentityType CUSTOMER_MANAGED or AWS_IAM_IDENTITY_CENTER; AWS_DIRECTORY_SERVICE needs the DirectoryId of an AWS Directory Service directory, which the simulator does not have.")
+		return nil, wspInvalid("A registration without a DirectoryId needs UserIdentityType CUSTOMER_MANAGED or AWS_IAM_IDENTITY_CENTER; AWS_DIRECTORY_SERVICE is refused because WorkSpaces does not use the directories of AWS Directory Service.")
 	}
 	idc, hasIDC := q.input["IdcInstanceArn"].(string)
 	if identity == "AWS_IAM_IDENTITY_CENTER" && !hasIDC {

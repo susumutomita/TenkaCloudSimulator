@@ -113,18 +113,23 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	billingRate := flags.Int64("ce-s3-microusd-per-byte-day", 0, "Synthetic micro-USD per observed local S3 byte per UTC day (1-1000000; 0 disables Cost Explorer observations)")
 	devOpsGuruFile := flags.String("devopsguru-insights-file", "", "Operator-supplied JSON file of synthetic Amazon DevOps Guru insights, recommendations and events (not DevOps Guru analysis); without it the simulator has no insights")
 	healthEventsFile := flags.String("health-events-file", "", "Operator-supplied JSON file of synthetic AWS Health events, event types and affected entities (not AWS events); without it the simulator has no events")
-	trustedAdvisorFile := flags.String("trustedadvisor-data-file", "", "Operator-supplied JSON file of synthetic Trusted Advisor checks, recommendations and resources (not AWS findings); without it the simulator has none")
-	savingsPlansFile := flags.String("savingsplans-offerings-file", "", "Operator-supplied JSON file of synthetic Savings Plans offerings and rates (not AWS prices); without it the simulator has no offerings")
+	trustedAdvisorFile := flags.String("trustedadvisor-data-file", "", "Operator-supplied JSON file of synthetic Trusted Advisor checks, recommendations and resources (not AWS findings), served beside the checks the simulator evaluates over its own resources")
+	savingsPlansFile := flags.String("savingsplans-offerings-file", "", "Operator-supplied JSON file of synthetic Savings Plans offerings, rates and hourly usage (not AWS prices or bills); without it the simulator has no offerings and no utilization")
 	launchWizardFile := flags.String("launchwizard-workloads-file", "", "Operator-supplied JSON file of local Launch Wizard workload definitions (not AWS content); without it the simulator has no workloads")
 	controlCatalogFile := flags.String("controlcatalog-controls-file", "", "Operator-supplied JSON file of synthetic AWS Control Catalog controls (not AWS control definitions); without it the simulator has no controls")
 	computeOptimizerFile := flags.String("compute-optimizer-recommendations-file", "", "Operator-supplied JSON file of synthetic Compute Optimizer EC2 instance recommendations and utilization samples (not AWS findings); without it the simulator has no recommendations")
 	artifactFile := flags.String("artifact-documents-file", "", "Operator-supplied JSON file of synthetic AWS Artifact reports and customer agreements (not AWS documents); without it the simulator has none")
+	groundStationFile := flags.String("ground-station-data-file", "", "Operator-supplied JSON file of synthetic AWS Ground Station satellites and ground stations (no antenna or satellite exists); without it the simulator has none")
+	inspectorFile := flags.String("inspector-vulnerability-file", "", "Operator-supplied JSON file of vulnerabilities and affected Python package versions that Amazon Inspector compares with the simulator's Lambda functions (not the AWS vulnerability database); without it nothing is found")
+	chatbotWorkspacesFile := flags.String("chatbot-workspaces-file", "", "Operator-supplied JSON file of synthetic Slack workspaces and Microsoft Teams teams for AWS Chatbot channel configurations (nothing is contacted); without it none is authorized")
+	appFabricFile := flags.String("appfabric-tenants-file", "", "Operator-supplied JSON file of synthetic application tenants and their audit records for AWS AppFabric (not data of a real application); without it no app authorization can be connected")
 	defaults := server.DefaultCloudStorageConfig()
 	gcpProject := flags.String("gcp-project", defaults.GCPProject, "Configured Google Cloud project ID for this local database")
 	gcpNumber := flags.String("gcp-project-number", defaults.GCPProjectNumber, "Configured Google Cloud project number for this local database")
 	lmEnable := flags.Bool("enable-license-manager", false, "Persistently enroll this local project in License Manager")
 	var lmProducts []string
 	flags.Func("license-manager-product", "Enroll an additional local product ID with --enable-license-manager", func(id string) error { lmProducts = append(lmProducts, id); return nil })
+	firebaseStorage := flags.Bool("enable-firebase-storage", false, "Persistently register this local project for Cloud Storage for Firebase, so that its owner can link existing Cloud Storage buckets")
 	cloudOwner := flags.String("cloud-storage-owner", "simulator-admin", "Trusted exercise owner of the local GCP project and Azure account (not an AWS IAM grant)")
 	sakuraOptions, err := registerSakuraFlags(flags)
 	if err != nil {
@@ -180,8 +185,10 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	cloudConfig.GCPProjectNumber = *gcpNumber
 	cloudConfig.EnableLicenseManager = *lmEnable
 	cloudConfig.LicenseProducts = lmProducts
+	cloudConfig.EnableFirebaseStorage = *firebaseStorage
 	cloudConfig.GCPOwner = *cloudOwner
 	cloudConfig.AzureOwner = *cloudOwner
+	cloudConfig.Stop = ctx // Its end begins the shutdown below, which waits for open requests.
 	sakuraScope, err := validateSakuraFlags(*sakuraOptions, *unsafe)
 	if err != nil {
 		return err
@@ -295,6 +302,30 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
+	var groundStation *catalog.GroundStationData
+	if *groundStationFile != "" {
+		if groundStation, err = catalog.LoadGroundStationData(*groundStationFile); err != nil {
+			return err
+		}
+	}
+	var inspectorVulnerabilities *catalog.InspectorVulnerabilities
+	if *inspectorFile != "" {
+		if inspectorVulnerabilities, err = catalog.LoadInspectorVulnerabilities(*inspectorFile); err != nil {
+			return err
+		}
+	}
+	var chatbotWorkspaces catalog.ChatbotWorkspaces
+	if *chatbotWorkspacesFile != "" {
+		if chatbotWorkspaces, err = catalog.LoadChatbotWorkspaces(*chatbotWorkspacesFile); err != nil {
+			return err
+		}
+	}
+	var appFabric *catalog.AppFabricTenants
+	if *appFabricFile != "" {
+		if appFabric, err = catalog.LoadAppFabricTenants(*appFabricFile); err != nil {
+			return err
+		}
+	}
 	host, _, err := net.SplitHostPort(*listen)
 	if err != nil {
 		return err
@@ -329,9 +360,11 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
-	options := server.ProviderConfig{AWSRoutes: routes, OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, DevOpsGuru: devOpsGuru, Artifact: artifactDocuments, ComputeOptimizer: computeOptimizer, TrustedAdvisor: trustedAdvisor, HealthEvents: healthEvents, LaunchWizard: launchWizard, ControlCatalog: controlCatalog, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
+	options := server.ProviderConfig{AWSRoutes: routes, OrganizationsMembers: orgMembers, CostExplorerMicrosPerByteDay: *billingRate, SavingsPlans: savingsPlans, DevOpsGuru: devOpsGuru, AppFabric: appFabric, Artifact: artifactDocuments, GroundStation: groundStation, ComputeOptimizer: computeOptimizer, TrustedAdvisor: trustedAdvisor, HealthEvents: healthEvents, LaunchWizard: launchWizard, ControlCatalog: controlCatalog, FirehoseS3Delivery: *firehoseDelivery, CloudStorage: cloudConfig, SakuraDisks: sakuraScope, SakuraServerConsole: sakuraOptions.serverConsole,
 		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
 		CognitoLocalFederationConfig: *cognitoConfig}
+	options.ChatbotWorkspaces = chatbotWorkspaces
+	options.InspectorVulnerabilities = inspectorVulnerabilities
 	if *ssmKeyFile != "" {
 		options.SSMKey, err = loadSSMKey(*ssmKeyFile, *tokenFile, *statePath)
 		if err != nil {
@@ -438,6 +471,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	var start strings.Builder
 	if computeOptimizer != nil {
 		fmt.Fprintln(&start, computeOptimizer.Summary())
+	}
+	if appFabric != nil {
+		fmt.Fprintln(&start, appFabric.Summary())
 	}
 	if !*unsafe {
 		token, err := operatorToken(*tokenFile)

@@ -37,12 +37,33 @@ const (
 	eventsDefaultPage         = 100
 )
 
-// EventDeliveryFailure is returned by Config.EventQueueSend when the queue
-// cannot take the message; the attempt is recorded as FAILED and the event is
+// EventDeliveryFailure is returned by Config.EventQueueSend,
+// Config.SocialEventPublish and the hooks of Config.Pipes and Config.SMSEvents
+// when the queue, topic, function or log group cannot take the message; it is
 // not reported as delivered. Any other error aborts the whole request.
 type EventDeliveryFailure struct{ Reason string }
 
 func (f *EventDeliveryFailure) Error() string { return f.Reason }
+
+// attemptDelivery runs a step that a refusal undoes completely; the refusal is
+// returned as its reason, and only another error ends the transaction.
+func attemptDelivery(ctx context.Context, tx *sql.Tx, step func() error) (string, error) {
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT delivery_step"); err != nil {
+		return "", err
+	}
+	reason := ""
+	var refused *EventDeliveryFailure
+	if err := step(); errors.As(err, &refused) {
+		reason = refused.Reason
+		if _, err := tx.ExecContext(ctx, "ROLLBACK TO delivery_step"); err != nil {
+			return "", err
+		}
+	} else if err != nil {
+		return "", err
+	}
+	_, err := tx.ExecContext(ctx, "RELEASE delivery_step")
+	return reason, err
+}
 
 // EventDelivery is one recorded delivery attempt.
 type EventDelivery struct {
@@ -535,6 +556,30 @@ func (r *eventsRouter) record(bus, rule row, t eventsTarget, eventID, status, de
 	return err
 }
 
+// publish routes one PutEvents entry on a bus and returns the ID of its event,
+// or the failure of an entry that is no valid event. The oldest delivery
+// records of the Region make room for the new ones.
+func (r *eventsRouter) publish(busName string, entry map[string]any, now time.Time) (string, map[string]any, error) {
+	id, err := eventsNewID()
+	if err != nil {
+		return "", nil, err
+	}
+	event, failure := eventsBuildEvent(r.q, entry, id, now)
+	if failure != nil {
+		return "", failure, nil
+	}
+	bus, err := r.q.eventsFindBus(r.tx, busName)
+	if err != nil {
+		return "", nil, err
+	}
+	if err := r.route(bus, event, false); err != nil {
+		return "", nil, err
+	}
+	_, err = r.tx.Exec(`DELETE FROM aws_events_deliveries WHERE region=? AND seq <= COALESCE((SELECT seq FROM aws_events_deliveries WHERE region=? ORDER BY seq DESC LIMIT 1 OFFSET ?), 0)`,
+		r.q.region, r.q.region, eventsDeliveryHistory)
+	return id, nil, err
+}
+
 // route matches an event on one bus and delivers it to the targets of every
 // enabled rule that matches. forwarded is true when the event was received
 // from another bus: AWS does not route such an event to a third bus.
@@ -644,13 +689,10 @@ func eventsPutEvents(q *request) (map[string]any, error) {
 			return nil, err
 		}
 	}
-	buses := map[string]row{}
 	for _, name := range distinct {
-		bus, err := q.eventsFindBus(q.readStore(), name)
-		if err != nil {
+		if _, err := q.eventsFindBus(q.readStore(), name); err != nil {
 			return nil, err
 		}
-		buses[name] = bus
 	}
 	if q.e.cfg.AuthorizeSnapshot == nil {
 		return nil, errors.New("EventBridge delivery requires a policy snapshot")
@@ -667,31 +709,18 @@ func eventsPutEvents(q *request) (map[string]any, error) {
 		failed = 0
 		for i, item := range entries {
 			entry, _ := item.(map[string]any)
-			id, err := eventsNewID()
+			id, failure, err := router.publish(names[i], entry, now)
 			if err != nil {
 				return err
 			}
-			event, failure := eventsBuildEvent(q, entry, id, now)
 			if failure != nil {
 				failed++
 				results[i] = failure
 				continue
 			}
-			current, err := findARN(tx, "events", buses[names[i]].ARN)
-			if errors.Is(err, sql.ErrNoRows) {
-				return notFoundEvents("Event bus %s does not exist.", names[i])
-			}
-			if err != nil {
-				return err
-			}
-			if err := router.route(current, event, false); err != nil {
-				return err
-			}
 			results[i] = map[string]any{"EventId": id}
 		}
-		_, err := tx.Exec(`DELETE FROM aws_events_deliveries WHERE region=? AND seq <= COALESCE((SELECT seq FROM aws_events_deliveries WHERE region=? ORDER BY seq DESC LIMIT 1 OFFSET ?), 0)`,
-			q.region, q.region, eventsDeliveryHistory)
-		return err
+		return nil
 	})
 	if err != nil {
 		return nil, err

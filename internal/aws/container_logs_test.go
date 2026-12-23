@@ -1,0 +1,57 @@
+package aws
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
+)
+
+// Streams of AWS Batch jobs replace their oldest; those of Amazon ECS tasks stay.
+func TestLogsOfContainersKeepTheStreamsOfTasks(t *testing.T) {
+	db, logs := newLogsTest(t)
+	fine := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	roles, err := NewIAMRoleStore(db.Database())
+	fine(err)
+	_, err = roles.Create(t.Context(), "run", `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sts:AssumeRole","Principal":{"Service":"ecs-tasks.amazonaws.com"}}]}`, "", 3600)
+	fine(err)
+	fine(roles.PutPolicy(t.Context(), "run", "logs", `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["logs:CreateLogStream","logs:PutLogEvents"],"Resource":"*"}]}`))
+	put := func(to catalog.ContainerLog) error {
+		tx, err := db.Database().BeginTx(t.Context(), nil)
+		fine(err)
+		defer tx.Rollback()
+		to.Region, to.Role = "us-east-1", "arn:aws:iam::000000000000:role/run"
+		if err := logs.putContainerLog(t.Context(), tx, to); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	job := func(i int) string { return fmt.Sprintf("job/default/%032x", i) }
+	for i := range batchLogStreams {
+		fine(put(catalog.ContainerLog{Group: "/aws/batch/job", Stream: job(i), CreateGroup: true, ServiceLinked: true}))
+	}
+	var refused *catalog.EventDeliveryFailure
+	if err := put(catalog.ContainerLog{Group: "/tasks", Stream: job(0), CreateGroup: true}); !errors.As(err, &refused) || !strings.Contains(refused.Reason, "logs:CreateLogGroup") {
+		t.Fatalf("a group was created without permission: %v", err)
+	}
+	fine(logs.CreateGroup(t.Context(), "us-east-1", "/tasks"))
+	tasks := [][2]string{{"/tasks", job(0)}, {"/aws/batch/job", "run/app/" + strings.Repeat("a", 32)}}
+	for _, task := range tasks {
+		fine(put(catalog.ContainerLog{Group: task[0], Stream: task[1]}))
+	}
+	fine(put(catalog.ContainerLog{Group: "/aws/batch/job", Stream: job(batchLogStreams), CreateGroup: true, ServiceLinked: true}))
+	for _, task := range tasks {
+		fine(put(catalog.ContainerLog{Group: task[0], Stream: task[1], Messages: []string{"kept"}}))
+	}
+	fine(put(catalog.ContainerLog{Group: "/aws/batch/job", Stream: job(1), Messages: []string{"kept"}}))
+	if err := put(catalog.ContainerLog{Group: "/aws/batch/job", Stream: job(0), Messages: []string{"gone"}}); !errors.As(err, &refused) {
+		t.Fatalf("the oldest stream of a job is still there: %v", err)
+	}
+}

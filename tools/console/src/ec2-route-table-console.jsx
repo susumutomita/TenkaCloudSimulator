@@ -52,7 +52,7 @@ function MainLabel({status}) {
 
 function RouteTableDetails({table, owner, main, subnets, subnetStatus, reference, tab, onTab, onClose, busy, tagsPanel}) {
   const {t} = useLocale();
-  const routes = table.localRoute ? [{...table.localRoute, local: true}, ...table.routes] : table.routes;
+  const routes = [...(table.localRoute ? [{...table.localRoute, local: true}] : []), ...table.routes, ...(table.gatewayRoutes ?? [])];
   const managed = owner?.managedBy === 'ec2' ? 'EC2' : owner?.managedBy === 'cloudformation' ? 'CloudFormation' : t('Unconfirmed', '未確認');
   return <SpaceBetween size="s">
     <Header variant="h2" actions={<Button onClick={onClose} disabled={busy}>{t('Close details', '詳細を閉じる')}</Button>}>
@@ -76,7 +76,7 @@ function RouteTableDetails({table, owner, main, subnets, subnetStatus, reference
         header={<Header variant="h3" counter={'('+routes.length+')'}>{t('Routes', 'ルート')}</Header>}
         columnDefinitions={[
           {id: 'destination', header: t('Destination', '送信先'), cell: row => identifier(row.cidr)},
-          {id: 'target', header: t('Target', 'ターゲット'), cell: row => row.local ? identifier('local') : reference('internet-gateway', row.gateway, table.vpc)},
+          {id: 'target', header: t('Target', 'ターゲット'), cell: row => row.local ? identifier('local') : row.state ? <>{identifier(row.gateway)}{row.state === 'blackhole' && <> · {t('Blackhole: the gateway is not attached to this VPC', 'ブラックホール: ゲートウェイはこの VPC にアタッチされていません')}</>}</> : reference('internet-gateway', row.gateway, table.vpc)},
           {id: 'origin', header: t('Origin', '作成元'), cell: row => row.local ? t('System (read-only)', 'システム（読み取り専用）') : t('Saved static route', '保存済みの静的ルート')},
         ]} empty={t('No routes are recorded in this table.', 'このテーブルに記録されたルートはありません。')}/>},
       {id: 'associations', label: t('Subnet associations', 'サブネットの関連付け'), content: <SpaceBetween size="m">

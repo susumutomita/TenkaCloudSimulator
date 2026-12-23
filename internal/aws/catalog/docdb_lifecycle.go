@@ -21,7 +21,8 @@ import (
 // their stored status.
 
 const (
-	// docdbTransitionMS is how long creating, stopping and starting last.
+	// docdbTransitionMS is how long creating, rebooting, stopping and starting
+	// last.
 	// It is a simulator choice, not an AWS duration.
 	docdbTransitionMS = 3000
 	// docdbAutoStart is the rule of "Stopping and starting an Amazon DocumentDB
@@ -69,7 +70,7 @@ func docdbStatus(document map[string]any, now time.Time) (string, error) {
 	}
 	elapsed, t := now.Sub(since), docdbTransition()
 	switch state {
-	case "creating", "starting":
+	case "creating", "rebooting", "starting":
 		if elapsed < t {
 			return state, nil
 		}

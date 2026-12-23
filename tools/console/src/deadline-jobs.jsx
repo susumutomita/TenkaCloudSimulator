@@ -8,6 +8,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {allSteps, counted, currentToken, deadlineCall, firstPager, jobActions, jobRow, listPage, nextPager, previousPager, submitInput, taskRow} from './deadline-jobs.mjs';
@@ -92,7 +93,7 @@ function JobDetail({t, region, request, ids, onChanged, onPending}) {
     </SpaceBetween>}
     {stepsError && <Alert type="error">{stepsError}</Alert>}
     {truncated && <Alert type="info">{t('Only the first 20 pages of steps are shown.', 'ステップは最初の 20 ページだけを表示しています。')}</Alert>}
-    <Table items={steps} trackBy="id" selectionType="single" empty={t('No steps', 'ステップはありません')}
+    <SelectableTable label={t('Steps', 'ステップ')} rowName={item => item.name} items={steps} trackBy="id" empty={t('No steps', 'ステップはありません')}
       selectedItems={steps.filter(item => item.id === step)} onSelectionChange={({detail}) => setStep(detail.selectedItems[0]?.id ?? null)}
       header={<Header variant="h3" counter={'(' + steps.length + ')'} description={<code>ListSteps</code>}>{t('Steps', 'ステップ')}</Header>}
       columnDefinitions={[{id: 'name', header: t('Name', '名前'), minWidth: 140, cell: item => item.name},
@@ -150,7 +151,8 @@ export default function DeadlineJobs({region, request, farm, queue, onPending}) 
     actions={<Button iconName="refresh" ariaLabel={t('Refresh', '更新')} onClick={() => setRevision(value => value + 1)}/>}>{t('Deadline Cloud jobs', 'Deadline Cloud ジョブ')}</Header>}>
     <SpaceBetween size="l">
       {error && <Alert type="error">{error}</Alert>}
-      <Table loading={loading} loadingText={t('Loading', '読み込み中')} items={items} trackBy="id" selectionType="single"
+      <SelectableTable label={t('Jobs', 'ジョブ')} rowName={item => item.name + ' ' + item.id}
+        loading={loading} loadingText={t('Loading', '読み込み中')} items={items} trackBy="id"
         selectedItems={items.filter(item => item.id === selected)} onSelectionChange={({detail}) => setSelected(detail.selectedItems[0]?.id ?? null)}
         empty={t('No jobs', 'ジョブはありません')}
         header={<Header variant="h3" counter={'(' + items.length + (next ? '+' : '') + ')'} description={<code>ListJobs</code>} actions={<SpaceBetween direction="horizontal" size="xs">

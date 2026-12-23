@@ -8,6 +8,7 @@ import Input from '@cloudscape-design/components/input';
 import Multiselect from '@cloudscape-design/components/multiselect';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {createJob, findingRow, jobFindings, jobInput, listBuckets, listIdentifiers, listJobs, sectionLoader, validJobName} from './macie-jobs.mjs';
 
 const empty = {items: null, error: null, key: null};
@@ -63,7 +64,8 @@ export default function MacieJobs({region, request, t}) {
       {t('Classification jobs', '分類ジョブ')}</Header>}>
       <SpaceBetween size="m">
         {jobs.error && <Alert type="error" header={t('Jobs could not be loaded', 'ジョブを読み込めませんでした')}>{jobs.error}</Alert>}
-        <Table items={jobs.items || []} loading={jobs.items === null} trackBy="jobId" variant="embedded" selectionType="single"
+        <SelectableTable label={t('Classification jobs', '分類ジョブ')} rowName={job => job.name + ' ' + job.jobId}
+          items={jobs.items || []} loading={jobs.items === null} trackBy="jobId" variant="embedded"
           selectedItems={selected ? [selected] : []} onSelectionChange={e => load.findings(e.detail.selectedItems[0]?.jobId)}
           empty={t('No classification jobs', '分類ジョブはありません')}
           columnDefinitions={[{id: 'name', header: t('Name', '名前'), minWidth: 160, cell: job => job.name},

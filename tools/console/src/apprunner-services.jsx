@@ -7,6 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {appRunnerActions, appRunnerCall, appRunnerCreateInput, appRunnerOperationRows, appRunnerPages, appRunnerRows} from './apprunner-services.mjs';
 
@@ -59,10 +60,10 @@ export default function AppRunnerServices({region, request, onPending}) {
       description={t('Control-plane records only: no image is pulled or run and the service URL does not resolve.',
         'コントロールプレーンの記録のみです。イメージの取得や実行は行われず、サービス URL は解決されません。')}>{t('App Runner services', 'App Runner サービス')}</Header>}>
     <SpaceBetween size="m">
-      <Table items={rows} trackBy="arn" selectionType="single" selectedItems={picked ? [picked] : []} loading={busy && !rows.length}
+      <SelectableTable label={t('Select a service', 'サービスを選択')} rowName={item => item.name}
+        items={rows} trackBy="arn" selectedItems={picked ? [picked] : []} loading={busy && !rows.length}
         loadingText={t('Loading services', 'サービスを読み込み中')} empty={t('No services', 'サービスはありません')}
         isItemDisabled={item => busy && item.arn !== picked?.arn} onSelectionChange={({detail}) => {const next = detail.selectedItems[0] || null; setPicked(next); run(signal => load(signal, next?.arn));}}
-        ariaLabels={{selectionGroupLabel: t('Select a service', 'サービスを選択'), itemSelectionLabel: (_, item) => item.name, allItemsSelectionLabel: () => t('Select', '選択')}}
         columnDefinitions={[
           {id: 'name', header: t('Name', '名前'), minWidth: 160, cell: row => row.name},
           {id: 'status', header: t('Status', 'ステータス'), minWidth: 190, cell: row => row.status},

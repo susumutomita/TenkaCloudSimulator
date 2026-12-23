@@ -82,7 +82,7 @@ def main():
                 with reference.console('AWS CodeDeploy') as page:
                     page.get_by_role('button', name=re.compile('^Application')).click()
                     page.get_by_role('option', name='web', exact=True).click()
-                    page.get_by_role('row', name='prod', exact=True).get_by_role('radio').click()
+                    page.get_by_role('radio', name='prod', exact=True).click()
                     expect_record(page, {'Deployment ID': first, 'Status': 'Failed', 'Error code': 'NO_INSTANCES'})
                     expect_record(page, {'Deployment ID': third, 'Status': 'Stopped', 'Error code': '-'})
             info = sdk.get_deployment_group(applicationName='web', deploymentGroupName='prod')['deploymentGroupInfo']

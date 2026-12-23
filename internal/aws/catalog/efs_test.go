@@ -856,7 +856,6 @@ func TestEFSUnboundOperationsAnswer501(t *testing.T) {
 	id := str(efsCreateFS(t, h, "x", nil)["FileSystemId"])
 	for _, c := range []struct{ method, path string }{
 		{"PUT", "/2015-02-01/file-systems/" + id + "/lifecycle-configuration"},
-		{"GET", "/2015-02-01/file-systems/" + id + "/policy"},
 		{"PUT", "/2015-02-01/file-systems/" + id + "/backup-policy"},
 		{"POST", "/2015-02-01/file-systems/" + id + "/replication-configuration"},
 		{"POST", "/2015-02-01/create-tags/" + id},

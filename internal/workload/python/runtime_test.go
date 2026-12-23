@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/experimental"
@@ -163,6 +164,23 @@ def handler(event, context):
 		}
 		wg.Wait()
 	})
+	t.Run("background-runs-take-turns", func(t *testing.T) {
+		begun := errors.New("begun")
+		run := func(background bool) error {
+			_, err := r.Run(context.Background(), Invocation{Code: sourceZIP(t, "def handler(event, context): return 1"), Handler: "index.handler", Event: json.RawMessage(`{}`), Timeout: 20 * time.Millisecond, Background: background, Begin: func() error { return begun }})
+			return err
+		}
+		r.turn <- struct{}{} // Another background run holds the turn, and one sandbox is free.
+		r.slots <- struct{}{}
+		if err := run(false); err != begun {
+			t.Errorf("a client waits for background work: %v", err)
+		}
+		time.AfterFunc(100*time.Millisecond, func() { <-r.turn })
+		if err := run(true); err != begun {
+			t.Errorf("the wait counts against the timeout: %v", err)
+		}
+		<-r.slots
+	})
 	t.Run("validation-and-cancellation", func(t *testing.T) {
 		valid := Invocation{Code: sourceZIP(t, "def handler(event, context): return 1"), Handler: "index.handler", Event: json.RawMessage(`{}`), Timeout: time.Second}
 		invalidCode := valid
@@ -211,6 +229,16 @@ func TestUntrustedCodeZIP(t *testing.T) {
 		_ = z.Close()
 		if _, e = ValidateCode(buffer.Bytes(), "index.handler"); e == nil {
 			t.Errorf("unsafe entry accepted: %s", name)
+		}
+	}
+	for name, accepted := range map[string]bool{"requirements.txt": true, "demo-1.0.dist-info/METADATA": true, "demo.so": false, "demo.dist-info": false, "requirements.txt/data.bin": false} {
+		var buffer bytes.Buffer
+		z := zip.NewWriter(&buffer)
+		_, _ = z.Create("index.py")
+		_, _ = z.Create(name)
+		_ = z.Close()
+		if _, e := ValidateCode(buffer.Bytes(), "index.handler"); (e == nil) != accepted {
+			t.Errorf("%s beside a source: %v", name, e)
 		}
 	}
 	for _, mode := range []string{"symlink", "duplicate", "bomb", "many"} {

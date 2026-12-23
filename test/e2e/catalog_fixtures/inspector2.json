@@ -1,6 +1,14 @@
 {
  "client": "inspector2",
+ "operator_file": {"flag": "--inspector-vulnerability-file", "content": {"version": "fixture-1", "vulnerabilities": [
+  {"id": "LOCAL-2026-0001", "source": "fixture", "severity": "HIGH", "description": "Synthetic example.", "affected": [{"package": "Flask", "introduced": "2.0", "fixed": "2.2.5"}]},
+  {"id": "LOCAL-2026-0002", "source": "fixture", "severity": "LOW", "description": "Synthetic example.", "affected": [{"package": "demo", "introduced": "1.5"}]}]}},
  "steps": [
+  {"op": "enable", "args": {"resourceTypes": ["LAMBDA"]}, "expect": {"accounts[0].status": "ENABLED", "accounts[0].resourceStatus.lambda": "ENABLED", "accounts[0].resourceStatus.ec2": "DISABLED", "failedAccounts#count": 0}},
+  {"op": "enable", "args": {"resourceTypes": ["LAMBDA", "ECR"]}, "error": "ValidationException", "status": 400},
+  {"op": "batch_get_account_status", "args": {}, "expect": {"accounts[0].resourceState.lambda.status": "ENABLED", "accounts[0].resourceState.ecr.status": "DISABLED"}},
+  {"op": "list_coverage", "args": {"filterCriteria": {"lambdaFunctionName": [{"comparison": "EQUALS", "value": "inspected"}]}}, "expect": {"coveredResources#count": 1, "coveredResources[0].resourceId": "${function}:$LATEST", "coveredResources[0].scanStatus.reason": "SUCCESSFUL"}},
+  {"op": "list_findings", "args": {}, "save": {"finding": "findings[0].findingArn"}, "expect": {"findings#count": 1, "findings[0].title": "LOCAL-2026-0001 - flask", "findings[0].status": "ACTIVE", "findings[0].packageVulnerabilityDetails.vulnerablePackages[0].fixedInVersion": "2.2.5"}, "expect_contains": {"findings[0].description": "records.json, version fixture-1"}},
   {"op": "create_filter", "args": {"name": "fixture-suppress-low", "action": "SUPPRESS", "reason": "Accepted risk", "filterCriteria": {"severity": [{"comparison": "EQUALS", "value": "LOW"}]}, "tags": {"team": "a"}}, "save": {"filter": "arn"}},
   {"op": "list_filters", "args": {"arns": ["${filter}"]}, "expect": {"filters#count": 1, "filters[0].name": "fixture-suppress-low", "filters[0].ownerId": "000000000000", "filters[0].criteria.severity[0].value": "LOW", "filters[0].tags.team": "a"}},
   {"op": "list_filters", "args": {"action": "NONE"}, "expect": {"filters#count": 0}},
@@ -8,17 +16,27 @@
   {"op": "tag_resource", "args": {"resourceArn": "${filter}", "tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"resourceArn": "${filter}", "tagKeys": ["team"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${filter}"}, "expect": {"tags": {"k": "v"}}},
-  {"op": "list_findings", "args": {}, "error": "UnknownOperationException", "status": 501},
+  {"op": "list_findings", "args": {"sortCriteria": {"field": "SEVERITY", "sortOrder": "DESC"}}, "error": "ValidationException", "status": 400},
+  {"op": "get_configuration", "args": {}, "error": "UnknownOperationException", "status": 501},
   {"op": "update_filter", "args": {"filterArn": "arn:aws:inspector2:us-east-1:000000000000:owner/000000000000/filter/0000000000000000", "description": "x"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
+  {"op": "batch_get_account_status", "args": {}, "expect": {"accounts[0].state.status": "DISABLED"}},
+  {"op": "list_findings", "args": {}, "expect": {"findings#count": 0}},
   {"op": "list_filters", "args": {}, "expect": {"filters#count": 0}}
  ],
  "after_restart": [
+  {"op": "list_findings", "args": {}, "expect": {"findings#count": 1, "findings[0].findingArn": "${finding}"}},
   {"op": "list_filters", "args": {}, "expect": {"filters#count": 1, "filters[0].description": "Low severity is accepted", "filters[0].criteria.severity[0].value": "INFORMATIONAL"}}
  ],
  "cleanup": [
+  {"client": "lambda", "op": "delete_function", "args": {"FunctionName": "inspected"}},
+  {"client": "iam", "op": "delete_role", "args": {"RoleName": "inspected-role"}},
+  {"op": "list_coverage", "args": {}, "expect": {"coveredResources#count": 0}},
+  {"op": "list_findings", "args": {}, "expect": {"findings#count": 1, "findings[0].status": "CLOSED"}},
   {"op": "delete_filter", "args": {"arn": "${filter}"}, "expect": {"arn": "${filter}"}},
-  {"op": "list_filters", "args": {}, "expect": {"filters#count": 0}}
+  {"op": "list_filters", "args": {}, "expect": {"filters#count": 0}},
+  {"op": "disable", "args": {}, "expect": {"accounts[0].status": "DISABLED"}},
+  {"op": "list_findings", "args": {}, "expect": {"findings#count": 0}}
  ]
 }

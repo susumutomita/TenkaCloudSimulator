@@ -19,6 +19,23 @@ const (
 	idempotencyLifetime = 24 * 3600
 )
 
+// tokenLifetime is how many seconds create recognizes a client token of
+// the operation: what the API reference states, else idempotencyLifetime.
+func tokenLifetime(service, operation string) int64 {
+	switch {
+	case service == "appflow":
+		// appFlowUpdateToken drops AppFlow token rows at the same age.
+		return int64(appFlowTokenLife / time.Second)
+	case service == directoryDataModel:
+		return 8 * 3600
+	case service == "m2" && operation == "CreateEnvironment":
+		return m2EnvironmentTokenLife
+	case service == "mediaconvert":
+		return 60 // documented: a token used again within one minute returns the first job
+	}
+	return idempotencyLifetime
+}
+
 // row is one persisted resource. Document holds stored-JSON members of the
 // official resource shape; Tags holds the resource tag map.
 type row struct {
@@ -167,25 +184,21 @@ func findARN(q querier, service, arn string) (row, error) {
 }
 
 func list(q querier, service, region, kind, parent string) ([]row, error) {
-	rows, err := q.Query("SELECT "+columns+" FROM aws_catalog_resources WHERE service=? AND region=? AND kind=? AND parent=? ORDER BY seq", service, region, kind, parent)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []row{}
-	for rows.Next() {
-		r, err := scanRow(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
+	return listWhere(q, "service=? AND region=? AND kind=? AND parent=?", service, region, kind, parent)
+}
+
+// listRegion lists a Region's resources of a kind, whatever their parent.
+func listRegion(q querier, service, region, kind string) ([]row, error) {
+	return listWhere(q, "service=? AND region=? AND kind=?", service, region, kind)
 }
 
 // listKind lists every resource of a kind, whatever its Region and parent.
 func listKind(q querier, service, kind string) ([]row, error) {
-	rows, err := q.Query("SELECT "+columns+" FROM aws_catalog_resources WHERE service=? AND kind=? ORDER BY seq", service, kind)
+	return listWhere(q, "service=? AND kind=?", service, kind)
+}
+
+func listWhere(q querier, where string, args ...any) ([]row, error) {
+	rows, err := q.Query("SELECT "+columns+" FROM aws_catalog_resources WHERE "+where+" ORDER BY seq", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -234,6 +247,11 @@ func nextSeq(tx *sql.Tx) (int64, error) {
 	return next, nil
 }
 
+// errNotOneRow reports a write that did not change exactly one row, because
+// what the request read has changed since. request.commit answers it with a
+// conflict; it is told apart by identity, never by text a caller can supply.
+var errNotOneRow = errors.New("catalog write did not affect exactly one resource")
+
 func exactlyOne(result sql.Result, err error) error {
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
@@ -246,20 +264,27 @@ func exactlyOne(result sql.Result, err error) error {
 		return err
 	}
 	if n != 1 {
-		return errors.New("catalog write did not affect exactly one resource")
+		return errNotOneRow
 	}
 	return nil
 }
 
 func insertRow(tx *sql.Tx, r row) error {
+	if err := insertUnchecked(tx, r); err != nil {
+		return err
+	}
+	return withinBudget(tx)
+}
+
+// insertUnchecked and updateUnchecked leave the aggregate budget to the caller,
+// who writes many rows in one transaction and calls withinBudget after them:
+// the check reads every stored row.
+func insertUnchecked(tx *sql.Tx, r row) error {
 	document, tags, err := encodeRow(r)
 	if err != nil {
 		return err
 	}
-	if err := exactlyOne(tx.Exec("INSERT INTO aws_catalog_resources("+columns+") VALUES(?,?,?,?,?,?,?,?,?,?,1)", r.Service, r.Region, r.Kind, r.Parent, r.ID, r.Name, r.ARN, document, tags, r.Seq)); err != nil {
-		return err
-	}
-	return withinBudget(tx)
+	return exactlyOne(tx.Exec("INSERT INTO aws_catalog_resources("+columns+") VALUES(?,?,?,?,?,?,?,?,?,?,1)", r.Service, r.Region, r.Kind, r.Parent, r.ID, r.Name, r.ARN, document, tags, r.Seq))
 }
 
 // withinBudget enforces the aggregate metadata budget after a write inside
@@ -279,14 +304,18 @@ func withinBudget(tx *sql.Tx) error {
 // generation observed before authorization, so a concurrently changed or
 // replaced resource is never overwritten.
 func updateRow(tx *sql.Tx, r row) error {
+	if err := updateUnchecked(tx, r); err != nil {
+		return err
+	}
+	return withinBudget(tx)
+}
+
+func updateUnchecked(tx *sql.Tx, r row) error {
 	document, tags, err := encodeRow(r)
 	if err != nil {
 		return err
 	}
-	if err := exactlyOne(tx.Exec("UPDATE aws_catalog_resources SET document=?, tags=?, generation=generation+1 WHERE service=? AND arn=? AND seq=? AND generation=?", document, tags, r.Service, r.ARN, r.Seq, r.Generation)); err != nil {
-		return err
-	}
-	return withinBudget(tx)
+	return exactlyOne(tx.Exec("UPDATE aws_catalog_resources SET document=?, tags=?, generation=generation+1 WHERE service=? AND arn=? AND seq=? AND generation=?", document, tags, r.Service, r.ARN, r.Seq, r.Generation))
 }
 
 func deleteRow(tx *sql.Tx, r row) error {

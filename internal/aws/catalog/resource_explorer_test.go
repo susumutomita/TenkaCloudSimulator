@@ -629,11 +629,12 @@ func TestResourceExplorerListsOnlySupportedTypesItCanIndex(t *testing.T) {
 			}
 		}
 	}
-	// Objects without an official resource ARN are not indexed either, and every
-	// indexed shape comes from the service authorization reference.
-	for _, unlisted := range []string{"account:account", "lakeformation:lftag", "inspector2:owner"} {
+	// Objects without an official resource ARN are not indexed either, nor is a
+	// type of which the shared table holds no row or only another service's.
+	for _, unlisted := range []string{"account:account", "lakeformation:lftag", "inspector2:owner", "elasticloadbalancing:loadbalancer", "groundstation:satellite",
+		"launchwizard:deployment", "lightsail:Disk", "savingsplans:savingsplan", "datapipeline:pipeline", "wellarchitected:lens"} {
 		if listed[unlisted] {
-			t.Errorf("%s is not a resource type of the service reference", unlisted)
+			t.Errorf("%s is offered although no search can return it", unlisted)
 		}
 	}
 	// Bedrock foundation models are served from configuration and never stored,
@@ -660,20 +661,6 @@ func TestResourceExplorerListsOnlySupportedTypesItCanIndex(t *testing.T) {
 	if !offered["bedrock:guardrail"] || !offered["bedrock:application-inference-profile"] || len(offered) != len(fullTypes) {
 		t.Errorf("the supported list lost stored types: %d offered of %d", len(offered), len(fullTypes))
 	}
-	for key, id := range kinds {
-		var shape string
-		for _, b := range full.engine.bindings {
-			for _, res := range b.spec.Resources {
-				if b.spec.Model == key[0] && res.Kind == key[1] {
-					a, _ := parseREARN(res.ARN)
-					shape = a.service + ":" + rePlaceholder.ReplaceAllString(a.resource, "*")
-				}
-			}
-		}
-		if !reReferenceFormats[shape] {
-			t.Errorf("%s (%s) is indexed without a reference ARN format", id, key)
-		}
-	}
 	if _, ok := kinds[[2]string{"keyspaces", "table"}]; ok {
 		t.Error("a keyspaces table would be reported with its keyspace's type")
 	}
@@ -685,6 +672,43 @@ func TestResourceExplorerListsOnlySupportedTypesItCanIndex(t *testing.T) {
 	for _, got := range arns(t, full.explorer("us-east-1", "Search", map[string]any{"QueryString": "service:acm,account,lakeformation", "ViewArn": view})) {
 		t.Errorf("a setting was listed as a resource: %s", got)
 	}
+}
+
+// A kind is searched because its specification names an official ARN format, and
+// its rows leave the search when their deletion has finished, not when the
+// service gets round to removing them.
+func TestResourceExplorerFindsAStoredKindUntilItsDeletionHasFinished(t *testing.T) {
+	h := newHarness(t, resourceExplorer, appRunner, amazonMQ, auroraDSQL, eks, elasticBeanstalk, launchWizard)
+	_, view := h.indexAndView("us-east-1", "all", "-service:resource-explorer-2")
+	search := func() reply {
+		return h.explorer("us-east-1", "Search", map[string]any{"QueryString": "", "ViewArn": view})
+	}
+	ms, soon := h.now.UnixMilli(), h.now.Add(time.Second).Format(time.RFC3339Nano)
+	var want []string
+	for i, c := range [][4]string{
+		{"apprunner", "service", "apprunner:%s:service/a/1", `{}`},
+		{"mq", "broker", "mq:%s:broker:a:b-1", fmt.Sprintf(`{"Phase":"deleting","Since":%d}`, ms)},
+		{"dsql", "cluster", "dsql:%s:cluster/a", fmt.Sprintf(`{"status":"DELETING",%q:%q,%q:"DELETED"}`, dsqlSettleAt, soon, dsqlSettleTo)},
+		{"eks", "cluster", "eks:%s:cluster/a", fmt.Sprintf(`{%q:%q}`, eksDeleteAt, soon)},
+		{"eks", "nodegroup", "eks:%s:nodegroup/a/n/1", fmt.Sprintf(`{%q:%q}`, eksDeleteAt, soon)},
+		{"elasticbeanstalk", beanstalkEnvironments, "elasticbeanstalk:%s:environment/a/env", fmt.Sprintf(`{"Operation":{"Kind":"terminate","Started":%d}}`, ms)},
+	} {
+		arn := "arn:aws:" + fmt.Sprintf(c[2], "us-east-1:000000000000")
+		inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_catalog_resources VALUES('%s','us-east-1','%s','','a','a','%s','%s','{}',%d,1)`, c[0], c[1], arn, c[3], 900+i))
+		want = append(want, arn)
+	}
+	inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_apprunner_operations VALUES('%s',1,'op','DELETE_SERVICE',%d)`, want[0], ms),
+		// A row an older release may have left of a kind that now has its own table.
+		`INSERT INTO aws_catalog_resources VALUES('launch-wizard','us-east-1','deployment','','a','a','arn:aws:launchwizard:us-east-1:000000000000:deployment/a','{}','{}',990,1)`)
+	if got := arns(t, search()); !slices.Equal(got, want) {
+		t.Fatalf("while the deletions run: %v, want %v", got, want)
+	}
+	h.now = h.now.Add(time.Hour)
+	if got := arns(t, search()); len(got) != 0 {
+		t.Fatalf("found after their deletion: %v", got)
+	}
+	h.policy.deny["resource-explorer-2:Search"] = true
+	expect(t, search(), 403, "AccessDeniedException")
 }
 
 func TestResourceExplorerOnlyIndexesRowsOfBoundServicesWithTheirARNType(t *testing.T) {

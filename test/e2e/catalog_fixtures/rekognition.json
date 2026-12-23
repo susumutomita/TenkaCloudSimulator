@@ -1,5 +1,6 @@
 {
  "client": "rekognition",
+ "denied_status": 400,
  "steps": [
   {"op": "create_collection", "args": {"CollectionId": "fixture-faces", "Tags": {"team": "a"}}, "save": {"collection": "CollectionArn"}, "expect": {"StatusCode": 200, "FaceModelVersion": "7.0"}},
   {"op": "describe_collection", "args": {"CollectionId": "fixture-faces"}, "expect": {"FaceCount": 0, "UserCount": 0, "CollectionARN": "${collection}"}},
@@ -9,19 +10,44 @@
   {"op": "untag_resource", "args": {"ResourceArn": "${collection}", "TagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${collection}"}, "expect": {"Tags": {"team": "a"}}},
   {"op": "create_project", "args": {"ProjectName": "refused-project", "AutoUpdate": "ENABLED"}, "error": "InvalidParameterException", "status": 400},
-  {"op": "list_collections", "args": {}, "error": "UnknownOperationException", "status": 501},
-  {"op": "describe_collection", "args": {"CollectionId": "missing-faces"}, "error": "ResourceNotFoundException", "status": 400}
+  {"op": "list_collections", "args": {}, "expect": {"CollectionIds": ["fixture-faces"], "FaceModelVersions": ["7.0"]}},
+  {"op": "describe_collection", "args": {"CollectionId": "missing-faces"}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "detect_labels", "args": {"Image": {"Bytes": "${team}"}, "Features": ["IMAGE_PROPERTIES"]}, "expect": {"ImageProperties.DominantColors[0].CSSColor": "red", "ImageProperties.DominantColors[0].PixelPercent": 100, "ImageProperties.Quality.Brightness": 29.9, "ImageProperties.Quality.Contrast": 0, "ImageProperties.Quality.Sharpness": 0}},
+  {"op": "detect_faces", "args": {"Image": {"Bytes": "${team}"}}, "error": "InvalidParameterException", "status": 400},
+  {"control": "/_simulator/v1/rekognition/media", "args": {"synthetic": true, "media": [
+   {"sha256": "${sum_team}", "labels": [{"Name": "Square", "Confidence": 97}], "faces": [{"vector": [1, 0, 0, 0, 0, 0, 0, 0], "detail": {"BoundingBox": {"Left": 0.1, "Top": 0.1, "Width": 0.4, "Height": 0.5}, "Confidence": 99, "Landmarks": [{"Type": "nose", "X": 0.3, "Y": 0.3}], "Pose": {"Pitch": 0, "Roll": 0, "Yaw": 0}, "Quality": {"Brightness": 50, "Sharpness": 60}}}, {"vector": [0, 1, 0, 0, 0, 0, 0, 0], "detail": {"BoundingBox": {"Left": 0.6, "Top": 0.1, "Width": 0.2, "Height": 0.5}, "Confidence": 99, "Landmarks": [{"Type": "nose", "X": 0.3, "Y": 0.3}], "Pose": {"Pitch": 0, "Roll": 0, "Yaw": 0}, "Quality": {"Brightness": 50, "Sharpness": 60}}}]},
+   {"sha256": "${sum_visitor}", "faces": [{"vector": [0.9, 0.1, 0, 0, 0, 0, 0, 0], "detail": {"BoundingBox": {"Left": 0.1, "Top": 0.1, "Width": 0.4, "Height": 0.5}, "Confidence": 99, "Landmarks": [{"Type": "nose", "X": 0.3, "Y": 0.3}], "Pose": {"Pitch": 0, "Roll": 0, "Yaw": 0}, "Quality": {"Brightness": 50, "Sharpness": 60}}}]},
+   {"sha256": "${sum_clip}", "video": {"metadata": {"DurationMillis": 1000, "Format": "MP4"}, "persons": [{"timestampMs": 400, "index": 0, "vector": [1, 0, 0, 0, 0, 0, 0, 0], "detail": {"BoundingBox": {"Left": 0.1, "Top": 0.1, "Width": 0.4, "Height": 0.5}, "Confidence": 99, "Landmarks": [{"Type": "nose", "X": 0.3, "Y": 0.3}], "Pose": {"Pitch": 0, "Roll": 0, "Yaw": 0}, "Quality": {"Brightness": 50, "Sharpness": 60}}}]}}]}, "expect": {"images": 2, "videos": 1}},
+  {"op": "detect_labels", "args": {"Image": {"Bytes": "${team}"}}, "expect": {"Labels[0].Name": "Square"}},
+  {"op": "detect_faces", "args": {"Image": {"Bytes": "${team}"}}, "expect": {"FaceDetails#count": 2}},
+  {"client": "s3", "op": "create_bucket", "args": {"Bucket": "fixture-rekognition"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "fixture-rekognition", "Key": "team.png", "Body": "${team}"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "fixture-rekognition", "Key": "clip.mp4", "Body": "${clip}"}},
+  {"op": "index_faces", "args": {"CollectionId": "fixture-faces", "Image": {"S3Object": {"Bucket": "fixture-rekognition", "Name": "team.png"}}, "ExternalImageId": "team"}, "save": {"face": "FaceRecords[0].Face.FaceId", "second": "FaceRecords[1].Face.FaceId"}, "expect": {"FaceRecords#count": 2}},
+  {"op": "index_faces", "args": {"CollectionId": "fixture-faces", "Image": {"S3Object": {"Bucket": "fixture-rekognition", "Name": "absent.png"}}}, "error": "InvalidS3ObjectException", "status": 400},
+  {"op": "list_faces", "args": {"CollectionId": "fixture-faces", "FaceIds": ["${face}"]}, "expect": {"Faces#count": 1, "Faces[0].ExternalImageId": "team"}},
+  {"op": "search_faces", "args": {"CollectionId": "fixture-faces", "FaceId": "${face}", "FaceMatchThreshold": 0}, "expect": {"FaceMatches#count": 1, "FaceMatches[0].Face.FaceId": "${second}", "FaceMatches[0].Similarity": 0}},
+  {"op": "search_faces_by_image", "args": {"CollectionId": "fixture-faces", "Image": {"Bytes": "${visitor}"}}, "expect": {"FaceMatches#count": 1, "FaceMatches[0].Face.FaceId": "${face}"}},
+  {"op": "compare_faces", "args": {"SourceImage": {"Bytes": "${visitor}"}, "TargetImage": {"Bytes": "${team}"}}, "expect": {"FaceMatches#count": 1, "UnmatchedFaces#count": 1}},
+  {"op": "start_face_search", "args": {"CollectionId": "fixture-faces", "Video": {"S3Object": {"Bucket": "fixture-rekognition", "Name": "clip.mp4"}}, "ClientRequestToken": "fixture"}, "save": {"job": "JobId"}},
+  {"op": "get_face_search", "args": {"JobId": "${job}"}, "expect": {"JobStatus": "SUCCEEDED", "Persons[0].FaceMatches[0].Face.FaceId": "${face}"}},
+  {"op": "delete_faces", "args": {"CollectionId": "fixture-faces", "FaceIds": ["${second}"]}, "expect": {"DeletedFaces": ["${second}"], "UnsuccessfulFaceDeletions": []}}
  ],
  "isolation": [
   {"op": "describe_projects", "args": {}, "expect": {"ProjectDescriptions#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_collection", "args": {"CollectionId": "fixture-faces"}, "expect": {"FaceModelVersion": "7.0"}},
+  {"op": "describe_collection", "args": {"CollectionId": "fixture-faces"}, "expect": {"FaceModelVersion": "7.0", "FaceCount": 1}},
+  {"op": "get_face_search", "args": {"JobId": "${job}"}, "expect": {"JobStatus": "SUCCEEDED", "Persons#count": 1}},
   {"op": "describe_projects", "args": {}, "expect": {"ProjectDescriptions[0].ProjectArn": "${project}"}}
  ],
  "cleanup": [
   {"op": "delete_project", "args": {"ProjectArn": "${project}"}, "expect": {"Status": "DELETING"}},
   {"op": "delete_collection", "args": {"CollectionId": "fixture-faces"}, "expect": {"StatusCode": 200}},
-  {"op": "describe_projects", "args": {}, "expect": {"ProjectDescriptions#count": 0}}
+  {"op": "describe_projects", "args": {}, "expect": {"ProjectDescriptions#count": 0}},
+  {"op": "list_faces", "args": {"CollectionId": "fixture-faces"}, "error": "ResourceNotFoundException", "status": 400},
+  {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-rekognition", "Key": "team.png"}},
+  {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-rekognition", "Key": "clip.mp4"}},
+  {"client": "s3", "op": "delete_bucket", "args": {"Bucket": "fixture-rekognition"}}
  ]
 }

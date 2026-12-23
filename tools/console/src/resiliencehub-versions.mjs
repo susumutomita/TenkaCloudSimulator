@@ -1,7 +1,7 @@
 // Native AWS Resilience Hub calls for the draft template and the published
 // versions of one application. Every value shown comes from a response of the
 // simulator's own REST API and is checked against the application it was
-// asked for. No assessment exists: the simulator has no engine for one.
+// asked for. Assessments are resources of the generic catalog page.
 export const resilienceHubVersionOperations = ['PutDraftAppVersionTemplate', 'DescribeAppVersionTemplate', 'PublishAppVersion', 'ListAppVersions'];
 // The template size quota of the "AWS Resilience Hub endpoints and quotas" page.
 export const resilienceHubTemplateBytes = 51200;

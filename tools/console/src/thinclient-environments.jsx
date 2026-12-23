@@ -5,7 +5,7 @@ import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {listEnvironments, readAnswer} from './thinclient-environments.mjs';
 
@@ -47,13 +47,14 @@ export default function ThinClientEnvironments({region, request, onPending}) {
     }
   }
   const row = selected[0];
-  return <Container header={<Header variant="h2" description={t('Environments and their activation codes. No device can register in the simulator: a device registers only when physical WorkSpaces Thin Client hardware is activated.', '環境とそのアクティベーションコードです。シミュレーターではデバイスを登録できません。デバイスは物理的な WorkSpaces Thin Client 端末をアクティベートしたときにのみ登録されます。')}>{t('Thin Client environments', 'Thin Client 環境')}</Header>}>
+  return <Container header={<Header variant="h2" description={t('Environments and their activation codes. The simulator has no WorkSpaces Thin Client hardware: only its operator registers a synthetic device with an activation code. An environment that still has devices cannot be deleted.', '環境とそのアクティベーションコードです。シミュレーターに WorkSpaces Thin Client の実機はありません。アクティベーションコードで合成デバイスを登録できるのは、シミュレーターの運営者だけです。デバイスが残っている環境は削除できません。')}>{t('Thin Client environments', 'Thin Client 環境')}</Header>}>
     <SpaceBetween size="m">
       <SpaceBetween direction="horizontal" size="s">
         <Button disabled={busy} onClick={() => run()}>{t('Load environments', '環境を読み込む')}</Button>
         <Button disabled={busy || !row} onClick={() => run(row)}>{t('Delete environment', '環境を削除')}</Button>
       </SpaceBetween>
-      {rows && <Table variant="embedded" items={rows} trackBy="key" selectionType="single" selectedItems={selected}
+      {rows && <SelectableTable label={t('Thin Client environments', 'Thin Client 環境')} rowName={r => r.name + ' ' + r.id}
+        variant="embedded" items={rows} trackBy="key" selectedItems={selected}
         onSelectionChange={({detail}) => setSelected(detail.selectedItems)}
         empty={<Box textAlign="center">{t('No environments', '環境なし')}</Box>}
         columnDefinitions={[
