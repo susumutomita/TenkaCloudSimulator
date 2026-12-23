@@ -1563,6 +1563,48 @@ const cases = load => {
       setTimeout(() => controller.abort(), 1);
       return [await failure(events.once(one, "a", {signal})), one.listenerCount("a"), one.listenerCount("error"), await failure(events.once(one, "a", {signal})), await failure(events.once(one, "a", {signal: 1})), await failure(events.once({}, "a"))];
     },
+    "events.once with a signal that aborted before the event": async () => {
+      const one = new events.EventEmitter(), first = failure(events.once(one, "a", {signal: AbortSignal.abort()}));
+      one.emit("a", 1);
+      return [await first, one.listenerCount("a")];
+    },
+    "addAbortSignal with a signal that aborted before": () => {
+      const one = new Readable({read() {}}).on("error", none);
+      return [stream.addAbortSignal(AbortSignal.abort(), one) === one, one.destroyed, show(one.errored)];
+    },
+    "chunks and encodings that a sink refuses": () => [undefined, false].flatMap(decodeStrings => {
+      const list = [], tried = (...input) => { try { return sink(list, {decodeStrings}).write(...input); } catch (error) { return show(error); } };
+      return [...[5, [1], new ArrayBuffer(2), {}, undefined].map(chunk => tried(chunk)), ...["a", Buffer.from("a")].flatMap(chunk => ["bogus", "buffer", "latin1"].map(encoding => tried(chunk, encoding))), list];
+    }),
+    "a final that calls back twice": async () => {
+      const seen = [];
+      for (const [autoDestroy, again] of [[true], [false], [true, fails("again")], [false, fails("again")]]) {
+        const list = [], one = follow(list, new Writable({autoDestroy, write(chunk, encoding, done) { done(); }, final(done) { done(); done(again); }}));
+        one.end("a", error => list.push(`end ${show(error)}`));
+        await wait();
+        seen.push([list, one.destroyed, show(one.errored)]);
+      }
+      return seen;
+    },
+    "the error of a pipeline that closes or aborts before a stage fails": async () => {
+      const seen = [];
+      for (const way of ["close", "abort", "fail"]) {
+        const controller = new AbortController(), {signal} = controller;
+        const one = new Readable({read() {}, destroy(error, done) { done(fails("source")); }}), two = new Writable({write() {}});
+        const result = failure(promises.pipeline(one, two, {signal}).catch(error => `${error.name} ${error.message}`));
+        await wait();
+        if (way === "close") two.destroy();
+        else if (way === "abort") controller.abort();
+        else two.destroy(fails("sink"));
+        seen.push(await result);
+      }
+      return seen;
+    },
+    "a pipeline whose source closes before the sink took its last chunk": async () => {
+      const list = [], one = bytes("a", "b", "c"), result = failure(promises.pipeline(one, slow(list, {highWaterMark: 1})));
+      one.once("data", () => one.emit("close"));
+      return [await result, list];
+    },
     "events.once of an event target": async () => { const one = new EventTarget(); setTimeout(() => one.dispatchEvent(new Event("x")), 1); const [event] = await events.once(one, "x"); return event.type; },
     "events.on keeps every event": async () => {
       const one = new events.EventEmitter(), list = [], values = events.on(one, "x");
