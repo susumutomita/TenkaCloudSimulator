@@ -567,45 +567,56 @@ func TestEmulatorResourcesDoNotCallAnUnfinishedStackComplete(t *testing.T) {
 	if want := map[string]any{"done": complete, "failed": incomplete, "created": incomplete, "plain": complete, "west": complete}; !reflect.DeepEqual(got, want) {
 		t.Errorf("%v", got)
 	}
-	if !routes.stacks.mu.TryLock() {
-		t.Error("the list kept the lock of the composite stacks")
-	}
 }
 
-// A call that changes a composite stack holds the lock until the stack has
-// both parts, so a list read in the meantime would show only one of them.
-func TestAListOfStacksWaitsForAChange(t *testing.T) {
-	var reads atomic.Int32
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		reads.Add(1)
-		_, _ = io.WriteString(w, `<R><DescribeStacksResult><Stacks/></DescribeStacksResult></R>`)
-	}))
-	defer server.Close()
-	routes := delegatedToEmulator(&localEmulator{host: server.Listener.Addr().String(), key: "EMULATORONLY", secret: "synthetic", transport: server.Client().Transport.(*http.Transport)})
-	routes.stacks = &routedStacks{}
-	routes.stacks.mu.Lock()
-	status := make(chan int, 1)
-	go func() {
-		code, _ := askResources(routes, http.MethodGet, EmulatorResourcesPath+"cloudformation?region=us-east-1")
-		status <- code
-	}()
-	select {
-	case code := <-status:
-		routes.stacks.mu.Unlock()
-		t.Fatalf("the list did not wait: %d", code)
-	case <-time.After(50 * time.Millisecond):
-	}
-	if reads.Load() != 0 {
-		t.Error("the list was read during the change")
-	}
-	routes.stacks.mu.Unlock()
-	select {
-	case code := <-status:
-		if code != http.StatusOK || reads.Load() != 1 {
-			t.Errorf("%d after %d reads", code, reads.Load())
+// changeLocks are the lists that wait for a change, and the lock of the change.
+var changeLocks = map[string]struct {
+	empty string
+	lock  func(*ServiceRoutes) *gate
+}{
+	"cloudformation": {`<R><DescribeStacksResult><Stacks/></DescribeStacksResult></R>`, func(r *ServiceRoutes) *gate { return &r.stacks.mu }},
+	"cognito-idp":    {`{"UserPools":[]}`, func(r *ServiceRoutes) *gate { return &r.emulator.pools }},
+}
+
+// A call that changes a composite stack or a user pool holds the lock until the
+// change is complete, so a list read in the meantime would show half of it.
+func TestAListWaitsForAChange(t *testing.T) {
+	for service, tc := range changeLocks {
+		var reads atomic.Int32
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			reads.Add(1)
+			_, _ = io.WriteString(w, tc.empty)
+		}))
+		defer server.Close()
+		routes := delegatedToEmulator(&localEmulator{host: server.Listener.Addr().String(), key: "EMULATORONLY", secret: "synthetic", transport: server.Client().Transport.(*http.Transport)})
+		routes.stacks = &routedStacks{}
+		finish, err := tc.lock(routes).write(briefly(t))
+		if err != nil {
+			t.Fatal(err)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("no answer after the change")
+		status := make(chan int, 1)
+		go func() {
+			code, _ := askResources(routes, http.MethodGet, EmulatorResourcesPath+service+"?region=us-east-1")
+			status <- code
+		}()
+		select {
+		case code := <-status:
+			finish()
+			t.Fatalf("%s: the list did not wait: %d", service, code)
+		case <-time.After(50 * time.Millisecond):
+		}
+		if reads.Load() != 0 {
+			t.Errorf("%s: the list was read during the change", service)
+		}
+		finish()
+		select {
+		case code := <-status:
+			if code != http.StatusOK || reads.Load() != 1 {
+				t.Errorf("%s: %d after %d reads", service, code, reads.Load())
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: no answer after the change", service)
+		}
 	}
 }
 
@@ -615,13 +626,18 @@ func TestEmulatorResourcesDoNotCallAStackWithAnUnknownCreateComplete(t *testing.
 	stack := func(name string) string {
 		return `<member><StackId>arn:aws:cloudformation:us-east-1:000000000000:stack/` + name + `/1</StackId><StackName>` + name + `</StackName><StackStatus>CREATE_COMPLETE</StackStatus></member>`
 	}
+	silent := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { breakConnection(w) }))
+	defer silent.Close()
+	lost := &localEmulator{host: silent.Listener.Addr().String(), key: "EMULATORONLY", secret: "synthetic", transport: silent.Client().Transport.(*http.Transport)}
 	for _, action := range []string{"CreateStack", "CreateChangeSet"} {
 		routes := delegatedToEmulator(resourceEmulator(t, map[string]string{
 			askStacks: `<R><DescribeStacksResult><Stacks>` + stack("lost") + stack("west") + stack("plain") + `</Stacks></DescribeStacksResult></R>`,
 		}))
 		routes.stacks = &routedStacks{plans: map[string]*routedPlan{}}
 		for region, name := range map[string]string{"us-east-1": "lost", "us-west-2": "west"} {
-			routes.stacks.holdUnconfirmed(&routedPlan{region: region, name: name, poolMFA: map[string]string{"Pool": "ON"}}, action)
+			if _, _, err := routes.stacks.create(t.Context(), lost, &routedPlan{region: region, name: name, creation: cfnFields(action, name)}); err == nil {
+				t.Fatalf("%s of %s has an answer", action, name)
+			}
 		}
 		_, answer := askResources(routes, http.MethodGet, EmulatorResourcesPath+"cloudformation?region=us-east-1")
 		got := map[string]any{}
@@ -664,100 +680,110 @@ func TestTwoStacksWithTheSameNameAreNoAnswer(t *testing.T) {
 	}
 }
 
-// lockProbe records whether the composite stacks were locked for a change
-// while the answer was written.
+// lockProbe tries to begin a change while the answer is written, as far as the
+// client has read it.
 type lockProbe struct {
 	*httptest.ResponseRecorder
-	stacks *routedStacks
+	lock   *gate
 	locked bool
 }
 
-func (p *lockProbe) Write(data []byte) (int, error) {
-	if p.stacks.mu.TryLock() {
-		p.stacks.mu.Unlock()
+func (p *lockProbe) WriteHeader(status int) {
+	soon, stop := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer stop()
+	if release, err := p.lock.write(soon); err == nil {
+		release()
 	} else {
 		p.locked = true
 	}
-	return p.ResponseRecorder.Write(data)
+	p.ResponseRecorder.WriteHeader(status)
 }
 
 // A console that reads slowly must not hold up the next change.
-func TestEmulatorResourcesAnswerWithoutTheStackLock(t *testing.T) {
-	for name, tc := range map[string]struct {
-		page   string
-		status int
-	}{
-		"a list":    {`<R><DescribeStacksResult><Stacks/></DescribeStacksResult></R>`, http.StatusOK},
-		"a failure": {`403|`, http.StatusBadGateway},
-	} {
-		routes := delegatedToEmulator(resourceEmulator(t, map[string]string{askStacks: tc.page}))
-		routes.stacks = &routedStacks{}
-		w := &lockProbe{ResponseRecorder: httptest.NewRecorder(), stacks: routes.stacks}
-		routes.ServeEmulatorResources(w, httptest.NewRequest(http.MethodGet, EmulatorResourcesPath+"cloudformation?region=us-east-1", nil))
-		if w.Code != tc.status || w.locked {
-			t.Errorf("%s: %d, locked %v", name, w.Code, w.locked)
+func TestAListIsAnsweredWithoutTheLock(t *testing.T) {
+	for service, tc := range changeLocks {
+		for page, want := range map[string]int{tc.empty: http.StatusOK, `403|`: http.StatusBadGateway} {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				status, text, refused := strings.Cut(page, "|")
+				if refused {
+					w.WriteHeader(http.StatusForbidden)
+				} else {
+					text = status
+				}
+				_, _ = io.WriteString(w, text)
+			}))
+			defer server.Close()
+			routes := delegatedToEmulator(&localEmulator{host: server.Listener.Addr().String(), key: "EMULATORONLY", secret: "synthetic", transport: server.Client().Transport.(*http.Transport)})
+			routes.stacks = &routedStacks{}
+			w := &lockProbe{ResponseRecorder: httptest.NewRecorder(), lock: tc.lock(routes)}
+			routes.ServeEmulatorResources(w, httptest.NewRequest(http.MethodGet, EmulatorResourcesPath+service+"?region=us-east-1", nil))
+			if w.Code != want || w.locked {
+				t.Errorf("%s: %d, locked %v", service, w.Code, w.locked)
+			}
 		}
 	}
 }
 
 // The wait for a change counts toward the time for the list.
-func TestAListOfStacksStopsWaitingAtItsDeadline(t *testing.T) {
+func TestAListStopsWaitingAtItsDeadline(t *testing.T) {
 	limit := resourceDeadline
 	resourceDeadline = 50 * time.Millisecond
 	defer func() { resourceDeadline = limit }()
-	routes := delegatedToEmulator(resourceEmulator(t, nil))
-	routes.stacks = &routedStacks{}
-	routes.stacks.mu.Lock()
 	type reply struct {
 		code   int
 		answer map[string]any
 	}
-	replies := make(chan reply, 1)
-	go func() {
-		code, answer := askResources(routes, http.MethodGet, EmulatorResourcesPath+"cloudformation?region=us-east-1")
-		replies <- reply{code, answer}
-	}()
-	select {
-	case got := <-replies:
-		routes.stacks.mu.Unlock()
-		if got.code != http.StatusServiceUnavailable || got.answer["error"] != "Another request is using these resources. Try again later." {
-			t.Errorf("%d %v", got.code, got.answer)
+	for service, tc := range changeLocks {
+		routes := delegatedToEmulator(resourceEmulator(t, nil))
+		routes.stacks = &routedStacks{}
+		finish, err := tc.lock(routes).write(briefly(t))
+		if err != nil {
+			t.Fatal(err)
 		}
-	case <-time.After(5 * time.Second):
-		routes.stacks.mu.Unlock()
-		t.Fatal("the list was still waiting after its deadline")
+		replies := make(chan reply, 1)
+		go func() {
+			code, answer := askResources(routes, http.MethodGet, EmulatorResourcesPath+service+"?region=us-east-1")
+			replies <- reply{code, answer}
+		}()
+		select {
+		case got := <-replies:
+			finish()
+			if got.code != http.StatusServiceUnavailable || got.answer["error"] != "Another request is using these resources. Try again later." {
+				t.Errorf("%s: %d %v", service, got.code, got.answer)
+			}
+		case <-time.After(5 * time.Second):
+			finish()
+			t.Fatalf("%s: the list was still waiting after its deadline", service)
+		}
 	}
 }
 
 // A read that nobody waits for any more is no sign of another request.
-func TestAListOfStacksWithoutAnAskerIsNotBusy(t *testing.T) {
+func TestAListWithoutAnAskerIsNotBusy(t *testing.T) {
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
-	for name, locked := range map[string]bool{"free": false, "in use": true} {
-		routes := delegatedToEmulator(resourceEmulator(t, nil))
-		routes.stacks = &routedStacks{}
-		if locked {
-			routes.stacks.mu.Lock()
-		}
-		answered := make(chan *httptest.ResponseRecorder, 1)
-		go func() {
-			w := httptest.NewRecorder()
-			routes.ServeEmulatorResources(w, httptest.NewRequest(http.MethodGet, EmulatorResourcesPath+"cloudformation?region=us-east-1", nil).WithContext(gone))
-			answered <- w
-		}()
-		var w *httptest.ResponseRecorder
-		select {
-		case w = <-answered:
-		case <-time.After(5 * time.Second):
-		}
-		if locked {
-			routes.stacks.mu.Unlock()
-		}
-		if w == nil {
-			t.Fatalf("%s: the list was still waiting although nobody waits for it", name)
-		}
-		if w.Code != http.StatusBadGateway {
-			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+	for service, tc := range changeLocks {
+		for _, locked := range []bool{false, true} {
+			routes := delegatedToEmulator(resourceEmulator(t, nil))
+			routes.stacks = &routedStacks{}
+			finish := func() {}
+			if locked {
+				var err error
+				if finish, err = tc.lock(routes).write(briefly(t)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			answered := make(chan *httptest.ResponseRecorder, 1)
+			go func() {
+				w := httptest.NewRecorder()
+				routes.ServeEmulatorResources(w, httptest.NewRequest(http.MethodGet, EmulatorResourcesPath+service+"?region=us-east-1", nil).WithContext(gone))
+				answered <- w
+			}()
+			w := soon(t, service+", although nobody waits for the list", answered)
+			finish()
+			if w.Code != http.StatusBadGateway {
+				t.Errorf("%s, in use %v: %d %s", service, locked, w.Code, w.Body)
+			}
 		}
 	}
 }
@@ -803,7 +829,7 @@ func TestEmulatorResourcesEndWithTheRequest(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 2 {
 			cancel()
-			<-r.Context().Done()
+			left(t, r)
 			return
 		}
 		_, _ = io.WriteString(w, functionPage("a", 1, "a"))

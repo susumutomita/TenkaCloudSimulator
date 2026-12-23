@@ -22,6 +22,7 @@ type BrowserEndpoints struct {
 	emulator                 *localEmulator
 	apis, domains, discovery map[string]string
 	origins                  map[string]string
+	signIn                   string
 }
 
 const browserRegion = "us-east-1"
@@ -56,7 +57,7 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 	if err != nil {
 		return nil, errInventory
 	}
-	b := &BrowserEndpoints{emulator: e, apis: map[string]string{}, domains: map[string]string{}, discovery: map[string]string{}, origins: viewers, pools: map[string]string{}, receipts: &r.browserReceipts}
+	b := &BrowserEndpoints{emulator: e, apis: map[string]string{}, domains: map[string]string{}, discovery: map[string]string{}, origins: viewers, pools: map[string]string{}, receipts: &r.browserReceipts, signIn: r.signInOrigin}
 	var rest struct {
 		Item []struct {
 			ID                        string
@@ -99,6 +100,9 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 			return nil, errInventory
 		}
 	}
+	// The inventory does not wait while a sign-in has reserved the pools. It
+	// reads only their names and domains, which a sign-in never changes, and one
+	// pool without its MFA requirement must not close every API.
 	pools, err := e.poolOperation(ctx, browserRegion, "ListUserPools", map[string]any{"MaxResults": 32})
 	if err != nil || pools["NextToken"] != nil {
 		return nil, errInventory
@@ -152,7 +156,8 @@ func (b *BrowserEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := browserroute.Handler{
 		Pools: b.pools, Receipts: b.receipts,
 		Host: b.emulator.host, Transport: b.emulator.transport, ResponseLimit: routeObjectLimit,
-		DiscoveryHost: discoveryHost, APIs: b.apis, Domains: b.domains, Discovery: b.discovery, Origins: b.origins,
+		DiscoveryHost: discoveryHost, APIs: b.apis, Domains: b.domains, Discovery: b.discovery, Origins: b.origins, SignIn: b.signIn,
+		Admit: b.emulator.pools.read,
 	}
 	h.ServeHTTP(w, r)
 }

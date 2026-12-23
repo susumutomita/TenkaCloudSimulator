@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "0a2f8ac6c543db18bb77da2b72cdeceabb1149e4",
+  "base_sha": "d440743d7eef5fb9649652c3b93684290da8adf6",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "4eb57062a4f7adcbd5e59d097800b5312faa4eae36c6c87270fd5d2c6a787b6b",
+      "sha256": "0f44871e50f172aa86928e3c34d710ee51566d400fdce182842a6db635885416",
       "disposition": "documentation",
       "reason": "Names the timers, signals and child workflows that the SWF service now has.",
       "models": []
@@ -25,7 +25,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "fc9a42972b55062bbebdc16d66070503eb3b3b5342620577288012846224f270",
+      "sha256": "eae6991ef941ada74c677ed2ae9347190e09498180bd5cab8f3c0237fc5c2e8c",
       "disposition": "documentation",
       "reason": "States which SWF decisions run and when their effects on other executions apply.",
       "models": []
@@ -74,7 +74,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "37b113ebde81c41ca1fe85ba04e043b1cb08d64da5f7ccabf4177443f0766993",
+      "sha256": "50497d877da3110c0f746f383df622573b1ca7f3ab6d48855148d4939116faae",
       "disposition": "formal-infrastructure",
       "reason": "Adds two invariants, four required mutations and two source files to the SWF model.",
       "models": []
@@ -256,7 +256,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "223d7bda633a453efa9c26ea009671e507bbbe1da3e01a51edfd8ccc91baa4c0",
+      "sha256": "6347b45192c1339aad1b5577e3809933f8ef962ed0b5434e4c68ada4ac872a21",
       "disposition": "formal-infrastructure",
       "reason": "Requires the added invariants, mutations and source files of the SWF model.",
       "models": []

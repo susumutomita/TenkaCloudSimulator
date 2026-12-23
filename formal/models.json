@@ -6807,6 +6807,7 @@
         "tools/console/src/main.jsx",
         "tools/console/src/organizations.jsx",
         "tools/console/src/organizations.mjs",
+        "tools/console/src/request-failure.mjs",
         "tools/console/src/resource-group-members.jsx",
         "tools/console/test/emulator-resources.test.mjs",
         "tools/console/test/mounted-console.mjs"
@@ -60255,7 +60256,7 @@
       "id": "RoutedStackOwnership",
       "model": "formal/RoutedStackOwnership.tla",
       "config": "formal/RoutedStackOwnership.cfg",
-      "bounds": "One opted-in inline CREATE, two same-name stack and change generations, one composite delegated readiness and physical binding check, one edge policy, one external logging receipt, and four publication facets. Checks include an invalid version, name conflict, bad destination or output, later provider failure, and replacement or disappearance of a logging configuration. Snapshot membership checks both stack generations with symbolic uniqueness and readiness.",
+      "bounds": "One opted-in inline CREATE whose creation and execution can stay without an answer and are then sent again, two same-name stack and change generations, one composite delegated readiness and physical binding check, one edge policy, one external logging receipt, and four publication facets. Every read and the Put can stay without an answer, a check can be about the other stack, and such a Put can have stored its configuration or not. Checks include an invalid version, name conflict, bad destination or output, later provider failure, and replacement or disappearance of a logging configuration. A rollback waits until the requests that a deletion causes can arrive. Snapshot membership checks both stack generations with symbolic uniqueness and readiness.",
       "properties": [
         "TypeOK",
         "BoundChangeIdentity",
@@ -60266,7 +60267,12 @@
         "AtomicPublication",
         "OwnLogRemoval",
         "FencedStackDeletion",
-        "SnapshotOwnership"
+        "SnapshotOwnership",
+        "NoForgottenLog",
+        "SilenceKeepsStack",
+        "ExecutedOnce",
+        "NoForgottenStack",
+        "DeliveredDeletion"
       ],
       "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation.",
       "source_scope": [
@@ -60276,7 +60282,12 @@
         "internal/aws/routed_edge.go",
         "internal/aws/routed_edge_plan.go",
         "internal/aws/routed_waf_logging.go",
-        "internal/aws/edge_waf_policy.go"
+        "internal/aws/edge_waf_policy.go",
+        "internal/aws/routed_edge_test.go",
+        "internal/aws/routed_stack_wait_test.go",
+        "internal/aws/routed_waf_logging_test.go",
+        "internal/aws/emulator_resources.go",
+        "internal/aws/routed_stack_life_test.go"
       ],
       "mutants": [
         {
@@ -60339,8 +60350,8 @@
           "expect_invariant": "NoCrossAdoption",
           "edits": [
             {
-              "old": "IF s.log = None",
-              "new": "IF s.log \\in {None, \"same\"}",
+              "old": "Vacant == s.log = None",
+              "new": "Vacant == s.log \\in {None, \"same\"}",
               "count": 1
             }
           ]
@@ -60432,6 +60443,94 @@
               "count": 1
             }
           ]
+        },
+        {
+          "id": "RollBackInSilence",
+          "edits": [
+            {
+              "old": "/\\ s' = Unanswered",
+              "new": "/\\ s' = Rollback(\"silence\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SilenceKeepsStack"
+        },
+        {
+          "id": "AdoptUnsentLog",
+          "edits": [
+            {
+              "old": "IF s.wrote /\\ s.log = \"ours\"",
+              "new": "IF s.log # \"other\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VerifiedLoggingOwner"
+        },
+        {
+          "id": "ForgetUnansweredPut",
+          "edits": [
+            {
+              "old": "[s EXCEPT !.log = log, !.wrote = TRUE, !.owned = TRUE]",
+              "new": "[s EXCEPT !.log = log, !.wrote = TRUE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoForgottenLog"
+        },
+        {
+          "id": "RollBackForForeignReply",
+          "edits": [
+            {
+              "old": "THEN Rollback(\"refusal\") ELSE Unanswered",
+              "new": "THEN Rollback(\"refusal\") ELSE Rollback(\"silence\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SilenceKeepsStack"
+        },
+        {
+          "id": "ForgetUnprovenStack",
+          "edits": [
+            {
+              "old": "NothingMade == ~s.made",
+              "new": "NothingMade == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoForgottenStack"
+        },
+        {
+          "id": "ExecuteAgainBlindly",
+          "edits": [
+            {
+              "old": "InReview == s.runs = 0",
+              "new": "InReview == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExecutedOnce"
+        },
+        {
+          "id": "TrustReviewedStack",
+          "edits": [
+            {
+              "old": "/\\ s.phase = \"executing\" /\\ ~InReview",
+              "new": "/\\ s.phase = \"executing\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReadyPhysicalBindings"
+        },
+        {
+          "id": "DeleteBeforeDelivery",
+          "edits": [
+            {
+              "old": "Arrives == s.delivered",
+              "new": "Arrives == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeliveredDeletion"
         }
       ]
     },
@@ -60738,12 +60837,14 @@
         "NoFallback",
         "IssuerDecides"
       ],
-      "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior.",
+      "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior.",
       "source_scope": [
         "internal/aws/routed_role.go",
         "internal/aws/service_routes.go",
         "internal/aws/sts_signature.go",
-        "internal/server/access_sdk.go"
+        "internal/server/access_sdk.go",
+        "internal/aws/routed_role_wait_test.go",
+        "internal/aws/routed_role_test.go"
       ],
       "mutants": [
         {
@@ -60983,7 +61084,7 @@
       "id": "RoutedPoolMFA",
       "model": "formal/RoutedPoolMFA.tla",
       "config": "formal/RoutedPoolMFA.cfg",
-      "bounds": "One opted-in inline user pool CREATE, two requested MFA modes, five plan and five binding classes, three client inventory outcomes, one policy write and twelve possible readback configurations. Read failure, parent rollback and failed cleanup can occur.",
+      "bounds": "One opted-in inline user pool CREATE that is sent again while no answer has named the stack, two requested MFA modes, five plan and five binding classes, three client inventory outcomes, one policy write and twelve possible readback configurations. A binding of another stack changes nothing. Each step after the binding can also stay without an answer and is then repeated. A deletion by the caller while the stack waits, parent rollback and failed cleanup can occur.",
       "properties": [
         "TypeOK",
         "ExplicitCreate",
@@ -60991,7 +61092,8 @@
         "EmptyInventory",
         "AcknowledgedWrite",
         "ExactReadback",
-        "RollbackFence"
+        "RollbackFence",
+        "SilenceKeepsStack"
       ],
       "limits": "Finite safety checks for a serialized creation. Plan validation, pool ownership, client inventory and provider responses are symbolic. The model excludes concurrent changes, wire encoding, IAM, actual TOTP enrollment and sign-in, cleanup progress, restart recovery and equivalence to the Go implementation.",
       "source_scope": [
@@ -60999,7 +61101,9 @@
         "internal/aws/routed_role.go",
         "internal/aws/routed_stacks.go",
         "internal/aws/routed_stack_resources.go",
-        "internal/aws/service_routes.go"
+        "internal/aws/service_routes.go",
+        "internal/aws/routed_pool_mfa_test.go",
+        "internal/aws/routed_stack_life_test.go"
       ],
       "mutants": [
         {
@@ -61155,6 +61259,39 @@
               "count": 1
             }
           ]
+        },
+        {
+          "id": "RollBackInSilence",
+          "edits": [
+            {
+              "old": "{Unanswered, Abort(\"refusal\")}",
+              "new": "{Abort(\"silence\")}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SilenceKeepsStack"
+        },
+        {
+          "id": "RollBackForForeignReply",
+          "edits": [
+            {
+              "old": "IF pool = \"foreign-stack\" THEN s ELSE",
+              "new": "IF pool = \"foreign-stack\" THEN Abort(\"silence\") ELSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SilenceKeepsStack"
+        },
+        {
+          "id": "AbortUnnamedStack",
+          "edits": [
+            {
+              "old": "s.phase \\in {\"creating\", \"bound\"} /\\ s' = Abort(\"deletion\")",
+              "new": "s.phase \\in {\"unproven\", \"creating\", \"bound\"} /\\ s' = Abort(\"deletion\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RollbackFence"
         }
       ]
     },
@@ -61243,7 +61380,7 @@
       "id": "LocalBrowserAdmission",
       "model": "formal/LocalBrowserAdmission.tla",
       "config": "formal/LocalBrowserAdmission.cfg",
-      "bounds": "Two eligible service providers, one deferred enrollment, eleven classified requests and two opt-in states. One gateway host with four protocol classes, two uniqueness and two endpoint status values. Four credential operation classes and five Boolean admission conditions.",
+      "bounds": "Two eligible service providers, one deferred enrollment, fifteen classified requests and two opt-ins, one for the browser and one for the federated sign-in. One gateway host with four protocol classes, two uniqueness and two endpoint status values. Seven credential operation classes, four body classes and five Boolean admission conditions.",
       "properties": [
         "TypeOK",
         "OneBinding",
@@ -61405,6 +61542,61 @@
             }
           ],
           "expect_invariant": "CredentialAdmission"
+        },
+        {
+          "id": "DropDelete",
+          "edits": [
+            {
+              "old": "IF kind \\in {\"GET\", \"DELETE\"} THEN",
+              "new": "IF kind = \"GET\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialAdmission"
+        },
+        {
+          "id": "DropPatch",
+          "edits": [
+            {
+              "old": "ELSE kind \\in {\"POST\", \"PUT\", \"PATCH\"}",
+              "new": "ELSE kind \\in {\"POST\", \"PUT\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialAdmission"
+        },
+        {
+          "id": "RequireBody",
+          "edits": [
+            {
+              "old": "body \\in {\"none\", \"json\"}\nRelay",
+              "new": "body = \"json\"\nRelay",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialAdmission"
+        },
+        {
+          "id": "AcceptAnyBody",
+          "edits": [
+            {
+              "old": "body \\in {\"none\", \"json\"}\nRelay",
+              "new": "TRUE\nRelay",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CredentialAdmission"
+        },
+        {
+          "id": "LogoutWithoutSignIn",
+          "edits": [
+            {
+              "old": "enabled /\\ signin /\\ request'",
+              "new": "enabled /\\ request'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedNavigation"
         }
       ]
     },
@@ -75613,7 +75805,7 @@
       "id": "AWSDelegationPolicy",
       "model": "formal/AWSDelegationPolicy.tla",
       "config": "formal/AWSDelegationPolicy.cfg",
-      "bounds": "One policy with every combination of permitted owners for a service, its separately routable group, the stack service and one resource type, one optional route with either implementer, known or unknown names, and at most one request.",
+      "bounds": "One policy with every combination of permitted owners for a service, its separately routable group, the stack service and one resource type that Tenka can or cannot prepare, one optional route with either implementer, known or unknown names, and at most one request.",
       "properties": [
         "TypeOK",
         "OpenDecided",
@@ -75625,8 +75817,9 @@
       ],
       "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport.",
       "source_scope": [
-        "cmd/simulator/main.go",
         "cmd/simulator/delegation_test.go",
+        "cmd/simulator/main.go",
+        "cmd/simulator/main_test.go",
         "go.mod",
         "go.sum",
         "internal/aws/delegation/policy.go",
@@ -75638,6 +75831,7 @@
         "internal/aws/delegation_file_unix_test.go",
         "internal/aws/delegation_routes.go",
         "internal/aws/delegation_routes_test.go",
+        "internal/aws/provision/template.go",
         "internal/aws/service_routes.go"
       ],
       "mutants": [
@@ -75700,8 +75894,8 @@
           "id": "SplitStack",
           "edits": [
             {
-              "old": "StackAllowed == permits[\"resource\"] = permits[\"stacks\"]",
-              "new": "StackAllowed == TRUE",
+              "old": "permits[\"resource\"] = {\"tenka\"} /\\ prepared",
+              "new": "permits[\"resource\"] = {\"tenka\"}",
               "count": 1
             }
           ],
@@ -76022,6 +76216,472 @@
             }
           ],
           "expect_invariant": "DenyReason"
+        }
+      ]
+    },
+    {
+      "id": "FederatedPoolSignIn",
+      "model": "formal/FederatedPoolSignIn.tla",
+      "config": "formal/FederatedPoolSignIn.cfg",
+      "bounds": "One SAML request of one browser for one pool that requires MFA, up to two answers with a valid or invalid assertion from the same or another browser, and a trigger that allows or refuses the user. The owner can refuse each change and each repair, or make it and lose the answer. The simulator can stop between any two steps, the operator can turn MFA off while it is stopped, and it can start again.",
+      "properties": [
+        "TypeOK",
+        "ValidAnswerOnly",
+        "OwnBrowserOnly",
+        "TriggerObeyed",
+        "OneUse",
+        "LiftIsMarked",
+        "CodeAfterRestore",
+        "RefusedAfterRestore",
+        "ChoiceStays"
+      ],
+      "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded.",
+      "source_scope": [
+        "cmd/simulator/local_browser.go",
+        "cmd/simulator/local_browser_test.go",
+        "cmd/simulator/local_signin.go",
+        "cmd/simulator/main.go",
+        "internal/aws/browser_endpoints.go",
+        "internal/aws/browserroute/handler.go",
+        "internal/aws/cognitoidp/federated_import.go",
+        "internal/aws/cognitoidp/federated_import_test.go",
+        "internal/aws/cognitoidp/federated_logout.go",
+        "internal/aws/cognitoidp/federated_signin.go",
+        "internal/aws/cognitoidp/federated_signin_test.go",
+        "internal/aws/cognitoidp/federated_user.go",
+        "internal/aws/cognitoidp/federation_metadata.go",
+        "internal/aws/cognitoidp/hosted_browser.go",
+        "internal/aws/cognitoidp/hosted_completion.go",
+        "internal/aws/cognitoidp/hosted_logout.go",
+        "internal/aws/cognitoidp/hosted_saml.go",
+        "internal/aws/delegation_routes.go",
+        "internal/aws/provision_channel.go",
+        "internal/aws/routed_federation_test.go",
+        "internal/aws/routed_import_test.go",
+        "internal/aws/routed_pool_mfa.go",
+        "internal/aws/routed_role.go",
+        "internal/aws/routed_signin.go",
+        "internal/aws/routed_signin_test.go",
+        "internal/aws/routed_signin_unix_test.go",
+        "internal/aws/routed_stacks.go",
+        "internal/aws/service_routes.go"
+      ],
+      "mutants": [
+        {
+          "id": "AcceptInvalidAnswer",
+          "edits": [
+            {
+              "old": "Accepts == answer.valid",
+              "new": "Accepts == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ValidAnswerOnly"
+        },
+        {
+          "id": "AcceptAnyBrowser",
+          "edits": [
+            {
+              "old": "Takes(a) == pending /\\ a.own",
+              "new": "Takes(a) == pending",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnBrowserOnly"
+        },
+        {
+          "id": "IgnoreTrigger",
+          "edits": [
+            {
+              "old": "TriggerAllows == answer.allowed",
+              "new": "TriggerAllows == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TriggerObeyed"
+        },
+        {
+          "id": "KeepUsedRequest",
+          "edits": [
+            {
+              "old": "THEN pending' = FALSE /\\ answer' = a",
+              "new": "THEN pending' = pending /\\ answer' = a",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneUse"
+        },
+        {
+          "id": "LiftWithoutMark",
+          "edits": [
+            {
+              "old": "phase' = \"marked\" /\\ mark' = TRUE",
+              "new": "phase' = \"marked\" /\\ mark' = mark",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiftIsMarked"
+        },
+        {
+          "id": "ReturnCodeBeforeRestore",
+          "edits": [
+            {
+              "old": "phase' \\in {\"signed\", \"failed\"}",
+              "new": "phase' \\in {\"done\", \"failed\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CodeAfterRestore"
+        },
+        {
+          "id": "OverwriteOperatorChoice",
+          "edits": [
+            {
+              "old": "Restored == IF mfa = \"OPTIONAL\" THEN \"ON\" ELSE mfa",
+              "new": "Restored == \"ON\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ChoiceStays"
+        },
+        {
+          "id": "GiveUpRestore",
+          "edits": [
+            {
+              "old": "mfa' \\in {mfa, Restored} /\\ phase' = \"repairing\"",
+              "new": "mfa' \\in {mfa, Restored} /\\ phase' = \"refused\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedAfterRestore"
+        },
+        {
+          "id": "UnmarkFailedRecovery",
+          "edits": [
+            {
+              "old": "mfa' \\in {mfa, Restored} /\\ mark' = mark",
+              "new": "mfa' \\in {mfa, Restored} /\\ mark' = FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "LiftIsMarked"
+        },
+        {
+          "id": "CountCodeBeforeRestore",
+          "edits": [
+            {
+              "old": "/\\ phase' \\in {\"signed\", \"failed\"}\n  /\\ UNCHANGED <<pending, answer, deliveries, takes, codes, pool, up>>",
+              "new": "/\\ phase' \\in {\"signed\", \"failed\"} /\\ codes' = 1\n  /\\ UNCHANGED <<pending, answer, deliveries, takes, pool, up>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CodeAfterRestore"
+        },
+        {
+          "id": "TakeAfterRefusal",
+          "edits": [
+            {
+              "old": "Takes(a) == pending /\\ a.own",
+              "new": "Takes(a) == (pending \\/ phase = \"refused\") /\\ a.own",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneUse"
+        },
+        {
+          "id": "AcceptEmptyStranger",
+          "edits": [
+            {
+              "old": "Takes(a) == pending /\\ a.own",
+              "new": "Takes(a) == pending /\\ (a.own \\/ a = NoAnswer)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnBrowserOnly"
+        }
+      ]
+    },
+    {
+      "id": "StackPreparation",
+      "model": "formal/StackPreparation.tla",
+      "config": "formal/StackPreparation.cfg",
+      "bounds": "One stack request from the operator or one assumed role with a valid or forged signature, inline or stored in an object the caller can or cannot read. Content that the emulator has, that Tenka can supply, or that neither has, with or without a software token pool, whose messages arrive through a queue that serves or not. The stack before the request, at rest or not, with such a pool in its template, with one that no template names, or without one. Then one message that creates a resource, ends one without work or removes the files of one, with the pinned or another answer host for the stack's own resource or a foreign one, whose change is confirmed or fails, from a prepared template or not, while Tenka still works for an earlier message. A bucket that the role of a deployment's function may not change counts as foreign.",
+      "properties": [
+        "TypeOK",
+        "VerifiedFirst",
+        "CallerReads",
+        "CallerSigns",
+        "MinimalChange",
+        "NoGapSent",
+        "OriginalReadback",
+        "PinnedAnswer",
+        "HonestAnswer",
+        "AnsweredBeforeAck",
+        "OwnPoolOnly",
+        "ServedStack",
+        "GenuineDisplaces"
+      ],
+      "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior.",
+      "source_scope": [
+        "cmd/simulator/main.go",
+        "internal/aws/provision/bucket_deployment.go",
+        "internal/aws/provision/bucket_deployment_test.go",
+        "internal/aws/provision/content_types.txt",
+        "internal/aws/provision/fault.go",
+        "internal/aws/provision/node.go",
+        "internal/aws/provision/node_compat.cjs",
+        "internal/aws/provision/node_test.go",
+        "internal/aws/provision/pydantic_core.py",
+        "internal/aws/provision/python.go",
+        "internal/aws/provision/python_pkgutil.py",
+        "internal/aws/provision/python_test.go",
+        "internal/aws/provision/template.go",
+        "internal/aws/provision/template_test.go",
+        "internal/aws/provision_channel.go",
+        "internal/aws/provision_deployment.go",
+        "internal/aws/provision_deployment_test.go",
+        "internal/aws/provision_requests_test.go",
+        "internal/aws/provision_stacks.go",
+        "internal/aws/provision_stacks_test.go",
+        "internal/aws/role_policies.go",
+        "internal/aws/role_policies_test.go",
+        "internal/aws/routed_role.go",
+        "internal/aws/routed_role_test.go",
+        "internal/aws/routed_role_wait_test.go",
+        "internal/aws/routed_stacks.go",
+        "internal/aws/service_routes.go"
+      ],
+      "mutants": [
+        {
+          "id": "SkipVerification",
+          "edits": [
+            {
+              "old": "SignatureAccepted == caller.signature = \"valid\"",
+              "new": "SignatureAccepted == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VerifiedFirst"
+        },
+        {
+          "id": "ReadAsOperator",
+          "edits": [
+            {
+              "old": "ReadAs == caller.identity",
+              "new": "ReadAs == \"operator\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CallerReads"
+        },
+        {
+          "id": "RecordOperatorRead",
+          "edits": [
+            {
+              "old": "reader' = IF ReadAllowed THEN ReadAs ELSE \"none\"",
+              "new": "reader' = IF ReadAllowed THEN \"operator\" ELSE \"none\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CallerReads"
+        },
+        {
+          "id": "SignAsOperator",
+          "edits": [
+            {
+              "old": "signer' = caller.identity",
+              "new": "signer' = \"operator\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CallerSigns"
+        },
+        {
+          "id": "RewriteEveryTemplate",
+          "edits": [
+            {
+              "old": "Changes == template.gap = \"supplied\" \\/ template.pool",
+              "new": "Changes == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "MinimalChange"
+        },
+        {
+          "id": "SendWithGap",
+          "edits": [
+            {
+              "old": "Suppliable == template.gap # \"missing\"",
+              "new": "Suppliable == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoGapSent"
+        },
+        {
+          "id": "ReturnPreparedTemplate",
+          "edits": [
+            {
+              "old": "readback' = \"original\"",
+              "new": "readback' = stack",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OriginalReadback"
+        },
+        {
+          "id": "AnswerAnyHost",
+          "edits": [
+            {
+              "old": "Destination == message.host = \"pinned\"",
+              "new": "Destination == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PinnedAnswer"
+        },
+        {
+          "id": "ReportFailureAsSuccess",
+          "edits": [
+            {
+              "old": "message.kind = \"delete\" \\/ applied = \"confirmed\" THEN",
+              "new": "message.kind = \"delete\" \\/ applied # \"no\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HonestAnswer"
+        },
+        {
+          "id": "AcknowledgeFirst",
+          "edits": [
+            {
+              "old": "Finished == answer # \"none\" \\/ message.host # \"pinned\"",
+              "new": "Finished == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AnsweredBeforeAck"
+        },
+        {
+          "id": "ApplyToForeignPool",
+          "edits": [
+            {
+              "old": "PoolOwned == message.own",
+              "new": "PoolOwned == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnPoolOnly"
+        },
+        {
+          "id": "AnswerRemovalUnconfirmed",
+          "edits": [
+            {
+              "old": "message.kind = \"delete\" \\/ applied = \"confirmed\" THEN",
+              "new": "message.kind # \"apply\" \\/ applied = \"confirmed\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HonestAnswer"
+        },
+        {
+          "id": "ForgetVerification",
+          "edits": [
+            {
+              "old": "verified' = SignatureAccepted",
+              "new": "verified' = FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VerifiedFirst"
+        },
+        {
+          "id": "SendWithoutQueue",
+          "edits": [
+            {
+              "old": "MessagesArrive == ~CanAsk \\/ queue = \"serving\"",
+              "new": "MessagesArrive == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServedStack"
+        },
+        {
+          "id": "ForgetPresentTemplate",
+          "edits": [
+            {
+              "old": "CanAsk == template.pool \\/ present.pool \\/ ~present.rest",
+              "new": "CanAsk == template.pool \\/ ~present.rest",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServedStack"
+        },
+        {
+          "id": "TrustUnfinishedStack",
+          "edits": [
+            {
+              "old": "CanAsk == template.pool \\/ present.pool \\/ ~present.rest",
+              "new": "CanAsk == template.pool \\/ present.pool",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServedStack"
+        },
+        {
+          "id": "DisplaceByForgery",
+          "edits": [
+            {
+              "old": "Displaces == Genuine /\\ Destination",
+              "new": "Displaces == Destination",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GenuineDisplaces"
+        },
+        {
+          "id": "AnswerForgery",
+          "edits": [
+            {
+              "old": "IF ~Genuine THEN",
+              "new": "IF FALSE THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HonestAnswer"
+        },
+        {
+          "id": "DisplaceForAnotherHost",
+          "edits": [
+            {
+              "old": "Displaces == Genuine /\\ Destination",
+              "new": "Displaces == Genuine",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GenuineDisplaces"
+        },
+        {
+          "id": "AnswerDuringEarlierWork",
+          "edits": [
+            {
+              "old": "(earlier = \"ended\" /\\ (message.kind = ",
+              "new": "((message.kind = ",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HonestAnswer"
+        },
+        {
+          "id": "AskOnlyForHidden",
+          "edits": [
+            {
+              "old": "CanAsk == template.pool \\/ present.pool \\/ ~present.rest",
+              "new": "CanAsk == template.pool \\/ present.pool \\/ present.hidden",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServedStack"
         }
       ]
     }
