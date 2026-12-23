@@ -1,0 +1,490 @@
+{
+ "checks": [
+  {
+   "id": "vet",
+   "cmd": "go vet ./internal/aws/... ./internal/server ./cmd/simulator"
+  },
+  {
+   "id": "vet-linux",
+   "cmd": "GOOS=linux go vet ./internal/aws/... ./internal/server ./cmd/simulator"
+  },
+  {
+   "id": "vet-windows",
+   "cmd": "GOOS=windows go vet ./internal/aws/... ./internal/server ./cmd/simulator"
+  },
+  {
+   "id": "test-aws",
+   "cmd": "go test ./internal/aws/... -count=1 -timeout 30m"
+  },
+  {
+   "id": "test-server",
+   "cmd": "go test ./internal/server ./cmd/simulator -count=1 -timeout 30m"
+  },
+  {
+   "id": "race-aws",
+   "cmd": "go test -race ./internal/aws/... -count=1 -timeout 60m"
+  },
+  {
+   "id": "race-server",
+   "cmd": "go test -race ./internal/server ./cmd/simulator -count=1 -timeout 60m"
+  },
+  {
+   "id": "node",
+   "cmd": "node --test test/lambda/node-compat.test.mjs"
+  },
+  {
+   "id": "pydantic",
+   "cmd": "python3 test/lambda/test_pydantic_core.py"
+  }
+ ],
+ "breaks": [
+  {
+   "id": "G07a",
+   "file": "internal/aws/provision/template.go",
+   "old": "return holds(root, sealProperty)",
+   "new": "return root != nil && bytes.Contains(text, []byte(sealProperty))",
+   "cmd": "go test ./internal/aws/provision -run 'TestEverySpellingOfAPreparedResourceAsksTenka' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G07b",
+   "file": "internal/aws/provision_channel.go",
+   "old": "needed := provision.AsksTenka(template)",
+   "new": "needed := false && provision.AsksTenka(template)",
+   "cmd": "go test ./internal/aws -run 'TestASavedTemplateIsSentOnlyIfItsRequestsArrive' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G07c",
+   "file": "internal/aws/provision_channel.go",
+   "old": "if err != nil || provision.AsksTenka(template) {",
+   "new": "if err != nil || false && provision.AsksTenka(template) {",
+   "cmd": "go test ./internal/aws -run 'TestAChangeIsSentOnlyIfItsRequestsArrive' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G08",
+   "file": "internal/aws/service_routes.go",
+   "old": "template == nil && (action",
+   "new": "(template == nil || true) && (action",
+   "cmd": "go test ./internal/aws -run 'TestATemplateObjectIsReadOncePerRequest' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G09",
+   "file": "internal/aws/provision_stacks.go",
+   "old": "if question.Get(\"TemplateStage\") == \"Processed\" {",
+   "new": "if false {",
+   "cmd": "go test ./internal/aws -run 'TestATemplateWithATransformComesBackAsItWas' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G10a",
+   "file": "internal/aws/routed_stack_plan.go",
+   "old": "if !routedStackHasType(root, kind) ||",
+   "new": "if !strings.Contains(template, kind) ||",
+   "cmd": "go test ./internal/aws -run 'TestRoutedPoolMFAPlan' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G10b",
+   "file": "internal/aws/routed_stack_plan.go",
+   "old": "!routedStackAny(root, \"\", func(_ string, n *yaml.Node) bool { return n.Value == value })",
+   "new": "!strings.Contains(template, value)",
+   "cmd": "go test ./internal/aws -run 'TestRoutedPoolMFAPlan|TestAFactorWithAnEscape' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G10c",
+   "file": "internal/aws/routed_stack_plan.go",
+   "old": "if strings.Contains(template, kind) && strings.Contains(template, value) {",
+   "new": "if false {",
+   "cmd": "go test ./internal/aws -run 'TestRoutedPoolMFAPlan|TestPlanRouted' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G10d",
+   "file": "internal/aws/routed_pool_mfa.go",
+   "old": "return key == \"Fn::Transform\" || n.Tag == \"!Transform\"",
+   "new": "return key == \"Fn::Transform\"",
+   "cmd": "go test ./internal/aws -run 'TestRoutedPoolMFAPlan' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G10e",
+   "file": "internal/aws/routed_pool_mfa.go",
+   "old": "return key == \"Fn::Transform\" || n.Tag == \"!Transform\"",
+   "new": "return n.Tag == \"!Transform\"",
+   "cmd": "go test ./internal/aws -run 'TestRoutedPoolMFAPlan' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G11a",
+   "file": "internal/aws/routed_pool_mfa.go",
+   "old": "\tfor p.done < len(ids)*len(steps) {",
+   "new": "\tp.done -= p.done % len(steps)\n\tfor p.done < len(ids)*len(steps) {",
+   "cmd": "go test ./internal/aws -run 'TestASlowCompositeStackFinishesOverSeveralRequests' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G11b",
+   "file": "internal/aws/routed_waf_logging.go",
+   "old": "\terr := log.change(",
+   "new": "\tctx = context.WithoutCancel(ctx)\n\terr := log.change(",
+   "cmd": "go test ./internal/aws -run 'TestALoggingChangeHasTheTimeOfItsRequest' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G12a",
+   "file": "internal/aws/routed_stacks.go",
+   "old": "p.lost == fields.Encode()",
+   "new": "p.lost != \"\"",
+   "cmd": "go test ./internal/aws -run 'TestAnExecutionIsRepeatedOnlyAfterALookAtTheStack' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G12b",
+   "file": "internal/aws/routed_stacks.go",
+   "old": "if p.changeID == \"\" || change == \"\" || fields.Get(\"DisableRollback\") == \"true\" {",
+   "new": "if p.changeID == \"\" || fields.Get(\"DisableRollback\") == \"true\" {",
+   "cmd": "go test ./internal/aws -run 'TestAnExecutionIsRepeatedOnlyAfterALookAtTheStack' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G12c",
+   "file": "internal/aws/routed_stacks.go",
+   "old": "if p.changeID == \"\" || change == \"\" || fields.Get(\"DisableRollback\") == \"true\" {",
+   "new": "if p.changeID == \"\" || change == \"\" {",
+   "cmd": "go test ./internal/aws -run 'TestAnExecutionIsRepeatedOnlyAfterALookAtTheStack' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G12d",
+   "file": "internal/aws/routed_stacks.go",
+   "old": "\t\tif action == \"ExecuteChangeSet\" {\n\t\t\t// With both IDs",
+   "new": "\t\tif false {\n\t\t\t// With both IDs",
+   "cmd": "go test ./internal/aws -run 'TestAStackSurvivesAnExecutionWithoutAnAnswer|TestAnExecutionIsRepeated' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G12e",
+   "file": "internal/aws/routed_stacks.go",
+   "old": "\t\tif action == \"ExecuteChangeSet\" {\n\t\t\t// With both IDs",
+   "new": "\t\tif action != \"\" {\n\t\t\t// With both IDs",
+   "cmd": "go test ./internal/aws -run 'TestRoutedEdgeLifecycle' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G13a",
+   "file": "internal/aws/routed_stacks.go",
+   "old": "(!p.running || p.inReview(ctx, e))",
+   "new": "!p.running",
+   "cmd": "go test ./internal/aws -run 'TestAChangeSetThatIsGoneFreesItsNames' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G13b",
+   "file": "internal/aws/routed_stacks.go",
+   "old": "(!p.running || p.inReview(ctx, e))",
+   "new": "true",
+   "cmd": "go test ./internal/aws -run 'TestAChangeSetThatIsGoneFreesItsNames' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G13c",
+   "file": "internal/aws/routed_stacks.go",
+   "old": "return err == nil && stack.Stacks[0].Status == stackInReview",
+   "new": "return err != nil || stack.Stacks[0].Status == stackInReview",
+   "cmd": "go test ./internal/aws -run 'TestAChangeSetThatIsGoneFreesItsNames' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G15",
+   "file": "internal/aws/routed_stacks.go",
+   "old": "\tif p, err := rs.match(region, stack, change, false); p != nil || err != nil {\n\t\treturn p, err\n\t}\n\treturn rs.match(region, stack, change, true)",
+   "new": "\tif p, err := rs.match(region, stack, change, true); p != nil || err != nil {\n\t\treturn p, err\n\t}\n\treturn rs.match(region, stack, change, false)",
+   "cmd": "go test ./internal/aws -run 'TestRoutedStackOwnership|TestAnExactARN' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G16a",
+   "file": "internal/aws/routed_stacks.go",
+   "old": "if status == http.StatusOK && !p.confirmDeletion(ctx, e) {",
+   "new": "if status == http.StatusOK && len(p.poolMFA) != 0 && !p.confirmDeletion(ctx, e) {",
+   "cmd": "go test ./internal/aws -run 'TestADeletionNeedsItsConfirmation' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G16b",
+   "file": "internal/aws/routed_stacks.go",
+   "old": "\t\t\t}\n\t\tdefault:\n\t\t\treturn false\n\t\t}\n\t}\n}\n\nfunc (p *routedPlan) inReview",
+   "new": "\t\t\t}\n\t\tdefault:\n\t\t\treturn true\n\t\t}\n\t}\n}\n\nfunc (p *routedPlan) inReview",
+   "cmd": "go test ./internal/aws -run 'TestADeletionNeedsItsConfirmation' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G16c",
+   "file": "internal/aws/routed_stacks.go",
+   "old": "return errors.Is(err, errStackGone)",
+   "new": "return true",
+   "cmd": "go test ./internal/aws -run 'TestADeletionNeedsItsConfirmation' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G14a",
+   "file": "internal/aws/service_routes.go",
+   "old": "release, err := routes.stacks.admit(ctx, s.region, stack)\n\t\tif err != nil {\n\t\t\tcfnError(w, err)\n\t\t\treturn true\n\t\t}\n\t\tdefer release()",
+   "new": "release, err := routes.stacks.admit(ctx, s.region, stack)\n\t\tif err != nil {\n\t\t\tcfnError(w, err)\n\t\t\treturn true\n\t\t}\n\t\trelease()",
+   "cmd": "go test ./internal/aws -run 'TestNoCompositeStackBeginsDuringAnEarlierQuestion' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G14b",
+   "file": "internal/aws/routed_role.go",
+   "old": "release, err := routes.stacks.admit(ctx, sig.region, stack)\n\t\tif err != nil {\n\t\t\tcfnError(w, err)\n\t\t\treturn true\n\t\t}\n\t\tdefer release()",
+   "new": "release, err := routes.stacks.admit(ctx, sig.region, stack)\n\t\tif err != nil {\n\t\t\tcfnError(w, err)\n\t\t\treturn true\n\t\t}\n\t\trelease()",
+   "cmd": "go test ./internal/aws -run 'TestNoCompositeStackBeginsDuringAnEarlierQuestion' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G14c",
+   "file": "internal/aws/service_routes.go",
+   "old": "if s.service == \"cloudformation\" && routes.stacks != nil {",
+   "new": "if false {",
+   "cmd": "go test ./internal/aws -run 'TestARequestForAStackThatBegan|TestNoCompositeStackBegins' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G14d",
+   "file": "internal/aws/routed_role.go",
+   "old": "if sig.service == \"cloudformation\" && routes.stacks != nil {",
+   "new": "if false {",
+   "cmd": "go test ./internal/aws -run 'TestARequestForAStackThatBegan|TestNoCompositeStackBegins' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G14e",
+   "file": "internal/aws/routed_stacks.go",
+   "old": "if err != nil || p != nil || rs.partialRead(region, fields) {\n\t\trelease()",
+   "new": "if err != nil || p != nil || rs.partialRead(region, fields) {",
+   "cmd": "go test ./internal/aws -run 'TestARequestForAStackThatBegan' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G14f",
+   "file": "internal/aws/routed_stacks.go",
+   "old": "if err != nil || p != nil || rs.partialRead(region, fields) {",
+   "new": "if err != nil || false && p != nil || rs.partialRead(region, fields) {",
+   "cmd": "go test ./internal/aws -run 'TestARequestForAStackThatBegan|TestRoutedRoleConfiguration' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G14g",
+   "file": "internal/aws/routed_stacks.go",
+   "old": "if err != nil || p != nil || rs.partialRead(region, fields) {",
+   "new": "if err != nil || p != nil {",
+   "cmd": "go test ./internal/aws -run 'TestRoutedRoleCompositeReads|TestAnIDShowsNoUnfinishedStack' -count=1 -timeout 300s"
+  },
+  {
+   "id": "G14h",
+   "file": "internal/aws/routed_role.go",
+   "old": "if errors.Is(err, errStackReserved) {",
+   "new": "if false && errors.Is(err, errStackReserved) {",
+   "cmd": "go test ./internal/aws -run 'TestRoutedRoleConfiguration' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-01",
+   "file": "internal/aws/provision_deployment.go",
+   "old": "case !d.forward: //",
+   "new": "case false: //",
+   "cmd": "go test ./internal/aws -run 'TestTheLogSays' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-02",
+   "file": "internal/aws/provision_deployment.go",
+   "old": "case request.RequestType == \"Update\" && (strings",
+   "new": "case false && (strings",
+   "cmd": "go test ./internal/aws -run 'TestTheLogSays|TestAMoveBetweenOverlapping' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-03",
+   "file": "internal/aws/provision_deployment.go",
+   "old": "case !strings.HasPrefix(id, writtenPrefix) || !strings.HasSuffix(id, placeSuffix(place)):",
+   "new": "case false && id == \"\":",
+   "cmd": "go test ./internal/aws -run 'TestTheLogSays|TestTheIDOfADeployment' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-04",
+   "file": "internal/aws/provision_deployment.go",
+   "old": "if err == nil && place.Place() == d.Place() {",
+   "new": "if false {",
+   "cmd": "go test ./internal/aws -run 'TestTheLogSays' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-05",
+   "file": "internal/aws/provision_deployment.go",
+   "old": "if bool(d.RetainOnDelete) || request.RequestType",
+   "new": "if request.RequestType",
+   "cmd": "go test ./internal/aws -run 'TestTheLogSays|TestBucketDeploymentDelete' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-06",
+   "file": "internal/aws/provision_deployment.go",
+   "old": "return physical, nil, err\n\t}\n\tcomplete := physical",
+   "new": "return cmp.Or(physical, writtenID(request.RequestId, d.BucketDeployment)), nil, err\n\t}\n\tcomplete := physical",
+   "cmd": "go test ./internal/aws -run 'TestTheEndOfAFailedCreation' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-07",
+   "file": "internal/aws/provision_deployment.go",
+   "old": "return physical, nil, err\n\t}\n\treturn complete",
+   "new": "return complete, nil, err\n\t}\n\treturn complete",
+   "cmd": "go test ./internal/aws -run 'TestTheEndOfAFailedCreation' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-08",
+   "file": "internal/aws/provision_deployment.go",
+   "old": "if len(uploaded) != 0 {",
+   "new": "if uploaded != nil {",
+   "cmd": "go test ./internal/aws -run 'TestTheIDOfADeployment|TestADeploymentThatBegan' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-09",
+   "file": "internal/aws/provision_deployment.go",
+   "old": "if d.returns(request) {",
+   "new": "if false {",
+   "cmd": "go test ./internal/aws -run 'TestTheRollbackOfAMove' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-10",
+   "file": "internal/aws/provision_deployment.go",
+   "old": "taken = taken || !stored.Before(d.since)",
+   "new": "_ = stored",
+   "cmd": "go test ./internal/aws -run 'TestTheLogSays|TestAPlaceWithNewer|TestAMoveKeeps' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-11",
+   "file": "internal/aws/provision_deployment.go",
+   "old": "since.Truncate(time.Second)}",
+   "new": "since}",
+   "cmd": "go test ./internal/aws -run 'TestAPlaceWithNewer' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-12",
+   "file": "internal/aws/provision_deployment.go",
+   "old": "strings.HasPrefix(tag.Key, owner)",
+   "new": "tag.Key == owner",
+   "cmd": "go test ./internal/aws -run 'TestATagKeeps' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-13",
+   "file": "internal/aws/provision_deployment.go",
+   "old": "strings.HasPrefix(old.Prefix(), place)",
+   "new": "old.Prefix() == place",
+   "cmd": "go test ./internal/aws -run 'TestATagKeeps' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-14",
+   "file": "internal/aws/provision_deployment.go",
+   "old": "request.keepsFiles(stay)",
+   "new": "request.keepsFiles(stay + old.Prefix())",
+   "cmd": "go test ./internal/aws -run 'TestTheLogSays' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-15",
+   "file": "internal/aws/provision_deployment.go",
+   "old": "another deployment uses it\")",
+   "new": "another deployment uses it\" + old.DestinationBucketName)",
+   "cmd": "go test ./internal/aws -run 'TestTheLogSays' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-16",
+   "file": "internal/aws/provision_deployment.go",
+   "old": "key := d.Prefix() + name\n",
+   "new": "key := d.Prefix() + name\n\t\tif key != \"\" {\n\t\t\tcontinue\n\t\t}\n",
+   "cmd": "go test ./internal/aws -run 'TestAMoveBetweenOverlapping' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-17",
+   "file": "internal/aws/provision_channel.go",
+   "old": "\t\trequest.keepsFiles(\"its creation failed\")\n",
+   "new": "",
+   "cmd": "go test ./internal/aws -run 'TestTheLogSays' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-18",
+   "file": "internal/aws/provision_channel.go",
+   "old": "if known.deleted && (first",
+   "new": "if known.body != nil && (first",
+   "cmd": "go test ./internal/aws -run 'TestAnswersAreKept|TestAnAnswerIsKept' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-19",
+   "file": "internal/aws/provision_channel.go",
+   "old": "\t\tif first == nil {\n\t\t\treturn false\n\t\t}\n",
+   "new": "",
+   "cmd": "go test ./internal/aws -run 'TestAnswersAreKept|TestAnAnswerIsKept' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-20",
+   "file": "internal/aws/provision_channel.go",
+   "old": "work.deleted = err == nil",
+   "new": "work.deleted = err == nil || c != nil",
+   "cmd": "go test ./internal/aws -run 'TestAnAnswerIsKept' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-21",
+   "file": "internal/aws/provision_channel.go",
+   "old": "work.deleted = err == nil",
+   "new": "work.deleted = err == nil && c == nil",
+   "cmd": "go test ./internal/aws -run 'TestAnAnswerIsKept' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-22",
+   "file": "internal/aws/provision_channel.go",
+   "old": "known.body != nil && now.After(known.expiry)",
+   "new": "known.body != nil && now.IsZero()",
+   "cmd": "go test ./internal/aws -run 'TestAnswersAreKept' -count=1 -timeout 300s"
+  },
+  {
+   "id": "deployment-23",
+   "file": "internal/aws/role_policies.go",
+   "old": "\t_, err = e.readRole(ctx, region, principal)\n\treturn \"\", err",
+   "new": "\treturn \"\", nil",
+   "cmd": "go test ./internal/aws -run 'TestARoleThatIsReplaced' -count=1 -timeout 300s"
+  },
+  {
+   "id": "g25-writer-keeps-place",
+   "file": "internal/aws/service_routes.go",
+   "old": "\t\t\trelease()\n\t\t\treturn nil, err",
+   "new": "\t\t\treturn nil, err",
+   "cmd": "go test ./internal/aws -run 'TestAGateLetsOneWriterIn' -count=1 -timeout 300s"
+  },
+  {
+   "id": "g25-read-leak",
+   "file": "internal/aws/routed_signin.go",
+   "old": "\tdefer release()\n\treturn reservedPools(p).Pool(",
+   "new": "\tif operation != \"CreateUserImportJob\" && operation != \"ListUserPools\" {\n\t\tdefer release()\n\t}\n\treturn reservedPools(p).Pool(",
+   "cmd": "go test ./internal/aws -run 'TestAnImportThatWaitsForASignInIsNotSent' -count=1 -timeout 300s"
+  },
+  {
+   "id": "g25-extra-call",
+   "file": "internal/aws/routed_signin_test.go",
+   "old": "\t\treport(t, \"a call\", called, target)\n",
+   "new": "\t\treport(t, \"a call\", called, target)\n\t\treport(t, \"a call\", called, target)\n",
+   "cmd": "go test ./internal/aws -run 'TestRoutedPoolCallsWaitForASignIn' -count=1 -timeout 300s"
+  },
+  {
+   "id": "g25-inventory-waits",
+   "file": "internal/aws/browser_endpoints.go",
+   "old": "\te := r.emulator\n\tviewers, err := e.viewerInventory(ctx)",
+   "new": "\te := r.emulator\n\tdone, err := e.pools.read(ctx)\n\tif err != nil {\n\t\treturn nil, errInventory\n\t}\n\tdefer done()\n\tviewers, err := e.viewerInventory(ctx)",
+   "cmd": "go test ./internal/aws -run 'TestEveryPathToThePoolsWaitsForARepair' -count=1 -timeout 300s"
+  },
+  {
+   "id": "g25-lost-cancel",
+   "file": "internal/aws/routed_pool_mfa.go",
+   "old": "resp, err := e.invoke(ctx, region, service",
+   "new": "resp, err := e.invoke(context.WithoutCancel(ctx), region, service",
+   "cmd": "go test ./internal/aws -run 'TestRoutedPoolMFAOwnership' -count=1 -timeout 300s"
+  },
+  {
+   "id": "g27-start-with-browser",
+   "file": "internal/aws/routed_signin.go",
+   "old": "start, cancel := context.WithTimeout(context.WithoutCancel(ctx), importWait)",
+   "new": "start, cancel := context.WithTimeout(ctx, importWait)",
+   "cmd": "go test ./internal/aws -run 'TestAnImportAwaitsTheAnswerToItsStart' -count=1 -timeout 300s"
+  },
+  {
+   "id": "pydantic-negated",
+   "file": "internal/aws/provision/pydantic_core.py",
+   "old": "(1000 * (1 + folded) if negated",
+   "new": "(1000 if negated",
+   "cmd": "python3 test/lambda/test_pydantic_core.py"
+  },
+  {
+   "id": "pydantic-schema-discriminator",
+   "file": "test/lambda/pydantic_schemas.py",
+   "old": "if kind == 'tagged-union' and 'discriminator' in part:",
+   "new": "if 'discriminator' in part:",
+   "cmd": "python3 test/lambda/test_pydantic_core.py"
+  },
+  {
+   "id": "pydantic-schema-tag",
+   "file": "test/lambda/pydantic_schemas.py",
+   "old": "if not callable(tag) and not aliases(tag):",
+   "new": "if not callable(tag):",
+   "cmd": "python3 test/lambda/test_pydantic_core.py"
+  }
+ ]
+}
