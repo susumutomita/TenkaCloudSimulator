@@ -59,6 +59,7 @@ func TestFSxRecordsOpenZFSVolumesAndFailedBackups(t *testing.T) {
 	}
 	refused("CreateVolume", volume("outer", root, nil), 400, "BadRequest")
 	refused("CreateVolume", volume("large", root, map[string]any{"StorageCapacityReservationGiB": 35}), 400, "BadRequest")
+	refused("CreateVolume", volume("own", root, map[string]any{"StorageCapacityQuotaGiB": 10, "StorageCapacityReservationGiB": 11}), 400, "BadRequest")
 	refused("CreateVolume", volume("deep", str(inner["VolumeId"]), map[string]any{"StorageCapacityReservationGiB": 41}), 400, "BadRequest")
 	refused("CreateVolume", volume("lost", "fsvol-0123456789abcdef0", nil), 400, "VolumeNotFound")
 	refused("CreateVolume", map[string]any{"Name": "v", "VolumeType": "ONTAP", "OntapConfiguration": map[string]any{"StorageVirtualMachineId": "svm-0123456789abcdef0"}}, 400, "UnsupportedOperation")

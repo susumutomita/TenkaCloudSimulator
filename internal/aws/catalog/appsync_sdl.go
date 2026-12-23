@@ -295,6 +295,24 @@ func sdlArguments(args []sdlArgument) string {
 	return strings.Join(parts, ", ")
 }
 
+// sdlOrdered returns arguments or object fields by name, at every depth: their
+// order has no meaning.
+func sdlOrdered(args []sdlArgument) []sdlArgument {
+	args = slices.SortedFunc(slices.Values(args), func(a, b sdlArgument) int { return strings.Compare(a.name, b.name) })
+	for i := range args {
+		args[i].value = args[i].value.ordered()
+	}
+	return args
+}
+
+func (v sdlValue) ordered() sdlValue {
+	v.fields, v.items = sdlOrdered(v.fields), slices.Clone(v.items)
+	for i := range v.items {
+		v.items[i] = v.items[i].ordered()
+	}
+	return v
+}
+
 // String is the literal in the notation of the specification.
 func (v sdlValue) String() string {
 	switch v.kind {

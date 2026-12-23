@@ -219,6 +219,10 @@ func fsxPlaceVolume(_ *request, tx *sql.Tx, r *row) error {
 		}
 		return nil
 	}
+	reservation, _ := Number(zfs["StorageCapacityReservationGiB"])
+	if quota, limited := Number(zfs["StorageCapacityQuotaGiB"]); limited && reservation > quota {
+		return Failure("BadRequest", "StorageCapacityReservationGiB cannot be larger than StorageCapacityQuotaGiB of the same volume.")
+	}
 	system, err := findBy(tx, r.Service, r.Region, "fileSystem", "", r.Parent, "id")
 	if err != nil {
 		return err
