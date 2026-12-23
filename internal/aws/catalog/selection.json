@@ -1086,19 +1086,29 @@
   ],
   "controlcatalog": [
     "GetControl",
-    "ListControls"
+    "ListCommonControls",
+    "ListControls",
+    "ListDomains",
+    "ListObjectives"
   ],
   "controltower": [
+    "CreateLandingZone",
+    "DeleteLandingZone",
     "DisableControl",
     "EnableControl",
     "GetControlOperation",
     "GetEnabledControl",
+    "GetLandingZone",
+    "GetLandingZoneOperation",
     "ListControlOperations",
     "ListEnabledControls",
+    "ListLandingZoneOperations",
+    "ListLandingZones",
     "ListTagsForResource",
     "TagResource",
     "UntagResource",
-    "UpdateEnabledControl"
+    "UpdateEnabledControl",
+    "UpdateLandingZone"
   ],
   "cur": [
     "DeleteReportDefinition",

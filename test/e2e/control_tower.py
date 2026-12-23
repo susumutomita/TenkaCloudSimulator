@@ -9,10 +9,15 @@ import tempfile
 
 GLOBAL_CONTROL = 'arn:aws:controlcatalog:::control/fixtureglobal1'
 REGIONAL_CONTROL = 'arn:aws:controlcatalog:::control/fixtureregional1'
+DOMAIN = {'Arn': 'arn:aws:controlcatalog:::domain/fixture1', 'Name': 'Synthetic domain'}
+OBJECTIVE = {'Arn': 'arn:aws:controlcatalog:::objective/fixture1', 'Name': 'Synthetic objective'}
+COMMON_CONTROL = {'Arn': 'arn:aws:controlcatalog:::common-control/fixture1', 'Name': 'Synthetic common control'}
+SUMMARY = {'Description': 'Synthetic fixture data', 'CreateTime': '2024-05-01T00:00:00Z', 'LastUpdateTime': '2024-05-01T00:00:00Z'}
 
 
 def controls():
-    return {'controls': [
+    return {'domains': [DOMAIN | SUMMARY], 'objectives': [OBJECTIVE | SUMMARY | {'Domain': DOMAIN}],
+            'commonControls': [COMMON_CONTROL | SUMMARY | {'Domain': DOMAIN, 'Objective': OBJECTIVE}], 'controls': [
         {'Arn': GLOBAL_CONTROL, 'Name': 'Synthetic fixture control', 'Description': 'Synthetic fixture data',
          'Behavior': 'PREVENTIVE', 'Severity': 'HIGH', 'RegionConfiguration': {'Scope': 'GLOBAL'},
          'Implementation': {'Type': 'AWS::Organizations::Policy', 'Identifier': 'FIXTURE_GLOBAL'},

@@ -10623,6 +10623,8 @@ REQUIRED_MUTANTS['ControlTowerEnabledControls'] = {
 REQUIRED_SOURCE_SCOPES['ControlTowerEnabledControls'] = {
     'internal/aws/catalog/controltower.go',
     'internal/aws/catalog/controltower_catalog.go',
+    'internal/aws/catalog/controltower_landingzone.go',
+    'internal/aws/catalog/controltower_landingzone_test.go',
     'internal/aws/catalog/controltower_test.go',
     'internal/aws/catalog/models/controltower.json',
     'internal/aws/catalog/models/controlcatalog.json',

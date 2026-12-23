@@ -168,7 +168,7 @@ def check_scaling_view(page, team, descriptor):
 # A descriptor losing its resources must not silently turn into a scope-only test.
 OPERATION_ONLY = frozenset("""
     application-autoscaling chime-sdk-meetings chime-sdk-messaging cloudcontrol
-    comprehendmedical compute-optimizer controlcatalog controltower datasync devops-guru
+    comprehendmedical compute-optimizer controlcatalog datasync devops-guru
     evs forecastquery health iot-jobs-data kinesisanalyticsv2 lexv2-runtime marketplace-catalog
     neptune-graph payment-cryptography payment-cryptography-data personalize-runtime
     polly rds-data redshift-data route53-recovery-cluster sagemaker-a2i-runtime
@@ -1486,6 +1486,11 @@ def run_console(flags):
                     if described['model'] == 'account':
                         check_account_view(page, team, described)
                         swept += len(described['resources'])
+                        continue
+                    if described['model'] == 'controltower':
+                        # The panel of enabled controls stands in place of the resource tabs.
+                        assert [r['kind'] for r in described['resources']] == ['landingZone']
+                        swept += 1
                         continue
                     if described['model'] in OPERATION_ONLY:
                         check_operation_view(page, team, described)

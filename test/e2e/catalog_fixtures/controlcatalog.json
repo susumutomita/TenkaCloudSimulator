@@ -6,10 +6,15 @@
   {"op": "list_controls", "args": {"MaxResults": 1}, "expect": {"Controls#count": 1}, "save": {"next": "NextToken"}},
   {"op": "list_controls", "args": {"MaxResults": 1, "NextToken": "${next}"}, "expect": {"Controls#count": 1, "Controls[0].Arn": "arn:aws:controlcatalog:::control/fixtureregional1"}},
   {"op": "get_control", "args": {"ControlArn": "arn:aws:controlcatalog:::control/fixtureregional1"}, "expect": {"RegionConfiguration.Scope": "REGIONAL", "RegionConfiguration.DeployableRegions": ["us-east-1"], "Behavior": "DETECTIVE"}},
+  {"op": "list_domains", "args": {}, "expect": {"Domains#count": 1, "Domains[0].Name": "Synthetic domain"}},
+  {"op": "list_objectives", "args": {"ObjectiveFilter": {"Domains": [{"Arn": "arn:aws:controlcatalog:::domain/fixture1"}]}}, "expect": {"Objectives#count": 1, "Objectives[0].Domain.Name": "Synthetic domain"}},
+  {"op": "list_common_controls", "args": {"CommonControlFilter": {"Objectives": [{"Arn": "arn:aws:controlcatalog:::objective/other1"}]}}, "expect": {"CommonControls#count": 0}},
+  {"op": "list_common_controls", "args": {}, "expect": {"CommonControls#count": 1, "CommonControls[0].Objective.Name": "Synthetic objective"}},
   {"op": "get_control", "args": {"ControlArn": "arn:aws:controlcatalog:::control/missing1"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "get_control", "args": {"ControlArn": "arn:aws:controltower:us-east-1::control/AWS-GR_FIXTURE"}, "error": "ValidationException", "status": 400}
  ],
  "isolation": [
+  {"op": "list_domains", "args": {}, "expect": {"Domains#count": 0}},
   {"op": "list_controls", "args": {}, "expect": {"Controls#count": 0}},
   {"op": "get_control", "args": {"ControlArn": "arn:aws:controlcatalog:::control/fixtureglobal1"}, "error": "ResourceNotFoundException", "status": 404}
  ],

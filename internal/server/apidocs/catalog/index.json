@@ -373,14 +373,14 @@
  {
   "model": "controlcatalog",
   "official": 6,
-  "operations": 2,
+  "operations": 5,
   "protocol": "rest-json",
   "title": "AWS Control Catalog"
  },
  {
   "model": "controltower",
   "official": 28,
-  "operations": 10,
+  "operations": 17,
   "protocol": "rest-json",
   "title": "AWS Control Tower"
  },
