@@ -10,7 +10,7 @@ It is an opt-in local rehearsal for Linux and macOS on amd64 or arm64 (on Window
 use WSL2). The required `ci` job does not run it, because it needs an emulator and
 a guest image that are not in this repository. The `battle-hosts` workflow builds
 both and runs it on GitHub's macOS (Apple silicon and Intel) and Linux arm64
-runners for changes to the VM runtime; Linux/amd64 is the original rehearsal host.
+runners when it is started by hand; Linux/amd64 is the original rehearsal host.
 
 ## Check the Host bootstrap without a guest
 
@@ -195,11 +195,7 @@ and native EC2 SDK state, observes the private QEMU process, deletes the
 exact stack and checks that the process and stack/instance/IAM-role
 inventories return to their pre-test state. It does not run the Challenge.
 
-In the existing hosted rehearsal, only the same-repository pull request from
-`test/ec2-guarded-console-qemu` into `main` opts in on Linux arm64.
-The unchanged Challenge invocation still runs first with its ordinary report.
-The form witness logs its own allowlisted receipt; no additional artifact is
-uploaded. This is not a real-browser layout check, a guest application
+The hosted rehearsal does not pass it. This is not a real-browser layout check, a guest application
 health check, or a claim that default startup can create instances.
 
 ## After the run

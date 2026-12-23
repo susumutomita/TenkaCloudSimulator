@@ -24,7 +24,7 @@ Commit workflow edits and the generated lockfile together. Run these commands
 after adding, removing, or changing workflows or action dependencies, including
 dependencies inside composite actions. The default command onboards every workflow.
 
-The dedicated verification workflow runs on every pull request, main push, and
+The dedicated verification workflow runs on every pull request that is ready for review, main push, and
 merge-group event, and supports manual execution. It uses read-only repository
 permissions and `gh actions-lock --verify`; it never commits fixes. The check
 fails for missing workflow coverage, stale entries, or invalid upstream pins.

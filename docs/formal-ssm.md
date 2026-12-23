@@ -9,9 +9,7 @@ This registry integration originally stacked on formal PR #310's exact
 `55a111953eb3eb0dfd90aaa473ac3fe39cb10b66` and subsequently
 `2d8a41a0cb576bd42561a7162d35129f44979c08` (formal module-metadata PR #314)
 were incorporated by **normal merges**,
-retaining the original SSM commits. The applicability record now uses that
-reviewed main base. Regenerate the record for any later base change; a valid
-local record does not imply that the SSM candidate itself has merged.
+retaining the original SSM commits.
 Source/model/native test bytes from the standalone SSM candidate are preserved.
 The model adds no
 runtime API, stored history, authorization implementation or new dependency.
@@ -158,8 +156,7 @@ tests reject a missing/changed SSM config, dirty config input after HEAD capture
 and a counterexample for a different invariant. Their classifier fixtures are
 not passed off as actual TLC runs.
 
-`formal/applicability.json` classifies and hashes every changed blob relative to
-the reviewed main base. Native test/model/config paths are bound to the
+The registry binds the native test, model and configuration paths to the
 seven named SSM properties and their limits. Registration and a valid declared
 scope do not themselves prove refinement, human acceptance, hosted CI success,
 repository merge protection or main integration. Exact-HEAD applicability and
