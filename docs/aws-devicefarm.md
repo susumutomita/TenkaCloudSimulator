@@ -47,7 +47,7 @@ curl -T app.apk -H "X-Simulator-Token: $TOKEN" "$URL"
 
 The URL carries no authority of its own, unlike a presigned URL of AWS: like every request it needs the simulator token. The PUT is authorized as `devicefarm:CreateUpload` on the project and a GET, which returns the stored file, as `devicefarm:GetUpload` on the upload. The PUT works once and for 24 hours after CreateUpload ("The URL expires after 24 hours", [Automating Device Farm](https://docs.aws.amazon.com/devicefarm/latest/developerguide/api-ref.html)); later it is HTTP 403. The Content-Type of the PUT is not compared with `contentType`. A file may hold 8 MiB, and all files together 64 MiB; both are simulator bounds (AWS documents 4 GB for an app).
 
-The simulator checks the file while it answers the PUT, so PROCESSING is never reported. The result is SUCCEEDED, or FAILED with a message that starts with the code that [Troubleshooting Device Farm](https://docs.aws.amazon.com/devicefarm/latest/developerguide/troubleshooting-packaging.html) documents:
+The simulator checks the file while it answers the PUT, so PROCESSING is never reported. The result is SUCCEEDED, or FAILED with a message. For an archive the message starts with a code, named as [Troubleshooting Device Farm](https://docs.aws.amazon.com/devicefarm/latest/developerguide/troubleshooting-packaging.html) names them; the guide does not list a code for every upload type, so `EXTERNAL_DATA_UNZIP_FAILED` and the Node.js and Ruby `…_UNZIP_FAILED` codes are the simulator's. A test spec has a message without a code:
 
 | Upload type | File name | Checked |
 | --- | --- | --- |
