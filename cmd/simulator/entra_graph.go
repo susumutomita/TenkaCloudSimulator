@@ -54,6 +54,10 @@ func runEntraGraph(ctx context.Context, args []string, output io.Writer) error {
 	return serveEntraGraph(ctx, *dir, *saml, signIn, output)
 }
 
+// poolReply leads the assertions for the domains of user pools to the sign-in of
+// the simulator, on whichever port it is.
+const poolReply = "https://*.auth.us-east-1.amazoncognito.com=https://127.0.0.1/*"
+
 // The optional directory has a separate trust root and operator from every
 // other listener. No app, password or app permission is created on startup.
 func serveEntraGraph(ctx context.Context, dir string, saml bool, signIn *directorySignIn, output io.Writer) (result error) {
@@ -65,6 +69,14 @@ func serveEntraGraph(ctx context.Context, dir string, saml bool, signIn *directo
 	}
 	defer owner.Close()
 	name := filepath.Base(dir)
+	beside := !saml && signIn == nil && besideSimulator(owner)
+	if beside {
+		reply, err := entraidp.ParseLocalReply(poolReply)
+		if err != nil {
+			return err
+		}
+		signIn = &directorySignIn{replies: []entraidp.LocalReply{reply}}
+	}
 	if saml {
 		for _, suffix := range []string{".saml", ".saml-principal", ".saml.sp.json"} {
 			if _, err := owner.Lstat(name + suffix); !errors.Is(err, os.ErrNotExist) {
@@ -110,6 +122,11 @@ func serveEntraGraph(ctx context.Context, dir string, saml bool, signIn *directo
 	defer l.Close()
 	addr := l.Addr().String()
 	d, admin := entragraph.New()
+	if beside {
+		d.ConsentTo(func(application, permission string) {
+			log.Printf("Local directory: %q did not register for %s, but uses it. A real tenant refuses this until an administrator consents.", application, permission)
+		})
+	}
 	for _, entry := range []struct{ file, value string }{
 		{"ca.pem", string(ca)}, {"tenant-id", d.TenantID + "\n"}, {"graph-id", d.GraphID + "\n"},
 		{"admin-token", admin + "\n"}, {"endpoint", "https://" + addr + "\n"},

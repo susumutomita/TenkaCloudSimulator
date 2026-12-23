@@ -94,6 +94,7 @@ type FederatedSignIn struct {
 	repairs context.Context
 	stop    context.CancelFunc
 	repair  sync.WaitGroup
+	linked  func(Link) // see LinkInvited
 
 	mu       sync.Mutex
 	busy     map[string]chan struct{} // users of sign-ins in progress

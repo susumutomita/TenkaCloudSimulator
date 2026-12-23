@@ -888,7 +888,7 @@ func TestParametersOfAStackRequest(t *testing.T) {
 func TestAnImageDoesNotReachTheRealEntra(t *testing.T) {
 	cloud := newTideCloud(t)
 	c, dir := tideContainers(t, cloud)
-	c.routes.entra = "/entra"
+	c.routes.entra = entraDirectory{path: "/entra"}
 	if answer := ask(t, c, 20*time.Second, `{}`); answer.Error != nil {
 		t.Fatal(answer.Error)
 	}

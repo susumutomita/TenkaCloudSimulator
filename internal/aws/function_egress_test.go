@@ -771,6 +771,8 @@ func TestFunctionHostsAreChecked(t *testing.T) {
 		"too many":          {functions, many, "", "at most 32 hosts"},
 		"twice":             {functions, []string{"api.example.com=direct", "api.example.com=direct"}, "", "expected distinct"},
 		"wildcard":          {functions, []string{"*.example.com=direct"}, "", "expected distinct"},
+		"any host":          {functions, []string{"*=direct", "api.example.com=direct"}, "", ""},
+		"any host locally":  {functions, []string{"*=https://127.0.0.1:8443"}, ca, "expected distinct"},
 		"address":           {functions, []string{"192.0.2.1=direct"}, "", "expected distinct"},
 		"single label":      {functions, []string{"localhost=direct"}, "", "expected distinct"},
 		"upper case":        {functions, []string{"API.example.com=direct"}, "", "expected distinct"},
@@ -812,6 +814,34 @@ func TestFunctionHostsAreChecked(t *testing.T) {
 	var none *ServiceRoutes
 	if none.SelectFunctionHosts(nil, "") != nil || none.SelectFunctionHosts([]string{"api.example.com=direct"}, "") == nil {
 		t.Error("without routes")
+	}
+}
+
+func TestAnyHostIsAPublicOne(t *testing.T) {
+	hosts, err := functionHosts([]string{anyHost + "=direct", "ship.example=direct"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &functionEgress{hosts: hosts}
+	ctx, leave := context.WithCancel(t.Context())
+	leave() // No request leaves this computer.
+	for name, refused := range map[string]bool{
+		"ship.example": false, "other.example": false,
+		"pool.auth.us-east-1.amazoncognito.com": true, "d1.cloudfront.net": true, "quay.s3.amazonaws.com": true,
+		"tide.invalid": true, "192.0.2.1": true, "localhost": true, "tide.localhost": true,
+	} {
+		reply := e.send(ctx, "us-east-1", roleCaller{}, functionRequest{Method: http.MethodGet, URL: "https://" + name + "/"})
+		if (reply.Refused == "unknown_service") != refused {
+			t.Errorf("%s: %+v", name, reply)
+		}
+	}
+	for address, public := range map[string]bool{
+		"203.0.113.7:443": true, "[2001:db8::7]:443": true,
+		"127.0.0.1:443": false, "10.1.2.3:443": false, "192.168.0.7:443": false, "169.254.169.254:80": false, "[::1]:443": false, "[::ffff:127.0.0.1]:443": false, "[fe80::1]:443": false, "x": false,
+	} {
+		if err := publicAddress("tcp", address, nil); (err == nil) != public {
+			t.Errorf("%s: %v", address, err)
+		}
 	}
 }
 

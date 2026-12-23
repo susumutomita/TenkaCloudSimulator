@@ -38,6 +38,8 @@ type BuildOptions struct {
 	Hosts []string
 	// Build prepares an image if Images is empty. It can be nil.
 	Build ImageBuilder
+	// Later lets the simulator start before Build has ended.
+	Later bool
 	// Privileged gives the container of a project in privileged mode control
 	// over the host of the engine.
 	Privileged bool
@@ -50,6 +52,7 @@ type buildHostTarget struct{ address, ca string }
 type ContainerBuilds struct {
 	engine, network string
 	images          map[string]string
+	later           map[string]*laterImage // instead of an empty image
 	hosts           map[string]buildHostTarget
 	routes          *ServiceRoutes
 	catalog         *catalog.BuildContainers
@@ -90,7 +93,7 @@ func NewContainerBuilds(options BuildOptions, routes *ServiceRoutes) (*Container
 	if !routes.enabled("codebuild") || routes.external["codebuild"] || routes.emulator == nil || routes.roles == nil {
 		return nil, errors.New("--build-engine requires CodeBuild builds in tenka, and IAM, STS and role sessions in the same AWS Emulator")
 	}
-	b := &ContainerBuilds{engine: options.Engine, network: "none", routes: routes, images: map[string]string{}, hosts: map[string]buildHostTarget{}}
+	b := &ContainerBuilds{engine: options.Engine, network: "none", routes: routes, images: map[string]string{}, later: map[string]*laterImage{}, hosts: map[string]buildHostTarget{}}
 	if options.Network != "" {
 		if !containerNetwork(options.Network) {
 			return nil, errors.New("--build-network must name a network of the container engine other than host")
@@ -110,7 +113,7 @@ func NewContainerBuilds(options BuildOptions, routes *ServiceRoutes) (*Container
 		}
 		b.hosts[name] = buildHostTarget{target.Host, ca}
 	}
-	if routes.entra != "" {
+	if routes.entra.path != "" {
 		for _, name := range entraHosts {
 			if b.hosts[name].address == "" {
 				b.hosts[name] = buildHostTarget{address: name}
@@ -118,13 +121,19 @@ func NewContainerBuilds(options BuildOptions, routes *ServiceRoutes) (*Container
 		}
 	}
 	if len(options.Images) == 0 && options.Build != nil {
-		image, err := options.Build(options.Engine, buildImageTarget)
-		if err != nil {
-			return nil, err
+		for _, name := range slices.Sorted(maps.Keys(buildImageTargets)) {
+			if options.Later {
+				b.later[name], b.images[name] = prepareLater(options.Engine, buildImageTargets[name], options.Build), ""
+				continue
+			}
+			image, err := options.Build(options.Engine, buildImageTargets[name])
+			if err != nil {
+				return nil, err
+			}
+			options.Images = append(options.Images, name+"="+image)
 		}
-		options.Images = []string{everyBuildImage + "=" + image}
 	}
-	if len(options.Images) == 0 {
+	if len(options.Images) == 0 && len(b.images) == 0 {
 		return nil, errors.New("--build-engine requires at least one --build-image, or --aws-support-dir to build an image")
 	}
 	for _, option := range options.Images {
@@ -160,9 +169,12 @@ func localImage(engine, image string) (string, error) {
 
 // image returns the local image for a CodeBuild image that the catalog has
 // admitted.
-func (b *ContainerBuilds) image(name string) string {
+func (b *ContainerBuilds) image(ctx context.Context, name string) (string, error) {
 	option, _ := catalog.BuildImageOption(maps.Keys(b.images), name)
-	return b.images[option]
+	if later := b.later[option]; later != nil {
+		return later.wait(ctx)
+	}
+	return b.images[option], nil
 }
 
 func (b *ContainerBuilds) hostNames() []string { return slices.Sorted(maps.Keys(b.hosts)) }

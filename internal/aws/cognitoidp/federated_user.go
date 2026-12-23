@@ -133,6 +133,7 @@ func (f *FederatedSignIn) ask(ctx context.Context, function, trigger, source str
 type linkedIdentity struct{ UserId, ProviderName string }
 
 type poolUser struct {
+	name       string
 	attributes map[string]string
 	enabled    bool
 }
@@ -148,8 +149,11 @@ type poolCaller interface {
 	Pool(ctx context.Context, operation string, input, output any) error
 }
 
+var errUndescribed = errors.New("the user pool did not describe the user")
+
 // findUser returns nil when the pool has no such user. An answer that does not
-// describe this user completely says nothing about them.
+// describe a user completely says nothing about them. The user has another name
+// if somebody has linked the identity that name stands for.
 func findUser(ctx context.Context, pools poolCaller, pool, name string) (*poolUser, error) {
 	var found struct {
 		Username       string
@@ -167,10 +171,10 @@ func findUser(ctx context.Context, pools poolCaller, pool, name string) (*poolUs
 	for _, a := range found.UserAttributes {
 		attributes[a.Name] = a.Value
 	}
-	if found.Username != name || found.Enabled == nil || attributes["sub"] == "" {
-		return nil, errors.New("the user pool did not describe the user")
+	if found.Username == "" || found.Enabled == nil || attributes["sub"] == "" {
+		return nil, errUndescribed
 	}
-	return &poolUser{attributes, *found.Enabled}, nil
+	return &poolUser{found.Username, attributes, *found.Enabled}, nil
 }
 
 var errReplaced = Conflict("Somebody has replaced or removed this user during the sign-in. Tenka leaves the user pool as it is now. Start the sign-in again.")
@@ -182,6 +186,9 @@ var errReplaced = Conflict("Somebody has replaced or removed this user during th
 // same reservation. An attempt looks again after everything that it waits for.
 func ownUser(ctx context.Context, pools ReservedPools, call triggerCall, own poolAttribute) (*poolUser, error) {
 	user, err := findUser(ctx, pools, call.pool, call.user)
+	if err == nil && user != nil && user.name != call.user {
+		return nil, errUndescribed
+	}
 	if err == nil && (user == nil || user.attributes[own.Name] != own.Value) {
 		err = errReplaced
 	}
@@ -274,7 +281,7 @@ func (f *FederatedSignIn) signIn(ctx context.Context, pool userPool, domain stri
 		})
 	}()
 	call := triggerCall{pool: pool.Id, client: query.Get("client_id"), user: name}
-	own, err := f.admit(ctx, pool, triggers, call, client, who)
+	call, own, err := f.admit(ctx, pool, triggers, call, client, who)
 	if err != nil {
 		return nil, err
 	}
@@ -282,11 +289,32 @@ func (f *FederatedSignIn) signIn(ctx context.Context, pool userPool, domain stri
 }
 
 // admit registers a new user or recognizes a known one, then applies the claims
-// of the token trigger. It returns the sub of the user.
-func (f *FederatedSignIn) admit(ctx context.Context, pool userPool, triggers poolTriggers, call triggerCall, client poolClient, who federatedUser) (own poolAttribute, err error) {
+// of the token trigger. It returns the call with the name of the user, and
+// their sub.
+func (f *FederatedSignIn) admit(ctx context.Context, pool userPool, triggers poolTriggers, call triggerCall, client poolClient, who federatedUser) (_ triggerCall, own poolAttribute, err error) {
 	user, err := findUser(ctx, f.owner, call.pool, call.user)
 	if err != nil {
-		return own, err
+		return call, own, err
+	}
+	if user != nil && user.name != call.user {
+		if !user.linkedTo(who) {
+			return call, own, errUndescribed
+		}
+		call.user = user.name
+	} else if user == nil || f.linked != nil {
+		users, err := listUsers(ctx, f.owner, call.pool)
+		if err != nil {
+			return call, own, err
+		}
+		if name := holder(users, who); user == nil && name != "" {
+			call.user = name
+			user, err = findUser(ctx, f.owner, call.pool, name)
+		} else if invited := f.awaited(users, who, call.user); invited != nil {
+			call, user, err = f.accept(ctx, triggers, call, who, *invited, user)
+		}
+		if err != nil {
+			return call, own, err
+		}
 	}
 	var now userAttributes
 	if user == nil {
@@ -295,10 +323,10 @@ func (f *FederatedSignIn) admit(ctx context.Context, pool userPool, triggers poo
 		now, err = f.recognize(ctx, triggers, call, who, *user)
 	}
 	if err != nil {
-		return own, err
+		return call, own, err
 	}
 	own = poolAttribute{"sub", now.stored["sub"]}
-	return own, f.applyClaims(ctx, triggers.PreTokenGeneration, call, own, client, now)
+	return call, own, f.applyClaims(ctx, triggers.PreTokenGeneration, call, own, client, now)
 }
 
 func externalAttributes(values map[string]string) map[string]string {
@@ -307,13 +335,17 @@ func externalAttributes(values map[string]string) map[string]string {
 	return result
 }
 
-// register creates the user of a first sign-in and returns its attributes.
-func (f *FederatedSignIn) register(ctx context.Context, pool userPool, triggers poolTriggers, call triggerCall, who federatedUser) (now userAttributes, err error) {
+// allowSignUp lets the PreSignUp trigger decide about a new identity.
+func (f *FederatedSignIn) allowSignUp(ctx context.Context, function string, call triggerCall, who federatedUser) error {
 	call.attributes = maps.Clone(who.attributes)
 	call.attributes["cognito:email_alias"], call.attributes["cognito:phone_number_alias"] = "", ""
-	err = f.run(ctx, triggers.PreSignUp, "PreSignUp", "PreSignUp_ExternalProvider", call, map[string]any{"validationData": map[string]string{}},
+	return f.run(ctx, function, "PreSignUp", "PreSignUp_ExternalProvider", call, map[string]any{"validationData": map[string]string{}},
 		map[string]any{"autoConfirmUser": false, "autoVerifyEmail": false, "autoVerifyPhone": false})
-	if err != nil {
+}
+
+// register creates the user of a first sign-in and returns its attributes.
+func (f *FederatedSignIn) register(ctx context.Context, pool userPool, triggers poolTriggers, call triggerCall, who federatedUser) (now userAttributes, err error) {
+	if err := f.allowSignUp(ctx, triggers.PreSignUp, call, who); err != nil {
 		return now, err
 	}
 	own, err := f.create(ctx, pool, triggers.PreSignUp, call, who.attributes)
@@ -359,6 +391,10 @@ func enroll(ctx context.Context, pools ReservedPools, call triggerCall, who fede
 	if err := pools.Pool(ctx, "AdminAddUserToGroup", group, nil); err != nil {
 		return err
 	}
+	return link(ctx, pools, call, who)
+}
+
+func link(ctx context.Context, pools ReservedPools, call triggerCall, who federatedUser) error {
 	return pools.Pool(ctx, "AdminLinkProviderForUser", map[string]any{
 		"UserPoolId":      call.pool,
 		"DestinationUser": map[string]string{"ProviderName": "Cognito", "ProviderAttributeValue": call.user},

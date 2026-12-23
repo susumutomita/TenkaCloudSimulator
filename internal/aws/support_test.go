@@ -580,6 +580,46 @@ func TestAnImpatientCallerDoesNotReplaceASetting(t *testing.T) {
 	}
 }
 
+// A program that sets up its own account knows nothing of an earlier start.
+func TestAParameterOfAnEarlierStartGivesWay(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "support")
+	put := func(call func(caller, service, region, operation string, input any) int, caller, value string) int {
+		return call(caller, "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "String", "Value": value})
+	}
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	put(call, "TCSIMOPERATOR", "spring-tide")
+	routes.Close()
+
+	account = newTideAccount(t)
+	support, err := OpenSupport(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := support.Accompany(); err != nil {
+		t.Fatal(err)
+	}
+	support.Close()
+	routes, call = account.start(directory)
+	routes.settings.wait(t.Context())
+	if !account.subscribed {
+		t.Error("the account has no Shield Advanced subscription")
+	}
+	if status := put(call, "TCSIMOPERATOR", "neap-tide"); status != http.StatusBadRequest {
+		t.Errorf("without Accompany: %d", status)
+	}
+	routes.settings.yields = true
+	if status := put(call, "AROASHIP", "neap-tide"); status != http.StatusBadRequest {
+		t.Errorf("a role replaced the parameter: %d", status)
+	}
+	if status := put(call, "TCSIMOPERATOR", "neap-tide"); status != http.StatusOK || account.parameters["us-east-1/tide/key"]["Value"] != "neap-tide" {
+		t.Errorf("the first one of this start: %d", status)
+	}
+	if status := put(call, "TCSIMOPERATOR", "low-tide"); status != http.StatusBadRequest {
+		t.Errorf("a second one: %d", status)
+	}
+}
+
 func TestARefusedEndKeepsNoSubscriptionOfARole(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "support")
 	account := newTideAccount(t)
@@ -731,6 +771,31 @@ func TestAnImageBuildEndsWithTheSimulator(t *testing.T) {
 	}
 }
 
+func TestAnImageIsReadyLater(t *testing.T) {
+	engine := filepath.Join(t.TempDir(), "engine")
+	if err := os.WriteFile(engine, []byte("#!/bin/sh\necho "+fakeImageID+"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error)
+	image := prepareLater(engine, buildImageTarget, func(string, string) (string, error) { return "tide", <-results })
+	ctx, leave := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer leave()
+	if _, err := image.wait(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("before the end of the build: %v", err)
+	}
+	first := image.start()
+	results <- errors.New("no space left")
+	if <-first.done; first.err == nil {
+		t.Error("a failed build is ready")
+	}
+	go func() { results <- nil }()
+	for range 2 { // The next container builds again, and the one after it does not.
+		if id, err := image.wait(t.Context()); err != nil || id != fakeImageID {
+			t.Errorf("%s %v", id, err)
+		}
+	}
+}
+
 func TestSupportBuildsAnImageOnce(t *testing.T) {
 	directory := t.TempDir()
 	engine := filepath.Join(directory, "engine")
@@ -766,20 +831,22 @@ esac
 		if err != nil {
 			t.Fatal(err)
 		}
-		if builds.image("aws/codebuild/standard:7.0") != fakeImageID || builds.image("other/image:1") != "" {
+		known, _ := builds.image(t.Context(), "aws/codebuild/standard:7.0")
+		linux, _ := builds.image(t.Context(), "aws/codebuild/amazonlinux2-x86_64-standard:5.0")
+		if other, _ := builds.image(t.Context(), "other/image:1"); linux != fakeImageID || known != fakeImageID || other != "" {
 			t.Errorf("images: %v", builds.images)
 		}
 	}
 	calls, _ := os.ReadFile(filepath.Join(directory, "calls"))
 	sent, _ := os.ReadFile(filepath.Join(directory, "dockerfile"))
 	lines := strings.Split(strings.TrimSpace(string(calls)), "\n")
-	if len(lines) != 3 || !strings.HasPrefix(lines[2], "build --target build --tag tenkacloud-simulator/aws-build:") || !strings.HasSuffix(lines[2], " -") || !bytes.Equal(sent, supportImages) {
+	if len(lines) != 4 || !strings.HasPrefix(lines[2], "build --target build --tag tenkacloud-simulator/aws-build:") || !strings.HasPrefix(lines[3], "build --target build-amazonlinux --tag tenkacloud-simulator/aws-build-amazonlinux:") || !strings.HasSuffix(lines[2], " -") || !bytes.Equal(sent, supportImages) {
 		t.Errorf("engine calls: %q", lines)
 	}
-	if strings.Count(progress.String(), "Building the container image") != 3 {
+	if strings.Count(progress.String(), "Building the container image") != 4 {
 		t.Errorf("progress: %s", progress.String())
 	}
-	for _, target := range []string{buildImageTarget, agentImageTarget} {
+	for _, target := range append(slices.Collect(maps.Values(buildImageTargets)), agentImageTarget) {
 		if !bytes.Contains(supportImages, []byte(" AS "+target+"\n")) {
 			t.Errorf("the Dockerfile has no target %s", target)
 		}
@@ -820,8 +887,8 @@ func TestEntraDirectoryFollowsEachRun(t *testing.T) {
 	if err := routes.UseEntraDirectory(directory, false); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(routes.metadataCAs, []string{filepath.Join(directory, "ca.pem")}) {
-		t.Errorf("metadata CAs: %v", routes.metadataCAs)
+	if authorities := routes.entra.authorities(); !slices.Equal(authorities, []string{filepath.Join(directory, "ca.pem")}) {
+		t.Errorf("metadata CAs: %v", authorities)
 	}
 	if host := routes.provisioner.hosts["login.microsoftonline.com"]; host.transport == hostTransport(routes.entra) {
 		t.Error("the operator's host was replaced")

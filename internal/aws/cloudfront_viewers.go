@@ -38,17 +38,21 @@ type viewerList struct {
 	} `xml:"Items>DistributionSummary"`
 }
 
-// viewerBindings maps the address of each enabled distribution to its ID. With
-// named, the addresses are domain names, as in AWS. Otherwise they are the
-// loopback listeners of the emulator, and only for static content.
-func viewerBindings(data []byte, named bool) (map[string]string, error) {
+// viewerBindings maps the address of each enabled distribution to its ID. The
+// address is a domain name, as in AWS, if naming gives it one. Otherwise it is
+// the loopback listener of the emulator, and only for static content.
+func viewerBindings(data []byte, naming distributionNaming) (map[string]string, error) {
 	var list viewerList
 	if xml.Unmarshal(data, &list) != nil || list.Truncated || list.Quantity != len(list.Items) || list.Quantity > 64 {
 		return nil, errors.New("incomplete or oversized CloudFront distribution list")
 	}
 	bindings := map[string]string{}
 	for _, item := range list.Items {
-		if named {
+		static := len(item.Origins) != 0
+		for _, o := range item.Origins {
+			static = static && o.S3 != nil && o.Custom == nil
+		}
+		if naming == nameAll || naming == nameDynamic && !static {
 			if item.Enabled && viewerID.MatchString(item.ID) {
 				bindings[distributionName(item.ID)] = item.ID
 			}
@@ -56,17 +60,7 @@ func viewerBindings(data []byte, named bool) (map[string]string, error) {
 		}
 		host, port, err := net.SplitHostPort(item.DomainName)
 		n, parseErr := strconv.ParseUint(port, 10, 16)
-		if !item.Enabled || err != nil || host != "127.0.0.1" || parseErr != nil || n < 1024 || strconv.FormatUint(n, 10) != port || !viewerID.MatchString(item.ID) || len(item.Origins) == 0 {
-			continue
-		}
-		static := true
-		for _, o := range item.Origins {
-			if o.S3 == nil || o.Custom != nil {
-				static = false
-				break
-			}
-		}
-		if !static {
+		if !item.Enabled || err != nil || host != "127.0.0.1" || parseErr != nil || n < 1024 || strconv.FormatUint(n, 10) != port || !viewerID.MatchString(item.ID) || !static {
 			continue
 		}
 		if _, seen := bindings[item.DomainName]; seen {
@@ -77,7 +71,7 @@ func viewerBindings(data []byte, named bool) (map[string]string, error) {
 	return bindings, nil
 }
 
-func (e *localEmulator) viewerInventory(ctx context.Context, named bool) (map[string]string, error) {
+func (e *localEmulator) viewerInventory(ctx context.Context, naming distributionNaming) (map[string]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	resp, err := e.invoke(ctx, "us-east-1", "cloudfront", http.MethodGet, viewerListPath, "", "", nil)
@@ -90,7 +84,7 @@ func (e *localEmulator) viewerInventory(ctx context.Context, named bool) (map[st
 	if err != nil || len(data) > max || resp.StatusCode != 200 {
 		return nil, errors.New("CloudFront inventory unavailable")
 	}
-	return viewerBindings(data, named)
+	return viewerBindings(data, naming)
 }
 
 // StartCloudFrontViewers mirrors the emulator's loopback ports when its
@@ -98,7 +92,7 @@ func (e *localEmulator) viewerInventory(ctx context.Context, named bool) (map[st
 // route enables this. Each TLS listener serves just one distribution.
 // Distributions with a domain name need no port of their own.
 func (r *ServiceRoutes) StartCloudFrontViewers(cert tls.Certificate) func() {
-	if r == nil || !r.viewers || r.namesDistributions() {
+	if r == nil || !r.viewers || r.naming() == nameAll {
 		return func() {}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -119,7 +113,7 @@ func (r *ServiceRoutes) StartCloudFrontViewers(cert tls.Certificate) func() {
 		defer tick.Stop()
 		unavailable := false
 		for {
-			next, err := r.emulator.viewerInventory(ctx, false)
+			next, err := r.emulator.viewerInventory(ctx, nameNone)
 			if ctx.Err() != nil {
 				return
 			}

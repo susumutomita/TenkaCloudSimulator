@@ -51,7 +51,7 @@ cd '`+root+`'
 			t.Errorf("%v: %v, want %q", args, err, want)
 		}
 	}
-	for i, builds := range []int{2, 0} {
+	for i, builds := range []int{3, 0} { // Two images for builds and one for functions.
 		ctx, stop := context.WithTimeout(t.Context(), time.Minute)
 		output := &startedOutput{stop: stop}
 		err := run(ctx, slices.Concat(base, emulator, profile, engines, []string{"--aws-support-dir", support, "--entra-directory", filepath.Join(root, "entra")}), output)

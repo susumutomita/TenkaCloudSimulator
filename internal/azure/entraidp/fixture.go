@@ -118,7 +118,7 @@ func New(config Config) (*Fixture, string, error) {
 }
 
 func newFixture(config Config, interactive *interactiveLogin) (*Fixture, string, error) {
-	f, code, err := prepareFixture(config.Origin, config.IncludeName, config.ServiceProvider.LogoutACS != "", interactive, config.Access)
+	f, code, err := prepareFixture(config.Origin, config.IncludeName, config.ServiceProvider.LogoutACS != "", interactive, config.Access, knownUser{})
 	if err != nil {
 		return nil, "", err
 	}
@@ -154,13 +154,19 @@ func (f *Fixture) bind(sp ServiceProvider) error {
 	return nil
 }
 
-func prepareFixture(address string, includeName, logout bool, interactive *interactiveLogin, access DirectoryAccess) (*Fixture, string, error) {
+func prepareFixture(address string, includeName, logout bool, interactive *interactiveLogin, access DirectoryAccess, known knownUser) (*Fixture, string, error) {
 	if _, err := exactLoopbackURL(address, false); err != nil {
 		return nil, "", err
 	}
 	var dir Directory
 	var err error
-	if access == nil {
+	name := ""
+	if access == nil && known != (knownUser{}) {
+		// Every program at 127.0.0.1 gets the cookies of all the others.
+		name = "-" + address[strings.LastIndexByte(address, ':')+1:]
+		dir.TenantID, dir.ObjectID = known.tenant, known.user
+		dir.email, err = syntheticEmail(dir.TenantID, dir.ObjectID)
+	} else if access == nil {
 		dir, err = newDirectory()
 	} else {
 		dir.TenantID, dir.ObjectID = access.Subject()
@@ -178,7 +184,7 @@ func prepareFixture(address string, includeName, logout bool, interactive *inter
 		code = randomOpaque()
 	}
 	f := &Fixture{access: access, includeName: includeName, origin: address,
-		expires: now.Add(lifetime), interactive: interactive, cookie: "__Host-tcsim-entra-" + dir.TenantID,
+		expires: now.Add(lifetime), interactive: interactive, cookie: "__Host-tcsim-entra-" + dir.TenantID + name,
 		pending: make(map[string]pending), bootstrapDigest: sha256.Sum256([]byte(code))}
 	f.public = Publication{Directory: dir, SSOURL: f.origin + "/" + dir.TenantID + "/saml2",
 		MetadataURL: f.origin + "/" + dir.TenantID + "/federationmetadata/2007-06/federationmetadata.xml"}

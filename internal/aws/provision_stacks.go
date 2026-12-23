@@ -103,6 +103,7 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 		return errors.New("--aws-lambda-layer requires a policy that lets tenka provision AWS::Lambda::Function")
 	}
 	routes.provisioner = &stackProvisioner{types: types, emulator: routes.emulator, layers: archives, public: routes.publicLayers, channel: routes.channel, local: map[string]string{}}
+	routes.channel.naming = routes.naming()
 	if routes.stacks != nil {
 		routes.stacks.render = func(ctx context.Context, region, stack string, source []byte, input stackInput) ([]byte, error) {
 			input.update = false // This owner accepts new stacks only.
@@ -715,7 +716,7 @@ func (s *stackProvisioner) supplyLayer(ctx context.Context, region, arn string) 
 	}
 	archive, err := s.layerContent(ctx, arn)
 	if err == nil {
-		archive, err = provision.PortablePydantic(archive)
+		archive, err = provision.PortableLayer(archive)
 	}
 	if err == nil && len(archive) > layerArchiveLimit {
 		err = fmt.Errorf("the archive of the layer %s exceeds 50 MiB after its native module was replaced", arn)

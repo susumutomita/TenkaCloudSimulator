@@ -51,8 +51,10 @@ type ServiceRoutes struct {
 	browser         bool
 	federation      bool
 	signIn          *cognitoidp.FederatedSignIn
+	linked          func(cognitoidp.Link)
 	signInOrigin    string
 	metadataCAs     []string
+	staticAddresses bool           // see KeepStaticAddresses
 	entra           entraDirectory // empty without one
 }
 
@@ -860,7 +862,7 @@ func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sd
 		return true
 	}
 	if names {
-		response = nameDistributions(response)
+		response = nameDistributions(response, routes.naming())
 		resp.Header.Del("Content-Length")
 	}
 	if template {

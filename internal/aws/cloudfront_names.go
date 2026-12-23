@@ -30,15 +30,41 @@ const distributionZone = "cloudfront.net"
 // BrowserZones are the domains whose names can belong to a local resource.
 var BrowserZones = []string{"execute-api." + browserRegion + ".amazonaws.com", "auth." + browserRegion + ".amazoncognito.com", distributionZone}
 
-func (r *ServiceRoutes) namesDistributions() bool {
-	return r != nil && r.provisioner.provisions("AWS::CloudFront::Distribution")
+// distributionNaming says which distributions have a domain name. The others
+// keep the address of the AWS Emulator.
+type distributionNaming int
+
+const (
+	nameNone    distributionNaming = iota
+	nameDynamic                    // those with an origin other than Amazon S3
+	nameAll
+)
+
+func (r *ServiceRoutes) naming() distributionNaming {
+	switch {
+	case r == nil || !r.provisioner.provisions("AWS::CloudFront::Distribution"):
+		return nameNone
+	case r.staticAddresses:
+		return nameDynamic
+	}
+	return nameAll
 }
+
+func (r *ServiceRoutes) namesDistributions() bool { return r.naming() != nameNone }
+
+// KeepStaticAddresses leaves the distributions of static content at the
+// loopback addresses that StartCloudFrontViewers serves, for programs that
+// expect them there. Call it before ConfigureProvisioning.
+func (r *ServiceRoutes) KeepStaticAddresses() { r.staticAddresses = r.viewers }
 
 func distributionName(id string) string { return strings.ToLower(id) + "." + distributionZone }
 
+// named reports whether a distribution has a domain name instead of an address.
+func named(address string) bool { return strings.HasSuffix(address, "."+distributionZone) }
+
 // distributionDomain answers for the resource that a template asks for the
 // domain name of a distribution. It changes nothing.
-func distributionDomain(request customRequest) (string, map[string]any, error) {
+func (c *provisionChannel) distributionDomain(ctx context.Context, request customRequest) (string, map[string]any, error) {
 	if request.RequestType == "Delete" {
 		return request.PhysicalResourceId, nil, nil
 	}
@@ -47,12 +73,20 @@ func distributionDomain(request customRequest) (string, map[string]any, error) {
 		return "", nil, provision.NewFault("GetDistribution", "DistributionId", "invalid distribution ID")
 	}
 	name := distributionName(wanted.DistributionId)
-	return name, map[string]any{"DomainName": name}, nil
+	if c.naming != nameDynamic {
+		return name, map[string]any{"DomainName": name}, nil
+	}
+	answer, status, err := readEmulator(c.emulator.invoke(ctx, "us-east-1", "cloudfront", http.MethodGet, viewerListPath+"/"+wanted.DistributionId, "", "", nil))
+	var present struct{ DomainName string }
+	if err != nil || status != http.StatusOK || xml.Unmarshal(nameDistributions(answer, c.naming), &present) != nil || present.DomainName == "" {
+		return "", nil, provision.NewFault("GetDistribution", "DistributionId", "the AWS Emulator does not describe the distribution")
+	}
+	return name, map[string]any{"DomainName": present.DomainName}, nil
 }
 
 // nameDistributions puts the domain name of each distribution into an answer of
 // the CloudFront API.
-func nameDistributions(answer []byte) []byte {
+func nameDistributions(answer []byte, naming distributionNaming) []byte {
 	type element struct {
 		name     string
 		text     strings.Builder
@@ -66,6 +100,7 @@ func nameDistributions(answer []byte) []byte {
 	}
 	var open []*element
 	var edits []edit
+	var origins, static int // of the present distribution
 	decoder := xml.NewDecoder(bytes.NewReader(answer))
 	for {
 		token, err := decoder.Token()
@@ -75,6 +110,16 @@ func nameDistributions(answer []byte) []byte {
 		switch token := token.(type) {
 		case xml.StartElement:
 			open = append(open, &element{name: token.Name.Local, from: decoder.InputOffset()})
+			switch token.Name.Local {
+			case "Distribution", "DistributionSummary":
+				origins, static = 0, 0
+			case "Origin":
+				origins++
+			case "S3OriginConfig":
+				static++
+			case "CustomOriginConfig":
+				static--
+			}
 		case xml.CharData:
 			if len(open) != 0 {
 				last := open[len(open)-1]
@@ -86,7 +131,8 @@ func nameDistributions(answer []byte) []byte {
 			open = open[:len(open)-1]
 			switch {
 			case last.name == "Distribution" || last.name == "DistributionSummary":
-				if last.address != nil && viewerID.MatchString(last.id) {
+				kept := naming == nameDynamic && origins != 0 && static == origins
+				if last.address != nil && viewerID.MatchString(last.id) && !kept {
 					edits = append(edits, edit{last.address.from, last.address.to, distributionName(last.id)})
 				}
 			case len(open) != 0 && last.name == "Id":
@@ -167,10 +213,11 @@ type siteNames struct {
 
 // follow reads the distributions until ctx ends. A build can create one and
 // call it. resolve learns every new name.
-func (s *siteNames) follow(ctx context.Context, emulator *localEmulator, resolve func([]string)) {
+func (s *siteNames) follow(ctx context.Context, emulator *localEmulator, naming distributionNaming, resolve func([]string)) {
 	known := map[string]bool{}
 	for {
-		if present, err := emulator.viewerInventory(ctx, true); err == nil {
+		if present, err := emulator.viewerInventory(ctx, naming); err == nil {
+			maps.DeleteFunc(present, func(name, _ string) bool { return !named(name) })
 			s.present.Store(&present)
 			names := slices.DeleteFunc(slices.Sorted(maps.Keys(present)), func(name string) bool { return known[name] })
 			for _, name := range names {

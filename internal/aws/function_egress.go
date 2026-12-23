@@ -13,7 +13,9 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"regexp"
@@ -21,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
@@ -121,6 +124,31 @@ func (r *ServiceRoutes) serveFunctions() {
 	egress.workers.Go(egress.resume)
 }
 
+// anyHost stands for every public host that no other assignment names.
+const anyHost = "*"
+
+// ownZones are the domains whose names an emulator answers. A request for one of
+// them must not leave this computer.
+var ownZones = []string{".amazonaws.com", ".amazonaws.com.cn", ".api.aws", ".amazoncognito.com", "." + distributionZone, ".localhost", ".invalid"}
+
+func ownZone(name string) bool {
+	return slices.ContainsFunc(ownZones, func(zone string) bool { return strings.HasSuffix(name, zone) })
+}
+
+func awsZone(name string) bool {
+	return slices.ContainsFunc(ownZones[:3], func(zone string) bool { return strings.HasSuffix(name, zone) })
+}
+
+// publicAddress refuses the networks of this computer. A function in AWS does
+// not reach them either.
+func publicAddress(_, address string, _ syscall.RawConn) error {
+	to, err := netip.ParseAddrPort(address)
+	if ip := to.Addr().Unmap(); err != nil || !ip.IsGlobalUnicast() || ip.IsPrivate() {
+		return errors.New("the name does not lead to a public address")
+	}
+	return nil
+}
+
 func functionHosts(assignments []string, ca string) (map[string]functionHost, error) {
 	if len(assignments) > egressMaxHosts {
 		return nil, fmt.Errorf("--aws-lambda-host accepts at most %d hosts", egressMaxHosts)
@@ -142,12 +170,20 @@ func functionHosts(assignments []string, ca string) (map[string]functionHost, er
 		local = transport(roots)
 	}
 	hosts := make(map[string]functionHost, len(assignments))
+	if slices.Contains(assignments, anyHost+"=direct") {
+		public := transport(nil)
+		public.DialContext = (&net.Dialer{Timeout: 10 * time.Second, Control: publicAddress}).DialContext
+		hosts[anyHost] = functionHost{anyHost, public}
+	}
 	for _, assignment := range assignments {
 		name, target, _ := strings.Cut(assignment, "=")
+		if assignment == anyHost+"=direct" {
+			continue
+		}
 		if len(name) > 253 || !egressHostname.MatchString(name) || hosts[name].transport != nil {
 			return nil, errors.New("expected distinct --aws-lambda-host <host name>=direct or <host name>=https://127.0.0.1:<port> assignments")
 		}
-		if strings.HasSuffix(name, ".amazonaws.com") || strings.HasSuffix(name, ".amazonaws.com.cn") || strings.HasSuffix(name, ".api.aws") {
+		if awsZone(name) {
 			return nil, fmt.Errorf("--aws-lambda-host cannot name %s, because the emulators answer for AWS", name)
 		}
 		loopback := egressLoopback.FindStringSubmatch(target)
@@ -289,6 +325,11 @@ func (e *functionEgress) open(ctx context.Context, region string) error {
 		}
 	}
 	names := slices.Collect(maps.Keys(e.hosts))
+	if e.hosts[anyHost].transport != nil {
+		for _, zone := range ownZones {
+			names = append(names, "!"+zone)
+		}
+	}
 	for service := range e.calls.owners {
 		for _, region := range Regions {
 			names = append(names, service+"."+region+".amazonaws.com")
@@ -588,6 +629,10 @@ func (e *functionEgress) send(ctx context.Context, region string, caller roleCal
 		return e.images.serve(ctx, region, caller, request, target.Path)
 	}
 	host, ok := e.hosts[target.Hostname()]
+	if !ok && egressHostname.MatchString(target.Hostname()) && !ownZone(target.Hostname()) {
+		host, ok = e.hosts[anyHost]
+		host.address = target.Hostname()
+	}
 	if !ok {
 		return functionReply{Refused: "unknown_service"}
 	}

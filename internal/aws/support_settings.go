@@ -189,6 +189,11 @@ type keptSettings struct {
 
 	turn chan struct{} // full while a setting is read and written
 	kept map[string]setting
+	// yields lets the operator's first PutParameter take the place of a parameter
+	// that only an earlier start has set, even without Overwrite. returned has
+	// these parameters.
+	yields   bool
+	returned map[string]bool
 }
 
 // keepSettings returns the settings of earlier starts to the AWS Emulator and
@@ -199,7 +204,7 @@ func (r *ServiceRoutes) keepSettings(support *Support) error {
 		return err
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	s := &keptSettings{emulator: r.emulator, files: support.settings, stop: stop, restored: make(chan struct{}), hurry: make(chan struct{}, 1), away: make(chan struct{}), turn: make(chan struct{}, 1), kept: kept}
+	s := &keptSettings{emulator: r.emulator, files: support.settings, stop: stop, restored: make(chan struct{}), hurry: make(chan struct{}, 1), away: make(chan struct{}), turn: make(chan struct{}, 1), kept: kept, yields: support.yields, returned: map[string]bool{}}
 	r.settings = s
 	// A policy can have given a service to Tenka since the last start.
 	pending := slices.SortedFunc(func(yield func(setting) bool) {
@@ -277,6 +282,9 @@ func (k *keptSettings) add(ctx context.Context, s setting) error {
 		operation, input = "PutParameter", s.Parameter
 	}
 	err := k.emulator.jsonCall(ctx, s.Region, s.Service, cognitoMedia, operation, input, nil)
+	if err == nil && s.Service == "ssm" {
+		k.returned[s.id()] = true
+	}
 	var refused emulatorFailure
 	if !errors.As(err, &refused) || refused.code != "ParameterAlreadyExists" && refused.code != "ResourceAlreadyExistsException" {
 		return err
@@ -364,13 +372,36 @@ func (k *keptSettings) change(ctx context.Context, s sdkSignature, target string
 		return nil, err
 	}
 	defer k.leave()
+	old, replaces := k.giveWay(wait, s, target, body)
 	resp, err := send()
 	status := 0
 	if err == nil {
 		status = resp.StatusCode
 	}
+	if replaces && status != http.StatusOK && status != 0 {
+		_ = k.emulator.jsonCall(wait, old.Region, old.Service, cognitoMedia, "PutParameter", old.Parameter, nil)
+	}
 	k.follow(ctx, s, target, status, body)
 	return resp, err
+}
+
+// giveWay removes a parameter of an earlier start before the operator creates it
+// again. See returned. The caller has entered.
+func (k *keptSettings) giveWay(ctx context.Context, s sdkSignature, target string, body []byte) (old setting, removed bool) {
+	var input struct {
+		Name      string
+		Overwrite bool
+	}
+	if !k.yields || s.key != "TCSIMOPERATOR" || s.service != "ssm" || !strings.HasSuffix(target, ".PutParameter") || json.Unmarshal(body, &input) != nil {
+		return setting{}, false
+	}
+	id := setting{Service: "ssm", Region: s.region, Name: input.Name}.id()
+	old, kept := k.kept[id]
+	if !k.returned[id] || !kept {
+		return setting{}, false
+	}
+	delete(k.returned, id)
+	return old, !input.Overwrite && k.emulator.jsonCall(ctx, s.region, "ssm", cognitoMedia, "DeleteParameter", map[string]any{"Name": input.Name}, nil) == nil
 }
 
 // follow keeps what a request has changed in the emulator, and only the settings

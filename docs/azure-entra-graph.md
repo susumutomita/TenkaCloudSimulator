@@ -436,6 +436,22 @@ the path of the directory must be valid UTF-8.
    that was open at that time still accepts the previous code. If the next code
    cannot be written to the file, new requests get 500 until it can.
 
+### Next to a simulator that completes an AWS Emulator
+
+A start script that knows [only the emulator](aws-service-routing.md#a-start-script-that-knows-only-the-emulator)
+starts the first `serve` command on this page, without a flag for the sign-in. If the
+SDK directory of such a simulator is next to `--directory`, the command does more:
+
+- It acts as with `--saml-applications`, and with a
+  [local reply](#public-reply-urls) that leads the domains of user
+  pools to the simulator's sign-in listener.
+- An application gets the permission that a request needs, even if its registration
+  did not ask for it. The first time, the command prints the name of the application
+  and of the permission. **A real tenant answers 403 until an administrator consents,
+  so register your application there with every permission that this prints.**
+- An `entra-saml --wait-for-sp` that starts later in the same private directory has
+  the same user, so one person has one address in every application.
+
 ### How a request is decided
 
 The directory looks at the settings when the request arrives and again when the

@@ -162,7 +162,11 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 			args = append(args, "--add-host", name+":127.0.0.1")
 		}
 	}
-	args = append(args, "--entrypoint", "node", h.builds.image(h.order.Image), "-e", buildAgentSource)
+	image, err := h.builds.image(ctx, h.order.Image)
+	if err != nil {
+		return nil, err
+	}
+	args = append(args, "--entrypoint", "node", image, "-e", buildAgentSource)
 	agent, err := startAgent(exec.Command(h.builds.engine, args...), h.log, targets)
 	if err != nil {
 		return nil, err
@@ -173,7 +177,7 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 		return nil, err
 	}
 	if len(hosts.zones) != 0 {
-		go h.sites.follow(agent.open, h.builds.routes.emulator, agent.resolve)
+		go h.sites.follow(agent.open, h.builds.routes.emulator, h.builds.routes.naming(), agent.resolve)
 	}
 	if h.order.Privileged {
 		if err := h.startDocker(ctx); err != nil {

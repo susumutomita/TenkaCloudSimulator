@@ -32,6 +32,8 @@ var pythonCompat []byte
 var pythonRuntime []byte
 
 var (
+	// Every environment of a function holds its own copy of the layers.
+	nativeModule     = regexp.MustCompile(`\.so(\.[0-9]+)*$`)
 	nativePydantic   = regexp.MustCompile(`^((?:.*/)?)pydantic_core/_pydantic_core\.(?:[^/]*\.)?so$`)
 	pydanticRelease  = regexp.MustCompile(`^((?:.*/)?)pydantic_core-([^/]*)\.dist-info/`)
 	typingExtensions = regexp.MustCompile(`^(?:.*/)?typing_extensions\.py$`)
@@ -41,23 +43,25 @@ var (
 	pydanticVersion = string(regexp.MustCompile(`(?m)^__version__ = "(.*)"$`).FindSubmatch(pydanticCore)[1])
 )
 
-// PortablePydantic replaces the native module of pydantic_core in a layer
-// archive with one written in Python, and lets typing_extensions use the type
-// variables that the emulator has in every runtime. Other archives come back
-// unchanged. A layer can hold a package directory for each version of Python.
-func PortablePydantic(archive []byte) ([]byte, error) {
+// PortableLayer replaces the native module of pydantic_core in a layer archive
+// with one written in Python, leaves out all other native modules, and lets
+// typing_extensions use the type variables that the emulator has in every
+// runtime. Other archives come back unchanged. A layer can hold a package
+// directory for each version of Python.
+func PortableLayer(archive []byte) ([]byte, error) {
 	reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
 	if err != nil {
 		return nil, err
 	}
-	releases, written, typed := map[string][]string{}, map[string]bool{}, false
+	releases, written, changes, empty := map[string][]string{}, map[string]bool{}, false, true
 	for _, file := range reader.File {
 		if release := pydanticRelease.FindStringSubmatch(file.Name); release != nil && !slices.Contains(releases[release[1]], release[2]) {
 			releases[release[1]] = append(releases[release[1]], release[2])
 		}
 	}
 	for _, file := range reader.File {
-		typed = typed || typingExtensions.MatchString(file.Name)
+		changes = changes || typingExtensions.MatchString(file.Name) || nativeModule.MatchString(file.Name)
+		empty = empty && nativeModule.MatchString(file.Name) && !nativePydantic.MatchString(file.Name)
 		native := nativePydantic.FindStringSubmatch(file.Name)
 		if native == nil {
 			continue
@@ -68,7 +72,7 @@ func PortablePydantic(archive []byte) ([]byte, error) {
 		}
 		written[pydanticModule(file.Name)] = false
 	}
-	if len(written) == 0 && !typed {
+	if !changes || empty {
 		return archive, nil
 	}
 	var output bytes.Buffer
@@ -77,7 +81,7 @@ func PortablePydantic(archive []byte) ([]byte, error) {
 		// Builds for several platforms, or a module in Python, can share a directory.
 		name := pydanticModule(file.Name)
 		done, replaced := written[name]
-		if done {
+		if done || !replaced && nativeModule.MatchString(name) {
 			continue
 		}
 		content := pydanticCore

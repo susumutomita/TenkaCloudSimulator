@@ -21,6 +21,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -65,6 +66,7 @@ type library struct {
 	modes     []string
 	home      string          // the pool that answers for the domain
 	forgets   map[string]bool // operations that report success and change nothing
+	resolves  bool            // finds a linked user by the name of the identity
 	edits     func(operation string, answer map[string]any)
 	asks      func() // runs before somebody reserves the pool
 	leaves    func() // runs when the pool is reserved
@@ -169,14 +171,14 @@ func (l *library) perform(ctx context.Context, operation string, input, output a
 		l.t.Fatal(err)
 	}
 	var in struct {
-		UserPoolId, Domain, ClientId, ProviderName, Username, GroupName, Password, MfaConfiguration, ResourceArn, NextToken string
-		SoftwareTokenMfaConfiguration                                                                                       map[string]any
-		UserAttributes                                                                                                      []poolAttribute
-		UserAttributeNames, TagKeys                                                                                         []string
-		Tags                                                                                                                map[string]string
-		DestinationUser, SourceUser                                                                                         map[string]string
-		MessageAction                                                                                                       string
-		Permanent                                                                                                           bool
+		UserPoolId, Domain, ClientId, ProviderName, Username, GroupName, Password, MfaConfiguration, ResourceArn, NextToken, PaginationToken string
+		SoftwareTokenMfaConfiguration                                                                                                        map[string]any
+		UserAttributes                                                                                                                       []poolAttribute
+		UserAttributeNames, TagKeys                                                                                                          []string
+		Tags                                                                                                                                 map[string]string
+		DestinationUser, SourceUser                                                                                                          map[string]string
+		MessageAction                                                                                                                        string
+		Permanent                                                                                                                            bool
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		l.t.Fatal(err)
@@ -236,10 +238,29 @@ func (l *library) perform(ctx context.Context, operation string, input, output a
 		provider.UserPoolId = in.UserPoolId
 		answer = map[string]any{"IdentityProvider": provider}
 	case "AdminGetUser":
+		for name, linked := range l.users {
+			if user == nil && l.resolves && linked["identities"] == readerIdentity && in.Username == libraryReader {
+				in.Username, user = name, linked
+			}
+		}
 		if user == nil {
 			return OwnerFailure{"UserNotFoundException", "no user"}
 		}
 		answer = map[string]any{"Username": in.Username, "UserAttributes": attributeList(user), "Enabled": !l.disabled[in.Username]}
+	case "ListUsers":
+		// One user on each page.
+		names, users := slices.Sorted(maps.Keys(l.users)), []map[string]any{}
+		at, _ := strconv.Atoi(in.PaginationToken)
+		page := map[string]any{}
+		if at < len(names) {
+			listed := l.users[names[at]]
+			created, _ := strconv.ParseFloat(listed["test:created"], 64)
+			users = append(users, map[string]any{"Username": names[at], "Attributes": attributeList(listed), "Enabled": !l.disabled[names[at]],
+				"UserStatus": cmp.Or(listed["test:status"], "CONFIRMED"), "UserCreateDate": created})
+			page["PaginationToken"] = strconv.Itoa(at + 1)
+		}
+		page["Users"] = users
+		answer = page
 	case "AdminCreateUser":
 		if triggers, _ := l.pool["LambdaConfig"].(map[string]any); triggers["PreSignUp"] != nil {
 			l.t.Error("the owner would run the PreSignUp trigger again")
@@ -1571,8 +1592,10 @@ func TestOnlyACompleteDescriptionOfTheUserCounts(t *testing.T) {
 		"no sub": func(answer map[string]any) {
 			answer["UserAttributes"] = []poolAttribute{{"identities", readerIdentity}}
 		},
-		"another user": func(answer map[string]any) { answer["Username"] = "OperatorDirectory_reader-2" },
-		"no state":     func(answer map[string]any) { delete(answer, "Enabled") },
+		"another user": func(answer map[string]any) {
+			answer["Username"], answer["UserAttributes"] = "OperatorDirectory_reader-2", []poolAttribute{{"sub", "sub-2"}}
+		},
+		"no state": func(answer map[string]any) { delete(answer, "Enabled") },
 	} {
 		d := openReadingDesk(t)
 		d.pool["LambdaConfig"] = map[string]any{}

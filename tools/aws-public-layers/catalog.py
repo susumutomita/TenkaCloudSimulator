@@ -9,9 +9,10 @@ Run from the repository root with pip 26.0 or later:
 
     python3 tools/aws-public-layers/catalog.py internal/aws/publiclayer/layers.json
 
-To add a version, add a row to RELEASES. The layer version is in the
-documentation of the publisher at the tag of the release, and the time is that of
-the commit that changed it there.
+To add a version, add a row to RELEASES. The publisher releases a version and
+then changes the layer version in its documentation, so the tag of a release
+still names the layer of the release before. Take the layer version and the time
+from the commit "layer docs update" that follows the release.
 """
 import json
 from pathlib import Path
@@ -23,8 +24,9 @@ import tempfile
 PUBLISHER = "017000801446"
 # Layer version, release of aws-lambda-powertools, time of publication.
 RELEASES = [
-    (44, "3.42.0", "2026-12-13T21:58:04Z"),
-    (45, "3.42.1", "2026-12-16T14:14:59Z"),
+    (44, "3.41.0", "2026-11-18T12:37:33Z"),
+    (45, "3.42.0", "2026-12-13T21:58:04Z"),
+    (46, "3.42.1", "2026-12-16T14:14:59Z"),
 ]
 # The publisher also has a layer for Python 3.15. The interpreter of the AWS
 # Emulator lacks the built-in frozendict, which that layer imports.

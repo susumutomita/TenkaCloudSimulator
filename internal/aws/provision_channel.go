@@ -51,6 +51,7 @@ const (
 type provisionChannel struct {
 	emulator *localEmulator
 	roles    *emulatorRoleGrants
+	naming   distributionNaming
 	ctx      context.Context
 	stop     context.CancelFunc
 	workers  sync.WaitGroup
@@ -804,7 +805,7 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 	case request.ResourceType == provision.WebACLSettingsType:
 		return request.PhysicalResourceId, nil, c.webACLSettings(ctx, region, request)
 	case request.ResourceType == provision.DomainType:
-		return distributionDomain(request)
+		return c.distributionDomain(ctx, request)
 	case request.ResourceType == provision.WAFIDType:
 		return wafID(request)
 	case request.ResourceType == provision.TagsType && request.RequestType == "Delete":

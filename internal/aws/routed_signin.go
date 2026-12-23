@@ -479,18 +479,29 @@ func (r *ServiceRoutes) ConfigureFederation(authorities []string) error {
 	return nil
 }
 
+// LinkInvitedUsers lets the federated sign-in link an identity to an invited
+// user. Call it before OpenFederatedSignIn.
+func (r *ServiceRoutes) LinkInvitedUsers(report func(cognitoidp.Link)) { r.linked = report }
+
 // OpenFederatedSignIn creates Tenka's SAML service provider for origin.
 func (r *ServiceRoutes) OpenFederatedSignIn(origin string) (http.Handler, error) {
 	if !r.FederationEnabled() {
 		return nil, errors.New("the delegation leaves the federated sign-in to the AWS Emulator")
 	}
-	signIn, err := cognitoidp.NewFederatedSignIn(emulatorPools{r.emulator}, origin, metadataAuthorities(r.metadataCAs))
+	signIn, err := cognitoidp.NewFederatedSignIn(emulatorPools{r.emulator}, origin, metadataAuthorities(func() []string { return append(slices.Clone(r.metadataCAs), r.entra.authorities()...) }))
 	if err != nil {
 		return nil, err
+	}
+	if r.linked != nil {
+		signIn.LinkInvited(r.linked)
 	}
 	r.signIn, r.signInOrigin = signIn, origin
 	return signIn, nil
 }
+
+// EmulatorOrigin is the endpoint of the AWS Emulator, whose user pools the
+// federated sign-in serves.
+func (r *ServiceRoutes) EmulatorOrigin() string { return "https://" + r.emulator.host }
 
 func (r *ServiceRoutes) FederationEnabled() bool { return r != nil && r.federation }
 
@@ -587,11 +598,11 @@ func (e *localEmulator) restorePools(ctx context.Context, restored map[string]bo
 // metadataAuthorities reads the operator's CA files for each use. A local
 // identity provider creates its own authority when it starts, which can be
 // after the simulator. A file that does not exist yet is skipped.
-func metadataAuthorities(files []string) func() (*x509.CertPool, error) {
+func metadataAuthorities(files func() []string) func() (*x509.CertPool, error) {
 	return func() (*x509.CertPool, error) {
 		pool := x509.NewCertPool()
 		found := false
-		for _, name := range files {
+		for _, name := range files() {
 			data, err := readAuthority(name)
 			if errors.Is(err, os.ErrNotExist) {
 				continue

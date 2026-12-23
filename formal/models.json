@@ -59906,6 +59906,8 @@
       "source_scope": [
         "cmd/simulator/build_container_test.go",
         "cmd/simulator/build_flags.go",
+        "cmd/simulator/companion.go",
+        "cmd/simulator/companion_test.go",
         "cmd/simulator/main.go",
         "cmd/simulator/main_test.go",
         "cmd/simulator/support_test.go",
@@ -59936,6 +59938,8 @@
         "internal/aws/codebuild_source.go",
         "internal/aws/codebuild_worker.go",
         "internal/aws/codebuild_worker_test.go",
+        "internal/aws/completed_routes.go",
+        "internal/aws/completed_routes_test.go",
         "internal/aws/delegation_routes.go",
         "internal/aws/delegation_routes_test.go",
         "internal/aws/emulator_resources.go",
@@ -60558,7 +60562,7 @@
         "VerifiedBeforeOutput",
         "UserReadAuthority"
       ],
-      "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation.",
+      "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. A directory next to a simulator that completes an AWS Emulator also grants a permission when a request needs it, on behalf of the operator who starts both; that mode is outside of this model. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation.",
       "source_scope": [
         "cmd/simulator/entra_graph.go",
         "cmd/simulator/entra_graph_invitation_test.go",
@@ -60566,6 +60570,8 @@
         "cmd/simulator/local_identity_transport.go",
         "cmd/simulator/main.go",
         "internal/azure/entraclaims/identity.go",
+        "internal/azure/entragraph/consent.go",
+        "internal/azure/entragraph/consent_test.go",
         "internal/azure/entragraph/directory.go",
         "internal/azure/entragraph/graph.go",
         "internal/azure/entragraph/invitations.go",
@@ -75971,6 +75977,7 @@
         "cmd/simulator/entra_graph.go",
         "cmd/simulator/entra_graph_signin.go",
         "cmd/simulator/entra_graph_signin_test.go",
+        "cmd/simulator/neighbours_test.go",
         "internal/azure/entragraph/directory.go",
         "internal/azure/entragraph/graph.go",
         "internal/azure/entragraph/saml.go",
@@ -76253,7 +76260,7 @@
         "RefusedAfterRestore",
         "ChoiceStays"
       ],
-      "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded.",
+      "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded.",
       "source_scope": [
         "cmd/simulator/local_browser.go",
         "cmd/simulator/local_browser_test.go",
@@ -76265,6 +76272,8 @@
         "internal/aws/cognitoidp/federated_claims_test.go",
         "internal/aws/cognitoidp/federated_import.go",
         "internal/aws/cognitoidp/federated_import_test.go",
+        "internal/aws/cognitoidp/federated_link.go",
+        "internal/aws/cognitoidp/federated_link_test.go",
         "internal/aws/cognitoidp/federated_logout.go",
         "internal/aws/cognitoidp/federated_signin.go",
         "internal/aws/cognitoidp/federated_signin_test.go",

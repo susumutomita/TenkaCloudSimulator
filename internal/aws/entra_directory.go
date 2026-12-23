@@ -20,7 +20,10 @@ var entraHosts = []string{"graph.microsoft.com", "login.microsoftonline.com"}
 // exists while that program runs, and each run has another port and another CA.
 // Every request therefore reads both. Without the program a request fails: it
 // never goes to Microsoft.
-type entraDirectory string
+type entraDirectory struct {
+	path   string
+	inside bool // The directory is any one in path.
+}
 
 // UseEntraDirectory sends the requests of functions and builds for Microsoft
 // Entra ID to the local Entra in directory. A host that the operator named for
@@ -36,12 +39,21 @@ func (r *ServiceRoutes) UseEntraDirectory(directory string, builds bool) error {
 	if !functions && !builds {
 		return errors.New("--entra-directory requires container builds or a policy that lets tenka provision AWS::Lambda::Function")
 	}
-	r.entra = entraDirectory(directory)
-	if r.federation {
-		r.metadataCAs = append(r.metadataCAs, r.entra.certificate())
-	}
+	r.leadToEntra(entraDirectory{path: directory}, functions)
+	return nil
+}
+
+// UseNeighbours connects the local Entra processes whose private directories
+// are in the same directory as the simulator's own, whenever they start:
+// entra-graph as in UseEntraDirectory, and the metadata of every entra-saml.
+func (r *ServiceRoutes) UseNeighbours(directory string) {
+	r.leadToEntra(entraDirectory{directory, true}, r.provisioner.provisions("AWS::Lambda::Function"))
+}
+
+func (r *ServiceRoutes) leadToEntra(entra entraDirectory, functions bool) {
+	r.entra = entra
 	if !functions {
-		return nil
+		return
 	}
 	if r.provisioner.hosts == nil {
 		r.provisioner.hosts = map[string]functionHost{}
@@ -51,10 +63,51 @@ func (r *ServiceRoutes) UseEntraDirectory(directory string, builds bool) error {
 			r.provisioner.hosts[name] = functionHost{name, r.entra}
 		}
 	}
-	return nil
 }
 
-func (d entraDirectory) certificate() string { return filepath.Join(string(d), "ca.pem") }
+// find returns the directory of the program that runs now.
+func (d entraDirectory) find() (string, error) {
+	if !d.inside {
+		return d.path, nil
+	}
+	found := neighbours(d.path, "graph-id")
+	switch len(found) {
+	case 0:
+		return "", errNoEntra
+	case 1:
+		return found[0], nil
+	}
+	return "", errors.New("more than one local Entra directory is running, so --entra-directory must name one")
+}
+
+// neighbours returns the directories in parent that have a regular file with
+// this name.
+func neighbours(parent, file string) (found []string) {
+	entries, _ := os.ReadDir(parent)
+	for _, entry := range entries {
+		path := filepath.Join(parent, entry.Name())
+		if info, err := os.Lstat(filepath.Join(path, file)); entry.IsDir() && err == nil && info.Mode().IsRegular() {
+			found = append(found, path)
+		}
+	}
+	return found
+}
+
+// authorities returns the CA files that certify the federation metadata.
+func (d entraDirectory) authorities() (files []string) {
+	switch {
+	case d.inside:
+		for _, directory := range neighbours(d.path, "graph-id") {
+			files = append(files, filepath.Join(directory, "ca.pem"))
+		}
+		for _, directory := range neighbours(d.path, "local-ca.pem") {
+			files = append(files, filepath.Join(directory, "local-ca.pem"))
+		}
+	case d.path != "":
+		files = []string{filepath.Join(d.path, "ca.pem")}
+	}
+	return files
+}
 
 var errNoEntra = errors.New("the local Entra directory is not running")
 
@@ -72,11 +125,15 @@ func (d entraDirectory) read(path string) ([]byte, error) {
 
 // RoundTrip sends a request for one of entraHosts to the local Entra.
 func (d entraDirectory) RoundTrip(request *http.Request) (*http.Response, error) {
-	endpoint, err := d.read(filepath.Join(string(d), "endpoint"))
+	directory, err := d.find()
 	if err != nil {
 		return nil, err
 	}
-	pem, err := d.read(d.certificate())
+	endpoint, err := d.read(filepath.Join(directory, "endpoint"))
+	if err != nil {
+		return nil, err
+	}
+	pem, err := d.read(filepath.Join(directory, "ca.pem"))
 	if err != nil {
 		return nil, err
 	}

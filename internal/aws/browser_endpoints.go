@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"regexp"
@@ -54,13 +55,14 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 		return nil, errInventory
 	}
 	e := r.emulator
-	viewers, err := e.viewerInventory(ctx, r.namesDistributions())
+	viewers, err := e.viewerInventory(ctx, r.naming())
 	if err != nil {
 		return nil, errInventory
 	}
 	b := &BrowserEndpoints{emulator: e, apis: map[string]string{}, domains: map[string]string{}, discovery: map[string]string{}, origins: viewers, pools: map[string]string{}, receipts: &r.browserReceipts, signIn: r.signInOrigin}
 	if r.namesDistributions() {
-		b.sites = viewers
+		b.sites = maps.Clone(viewers)
+		maps.DeleteFunc(b.sites, func(name, _ string) bool { return !named(name) })
 	}
 	var rest struct {
 		Item []struct {

@@ -46,7 +46,9 @@ const served = url => {
       // The next request asks again.
     }
   }
-  return hosts.includes(url.hostname);
+  // "*" stands for every other public name, except those that end like a name with "!".
+  return hosts.includes(url.hostname) || hosts.includes("*") && /\.[a-z][a-z0-9-]*$/.test(url.hostname) &&
+    !hosts.some(name => name[0] === "!" && url.hostname.endsWith(name.slice(1)));
 };
 
 const refuse = detail => ({refused: "failed", detail: `TenkaCloud Simulator: ${detail}`});

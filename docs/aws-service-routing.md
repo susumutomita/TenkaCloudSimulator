@@ -45,6 +45,43 @@ image. These downloads contain none of your data. You can delete the directory
 while the simulator is stopped. It then prepares everything again, but the
 settings are gone.
 
+### A start script that knows only the emulator
+
+Some start scripts leave AWS to the emulator and ask Tenka only to fill the gaps
+of its stacks, with the routes `*=aws-emulator` and `cloudformation.resources=tenka`.
+With `--state :memory:`, `--aws-emulator-dir` and `--aws-sdk-dir`, and without a
+policy file, the simulator then chooses all the rest. Each option that you do give
+keeps its effect. The simulator prints what it chose:
+
+| Choice | Value |
+|---|---|
+| Owners | [The default policy](#name-the-owners-in-a-policy-file) for everything that no route names |
+| `--aws-support-dir` | The emulator's directory with the ending `.tenkacloud` |
+| `--aws-lambda-host` | `*=direct`, so functions reach [every public host](#let-functions-reach-selected-hosts) |
+| `--build-engine`, `--aws-lambda-engine` | `docker` from `PATH`, if it answers within 5 seconds, with the network `bridge` |
+| `--build-privileged` | On. The container of a project in privileged mode controls this engine |
+| `--entra-directory`, `--aws-saml-metadata-ca` | The local Entra programs whose directories are next to the SDK directory, if only you can read the directory around them. They can start later |
+
+Such a script knows nothing of the other listeners and of earlier starts. Therefore:
+
+- The simulator opens its listener at once and [builds the images](#images-for-builds-and-functions)
+  while it serves. The first build or container waits for its image. A failed build of an
+  image starts again with the next container.
+- A distribution whose origins are all S3 origins keeps the emulator's
+  address `https://127.0.0.1:<port>`. The others have [names](#names-of-distributions).
+- The operator's first `PutParameter` without `Overwrite` replaces a parameter that
+  [an earlier start](#settings-that-you-make-once) has left. After that it is refused, as in AWS.
+- The account has a Shield Advanced subscription.
+- An `entra-saml --wait-for-sp` next to the SDK directory accepts the emulator's
+  address as the assertion consumer service, and sends the browser to the
+  [listener that completes the sign-in](#saml-sign-in-for-emulator-pools). For this, the
+  simulator writes the emulator's address to `browser-signin-for`.
+- An `entra-graph serve` next to it signs in the users of
+  [every enterprise application](azure-entra-graph.md), and
+  [consents to the permissions](azure-entra-graph.md) that an application uses.
+- A SAML sign-in for an emulator pool [links itself to the user](#linked-users) whom an
+  administrator has invited with the same address.
+
 ### Public Lambda layers
 
 The contents of a public layer are not available without an AWS account. The
@@ -53,13 +90,15 @@ put into it. A catalog in the simulator names each layer version, and the exact
 version and SHA-256 of every package. The simulator makes a layer when a stack
 first uses it, and keeps the packages for later.
 
-The catalog has versions 44 and 45 of Powertools for AWS Lambda (Python), for
+The catalog has versions 44, 45 and 46 of Powertools for AWS Lambda (Python), for
 Python 3.10 to 3.14 on `x86_64` and `arm64`, in every commercial Region. The
 stack of any other layer version is refused with a message that names the
 version. Supply such a layer with `--aws-lambda-layer`.
 
 - The layer has the same packages as the public one, but not the same bytes. It
-  leaves out tests and command line programs.
+  leaves out tests, command line programs and native modules. The emulator cannot load
+  a native module, and it copies the layer into the memory of every environment of a
+  function.
 - The [changes to a layer that you provide](#fill-gaps-in-emulator-stacks) also
   apply to this layer.
 - Powertools also publishes this layer for Python 3.15. The Python of the AWS
@@ -72,10 +111,12 @@ opens its listener. This happens once for each release of the simulator that
 changes the image, and it can take some minutes. The names of the images start
 with `tenkacloud-simulator/`. The engine keeps them until you remove them.
 
-- The image for builds serves every CodeBuild image whose name starts with
-  `aws/codebuild/`. It has Node.js 24, Python 3, the AWS CLI, Docker with Buildx,
-  Git, `jq`, `zip` and `unzip`. It is not the CodeBuild image: a buildspec that needs
-  another tool, or a certain version of one, needs `--build-image`.
+- Two images serve the CodeBuild images whose names start with `aws/codebuild/`. The
+  one for `aws/codebuild/amazonlinux` is based on Amazon Linux 2023 and has `yum` and
+  `dnf`, the one for all others is based on Debian and has `apt-get`. Both have
+  Node.js 24, Python 3, the AWS CLI, Docker with Buildx, Git, `jq`, `zip` and `unzip`.
+  They are not the CodeBuild images: a buildspec that needs another tool, or a
+  certain version of one, needs `--build-image`.
 - The image for functions has Node.js 24 and the programs that run extensions
   for the other architecture.
 
@@ -1032,8 +1073,11 @@ for which Tenka [evaluates a condition](#conditions-of-a-roles-policies).
 - `https://127.0.0.1:<port>` sends them to a local service, which receives this
   address as `Host`. The file in `--aws-lambda-host-ca` certifies all local
   addresses. It is not used for `direct`.
-- Each flag names one host. There are no wildcards. AWS host names are refused,
-  because one of the two emulators answers for them. The port is always 443.
+- Each flag names one host. AWS host names are refused, because one of the two
+  emulators answers for them. The port is always 443.
+- `*=direct` stands for every other public host. It leaves out the names of AWS, of
+  user pools and of distributions, and names that lead to a private address or to this
+  computer. There are no other wildcards.
 
 `fetch`, `https.request` and clients that use them, such as a bundled AWS SDK,
 work without a change to the function. For a host that is not selected, the
@@ -1802,7 +1846,8 @@ startup. A file must be a regular file of at most 64 KiB.
 ```
 
 The simulator opens one more listener on `127.0.0.1` with a random port and
-writes its origin to `browser-signin` in the SDK directory. Register these
+writes its origin to `browser-signin` in the SDK directory, and the origin of the
+emulator whose sign-ins it completes to `browser-signin-for`. Register these
 addresses at the identity provider, where `<domain>` is the domain prefix of
 the pool:
 
@@ -1933,6 +1978,32 @@ Tenka counts only complete answers about the user or the import job in question.
 While it does not know what became of them, the next sign-ins of that user wait,
 and get HTTP 503 if it takes too long. A restart of the simulator ends that
 wait.
+
+#### Linked users
+
+If somebody has linked the identity to another user of the pool with
+`AdminLinkProviderForUser`, Tenka signs in that user and creates no
+`<provider>_<NameID>`. The application gets a token with the attributes of the
+linked user. Steps 1 to 5 are those of a returning user. Step 5 sets a password,
+so a password that the user has chosen before no longer works.
+
+Cognito never links on its own. A user whom an administrator has created with
+`AdminCreateUser` and who signs in with SAML then has two users, and the second
+one lacks the attributes of the first. With
+[a start script that knows only the emulator](#a-start-script-that-knows-only-the-emulator),
+Tenka links them at the sign-in and prints the pool, the provider and the user. All of
+these must be true:
+
+- The `PreSignUp` trigger allows the sign-up of the identity.
+- The user is enabled, still has the status `FORCE_CHANGE_PASSWORD`, so nobody has
+  chosen a password, and has no identity.
+- The email address of the user is verified, and the provider has asserted the same one.
+- The identity has no link, and no own user that is newer than the invited one. Tenka
+  deletes an older own user, as an administrator must before a link.
+
+If several users fit, Tenka takes the newest. **In AWS, this sign-in stays a second user
+until an administrator links it.** So a message about a link shows a step that your
+deployment in AWS needs, too.
 
 A sign-out ends the session at the identity provider if all of these are true:
 

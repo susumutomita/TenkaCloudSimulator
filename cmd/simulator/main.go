@@ -19,6 +19,7 @@ import (
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/delegation"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/server"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestprocess"
@@ -73,7 +74,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	var layerArchives []string
 	flags.Func("aws-lambda-layer", "Local zip file for a Lambda layer version the AWS Emulator lacks and --aws-support-dir cannot prepare (layer version ARN=path, repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { layerArchives = append(layerArchives, v); return nil })
 	var functionHosts []string
-	flags.Func("aws-lambda-host", "Host that Lambda functions in the AWS Emulator may reach over HTTPS (host name=direct sends requests to the real host, host name=https://127.0.0.1:<port> to a local one; repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { functionHosts = append(functionHosts, v); return nil })
+	flags.Func("aws-lambda-host", "Host that Lambda functions in the AWS Emulator may reach over HTTPS (host name=direct sends requests to the real host, host name=https://127.0.0.1:<port> to a local one; *=direct stands for every other public host; repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { functionHosts = append(functionHosts, v); return nil })
 	functionHostCA := flags.String("aws-lambda-host-ca", "", "PEM file with the CA certificates of the local addresses in --aws-lambda-host")
 	var metadataCAs []string
 	flags.Func("aws-saml-metadata-ca", "CA file that certifies the MetadataURL of a SAML provider on a numeric loopback address; it may appear after the start (repeatable; requires --aws-route cognito.federation=tenka or a policy that lets tenka expose cognito.federation)", func(v string) error { metadataCAs = append(metadataCAs, v); return nil })
@@ -165,6 +166,12 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return aws.WriteDelegation(output, policy)
 		}
 	}
+	completed := false
+	if delegationFile == "" && len(provisionTypes) == 0 && *emulatorDir != "" && *profileDir != "" && *statePath == ":memory:" {
+		if routeFlags, provisionTypes, completed, err = aws.CompleteRoutes(routeFlags, true); err != nil {
+			return err
+		}
+	}
 	if *rdsOwned != "" && *battleRuntime != "" {
 		return errors.New("--rds-owned-postgres-config cannot be combined with --battle-runtime-config")
 	}
@@ -225,6 +232,15 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if err != nil {
 		return err
 	}
+	chosen := companion{emulatorDir: *emulatorDir, profileDir: *profileDir, routes: routeFlags, worker: *workerFD != 0,
+		support: supportDir, entra: entraDir, builds: buildOptions, functions: functionOptions, hosts: &functionHosts}
+	if completed {
+		chosen.choose(ctx, output)
+		routes.KeepStaticAddresses()
+		routes.LinkInvitedUsers(func(l cognitoidp.Link) {
+			fmt.Fprintf(output, "The user pool %s now links the sign-in of the provider %s to the invited user %s. In AWS, an administrator does this with AdminLinkProviderForUser.\n", l.Pool, l.Provider, l.User)
+		})
+	}
 	if *supportDir != "" {
 		if *profileDir == "" && (buildOptions.Engine != "" || functionOptions.Engine != "") {
 			// Say so before an image takes minutes to build.
@@ -235,6 +251,12 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 		defer support.Close()
+		if completed {
+			if err := support.Accompany(); err != nil {
+				return err
+			}
+			fmt.Fprintln(output, "The local account has a Shield Advanced subscription, for stacks that require one.")
+		}
 		if err := routes.UseSupport(support); err != nil {
 			return err
 		}
@@ -257,6 +279,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		if err := routes.UseEntraDirectory(*entraDir, buildOptions.Engine != ""); err != nil {
 			return err
 		}
+	}
+	if directory, private := chosen.neighbourhood(); completed && private {
+		routes.UseNeighbours(directory)
 	}
 	if err := routes.RestorePools(); err != nil {
 		return err

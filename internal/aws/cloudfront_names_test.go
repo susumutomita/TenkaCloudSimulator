@@ -175,9 +175,44 @@ func TestAnswersOfCloudFrontHaveTheNameOfTheDistribution(t *testing.T) {
 		"no XML":               {"{}", "{}"},
 		"an unfinished answer": {`<Distribution><Id>PIER1</Id>` + address, `<Distribution><Id>PIER1</Id>` + address},
 	} {
-		if got := string(nameDistributions([]byte(test[0]))); got != test[1] {
+		if got := string(nameDistributions([]byte(test[0]), nameAll)); got != test[1] {
 			t.Errorf("%s: %s", title, got)
 		}
+	}
+}
+
+// A program can expect the address of the emulator for a site of static files.
+func TestOnlyDistributionsWithAServerGetAName(t *testing.T) {
+	site := func(id, domain string, origins ...string) string {
+		text := `<Distribution><Id>` + id + `</Id><DomainName>` + domain + `</DomainName><DistributionConfig><Origins><Items>`
+		for _, origin := range origins {
+			text += `<Origin><Id>o</Id><DomainName>pier.example</DomainName><` + origin + `></` + origin + `></Origin>`
+		}
+		return text + `</Items></Origins></DistributionConfig></Distribution>`
+	}
+	const address = "127.0.0.1:43210"
+	for title, test := range map[string]struct {
+		want    string
+		origins []string
+	}{
+		"files":            {address, []string{"S3OriginConfig"}},
+		"more files":       {address, []string{"S3OriginConfig", "S3OriginConfig"}},
+		"a server":         {pierName, []string{"CustomOriginConfig"}},
+		"files and server": {pierName, []string{"S3OriginConfig", "CustomOriginConfig"}},
+		"nothing known":    {pierName, nil},
+	} {
+		// The one before does not change the answer.
+		before := site("QUAY2", address, "S3OriginConfig")
+		if got := string(nameDistributions([]byte("<L>"+before+site("PIER1", address, test.origins...)+"</L>"), nameDynamic)); got != "<L>"+before+site("PIER1", test.want, test.origins...)+"</L>" {
+			t.Errorf("%s: %s", title, got)
+		}
+	}
+	routes := &ServiceRoutes{provisioner: &stackProvisioner{types: []string{"AWS::CloudFront::Distribution"}}, viewers: true}
+	if routes.naming() != nameAll {
+		t.Error("a distribution has no name")
+	}
+	if routes.KeepStaticAddresses(); routes.naming() != nameDynamic {
+		t.Error("a site of static files has a name")
 	}
 }
 
@@ -284,7 +319,7 @@ func TestABuildReachesTheDistributionsThatExist(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	learned := make(chan []string, 8)
 	var following sync.WaitGroup
-	following.Go(func() { sites.follow(ctx, emulator, func(names []string) { learned <- names }) })
+	following.Go(func() { sites.follow(ctx, emulator, nameAll, func(names []string) { learned <- names }) })
 	defer following.Wait()
 	defer cancel()
 	next := func() []string {

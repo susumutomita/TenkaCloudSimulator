@@ -76,6 +76,7 @@ type Directory struct {
 	apps              map[string]*application
 	grants            map[[32]byte]grant
 	now               func() time.Time
+	consent           func(application, permission string) // see ConsentTo
 }
 
 func id() string {

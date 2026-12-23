@@ -193,6 +193,15 @@ func (d *Directory) answer(w http.ResponseWriter, r *http.Request, body []byte) 
 		refuse(w, 404)
 		return
 	}
+	if admin || d.consent == nil {
+		d.operate(w, r, path, media, body, grant, admin)
+		return
+	}
+	d.withConsent(w, r, path, media, body, grant)
+}
+
+// operate serves one operation for a caller that is known.
+func (d *Directory) operate(w http.ResponseWriter, r *http.Request, path, media string, body []byte, grant grant, admin bool) {
 	if d.policyOperation(w, r, path, media, body, grant, admin) {
 		return
 	}
