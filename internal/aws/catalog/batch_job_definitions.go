@@ -109,31 +109,15 @@ func batchResources(container map[string]any, platform string) error {
 	return nil
 }
 
-// The interpreter takes at most 64 variables of 8 KiB together; the rest is
-// for the variables that AWS Batch sets.
-const (
-	batchVariables     = 50
-	batchVariableBytes = 7 << 10
-)
-
 func batchEnvironment(container map[string]any) error {
 	variables, _ := container["environment"].([]any)
-	size := 0
 	for _, item := range variables {
-		variable, _ := item.(map[string]any)
-		name, value := dataText(variable["name"]), dataText(variable["value"])
-		switch {
-		case name == "" || strings.ContainsAny(name, "=\x00") || strings.ContainsRune(value, 0):
-			return invalid("An environment variable needs a name without = and no NUL character.")
-		case strings.HasPrefix(name, "AWS_BATCH"):
+		if variable, _ := item.(map[string]any); strings.HasPrefix(dataText(variable["name"]), "AWS_BATCH") {
 			return invalid("Environment variables cannot start with AWS_BATCH, which AWS Batch reserves.")
 		}
-		size += len(name) + len(value)
 	}
-	if len(variables) > batchVariables || size > batchVariableBytes {
-		return invalid("The simulator allows at most %d environment variables of %d bytes together.", batchVariables, batchVariableBytes)
-	}
-	return nil
+	_, err := containerEnvironment(variables)
+	return err
 }
 
 var (

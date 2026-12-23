@@ -14744,7 +14744,7 @@ REQUIRED_SOURCE_SCOPES['MGNInventory'] = {
 }
 
 
-# ECS tasks and services: TaskFailedToStart lifecycle, desiredCount 0, refusal frame and cluster deletion guard.
+# ECS tasks that the simulator cannot run and services: TaskFailedToStart lifecycle, desiredCount 0, refusal frame and cluster deletion guard.
 BASE_MODELS.add('ECSTaskServiceLifecycle')
 BASE_INVARIANTS['ECSTaskServiceLifecycle'] = {
     'TypeOK',
@@ -14798,6 +14798,8 @@ REQUIRED_SOURCE_SCOPES['ECSTaskServiceLifecycle'] = {
     'tools/console/bundle-inputs.json',
     'internal/aws/catalog/ecs_workload_refusals_test.go',
     'internal/aws/catalog/ecs_workload_faults_test.go',
+    'internal/aws/catalog/ecs_worker.go',
+    'internal/aws/catalog/ecs_worker_test.go',
 }
 
 

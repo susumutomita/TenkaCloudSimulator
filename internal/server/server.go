@@ -249,8 +249,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.EventQueueSend = aws.LocalEventQueueSend
 	catalogConfig.SocialEventPublish = aws.LocalSocialEventPublish
 	catalogConfig.SMSEvents = aws.LocalSMSEvents(options.AWSRoutes, cloudWatchLogs)
-	catalogConfig.BatchLog = aws.LocalBatchLog(options.AWSRoutes, cloudWatchLogs)
-	catalogConfig.BatchPython = func(ctx context.Context) (catalog.BatchRunner, error) { return lambdas.Python(ctx) }
+	catalogConfig.ContainerLog = aws.LocalContainerLog(options.AWSRoutes, cloudWatchLogs)
+	catalogConfig.ContainerPython = func(ctx context.Context) (catalog.ContainerRunner, error) { return lambdas.Python(ctx) }
 	catalogConfig.SESDomainDNS = aws.LocalSESDomainDNS
 	catalogConfig.PublicCNAME = aws.LocalPublicCNAME
 	catalogConfig.KMSKey = aws.LocalKMSKey
@@ -572,6 +572,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(smsEventsDone); catalogEngine.RunSMSEvents(healthContext) }()
 	awsBatchDone := make(chan struct{})
 	go func() { defer close(awsBatchDone); catalogEngine.RunBatchJobs(healthContext) }()
+	ecsTasksDone := make(chan struct{})
+	go func() { defer close(ecsTasksDone); catalogEngine.RunECSTasks(healthContext) }()
 	lifecycleDone := make(chan struct{})
 	go func() { defer close(lifecycleDone); catalogEngine.RunLifecyclePolicies(healthContext) }()
 	sageMakerDone := make(chan struct{})
@@ -608,6 +610,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-schedulesDone
 		<-smsEventsDone
 		<-awsBatchDone
+		<-ecsTasksDone
 		<-lifecycleDone
 		<-sageMakerDone
 		<-mediaConvertDone

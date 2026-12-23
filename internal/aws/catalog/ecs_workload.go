@@ -1,12 +1,14 @@
 package catalog
 
 import (
+	"cmp"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
 	"regexp"
 	"strings"
@@ -15,11 +17,13 @@ import (
 
 // ECS services and tasks are rows of aws_catalog_resources (kinds "service"
 // and "task", parent = cluster name), so the generic tag operations reach
-// them by ARN. Nothing runs in the background: a task's state is derived on
-// read from its stored times and the engine clock.
+// them by ARN. A task that the simulator can run gets its states from the
+// worker in ecs_worker.go; any other fails to start, which is derived on read
+// from its stored times and the engine clock.
 const (
-	// ecsStartWindowMS is how long a task stays PROVISIONING before its
-	// start fails (a simulator choice; AWS documents no duration).
+	// ecsStartWindowMS is how long a task that the simulator cannot run stays
+	// PROVISIONING before its start fails (a simulator choice; AWS documents no
+	// duration).
 	ecsStartWindowMS = 2000
 	// ecsRetentionMS keeps a stopped task or an INACTIVE service visible.
 	// DescribeTasks documents "at least one hour" for stopped tasks; the
@@ -33,8 +37,8 @@ const (
 	ecsTasksPerCluster = 1000
 	// ecsOverridesMax is the documented 8192-character overrides limit.
 	ecsOverridesMax = 8192
-	// ecsFailedToStart is the stoppedReason of every task the simulator
-	// accepted: it has no container runtime, so no container starts.
+	// ecsFailedToStart is the stoppedReason of a task that an earlier version
+	// accepted. Since then a task stores its own reason (_failReason).
 	ecsFailedToStart = "Task failed to start: the simulator has no container runtime, so no container image was pulled or run."
 )
 
@@ -157,13 +161,21 @@ func ecsTime(ms int64) time.Time { return time.UnixMilli(ms).UTC() }
 
 // ecsTaskStop returns when and why a task stopped, evaluated at now.
 func ecsTaskStop(doc map[string]any, now int64) (stopped bool, at int64, code string) {
-	if user := ecsInt(doc, "_stopMS"); user != 0 {
-		return true, user, "UserInitiated"
+	if at := ecsInt(doc, "_stopMS"); at != 0 {
+		// Before tasks could run, only StopTask stored a stop, without a code.
+		return true, at, cmp.Or(dataText(doc["_stopCode"]), "UserInitiated")
 	}
-	if fail := ecsInt(doc, "_failMS"); now >= fail {
+	if fail := ecsInt(doc, "_failMS"); fail != 0 && now >= fail {
 		return true, fail, "TaskFailedToStart"
 	}
 	return false, 0, ""
+}
+
+// ecsDesiredStop reports whether the desired status of a task is STOPPED: it
+// has stopped, or StopTask asked its program to end.
+func ecsDesiredStop(doc map[string]any, now int64) bool {
+	stopped, _, _ := ecsTaskStop(doc, now)
+	return stopped || ecsInt(doc, "_stoppingMS") != 0
 }
 
 func ecsTaskVisible(doc map[string]any, now int64) bool {
@@ -204,26 +216,47 @@ func (q *request) ecsTaskView(r row, now int64, tags bool) map[string]any {
 	out["attachments"] = []any{}
 	out["healthStatus"] = "UNKNOWN"
 	stopped, at, code := ecsTaskStop(doc, now)
-	containerStatus := "PENDING"
-	out["lastStatus"], out["desiredStatus"], out["version"] = "PROVISIONING", "RUNNING", int64(1)
+	last, desired, containerStatus, version := cmp.Or(dataText(doc["_status"]), "PROVISIONING"), "RUNNING", "PENDING", 1+ecsInt(doc, "_changes")
+	reason, reasoned := doc["_stopReason"].(string)
+	details := map[string]any{}
+	if last == "RUNNING" {
+		containerStatus = "RUNNING"
+	}
+	if started := ecsInt(doc, "_startedMS"); started != 0 {
+		out["startedAt"] = ecsTime(started)
+	}
+	if ecsDesiredStop(doc, now) {
+		desired = "STOPPED"
+		out["stopCode"] = cmp.Or(code, "UserInitiated")
+		out["stoppingAt"] = ecsTime(cmp.Or(ecsInt(doc, "_stoppingMS"), at))
+	}
 	if stopped {
-		containerStatus = "STOPPED"
-		out["lastStatus"], out["desiredStatus"], out["version"] = "STOPPED", "STOPPED", int64(2)
-		out["stopCode"], out["stoppingAt"], out["stoppedAt"] = code, ecsTime(at), ecsTime(at)
-		if code == "TaskFailedToStart" {
-			out["stoppedReason"] = ecsFailedToStart
-		} else if reason, ok := doc["_stopReason"].(string); ok {
-			out["stoppedReason"] = reason
+		last, containerStatus, version = "STOPPED", "STOPPED", max(version, 2)
+		out["stoppedAt"] = ecsTime(at)
+		if out["startedAt"] != nil {
+			out["executionStoppedAt"] = ecsTime(at)
+		}
+		if exit, exited := doc["_exitCode"]; exited {
+			details["exitCode"] = exit
+		}
+		if text, given := doc["_containerReason"]; given {
+			details["reason"] = text
+		}
+		if doc["_stopMS"] == nil {
+			reason, reasoned = cmp.Or(dataText(doc["_failReason"]), ecsFailedToStart), true
+			details["reason"] = reason
 		}
 	}
+	if reasoned {
+		out["stoppedReason"] = reason
+	}
+	out["lastStatus"], out["desiredStatus"], out["version"] = last, desired, version
 	containers := []any{}
 	stored, _ := doc["containers"].([]any)
 	for _, item := range stored {
 		c, _ := item.(map[string]any)
 		view := map[string]any{"containerArn": c["containerArn"], "taskArn": doc["taskArn"], "name": c["name"], "image": c["image"], "lastStatus": containerStatus}
-		if stopped && code == "TaskFailedToStart" {
-			view["reason"] = ecsFailedToStart
-		}
+		maps.Copy(view, details)
 		containers = append(containers, view)
 	}
 	out["containers"] = containers

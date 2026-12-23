@@ -1,6 +1,6 @@
 // Pure helpers for the ECS tasks and services panel. The simulator serves the
-// ECS JSON 1.1 API; tasks never start a container (they stop with
-// TaskFailedToStart) and services keep desiredCount 0.
+// ECS JSON 1.1 API; it runs tasks of one Python container, any other task stops
+// with TaskFailedToStart, and services keep desiredCount 0.
 export const ecsOperations = ['ListClusters', 'RunTask', 'StopTask', 'DescribeTasks', 'ListTasks', 'CreateService', 'DescribeServices', 'ListServices', 'DeleteService'];
 const taskArn = /^arn:aws:ecs:[a-z0-9-]+:[0-9]{12}:task\/[A-Za-z0-9_-]{1,255}\/[0-9a-f]{32}$/;
 const serviceArn = /^arn:aws:ecs:[a-z0-9-]+:[0-9]{12}:service\/[A-Za-z0-9_-]{1,255}\/[A-Za-z0-9_-]{1,255}$/;

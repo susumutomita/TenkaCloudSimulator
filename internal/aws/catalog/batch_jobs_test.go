@@ -28,8 +28,8 @@ func TestBatchJobsRunRetryAndEnd(t *testing.T) {
 	h := newHarness(t, batch)
 	const role = "arn:aws:iam::000000000000:role/batch-execution"
 	program, logs := &batchProgram{}, []string{}
-	h.engine.cfg.BatchPython = func(context.Context) (BatchRunner, error) { return program, nil }
-	h.engine.cfg.BatchLog = func(_ context.Context, _ *sql.Tx, to BatchLog) error {
+	h.engine.cfg.ContainerPython = func(context.Context) (ContainerRunner, error) { return program, nil }
+	h.engine.cfg.ContainerLog = func(_ context.Context, _ *sql.Tx, to ContainerLog) error {
 		logs = append(logs, fmt.Sprint(to.Group, " ", to.Role, " ", to.Messages))
 		return nil
 	}

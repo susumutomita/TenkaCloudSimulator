@@ -6780,12 +6780,14 @@
         "internal/gcp/bigtable/read.go",
         "internal/gcp/bigtable/store.go",
         "internal/gcp/bigtable/table.go",
-        "internal/aws/batch_logs.go",
         "internal/aws/catalog/batch_jobs.go",
         "internal/aws/catalog/batch_jobs_test.go",
         "internal/aws/catalog/batch_worker.go",
         "internal/workload/python/program.go",
-        "internal/workload/python/run_program.py"
+        "internal/workload/python/run_program.py",
+        "internal/aws/container_logs.go",
+        "internal/aws/container_logs_test.go",
+        "internal/aws/catalog/container_programs.go"
       ],
       "mutants": [
         {
@@ -71683,7 +71685,7 @@
         "DeleteOnlyWhenIdle",
         "PurgeOnlyExpired"
       ],
-      "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation.",
+      "limits": "The finite model checks the derived lifecycle of a task that the simulator cannot run (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It leaves out the tasks that run in the contained interpreter (PENDING, RUNNING and their ends) and abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/ecs_workload.go",
         "internal/aws/catalog/ecs_tasks.go",
@@ -71708,7 +71710,9 @@
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
         "internal/aws/catalog/ecs_workload_refusals_test.go",
-        "internal/aws/catalog/ecs_workload_faults_test.go"
+        "internal/aws/catalog/ecs_workload_faults_test.go",
+        "internal/aws/catalog/ecs_worker.go",
+        "internal/aws/catalog/ecs_worker_test.go"
       ],
       "mutants": [
         {

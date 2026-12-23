@@ -1,11 +1,9 @@
 package catalog
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
 	"maps"
 	"regexp"
 	"slices"
@@ -13,8 +11,6 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
 
 // AWS Batch jobs are rows of the catalog: kind "job", parent = job queue, so a
@@ -36,23 +32,7 @@ const (
 var (
 	batchStatuses = []string{"SUBMITTED", "PENDING", "RUNNABLE", "STARTING", "RUNNING", "SUCCEEDED", "FAILED"}
 	batchJobName  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
-	// batchPythonImage are the names of the official Docker image of the Python
-	// release that the simulator's interpreter is.
-	batchPythonImage   = regexp.MustCompile(`^((docker\.io/)?library/|public\.ecr\.aws/docker/library/)?python:3\.12(` + regexp.QuoteMeta(strings.TrimPrefix(pythonruntime.Version, "3.12")) + `)?(-(slim|(slim-)?(bookworm|trixie)|alpine))?$`)
-	batchPythonCommand = regexp.MustCompile(`^(/usr/local/bin/)?python(3(\.12)?)?$`)
 )
-
-// BatchRunner runs the programs of AWS Batch jobs.
-type BatchRunner interface {
-	Run(context.Context, pythonruntime.Invocation) (pythonruntime.Result, error)
-}
-
-// BatchLog is a step in the log stream of one job attempt: the creation of the
-// stream or, with Messages, the output of the attempt.
-type BatchLog struct {
-	Region, Group, Stream, Role string
-	Messages                    []string
-}
 
 // batchJob is a stored job in the transaction that may change it.
 type batchJob struct {
@@ -115,24 +95,14 @@ func (j *batchJob) save(tx *sql.Tx) error {
 	return nil
 }
 
-// batchJobs reads the jobs that a condition selects, oldest first. A row that
-// cannot be read is logged and left out, so it stops no other job.
+// batchJobs reads the jobs that a condition selects, oldest first.
 func batchJobs(q querier, where string, args ...any) ([]*batchJob, error) {
-	rows, err := q.Query("SELECT "+columns+" FROM aws_catalog_resources WHERE service='batch' AND kind='job' AND "+where+" ORDER BY seq", args...)
-	if err != nil {
-		return nil, err
+	rows, err := readableRows(q, "service='batch' AND kind='job' AND "+where, args...)
+	jobs := make([]*batchJob, len(rows))
+	for i, r := range rows {
+		jobs[i] = &batchJob{row: r}
 	}
-	defer rows.Close()
-	var jobs []*batchJob
-	for rows.Next() {
-		r, err := scanRow(rows)
-		if err != nil {
-			log.Printf("AWS Batch leaves out a stored job: %v", err)
-			continue
-		}
-		jobs = append(jobs, &batchJob{row: r})
-	}
-	return jobs, rows.Err()
+	return jobs, err
 }
 
 func batchCheckSubmit(input map[string]any) error {
@@ -526,14 +496,14 @@ func batchCancelJob(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	if stop {
-		q.e.stopBatchGuest(func(g *batchGuest) bool { return g.arn == arn })
+		q.e.batchGuest.stop(func(g *containerGuest) bool { return g.arn == arn })
 	}
 	return map[string]any{}, nil
 }
 
 // batchQueueDeleting stops the job of a queue that is deleted with its jobs.
 func batchQueueDeleting(q *request, _ *sql.Tx, queue *row) error {
-	q.e.stopBatchGuest(func(g *batchGuest) bool { return g.region == queue.Region && g.queue == queue.ID })
+	q.e.batchGuest.stop(func(g *containerGuest) bool { return g.region == queue.Region && g.parent == queue.ID })
 	return nil
 }
 
