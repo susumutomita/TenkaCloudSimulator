@@ -131,6 +131,8 @@ func (f *FederatedSignIn) discardImport(call triggerCall, job string) func(conte
 				return err
 			}
 			if added {
+				// A look that fails is not repeated: a later one could show
+				// somebody else's user.
 				subject, _ = f.subject(ctx, call)
 			}
 			if subject == "" {

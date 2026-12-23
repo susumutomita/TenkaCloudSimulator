@@ -670,6 +670,40 @@ func TestAnswersAreStreamedAndNeverCutShort(t *testing.T) {
 	}
 }
 
+// An answer that waits behind a gate is sent as a whole. The parts in which the
+// owner sends it must not send a header early.
+func TestAHeldAnswerKeepsItsStatusAndItsEnd(t *testing.T) {
+	cut := false
+	front, _, operator, _ := relayFront(t, []string{"cognito-idp"}, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"__type":`)
+		w.(http.Flusher).Flush()
+		if cut {
+			panic(http.ErrAbortHandler)
+		}
+		_, _ = io.WriteString(w, `"LimitExceededException"}`)
+	})
+	for _, cut = range []bool{false, true} {
+		r := signedAs("TCSIMOPERATOR", operator, "cognito-idp", "POST", "/", "/", "", map[string]string{"Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": routeTargets["cognito-idp"] + "ListUserPools"}, []byte("{}"))
+		r.URL.Scheme, r.URL.Host, r.RequestURI = "https", front.Listener.Addr().String(), ""
+		response, err := front.Client().Do(r)
+		if cut {
+			if err == nil {
+				if data, err := io.ReadAll(response.Body); err == nil {
+					t.Errorf("half an answer looks complete: %q", data)
+				}
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if data, err := io.ReadAll(response.Body); err != nil || response.StatusCode != http.StatusBadRequest || string(data) != `{"__type":"LimitExceededException"}` {
+			t.Errorf("HTTP %d %s, %v", response.StatusCode, data, err)
+		}
+	}
+}
+
 func TestLongOperationsOutliveTheServersDeadlines(t *testing.T) {
 	front, _, operator, seen := relayFront(t, []string{"lambda", "s3"}, func(w http.ResponseWriter, _ *http.Request) {
 		time.Sleep(400 * time.Millisecond)

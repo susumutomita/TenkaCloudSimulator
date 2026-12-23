@@ -212,6 +212,10 @@ func TestRefusedSiteIsSentOnceMoreWithoutItsOrigin(t *testing.T) {
 		{"PUT", "text/plain", "{}", "Bearer a.b.c", origin, 400},
 		{"PATCH", "application/json", "{", "Bearer a.b.c", origin, 400},
 		{"TRACE", "", "", "Bearer a.b.c", origin, 400},
+		{"TRACE", "", "", "Basic d", origin, 400},
+		{"HEAD", "", "", "Basic d", origin, 400},
+		{"OPTIONS", "", "", "Bearer d.e.f", origin, 400},
+		{"PUT", "", "", "Bearer d.e.f", origin, 403},
 	} {
 		if w := send(tc.method, tc.media, tc.body, tc.bearer, tc.from); w.Code != tc.want || len(seen) != 0 {
 			t.Errorf("%v: %d after %d requests", tc, w.Code, len(seen))

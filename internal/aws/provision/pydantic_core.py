@@ -73,6 +73,45 @@ def _unsupported(what):
     raise _Unsupported(f'pure pydantic_core does not implement {what}')
 
 
+def _not_too_deep(exc):
+    """Starts each handler that takes any error for an answer about a value or a schema. A refusal is no answer, and
+    neither is the end of the stack that this module has used up, because the native module needs no frames of it."""
+    if isinstance(exc, _Unsupported) or (isinstance(exc, RecursionError) and _used_up(exc)):
+        raise exc
+
+
+def _used_up(exc):
+    """Whether the last frame of this module was in the second half of the stack. If it was not, a function of the
+    caller has filled the rest, or `repr` or the like has met a limit of its own. The native module meets both too."""
+    frame, trace, depth, last = sys._getframe(), exc.__traceback__, 0, 0
+    while frame is not None:
+        frame, depth = frame.f_back, depth + 1
+    while trace is not None:
+        depth += 1
+        if trace.tb_frame.f_code.co_filename == _used_up.__code__.co_filename:
+            last = depth
+        trace = trace.tb_next
+    return last * 2 > sys.getrecursionlimit()
+
+
+_DEEPER = 'a value or a schema that nests deeper than this interpreter allows'
+
+
+def _guarded(function):
+    """The way into each part of this module that calls itself or many others. It refuses what needs more frames than
+    there are."""
+    @functools.wraps(function)
+    def run(*args, **kwargs):
+        try:
+            return function(*args, **kwargs)
+        except RecursionError as exc:
+            if _used_up(exc):
+                _unsupported(_DEEPER)
+            raise
+
+    return run
+
+
 def _instance(value, kind):
     """The type check of the native module on an argument or an option of a schema. It reads the characters of a text,
     and not what `str` of a subclass returns."""
@@ -103,7 +142,7 @@ def _name_of(s, cls, default=None):
     """The name of a class: its `cls_name` unless that is no text, or else what the class says."""
     try:
         return _instance(s['cls_name'], str)
-    except Exception:
+    except (KeyError, TypeError, ValueError):
         return _instance(cls.__name__, str) if isinstance(cls, type) else default
 
 
@@ -293,11 +332,14 @@ _CONTEXT_KINDS = {
 }
 
 
+# It has room for every digit and exponent of a float, whatever context the caller uses.
+_DECIMALS = decimal.Context(prec=1100, Emax=decimal.MAX_EMAX, traps=[])
+
+
 def _shortest(value):
     """The shortest digits that read back as the float. Where two are as near to it, Rust takes the one further from
     zero and `repr` the one with the even digit."""
-    with decimal.localcontext() as context:
-        context.prec = 1100  # every digit of a float
+    with decimal.localcontext(_DECIMALS):
         chosen = decimal.Decimal(repr(value)).normalize()
         other = chosen + decimal.Decimal(1).scaleb(chosen.as_tuple().exponent).copy_sign(chosen)
         halfway = decimal.Decimal(value) * 2 == chosen + other
@@ -319,7 +361,8 @@ def _rust_float(value):
 def _shown(value):
     try:
         return _lossy(str(value))
-    except Exception:
+    except Exception as exc:
+        _not_too_deep(exc)
         return f'<unprintable {type(value).__name__} object>'
 
 
@@ -344,7 +387,7 @@ def _format_custom(template, context):
             value = _encoded(value)
         elif isinstance(value, int):
             value = int(value)  # True counts as 1
-        template = template.replace('{%s}' % _instance(key, str), str(value))
+        template = template.replace('{%s}' % _instance(key, str), _shown(value))
     return template
 
 
@@ -373,8 +416,8 @@ def _context_value(kind, context, key):
         number, bits = operator.index(value), 31 if wanted == 'i32' else 64
         if (-2**31 if wanted == 'i32' else 0) <= number < 2**bits:
             return number
-    except Exception:
-        pass
+    except Exception as exc:
+        _not_too_deep(exc)
     raise TypeError(f"{name}: '{key}' context value must be a {wanted}") from None
 
 
@@ -434,6 +477,7 @@ class PydanticCustomError(ValueError):
     message_template = property(lambda self: self._template)
     context = property(lambda self: self._context)
 
+    @_guarded
     def message(self):
         return _format_custom(self._template, self._context)
 
@@ -441,12 +485,13 @@ class PydanticCustomError(ValueError):
         return self.message()
 
     def __repr__(self):
-        return f'{self.message()} [type={self.type}, context={self.context!s}]'
+        return f'{self.message()} [type={self.type}, context={_shown(self.context)}]'
 
 
 class PydanticKnownError(ValueError):
     __slots__ = '_type', '_context', '_shown'
 
+    @_guarded
     def __new__(cls, error_type, context=None, /):
         known = _instance(error_type, str)
         if known not in _TEMPLATES:
@@ -463,6 +508,7 @@ class PydanticKnownError(ValueError):
     message_template = property(lambda self: _TEMPLATES[self._type])
     context = property(lambda self: self._context if self._context is None else dict(self._context))
 
+    @_guarded
     def message(self):
         return _format(self._type, _TEMPLATES[self._type], self._shown)
 
@@ -537,13 +583,14 @@ def _union_error(errors):
     return error
 
 
-def _shown_error(exc):
+def _shown_error(error):
     """An exception as Rust shows it."""
     try:
-        text = _lossy(str(exc))
-    except Exception:
+        text = _lossy(str(error))
+    except Exception as exc:
+        _not_too_deep(exc)
         text = '<exception str() failed>'
-    return f'{type(exc).__qualname__}: {text}'
+    return f'{type(error).__qualname__}: {text}'
 
 
 def _error_text(exc):
@@ -601,7 +648,8 @@ def _short_repr(value):
     try:
         text = repr(value)
         raw = text.encode()
-    except Exception:
+    except Exception as exc:
+        _not_too_deep(exc)
         text = f'<unprintable {type(value).__qualname__} object>'
         raw = text.encode()
     if len(raw) <= 50:
@@ -620,7 +668,8 @@ def _error_url_prefix():
         import pydantic
 
         version = '.'.join(_instance(pydantic.__version__, str).split('.')[:2])
-    except Exception:
+    except Exception as exc:
+        _not_too_deep(exc)
         version = 'latest'
     return f'https://errors.pydantic.dev/{version}/v/'
 
@@ -644,7 +693,8 @@ def _loc_key(key):
         return int(key)
     try:
         return _lossy(repr(key))
-    except Exception:
+    except Exception as exc:
+        _not_too_deep(exc)
         return f'<unprintable {type(key).__qualname__} object>'
 
 
@@ -707,6 +757,7 @@ class ValidationError(ValueError):
                 item['ctx'] = dict(line.context)
             yield line, item
 
+    @_guarded
     def errors(self, *, include_url=True, include_context=True, include_input=True):
         result = []
         for line, item in self._details(include_url, include_context, include_input):
@@ -715,6 +766,7 @@ class ValidationError(ValueError):
             result.append(item)
         return result
 
+    @_guarded
     def json(self, *, indent=None, include_url=True, include_context=True, include_input=True):
         ex, errors = _Ser('json', inf_nan='constants', serialize_unknown=True), []
         ex.write(_indent(indent), False)
@@ -731,6 +783,7 @@ class ValidationError(ValueError):
             _not_too_deep(exc)
             raise ValueError(f'Error serializing ValidationError to JSON: {_written_error(exc)}') from None
 
+    @_guarded
     def __str__(self):
         count = len(self._lines)
         if not isinstance(self._title, str) or not _encodable(self._title):
@@ -743,6 +796,7 @@ class ValidationError(ValueError):
             try:
                 message = line.message(self._input_type)
             except Exception as exc:
+                _not_too_deep(exc)
                 message = f'(error rendering message: {_shown_error(exc)})'
             text = f'  {message} [type={line.type}'
             if not self._hide_input and line.type != 'default_factory_not_called':
@@ -1062,6 +1116,7 @@ class _ParsedUrl:
 class Url:
     __slots__ = '_text', '_parts', '_empty_path'
 
+    @_guarded
     def __new__(cls, url, *, preserve_empty_path=False):
         try:
             return cls._of(url, _instance(preserve_empty_path, bool), False)
@@ -1384,6 +1439,7 @@ def _encodable(text):
     return True
 
 
+@_guarded
 def _from_json(data, collect, allow_inf_nan=True):
     raw = _buffer(data)
 
@@ -1398,7 +1454,7 @@ def _from_json(data, collect, allow_inf_nan=True):
         if raw.startswith(b'\xef\xbb\xbf'):
             raise ValueError('BOM')
         return _json_loads(raw.decode(), parse_constant=constant, object_pairs_hook=collect)
-    except (JSONDecodeError, UnicodeDecodeError, ValueError, RecursionError):
+    except (JSONDecodeError, UnicodeDecodeError, ValueError):
         _JsonScanner(raw, allow_inf_nan).document()
         raise
 
@@ -1465,7 +1521,7 @@ class ValidationInfo:
     __slots__ = 'config', 'context', 'data', 'field_name', 'mode'
 
     def __init__(self, config, state, field_name):
-        self.config, self.context, self.mode = None if config is _NO_CONFIG else config, state.context, state.mode
+        self.config, self.context, self.mode = None if config is _NO_CONFIG else config.given, state.context, state.mode
         self.data, self.field_name = state.data, field_name if state.field_name is None else state.field_name
 
     def __repr__(self):
@@ -1529,9 +1585,8 @@ def _building(what):
     """Turns the error of a wrong schema into a SchemaError that names the schema, as the native module does."""
     try:
         yield
-    except _Unsupported:
-        raise
     except Exception as exc:
+        _not_too_deep(exc)
         raise SchemaError(f'Error building {what}:\n  {_shown_error(exc)}') from None
 
 
@@ -1661,7 +1716,8 @@ def _as_float(v):
         return None
     try:
         return float(v)
-    except Exception:
+    except Exception as exc:
+        _not_too_deep(exc)
         return None
 
 
@@ -1859,8 +1915,8 @@ def _to_bool(v, st, strict):
     if hasattr(type(v), '__index__'):
         try:
             number = operator.index(v)
-        except Exception:
-            pass
+        except Exception as exc:
+            _not_too_deep(exc)
     if number is None or not -2**63 <= number < 2**63:
         number = _as_float(v)
         if number is None or number % 1.0 != 0 or not -2.0**63 < number < 2.0**63:
@@ -2272,7 +2328,8 @@ class _Lookup:
             if table is None or table is self.bools:
                 try:
                     self.others[key] = value
-                except Exception:
+                except Exception as exc:
+                    _not_too_deep(exc)
                     self.unhashable.append((key, value))
 
     def number(self, v):
@@ -2300,15 +2357,16 @@ class _Lookup:
                 try:
                     if key == v:
                         return value
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _not_too_deep(exc)
         return self.hashed(self.equal, v) if found is _MISSING else found
 
     @staticmethod
     def hashed(table, v):
         try:
             return table.get(v, _MISSING)
-        except Exception:  # not hashable
+        except Exception as exc:  # not hashable
+            _not_too_deep(exc)
             return _MISSING
 
 
@@ -2389,7 +2447,8 @@ def _is_instance(c, s, config):
     cls = s['cls']
     try:
         isinstance('cls', cls)
-    except Exception:
+    except Exception as exc:
+        _not_too_deep(exc)
         raise SchemaError("'cls' must be valid as the first argument to 'isinstance'") from None
     name = _class_name(s, cls)
 
@@ -2445,7 +2504,8 @@ def _iterate(v, st, strict, make, error):
         _fail(error, v)
     try:
         return iter(v), None
-    except Exception:
+    except Exception as exc:
+        _not_too_deep(exc)
         _fail(error, v)
 
 
@@ -2456,6 +2516,7 @@ def _pull(source):
     except StopIteration:
         return None
     except Exception as exc:
+        _not_too_deep(exc)
         return exc
 
 
@@ -2677,6 +2738,7 @@ def _mapping_entries(v):
             raise TypeError(_no_entries(type(v), type(entries))) from None
         entries = list(entries)
     except Exception as exc:
+        _not_too_deep(exc)
         _fail('mapping_type', v, {'error': _error_text(exc)})
     for entry in entries:
         if not isinstance(entry, tuple) or len(entry) != 2:
@@ -2766,9 +2828,10 @@ def _default(c, s, config):
             return made
         try:
             return st.run_python(inner, made)
-        except (_Unsupported, RecursionError, PydanticUseDefault):
+        except PydanticUseDefault:
             raise
         except Exception as exc:
+            _not_too_deep(exc)
             if on_error == 'omit':
                 raise PydanticOmit from None
             if isinstance(exc, _Fail):
@@ -2782,9 +2845,8 @@ def _default(c, s, config):
             return default(st)
         try:
             return inner.run(v, st)
-        except (_Unsupported, RecursionError):
-            raise
         except Exception as exc:  # as in the native module, also what a validator function raises
+            _not_too_deep(exc)
             if has_default and (on_error == 'default' or isinstance(exc, PydanticUseDefault)):
                 return default(st)
             if on_error == 'omit' and not isinstance(exc, PydanticUseDefault):
@@ -2797,7 +2859,8 @@ def _default(c, s, config):
 def _hashable(value):
     try:
         hash(value)
-    except Exception:
+    except Exception as exc:
+        _not_too_deep(exc)
         return False
     return True
 
@@ -2807,7 +2870,7 @@ def _custom_error(s):
     if 'custom_error_type' not in s:
         return None
     kind, context = _instance(s['custom_error_type'], str), _option(s, 'custom_error_context', dict)
-    given = context.given if isinstance(context, _Context) else context
+    given = context.given if isinstance(context, _Kept) else context
     if kind not in _TEMPLATES:
         message = _instance(s['custom_error_message'], str)
         error = PydanticCustomError(kind, message, given)
@@ -2929,7 +2992,8 @@ def _follow(source, path, kind):
         else:
             try:
                 value = value[key]
-            except Exception:  # whatever the item access of a foreign class raises means that nothing is there
+            except Exception as exc:  # whatever the item access of a foreign class raises means that nothing is there
+                _not_too_deep(exc)
                 value = _MISSING
     return value
 
@@ -2967,6 +3031,7 @@ class _Source:
         try:
             return _follow(self.v, path, self.kind)
         except Exception as exc:
+            _not_too_deep(exc)
             if self.kind is _ATTRIBUTES:
                 _fail('get_attribute_error', self.v, {'error': _error_text(exc)})
             raise
@@ -3047,9 +3112,8 @@ def _lax_or_strict(c, s, config):
         if st.exact is not None:  # a smart union prefers a choice whose strict form takes the value
             try:
                 return strict.run(v, st)
-            except (_Unsupported, RecursionError):
-                raise
-            except Exception:
+            except Exception as exc:
+                _not_too_deep(exc)
                 st.floor(_LAX)
         return lax.run(v, st)
 
@@ -3087,7 +3151,7 @@ class _Reference:
             self.names[self.ref] = '...'  # the name of a definition inside itself
             try:
                 self.names[self.ref] = self.nodes[self.ref].name
-            except _Unsupported:
+            except BaseException:
                 del self.names[self.ref]
                 raise
         return self.names[self.ref]
@@ -3109,8 +3173,6 @@ class _Reference:
         st.depth += 1
         try:
             return node.run(v, st)
-        except RecursionError:
-            _unsupported('the validation of a value that nests deeper than this interpreter allows')
         finally:
             st.depth -= 1
             st.seen.discard(key)
@@ -3138,7 +3200,8 @@ def _call_user(value, function, *args):
 def _label(function):
     try:
         name = function.__name__
-    except Exception:
+    except Exception as exc:
+        _not_too_deep(exc)
         name = repr(function)
     return _instance(name, str)
 
@@ -3213,9 +3276,8 @@ class _Field:
         schema, self.name, self.label = spec['schema'], _own_text(name), str.__str__(name)
         try:
             self.node = c.build(schema, config)
-        except _Unsupported:
-            raise
         except Exception as exc:
+            _not_too_deep(exc)
             raise SchemaError(f'Field {quote}{self.label}{quote}:\n  {_shown_error(exc)}') from None
         self.aliases = _alias_paths(spec['validation_alias']) if 'validation_alias' in spec else []
         self.by_name = [[self.name]]
@@ -3638,19 +3700,19 @@ def _uncaught(exc):
                        'and no default value is available for that field.')
 
 
-class _Context(dict):
-    """The context of a custom error as it was at the construction, with the dict that the caller gave."""
+class _Kept(dict):
+    """A dict as it was at the construction, with the one that the caller gave. A function or an error gets that one."""
 
     def __init__(self, given):
-        super().__init__(given)
+        super().__init__(dict.items(given))
         self.given = given
 
 
 def _snapshot(value, made=None):
-    """A schema or a configuration as it is now, because it is built when it is first used and the caller may change it
-    until then. The dicts, lists, tuples and sets that describe it are copied. What the native module keeps as it is
-    stays the same object: callbacks, classes, defaults, metadata, the dict of a custom error's context and the values
-    of a literal."""
+    """A schema as it is now, because it is built when it is first used and the caller may change it until then. The
+    dicts, lists, tuples and sets that describe it are copied. What the native module keeps as it is stays the same
+    object: callbacks, classes, defaults, metadata and the values of a literal. A function gets the dict of the
+    configuration, and an error that of its context, which a copy keeps with it."""
     made = {} if made is None else made
     if id(value) in made:  # a part that is shared or that holds itself
         return made[id(value)]
@@ -3660,8 +3722,8 @@ def _snapshot(value, made=None):
         for key, part in dict.items(value):
             if typed and key in ('default', 'metadata'):
                 out[key] = part
-            elif typed and key == 'custom_error_context' and isinstance(part, dict):
-                out[key] = _Context(part)
+            elif typed and key in ('config', 'custom_error_context') and isinstance(part, dict):
+                out[key] = _Kept(part)
             elif typed and key in ('expected', 'members') and isinstance(part, list):
                 out[key] = list(list.__iter__(part))
             else:
@@ -3691,7 +3753,7 @@ def _taken(schema):
 
 def _buildable(schema):
     if schema is _TOO_DEEP:
-        _unsupported('a schema that nests deeper than this interpreter allows')
+        _unsupported(_DEEPER)
     return schema
 
 
@@ -3701,7 +3763,7 @@ class SchemaValidator:
             _instance(config, dict)
         _instance(_use_prebuilt, bool)
         self._given = schema, config  # what the native module pickles
-        self._schema, self._config = _taken(schema), _snapshot(config)
+        self._schema, self._config = _taken(schema), config if config is None else _Kept(config)
         self._built = None
 
     def __reduce__(self):
@@ -3711,6 +3773,7 @@ class SchemaValidator:
     def __repr__(self):
         return f'SchemaValidator(title="{self.title}")'
 
+    @_guarded
     def _node(self):
         if self._built is None:
             config = _check_config(self._config)
@@ -3729,6 +3792,7 @@ class SchemaValidator:
     def _error(self, lines, mode):
         return ValidationError._raised(self._title, lines, mode, self._hide_input)
 
+    @_guarded
     def _run(self, value, state, default=False):
         node = self._node()
         try:
@@ -3759,6 +3823,7 @@ class SchemaValidator:
         return self._run(input, self._state('python', strict, extra, from_attributes, context, self_instance,
                                             by_alias, by_name, allow_partial))
 
+    @_guarded
     def isinstance_python(self, input, *, strict=None, extra=None, from_attributes=None, context=None,
                           self_instance=None, by_alias=None, by_name=None):
         state = self._state('python', strict, extra, from_attributes, context, self_instance, by_alias, by_name)
@@ -3846,6 +3911,7 @@ class _Ser:
                 raise error
             self.warning(error)
 
+    @_guarded
     def finish(self):
         if self.warn == 'none' or not self.warnings:
             return
@@ -3856,7 +3922,7 @@ class _Ser:
         if '\0' in message:
             position = len(message.partition('\0')[0].encode())
             raise ValueError(f'nul byte found in provided data at position: {position}')
-        _warnings.warn(message, UserWarning, stacklevel=3)
+        _warnings.warn(message, UserWarning, stacklevel=4)  # the caller of the serializer
 
 
 class _Unwritable(Exception):
@@ -3872,18 +3938,6 @@ def _written_error(exc):
     return exc.text if isinstance(exc, _Unwritable) else _shown_error(exc)
 
 
-def _not_too_deep(exc):
-    """Refuses the value if this module, and not a function of the caller, reached the limit of the interpreter."""
-    if isinstance(exc, _Unsupported):
-        raise exc
-    if isinstance(exc, RecursionError):
-        trace = exc.__traceback__
-        while trace.tb_next is not None:
-            trace = trace.tb_next
-        if trace.tb_frame.f_code.co_filename == _not_too_deep.__code__.co_filename:
-            _unsupported('the serialization of a value that nests deeper than this interpreter allows')
-
-
 def _is_all(choice):
     return choice is True or choice is Ellipsis
 
@@ -3895,7 +3949,8 @@ def _chosen(spec, key, argument):
     contains = getattr(spec, '__contains__', None)
     try:
         found = contains(key)
-    except Exception:
+    except Exception as exc:
+        _not_too_deep(exc)
         raise TypeError(f'`{argument}` argument must be a set or dict.') from None
     return ... if found or contains('__all__') else _MISSING
 
@@ -3961,7 +4016,8 @@ def _positive(spec, length):
             if length is not None:
                 return key.__mod__(length)
             negative = bool(key < 0)
-        except Exception:
+        except Exception as exc:
+            _not_too_deep(exc)
             return key
         if negative:
             raise ValueError('Negative indices cannot be used to exclude items on unsized iterables')
@@ -4126,7 +4182,8 @@ def _complex_text(value):
 def _shown_repr(value):
     try:
         return _lossy(repr(value))
-    except Exception:
+    except Exception as exc:
+        _not_too_deep(exc)
         return f'<unprintable {type(value).__qualname__} object>'
 
 
@@ -4175,8 +4232,8 @@ def _kind_of(v):
             try:
                 if hasattr(v, attribute):
                     return kind
-            except Exception:
-                pass
+            except Exception as exc:
+                _not_too_deep(exc)
     if type(cls) is enum.EnumMeta:
         return 'enum'
     if hasattr(cls, '__next__'):
@@ -4312,7 +4369,8 @@ def _unknown_text(v, ex, writing=False):
         raise _Unwritable(message, True) if writing else PydanticSerializationError(message)
     try:
         return _lossy(str(v))
-    except Exception:
+    except Exception as exc:
+        _not_too_deep(exc)
         return f'<Unserializable {type(v).__qualname__} object>'
 
 
@@ -4367,17 +4425,18 @@ def _instance_key(v):
 
 # ---------------------------------------------------------------- serialization: building from a schema
 
-def _never():
+def _never(asked):
     return False
 
 
-def _always():
+def _always(asked):
     return True
 
 
 class _Out:
     """The serializer for one schema. `ser` makes a value or JSON text, `key` the text of the key of an object. `retry`
-    tells whether a union tries it again with subclasses, and `default` returns what `exclude_defaults` leaves out."""
+    tells whether a union tries it again with subclasses; `asked` holds the definitions that this question has reached.
+    `default` returns what `exclude_defaults` leaves out."""
 
     def __init__(self, name, ser, key, retry=_never, default=None):
         self.name, self.ser, self.key, self.retry, self.default = name, ser, key, retry, default
@@ -4513,7 +4572,8 @@ def _subclassed(kind, exact):
 def _write_int(v, ex):
     try:
         return _int_text(operator.index(v))
-    except Exception:
+    except Exception as exc:
+        _not_too_deep(exc)
         return None
 
 
@@ -4521,7 +4581,8 @@ def _write_float(inf_nan):
     def write(v, ex):
         try:
             return _float_text(_double(v), inf_nan)
-        except Exception:
+        except Exception as exc:
+            _not_too_deep(exc)
             return None
 
     return write
@@ -4602,7 +4663,8 @@ def _word(v):
     """The value as an integer of 64 bits, or None."""
     try:
         number = operator.index(v)
-    except Exception:
+    except Exception as exc:
+        _not_too_deep(exc)
         return None
     return int(number) if -2**63 <= number < 2**63 else None
 
@@ -4815,7 +4877,7 @@ def _ser_definitions(c, s, config):
 
 @_serializer('definition-ref')
 def _ser_definition_ref(c, s, config):
-    ref, nodes, asked = _instance(s['schema_ref'], str), c.nodes, []
+    ref, nodes = _instance(s['schema_ref'], str), c.nodes
     c.references.add(ref)
 
     def ser(v, ex, include=None, exclude=None):
@@ -4835,11 +4897,11 @@ def _ser_definition_ref(c, s, config):
     def key(v, ex, include=None, exclude=None):
         return nodes[ref].key(v, ex, include, exclude)
 
-    def retry():
-        if not asked:
-            asked.append(False)  # the answer while a recursive definition asks about itself
-            asked[0] = nodes[ref].retry()
-        return asked[0]
+    def retry(asked):
+        if ref in asked:  # its answer counts where it was asked first
+            return False
+        asked.add(ref)
+        return nodes[ref].retry(asked)
 
     return _Out('definition-ref', ser, key, retry)
 
@@ -4854,8 +4916,8 @@ class _Union:
             raise SchemaError('One or more union choices required')
         self.choices = choices
 
-    def retry(self):
-        return any(choice.retry() for choice in self.choices)
+    def retry(self, asked):
+        return any(choice.retry(asked) for choice in self.choices)
 
     @staticmethod
     def attempt(choice, method, check, v, ex, include, exclude):
@@ -4881,7 +4943,7 @@ class _Union:
         found = self.first(choices, method, ex.check or _CHECK_EXACT, v, ex, include, exclude, errors)
         if found is None and ex.check:
             raise errors[0] if chosen is not None else _union_error(errors)
-        if found is None and self.retry():
+        if found is None and self.retry(set()):
             found = self.first(choices, method, _CHECK_SUBCLASS, v, ex, include, exclude, [])
         if found is None:
             for exc in errors:
@@ -5024,7 +5086,8 @@ class SerializationCallable:
 def _place(v):
     try:
         index = operator.index(v)
-    except Exception:
+    except Exception as exc:
+        _not_too_deep(exc)
         return None
     return int(index) if 0 <= index < 2**64 else None
 
@@ -5084,7 +5147,7 @@ def _function_serializer(c, s, spec, config, wrap):
         result = call(v, ex, include, exclude)
         return _infer_key(v, ex) if result is _MISSING else returns.key(result, ex)
 
-    return _Out(name, ser, key, lambda: (inner is not None and inner.retry()) or returns.retry())
+    return _Out(name, ser, key, lambda asked: (inner is not None and inner.retry(asked)) or returns.retry(asked))
 
 
 @_serializer('to-string')
@@ -5133,9 +5196,8 @@ class _OutComputed:
 def _named(kind, name, c, schema, config):
     try:
         return c.build(schema, config)
-    except _Unsupported:
-        raise
     except Exception as exc:
+        _not_too_deep(exc)
         shown = str.__str__(name) if isinstance(name, str) else name
         raise SchemaError(f'{kind} `{shown}`:\n  {_shown_error(exc)}') from None
 
@@ -5358,6 +5420,7 @@ def _warnings_mode(value):
         "Error: Invalid warnings parameter, should be `'none'`, `'warn'`, `'error'` or a `bool`")
 
 
+@_guarded
 def _to_bytes(node, value, ex, include, exclude, indent, ensure_ascii):
     ex.write(indent, ensure_ascii)
     try:
@@ -5368,19 +5431,16 @@ def _to_bytes(node, value, ex, include, exclude, indent, ensure_ascii):
         raise PydanticSerializationError(('' if whole else 'Error serializing to JSON: ') + _written_error(exc)) from None
 
 
+@_guarded
 def _to_value(node, value, ex, include, exclude):
-    try:
-        return node.ser(value, ex, include, exclude)
-    except RecursionError as exc:
-        _not_too_deep(exc)
-        raise
+    return node.ser(value, ex, include, exclude)
 
 
 class SchemaSerializer:
     def __init__(self, schema, config=None, _use_prebuilt=True):
         self._given = _instance(schema, dict), config if config is None else _instance(config, dict)
         _instance(_use_prebuilt, bool)
-        self._schema, self._config = _taken(schema), _snapshot(config)
+        self._schema, self._config = _taken(schema), config if config is None else _Kept(config)
         self._built = None
 
     def __reduce__(self):
@@ -5390,6 +5450,7 @@ class SchemaSerializer:
     def __repr__(self):
         return f'SchemaSerializer(serializer={self._node().name})'
 
+    @_guarded
     def _node(self):
         if self._built is None:
             config = self._config or {}
@@ -5507,6 +5568,7 @@ def _child_schemas(value):
             yield from _child_schemas(item)
 
 
+@_guarded
 def _gather_schemas_for_cleaning(schema, definitions):
     references, deferred = {}, []
 
