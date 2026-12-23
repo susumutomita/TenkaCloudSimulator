@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"strings"
 	"time"
@@ -216,29 +217,29 @@ func (e *Engine) dlmAdopt() error {
 		return err
 	}
 	defer tx.Rollback()
-	rows, err := tx.Query("SELECT arn FROM aws_catalog_resources WHERE service='dlm' AND kind='lifecyclePolicy' AND arn NOT IN (SELECT policy FROM aws_dlm_slots)")
+	rows, err := tx.Query("SELECT arn, " + columns + " FROM aws_catalog_resources WHERE service='dlm' AND kind='lifecyclePolicy' AND arn NOT IN (SELECT policy FROM aws_dlm_slots)")
 	if err != nil {
 		return err
 	}
-	var arns []string
+	var old []row
 	for rows.Next() {
 		var arn string
-		if err := rows.Scan(&arn); err != nil {
-			rows.Close()
-			return err
+		policy, err := scanRow(keyedScan{rows, []any{&arn}})
+		if err != nil {
+			log.Printf("dlm: leaving the unreadable stored policy %q in place: %v", arn, err)
+			continue
 		}
-		arns = append(arns, arn)
+		old = append(old, policy)
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
-	for _, arn := range arns {
-		policy, err := findARN(tx, "dlm", arn)
-		if err != nil {
-			return err
-		}
+	for _, policy := range old {
 		dlmExplain(&policy, "")
-		if err := errors.Join(updateRow(tx, policy), dlmPlan(tx, policy, "", e.cfg.Now())); err != nil {
+		if err := updateUnchecked(tx, policy); err != nil {
+			log.Printf("dlm: the stored policy %q does not say why it does not run: %v", policy.ARN, err)
+		}
+		if err := dlmPlan(tx, policy, "", e.cfg.Now()); err != nil {
 			return err
 		}
 	}

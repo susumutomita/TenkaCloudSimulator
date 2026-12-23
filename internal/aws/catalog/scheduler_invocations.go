@@ -220,7 +220,7 @@ type workerClock struct{ since, seen time.Time }
 // lack the monotonic clock, which stands still while a host sleeps.
 func (c *workerClock) tick(clock func() time.Time) (now time.Time, end func()) {
 	now = clock().Round(0)
-	if now.Sub(c.seen) > schedulerPrecision || now.Before(c.seen) {
+	if now.Sub(c.seen) > schedulerPrecision || now.Before(c.since) {
 		c.since = now // The process has started, or its host was suspended or its clock set back.
 	}
 	return now, func() { c.seen = clock().Round(0) }
