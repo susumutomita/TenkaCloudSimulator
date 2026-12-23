@@ -288,6 +288,9 @@ type Config struct {
 	// OmicsRole checks inside the caller's transaction that a role exists and
 	// trusts HealthOmics. A refusal is an *OmicsProblem.
 	OmicsRole func(context.Context, *sql.Tx, string) error
+	// Flink is the trusted native IAM and S3 composition of Managed Service for
+	// Apache Flink applications.
+	Flink *FlinkAccess
 	// QuickSightObject reads one bounded object of the native S3 store in the
 	// caller's transaction for a Quick Sight SPICE ingestion.
 	QuickSightObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)

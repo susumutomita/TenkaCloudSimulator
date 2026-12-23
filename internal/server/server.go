@@ -284,6 +284,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.OmicsObject = aws.OmicsObject
 	catalogConfig.OmicsExport = aws.OmicsExport
 	catalogConfig.OmicsRole = aws.OmicsRole
+	catalogConfig.Flink = aws.LocalFlinkAccess
 	catalogConfig.AppFlowTransfer = aws.AppFlowTransfer
 	catalogConfig.AuditManagerS3 = aws.LocalB2BIObjects()
 	catalogConfig.SignerS3 = aws.LocalSignerS3
