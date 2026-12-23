@@ -334,7 +334,8 @@ The global Compute v1 methods `interconnectLocations.{get,list}` (#346) and `int
   model consistency, type conversion, authorization, `requestId` replay,
   `validateOnly`, `etag` and `updateMask` handling, full replacement, body
   and wrapped IDs, references, conflicts, zones, route choice, cascade
-  deletion, budgets, pagination and the regenerated reference documents.
+  deletion, budgets and pagination. The reference documents are rendered from
+  the running engine.
 - `go test ./internal/server` keeps the capability document under 128 KiB
   with every API registered and checks the descriptor endpoint.
 - `test/e2e/gcp_catalog_fixtures.py` drives every reviewed method through the

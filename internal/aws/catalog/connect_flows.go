@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -596,30 +595,4 @@ func connectFlowTyped(document map[string]any, filter any) bool {
 		return true
 	}
 	return slices.Contains(types, document["Type"])
-}
-
-// connectFlowRename keeps a renamed flow's name unique within its instance, as
-// DuplicateResourceException documents, and moves the stored name column with
-// the document so later creates and renames compare against the current name.
-func connectFlowRename(tx querier, previous, next row) error {
-	name, _ := next.Document["Name"].(string)
-	if name == previous.Name {
-		return nil
-	}
-	siblings, err := list(tx, next.Service, next.Region, next.Kind, next.Parent)
-	if err != nil {
-		return err
-	}
-	for _, sibling := range siblings {
-		if sibling.ARN != next.ARN && (sibling.Name == name || sibling.Document["Name"] == name) {
-			return Failure("DuplicateResourceException", "A flow named "+name+" already exists in the instance.")
-		}
-	}
-	writer, ok := tx.(interface {
-		Exec(string, ...any) (sql.Result, error)
-	})
-	if !ok {
-		return errors.New("flow rename needs a write transaction")
-	}
-	return exactlyOne(writer.Exec("UPDATE aws_catalog_resources SET name=? WHERE service=? AND arn=? AND seq=? AND generation=?", name, next.Service, next.ARN, previous.Seq, previous.Generation))
 }

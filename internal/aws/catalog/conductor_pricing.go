@@ -179,21 +179,6 @@ func (q *request) checkConductorDelete(tx *sql.Tx, r row) error {
 	return nil
 }
 
-func (q *request) updateConductorPlanName(tx *sql.Tx, r row) error {
-	name := dataText(r.Document["Name"])
-	if name == r.Name {
-		return nil
-	}
-	exists, err := nameTaken(tx, r.Service, r.Region, r.Kind, r.Parent, name)
-	if err != nil {
-		return err
-	}
-	if exists {
-		return Failure("ConflictException", "A pricing plan already has that name.")
-	}
-	return exactlyOne(tx.ExecContext(q.ctx, "UPDATE aws_catalog_resources SET name=? WHERE arn=? AND seq=? AND generation=?", name, r.ARN, r.Seq, r.Generation))
-}
-
 func conductorRuleDeletable(tx querier, r row) error {
 	var linked bool
 	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM aws_conductor_plan_rules WHERE rule=?)", r.ARN).Scan(&linked); err != nil {
