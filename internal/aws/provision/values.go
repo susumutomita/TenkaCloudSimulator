@@ -14,6 +14,8 @@ type Values struct {
 	template   *Template
 	parameters map[string]string
 	arns       map[string]string // of resources, by logical ID
+	given      map[string]string // the texts of the parameters in the request
+	kept       []string          // the parameters whose text is unknown
 	conditions map[string]outcome
 }
 
@@ -36,7 +38,7 @@ func (t *Template) Values(given map[string]string, kept []string) Values {
 			parameters[name] = text
 		}
 	}
-	return Values{template: t, parameters: parameters, conditions: map[string]outcome{}}
+	return Values{template: t, parameters: parameters, given: given, kept: kept, conditions: map[string]outcome{}}
 }
 
 // In adds the account of the stack.

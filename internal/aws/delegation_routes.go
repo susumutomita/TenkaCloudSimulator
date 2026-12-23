@@ -2,6 +2,7 @@ package aws
 
 import (
 	"bytes"
+	_ "embed"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +23,7 @@ var routeFeatures = map[string]delegation.Owner{
 	"cognito.federation":       delegation.Tenka,
 	"sts.assumed-roles":        delegation.AWS,
 	"cloudformation.resources": delegation.Tenka,
+	"iam.policy-conditions":    delegation.Tenka,
 	"wafv2.cloudfront":         delegation.Tenka,
 }
 
@@ -50,6 +52,25 @@ func LoadDelegation(path string) (*delegation.Policy, error) {
 		return nil, delegationFileError(path, err)
 	}
 	return delegation.Parse(path, document, delegationUniverse())
+}
+
+//go:embed default_delegation.cedar
+var defaultDelegation []byte
+
+// The routes for browsers need the certificates of an SDK profile, and end with
+// the process.
+//
+//go:embed default_delegation_browser.cedar
+var defaultBrowserDelegation []byte
+
+// DefaultDelegation is the policy for an operator who names no owners. browser
+// adds the routes for browsers.
+func DefaultDelegation(browser bool) (*delegation.Policy, error) {
+	document := defaultDelegation
+	if browser {
+		document = slices.Concat(document, defaultBrowserDelegation)
+	}
+	return delegation.Parse("the default delegation policy", document, delegationUniverse())
 }
 
 // The system's error repeats the path as it is, line breaks included.

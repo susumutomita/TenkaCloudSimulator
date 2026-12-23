@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"log"
 	"maps"
 	"net"
 	"net/http"
@@ -241,17 +242,20 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 		return true
 	}
 	w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
-	limit := allowTime(w, sig.service)
-	ctx, cancel := context.WithTimeout(r.Context(), limit)
+	ctx, cancel := routes.settings.lifetime(r, sig.service, allowTime(w, sig.service))
 	defer cancel()
-	if !slices.Contains(interpretedServices, sig.service) {
+	interpreted := slices.Contains(interpretedServices, sig.service)
+	repeatable := routes.standIns.repeatable(r, sig, grant)
+	if !interpreted && !repeatable && !routes.settings.changedBy(sig.service, r.Header.Get("X-Amz-Target")) {
 		return routes.finish(w, r, sig, grant, nil, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, sig, nil, "", r.Body, r.ContentLength)
 		})
 	}
-	held := &heldResponse{ResponseWriter: w}
-	defer held.send() // This runs after every release below.
-	w = held
+	if interpreted {
+		held := &heldResponse{ResponseWriter: w}
+		defer held.send() // This runs after every release below.
+		w = held
+	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, relayedLimit(sig.service)+1))
 	if err != nil || int64(len(body)) > relayedLimit(sig.service) {
 		return deny()
@@ -261,6 +265,11 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	}
 	prepares := sig.service == "cloudformation" && routes.channel != nil
 	verified := grant.secret != "" && grant.verify(r, sig, body, time.Now())
+	if !interpreted && !(verified && repeatable) { // The AWS Emulator verifies it.
+		return routes.finish(w, r, sig, grant, body, func() (*http.Response, error) {
+			return routes.emulator.relay(ctx, r, sig, nil, "", bytes.NewReader(body), int64(len(body)))
+		})
+	}
 	if !verified && (grant.secret != "" || prepares) {
 		return deny()
 	}
@@ -309,14 +318,38 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			body, as = completed, &grant.signer
 		}
 	}
+	var other *standInRole
+	if sig.service == "cloudformation" && routes.standIns != nil && verified && !grant.limited {
+		prepare, done := context.WithTimeout(ctx, provisionDeadline)
+		other, body, err = routes.standIns.forChange(prepare, sig.region, grant, body)
+		done()
+		if err != nil {
+			log.Printf("cannot evaluate the conditions of a role for a stack: %v", err)
+			cfnError(w, ssmFailure{"InternalFailure", "TenkaCloud Simulator cannot evaluate the conditions in the policies of this role. Its log has the reason."})
+			return true
+		}
+		if other != nil {
+			as = &other.signer
+		}
+	}
 	left, err := routes.enterStacks(ctx, sig, stack)
 	if err != nil {
+		if other != nil {
+			other.sent(true) // Nothing uses the role.
+		}
 		cfnError(w, err)
 		return true
 	}
 	defer left()
 	return routes.finish(w, r, sig, grant, body, func() (*http.Response, error) {
-		return routes.emulator.relay(ctx, r, sig, as, payloadHash(body), bytes.NewReader(body), int64(len(body)))
+		resp, err := routes.emulator.relay(ctx, r, sig, as, payloadHash(body), bytes.NewReader(body), int64(len(body)))
+		switch {
+		case other != nil:
+			other.sent(err == nil && resp.StatusCode != http.StatusOK)
+		case err == nil && verified && repeatable:
+			return routes.standIns.repeat(ctx, r, sig, grant, body, resp)
+		}
+		return resp, err
 	})
 }
 

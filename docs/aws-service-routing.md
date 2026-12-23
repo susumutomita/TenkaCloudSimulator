@@ -1,14 +1,164 @@
 # Select local AWS implementations by signing service
 
 One authenticated TenkaCloud Simulator listener can route ordinary signed AWS
-CLI and SDK calls. Without route flags the simulator is standalone. Start an
-isolated AWS Emulator separately if you want to delegate services. Use one
+CLI and SDK calls. Without route flags, a policy file and `--aws-emulator-dir`,
+the simulator is standalone. Start an isolated AWS Emulator separately if you
+want to delegate services. Use one
 disposable instance per team, with telemetry disabled. Keep both listeners on
 numeric loopback.
 
+## Start next to an AWS Emulator
+
+Start the AWS Emulator, and an [Entra directory](azure-entra-graph.md) if you
+need one. Then give the simulator their directories. It prepares the rest, so a
+start script needs no policy file, layer archives, images or host lists.
+
+```sh
+umask 077
+state="$HOME/.local/state/tenka-test"
+mkdir -p "$state"
+dist/tenkacloud-simulator --listen 127.0.0.1:0 \
+  --token-file "$state/operator" --aws-sdk-dir "$state/sdk" \
+  --aws-emulator-dir "$HOME/.aws/emulator/9328" \
+  --aws-support-dir "$state/support" \
+  --entra-directory "$state/entra" \
+  --build-engine /usr/local/bin/docker --build-privileged \
+  --aws-lambda-engine /usr/local/bin/docker
+```
+
+| What the AWS Emulator needs | Who prepares it | To do it yourself |
+|---|---|---|
+| An owner for each service, operation and resource type | [The default policy](#name-the-owners-in-a-policy-file), as soon as you give `--aws-emulator-dir` | `--aws-delegation-policy` or `--aws-route` |
+| [Public Lambda layers](#public-lambda-layers) | `--aws-support-dir` | `--aws-lambda-layer` |
+| [Images](#images-for-builds-and-functions) for builds and for functions with a container image | `--aws-support-dir`, if you name an engine | `--build-image`, `--aws-lambda-agent-image` |
+| The way to a [local Entra directory](#a-local-entra-directory), and its CA | `--entra-directory` | `--build-host`, `--aws-lambda-host`, `--aws-lambda-host-ca`, `--aws-saml-metadata-ca` |
+| [Settings that you make once](#settings-that-you-make-once) in an AWS account | `--aws-support-dir` | Make them after each start |
+
+An option in the last column takes precedence. A layer or a host that you name
+yourself replaces only that one. If you name an image for builds, the simulator
+builds none for them, and a project with another image is refused.
+
+`--aws-support-dir` is a private directory that the simulator creates and that
+stays from start to start. Simulators that run at the same time need one each.
+This option is the only one for which the simulator itself downloads something:
+packages from PyPI for a layer, and what the container engine needs to build an
+image. These downloads contain none of your data. The packages, at most 32 MiB
+each, come through the proxy that `HTTPS_PROXY` names, if there is one. Building an
+image ends after 20 minutes. You can delete the directory
+while the simulator is stopped. It then prepares everything again, but the
+settings are gone.
+
+### Public Lambda layers
+
+The contents of a public layer are not available without an AWS account. The
+simulator therefore makes the layer from the public packages that its publisher
+put into it. A catalog in the simulator names each layer version, and the exact
+version and SHA-256 of every package. The simulator makes a layer when a stack
+first uses it, and keeps the packages for later.
+
+The catalog has versions 44 and 45 of Powertools for AWS Lambda (Python), for
+Python 3.10 to 3.14 on `x86_64` and `arm64`, in every commercial Region. The
+stack of any other layer version is refused with a message that names the
+version. Supply such a layer with `--aws-lambda-layer`.
+
+- The layer has the same packages as the public one, but not the same bytes. It
+  leaves out tests and command line programs.
+- The [changes to a layer that you provide](#fill-gaps-in-emulator-stacks) also
+  apply to this layer.
+- Powertools also publishes this layer for Python 3.15. The Python of the AWS
+  Emulator cannot load it yet.
+
+### Images for builds and functions
+
+If you name an engine and no image, the simulator builds the image before it
+opens its listener. This happens once for each release of the simulator that
+changes the image, and it can take some minutes. The names of the images start
+with `tenkacloud-simulator/`. The engine keeps them until you remove them.
+
+- The image for builds serves every CodeBuild image whose name starts with
+  `aws/codebuild/`. It has Node.js 24, Python 3, the AWS CLI, Docker with Buildx,
+  Git, `jq`, `zip` and `unzip`. It is not the CodeBuild image: a buildspec that needs
+  another tool, or a certain version of one, needs `--build-image`.
+- The image for functions has Node.js 24 and the programs that run extensions
+  for the other architecture.
+
+The base images have fixed digests, and the packages of the distribution come
+from its current release. The engine uses its own proxy settings.
+
+### A local Entra directory
+
+`--entra-directory` is the directory that `entra-graph serve --directory` uses.
+Node.js functions and container builds then reach the directory as
+`graph.microsoft.com` and `login.microsoftonline.com`, and trust its
+certificate. If the policy exposes `cognito.federation`, user pools can also
+read its federation metadata.
+
+Functions with a container image, and Python functions, do not reach the
+directory. If you give image functions a network, both names lead nowhere in
+their containers. A container that a build starts itself, with `docker run` or
+a `RUN` instruction, does not know the directory either. If the
+build has a network, such a container reaches the real hosts.
+
+You can start the two programs in any order, and restart either one. The
+simulator reads the address and the CA for each connection. While the directory
+does not run, these requests fail. They do not go to the real hosts. A host that
+you name with `--build-host` or `--aws-lambda-host` keeps your address.
+
+### Settings that you make once
+
+The AWS Emulator forgets everything when it ends. In an AWS account, some
+settings are made once and then stay, such as the API key of an external
+service. With `--aws-support-dir`, the simulator keeps these for the next start:
+
+- Systems Manager parameters that the operator sets, with their type, value,
+  description, tier, tags and policies
+- the Shield Advanced subscription
+
+Use the ordinary commands, for example `aws ssm put-parameter --type
+SecureString`. There is no other list of settings, and the start does not ask
+for any. A program that reads a parameter that nobody has set gets
+`ParameterNotFound`, as in AWS.
+
+- The files are encrypted with AES-256-GCM. The key, `settings.key`, is in the same
+  directory, so protect the directory as a whole. The simulator writes no value
+  to its output or its log.
+- Only the operator adds a setting. A parameter that a stack, a function or a
+  build creates comes back when that program runs again. If a role changes or
+  deletes a parameter that is kept, the kept copy follows.
+- The simulator gives the settings to the AWS Emulator at its own start. Requests
+  wait for that until the emulator has answered for 20 seconds. If it still answers
+  with a fault of its own, the simulator keeps trying, and the log names each
+  setting that is missing.
+- If only the AWS Emulator starts again, start the simulator again as well. Until
+  then, reads do not find the settings. A role cannot replace one by accident:
+  before a role changes a kept setting, the simulator gives it to the emulator
+  again. A role that creates a parameter only if it is missing gets
+  `ParameterAlreadyExists`, as in AWS. If the emulator answers with a fault of its
+  own, the role gets HTTP 502, and its request is not sent.
+- If the AWS Emulator refuses a setting, or has another value under its name, the
+  log says so and the copy stays. What a role then changes under this name is not
+  kept. Set the value again, or delete it.
+- If the simulator cannot read a change back from the emulator, the log names the
+  setting. The copy follows with the next change that it can read. Set the value
+  again if the setting is new, or if the simulator starts again before that.
+- A setting larger than 1 MiB is not kept, and the log says so.
+- If you overwrite a parameter that a stack has created, the change is not kept,
+  and the log says so. The stack could not create its parameter again if it
+  were already there. Set the value again after the stack.
+- A restored parameter starts again at version 1. Its history and its labels are
+  not kept.
+- A parameter with its own KMS key is not kept, because the key ends with the
+  AWS Emulator. The log names such a parameter.
+- A function calls the AWS Emulator directly, so the simulator does not see
+  its changes. It keeps the value that it last saw, also if only the simulator
+  starts again.
+- If the policy gives `ssm` to Tenka, the parameters are in `--state` instead.
+- To forget a setting, delete it with the ordinary command. If the key does not
+  open a file, the simulator does not start and names the file.
+
 ## Run
 
-Use the absolute port directory generated by the local AWS Emulator. Replace
+To choose the owners yourself, use the absolute port directory generated by the local AWS Emulator. Replace
 `9328` with its actual port. This directory must contain its own `ca.pem` and
 private `emulator_credentials` default profile. Never supply real AWS credentials.
 
@@ -62,13 +212,32 @@ explicit client endpoint. For S3 select path-style addressing.
 
 ## Name the owners in a policy file
 
-A [Cedar](https://docs.cedarpolicy.com/) policy file can replace the list of
-`--aws-route` flags. It answers one question for each part of AWS: which local
-emulator is permitted to handle it. When the AWS Emulator gains a feature you
-kept in Tenka, delete the statements that moved it.
+A [Cedar](https://docs.cedarpolicy.com/) policy answers one question for each
+part of AWS: which local emulator is permitted to handle it.
 
-Start from [the sample policy](aws-delegation.cedar). Print the owners without
-opening a listener, then start with the same file.
+With `--aws-emulator-dir` and neither `--aws-route` nor
+`--aws-delegation-policy`, the simulator uses its default policy. Each release
+contains the policy for the AWS Emulator that it was checked with, and the policy names
+that revision. An emulator does not tell its version, so the simulator
+cannot check it. The default policy leaves everything to the AWS Emulator except
+builds, the types in [Fill gaps in emulator
+stacks](#fill-gaps-in-emulator-stacks) and the [conditions of a role's
+policies](#conditions-of-a-roles-policies). With `--aws-sdk-dir` and `--state
+:memory:`, it also opens the routes for browsers. Print the owners without
+opening a listener. Give the same `--aws-sdk-dir` and `--state` as for the start,
+because they decide about the routes for browsers:
+
+```sh
+dist/tenkacloud-simulator --print-aws-delegation \
+  --aws-sdk-dir "$state/sdk" --state :memory:
+```
+
+You need a file only for another division. Start from [the default
+policy](aws-delegation.cedar). When the AWS Emulator gains a feature that
+you kept in Tenka, delete the statements that moved it. Your file replaces the
+default policy completely, so compare the two when you update the simulator. To
+keep the routes for browsers, add [their
+statements](../internal/aws/default_delegation_browser.cedar) to your file.
 
 ```sh
 dist/tenkacloud-simulator --aws-delegation-policy docs/aws-delegation.cedar \
@@ -203,7 +372,7 @@ needs. Let Tenka `provision` the affected type:
 | Type | What Tenka supplies |
 |---|---|
 | `AWS::IAM::Role` | An AWS managed policy that the emulator does not have, copied from Tenka's own list |
-| `AWS::Lambda::Function` | A public layer version, published from a zip file you provide |
+| `AWS::Lambda::Function` | A public layer version, [made from public packages](#public-lambda-layers) or published from a zip file you provide |
 | `AWS::Cognito::UserPool` | An MFA policy that allows only software tokens |
 | `AWS::Lambda::Function` with a `nodejs` runtime | Node.js APIs that a bundled AWS SDK needs, and [streams that work as in Node.js](#streams-in-a-nodejs-function), from a layer that `NODE_OPTIONS` loads |
 | `AWS::Lambda::Function` with a `nodejs` runtime and [selected hosts](#let-functions-reach-selected-hosts) | A way to send HTTPS requests to these hosts |
@@ -229,8 +398,9 @@ forbid (principal == Emulator::"aws", action == Action::"provision", resource ==
 permit (principal == Emulator::"tenka", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");
 ```
 
-Layer contents are not public through an API, so name a zip file for each
-layer version ARN. The flag can be repeated.
+Layer contents are not public through an API. With `--aws-support-dir`, the
+simulator [makes the layers of its catalog](#public-lambda-layers). For any
+other one, name a zip file for the layer version ARN. The flag can be repeated.
 
 ```sh
 --aws-lambda-layer arn:aws:lambda:us-east-1:017000801446:layer:Example:1=/path/to/layer.zip
@@ -293,7 +463,11 @@ resolve:
   is the one of the runtime, except that `get_data` also reads files of
   packages in the function and its layers. A function stays as it is when it
   has five layers or when a template function computes them.
-- In a layer that you provide, `_pydantic_core.py` takes the place of the native
+- In a layer that you provide or that Tenka makes, `typing_extensions` uses the
+  type variables of the interpreter. The emulator tells the version of the
+  runtime, but its `typing` module is that of Python 3.13 or later, and the
+  replacement for an earlier version fails there.
+- In such a layer, `_pydantic_core.py` takes the place of the native
   module. It covers the validation and serialization that pydantic models and
   Powertools for AWS event handlers use, and raises `NotImplementedError` with
   the name of the option for the rest, such as a URL with an internationalized
@@ -860,6 +1034,8 @@ and changes no function for this purpose.
 
 - `direct` sends the requests to the real host over the internet, with the
   credentials that the function puts in them.
+- For a local Entra directory, use [`--entra-directory`](#a-local-entra-directory)
+  instead. It needs no address and no CA file.
 - `https://127.0.0.1:<port>` sends them to a local service, which receives this
   address as `Host`. The file in `--aws-lambda-host-ca` certifies all local
   addresses. It is not used for `direct`.
@@ -947,7 +1123,9 @@ with such a function then goes to the emulator without a change for the image.
 
 - `--aws-lambda-engine` is the absolute path of a Docker-compatible command.
 - `--aws-lambda-agent-image` is a local image with `node`. Its container connects
-  the function to the simulator. Tenka does not pull it.
+  the function to the simulator. Tenka does not pull it. With
+  `--aws-support-dir` you can leave it out, and Tenka [builds
+  one](#images-for-builds-and-functions).
 - `--aws-lambda-network` names a network of the engine. Without it, the function
   reaches the simulator and nothing else. `--aws-lambda-host` has no effect on
   these functions.
@@ -1294,8 +1472,190 @@ so. Tenka handles each request in three steps:
   If that statement can apply to the operation, Tenka refuses the request and
   names the key. The same check protects bucket deployments and the builds of
   state machines.
-- Any other service that Tenka owns, such as `ssm` in the sample policy, still
+- Any other service that Tenka owns, such as `ssm` if your policy says so, still
   refuses requests that a role signs.
+
+### Conditions of a role's policies
+
+The AWS Emulator does not tell its policy engine what a condition needs for most
+requests that CloudFormation makes in the name of a role, and for some requests
+that a role makes itself. A statement with a condition then never applies. A role
+that AWS allows to create a stack gets `AccessDenied`. For stacks, this affects CloudWatch, CloudWatch Logs, Amazon Cognito,
+DynamoDB, EventBridge, KMS, Secrets Manager, SNS, SQS, Step Functions and
+Systems Manager, and `iam:PassRole` for functions.
+
+Tenka can evaluate these conditions:
+
+```cedar
+permit (principal == Emulator::"tenka", action == Action::"expose", resource == Feature::"iam.policy-conditions");
+```
+
+The default policy has this line. A policy of your own needs it, and with flags,
+add `--aws-route iam.policy-conditions=tenka`. The feature needs
+`sts.assumed-roles`, and CloudFormation in the same AWS Emulator. To turn it off,
+for example when the AWS Emulator evaluates the conditions itself, start with a
+copy of the default policy without this line.
+
+When a role creates, updates or deletes a stack or executes a change set, Tenka
+takes these steps:
+
+1. It reads the template, the parameters and the tags of the stack, before and
+   after the change. From them it derives the requests that CloudFormation can
+   make, with their tags, the tags of the resources and the service that gets a
+   role.
+2. It asks IAM's `SimulateCustomPolicy` which conditions hold for each request.
+3. It creates a role under the path `/tenka/stand-in/`. This role has the
+   policies, the permissions boundary and the tags of the caller's role. It also
+   has the permissions whose conditions hold, without these conditions. Only the operator can
+   assume it.
+4. It signs the request with that role. When the stack is at rest, Tenka deletes
+   the role. If Tenka stops earlier, it deletes the role after its next start, also
+   without this feature, as long as CloudFormation stays in the AWS Emulator.
+
+A statement can hold for one resource of the stack and not for another. Tenka
+then leaves it out, because without its condition it would apply to both. These
+rules follow from that:
+
+- A condition that Tenka cannot decide counts as one that does not hold. Examples
+  are `aws:SourceIp`, a tag with the value of another resource or of a dynamic
+  reference, and the tags and the account of a resource outside of the template.
+  The time is another one, because the role stays until the stack is at rest.
+- Tenka takes the tags of the stack's resources from the template. It does not see
+  tags that somebody changed outside of the stack.
+- An action such as `kms:Create*` names more operations than those that
+  CloudFormation uses for the resources of the stack. Tenka gives the whole
+  pattern only if the condition holds whatever the operation is, for example with
+  a condition on the Region. Otherwise, it gives the operations of the stack's
+  resource types that it knows, one by one. So with a condition on
+  `aws:RequestTag`, `kms:Create*` becomes `kms:CreateKey`, without
+  `kms:CreateGrant`. The list follows the resource types of AWS CloudFormation and
+  the Service Authorization Reference of December 2026. Tenka does not notice when
+  AWS changes them.
+- `s3files:CreateAccessPoint` asks for the tags of the file system, not for those of
+  the access point. Tenka does not give it for a condition on the tags or the
+  account of a resource, also if the file system is in the stack. The same applies
+  to `logs:PutSubscriptionFilter` if the filter can send to a destination of
+  CloudWatch Logs, which can be in another account.
+- Some operations show a policy no tags, for example `logs:DescribeLogGroups` and
+  `kms:ListKeys`. A condition that needs a tag does not hold for them.
+- Another service can send requests in the name of the role, too. A DB instance
+  with `ManageMasterUserPassword` creates a secret, and a scalable target creates
+  alarms. If a stack has such a resource, no condition on the tags, the account or
+  `aws:CalledViaLast` holds for requests to the service that gets them. The same
+  applies to requests that read from KMS if a resource uses a key that is not in
+  the template.
+- Some resources need requests to another Region, for example a subscription with
+  `Region` or a DB instance with `AutomaticBackupReplicationRegion`. If a property
+  names another Region than that of the stack, or one that Tenka cannot read, no
+  condition on the Region holds for that service and the services that it asks, not
+  even one that allows both Regions. The same applies to a global table of DynamoDB
+  and to a replica key of KMS. A global service such as Route 53 keeps its own
+  Region.
+- Tenka does not see another Region that only an ARN names, such as that in
+  `SourceDBInstanceIdentifier` of a replica or in the ARN of a KMS key. A condition
+  on the Region can then give more than AWS does.
+- Some resources can pass a role that no property names, for example an environment
+  of Elastic Beanstalk in `OptionSettings` or a conformance pack of AWS Config in
+  its template. If a stack has a resource of a type that Tenka knows for this, no
+  condition on `iam:PassedToService` holds.
+- For more than 20 other types, such as `AWS::Glue::Table` and `AWS::RDS::Deployment`, the
+  schema asks for `iam:PassRole` but no property names a role. Tenka does not count
+  them, so a condition on `iam:PassedToService` can give more than AWS does.
+- A dynamic reference to Secrets Manager or Systems Manager, or a parameter with a
+  type of Systems Manager, can name a resource of anybody. If a stack has one, no
+  condition on the tags or the account of a resource holds for requests that read
+  from this service.
+- A text that Tenka cannot read counts as a dynamic reference to both services.
+  This is a parameter with `NoEcho`, the value of a parameter in Systems Manager,
+  `Fn::ImportValue`, a function that Tenka does not know, and what `Ref` or
+  `Fn::GetAtt` returns for a custom resource, a private type, a wait condition or a
+  provisioned product. A text that `Fn::Split` or a list parameter can cut inside
+  of `{{resolve:` counts, too. `Ref` and `Fn::GetAtt` of other resources do not.
+- A conditional `Deny` applies without its condition if it holds for every
+  request. If it can hold for some of them, Tenka adds no permission for that
+  service. The same applies to a `Deny` whose actions Tenka cannot assign to its
+  requests, and to one with a policy variable in `Resource` or `NotResource`, also
+  if it has no condition. An `Allow` adds nothing if such a variable has a default
+  value.
+- Only policies with the version `2012-10-17` have policy variables. If a statement
+  of another policy contains `${`, Tenka does not evaluate it: an `Allow` adds
+  nothing, and a `Deny` counts as one that can hold. Tenka reads the text without
+  the escapes of JSON, so `\u0024{` is the same as `${`.
+- Tenka does not evaluate stacks with a service role, a nested stack or a macro,
+  and sessions with a session policy, tags or MFA. It also leaves out stacks that
+  still change or whose last change failed without a complete rollback, and the
+  operations `RollbackStack` and `ContinueUpdateRollback`, because such a stack can
+  have resources that no template names. The AWS Emulator alone decides about them.
+- The same applies to roles with a condition that would see another value if the
+  other role sends the request. These are conditions on the caller, such as
+  `aws:PrincipalArn`, `aws:userid`, `aws:TokenIssueTime` or a tag of the role whose
+  key starts with `aws:`, and those on `cloudformation:TemplateUrl` and
+  `cloudformation:ChangeSetName`.
+- In a permissions boundary, Tenka evaluates each conditional `Deny`. A
+  conditional `Allow` there stays as the AWS Emulator evaluates it.
+- Tenka sends the template that it evaluated, not its URL, and names the stack by
+  its ID. If the stack changes during the evaluation, the request fails. Send it
+  again.
+- Tenka leaves requests alone that give a template of more than 51,200 bytes by
+  URL. To use such a template, create a change set and execute it.
+- Tenka leaves requests alone that two readers could understand in different ways,
+  for example with the same field, parameter or tag twice, or a list with a gap.
+- IAM limits the inline policies of a role to 10,240 characters together, with those
+  of the caller's role. If the permissions do not fit, the request fails and the log
+  names the reason. A statement for all actions needs the most space, because Tenka
+  names each service of the stack. With `Allow` for `*` on `*` and a condition on the
+  Region, a stack with resources of 15 services needs 8,867 characters, one with 17
+  services 10,027, and one with 20 services 11,703. Name fewer actions, or put the
+  inline policies of the role into managed ones.
+
+Parts of a user pool are a special case. The AWS Emulator checks the creation of
+a client, a domain, a group, an identity provider or a resource server on
+`arn:aws:cognito:<region>:<account>:user-pool-<part>/<name>`, not on the pool. If a
+statement covers every user pool of the Region, Tenka repeats it for these names.
+Such a name does not tell the pool. So if Tenka repeats an `Allow`, a `Deny` for
+some pools applies to the parts of every pool. If a `Deny` stops the permissions for
+Amazon Cognito as above, Tenka repeats nothing.
+
+Three differences remain while a stack changes:
+
+- Events of the stack and CloudTrail show the name of the other role.
+- A resource policy that names the caller's role does not match the other role. So
+  an explicit `Deny` for the caller's role in such a policy has no effect, either.
+- The AWS Emulator checks the creation of an alarm as `monitoring:DescribeAlarms`.
+  The role needs that permission.
+
+A role's own requests go to the AWS Emulator first. If it answers that no
+identity-based policy allows an action on a resource, Tenka evaluates the
+statements with a condition or a policy variable for exactly this action and this
+resource. If one allows it and none denies it, Tenka makes a role as for a stack.
+This role gets the one permission that was missing and sends the request again.
+Then Tenka deletes the role. It repeats this for at most four permissions for each
+request. In all other cases the caller gets the answer to the last request. These
+rules apply:
+
+- Tenka knows the caller, the Region, the time, the tags in the request, the tags of
+  the resource and the account in its ARN. A statement with another condition key
+  does not apply, and a `Deny` with such a key keeps the refusal. The same applies
+  to a policy variable in `Resource` or `NotResource` if the request has no value
+  for it, and to `${` in a policy without the version `2012-10-17`.
+- If the missing permission belongs to another service than the request, the
+  called service has sent a request of its own. Tenka does not know the tags in it.
+- The answer must have the error code `AccessDenied` or `AccessDeniedException` and
+  name the session that sent the request. A function that the request started can
+  miss a permission, too. Tenka does not send such a request again, so nothing runs
+  twice.
+- Tenka does not evaluate a session or a role that it leaves out for stacks.
+- Tenka reads the tags of a request only in the member that the operation defines
+  for them. It knows the operations that create, change and tag resources of
+  Amazon Cognito, CloudWatch Logs, DynamoDB, EventBridge, KMS, Lambda, Secrets
+  Manager, Step Functions and Systems Manager. Anything else in a request that
+  mentions tags makes them unknown.
+- The tags of a resource are unknown if the AWS Emulator does not list it with
+  tags. Tenka reads them before it sends the request again, so a change of the
+  tags between the two steps has no effect on this request.
+- Tenka never repeats requests of more than 1 MiB, requests to Amazon S3 and AWS
+  STS, and requests to CloudFormation that the AWS Emulator refuses for the action
+  itself.
 
 ### Names of distributions
 

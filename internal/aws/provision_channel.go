@@ -130,7 +130,7 @@ func (e *localEmulator) jsonCall(ctx context.Context, region, service, media, op
 			Upper   string `json:"Message"`
 		}
 		_ = json.Unmarshal(data, &failure)
-		return emulatorFailure{operation, failure.Type[strings.LastIndexByte(failure.Type, '#')+1:], failure.Message + failure.Upper}
+		return emulatorFailure{operation, failure.Type[strings.LastIndexByte(failure.Type, '#')+1:], failure.Message + failure.Upper, status}
 	}
 	if output == nil {
 		return nil
@@ -139,7 +139,10 @@ func (e *localEmulator) jsonCall(ctx context.Context, region, service, media, op
 }
 
 // emulatorFailure is an error that the AWS Emulator reported for one call.
-type emulatorFailure struct{ operation, code, message string }
+type emulatorFailure struct {
+	operation, code, message string
+	status                   int
+}
 
 var failureCode = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9.]{0,99}$`)
 

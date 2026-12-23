@@ -49,6 +49,8 @@ type FunctionOptions struct {
 	// AgentImage is a local image with node. It connects a function's container
 	// to the simulator.
 	AgentImage string
+	// Build prepares an image if AgentImage is empty. It can be nil.
+	Build ImageBuilder
 	// Network is the container network, none unless the operator names one.
 	Network string
 }
@@ -126,8 +128,14 @@ func NewFunctionContainers(options FunctionOptions, routes *ServiceRoutes) (*Fun
 	if routes == nil || !routes.provisioner.provisions("AWS::Lambda::Function") || !routes.external["ecr"] || routes.roles == nil {
 		return nil, errors.New("--aws-lambda-engine requires a policy that lets tenka provision AWS::Lambda::Function, and Amazon ECR and role sessions in the same AWS Emulator")
 	}
+	if options.AgentImage == "" && options.Build != nil {
+		var err error
+		if options.AgentImage, err = options.Build(options.Engine, agentImageTarget); err != nil {
+			return nil, err
+		}
+	}
 	if options.AgentImage == "" || strings.HasPrefix(options.AgentImage, "-") {
-		return nil, errors.New("--aws-lambda-engine requires --aws-lambda-agent-image, a local image with node")
+		return nil, errors.New("--aws-lambda-engine requires --aws-lambda-agent-image, a local image with node, or --aws-support-dir to build one")
 	}
 	c := &FunctionContainers{engine: options.Engine, network: "none", routes: routes, runtimePort: 9001, tools: "/usr/bin/", change: make(chan struct{}),
 		calls: map[string]*imageCall{}, slots: make(chan struct{}, 2*eventsInAll), standIns: map[string]standIn{}, resolved: map[string]resolvedImage{}, copies: map[string]*imageCopy{}}

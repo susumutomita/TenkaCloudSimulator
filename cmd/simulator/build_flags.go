@@ -11,8 +11,8 @@ import (
 
 func registerBuildFlags(flags *flag.FlagSet) *aws.BuildOptions {
 	options := &aws.BuildOptions{}
-	flags.StringVar(&options.Engine, "build-engine", "", "Absolute path of a Docker-compatible command that runs every CodeBuild build in a local container (requires --aws-sdk-dir and --build-image)")
-	flags.Func("build-image", "Local image for one CodeBuild image name (name=image, repeatable); an image is never pulled and must contain node", func(v string) error {
+	flags.StringVar(&options.Engine, "build-engine", "", "Absolute path of a Docker-compatible command that runs every CodeBuild build in a local container (requires --aws-sdk-dir, and --build-image or --aws-support-dir)")
+	flags.Func("build-image", "Local image for one CodeBuild image name, or for all names with the same beginning if it ends with * (name=image, repeatable); an image is never pulled and must contain node; with --aws-support-dir and without this option, the simulator builds one for aws/codebuild/*", func(v string) error {
 		options.Images = append(options.Images, v)
 		return nil
 	})
@@ -27,8 +27,8 @@ func registerBuildFlags(flags *flag.FlagSet) *aws.BuildOptions {
 
 func registerFunctionFlags(flags *flag.FlagSet) *aws.FunctionOptions {
 	options := &aws.FunctionOptions{}
-	flags.StringVar(&options.Engine, "aws-lambda-engine", "", "Absolute path of a Docker-compatible command that runs the Lambda functions with a container image in the AWS Emulator (requires --aws-sdk-dir, --aws-lambda-agent-image and a policy that lets tenka provision AWS::Lambda::Function)")
-	flags.StringVar(&options.AgentImage, "aws-lambda-agent-image", "", "Local image with node that connects these containers to this simulator; it is never pulled")
+	flags.StringVar(&options.Engine, "aws-lambda-engine", "", "Absolute path of a Docker-compatible command that runs the Lambda functions with a container image in the AWS Emulator (requires --aws-sdk-dir, --aws-lambda-agent-image or --aws-support-dir, and a policy that lets tenka provision AWS::Lambda::Function)")
+	flags.StringVar(&options.AgentImage, "aws-lambda-agent-image", "", "Local image with node that connects these containers to this simulator; it is never pulled; with --aws-support-dir and without this option, the simulator builds one")
 	flags.StringVar(&options.Network, "aws-lambda-network", "", "Container engine network for these functions; without it a function reaches only this simulator")
 	return options
 }

@@ -48,7 +48,7 @@ permit (principal == Emulator::"tenka", action == Action::"serve", resource == S
 // opened, so compare owners before the connection is made.
 func TestDelegationPolicyMatchesRouteFlags(t *testing.T) {
 	expose := `permit (principal == Emulator::"aws", action == Action::"expose", resource) when { resource in [Feature::"browser.endpoints", Feature::"cloudfront.viewers", Feature::"sts.assumed-roles"] };
-permit (principal == Emulator::"tenka", action == Action::"expose", resource) when { resource in [Feature::"cloudformation.resources", Feature::"wafv2.cloudfront"] };
+permit (principal == Emulator::"tenka", action == Action::"expose", resource) when { resource in [Feature::"cloudformation.resources", Feature::"iam.policy-conditions", Feature::"wafv2.cloudfront"] };
 `
 	for name, tc := range map[string]struct {
 		document string
@@ -60,7 +60,7 @@ permit (principal == Emulator::"tenka", action == Action::"expose", resource) wh
 			[]string{"*=aws-emulator", "ssm=tenka", "iam=tenka"}},
 		"project group": {delegateAll + move("ssm") + move("codebuild") + expose, []string{
 			"*=aws-emulator", "ssm=tenka", "codebuild=tenka", "codebuild.projects=aws-emulator", "browser.endpoints=aws-emulator",
-			"cloudfront.viewers=aws-emulator", "sts.assumed-roles=aws-emulator", "cloudformation.resources=tenka", "wafv2.cloudfront=tenka"}},
+			"cloudfront.viewers=aws-emulator", "sts.assumed-roles=aws-emulator", "cloudformation.resources=tenka", "iam.policy-conditions=tenka", "wafv2.cloudfront=tenka"}},
 		"whole service": {delegateAll + strings.ReplaceAll(move("codebuild"), "resource ==", "resource in"),
 			[]string{"*=aws-emulator", "codebuild=tenka"}},
 	} {
@@ -441,12 +441,39 @@ func TestWriteDelegationListsOwners(t *testing.T) {
 }
 
 func TestDelegationTypesFollowThePolicy(t *testing.T) {
-	sample, err := LoadDelegation(filepath.Join("..", "..", "docs", "aws-delegation.cedar"))
+	sample, err := DefaultDelegation(false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if routes, err := DelegationRoutes(sample); err != nil || slices.Contains(routes, "cloudformation=tenka") {
-		t.Fatalf("the sample policy does not start: %v %v", routes, err)
+	// Operators start from this copy.
+	if document, err := os.ReadFile(filepath.Join("..", "..", "docs", "aws-delegation.cedar")); err != nil || !bytes.Equal(document, defaultDelegation) {
+		t.Errorf("docs/aws-delegation.cedar differs from the default policy: %v", err)
+	}
+	browser, err := DefaultDelegation(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for policy, more := range map[*delegation.Policy][]string{sample: nil, browser: {"browser.endpoints=aws-emulator", "cloudfront.viewers=aws-emulator", "cognito.federation=tenka"}} {
+		routes, err := DelegationRoutes(policy)
+		if err == nil {
+			err = CheckServiceRoutes(routes)
+		}
+		if err != nil {
+			t.Fatalf("the default policy does not start: %v %v", routes, err)
+		}
+		optional := slices.DeleteFunc(routes, func(route string) bool { return !strings.Contains(route, ".") })
+		want := slices.Sorted(slices.Values(append([]string{"codebuild.projects=aws-emulator", "iam.policy-conditions=tenka", "sts.assumed-roles=aws-emulator"}, more...)))
+		if slices.Sort(optional); !slices.Equal(optional, want) {
+			t.Errorf("optional routes: %v, want %v", optional, want)
+		}
+		for service, want := range map[string]delegation.Owner{"ssm": delegation.AWS, "codebuild": delegation.Tenka, "shield": delegation.AWS} {
+			if owner, err := policy.Serve(service); err != nil || owner != want {
+				t.Errorf("%s serves %s: %v", owner, service, err)
+			}
+		}
+	}
+	if types, err := DelegationTypes(browser); err != nil || !slices.Equal(types, provision.Types) {
+		t.Errorf("default policy for browsers: %v %v", types, err)
 	}
 	role := `forbid (principal == Emulator::"aws", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");
 permit (principal == Emulator::"tenka", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");`
@@ -465,9 +492,9 @@ permit (principal == Emulator::"tenka", action == Action::"provision", resource 
 			t.Errorf("%s: %v %v", name, types, err)
 		}
 	}
-	// The names of distributions need routes that the sample leaves closed.
+	// The names of distributions need routes for browsers.
 	most := slices.DeleteFunc(slices.Clone(provision.Types), func(kind string) bool { return kind == "AWS::CloudFront::Distribution" })
 	if types, err := DelegationTypes(sample); err != nil || !slices.Equal(types, most) {
-		t.Errorf("sample policy: %v %v", types, err)
+		t.Errorf("default policy: %v %v", types, err)
 	}
 }

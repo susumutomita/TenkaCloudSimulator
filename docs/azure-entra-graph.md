@@ -548,30 +548,21 @@ without a change. The metadata names the local sign-in address, because a
 browser opens it. The issuer in the metadata and in the assertions is a local
 address too.
 
-The AWS simulator is this forwarder for two of its own kinds of programs. Any
-other program needs a separate one.
-
-| Program | Option of the AWS simulator for each host name |
-| --- | --- |
-| A CodeBuild build [in a container](aws-codebuild.md#optional-container-builds) | `--build-host` |
-| A Node.js function [in the AWS Emulator](aws-service-routing.md#let-functions-reach-selected-hosts) | `--aws-lambda-host` |
-
-Start the directory first, because its address and its certificate change with
-each start. Then add these options to the command that starts the AWS simulator.
+The AWS simulator is this forwarder for two of its own kinds of programs:
+CodeBuild builds [in a container](aws-codebuild.md#optional-container-builds)
+and Node.js functions [in the AWS
+Emulator](aws-service-routing.md#let-functions-reach-selected-hosts). Any other
+program needs a separate one. Name the directory when you start the AWS
+simulator:
 
 ```sh
-directory=$(cat "$workspace/directory/endpoint")
-ca="$workspace/directory/ca.pem"
-hosts=(--aws-lambda-host-ca "$ca")
-for name in graph.microsoft.com login.microsoftonline.com; do
-  hosts+=(--build-host "$name=$directory,$ca" --aws-lambda-host "$name=$directory")
-done
-dist/tenkacloud-simulator "${hosts[@]}" ...
+dist/tenkacloud-simulator --entra-directory "$workspace/directory" ...
 ```
 
-The programs keep their code and the official addresses. A build or a function
-that needs only one of the two names gets only that one. After a restart of the
-directory, start the AWS simulator again with the new address.
+The programs keep their code and the official addresses. You can start the two
+in any order. The address and the certificate of the directory change with each
+start, and the AWS simulator reads them again for each connection. See [the
+details](aws-service-routing.md#a-local-entra-directory).
 
 ## Bind SAML access in a native integration
 

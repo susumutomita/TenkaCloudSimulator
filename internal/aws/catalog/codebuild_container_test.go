@@ -770,6 +770,28 @@ func TestContainerBuildOfAnEarlierProcess(t *testing.T) {
 	}
 }
 
+func TestBuildImageOptionPrefersTheClosestName(t *testing.T) {
+	options := []string{"aws/codebuild/standard:*", "aws/codebuild/*", "aws/codebuild/standard:7.0", "aws/codebuild/standard:7*", "tide*", "harbor"}
+	for image, want := range map[string]string{
+		"aws/codebuild/standard:7.0":      "aws/codebuild/standard:7.0",
+		"aws/codebuild/standard:7.0-24":   "aws/codebuild/standard:7*",
+		"aws/codebuild/standard:6.0":      "aws/codebuild/standard:*",
+		"aws/codebuild/amazonlinux2:5":    "aws/codebuild/*",
+		"tide":                            "tide*",
+		"harbor":                          "harbor",
+		"harbor:2":                        "",
+		"example.test/aws/codebuild/tide": "",
+	} {
+		// The options come from a map, so no order may matter.
+		for range 2 {
+			slices.Reverse(options)
+			if name, ok := BuildImageOption(slices.Values(options), image); name != want || ok != (want != "") {
+				t.Errorf("%s: %q %t, want %q", image, name, ok, want)
+			}
+		}
+	}
+}
+
 func TestContainerBuildAdmission(t *testing.T) {
 	c, h := containerTest(t)
 	good := "version: 0.2\nphases: {build: {commands: [echo built]}}\n"

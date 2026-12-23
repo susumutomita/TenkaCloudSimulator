@@ -342,3 +342,23 @@ func TestOnlyS3KeepsSignedMetadataInHeaders(t *testing.T) {
 		}
 	}
 }
+
+// A signature names a Region of the simulator. Another one is no signature.
+func TestTheRegionOfASignature(t *testing.T) {
+	read := func(region string) (string, error) {
+		r := httptest.NewRequest(http.MethodPost, "/", nil)
+		r.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential=TCSIMOPERATOR/20261128/"+region+"/ssm/aws4_request, SignedHeaders=host, Signature="+strings.Repeat("0", 64))
+		signature, err := parseSDKSignature(r)
+		return signature.region, err
+	}
+	for _, region := range Regions {
+		if got, err := read(region); got != region || err != nil {
+			t.Errorf("%s: %q, %v", region, got, err)
+		}
+	}
+	for _, region := range []string{"eu-north-1", "", "US-EAST-1"} {
+		if got, err := read(region); err == nil {
+			t.Errorf("%q is accepted as %q", region, got)
+		}
+	}
+}

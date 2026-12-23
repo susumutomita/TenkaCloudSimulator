@@ -110,7 +110,6 @@ func TestTheRelayServesOnlyTheRegistry(t *testing.T) {
 		"a path without a /":         {host, "/v2", "Authorization", token},
 		"a signature":                {host, manifest, "Authorization", "AWS4-HMAC-SHA256 Credential=a"},
 		"two authorizations":         {host, manifest, "Authorization", token, "Authorization", "AWS4-HMAC-SHA256 Credential=a"},
-		"no authorization":           {host, manifest},
 		"a signed query":             {host, manifest + "?X-Amz-Algorithm=AWS4-HMAC-SHA256", "Authorization", token},
 		"an unclear query":           {host, manifest + "?a;x-amz-algorithm=AWS4-HMAC-SHA256", "Authorization", token},
 		"another host":               {"forecasts.s3.amazonaws.com", manifest, "Authorization", token},
@@ -125,6 +124,10 @@ func TestTheRelayServesOnlyTheRegistry(t *testing.T) {
 		if w := ask("GET", refused[0], refused[1], "", refused[2:]...); w.Code != http.StatusNotFound || len(seen) != 0 {
 			t.Fatalf("%s: %d, %v", reason, w.Code, seen)
 		}
+	}
+	// Some clients send the token only after this answer.
+	if w := ask("POST", host, "/v2/tides/high/blobs/uploads/", ""); w.Code != http.StatusUnauthorized || len(seen) != 0 || w.Header().Get("WWW-Authenticate") != `Basic realm="https://`+host+`/",service="ecr.amazonaws.com"` {
+		t.Errorf("no authorization: %d %v, %v", w.Code, w.Header(), seen)
 	}
 	if w := ask("PUT", strings.ToUpper(host), manifest, "{}", "Authorization", token, "X-Amz-Target", "Other.Operation", "Connection", "Authorization"); w.Code != http.StatusAccepted || w.Body.String() != "manifest" || w.Header().Get("Docker-Content-Digest") != "sha256:0" {
 		t.Errorf("%d %s", w.Code, w.Body)

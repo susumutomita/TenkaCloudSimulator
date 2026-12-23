@@ -19,6 +19,7 @@ import (
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/delegation"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/server"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestprocess"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/probeclock"
@@ -62,7 +63,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	var routeFlags []string
 	flags.Func("aws-route", "Route signed AWS SDK requests (service=tenka or service=aws-emulator, repeatable)", func(v string) error { routeFlags = append(routeFlags, v); return nil })
 	delegationFile := ""
-	flags.Func("aws-delegation-policy", "Cedar policy file that names the local owner of each AWS service, operation and optional route (replaces --aws-route)", func(v string) error {
+	flags.Func("aws-delegation-policy", "Cedar policy file that names the local owner of each AWS service, operation and optional route (replaces --aws-route and the default policy for --aws-emulator-dir)", func(v string) error {
 		if v == "" || delegationFile != "" {
 			return errors.New("expected one policy file")
 		}
@@ -70,16 +71,18 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return nil
 	})
 	var layerArchives []string
-	flags.Func("aws-lambda-layer", "Local zip file for a Lambda layer version the AWS Emulator lacks (layer version ARN=path, repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { layerArchives = append(layerArchives, v); return nil })
+	flags.Func("aws-lambda-layer", "Local zip file for a Lambda layer version the AWS Emulator lacks and --aws-support-dir cannot prepare (layer version ARN=path, repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { layerArchives = append(layerArchives, v); return nil })
 	var functionHosts []string
 	flags.Func("aws-lambda-host", "Host that Lambda functions in the AWS Emulator may reach over HTTPS (host name=direct sends requests to the real host, host name=https://127.0.0.1:<port> to a local one; repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { functionHosts = append(functionHosts, v); return nil })
 	functionHostCA := flags.String("aws-lambda-host-ca", "", "PEM file with the CA certificates of the local addresses in --aws-lambda-host")
 	var metadataCAs []string
 	flags.Func("aws-saml-metadata-ca", "CA file that certifies the MetadataURL of a SAML provider on a numeric loopback address; it may appear after the start (repeatable; requires --aws-route cognito.federation=tenka or a policy that lets tenka expose cognito.federation)", func(v string) error { metadataCAs = append(metadataCAs, v); return nil })
 	var provisionTypes []string
-	printDelegation := flags.Bool("print-aws-delegation", false, "Print the owners resolved from --aws-delegation-policy and exit")
+	printDelegation := flags.Bool("print-aws-delegation", false, "Print the owners resolved from --aws-delegation-policy, or from the default policy without one, and exit")
 	printServices := flags.Bool("print-aws-catalog-services", false, "Print docs/aws-catalog-services.md, the table of the AWS catalog services and their implemented operations, and exit")
-	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
+	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory; without --aws-route and --aws-delegation-policy a default policy names the owners")
+	supportDir := flags.String("aws-support-dir", "", "Private directory, kept from start to start, in which the simulator prepares what the AWS Emulator needs: public Lambda layers and container images from public packages, and the Systems Manager parameters and the Shield Advanced subscription that the operator sets (requires --aws-emulator-dir)")
+	entraDir := flags.String("entra-directory", "", "Directory of a local Entra (entra-graph serve --directory): functions and container builds reach it as graph.microsoft.com and login.microsoftonline.com; it may appear after the start")
 	childFD := flags.Int("codebuild-child-worker-fd", 0, "Second inherited worker socket for one level of IAM-authorized child builds")
 	workerFD := flags.Int("codebuild-worker-fd", 0, "Inherited local stream socket for an isolated Node.js 24 worker on the native CodeBuild route")
 	actions := make(aws.BuildActions)
@@ -153,14 +156,16 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if *printServices {
 		return catalog.WriteServiceTable(output)
 	}
-	if *printDelegation && delegationFile == "" {
-		return errors.New("--print-aws-delegation requires --aws-delegation-policy")
+	if len(routeFlags) != 0 && (delegationFile != "" || *printDelegation) {
+		return errors.New("--aws-route cannot be combined with --aws-delegation-policy or --print-aws-delegation")
 	}
-	if delegationFile != "" {
-		if len(routeFlags) != 0 {
-			return errors.New("--aws-delegation-policy cannot be combined with --aws-route")
+	if delegationFile != "" || *printDelegation || *emulatorDir != "" && len(routeFlags) == 0 {
+		var policy *delegation.Policy
+		if delegationFile != "" {
+			policy, err = aws.LoadDelegation(delegationFile)
+		} else {
+			policy, err = aws.DefaultDelegation(*profileDir != "" && *statePath == ":memory:")
 		}
-		policy, err := aws.LoadDelegation(delegationFile)
 		if err != nil {
 			return err
 		}
@@ -242,8 +247,24 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if err != nil {
 		return err
 	}
+	if *supportDir != "" {
+		if *profileDir == "" && (buildOptions.Engine != "" || functionOptions.Engine != "") {
+			// Say so before an image takes minutes to build.
+			return errors.New("--build-engine and --aws-lambda-engine require --aws-sdk-dir")
+		}
+		support, err := aws.OpenSupport(*supportDir)
+		if err != nil {
+			return err
+		}
+		defer support.Close()
+		if err := routes.UseSupport(support); err != nil {
+			return err
+		}
+		buildOptions.Build = support.BuildImages(ctx, output)
+		functionOptions.Build = buildOptions.Build
+	}
 	if routes != nil {
-		defer routes.Close()
+		defer routes.Close() // before the support directory
 	}
 	if err := routes.ConfigureProvisioning(provisionTypes, layerArchives); err != nil {
 		return err
@@ -253,6 +274,11 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	if err := routes.ConfigureFederation(metadataCAs); err != nil {
 		return err
+	}
+	if *entraDir != "" {
+		if err := routes.UseEntraDirectory(*entraDir, buildOptions.Engine != ""); err != nil {
+			return err
+		}
 	}
 	if err := routes.RestorePools(); err != nil {
 		return err

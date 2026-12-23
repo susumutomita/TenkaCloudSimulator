@@ -25,6 +25,7 @@ import (
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/browserroute"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/publiclayer"
 )
 
 // A service has one owner unless an explicit, provider-defined operation
@@ -38,8 +39,13 @@ type ServiceRoutes struct {
 	stacks          *routedStacks
 	roles           *emulatorRoleGrants
 	calls           *roleCalls // nil until ServeOwned
+	conditions      bool       // Tenka evaluates the conditions that the emulator cannot
+	standIns        *standIns  // nil unless conditions
+	oldStandIns     *standIns  // removes what an earlier start left, if standIns is nil
 	provisioner     *stackProvisioner
 	channel         *provisionChannel
+	settings        *keptSettings      // nil without a support directory
+	publicLayers    *publiclayer.Store // likewise
 	restoring       sync.WaitGroup
 	stopRestoring   context.CancelFunc
 	viewers         bool
@@ -48,6 +54,7 @@ type ServiceRoutes struct {
 	signIn          *cognitoidp.FederatedSignIn
 	signInOrigin    string
 	metadataCAs     []string
+	entra           entraDirectory // empty without one
 }
 
 // Groups keep related reads and mutations together. Callers cannot supply
@@ -187,6 +194,13 @@ func assignRoutes(flags []string) (*ServiceRoutes, error) {
 			r.roles = &emulatorRoleGrants{}
 			continue
 		}
+		if service == "iam.policy-conditions" {
+			if backend != "tenka" || r.conditions {
+				return nil, errors.New("expected one iam.policy-conditions=tenka route")
+			}
+			r.conditions = true
+			continue
+		}
 		if service == "wafv2.cloudfront" {
 			if backend != "tenka" || edge {
 				return nil, errors.New("expected one wafv2.cloudfront=tenka route")
@@ -237,6 +251,9 @@ func assignRoutes(flags []string) (*ServiceRoutes, error) {
 	if r.roles != nil && (!r.external["sts"] || !r.external["iam"]) {
 		return nil, errors.New("delegated role requests require STS and IAM in the same AWS Emulator")
 	}
+	if r.conditions && (r.roles == nil || !r.external["cloudformation"]) {
+		return nil, errors.New("iam.policy-conditions=tenka requires sts.assumed-roles and CloudFormation in the same AWS Emulator")
+	}
 	if edge {
 		if r.stacks == nil {
 			return nil, errors.New("wafv2.cloudfront=tenka requires cloudformation.resources=tenka")
@@ -268,6 +285,9 @@ func (r *ServiceRoutes) Close() {
 		r.stopRestoring()
 		r.restoring.Wait()
 	}
+	if r != nil {
+		r.settings.close()
+	}
 	if r != nil && r.signIn != nil {
 		r.signIn.Close()
 	}
@@ -277,6 +297,12 @@ func (r *ServiceRoutes) Close() {
 	}
 	if r != nil && r.channel != nil {
 		r.channel.close()
+	}
+	if r != nil && r.standIns != nil {
+		r.standIns.close()
+	}
+	if r != nil && r.oldStandIns != nil {
+		r.oldStandIns.close()
 	}
 	if r != nil && r.emulator != nil {
 		r.emulator.transport.CloseIdleConnections()
@@ -599,8 +625,7 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		http.Error(w, "Local AWS route denied", 403)
 		return true
 	}
-	limit := allowTime(w, s.service)
-	ctx, cancel := context.WithTimeout(r.Context(), limit)
+	ctx, cancel := routes.settings.lifetime(r, s.service, allowTime(w, s.service))
 	defer cancel()
 	operator := roleGrant{signer: signer{routes.emulator.key, routes.emulator.secret, ""}}
 	if payload := r.Header.Get("X-Amz-Content-Sha256"); s.service == "s3" && payload != "" {
@@ -798,7 +823,7 @@ func (h *heldResponse) send() {
 // finish sends a request of the caller to the AWS Emulator and returns its
 // answer. The operator is a caller without limits.
 func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sdkSignature, caller roleGrant, body []byte, send func() (*http.Response, error)) bool {
-	resp, err := send()
+	resp, err := routes.settings.through(r.Context(), s, r.Header.Get("X-Amz-Target"), body, send)
 	if err != nil {
 		http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
 		return true

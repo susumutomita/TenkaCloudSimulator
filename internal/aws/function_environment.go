@@ -106,7 +106,15 @@ func (e *functionEnvironment) start(ctx context.Context) *functionFault {
 	server, runtime := pipeServer(e.runtime, nil)
 	e.server = server
 	args := []string{"run", "--interactive", "--rm", "--pull=never", "--name", e.name, "--network", c.network, "--user", "0", "--read-only", "--cap-drop", "ALL",
-		"--security-opt", "no-new-privileges", "--volume", "/codebuild", "--entrypoint", "node", c.agent, "-e", buildAgentSource}
+		"--security-opt", "no-new-privileges", "--volume", "/codebuild"}
+	if c.network != "none" && c.routes.entra != "" {
+		// The container has no way to the local Entra. Without one, a request with
+		// synthetic credentials must not reach the real one.
+		for _, name := range entraHosts {
+			args = append(args, "--add-host", name+":127.0.0.1")
+		}
+	}
+	args = append(args, "--entrypoint", "node", c.agent, "-e", buildAgentSource)
 	if e.agent, err = startAgent(exec.Command(c.engine, args...), io.Discard, []agentTarget{dialer(c.address), runtime}); err != nil {
 		return containerFault("%v", err)
 	}
