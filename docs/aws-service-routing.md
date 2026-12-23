@@ -329,7 +329,19 @@ resolve:
   - A flag, such as `Prune`, that is neither a boolean nor the text `true` or
     `false`. The function of AWS CDK reads `"True"` as true for some flags and as
     false for others.
-  - A key with a dot segment or with more than 1,024 bytes.
+  - A key with a dot segment or with more than 1,024 bytes, and an empty source
+    key. Also a source key that ends with a slash if `Extract` is `false` or
+    `OutputObjectVersionIds` is `true`, because both need its file name.
+  - A name in a source that is longer than 1,024 bytes, or that has a part
+    between two slashes of more than 255 bytes, or of more than 251 bytes in a
+    source with markers. The function writes every file to a file system first,
+    so this includes the files that it does not upload.
+  - A pattern in `Exclude` or `Include` that starts with a slash, and a
+    destination prefix with `*`, `?` or `[` together with a pattern. `aws s3 sync`
+    compares a pattern with whole paths, so such a pattern can select a file in
+    the source and not the same file at the destination.
+  - An empty list of `DistributionPaths` for a distribution. Leave the property
+    out to invalidate everything below the destination prefix.
   - A name in a zip file that is not ASCII and not marked as UTF-8, that contains
     a NUL, or that has another form in a Unicode path field. The function would
     give such a file another key.

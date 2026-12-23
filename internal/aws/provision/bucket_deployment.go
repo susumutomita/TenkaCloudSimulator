@@ -33,8 +33,13 @@ const MaxDeployment = 512 << 20
 // until the work can end.
 const maxPart = 16 << 20
 
-// MaxKey is the limit of Amazon S3 for a key, in bytes.
-const MaxKey = 1024
+// MaxKey is the limit of Amazon S3 for a key, in bytes. The names in a source
+// have the same limit. maxName is the limit of the function's file system for one
+// part of a name.
+const (
+	MaxKey  = 1024
+	maxName = 255
+)
 
 // Parts of the text of a failure.
 const (
@@ -137,13 +142,26 @@ func ParseBucketDeployment(properties []byte) (BucketDeployment, error) {
 	case len(d.SourceMarkers) > sources:
 		return d, NewFault(deploys, "SourceMarkers", "more markers than sources")
 	}
+	for _, key := range d.SourceObjectKeys {
+		switch {
+		case key == "":
+			return d, NewFault(deploys, "SourceObjectKeys", "a key is empty")
+		case len(key) > MaxKey:
+			return d, NewFault(deploys, "SourceObjectKeys", "a key is longer than 1024 bytes")
+		case strings.HasSuffix(key, "/") && (!bool(d.Extract) || bool(d.OutputObjectVersionIds)):
+			return d, NewFault(deploys, "SourceObjectKeys", "a key that ends with a slash has no file name, which Extract and OutputObjectVersionIds need")
+		}
+	}
 	// The function reads one slash as no prefix. Any other slash is a part of
 	// the keys.
 	if d.DestinationBucketKeyPrefix == "/" {
 		d.DestinationBucketKeyPrefix = ""
 	}
-	if len(d.DistributionPaths) == 0 {
+	if _, chosen := stated["DistributionPaths"]; !chosen {
 		d.DistributionPaths = []string{"/" + strings.TrimPrefix(d.Prefix(), "/") + "*"}
+	}
+	if d.DistributionId != "" && len(d.DistributionPaths) == 0 {
+		return d, NewFault(deploys, "DistributionPaths", "the list is empty, and an invalidation needs a path")
 	}
 	return d, nil
 }
@@ -185,7 +203,11 @@ func (d BucketDeployment) files(ctx context.Context, sources [][]byte, budget in
 	files, folders := map[string][]byte{}, map[string]bool{}
 	for i, source := range sources {
 		if !d.Extract {
-			files[path.Base(d.SourceObjectKeys[i])] = source
+			name := path.Base(d.SourceObjectKeys[i])
+			if !storable(name, maxName) {
+				return nil, NewFault(deploys, "SourceObjectKeys", longName)
+			}
+			files[name] = source
 			continue
 		}
 		reader, err := zip.NewReader(archive{ctx, bytes.NewReader(source)}, int64(len(source)))
@@ -195,6 +217,10 @@ func (d BucketDeployment) files(ctx context.Context, sources [][]byte, budget in
 		markers, err := d.markers(ctx, i)
 		if err != nil {
 			return nil, err
+		}
+		longest := maxName
+		if len(markers) != 0 {
+			longest -= len(replacing)
 		}
 		var names []string
 		if err := Each(ctx, slices.Values(reader.File), func(file *zip.File) error {
@@ -206,6 +232,8 @@ func (d BucketDeployment) files(ctx context.Context, sources [][]byte, budget in
 				return nil
 			case name == "":
 				return NewFault(deploys, "SourceObjectKeys", "a file in a source has no name")
+			case !storable(name, longest):
+				return NewFault(deploys, "SourceObjectKeys", longName)
 			case !claim(files, folders, name, folder):
 				return NewFault(deploys, "SourceObjectKeys", "the sources have a file and a folder with the same path")
 			case len(markers) != 0 && (path.Clean(file.Name) != name || strings.HasSuffix(file.Name, "/.")):
@@ -228,8 +256,7 @@ func (d BucketDeployment) files(ctx context.Context, sources [][]byte, budget in
 			continue
 		}
 		if err := Each(ctx, slices.Values(names), func(name string) error {
-			// The function writes the new text to this file first.
-			if _, taken := files[name+".new"]; taken || folders[name+".new"] {
+			if _, taken := files[name+replacing]; taken || folders[name+replacing] {
 				return NewFault(deploys, "SourceObjectKeys", "a source with markers has a file whose name with .new exists too")
 			}
 			budget += int64(len(files[name]))
@@ -255,6 +282,18 @@ func (d BucketDeployment) files(ctx context.Context, sources [][]byte, budget in
 		}
 		return err
 	})
+}
+
+// replacing ends the name of the file to which the function writes a text with
+// replaced markers first.
+const replacing = ".new"
+
+const longName = "a file has a name that is longer than 255 bytes, 251 in a source with markers, or a path that is longer than 1024 bytes"
+
+// storable reports whether the function could write a file or a folder with this
+// name. That matters for the ones that it does not upload, too.
+func storable(name string, longest int) bool {
+	return len(name) <= MaxKey && !slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool { return len(part) > longest })
 }
 
 // archive is a source whose reads fail after ctx ends.
@@ -538,8 +577,14 @@ func pythonNumber(number json.Number) (string, error) {
 }
 
 // filter applies Exclude, then Include, as `aws s3 sync` does: the last
-// pattern that matches decides.
+// pattern that matches decides. The command puts the folder with the files and
+// the destination before each pattern and compares whole paths. So a pattern
+// selects the same names in both places only if it does not replace them, and if
+// the destination has no pattern itself.
 func (d BucketDeployment) filter(ctx context.Context) (func(name string) (bool, error), error) {
+	if len(d.Exclude)+len(d.Include) != 0 && strings.ContainsAny(d.DestinationBucketKeyPrefix, "*?[") {
+		return nil, NewFault(deploys, "DestinationBucketKeyPrefix", "a prefix with *, ? or [ is not supported together with Exclude or Include")
+	}
 	exclude, err := globs(ctx, "Exclude", d.Exclude)
 	if err != nil {
 		return nil, err
@@ -569,6 +614,9 @@ func (d BucketDeployment) filter(ctx context.Context) (func(name string) (bool, 
 func globs(ctx context.Context, field Word, patterns []string) ([]*regexp.Regexp, error) {
 	var result []*regexp.Regexp
 	err := Each(ctx, slices.Values(patterns), func(pattern string) error {
+		if strings.HasPrefix(pattern, "/") {
+			return NewFault(deploys, field, "a pattern that starts with a slash is not supported")
+		}
 		var expression strings.Builder
 		for rest := pattern; rest != ""; {
 			next, size := utf8.DecodeRuneInString(rest)

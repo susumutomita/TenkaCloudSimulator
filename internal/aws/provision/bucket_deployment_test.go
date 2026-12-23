@@ -70,6 +70,19 @@ func TestParseBucketDeployment(t *testing.T) {
 	if d := deploymentOf(t, `,"DistributionPaths":["/a"]`); !slices.Equal(d.DistributionPaths, []string{"/a"}) {
 		t.Errorf("paths %q", d.DistributionPaths)
 	}
+	if d := deploymentOf(t, `,"DistributionPaths":[]`); len(d.DistributionPaths) != 0 {
+		t.Errorf("an empty list without a distribution became %q", d.DistributionPaths)
+	}
+	// Only a file name needs a key that does not end with a slash.
+	for _, properties := range []string{`"a/b/"`, `"` + strings.Repeat("k", MaxKey) + `"`} {
+		if _, err := ParseBucketDeployment([]byte(`{"SourceBucketNames":["a"],"DestinationBucketName":"d","SourceObjectKeys":[` + properties + `]}`)); err != nil {
+			t.Errorf("%.20s: %v", properties, err)
+		}
+	}
+	const unnamed = "SourceObjectKeys: a key that ends with a slash has no file name, which Extract and OutputObjectVersionIds need"
+	source := func(key, more string) string {
+		return `{"SourceBucketNames":["a","a"],"DestinationBucketName":"d","SourceObjectKeys":["b","` + key + `"]` + more + `}`
+	}
 	for properties, want := range map[string]string{
 		`[`: "ResourceProperties: not an object",
 		`{"SourceBucketNames":["a"],"SourceObjectKeys":["b"]}`:                                 "DestinationBucketName: missing",
@@ -79,6 +92,12 @@ func TestParseBucketDeployment(t *testing.T) {
 		`{` + deploymentBase + `,"Prune":"maybe"}`:                                             "Prune: the value has the wrong type",
 		`{` + deploymentBase + `,"DistributionPaths":"/a"}`:                                    "DistributionPaths: the value has the wrong type",
 		`{` + deploymentBase + `,"SourceMarkersConfig":[{"jsonEscape":"maybe"}]}`:              "SourceMarkersConfig: the value has the wrong type",
+		`{` + deploymentBase + `,"DistributionId":"E1","DistributionPaths":[]}`:                "DistributionPaths: the list is empty, and an invalidation needs a path",
+		`{` + deploymentBase + `,"DistributionId":"E1","DistributionPaths":null}`:              "DistributionPaths: the list is empty, and an invalidation needs a path",
+		source("", ""): "SourceObjectKeys: a key is empty",
+		source(strings.Repeat("k", MaxKey+1), ""):        "SourceObjectKeys: a key is longer than 1024 bytes",
+		source("a/b/", `,"Extract":"false"`):             unnamed,
+		source("a/b/", `,"OutputObjectVersionIds":true`): unnamed,
 	} {
 		if _, err := ParseBucketDeployment([]byte(properties)); err == nil || err.Error() != "BucketDeployment failed: "+want {
 			t.Errorf("%s: %v", properties, err)
@@ -263,6 +282,45 @@ func TestTheWorkOnFilesEndsWithItsContext(t *testing.T) {
 			if err := work(ctx); err == nil || ctx.late > 3 {
 				t.Errorf("%s: after %d of %d questions: %v, and %d more", name, left, asked, err, ctx.late)
 			}
+		}
+	}
+}
+
+// The function writes each file to a file system first, even one that it does
+// not upload. This refuses paths of more than 1024 bytes and folders of more than
+// 251 bytes in a source with markers on purpose.
+func TestAFileNeedsANameThatTheFunctionCanStore(t *testing.T) {
+	part := func(size int) string { return strings.Repeat("n", size) }
+	long := strings.Repeat(part(203)+"/", 5) // 1020 bytes
+	for name, test := range map[string]struct{ plain, markers bool }{
+		part(251):          {true, true},
+		part(252):          {true, false},
+		part(255):          {true, false},
+		part(256):          {false, false},
+		part(256) + "/":    {false, false},
+		part(256) + "/a":   {false, false},
+		"a/" + part(256):   {false, false},
+		"a/" + part(255):   {true, false},
+		"skip" + part(252): {false, false},
+		long + "1234":      {true, true},
+		long + "12345":     {false, false},
+	} {
+		for markers, want := range map[bool]bool{false: test.plain, true: test.markers} {
+			d := BucketDeployment{Extract: true, SourceObjectKeys: []string{"s.zip"}, Exclude: []string{"skip*"}}
+			if markers {
+				d.SourceMarkers = []map[string]any{{"m": "x"}}
+			}
+			if _, err := d.Files(t.Context(), [][]byte{site(t, name, "")}); (err == nil) != want || err != nil && !strings.Contains(err.Error(), "name that is longer than 255 bytes") {
+				t.Errorf("%.8s… of %d bytes, with markers %v: %v", name, len(name), markers, err)
+			}
+		}
+		if strings.HasSuffix(name, "/") {
+			continue
+		}
+		base := name[strings.LastIndex(name, "/")+1:]
+		files, err := BucketDeployment{SourceObjectKeys: []string{name}}.Files(t.Context(), [][]byte{nil})
+		if _, stored := files[base]; stored != (len(base) <= 255) || stored != (err == nil) {
+			t.Errorf("the key %.8s… of %d bytes without extraction: %v", name, len(name), err)
 		}
 	}
 }
@@ -524,7 +582,17 @@ func TestFilterFollowsTheLastMatch(t *testing.T) {
 			t.Errorf("exclude %q include %q: %q", test.exclude, test.include, got)
 		}
 	}
-	for _, d := range []BucketDeployment{{Exclude: []string{"[z-a]"}}, {Include: []string{"[z-a]"}}} {
+	// The command compares /* with each path of the folder that it copies from, and
+	// not with one of the destination. This also refuses patterns like /web/a, which
+	// match nothing in both places, and prefixes like v? on purpose.
+	refused := []BucketDeployment{{Exclude: []string{"/*"}}, {Exclude: []string{"a", "/web/a"}}, {Include: []string{"/*"}}}
+	for _, prefix := range []string{"v[1]", "v*", "v?", "v["} {
+		refused = append(refused, BucketDeployment{DestinationBucketKeyPrefix: prefix, Exclude: []string{"a"}}, BucketDeployment{DestinationBucketKeyPrefix: prefix, Include: []string{"a"}})
+		if _, err := (BucketDeployment{DestinationBucketKeyPrefix: prefix}).Files(t.Context(), nil); err != nil {
+			t.Errorf("the prefix %q without a pattern: %v", prefix, err)
+		}
+	}
+	for _, d := range append(refused, BucketDeployment{Exclude: []string{"[z-a]"}}, BucketDeployment{Include: []string{"[z-a]"}}) {
 		if _, err := d.Files(t.Context(), nil); err == nil {
 			t.Errorf("%+v: accepted", d)
 		}
