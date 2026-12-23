@@ -362,6 +362,11 @@ func (q *request) nfMutate(change func(tx *sql.Tx, r *row) error) (row, error) {
 			return row{}, err
 		}
 	}
+	if q.op.Name == "UpdateLoggingConfiguration" && len(refValues(q.input, "LoggingConfiguration.LogDestinationConfigs[].LogDestination.logGroup")) > 0 {
+		if err := q.nfAuthorizeLogs(); err != nil {
+			return row{}, err
+		}
+	}
 	var result row
 	err = q.commit(func(tx *sql.Tx) error {
 		r, err := q.nfFirewall(tx, arn)

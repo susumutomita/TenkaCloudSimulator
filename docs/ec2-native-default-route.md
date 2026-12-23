@@ -62,7 +62,7 @@ simulator's bounded refusal rules, not full AWS compatibility.
 
 ### Routes to a firewall endpoint
 
-`CreateRoute` with `VpcEndpointId` (or `GatewayId`) sends a destination to an
+`CreateRoute` with `VpcEndpointId` sends a destination to an
 endpoint of [AWS Network Firewall](aws-network-firewall.md#filter-requests-to-a-load-balancer).
 The ID must be one that DescribeFirewall returns for a firewall of the same VPC,
 otherwise the answer is `InvalidVpcEndpointId.NotFound`. The destination is outside the VPC, or exactly

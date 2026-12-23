@@ -56,6 +56,9 @@ stay as `blackhole` after the gateway is detached. The main route table goes wit
 permission for one of the three operations named above, the review only warns
 that it could not check them: if the VPC has one, the deletion stops at a security
 group, a subnet or the VPC, after the resources before it are deleted.
+The review does not list AWS Network Firewall: delete the firewalls of the VPC
+first, or the deletion stops at the subnet of a firewall endpoint, after the
+resources before it are deleted.
 After you type `delete`, the console reads the VPC again.
 If anything changed since the review, it deletes nothing and shows the new list.
 Otherwise it calls the ordinary per-resource API for each listed item, reads it

@@ -17,8 +17,28 @@ import (
 // https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-logging-contents.html
 // https://docs.aws.amazon.com/network-firewall/latest/developerguide/logging-cw-logs.html
 
-// nfLogRecords bounds the alerts that one request writes for one firewall.
+// nfLogRecords bounds the alerts that a request writes for one firewall in each
+// Availability Zone that it tries.
 const nfLogRecords = 100
+
+// nfLogDeliveryActions are the permissions that the caller needs "to configure
+// your firewall to send logs to a CloudWatch Logs log group".
+// https://docs.aws.amazon.com/network-firewall/latest/developerguide/logging-cw-logs.html#logging-cw-logs-permissions
+var nfLogDeliveryActions = []string{"CreateLogDelivery", "GetLogDelivery", "UpdateLogDelivery", "DeleteLogDelivery", "ListLogDeliveries",
+	"PutResourcePolicy", "DescribeResourcePolicies", "DescribeLogGroups"}
+
+// nfAuthorizeLogs refuses a caller who may change the firewall but not the
+// logs, before the log group is looked up. No action has a resource type in the
+// service authorization reference, so each is evaluated on "*".
+// https://docs.aws.amazon.com/service-authorization/latest/reference/list_logs.html
+func (q *request) nfAuthorizeLogs() error {
+	for _, action := range nfLogDeliveryActions {
+		if err := q.authorizeAction("logs:"+action, "*"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // nfAlertGroup is the log group for the alerts of a firewall, or "".
 func nfAlertGroup(r row) string {

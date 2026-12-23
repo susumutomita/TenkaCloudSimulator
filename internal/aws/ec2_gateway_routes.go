@@ -156,9 +156,12 @@ func releaseVPCGateways(tx *sql.Tx, vpc EC2NetworkResource) error {
 }
 
 // keepAttachedSubnet refuses to delete a subnet that a transit gateway
-// attachment uses.
+// attachment or a firewall endpoint uses.
 func keepAttachedSubnet(tx *sql.Tx, region, subnet string) error {
 	attachment, err := catalog.EC2SubnetAttachment(tx, region, subnet)
+	if err == nil && attachment == "" {
+		attachment, err = catalog.EC2SubnetFirewall(tx, region, subnet)
+	}
 	if err == nil && attachment != "" {
 		err = ec2Invalid("DependencyViolation", "The subnet '"+subnet+"' has dependencies and cannot be deleted: "+attachment+" uses it.")
 	}

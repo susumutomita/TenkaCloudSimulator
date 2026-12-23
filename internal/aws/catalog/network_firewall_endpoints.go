@@ -95,6 +95,25 @@ func nfFindEndpoint(db querier, region, id string) (nfEndpoint, bool, error) {
 	return nfEndpoint{}, false, nil
 }
 
+// EC2SubnetFirewall names the firewall endpoint in a subnet, or "". The native
+// EC2 store refuses to delete a subnet that has one.
+func EC2SubnetFirewall(db querier, region, subnet string) (string, error) {
+	firewalls, err := listWhere(db, "service=? AND region=? AND kind=? AND instr(document,?)>0", nfModel, region, nfFirewallKind, subnet)
+	if err != nil {
+		return "", err
+	}
+	for _, firewall := range firewalls {
+		endpoints, err := nfEndpoints(db, firewall)
+		if err != nil {
+			return "", err
+		}
+		if i := slices.IndexFunc(endpoints, func(e nfEndpoint) bool { return e.Subnet == subnet }); i >= 0 {
+			return endpoints[i].ID, nil
+		}
+	}
+	return "", nil
+}
+
 // nfDescribeStatus is the FirewallStatus of a stored firewall. It is READY when
 // every subnet has its endpoint and the simulator can evaluate the policy,
 // because only then does a request on the way through the firewall get the

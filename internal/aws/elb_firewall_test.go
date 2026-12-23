@@ -29,12 +29,16 @@ func TestNetworkFirewallFiltersRequestsToALoadBalancer(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.gateway.Catalog, h.gateway.CatalogOwns = engine, engine.Owns
+	caller := ""
 	nf := func(status int, operation, input string) string {
 		t.Helper()
 		r := httptest.NewRequest("POST", "http://127.0.0.1/", strings.NewReader(input))
 		r.Header.Set("Content-Type", "application/x-amz-json-1.0")
 		r.Header.Set("X-Amz-Target", "NetworkFirewall_20201112."+operation)
 		r.Header.Set("X-Simulator-Region", "us-east-1")
+		if caller != "" {
+			r.Header.Set("X-Simulator-Principal", caller)
+		}
 		w := httptest.NewRecorder()
 		engine.ServeHTTP(w, r)
 		if w.Code != status {
@@ -81,13 +85,14 @@ func TestNetworkFirewallFiltersRequestsToALoadBalancer(t *testing.T) {
 		t.Fatal(err, described)
 	}
 	reach(200, "", visitor, "www.example.com") // no route names the firewall
+	ec2Has(t, call(admin, 400, "DeleteSubnet", "SubnetId", first), "<Code>DependencyViolation</Code>")
 
 	table := func() string { t.Helper(); return id("routeTableId", "CreateRouteTable", "VpcId", vpc) }
-	outside, edge := table(), table()
+	outside, edge, used := table(), table(), []string{}
 	call(admin, 200, "CreateRoute", "RouteTableId", outside, "DestinationCidrBlock", "0.0.0.0/0", "GatewayId", internet)
 	for i, subnet := range []string{h.network.a, h.network.b} {
 		endpoint, own := described.FirewallStatus.SyncStates[[]string{"us-east-1a", "us-east-1b"}[i]].Attachment.EndpointId, table()
-		call(admin, 200, "AssociateRouteTable", "RouteTableId", outside, "SubnetId", []string{first, second}[i])
+		used = append(used, id("associationId", "AssociateRouteTable", "RouteTableId", outside, "SubnetId", []string{first, second}[i]))
 		call(admin, 200, "AssociateRouteTable", "RouteTableId", own, "SubnetId", subnet)
 		call(admin, 200, "CreateRoute", "RouteTableId", own, "DestinationCidrBlock", "0.0.0.0/0", "VpcEndpointId", endpoint)
 		call(admin, 400, "CreateRoute", "RouteTableId", edge, "DestinationCidrBlock", "10.90.1.0/25", "VpcEndpointId", endpoint) // not a whole subnet
@@ -107,6 +112,16 @@ func TestNetworkFirewallFiltersRequestsToALoadBalancer(t *testing.T) {
 		t.Fatal(err)
 	}
 	logging := `{"FirewallName":"edge","LoggingConfiguration":{"LogDestinationConfigs":[{"LogType":"ALERT","LogDestinationType":"CloudWatchLogs","LogDestination":{"logGroup":"GROUP"}}]}}`
+	policy, err = core.ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["network-firewall:*","logs:*LogDelivery","logs:ListLogDeliveries","logs:*ResourcePolic*"],"Resource":"*"}]}`))
+	if err != nil || h.gateway.Identities.Set("firewalls", policy) != nil {
+		t.Fatal(err)
+	}
+	caller = "firewalls" // lacks logs:DescribeLogGroups, so it learns nothing about a log group
+	if existing, missing := nf(403, "UpdateLoggingConfiguration", strings.Replace(logging, "GROUP", "edge", 1)), nf(403, "UpdateLoggingConfiguration", strings.Replace(logging, "GROUP", "missing", 1)); existing != missing {
+		t.Fatal(existing, missing)
+	}
+	nf(200, "UpdateLoggingConfiguration", `{"FirewallName":"edge"}`)
+	caller = ""
 	nf(400, "UpdateLoggingConfiguration", strings.Replace(logging, "GROUP", "missing", 1))
 	nf(200, "UpdateLoggingConfiguration", strings.Replace(logging, "GROUP", "edge", 1))
 	reach(200, "PASS 10.90.1.4:80", visitor, "www.example.com")
@@ -125,4 +140,6 @@ func TestNetworkFirewallFiltersRequestsToALoadBalancer(t *testing.T) {
 	reach(504, "UNREACHABLE 10.90.1.4:80", visitor, "www.example.com")
 	ec2Has(t, call(admin, 200, "DescribeRouteTables", "RouteTableId.1", edge), "<state>blackhole</state>")
 	call(admin, 200, "DisassociateRouteTable", "AssociationId", association)
+	call(admin, 200, "DisassociateRouteTable", "AssociationId", used[0])
+	call(admin, 200, "DeleteSubnet", "SubnetId", first)
 }
