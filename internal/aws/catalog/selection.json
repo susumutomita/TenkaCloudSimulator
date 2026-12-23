@@ -2716,6 +2716,8 @@
     "ListTagsForResource",
     "RemoveFlowOutput",
     "RemoveFlowSource",
+    "StartFlow",
+    "StopFlow",
     "TagGlobalResource",
     "TagResource",
     "UntagGlobalResource",

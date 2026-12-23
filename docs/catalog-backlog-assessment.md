@@ -244,7 +244,8 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 - mediaconnect / REST-JSON / signing `mediaconnect`.
 - flow (ARN contains generated id and name; lookup FlowArn): CreateFlow (output wraps `Flow`, status STANDBY), DescribeFlow, ListFlows, UpdateFlow, DeleteFlow; gateway: CreateGateway, DescribeGateway, ListGateways, DeleteGateway; bridge: CreateBridge, DescribeBridge, ListBridges, UpdateBridge, DeleteBridge; routerInput/routerOutput/routerNetworkInterface: Create/Get/List/Update/Delete (+BatchGet*). Tags: TagResource/ListTagsForResource on /tags/{ResourceArn}, and global variants TagGlobalResource/UntagGlobalResource/ListTagsForGlobalResource for router resources (two tag routes).
 - B: AddFlowSources/Outputs/VpcInterfaces/MediaStreams and Remove*, GrantFlowEntitlements/RevokeFlowEntitlement, AddBridgeOutputs/Sources (child creation as parent-verb operations with lists, not Create on a child kind).
-- Unbound: Start/StopFlow, router Start/Stop/Take/Restart, thumbnails/source metadata, offerings and reservations (purchases), gateway instances (registered by on-prem software).
+- StartFlow and StopFlow were added later: a started flow is in ERROR with the reason, because no media transport exists ([MediaConnect flows](aws-mediaconnect.md)).
+- Unbound: router Start/Stop/Take/Restart, thumbnails/source metadata, offerings and reservations (purchases), gateway instances (registered by on-prem software).
 
 ### #221 AWS Elemental MediaConvert — A
 - mediaconvert / REST-JSON / signing `mediaconvert`, paths /2017-08-29/...

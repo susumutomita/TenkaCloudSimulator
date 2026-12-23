@@ -757,7 +757,7 @@ Amazon GameLift Streams のアプリケーションとストリームグルー�
 
 ### MediaConnect のフローとソースと出力
 
-AWS Elemental MediaConnect のフロー、ソース、出力は、AWS カタログの共有テーブルの行として保存する。ソースと出力はフローの ID を親に持ち、DeleteFlow はフローと子をひとつのトランザクションで削除する。フローは STANDBY で作られ、そのままである。メディアを運ぶ実装はなく、StartFlow と StopFlow は束縛せず HTTP 501 を返す。受信アドレス、送信アドレス、リスナーアドレスは割り当てない。暗号化、エンタイトルメント、メディアストリーム、VPC インターフェイス、NDI、ルーター連携の値は BadRequestException で拒否する。認可はサービス認可リファレンスの依存アクション（CreateFlow の AddFlowSources、AddFlowOutputs、TagResource、DeleteFlow の RemoveFlowSource、RemoveFlowOutput）を含めて書き込みの前に評価する。
+AWS Elemental MediaConnect のフロー、ソース、出力は、AWS カタログの共有テーブルの行として保存する。ソースと出力はフローの ID を親に持ち、DeleteFlow はフローと子をひとつのトランザクションで削除する。フローは STANDBY で作られる。メディアを運ぶ実装はないため、保存する状態は STANDBY と ERROR だけで、ACTIVE にはしない。StartFlow は、公式の例のとおり開始時点の状態 STARTING を応答し、フローを ERROR にする。DescribeFlow は ERROR のフローの Messages.Errors に理由を返す。StopFlow は STOPPING を応答して STANDBY に戻す。DeleteFlow は、公式の説明のとおり STANDBY のフローだけを削除する。受信アドレス、送信アドレス、リスナーアドレス、接続相手のアドレスは割り当てず、ソースの健全性を示すメトリクスやイベントも出さない。暗号化、エンタイトルメント、メディアストリーム、VPC インターフェイス、NDI、ルーター連携の値は BadRequestException で拒否する。認可はサービス認可リファレンスの依存アクション（CreateFlow の AddFlowSources、AddFlowOutputs、TagResource、DeleteFlow の RemoveFlowSource、RemoveFlowOutput）を含めて書き込みの前に評価する。
 
 ### HealthImaging の DICOM インポート
 

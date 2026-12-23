@@ -72820,11 +72820,13 @@
       "id": "MediaConnectFlows",
       "model": "formal/MediaConnectFlows.tla",
       "config": "formal/MediaConnectFlows.cfg",
-      "bounds": "Two flow slots in the request Region and one peer-Region flow, four sources, two outputs, a flow quota of one (the documented default is 20), two sources per flow (documented), one output per flow (the documented quota is 50), three authorization decisions for the main action and for the dependent actions, StartFlow, failover primary selection and flow deletion with children.",
+      "bounds": "Two flow slots in the request Region and one peer-Region flow, four sources, two outputs, a flow quota of one (the documented default is 20), two sources per flow (documented), one output per flow (the documented quota is 50), three authorization decisions for the main action and for the dependent actions, StartFlow, StopFlow, failover primary selection and flow deletion with children.",
       "properties": [
         "TypeOK",
         "RefusedChangesNothing",
         "NeverStarted",
+        "NeverActive",
+        "OnlyStoppedFlowsAreDeleted",
         "ChildrenHaveLiveFlow",
         "SourceBounds",
         "OutputLimit",
@@ -72832,7 +72834,7 @@
         "PrimaryIsSource",
         "RegionIsolation"
       ],
-      "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it.",
+      "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that a flow that was not started, or was stopped, is in STANDBY, that no flow is ever ACTIVE because no media transport exists, that only a stopped flow is deleted, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it.",
       "source_scope": [
         "internal/aws/catalog/mediaconnect_flows.go",
         "internal/aws/catalog/mediaconnect_flows_test.go",
@@ -72908,11 +72910,33 @@
           "expect_invariant": "RefusedChangesNothing"
         },
         {
-          "id": "StartFlowServed",
+          "id": "StartFlowClaimsActive",
           "edits": [
             {
-              "old": "Commit(d, FALSE, d, FALSE, FALSE,",
-              "new": "Commit(d, FALSE, d, FALSE, Local(f) /\\ Live(f),",
+              "old": "status' = [status EXCEPT ![f] = \"ERROR\"]",
+              "new": "status' = [status EXCEPT ![f] = \"ACTIVE\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverActive"
+        },
+        {
+          "id": "DeleteStartedFlow",
+          "edits": [
+            {
+              "old": "Local(f) /\\ Live(f) /\\ status[f] = \"STANDBY\",",
+              "new": "Local(f) /\\ Live(f),",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyStoppedFlowsAreDeleted"
+        },
+        {
+          "id": "StopFlowKeepsError",
+          "edits": [
+            {
+              "old": "       /\\ status' = [status EXCEPT ![f] = \"STANDBY\"]",
+              "new": "       /\\ status' = status",
               "count": 1
             }
           ],
