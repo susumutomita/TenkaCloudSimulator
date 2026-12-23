@@ -275,6 +275,32 @@ func TestAConditionalImageKeepsValuesOfOtherConditions(t *testing.T) {
 	}
 }
 
+func TestTheImageConfigFollowsItsOwnConditions(t *testing.T) {
+	const none = `{"Ref":"AWS::NoValue"}`
+	worker := ImageConfig{Command: []string{"worker"}}
+	for config, wants := range map[string][2]ImageConfig{ // with the condition, and without it
+		`{"Fn::If":["Image",{"Command":["worker"]},` + none + `]}`:                                     {worker, {}},
+		`{"Fn::If":["Image",{"Fn::If":["Image",{"Command":["worker"]},` + none + `]},{"Command":[]}]}`: {worker, {Command: []string{}}},
+		`{"Command":{"Fn::If":["Image",["worker"],` + none + `]}}`:                                     {worker, {}},
+		`{"Command":["worker",{"Fn::If":["Image",` + none + `,"--slow"]}]}`:                            {worker, {Command: []string{"worker", "--slow"}}},
+		`{"WorkingDirectory":{"Fn::If":["Image","/srv",` + none + `]}}`:                                {{WorkingDirectory: "/srv"}, {}},
+	} {
+		for i, mode := range []string{"image", "zip"} {
+			for _, code := range []string{`{"ImageUri":"a:1"}`, `{"Fn::If":["Always",{"ImageUri":"a:1"},{"ZipFile":"a"}]}`} {
+				template := parseTemplate(t, strings.Replace(functionTemplate(`{"Code":`+code+`,"ImageConfig":`+config+`}`), `"Conditions":{`, `"Conditions":{"Always":{"Fn::Equals":["a","a"]},`, 1))
+				found, err := template.ImageFunctions(Types, template.Values(map[string]string{"Mode": mode}, nil))
+				if err != nil || len(found) != 1 || !reflect.DeepEqual(found[0].config, wants[i]) {
+					t.Errorf("%s with %s: %+v, %v, want %+v", config, mode, found, err, wants[i])
+				}
+			}
+		}
+		template := parseTemplate(t, functionTemplate(`{"Code":{"ImageUri":"a:1"},"ImageConfig":`+config+`}`))
+		if _, err := template.ImageFunctions(Types, template.Values(nil, nil)); err == nil || !strings.Contains(err.Error(), "depends on a condition that the simulator does not know") {
+			t.Errorf("%s with an unknown condition: %v", config, err)
+		}
+	}
+}
+
 // resolve gives every Fn::If its first or its second value.
 func resolve(value any, first bool) any {
 	if arguments := conditional(fields(value)); arguments != nil {

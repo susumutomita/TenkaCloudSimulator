@@ -146,11 +146,27 @@ func (f ImageFunction) pick(value any) any {
 }
 
 func (f ImageFunction) imageConfig(values Values) (config ImageConfig, err error) {
-	source := f.pick(f.properties["ImageConfig"])
+	// A part can depend on other conditions than the code. nil is no value.
+	choose := func(name string, value any) (any, error) {
+		for conditional(fields(value)) != nil {
+			var known bool
+			if value, known = values.branch(fields(value)); !known {
+				return nil, fmt.Errorf("the %s depends on a condition that the simulator does not know before the stack", name)
+			}
+		}
+		if fields(value)["Ref"] == noValue {
+			value = nil
+		}
+		return value, nil
+	}
+	source, err := choose("ImageConfig", f.pick(f.properties["ImageConfig"]))
+	if err != nil {
+		return config, err
+	}
 	list := func(name string) ([]string, error) {
-		value := fields(source)[name]
+		value, err := choose(name+" in ImageConfig", fields(source)[name])
 		if value == nil {
-			return nil, nil
+			return nil, err
 		}
 		items, ok := value.([]any)
 		if !ok {
@@ -158,6 +174,12 @@ func (f ImageFunction) imageConfig(values Values) (config ImageConfig, err error
 		}
 		texts := []string{}
 		for _, item := range items {
+			if item, err = choose(name+" in ImageConfig", item); err != nil {
+				return nil, err
+			}
+			if item == nil {
+				continue
+			}
 			text, known := values.text(item)
 			if !known {
 				return nil, fmt.Errorf("the %s in ImageConfig depends on the stack, and the simulator needs it before", name)
@@ -172,13 +194,14 @@ func (f ImageFunction) imageConfig(values Values) (config ImageConfig, err error
 	if err = errors.Join(err, commandErr); err != nil {
 		return config, err
 	}
-	if directory := fields(source)["WorkingDirectory"]; directory != nil {
+	directory, err := choose("WorkingDirectory in ImageConfig", fields(source)["WorkingDirectory"])
+	if directory != nil {
 		var known bool
 		if config.WorkingDirectory, known = values.text(directory); !known {
 			return config, errors.New("the WorkingDirectory in ImageConfig depends on the stack, and the simulator needs it before")
 		}
 	}
-	return config, nil
+	return config, err
 }
 
 // readNote reads the first line of a stand-in.
