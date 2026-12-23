@@ -602,10 +602,10 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	limit := allowTime(w, s.service)
 	ctx, cancel := context.WithTimeout(r.Context(), limit)
 	defer cancel()
-	operator := signer{routes.emulator.key, routes.emulator.secret, ""}
+	operator := roleGrant{signer: signer{routes.emulator.key, routes.emulator.secret, ""}}
 	if payload := r.Header.Get("X-Amz-Content-Sha256"); s.service == "s3" && payload != "" {
-		return routes.finish(w, r, s, nil, false, func() (*http.Response, error) {
-			return routes.emulator.relay(ctx, r, s, &operator, payload, r.Body, r.ContentLength)
+		return routes.finish(w, r, s, operator, nil, func() (*http.Response, error) {
+			return routes.emulator.relay(ctx, r, s, &operator.signer, payload, r.Body, r.ContentLength)
 		})
 	}
 	if slices.Contains(interpretedServices, s.service) {
@@ -646,13 +646,13 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		return true
 	}
 	defer leave()
-	body, err = routes.complete(ctx, r, s, operator, stack, body)
+	body, err = routes.complete(ctx, r, s, operator.signer, stack, body)
 	if err != nil {
 		cfnError(w, err)
 		return true
 	}
-	return routes.finish(w, r, s, body, false, func() (*http.Response, error) {
-		return routes.emulator.relay(ctx, r, s, &operator, payloadHash(body), bytes.NewReader(body), int64(len(body)))
+	return routes.finish(w, r, s, operator, body, func() (*http.Response, error) {
+		return routes.emulator.relay(ctx, r, s, &operator.signer, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 	})
 }
 
@@ -724,8 +724,18 @@ func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, re
 		if body, template, err = routes.provisioner.prepare(ctx, caller, region, form, body); err != nil {
 			return nil, err
 		}
-	} else if err := routes.emulator.guardUpdate(ctx, caller, region, form); err != nil {
-		return nil, ssmFailure{"ValidationError", err.Error()}
+	} else {
+		if err := routes.emulator.guardUpdate(ctx, caller, region, form); err != nil {
+			return nil, ssmFailure{"ValidationError", err.Error()}
+		}
+		// An earlier policy can have prepared the template for this stack. A change
+		// set is read again when somebody executes it.
+		if action := form.Get("Action"); action == "CreateStack" || action == "UpdateStack" {
+			var err error
+			if template, _, err = routes.emulator.namedTemplate(ctx, caller, region, form); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if err := routes.channel.expect(ctx, region, form, template); err != nil {
 		return nil, ssmFailure{"ValidationError", err.Error()}
@@ -767,9 +777,9 @@ func (h *heldResponse) send() {
 	}
 }
 
-// finish sends a request to the AWS Emulator and returns its answer. A
-// limited caller is a role session that may do less than its role.
-func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sdkSignature, body []byte, limited bool, send func() (*http.Response, error)) bool {
+// finish sends a request of the caller to the AWS Emulator and returns its
+// answer. The operator is a caller without limits.
+func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sdkSignature, caller roleGrant, body []byte, send func() (*http.Response, error)) bool {
 	resp, err := send()
 	if err != nil {
 		http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
@@ -788,12 +798,14 @@ func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sd
 			return true
 		}
 	}
-	action := ""
+	var fields url.Values
 	if resp.StatusCode == http.StatusOK && (s.service == "sts" || s.service == "cloudformation") {
-		action = queryAction(body)
+		if form, err := url.ParseQuery(string(body)); err == nil {
+			fields = form
+		}
 	}
-	grant := s.service == "sts" && routes.roles != nil && action == "AssumeRole"
-	template := s.service == "cloudformation" && action == "GetTemplate"
+	grant := s.service == "sts" && routes.roles != nil && fields.Get("Action") == "AssumeRole"
+	template := s.service == "cloudformation" && fields.Get("Action") == "GetTemplate"
 	names := s.service == "cloudfront" && resp.StatusCode/100 == 2 && routes.namesDistributions()
 	if !grant && !template && !names {
 		copyResponse(w, resp, resp.Body)
@@ -804,7 +816,7 @@ func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sd
 		http.Error(w, "Invalid local AWS Emulator response", http.StatusBadGateway)
 		return true
 	}
-	if grant && !routes.roles.remember(body, response, limited, time.Now()) {
+	if grant && !routes.roles.remember(body, response, caller.limited, time.Now()) {
 		http.Error(w, "Invalid local STS grant", http.StatusBadGateway)
 		return true
 	}
@@ -814,21 +826,18 @@ func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sd
 	}
 	if template {
 		// The stack can come from an earlier policy.
-		if restored := restoreTemplate(response, routes.emulator.secret); !bytes.Equal(restored, response) {
+		restored, err := routes.emulator.restoreTemplate(resp.Request.Context(), caller.signer, s.region, fields, response)
+		if err != nil {
+			http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
+			return true
+		}
+		if !bytes.Equal(restored, response) {
 			response = restored
 			resp.Header.Del("Content-Length")
 		}
 	}
 	copyResponse(w, resp, bytes.NewReader(response))
 	return true
-}
-
-func queryAction(body []byte) string {
-	fields, err := url.ParseQuery(string(body))
-	if err != nil {
-		return ""
-	}
-	return fields.Get("Action")
 }
 
 // invoke sends a new request composed by a local service adapter. No caller

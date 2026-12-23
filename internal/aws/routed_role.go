@@ -167,10 +167,10 @@ func (g *emulatorRoleGrants) remember(request, response []byte, limited bool, no
 }
 
 // ForwardEmulatorRole has no access to native handlers or resource
-// extensions. Only the copies that prepare a stack use the operator's signer.
-// The stack request itself is signed for the role. Retain the signed numeric
-// loopback host, while selecting the actual TLS peer exclusively from
-// configuration.
+// extensions. The operator signs only the reads of a stack's present templates
+// and the copies that prepare a stack. The stack request itself is signed for
+// the role. Retain the signed numeric loopback host, while selecting the actual
+// TLS peer exclusively from configuration.
 func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.Request) bool {
 	token := r.Header.Get("X-Amz-Security-Token")
 	if routes == nil || routes.roles == nil || routes.emulator == nil || token == "" || strings.Contains(r.Header.Get("Authorization"), "Credential=TCSIM") {
@@ -219,7 +219,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	ctx, cancel := context.WithTimeout(r.Context(), limit)
 	defer cancel()
 	if !slices.Contains(interpretedServices, sig.service) {
-		return routes.finish(w, r, sig, nil, grant.limited, func() (*http.Response, error) {
+		return routes.finish(w, r, sig, grant, nil, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, sig, nil, "", r.Body, r.ContentLength)
 		})
 	}
@@ -283,7 +283,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			body, as = completed, &grant.signer
 		}
 	}
-	return routes.finish(w, r, sig, body, grant.limited, func() (*http.Response, error) {
+	return routes.finish(w, r, sig, grant, body, func() (*http.Response, error) {
 		return routes.emulator.relay(ctx, r, sig, as, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 	})
 }

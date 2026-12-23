@@ -382,3 +382,25 @@ func TestARequestOfARoleHasOneReading(t *testing.T) {
 		}
 	}
 }
+
+func TestTheNumberOfRememberedSessionsIsLimited(t *testing.T) {
+	now := time.Now()
+	var grants emulatorRoleGrants
+	session := func(i int, now time.Time) bool {
+		return grants.remember(nil, issuedSession(fmt.Sprintf("ASIASESSION%d", i), egressTestSender, now.Add(time.Hour)), false, now)
+	}
+	for i := range 1024 {
+		if !session(i, now) {
+			t.Fatalf("session %d was refused", i)
+		}
+		if i == 0 && session(0, now) {
+			t.Error("the same session was accepted twice")
+		}
+	}
+	if session(1024, now) {
+		t.Error("the limit does not hold")
+	}
+	if !session(1024, now.Add(2*time.Hour)) {
+		t.Error("sessions that are over still count")
+	}
+}

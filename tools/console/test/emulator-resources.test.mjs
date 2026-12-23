@@ -68,6 +68,10 @@ test('a list is read for one service and Region, and an answer about another one
     await assert.rejects(read({...good, ...change}), InvalidList);
   }
   await assert.rejects(read(null), InvalidList);
+  const unreadable = failure => readEmulatorResources(async () => ({json: async () => { throw failure; }}), 'lambda', 'us-west-2', new AbortController().signal);
+  await assert.rejects(unreadable(new SyntaxError('not JSON')), InvalidList);
+  const cancelled = new DOMException('The operation was aborted.', 'AbortError');
+  await assert.rejects(unreadable(cancelled), failure => failure === cancelled);
 });
 
 test('values read as an operator expects them', () => {
@@ -140,18 +144,33 @@ const paths = opened => opened.requests.map(it => it.path);
 const ownTable = opened => opened.find('table', props => props.ariaLabels?.tableLabel?.includes(' · '));
 const names = opened => ownTable(opened).props.items.map(item => item.name);
 const button = (opened, label) => opened.find('button', (props, it) => opened.text(it).trim() === label || props.ariaLabel === label || props['aria-label'] === label);
-const press = async (opened, label) => { button(opened, label).props.onClick(); await opened.settle(); };
+// A user cannot press a disabled control, so a test cannot either.
+const press = async (opened, label) => {
+  const found = button(opened, label);
+  assert.ok(!found.props.disabled, label + ' is disabled');
+  found.props.onClick();
+  await opened.settle();
+};
 const chooseUtility = async (opened, title, id) => {
   opened.find('top-navigation').props.utilities.find(it => it.title === title).onItemClick({detail: {id}});
   await opened.settle();
 };
 const held = () => { let open; const answer = new Promise(resolve => { open = resolve; }); return {answer, open}; };
+const become = async (opened, principal) => {
+  await chooseUtility(opened, 'Account', 'identity');
+  opened.find('input', props => props.autoFocus).props.onChange({detail: {value: principal}});
+  opened.nodes();
+  await press(opened, 'Choose identity');
+};
 const services = {lambda: {console: true}, s3: {console: true}};
 
-for (const [end, late] of [['answer', path => answerOf(path, [{name: 'old'}])], ['failure', () => [502, {error: 'late'}]]]) test('a late ' + end + ' does not replace a newer list', async () => {
+for (const [end, late] of [['answer', path => answerOf(path, [{name: 'old'}])], ['failure', () => [502, {error: 'late'}]]]) test('a late ' + end + ' does not replace a newer list, even when a refresh is forced past the disabled button', async () => {
   const slow = held(), answers = [slow.answer];
   const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/lambda', answer: path => answers.shift() ?? answerOf(path, [{name: 'new'}])});
-  await press(opened, 'Refresh the list');
+  assert.equal(button(opened, 'Refresh the list').props.disabled, true);
+  // The page offers no refresh now. The call stands for any overlap of reads.
+  button(opened, 'Refresh the list').props.onClick();
+  await opened.settle();
   assert.deepEqual(names(opened), ['new']);
   slow.open(late(paths(opened)[0]));
   await opened.settle();
@@ -179,20 +198,78 @@ test('a change of the Region or service reads one new list and drops the old ans
   assert.deepEqual(opened.requests.map(it => it.options.signal.aborted), [true, true, false]);
 });
 
+const lateEnds = [['answer', path => answerOf(path, [{name: 'old'}])], ['failure', () => [502, {error: 'late'}]]];
+const failureShown = opened => opened.nodes().some(it => it.type === 'alert' && it.props.type === 'error');
+
+for (const [end, late] of lateEnds) test('a late ' + end + ' of the service that was left shows nothing', async () => {
+  const slow = held(), answers = [slow.answer];
+  const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/lambda', answer: path => answers.shift() ?? answerOf(path, [{name: 'new'}])});
+  assert.equal(button(opened, 'Refresh the list').props.disabled, true);
+  opened.location.hash = '#/dynamodb';
+  await opened.settle();
+  assert.equal(opened.requests[0].options.signal.aborted, true);
+  slow.open(late(paths(opened)[0]));
+  await opened.settle();
+  assert.deepEqual(names(opened), ['new']);
+  assert.equal(failureShown(opened), false);
+  assert.equal(opened.text(ownTable(opened).props.empty).includes('late'), false);
+});
+
+for (const [end, late] of lateEnds) test('a late ' + end + ' shows nothing after the choice of another identity', async () => {
+  const slow = held(), answers = [slow.answer];
+  const opened = await mountConsole({capabilities: {services, identitySelection: true, ...delegated}, hash: '#/cognito-idp',
+    answer: path => !path.startsWith(lists) ? [403, {message: 'denied'}] : answers.shift() ?? answerOf(path, [{name: 'new'}])});
+  await become(opened, 'reader');
+  assert.equal(opened.requests[0].options.signal.aborted, true);
+  slow.open(late(paths(opened)[0]));
+  await opened.settle();
+  assert.equal(!!ownTable(opened), false);
+  assert.equal(failureShown(opened), false);
+  await become(opened, operator);
+  assert.deepEqual(names(opened), ['new']);
+});
+
 for (const [locale, words] of [
-  ['en', {again: 'Try again', failed: 'Could not read the AWS Emulator', invalid: 'The simulator returned an invalid list.', refresh: 'Refresh the list', empty: 'The AWS Emulator has no resources of this kind.'}],
-  ['ja', {again: '再試行', failed: 'AWS Emulator から読み込めませんでした', invalid: 'シミュレーターが返した一覧の形式が正しくありません。', refresh: '一覧を更新', empty: 'AWS Emulator に、この種類のリソースはありません。'}],
+  ['en', {again: 'Try again', failed: 'Could not read the AWS Emulator', invalid: 'The simulator returned an invalid list.', refresh: 'Refresh the list', empty: 'The AWS Emulator has no resources of this kind.',
+    running: 'Check that the AWS Emulator is running', changing: 'A change is still running.', waits: 'The list waits for the change to finish. Try again later.',
+    more: 'Only the first 1 resources are shown. There can be more.'}],
+  ['ja', {again: '再試行', failed: 'AWS Emulator から読み込めませんでした', invalid: 'シミュレーターが返した一覧の形式が正しくありません。', refresh: '一覧を更新', empty: 'AWS Emulator に、この種類のリソースはありません。',
+    running: 'AWS Emulator が動作していることを確認', changing: '変更が続いています。', waits: '一覧は、変更が終わるまで待ちます。しばらくしてから、もう一度お試しください。',
+    more: '先頭の 1 件を表示しています。ほかにもある可能性があります。'}],
 ]) {
   test('a failed read shows its reason until another one succeeds (' + locale + ')', async () => {
-    const answers = [[502, {error: 'The AWS Emulator did not answer.'}], {}, null];
+    const answers = [[502, {error: 'The AWS Emulator did not answer.'}], {}, '<html>incomplete', null];
     const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/s3', locale, answer: path => answers.shift() ?? answerOf(path, [])});
     const shown = () => opened.text(ownTable(opened).props.empty);
     assert.ok(shown().includes('The AWS Emulator did not answer.') && opened.find('alert', props => props.header === words.failed), shown());
     await press(opened, words.again);
     assert.ok(shown().includes(words.invalid), shown());
     await press(opened, words.refresh);
+    assert.ok(shown().includes(words.invalid), shown());
+    assert.equal(shown().includes('incomplete'), false, shown());
+    await press(opened, words.refresh);
     assert.equal(shown().trim(), words.empty);
-    assert.deepEqual(paths(opened), Array(3).fill(lists + 's3?region=us-east-1'));
+    assert.deepEqual(paths(opened), Array(4).fill(lists + 's3?region=us-east-1'));
+  });
+
+  test('a stack that still changes is not a failure of the AWS Emulator (' + locale + ')', async () => {
+    const stillChanging = {error: 'A change is still running. Try again later.'};
+    const answers = [[503, stillChanging], [503, {error: 'Another text.'}], [502, stillChanging]];
+    const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/cfn', locale, answer: path => answers.shift() ?? answerOf(path, [{name: 'desk'}], true)});
+    const shown = () => opened.text(ownTable(opened).props.empty);
+    const headed = header => !!opened.find('alert', props => props.header === header);
+    for (let turn = 0; turn < 2; turn++) {
+      assert.equal(headed(words.changing), true);
+      assert.ok(shown().includes(words.waits), shown());
+      assert.equal(shown().includes(words.running), false, shown());
+      await press(opened, words.again);
+    }
+    // Only the status tells, so the same text with another status is a failed read.
+    assert.equal(headed(words.failed), true);
+    assert.ok(shown().includes(words.running), shown());
+    await press(opened, words.again);
+    assert.deepEqual(names(opened), ['desk']);
+    assert.ok(opened.text(ownTable(opened).props.header).includes(words.more));
   });
 }
 
@@ -202,7 +279,7 @@ test('a filter covers every page and a limited list says so', async () => {
   const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/lambda', answer: path => answerOf(path, answers.shift(), true)});
   const filter = () => ownTable(opened).props.filter.props;
   assert.equal(names(opened).length, 20);
-  assert.match(opened.text(ownTable(opened).props.header), /Only the first 45 resources are shown/);
+  assert.match(opened.text(ownTable(opened).props.header), /Only the first 45 resources are shown\. There can be more\./);
   const pagination = ownTable(opened).props.pagination.props;
   assert.equal(pagination.pagesCount, 3);
   pagination.onChange({detail: {currentPageIndex: 3}});
@@ -225,12 +302,6 @@ test('a filter covers every page and a limited list says so', async () => {
 
 test('an exercise identity gets the pages of the simulator, and the operator the lists again', async () => {
   const opened = await mountConsole({capabilities: {services, identitySelection: true, ...delegated}, hash: '#/cognito-idp', answer: path => path.startsWith(lists) ? answerOf(path, [{name: 'readers', id: 'us-east-1_a'}]) : [403, {message: 'denied'}]});
-  const become = async principal => {
-    await chooseUtility(opened, 'Account', 'identity');
-    opened.find('input', props => props.autoFocus).props.onChange({detail: {value: principal}});
-    opened.nodes();
-    await press(opened, 'Choose identity');
-  };
   const link = () => opened.find('side-navigation').props.items.find(item => item.href === '#/cognito-idp')?.text;
   const menu = async () => {
     await press(opened, 'Services');
@@ -241,34 +312,66 @@ test('an exercise identity gets the pages of the simulator, and the operator the
   assert.deepEqual(names(opened), ['readers']);
   assert.equal(link(), 'User pools');
   assert.match(await menu(), /Functions in the AWS Emulator \(read-only\)/);
-  await become('reader');
-  assert.equal(ownTable(opened), undefined);
-  assert.equal(opened.find('CognitoPasswordConsole'), undefined);
+  await become(opened, 'reader');
+  assert.equal(!!ownTable(opened), false);
+  assert.equal(!!opened.find('CognitoPasswordConsole'), false);
   assert.equal(link(), 'Application user');
   assert.match(await menu(), /Run functions/);
-  await become(operator);
+  await become(opened, operator);
   assert.deepEqual(names(opened), ['readers']);
   assert.deepEqual(paths(opened).filter(path => path.startsWith(lists)), Array(2).fill(lists + 'cognito-idp?region=us-east-1'));
 });
 
-const resource = (kind, list, items, wire) => ({kind, arnMember: 'arn', nameMember: 'name', arnWire: 'arn', nameWire: 'name', limit: 100,
-  operations: {list: {name: list, method: 'POST', uri: '/', members: [], inputToken: 'nextToken', outputToken: 'nextToken', ...wire, items}}});
-const described = (model, title, targetPrefix, resources) => ({model, title, protocol: 'json', jsonVersion: '1.1', targetPrefix, signingName: model, account: '000000000000',
-  operations: resources.map(it => it.operations.list.name), officialOperations: 9, issues: [], bounds: [], inputShapes: {}, source: {package: 'botocore', version: '1', file: '', license: ''}, resources});
+// Descriptors as the catalog describes these services, cut to what decides
+// which readers the page starts.
+const resource = (kind, list, wire, extra = {}) => ({kind, arnMember: 'arn', nameMember: 'name', arnWire: 'arn', nameWire: 'name', limit: 100, ...extra,
+  operations: {list: {name: list, method: 'POST', uri: '/', members: [], ...wire}}});
+const described = (model, title, jsonVersion, targetPrefix, signingName, resources, operations = []) => ({model, title, protocol: 'json', jsonVersion,
+  targetPrefix, signingName, account: '000000000000', operations: [...resources.map(it => it.operations.list.name), ...operations], officialOperations: 99,
+  issues: [], bounds: [], inputShapes: {}, source: {package: 'botocore', version: '1', file: '', license: ''}, resources});
+const tokens = {inputToken: 'nextToken', outputToken: 'nextToken'};
+const glueList = (items, name) => ({items, itemName: name, inputToken: 'NextToken', outputToken: 'NextToken'});
+const machine = (kind, list, items, arn) => resource(kind, list, {items, itemName: 'name', itemArn: arn, ...tokens}, {arnMember: arn, arnWire: arn});
 const catalog = [
-  described('glue', 'AWS Glue', 'Glue', [resource('database', 'GetDatabases', 'items')]),
-  described('stepfunctions', 'AWS Step Functions', 'AWSStepFunctions', [resource('stateMachine', 'ListStateMachines', 'items')]),
-  described('codebuild', 'AWS CodeBuild', 'CodeBuild', [resource('project', 'ListProjects', 'items'), resource('reportGroup', 'ListReportGroups', 'items')]),
+  described('glue', 'AWS Glue', '1.1', 'AWSGlue', 'glue',
+    [resource('database', 'GetDatabases', glueList('DatabaseList', 'Name'), {nameWire: 'Name'})], ['GetJobs', 'ListJobs', 'StartJobRun', 'GetJobRun', 'GetJobRuns']),
+  described('stepfunctions', 'AWS Step Functions', '1.0', 'AWSStepFunctions', 'states',
+    [machine('stateMachine', 'ListStateMachines', 'stateMachines', 'stateMachineArn'), machine('activity', 'ListActivities', 'activities', 'activityArn')]),
+  described('codebuild', 'AWS CodeBuild', '1.1', 'CodeBuild_20161006', 'codebuild',
+    [resource('project', 'ListProjects', {valueItems: 'projects', valueMember: 'name', ...tokens}),
+      resource('reportGroup', 'ListReportGroups', {valueItems: 'reportGroups', valueMember: 'arn', ...tokens})],
+    ['ListBuildsForProject', 'BatchGetBuilds', 'StartBuild', 'StopBuild', 'BatchDeleteBuilds']),
 ];
-const openCatalog = share => mountConsole({
+// Every first page of the simulator has one row and a second page.
+const ownPage = options => {
+  const [prefix, operation] = new Headers(options.headers).get('X-Amz-Target').split('.');
+  const input = JSON.parse(options.body);
+  const next = input.nextToken || input.NextToken ? {} : {nextToken: 'more', NextToken: 'more'};
+  const rows = {GetDatabases: {DatabaseList: [{Name: 'own'}]}, ListJobs: {JobNames: []}, ListStateMachines: {stateMachines: [{name: 'own', stateMachineArn: 'arn:own'}]},
+    ListActivities: {activities: [{name: 'own', activityArn: 'arn:own'}]}, ListProjects: {projects: ['own']}, ListReportGroups: {reportGroups: ['arn:own']}}[operation];
+  assert.ok(rows, prefix + '.' + operation);
+  return {...rows, ...next};
+};
+// The Glue page has a second reader for jobs, which follows the second page.
+const glueReads = ['AWSGlue.GetDatabases', 'AWSGlue.ListJobs', 'AWSGlue.ListJobs'];
+const openCatalog = (share, {services = catalog, own = ownPage, list = path => answerOf(path, [{name: 'bind', arn: 'arn:bind'}])} = {}) => mountConsole({
   capabilities: {services: {catalog: {descriptors: '/descriptors', services: []}}, emulatorResources: {states: 'all', codebuild: share}}, hash: '#/catalog',
-  answer: path => path === '/descriptors' ? {services: catalog} : path.startsWith(lists) ? answerOf(path, [{name: 'bind', arn: 'arn:bind'}]) : {items: [{name: 'own', arn: 'arn:own'}], nextToken: 'more'},
+  answer: (path, options) => path === '/descriptors' ? {services} : path.startsWith(lists) ? list(path) : own(options),
 });
 const calls = opened => opened.requests.map(it => new Headers(it.options.headers).get('X-Amz-Target') ?? it.path).filter(it => it !== '/descriptors');
 const select = async (opened, value) => {
-  opened.find('select', props => props.options?.some(it => it.value === value)).props.onChange({detail: {selectedOption: {value}}});
+  const picker = opened.find('select', props => props.options?.some(it => it.value === value));
+  assert.ok(!picker.props.disabled, 'the picker is disabled');
+  picker.props.onChange({detail: {selectedOption: {value}}});
   await opened.settle();
 };
+const tab = async (opened, id) => {
+  opened.find('tabs').props.onChange({detail: {activeTabId: id}});
+  await opened.settle();
+};
+const section = (opened, title) => opened.find('header', (_, it) => opened.text(it.props.children).trim() === title);
+// The table of the simulator's resources is the one that can select rows.
+const nativeTable = opened => opened.find('table', props => props.ariaLabels?.selectionGroupLabel);
 
 // React keeps the picker, and the focus in it, while its place stays the same.
 const pickerIsFirst = opened => {
@@ -278,8 +381,8 @@ const pickerIsFirst = opened => {
 
 test('the catalog asks only the owner of the selected service', async () => {
   const opened = await openCatalog('all');
-  assert.deepEqual(calls(opened), ['Glue.GetDatabases']);
-  assert.equal(ownTable(opened), undefined);
+  assert.deepEqual(calls(opened).sort(), glueReads);
+  assert.equal(!!ownTable(opened), false);
   for (const [model, own] of [['stepfunctions', 'states'], ['codebuild', 'codebuild']]) {
     opened.requests.length = 0;
     await select(opened, model);
@@ -291,27 +394,186 @@ test('the catalog asks only the owner of the selected service', async () => {
     ownTable(opened).props.filter.props.onChange({detail: {filteringText: 'bind'}});
   }
   opened.requests.length = 0;
+  assert.equal(!!section(opened, 'Builds'), false);
+  assert.equal(!!opened.find('tabs'), false);
   await select(opened, 'glue');
-  assert.deepEqual(calls(opened), ['Glue.GetDatabases']);
-  assert.equal(ownTable(opened), undefined);
+  assert.deepEqual(calls(opened).sort(), glueReads);
+  assert.equal(!!ownTable(opened), false);
 });
 
 test('delegated build projects stay above the view of the simulator while it changes', async () => {
   const opened = await openCatalog('part');
   await select(opened, 'codebuild');
-  assert.deepEqual(calls(opened).slice(1).sort(), ['CodeBuild.ListProjects', lists + 'codebuild?region=us-east-1'].sort());
-  const [own, native] = opened.nodes().filter(it => it.type === 'table');
+  const projects = 'CodeBuild_20161006.ListProjects';
+  // The list of the simulator and the builds each read the projects, and the builds follow the second page.
+  assert.deepEqual(calls(opened).filter(it => !it.startsWith('AWSGlue.')).sort(), [lists + 'codebuild?region=us-east-1', projects, projects, projects].sort());
+  assert.equal(!!section(opened, 'Builds'), true);
+  assert.equal(opened.find('form-field', props => props.label === 'Build project').props.children[0].props.options.length, 2);
+  const own = ownTable(opened), native = nativeTable(opened);
   assert.deepEqual([own, native].map(it => it.props.items[0].name), ['bind', 'own']);
   pickerIsFirst(opened);
   assert.deepEqual([own, native].map(it => it.props.pagination.props.ariaLabels.paginationLabel), ['CodeBuild · Build projects', 'Projects']);
   own.props.filter.props.onChange({detail: {filteringText: 'bin'}});
   opened.requests.length = 0;
-  opened.find('tabs').props.onChange({detail: {activeTabId: 'reportGroup'}});
-  await opened.settle();
-  assert.deepEqual(calls(opened), ['CodeBuild.ListReportGroups']);
+  await tab(opened, 'reportGroup');
+  assert.deepEqual(calls(opened), ['CodeBuild_20161006.ListReportGroups']);
+  assert.equal(nativeTable(opened).props.items[0].arn, 'arn:own');
+  assert.equal(!!section(opened, 'Builds'), true);
   assert.equal(ownTable(opened).props.filter.props.filteringText, 'bin');
   opened.requests.length = 0;
   await chooseUtility(opened, 'Region', 'us-west-2');
-  assert.deepEqual(calls(opened), ['Glue.GetDatabases']);
-  assert.equal(ownTable(opened), undefined);
+  assert.deepEqual(calls(opened).sort(), glueReads);
+  assert.equal(!!ownTable(opened), false);
 });
+
+// The place of the picker, by the types of the elements above it.
+const pickerPlace = opened => {
+  const walk = (from, path) => {
+    if (Array.isArray(from)) return from.reduce((hit, child, index) => hit ?? walk(child, [...path, index]), null);
+    if (!from?.props) return null;
+    if (from.type === 'form-field' && from.props.label === 'Catalog service') return path.join('/');
+    return Object.entries(from.props).reduce((hit, [name, value]) => hit ?? walk(value, [...path, from.type, name]), null);
+  };
+  return walk(opened.find('CatalogViewBody'), []);
+};
+
+test('the picker keeps its place when the selection moves to any view of the catalog and back', async () => {
+  const special = ['application-autoscaling', 'timestream-query', 'service-quotas', 'cloudcontrol', 'organizations'];
+  const opened = await openCatalog('part', {services: [...catalog, ...special.map(model => described(model, model, '1.1', model, model, []))],
+    own: options => new Headers(options.headers).get('X-Amz-Target')?.match(/^(AWSGlue|AWSStepFunctions|CodeBuild)/) ? ownPage(options) : {}});
+  const place = pickerPlace(opened);
+  assert.ok(place);
+  // glue is a view of the simulator, stepfunctions a delegated one.
+  for (const from of ['glue', 'stepfunctions']) for (const model of special) {
+    await select(opened, from);
+    assert.equal(pickerPlace(opened), place, from);
+    await select(opened, model);
+    assert.equal(pickerPlace(opened), place, from + ' to ' + model);
+    await select(opened, from);
+    assert.equal(pickerPlace(opened), place, model + ' to ' + from);
+  }
+});
+
+test('another identity starts without the bucket of the earlier one', async () => {
+  const opened = await mountConsole({capabilities: {services, identitySelection: true, ...delegated}, hash: '#/s3',
+    answer: path => path.startsWith(lists) ? answerOf(path, [{name: 'delegated'}]) : ''});
+  const native = () => opened.find('table', props => props.ariaLabels?.selectionGroupLabel);
+  const open = async name => {
+    native().props.columnDefinitions.find(it => it.id === 'name').cell({name}).props.onFollow({preventDefault() {}});
+    await opened.settle();
+  };
+  const crumbs = () => opened.find('breadcrumb-group').props.items.map(it => it.text);
+  const top = crumbs();
+  for (const next of [operator, 'other']) {
+    await become(opened, 'reader');
+    await open('native-only');
+    assert.deepEqual(crumbs(), [...top, 'native-only']);
+    opened.find('text-filter').props.onChange({detail: {filteringText: 'key'}});
+    await opened.settle();
+    opened.requests.length = 0;
+    await become(opened, next);
+    assert.deepEqual(crumbs(), top, next);
+    assert.deepEqual(paths(opened).filter(path => path.startsWith('/native-only')), [], next);
+    if (next === operator) {
+      assert.deepEqual(names(opened), ['delegated']);
+      continue;
+    }
+    assert.equal(native().props.filter.props.children.flat().find(it => it?.type === 'text-filter').props.filteringText, '');
+  }
+});
+
+test('a new selection shows no count and no next page of the earlier one', async () => {
+  let gate;
+  const opened = await openCatalog('part', {own: options => gate ? gate.answer.then(() => ownPage(options)) : ownPage(options)});
+  const table = () => nativeTable(opened).props;
+  const counter = () => table().header.props.counter;
+  const hold = async change => {
+    const slow = gate = held();
+    await change();
+    gate = undefined;
+    return async () => { slow.open(); await opened.settle(); };
+  };
+  const unknown = () => {
+    assert.deepEqual([table().items, counter(), table().pagination.props.openEnd], [[], undefined, false]);
+  };
+  assert.equal(counter(), '(1+)');
+  // Through a delegated view, which reads nothing of the simulator.
+  await select(opened, 'stepfunctions');
+  let release = await hold(() => select(opened, 'codebuild'));
+  unknown();
+  await release();
+  assert.equal(counter(), '(1+)');
+  // From one service of the simulator to another, and from one kind to another.
+  for (const change of [() => select(opened, 'glue'), () => select(opened, 'codebuild'), () => tab(opened, 'reportGroup')]) {
+    release = await hold(change);
+    unknown();
+    await release();
+    assert.equal(counter(), '(1+)');
+  }
+  // The next page of the same selection keeps the count.
+  release = await hold(async () => {
+    table().pagination.props.onNextPageClick({detail: {requestedPageAvailable: false}});
+    table().pagination.props.onChange({detail: {currentPageIndex: 2}});
+    await opened.settle();
+  });
+  assert.equal(counter(), '(1+)');
+  await release();
+});
+
+const menuEntry = (opened, label) => opened.find('button', props => props.role === 'menuitem' && props['aria-label'] === label);
+const description = (opened, entry) => entry.props['aria-describedby'].split(' ')
+  .map(id => opened.text(opened.nodes().find(it => it.props.id === id)).trim()).join(' ');
+
+for (const [locale, words] of [
+  ['en', {services: 'Services', functions: 'Functions in the AWS Emulator (read-only)', groups: 'Log groups in the AWS Emulator (read-only)', run: 'Explore metrics, alarms, and logs',
+    plain: 'Run functions', current: 'Current', search: 'log groups'}],
+  ['ja', {services: 'サービス', functions: 'AWS Emulator の関数（読み取り専用）', groups: 'AWS Emulator のロググループ（読み取り専用）', run: 'メトリクス、アラーム、ログを確認',
+    plain: '関数を実行', current: '選択中', search: 'ロググループ'}],
+]) {
+  const both = {cloudwatch: {console: true, alarms: true, operations: ['DescribeAlarms', 'GetMetricStatistics']}, logs: {console: true}, lambda: {console: true}};
+  const openMenu = async (menuServices, hash = '#/home') => {
+    const opened = await mountConsole({capabilities: {services: menuServices, identitySelection: true, ...delegated}, hash, locale,
+      answer: path => path.startsWith(lists) ? answerOf(path, []) : ''});
+    await press(opened, words.services);
+    return opened;
+  };
+  const searchFor = async (opened, query) => {
+    opened.find('input', props => props.id === 'cloud-service-query').props.onChange({target: {value: query}});
+    await opened.settle();
+  };
+
+  test('a menu entry keeps its name and is described by the page it opens (' + locale + ')', async () => {
+    const opened = await openMenu(both, '#/lambda');
+    assert.equal(description(opened, menuEntry(opened, 'Lambda')), words.functions + ' ' + words.current);
+    // Without a search the CloudWatch entry opens the metrics of the simulator.
+    assert.equal(description(opened, menuEntry(opened, 'CloudWatch')), words.run);
+    await searchFor(opened, words.search);
+    assert.equal(description(opened, menuEntry(opened, 'CloudWatch')), words.groups);
+  });
+
+  test('the menu of another cloud says which entry is the current one (' + locale + ')', async () => {
+    const opened = await mountConsole({hash: '#/gcp-storage', locale, answer: () => '', capabilities: {services: {}, ...delegated,
+      cloudStorage: {gcp: {project: 'reading', endpoint: 'http://127.0.0.1:4443'}}, gcpCatalog: {apis: [{title: 'Reading API', name: 'reading'}]}}});
+    await press(opened, words.services);
+    assert.equal(description(opened, menuEntry(opened, 'Cloud Storage')), words.current);
+    assert.equal(menuEntry(opened, 'Service catalog').props['aria-describedby'], undefined);
+  });
+
+  test('a CloudWatch that only has logs is described by the delegated list (' + locale + ')', async () => {
+    const opened = await openMenu({logs: {console: true}});
+    assert.equal(description(opened, menuEntry(opened, 'CloudWatch')), words.groups);
+  });
+
+  test('an exercise identity reads the descriptions of the simulator (' + locale + ')', async () => {
+    const opened = await mountConsole({capabilities: {services: both, identitySelection: true, ...delegated}, hash: '#/home', locale, answer: () => ''});
+    opened.find('top-navigation').props.utilities.find(it => it.items?.some(item => item.id === 'identity')).onItemClick({detail: {id: 'identity'}});
+    await opened.settle();
+    opened.find('input', props => props.autoFocus).props.onChange({detail: {value: 'reader'}});
+    opened.nodes();
+    await press(opened, locale === 'en' ? 'Choose identity' : '演習IDを選択');
+    await press(opened, words.services);
+    assert.equal(description(opened, menuEntry(opened, 'Lambda')), words.plain);
+    await searchFor(opened, words.search);
+    assert.equal(description(opened, menuEntry(opened, 'CloudWatch')), words.run);
+  });
+}

@@ -36,7 +36,7 @@ type poolTriggers struct {
 
 // triggers refuses functions whose answers this sign-in cannot apply. It also
 // refuses a pool whose owner cannot create a user with the name that Cognito
-// gives to a federated user.
+// gives to a federated user, or whose imported users cannot be known.
 func (p userPool) triggers() (poolTriggers, error) {
 	if len(p.UsernameAttributes) != 0 {
 		return poolTriggers{}, refuse("The user pool uses email addresses or phone numbers as user names, which a delegated sign-in cannot support.")
@@ -58,7 +58,11 @@ func (p userPool) triggers() (poolTriggers, error) {
 		}
 		generation = arn
 	}
-	return poolTriggers{function("PreSignUp"), function("PostConfirmation"), function("PreAuthentication"), function("PostAuthentication"), generation}, nil
+	found := poolTriggers{function("PreSignUp"), function("PostConfirmation"), function("PreAuthentication"), function("PostAuthentication"), generation}
+	if found.PreSignUp != "" && !slices.ContainsFunc(p.SchemaAttributes, func(a schemaAttribute) bool { return a.Name == importMark && a.Mutable }) {
+		return poolTriggers{}, refuse("The user pool has a PreSignUp trigger, and its attribute " + importMark + " cannot be changed. A delegated sign-in needs that attribute to recognize the user that it adds.")
+	}
+	return found, nil
 }
 
 // triggerRefusal is a function's decision against a sign-in.
@@ -139,15 +143,20 @@ func (u poolUser) linkedTo(who federatedUser) bool {
 		slices.Contains(identities, linkedIdentity{who.subject, who.provider})
 }
 
-// find returns nil when the pool has no such user. An answer that does not
+// poolCaller is a PoolOwner or its ReservedPools.
+type poolCaller interface {
+	Pool(ctx context.Context, operation string, input, output any) error
+}
+
+// findUser returns nil when the pool has no such user. An answer that does not
 // describe this user completely says nothing about them.
-func (f *FederatedSignIn) find(ctx context.Context, pool, name string) (*poolUser, error) {
+func findUser(ctx context.Context, pools poolCaller, pool, name string) (*poolUser, error) {
 	var found struct {
 		Username       string
 		UserAttributes []poolAttribute
 		Enabled        *bool
 	}
-	err := f.owner.Pool(ctx, "AdminGetUser", map[string]string{"UserPoolId": pool, "Username": name}, &found)
+	err := pools.Pool(ctx, "AdminGetUser", map[string]string{"UserPoolId": pool, "Username": name}, &found)
 	if ownerSays(err, "UserNotFoundException") {
 		return nil, nil
 	}
@@ -162,6 +171,73 @@ func (f *FederatedSignIn) find(ctx context.Context, pool, name string) (*poolUse
 		return nil, errors.New("the user pool did not describe the user")
 	}
 	return &poolUser{attributes, *found.Enabled}, nil
+}
+
+var errReplaced = Conflict("Somebody has replaced or removed this user during the sign-in. Tenka leaves the user pool as it is now. Start the sign-in again.")
+
+// ownUser returns the user of an attempt if the pool still has it. The owner
+// takes only the name of a user, and a name can go to somebody else. So own
+// decides: the sub of the user that this attempt found or made, or the mark of
+// its import. Every write, link and removal needs this look at the user in the
+// same reservation. An attempt looks again after everything that it waits for.
+func ownUser(ctx context.Context, pools ReservedPools, call triggerCall, own poolAttribute) (*poolUser, error) {
+	user, err := findUser(ctx, pools, call.pool, call.user)
+	if err == nil && (user == nil || user.attributes[own.Name] != own.Value) {
+		err = errReplaced
+	}
+	return user, err
+}
+
+// change reserves the pools for writes to the user of an attempt. No trigger,
+// job or browser may keep it waiting.
+func (f *FederatedSignIn) change(ctx context.Context, call triggerCall, own poolAttribute, writes func(context.Context, ReservedPools, *poolUser) error) error {
+	pools, release, err := f.owner.Reserve(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	// If the browser leaves, a write must not arrive after the release.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	user, err := ownUser(ctx, pools, call, own)
+	if err != nil {
+		return err
+	}
+	return writes(ctx, pools, user)
+}
+
+// difference returns the values that turn before into after. An attribute that
+// goes away has an empty one.
+func difference(before, after map[string]string) map[string]string {
+	changed := maps.Clone(after)
+	for name, value := range before {
+		if changed[name] = after[name]; after[name] == value {
+			delete(changed, name)
+		}
+	}
+	return changed
+}
+
+var errUnacceptedMapping = refuse("The user pool did not accept a mapped attribute of the federated user.")
+
+// setAttributes changes attributes of a user, who loses the ones without a
+// value. unaccepted is the error if the pool does not allow a change.
+func setAttributes(ctx context.Context, pools ReservedPools, call triggerCall, values map[string]string, unaccepted error) (err error) {
+	target := map[string]any{"UserPoolId": call.pool, "Username": call.user}
+	if changed := attributeList(values); len(changed) > 0 {
+		update := maps.Clone(target)
+		update["UserAttributes"] = changed
+		err = pools.Pool(ctx, "AdminUpdateUserAttributes", update, nil)
+	}
+	removed := slices.DeleteFunc(slices.Sorted(maps.Keys(values)), func(name string) bool { return values[name] != "" })
+	if err == nil && len(removed) > 0 {
+		target["UserAttributeNames"] = removed
+		err = pools.Pool(ctx, "AdminDeleteUserAttributes", target, nil)
+	}
+	if ownerSays(err, "InvalidParameterException") {
+		return unaccepted
+	}
+	return err
 }
 
 // signIn records the user, runs the pool's triggers and returns the callback
@@ -192,18 +268,20 @@ func (f *FederatedSignIn) signIn(ctx context.Context, pool userPool, domain stri
 			Retry(f.repairs, bounded(open.remove))
 		})
 	}()
-	if err := f.admit(ctx, pool, triggers, triggerCall{pool: pool.Id, client: query.Get("client_id"), user: name}, client, who); err != nil {
+	call := triggerCall{pool: pool.Id, client: query.Get("client_id"), user: name}
+	own, err := f.admit(ctx, pool, triggers, call, client, who)
+	if err != nil {
 		return nil, err
 	}
-	return f.code(ctx, pool.Id, domain, query, name)
+	return f.code(ctx, call, own, domain, query)
 }
 
 // admit registers a new user or recognizes a known one, then applies the claims
-// of the token trigger.
-func (f *FederatedSignIn) admit(ctx context.Context, pool userPool, triggers poolTriggers, call triggerCall, client poolClient, who federatedUser) error {
-	user, err := f.find(ctx, call.pool, call.user)
+// of the token trigger. It returns the sub of the user.
+func (f *FederatedSignIn) admit(ctx context.Context, pool userPool, triggers poolTriggers, call triggerCall, client poolClient, who federatedUser) (own poolAttribute, err error) {
+	user, err := findUser(ctx, f.owner, call.pool, call.user)
 	if err != nil {
-		return err
+		return own, err
 	}
 	var now userAttributes
 	if user == nil {
@@ -212,9 +290,10 @@ func (f *FederatedSignIn) admit(ctx context.Context, pool userPool, triggers poo
 		now, err = f.recognize(ctx, triggers, call, who, *user)
 	}
 	if err != nil {
-		return err
+		return own, err
 	}
-	return f.applyClaims(ctx, triggers.PreTokenGeneration, call, client, now)
+	own = poolAttribute{"sub", now.stored["sub"]}
+	return own, f.applyClaims(ctx, triggers.PreTokenGeneration, call, own, client, now)
 }
 
 func externalAttributes(values map[string]string) map[string]string {
@@ -224,48 +303,58 @@ func externalAttributes(values map[string]string) map[string]string {
 }
 
 // register creates the user of a first sign-in and returns its attributes.
-func (f *FederatedSignIn) register(ctx context.Context, pool userPool, triggers poolTriggers, call triggerCall, who federatedUser) (userAttributes, error) {
+func (f *FederatedSignIn) register(ctx context.Context, pool userPool, triggers poolTriggers, call triggerCall, who federatedUser) (now userAttributes, err error) {
 	call.attributes = maps.Clone(who.attributes)
 	call.attributes["cognito:email_alias"], call.attributes["cognito:phone_number_alias"] = "", ""
-	err := f.run(ctx, triggers.PreSignUp, "PreSignUp", "PreSignUp_ExternalProvider", call, map[string]any{"validationData": map[string]string{}},
+	err = f.run(ctx, triggers.PreSignUp, "PreSignUp", "PreSignUp_ExternalProvider", call, map[string]any{"validationData": map[string]string{}},
 		map[string]any{"autoConfirmUser": false, "autoVerifyEmail": false, "autoVerifyPhone": false})
 	if err != nil {
-		return userAttributes{}, err
+		return now, err
 	}
-	subject, err := f.create(ctx, pool, triggers.PreSignUp, call, who.attributes)
+	own, err := f.create(ctx, pool, triggers.PreSignUp, call, who.attributes)
 	if err != nil {
-		return userAttributes{}, err
+		return now, err
 	}
 	// The pool shows the user with its identity, or loses the user again.
-	var created *poolUser
-	if err = f.enroll(ctx, call, who); err == nil {
-		created, err = f.find(ctx, call.pool, call.user)
-	}
-	if err == nil && (created == nil || created.attributes["sub"] != subject || !created.linkedTo(who)) {
-		err = errors.New("the user pool did not keep the federated user")
-	}
+	var enrolled *poolUser
+	err = f.change(ctx, call, own, func(ctx context.Context, pools ReservedPools, user *poolUser) error {
+		marked := own.Name == importMark
+		own = poolAttribute{"sub", user.attributes["sub"]}
+		if marked {
+			if err := setAttributes(ctx, pools, call, map[string]string{importMark: who.attributes[importMark]}, errUnacceptedMapping); err != nil {
+				return err
+			}
+		}
+		if err := enroll(ctx, pools, call, who); err != nil {
+			return err
+		}
+		if enrolled, err = ownUser(ctx, pools, call, own); err == nil && !enrolled.linkedTo(who) {
+			err = errors.New("the user pool did not keep the identity of the federated user")
+		}
+		return err
+	})
 	if err != nil {
-		return userAttributes{}, undo(ctx, err, func(ctx context.Context) error { return f.discard(ctx, call, subject) })
+		return now, undo(ctx, err, func(ctx context.Context) error { return f.discard(ctx, call, own) })
 	}
-	call.attributes = externalAttributes(created.attributes)
-	return userAttributes{created.attributes, created.attributes}, f.run(ctx, triggers.PostConfirmation, "PostConfirmation", "PostConfirmation_ConfirmSignUp", call, map[string]any{}, map[string]any{})
+	call.attributes = externalAttributes(enrolled.attributes)
+	return userAttributes{enrolled.attributes, enrolled.attributes}, f.run(ctx, triggers.PostConfirmation, "PostConfirmation", "PostConfirmation_ConfirmSignUp", call, map[string]any{}, map[string]any{})
 }
 
 // enroll adds the user to the group that Cognito gives to the users of a
 // provider, and records the identity. The identity comes last: a user who has
 // it is a returning one, also if the simulator stops right after it.
-func (f *FederatedSignIn) enroll(ctx context.Context, call triggerCall, who federatedUser) error {
+func enroll(ctx context.Context, pools ReservedPools, call triggerCall, who federatedUser) error {
 	group := map[string]string{"UserPoolId": call.pool, "GroupName": call.pool + "_" + who.provider}
 	create := maps.Clone(group)
 	create["Description"] = "Autogenerated group for users who sign in using " + who.provider
-	if err := f.owner.Pool(ctx, "CreateGroup", create, nil); err != nil && !ownerSays(err, "GroupExistsException") {
+	if err := pools.Pool(ctx, "CreateGroup", create, nil); err != nil && !ownerSays(err, "GroupExistsException") {
 		return err
 	}
 	group["Username"] = call.user
-	if err := f.owner.Pool(ctx, "AdminAddUserToGroup", group, nil); err != nil {
+	if err := pools.Pool(ctx, "AdminAddUserToGroup", group, nil); err != nil {
 		return err
 	}
-	return f.owner.Pool(ctx, "AdminLinkProviderForUser", map[string]any{
+	return pools.Pool(ctx, "AdminLinkProviderForUser", map[string]any{
 		"UserPoolId":      call.pool,
 		"DestinationUser": map[string]string{"ProviderName": "Cognito", "ProviderAttributeValue": call.user},
 		"SourceUser":      map[string]string{"ProviderName": who.provider, "ProviderAttributeName": "Cognito_Subject", "ProviderAttributeValue": who.subject},
@@ -275,75 +364,44 @@ func (f *FederatedSignIn) enroll(ctx context.Context, call triggerCall, who fede
 // recognize lets a known user sign in again and brings the mapped attributes
 // up to date. The functions see the values of this assertion, and none that
 // the token trigger supplied before.
-func (f *FederatedSignIn) recognize(ctx context.Context, triggers poolTriggers, call triggerCall, who federatedUser, user poolUser) (userAttributes, error) {
+func (f *FederatedSignIn) recognize(ctx context.Context, triggers poolTriggers, call triggerCall, who federatedUser, user poolUser) (now userAttributes, err error) {
 	if user.attributes["identities"] == "" {
-		return userAttributes{}, refuse("The user pool has a user with the name of this federated user, but without its identity. Delete that user if an interrupted first sign-in has left it, and start the sign-in again.")
+		return now, refuse("The user pool has a user with the name of this federated user, but without its identity. Delete that user if an interrupted first sign-in has left it, and start the sign-in again.")
 	}
 	if !user.linkedTo(who) {
-		return userAttributes{}, refuse("The user pool has another user with the name of this federated user.")
+		return now, refuse("The user pool has another user with the name of this federated user.")
 	}
 	if !user.enabled {
-		return userAttributes{}, refuse("The user is disabled.")
+		return now, refuse("The user is disabled.")
 	}
-	mapped := maps.Clone(user.attributes)
-	now := userAttributes{stored: mapped, own: f.withoutClaims(call, user.attributes)}
+	now = userAttributes{stored: maps.Clone(user.attributes), unclaimed: f.withoutClaims(call.pool, user.attributes)}
 	for name, value := range who.attributes {
+		now.stored[name], now.unclaimed[name] = value, value
 		if value == "" {
-			delete(mapped, name)
-			delete(now.own, name)
-		} else {
-			mapped[name], now.own[name] = value, value
+			delete(now.stored, name)
+			delete(now.unclaimed, name)
 		}
 	}
-	call.attributes = externalAttributes(now.own)
-	err := f.run(ctx, triggers.PreAuthentication, "PreAuthentication", "PreAuthentication_Authentication", call, map[string]any{"validationData": map[string]string{}}, map[string]any{})
+	call.attributes = externalAttributes(now.unclaimed)
+	err = f.run(ctx, triggers.PreAuthentication, "PreAuthentication", "PreAuthentication_Authentication", call, map[string]any{"validationData": map[string]string{}}, map[string]any{})
 	if err != nil {
-		return userAttributes{}, err
+		return now, err
 	}
-	err = f.change(ctx, call, user.attributes, mapped)
-	if ownerSays(err, "InvalidParameterException") {
-		return userAttributes{}, refuse("The user pool did not accept a mapped attribute of the federated user.")
-	}
+	own := poolAttribute{"sub", user.attributes["sub"]}
+	err = f.change(ctx, call, own, func(ctx context.Context, pools ReservedPools, _ *poolUser) error {
+		return setAttributes(ctx, pools, call, difference(user.attributes, now.stored), errUnacceptedMapping)
+	})
 	if err != nil {
-		return userAttributes{}, err
+		return now, err
 	}
 	return now, f.run(ctx, triggers.PostAuthentication, "PostAuthentication", "PostAuthentication_Authentication", call, map[string]any{"newDeviceUsed": false}, map[string]any{})
-}
-
-// change makes the pool store the attributes of after instead of before.
-func (f *FederatedSignIn) change(ctx context.Context, call triggerCall, before, after map[string]string) error {
-	changed, removed := map[string]string{}, []string{}
-	for name, value := range after {
-		if before[name] != value {
-			changed[name] = value
-		}
-	}
-	for name := range before {
-		if _, ok := after[name]; !ok {
-			removed = append(removed, name)
-		}
-	}
-	target := map[string]any{"UserPoolId": call.pool, "Username": call.user}
-	if len(changed) > 0 {
-		update := maps.Clone(target)
-		update["UserAttributes"] = attributeList(changed)
-		if err := f.owner.Pool(ctx, "AdminUpdateUserAttributes", update, nil); err != nil {
-			return err
-		}
-	}
-	if len(removed) == 0 {
-		return nil
-	}
-	slices.Sort(removed)
-	target["UserAttributeNames"] = removed
-	return f.owner.Pool(ctx, "AdminDeleteUserAttributes", target, nil)
 }
 
 // code signs the user in on the owner's page with a password that nobody
 // knows. Cognito asks a federated user for no MFA, but the owner's page asks
 // every user of a pool that requires it. The requirement is lifted for that
 // one request, while no other caller of the simulator reaches the pools.
-func (f *FederatedSignIn) code(ctx context.Context, pool, domain string, query url.Values, name string) (target *url.URL, err error) {
+func (f *FederatedSignIn) code(ctx context.Context, call triggerCall, own poolAttribute, domain string, query url.Values) (target *url.URL, err error) {
 	pools, release, err := f.owner.Reserve(ctx)
 	if err != nil {
 		return nil, err
@@ -363,19 +421,23 @@ func (f *FederatedSignIn) code(ctx context.Context, pool, domain string, query u
 	// Complete the change and its reversal even if the browser leaves.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 	defer cancel()
+	// The page gives a code only to the user who gets the password here.
+	if _, err := ownUser(ctx, pools, call, own); err != nil {
+		return nil, err
+	}
 	// Nobody chose this one-time secret, and its request is signed with SHA-256
 	// as every other one. It needs no slow hash.
 	once := "Aa1!" + hostedRandom() + hostedRandom()
-	if err := pools.Pool(ctx, "AdminSetUserPassword", map[string]any{"UserPoolId": pool, "Username": name, "Password": once, "Permanent": true}, nil); err != nil {
+	if err := pools.Pool(ctx, "AdminSetUserPassword", map[string]any{"UserPoolId": call.pool, "Username": call.user, "Password": once, "Permanent": true}, nil); err != nil {
 		return nil, err
 	}
-	undo, err := liftMFA(ctx, pools, pool)
+	undo, err := liftMFA(ctx, pools, call.pool)
 	if undo != nil {
 		defer func() {
 			restore, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 			defer cancel()
-			if failure := undo(restore, pools, pool); failure != nil {
-				left = func(ctx context.Context) error { return undo(ctx, pools, pool) }
+			if failure := undo(restore, pools, call.pool); failure != nil {
+				left = func(ctx context.Context) error { return undo(ctx, pools, call.pool) }
 				target, err = nil, errors.Join(err, failure)
 			}
 		}()
@@ -385,7 +447,7 @@ func (f *FederatedSignIn) code(ctx context.Context, pool, domain string, query u
 	}
 	page := maps.Clone(query)
 	delete(page, "identity_provider")
-	target, err = pools.SignIn(ctx, domain, page, url.Values{"username": {name}, "password": {once}, "signInSubmitButton": {"Sign in"}})
+	target, err = pools.SignIn(ctx, domain, page, url.Values{"username": {call.user}, "password": {once}})
 	if err != nil {
 		return nil, err
 	}

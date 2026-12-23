@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "b29c51625a2b18d6decde3dc21d8ac764ae9dffd",
+  "base_sha": "9423831431531a7ded925635ecf1ea4dccc0b701",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "2434acbe71629b9d5435422327d78f9b326246c3536fc4b97c2ea94f9efb2795",
+      "sha256": "93f8eeeb7891d58428ced786c51221b1c3defb3afe021b7eecfb0b33a8fc3ab1",
       "disposition": "formal-infrastructure",
       "reason": "Runs three more checks: the Node.js, pkgutil and pydantic_core replacements for the AWS Emulator against the originals. No gate is removed or weakened.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "1e91dc96763a6f310ebb73d7a4b78ee7cf27d33df35698519735e7570474750a",
+      "sha256": "d811a8c4c2e4f4147f6a48e5e2eec5f006a6e0e0453af9f963288779baf7dc83",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -65,13 +65,13 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
     {
       "path": "cmd/simulator/local_browser_test.go",
-      "sha256": "9ae3efe01bea505c0940b1f9da9b5fd02dd7c511517f0a0be1a3966fb9dea0b4",
+      "sha256": "98c600b5c9b6d5423c4ded4581f8c7ad37e648282d17c1415d50b735b754758d",
       "disposition": "modeled",
       "reason": "Checks that only the sign-in's own origin is served and pinned.",
       "models": [
@@ -98,7 +98,7 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
@@ -120,13 +120,13 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
     {
       "path": "cmd/simulator/main.go",
-      "sha256": "70c4b228d5fd05293df161acdd65b72a74e0cf61754f52a9185e1ea49df95006",
+      "sha256": "ce1e4c0f689cb350609f9339d442de12e296bf1d3c78a121dd071a02baf08693",
       "disposition": "modeled",
       "reason": "Accepts one policy file, checks its route assignments before printing or starting, and passes on the resource types Tenka prepares and the authorities of SAML metadata.",
       "models": [
@@ -155,7 +155,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         },
@@ -171,7 +172,7 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
@@ -204,14 +205,14 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "1a334f539b25b355a2f634288732a5cd469b0561256059ec882f1fcc08f71769",
+      "sha256": "82535fecc8a439a55e4d3507afba5641fe3759105bf8d852030af9d068ffa163",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "a2e27e428071d6b5fba27134119eb7bcf99bb1f13e80b3122833f7ea05957d00",
+      "sha256": "eb5fd3de2551019ec62bfbe8fcf4f7373485c12797e7304b17825f42574f73b0",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -254,13 +255,13 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
     {
       "path": "formal/FederatedPoolSignIn.tla",
-      "sha256": "bdd01460413122d472907399f0a98803185c7e72e1526c604a8d255c212c7dc2",
+      "sha256": "893d129f4c49386f664a1ba1fc9c577ee7870c4045fd90edeb223ea3d85c995e",
       "disposition": "modeled",
       "reason": "Defines the sign-in's admission, triggers and MFA restoration.",
       "models": [
@@ -276,7 +277,7 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
@@ -322,7 +323,7 @@
     },
     {
       "path": "formal/RoutedPoolMFA.tla",
-      "sha256": "517e83bfe5fc912f9d7d4b15eb8f49358bcd5f8e641622eac63274ee599f78ec",
+      "sha256": "fcdd83614ce1e52e4dcd3d731b766663140eb27277e9900b766c622211a555a6",
       "disposition": "modeled",
       "reason": "A step without an answer is repeated, and only a refusal or a deletion ends the stack.",
       "models": [
@@ -343,7 +344,7 @@
     },
     {
       "path": "formal/RoutedStackOwnership.cfg",
-      "sha256": "5a66690b69e9c3c14919063ee8b13a934ba1d27c44e0e3a944c6b8b7bc02f16b",
+      "sha256": "6b38ccf47b9158959b75400a2992fd3f1e57b48821ed538cc90eebc6bdc59e74",
       "disposition": "modeled",
       "reason": "Checks that no log of the stack is forgotten and that a missing answer does not end the stack.",
       "models": [
@@ -360,7 +361,10 @@
             "FencedStackDeletion",
             "SnapshotOwnership",
             "NoForgottenLog",
-            "SilenceKeepsStack"
+            "SilenceKeepsStack",
+            "ExecutedOnce",
+            "NoForgottenStack",
+            "DeliveredDeletion"
           ],
           "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
         }
@@ -368,7 +372,7 @@
     },
     {
       "path": "formal/RoutedStackOwnership.tla",
-      "sha256": "83537a8f9c6a4896cb4755a92af743b98c2f36f96b8486eee14fc99ec57e807b",
+      "sha256": "48b5e4e1a69b4387b272352c27fec9d8708772f762460c187bf3c6628f3921ca",
       "disposition": "modeled",
       "reason": "A read or a Put can stay without an answer. A Put is a cleanup obligation as soon as it is sent.",
       "models": [
@@ -385,7 +389,10 @@
             "FencedStackDeletion",
             "SnapshotOwnership",
             "NoForgottenLog",
-            "SilenceKeepsStack"
+            "SilenceKeepsStack",
+            "ExecutedOnce",
+            "NoForgottenStack",
+            "DeliveredDeletion"
           ],
           "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
         }
@@ -393,7 +400,7 @@
     },
     {
       "path": "formal/StackPreparation.cfg",
-      "sha256": "03b27244ca0b400f1ffc1dc7d9a2c6e9e19a5cbf9c2cd98b8198f4b1010727a7",
+      "sha256": "4463052d40e505a305d2c03e184e6bf6cd8d512feb0d4e3cf5472ce5c192bfd9",
       "disposition": "modeled",
       "reason": "Checks the property about that queue.",
       "models": [
@@ -410,7 +417,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -418,7 +426,7 @@
     },
     {
       "path": "formal/StackPreparation.tla",
-      "sha256": "051d6b1c4deaca9131276dac28a1ea5e0cbe353d4951c3fec1b02a0cad024dff",
+      "sha256": "4cb655c1e0bbb9d0584d842c8836a5bd680066548c4e77ea88131d531a4aba87",
       "disposition": "modeled",
       "reason": "Adds the queue that must serve before the emulator gets a stack with custom resources.",
       "models": [
@@ -435,7 +443,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -443,7 +452,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "83adb2d0b62edd9f8e1ad4496b2c3e94c011b876612d871700a3e64a26fbcfaa",
+      "sha256": "c671a099f91303353c662fd63521c9da098e6022a7f574c183ed6f6e48379c02",
       "disposition": "formal-infrastructure",
       "reason": "Registers the policy admission, stack preparation and federated sign-in models. The models of composite stacks gain calls without an answer, and stack preparation gains the queue that must serve first.",
       "models": []
@@ -477,7 +486,7 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
@@ -529,7 +538,7 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
@@ -554,7 +563,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/federated_import.go",
-      "sha256": "a411c4ea09fea17dcd05a32f22eec97610bd7f7709f9e47d7f138d3f0b7638cc",
+      "sha256": "76e5b244a29a1f96730fd416fab94e7395f093cbb13c30b0e60fdab5024b763c",
       "disposition": "modeled",
       "reason": "Adds the user of a first sign-in to the pool after the sign-up trigger has allowed it, and removes the user if it cannot confirm that the user is linked and in the provider's group. A later failure keeps the user.",
       "models": [
@@ -570,13 +579,13 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
     {
       "path": "internal/aws/cognitoidp/federated_import_test.go",
-      "sha256": "c045a6815c4dbaa9f49c065bc2449103414c950198eb72e061abd972b621a307",
+      "sha256": "e16fcb3dece6cc9b5750b3576e3d2f103f4b590bfb2d05e450c4ffe741b305e9",
       "disposition": "modeled",
       "reason": "Exercises the single trigger run, required attributes and the removal after a failure.",
       "models": [
@@ -592,13 +601,13 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
     {
       "path": "internal/aws/cognitoidp/federated_logout.go",
-      "sha256": "6acc8678cd2665c3b3249849b9834100b189479eb688c64d848738584bc2d2f0",
+      "sha256": "7f0b71aabd0b70e4d63c0ab89a9d08464a38e12f211856ef222a43e4f23ab104",
       "disposition": "modeled",
       "reason": "Ends the provider's session of the same browser and pool.",
       "models": [
@@ -614,13 +623,13 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
     {
       "path": "internal/aws/cognitoidp/federated_signin.go",
-      "sha256": "4b6d9c054792451955d9b2a417e2d014954780e4b4117dff42605cf0897081ba",
+      "sha256": "acc1d216b7543519b612afb06dc28f397547fbbe861069ab79e1d35341fc0f08",
       "disposition": "modeled",
       "reason": "Accepts one valid answer from the browser that began the sign-in.",
       "models": [
@@ -636,13 +645,13 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
     {
       "path": "internal/aws/cognitoidp/federated_signin_test.go",
-      "sha256": "8fc6f2c3eebd394d1d3c8aa82cd9f98c53613b4f499dd28f1e952c2fb9ae4fb5",
+      "sha256": "a4ae734fe3d4896e30d0ef11be124608e745a4bba402e18eb4e9f5f70d9d36bd",
       "disposition": "modeled",
       "reason": "Exercises refusals, reuse, limits, triggers and MFA restoration.",
       "models": [
@@ -658,15 +667,15 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
     {
       "path": "internal/aws/cognitoidp/federated_user.go",
-      "sha256": "154e9e3282721152ed78f482f17d785c708e191790aaf09f0d68a393f715e959",
+      "sha256": "fe08a8a45e5a806ba121b8709f530e06ec808b64b3b0e73339b4b1a0ff0938d7",
       "disposition": "modeled",
-      "reason": "Obeys the pool's triggers, marks a lifted MFA requirement and restores it before a code leaves.",
+      "reason": "Obeys the pool's triggers, reads the identity of the user again before each group of changes and before the code, marks a lifted MFA requirement and restores it before a code leaves.",
       "models": [
         {
           "id": "FederatedPoolSignIn",
@@ -680,7 +689,7 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
@@ -740,7 +749,7 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
@@ -807,7 +816,7 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
@@ -846,7 +855,7 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
@@ -879,7 +888,7 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
@@ -918,7 +927,7 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
@@ -1032,7 +1041,7 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
@@ -1058,9 +1067,9 @@
     },
     {
       "path": "internal/aws/emulator_resources.go",
-      "sha256": "b261c48fa5bf387c37f656f5b3f8c5566bc51a04281f5cd5f5b4e0cd7b1f498a",
+      "sha256": "bb4acd667b15b7fa7856cfdec9a27a626fa6efee103a5b2303340fff61c02aaa",
       "disposition": "modeled",
-      "reason": "The list of stacks takes the gate that a change of a composite stack holds, and its wait ends with the request. The rest of the lists is unchanged.",
+      "reason": "The lists of stacks and of user pools read under the lock that a change holds, for no longer than the time of a list, and answer after they have released it. A stack without both parts, or whose creation has no answer, is INCOMPLETE. A list ends with an error if an ID or ARN does not fit its resource.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -1072,7 +1081,7 @@
             "WorkerAdmitted",
             "OnlyWorkerSuccess"
           ],
-          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries. The model has one dispatch. The pages and the time limit of a list, the wait for a changing stack and the status of a composite stack are not in it. internal/aws/emulator_resources_test.go tests them."
         },
         {
           "id": "RoutedStackOwnership",
@@ -1087,17 +1096,20 @@
             "FencedStackDeletion",
             "SnapshotOwnership",
             "NoForgottenLog",
-            "SilenceKeepsStack"
+            "SilenceKeepsStack",
+            "ExecutedOnce",
+            "NoForgottenStack",
+            "DeliveredDeletion"
           ],
-          "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
+          "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation. The model has one dispatch. The pages and the time limit of a list, the wait for a changing stack and the status of a composite stack are not in it. internal/aws/emulator_resources_test.go tests them."
         }
       ]
     },
     {
       "path": "internal/aws/emulator_resources_test.go",
-      "sha256": "a3b2a4d6c0ce11ab4fb9e64c6b03183694e18cd7d7dc0130b69973a4c1e354ae",
+      "sha256": "9f8063c482a4cf07ba936ed11dd03d54e0a869c48fae726f6629c2132b136822",
       "disposition": "modeled",
-      "reason": "Tests that a list of stacks waits for a change, and that the end of the request ends the wait.",
+      "reason": "Tests that the lists of stacks and of user pools wait for a change, answer without its lock and end at their deadline, and that a stack with a missing part is never complete.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -1115,7 +1127,7 @@
     },
     {
       "path": "internal/aws/provision/bucket_deployment.go",
-      "sha256": "bf8d52deee2d8778563f4d334e9db3c939cf5a55931c433cec1c15c69699c1be",
+      "sha256": "4acee06fb2a16faee8fe97f6d53865a044cc555cf0c4190d149cfc62e053c647",
       "disposition": "modeled",
       "reason": "Computes the files, headers and removals of one bucket deployment without network access.",
       "models": [
@@ -1132,7 +1144,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1140,7 +1153,7 @@
     },
     {
       "path": "internal/aws/provision/bucket_deployment_test.go",
-      "sha256": "7e5f7592eb166f6ebff2a9799c68b2f9aba5e755124998b9cc540012a9784ab2",
+      "sha256": "20d9aa2548a9a654d2ba6c3f3f3f293f7c276d55f926ab1c15e8587b92c8a352",
       "disposition": "modeled",
       "reason": "Exercises extraction, markers, filters, removal and metadata.",
       "models": [
@@ -1157,7 +1170,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1182,7 +1196,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1207,7 +1222,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1232,7 +1248,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1240,7 +1257,7 @@
     },
     {
       "path": "internal/aws/provision/node_compat.cjs",
-      "sha256": "2b4dc7fca00324781e05511edcb3fe3df440c4dab2e7df089b56e306c6c7edb9",
+      "sha256": "0615560e6e556b7d67b6db965b5c941a385d6b45ed2f05469529cad81e4c9e31",
       "disposition": "modeled",
       "reason": "Runs inside the emulator's functions and adds APIs that their runtime lacks. It holds no simulator state.",
       "models": [
@@ -1257,7 +1274,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1282,7 +1300,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1290,7 +1309,7 @@
     },
     {
       "path": "internal/aws/provision/pydantic_core.py",
-      "sha256": "c87e6e5a0041875425244b1cb90f975ceb3976c76e634a2eb775b25b2c88d8b1",
+      "sha256": "ca3caa6639a0f3515455529ea696f37d5cce634095a66a9b6bda0398ab4f7e80",
       "disposition": "modeled",
       "reason": "Implements the pydantic_core module that the emulator's Lambda loads in place of the native one.",
       "models": [
@@ -1307,7 +1326,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1332,7 +1352,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1357,7 +1378,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1382,7 +1404,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1390,7 +1413,7 @@
     },
     {
       "path": "internal/aws/provision/template.go",
-      "sha256": "181ae13e2d52f6a5dead95eeec6170332fa4f36d4ba944ef1d892ab35d47590a",
+      "sha256": "86adaa5024005c5408618361a16905d02bbd1af9f2d1003e432827dbf8d9a8b7",
       "disposition": "modeled",
       "reason": "Lists the resource types that Tenka can prepare, reads a template, changes only the references the emulator cannot resolve and seals the original text.",
       "models": [
@@ -1407,7 +1430,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         },
@@ -1427,7 +1451,7 @@
     },
     {
       "path": "internal/aws/provision/template_test.go",
-      "sha256": "38214e2ceaf6144109986523ac3469d85e8faa34da474841389d381957b69e70",
+      "sha256": "e678f6186d2ea2a5b83b0569ef64eeca022c55c4e98865b1ef83d1b6a8eb7760",
       "disposition": "modeled",
       "reason": "Exercises template parsing, selection and restoration.",
       "models": [
@@ -1444,7 +1468,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1452,9 +1477,9 @@
     },
     {
       "path": "internal/aws/provision_channel.go",
-      "sha256": "e0bfe51bcc369ca3356df68d54dcb0f788e34ef28665d0666b4354f8f274f4e5",
+      "sha256": "f2b020c8f9a1b0892645015cb1897ec71b796ff553264f650f8be5cbe6922c83",
       "disposition": "modeled",
-      "reason": "Answers custom resource requests from the pinned emulator after confirming the change. A change of a pool waits while a sign-in has changed one.",
+      "reason": "Answers custom resource requests from the pinned emulator after confirming the change. A request that does not come from a prepared template ends no other work. A change of a stack that is not at rest needs the queue. A change of a pool waits while a sign-in has changed one.",
       "models": [
         {
           "id": "StackPreparation",
@@ -1469,7 +1494,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         },
@@ -1485,13 +1511,13 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
     {
       "path": "internal/aws/provision_deployment.go",
-      "sha256": "c0d5c08cbb6e934120f343b526cfdae39903608041504e9e07e479d7eb34da00",
+      "sha256": "3b3ccd72cf534d51955650e8072d66696827d49523450e261b49babc8a7557bf",
       "disposition": "modeled",
       "reason": "Performs a confirmed bucket deployment within the permissions of its function's role, and tags a confirmed scalable target.",
       "models": [
@@ -1508,7 +1534,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1516,7 +1543,7 @@
     },
     {
       "path": "internal/aws/provision_deployment_test.go",
-      "sha256": "322c261f2111a51686d60bbe88e71efd331038810d7822d51580251a7b3618bd",
+      "sha256": "9ac7c8fabfc404a3081ef3d8b8e73fd6dab78a54416e6cf006eeaf25cfe2adf6",
       "disposition": "modeled",
       "reason": "Exercises deployments, refusals and tags against a fake emulator.",
       "models": [
@@ -1533,7 +1560,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1541,7 +1569,7 @@
     },
     {
       "path": "internal/aws/provision_requests_test.go",
-      "sha256": "528f9e3cc62fa2aa97e72ebbd8860dda13a582bae40625991889175c646e3db2",
+      "sha256": "152b3b5405a4c32ac62e424f165f54ed330bb1dd0ff5668c39ecbd1f0e2fc39d",
       "disposition": "modeled",
       "reason": "Exercises the time, the order, the copies and the limits of custom resource requests.",
       "models": [
@@ -1558,7 +1586,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1566,7 +1595,7 @@
     },
     {
       "path": "internal/aws/provision_stacks.go",
-      "sha256": "9e22856918527f9a0488b27e093d68db27748396afd1b04a51d464e2eb6f07bf",
+      "sha256": "fb8ea03f7213b80434e3d450b1f19554d7f846034817255bb3b188c0d6e1590d",
       "disposition": "modeled",
       "reason": "Verifies the caller, supplies missing content and prepares the request before the stack exists.",
       "models": [
@@ -1583,7 +1612,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1591,7 +1621,7 @@
     },
     {
       "path": "internal/aws/provision_stacks_test.go",
-      "sha256": "cfdd6b23406273dc5a3deef02230606a8302d352d841bc9d72d1aeff6d4c19c0",
+      "sha256": "4f3fea06e0452a1b13c5bf9e610321b19eb3f224b84cc6832122ab3c4abafdcb",
       "disposition": "modeled",
       "reason": "Exercises preparation, refusals, caller identity and the custom resource exchange.",
       "models": [
@@ -1608,7 +1638,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1616,7 +1647,7 @@
     },
     {
       "path": "internal/aws/role_policies.go",
-      "sha256": "905750f5c86d4257a4dcb2e156298f75a4e47f39b63087107da677fa8885ada9",
+      "sha256": "c14bcd82f1f4c7805592a3c3abc089e55d692067d8d29f53f86bcdd3f299a3e4",
       "disposition": "modeled",
       "reason": "Asks the emulator's IAM whether a role may act on a resource, and refuses policies whose conditions it cannot state.",
       "models": [
@@ -1633,7 +1664,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1658,7 +1690,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1666,7 +1699,7 @@
     },
     {
       "path": "internal/aws/routed_edge.go",
-      "sha256": "d8c7a685eaf085690f9878ddc226f1c7eff80bf9366fcd150e01d43d7542cc25",
+      "sha256": "f3b9158d5419d077ea5030eab4606314c8704943d20569f40a161b509c176715",
       "disposition": "modeled",
       "reason": "A read of a web ACL waits for a changing stack only as long as its caller. Ownership is unchanged.",
       "models": [
@@ -1683,7 +1716,38 @@
             "FencedStackDeletion",
             "SnapshotOwnership",
             "NoForgottenLog",
-            "SilenceKeepsStack"
+            "SilenceKeepsStack",
+            "ExecutedOnce",
+            "NoForgottenStack",
+            "DeliveredDeletion"
+          ],
+          "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_edge_plan.go",
+      "sha256": "24d39f3452cbcef5131d3f4f8da1859d808f12370c6e6210bb5ff1c61d6032b0",
+      "disposition": "modeled",
+      "reason": "Reads the text of a composite template with the reader that Tenka also uses to prepare it, so both see the same document. Which resources it takes out is unchanged.",
+      "models": [
+        {
+          "id": "RoutedStackOwnership",
+          "properties": [
+            "BoundChangeIdentity",
+            "ReadyPhysicalBindings",
+            "PrevalidatedPolicy",
+            "NoCrossAdoption",
+            "VerifiedLoggingOwner",
+            "AtomicPublication",
+            "OwnLogRemoval",
+            "FencedStackDeletion",
+            "SnapshotOwnership",
+            "NoForgottenLog",
+            "SilenceKeepsStack",
+            "ExecutedOnce",
+            "NoForgottenStack",
+            "DeliveredDeletion"
           ],
           "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
         }
@@ -1708,7 +1772,10 @@
             "FencedStackDeletion",
             "SnapshotOwnership",
             "NoForgottenLog",
-            "SilenceKeepsStack"
+            "SilenceKeepsStack",
+            "ExecutedOnce",
+            "NoForgottenStack",
+            "DeliveredDeletion"
           ],
           "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
         }
@@ -1716,7 +1783,7 @@
     },
     {
       "path": "internal/aws/routed_federation_test.go",
-      "sha256": "61fc0df0733d293981160fa74f7d51933f0fb026643de6c58904377c3865634d",
+      "sha256": "8b2668993e327acdfedde1135bdcafe7841f08f1ad29cd76ace4edfa5095032d",
       "disposition": "modeled",
       "reason": "Exercises sign-in, sign-out and their failures against a fake emulator.",
       "models": [
@@ -1732,13 +1799,13 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
     {
       "path": "internal/aws/routed_import_test.go",
-      "sha256": "e05bcb74bc9f131b9a79aa82204001b486f74b1bae8a6e43bf111a7cc89c6e03",
+      "sha256": "854005b678f6a13fac22bf46c5e513cf72ae17087af590ed1584af6fff9b7549",
       "disposition": "modeled",
       "reason": "Exercises the emulator's import job, its outcomes and its failures.",
       "models": [
@@ -1754,13 +1821,13 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
     {
       "path": "internal/aws/routed_pool_mfa.go",
-      "sha256": "fcc2a34231cbc2e4643cf3f09ff3ee1dd38934ca9de3f82c6773a1c9ca1bb306",
+      "sha256": "ed27a4351f7e768891a406de48295810cfea0e891a0736bc46b1e0a03d0aa8db",
       "disposition": "modeled",
       "reason": "The policy write of a created pool waits while a sign-in has changed a pool. Its order and readback are unchanged. A call without an answer leaves the stack pending instead of rolling it back.",
       "models": [
@@ -1789,13 +1856,13 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
     {
       "path": "internal/aws/routed_pool_mfa_test.go",
-      "sha256": "cb23da56ee03dd5eb0979279a94b68ce1ac5c375960bdb0acd9c9ad253f90a9a",
+      "sha256": "59219a3490fb63482931e5e0883dfdad65aa429094133a7df14b337da4ed65b6",
       "disposition": "modeled",
       "reason": "Tests that a missing or incomplete answer keeps the stack pending and that a refusal rolls it back.",
       "models": [
@@ -1816,9 +1883,9 @@
     },
     {
       "path": "internal/aws/routed_role.go",
-      "sha256": "06842c85e186e4df24955250777621726d840ba01aa595b1c360e7fb65bbb134",
+      "sha256": "66aae5155be299ae8a66f236ea52105b9620a8ccebf6828b8fae4cdc22b35d97",
       "disposition": "modeled",
-      "reason": "Keeps a role's signing key while CloudFormation belongs to the AWS Emulator, also without a type for Tenka, verifies each stack request with it, and signs a changed request as the same role. Role requests wait while a sign-in has changed a pool.",
+      "reason": "Keeps a role's signing key while CloudFormation belongs to the AWS Emulator, also without a type for Tenka, verifies each stack request with it, and signs a changed request as the same role. Role requests wait while a sign-in has changed a pool. Metadata headers of an object go on only if the role has signed them.",
       "models": [
         {
           "id": "DelegatedRoleRouting",
@@ -1849,7 +1916,7 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         },
         {
           "id": "StackPreparation",
@@ -1864,7 +1931,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1872,7 +1940,7 @@
     },
     {
       "path": "internal/aws/routed_role_test.go",
-      "sha256": "0b7b27572fd2c834af07a9b3cbedd5f90b54441218678529ce8f891db0b0968e",
+      "sha256": "a3723e14b75182d1ddaddddf8c58dc2e54c94494a64d2a60978b3afc01e18b33",
       "disposition": "modeled",
       "reason": "Exercises the binding, the expiry and the order of the checks of a role's request.",
       "models": [
@@ -1906,7 +1974,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1948,7 +2017,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         }
@@ -1956,7 +2026,7 @@
     },
     {
       "path": "internal/aws/routed_signin.go",
-      "sha256": "faeefe9ff5e2f52971fcb5521a7382f3d63fcb676fb86ffaf8c16b6539028b8b",
+      "sha256": "1431ef6555aa11b6dc613c4ac6e333b0756862687a9b8aae4a4d125a76885b0d",
       "disposition": "modeled",
       "reason": "Lets the sign-in reach the emulator's pools and triggers with the operator's identity, holds other pool calls back meanwhile, and restores a lifted MFA requirement at the start.",
       "models": [
@@ -1972,13 +2042,13 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
     {
       "path": "internal/aws/routed_signin_test.go",
-      "sha256": "d10332aa0eb82a5be8bc6f5611a462ffaa80e36e1600b3229e0b9dcaa5d81cae",
+      "sha256": "e69c3a42010a1f05f0bc40c1b0623319ed0aad4fb38ca83caf0f13fdca710e17",
       "disposition": "modeled",
       "reason": "Exercises the policy, the redirect, the waiting calls and the restoration at startup.",
       "models": [
@@ -1994,7 +2064,7 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
@@ -2016,13 +2086,82 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_stack_life_test.go",
+      "sha256": "bdbefcb8869b1bae7e235912f40fe5a3085c78ce85096ab78861185e35afb088",
+      "disposition": "modeled",
+      "reason": "Leaves out the answer to each step of a composite stack, from its creation to its deletion, and checks what the next request sends, shows and refuses. A deletion or a rollback waits for the queue.",
+      "models": [
+        {
+          "id": "RoutedStackOwnership",
+          "properties": [
+            "BoundChangeIdentity",
+            "ReadyPhysicalBindings",
+            "PrevalidatedPolicy",
+            "NoCrossAdoption",
+            "VerifiedLoggingOwner",
+            "AtomicPublication",
+            "OwnLogRemoval",
+            "FencedStackDeletion",
+            "SnapshotOwnership",
+            "NoForgottenLog",
+            "SilenceKeepsStack",
+            "ExecutedOnce",
+            "NoForgottenStack",
+            "DeliveredDeletion"
+          ],
+          "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
+        },
+        {
+          "id": "RoutedPoolMFA",
+          "properties": [
+            "ExplicitCreate",
+            "NewPoolOnly",
+            "EmptyInventory",
+            "AcknowledgedWrite",
+            "ExactReadback",
+            "RollbackFence",
+            "SilenceKeepsStack"
+          ],
+          "limits": "Finite safety checks for a serialized creation. Plan validation, pool ownership, client inventory and provider responses are symbolic. The model excludes concurrent changes, wire encoding, IAM, actual TOTP enrollment and sign-in, cleanup progress, restart recovery and equivalence to the Go implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_stack_plan.go",
+      "sha256": "d7f2e061a93ad7fde69a5e8372698000dbcc381bbf8ab1d00854a57e3abbaf74",
+      "disposition": "modeled",
+      "reason": "Reads the text of a composite template with the reader that Tenka also uses to prepare it, so both see the same document. Which logging configurations it takes out is unchanged.",
+      "models": [
+        {
+          "id": "RoutedStackOwnership",
+          "properties": [
+            "BoundChangeIdentity",
+            "ReadyPhysicalBindings",
+            "PrevalidatedPolicy",
+            "NoCrossAdoption",
+            "VerifiedLoggingOwner",
+            "AtomicPublication",
+            "OwnLogRemoval",
+            "FencedStackDeletion",
+            "SnapshotOwnership",
+            "NoForgottenLog",
+            "SilenceKeepsStack",
+            "ExecutedOnce",
+            "NoForgottenStack",
+            "DeliveredDeletion"
+          ],
+          "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
         }
       ]
     },
     {
       "path": "internal/aws/routed_stack_resources.go",
-      "sha256": "97c33af9234498b9c367835e0d95f96a52d12cf3e77642855ada3c09335a0e4b",
+      "sha256": "b1997bc442da8df8494299843992db482083563d50a7324e9c83273b238d0260",
       "disposition": "modeled",
       "reason": "Confirms the resources of a stack that the emulator has finished, in the request that created it or in a later read. Only a complete refusal, a conflict or a deletion rolls it back.",
       "models": [
@@ -2039,7 +2178,10 @@
             "FencedStackDeletion",
             "SnapshotOwnership",
             "NoForgottenLog",
-            "SilenceKeepsStack"
+            "SilenceKeepsStack",
+            "ExecutedOnce",
+            "NoForgottenStack",
+            "DeliveredDeletion"
           ],
           "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
         }
@@ -2047,7 +2189,7 @@
     },
     {
       "path": "internal/aws/routed_stack_wait_test.go",
-      "sha256": "ea6751482bdfa60a89bac225b95c914f6b6db4274a937e621fcf2268928034ff",
+      "sha256": "2036cae9c3df5eb20c982188f53087818f7bd16542e9a1eaaddd243a5a41b6be",
       "disposition": "modeled",
       "reason": "Exercises stacks that outlast their caller, and requests that wait behind them.",
       "models": [
@@ -2064,7 +2206,10 @@
             "FencedStackDeletion",
             "SnapshotOwnership",
             "NoForgottenLog",
-            "SilenceKeepsStack"
+            "SilenceKeepsStack",
+            "ExecutedOnce",
+            "NoForgottenStack",
+            "DeliveredDeletion"
           ],
           "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
         }
@@ -2072,9 +2217,9 @@
     },
     {
       "path": "internal/aws/routed_stacks.go",
-      "sha256": "1f59dcf3eb5ef80cb4c036bb5f28912cb8d69a3e423ebc3bdc008271916e9d1b",
+      "sha256": "a566773d7d9b1f8faf2ddb63c16857722e6dbb492dd261b79bda5fe84b2403e1",
       "disposition": "modeled",
-      "reason": "Prepares the delegated part of a composite stack before the emulator creates it. A stack that the emulator still creates can be deleted, and a later read confirms it. Waiting requests end with their caller.",
+      "reason": "Prepares the delegated part of a composite stack before the emulator creates it. A creation or an execution without an answer keeps the plan: the next request sends the same creation again, or looks at the stack before it repeats the execution. Every deletion first makes sure that the requests of the stack arrive. Waiting requests end with their caller.",
       "models": [
         {
           "id": "RoutedStackOwnership",
@@ -2089,7 +2234,10 @@
             "FencedStackDeletion",
             "SnapshotOwnership",
             "NoForgottenLog",
-            "SilenceKeepsStack"
+            "SilenceKeepsStack",
+            "ExecutedOnce",
+            "NoForgottenStack",
+            "DeliveredDeletion"
           ],
           "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
         },
@@ -2119,7 +2267,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         },
@@ -2135,7 +2284,7 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
@@ -2158,7 +2307,10 @@
             "FencedStackDeletion",
             "SnapshotOwnership",
             "NoForgottenLog",
-            "SilenceKeepsStack"
+            "SilenceKeepsStack",
+            "ExecutedOnce",
+            "NoForgottenStack",
+            "DeliveredDeletion"
           ],
           "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
         }
@@ -2183,7 +2335,10 @@
             "FencedStackDeletion",
             "SnapshotOwnership",
             "NoForgottenLog",
-            "SilenceKeepsStack"
+            "SilenceKeepsStack",
+            "ExecutedOnce",
+            "NoForgottenStack",
+            "DeliveredDeletion"
           ],
           "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation."
         }
@@ -2191,7 +2346,7 @@
     },
     {
       "path": "internal/aws/service_routes.go",
-      "sha256": "ef7f3707a7bf397aa1bc3734541e88e23dbbe77a8ef32212013fe71244e16cac",
+      "sha256": "dc06bdd39fc52b70d9a7f993c9a783be2534da99adf97b020046e62e1e8bc553",
       "disposition": "modeled",
       "reason": "Checks the optional sign-in route at startup, holds user pool requests back while a sign-in has changed a pool, prepares stack requests before they are sent and shows the original of a sealed template. It also gives a stack operation the time that its preparation needs, with the usual limit for the call to the emulator after it, and forwards metadata headers to Amazon S3 only. The choice of the backend, which AWSDelegationPolicy describes, is unchanged. No model covers the deadlines and the headers; Go tests do.",
       "models": [
@@ -2208,7 +2363,8 @@
             "HonestAnswer",
             "AnsweredBeforeAck",
             "OwnPoolOnly",
-            "ServedStack"
+            "ServedStack",
+            "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
         },
@@ -2236,13 +2392,52 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/aws_routes_test.go",
+      "sha256": "39b06f7db640d75d940dc7a9a95fa34defc193003317918d146a3fac0a23c628",
+      "disposition": "modeled",
+      "reason": "Tests through one configured server who sees the delegated services and who can read their lists, and that a refused caller causes no call of the emulator.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "b53bda504c1fdbecf6ba33e8268ad08cde7ea4e99ba9089f2d4273c3ff2ab8bb",
+      "disposition": "modeled",
+      "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "f36753a79dc063e5b46ba784d3cefc80d3eb522bc1859ae3d7d0cc55e5c69681",
+      "sha256": "eb26e1ebe144358e4f9156fcdf6066e1187a4ffdeed6ab2f0cccb5b6cf98e940",
       "disposition": "formal-infrastructure",
       "reason": "Requires the three models, their invariants and their negative controls.",
       "models": []
@@ -2256,35 +2451,35 @@
     },
     {
       "path": "test/ci/release_pipeline.py",
-      "sha256": "a990c5498654117d594e5c704239a79da413a2b09225ffb37e5973816c56df89",
+      "sha256": "52ac77033ba1acecc087295acccec062171f9f6049f2c6fad8ca5f94294f8cae",
       "disposition": "test-support",
       "reason": "Follows the steps of the workflow that the Lambda comparison tests extend.",
       "models": []
     },
     {
       "path": "test/lambda/node-compat.test.mjs",
-      "sha256": "98eefd4be56dd1f15729c80d300c47bdb38eb45b640dab98f2de047830d1c6bb",
+      "sha256": "6d3eac634fcccfd691a751d87c9abdbd0257f971427bc6c3a279cc29c3f15c9e",
       "disposition": "test-support",
       "reason": "Compares the added Node.js APIs with the originals.",
       "models": []
     },
     {
       "path": "test/lambda/pydantic_drawn.py",
-      "sha256": "0243156ef5a598fa9ebd30bb808b9b3d41e97095b38c48fbe59eb0f6302aec22",
+      "sha256": "2a8fe13ca7f292731903bfa69a1621fef459bbe1ede2c98b587e99b82a2711db",
       "disposition": "test-support",
       "reason": "Draws random schemas and values for the comparison test.",
       "models": []
     },
     {
       "path": "test/lambda/pydantic_schemas.py",
-      "sha256": "6593f37bf30b290cc4f74b2bf74df6bb96da66bf2397e74d40c14f3fd0df6239",
+      "sha256": "1a2a5837a3a04661ac4cffa651f8239820dab3feade2971911d193459c5eb927",
       "disposition": "test-support",
       "reason": "Generates the random schemas and values of the comparison test.",
       "models": []
     },
     {
       "path": "test/lambda/pydantic_written.py",
-      "sha256": "85cfc235659733afa61165b7e38ad7180ba731f33a1b1c2783d8990e43367dab",
+      "sha256": "fc1fc67aae3dbd51c2fa8c193545d5fa6e29b5e91672082da608c9173e69a990",
       "disposition": "test-support",
       "reason": "Lists the written cases of the comparison test.",
       "models": []
@@ -2305,10 +2500,181 @@
     },
     {
       "path": "test/lambda/test_pydantic_core.py",
-      "sha256": "d037e4471ce4e39e3963fe7efc10e420ce2977f9e5727052d5c8e93cdaaa3d21",
+      "sha256": "63a112438f7130120c9435ae5a0b5bdded53b3289c6b595c83ebd3a3c2183b65",
       "disposition": "test-support",
       "reason": "Compares the Python replacement with the original module.",
       "models": []
+    },
+    {
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "276533d5cf3ee6ae77777efa646e42b2e588b34236a52b45ee2d8c3b5831b669",
+      "disposition": "modeled",
+      "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "a2192f2464e51cfc76156cc533e93d71b21cab2625901c54ebb2f3ed3b5f6361",
+      "disposition": "modeled",
+      "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/catalog.jsx",
+      "sha256": "00c9be2d7ad6dd79b75544ed06b70fba2bfebd4da283a0e747becb334fcf16e7",
+      "disposition": "modeled",
+      "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/emulator-resources.jsx",
+      "sha256": "a608f562bdd03cea61a2e982344602ba71eaab942aa1488fd04fb3898d5d2200",
+      "disposition": "modeled",
+      "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/emulator-resources.mjs",
+      "sha256": "8c9d8ef0f24f869b5e6d6775e853aed132f6fca86683f9c38ed8697e301cddf7",
+      "disposition": "modeled",
+      "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/global-navigation.jsx",
+      "sha256": "0c1890e3cc3dc65182ca6df2b48362d9510f00286df6f21a7f820f031d30e757",
+      "disposition": "modeled",
+      "reason": "Describes a delegated service in the menu by its list, also to assistive technology. No request or state changes.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/main.jsx",
+      "sha256": "88a594492dd0d1b677e229bd1681885d84996fdb34569ffb6a901fdc16954f02",
+      "disposition": "modeled",
+      "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/request-failure.mjs",
+      "sha256": "5cecc0bc06e6c213f16b2d155bc27845caed039887e25bfe4908254a80feb4cc",
+      "disposition": "modeled",
+      "reason": "Adds the HTTP status to the error of a request, so that a page can tell a stack that still changes from an emulator that does not answer. The message and the code are unchanged.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/test/emulator-resources.test.mjs",
+      "sha256": "7ef781aa84ff7a47ac666cf0af3b2f11e8e1ff9fd7873d96701a822fc9738888",
+      "disposition": "modeled",
+      "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
+        }
+      ]
     }
   ]
 }

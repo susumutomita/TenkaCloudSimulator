@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"strings"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -30,9 +30,8 @@ func planRoutedStack(template string) (string, []routedStackLeaf, error) {
 		}
 		return "", nil, errors.New("routed stack exceeds the template byte limit")
 	}
-	decoder := yaml.NewDecoder(strings.NewReader(template))
-	var doc, extra yaml.Node
-	if decoder.Decode(&doc) != nil || len(doc.Content) != 1 || decoder.Decode(&extra) != io.EOF {
+	doc, err := provision.Document([]byte(template))
+	if err != nil {
 		if !hint {
 			return template, nil, nil
 		}
@@ -117,7 +116,7 @@ func planRoutedStack(template string) (string, []routedStackLeaf, error) {
 	if routedStackReferencesLeaf(root, "", removed) {
 		return "", nil, errors.New("routed stack cannot transform or refer to a delegated logging resource")
 	}
-	remaining, err := routedStackEncode(template, &doc, removed)
+	remaining, err := routedStackEncode(template, doc, removed)
 	if err != nil || len(remaining) > stackIntrinsicStringBytes {
 		return "", nil, errors.New("could not preserve a bounded backend template")
 	}

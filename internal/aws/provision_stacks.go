@@ -373,12 +373,15 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 	if template.Nested() {
 		return nil, errors.New("tenka cannot provision resources inside a nested stack. Give every resource type to aws or flatten the stack")
 	}
-	if input.update && template.Succeeds() {
-		present, err := s.emulator.presentTemplate(ctx, region, cfnFields("GetTemplate", stack))
-		if err == nil && present != nil {
-			err = template.Succeed(present, s.types)
+	var present []byte
+	deep := s.provisions(provision.PathType) && template.HasDeepPaths()
+	if input.update && (template.Succeeds() || deep) {
+		if present, err = s.emulator.presentTemplate(ctx, region, cfnFields("GetTemplate", stack)); err != nil {
+			return nil, err
 		}
-		if err != nil {
+	}
+	if present != nil && template.Succeeds() {
+		if err := template.Succeed(present, s.types); err != nil {
 			return nil, err
 		}
 	}
@@ -430,7 +433,10 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 	}
 	counted := template.CountLocalHosts(s.types)
 	if !adapted && !replaced && !connected && !dropped && !counted && len(custom) == 0 && len(replacements) == 0 {
-		return nil, nil
+		if present == nil || !deep {
+			return nil, nil
+		}
+		return s.keepParents(ctx, region, stack, template, present, nil, input)
 	}
 	topic := ""
 	if len(custom) != 0 {
@@ -441,7 +447,61 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		}
 		topic = "arn:aws:sns:" + region + ":" + account + ":" + provisionName
 	}
-	return template.Render(s.types, replacements, custom, topic, stack, s.emulator.secret)
+	rendered, err := template.Render(s.types, replacements, custom, topic, stack, s.emulator.secret)
+	if err != nil || present == nil || !deep {
+		return rendered, err
+	}
+	return s.keepParents(ctx, region, stack, template, present, rendered, input)
+}
+
+// keepParents completes the template of an update for a stack with paths that
+// the emulator cannot plan. rendered is what the update would send without it,
+// or nil for the source. If the stack has just that already, it stays without
+// the change, so that CloudFormation still answers that there is none.
+func (s *stackProvisioner) keepParents(ctx context.Context, region, stack string, template *provision.Template, present, rendered []byte, input stackInput) ([]byte, error) {
+	if len(input.given) == 0 && (bytes.Equal(rendered, present) || rendered == nil && template.Is(present)) {
+		return rendered, nil
+	}
+	ids, err := s.emulator.pathIDs(ctx, region, stack)
+	if err != nil {
+		return nil, err
+	}
+	if kept, err := template.KeepParents(present, ids); err != nil || !kept {
+		return rendered, err
+	}
+	return template.Render(s.types, nil, nil, "", stack, s.emulator.secret)
+}
+
+// pathIDs returns the physical IDs of the parts of API paths that the stack has.
+func (e *localEmulator) pathIDs(ctx context.Context, region, stack string) (map[string]string, error) {
+	ids := map[string]string{}
+	question := cfnFields("ListStackResources", stack)
+	for seen := map[string]bool{}; ; {
+		data, status, err := e.query(ctx, region, "cloudformation", question)
+		var answer struct {
+			Result *struct {
+				Resources []stackResource `xml:"StackResourceSummaries>member"`
+				NextToken string
+			} `xml:"ListStackResourcesResult"`
+		}
+		if err != nil {
+			return nil, err
+		}
+		if status != http.StatusOK || xml.Unmarshal(data, &answer) != nil || answer.Result == nil || seen[answer.Result.NextToken] {
+			return nil, fmt.Errorf("cannot read the resources of the stack %s (HTTP %d)", stack, status)
+		}
+		for _, resource := range answer.Result.Resources {
+			if resource.Type == provision.PathType && strings.HasSuffix(resource.Status, "_COMPLETE") && resource.Status != "DELETE_COMPLETE" {
+				ids[resource.Logical] = resource.Physical
+			}
+		}
+		next := answer.Result.NextToken
+		if next == "" {
+			return ids, nil
+		}
+		seen[next] = true
+		question.Set("NextToken", next)
+	}
 }
 
 // connectBuilds prepares what Tenka needs to run the builds of a stack: tasks
@@ -875,24 +935,38 @@ func (c signer) verify(r *http.Request, sig sdkSignature, body []byte, now time.
 	return err == nil && hmac.Equal(provided, expected)
 }
 
-// restoreTemplate returns a GetTemplate response with the caller's own text if
-// the operator's key sealed the prepared one.
-func restoreTemplate(response []byte, key string) []byte {
-	const open, end = "<TemplateBody>", "</TemplateBody>"
-	start := bytes.Index(response, []byte(open))
-	stop := bytes.LastIndex(response, []byte(end))
-	if start < 0 || stop < start+len(open) {
-		return response
+// restoreTemplate returns the response to a GetTemplate question with the
+// caller's own text if the operator's key sealed the prepared one. A transform
+// changes the prepared text, so its seal fits only the one of the original
+// stage. The caller asks for that one, too, unless the question names a stage.
+func (e *localEmulator) restoreTemplate(ctx context.Context, caller signer, region string, question url.Values, response []byte) ([]byte, error) {
+	text, start, stop := templateBody(response)
+	source, sealed := provision.Original(text, e.secret)
+	if !sealed && !question.Has("TemplateStage") && provision.Prepared(text) {
+		question.Set("TemplateStage", "Original")
+		answer, status, err := readEmulator(e.signed(ctx, caller, region, "cloudformation", http.MethodPost, "/", nil, []byte(question.Encode())))
+		if err != nil || status != http.StatusOK {
+			return nil, fmt.Errorf("cannot read the original template: HTTP %d, %v", status, err)
+		}
+		text, _, _ = templateBody(answer)
+		source, sealed = provision.Original(text, e.secret)
 	}
+	if !sealed {
+		return response, nil
+	}
+	return slices.Concat(response[:start], []byte(xmlText(string(source))), response[stop:]), nil
+}
+
+// templateBody returns the template in a GetTemplate response, if there is one,
+// and where its text starts and stops.
+func templateBody(response []byte) (text []byte, start, stop int) {
+	const open, end = "<TemplateBody>", "</TemplateBody>"
+	start, stop = bytes.Index(response, []byte(open)), bytes.LastIndex(response, []byte(end))
 	var body struct {
 		Text string `xml:",chardata"`
 	}
-	if xml.Unmarshal(response[start:stop+len(end)], &body) != nil {
-		return response
+	if start < 0 || stop < start+len(open) || xml.Unmarshal(response[start:stop+len(end)], &body) != nil {
+		return nil, 0, 0
 	}
-	source, ok := provision.Original([]byte(body.Text), key)
-	if !ok {
-		return response
-	}
-	return slices.Concat(response[:start+len(open)], []byte(xmlText(string(source))), response[stop:])
+	return []byte(body.Text), start + len(open), stop
 }

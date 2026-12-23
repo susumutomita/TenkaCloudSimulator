@@ -18,6 +18,7 @@ import (
 // An existing service provider owns the signing key and the callback. This
 // launcher starts just the IdP. No user pool or management API is provisioned.
 func runEntraSAML(parent context.Context, args []string, output io.Writer) (result error) {
+	defer reportBrokenPipes()()
 	flags := flag.NewFlagSet("entra-saml", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	dir := flags.String("fixture-dir", "", "new absolute directory inside a private directory")
@@ -102,11 +103,11 @@ func serveEntraSAML(parent context.Context, files *runFiles, output io.Writer, s
 	if err != nil {
 		return errors.New("could not create isolated SAML TLS material")
 	}
-	if err = localSAMLSetupWrite(files.root, "local-ca.pem", ca); err != nil {
+	if err = files.write("local-ca.pem", ca); err != nil {
 		return err
 	}
 	if registration == nil {
-		if err = localSAMLSetupWrite(files.root, "login-code", []byte(code+"\n")); err != nil {
+		if err = files.write(signInCodeFile, []byte(code+"\n")); err != nil {
 			return err
 		}
 	}
