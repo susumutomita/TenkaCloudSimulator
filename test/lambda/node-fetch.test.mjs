@@ -247,12 +247,15 @@ test("addresses are right with the emulator's URL", async () => {
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const host = `127.0.0.1:${server.address().port}`;
-  const texts = ["https://x.example", "https://x.example/a/b/..", "https://x.example/a/b/.", "HTTPS://X.Example:443/a b/\u00e9?b=c=d&a=1&b=%20+ \u3042#p", "http://x.example:80/a/./b/../../c/..?", "http://x.example:81/..", "https://x.example/%7Ea?q=\"<>#\u00e9"];
+  const texts = ["https://x.example", "https://x.example/a/b/..", "https://x.example/a/b/.", "HTTPS://X.Example:443/a b/\u00e9?b=c=d&a=1&b=%20+ \u3042#p", "http://x.example:80/a/./b/../../c/..?", "http://x.example:81/..", "https://x.example/%7Ea?q=\"<>#\u00e9", "\0 \u001fhttps://x.example/a\u001f \0"];
   const joined = ["next", "http:/abs", "http:next", "/abs?q", "?a=b=c&d", "../../up", `//${host}/other`, `http://${host}/a?b`, "#part", "", "\\abs\\..\\c?d\\e", "a\\b", "http:\\abs", `/\\${host}/other`, `\\\\${host}\\other`, `http:\\\\${host}\\a?b\\c`];
   globalThis.URL = PlainURL;
   try {
     assert.deepEqual(texts.map(text => new Request(text).url.replace(/\?$/, "")), texts.map(text => new native(text).href.replace(/\?$/, "")));
     assert.throws(() => new Request("http:///path"), {message: "Failed to parse URL from http:///path"});
+    const started = performance.now(), gap = " ".repeat(2e5);
+    assert.equal(new Request(`https://x.example/a${gap}b`).url, `https://x.example/a${"%20".repeat(gap.length)}b`);
+    assert.ok(performance.now() - started < 5000, "a long gap in an address takes too long");
     for (const to of joined) {
       const start = `http://${host}/dir/page?to=${encodeURIComponent(to)}`;
       const response = await fetch(start, {redirect: ["#part", ""].includes(to) ? "manual" : "follow"});

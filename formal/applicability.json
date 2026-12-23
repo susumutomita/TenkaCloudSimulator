@@ -143,7 +143,7 @@
     },
     {
       "path": "internal/aws/provision/node_fetch.cjs",
-      "sha256": "eb13ba535778d0753480841dd69f59008be8f6c42548d26bd5df5cb0d885fe1a",
+      "sha256": "ba97625f0a7a5c564a03c6db294cba1f6143b34fe2c9964423e5e039dd40a7e5",
       "disposition": "modeled",
       "reason": "Adds Request, Response, Headers and FormData. It runs inside the emulator's functions and holds no simulator state.",
       "models": [
@@ -289,7 +289,7 @@
     },
     {
       "path": "test/lambda/node-fetch.test.mjs",
-      "sha256": "35b9f3a5c2f7e9917418ce4f62e629d316c0d392a0fcbac779bf32281d2e5847",
+      "sha256": "adeb411dfcde9e6b83e250b944fb735ce0bc0bbc2751149c8d6b949f77f1a91c",
       "disposition": "test-support",
       "reason": "Compares the Fetch API with that of Node.js.",
       "models": []
@@ -310,7 +310,7 @@
     },
     {
       "path": "test/lambda/node-stream-cases.cjs",
-      "sha256": "d09f32fcbef728cb8fde36f69fbb6dd333a2e153bdcaa75289ec57afe0944cde",
+      "sha256": "61fee7ef01992541bc34b097201434f45de805663e896f119fa7475fd82389cd",
       "disposition": "test-support",
       "reason": "Cases for streams.",
       "models": []
