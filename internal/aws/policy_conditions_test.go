@@ -127,6 +127,10 @@ func TestAStackChangeSettlesTheConditionsOfItsPolicies(t *testing.T) {
 		parts     = `Resource "arn:aws:cognito:us-east-1:000000000000:user-pool-*"`
 	)
 	const (
+		here     = `"Condition":{"StringEquals":{"aws:ResourceAccount":"000000000000"}}`
+		prod     = `"Condition":{"StringEquals":{"aws:RequestTag/env":"prod"}}`
+		vault    = "Resources:\n  Own: {Type: AWS::SecretsManager::Secret, Properties: {Tags: [{Key: team, Value: books}]}}\n"
+		copied   = "  Copy: {Type: AWS::SSM::Parameter, Properties: {Type: String, Value: '{{resolve:secretsmanager:films/db}}'}}\n"
 		variable = `"Resource":"arn:aws:logs:*:*:log-group:/${aws:PrincipalTag/team}/audit*"`
 		twoPools = `
 Resources:
@@ -141,6 +145,12 @@ Resources:
 	other := strings.ReplaceAll(libraryTemplate, "Default: books", "Default: films")
 	more := libraryTemplate + "  Diary: {Type: AWS::Logs::LogGroup, Properties: {Tags: [{Key: other, Value: x}]}}\n"
 	const journal = "Resources: {Journal: {Type: AWS::Logs::LogGroup, Properties: {Tags: [{Key: team, Value: x}]}}}"
+	pool := func(tags string) string {
+		return "Resources: {Readers: {Type: AWS::Cognito::UserPool, Properties: {UserPoolTags: {" + tags + "}}}}"
+	}
+	alarm := func(env string) string {
+		return "Resources: {Late: {Type: AWS::CloudWatch::Alarm, Properties: {Tags: [{Key: env, Value: " + env + "}]}}}"
+	}
 	statement := func(effect, actions, rest string) string {
 		return `{"Effect":"` + effect + `","Action":` + actions + `,` + rest + `}`
 	}
@@ -311,6 +321,51 @@ Resources:
 				`Allow ` + parts + `: cognito-idp:CreateUserPoolClient`, `Deny ` + parts + `: cognito-idp:CreateUserPoolClient`}},
 		"an unconditional permission next to a refusal that nobody can decide": {"", libraryTemplate, []string{
 			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `"cognito-idp:CreateUserPoolClient"`, `"Resource":"*",`+address)}, nil},
+		"the value of a foreign secret": {"", vault + copied, []string{
+			statement("Allow", `["secretsmanager:GetSecretValue","secretsmanager:DeleteSecret"]`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": secretsmanager:DeleteSecret`}},
+		"the value of a foreign secret in the present template": {vault + copied, "", []string{
+			statement("Allow", `["secretsmanager:GetSecretValue","secretsmanager:DeleteSecret"]`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": secretsmanager:DeleteSecret`}},
+		"a secret of the stack alone": {"", vault, []string{
+			statement("Allow", `["secretsmanager:GetSecretValue","secretsmanager:DeleteSecret"]`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": secretsmanager:DeleteSecret secretsmanager:GetSecretValue`}},
+		"a refusal to read some secrets": {"", vault + copied, []string{
+			statement("Allow", `"secretsmanager:DeleteSecret"`, `"Resource":"*",`+existing), statement("Deny", `"secretsmanager:Get*"`, `"Resource":"*",`+foreign)}, nil},
+		"a value from any place in this account": {"", vault + copied, []string{
+			statement("Allow", `"secretsmanager:GetSecretValue"`, `"Resource":"*",`+here)}, nil},
+		"a value with a condition on the caller": {"", journal + "\nParameters: {Key: {Type: 'AWS::SSM::Parameter::Value<String>', Default: /films/key}}", []string{
+			statement("Allow", `["ssm:GetParameters","secretsmanager:GetSecretValue"]`, `"Resource":"*","Condition":{"Bool":{"aws:ViaAWSService":"true"}}`)},
+			[]string{`Allow Resource "*": ssm:GetParameters`}},
+		"a pool that gets a tag which is refused": {pool("team: books"), pool("team: books, env: prod"), []string{
+			statement("Allow", `"cognito-idp:UpdateUserPool"`, `"Resource":"*",`+existing), statement("Deny", `"cognito-idp:UpdateUserPool"`, `"Resource":"*",`+prod)}, nil},
+		"a pool that has such a tag": {pool("team: books, env: prod"), pool("team: books, env: prod"), []string{
+			statement("Allow", `"cognito-idp:UpdateUserPool"`, `"Resource":"*",`+existing), statement("Deny", `"cognito-idp:UpdateUserPool"`, `"Resource":"*",`+prod)}, nil},
+		"a pool that gets another tag": {pool("team: books"), pool("team: books, env: dev"), []string{
+			statement("Allow", `"cognito-idp:UpdateUserPool"`, `"Resource":"*",`+existing), statement("Deny", `"cognito-idp:UpdateUserPool"`, `"Resource":"*",`+prod)},
+			[]string{`Allow Resource "*": cognito-idp:UpdateUserPool`}},
+		"an alarm that loses a tag": {alarm("prod"), alarm("dev"), []string{
+			statement("Allow", `"cloudwatch:PutMetricAlarm"`, `"Resource":"*","Condition":{"Bool":{"aws:ViaAWSService":"true"}}`),
+			statement("Deny", `"cloudwatch:PutMetricAlarm"`, `"Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/env":"prod","aws:RequestTag/env":"dev"}}`)}, nil},
+		"tags that a rollback sets again": {other, libraryTemplate, []string{
+			statement("Allow", `"logs:TagResource"`, `"Resource":"*","Condition":{"StringEquals":{"aws:RequestTag/team":"books"}}`)}, nil},
+		"tags that a rollback removes": {libraryTemplate, other, []string{
+			statement("Allow", `"logs:UntagResource"`, `"Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/team":"books"}}`)}, nil},
+		"a role for a server": {"", libraryTemplate + "  Guest: {Type: AWS::EC2::Instance, Properties: {IamInstanceProfile: admin}}\n", []string{
+			statement("Allow", `"iam:PassRole"`, `"Resource":"*",`+called)}, nil},
+		"an operation that creates two types": {"", `
+Resources:
+  Books: {Type: AWS::DynamoDB::Table, Properties: {Tags: [{Key: team, Value: books}]}}
+  Films: {Type: AWS::DynamoDB::GlobalTable, Properties: {TableName: films}}
+`, []string{statement("Allow", `"dynamodb:CreateTable"`, `"Resource":"*",`+tagged)}, nil},
+		"a time": {"", libraryTemplate, []string{
+			statement("Allow", `"logs:CreateLogGroup"`, `"Resource":"*","Condition":{"Null":{"aws:CurrentTime":"false"}}`),
+			statement("Allow", `"logs:DescribeLogGroups"`, `"Resource":"*","Condition":{"Null":{"aws:EpochTime":"false"}}`)}, nil},
+		"a topic of the stack": {"", "Resources: {News: {Type: AWS::SNS::Topic}, Reader: {Type: AWS::SNS::Subscription, Properties: {TopicArn: !Ref News}}}", []string{
+			statement("Allow", `"sns:Subscribe"`, `"Resource":"*",`+here)},
+			[]string{`Allow Resource "*": sns:Subscribe`}},
+		"a topic that can be in another account": {"", "Resources: {News: {Type: AWS::SNS::Topic}, Reader: {Type: AWS::SNS::Subscription, Properties: {TopicArn: 'arn:aws:sns:us-east-1:111111111111:news'}}}", []string{
+			statement("Allow", `"sns:Subscribe"`, `"Resource":"*",`+here)}, nil},
 		"a stack without pools": {"", journal, []string{
 			statement("Allow", `"cognito-idp:*"`, `"Resource":"arn:aws:cognito-idp:us-east-1:000000000000:userpool/*"`)}, nil},
 	} {
@@ -318,6 +373,17 @@ Resources:
 		slices.Sort(test.want)
 		if !slices.Equal(got, test.want) {
 			t.Errorf("%s:\ngot  %s\nwant %s", name, strings.Join(got, "\n     "), strings.Join(test.want, "\n     "))
+		}
+	}
+}
+
+func TestAStackInAnotherRegionUsesGlobalServicesInTheirOwn(t *testing.T) {
+	const template = "Resources: {Zone: {Type: AWS::Route53::HostedZone, Properties: {Name: example.com}}, Journal: {Type: AWS::Logs::LogGroup}}"
+	for region, want := range map[string]string{"ap-northeast-1": "logs:CreateLogGroup", "us-east-1": "route53:CreateHostedZone"} {
+		got := settledFor(t, "ap-northeast-1", "2012-10-17", "", template, []string{
+			`{"Effect":"Allow","Action":["logs:CreateLogGroup","route53:CreateHostedZone"],"Resource":"*","Condition":{"StringEquals":{"aws:RequestedRegion":"` + region + `"}}}`})
+		if !slices.Equal(got, []string{`Allow Resource "*": ` + want}) {
+			t.Errorf("%s: %q", region, got)
 		}
 	}
 }

@@ -3,6 +3,7 @@ package provision
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -48,6 +49,9 @@ Resources:
   Oven: {Type: AWS::Glue::Job, Properties: {Command: {RoleArn: r}}}
   Hand: {Type: AWS::IAM::ManagedPolicy, Properties: {Roles: [r]}}
   Profile: {Type: AWS::IAM::InstanceProfile, Properties: {Roles: [r]}}
+  Visitor: {Type: AWS::EC2::Instance, Properties: {IamInstanceProfile: p}}
+  Guests: {Type: AWS::EC2::LaunchTemplate, Properties: {LaunchTemplateData: {IamInstanceProfile: {Arn: p}}}}
+  Gate: {Type: AWS::ApiGateway::Method, Properties: {Integration: {Credentials: r}}}
   Own: {Type: 'Custom::Thing', Properties: {Role: r}}
   Other: {Type: AWS::CloudFormation::CustomResource, Properties: {Role: r}}
 `
@@ -98,10 +102,16 @@ Resources:
 		"Oven":      `"AWS::Glue::Job","Tags":` + none + `,"Parents":null,"PassedTo":"unknown"`,
 		"Hand":      `"AWS::IAM::ManagedPolicy","Tags":` + none + `,"Parents":null,"PassedTo":""`,
 		"Profile":   `"AWS::IAM::InstanceProfile","Tags":` + none + `,"Parents":null,"PassedTo":"unknown"`,
+		"Visitor":   `"AWS::EC2::Instance","Tags":` + none + `,"Parents":null,"PassedTo":"ec2.amazonaws.com"`,
+		"Guests":    `"AWS::EC2::LaunchTemplate","Tags":` + none + `,"Parents":null,"PassedTo":"unknown"`,
+		"Gate":      `"AWS::ApiGateway::Method","Tags":` + none + `,"Parents":null,"PassedTo":"unknown"`,
 		"Own":       `"Custom::Thing","Tags":` + none + `,"Parents":null,"PassedTo":""`,
 		"Other":     `"AWS::CloudFormation::CustomResource","Tags":` + none + `,"Parents":null,"PassedTo":""`,
 	}
 	for _, subject := range subjects {
+		if subject.Reads != "" {
+			continue
+		}
 		got, _ := json.Marshal(subject)
 		if wanted := `{"ID":"` + subject.ID + `","Type":` + want[subject.ID] + `}`; string(got) != wanted {
 			t.Errorf("got  %s\nwant %s", got, wanted)
@@ -110,6 +120,57 @@ Resources:
 	}
 	for id := range want {
 		t.Errorf("%s is missing", id)
+	}
+}
+
+func TestATemplateTellsWhichServicesItAsksForValues(t *testing.T) {
+	const both = "secretsmanager ssm"
+	template := func(value, parameter string) string {
+		return `{"Parameters":{"Key":{"Type":"String"` + parameter + `}},"Resources":{"A":{"Type":"AWS::Logs::LogGroup","Properties":{"LogGroupName":` + value + `}}}}`
+	}
+	for name, test := range map[string]struct {
+		template, value string
+		tags            map[string]string
+		want            string
+	}{
+		"no reference":                       {template(`"{resolve me}"`, ``), `{"a":{"b":"c"}}`, map[string]string{"team": "books"}, ""},
+		"a secret":                           {template(`"{{resolve:secretsmanager:films/db:SecretString:password}}"`, ``), "", nil, "secretsmanager"},
+		"a parameter":                        {template(`"{{resolve:ssm:/films/key}}"`, ``), "", nil, "ssm"},
+		"a parameter that is a secret":       {template(`["x-{{resolve:ssm-secure:/films/key:1}}"]`, ``), "", nil, "ssm"},
+		"a secret and a parameter":           {template(`"{{resolve:ssm:a}}{{resolve:secretsmanager:b}}"`, ``), "", nil, both},
+		"another service":                    {template(`"{{resolve:other:a}}"`, ``), "", nil, both},
+		"a service that a function names":    {template(`{"Fn::Sub":"{{resolve:${Key}:a}}"}`, ``), "", nil, both},
+		"a reference in parts":               {template(`{"Fn::Join":["",["{","{resolve:ssm:a}}"]]}`, ``), "", nil, both},
+		"a reference that is cut":            {template(`{"Fn::Join":["",["{{reso","lve:ssm:a}}"]]}`, ``), "", nil, both},
+		"a reference that a function cuts":   {template(`{"Fn::Sub":"{${Key}"}`, ``), "{resolve", nil, both},
+		"a name with a reference":            {template(`{"{{resolve:ssm:a}}":1}`, ``), "", nil, "ssm"},
+		"a value in the request":             {template(`{"Ref":"Key"}`, ``), "{{resolve:secretsmanager:films/db}}", nil, "secretsmanager"},
+		"a default value":                    {template(`{"Ref":"Key"}`, `,"Default":"{{resolve:ssm:a}}"`), "", nil, "ssm"},
+		"a value that nobody knows":          {template(`{"Ref":"Key"}`, ``), "****", nil, both},
+		"a tag of the stack":                 {template(`"a"`, ``), "", map[string]string{"team": "{{resolve:ssm:a}}"}, "ssm"},
+		"the type of a value in a parameter": {template(`"a"`, `,"Type":"AWS::SSM::Parameter::Value<String>"`), "/films/key", nil, "ssm"},
+	} {
+		parsed, err := Parse([]byte(strings.Replace(test.template, `"Type":"String","Type"`, `"Type"`, 1)), "us-east-1")
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		given, kept := map[string]string{"Key": test.value}, []string(nil)
+		if test.value == "****" {
+			given, kept = nil, []string{"Key"}
+		}
+		subjects, err := parsed.Subjects(parsed.Values(given, kept), "s", test.tags)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		var got []string
+		for _, subject := range subjects {
+			if subject.Reads != "" {
+				got = append(got, subject.Reads)
+			}
+		}
+		if strings.Join(got, " ") != test.want {
+			t.Errorf("%s: got %q, want %q", name, got, test.want)
+		}
 	}
 }
 

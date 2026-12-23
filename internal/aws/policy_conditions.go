@@ -116,6 +116,7 @@ const (
 	requestTag  = "aws:requesttag/"
 	resourceTag = "aws:resourcetag/"
 	tagKeys     = "aws:tagkeys"
+	ownerKey    = "aws:resourceaccount"
 )
 
 // tells reports whether the view decides a condition with this key, by its
@@ -171,21 +172,24 @@ const (
 	creates requestKind = "create" // with the tags of the new resource
 	tags    requestKind = "tag"    // of a new resource, or of one that exists
 	untags  requestKind = "untag"
-	uses    requestKind = "use" // of a resource that has its tags
+	uses    requestKind = "use"    // of a resource that has its tags
+	updates requestKind = "update" // of such a resource, with its new tags
+	reads   requestKind = "read"   // of a resource that a dynamic reference names
 	passes  requestKind = "pass"
 )
 
 // requestVerbs tells the kind of an operation from the start of its name.
 var requestVerbs = map[string][]requestKind{
-	"AddTags": {tags}, "Tag": {tags}, "RemoveTags": {untags}, "Untag": {untags}, "Put": {creates, uses},
+	"AddTags": {tags}, "Tag": {tags}, "RemoveTags": {untags}, "Untag": {untags}, "Put": {creates, uses, updates},
+	"Update": {uses, updates}, "Describe": {uses, reads}, "Get": {uses, reads}, "List": {uses, reads},
 }
 
 func init() {
 	for _, verb := range []string{"Allocate", "Create", "Import", "Register", "Request", "Run"} {
 		requestVerbs[verb] = []requestKind{creates}
 	}
-	for _, verb := range []string{"Add", "Admin", "Associate", "Attach", "Cancel", "Change", "Delete", "Deregister", "Describe", "Detach",
-		"Disable", "Disassociate", "Enable", "Get", "List", "Modify", "Remove", "Reset", "Set", "Start", "Stop", "Subscribe", "Unsubscribe", "Update"} {
+	for _, verb := range []string{"Add", "Admin", "Associate", "Attach", "Cancel", "Change", "Delete", "Deregister", "Detach",
+		"Disable", "Disassociate", "Enable", "Modify", "Remove", "Reset", "Set", "Start", "Stop", "Subscribe", "Unsubscribe"} {
 		requestVerbs[verb] = []requestKind{uses}
 	}
 }
@@ -300,6 +304,12 @@ var signingServices = map[string]string{
 	"CertificateManager": "acm", "Cognito": "cognito-idp", "ElasticLoadBalancingV2": "elasticloadbalancing", "StepFunctions": "states",
 }
 
+// globalServices answer in one Region, also for a stack in another one.
+var globalServices = map[string]string{
+	"budgets": "us-east-1", "ce": "us-east-1", "globalaccelerator": "us-west-2", "networkmanager": "us-west-2",
+	"organizations": "us-east-1", "route53": "us-east-1", "shield": "us-east-1", "waf": "us-east-1",
+}
+
 func serviceOfType(kind string) string {
 	parts := strings.Split(kind, "::")
 	switch {
@@ -352,10 +362,21 @@ func (s *serviceViews) add(kind requestKind, view requestView) {
 }
 
 // stackViews lists the requests for a stack that has the resources of present
-// and shall have those of next. caller holds what every request tells.
+// and shall have those of next. caller holds what every request tells, apart
+// from the time: the role stays until the stack is at rest.
 func stackViews(caller map[string]contextEntry, present, next []provision.Subject) map[string]*serviceViews {
 	services := map[string]*serviceViews{}
-	base := requestView{entries: caller}
+	caller = maps.Clone(caller)
+	delete(caller, "aws:currenttime")
+	delete(caller, "aws:epochtime")
+	about := func(service string) requestView {
+		view := requestView{entries: caller}
+		if region := globalServices[service]; region != "" {
+			view.entries = maps.Clone(caller)
+			view.entries["aws:requestedregion"] = oneValue("string", region)
+		}
+		return view
+	}
 	service := func(name string) *serviceViews {
 		if services[name] == nil {
 			services[name] = &serviceViews{kinds: map[requestKind][]int{}, known: map[string]int{}}
@@ -370,10 +391,13 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 		return subjects[i], true
 	}
 	// owned returns view for each resource that decides about a subject: itself,
-	// or those that it belongs to.
+	// or those that it belongs to. Any other one can be in another account.
 	owned := func(view requestView, subjects []provision.Subject, subject provision.Subject) []requestView {
-		if subject.Tags.Complete || len(subject.Parents) == 0 {
+		if subject.Tags.Complete {
 			return []requestView{view.withTags(resourceTag, subject.Tags)}
+		}
+		if len(subject.Parents) == 0 {
+			return []requestView{{view.entries, append(slices.Clone(view.unknown), resourceTag, ownerKey)}}
 		}
 		var views []requestView
 		for _, id := range subject.Parents {
@@ -381,6 +405,11 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 			views = append(views, view.withTags(resourceTag, parent.Tags))
 		}
 		return views
+	}
+	for _, subject := range slices.Concat(present, next) {
+		if subject.Reads != "" {
+			service(subject.Reads).add(reads, requestView{caller, []string{resourceTag, ownerKey}})
+		}
 	}
 	for _, subject := range next {
 		if subject.PassedTo != "" {
@@ -396,10 +425,15 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 		if name == "" || slices.Contains(informedServices, name) {
 			continue
 		}
-		s, request := service(name), base.withTags(requestTag, subject.Tags)
+		s, base := service(name), about(name)
+		request := base.withTags(requestTag, subject.Tags)
+		kind := strings.Split(subject.Type, "::")[2]
+		if subject.Type == "AWS::DynamoDB::GlobalTable" {
+			kind = "Table" // CreateTable creates it, too.
+		}
 		create := func(view requestView) {
 			s.add(creates, view)
-			s.add(creates+requestKind(" "+strings.Split(subject.Type, "::")[2]), view)
+			s.add(creates+requestKind(" "+kind), view)
 			s.add(tags, view)
 		}
 		switch {
@@ -419,14 +453,29 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 		if name == "" || slices.Contains(informedServices, name) {
 			continue
 		}
-		s := service(name)
-		for _, view := range owned(base, present, subject) {
-			s.add(uses, view)
+		s, base := service(name), about(name)
+		untag := func(view requestView) {
 			s.add(untags, requestView{view.entries, append(slices.Clone(view.unknown), tagKeys)})
 		}
-		if later, stays := find(next, subject.ID); stays && !later.Tags.Equal(subject.Tags) {
-			for _, view := range owned(base.withTags(requestTag, later.Tags), present, subject) {
+		for _, view := range owned(base, present, subject) {
+			s.add(uses, view)
+			untag(view)
+		}
+		later, stays := find(next, subject.ID)
+		if !stays {
+			continue
+		}
+		// The change states the new tags, and a rollback the old ones.
+		change := owned(base.withTags(requestTag, later.Tags), present, subject)
+		for _, view := range append(change, owned(base.withTags(requestTag, subject.Tags), next, later)...) {
+			s.add(updates, view)
+			if !later.Tags.Equal(subject.Tags) {
 				s.add(tags, view)
+			}
+		}
+		if !later.Tags.Equal(subject.Tags) {
+			for _, view := range owned(base, next, later) {
+				untag(view)
 			}
 		}
 	}

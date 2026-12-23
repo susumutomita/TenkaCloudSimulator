@@ -1298,7 +1298,14 @@ rules follow from that:
 
 - A condition that Tenka cannot decide counts as one that does not hold. Examples
   are `aws:SourceIp`, a tag with the value of another resource or of a dynamic
-  reference, and the tags of a resource outside of the template.
+  reference, and the tags and the account of a resource outside of the template.
+  The time is another one, because the role stays until the stack is at rest.
+- Tenka takes the tags of the stack's resources from the template. It does not see
+  tags that somebody changed outside of the stack.
+- A dynamic reference to Secrets Manager or Systems Manager, or a parameter with a
+  type of Systems Manager, can name a resource of anybody. If a stack has one, no
+  condition on the tags or the account of a resource holds for requests that read
+  from this service.
 - A conditional `Deny` applies without its condition if it holds for every
   request. If it can hold for some of them, Tenka adds no permission for that
   service. The same applies to a `Deny` whose actions Tenka cannot assign to its

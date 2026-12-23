@@ -14,6 +14,8 @@ type Values struct {
 	template   *Template
 	parameters map[string]string
 	arns       map[string]string // of resources, by logical ID
+	given      map[string]string // the texts of the parameters in the request
+	kept       []string          // the parameters whose text is unknown
 }
 
 // Values returns the values for one request. given holds the parameters whose
@@ -32,7 +34,7 @@ func (t *Template) Values(given map[string]string, kept []string) Values {
 			parameters[name] = text
 		}
 	}
-	return Values{template: t, parameters: parameters}
+	return Values{template: t, parameters: parameters, given: given, kept: kept}
 }
 
 // scalar returns the text of a constant as CloudFormation compares it.

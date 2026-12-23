@@ -21,6 +21,10 @@ type Subject struct {
 	// PassedTo is the service that gets a role from this resource. It is
 	// UnknownService if Tenka does not know the service, and empty without a role.
 	PassedTo string
+	// Reads is the service that CloudFormation asks for the value of a resource,
+	// which can belong to anybody. Only a subject that is no resource of the
+	// template has it.
+	Reads string `json:",omitempty"`
 }
 
 // UnknownService stands for a service that Tenka cannot name.
@@ -82,6 +86,7 @@ var roleTakers = map[string]string{
 	"AWS::ApiGateway::Account":         "apigateway.amazonaws.com",
 	"AWS::CodeBuild::Project":          "codebuild.amazonaws.com",
 	"AWS::Cognito::UserPool":           "cognito-idp.amazonaws.com",
+	"AWS::EC2::Instance":               "ec2.amazonaws.com",
 	"AWS::ECS::TaskDefinition":         "ecs-tasks.amazonaws.com",
 	"AWS::Events::Rule":                "events.amazonaws.com",
 	"AWS::Lambda::Function":            "lambda.amazonaws.com",
@@ -90,8 +95,9 @@ var roleTakers = map[string]string{
 	"AWS::StepFunctions::StateMachine": "states.amazonaws.com",
 }
 
-// roleProperty recognizes a property with a role that a service can take.
-var roleProperty = regexp.MustCompile(`(?i)(role(arn|name)?s?|snscallerarn)$`)
+// roleProperty recognizes a property with a role that a service can take. Amazon
+// EC2 takes one in an instance profile, and API Gateway as credentials.
+var roleProperty = regexp.MustCompile(`(?i)(role(arn|name)?s?|snscallerarn|instanceprofile(arn|name)?|credentials(arn)?)$`)
 
 // ErrOpaque reports a template that does not show every resource of its stack.
 var ErrOpaque = errors.New("the template has a nested stack or a macro")
@@ -126,7 +132,57 @@ func (t *Template) Subjects(values Values, stack string, tags map[string]string)
 		}
 		subjects = append(subjects, subject)
 	}
+	for _, service := range values.reads(tags) {
+		subjects = append(subjects, Subject{Reads: service})
+	}
 	return subjects, nil
+}
+
+// reference finds each dynamic reference with its service, if the text states
+// it. The start of one at the end of a text counts, too, because a function can
+// add the rest.
+var reference = regexp.MustCompile(`\{(?:resolve:(?:(ssm)(?:-secure)?:|(secretsmanager):)?|r?e?s?o?l?v?e?(?:\$\{|$))`)
+
+// reads returns the services that CloudFormation asks for the values of dynamic
+// references and of parameters in AWS Systems Manager.
+func (v Values) reads(tags map[string]string) []string {
+	services := map[string]bool{}
+	var look func(value any)
+	look = func(value any) {
+		switch value := value.(type) {
+		case string:
+			for _, match := range reference.FindAllStringSubmatch(value, -1) {
+				name := match[1] + match[2]
+				services["ssm"] = services["ssm"] || name != "secretsmanager"
+				services["secretsmanager"] = services["secretsmanager"] || name != "ssm"
+			}
+		case []any:
+			for _, item := range value {
+				look(item)
+			}
+		case map[string]any:
+			for name, item := range value {
+				look(name)
+				look(item)
+			}
+		}
+	}
+	look(v.template.document)
+	for name, declaration := range fields(v.template.document["Parameters"]) {
+		look(v.given[name])
+		if slices.Contains(v.kept, name) { // Its text can be a reference.
+			services["ssm"], services["secretsmanager"] = true, true
+		}
+		if kind, _ := fields(declaration)["Type"].(string); strings.HasPrefix(kind, "AWS::SSM::Parameter::") {
+			services["ssm"] = true
+		}
+	}
+	for name, value := range tags {
+		look(name)
+		look(value)
+	}
+	maps.DeleteFunc(services, func(_ string, asked bool) bool { return !asked })
+	return slices.Sorted(maps.Keys(services))
 }
 
 // calls reports whether a value uses a template function.
