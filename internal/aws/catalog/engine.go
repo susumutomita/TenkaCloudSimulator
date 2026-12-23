@@ -1211,7 +1211,7 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			return nil, fmt.Errorf("catalog %s operation %s has an unknown kind", spec.Model, op.Name)
 		}
 		input := model.Shapes[official.Input]
-		for _, member := range append([]string{strings.Split(op.Lookup, ".")[0], op.Parent, op.Ancestor}, op.LookupAlt...) {
+		for _, member := range append([]string{strings.Split(op.Lookup, ".")[0], strings.Split(op.Through, ".")[0], op.Parent, op.Ancestor}, op.LookupAlt...) {
 			if member != "" && (input == nil || input.Members[member].Shape == "") {
 				return nil, fmt.Errorf("catalog %s operation %s names missing input member %s", spec.Model, op.Name, member)
 			}
@@ -1260,12 +1260,25 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if op.Failures != "" && (model.Shapes[official.Output] == nil || model.shape(official.Output).Members[op.Failures].Shape == "" || op.Names == "") {
 			return nil, fmt.Errorf("catalog %s operation %s reports failures in a missing output member", spec.Model, op.Name)
 		}
-		if res := spec.resource(op.Resource); res != nil && res.Parent != "" && op.Parent == "" && !op.EveryParent ||
-			op.EveryParent && (op.Kind == Create || op.Kind == Put || op.Kind != List && op.Parent != "" || res == nil || res.Parent == "") {
-			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member, or to reach every parent", spec.Model, op.Name)
+		res := spec.resource(op.Resource)
+		child := res != nil && res.Parent != ""
+		switch {
+		case child && op.Parent == "" && op.Through == "" && !op.EveryParent,
+			!child && (op.Through != "" || op.EveryParent),
+			op.Through != "" && (op.Parent != "" || op.EveryParent),
+			op.EveryParent && (op.Kind == Create || op.Kind == Put || op.Kind != List && op.Parent != ""):
+			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member, a member that leads to the parent, or to reach every parent", spec.Model, op.Name)
 		}
 		if op.Element != "" && (op.Kind != List || model.Shapes[op.Element] == nil) {
 			return nil, fmt.Errorf("catalog %s operation %s lists a missing element shape", spec.Model, op.Name)
+		}
+		for _, member := range op.Offer {
+			if op.Kind != Delete || !slices.Contains(op.Accept, member) || res == nil {
+				return nil, fmt.Errorf("catalog %s operation %s offers %s, which is not an accepted member of a deletion", spec.Model, op.Name, member)
+			}
+			if own := model.shape(res.Shape).Members[member]; own.Shape == "" || own.wire(member) != member {
+				return nil, fmt.Errorf("catalog %s operation %s offers %s, which its resource does not report by that name", spec.Model, op.Name, member)
+			}
 		}
 		if err := bindChildren(spec, model, op, input); err != nil {
 			return nil, err

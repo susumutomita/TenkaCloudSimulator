@@ -140,6 +140,9 @@ type OpDescriptor struct {
 	// Token is the input member that must carry the resource's current
 	// concurrency token (ResourceDescriptor.TokenWire).
 	Token string `json:"token,omitempty"`
+	// Offer lists, for a deletion, the input members a client asks for when
+	// the resource has a member of the same name.
+	Offer []string `json:"offer,omitempty"`
 }
 
 // ResourceDescriptor describes one reviewed resource kind. The *Member
@@ -331,7 +334,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 	if b.model.Metadata.Protocol == "json" {
 		method, uri = "POST", "/"
 	}
-	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed, Token: op.Token}
+	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed, Token: op.Token, Offer: op.Offer}
 	if input := b.model.Shapes[official.Input]; input != nil {
 		for _, name := range input.sortedMembers() {
 			member := input.Members[name]
@@ -343,7 +346,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 			if shape.Type == "list" {
 				md.Element = b.model.shape(shape.Member.Shape).Type
 			}
-			if complexInput(op.Kind) && (shape.Type == "structure" || shape.Type == "map" || shape.Type == "list" && b.model.shape(shape.Member.Shape).Type != "string") {
+			if (complexInput(op.Kind) || slices.Contains(op.Offer, name)) && (shape.Type == "structure" || shape.Type == "map" || shape.Type == "list" && b.model.shape(shape.Member.Shape).Type != "string") {
 				md.Shape = member.Shape
 				b.inputShape(member.Shape, inputs)
 			}

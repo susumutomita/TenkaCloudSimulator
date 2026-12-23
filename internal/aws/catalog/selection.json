@@ -1818,16 +1818,23 @@
     "UpdateVariable"
   ],
   "fsx": [
+    "CreateBackup",
     "CreateFileCache",
     "CreateFileSystem",
+    "CreateVolume",
+    "DeleteBackup",
     "DeleteFileCache",
     "DeleteFileSystem",
+    "DeleteVolume",
+    "DescribeBackups",
     "DescribeDataRepositoryAssociations",
     "DescribeFileCaches",
     "DescribeFileSystems",
+    "DescribeVolumes",
     "ListTagsForResource",
     "TagResource",
-    "UntagResource"
+    "UntagResource",
+    "UpdateVolume"
   ],
   "gamelift": [
     "CreateAlias",

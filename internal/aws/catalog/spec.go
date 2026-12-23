@@ -100,6 +100,12 @@ type Op struct {
 	// List answers with all of them, or names a parent only as a filter
 	// (Parent), and a Read, Update or Delete identifies one by its ARN alone.
 	EveryParent bool
+	// Through names, as a dotted path, the input member that identifies a
+	// resource of the operation's own kind whose parent is also the parent of
+	// the operation, for an official operation on a child resource that names no
+	// parent: the resource itself (DeleteVolume VolumeId) or, for a create, one
+	// beside the new resource (the parent volume of CreateVolume).
+	Through string
 	// Keep reports whether a list request selects a stored document, for a
 	// filter Filters cannot express. Accept names the members it reads.
 	Keep func(input, document map[string]any) bool
@@ -139,6 +145,10 @@ type Op struct {
 	// Accept lists input members whose official effect is already implied by
 	// the bounded model (for example force on a resource without children).
 	Accept []string
+	// Offer lists the accepted input members that decide what a deletion does
+	// (for example whether it takes a final backup). The console asks for them
+	// when it deletes a resource that has a member of the same name.
+	Offer []string
 	// Fixed names input members a client must always send with these values,
 	// because the bounded model serves only that selection (for example
 	// Bedrock ListInferenceProfiles typeEquals APPLICATION). Descriptors

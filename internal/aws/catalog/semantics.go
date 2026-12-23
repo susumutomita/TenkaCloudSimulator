@@ -752,6 +752,9 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 	if q.owner != nil {
 		return q.owner, nil
 	}
+	if q.op.Through != "" {
+		return q.parentThrough(res)
+	}
 	identifier, _ := q.input[q.op.Parent].(string)
 	parentRes := q.b.spec.resource(res.Parent)
 	ancestorID := ""
@@ -802,6 +805,31 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 		return nil, err
 	}
 	return &found, nil
+}
+
+// parentThrough resolves the parent of the resource that Op.Through names.
+func (q *request) parentThrough(res *Resource) (*row, error) {
+	identifier, _ := lookupPath(q.input, q.op.Through).(string)
+	named, err := listWhere(q.e.store.db, "service=? AND region=? AND kind=? AND id=?", q.b.spec.Model, q.region, res.Kind, identifier)
+	if err != nil {
+		return nil, err
+	}
+	if len(named) > 0 {
+		parent, err := findBy(q.e.store.db, q.b.spec.Model, q.region, res.Parent, "", named[0].Parent, "id")
+		if !errors.Is(err, sql.ErrNoRows) {
+			return &parent, err
+		}
+	}
+	if err := q.authorize(q.formatARN(res, identifier, identifier, nil)); err != nil {
+		return nil, err
+	}
+	missing := &fault{kind: "notfound", code: res.Shape + "NotFound", message: fmt.Sprintf("The %s %s does not exist.", res.Kind, identifier)}
+	if !slices.Contains(q.official.Errors, missing.code) && q.b.model.Shapes[missing.code] != nil {
+		// The API reference documents the error of the kind also where the
+		// pinned model omits it (CreateVolume VolumeNotFound).
+		missing.kind = "missing"
+	}
+	return nil, missing
 }
 
 // missingARN is the ARN a missing parent or ancestor is authorized on. An
