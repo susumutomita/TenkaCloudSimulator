@@ -1291,8 +1291,9 @@
         "ReadIsolation",
         "GenerationFreshness"
       ],
-      "limits": "Atomic abstract state transitions under a synthetic project-equality authorizer only; not GCP IAM/OAuth, HTTP/raw paths, SDK compatibility, SQLite execution/crashes/concurrency, metadata/checksums, byte accounting, pagination, persistence, server authentication, a Go refinement proof or live Google comparison. Leaf not registered.",
+      "limits": "Atomic abstract state transitions under a synthetic project-equality authorizer only; not GCP IAM/OAuth, HTTP/raw paths, SDK compatibility, SQLite execution/crashes/concurrency, metadata/checksums, byte accounting, pagination, persistence, server authentication, a Go refinement proof or live Google comparison. Leaf not registered. Firebase links are in scope only as rows without an effect on buckets and objects: the link state itself is not modeled, a cascading foreign key binds it to its bucket.",
       "source_scope": [
+        "internal/gcp/firebasestorage/handler.go",
         "internal/gcp/storage/store.go",
         "internal/gcp/storage/operations.go",
         "internal/gcp/storage/http.go",

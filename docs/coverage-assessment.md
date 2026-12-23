@@ -139,7 +139,7 @@ and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-st
 | #378 | Android Device Streaming | Every device session reserves a physical device. |
 | #369 | Spectrum Access System | Alpha only; device registration and signing are regulated real-world actions. |
 | #360 | Media CDN | `networkservices` offers only IAM policy methods for edge cache services, origins and keysets. |
-| #334 | Cloud Storage for Firebase | `addFirebase` links an existing Cloud Storage bucket from another provider; the default bucket provisions a real bucket. |
+| #334 | Cloud Storage for Firebase | The default bucket belongs to Google's Spark pricing plan, and Security Rules decide the access of the client SDKs. The simulator separately links the buckets of its own Cloud Storage to a registered project. [Bucket links](gcp-firebase-storage.md) |
 | #383 | Cloud Source Repositories | The `sourcerepo.v1` discovery document states end of sales from 2024-06-17: only projects that enabled the API before then can use it. |
 | #346 | Dedicated Interconnect | [Published colocation facilities](gcp-interconnect-locations.md) can be listed and inspected through Compute v1. Physical circuit and link-count orders require a provider. |
 | #348 | Cross-Cloud Interconnect | [Remote locations and their permitted Google-side facilities](gcp-interconnect-locations.md) are available through Compute v1. Cross-cloud circuit orders and provider-side resources are outside the offline scope. |

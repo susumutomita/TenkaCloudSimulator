@@ -534,6 +534,8 @@ EC2 インスタンス一覧の作成は、テンプレートプレビューと�
 
 Google Cloud License Manager は有効化した project の所有者を確認し、リージョン内の製品と構成を SQLite で一意に結び付ける。構成の変更と operation の結果を同じトランザクションに保存し、再起動時に完了結果を公開する。[対応 API と範囲](../gcp-license-manager.md)
 
+Cloud Storage for Firebase は、運営者が `--enable-firebase-storage` で登録した project の所有者に、既存の Cloud Storage バケットのリンク・参照・一覧・解除を提供する。リンクはバケット行への外部キーを持つ行で、バケットの削除とともに消え、同名で再作成したバケットには引き継がれない。解除してもバケットとオブジェクトは変わらない。デフォルトバケット、Security Rules、クライアント SDK のオブジェクト API は 501 で拒否する。[対応 API と範囲](../gcp-firebase-storage.md)
+
 Google Cloud Error Reporting は構成済みプロジェクトの owner を確認し、元の Cloud Logging エントリと派生イベントを同じ SQLite transaction で保存する。グループの状態変更とプロジェクト全体のイベント削除は元ログを保持し、SDK、Scalar とコンソールは同じデータを読む。[契約と制限](../gcp-error-reporting.md)
 
 Google Cloud Profiler v2 は構成済みプロジェクトの owner を確認し、gzip 圧縮の pprof データを上限付きで展開して検査してから、元のバイト列のまま SQLite に保存する。オンラインの取得は、デプロイと種類ごとに 1 分に 1 回だけ割り当て、それ以外は待ち時間を付けて ABORTED を返す。プロファイルの収集そのものは行わない。[契約と制限](../gcp-profiler.md)

@@ -121,6 +121,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	lmEnable := flags.Bool("enable-license-manager", false, "Persistently enroll this local project in License Manager")
 	var lmProducts []string
 	flags.Func("license-manager-product", "Enroll an additional local product ID with --enable-license-manager", func(id string) error { lmProducts = append(lmProducts, id); return nil })
+	firebaseStorage := flags.Bool("enable-firebase-storage", false, "Persistently register this local project for Cloud Storage for Firebase, so that its owner can link existing Cloud Storage buckets")
 	cloudOwner := flags.String("cloud-storage-owner", "simulator-admin", "Trusted exercise owner of the local GCP project and Azure account (not an AWS IAM grant)")
 	sakuraOptions, err := registerSakuraFlags(flags)
 	if err != nil {
@@ -174,6 +175,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	cloudConfig.GCPProjectNumber = *gcpNumber
 	cloudConfig.EnableLicenseManager = *lmEnable
 	cloudConfig.LicenseProducts = lmProducts
+	cloudConfig.EnableFirebaseStorage = *firebaseStorage
 	cloudConfig.GCPOwner = *cloudOwner
 	cloudConfig.AzureOwner = *cloudOwner
 	sakuraScope, err := validateSakuraFlags(*sakuraOptions, *unsafe)

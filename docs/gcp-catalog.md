@@ -293,7 +293,7 @@ single permanent application and runs Python code deployments. [App Engine guide
 | #325 | License Manager | The native v1 provider stores regional configurations, local product quotas, monthly counts and typed long-running operation receipts. [Native scope and clients](gcp-license-manager.md) |
 | #330 | Cloud Managed Lustre | No discovery document in the pinned corpus |
 | #331 | Cloud Storage | Served by the native Cloud Storage provider ([guide](gcp-storage.md)), not the catalog |
-| #334 | Cloud Storage for Firebase | `firebasestorage.v1beta` only links Cloud Storage buckets to Firebase; those buckets belong to the native Cloud Storage provider |
+| #334 | Cloud Storage for Firebase | A native `firebasestorage.v1beta` provider links the buckets of the native Cloud Storage provider to the registered project. [Bucket links and limits](gcp-firebase-storage.md) |
 | #337 | Bigtable | `instances.create` creates an instance and its map of clusters in one request, which the one-resource create cannot represent |
 | #341 | Cloud SQL | `sqladmin.v1` flat paths have no `global`, `regions` or `zones` scope, which the flat conventions require, and many instance methods are lifecycle actions (`restart`, `failover`, `clone`, `import`, `executeSql`) |
 | #343 | Cloud DNS | The native Cloud DNS provider serves public managed zones, change batches and record sets with the `dns.v1` paths. [Cloud DNS operations and limits](acceptance/gcp-cloud-dns.md) |

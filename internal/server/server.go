@@ -363,7 +363,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			return nil, nil, err
 		}
 	}
-	gcpCatalog, appEngine, licenses, err := registerCloudStorage(store.Database(), registry, cloudConfig)
+	gcpCatalog, appEngine, licenses, firebase, err := registerCloudStorage(store.Database(), registry, cloudConfig)
 	if err != nil {
 		_ = lambdas.Close()
 		_ = store.Close()
@@ -460,6 +460,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addGCPErrorReportingCapability(r, capabilities, cloudConfig)
 		addGCPProfilerCapability(r, capabilities, cloudConfig)
 		addLicenseManagerCapability(r, capabilities, cloudConfig, licenses)
+		addFirebaseStorageCapability(r, capabilities, cloudConfig, firebase)
 		_, trustedSupportActor := provider.ActorFromContext(r.Context())
 		showSupportConsole := trustedSupportActor && w.Header().Get("X-Simulator-Authentication") == "required" && consoleScopeFromRequest(r) == nil
 		capabilities["services"].(map[string]any)["support"] = map[string]any{

@@ -14,6 +14,10 @@ only, with no copied upstream service code or new dependencies.
 
 An enrolled project exposes **License Manager** to its configured owner. Select a location to create a configuration or edit the current and next month’s license counts. The console confirms each operation against the native API. [Supported regional configuration workflow](gcp-license-manager.md)
 
+## Cloud Storage for Firebase
+
+A project registered with `--enable-firebase-storage` exposes **Cloud Storage for Firebase** to its owner. Choose an existing bucket and select **Link bucket**, or select **Unlink** on a linked one. The page reads the links and the buckets again after every change. [Bucket links and limits](gcp-firebase-storage.md)
+
 ## Trace explorer
 
 The **Trace** service opens the project owner’s Trace explorer. Set a time range to list saved traces, open a trace ID to inspect its span observations, and use the page controls for longer results. [Cloud Trace v1 operations and limits](gcp-trace.md)
