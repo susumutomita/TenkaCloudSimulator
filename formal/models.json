@@ -60198,7 +60198,7 @@
       "id": "RoutedStackOwnership",
       "model": "formal/RoutedStackOwnership.tla",
       "config": "formal/RoutedStackOwnership.cfg",
-      "bounds": "One opted-in inline CREATE, two same-name stack and change generations, one composite delegated readiness and physical binding check, one edge policy, one external logging receipt, and four publication facets. Checks include an invalid version, name conflict, bad destination or output, later provider failure, and replacement or disappearance of a logging configuration. Snapshot membership checks both stack generations with symbolic uniqueness and readiness.",
+      "bounds": "One opted-in inline CREATE, two same-name stack and change generations, one composite delegated readiness and physical binding check, one edge policy, one external logging receipt, and four publication facets. Every read and the Put can stay without an answer, and such a Put can have stored its configuration or not. Checks include an invalid version, name conflict, bad destination or output, later provider failure, and replacement or disappearance of a logging configuration. Snapshot membership checks both stack generations with symbolic uniqueness and readiness.",
       "properties": [
         "TypeOK",
         "BoundChangeIdentity",
@@ -60209,7 +60209,9 @@
         "AtomicPublication",
         "OwnLogRemoval",
         "FencedStackDeletion",
-        "SnapshotOwnership"
+        "SnapshotOwnership",
+        "NoForgottenLog",
+        "SilenceKeepsStack"
       ],
       "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation.",
       "source_scope": [
@@ -60284,8 +60286,8 @@
           "expect_invariant": "NoCrossAdoption",
           "edits": [
             {
-              "old": "IF s.log = None",
-              "new": "IF s.log \\in {None, \"same\"}",
+              "old": "Vacant == s.log = None",
+              "new": "Vacant == s.log \\in {None, \"same\"}",
               "count": 1
             }
           ]
@@ -60377,6 +60379,39 @@
               "count": 1
             }
           ]
+        },
+        {
+          "id": "RollBackInSilence",
+          "edits": [
+            {
+              "old": "/\\ s' = Unanswered",
+              "new": "/\\ s' = Rollback(\"silence\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SilenceKeepsStack"
+        },
+        {
+          "id": "AdoptUnsentLog",
+          "edits": [
+            {
+              "old": "IF s.wrote /\\ s.log = \"ours\"",
+              "new": "IF s.log # \"other\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VerifiedLoggingOwner"
+        },
+        {
+          "id": "ForgetUnansweredPut",
+          "edits": [
+            {
+              "old": "[s EXCEPT !.log = log, !.wrote = TRUE, !.owned = TRUE]",
+              "new": "[s EXCEPT !.log = log, !.wrote = TRUE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoForgottenLog"
         }
       ]
     },
@@ -60914,7 +60949,7 @@
       "id": "RoutedPoolMFA",
       "model": "formal/RoutedPoolMFA.tla",
       "config": "formal/RoutedPoolMFA.cfg",
-      "bounds": "One opted-in inline user pool CREATE, two requested MFA modes, five plan and five binding classes, three client inventory outcomes, one policy write and twelve possible readback configurations. Read failure, parent rollback and failed cleanup can occur.",
+      "bounds": "One opted-in inline user pool CREATE, two requested MFA modes, five plan and five binding classes, three client inventory outcomes, one policy write and twelve possible readback configurations. Each step after the binding can also stay without an answer and is then repeated. A deletion by the caller while the stack waits, parent rollback and failed cleanup can occur.",
       "properties": [
         "TypeOK",
         "ExplicitCreate",
@@ -60922,7 +60957,8 @@
         "EmptyInventory",
         "AcknowledgedWrite",
         "ExactReadback",
-        "RollbackFence"
+        "RollbackFence",
+        "SilenceKeepsStack"
       ],
       "limits": "Finite safety checks for a serialized creation. Plan validation, pool ownership, client inventory and provider responses are symbolic. The model excludes concurrent changes, wire encoding, IAM, actual TOTP enrollment and sign-in, cleanup progress, restart recovery and equivalence to the Go implementation.",
       "source_scope": [
@@ -61086,6 +61122,17 @@
               "count": 1
             }
           ]
+        },
+        {
+          "id": "RollBackInSilence",
+          "edits": [
+            {
+              "old": "{Unanswered, Abort(\"refusal\")}",
+              "new": "{Abort(\"silence\")}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SilenceKeepsStack"
         }
       ]
     },
@@ -76170,7 +76217,7 @@
       "id": "StackPreparation",
       "model": "formal/StackPreparation.tla",
       "config": "formal/StackPreparation.cfg",
-      "bounds": "One stack request from the operator or one assumed role with a valid or forged signature, inline or stored in an object the caller can or cannot read. Content that the emulator has, that Tenka can supply, or that neither has, with or without a software token pool. Then one message that creates a resource, ends one without work or removes the files of one, with the pinned or another answer host for the stack's own resource or a foreign one, whose change is confirmed or fails. A bucket that the role of a deployment's function may not change counts as foreign.",
+      "bounds": "One stack request from the operator or one assumed role with a valid or forged signature, inline or stored in an object the caller can or cannot read. Content that the emulator has, that Tenka can supply, or that neither has, with or without a software token pool, whose messages arrive through a queue that serves or not. Then one message that creates a resource, ends one without work or removes the files of one, with the pinned or another answer host for the stack's own resource or a foreign one, whose change is confirmed or fails. A bucket that the role of a deployment's function may not change counts as foreign.",
       "properties": [
         "TypeOK",
         "VerifiedFirst",
@@ -76182,7 +76229,8 @@
         "PinnedAnswer",
         "HonestAnswer",
         "AnsweredBeforeAck",
-        "OwnPoolOnly"
+        "OwnPoolOnly",
+        "ServedStack"
       ],
       "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior.",
       "source_scope": [
@@ -76357,6 +76405,17 @@
             }
           ],
           "expect_invariant": "VerifiedFirst"
+        },
+        {
+          "id": "SendWithoutQueue",
+          "edits": [
+            {
+              "old": "MessagesArrive == ~template.pool \\/ queue = \"serving\"",
+              "new": "MessagesArrive == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServedStack"
         }
       ]
     }

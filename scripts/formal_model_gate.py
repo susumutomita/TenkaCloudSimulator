@@ -12354,6 +12354,8 @@ REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
 
 BASE_MODELS.add('RoutedStackOwnership')
 BASE_INVARIANTS['RoutedStackOwnership'] = {
+    'NoForgottenLog',
+    'SilenceKeepsStack',
     'SnapshotOwnership',
     'TypeOK',
     'BoundChangeIdentity',
@@ -12366,6 +12368,9 @@ BASE_INVARIANTS['RoutedStackOwnership'] = {
     'FencedStackDeletion',
 }
 REQUIRED_MUTANTS['RoutedStackOwnership'] = {
+    'RollBackInSilence',
+    'AdoptUnsentLog',
+    'ForgetUnansweredPut',
     'PublishForeignMember',
     'PublishAmbiguousMember',
     'PublishStaleMember',
@@ -12713,6 +12718,7 @@ REQUIRED_SOURCE_SCOPES['FederatedPoolSignIn'] = {
 
 BASE_MODELS.add('StackPreparation')
 BASE_INVARIANTS['StackPreparation'] = {
+    'ServedStack',
     'TypeOK',
     'VerifiedFirst',
     'CallerReads',
@@ -12726,6 +12732,7 @@ BASE_INVARIANTS['StackPreparation'] = {
     'OwnPoolOnly',
 }
 REQUIRED_MUTANTS['StackPreparation'] = {
+    'SendWithoutQueue',
     'ForgetVerification',
     'AnswerRemovalUnconfirmed',
     'SkipVerification',
@@ -12773,6 +12780,7 @@ REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
 
 BASE_MODELS.add('RoutedPoolMFA')
 BASE_INVARIANTS['RoutedPoolMFA'] = {
+    'SilenceKeepsStack',
     'TypeOK',
     'ExplicitCreate',
     'NewPoolOnly',
@@ -12782,6 +12790,7 @@ BASE_INVARIANTS['RoutedPoolMFA'] = {
     'RollbackFence',
 }
 REQUIRED_MUTANTS['RoutedPoolMFA'] = {
+    'RollBackInSilence',
     'AllowIndirectCreate',
     'AdoptExistingPool',
     'AcceptForeignStack',

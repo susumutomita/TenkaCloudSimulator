@@ -240,6 +240,7 @@ func TestRoutedWAFLoggingLifecycle(t *testing.T) {
 		{"duplicate member", errStackRunning, false, []routedWAFStep{{"Get", 400, "{\"__type\":\"Denied\",\"__type\":\"WAFNonexistentItemException\"}"}}},
 		{"absence with a configuration", errStackRunning, false, []routedWAFStep{{"Get", 400, strings.Replace(string(wire), "{", "{\"__type\":\"WAFNonexistentItemException\",", 1)}}},
 		{"absence from a broken server", errStackRunning, false, []routedWAFStep{{"Get", 500, absent.body}}},
+		{"absence of another namespace", errStackRunning, true, []routedWAFStep{{"Get", 400, "{\"__type\":\"local.wafv2#WAFNonexistentItemException\"}"}, {"Put", 502, ""}}},
 		{"large error", errStackRunning, false, []routedWAFStep{{"Get", 400, strings.Repeat("z", (64<<10)+1)}}},
 		{"empty success", errStackRunning, false, []routedWAFStep{{"Get", 200, "{}"}}},
 		{"half an answer", errStackRunning, false, []routedWAFStep{{"Get", 200, string(wire[:len(wire)/2])}}},
@@ -280,6 +281,28 @@ func TestRoutedWAFLoggingLifecycle(t *testing.T) {
 				t.Fatal("expected bounded failure")
 			}
 		})
+	}
+}
+
+func TestALoggingFailureHasOneName(t *testing.T) {
+	const missing = "WAFNonexistentItemException"
+	for _, tc := range []struct {
+		status  int
+		headers []string
+		reply   map[string]any
+		want    string
+	}{
+		{400, []string{missing}, nil, missing},
+		{404, []string{missing}, map[string]any{"__type": "local.wafv2#" + missing}, missing},
+		{400, []string{"AccessDeniedException"}, map[string]any{"__type": missing}, ""},
+		{400, []string{missing, missing}, nil, ""},
+		{400, nil, map[string]any{"message": missing}, ""},
+		{400, nil, map[string]any{"__type": missing, "LoggingConfiguration": map[string]any{}}, ""},
+		{503, []string{missing}, nil, ""},
+	} {
+		if got := routedWAFLogFailure(&http.Response{StatusCode: tc.status, Header: http.Header{"X-Amzn-Errortype": tc.headers}}, tc.reply); got != tc.want {
+			t.Errorf("%d %v %v: %q, want %q", tc.status, tc.headers, tc.reply, got, tc.want)
+		}
 	}
 }
 
