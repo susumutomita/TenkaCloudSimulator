@@ -6791,9 +6791,7 @@
       ],
       "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model.",
       "source_scope": [
-        "internal/server/web/app.css",
         "internal/server/web/app.js",
-        "test/console/cloudwatch-metrics.test.mjs",
         "test/e2e/organizations_console.py",
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
@@ -6809,8 +6807,8 @@
         "tools/console/src/main.jsx",
         "tools/console/src/organizations.jsx",
         "tools/console/src/organizations.mjs",
+        "tools/console/src/request-failure.mjs",
         "tools/console/src/resource-group-members.jsx",
-        "tools/console/src/shield-subscription.jsx",
         "tools/console/test/emulator-resources.test.mjs",
         "tools/console/test/mounted-console.mjs"
       ],
@@ -60209,7 +60207,7 @@
       "id": "RoutedStackOwnership",
       "model": "formal/RoutedStackOwnership.tla",
       "config": "formal/RoutedStackOwnership.cfg",
-      "bounds": "One opted-in inline CREATE, two same-name stack and change generations, one composite delegated readiness and physical binding check, one edge policy, one external logging receipt, and four publication facets. Every read and the Put can stay without an answer, and such a Put can have stored its configuration or not. Checks include an invalid version, name conflict, bad destination or output, later provider failure, and replacement or disappearance of a logging configuration. Snapshot membership checks both stack generations with symbolic uniqueness and readiness.",
+      "bounds": "One opted-in inline CREATE, two same-name stack and change generations, one composite delegated readiness and physical binding check, one edge policy, one external logging receipt, and four publication facets. Every read and the Put can stay without an answer, a check can be about the other stack, and such a Put can have stored its configuration or not. Checks include an invalid version, name conflict, bad destination or output, later provider failure, and replacement or disappearance of a logging configuration. Snapshot membership checks both stack generations with symbolic uniqueness and readiness.",
       "properties": [
         "TypeOK",
         "BoundChangeIdentity",
@@ -60425,6 +60423,17 @@
             }
           ],
           "expect_invariant": "NoForgottenLog"
+        },
+        {
+          "id": "RollBackForForeignReply",
+          "edits": [
+            {
+              "old": "THEN Rollback(\"refusal\") ELSE Unanswered",
+              "new": "THEN Rollback(\"refusal\") ELSE Rollback(\"silence\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SilenceKeepsStack"
         }
       ]
     },
@@ -60464,7 +60473,8 @@
         "internal/azure/entragraph/principals.go",
         "internal/azure/entragraph/settings_test.go",
         "internal/azure/entragraph/templates.go",
-        "internal/azure/entragraph/users.go"
+        "internal/azure/entragraph/users.go",
+        "internal/azure/entragraph/users_test.go"
       ],
       "mutants": [
         {
@@ -60977,7 +60987,7 @@
       "id": "RoutedPoolMFA",
       "model": "formal/RoutedPoolMFA.tla",
       "config": "formal/RoutedPoolMFA.cfg",
-      "bounds": "One opted-in inline user pool CREATE, two requested MFA modes, five plan and five binding classes, three client inventory outcomes, one policy write and twelve possible readback configurations. Each step after the binding can also stay without an answer and is then repeated. A deletion by the caller while the stack waits, parent rollback and failed cleanup can occur.",
+      "bounds": "One opted-in inline user pool CREATE, two requested MFA modes, five plan and five binding classes, three client inventory outcomes, one policy write and twelve possible readback configurations. A binding of another stack changes nothing. Each step after the binding can also stay without an answer and is then repeated. A deletion by the caller while the stack waits, parent rollback and failed cleanup can occur.",
       "properties": [
         "TypeOK",
         "ExplicitCreate",
@@ -61158,6 +61168,17 @@
             {
               "old": "{Unanswered, Abort(\"refusal\")}",
               "new": "{Abort(\"silence\")}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SilenceKeepsStack"
+        },
+        {
+          "id": "RollBackForForeignReply",
+          "edits": [
+            {
+              "old": "IF pool = \"foreign-stack\" THEN s ELSE",
+              "new": "IF pool = \"foreign-stack\" THEN Abort(\"silence\") ELSE",
               "count": 1
             }
           ],
@@ -76098,7 +76119,7 @@
         "RefusedAfterRestore",
         "ChoiceStays"
       ],
-      "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts, the request limit and single sign-out are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement and real cloud behavior are excluded.",
+      "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded.",
       "source_scope": [
         "cmd/simulator/local_browser.go",
         "cmd/simulator/local_browser_test.go",
@@ -76233,12 +76254,23 @@
           "id": "CountCodeBeforeRestore",
           "edits": [
             {
-              "old": "/\\ phase' \\in {\"signed\", \"failed\"}\n  /\\ UNCHANGED <<pending, answer, deliveries, codes, pool, up>>",
-              "new": "/\\ phase' \\in {\"signed\", \"failed\"} /\\ codes' = 1\n  /\\ UNCHANGED <<pending, answer, deliveries, pool, up>>",
+              "old": "/\\ phase' \\in {\"signed\", \"failed\"}\n  /\\ UNCHANGED <<pending, answer, deliveries, takes, codes, pool, up>>",
+              "new": "/\\ phase' \\in {\"signed\", \"failed\"} /\\ codes' = 1\n  /\\ UNCHANGED <<pending, answer, deliveries, takes, pool, up>>",
               "count": 1
             }
           ],
           "expect_invariant": "CodeAfterRestore"
+        },
+        {
+          "id": "TakeAfterRefusal",
+          "edits": [
+            {
+              "old": "Takes(a) == pending /\\ a.own",
+              "new": "Takes(a) == (pending \\/ phase = \"refused\") /\\ a.own",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneUse"
         }
       ]
     },

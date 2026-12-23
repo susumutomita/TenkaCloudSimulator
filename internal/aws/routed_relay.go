@@ -70,6 +70,9 @@ var browserHeaders = []string{"Content-Security-Policy", "Set-Cookie", "X-Conten
 // also accepts a query operation in the URL, which would escape that reading.
 var interpretedServices = []string{"cloudformation", "cognito-idp", "sts", "wafv2"}
 
+// objectMetadata are the headers that Amazon S3 stores with an object.
+var objectMetadata = []string{"cache-control", "content-disposition", "content-language", "expires"}
+
 // relayable accepts every AWS request and refuses what is not one.
 func relayable(r *http.Request, service string) error {
 	refuse := func(reason string) error {
@@ -272,7 +275,9 @@ func signsItsHeaders(r *http.Request, s sdkSignature) bool {
 
 // relay sends a request to the AWS Emulator. Without a signer, the caller's
 // own signature and host stay in place and the emulator verifies them. payload
-// is the content hash or one of its literals.
+// is the content hash or one of its literals. Somebody on the way can have added
+// a header that the caller did not sign. Object metadata would stay with the
+// object, so only what is signed goes on.
 func (e *localEmulator) relay(ctx context.Context, r *http.Request, s sdkSignature, as *signer, payload string, body io.Reader, length int64) (*http.Response, error) {
 	target := url.URL{Scheme: "https", Host: e.host, Path: r.URL.Path, RawPath: r.URL.RawPath, RawQuery: r.URL.RawQuery}
 	req, err := http.NewRequestWithContext(ctx, r.Method, target.String(), body)
@@ -282,8 +287,11 @@ func (e *localEmulator) relay(ctx context.Context, r *http.Request, s sdkSignatu
 	if req.ContentLength = length; length == 0 {
 		req.Body = http.NoBody
 	}
+	signed := strings.Split(s.headers, ";")
 	for name, values := range r.Header {
-		if !slices.Contains(connectionHeaders, name) {
+		lower := strings.ToLower(name)
+		metadata := slices.Contains(objectMetadata, lower) && (s.service != "s3" || !slices.Contains(signed, lower))
+		if !metadata && !slices.Contains(connectionHeaders, name) {
 			req.Header[name] = slices.Clone(values)
 		}
 	}

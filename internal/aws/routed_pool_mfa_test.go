@@ -327,7 +327,7 @@ func TestRoutedPoolMFAStack(t *testing.T) {
 				if w.Code < 400 || len(rs.plans) != 1 || len(deletes) != 0 || call("DeleteStack").Code < 400 || call("DescribeStacks").Code < 400 {
 					t.Fatal("adopted or forgot an uncertain create")
 				}
-				if p, err := rs.lookup(region, stack, ""); p == nil || err != nil || p.id != "" || !p.failed {
+				if p, err := rs.lookup(region, stack, ""); p == nil || err != nil || p.id != "" || p.complete() {
 					t.Fatal("did not fence stack ARN")
 				}
 				if rs.poolAccess(region, []string{target + "CreateUserPoolClient"}, []byte(`{"UserPoolId":"us-east-1_NewPool"}`)) {

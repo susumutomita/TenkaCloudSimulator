@@ -317,6 +317,14 @@ func TestAnIDShowsNoUnfinishedStack(t *testing.T) {
 			}
 		}
 	}
+	// A deletion that has begun can have removed a part.
+	for _, plan := range routes.stacks.plans {
+		plan.failed = true
+	}
+	backend.mu.Lock()
+	backend.calls = map[string]int{}
+	backend.mu.Unlock()
+	withheld("after a failed deletion")
 }
 
 // blockedClient does not read its answer until free is closed.

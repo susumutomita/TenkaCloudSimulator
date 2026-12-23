@@ -182,7 +182,8 @@ and the directory tenant. See [claims mapping policies](docs/azure-entra-graph.m
 for supported mappings, grants and limitations.
 For read-only access to the synthetic directory member, add
 `--tenant-id UUID --user-permission User.Read.All` at registration.
-See [directory users](docs/azure-entra-graph.md#list-directory-users) for the supported queries.
+See [directory users](docs/azure-entra-graph.md#list-directory-users) for the supported fields
+and queries, which include a search by proxy address.
 Repeat the option with `User.Invite.All` to test how an application handles a
 [refused invitation](docs/azure-entra-graph.md#invite-a-user). No invitation
 succeeds, and none creates a guest or sends mail.

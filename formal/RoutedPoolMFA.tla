@@ -34,7 +34,7 @@ Bind(pool) ==
     /\ s.phase = "creating"
     /\ s' = IF pool = "new"
             THEN [s EXCEPT !.pool = pool, !.phase = "bound"]
-            ELSE Abort("refusal")
+            ELSE IF pool = "foreign-stack" THEN s ELSE Abort("refusal")
 
 Check(clients) ==
     /\ s.phase = "bound"

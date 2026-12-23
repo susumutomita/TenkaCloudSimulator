@@ -468,6 +468,8 @@ class WorkflowTests(unittest.TestCase):
                 'reports/s3-multipart-paging.json'):
             self.assertIn(line, lines)
         self.assertNotIn('continue-on-error:', job)
+        # The same tests took between 31.6 and 44.8 minutes on hosted runners.
+        self.assertGreaterEqual(int(re.search(r'^    timeout-minutes: (\d+)$', job, re.M)[1]), 55)
         self.assertIn('  workflow_call:', workflow)
 
     def test_release_runs_tlc_and_every_change_checks_applicability(self):

@@ -262,10 +262,12 @@ type userPool struct {
 	LambdaConfig          map[string]any
 	UsernameAttributes    []string
 	UsernameConfiguration struct{ CaseSensitive *bool }
-	SchemaAttributes      []struct {
-		Name     string
-		Required bool
-	}
+	SchemaAttributes      []schemaAttribute
+}
+
+type schemaAttribute struct {
+	Name              string
+	Required, Mutable bool
 }
 
 func (f *FederatedSignIn) pool(ctx context.Context, domain string) (userPool, error) {
@@ -332,11 +334,11 @@ func signInQuery(raw string) (url.Values, error) {
 	return q, nil
 }
 
-// bareCallback reports whether the owner can add its answer to an address. It
-// appends "?code=…" without a look at a query that is already there.
-func bareCallback(address string) bool {
-	_, err := url.Parse(address)
-	return err == nil && !strings.ContainsAny(address, "?#")
+// linkable reports whether the page that ends a sign-in or a sign-out can link
+// to an address. The owner also registers ones that open an application.
+func linkable(address string) bool {
+	u, err := url.Parse(address)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https")
 }
 
 // signInBinding checks a request against the registrations as they are now.
@@ -353,7 +355,10 @@ func (f *FederatedSignIn) signInBinding(ctx context.Context, pool string, q url.
 	switch name := q.Get("identity_provider"); {
 	case !slices.Contains(client.CallbackURLs, q.Get("redirect_uri")):
 		return poolClient{}, poolProvider{}, refuse("redirect_uri is not a callback URL of this client.")
-	case !bareCallback(q.Get("redirect_uri")):
+	case !linkable(q.Get("redirect_uri")):
+		return poolClient{}, poolProvider{}, refuse("redirect_uri is not an HTTP or HTTPS address, and the page that ends the sign-in cannot open another one.")
+	case strings.ContainsAny(q.Get("redirect_uri"), "?#"):
+		// The owner appends "?code=…" without a look at a query that is there.
 		return poolClient{}, poolProvider{}, refuse("redirect_uri has a query or a fragment, to which the owner of the user pool cannot add its answer.")
 	case !client.AllowedOAuthFlowsUserPoolClient || !slices.Contains(client.AllowedOAuthFlows, "code"):
 		return poolClient{}, poolProvider{}, refuse("The client does not allow the authorization code flow.")
@@ -530,6 +535,20 @@ func (f *FederatedSignIn) take(r *http.Request, relay string) (federatedRequest,
 	return pending, time.Now().Before(pending.until)
 }
 
+// registrations reads what a waiting sign-in depends on again. It can have
+// changed whenever the browser or the sign-in had to wait.
+func (f *FederatedSignIn) registrations(ctx context.Context, domain string, pending federatedRequest) (userPool, poolClient, poolProvider, error) {
+	pool, err := f.pool(ctx, domain)
+	if err != nil {
+		return pool, poolClient{}, poolProvider{}, err
+	}
+	client, provider, err := f.signInBinding(ctx, pool.Id, pending.query)
+	if err == nil && (pool.Id != pending.pool || provider.trustedMetadata() != pending.trust) {
+		err = refuse("The user pool's identity provider changed during the sign-in. Start the sign-in again.")
+	}
+	return pool, client, provider, err
+}
+
 func (f *FederatedSignIn) consume(w http.ResponseWriter, r *http.Request, domain string) error {
 	form, err := hostedPost(r, "SAMLResponse RelayState", 256<<10)
 	if err != nil || len(form) != 2 {
@@ -545,16 +564,9 @@ func (f *FederatedSignIn) consume(w http.ResponseWriter, r *http.Request, domain
 	if err != nil {
 		return refuse("The identity provider's answer is not a SAML response to this service provider.")
 	}
-	pool, err := f.pool(r.Context(), domain)
+	pool, client, provider, err := f.registrations(r.Context(), domain, pending)
 	if err != nil {
 		return err
-	}
-	client, provider, err := f.signInBinding(r.Context(), pool.Id, pending.query)
-	if err != nil {
-		return err
-	}
-	if pool.Id != pending.pool || provider.trustedMetadata() != pending.trust {
-		return refuse("The user pool's identity provider changed during the sign-in. Start the sign-in again.")
 	}
 	sp := f.serviceProvider(domain, pool.Id, &pending.idp)
 	unsafe := map[string]bool{}
@@ -578,6 +590,9 @@ func (f *FederatedSignIn) consume(w http.ResponseWriter, r *http.Request, domain
 	}
 	if err != nil {
 		return err
+	}
+	if _, _, _, err := f.registrations(r.Context(), domain, pending); err != nil {
+		return err // The address of target may no longer be the client's.
 	}
 	if denied == (triggerRefusal{}) {
 		f.startSession(w, r, domain, pool.Id, pending, assertion, signsOut(provider))
