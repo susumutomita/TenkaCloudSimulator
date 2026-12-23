@@ -56,21 +56,35 @@ export default function LightsailRecords({region, request, onPending}) {
       if (active.current === controller) {active.current = null; setBusy(false); onPending(false);}
     }
   }
+  // Each list loads on its own, so that an identity that may read only some of
+  // them still sees those. Returns the errors of the others.
   async function load(signal) {
-    const read = (operation, member) => collect((op, input) => call(op, input, signal), operation, member);
-    const [nextInstances, nextDisks, nextIps] = [await read('GetInstances', 'instances'), await read('GetDisks', 'disks'), await read('GetStaticIps', 'staticIps')];
-    const [nextBlueprints, nextBundles] = [await read('GetBlueprints', 'blueprints'), await read('GetBundles', 'bundles')];
-    setBlueprints(nextBlueprints.map(b => ({value: b.blueprintId, label: b.name, description: b.version})));
-    setBundles(nextBundles.map(b => ({value: b.bundleId, label: b.name, description: b.cpuCount + ' vCPU, ' + b.ramSizeInGb + ' GB'})));
-    setInstances(instanceRows(nextInstances)); setDisks(diskRows(nextDisks)); setIps(addressRows(nextIps));
+    const failed = [];
+    const read = async (operation, member, show) => {
+      try {
+        show(await collect((op, input) => call(op, input, signal), operation, member));
+      } catch (error) {
+        if (signal.aborted) throw error;
+        show([]); failed.push(operation + ': ' + error.message);
+      }
+    };
+    await read('GetInstances', 'instances', rows => setInstances(instanceRows(rows)));
+    await read('GetDisks', 'disks', rows => setDisks(diskRows(rows)));
+    await read('GetStaticIps', 'staticIps', rows => setIps(addressRows(rows)));
+    await read('GetBlueprints', 'blueprints', rows => setBlueprints(rows.map(b => ({value: b.blueprintId, label: b.name, description: b.version}))));
+    await read('GetBundles', 'bundles', rows => setBundles(rows.map(b => ({value: b.bundleId, label: b.name, description: b.cpuCount + ' vCPU, ' + b.ramSizeInGb + ' GB'}))));
     setChosenInstance([]); setChosenDisk([]); setChosenIp([]);
+    return failed.join(' ');
   }
-  const refresh = () => run(load);
+  const refresh = () => run(async signal => {
+    const failed = await load(signal);
+    if (failed) throw Error(failed);
+  });
   useEffect(() => {setZone(defaultZone(region)); refresh();}, [region]);
   const change = (operation, input, done) => run(async signal => {
     await call(operation, input, signal);
-    await load(signal);
-    setFeedback({type: 'success', message: done});
+    const failed = await load(signal);
+    setFeedback({type: 'success', message: failed ? done + ' ' + failed : done});
   });
   const canCreateDisk = validName(diskName) && validSize(size) && zone.trim() !== '';
   const canCreateInstance = validName(instanceName) && blueprint && bundle && zone.trim() !== '';

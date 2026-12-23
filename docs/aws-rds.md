@@ -39,7 +39,7 @@ A restored instance takes storage, engine, version, license, class, encryption, 
 
 - AWS stops and snapshots only an available instance. An instance here never is, so both work in the states it can have.
 - The 3 seconds of `creating` and `rebooting` are not an AWS duration.
-- The instance that runs the [optional local PostgreSQL process](design/rds-owned-generation.md) refuses every snapshot, because its data could not be restored. StopDBInstance stops that process and nothing starts it again. A restored instance never runs one.
+- The instance that runs the [optional local PostgreSQL process](design/rds-owned-generation.md) refuses every snapshot, because its data could not be restored. StopDBInstance stops that process and removes its data directory, where AWS would keep the storage, and nothing starts it again. A restored instance never runs one.
 - Requesting a copy checks `rds:CopyDBSnapshot` on the source as well as on the target; the reference lists the snapshot type once and does not say which of them it means.
 
 ## Not done

@@ -42733,12 +42733,12 @@
       "format": "esm"
     },
     "src/lightsail-records.mjs": {
-      "bytes": 2296,
+      "bytes": 2746,
       "imports": [],
       "format": "esm"
     },
     "src/lightsail-records.jsx": {
-      "bytes": 9154,
+      "bytes": 14615,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -42784,6 +42784,11 @@
           "path": "node_modules/@cloudscape-design/components/modal/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/modal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
         },
         {
           "path": "node_modules/@cloudscape-design/components/space-between/index.js",
@@ -43529,12 +43534,12 @@
       "format": "esm"
     },
     "src/security-lake.mjs": {
-      "bytes": 6830,
+      "bytes": 7208,
       "imports": [],
       "format": "esm"
     },
     "src/security-lake.jsx": {
-      "bytes": 19262,
+      "bytes": 20670,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45456,12 +45461,12 @@
       "format": "esm"
     },
     "src/mediaconnect-flows.mjs": {
-      "bytes": 6104,
+      "bytes": 6420,
       "imports": [],
       "format": "esm"
     },
     "src/mediaconnect-flows.jsx": {
-      "bytes": 12605,
+      "bytes": 13228,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -51489,7 +51494,7 @@
       "format": "esm"
     },
     "src/acm-certificate.jsx": {
-      "bytes": 8162,
+      "bytes": 8579,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -58367,7 +58372,7 @@
           "bytesInOutput": 3486
         },
         "src/iam-client.js": {
-          "bytesInOutput": 4364
+          "bytesInOutput": 4365
         },
         "src/lambda-invoke.mjs": {
           "bytesInOutput": 797
@@ -58673,7 +58678,7 @@
           "bytesInOutput": 2332
         },
         "src/iam-managed.jsx": {
-          "bytesInOutput": 25574
+          "bytesInOutput": 25576
         },
         "src/kms_aliases.jsx": {
           "bytesInOutput": 17514
@@ -59531,10 +59536,10 @@
           "bytesInOutput": 1287
         },
         "src/lightsail-records.jsx": {
-          "bytesInOutput": 7399
+          "bytesInOutput": 12218
         },
         "src/lightsail-records.mjs": {
-          "bytesInOutput": 1050
+          "bytesInOutput": 1362
         },
         "src/emr-clusters.jsx": {
           "bytesInOutput": 8072
@@ -59594,10 +59599,10 @@
           "bytesInOutput": 3059
         },
         "src/security-lake.jsx": {
-          "bytesInOutput": 16007
+          "bytesInOutput": 17440
         },
         "src/security-lake.mjs": {
-          "bytesInOutput": 3621
+          "bytesInOutput": 3837
         },
         "src/dms-replication.jsx": {
           "bytesInOutput": 8875
@@ -59750,10 +59755,10 @@
           "bytesInOutput": 3698
         },
         "src/mediaconnect-flows.jsx": {
-          "bytesInOutput": 9097
+          "bytesInOutput": 9596
         },
         "src/mediaconnect-flows.mjs": {
-          "bytesInOutput": 3648
+          "bytesInOutput": 3885
         },
         "src/incident-manager.jsx": {
           "bytesInOutput": 8299
@@ -60239,7 +60244,7 @@
           "bytesInOutput": 1811
         },
         "src/acm-certificate.jsx": {
-          "bytesInOutput": 7038
+          "bytesInOutput": 7659
         },
         "src/acm-certificate.mjs": {
           "bytesInOutput": 2854
@@ -60413,7 +60418,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5140291
+      "bytes": 5148431
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
