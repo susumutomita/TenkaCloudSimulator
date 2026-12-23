@@ -325,6 +325,11 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'application-autoscaling':
                     from application_autoscaling_metric_fixture import future_schedule, observe_target_tracking
                     saved['future_schedule'] = future_schedule()
+                if model == 'discovery':
+                    # No SDK operation registers an agent: the operator reports a synthetic one.
+                    saved['agent'] = a.control('POST', '/_simulator/v1/discovery/agents', {
+                        'hostName': 'discovery.example', 'ipAddress': '10.0.0.5', 'macAddress': '02:00:00:00:00:05',
+                        'version': '2.0.0', 'health': 'HEALTHY'})['agentId']
                 if model == 'mq':
                     # Credentials are generated for each run, never kept in the repository.
                     saved.update(password=secrets.token_urlsafe(16), password2=secrets.token_urlsafe(16))

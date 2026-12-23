@@ -6660,7 +6660,9 @@
         "internal/aws/catalog/lakeformation_permissions_test.go",
         "internal/aws/catalog/children.go",
         "internal/aws/catalog/filecache.go",
-        "internal/aws/catalog/filecache_test.go"
+        "internal/aws/catalog/filecache_test.go",
+        "internal/aws/catalog/discovery_agents.go",
+        "internal/aws/catalog/discovery_tasks.go"
       ],
       "mutants": [
         {

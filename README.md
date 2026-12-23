@@ -280,6 +280,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
 - [CodeStar Notifications](docs/aws-codestar-notifications.md) delivers local CodeCommit branch changes through Standard SNS topics to subscribed SQS queues. Manage rules in the English or Japanese Cloudscape console.
 - [AWS Support](docs/aws-support.md) stores practice cases, follow-up messages and small attachments in the team's local database. A case can carry the AMS Advanced incident service code.
 - [Migration Hub](docs/aws-migration-hub.md) tracks task and application reports against a team’s local S3 inventory. Import the CSV through Application Discovery Service and read progress, history and server associations through Migration Hub.
+- [Application Discovery Service](docs/aws-application-discovery.md) counts that inventory, exports it to a ZIP archive, deletes servers from it and manages synthetic agents that the team operator reports.
 - [AWS Cloud Control API](docs/aws-cloud-control.md) creates, reads, updates and deletes native SSM Standard String parameters. Follow the returned request token to completion or cancel a pending change.
 - [Cloud9 environment sharing](docs/aws-cloud9.md) stores environment membership and permissions in the team database. Invite an active local STS session of a native IAM role through the Cloud9 Console, SDK or API reference.
 - [CodeCommit](docs/aws-codecommit.md) stores local Git files, commits and branch tips in the owning repository. Open its Console details to edit a file, inspect a parent commit or create a branch at that revision.

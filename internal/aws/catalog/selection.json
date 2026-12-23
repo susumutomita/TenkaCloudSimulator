@@ -1313,11 +1313,20 @@
     "UpdateVirtualInterfaceAttributes"
   ],
   "discovery": [
+    "BatchDeleteAgents",
     "BatchDeleteImportData",
+    "DescribeAgents",
+    "DescribeBatchDeleteConfigurationTask",
     "DescribeConfigurations",
+    "DescribeExportTasks",
     "DescribeImportTasks",
+    "GetDiscoverySummary",
     "ListConfigurations",
-    "StartImportTask"
+    "StartBatchDeleteConfigurationTask",
+    "StartDataCollectionByAgentIds",
+    "StartExportTask",
+    "StartImportTask",
+    "StopDataCollectionByAgentIds"
   ],
   "dlm": [
     "CreateLifecyclePolicy",
