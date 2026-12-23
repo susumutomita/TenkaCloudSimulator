@@ -47120,7 +47120,7 @@
       "format": "esm"
     },
     "src/polly-lexicons.jsx": {
-      "bytes": 10041,
+      "bytes": 10491,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -59560,7 +59560,7 @@
           "bytesInOutput": 1453
         },
         "src/polly-lexicons.jsx": {
-          "bytesInOutput": 7842
+          "bytesInOutput": 8320
         },
         "src/polly-lexicons.mjs": {
           "bytesInOutput": 1436
@@ -60076,7 +60076,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5131728
+      "bytes": 5132206
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

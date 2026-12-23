@@ -38,7 +38,7 @@ The list holds the 100 voices of the pinned model's `VoiceId` enumeration. Their
 - **Left out.** The guide lists 19 voices that the pinned model does not know: Alba, Ambre, Arjun, Beatrice, Carlos, Carolina, Curtis, Florian, Hyunduk, Kenneth, Kiara, Lennart, Leo, Lorenzo, Nate, Patrick, Raúl, Tiffany and Tina. The members `Arn`, `Origin`, `Status` and the others that the current API reference adds for custom voices are not in the pinned model either.
 - **Paging.** One page ordered by ID (a simulator choice). No `NextToken` is issued, so any supplied token is refused with `InvalidNextTokenException`.
 
-Not verified against the real service: the words of `LanguageName` that follow the same form without an official text (Australian, Welsh and Singaporean English, Austrian and Swiss German, Chinese Mandarin, and Portuguese for pt-PT), the order of the voices and of `SupportedEngines`, and the page size.
+Not verified against the real service: every `LanguageName` except British English, US English, Norwegian and Polish, which published responses show. The document history is prose, not a response, and seven names follow the same form without any official text (Australian, Welsh and Singaporean English, Austrian and Swiss German, Chinese Mandarin, and Portuguese for pt-PT). Also not verified: the order of the voices and of `SupportedEngines`, and the page size.
 
 ## Authorization
 

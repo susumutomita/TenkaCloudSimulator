@@ -51,8 +51,9 @@ export default function PollyLexicons({region, request, onPending}) {
   function showLexiconError(message) {
     setFeedback(message ? {type: 'error', message} : null);
   }
-  async function refresh() {
-    const result = await send('GET', '/v1/lexicons');
+  // The prefix says that a write succeeded when only the list after it failed.
+  async function refresh(prefix = '') {
+    const result = await send('GET', '/v1/lexicons', undefined, message => showLexiconError(message && prefix + message));
     if (result) setRows(lexiconRows(result));
     return result !== null;
   }
@@ -67,12 +68,12 @@ export default function PollyLexicons({region, request, onPending}) {
   }
   async function save() {
     if (await send('PUT', lexiconPath(name), {Content: content}) === null) return;
-    if (await refresh()) setFeedback({type: 'success', message: t('Lexicon saved', 'レキシコンを保存しました')});
+    if (await refresh(t('Lexicon saved, but the list could not be read. ', 'レキシコンを保存しましたが、一覧を読み込めませんでした。'))) setFeedback({type: 'success', message: t('Lexicon saved', 'レキシコンを保存しました')});
   }
   async function remove() {
     if (await send('DELETE', lexiconPath(selected.name)) === null) return;
     setSelected(null); setName(''); setContent('');
-    if (await refresh()) setFeedback({type: 'success', message: t('Lexicon deleted', 'レキシコンを削除しました')});
+    if (await refresh(t('Lexicon deleted, but the list could not be read. ', 'レキシコンを削除しましたが、一覧を読み込めませんでした。'))) setFeedback({type: 'success', message: t('Lexicon deleted', 'レキシコンを削除しました')});
   }
   const length = lexiconContentLength(content);
   const genderLabel = gender => gender === 'Female' ? t('Female', '女性') : t('Male', '男性');
@@ -80,7 +81,7 @@ export default function PollyLexicons({region, request, onPending}) {
   return <SpaceBetween size="m">
     <Alert type="info">{t('Speech synthesis is not available: the simulator has no speech engine, so no listed voice can speak, synthesis tasks are refused and stored lexicons are never applied.',
       '音声合成は利用できません。シミュレーターには音声エンジンがないため、一覧の音声は発話できず、合成タスクは拒否され、保存したレキシコンは適用されません。')}</Alert>
-    <Container header={<Header variant="h2" actions={<Button disabled={busy} onClick={refresh}>{t('Refresh', '更新')}</Button>}>{t('Pronunciation lexicons', '発音レキシコン')}</Header>}>
+    <Container header={<Header variant="h2" actions={<Button disabled={busy} onClick={() => refresh()}>{t('Refresh', '更新')}</Button>}>{t('Pronunciation lexicons', '発音レキシコン')}</Header>}>
       <Table items={rows} trackBy="name" variant="embedded" selectionType="single" loading={busy}
         ariaLabels={{tableLabel: t('Pronunciation lexicons', '発音レキシコン'), selectionGroupLabel: t('Select a lexicon', 'レキシコンを選択'), itemSelectionLabel: (_, row) => t('Select ', '選択: ') + row.name}}
         selectedItems={selected ? rows.filter(row => row.name === selected.name) : []}
