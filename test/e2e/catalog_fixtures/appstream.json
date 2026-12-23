@@ -1,5 +1,9 @@
 {
  "client": "appstream",
+ "not_exercised": {
+  "CreateStreamingURL": "No fleet instance ever runs, so every request that passes the checks answers ResourceNotAvailableException; the steps check that answer.",
+  "ExpireSession": "No streaming session ever exists, so every request answers ResourceNotFoundException; the steps check that answer."
+ },
  "steps": [
   {
    "op": "create_stack",
