@@ -1662,10 +1662,10 @@ func (b *binding) denial(op *Op) (string, int) {
 	if b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden
 	}
-	// The ECS API reference gives AccessDeniedException HTTP 400 on the
-	// operations that list it (RunTask, CreateService, UpdateService); the
-	// others answer the common error, HTTP 403.
-	if b.spec.Model == "ecs" && code == "AccessDeniedException" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "AccessDeniedException") {
+	// The ECS and HealthLake API references give AccessDeniedException HTTP 400
+	// on the operations that list it (ECS RunTask, CreateService, UpdateService);
+	// the others answer the common error, HTTP 403.
+	if (b.spec.Model == "ecs" || b.spec.Model == healthLakeModel) && code == "AccessDeniedException" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "AccessDeniedException") {
 		status = http.StatusBadRequest
 	}
 	if b.liveAnalyticsBadRequest(name) {
@@ -1915,7 +1915,7 @@ func accessDeniedIsBadRequest(model string) bool {
 	switch model {
 	// The IAM Identity Center API reference documents AccessDeniedException
 	// as HTTP 400 in the Errors section of every operation.
-	case "service-quotas", "organizations", "lightsail", healthLakeModel, pcModel, "license-manager", arcClusterModel, smsModel, gaModel, odbModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel:
+	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, odbModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel:
 		return true
 	}
 	return false

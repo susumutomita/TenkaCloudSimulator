@@ -15,7 +15,7 @@ Sources (read 2026-12-23): the pinned botocore `healthlake` 2017-07-01 model, th
 | [DescribeFHIRImportJob](https://docs.aws.amazon.com/healthlake/latest/APIReference/API_DescribeFHIRImportJob.html), [ListFHIRImportJobs](https://docs.aws.amazon.com/healthlake/latest/APIReference/API_ListFHIRImportJobs.html), [DescribeFHIRExportJob](https://docs.aws.amazon.com/healthlake/latest/APIReference/API_DescribeFHIRExportJob.html), [ListFHIRExportJobs](https://docs.aws.amazon.com/healthlake/latest/APIReference/API_ListFHIRExportJobs.html) | the operation's own action on the data store | The lists filter by `JobName`, `JobStatus`, `SubmittedBefore` and `SubmittedAfter`. |
 | TagResource, UntagResource, ListTagsForResource | the operation's own action on the data store | Only data stores have tags. |
 
-Every documented client error, `AccessDeniedException` included, has HTTP status 400.
+The modeled client errors have HTTP status 400. That includes `AccessDeniedException` on the six operations whose reference lists it: `CreateFHIRDatastore`, `DeleteFHIRDatastore`, `StartFHIRImportJob`, `StartFHIRExportJob`, `ListFHIRImportJobs` and `ListFHIRExportJobs`. The other operations answer a denial with the [common error](https://docs.aws.amazon.com/healthlake/latest/APIReference/CommonErrors.html), HTTP 403.
 
 ## FHIR endpoint
 
@@ -49,11 +49,11 @@ Each write sets `meta.versionId` and `meta.lastUpdated` and answers the version 
 | Observation | `category`, `code`, `date`, `encounter`, `identifier`, `patient`, `status`, `subject` |
 | Condition | `category`, `clinical-status`, `code`, `encounter`, `identifier`, `onset-date`, `patient`, `recorded-date`, `subject` |
 
-- A comma separates alternatives; repeated parameters must all match. `:missing` works on every parameter.
+- A comma separates alternatives; repeated parameters must all match. `:missing` works on every parameter; `patient:missing=true` also finds a resource whose subject is not a Patient, such as a Group.
 - Strings match from the start without regard to case, as FHIR R4 defines, or with `:exact` and `:contains`. The [HealthLake page](https://docs.aws.amazon.com/healthlake/latest/devguide/reference-fhir-search-parameters.html) calls the match case-sensitive while its examples search in lower case; this is the simulator's reading.
 - Tokens take `code`, `system|code`, `|code` and `system|`, compared exactly, and `:not`. Parameters over plain codes (`status`, `gender`, `active`) take no system.
 - Dates take the prefixes `eq`, `ne`, `gt`, `lt`, `ge`, `le`, `sa` and `eb`. A value without a time zone is UTC.
-- References take `Type/id` or `id`. A stored absolute URL is not matched.
+- References take `Type/id` or `id`. A stored absolute URL is not matched by its id.
 - Results are ordered by id. The `next` link repeats the parameters with a `page` value and is followed with GET, also after a search with POST.
 
 ### What is checked
@@ -86,7 +86,7 @@ An export writes the current resources, one per line, to `<output>/<datastoreId>
 
 ## Limits
 
-These are the simulator's own: 10 data stores per Region, 1000 resource ids per data store (deleted ones included), 32 KiB per resource, 100 objects and 1000 resources per import, and 100 import and 100 export jobs per data store. The local S3 store accepts objects of at most 8 MiB.
+These are the simulator's own: 10 data stores per Region, 1000 resource ids per data store (deleted ones included), 32 KiB per resource as stored (its id and `meta` included; a request body or import line may have 64 KiB), 100 objects and 1000 resources per import, and 100 import and 100 export jobs per data store. The local S3 store accepts objects of at most 8 MiB.
 
 Not implemented: `PreloadDataConfig` (the Synthea sample data is AWS-owned), `UpdateFHIRDatastore`, analytics, and natural language processing.
 

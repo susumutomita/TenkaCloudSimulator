@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"unicode/utf8"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
@@ -34,7 +35,7 @@ func localJobObjects(service string) *catalog.MedicalImagingObjects {
 			return err
 		},
 		List: func(ctx context.Context, tx *sql.Tx, bucket, prefix string, limit int) ([]catalog.MedicalImagingObject, error) {
-			rows, err := tx.QueryContext(ctx, "SELECT key,data FROM objects WHERE bucket=? AND substr(key,1,?)=? ORDER BY key LIMIT ?", bucket, len(prefix), prefix, limit+1)
+			rows, err := tx.QueryContext(ctx, "SELECT key,data FROM objects WHERE bucket=? AND substr(key,1,?)=? ORDER BY key LIMIT ?", bucket, utf8.RuneCountInString(prefix), prefix, limit+1)
 			if err != nil {
 				return nil, err
 			}

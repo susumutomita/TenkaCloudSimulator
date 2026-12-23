@@ -24,10 +24,15 @@ import (
 const (
 	healthLakeModel = "healthlake"
 	// healthLakeResources bounds the resource ids of one data store, deleted
-	// ones included, and the resources one import job reads; it and
-	// healthLakeResourceBytes are simulator choices.
-	healthLakeResources     = 1000
+	// ones included, and the resources one import job reads (a simulator
+	// choice).
+	healthLakeResources = 1000
+	// healthLakeResourceBytes bounds a resource as it is stored, which is also
+	// how it is read and exported; the digits of its version do not count. A
+	// request body or an import line may be twice as long, so whatever a data
+	// store returns can be sent back (simulator choices).
 	healthLakeResourceBytes = 32 << 10
+	healthLakeBodyBytes     = 2 * healthLakeResourceBytes
 	// healthLakeActiveAfter is how long a new data store stays CREATING on the
 	// engine clock (a simulator choice; AWS gives no duration).
 	healthLakeActiveAfter = time.Second
@@ -130,13 +135,17 @@ func fhirStore(tx *sql.Tx, datastore, kind, id string, stored fhirStored, resour
 		if meta == nil {
 			meta = map[string]any{}
 		}
-		meta["versionId"], meta["lastUpdated"] = strconv.FormatInt(next.version, 10), now.Format("2006-01-02T15:04:05.000Z")
+		version := strconv.FormatInt(next.version, 10)
+		meta["versionId"], meta["lastUpdated"] = version, now.Format("2006-01-02T15:04:05.000Z")
 		resource["id"], resource["meta"] = id, meta
-		body, err := json.Marshal(resource)
+		body, err := lexEncode(resource)
 		if err != nil {
 			return next, err
 		}
-		next.body = sql.NullString{String: string(body), Valid: true}
+		if len(body)-len(version) > healthLakeResourceBytes {
+			return next, fhirRefuse(http.StatusRequestEntityTooLarge, "too-long", "The simulator keeps a resource of at most %d bytes, its id and meta included.", healthLakeResourceBytes)
+		}
+		next.body = sql.NullString{String: body, Valid: true}
 	}
 	return next, exactlyOne(tx.Exec(`INSERT INTO aws_healthlake_resources VALUES(?,?,?,?,?)
 		ON CONFLICT(datastore, type, id) DO UPDATE SET version=excluded.version, body=excluded.body`, datastore, kind, id, next.version, next.body))
@@ -294,9 +303,9 @@ func (f *fhirRequest) read(w http.ResponseWriter, r *http.Request) error {
 	if f.params, err = url.ParseQuery(r.URL.RawQuery); err != nil {
 		return fhirInvalid("invalid", "The query string is malformed.")
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, healthLakeResourceBytes+1))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, healthLakeBodyBytes))
 	if err != nil {
-		return fhirRefuse(http.StatusRequestEntityTooLarge, "too-long", "The simulator accepts a request body of at most %d bytes.", healthLakeResourceBytes)
+		return fhirRefuse(http.StatusRequestEntityTooLarge, "too-long", "The simulator accepts a request body of at most %d bytes.", healthLakeBodyBytes)
 	}
 	switch f.action {
 	case "SearchWithGet":
@@ -353,8 +362,8 @@ func (f *fhirRequest) run(ctx context.Context, tx *sql.Tx, datastore string) (fh
 		if err != nil {
 			return fhirReply{}, err
 		}
-		body, err := json.Marshal(bundle)
-		return fhirReply{status: http.StatusOK, body: body}, err
+		body, err := lexEncode(bundle)
+		return fhirReply{status: http.StatusOK, body: []byte(body)}, err
 	}
 	if f.action == "CreateResource" {
 		// The server assigns the id; one in the body is ignored, as R4 defines.

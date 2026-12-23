@@ -19,7 +19,8 @@ import (
 const healthLakeSearchPage = 100
 
 // fhirParam is one search parameter: how its values compare and the elements
-// they compare with. target restricts a reference to one resource type.
+// its FHIR R4 expression selects. target is the resource type to which that
+// expression limits a reference, as in subject.where(resolve() is Patient).
 type fhirParam struct {
 	kind   string // code, token, string, reference or date
 	paths  []string
@@ -32,15 +33,15 @@ func fhirBy(kind string, paths ...string) fhirParam { return fhirParam{kind: kin
 var fhirSearches = map[string]map[string]fhirParam{
 	"Patient": {"identifier": fhirBy("token", "identifier"), "active": fhirBy("code", "active"), "gender": fhirBy("code", "gender"), "birthdate": fhirBy("date", "birthDate"),
 		"family": fhirBy("string", "name.family"), "given": fhirBy("string", "name.given"),
-		"name": fhirBy("string", "name.family", "name.given", "name.text", "name.prefix", "name.suffix")},
+		"name": fhirBy("string", "name")},
 	"Encounter": {"identifier": fhirBy("token", "identifier"), "status": fhirBy("code", "status"), "class": fhirBy("token", "class"), "date": fhirBy("date", "period"),
 		"subject": fhirBy("reference", "subject"), "patient": {"reference", []string{"subject"}, "Patient"}},
-	"Observation": {"identifier": fhirBy("token", "identifier"), "status": fhirBy("code", "status"), "code": fhirBy("token", "code.coding"), "category": fhirBy("token", "category.coding"),
+	"Observation": {"identifier": fhirBy("token", "identifier"), "status": fhirBy("code", "status"), "code": fhirBy("token", "code"), "category": fhirBy("token", "category"),
 		"date":    fhirBy("date", "effectiveDateTime", "effectiveInstant", "effectivePeriod"),
-		"subject": fhirBy("reference", "subject"), "patient": {"reference", []string{"subject"}, "Patient"}, "encounter": {"reference", []string{"encounter"}, "Encounter"}},
-	"Condition": {"identifier": fhirBy("token", "identifier"), "code": fhirBy("token", "code.coding"), "category": fhirBy("token", "category.coding"),
-		"clinical-status": fhirBy("token", "clinicalStatus.coding"), "onset-date": fhirBy("date", "onsetDateTime", "onsetPeriod"), "recorded-date": fhirBy("date", "recordedDate"),
-		"subject": fhirBy("reference", "subject"), "patient": {"reference", []string{"subject"}, "Patient"}, "encounter": {"reference", []string{"encounter"}, "Encounter"}},
+		"subject": fhirBy("reference", "subject"), "patient": {"reference", []string{"subject"}, "Patient"}, "encounter": fhirBy("reference", "encounter")},
+	"Condition": {"identifier": fhirBy("token", "identifier"), "code": fhirBy("token", "code"), "category": fhirBy("token", "category"),
+		"clinical-status": fhirBy("token", "clinicalStatus"), "onset-date": fhirBy("date", "onsetDateTime", "onsetPeriod"), "recorded-date": fhirBy("date", "recordedDate"),
+		"subject": fhirBy("reference", "subject"), "patient": {"reference", []string{"subject"}, "Patient"}, "encounter": fhirBy("reference", "encounter")},
 }
 
 // fhirCommon are the parameters of every resource type.
@@ -91,7 +92,10 @@ func fhirElementsAt(value any, path []string) []any {
 	return nil
 }
 
-var fhirReference = regexp.MustCompile(`^(?:([A-Z][A-Za-z]{0,63})/)?([A-Za-z0-9.-]{1,64})$`)
+var (
+	fhirReference = regexp.MustCompile(`^(?:([A-Z][A-Za-z]{0,63})/)?([A-Za-z0-9.-]{1,64})$`)
+	fhirTyped     = regexp.MustCompile(`(?:^|/)([A-Z][A-Za-z]{0,63})/[A-Za-z0-9.-]{1,64}$`)
+)
 
 // test returns the comparison of one search value with one element.
 func (p fhirParam) test(name, modifier, text string) (func(any) bool, error) {
@@ -117,17 +121,23 @@ func (p fhirParam) test(name, modifier, text string) (func(any) bool, error) {
 		} else if system == "" && code == "" {
 			return nil, fhirInvalid("value", "%s needs a system or a code.", name)
 		}
-		return func(v any) bool {
+		one := func(v any) bool {
 			element, _ := v.(map[string]any)
 			value := dataText(element["code"])
 			if value == "" {
 				value = dataText(element["value"])
 			}
 			return (code == "" || value == code) && (!systemic || dataText(element["system"]) == system)
+		}
+		// A CodeableConcept matches by its codings, a Coding or Identifier itself.
+		return func(v any) bool {
+			element, _ := v.(map[string]any)
+			codings, _ := element["coding"].([]any)
+			return one(v) || slices.ContainsFunc(codings, one)
 		}, nil
 	case "string":
 		want := strings.ToLower(text)
-		return func(v any) bool {
+		one := func(v any) bool {
 			value := dataText(v)
 			switch modifier {
 			case "exact":
@@ -136,6 +146,13 @@ func (p fhirParam) test(name, modifier, text string) (func(any) bool, error) {
 				return strings.Contains(strings.ToLower(value), want)
 			}
 			return strings.HasPrefix(strings.ToLower(value), want)
+		}
+		// A HumanName matches by any of its string parts.
+		return func(v any) bool {
+			name, _ := v.(map[string]any)
+			return one(v) || slices.ContainsFunc([]string{"family", "given", "text", "prefix", "suffix"}, func(part string) bool {
+				return slices.ContainsFunc(fhirElementsAt(name[part], nil), one)
+			})
 		}, nil
 	case "reference":
 		want := fhirReference.FindStringSubmatch(text)
@@ -150,6 +167,17 @@ func (p fhirParam) test(name, modifier, text string) (func(any) bool, error) {
 		}, nil
 	}
 	return fhirDateTest(name, text)
+}
+
+// fhirTarget is the resource type that a stored reference names: in its URL,
+// relative or absolute, or else as its type.
+func fhirTarget(value any) string {
+	element, _ := value.(map[string]any)
+	reference, _, _ := strings.Cut(dataText(element["reference"]), "/_history/")
+	if named := fhirTyped.FindStringSubmatch(reference); named != nil {
+		return named[1]
+	}
+	return dataText(element["type"])
 }
 
 // fhirDateTest compares periods as the prefixes of FHIR R4 define.
@@ -281,7 +309,7 @@ func fhirCriterionOf(kind, name, value string) (fhirCriterion, error) {
 			return criterion, fhirInvalid("value", "%s must be true or false.", name)
 		}
 		criterion.negated = value == "true"
-		criterion.tests = []func(any) bool{func(any) bool { return true }}
+		criterion.tests = []func(any) bool{func(v any) bool { return param.target == "" || fhirTarget(v) == param.target }}
 		return criterion, nil
 	}
 	if modified && !slices.Contains(fhirModifiers[param.kind], modifier) {

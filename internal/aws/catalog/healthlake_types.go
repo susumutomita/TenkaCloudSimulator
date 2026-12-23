@@ -248,8 +248,8 @@ func fhirInvalid(code, format string, args ...any) error {
 
 // fhirDecode reads one JSON resource of a served type and checks it.
 func fhirDecode(data []byte) (string, map[string]any, error) {
-	if len(data) > healthLakeResourceBytes {
-		return "", nil, fhirRefuse(http.StatusRequestEntityTooLarge, "too-long", "The simulator accepts a resource of at most %d bytes.", healthLakeResourceBytes)
+	if len(data) > healthLakeBodyBytes {
+		return "", nil, fhirRefuse(http.StatusRequestEntityTooLarge, "too-long", "The simulator reads a resource of at most %d bytes.", healthLakeBodyBytes)
 	}
 	resource, ok := openSearchObject(data)
 	if !ok {

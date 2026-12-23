@@ -189,7 +189,9 @@ func healthLakeImport(j *healthLakeRun) (string, error) {
 		files++
 		scannedBytes += len(object.Data)
 		var results [2]bytes.Buffer // imported and refused lines
-		for i, line := range bytes.Split(object.Data, []byte("\n")) {
+		number := 0
+		for line := range bytes.Lines(object.Data) {
+			number++
 			if line = bytes.TrimSpace(line); len(line) == 0 {
 				continue
 			}
@@ -208,7 +210,7 @@ func healthLakeImport(j *healthLakeRun) (string, error) {
 				failed++
 				result = &results[1]
 			}
-			record, err := json.Marshal(map[string]any{"lineId": i + 1, "UpdateResourceResponse": map[string]any{"jsonBlob": answer, "statusCode": status}})
+			record, err := json.Marshal(map[string]any{"lineId": number, "UpdateResourceResponse": map[string]any{"jsonBlob": answer, "statusCode": status}})
 			if err != nil {
 				return "", err
 			}

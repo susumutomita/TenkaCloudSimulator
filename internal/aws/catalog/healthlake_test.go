@@ -36,29 +36,37 @@ func TestHealthLakeServesFHIRAndRunsJobs(t *testing.T) {
 		created := h.json1("healthlake", "CreateFHIRDatastore", map[string]any{"DatastoreTypeVersion": "R4"})
 		ids[i], ends[i] = str(created.body["DatastoreId"]), str(created.body["DatastoreEndpoint"])
 	}
+	// A denial has the status the API reference gives it for the operation.
+	h.policy.deny["healthlake:CreateFHIRDatastore"], h.policy.deny["healthlake:ListFHIRDatastores"] = true, true
+	expect(t, h.json1("healthlake", "CreateFHIRDatastore", map[string]any{"DatastoreTypeVersion": "R4"}), 400, "AccessDeniedException")
+	expect(t, h.json1("healthlake", "ListFHIRDatastores", map[string]any{}), 403, "AccessDeniedException")
 	from := ends[0]
 	expect(t, h.fhir("GET", from, "Patient", ""), 409, "")
 	h.now = h.now.Add(healthLakeActiveAfter)
 
-	patient := `{"resourceType":"Patient","id":"p1","name":[{"family":"Synthetic","given":["Ana"]}],"birthDate":"1992-02-10","active":true}`
+	// The narrative would not fit if its markup were stored escaped.
+	patient := `{"resourceType":"Patient","id":"p1","text":{"status":"generated","div":"` + strings.Repeat("<i>&amp;</i>", 2600) + `"},"name":[{"family":"Synthetic","given":["Ana"]}],"birthDate":"1992-02-10","active":true}`
 	observation := `{"resourceType":"Observation","status":"final","code":{"coding":[{"system":"http://loinc.org","code":"8867-4"}]},"subject":{"reference":"Patient/p1"},"effectiveDateTime":"2026-01-02T03:04:05Z","valueQuantity":{"value":72.50}}`
 	first := h.fhir("PUT", from, "Patient/p1", patient, "If-None-Match", "*")
 	expect(t, first, 201, "")
 	if first.header.Get("ETag") != `W/"1"` || first.header.Get("Location") != from+"Patient/p1/_history/1" {
 		t.Fatalf("created %v", first.header)
 	}
-	expect(t, h.fhir("PUT", from, "Patient/p1", patient, "If-Match", `W/"1"`), 200, "")
+	expect(t, h.fhir("PUT", from, "Patient/p1", first.raw, "If-Match", `W/"1"`), 200, "")
 	expect(t, h.fhir("PUT", from, "Patient/p1", patient, "If-Match", `W/"1"`), 412, "")
 	created := h.fhir("POST", from, "Observation", observation)
 	expect(t, created, 201, "")
 	if !strings.Contains(created.raw, "72.50") {
 		t.Fatalf("a decimal keeps its precision: %s", created.raw)
 	}
+	group := `{"resourceType":"Observation","status":"final","code":{"text":"pulse"},"subject":{"reference":"Group/g1"}}`
+	expect(t, h.fhir("POST", from, "Observation", group), 201, "")
 
 	for query, found := range map[string]int{
 		"Patient?name=syn&birthdate=1992": 1, "Patient?family:exact=synthetic": 0, "Patient?active=true&gender:missing=true": 1, "Patient?birthdate=gt1992-02-10": 0,
 		"Observation?code=http://loinc.org|8867-4&patient=p1": 1, "Observation?code=other,8867-4&date=ge2026-01-02&date=lt2026-01-03": 1,
-		"Observation?code:not=8867-4": 0, "Observation?subject=Group/p1": 0, "Observation?encounter=p1": 0, "Observation?_lastUpdated=sa2026-01-01": 1,
+		"Observation?code:not=8867-4": 1, "Observation?subject=Group/p1": 0, "Observation?encounter=p1": 0, "Observation?_lastUpdated=sa2026-01-01": 2,
+		"Observation?patient:missing=true&subject=Group/g1": 1, "Observation?patient:missing=false": 1, "Observation?code:missing=true": 0,
 	} {
 		bundle := h.fhir("GET", from, query+"&_total=accurate", "")
 		if entries, _ := bundle.body["entry"].([]any); bundle.status != 200 || len(entries) != found || num(bundle.body["total"]) != num(found) {
@@ -80,6 +88,7 @@ func TestHealthLakeServesFHIRAndRunsJobs(t *testing.T) {
 		{"POST", "Patient", `{"resourceType":"Patient","nickname":"x"}`, 400}, {"POST", "Patient", `{"resourceType":"Patient","gender":"x"}`, 400},
 		{"POST", "Patient", `{"resourceType":"Patient","deceasedBoolean":true,"deceasedDateTime":"2026"}`, 400}, {"POST", "Encounter", `{"resourceType":"Encounter","status":"planned"}`, 400},
 		{"POST", "Patient", `{"resourceType":"Patient","meta":{"profile":["http://example.org/p"]}}`, 400}, {"PUT", "Patient/p2", patient, 400},
+		{"POST", "Patient", `{"resourceType":"Patient","language":"` + strings.Repeat("a", healthLakeResourceBytes) + `"}`, 413},
 	} {
 		if r := h.fhir(c.method, from, c.path, c.body); r.status != c.status || r.body["resourceType"] != "OperationOutcome" {
 			t.Fatalf("%s %s %s: %d %s", c.method, c.path, c.body, r.status, r.raw)
@@ -107,8 +116,9 @@ func TestHealthLakeServesFHIRAndRunsJobs(t *testing.T) {
 	}
 	exported := maps.Clone(s3.objects)
 	clear(s3.objects)
+	blank := strings.Repeat("\n", 1<<16)
 	for key, data := range exported {
-		s3.objects["records/in/"+key[strings.LastIndex(key, "/")+1:]] = append(data, "{\"resourceType\":\"Patient\"}\n"...)
+		s3.objects["records/in/"+key[strings.LastIndex(key, "/")+1:]] = []byte(blank + string(data) + `{"resourceType":"Patient"}`)
 	}
 	load := map[string]any{"InputDataConfig": map[string]any{"S3Uri": "s3://records/in/"}, "JobOutputDataConfig": output}
 	s3.denied["s3:PutObject"] = true
@@ -117,14 +127,23 @@ func TestHealthLakeServesFHIRAndRunsJobs(t *testing.T) {
 	}
 	delete(s3.denied, "s3:PutObject")
 	raw := job("FHIRImportJob", ids[1], load)
-	if !strings.Contains(raw, `"COMPLETED_WITH_ERRORS"`) || !strings.Contains(raw, `"TotalNumberOfResourcesImported":2`) || len(s3.objects) != 7 {
+	if !strings.Contains(raw, `"COMPLETED_WITH_ERRORS"`) || !strings.Contains(raw, `"TotalNumberOfResourcesImported":3`) || len(s3.objects) != 7 {
 		t.Fatalf("import %s left %d objects", raw, len(s3.objects))
+	}
+	var refused string
+	for key, data := range s3.objects {
+		if strings.HasSuffix(key, "/FAILURE/Patient-0.ndjson") {
+			refused = string(data)
+		}
+	}
+	if !strings.HasSuffix(refused, `"lineId":65538}`+"\n") {
+		t.Fatalf("blank lines count in the line number: %s", refused)
 	}
 	expect(t, h.fhir("DELETE", ends[1], "Patient/p1", ""), 204, "")
 	expect(t, h.fhir("GET", ends[1], "Patient/p1", ""), 410, "")
 	expect(t, h.json1("healthlake", "DeleteFHIRDatastore", map[string]any{"DatastoreId": ids[1]}), 200, "")
 	var left int
-	if err := h.db.QueryRow("SELECT count(*) FROM aws_healthlake_resources").Scan(&left); err != nil || left != 2 {
+	if err := h.db.QueryRow("SELECT count(*) FROM aws_healthlake_resources").Scan(&left); err != nil || left != 3 {
 		t.Fatalf("a deleted data store takes its resources with it: %d %v", left, err)
 	}
 }
