@@ -3120,6 +3120,7 @@ class FormalGateTests(unittest.TestCase):
             'DeadlineTaskLifecycle',
             'ThinClientEnvironments',
             'ChimeSDKSessions',
+            'GCPServiceOperations',
         })
 
         for model in registry['models']:

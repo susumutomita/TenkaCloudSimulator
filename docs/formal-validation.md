@@ -65,7 +65,8 @@ fallback evidence, not native Chrome 157 rendering or successful full-gate CI.
 
 | Model | Finite contract | Important exclusions |
 |---|---|---|
-| [CatalogResourceLifecycle](aws-catalog.md) | two service/region scopes, three IDs/names, quota two, two child slots, one client token and three steps; thirteen controls | official shape/wire validation, pagination/tag/ARN encoding, SQL/locking/crashes and Go refinement |
+| [CatalogResourceLifecycle](aws-catalog.md) | two service/region scopes, three IDs/names, quota two, two child slots, one client token and three steps; fourteen controls | official shape/wire validation, pagination/tag/ARN encoding, SQL/locking/crashes and Go refinement |
+| [GCPServiceOperations](../formal/README.md#bounded-service-catalog) | one team database, two generations of one name in three kinds, two-write transactions, one worker, four requests, three runs and two stops; twelve controls | names, quotas, queue order, retry counts, tasks of a job, liveness, SQL/HTTP, the real Google Cloud and Go refinement |
 | [CatalogConsoleEpoch](aws-catalog.md) | two services, epochs 0..3, one mounted view with unmount and defective overlapping writes; five controls | native requests, DOM/focus/accessibility, form conversion and React scheduling |
 | ObjectStore | two buckets/two keys; parent integrity, abstract allow/deny | concrete IAM, HTTP, SQL, crashes |
 | [LocalSSOSyntheticLifecycle](local-sso.md#bounded-contract) | one explicit disposable run, two symbolic browser workflows, twelve transitions; no publication before private bootstrap, one-shot issuance, exact ACS and callback/code predicates, normal retirement | TLS/browser/PKI, concrete parsers or signatures, true process/SQL/filesystem behavior, dependency/Battle compatibility or Go refinement |

@@ -477,7 +477,7 @@ BASE_INVARIANTS = {'BedrockRuntimeAdmission': {'AuthorizationFirst', 'TypeOK', '
  'LoginInputIntent': {'LocaleIntentFrame', 'NoEmptyPOST', 'IntentInvalidatesAsync', 'TypeOK', 'SubmissionSelectionExact', 'NoPOSTWhileBlocked', 'StaleFileCompletionFrame', 'AdoptedValueExact'}}
 # Established controls require an explicit gate-policy change before retirement.
 REQUIRED_MUTANTS = {'BedrockRuntimeAdmission': {'FallbackBackend', 'OmitMapping', 'ShutdownClaimsBackendFailure', 'OmitEnablement', 'AdmitAfterClose', 'PersistPrompt', 'MisreportMissingModel', 'OmitAuthorization', 'SyntheticDisabledSuccess', 'OmitValidation', 'CallUnsupportedOperation', 'LeakSlot', 'MapBeforeAuthorization', 'IgnoreConcurrency'}, 'ELBTargetLifecycle': {'OmitInUseGuard', 'OmitListenerCascade', 'OmitTargetCascade', 'OmitEpochGuard', 'OmitUnuseReset', 'CheckUnusedGroup', 'OmitAuthorization', 'ChangeOtherTeam'}, 'AppEngineTraffic': {'PartialSplit', 'DeleteDefaultService', 'DeployWithoutApplication', 'OmitOwnerCheck', 'KeepSplitOfDeletedService', 'DeleteVersionWithTraffic', 'OmitDefaultFirst', 'DeleteApplication', 'SplitNamesMissingVersion', 'ChangeOtherTeam', 'ServeUnroutedVersion', 'ServePastFirewall', 'FirstVersionWithoutTraffic'}, 'Route53AtomicBatch': {'ChangeSentinel', 'ExposePendingState', 'HalfBatch', 'OmitAuthorization', 'ChangeOtherTeam', 'OmitValidation'}, 'S3MultipartState': {'OmitPartBudget', 'OmitUploadParent', 'RetainCompletedParts', 'PartialFailure', 'OmitUploadBinding'}, 'CatalogConsoleEpoch': {'OmitReplyEpochGuard', 'DropFailureError', 'ReloadAfterFailedWrite', 'AcceptAfterUnmount', 'AllowConcurrentWrites'},
- 'CatalogResourceLifecycle': {'AllowDuplicateNames', 'RenameToUsedName', 'ReplayCommits', 'IgnoreGeneration', 'TokenToFutureID', 'UpdateKeepsGeneration', 'ReplayCreatesRow', 'WritePeerScope', 'ReuseDeletedID', 'IgnoreQuota', 'DeleteParentWithChildren', 'FaultCommits', 'DeniedCommits'},
+ 'CatalogResourceLifecycle': {'MissingBeforeDenied', 'AllowDuplicateNames', 'RenameToUsedName', 'ReplayCommits', 'IgnoreGeneration', 'TokenToFutureID', 'UpdateKeepsGeneration', 'ReplayCreatesRow', 'WritePeerScope', 'ReuseDeletedID', 'IgnoreQuota', 'DeleteParentWithChildren', 'FaultCommits', 'DeniedCommits'},
  'AzureBlobState': {'ContainerDeleteErasesPeer',
                     'ContainerDeleteLeavesBlobs',
                     'FailedPutCommits',
@@ -15873,4 +15873,58 @@ REQUIRED_SOURCE_SCOPES['ThinClientEnvironments'] = {
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
+}
+
+# Google Cloud services with a store of their own: one transaction for a change, its operation and its work; a result once.
+BASE_MODELS.add('GCPServiceOperations')
+BASE_INVARIANTS['GCPServiceOperations'] = {
+    'TypeOK',
+    'RefusedUnchanged',
+    'OperationWithState',
+    'AcceptedWorkKept',
+    'WaitingEndsWithTarget',
+    'NoFalseSuccess',
+    'ResultWithFinalState',
+    'ResultOnce',
+}
+REQUIRED_MUTANTS['GCPServiceOperations'] = {
+    'WriteBeforeCommit',
+    'RollbackKeepsFirstWrite',
+    'AcceptWithoutStoredWork',
+    'StopLosesQueue',
+    'CreateWaitsForDeletedTarget',
+    'DeleteLeavesQueuedWork',
+    'DeletionNeverEnds',
+    'ReportWaitingAsDone',
+    'RunWritesResult',
+    'InterruptedRunIsDone',
+    'RunEndedWorkAgain',
+    'RecordEndTwice',
+}
+REQUIRED_SOURCE_SCOPES['GCPServiceOperations'] = {
+    'internal/gcp/batch/batch_test.go',
+    'internal/gcp/batch/http.go',
+    'internal/gcp/batch/store.go',
+    'internal/gcp/batch/worker.go',
+    'internal/gcp/bigquery/bigquery_test.go',
+    'internal/gcp/bigquery/jobs.go',
+    'internal/gcp/bigtable/admin.go',
+    'internal/gcp/bigtable/bigtable_test.go',
+    'internal/gcp/bigtable/store.go',
+    'internal/gcp/catalog/apis_lustre.go',
+    'internal/gcp/catalog/apis_lustre_test.go',
+    'internal/gcp/catalog/edges_test.go',
+    'internal/gcp/catalog/engine.go',
+    'internal/gcp/catalog/flat.go',
+    'internal/gcp/catalog/semantics.go',
+    'internal/gcp/catalog/storage_faults_test.go',
+    'internal/gcp/catalog/store.go',
+    'internal/gcp/cloudsql/cloudsql_test.go',
+    'internal/gcp/cloudsql/store.go',
+    'internal/gcp/dataflow/dataflow_test.go',
+    'internal/gcp/dataflow/jobs.go',
+    'internal/gcp/dataflow/worker.go',
+    'internal/gcp/mediacdn/mediacdn_test.go',
+    'internal/gcp/mediacdn/store.go',
+    'test/e2e/gcp_services_browser.py',
 }
