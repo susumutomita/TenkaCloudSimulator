@@ -413,7 +413,7 @@ func (s *ELBStore) DeleteLoadBalancer(ctx context.Context, region, arn string, a
 	}
 	if _, err = tx.ExecContext(ctx, "DELETE FROM aws_elb_load_balancers WHERE arn=?", arn); err != nil {
 		if errors.Is(err, sqlite3.CONSTRAINT_FOREIGNKEY) || (errors.Is(err, sqlite3.CONSTRAINT_TRIGGER) && strings.Contains(err.Error(), "FOREIGN KEY constraint failed")) {
-			return elbErr("ResourceInUse", "Remove the CloudFront origins and VPC endpoint services associated with this load balancer before deleting it.")
+			return elbErr("ResourceInUse", "Remove the CloudFront origins, VPC endpoint services and Verified Access endpoints associated with this load balancer before deleting it.")
 		}
 		return err
 	}

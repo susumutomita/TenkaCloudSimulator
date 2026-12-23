@@ -34,6 +34,8 @@ func operatorControls(engine *catalog.Engine) map[string]http.Handler {
 		socialInboundPath:                        operatorControl(64<<10, `{"region", "phoneNumberId", "from", "text"} and optionally "profileName"`, engine.SocialReceive),
 		// The disk blocks of a source server, which AWS receives from its Replication Agent.
 		"/_simulator/v1/source-servers/disks": operatorControl(12<<20, `{"service", "region", "disks": [{"deviceName", "bytes", "blocks": [{"index", "data": base64}]}]} and "sourceServerID" for an existing server, "sourceProperties" in its first report or "full": true for whole disks`, engine.ReportSourceDisks),
+		// What Verified Access learns from trust providers about one request. Nothing is stored.
+		"/_simulator/v1/verified-access/evaluations": operatorControl(64<<10, `{"region", "verifiedAccessEndpointId", "context": {"http_request": {...}, "<policy reference name>": {...}}}`, engine.EvaluateVerifiedAccess),
 		// An association made before AWS closed them to customers on November 7, 2025.
 		"/_simulator/v1/codeguru-reviewer/associations": operatorControl(4<<10, `{"region", "repositoryName"}`, engine.SupplyCodeGuruAssociation),
 	}

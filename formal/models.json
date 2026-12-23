@@ -6765,6 +6765,7 @@
         "internal/gcp/bigquery/value.go",
         "internal/aws/catalog/ec2_network.go",
         "internal/aws/catalog/privatelink.go",
+        "internal/aws/catalog/verified_access_policy.go",
         "internal/aws/ec2_endpoint_network.go",
         "internal/aws/elb_network.go"
       ],

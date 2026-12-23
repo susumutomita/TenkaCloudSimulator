@@ -35,7 +35,7 @@ func ec2EndpointBalancer(ctx context.Context, tx *sql.Tx, region, arn string) (c
 	if lb.Type != "" {
 		kind = lb.Type
 	}
-	return catalog.EC2LoadBalancer{Type: kind, VPC: lb.VPCID, Zones: lb.SubnetZones}, err
+	return catalog.EC2LoadBalancer{Type: kind, Scheme: lb.Scheme, VPC: lb.VPCID, Zones: lb.SubnetZones}, err
 }
 
 // ec2EndpointPlace checks the VPC, subnets and security groups of an endpoint.

@@ -390,7 +390,7 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'savingsplans':
                     from savings_plans import fixture_values
                     saved.update(fixture_values())
-                if model == 'acm':
+                if model in ('acm', 'ec2'):
                     from acm_certificates import fixture_values
                     saved.update(fixture_values())
                 if model == 'gamelift':
@@ -452,8 +452,8 @@ def run_group(fixtures, owner_flags=()):
                     # Buckets, role and synthetic DICOM objects built per run.
                     from healthimaging_import import fixture_values as imaging_values
                     saved.update(imaging_values(a))
-                if model == 'm2':
-                    # Runtime environments need a VPC, subnets and a security group in native EC2.
+                if model in ('m2', 'ec2'):
+                    # Runtime environments and EC2 endpoints need a VPC, subnets and a security group in native EC2.
                     from m2_environments import network
                     net = network(a)
                     saved.update(m2_vpc=net['vpc'], m2_subnet_a=net['subnets'][0], m2_subnet_b=net['subnets'][1], m2_group=net['group'])

@@ -16,6 +16,7 @@ var ec2Networking = &Service{
 		"These operations are declared here; the other EC2 operations that the simulator serves (VPCs, subnets, security groups, routes, EBS volumes and snapshots) are listed under ec2, and every remaining one returns UnsupportedOperation.",
 		"CreateTags and DeleteTags change one tag of one resource, also of these kinds. DescribeTags is not served; each Describe operation returns the tags.",
 		"AWS PrivateLink connects interface endpoints to endpoint services in front of local Network Load Balancers. An available endpoint carries requests on /_privatelink/{region}/{vpc-endpoint-id}/{port}/{path}; it has no network interface, no private DNS and no endpoint policy, and there are no endpoints of AWS services.",
+		"AWS Verified Access stores instances, trust providers, groups and endpoints with their Cedar policies. It contacts no trust provider and serves no traffic, so an endpoint stays pending; the client secret of an OIDC provider is discarded. The operator can evaluate one described request against the policies of an endpoint with POST /_simulator/v1/verified-access/evaluations.",
 		"DryRun makes every check of the request, commits nothing and answers DryRunOperation (HTTP 412).",
 	}, vpnBounds, transitGatewayBounds),
 }

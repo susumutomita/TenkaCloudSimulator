@@ -26,10 +26,11 @@ type EC2Network struct {
 }
 
 // EC2LoadBalancer is what an EC2 kind needs to know about a load balancer. Type
-// is application or network, and Zones maps its subnets to their zones.
+// is application or network, Scheme internal or internet-facing, and Zones maps
+// its subnets to their zones.
 type EC2LoadBalancer struct {
-	Type, VPC string
-	Zones     map[string]string
+	Type, Scheme, VPC string
+	Zones             map[string]string
 }
 
 // EC2Placement maps each subnet to its Availability Zone and each security group
