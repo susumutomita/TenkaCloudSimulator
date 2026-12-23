@@ -1,491 +1,110 @@
 {
   "version": 1,
-  "base_sha": "64dbff8bbe0fa584984c7283bc672ee6bdab7716",
+  "base_sha": "600b64f132211c935f38a821945257d9ed9aa314",
   "changes": [
     {
-      "path": "README.md",
-      "sha256": "ee389f27eb5b95310168875440885c2af24ef4926b4ef88ec8b06a91d82ab164",
+      "path": "docs/aws-swf.md",
+      "sha256": "2c5e0e64a0f5a02aa9678f581dd9dda653090f7f3ad6e985784d433f23e8f274",
       "disposition": "documentation",
-      "reason": "Names the IVS playback keys and tags.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-catalog-services.md",
-      "sha256": "a5a65ff16438cc2f8e477d8cc2acfc4ba8834e9d9cf1be207da31106afdfcce2",
-      "disposition": "documentation",
-      "reason": "Regenerated from the changed IVS operations and limits text.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-ivs.md",
-      "sha256": "9c60a788f866fa7c82411729189bd2fe6e684793d0051921537fc005967f730e",
-      "disposition": "documentation",
-      "reason": "Describes the playback key pairs, the tag operations and what stays unconfirmed.",
-      "models": []
-    },
-    {
-      "path": "docs/catalog-backlog-assessment.md",
-      "sha256": "b0847e43523ba7a8a27cb9aabbc7099f281328c7671a089ca03b77fff6a4ac58",
-      "disposition": "documentation",
-      "reason": "Corrects the curve of the playback key to P-384.",
-      "models": []
-    },
-    {
-      "path": "docs/design/0001-go-standalone.md",
-      "sha256": "1ef4613ca7141d283fb5aff5780cd7277dde2074399b3646358e90bbee70dffa",
-      "disposition": "documentation",
-      "reason": "States which public keys IVS accepts and how a tag request finds its model.",
+      "reason": "The time that many passed deadlines take is now a few seconds.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "b34d69bbd6c20d7500e47b5f3063d89d62ce2ce81e76423adbbc649dea3a16b4",
+      "sha256": "735ed824ae71d9c1dba9f73ea5112621d17cf70cd4b1fa7edff325b061f7e726",
       "disposition": "formal-infrastructure",
-      "reason": "Adds the playback key files to the scope of the IVS model and says that the model does not cover key pairs.",
+      "reason": "Adds the new test file to the SWF model. No property or bound changes.",
       "models": []
     },
     {
-      "path": "internal/aws/catalog/engine.go",
-      "sha256": "6fae4eb92397dc10e10310cf2516fdfd0536631cec5f03b886338085fc2b8c84",
+      "path": "internal/aws/catalog/swf.go",
+      "sha256": "3b45e96842680063c205f29bd6ba27ef16383dee82aa64e61f92ee85b12277b7",
       "disposition": "modeled",
-      "reason": "Skips the tag route of the IVS model that does not own the resource type of the ARN, and corrects the resourceArn pattern of the three IVS models. Routes of other services and the generic create, read, delete and tag steps are unchanged.",
+      "reason": "Two indexes on tasks, and the index of the next execution deadline in the order that settle reads.",
       "models": [
         {
-          "id": "CatalogResourceLifecycle",
+          "id": "SimpleWorkflowExecution",
           "properties": [
-            "AuthorizationFirst",
-            "ReplayNoDuplicate",
-            "FailureFrame",
-            "PeerFrame",
-            "QuotaBound",
-            "UniqueNames",
-            "FreshIDs",
-            "StaleWriteRejected",
-            "GenerationAdvances",
-            "ChildGuard",
-            "TokenBinding",
-            "TokenOnce"
+            "OneOpenPerWorkflowId",
+            "ClosedHasNoOpenTasks",
+            "HeldEventNeedsOpenDecision",
+            "NoEventLostToClose",
+            "ActivityTokenSingleUse",
+            "TerminatedLeavesNoChild",
+            "OpenParentKnowsItsChild"
           ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/ivs_channels_test.go",
-      "sha256": "c91ad0ee4478e0cf4d69b1d89de8afd94ccbd8ca0da724d4bc4eaa3f00c68e7f",
+      "path": "internal/aws/catalog/swf_links.go",
+      "sha256": "70157923280a449f5f278027dabec4c7b18e32dcbc530daf851e842394e8693c",
       "disposition": "modeled",
-      "reason": "No longer expects the playback key operations to be refused.",
+      "reason": "Reads the timers of an execution once for each settle.",
       "models": [
         {
-          "id": "IVSChannelStreamKeys",
+          "id": "SimpleWorkflowExecution",
           "properties": [
-            "KeysBelongToChannels",
-            "OneKeyPerChannel",
-            "ReferencedRecordingExists",
-            "RefusalChangesNothing",
-            "OnlyAuthorizedKeysDeleted",
-            "NeverLive"
+            "OneOpenPerWorkflowId",
+            "ClosedHasNoOpenTasks",
+            "HeldEventNeedsOpenDecision",
+            "NoEventLostToClose",
+            "ActivityTokenSingleUse",
+            "TerminatedLeavesNoChild",
+            "OpenParentKnowsItsChild"
           ],
-          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/ivs_playback_keys.go",
-      "sha256": "c5b03b34b0e7a62818a375dfb7660de52be5d700e8b759482afa5b14afc55d3b",
+      "path": "internal/aws/catalog/swf_settle_test.go",
+      "sha256": "54c3c811a88deebec9ae7db227e26e7a7875d346cc79b93a1115415e141ca774",
       "disposition": "modeled",
-      "reason": "Checks the public key and derives its fingerprint. The key pair itself is a generic catalog record, outside the IVS model; channels, stream keys and their references are untouched.",
+      "reason": "New: many deadlines in time order, each activity limit at its own moment, the number of statements per deadline and the use of the indexes.",
       "models": [
         {
-          "id": "IVSChannelStreamKeys",
+          "id": "SimpleWorkflowExecution",
           "properties": [
-            "KeysBelongToChannels",
-            "OneKeyPerChannel",
-            "ReferencedRecordingExists",
-            "RefusalChangesNothing",
-            "OnlyAuthorizedKeysDeleted",
-            "NeverLive"
+            "OneOpenPerWorkflowId",
+            "ClosedHasNoOpenTasks",
+            "HeldEventNeedsOpenDecision",
+            "NoEventLostToClose",
+            "ActivityTokenSingleUse",
+            "TerminatedLeavesNoChild",
+            "OpenParentKnowsItsChild"
           ],
-          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/ivs_playback_keys_test.go",
-      "sha256": "2ebba72468457c65d24be3d627d1a4283fc057c4059e1653cc83cf29f615e7a2",
+      "path": "internal/aws/catalog/swf_state.go",
+      "sha256": "09251708127f2c612fe65d2f78b109cf20548c461ec96ffa4fb46890b5aefb78",
       "disposition": "modeled",
-      "reason": "Tests of the playback key pairs and of tags on every IVS resource type.",
+      "reason": "Settle keeps the tasks and timers of an execution in memory and updates them with each change, in the same order and transaction as before.",
       "models": [
         {
-          "id": "IVSChannelStreamKeys",
+          "id": "SimpleWorkflowExecution",
           "properties": [
-            "KeysBelongToChannels",
-            "OneKeyPerChannel",
-            "ReferencedRecordingExists",
-            "RefusalChangesNothing",
-            "OnlyAuthorizedKeysDeleted",
-            "NeverLive"
+            "OneOpenPerWorkflowId",
+            "ClosedHasNoOpenTasks",
+            "HeldEventNeedsOpenDecision",
+            "NoEventLostToClose",
+            "ActivityTokenSingleUse",
+            "TerminatedLeavesNoChild",
+            "OpenParentKnowsItsChild"
           ],
-          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/models/ivs-realtime.json",
-      "sha256": "4332fb765cde58674722dc42c2888df99949a948a3ef2c05205a11c2738f311f",
-      "disposition": "modeled",
-      "reason": "Regenerated with the official shapes of the three tag operations.",
-      "models": [
-        {
-          "id": "CatalogResourceLifecycle",
-          "properties": [
-            "AuthorizationFirst",
-            "ReplayNoDuplicate",
-            "FailureFrame",
-            "PeerFrame",
-            "QuotaBound",
-            "UniqueNames",
-            "FreshIDs",
-            "StaleWriteRejected",
-            "GenerationAdvances",
-            "ChildGuard",
-            "TokenBinding",
-            "TokenOnce"
-          ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/models/ivs.json",
-      "sha256": "10cc17d05b50eae05a1dc6849bba774890a939a8dc1e19637cb0e36e255451f3",
-      "disposition": "modeled",
-      "reason": "Regenerated with the official shapes of the playback key and tag operations. The channel and stream key shapes are unchanged.",
-      "models": [
-        {
-          "id": "IVSChannelStreamKeys",
-          "properties": [
-            "KeysBelongToChannels",
-            "OneKeyPerChannel",
-            "ReferencedRecordingExists",
-            "RefusalChangesNothing",
-            "OnlyAuthorizedKeysDeleted",
-            "NeverLive"
-          ],
-          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/models/ivschat.json",
-      "sha256": "df820d0d72f6b75ccd6b0fe04ab12e9c39732a757905d8c90f4104b2b6c03df3",
-      "disposition": "modeled",
-      "reason": "Regenerated with the official shapes of the three tag operations.",
-      "models": [
-        {
-          "id": "CatalogResourceLifecycle",
-          "properties": [
-            "AuthorizationFirst",
-            "ReplayNoDuplicate",
-            "FailureFrame",
-            "PeerFrame",
-            "QuotaBound",
-            "UniqueNames",
-            "FreshIDs",
-            "StaleWriteRejected",
-            "GenerationAdvances",
-            "ChildGuard",
-            "TokenBinding",
-            "TokenOnce"
-          ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/openapi_test.go",
-      "sha256": "2173e6345774b6f2d7777f0416224bbba449ac2583ab92d495a967478607f1e4",
-      "disposition": "modeled",
-      "reason": "Fills the ARN of the tag operations of ivs-realtime with a stage, because ivs and ivs-realtime share one signing name and the ARN picks the operation.",
-      "models": [
-        {
-          "id": "ECSTaskServiceLifecycle",
-          "properties": [
-            "NeverRuns",
-            "StoppedHasCode",
-            "ProvisioningWindow",
-            "UserStopBeforeFailure",
-            "UserStopDropsTags",
-            "DesiredZero",
-            "RefusalChangesNothing",
-            "DeleteOnlyWhenIdle",
-            "PurgeOnlyExpired"
-          ],
-          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/selection.json",
-      "sha256": "764a75f8eeb59f32b7c9258f5ebd96b8f3cfe6d4ca723c223be3325427df1224",
-      "disposition": "modeled",
-      "reason": "Lists the added IVS operations.",
-      "models": [
-        {
-          "id": "IVSChannelStreamKeys",
-          "properties": [
-            "KeysBelongToChannels",
-            "OneKeyPerChannel",
-            "ReferencedRecordingExists",
-            "RefusalChangesNothing",
-            "OnlyAuthorizedKeysDeleted",
-            "NeverLive"
-          ],
-          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/services_media2.go",
-      "sha256": "f10247347139d37d04596b5add39e3124135cc30a8fd5fafd039f276a146b38a",
-      "disposition": "modeled",
-      "reason": "Declares the playback key pair resource, its operations and the tag operations as generic catalog steps. The channel and stream key operations are unchanged.",
-      "models": [
-        {
-          "id": "IVSChannelStreamKeys",
-          "properties": [
-            "KeysBelongToChannels",
-            "OneKeyPerChannel",
-            "ReferencedRecordingExists",
-            "RefusalChangesNothing",
-            "OnlyAuthorizedKeysDeleted",
-            "NeverLive"
-          ],
-          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
-        },
-        {
-          "id": "CatalogResourceLifecycle",
-          "properties": [
-            "AuthorizationFirst",
-            "ReplayNoDuplicate",
-            "FailureFrame",
-            "PeerFrame",
-            "QuotaBound",
-            "UniqueNames",
-            "FreshIDs",
-            "StaleWriteRejected",
-            "GenerationAdvances",
-            "ChildGuard",
-            "TokenBinding",
-            "TokenOnce"
-          ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/services_media2_test.go",
-      "sha256": "594e6598cc035020b62b912e4b78f9fb4f0437f70fd876d54c696f808a29ac53",
-      "disposition": "modeled",
-      "reason": "No longer expects the playback key and tag operations to be refused.",
-      "models": [
-        {
-          "id": "IVSChannelStreamKeys",
-          "properties": [
-            "KeysBelongToChannels",
-            "OneKeyPerChannel",
-            "ReferencedRecordingExists",
-            "RefusalChangesNothing",
-            "OnlyAuthorizedKeysDeleted",
-            "NeverLive"
-          ],
-          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
-        }
-      ]
-    },
-    {
-      "path": "internal/server/apidocs/catalog/index.json",
-      "sha256": "5ab4a3ec50a65b81feee5a2e5df668fcb466853e5906eaa2eedf5e8321c5a754",
-      "disposition": "modeled",
-      "reason": "Regenerated operation counts.",
-      "models": [
-        {
-          "id": "BedrockFoundationCatalog",
-          "properties": [
-            "AuthorityFirst",
-            "ActionResource",
-            "LocalInventory",
-            "IdentityFields",
-            "ReadOutcome",
-            "NoGeneration"
-          ],
-          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
-        }
-      ]
-    },
-    {
-      "path": "internal/server/apidocs/catalog/ivs-realtime.json",
-      "sha256": "0d7093950f1cb1c82818243495647841e1996d5b3f24a4dd15a3ecf5a0e1e728",
-      "disposition": "presentation",
-      "reason": "Regenerated reference with the tag operations.",
-      "models": []
-    },
-    {
-      "path": "internal/server/apidocs/catalog/ivs.json",
-      "sha256": "fb0724715f344d2d9e4bd0627aca10dd3aed66a07b82e8ddc46764b8d154f2f4",
-      "disposition": "presentation",
-      "reason": "Regenerated reference with the playback key and tag operations.",
-      "models": []
-    },
-    {
-      "path": "internal/server/apidocs/catalog/ivschat.json",
-      "sha256": "473a4175d350b35f469ab9880538193c5e2076aea68fd7d8fc98f9c0048f7d5b",
-      "disposition": "presentation",
-      "reason": "Regenerated reference with the tag operations.",
-      "models": []
-    },
-    {
-      "path": "internal/server/web/app.js",
-      "sha256": "86ce2c0d170747665c4a9a3b2afef798bea90503de6b6a6a65d1050c00e6f597",
-      "disposition": "modeled",
-      "reason": "Rebuilt from the changed console source.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "FailureVisible"
-          ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "b911d1a2c06975e08a159d10bcf7d5ed147abeb4a6b96fd57dcebce30a9d5a93",
+      "sha256": "01607583ab3f3529068507c2e23df93b24f34819d998d55f3fb2f4807f33b234",
       "disposition": "formal-infrastructure",
-      "reason": "Requires the added IVS files in the scope of the IVS model.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/catalog_fixtures/ivs-realtime.json",
-      "sha256": "4dc92eb6eff3112b978912560ec1838e12d8a2944fe9913321e3d31c1a03abf9",
-      "disposition": "test-support",
-      "reason": "Tags a stage through boto3.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/catalog_fixtures/ivs.json",
-      "sha256": "1417726e7d14cefe595115ed1135c0252c2ab425394dd06989ba87ac72b53d32",
-      "disposition": "modeled",
-      "reason": "Imports, reads, lists, tags and deletes a playback key pair through boto3. The channel and stream key steps are unchanged.",
-      "models": [
-        {
-          "id": "IVSChannelStreamKeys",
-          "properties": [
-            "KeysBelongToChannels",
-            "OneKeyPerChannel",
-            "ReferencedRecordingExists",
-            "RefusalChangesNothing",
-            "OnlyAuthorizedKeysDeleted",
-            "NeverLive"
-          ],
-          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
-        }
-      ]
-    },
-    {
-      "path": "test/e2e/catalog_fixtures/ivschat.json",
-      "sha256": "23a53cee82948aec7f52de7f9cb19a1ab948f4387f56c47748c3833b4dd1cac0",
-      "disposition": "test-support",
-      "reason": "Tags a room through boto3.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/ivs_channels.py",
-      "sha256": "230eb501b18c1193e8518a386f00d74061f7389ed30b7e58207d21965739978e",
-      "disposition": "modeled",
-      "reason": "Adds playback keys, their limit and tags through both SDK clients to the channel workflow.",
-      "models": [
-        {
-          "id": "IVSChannelStreamKeys",
-          "properties": [
-            "KeysBelongToChannels",
-            "OneKeyPerChannel",
-            "ReferencedRecordingExists",
-            "RefusalChangesNothing",
-            "OnlyAuthorizedKeysDeleted",
-            "NeverLive"
-          ],
-          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/bundle-digests.json",
-      "sha256": "9d90286974e3eec52544457dd8c76cc1edf4f66e82361e8bfdb458ada8b28a35",
-      "disposition": "modeled",
-      "reason": "Digest of the rebuilt console.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "FailureVisible"
-          ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/bundle-inputs.json",
-      "sha256": "bfa8d3ebc240815891f9b12114abc70dabfc226420a47015d7c7a2563f1e8d11",
-      "disposition": "modeled",
-      "reason": "Inputs of the rebuilt console.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "FailureVisible"
-          ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/catalog.jsx",
-      "sha256": "34323f28fbf997d5fd62cb36db4938bb71263350167ca61eff5c2f62decc62cf",
-      "disposition": "modeled",
-      "reason": "Gives text members named KeyMaterial a field of several lines. Requests, epochs and selection are unchanged.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "FailureVisible"
-          ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/tests/catalog-input.test.mjs",
-      "sha256": "2a8d4e3edccdc45babab2de812c6eebf2288be363c630d06d515e56b2fb9b750",
-      "disposition": "presentation",
-      "reason": "Expects the field of several lines for key material.",
+      "reason": "Requires the new test file in the SWF model.",
       "models": []
     }
   ]
