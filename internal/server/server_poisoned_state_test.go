@@ -10,9 +10,9 @@ import (
 )
 
 // A state file can have a foreign table in the place of one of the simulator.
-// Composition either refuses the file, releasing everything it opened, or never
-// touches that name during startup. Every refusal must leave the file reopenable
-// once repaired. core.New refuses a view, whatever its name.
+// Composition refuses only one that its indexes or queries do not fit. A refusal
+// releases everything that it opened, and the file opens again once repaired.
+// core.New refuses a view, whatever its name.
 func TestCompositionRefusesStateWithForeignObjectsInPlaceOfTables(t *testing.T) {
 	sweepPoisonedState(t, 0)
 }
