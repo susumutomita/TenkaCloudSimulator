@@ -802,6 +802,23 @@ func TestAFailedCreationIsRemovedEvenIfTheStackRollsBackAtOnce(t *testing.T) {
 	}
 }
 
+// Nobody removes these files, so nothing needs a later time.
+func TestACreationThatRetainsItsFilesDoesNotWait(t *testing.T) {
+	s := newDeploymentStage(t)
+	s.during("CREATE_IN_PROGRESS")
+	fastest := time.Hour
+	for range 5 { // The computer can be busy.
+		start := time.Now()
+		if got := s.ask(t, "Create", deploymentProperties(), nil); got.Status != "SUCCESS" {
+			t.Fatalf("%+v", got)
+		}
+		if fastest = min(fastest, time.Since(start)); fastest < listedTime {
+			return
+		}
+	}
+	t.Errorf("the fastest of five creations took %v", fastest)
+}
+
 // The stack takes a move back. Its own files are still at the old place, or it
 // stores them again, so any other file there belongs to somebody else.
 func TestTheRollbackOfAMoveRemovesNothing(t *testing.T) {
@@ -1172,11 +1189,11 @@ func TestARoleIsAskedBeforeEachRequest(t *testing.T) {
 		"s3:DeleteObject": func(d deployment) error { return d.remove(t.Context(), "dst", keys) },
 	} {
 		s = newDeploymentStage(t)
-		method, requests := map[string]string{"s3:PutObject": "PUT", "s3:DeleteObject": "DELETE"}[action], 0
+		method, changed := map[string]string{"s3:PutObject": "PUT", "s3:DeleteObject": "DELETE"}[action], map[string]bool{}
 		next := s.more
 		s.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
 			if strings.HasPrefix(operation, method+" /dst/web/") {
-				if requests++; requests == simulatedResources+1 {
+				if changed[operation] = true; len(changed) == simulatedResources+1 {
 					s.revoke(action)
 				}
 			}
@@ -1185,8 +1202,8 @@ func TestARoleIsAskedBeforeEachRequest(t *testing.T) {
 		d := deployment{emulator: s.channel.emulator, region: "us-east-1", role: rolePrincipal{arn: "arn:aws:iam::000000000000:role/deploy"}}
 		d.DestinationBucketName, d.DestinationBucketKeyPrefix = "dst", "web"
 		err := work(d)
-		if err == nil || !strings.HasPrefix(err.Error(), action+" failed: ") || requests != 2*simulatedResources {
-			t.Errorf("%s after %d requests: %v", action, requests, err)
+		if err == nil || !strings.HasPrefix(err.Error(), action+" failed: ") || len(changed) != 2*simulatedResources {
+			t.Errorf("%s after %d files: %v", action, len(changed), err)
 		}
 	}
 }
