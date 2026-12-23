@@ -18,8 +18,10 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -30,6 +32,15 @@ var (
 	errLocalSSOCloseState    = errors.New("could not close local SSO state")
 	errLocalSSORemoveState   = errors.New("could not remove private local SSO state")
 )
+
+// A write to a closed pipe on the standard output would end the process by a
+// signal, before it removes its private files. Until the returned function runs,
+// such a write returns an error instead.
+func reportBrokenPipes() func() {
+	broken := make(chan os.Signal, 1)
+	signal.Notify(broken, syscall.SIGPIPE)
+	return func() { signal.Stop(broken) }
+}
 
 // Cleanup errors are reported even if startup already failed, without
 // disclosing temporary paths, transport internals or credentials.
@@ -225,19 +236,8 @@ func newLocalSAMLWorkspace(parent *os.Root, name string) (*runFiles, func() erro
 	}
 	files := newRunFiles(root)
 	return files, func() error {
-		// A code that never became the login code has none of the names below.
-		result := files.removeStaged()
-		for _, file := range []string{"login-code", "local-ca.pem"} {
-			if err := root.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
-				result = errors.Join(result, errLocalSSORemoveState)
-			}
-		}
-		return errors.Join(result, localSSOJoinCleanup(nil, root.Close(), errLocalSSOCloseState), remove())
+		return errors.Join(files.remove(), localSSOJoinCleanup(nil, root.Close(), errLocalSSOCloseState), remove())
 	}, nil
-}
-
-func localSAMLSetupWrite(root *os.Root, name string, contents []byte) error {
-	return newRunFiles(root).write(name, contents)
 }
 
 // runFiles are the files that this process wrote to its private directory. Only
