@@ -287,6 +287,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.Artifact = options.Artifact
 	catalogConfig.GroundStation = options.GroundStation
 	catalogConfig.ChatbotWorkspaces = options.ChatbotWorkspaces
+	catalogConfig.AppFabric = options.AppFabric
+	catalogConfig.AppFabricS3 = aws.LocalB2BIObjects()
 	if options.RDSPrivatePostgresTopology {
 		catalogConfig.ValidateRDSPrivatePostgres = aws.ValidateRDSPrivatePostgresTopology
 	}

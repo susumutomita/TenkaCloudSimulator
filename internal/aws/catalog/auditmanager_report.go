@@ -178,24 +178,14 @@ func amCreateReport(q *request) (map[string]any, error) {
 			return invalid("The simulator keeps at most %d assessment report records per Region; delete one first.", amReportRows)
 		}
 		// A refused publication leaves the bucket as it was and records a FAILED report.
-		if _, err := tx.ExecContext(q.ctx, "SAVEPOINT auditmanager_report"); err != nil {
-			return err
-		}
-		err = &ObjectRefusal{Message: "The assessment has no usable S3 report destination."}
-		if write := q.e.cfg.AuditManagerS3.Write; write != nil && bucket != "" {
-			err = write(q.ctx, tx, q.region, bucket, key, document)
-		}
-		var refused *ObjectRefusal
-		if errors.As(err, &refused) {
-			report.status, bucket, key = "FAILED", "", ""
-			if _, err := tx.ExecContext(q.ctx, "ROLLBACK TO auditmanager_report"); err != nil {
+		refusal := "The assessment has no usable S3 report destination."
+		if bucket != "" {
+			if refusal, err = q.e.cfg.AuditManagerS3.store(q.ctx, tx, q.region, bucket, key, document); err != nil {
 				return err
 			}
-		} else if err != nil {
-			return err
 		}
-		if _, err := tx.ExecContext(q.ctx, "RELEASE auditmanager_report"); err != nil {
-			return err
+		if refusal != "" {
+			report.status, bucket, key = "FAILED", "", ""
 		}
 		return exactlyOne(tx.ExecContext(q.ctx, `INSERT INTO aws_auditmanager_reports(id, region, assessment, assessment_id, assessment_name, name, description, author, status, created_ms, bucket, object_key)
 			VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, report.id, q.region, r.ARN, r.ID, report.assessmentName, report.name, report.description, report.author, report.status, report.created, bucket, key))

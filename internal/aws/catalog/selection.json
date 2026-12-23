@@ -123,6 +123,7 @@
     "ValidateConfiguration"
   ],
   "appfabric": [
+    "ConnectAppAuthorization",
     "CreateAppAuthorization",
     "CreateAppBundle",
     "CreateIngestion",
@@ -140,6 +141,8 @@
     "ListIngestionDestinations",
     "ListIngestions",
     "ListTagsForResource",
+    "StartIngestion",
+    "StopIngestion",
     "TagResource",
     "UntagResource",
     "UpdateAppAuthorization",

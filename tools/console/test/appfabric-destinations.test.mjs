@@ -38,8 +38,8 @@ test('only an ingestion of the selected Region with the list operation bound get
 });
 
 test('rows keep only members of the ingestion they belong to',()=>{
-  assert.deepEqual(destinationRow(s3,ingestion),{arn:d1,id:'33333333-3333-4333-8333-333333333333',target:'Amazon S3',name:'audit/okta',schema:'ocsf',format:'json'});
-  assert.deepEqual(destinationRow(stream,ingestion),{arn:d2,id:'44444444-4444-4444-8444-444444444444',target:'Amazon Data Firehose',name:'audit-stream',schema:'raw',format:'parquet'});
+  assert.deepEqual(destinationRow(s3,ingestion),{arn:d1,id:'33333333-3333-4333-8333-333333333333',target:'Amazon S3',name:'audit/okta',schema:'ocsf',format:'json',status:'',reason:''});
+  assert.deepEqual(destinationRow({...stream,status:'Failed',statusReason:'S3 only'},ingestion),{arn:d2,id:'44444444-4444-4444-8444-444444444444',target:'Amazon Data Firehose',name:'audit-stream',schema:'raw',format:'parquet',status:'Failed',reason:'S3 only'});
   assert.equal(destinationRow({arn:d1},ingestion).target,'');
   for(const bad of [null,{},{...s3,arn:'arn:aws:appfabric:us-east-1:000000000000:appbundle/x/ingestion/y/ingestiondestination/z'},{...s3,ingestionArn:'arn:other'},
     {...s3,destinationConfiguration:{auditLog:{destination:{}}}},{...s3,arn:d1+'x'}])

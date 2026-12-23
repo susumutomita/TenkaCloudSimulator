@@ -54324,20 +54324,22 @@
       "id": "AppFabricResources",
       "model": "formal/AppFabricResources.tla",
       "config": "formal/AppFabricResources.cfg",
-      "bounds": "One Region with one app bundle, two tenants and two authorization identifiers (each holding one tenant, which an update can change), one ingestion per tenant, at most two destinations per ingestion, create and delete of each resource, and update of an authorization's tenant.",
+      "bounds": "One Region with one app bundle, two tenants and two authorization identifiers (each holding one tenant, which an update can change), one ingestion per tenant, at most two destinations per ingestion, create and delete of each resource, update of an authorization's tenant, connection of an authorization to the one tenant the operator declares, and start and stop of an ingestion.",
       "properties": [
         "TypeOK",
         "ParentsExist",
         "DestinationsHaveIngestion",
         "NoDanglingAuthorizationDelete",
-        "AuthorizationNeverConnected",
-        "IngestionStaysDisabled",
+        "ConnectedOnlyWhenDeclared",
+        "EnabledOnlyWithAuthorization",
         "DestinationQuota",
         "CredentialsNotStored"
       ],
-      "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation.",
+      "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that only an authorization of a tenant the operator declared is Connected, that an enabled ingestion has an authorization of its declared tenant, and that a credential is not kept (the Persist decision). It abstracts the delivery to Amazon S3 and the status of a destination, the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/appfabric.go",
+        "internal/aws/catalog/appfabric_ingestion.go",
+        "internal/aws/catalog/appfabric_ingestion_test.go",
         "internal/aws/catalog/appfabric_test.go",
         "internal/aws/catalog/services_integration.go",
         "internal/aws/catalog/semantics.go",
@@ -54373,8 +54375,8 @@
           "id": "DeleteIngestionWithDestinations",
           "edits": [
             {
-              "old": "ing[t]#\"none\" /\\ dest[t]=0 /\\ ing'=",
-              "new": "ing[t]#\"none\" /\\ ing'=",
+              "old": "ing[t]=\"disabled\" /\\ dest[t]=0 /\\ ing'=",
+              "new": "ing[t]=\"disabled\" /\\ ing'=",
               "count": 1
             }
           ],
@@ -54411,18 +54413,18 @@
               "count": 2
             }
           ],
-          "expect_invariant": "AuthorizationNeverConnected"
+          "expect_invariant": "ConnectedOnlyWhenDeclared"
         },
         {
           "id": "EnableOnCreate",
           "edits": [
             {
-              "old": "ing'=[ing EXCEPT ![t]=\"disabled\"]",
-              "new": "ing'=[ing EXCEPT ![t]=\"enabled\"]",
+              "old": "ing[t]=\"none\" /\\ ing'=[ing EXCEPT ![t]=\"disabled\"]",
+              "new": "ing[t]=\"none\" /\\ ing'=[ing EXCEPT ![t]=\"enabled\"]",
               "count": 1
             }
           ],
-          "expect_invariant": "IngestionStaysDisabled"
+          "expect_invariant": "EnabledOnlyWithAuthorization"
         },
         {
           "id": "ExceedDestinationQuota",

@@ -169,6 +169,7 @@ def main(selected=None):
     advisor = [f for f in fixtures if f.stem == 'trustedadvisor']
     optimizer = [f for f in fixtures if f.stem == 'compute-optimizer']
     artifact = [f for f in fixtures if f.stem == 'artifact']
+    fabric = [f for f in fixtures if f.stem == 'appfabric']
     # A Bytes usage budget measures every visible S3 object of the team, so the
     # objects other fixtures keep until their cleanup would change its spend.
     budgets = [f for f in fixtures if f.stem == 'budgets']
@@ -176,7 +177,7 @@ def main(selected=None):
     # fixture verifies its cleanup. Isolate ACM when both fixtures are selected.
     acm = [f for f in fixtures if f.stem == 'acm' and any(p.stem == 'acm-pca' for p in fixtures)]
     supplied = [f for f in fixtures if 'operator_file' in json.loads(f.read_text())]
-    own = [f for f in fixtures if f not in supplied and f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in artifact and f not in budgets and f not in guru and f not in acm]
+    own = [f for f in fixtures if f not in supplied and f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in artifact and f not in fabric and f not in budgets and f not in guru and f not in acm]
     # A team can own only one organization. Keep each fixture that creates
     # one as a prerequisite (FMS, Serverless Application Repository) apart
     # from Organizations and from each other through restart and cleanup.
@@ -245,6 +246,10 @@ def main(selected=None):
             path = Path(directory) / 'records.json'
             path.write_text(json.dumps(operator_file['content']))
             run_group([fixture], (operator_file['flag'], str(path)))
+    if fabric:
+        from appfabric_destinations import tenants_flags
+        with tenants_flags() as flags:
+            run_group(fabric, flags)
     bedrock = [p for p in shared if p.stem == 'bedrock']
     # Config snapshots the whole team, including resources that other
     # fixtures deliberately keep until the shared restart.

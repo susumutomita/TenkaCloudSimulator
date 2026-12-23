@@ -103,6 +103,12 @@ type Config struct {
 	TrustedAdvisor *TrustedAdvisorData
 	// ComputeOptimizer holds the operator-supplied synthetic recommendations. nil means none.
 	ComputeOptimizer *ComputeOptimizerFixture
+	// AppFabric holds the operator-supplied synthetic application tenants and
+	// their audit records. nil means none.
+	AppFabric *AppFabricTenants
+	// AppFabricS3 writes delivered audit logs into the native S3 store inside
+	// the request's transaction.
+	AppFabricS3 B2BIObjects
 	// Artifact holds the operator-supplied synthetic reports and customer agreements. nil means none.
 	Artifact *ArtifactCatalog
 	// GroundStation holds the operator-supplied synthetic satellites and ground stations. nil means none.

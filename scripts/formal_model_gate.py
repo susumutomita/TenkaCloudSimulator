@@ -9636,8 +9636,8 @@ BASE_INVARIANTS['AppFabricResources'] = {
     'ParentsExist',
     'DestinationsHaveIngestion',
     'NoDanglingAuthorizationDelete',
-    'AuthorizationNeverConnected',
-    'IngestionStaysDisabled',
+    'ConnectedOnlyWhenDeclared',
+    'EnabledOnlyWithAuthorization',
     'DestinationQuota',
     'CredentialsNotStored',
 }
@@ -9654,6 +9654,8 @@ REQUIRED_MUTANTS['AppFabricResources'] = {
 }
 REQUIRED_SOURCE_SCOPES['AppFabricResources'] = {
     'internal/aws/catalog/appfabric.go',
+    'internal/aws/catalog/appfabric_ingestion.go',
+    'internal/aws/catalog/appfabric_ingestion_test.go',
     'internal/aws/catalog/appfabric_test.go',
     'internal/aws/catalog/services_integration.go',
     'internal/aws/catalog/semantics.go',
