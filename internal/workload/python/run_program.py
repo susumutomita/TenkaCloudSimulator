@@ -18,8 +18,7 @@ def run(argv, context):
         _exit(status & 0xFF)
 
 
-def program_status(argv, left=()):
-    """The exit status of the program, or None when the exception left ended it."""
+def program_status(argv):
     # runpy would need a seekable file, which the read-only code mount is not.
     main = sys.modules["__main__"] = ModuleType("__main__")
     name = "<string>"
@@ -30,8 +29,6 @@ def program_status(argv, left=()):
         with open(SOURCE, "rb") as source:
             code = compile(source.read(), name, "exec")
         exec(code, main.__dict__)
-    except left:
-        return None
     except SystemExit as end:
         if end.code is None or isinstance(end.code, int):
             return end.code or 0

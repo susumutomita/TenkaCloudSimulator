@@ -5,6 +5,8 @@ No CI step runs this script; aws_catalog_fixtures.py covers the same operations 
 """
 import tempfile
 import time
+import urllib.error
+import urllib.request
 
 from botocore.exceptions import ClientError
 from aws_catalog import Team
@@ -35,6 +37,18 @@ def refused(code, function, **kwargs):
     raise AssertionError(f'expected {code}')
 
 
+def send(team, url, **headers):
+    """The status of a request to the service and its body."""
+    request = urllib.request.Request(f'{team.endpoint}/_apprunner/{url}/', headers={
+        'X-Simulator-Service': 'apprunner', **{name.replace('_', '-'): value for name, value in headers.items()}})
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        with error:
+            return error.code, error.read()
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         team = Team(directory)
@@ -48,7 +62,11 @@ def main():
             assert created['Service']['Status'] == 'OPERATION_IN_PROGRESS'
             refused('InvalidStateException', sdk.pause_service, ServiceArn=arn)
             refused('InvalidRequestException', sdk.delete_auto_scaling_configuration, AutoScalingConfigurationArn=scaling)
-            settle(sdk, arn, 'RUNNING')
+            url = settle(sdk, arn, 'RUNNING')['ServiceUrl']
+            # The Authorization of a service never stands for the simulator token.
+            assert send(team, url, X_Simulator_Token=team.token, Authorization='Bearer own-key') == (200, b'hello')
+            for authorization in ('Bearer own-key', 'Bearer ' + team.token):
+                assert send(team, url, Authorization=authorization)[0] == 401, 'a request without the simulator token was served'
             team.stop()
             team.start()
             sdk = team.client('apprunner')

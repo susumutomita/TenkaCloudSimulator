@@ -56,11 +56,16 @@ func TestAppRunnerServicesAnswerAndKeepTheirHealthyVersion(t *testing.T) {
 			"Port": "3000", "StartCommand": `python3 -c 'serve("$1")' "a b" c\ d`, "RuntimeEnvironmentVariables": map[string]any{"VERSION": version}}}},
 			"HealthCheckConfiguration": map[string]any{"Protocol": "HTTP", "Path": "/ok", "Timeout": 3}}
 	}
+	authorization := ""
 	send := func(service map[string]any, status int, answer string) http.Header {
 		t.Helper()
 		request := httptest.NewRequest("POST", "/_apprunner/"+str(service["ServiceUrl"])+"/a%20b?q=1", strings.NewReader("hello"))
 		request.Header.Set("X-Simulator-Service", "apprunner")
-		request.Header.Set("Cookie", "session=private")
+		request.Header.Set("Cookie", "tcsim_0=private-cookie")
+		request.Header.Set("X-Simulator-Token", "private-token")
+		if authorization != "" {
+			request.Header.Set("Authorization", authorization)
+		}
 		request.Header.Set("X-App-Given", "yes")
 		seen.Check = nil
 		r := h.do(request)
@@ -103,6 +108,16 @@ func TestAppRunnerServicesAnswerAndKeepTheirHealthyVersion(t *testing.T) {
 		t.Fatalf("request %q", sent)
 	}
 	logged("web-app application instance 32 [printed]")
+	// Only an Authorization header that is no credential of the simulator is for the program.
+	for given, passed := range map[string]bool{"Bearer own-key": true, "Bearer private-token": false, "Bearer private-cookie": false,
+		"AWS4-HMAC-SHA256 Credential=TCSIMEXAMPLE/20261106/us-east-1/apprunner/aws4_request, SignedHeaders=host, Signature=0": false} {
+		authorization = given
+		send(web, 201, "<b>one")
+		if sent := string(seen.Request); strings.Contains(sent, "Authorization: "+given+"\r\n") != passed || strings.Contains(sent, "Authorization:") != passed || strings.Contains(sent, "private") {
+			t.Fatalf("request with %s: %q", given, sent)
+		}
+	}
+	authorization = ""
 
 	// The live version answers during and after a failed update.
 	update := source(arImage, "bad")
@@ -132,6 +147,21 @@ func TestAppRunnerServicesAnswerAndKeepTheirHealthyVersion(t *testing.T) {
 	operation(other, "CREATE_SERVICE", "FAILED", "CREATE_FAILED")
 	logged("other-app service deployment 32 [[AppRunner] The deployment failed. The simulator has no container runtime")
 	send(other, 503, "no healthy version")
+	// The live instance of a service does not count towards the limit of its description.
+	stored, err := findARN(h.db, "apprunner", arn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	instance := stored.Document["_instance"]
+	delete(stored.Document, "_instance")
+	raw, _ := json.Marshal(stored.Document)
+	stored.Document["Padding"] = strings.Repeat("x", appRunnerRunBytes-len(raw)-len(`,"Padding":""`))
+	for _, live := range []any{nil, instance} {
+		stored.Document["_instance"] = live
+		if _, refusal := appRunnerProgram(stored.Document); refusal != "" {
+			t.Fatal(live, refusal)
+		}
+	}
 	rebuild := map[string]any{"ServiceArn": other["ServiceArn"]}
 	h.policy.deny["apprunner:UpdateService"] = true
 	expect(t, h.call("UpdateService", rebuild), 403, "AccessDeniedException")

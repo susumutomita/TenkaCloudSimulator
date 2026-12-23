@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -104,7 +106,11 @@ func appRunnerProgram(document map[string]any) (p arProgram, refusal string) {
 	if dataText(arObject(document["InstanceConfiguration"])["InstanceRoleArn"]) != "" {
 		return p, "The simulator does not support InstanceRoleArn, because it gives the program no credentials."
 	}
-	if raw, err := json.Marshal(document); err != nil || len(raw) > appRunnerRunBytes {
+	// The description is the same for the deployment and for the requests after it.
+	description := maps.Clone(document)
+	delete(description, "_instance")
+	delete(description, "_rollback")
+	if raw, err := json.Marshal(description); err != nil || len(raw) > appRunnerRunBytes {
 		return p, fmt.Sprintf("The simulator runs only a service whose description has at most %d bytes.", appRunnerRunBytes)
 	}
 	var variables []any
@@ -260,7 +266,6 @@ func (e *Engine) deployAppRunner(ctx context.Context) (bool, error) {
 	}
 	failure, output := "The stored service cannot be read.", ""
 	if service, err := findARN(e.store.db, "apprunner", arn); err == nil {
-		delete(service.Document, "_rollback")
 		var program arProgram
 		if program, failure = appRunnerProgram(service.Document); failure == "" {
 			var visit pythonruntime.Visit
@@ -311,27 +316,35 @@ func (e *Engine) endAppRunnerDeployment(ctx context.Context, arn, operation, fai
 	if err := updateUnchecked(tx, service); err != nil {
 		return err
 	}
-	if err := e.logAppRunner(ctx, tx, service, "service", "deployment/"+instance, "[AppRunner] "+message); err != nil {
+	kept, err := e.logAppRunner(ctx, tx, service, "service", "deployment/"+instance, "[AppRunner] "+message)
+	if err != nil {
 		return err
 	}
-	if err := e.logAppRunner(ctx, tx, service, "application", "instance/"+instance, output); err != nil {
+	if _, err := e.logAppRunner(ctx, tx, service, "application", "instance/"+instance, output); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if failure != "" && !kept {
+		log.Printf("AWS App Runner could not deploy %s in operation %s: %.500q", service.ARN, operation, failure)
+	}
+	return nil
 }
 
 // logAppRunner writes to one of the two documented log groups of a service, as
-// far as the simulator's CloudWatch Logs has room.
-func (e *Engine) logAppRunner(ctx context.Context, tx *sql.Tx, service row, group, stream, output string) error {
+// far as the simulator's CloudWatch Logs has room, and reports whether all of the
+// output is there.
+func (e *Engine) logAppRunner(ctx context.Context, tx *sql.Tx, service row, group, stream, output string) (bool, error) {
 	if e.cfg.ContainerLog == nil {
-		return nil // CloudWatch Logs is not served here.
+		return false, nil // CloudWatch Logs is not served here.
 	}
 	var end containerEnd
 	err := e.keepOutput(ctx, tx, ContainerLog{Region: service.Region, Group: "/aws/apprunner/" + service.Name + "/" + service.ID + "/" + group, Stream: stream, ServiceOwned: true}, output, &end)
 	if end.note != "" {
 		log.Printf("AWS App Runner did not keep all output of %s: %s", service.ARN, end.note)
 	}
-	return err
+	return end.note == "", err
 }
 
 // arRefusal is an answer of the simulator itself, not of a service.
@@ -342,10 +355,27 @@ type arRefusal struct {
 
 func (r *arRefusal) Error() string { return r.reason }
 
+// appRunnerSigned reports whether r has an AWS signature, which routes the request
+// and may be what authenticated it to the simulator. Any other Authorization
+// header is for the program: the simulator's perimeter does not accept it and
+// has admitted the caller by the simulator token or cookie.
+func appRunnerSigned(r *http.Request) bool {
+	return slices.ContainsFunc(r.Header.Values("Authorization"), func(value string) bool {
+		return len(value) >= 5 && strings.EqualFold(value[:5], "AWS4-") || strings.Contains(value, "Credential=TCSIM")
+	})
+}
+
 // appRunnerTraffic is the App Runner binding when r is for a service, and nil
 // otherwise. A request of the API names its operation in X-Amz-Target.
 func (e *Engine) appRunnerTraffic(r *http.Request) *binding {
-	if !strings.HasPrefix(r.URL.Path, appRunnerTrafficPrefix) || restService(r) != "apprunner" || r.Header.Get("X-Amz-Target") != "" {
+	if !strings.HasPrefix(r.URL.Path, appRunnerTrafficPrefix) || r.Header.Get("X-Amz-Target") != "" {
+		return nil
+	}
+	service := r.Header.Get("X-Simulator-Service")
+	if appRunnerSigned(r) {
+		service = restService(r)
+	}
+	if service != "apprunner" {
 		return nil
 	}
 	return e.byTarget["AppRunner"]
@@ -379,7 +409,12 @@ func (e *Engine) serveAppRunnerRequest(w http.ResponseWriter, r *http.Request) b
 
 func (e *Engine) appRunnerAnswerRequest(w http.ResponseWriter, r *http.Request, b *binding) (*http.Response, []byte, error) {
 	host, path, _ := strings.Cut(strings.TrimPrefix(r.URL.EscapedPath(), appRunnerTrafficPrefix), "/")
-	region, err := e.region(r, b)
+	routed := r
+	if !appRunnerSigned(r) {
+		routed = r.Clone(r.Context())
+		routed.Header.Del("Authorization")
+	}
+	region, err := e.region(routed, b)
 	id, known := strings.CutSuffix(host, "."+region+appRunnerDomain)
 	if err != nil || !known || len(id) != 10 {
 		return nil, nil, &arRefusal{http.StatusNotFound, "Use /_apprunner/{ServiceUrl}/{path} in the Region of the service."}
@@ -458,7 +493,8 @@ func (e *Engine) appRunnerLiveVersion(region, host, id string) (row, error) {
 }
 
 // appRunnerForward is the request that the program gets. Cookies, signatures,
-// session tokens and the headers of the simulator do not reach it.
+// session tokens and the headers of the simulator do not reach it, nor does an
+// Authorization header beside a signature or with the caller's simulator token.
 func appRunnerForward(r *http.Request, host, path string, body []byte) (*http.Request, []byte, error) {
 	malformed := &arRefusal{http.StatusBadRequest, "The request cannot be forwarded."}
 	headers, err := apirouting.ApplicationHeaderValues(r.Header)
@@ -472,6 +508,9 @@ func appRunnerForward(r *http.Request, host, path string, body []byte) (*http.Re
 	request, err := http.NewRequest(r.Method, target, bytes.NewReader(body))
 	if err != nil {
 		return nil, nil, malformed
+	}
+	if appRunnerSigned(r) || slices.ContainsFunc(headers["authorization"], func(value string) bool { return appRunnerHasToken(r, value) }) {
+		delete(headers, "authorization")
 	}
 	delete(headers, "expect")          // The body is there already.
 	request.Header["User-Agent"] = nil // Without one of the caller, Go would send its own.
@@ -488,6 +527,18 @@ func appRunnerForward(r *http.Request, host, path string, body []byte) (*http.Re
 		return nil, nil, &arRefusal{http.StatusRequestHeaderFieldsTooLarge, fmt.Sprintf("The simulator takes a request line and headers of at most %d bytes.", appRunnerHeadBytes)}
 	}
 	return request, wire, nil
+}
+
+// appRunnerHasToken reports whether value has the token or the session cookie that
+// r presents to the simulator.
+func appRunnerHasToken(r *http.Request, value string) bool {
+	secrets := r.Header.Values("X-Simulator-Token")
+	for _, cookie := range r.Cookies() {
+		if strings.HasPrefix(cookie.Name, "tcsim_") {
+			secrets = append(secrets, cookie.Value)
+		}
+	}
+	return slices.ContainsFunc(secrets, func(secret string) bool { return secret != "" && strings.Contains(value, secret) })
 }
 
 // appRunnerParse reads what a program sent as the response to a request.
@@ -512,7 +563,7 @@ func (e *Engine) logAppRunnerRequest(ctx context.Context, service row, output st
 		return err
 	}
 	defer tx.Rollback()
-	if err := e.logAppRunner(ctx, tx, service, "application", "instance/"+dataText(service.Document["_instance"]), output); err != nil {
+	if _, err := e.logAppRunner(ctx, tx, service, "application", "instance/"+dataText(service.Document["_instance"]), output); err != nil {
 		return err
 	}
 	return tx.Commit()

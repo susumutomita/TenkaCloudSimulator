@@ -22,16 +22,16 @@ curl -H "X-Simulator-Token: $TOKEN" -H 'X-Simulator-Service: apprunner' "$ENDPOI
 
 * **Image.** The official `python:3.12` image, for example `public.ecr.aws/docker/library/python:3.12` or its `-slim` tag.
 * **StartCommand.** `python3 -c '<source>' [argument...]` in one line, the documented form of the member ([ImageConfiguration](https://docs.aws.amazon.com/apprunner/latest/api/API_ImageConfiguration.html)). It is split into words with the quotes of a POSIX shell. A character that needs a shell for more, such as `|` or `$` outside single quotes, fails the deployment. App Runner does not document how it reads the command.
-* **Server.** The program starts `http.server` or `wsgiref.simple_server`, from the standard library, on `Port` and on all addresses. Sockets do not exist in the sandbox: the simulator hands the server one request where it would accept a connection. `asyncio` servers do not run.
+* **Server.** The program starts `http.server` or `wsgiref.simple_server`, from the standard library, on `Port` and on all addresses. Sockets do not exist in the sandbox: the simulator hands the server one request where it would accept a connection. `asyncio` servers do not run. When the request is answered, the interpreter ends where the program would accept the next connection, so its `finally` and `except` blocks do not run.
 * **No process stays.** Every request and every health check runs the program from its start. What it keeps in memory is gone after the request. App Runner itself does not guarantee state beyond one request and asks for [stateless applications](https://docs.aws.amazon.com/apprunner/latest/dg/develop.html).
-* **Environment.** `RuntimeEnvironmentVariables` and `PORT`, which App Runner reserves ([environment variables](https://docs.aws.amazon.com/apprunner/latest/dg/env-variable.html)); CreateService and UpdateService refuse a variable of that name. At most 64 variables and 8 KiB together.
+* **Environment.** `RuntimeEnvironmentVariables` and `PORT`, which App Runner reserves ([environment variables](https://docs.aws.amazon.com/apprunner/latest/dg/env-variable.html)); CreateService and UpdateService refuse a variable of that name. At most 50 variables and 7 KiB together, `PORT` included.
 * **No credentials.** `RuntimeEnvironmentSecrets` and `InstanceRoleArn` fail the deployment, because the program would not get what they promise.
 
 ### Requests
 
 `/_apprunner/{ServiceUrl}/{path}` is the local way to a service; `ServiceUrl` itself is a generated name that resolves nowhere. It needs the simulator token and the header `X-Simulator-Service: apprunner`, and for another Region than `us-east-1` also `X-Simulator-Region`. No IAM action applies, because a public App Runner service does not authenticate its callers. A service with `IsPubliclyAccessible` false is reached only through a [VPC ingress connection](https://docs.aws.amazon.com/apprunner/latest/dg/network-pl.html), which the simulator does not have, and is refused with 403.
 
-The program gets the method, path, query, body and headers. Cookies, signatures and the headers of the simulator are taken out. The answer is always a download, so it never runs as a page of the simulator's origin: of its headers only `ETag`, `Content-Language` and `X-App-*` are kept.
+The program gets the method, path, query, body and headers. Cookies, AWS signatures and the headers of the simulator are taken out. An `Authorization` header of the service's own, such as `Bearer <key>`, reaches the program when the caller presents the simulator token in `X-Simulator-Token` or a console session. It never replaces them. It is taken out when it contains that token, and a caller who signs with SigV4 cannot send one. The answer is always a download, so it never runs as a page of the simulator's origin: of its headers only `ETag`, `Content-Language` and `X-App-*` are kept.
 
 | Status | The simulator's own reasons, also in `X-Simulator-App-Runner-Reason` |
 | --- | --- |
@@ -46,7 +46,7 @@ Two programs run at a time, together with Lambda functions, Batch jobs and ECS t
 
 ### Logs
 
-The output of the program goes to the documented [log groups](https://docs.aws.amazon.com/apprunner/latest/dg/monitor-cwl.html) without a permission of the caller: `/aws/apprunner/{name}/{service ID}/application`, stream `instance/{ID}`. The result of a deployment, with the reason of a failure, goes to `/aws/apprunner/{name}/{service ID}/service`, stream `deployment/{ID}`. The `events` stream is not written. A run keeps at most 500 lines and 64 KiB. All groups of App Runner together are at most 40, a group has at most 5 streams, 1,000 events and 1 MiB; the oldest make room. When CloudWatch Logs is delegated to another backend, the output is not kept.
+The output of the program goes to the documented [log groups](https://docs.aws.amazon.com/apprunner/latest/dg/monitor-cwl.html) without a permission of the caller: `/aws/apprunner/{name}/{service ID}/application`, stream `instance/{ID}`. The result of a deployment, with the reason of a failure, goes to `/aws/apprunner/{name}/{service ID}/service`, stream `deployment/{ID}`. The `events` stream is not written. A run keeps at most 500 lines and 64 KiB. All groups of App Runner together are at most 40, a group has at most 5 streams, 1,000 events and 1 MiB; the oldest make room. When CloudWatch Logs is delegated to another backend, the output is not kept. The reason of a failed deployment that finds no room there or is not kept goes to the process log of the simulator.
 
 ## Operations
 

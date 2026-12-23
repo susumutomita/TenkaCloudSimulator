@@ -4,23 +4,24 @@ The sandbox has no network, so this module puts a listener without one under the
 socket module: accept() returns a connection that holds the request of the
 client and collects what the program answers. http.server, socketserver and
 wsgiref.simple_server run on it unchanged. Once the client has what it came for,
-the next accept() ends the program.
+the next accept() ends the interpreter: a program that still serves has nothing
+to catch or to clean up.
 """
 import base64
 import errno
 import io
+import json
+import os
 import socket
 import socketserver
 import sys
 import time
+from contextlib import suppress
+from operator import index
 
 from run_program import program_status
 
 PEER = ("127.0.0.1", 40000)
-
-
-class _Left(BaseException):
-    """Ends the program, because its client has left."""
 
 
 class _Client:
@@ -35,9 +36,9 @@ class _Client:
     def connect(self, address):
         host, port = address[:2]
         if port != self.port:
-            self.leave("The program listens on port %s and not on port %d." % (port, self.port))
+            self.leave("The program listens on port %d and not on port %d." % (port, self.port))
         if host == "localhost" or host == "::1" or host.startswith("127."):
-            self.leave("The program listens on %s, which only the container itself reaches. Listen on 0.0.0.0." % host)
+            self.leave("The program listens on a loopback address, which only the container itself reaches. Listen on 0.0.0.0.")
         if not self.request:
             self.healthy = True
             self.leave()
@@ -49,8 +50,15 @@ class _Client:
         return self.connection, PEER
 
     def leave(self, note=""):
+        """Ends the interpreter with the result, in the frame that bootstrap.py writes."""
         self.note = note
-        raise _Left
+        for stream in (sys.stdout, sys.stderr):
+            with suppress(Exception):
+                stream.flush()
+        frame = "\n\x1eTCSIM_RESULT " + json.dumps({"payload": self.result(), "error": False}) + "\n"
+        with open(1, "wb", closefd=False) as output:
+            output.write(frame.encode())
+        os._exit(0)
 
     def judge(self):
         """Counts the answer to the last health check."""
@@ -161,7 +169,7 @@ def _install(client):
             self.address = ("", 0)
 
         def bind(self, address):
-            self.address = address
+            self.address = (address[0], index(address[1]))
 
         def getsockname(self):
             return self.address
@@ -185,9 +193,8 @@ def visit(event, context):
     client = _Client(event)
     _install(client)
     try:
-        status = program_status(event["argv"], _Left)
-        if status is not None:
-            client.healthy, client.note = False, "The program ended with exit status %d." % (status & 0xFF)
+        client.note = "The program ended with exit status %d." % (program_status(event["argv"]) & 0xFF)
+        client.healthy = False
         return client.result()
     finally:
         sys.stdout = sys.__stdout__
