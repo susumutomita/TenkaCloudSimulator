@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "f8b1f7820d663bad2e23c13cbe29a2176f24d48d",
+  "base_sha": "2f1c7673f0319157367c4763c8c99766d054fddf",
   "changes": [
     {
       "path": "README.md",
@@ -384,7 +384,7 @@
     },
     {
       "path": "internal/aws/function_containers.go",
-      "sha256": "660097ec543e43d9bd45c64cc603c43f771d445433d8113b127cf284e3fe9aa4",
+      "sha256": "8c0d172b5d1c490a9e9ec9bdac349eed47aa73c996e677e01b94a126a88a24b0",
       "disposition": "modeled",
       "reason": "Takes a prepared agent image if the operator names none.",
       "models": [
@@ -436,7 +436,7 @@
     },
     {
       "path": "internal/aws/function_egress.go",
-      "sha256": "7c9ccaee7e966b348ebcac2d21b5dd1aab9af3222a67fe27862ac29ea316d01b",
+      "sha256": "2b1611bb204c8d074f1e99c023d06d6d2d75af4096014d92c2b77e1b0802dab5",
       "disposition": "modeled",
       "reason": "Accepts the local Entra directory as the destination of a selected host.",
       "models": [
