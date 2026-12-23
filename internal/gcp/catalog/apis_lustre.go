@@ -282,6 +282,9 @@ func lustreDate(value map[string]any) (day time.Time, yearly, ok bool) {
 	if yearly = year == 0; yearly {
 		year = 2000 // a leap year, so February 29 is a day
 	}
+	if year < 1 || year > 9999 || month < 1 || month > 12 || number < 1 || number > 31 {
+		return day, yearly, false
+	}
 	day = time.Date(int(year), time.Month(month), int(number), 0, 0, 0, 0, time.UTC)
-	return day, yearly, year > 0 && year <= 9999 && day.Year() == int(year) && day.Month() == time.Month(month) && day.Day() == int(number)
+	return day, yearly, day.Day() == int(number) // February 30 is another day
 }

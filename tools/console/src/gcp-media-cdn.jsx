@@ -47,7 +47,7 @@ export default function GCPMediaCDNView({request, invoke, capability}) {
   });
   const open = target => perform(async signal => {
     const next = await api.get(target, signal);
-    return () => { setService(next); setRemoving(null); setAnswer(null); setAsked({host: next.routing.hostRules[0].hosts[0].replace('*', 'media'), path: '/'}); };
+    return () => { setService(next); setRemoving(null); setAnswer(null); setAsked({host: next.routing.hostRules[0].hosts[0].replaceAll('*', 'media'), path: '/'}); };
   });
   useEffect(() => { list(); return () => { pending.current?.abort(); pending.current = null; }; }, [api]);
   useEffect(() => { shell?.setProject(capability.project); }, [shell, capability.project]);
