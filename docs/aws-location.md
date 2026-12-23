@@ -44,8 +44,8 @@ The simulator has no place data of Esri, HERE or Grab. The team operator supplie
 
 **Matching is the simulator's own rule**, because AWS does not document how a provider matches text:
 
-- A text is split into words of letters and digits, without case. A place is found when it has at least half of the words, in its texts of any language or its categories. `Relevance` is the share of the words it has.
-- Suggestions also take the beginning of a word (`eiffel tow`). A Chinese or Japanese word matches inside a longer one (`東京` finds `東京タワー`).
+- A text is split into words of letters and digits, without case. A place is found when it has at least half of the words in its texts of any language. `SearchPlaceIndexForText` also looks in its categories. `Relevance` is the share of the words it has.
+- Suggestions also take the beginning of a word (`eiffel tow`) and do not look in the categories, so `mun` finds Munich and not every `MunicipalityType`. A Chinese or Japanese word matches inside a longer one (`東京` finds `東京タワー`).
 - Spelling mistakes are not corrected, accents count, and no address is interpolated.
 - The order is relevance, then distance from `BiasPosition`, then the order of the operator's list. `SearchPlaceIndexForPosition` lists the nearest places first, however far they are.
 
@@ -113,7 +113,7 @@ Each team has its own process, SQLite database and token. Collections and tracke
 
 ## Console
 
-The AWS service catalog view for Amazon Location Service shows a "Geofences and trackers" panel: choose a collection to list its geofences (all pages), save a polygon or circle geofence or delete one; choose a tracker to list its devices' latest positions and linked collections (all pages), send a position, and link or unlink a collection; and load the local event log. Maps, place indexes, route calculators, trackers and collections are created and deleted in the generic resource tabs below it.
+The AWS service catalog view for Amazon Location Service shows a "Geofences, trackers and places" panel: choose a collection to list its geofences (all pages), save a polygon or circle geofence or delete one; choose a tracker to list its devices' latest positions and linked collections (all pages), send a position, and link or unlink a collection; load the local event log; and choose a place index to search a text, with the label, position and relevance of each place and a note that the places come from the operator. The other place operations and the operator control have no form. Maps, place indexes, route calculators, trackers and collections are created and deleted in the generic resource tabs below it.
 
 ## Verification
 

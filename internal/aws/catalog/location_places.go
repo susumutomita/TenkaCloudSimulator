@@ -205,15 +205,18 @@ func (p locPlace) point() locPoint {
 	return point
 }
 
-// words are the words of the place in every language, with its categories.
-func (p locPlace) words() []string {
+// words are the words of the place in every language. A search for suggestions
+// takes partial words and leaves the categories out: "mun" would find every
+// place of the MunicipalityType before Munich.
+func (p locPlace) words(partial bool) []string {
 	texts := []string{}
 	for _, member := range slices.Concat(locationTranslated, locationCodes) {
 		texts = append(texts, dataText(p.Place[member]))
 	}
-	categories, _ := p.Place["Categories"].([]any)
-	for _, category := range categories {
-		texts = append(texts, dataText(category))
+	if categories, _ := p.Place["Categories"].([]any); !partial {
+		for _, category := range categories {
+			texts = append(texts, dataText(category))
+		}
 	}
 	for _, language := range p.Languages {
 		texts = slices.AppendSeq(texts, maps.Values(language))
@@ -392,7 +395,7 @@ func (q *request) locationSearch(partial bool, limit int) (index locIndex, hits 
 			continue
 		}
 		if worded {
-			if hit.relevance = locationRelevance(words, place.words(), partial); hit.relevance < 0.5 {
+			if hit.relevance = locationRelevance(words, place.words(partial), partial); hit.relevance < 0.5 {
 				continue
 			}
 		}

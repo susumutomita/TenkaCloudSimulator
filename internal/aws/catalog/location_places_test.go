@@ -61,7 +61,8 @@ func TestLocationPlacesOfTheOperator(t *testing.T) {
 	const places = `{"places": [
 	 {"place": {"Label": "Paris, France", "Municipality": "Paris", "Country": "FRA", "Geometry": {"Point": [2.35, 48.85]}, "Categories": ["MunicipalityType"]}, "languages": {"ja": {"Label": "フランス パリ"}}},
 	 {"place": {"Label": "Paris, Texas", "Municipality": "Paris", "Country": "USA", "Geometry": {"Point": [-95.55, 33.66]}, "Categories": ["MunicipalityType"], "TimeZone": {"Name": "America/Chicago", "Offset": -21600}}},
-	 {"place": {"Label": "東京タワー, 港区", "Country": "JPN", "Geometry": {"Point": [139.7454, 35.6586]}, "Categories": ["PointOfInterestType", "Tourist Attraction"]}, "languages": {"en": {"Label": "Tokyo Tower, Minato"}}}]}`
+	 {"place": {"Label": "東京タワー, 港区", "Country": "JPN", "Geometry": {"Point": [139.7454, 35.6586]}, "Categories": ["PointOfInterestType", "Tourist Attraction"]}, "languages": {"en": {"Label": "Tokyo Tower, Minato"}}},
+	 {"place": {"Label": "Munich, Germany", "Country": "DEU", "Geometry": {"Point": [11.58, 48.14]}, "Categories": ["MunicipalityType"]}}]}`
 	if err := h.locPlaces(places); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +79,8 @@ func TestLocationPlacesOfTheOperator(t *testing.T) {
 		{"here", "text", "Tokyo Tower, Minato", map[string]any{"Text": "tower", "Language": "en"}},
 		{"esri", "text", "", map[string]any{"Text": "Par"}},
 		{"grab", "suggestions", "Paris, France; Paris, Texas", map[string]any{"Text": "par"}},
-		{"grab", "position", "東京タワー, 港区; Paris, France", map[string]any{"Position": []any{139.7, 35.6}, "MaxResults": 2}},
+		{"grab", "suggestions", "Munich, Germany", map[string]any{"Text": "mun", "MaxResults": 1}}, // not Paris, a MunicipalityType
+		{"grab", "position", "東京タワー, 港区; Munich, Germany", map[string]any{"Position": []any{139.7, 35.6}, "MaxResults": 2}},
 	} {
 		got := search(c.index, c.kind, c.input)
 		expect(t, got, 200, "")
