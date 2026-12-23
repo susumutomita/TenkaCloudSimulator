@@ -423,6 +423,34 @@ test('the picker keeps its place when the selection moves to any view of the cat
   }
 });
 
+test('another identity starts without the bucket of the earlier one', async () => {
+  const opened = await mountConsole({capabilities: {services, identitySelection: true, ...delegated}, hash: '#/s3',
+    answer: path => path.startsWith(lists) ? answerOf(path, [{name: 'delegated'}]) : ''});
+  const native = () => opened.find('table', props => props.ariaLabels?.selectionGroupLabel);
+  const open = async name => {
+    native().props.columnDefinitions.find(it => it.id === 'name').cell({name}).props.onFollow({preventDefault() {}});
+    await opened.settle();
+  };
+  const crumbs = () => opened.find('breadcrumb-group').props.items.map(it => it.text);
+  const top = crumbs();
+  for (const next of [operator, 'other']) {
+    await become(opened, 'reader');
+    await open('native-only');
+    assert.deepEqual(crumbs(), [...top, 'native-only']);
+    opened.find('text-filter').props.onChange({detail: {filteringText: 'key'}});
+    await opened.settle();
+    opened.requests.length = 0;
+    await become(opened, next);
+    assert.deepEqual(crumbs(), top, next);
+    assert.deepEqual(paths(opened).filter(path => path.startsWith('/native-only')), [], next);
+    if (next === operator) {
+      assert.deepEqual(names(opened), ['delegated']);
+      continue;
+    }
+    assert.equal(native().props.filter.props.children.flat().find(it => it?.type === 'text-filter').props.filteringText, '');
+  }
+});
+
 test('a new selection shows no count and no next page of the earlier one', async () => {
   let gate;
   const opened = await openCatalog('part', {own: options => gate ? gate.answer.then(() => ownPage(options)) : ownPage(options)});
