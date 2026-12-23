@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "40b2b8b294cb2f5453ed8095cfcbab68235c7510",
+  "base_sha": "f8b1f7820d663bad2e23c13cbe29a2176f24d48d",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "8d38b981ae3a3da31fb58ca64d87b5d6d7fb9a54ab49ba38906e05e6a33bae0f",
+      "sha256": "480d0ff0376d5914d7ed6e8ce3b127b3bfdbcd3fcc9d29d13d7b7cdc70f178f2",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -131,7 +131,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "8b4eee9ed0efc867f2c7b8d9e9be709b0c22cd3be838d76687630a48a038876b",
+      "sha256": "c2b0e9137bfaed25efcfabf39b3d422e0941250585babd50b0a1456e581ec945",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -145,7 +145,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "d52f05649f4176065f0f86c0b6a62fab8b3cc07bffabb2e881a34e2e0b448087",
+      "sha256": "e6729bb7dfcfe01cd99a2dd95bc4a19b0a7c2d43293382c8fd1db0785cd2cb40",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scope of their models.",
       "models": []
@@ -384,7 +384,7 @@
     },
     {
       "path": "internal/aws/function_containers.go",
-      "sha256": "e6f2fcf557fad9edca8331fdaaedea6545beb904595b9e87b94c3d91d7e2c609",
+      "sha256": "660097ec543e43d9bd45c64cc603c43f771d445433d8113b127cf284e3fe9aa4",
       "disposition": "modeled",
       "reason": "Takes a prepared agent image if the operator names none.",
       "models": [
@@ -410,7 +410,7 @@
     },
     {
       "path": "internal/aws/function_containers_test.go",
-      "sha256": "3bf52718581b91dff1ddd21fc7074b678d4d15ee81079840fc300542fc5dccce",
+      "sha256": "06fbce5055c3f08c6842427d4308e7db51be995de7e8d910b96b767ce7d22e5b",
       "disposition": "modeled",
       "reason": "Exercises a container with a network and a local Entra directory, and waits for the end of an event before it takes every place.",
       "models": [

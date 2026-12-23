@@ -286,6 +286,18 @@ func fileText(t *testing.T, parts ...string) string {
 	return string(data)
 }
 
+// askNext asks once every container has ended its event. A container is ready for
+// the next one shortly after its answer, and until then another one would start.
+func askNext(t *testing.T, c *FunctionContainers, limit time.Duration, event string) imageAnswer {
+	t.Helper()
+	eventually(t, "the end of the last event", func() bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return !slices.ContainsFunc(c.environments, func(e *functionEnvironment) bool { return e.state == environmentBusy })
+	})
+	return ask(t, c, limit, event)
+}
+
 func TestAContainerHandlesTheEventsOfAFunction(t *testing.T) {
 	cloud := newTideCloud(t)
 	cloud.code = standInLine(`{"Command":["from code"],"WorkingDirectory":"/sea"}`)
@@ -334,27 +346,18 @@ func TestAContainerHandlesTheEventsOfAFunction(t *testing.T) {
 	if _, live := c.routes.roles.find("EMULATORTIDE", "tide-session", time.Now()); !live {
 		t.Error("the endpoint does not know the credentials of the function")
 	}
-	// The container serves the next events, an error among them. It is ready for
-	// one shortly after its answer, and until then another container would start.
-	next := func(limit time.Duration, event string) imageAnswer {
-		eventually(t, "the end of the last event", func() bool {
-			c.mu.Lock()
-			defer c.mu.Unlock()
-			return !slices.ContainsFunc(c.environments, func(e *functionEnvironment) bool { return e.state == environmentBusy })
-		})
-		return ask(t, c, limit, event)
-	}
-	if second := next(20*time.Second, `{"fail":true}`); second.Error == nil || second.Error.Type != "Ebb" || second.Error.Message != "too low" || second.Error.Trace == nil || second.Payload != nil || second.Log != "event 2\n" {
+	// The container serves the next events, an error among them.
+	if second := askNext(t, c, 20*time.Second, `{"fail":true}`); second.Error == nil || second.Error.Type != "Ebb" || second.Error.Message != "too low" || second.Error.Trace == nil || second.Payload != nil || second.Log != "event 2\n" {
 		t.Errorf("%+v, %v", second, second.Error)
 	}
-	if third := next(20*time.Second, `{"text":"low"}`); third.Error == nil || third.Error.Type != "TenkaCloudSimulator.ContainerError" || !strings.Contains(third.Error.Message, "did not answer with JSON") {
+	if third := askNext(t, c, 20*time.Second, `{"text":"low"}`); third.Error == nil || third.Error.Type != "TenkaCloudSimulator.ContainerError" || !strings.Contains(third.Error.Message, "did not answer with JSON") {
 		t.Errorf("%+v", third)
 	}
-	if fourth := next(20*time.Second, `{"text":""}`); fourth.Error != nil || fourth.Payload != nil || !slices.Equal(environmentNames(c), names) {
+	if fourth := askNext(t, c, 20*time.Second, `{"text":""}`); fourth.Error != nil || fourth.Payload != nil || !slices.Equal(environmentNames(c), names) {
 		t.Errorf("%+v", fourth)
 	}
 	// Lambda ends the container after a timeout, and so does its own exit.
-	if late := next(1500*time.Millisecond, `{"wait":20000}`); !late.Expired || late.Log != "event 5\n" {
+	if late := askNext(t, c, 1500*time.Millisecond, `{"wait":20000}`); !late.Expired || late.Log != "event 5\n" {
 		t.Errorf("%+v", late)
 	}
 	exited := ask(t, c, 20*time.Second, `{"exit":7}`)
@@ -365,7 +368,7 @@ func TestAContainerHandlesTheEventsOfAFunction(t *testing.T) {
 	ask(t, c, 20*time.Second, `{}`)
 	old := environmentNames(c)
 	cloud.change(func() { cloud.function["RevisionId"] = "two" })
-	if updated := ask(t, c, 20*time.Second, `{}`); updated.Log != "start of spring\nevent 1\n" || slices.Equal(environmentNames(c), old) {
+	if updated := askNext(t, c, 20*time.Second, `{}`); updated.Log != "start of spring\nevent 1\n" || slices.Equal(environmentNames(c), old) {
 		t.Errorf("%+v", updated)
 	}
 	if cloud.reads != 2 {
@@ -509,8 +512,7 @@ func testExtension(t *testing.T, tool string) {
 	if answer.Error != nil || !strings.Contains(answer.Log, "gauge of high-tide with from image\n") || !strings.Contains(answer.Log, "event 1\n") {
 		t.Fatalf("%+v, %v", answer, answer.Error)
 	}
-	time.Sleep(grace)
-	if next := ask(t, c, 20*time.Second, `{}`); !strings.Contains(answer.Log+next.Log, "gauge INVOKE\n") {
+	if next := askNext(t, c, 20*time.Second, `{}`); !strings.Contains(answer.Log+next.Log, "gauge INVOKE\n") {
 		t.Errorf("the extension got no event: %q", answer.Log+next.Log)
 	}
 	name := environmentNames(c)[0]

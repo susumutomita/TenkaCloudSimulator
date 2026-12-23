@@ -5,7 +5,7 @@
 
 const http = require("node:http");
 const zlib = require("node:zlib");
-const {Readable, Writable} = require("node:stream");
+const {Readable, Writable, ...questions} = require("node:stream");
 
 const address = "https://x.example/p?q=1";
 const post = (body, headers, more) => new Request(address, {method: "POST", body, headers, ...more});
@@ -573,6 +573,26 @@ const streams = {
         controller.enqueue(1);
         return controller.desiredSize;
       }));
+  },
+  "the questions of node:stream about a web stream": async () => {
+    const list = [];
+    const ask = one => list.push(["isReadable", "isWritable", "isErrored", "isDisturbed", "isDestroyed"].map(name => questions[name](one)));
+    const read = stream(["a", "b"]), reader = read.getReader(), failed = stream(["a"], new Error("x")), cancelled = stream(["a"]), used = post("a");
+    ask(read);
+    for (let count = 0; count < 3; count++) {
+      await reader.read();
+      ask(read);
+    }
+    ask(failed);
+    await outcome(() => failed.getReader().read());
+    ask(failed);
+    ask(cancelled);
+    await cancelled.cancel();
+    ask(cancelled);
+    ask(used.body);
+    await used.text();
+    ask(used.body);
+    return list;
   },
   "a stream that failed": async () => {
     const [source, controller] = watched([]);

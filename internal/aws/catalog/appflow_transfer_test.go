@@ -575,8 +575,8 @@ func TestAppFlowTokenPurgeDropsOnlyAppFlowRowsAtEightHours(t *testing.T) {
 func TestAppFlowUnboundOperationsStayUnavailable(t *testing.T) {
 	h := appFlowHarness(t)
 	for path, body := range map[string]map[string]any{
-		"/stop-flow": {"flowName": "x"}, "/cancel-flow-executions": {"flowName": "x"}, "/create-connector-profile": {},
-		"/describe-connector-profiles": {}, "/describe-connectors": {}, "/list-connector-entities": {},
+		"/stop-flow": {"flowName": "x"}, "/cancel-flow-executions": {"flowName": "x"}, "/register-connector": {},
+		"/describe-connector": {}, "/describe-connectors": {}, "/list-connector-entities": {},
 	} {
 		expect(t, h.rest("appflow", "POST", path, body), 501, "UnknownOperationException")
 	}

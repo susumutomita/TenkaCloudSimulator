@@ -947,10 +947,11 @@ const writeEnd = one => {
   const state = one._writableState;
   return isSink(one) && (one.writableFinished === true || !state?.errored && Boolean(state?.ended && state.length === 0));
 };
-const isReadable = one => typeof one?.readable !== "boolean" ? null : isSource(one) && one.readable && !one.destroyed && !one.readableEnded;
+const ofWeb = (one, name) => one?.[Symbol.for(`nodejs.stream.${name}`)]; // A web stream answers itself.
+const isReadable = one => ofWeb(one, "readable") ?? (typeof one?.readable !== "boolean" ? null : isSource(one) && one.readable && !one.destroyed && !one.readableEnded);
 const isWritable = one => typeof one?.writable !== "boolean" ? null : isSink(one) && one.writable && !one.destroyed && !one.writableEnded;
-const isErrored = one => Boolean((one?._readableState ?? one?._writableState)?.errorEmitted);
-const isDisturbed = one => Boolean(one && (one.readableDidRead || one.readableAborted));
+const isErrored = one => Boolean(ofWeb(one, "errored") ?? (one?._readableState ?? one?._writableState)?.errorEmitted);
+const isDisturbed = one => Boolean(ofWeb(one, "disturbed") ?? (one && (one.readableDidRead || one.readableAborted)));
 
 function discard(one, error) {
   if (!one || one.destroyed) return;

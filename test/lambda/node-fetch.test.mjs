@@ -207,6 +207,45 @@ test("a stream that has ended keeps no chunk that nobody has read", async () => 
   assert.equal(ended.length, 4); // They are all still there.
 });
 
+test("an answer that has ended keeps no bytes", async () => {
+  setFlagsFromString("--expose-gc");
+  const collect = runInNewContext("gc"), {concat} = Buffer;
+  const later = () => new Promise(resolve => setTimeout(resolve, 2));
+  const server = http.createServer((request, response) => response.setHeader("content-encoding", request.url.slice(1)).end("x".repeat(20_000)));
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const seen = {}, ended = [];
+  let answer;
+  Buffer.concat = (...input) => {
+    const bytes = concat(...input);
+    if (bytes.length === 20_000) answer = new WeakRef(bytes);
+    return bytes;
+  };
+  try {
+    for (const [name, end, encoding] of [
+      ["cancel", response => response.body.cancel()],
+      ["abort", (response, aborter) => aborter.abort()],
+      ["no gzip", response => response.text().catch(() => {}), "gzip"],
+      ["nothing", () => {}],
+    ]) {
+      const aborter = new AbortController();
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/${encoding ?? "identity"}`, {signal: aborter.signal});
+      const bytes = answer;
+      ended.push(response, aborter);
+      await end(response, aborter);
+      for (let round = 0; round < 10 && bytes.deref(); round++) {
+        await later();
+        collect();
+      }
+      seen[name] = bytes.deref() === undefined;
+    }
+  } finally {
+    Buffer.concat = concat;
+    server.close();
+  }
+  assert.deepEqual(seen, {cancel: true, abort: true, "no gzip": true, nothing: false});
+  assert.equal(ended.length, 8); // They are all still there.
+});
+
 // Node.js sends while it reads. If it has a connection, it reads on after the
 // abort. The layer connects after the last byte, so it can stop.
 test("fetch reads no more of a request body once its signal has aborted", async () => {

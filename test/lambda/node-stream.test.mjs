@@ -46,6 +46,21 @@ function snapshot(roots) {
   return seen;
 }
 
+test("the questions about a web stream get the answers of Node.js", async () => {
+  const {stream} = load(), streams = [];
+  for (const end of [() => {}, one => one.cancel(), one => one.getReader().read()]) {
+    const one = new ReadableStream({start(controller) { controller.enqueue("a"); }});
+    await end(one);
+    streams.push(one);
+  }
+  streams.push(new ReadableStream({start(controller) { controller.error(new Error("x")); }}));
+  for (const name of ["isReadable", "isErrored", "isDisturbed"]) {
+    const answers = streams.map(one => native[0][name](one));
+    assert.ok(answers.includes(true) && answers.includes(false));
+    assert.deepEqual(streams.map(one => stream[name](one)), answers, name);
+  }
+});
+
 test("changes nothing in Node.js", () => {
   const before = snapshot(native);
   require(path);

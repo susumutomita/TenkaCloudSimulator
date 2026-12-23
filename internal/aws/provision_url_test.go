@@ -204,6 +204,8 @@ func TestAFunctionURLStaysWithinItsStack(t *testing.T) {
 		"delete elsewhere":           {"Delete", "DELETE_IN_PROGRESS", urlFunction + "moon", nil, nil, "GetFunction failed: TargetFunctionArn: "},
 		"no function":                {"Create", "CREATE_IN_PROGRESS", "", good("TargetFunctionArn", "gone"), nil, "the function does not exist"},
 		"another Region":             {"Create", "CREATE_IN_PROGRESS", "", good("TargetFunctionArn", strings.Replace(tide, "us-east-1", "eu-west-1", 1)), nil, "invalid TargetFunctionArn"},
+		"another account's function": {"Create", "CREATE_IN_PROGRESS", "", good("TargetFunctionArn", strings.Replace(tide, "000000000000", "111111111111", 1)), nil, "the function belongs to another account"},
+		"a part with an account":     {"Update", "UPDATE_IN_PROGRESS", tide, good("TargetFunctionArn", "111111111111:function:tide"), nil, "the function belongs to another account"},
 		"a path":                     {"Create", "CREATE_IN_PROGRESS", "", good("TargetFunctionArn", "tide/../moon"), nil, "invalid TargetFunctionArn"},
 		"two aliases":                {"Create", "CREATE_IN_PROGRESS", "", good("TargetFunctionArn", tide+":live", "Qualifier", "next"), nil, "invalid TargetFunctionArn"},
 		"a physical ID of a path":    {"Delete", "DELETE_IN_PROGRESS", "arn:aws:lambda:us-east-1:000000000000:function:tide/url", nil, nil, "invalid TargetFunctionArn"},
@@ -313,6 +315,7 @@ func TestARollbackDeletesTheFunctionURLOfItsChange(t *testing.T) {
 		"without the creation or a target":     {undo, during, nil, "", true},
 		"with properties of another type":      {undo, during, map[string]any{"TargetFunctionArn": 1}, "", true},
 		"without the creation or its time":     {undo, "", target, "CreationTime", true},
+		"a function of another account":        {undo, during, map[string]any{"TargetFunctionArn": strings.Replace(wind, "000000000000", "111111111111", 1)}, "", true},
 		"the function is gone":                 {undo, during, map[string]any{"TargetFunctionArn": urlFunction + "gone"}, "", true},
 	} {
 		c := newURLCloud(t)

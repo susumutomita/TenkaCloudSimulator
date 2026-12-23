@@ -28,9 +28,9 @@ const (
 	environmentsInAll       = 8
 	environmentIdle         = 10 * time.Minute
 	environmentAge          = time.Hour
-	environmentStart        = 5 * time.Minute // with the copy of a large image
-	imageUnused             = time.Hour       // how long the engine keeps an image that no function runs
-	imageAnswerTime         = 30 * time.Second
+	environmentStart        = 5 * time.Minute  // with the copy of a large image
+	imageUnused             = time.Hour        // how long the engine keeps an image that no function runs
+	imageAnswerTime         = 38 * time.Second // With the way there and back, this fills eight polls of the stand-in. It has 256 calls for 15 minutes.
 	// imageMargin is what an answer needs to reach the function before Lambda
 	// ends it.
 	imageMargin = 700 * time.Millisecond
