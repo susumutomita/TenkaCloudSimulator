@@ -1315,9 +1315,15 @@ rules follow from that:
   of another policy contains `${`, Tenka does not evaluate it: an `Allow` adds
   nothing, and a `Deny` counts as one that can hold.
 - Tenka does not evaluate stacks with a service role, a nested stack or a macro,
-  and sessions with a session policy, tags or MFA. It also leaves out roles with a
-  condition on the caller itself, such as `aws:PrincipalArn` or `aws:userid`. The
-  AWS Emulator alone decides about them.
+  and sessions with a session policy, tags or MFA. It also leaves out stacks that
+  still change or whose last change failed without a complete rollback, and the
+  operations `RollbackStack` and `ContinueUpdateRollback`, because such a stack can
+  have resources that no template names. The AWS Emulator alone decides about them.
+- The same applies to roles with a condition that would see another value if the
+  other role sends the request. These are conditions on the caller, such as
+  `aws:PrincipalArn`, `aws:userid`, `aws:TokenIssueTime` or a tag of the role whose
+  key starts with `aws:`, and those on `cloudformation:TemplateUrl` and
+  `cloudformation:ChangeSetName`.
 - In a permissions boundary, Tenka evaluates each conditional `Deny`. A
   conditional `Allow` there stays as the AWS Emulator evaluates it.
 - Tenka sends the template that it evaluated, not its URL, and names the stack by
@@ -1342,7 +1348,8 @@ some of the requests, Tenka repeats nothing.
 Three differences remain while a stack changes:
 
 - Events of the stack and CloudTrail show the name of the other role.
-- A resource policy that names the caller's role does not match the other role.
+- A resource policy that names the caller's role does not match the other role. So
+  an explicit `Deny` for the caller's role in such a policy has no effect, either.
 - The AWS Emulator checks the creation of an alarm as `monitoring:DescribeAlarms`.
   The role needs that permission.
 

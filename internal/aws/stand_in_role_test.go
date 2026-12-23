@@ -169,6 +169,11 @@ func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation s
 		}
 		fmt.Fprintf(w, "<R><DescribeStacksResult><Stacks><member><StackId>%s</StackId><StackStatus>%s</StackStatus><LastUpdatedTime>%s</LastUpdatedTime><RoleARN>%s</RoleARN>%s<Tags>%s</Tags></member></Stacks></DescribeStacksResult></R>", stageStack, s.state, s.changed, s.serviceRole, s.values, s.tags)
 	case "DescribeChangeSet":
+		if change := form.Get("ChangeSetName"); change == "gone" {
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprintf(w, "<ErrorResponse><Error><Code>ChangeSetNotFound</Code><Message>ChangeSet [%s] does not exist</Message></Error></ErrorResponse>", change)
+			return true
+		}
 		fmt.Fprintf(w, "<R><DescribeChangeSetResult><ChangeSetId>c-id</ChangeSetId><StackId>%s%s</StackId>%s<Tags>%s</Tags></DescribeChangeSetResult></R>", stageStack, s.owner, s.values, s.tags)
 	case "GetTemplate":
 		change := form.Get("ChangeSetName")
@@ -181,7 +186,7 @@ func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation s
 			return true
 		}
 		fmt.Fprintf(w, "<R><GetTemplateResult><TemplateBody>%s</TemplateBody></GetTemplateResult></R>", xmlText(s.template[change]))
-	case "CreateStack", "UpdateStack", "DeleteStack", "ExecuteChangeSet":
+	case "CreateStack", "UpdateStack", "DeleteStack", "ExecuteChangeSet", "RollbackStack", "ContinueUpdateRollback":
 		if key := r.Header.Get("X-Amz-Security-Token"); strings.Contains(r.Header.Get("Authorization"), standInKey) != (key == "stand-in-token") {
 			s.t.Errorf("the token %q does not belong to the signature", key)
 		}
@@ -409,6 +414,26 @@ func TestEachStackChangeKnowsItsResources(t *testing.T) {
 		"a policy about its own role": {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", func(s *standInStage) {
 			s.policies[stageManaged] = `{"Statement":{"Effect":"Allow","Action":"s3:*","Resource":"*","Condition":{"StringLike":{"aws:PrincipalArn":"x"}}}}`
 		}, ""},
+		"a policy about the age of a session": {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", func(s *standInStage) {
+			s.policies[stageManaged] = `{"Statement":{"Effect":"Deny","Action":"cloudformation:*","Resource":"*","Condition":{"DateLessThan":{"aws:TokenIssueTime":"2026-12-23T00:00:00Z"}}}}`
+		}, ""},
+		"a policy about the place of the template": {stageRequest("CreateStack", "TemplateURL", "https://s3.us-east-1.amazonaws.com/drafts/t.json", "Parameters.member.1.ParameterKey", "Team", "Parameters.member.1.ParameterValue", "books"), "", "", func(s *standInStage) {
+			s.objects["/drafts/t.json"] = stageTemplate
+			s.policies[stageManaged] = `{"Statement":{"Effect":"Deny","Action":"cloudformation:CreateStack","Resource":"*","Condition":{"StringLike":{"cloudformation:TemplateUrl":"https://s3.us-east-1.amazonaws.com/drafts/*"}}}}`
+		}, ""},
+		"a policy about the name of the change set": {stageRequest("ExecuteChangeSet", "ChangeSetName", "c"), "", "REVIEW_IN_PROGRESS", func(s *standInStage) {
+			s.policies[stageManaged] = `{"Statement":{"Effect":"Deny","Action":"cloudformation:ExecuteChangeSet","Resource":"*","Condition":{"StringEquals":{"cloudformation:ChangeSetName":"c"}}}}`
+		}, ""},
+		"a policy about a tag of the role that only AWS sets": {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", func(s *standInStage) {
+			s.policies[stageManaged] = `{"Statement":{"Effect":"Deny","Action":"s3:*","Resource":"*","Condition":{"StringEquals":{"aws:PrincipalTag/aws:cloudformation:stack-name":"roles"}}}}`
+		}, ""},
+		"a change set that does not exist":           {stageRequest("ExecuteChangeSet", "ChangeSetName", "gone"), stageTemplate, "CREATE_COMPLETE", nil, ""},
+		"the ID of a change set that does not exist": {url.Values{"Action": {"ExecuteChangeSet"}, "ChangeSetName": {"gone"}}, stageTemplate, "CREATE_COMPLETE", nil, ""},
+		"a stack after a rollback":                   {stageRequest("DeleteStack"), stageTemplate, "UPDATE_ROLLBACK_COMPLETE", nil, "logs:Delete*"},
+		"a stack after a failed rollback":            {stageRequest("DeleteStack"), stageTemplate, "UPDATE_ROLLBACK_FAILED", nil, ""},
+		"a stack that still changes":                 {stageRequest("DeleteStack"), stageTemplate, "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", nil, ""},
+		"a rollback":                                 {stageRequest("RollbackStack"), stageTemplate, "CREATE_COMPLETE", nil, ""},
+		"the end of a rollback":                      {stageRequest("ContinueUpdateRollback"), stageTemplate, "UPDATE_ROLLBACK_FAILED", nil, ""},
 		"a boundary about its own role": {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", func(s *standInStage) {
 			s.policies[stageBoundary] = `{"Statement":{"Effect":"Allow","Action":"s3:*","Resource":"arn:aws:s3:::${aws:userid}"}}`
 		}, ""},
@@ -450,6 +475,9 @@ func TestEachStackChangeKnowsItsResources(t *testing.T) {
 			switch test.want {
 			case "":
 				key = "ASIACALLER01"
+				if s.sent != nil && s.sent.Encode() != test.request.Encode() {
+					t.Errorf("the emulator got %v", s.sent)
+				}
 			case refused:
 				if len(s.calls) != 0 {
 					t.Errorf("a refused request reached the emulator: %v", s.calls)
@@ -573,12 +601,18 @@ func TestASimulatorWithoutTheFeatureRemovesOldRoles(t *testing.T) {
 
 func TestAStoppedSimulatorLeavesTheRoleOfARunningChange(t *testing.T) {
 	s := newStandInStage(t)
-	s.set(func() { s.found, s.state = true, "UPDATE_IN_PROGRESS" })
-	s.template[""] = stageTemplate
+	s.found, s.template[""] = true, stageTemplate
+	serve := s.more
+	s.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+		if operation == "DeleteStack" {
+			s.state = "DELETE_IN_PROGRESS"
+		}
+		return serve(w, r, operation, form, body)
+	}
 	s.send(stageRequest("DeleteStack"))
 	s.routes.Close()
-	if s.called("DeleteRole") != 0 {
-		t.Error("the stack lost its role")
+	if s.called("CreateRole") != 1 || s.called("DeleteRole") != 0 {
+		t.Errorf("the stack lost its role: %v", s.calls)
 	}
 	s.routes.standIns.work(func() { t.Error("a stopped simulator started to work") })
 }
