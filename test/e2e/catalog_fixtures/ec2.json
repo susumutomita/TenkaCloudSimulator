@@ -52,7 +52,36 @@
   {"op": "describe_vpc_endpoints", "args": {"VpcEndpointIds": ["${interface}"]}, "expect": {"VpcEndpoints[0].SubnetIds#count": 2}},
   {"op": "accept_vpc_endpoint_connections", "args": {"ServiceId": "${service}", "VpcEndpointIds": ["${interface}", "vpce-00000000000000000"]}, "expect": {"Unsuccessful#count": 1, "Unsuccessful[0].Error.Code": "InvalidVpcEndpointId.NotFound"}},
   {"op": "describe_vpc_endpoint_connections", "args": {"Filters": [{"Name": "service-id", "Values": ["${service}"]}]}, "expect": {"VpcEndpointConnections[0].VpcEndpointState": "available", "VpcEndpointConnections[0].VpcEndpointOwner": "000000000000"}},
-  {"op": "modify_vpc_endpoint_service_configuration", "args": {"ServiceId": "${service}", "AcceptanceRequired": false}, "expect": {"Return": true}}
+  {"op": "modify_vpc_endpoint_service_configuration", "args": {"ServiceId": "${service}", "AcceptanceRequired": false}, "expect": {"Return": true}},
+  {"op": "create_customer_gateway", "args": {"Type": "ipsec.1", "IpAddress": "203.0.113.10", "BgpAsn": 65010}, "save": {"customer": "CustomerGateway.CustomerGatewayId"}, "expect": {"CustomerGateway.State": "available"}},
+  {"op": "describe_customer_gateways", "args": {"CustomerGatewayIds": ["${customer}"]}, "expect": {"CustomerGateways[0].IpAddress": "203.0.113.10"}},
+  {"op": "create_vpn_gateway", "args": {"Type": "ipsec.1"}, "save": {"vgw": "VpnGateway.VpnGatewayId"}},
+  {"op": "attach_vpn_gateway", "args": {"VpnGatewayId": "${vgw}", "VpcId": "${m2_vpc}"}, "expect": {"VpcAttachment.State": "attached"}},
+  {"op": "describe_vpn_gateways", "args": {"Filters": [{"Name": "attachment.vpc-id", "Values": ["${m2_vpc}"]}]}, "expect": {"VpnGateways#count": 1, "VpnGateways[0].VpnGatewayId": "${vgw}"}},
+  {"op": "create_vpn_connection", "args": {"Type": "ipsec.1", "CustomerGatewayId": "${customer}", "VpnGatewayId": "${vgw}", "Options": {"StaticRoutesOnly": true}}, "save": {"vpn": "VpnConnection.VpnConnectionId"}, "expect": {"VpnConnection.State": "available", "VpnConnection.VgwTelemetry#count": 2, "VpnConnection.VgwTelemetry[0].Status": "DOWN"}},
+  {"op": "create_vpn_connection_route", "args": {"VpnConnectionId": "${vpn}", "DestinationCidrBlock": "192.168.0.0/16"}},
+  {"op": "describe_vpn_connections", "args": {"VpnConnectionIds": ["${vpn}"]}, "expect": {"VpnConnections[0].Routes[0].DestinationCidrBlock": "192.168.0.0/16", "VpnConnections[0].Routes[0].Source": "Static"}},
+  {"client": "ec2", "op": "create_route_table", "args": {"VpcId": "${m2_vpc}"}, "save": {"routes": "RouteTable.RouteTableId"}},
+  {"op": "enable_vgw_route_propagation", "args": {"RouteTableId": "${routes}", "GatewayId": "${vgw}"}},
+  {"client": "ec2", "op": "describe_route_tables", "args": {"RouteTableIds": ["${routes}"]}, "expect": {"RouteTables[0].PropagatingVgws[0].GatewayId": "${vgw}"}},
+  {"op": "create_transit_gateway", "args": {"Description": "hub", "TagSpecifications": [{"ResourceType": "transit-gateway", "Tags": [{"Key": "team", "Value": "a"}]}]}, "save": {"tgw": "TransitGateway.TransitGatewayId", "tgw_main": "TransitGateway.Options.AssociationDefaultRouteTableId"}, "expect": {"TransitGateway.Options.AmazonSideAsn": 64512}},
+  {"op": "describe_transit_gateways", "args": {"TransitGatewayIds": ["${tgw}"]}, "expect": {"TransitGateways[0].Tags[0].Value": "a"}},
+  {"op": "create_transit_gateway_vpc_attachment", "args": {"TransitGatewayId": "${tgw}", "VpcId": "${m2_vpc}", "SubnetIds": ["${m2_subnet_a}"]}, "save": {"attachment": "TransitGatewayVpcAttachment.TransitGatewayAttachmentId"}},
+  {"op": "create_transit_gateway_vpc_attachment", "args": {"TransitGatewayId": "${tgw}", "VpcId": "${m2_vpc}", "SubnetIds": ["${m2_subnet_a}"]}, "error": "DuplicateTransitGatewayAttachment", "status": 400},
+  {"op": "modify_transit_gateway_vpc_attachment", "args": {"TransitGatewayAttachmentId": "${attachment}", "AddSubnetIds": ["${m2_subnet_b}"]}, "expect": {"TransitGatewayVpcAttachment.SubnetIds#count": 2}},
+  {"op": "describe_transit_gateway_vpc_attachments", "args": {"Filters": [{"Name": "vpc-id", "Values": ["${m2_vpc}"]}]}, "expect": {"TransitGatewayVpcAttachments#count": 1}},
+  {"op": "describe_transit_gateway_attachments", "args": {"TransitGatewayAttachmentIds": ["${attachment}"]}, "expect": {"TransitGatewayAttachments[0].ResourceId": "${m2_vpc}", "TransitGatewayAttachments[0].Association.State": "associated"}},
+  {"op": "get_transit_gateway_route_table_associations", "args": {"TransitGatewayRouteTableId": "${tgw_main}"}, "expect": {"Associations[0].TransitGatewayAttachmentId": "${attachment}"}},
+  {"op": "get_transit_gateway_route_table_propagations", "args": {"TransitGatewayRouteTableId": "${tgw_main}"}, "expect": {"TransitGatewayRouteTablePropagations[0].State": "enabled"}},
+  {"op": "get_transit_gateway_attachment_propagations", "args": {"TransitGatewayAttachmentId": "${attachment}"}, "expect": {"TransitGatewayAttachmentPropagations[0].TransitGatewayRouteTableId": "${tgw_main}"}},
+  {"op": "create_transit_gateway_route_table", "args": {"TransitGatewayId": "${tgw}"}, "save": {"tgw_table": "TransitGatewayRouteTable.TransitGatewayRouteTableId"}},
+  {"op": "describe_transit_gateway_route_tables", "args": {"TransitGatewayRouteTableIds": ["${tgw_table}"]}, "expect": {"TransitGatewayRouteTables[0].DefaultAssociationRouteTable": false}},
+  {"op": "disassociate_transit_gateway_route_table", "args": {"TransitGatewayRouteTableId": "${tgw_main}", "TransitGatewayAttachmentId": "${attachment}"}},
+  {"op": "associate_transit_gateway_route_table", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "TransitGatewayAttachmentId": "${attachment}"}},
+  {"op": "enable_transit_gateway_route_table_propagation", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "TransitGatewayAttachmentId": "${attachment}"}, "expect": {"Propagation.State": "enabled"}},
+  {"op": "create_transit_gateway_route", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "DestinationCidrBlock": "10.9.0.0/16", "TransitGatewayAttachmentId": "${attachment}"}, "expect": {"Route.State": "active"}},
+  {"op": "replace_transit_gateway_route", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "DestinationCidrBlock": "10.9.0.0/16", "Blackhole": true}, "expect": {"Route.State": "blackhole"}},
+  {"op": "search_transit_gateway_routes", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "Filters": [{"Name": "type", "Values": ["static"]}]}, "expect": {"Routes#count": 1, "Routes[0].DestinationCidrBlock": "10.9.0.0/16"}}
  ],
  "isolation": [
   {"op": "describe_verified_access_endpoints", "args": {}, "expect": {"VerifiedAccessEndpoints#count": 0}},
@@ -61,7 +90,9 @@
  "after_restart": [
   {"op": "describe_verified_access_instances", "args": {"VerifiedAccessInstanceIds": ["${instance}"]}, "expect": {"VerifiedAccessInstances[0].VerifiedAccessTrustProviders#count": 2, "VerifiedAccessInstances[0].Description": "staff door"}},
   {"control": "/_simulator/v1/verified-access/evaluations", "args": {"region": "us-east-1", "verifiedAccessEndpointId": "${endpoint}", "context": {"http_request": {"http_method": "GET", "hostname": "imported.fixture.example", "path": "/", "port": 443}, "idc": {"user": {"user_name": "synthetic"}, "groups": {"c242c5b0-6081-1845-6fa8-6e0d9513c107": {"group_name": "sales"}}}, "jamf": {"risk": "LOW"}}}, "expect": {"decision": "ALLOW"}},
-  {"op": "describe_vpc_endpoint_service_configurations", "args": {"ServiceIds": ["${service}"]}, "expect": {"ServiceConfigurations[0].AcceptanceRequired": false}}
+  {"op": "describe_vpc_endpoint_service_configurations", "args": {"ServiceIds": ["${service}"]}, "expect": {"ServiceConfigurations[0].AcceptanceRequired": false}},
+  {"op": "describe_vpn_connections", "args": {"VpnConnectionIds": ["${vpn}"]}, "expect": {"VpnConnections[0].State": "available"}},
+  {"op": "search_transit_gateway_routes", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "Filters": [{"Name": "state", "Values": ["blackhole"]}]}, "expect": {"Routes#count": 1}}
  ],
  "cleanup": [
   {"op": "reject_vpc_endpoint_connections", "args": {"ServiceId": "${service}", "VpcEndpointIds": ["${interface}"]}, "expect": {"Unsuccessful#count": 0}},
@@ -79,6 +110,20 @@
   {"client": "elbv2", "op": "delete_load_balancer", "args": {"LoadBalancerArn": "${nlb}"}},
   {"client": "elbv2", "op": "delete_target_group", "args": {"TargetGroupArn": "${targets}"}},
   {"client": "elbv2", "op": "delete_load_balancer", "args": {"LoadBalancerArn": "${alb}"}},
-  {"client": "acm", "op": "delete_certificate", "args": {"CertificateArn": "${certificate}"}}
+  {"client": "acm", "op": "delete_certificate", "args": {"CertificateArn": "${certificate}"}},
+  {"op": "delete_transit_gateway", "args": {"TransitGatewayId": "${tgw}"}, "error": "IncorrectState", "status": 400},
+  {"op": "delete_transit_gateway_route", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "DestinationCidrBlock": "10.9.0.0/16"}},
+  {"op": "disable_transit_gateway_route_table_propagation", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "TransitGatewayAttachmentId": "${attachment}"}},
+  {"op": "disassociate_transit_gateway_route_table", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "TransitGatewayAttachmentId": "${attachment}"}},
+  {"op": "delete_transit_gateway_route_table", "args": {"TransitGatewayRouteTableId": "${tgw_table}"}},
+  {"op": "delete_transit_gateway_vpc_attachment", "args": {"TransitGatewayAttachmentId": "${attachment}"}},
+  {"op": "delete_transit_gateway", "args": {"TransitGatewayId": "${tgw}"}},
+  {"op": "disable_vgw_route_propagation", "args": {"RouteTableId": "${routes}", "GatewayId": "${vgw}"}},
+  {"client": "ec2", "op": "delete_route_table", "args": {"RouteTableId": "${routes}"}},
+  {"op": "delete_vpn_connection_route", "args": {"VpnConnectionId": "${vpn}", "DestinationCidrBlock": "192.168.0.0/16"}},
+  {"op": "delete_vpn_connection", "args": {"VpnConnectionId": "${vpn}"}},
+  {"op": "detach_vpn_gateway", "args": {"VpnGatewayId": "${vgw}", "VpcId": "${m2_vpc}"}},
+  {"op": "delete_vpn_gateway", "args": {"VpnGatewayId": "${vgw}"}},
+  {"op": "delete_customer_gateway", "args": {"CustomerGatewayId": "${customer}"}}
  ]
 }

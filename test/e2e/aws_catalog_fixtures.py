@@ -182,7 +182,9 @@ def run_steps(team, fixture, steps, saved, called, token=None):
                 assert time.monotonic() < expires, f"{name}.{step['op']} did not reach {step['until']}"
                 time.sleep(0.25)
                 response = getattr(client, step['op'])(**args)
-        if client is primary:
+        # A step that names the fixture's own client calls an operation that EC2
+        # serves outside the catalog.
+        if client is primary and 'client' not in step:
             called.add(operation)
         if 'cur_delivery' in step:
             from cost_explorer import check_cur_delivery
