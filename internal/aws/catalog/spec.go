@@ -117,9 +117,19 @@ type Op struct {
 	// ascends. The members SortBy, as CreationTime only, and SortOrder or Order,
 	// where the operation has them, need it.
 	Order string
-	// Element is the official list element of a List that describes its
-	// resource in a shape other than the Shape and Summary of the resource.
+	// Element is the official list element of a List, or the official output
+	// structure of a Create, Update or Delete, that describes the resource in a
+	// shape other than the Shape and Summary of the resource.
 	Element string
+	// KindBy names a required enumerated input member that tells the kind of the
+	// resource, for an official operation on several kinds whose names are apart
+	// (CreateSecurityPolicy type). Kinds gives the kind of each of its values and
+	// Resource is one of them.
+	KindBy string
+	Kinds  map[string]string
+	// Replay records the client token of an Update and answers a repeated
+	// request with the resource, before its concurrency token is compared.
+	Replay bool
 	// Children creates child resources from a list member of a create request.
 	Children *Children
 	// Described publishes a native Read or List handler in the console descriptors,

@@ -302,6 +302,15 @@ func (b *binding) describe() Descriptor {
 		}
 		for i := range b.spec.Ops {
 			op := &b.spec.Ops[i]
+			for value, kind := range op.Kinds {
+				if kind == res.Kind {
+					// Clients of this kind always send the value that selects it.
+					one := *op
+					one.Resource, one.Fixed = kind, map[string]any{op.KindBy: value}
+					op = &one
+					break
+				}
+			}
 			if b.spec.Model == "budgets" && op.Resource == res.Kind && op.Handle != nil {
 				rd.Ops[op.Name] = b.describeOp(op, res, inputs)
 			}
@@ -373,7 +382,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 		for _, name := range output.sortedMembers() {
 			member := output.Members[name]
 			// A REST payload member is the whole body, not a wrapper key.
-			if (member.Shape == res.Shape || member.Shape == res.Summary) && output.Payload != name {
+			if (member.Shape == res.Shape || member.Shape == res.Summary || member.Shape == op.Element) && output.Payload != name {
 				od.Wrapper = member.wire(name)
 			}
 			if shape := b.model.shape(member.Shape); shape.Type == "list" && (shape.Member.Shape == res.Shape || shape.Member.Shape == res.Summary) {

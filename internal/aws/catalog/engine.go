@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -523,7 +524,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
-		if spec != nil && spec.Model == "opensearch" {
+		if spec != nil && (spec.Model == "opensearch" || spec.Model == aossModel) {
 			if _, err := db.Exec(openSearchSchema); err != nil {
 				return nil, err
 			}
@@ -1403,8 +1404,24 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			op.EveryParent && (op.Kind == Create || op.Kind == Put || op.Kind != List && op.Parent != ""):
 			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member, a member that leads to the parent, or to reach every parent", spec.Model, op.Name)
 		}
-		if op.Element != "" && (op.Kind != List || model.Shapes[op.Element] == nil) {
+		if op.Element != "" && (op.Kind != List && op.Kind != Create && op.Kind != Update && op.Kind != Delete || model.Shapes[op.Element] == nil) {
 			return nil, fmt.Errorf("catalog %s operation %s lists a missing element shape", spec.Model, op.Name)
+		}
+		if op.KindBy != "" || op.Kinds != nil {
+			member := &Shape{}
+			if input != nil && slices.Contains(input.Required, op.KindBy) {
+				member = model.shape(input.Members[op.KindBy].Shape)
+			}
+			known := len(member.Enum) == len(op.Kinds)
+			for _, value := range member.Enum {
+				known = known && spec.resource(op.Kinds[value]) != nil
+			}
+			if !known || !slices.Contains(slices.Collect(maps.Values(op.Kinds)), op.Resource) {
+				return nil, fmt.Errorf("catalog %s operation %s does not give every value of a required member a kind", spec.Model, op.Name)
+			}
+		}
+		if op.Replay && (op.Kind != Update || singleton || idempotencyMember(model.shape(official.Input)) == "") {
+			return nil, fmt.Errorf("catalog %s operation %s has no client token to replay", spec.Model, op.Name)
 		}
 		for _, member := range op.Offer {
 			if op.Kind == List && op.Filters[member] != "" {
@@ -1487,7 +1504,7 @@ func (e *Engine) Owns(r *http.Request) bool {
 	_, owned := e.bySigning[service]
 	// EC2 is native: its handler checks a request first and hands over the
 	// operations that the catalog implements.
-	if query := e.byQuery[service]; owned || query != nil && !query.model.EC2 || e.healthLakeFHIR(r) != nil || e.dfUploadBinding(r) != nil || e.appRunnerTraffic(r) != nil {
+	if query := e.byQuery[service]; owned || query != nil && !query.model.EC2 || e.healthLakeFHIR(r) != nil || aossEndpoint(r) || e.dfUploadBinding(r) != nil || e.appRunnerTraffic(r) != nil {
 		return true
 	}
 	b, _ := e.question(r)
@@ -1523,7 +1540,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveAppRunnerRequest(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) || e.serveDeviceFarmUpload(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveOpenSearchCollection(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveAppRunnerRequest(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) || e.serveDeviceFarmUpload(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {
@@ -1895,6 +1912,12 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	if f.kind == "missing" && f.code != "" {
 		// A documented common error that no modeled exception carries.
 		writeErrorFields(w, b.model, f.code, http.StatusBadRequest, f.message, nil)
+		return
+	}
+	if f.kind == "unimplemented" {
+		// A documented choice of a member that selects a part of the service
+		// that does not exist here, answered like an operation that does not.
+		writeError(w, b.model, "UnknownOperationException", http.StatusNotImplemented, f.message)
 		return
 	}
 	name := ""
