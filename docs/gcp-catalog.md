@@ -353,7 +353,7 @@ single permanent application and runs Python code deployments. [App Engine guide
 
 | Issue | Service | Reason |
 | --- | --- | --- |
-| #319 | Batch | The only create method, `jobs.create`, runs a workload |
+| #319 | Batch | The only create method, `jobs.create`, runs a workload. The dedicated v1 handler runs Python script jobs in the contained interpreter. [Operations and limits](gcp-batch.md) |
 | #323 | Google Cloud Universal Ledger | The published v1 API lists and gets existing network endpoints. [P0 scope and discovery evidence](coverage-assessment.md#google-cloud-universal-ledger) |
 | #325 | License Manager | The native v1 provider stores regional configurations, local product quotas, monthly counts and typed long-running operation receipts. [Native scope and clients](gcp-license-manager.md) |
 | #330 | Cloud Managed Lustre | No discovery document in the pinned corpus |

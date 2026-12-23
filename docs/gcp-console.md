@@ -26,6 +26,10 @@ The **Profiler** service lists the project owner’s collected profiles, newest 
 
 The project owner can open **Error Reporting → Error groups**, select a reporting period and inspect the individual events in each group. Saving a resolution status updates the native API record. [Reporting and source logs](gcp-error-reporting.md)
 
+## Batch
+
+The project owner can open **Batch → Jobs**, select a location, create a job from a Python script and read its tasks, exit codes and events. Jobs can be cancelled and deleted. [Batch operations and limits](gcp-batch.md)
+
 ## Shell, language and integration
 
 ```jsx

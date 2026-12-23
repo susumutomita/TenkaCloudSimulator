@@ -134,7 +134,7 @@ and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-st
 | #199 | AWS Launch Wizard | Deployments provision workloads; workloads and patterns are AWS-owned catalogs. |
 | #395 | Dataflow | Jobs, templates and snapshots run or derive from running pipelines. |
 | #391 | Cloud Life Sciences | The only resource method, `pipelines.run`, runs a workload. |
-| #319 | Batch (Google Cloud) | Only jobs (which run work) and tasks exist in `batch.v1`. |
+| #319 | Batch (Google Cloud) | Only jobs (which run work) and tasks exist in `batch.v1`. The simulator separately runs jobs with one Python script per task in its contained interpreter. [Local workflow](gcp-batch.md) |
 | #386 | Firebase Test Lab | Test matrices run tests on devices; the environment catalog is Google-owned data. |
 | #378 | Android Device Streaming | Every device session reserves a physical device. |
 | #369 | Spectrum Access System | Alpha only; device registration and signing are regulated real-world actions. |
