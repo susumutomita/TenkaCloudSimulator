@@ -829,7 +829,7 @@ is sent, without a buffer. Native operations keep their own limits.
 | Content for Lambda | 96 MiB |
 | Content for other services | 16 MiB |
 | Time for S3, Lambda and Step Functions | 15 minutes |
-| Time for other services | 3 minutes |
+| Time for other services | 195 seconds: up to 50 to wait for a composite stack, 120 to prepare a stack and at least 25 for the call |
 
 Use header SigV4 in a region that the simulator supports. A presigned URL has
 no such header, so Tenka does not forward one. Tenka refuses the following

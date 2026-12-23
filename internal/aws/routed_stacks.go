@@ -161,19 +161,6 @@ func (rs *routedStacks) admit(ctx context.Context, region string, fields url.Val
 	return release, nil
 }
 
-// admitCall is admit with its own time to wait. The call to the backend then has
-// the whole time of a call, until release.
-func (rs *routedStacks) admitCall(caller context.Context, region string, fields url.Values) (call context.Context, release func(), err error) {
-	wait, done := context.WithTimeout(caller, relayDeadline)
-	defer done()
-	leave, err := rs.admit(wait, region, fields)
-	if err != nil {
-		return nil, nil, err
-	}
-	call, stop := context.WithTimeout(caller, relayDeadline)
-	return call, func() { stop(); leave() }, nil
-}
-
 func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *localEmulator, region string, body []byte) bool {
 	reject := func(message string) bool { cfnError(w, ssmFailure{"ValidationError", message}); return true }
 	fields, err := stackForm(body)

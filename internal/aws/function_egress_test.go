@@ -245,7 +245,11 @@ type testOwner struct{ calls chan []string }
 
 func (o testOwner) serve(_ context.Context, region, role, service, target string, body []byte) (int, map[string]string, []byte) {
 	o.calls <- []string{region, role, service, target, string(body)}
-	return http.StatusOK, map[string]string{"X-Amzn-RequestId": "r", "Content-Type": "application/x-amz-json-1.1"}, []byte(`{"build":{}}`)
+	headers := map[string]string{"X-Amzn-RequestId": "r", "Content-Type": "application/x-amz-json-1.1"}
+	if target == buildTarget+"ListBuilds" {
+		delete(headers, "Content-Type")
+	}
+	return http.StatusOK, headers, []byte(`{"build":{}}`)
 }
 
 // egressRoutes starts the worker of us-east-1 for api.example.com.

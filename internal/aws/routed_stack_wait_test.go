@@ -601,31 +601,34 @@ func TestRequestsBehindACompositeStackCanBeCancelled(t *testing.T) {
 	}
 }
 
-// The wait for another stack takes nothing from the time of the call itself.
+// A request can wait twice for a composite stack and once for its preparation.
+// The call to the emulator still has its own time after the longest waits.
 func TestAnAdmittedCallHasItsWholeTime(t *testing.T) {
+	backend, emulator := slowEmulator(t)
+	backend.set("CREATE_COMPLETE")
 	rs := &routedStacks{plans: map[string]*routedPlan{}}
-	finish, err := rs.mu.write(t.Context())
-	if err != nil {
-		t.Fatal(err)
+	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true}, emulator: emulator, stacks: rs}
+	ends := make(chan time.Time, 1)
+	emulator.transport.Proxy = func(r *http.Request) (*url.URL, error) {
+		end, _ := r.Context().Deadline()
+		ends <- end
+		short, stop := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer stop()
+		if _, err := rs.mu.write(short); err == nil {
+			t.Error("another stack begins during the call")
+		}
+		return nil, nil
 	}
-	const held = 50 * time.Millisecond
-	start := time.Now()
-	time.AfterFunc(held, finish)
-	call, release, err := rs.admitCall(t.Context(), "us-east-1", cfnFields("CreateStack", "Other"))
-	if err != nil {
-		t.Fatal(err)
+	start, w := time.Now(), httptest.NewRecorder()
+	if !routes.Forward(w, operatorRequest(t.Context(), "cloudformation", "", cfnFields("DescribeStacks", "Other").Encode())) || w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	if end, limited := call.Deadline(); !limited || end.Sub(start) < relayDeadline+held {
-		t.Errorf("the call has only %v", end.Sub(start))
+	if left := (<-ends).Sub(start) - 2*relayDeadline - provisionDeadline; left < relayDeadline {
+		t.Errorf("the call has only %v after the longest waits", left)
 	}
-	short, stop := context.WithTimeout(t.Context(), held)
-	defer stop()
-	if _, err := rs.mu.write(short); err == nil {
-		t.Error("another stack begins during the call")
+	if finish, err := rs.mu.write(briefly(t)); err != nil {
+		t.Errorf("after the call: %v", err)
+	} else {
+		finish()
 	}
-	release()
-	if finish, err = rs.mu.write(briefly(t)); err != nil || call.Err() == nil {
-		t.Fatalf("after the call: %v, %v", err, call.Err())
-	}
-	finish()
 }

@@ -156,9 +156,9 @@ const (
 	unsignedPayload  = "UNSIGNED-PAYLOAD"
 	unsignedTrailer  = "STREAMING-UNSIGNED-PAYLOAD-TRAILER"
 	relayedBody      = 16 << 20
-	relayedArchive   = 96 << 20 // a 50 MB Lambda archive in base64, with room
-	relayedOperation = provisionDeadline + time.Minute
-	relayedTransfer  = 15 * time.Minute // the longest Lambda invocation
+	relayedArchive   = 96 << 20                            // a 50 MB Lambda archive in base64, with room
+	relayedOperation = provisionDeadline + 3*relayDeadline // two waits and a preparation leave the call its own time
+	relayedTransfer  = 15 * time.Minute                    // the longest Lambda invocation
 )
 
 func relayedLimit(service string) int64 {
@@ -345,6 +345,10 @@ func copyResponse(w http.ResponseWriter, resp *http.Response, content io.Reader)
 		if !slices.Contains(connectionHeaders, name) && !slices.Contains(browserHeaders, name) {
 			w.Header()[name] = values
 		}
+	}
+	if resp.Header.Get("Content-Type") == "" {
+		// Otherwise net/http guesses one from the content, such as text/html.
+		w.Header()["Content-Type"] = nil
 	}
 	w.WriteHeader(resp.StatusCode)
 	if resp.ContentLength < 0 {
