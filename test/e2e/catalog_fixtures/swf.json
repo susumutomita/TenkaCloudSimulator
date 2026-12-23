@@ -181,7 +181,8 @@
       "expect": {
         "startedEventId": 3,
         "workflowType.name": "order",
-        "events#count": 3
+        "events#count": 3,
+        "previousStartedEventId": 0
       },
       "save": {
         "dt1": "taskToken"
@@ -357,6 +358,9 @@
       },
       "save": {
         "dt2": "taskToken"
+      },
+      "expect": {
+        "previousStartedEventId": 3
       }
     },
     {
@@ -556,6 +560,149 @@
       },
       "expect": {
         "executionInfo.closeStatus": "TERMINATED"
+      }
+    },
+    {
+      "op": "start_workflow_execution",
+      "args": {
+        "domain": "fixture-domain",
+        "workflowId": "order-4",
+        "workflowType": {
+          "name": "order",
+          "version": "1"
+        }
+      },
+      "save": {
+        "run4": "runId"
+      }
+    },
+    {
+      "op": "poll_for_decision_task",
+      "args": {
+        "domain": "fixture-domain",
+        "taskList": {
+          "name": "decisions"
+        }
+      },
+      "save": {
+        "dt4": "taskToken"
+      }
+    },
+    {
+      "op": "respond_decision_task_completed",
+      "args": {
+        "taskToken": "${dt4}",
+        "decisions": [
+          {
+            "decisionType": "ScheduleLambdaFunction",
+            "scheduleLambdaFunctionDecisionAttributes": {
+              "id": "l1",
+              "name": "charge"
+            }
+          }
+        ]
+      },
+      "error": "ValidationException",
+      "status": 400
+    },
+    {
+      "op": "respond_decision_task_completed",
+      "args": {
+        "taskToken": "${dt4}",
+        "decisions": [
+          {
+            "decisionType": "StartTimer",
+            "startTimerDecisionAttributes": {
+              "timerId": "t1",
+              "startToFireTimeout": "3000"
+            }
+          },
+          {
+            "decisionType": "StartTimer",
+            "startTimerDecisionAttributes": {
+              "timerId": "t2",
+              "startToFireTimeout": "3000"
+            }
+          },
+          {
+            "decisionType": "CancelTimer",
+            "cancelTimerDecisionAttributes": {
+              "timerId": "t2"
+            }
+          },
+          {
+            "decisionType": "StartChildWorkflowExecution",
+            "startChildWorkflowExecutionDecisionAttributes": {
+              "workflowId": "order-4-child",
+              "workflowType": {
+                "name": "order",
+                "version": "1"
+              }
+            }
+          },
+          {
+            "decisionType": "SignalExternalWorkflowExecution",
+            "signalExternalWorkflowExecutionDecisionAttributes": {
+              "workflowId": "order-1",
+              "signalName": "late"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "op": "describe_workflow_execution",
+      "args": {
+        "domain": "fixture-domain",
+        "execution": {
+          "workflowId": "order-4",
+          "runId": "${run4}"
+        }
+      },
+      "expect": {
+        "openCounts.openTimers": 1,
+        "openCounts.openChildWorkflowExecutions": 1
+      }
+    },
+    {
+      "op": "get_workflow_execution_history",
+      "args": {
+        "domain": "fixture-domain",
+        "execution": {
+          "workflowId": "order-4",
+          "runId": "${run4}"
+        },
+        "maximumPageSize": 3,
+        "reverseOrder": true
+      },
+      "expect": {
+        "events[0].eventType": "DecisionTaskScheduled",
+        "events[1].eventType": "SignalExternalWorkflowExecutionFailed",
+        "events[2].eventType": "ChildWorkflowExecutionStarted"
+      }
+    },
+    {
+      "op": "terminate_workflow_execution",
+      "args": {
+        "domain": "fixture-domain",
+        "workflowId": "order-4"
+      }
+    },
+    {
+      "op": "list_closed_workflow_executions",
+      "args": {
+        "domain": "fixture-domain",
+        "startTimeFilter": {
+          "oldestDate": 1
+        },
+        "executionFilter": {
+          "workflowId": "order-4-child"
+        }
+      },
+      "expect": {
+        "executionInfos#count": 1,
+        "executionInfos[0].closeStatus": "TERMINATED",
+        "executionInfos[0].parent.workflowId": "order-4"
       }
     },
     {

@@ -629,6 +629,9 @@ func TestAnswersAreStreamedAndNeverCutShort(t *testing.T) {
 		case "/archive/moved":
 			w.WriteHeader(http.StatusMovedPermanently)
 			_, _ = io.WriteString(w, "<Error><Code>PermanentRedirect</Code></Error>")
+		case "/archive/untyped":
+			w.Header()["Content-Type"] = nil
+			_, _ = io.WriteString(w, "<html>")
 		case "/archive/elsewhere":
 			http.Redirect(w, r, "https://example.invalid/", http.StatusTemporaryRedirect)
 		}
@@ -661,6 +664,11 @@ func TestAnswersAreStreamedAndNeverCutShort(t *testing.T) {
 	}
 	if moved, err := open("GET", "/archive/moved"); err != nil || moved.StatusCode != http.StatusMovedPermanently {
 		t.Error("the owner's answer is lost", err)
+	}
+	if plain, err := open("GET", "/archive/untyped"); err != nil {
+		t.Error(err)
+	} else if data, err := io.ReadAll(plain.Body); err != nil || string(data) != "<html>" || plain.Header.Values("Content-Type") != nil {
+		t.Errorf("an answer without a type got %q: %q, %v", plain.Header.Values("Content-Type"), data, err)
 	}
 	if elsewhere, err := open("GET", "/archive/elsewhere"); err != nil || elsewhere.StatusCode != http.StatusBadGateway || elsewhere.Header.Get("Location") != "" {
 		t.Error("a redirect left the simulator", err)

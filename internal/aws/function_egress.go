@@ -36,6 +36,7 @@ const (
 	egressIdle         = time.Hour // how long a queue of replies stays without a request
 	egressParallel     = 16
 	egressMaxHosts     = 32
+	egressVersionPages = 100 // of 50 versions of a function
 )
 
 var (
@@ -60,6 +61,7 @@ type functionEgress struct {
 	hosts    map[string]functionHost
 	images   *FunctionContainers // nil if nobody runs container images
 	calls    *roleCalls
+	roles    *emulatorRoleGrants
 	ctx      context.Context
 	stop     context.CancelFunc
 	workers  sync.WaitGroup
@@ -109,7 +111,7 @@ func (r *ServiceRoutes) serveFunctions() {
 		return
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	egress := &functionEgress{emulator: r.emulator, hosts: r.provisioner.hosts, calls: r.calls, images: r.provisioner.images, ctx: ctx, stop: stop, patience: egressPatience, regions: map[string]bool{}, replies: map[string]replyQueue{}}
+	egress := &functionEgress{emulator: r.emulator, hosts: r.provisioner.hosts, calls: r.calls, roles: r.roles, images: r.provisioner.images, ctx: ctx, stop: stop, patience: egressPatience, regions: map[string]bool{}, replies: map[string]replyQueue{}}
 	r.provisioner.egress = egress
 	egress.workers.Go(egress.resume)
 }
@@ -373,14 +375,9 @@ func (e *functionEgress) serve(region, queue string) {
 	slots := make(chan struct{}, egressParallel)
 	for e.ctx.Err() == nil {
 		e.retire(region)
-		var batch struct {
-			Messages []struct {
-				Body, ReceiptHandle string
-				Attributes          struct{ SenderId string }
-			}
-		}
+		var batch struct{ Messages []queuedMessage }
 		call, cancel := context.WithTimeout(e.ctx, 20*time.Second)
-		err := e.sqs(call, region, "ReceiveMessage", map[string]any{"QueueUrl": queue, "MaxNumberOfMessages": 10, "WaitTimeSeconds": 5, "MessageSystemAttributeNames": []string{"SenderId"}}, &batch)
+		err := e.sqs(call, region, "ReceiveMessage", map[string]any{"QueueUrl": queue, "MaxNumberOfMessages": 10, "WaitTimeSeconds": 5, "MessageSystemAttributeNames": []string{"SenderId", "SentTimestamp"}}, &batch)
 		cancel()
 		if err != nil {
 			select {
@@ -418,7 +415,7 @@ func (e *functionEgress) serve(region, queue string) {
 				}
 			}
 			e.workers.Go(func() {
-				stored := e.answer(region, message.Attributes.SenderId, request)
+				stored := e.answer(region, message.Attributes.SenderId, message.sent(), request)
 				<-slot
 				if stored != "" {
 					e.forget(region, stored)
@@ -474,7 +471,7 @@ func refusedReply(kind, format string, values ...any) functionReply {
 }
 
 // answer returns the key of the response body if it is in the bucket.
-func (e *functionEgress) answer(region, sender string, request functionRequest) (stored string) {
+func (e *functionEgress) answer(region, sender string, sent time.Time, request functionRequest) (stored string) {
 	if !egressSender.MatchString(sender) || !egressID.MatchString(request.ID) || !egressID.MatchString(request.Environment) {
 		return ""
 	}
@@ -482,7 +479,7 @@ func (e *functionEgress) answer(region, sender string, request functionRequest) 
 	defer cancel()
 	// Without a way to answer, the request must have no effect.
 	caller, err := e.calls.caller(ctx, region, sender)
-	if err != nil {
+	if err != nil || !e.function(ctx, region, caller) {
 		return ""
 	}
 	queue, err := e.replyQueue(ctx, region, sender, caller, request.Environment)
@@ -496,7 +493,9 @@ func (e *functionEgress) answer(region, sender string, request functionRequest) 
 		err = errors.Join(err, gone)
 	}
 	reply := refusedReply("failed", "cannot read the request body")
-	if err == nil {
+	if e.roles.limits(sender, sent) {
+		reply = refusedReply("failed", "a session with the name of this function has policies, tags or MFA that cannot be evaluated. Assume the role with another session name")
+	} else if err == nil {
 		reply = e.send(ctx, region, caller, request)
 	}
 	// The function waits for an answer even while this process stops.
@@ -517,6 +516,44 @@ func (e *functionEgress) answer(region, sender string, request functionRequest) 
 		_ = e.sqs(late, region, "SendMessage", map[string]string{"QueueUrl": queue, "MessageBody": string(data)}, nil)
 	}
 	return stored
+}
+
+// function reports whether the caller can be a function of the region. Every
+// principal of the account can send a message, and only a function has its own
+// name as the name of its session. A published version keeps the role that the
+// function had.
+func (e *functionEgress) function(ctx context.Context, region string, caller roleCaller) bool {
+	resource := "/2015-03-31/functions/" + caller.session
+	read := func(path string, query url.Values, into any) bool {
+		data, status, err := e.emulator.rest(ctx, region, "lambda", http.MethodGet, path, query, nil)
+		return err == nil && status == http.StatusOK && json.Unmarshal(data, into) == nil
+	}
+	type configuration struct{ Role string }
+	var latest struct{ Configuration configuration }
+	if !read(resource, nil, &latest) {
+		return false
+	}
+	if latest.Configuration.Role == caller.role {
+		return true
+	}
+	query := url.Values{}
+	for range egressVersionPages {
+		var page struct {
+			NextMarker string
+			Versions   []configuration
+		}
+		if !read(resource+"/versions", query, &page) {
+			return false
+		}
+		if slices.Contains(page.Versions, configuration{caller.role}) {
+			return true
+		}
+		if page.NextMarker == "" {
+			return false
+		}
+		query.Set("Marker", page.NextMarker)
+	}
+	return false
 }
 
 // forget deletes a response body that the function had time to read.

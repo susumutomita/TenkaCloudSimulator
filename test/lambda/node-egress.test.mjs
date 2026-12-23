@@ -51,7 +51,7 @@ class ClientRequest extends EventEmitter {
   }
 }
 
-let calls, objects, queues, sent, native, tenka, clock, budget;
+let calls, objects, queues, sent, native, tenka, clock, budget, stores;
 const answered = (status, body = {}) => ({outcome: "answered", status, body: JSON.stringify(body)});
 function awsCall(service, operation, region, text) {
   const input = JSON.parse(text);
@@ -63,7 +63,10 @@ function awsCall(service, operation, region, text) {
     case "GetObject":
       assert.equal(input.Bucket, bucket);
       return objects.has(input.Key) ? answered(200, {Body: objects.get(input.Key)}) : answered(403);
-    case "PutObject": objects.set(input.Key, input.Body); return answered(200);
+    case "PutObject":
+      if (!stores) return answered(403);
+      objects.set(input.Key, input.Body);
+      return answered(200);
     case "SendMessage": {
       assert.equal(input.QueueUrl, requests);
       if (input.MessageBody.length > 1 << 20) return answered(400);
@@ -90,7 +93,7 @@ Module._load = (name, ...rest) => name === "node:https" ? {ClientRequest} : load
 const {end} = ClientRequest.prototype;
 const now = Date.now;
 beforeEach(() => {
-  [calls, sent, native, clock, budget] = [[], [], [], 0, 256];
+  [calls, sent, native, clock, budget, stores] = [[], [], [], 0, 256, true];
   objects = new Map([["hosts.json", Buffer.from('["api.example.com","files.example.com","codebuild.us-east-1.amazonaws.com"]').toString("base64")]]);
   queues = new Map();
   tenka = (message, reply) => reply({status: 200, reason: "OK", body: Buffer.from("fine").toString("base64")});
@@ -243,6 +246,8 @@ test("large bodies go through the function's own folder", async () => {
   await assert.rejects(fetch(api, {headers: {"x-long": "x".repeat(1 << 20)}}), error => /headers may be too large/.test(error.cause.message));
   tenka = (message, reply) => reply({status: 200, stored: true});
   await assert.rejects(fetch(api), error => /cannot read the response body/.test(error.cause.message));
+  stores = false;
+  await assert.rejects(fetch(api, {method: "PUT", body: large}), error => /request body was not accepted/.test(error.cause.message));
   assert.equal(sent.length, 2);
 });
 
@@ -302,6 +307,15 @@ test("the end of the call budget is an error, not a wait", async () => {
   budget = 0;
   clock += 61_000; // The list of hosts cannot be read again, and stays.
   await assert.rejects(fetch(api), error => /at most 256/.test(error.cause.message));
+  // The last call receives a reply whose body needs one more.
+  tenka = ({id}, reply) => {
+    objects.set(`${session}/${id}/response`, "");
+    reply({status: 200, stored: true});
+  };
+  budget = 2;
+  await assert.rejects(fetch(api), error => /at most 256/.test(error.cause.message));
+  budget = 2;
+  await assert.rejects(send(api), /at most 256/);
   budget = 256;
   assert.equal((await fetch(api)).status, 200);
   assert.deepEqual(native, []);

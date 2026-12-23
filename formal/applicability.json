@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "1d7efa5b0fe0c691c03765aa3de8f84a39843af3",
+  "base_sha": "7736c3eb63c9cb005d09a8eb32b77e959b070123",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "c768feb58e87f9ac57d0093f6ec72996473dd0d4122a5749a59a023a93ad5288",
+      "sha256": "7c09c77573b47eef47a5c55e560e337288633817312412a90ef3a1ca0a8aedb8",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -148,7 +148,7 @@
     },
     {
       "path": "cmd/simulator/main.go",
-      "sha256": "16a9b0ba85f062bcf9f237073fceee28275abd3378b44a783c5c651d7630dfb7",
+      "sha256": "2e084a5368a5ab21559bf80b8834f2a2b272bb624cb4d328aebfe20e6b07fd65",
       "disposition": "modeled",
       "reason": "Starts and stops the containers of image functions with the simulator.",
       "models": [
@@ -186,35 +186,35 @@
     },
     {
       "path": "docs/aws-codebuild.md",
-      "sha256": "fb9c50f4bc0d17eff12a6d5996d81d226dc31c339a312aedaef5e7ff7a36b6d0",
+      "sha256": "622af4c01f20f13e1e15fdc71cd427c8abeba9f899b87252c003e61a1f7628ac",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "docs/aws-delegation.cedar",
-      "sha256": "15c66d3a9f465ebeef9c4de7c2696def35aa162e6ae1380673bcd4c011df009d",
+      "sha256": "4c8738185cc8f1371369c17f67e188ca69abece052bb11cb463ebcb25a8ff100",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "40d6f8904734fefba5387340a95c119b50471e07b91b9c99e76f2e136238d396",
+      "sha256": "a4064bd0b5ca05d70aa212288cfd5c42c92eedde461f7427e4047bf731122d0b",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "211f3659f62841f0def9df0bf5f88a0ae1f307daeba5c0ea7e15238e315559f9",
+      "sha256": "7d651b31f700c72e130651f90c14e425cb653a810cb3bb1f772db96cd48ab112",
       "disposition": "documentation",
       "reason": "Describes image functions, image builds and function URLs.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "c474b118bbe097d9a72ca86c1b1f74a1ab92a39aa80294584d400ef13ed32336",
+      "sha256": "5aa01cce1bd11ecaad7faeb853e05930d401c5947e3e5d955e9ffbd560682834",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scope of their models.",
       "models": []
@@ -308,7 +308,7 @@
     },
     {
       "path": "internal/aws/build_agent.cjs",
-      "sha256": "9547168c57f8c3dac837ca4d6a6e02c9834395981b2076fc7e6c99ba56719140",
+      "sha256": "6c9bc2df4f91d3d33456fb3c7b816c1083b5c176bfc748f0a421e65d1ec30d86",
       "disposition": "modeled",
       "reason": "Adds names to the hosts file of the build container. It holds no simulator state.",
       "models": [
@@ -341,7 +341,7 @@
     },
     {
       "path": "internal/aws/build_agent.go",
-      "sha256": "74d9751dc4f9d7c6309ffc989531cd30861d8934d9bb48880a1df4294c56737f",
+      "sha256": "4d072e17285ac4840b97906bcd7742866ddbff3849779bb18c4b1b9b922f193f",
       "disposition": "modeled",
       "reason": "Leads the name of the emulator's image registry to the listener of the build container.",
       "models": [
@@ -407,7 +407,7 @@
     },
     {
       "path": "internal/aws/build_containers_test.go",
-      "sha256": "67ced944f286a398926727f069195eb102c50dcdf8dec07d666d2f388c4d753f",
+      "sha256": "e13aebaf80002071a8f1fb6c9d3dee5c3d40dd3ba29fb9b91fdc252535e18750",
       "disposition": "modeled",
       "reason": "Exercises privileged and ordinary builds and the volume of the Docker daemon.",
       "models": [
@@ -440,7 +440,7 @@
     },
     {
       "path": "internal/aws/build_host.go",
-      "sha256": "5fa9113e1615d20aa0d4726ccb65ade0b870443968efceccd300202d092b5880",
+      "sha256": "382bf6f557c7162099c1f7d0c009dc86cc44f2c1e6aefb1f504747313fe1d077",
       "disposition": "modeled",
       "reason": "Shares the connection of a container to the simulator with image functions.",
       "models": [
@@ -473,7 +473,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_builds.go",
-      "sha256": "8992a06c09230ee0bfe58f8234f533910c887392f1a900ff2b33950f5a5a4a87",
+      "sha256": "652f5355ee5a12a9e9da32b43bc282c4c011ef8261e77d89e560eb6886319e33",
       "disposition": "modeled",
       "reason": "Passes the project's privileged mode on to the container runner. The states and transitions of a build are unchanged.",
       "models": [
@@ -506,7 +506,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_container.go",
-      "sha256": "23802fdbeecd5181ae1f364deee0353923039299c13b743e364e93631a97fe4a",
+      "sha256": "56abef50eab0859d9c5e29b35cc29d15e4e8865e5e6be3720d34955015676192",
       "disposition": "modeled",
       "reason": "States in the log of a build when its privileged mode has no effect.",
       "models": [
@@ -539,7 +539,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_container_test.go",
-      "sha256": "d993b08258284f30ab3bf3ad1d1d2e408f2b0368cbf8b17c778abae7597414eb",
+      "sha256": "0323f55cf467c01d5fda2f05203c4ec63af2a9917f1b7e0f9333ab5e6486f6ca",
       "disposition": "modeled",
       "reason": "Exercises the log of a build with privileged mode.",
       "models": [
@@ -591,7 +591,7 @@
     },
     {
       "path": "internal/aws/cloudfront_names_test.go",
-      "sha256": "909351ae79f638294bc494fafb2f9d6a76e46d7d51897d90e8e60e9d84530c34",
+      "sha256": "a020a027054b2c389b28959bf870175140d4daaf3155bd2d9926f4f9098aa32d",
       "disposition": "modeled",
       "reason": "Exercises the names of distributions and answers that stay unchanged.",
       "models": [
@@ -692,7 +692,7 @@
     },
     {
       "path": "internal/aws/function_containers.go",
-      "sha256": "abad56cdecc9f46f1964174faefe698b2e17b714e17e3625a72415cd28b6be84",
+      "sha256": "3fe54a931e8ed2399a8a258d1d1c18f6d728ddd7d009f927afffec56018b0941",
       "disposition": "modeled",
       "reason": "Runs the image of a prepared function in a local container with the session of its role, within limits, and removes it.",
       "models": [
@@ -718,7 +718,7 @@
     },
     {
       "path": "internal/aws/function_containers_test.go",
-      "sha256": "056f70dd79931c4fcd55d489898291b45fcfaee354286a563cd0473ce531484d",
+      "sha256": "16fda6b99977524a1da5c3be066372cbb2ea5bdf0f62a7cad25056745a347499",
       "disposition": "modeled",
       "reason": "Exercises the containers, limits, timeouts and removal of image functions with a fake engine.",
       "models": [
@@ -744,7 +744,7 @@
     },
     {
       "path": "internal/aws/function_egress.go",
-      "sha256": "530d0b71e495e1ef12f138cc77d60ec3380f487b9fb31933563e75af5b39ff39",
+      "sha256": "b8467bf58057839be709b36b399eae4a3ca3299278780d5637afe199a480109f",
       "disposition": "modeled",
       "reason": "Takes the events of image functions from the same queue as outgoing requests, after the same check of the sender.",
       "models": [
@@ -782,7 +782,7 @@
     },
     {
       "path": "internal/aws/function_egress_test.go",
-      "sha256": "b6ea2e80ce3b5931271c6f88201ede2ce42aa3ed540f47a2c7e5bd5610c6af13",
+      "sha256": "e8d793a7a2852a0e68c97219fa7dbf039b94aea12d08941af3e44b89aa66bd60",
       "disposition": "modeled",
       "reason": "Exercises the events of image functions beside outgoing requests.",
       "models": [
@@ -846,7 +846,7 @@
     },
     {
       "path": "internal/aws/function_runtime.go",
-      "sha256": "a5aceb6802232bf2fd5c93387809a5d9a70d72a0e94e80fb22d227efac0a2844",
+      "sha256": "a3c1fafa3c4ff837b73722df277ff4ef4dd60e35ff0af33a15cfd16206a03bc4",
       "disposition": "modeled",
       "reason": "Serves the Runtime API and the Extensions API to one container.",
       "models": [
@@ -872,7 +872,7 @@
     },
     {
       "path": "internal/aws/function_runtime_test.go",
-      "sha256": "e6000a59cab6419fc968c75c4e65d28431e63fcc961c6f88265d34f75e0e7302",
+      "sha256": "4823d7709342522e2c65de865408ae9ab1351794bcb2a298c45b769c59e7c4aa",
       "disposition": "modeled",
       "reason": "Exercises the order of events, answers and extensions of one container.",
       "models": [
@@ -898,7 +898,7 @@
     },
     {
       "path": "internal/aws/function_source.go",
-      "sha256": "860104f7996b5a67e1b459d76696dc47e78e5fa02fbd9433ba96b5de2e431103",
+      "sha256": "f8b3fb26aa6cac82f44a75558421151ea5a4db7b53a7210fa2dfeef8f5d3d596",
       "disposition": "modeled",
       "reason": "Reads the image and its settings from the code of a prepared function of a stack.",
       "models": [
@@ -924,7 +924,7 @@
     },
     {
       "path": "internal/aws/function_source_test.go",
-      "sha256": "dc32a04a86e081dc21301fa76a2b7c69d7d81dea2365662e893731b7148879a1",
+      "sha256": "33b29814f40374b804ca0b87a3f72d0fe2f5d78dcd587bbcb7bc0a89ec9d23c0",
       "disposition": "modeled",
       "reason": "Exercises accepted and refused function code.",
       "models": [
@@ -1102,7 +1102,7 @@
     },
     {
       "path": "internal/aws/provision/function_image.go",
-      "sha256": "c571bdc276a694d7842b7b5104ab5b0d154744f02129612611a4953196124b99",
+      "sha256": "62fe0409dcbc37c873469e39a85c16f3ee42ca407ddc912e100acd5c8c6469ae",
       "disposition": "modeled",
       "reason": "Replaces the code of a function with an image by a small function that names the image.",
       "models": [
@@ -1128,7 +1128,7 @@
     },
     {
       "path": "internal/aws/provision/function_image_test.go",
-      "sha256": "c9c30b4c603ccd350bc5f961fe9a4497f7b159ccf5a0a65c6422385bb0bf69e3",
+      "sha256": "29a89d0f62cc0fcd701047fc1590cebad6a2d74e676a505cc8d32dd069496bb7",
       "disposition": "modeled",
       "reason": "Exercises replaced functions, conditions and refusals.",
       "models": [
@@ -1218,7 +1218,7 @@
     },
     {
       "path": "internal/aws/provision/values.go",
-      "sha256": "52413c2438fe04ca00dbd681978195e734409ee69dc3f0d99af7dc0d68e739dc",
+      "sha256": "8f7c17acb7cc63359ba84f061a6c6eee4998a7a1d8dd53d6a272c92610927bd1",
       "disposition": "modeled",
       "reason": "Evaluates the parameters and conditions that decide on an image or on the settings of a web ACL, or leaves them to the emulator.",
       "models": [
@@ -1296,7 +1296,7 @@
     },
     {
       "path": "internal/aws/provision_channel.go",
-      "sha256": "0cbf5257ca64541f16ea7eb42511afed5d7369ecb685c4f7de1bd596e8658274",
+      "sha256": "33db80b9f4ea6491d3cb2ae7e9f76f32c7b421ecb2ced883899d833529be3a25",
       "disposition": "modeled",
       "reason": "Answers the requests of function URLs, and states the condition keys of an action.",
       "models": [
@@ -1322,7 +1322,7 @@
     },
     {
       "path": "internal/aws/provision_deployment.go",
-      "sha256": "8791b444099ec0264809698efe51ed28dd28d4196780824f704105eab18f1a4b",
+      "sha256": "bbc2397ee7d7ac3b3c70fadc372713d08d4f9c485e4fd1ae99241fdcd37d7a69",
       "disposition": "modeled",
       "reason": "Passes no condition keys for tags. Their checks are unchanged.",
       "models": [
@@ -1400,7 +1400,7 @@
     },
     {
       "path": "internal/aws/provision_stacks.go",
-      "sha256": "4ff827c12dd03e2051b426ef66e4124e5090fb7976c511dfe4fb35a7bada2d5f",
+      "sha256": "2bc3b1797d993caaddb607b335d2c0351aa3f6822f0e4cbc5884c624939c4c0a",
       "disposition": "modeled",
       "reason": "Reads the parameters of a request, checks an image before the stack exists, and compares the settings of web ACLs and API paths with the present template.",
       "models": [
@@ -1426,7 +1426,7 @@
     },
     {
       "path": "internal/aws/provision_stacks_test.go",
-      "sha256": "406a7065dd429bd4ab160a1ee16f29a3c3c85b0f299b24eded4ede6929169c78",
+      "sha256": "5def3de1e6eb636a266bd7cac7aff896ca8fc669bc0c2cee41dfcef82f0dbf57",
       "disposition": "modeled",
       "reason": "Exercises the preparation with the further resource types.",
       "models": [
@@ -1478,7 +1478,7 @@
     },
     {
       "path": "internal/aws/provision_url.go",
-      "sha256": "e2fde6ef7bb09428392afa80e7063aef69a050c0d876d04effedb2430ee03314",
+      "sha256": "756138d27872ce61af94cb0bab5cc4f9c1613dd293df11319cf5b7b992952dc2",
       "disposition": "modeled",
       "reason": "Creates, changes and deletes the function URL of a stack that is changing it, with the permission of that stack.",
       "models": [
@@ -1504,7 +1504,7 @@
     },
     {
       "path": "internal/aws/provision_url_test.go",
-      "sha256": "537a01f8832a02df97b8024b56e09db5f210ba9c119de361ba0eed95dab35e31",
+      "sha256": "49200b9d04a5b4183196576f6468bb3dcdf2803fb630c2e799c610ce660334e0",
       "disposition": "modeled",
       "reason": "Exercises function URLs, their rollback, their permissions and refusals.",
       "models": [
@@ -1530,7 +1530,7 @@
     },
     {
       "path": "internal/aws/provision_web_acl.go",
-      "sha256": "ba2566188cde8429f625437431139a98d0907b96d91bea09c2b7cea4e172485b",
+      "sha256": "e93b91d0dad9546cd1871d9b14ccedfc182066d88f8c1963b2d3d0e46f62f1f2",
       "disposition": "modeled",
       "reason": "Changes the logging and the settings of a web ACL that belongs to the asking stack, with the permission of that stack on the web ACL and on what its rules name.",
       "models": [
@@ -1659,7 +1659,7 @@
     },
     {
       "path": "internal/aws/registry_test.go",
-      "sha256": "204101d48f5d25c13bc442a67e488f8aa8f886a2b0b971e09594efda1274d371",
+      "sha256": "6607988c17950448888779f9b57f5fcb0910cd898fef984453c04bb9a44fd206",
       "disposition": "modeled",
       "reason": "Exercises registry requests, large layers and refused addresses.",
       "models": [
@@ -1736,7 +1736,7 @@
     },
     {
       "path": "internal/aws/routed_role.go",
-      "sha256": "32fb348bf0c1da984c3814d55645f5e2b6a534308c83de3888cee00779a5ef66",
+      "sha256": "96b36206e9a6c8b8fd9840be5660747e297604d201ea6e455b47f8e3eefeff64",
       "disposition": "modeled",
       "reason": "Gives an image function the session of its role.",
       "models": [
@@ -1779,7 +1779,7 @@
     },
     {
       "path": "internal/aws/routed_stack_life_test.go",
-      "sha256": "fcff3ae1f6c5b42a9f2479b4a80da1ef7d6250e70899d8e3189755e0c70d964f",
+      "sha256": "7ed1a28f8492827379bc55515908faee5105a79d0b4c04d09d60d7baeb213f05",
       "disposition": "modeled",
       "reason": "Exercises the life of a composite stack with the new argument.",
       "models": [
@@ -1807,7 +1807,7 @@
     },
     {
       "path": "internal/aws/routed_stack_wait_test.go",
-      "sha256": "458614415d965a27426e4199c54a86e9c48595d93793fc2cd99f6396833cf0a3",
+      "sha256": "3a19f0d63fc2ceaa87a016363edad0f03c97e0b837045e8c49fa81bc24745d59",
       "disposition": "modeled",
       "reason": "Exercises waiting stacks with the new argument.",
       "models": [
@@ -1919,7 +1919,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "c5def159394f43b83554403ef694fc04bc410bad60e9f3603fe4452c71725ee2",
+      "sha256": "b80e1255ece5802c329fef6b7f16bc53a4abe811da15c560356c8ffe22fa7edb",
       "disposition": "formal-infrastructure",
       "reason": "Requires the new files in the scope of their models.",
       "models": []

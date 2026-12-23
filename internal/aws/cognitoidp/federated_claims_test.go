@@ -107,6 +107,46 @@ func TestATokenTriggerGivesBackTheUsersOwnAttributes(t *testing.T) {
 	}
 }
 
+// A function of the pool can change the user whose claims a sign-in replaces.
+func TestAChangeDuringATriggerIsNoClaim(t *testing.T) {
+	const north, south, none = `{"claimsToAddOrOverride":{"custom:branch":"north"}}`, `{"claimsToAddOrOverride":{"custom:branch":"south"}}`, `null`
+	for _, during := range []string{"PostAuthentication_Authentication", libraryToken} {
+		for name, tc := range map[string]struct {
+			before, answer string // of the token trigger, at the earlier sign-in and at this one
+			own            string // that the function sets
+			with, without  string // the attribute after this sign-in, and after one without claims
+		}{
+			"an earlier claim is over":        {north, none, "east", "east", "east"},
+			"an earlier claim is replaced":    {north, south, "east", "south", "east"},
+			"an earlier claim stays":          {north, north, "east", "north", "east"},
+			"there is no earlier claim":       {none, south, "east", "south", "east"},
+			"an earlier claim is taken away":  {north, none, "", "", ""},
+			"an earlier claim is given again": {north, north, "", "north", ""},
+		} {
+			d := openReadingDesk(t)
+			d.grantsClaims(tc.before)
+			d.signedIn()
+			d.grantsClaims(tc.answer)
+			d.triggered = func(source string) {
+				if source != during {
+					return
+				}
+				if d.users[libraryReader]["custom:branch"] = tc.own; tc.own == "" {
+					delete(d.users[libraryReader], "custom:branch")
+				}
+			}
+			d.signedIn()
+			with := d.users[libraryReader]["custom:branch"]
+			d.triggered = nil
+			d.grantsClaims(none)
+			d.signedIn()
+			if without := d.users[libraryReader]["custom:branch"]; with != tc.with || without != tc.without {
+				t.Errorf("%s during %s: the branch is %q, then %q", name, during, with, without)
+			}
+		}
+	}
+}
+
 func TestAVersionedTokenTriggerIsTheSameFunction(t *testing.T) {
 	d := openReadingDesk(t)
 	d.grantsClaims(`{"claimsToAddOrOverride":{"custom:branch":"north"}}`)

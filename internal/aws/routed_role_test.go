@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -61,6 +62,7 @@ func TestRoutedRoleIssuer(t *testing.T) {
 		"unsigned token":  {func(r *http.Request) { moveScope(r, ";x-amz-security-token", "") }, 403},
 		"no TLS":          {func(r *http.Request) { r.TLS = nil }, 403},
 		"another host":    {func(r *http.Request) { r.Host = "unrelated.invalid" }, 403},
+		"another address": {func(r *http.Request) { r.Host = "127.0.0.2:443" }, 403},
 		"invalid port":    {func(r *http.Request) { r.Host = "127.0.0.1:invalid" }, 403},
 		"no port":         {func(r *http.Request) { r.Host = "127.0.0.1:0" }, 403},
 	} {
@@ -188,6 +190,52 @@ func TestAnExpiredGrantSignsNothing(t *testing.T) {
 		if !routes.ForwardEmulatorRole(w, roleRequest(t.Context(), signer{key, secret, token}, "cloudformation", "", form.Encode(), time.Now())) || w.Code == http.StatusOK || f.called("CreateStack") != 0 {
 			t.Errorf("%s: HTTP %d %s, calls %v", name, w.Code, w.Body, f.calls)
 		}
+	}
+}
+
+// The queue stamps and holds messages of a limited session after its end.
+func TestTheEndOfALimitedSessionIsRemembered(t *testing.T) {
+	now, grants := time.Now(), &emulatorRoleGrants{}
+	grant := func(key, session string, at time.Time) {
+		t.Helper()
+		if !grants.remember([]byte("Action=AssumeRole&Policy=p"), issuedSession(key, session, at.Add(time.Minute)), false, at) {
+			t.Fatal("no grant")
+		}
+	}
+	grant("ASIALIMITED00001", "AROATESTROLE0001:tides", now)
+	end := now.Add(time.Minute)
+	grant("ASIALIMITED00002", "AROATESTROLE0001:other", end.Add(5*egressPatience))
+	if !grants.limits("AROATESTROLE0001:tides", end) {
+		t.Error("the session was forgotten while its messages can wait")
+	}
+	grant("ASIALIMITED00003", "AROATESTROLE0001:third", end.Add(11*egressPatience))
+	if grants.limits("AROATESTROLE0001:tides", end) {
+		t.Error("the session was never forgotten")
+	}
+}
+
+// lateBody is a request body whose end arrives after a time.
+type lateBody struct {
+	io.Reader
+	until time.Time
+}
+
+func (b lateBody) Read(data []byte) (int, error) {
+	time.Sleep(time.Until(b.until))
+	return b.Reader.Read(data)
+}
+
+func TestAGrantThatEndsBeforeTheBodyIsRefused(t *testing.T) {
+	as := signer{"ExampleRole01", "synthetic-role-secret", "synthetic-only-session"}
+	f := newFakeEmulator(t)
+	routes := provisioningRoutes(t, f)
+	end := time.Now().Add(300 * time.Millisecond)
+	grantRole(t, routes, as, end)
+	r := roleRequest(t.Context(), as, "cloudformation", "", "Action=DeleteStack&StackName=s", time.Now())
+	r.Body = io.NopCloser(lateBody{r.Body, end.Add(50 * time.Millisecond)})
+	w := httptest.NewRecorder()
+	if !routes.ForwardEmulatorRole(w, r) || w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "Invalid local role request.") || len(f.calls) != 0 {
+		t.Errorf("HTTP %d %s, calls %v", w.Code, w.Body, f.calls)
 	}
 }
 

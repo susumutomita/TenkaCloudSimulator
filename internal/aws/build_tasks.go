@@ -15,12 +15,13 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
 const (
 	buildActivity  = "tenka-builds"
-	buildTaskTime  = 9 * time.Hour // a build has at most 8 hours
+	buildTaskTime  = catalog.MaxBuildMinutes*time.Minute + time.Hour // the build itself has an end
 	buildTaskAlive = provision.BuildHeartbeat / 3 * time.Second
 	buildTasks     = 64
 	taskCauseLimit = 32768 // characters that Step Functions accepts as a cause

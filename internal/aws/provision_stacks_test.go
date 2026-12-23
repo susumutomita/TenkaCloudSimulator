@@ -2775,7 +2775,19 @@ func serveQueueAfterRestart(t *testing.T, form url.Values, types []string, uncle
 	f := newFakeEmulator(t)
 	f.resources, f.template = map[string]string{}, testAsking
 	f.holdsPool("UPDATE_IN_PROGRESS")
-	f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+	ended := make(chan struct{}, 1)
+	f.more = func(w http.ResponseWriter, r *http.Request, operation string, _ url.Values, _ []byte) bool {
+		if operation == "ReceiveMessage" && len(f.messages) == 0 {
+			// An empty queue holds the request as long as the reader asked.
+			f.mu.Unlock()
+			defer f.mu.Lock()
+			select {
+			case <-r.Context().Done():
+				ended <- struct{}{}
+			case <-time.After(5 * time.Second):
+			}
+			return true
+		}
 		if operation != "GetQueueUrl" || unclear == "" {
 			return false
 		}
@@ -2793,8 +2805,11 @@ func serveQueueAfterRestart(t *testing.T, form url.Values, types []string, uncle
 	if w := operatorCall(t, routes, form); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	f.until(t, 5*time.Second, "the queue", func() bool { return len(f.removed) == 1 })
+	// The second request waits at the queue now. Without that, it could arrive
+	// after Close, although it was sent before.
+	f.until(t, 5*time.Second, "the queue", func() bool { return len(f.removed) == 1 && f.polls == 2 })
 	routes.Close()
+	soon(t, "the end of the request that waited at the queue", ended)
 	if !reflect.DeepEqual(f.answers, []customResponse{want}) || f.mfa != policy {
 		t.Errorf("answers %+v, MFA %q", f.answers, f.mfa)
 	}
@@ -2803,8 +2818,7 @@ func serveQueueAfterRestart(t *testing.T, form url.Values, types []string, uncle
 		t.Errorf("batches of %v", f.batches[0])
 	}
 	polls := func() int { f.mu.Lock(); defer f.mu.Unlock(); return f.polls }
-	stopped := polls()
-	if time.Sleep(100 * time.Millisecond); polls() != stopped {
+	if time.Sleep(100 * time.Millisecond); polls() != 2 {
 		t.Error("the queue was still read after Close")
 	}
 }
