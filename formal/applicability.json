@@ -205,7 +205,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "97281aa878aacd2640d52c50c74f7f8058147acf5fddc2f286a73aba37d9bd9b",
+      "sha256": "82535fecc8a439a55e4d3507afba5641fe3759105bf8d852030af9d068ffa163",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -1621,7 +1621,7 @@
     },
     {
       "path": "internal/aws/provision_stacks_test.go",
-      "sha256": "9d3ce8b52ba3691b3834a69a84b16b2a3d3e41df129ebd21894f8c5b9965ac80",
+      "sha256": "4f3fea06e0452a1b13c5bf9e610321b19eb3f224b84cc6832122ab3c4abafdcb",
       "disposition": "modeled",
       "reason": "Exercises preparation, refusals, caller identity and the custom resource exchange.",
       "models": [
