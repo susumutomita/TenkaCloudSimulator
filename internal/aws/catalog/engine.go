@@ -1412,7 +1412,9 @@ func (e *Engine) Owns(r *http.Request) bool {
 	}
 	service := restService(r)
 	_, owned := e.bySigning[service]
-	if owned || e.byQuery[service] != nil || e.healthLakeFHIR(r) != nil || e.dfUploadBinding(r) != nil {
+	// EC2 is native: its handler checks a request first and hands over the
+	// operations that the catalog implements.
+	if query := e.byQuery[service]; owned || query != nil && !query.model.EC2 || e.healthLakeFHIR(r) != nil || e.dfUploadBinding(r) != nil {
 		return true
 	}
 	b, _ := e.question(r)
