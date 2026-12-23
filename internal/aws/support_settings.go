@@ -30,6 +30,7 @@ const (
 	settingFileLimit  = 1 << 20
 	settingWait       = 20 * time.Second // for the settings at the start
 	settingCall       = 10 * time.Second
+	settingChange     = time.Minute // with every wait, because others wait for it
 	settingRetry      = time.Second
 	settingRounds     = 5 // for an emulator that answers with a fault of its own
 	shieldTarget      = "AWSShield_20160616."
@@ -337,19 +338,26 @@ func (k *keptSettings) changedBy(service, target string) bool {
 func (k *keptSettings) lifetime(r *http.Request, service string, limit time.Duration) (context.Context, context.CancelFunc) {
 	ctx := r.Context()
 	if k.changedBy(service, r.Header.Get("X-Amz-Target")) {
-		ctx = context.WithoutCancel(ctx)
+		ctx, limit = context.WithoutCancel(ctx), min(limit, settingChange)
 	}
 	return context.WithTimeout(ctx, limit)
 }
 
 // through sends a request once the emulator has the settings of earlier starts.
-// One that changes a setting has the settings for itself until its copy is
-// right, so neither a restoration nor another change comes in between.
+// A change waits for them without its caller, too: it would take the place of
+// a setting that is still missing.
 func (k *keptSettings) through(ctx context.Context, s sdkSignature, target string, body []byte, send func() (*http.Response, error)) (*http.Response, error) {
-	k.wait(ctx)
 	if !k.changedBy(s.service, target) {
+		k.wait(ctx)
 		return send()
 	}
+	k.wait(context.WithoutCancel(ctx))
+	return k.change(ctx, s, target, body, send)
+}
+
+// change has the settings for itself until the copy is right, so neither a
+// restoration nor another change comes in between.
+func (k *keptSettings) change(ctx context.Context, s sdkSignature, target string, body []byte, send func() (*http.Response, error)) (*http.Response, error) {
 	wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), relayDeadline)
 	defer cancel()
 	if err := k.enter(wait); err != nil {

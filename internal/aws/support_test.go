@@ -477,10 +477,8 @@ func TestADeletedSettingIsNotRestored(t *testing.T) {
 	next.refuse["PutParameter"] = "InternalErrorException" // The restoration takes long.
 	routes, _ = next.start(directory)
 	eventually(t, "a first attempt", func() bool { return next.count("PutParameter") != 0 })
-	impatient, stop := context.WithCancel(t.Context())
-	stop()
 	body := []byte(`{"Name":"/tide/old"}`)
-	resp, err := routes.settings.through(impatient, sdkSignature{key: "TCSIMOPERATOR", service: "ssm", region: "us-east-1"}, routeTargets["ssm"]+"DeleteParameter", body, func() (*http.Response, error) {
+	resp, err := routes.settings.change(t.Context(), sdkSignature{key: "TCSIMOPERATOR", service: "ssm", region: "us-east-1"}, routeTargets["ssm"]+"DeleteParameter", body, func() (*http.Response, error) {
 		resp, err := routes.emulator.invoke(t.Context(), "us-east-1", "ssm", http.MethodPost, "/", cognitoMedia, routeTargets["ssm"]+"DeleteParameter", body)
 		next.mu.Lock()
 		delete(next.refuse, "PutParameter")
@@ -510,12 +508,10 @@ func TestTheEndDoesNotWaitForAChange(t *testing.T) {
 	next.refuse["PutParameter"] = "InternalErrorException"
 	routes, _ = next.start(directory)
 	eventually(t, "a first attempt", func() bool { return next.count("PutParameter") != 0 })
-	impatient, stop := context.WithCancel(t.Context())
-	stop()
 	sent, answered, changed, ended := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(changed)
-		_, _ = routes.settings.through(impatient, sdkSignature{key: "TCSIMOPERATOR", service: "ssm", region: "us-east-1"}, routeTargets["ssm"]+"DeleteParameter", []byte(`{"Name":"/tide/old"}`), func() (*http.Response, error) {
+		_, _ = routes.settings.change(t.Context(), sdkSignature{key: "TCSIMOPERATOR", service: "ssm", region: "us-east-1"}, routeTargets["ssm"]+"DeleteParameter", []byte(`{"Name":"/tide/old"}`), func() (*http.Response, error) {
 			close(sent)
 			<-answered
 			return nil, io.ErrUnexpectedEOF
@@ -559,6 +555,28 @@ func TestAChangeOutlivesItsCaller(t *testing.T) {
 		if got := routes.settings.kept[setting{Service: "ssm", Region: "us-east-1", Name: "/tide/key"}.id()].Parameter["Value"]; got != value {
 			t.Errorf("the copy is %v, want %s", got, value)
 		}
+	}
+}
+
+func TestAnImpatientCallerDoesNotReplaceASetting(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "support")
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "String", "Value": "spring-tide"})
+	routes.Close()
+	next := newTideAccount(t)
+	next.refuse["PutParameter"] = "InternalErrorException" // The restoration takes long.
+	routes, _ = next.start(directory)
+	eventually(t, "a first attempt", func() bool { return next.count("PutParameter") != 0 })
+	next.mu.Lock()
+	delete(next.refuse, "PutParameter")
+	next.mu.Unlock()
+	ctx, leave := context.WithCancel(t.Context())
+	leave()
+	w := httptest.NewRecorder()
+	routes.Forward(w, operatorRequest(ctx, "ssm", "PutParameter", `{"Name":"/tide/key","Type":"String","Value":"neap-tide"}`))
+	if got := routes.settings.kept[setting{Service: "ssm", Region: "us-east-1", Name: "/tide/key"}.id()].Parameter["Value"]; w.Code != http.StatusBadRequest || got != "spring-tide" {
+		t.Errorf("%d, and the copy is %v", w.Code, got)
 	}
 }
 
