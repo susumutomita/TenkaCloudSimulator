@@ -121,7 +121,11 @@ test("fetch leaves no listener on a signal when it has failed or its body is rea
     signals.push(any.call(AbortSignal, sources));
     return signals.at(-1);
   };
-  const server = http.createServer((request, response) => request.url === "/broken" ? request.destroy() : response.end("x"));
+  const server = http.createServer((request, response) => {
+    if (request.url === "/broken") return request.destroy();
+    if (request.url === "/packed") response.setHeader("content-encoding", "gzip");
+    response.end("x");
+  });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const count = () => signals.map(signal => getEventListeners(signal, "abort").length);
   try {
@@ -133,11 +137,12 @@ test("fetch leaves no listener on a signal when it has failed or its body is rea
     await answers[1].body.cancel();
     assert.deepEqual(count(), [0, 0, 0]);
     signals.length = 0;
+    await assert.rejects((await fetch(`${origin}/packed`)).text(), {message: "terminated"});
     const send = (body, more) => fetch(origin, {method: "POST", body, duplex: "half", ...more});
     await (await send("a")).text();
     await assert.rejects(send(new ReadableStream({pull(controller) { controller.error(new RangeError("broken")); }})), {message: "fetch failed"});
     await assert.rejects(send(new ReadableStream(), {signal: AbortSignal.timeout(5)}), {name: "TimeoutError"});
-    assert.deepEqual(count(), [0, 0, 0]);
+    assert.deepEqual(count(), [0, 0, 0, 0]);
   } finally {
     AbortSignal.any = any;
     server.close();

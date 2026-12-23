@@ -511,9 +511,11 @@ const unpack = (bytes, encoding) => {
   if (!names.every(name => Object.hasOwn(unpackers, name))) return bytes; // Node.js returns such a body as it is.
   return names.reduce((packed, name) => packed.length > 0 ? unpackers[name](packed) : packed, bytes);
 };
-// The body of an answer. A signal can still end it before somebody reads it.
+// The body of an answer. Its end comes with the read after the chunk, so that a
+// signal can still end it before.
 const received = ({bytes, headers}, signal) => {
   let stop;
+  const forget = () => signal.removeEventListener("abort", stop);
   return new ReadableStream({
     type: "bytes",
     start(controller) {
@@ -521,17 +523,19 @@ const received = ({bytes, headers}, signal) => {
       signal.addEventListener("abort", stop);
     },
     pull(controller) {
-      signal.removeEventListener("abort", stop);
       let content;
       try {
-        content = unpack(bytes, headers.get("content-encoding"));
+        content = bytes && unpack(bytes, headers.get("content-encoding"));
       } catch (cause) {
+        forget();
         throw new TypeError("terminated", {cause});
       }
-      if (content.length > 0) controller.enqueue(new Uint8Array(content));
+      bytes = undefined;
+      if (content?.length > 0) return controller.enqueue(new Uint8Array(content));
+      forget();
       controller.close();
     },
-    cancel() { signal.removeEventListener("abort", stop); },
+    cancel: forget,
   });
 };
 

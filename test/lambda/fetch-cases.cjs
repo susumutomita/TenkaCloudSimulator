@@ -1019,6 +1019,22 @@ const fetches = {
     }}, {highWaterMark: 0});
     return (await fetch(origin, {method: "POST", duplex: "half", body, signal: controller.signal})).status;
   })),
+  "fetch and a signal that aborts between two reads": async () => {
+    const seen = [];
+    for (const time of [0, 20]) {
+      const controller = new AbortController();
+      const reader = (await fetch(origin, {signal: controller.signal})).body.getReader();
+      seen.push(plain((await reader.read()).value).slice(0, 9));
+      if (time) await new Promise(resolve => setTimeout(resolve, time));
+      controller.abort(new RangeError("why"));
+      seen.push(await outcome(() => reader.read()), await outcome(() => reader.closed));
+    }
+    const late = new AbortController();
+    const reader = (await fetch(origin, {signal: late.signal})).body.getReader();
+    const ends = [await reader.read(), await reader.read()].map(({done}) => done);
+    late.abort();
+    return [...seen, ends, await reader.read(), await outcome(() => reader.closed)];
+  },
   "fetch and a signal with a reason after the answer": async () => {
     const controller = new AbortController();
     const response = await fetch(origin, {signal: controller.signal});
