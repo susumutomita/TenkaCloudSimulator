@@ -58,6 +58,26 @@ The project owner can open **Dataflow**, launch a job of the template Word_Count
 
 The project owner can open **Earth Engine**, create folders, import a GeoTIFF object as an image, and read the values and statistics of a region of a band or of a normalized difference. There is no map and no public data catalog. [Earth Engine operations and limits](gcp-earth-engine.md)
 
+## Check ten services in two teams
+
+`test/e2e/gcp_services_browser.py` runs Batch, Managed Lustre, Cloud Storage for Firebase, Bigtable, Cloud SQL, Media CDN, Private Service Connect, Profiler, BigQuery and Dataflow in two simulator processes with their own database, token and project. It is optional: CI does not run it.
+
+```sh
+SIMULATOR_BINARY=dist/tenkacloud-simulator CHROMIUM_EXECUTABLE=/path/to/chromium AXE_SCRIPT=/path/to/axe.min.js \
+  python test/e2e/gcp_services_browser.py          # or some of them: batch bigquery
+```
+
+For each service, one team creates a resource with google-api-python-client, or with plain HTTP where version 2.199.0 has no method. The check then expects that:
+
+- another identity gets `403` with the missing permission, and malformed, conflicting, unknown and unsupported requests change nothing;
+- the resource is used for real, for example by a job, a query, a row read or a request through the CDN, or its operation waits where the simulator has no server;
+- the page works at 1440 px and 390 px with the keyboard alone, shows a refusal, does not scroll sideways and passes the axe rules for WCAG 2.1 A and AA;
+- the API and the page of the other team show nothing;
+- a restart keeps everything, and a job accepted right before the stop still ends;
+- after the deletion the database holds only finished operations, jobs and profiles that the APIs keep.
+
+Not checked: the screens of the real Google Cloud console, which need an account, and every method that a service serves.
+
 ## Shell, language and integration
 
 ```jsx
