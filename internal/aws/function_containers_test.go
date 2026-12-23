@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -93,6 +94,10 @@ rm)
   kill -9 $(cat "$dir/$5/pid") 2> /dev/null ;;
 esac
 `
+	// A process that a parallel test forks now would hold the open file, and the
+	// kernel starts no file that somebody can still write.
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
 	for name, content := range map[string]string{"engine": script, "app": tideApp, "ext": tideExtension} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o700); err != nil {
 			t.Fatal(err)

@@ -335,7 +335,7 @@ func TestABuildCallsADistributionByItsName(t *testing.T) {
 				t.Errorf("hosts: %s", hosts)
 			}
 			var out strings.Builder
-			code, err := h.Run(t.Context(), "/bin/sh", `curl --silent --show-error --cacert "$CA" --resolve "`+pierName+`:$PORT:127.0.0.1" --header "Host: `+pierName+`" "https://`+pierName+`:$PORT/deck" 2>&1`,
+			code, err := h.Run(t.Context(), "/bin/sh", `curl --silent --show-error --noproxy "*" --cacert "$CA" --resolve "`+pierName+`:$PORT:127.0.0.1" --header "Host: `+pierName+`" "https://`+pierName+`:$PORT/deck" 2>&1`,
 				map[string]string{"CA": strings.Replace(env["CURL_CA_BUNDLE"], "/codebuild/", dir+"/", 1), "PORT": string(port)}, &out)
 			if code != 0 || err != nil || out.String() != pierName+" /_aws/cloudfront/PIER1/deck" {
 				t.Errorf("%d %v %s", code, err, out.String())
