@@ -11,10 +11,11 @@ import (
 )
 
 // LocalZonalShiftResources lists, inside the catalog's transaction, the
-// Application Load Balancers of the Region that a zonal shift can name. A load balancer stored
-// by a release without subnets has no recorded zones and is left out.
+// Application Load Balancers of the Region that a zonal shift can name. A load
+// balancer stored by a release without subnets has no recorded zones and is
+// left out.
 func LocalZonalShiftResources(ctx context.Context, tx *sql.Tx, region string) ([]catalog.ZonalResource, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT rowid,arn,name,document FROM aws_elb_load_balancers WHERE region=? AND instr(arn,':loadbalancer/app/')>0 ORDER BY rowid", region)
+	rows, err := tx.QueryContext(ctx, "SELECT rowid,arn,name,document FROM aws_elb_load_balancers WHERE region=? AND "+elbApplicationRows+" ORDER BY rowid", region)
 	if err != nil {
 		return nil, err
 	}

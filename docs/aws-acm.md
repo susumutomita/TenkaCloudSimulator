@@ -72,11 +72,11 @@ An `ISSUED` certificate of any type whose `NotAfter` has passed on the simulator
 
 ## Not simulated
 
-- `InUseBy` is always empty, and no expiry event or association with another service exists or is observed.
+- `InUseBy` is always empty, and no expiry event exists. The only association is with a [Verified Access endpoint](aws-verified-access.md): `DeleteCertificate` answers `ResourceInUseException` while an endpoint names the certificate.
 - ACM renews a managed certificate by itself 60 days before it expires (user guide page "Private certificate renewal in AWS Certificate Manager"); the simulator renews only on `RenewCertificate`. A renewal completes at once: there is no `PENDING_AUTO_RENEWAL` state and no `RenewalSummary`, which the model reports only for `AMAZON_ISSUED` certificates anyway.
 - A revocation is recorded in ACM only. AWS publishes it through OCSP and a certificate revocation list and says it "can take up to 24 hours"; the simulator produces neither, and the local Private CA authority does not list the certificate as revoked.
 - No email is sent and no HTTP validation exists, so `ResendValidationEmail` stays at HTTP 501 and `ValidationMethod` `HTTP`, which AWS serves only for certificates requested through CloudFront, is refused. The change from email to DNS validation with `UpdateCertificateOptions` (`Options.ValidationMethod`) is not in the pinned model and is refused.
-- A public certificate is used by no other service: the local load balancer has no HTTPS listener and the local CloudFront viewer endpoint uses the simulator's own TLS certificate.
+- A certificate secures no connection: a Verified Access endpoint only names it, the local load balancer has no HTTPS listener, and the local CloudFront viewer endpoint uses the simulator's own TLS certificate.
 - `ListCertificates` lists `RSA_1024` and `RSA_2048` certificates by default, as the model documents; `Includes.keyTypes` selects other algorithms and `CertificateStatuses` filters by status. `Includes.keyUsage`, `extendedKeyUsage`, `exportOption` and `managedBy`, `SortBy` and `SortOrder` are refused. `IdempotencyToken`, `DomainValidationOptions` (the domain that receives validation emails), `ManagedBy`, the key algorithms for imported certificates only, and more than 10 domain names (the default quota, `LimitExceededException`) are refused on a request, and so is `ValidationMethod` beside `CertificateAuthorityArn`. `UpdateCertificateOptions` applies only to public requests; the certificate transparency preference is stored but has no effect.
 - `RemoveTagsFromCertificate` removes a tag by key, or only when a supplied value matches.
 

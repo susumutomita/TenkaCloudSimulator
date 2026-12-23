@@ -25,6 +25,11 @@ const (
 	elbNetworkPerALB = 2
 )
 
+// elbApplicationRows selects the Application Load Balancers among the stored
+// rows. It names what it leaves out, so that a damaged row without an ARN still
+// reaches the reader and is reported.
+const elbApplicationRows = "coalesce(instr(arn,':loadbalancer/net/'),0)=0"
+
 // errELBNoBackend says that the Application Load Balancer behind a Network Load
 // Balancer listens no longer on the port of the target group.
 var errELBNoBackend = errors.New("the Application Load Balancer behind this Network Load Balancer has no listener on the port of the target group")

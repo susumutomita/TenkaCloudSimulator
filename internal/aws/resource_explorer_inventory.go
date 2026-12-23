@@ -163,7 +163,7 @@ var reInventorySources = []reInventorySource{
 	reSimple("aws_ssm_parameters", `SELECT region, name FROM aws_ssm_parameters`, "ssm:parameter", func(region, name string) string {
 		return fmt.Sprintf("arn:aws:ssm:%s:000000000000:parameter/%s", region, trimParameterSlash(name))
 	}),
-	{table: "aws_elb_load_balancers", query: `SELECT region, arn FROM aws_elb_load_balancers WHERE instr(arn,':loadbalancer/app/')>0`, row: reARNRow("elasticloadbalancing:loadbalancer/app")},
+	{table: "aws_elb_load_balancers", query: "SELECT region, arn FROM aws_elb_load_balancers WHERE " + elbApplicationRows, row: reARNRow("elasticloadbalancing:loadbalancer/app")},
 	{table: "aws_elb_load_balancers", query: `SELECT region, arn FROM aws_elb_load_balancers WHERE instr(arn,':loadbalancer/net/')>0`, row: reARNRow("elasticloadbalancing:loadbalancer/net")},
 	{table: "aws_elb_target_groups", query: `SELECT region, arn FROM aws_elb_target_groups`, row: reARNRow("elasticloadbalancing:targetgroup")},
 	reSimple("aws_route53_zones", `SELECT '', id FROM aws_route53_zones`, "route53:hostedzone", func(_, id string) string {
