@@ -898,6 +898,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == ec2Model {
+			if err := InitEC2Routes(db); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == ebsModel || spec.Model == "dlm" {
 			if err := InitEBSStorage(db); err != nil {
 				return nil, err
@@ -1285,6 +1290,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			if input == nil || input.Members[member].Shape == "" || op.Kind != Read && op.Kind != Update && op.Kind != Delete {
 				return nil, fmt.Errorf("catalog %s operation %s matches missing input member %s", spec.Model, op.Name, member)
 			}
+		}
+		if op.Answer != nil && (op.Handle != nil || op.Kind != Update) {
+			return nil, fmt.Errorf("catalog %s operation %s answers an update that the catalog does not make", spec.Model, op.Name)
 		}
 		if op.Guard != nil && (op.Handle != nil || singleton || op.Kind != Read && op.Kind != Update && op.Kind != Delete) {
 			return nil, fmt.Errorf("catalog %s operation %s guards a resource it does not look up", spec.Model, op.Name)

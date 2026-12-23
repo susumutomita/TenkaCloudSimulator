@@ -2,9 +2,11 @@
 
 This is a bounded local EC2 network configuration operation, not a packet path.
 Each **native** route table can contain up to 16 explicitly saved IPv4
-routes, optionally including a default route. Every route targets the
-**native internet gateway currently attached to the table's native VPC**
-in the same local region. A non-default route lets you describe a narrow
+routes, optionally including a default route. This page describes the routes
+that target the **native internet gateway currently attached to the table's
+native VPC** in the same local region. A `GatewayId` can also name a
+[virtual private gateway](aws-vpn.md#routes-in-a-vpc-route-table), whose
+routes share the 16 and have their own rules. A non-default route lets you describe a narrow
 outside-VPC destination without adding a catch-all route. New EC2-owned VPCs
 also have a main table, and each of their tables includes a read-only `local`
 route for the VPC CIDR. That row does not consume an explicit route slot.
@@ -49,9 +51,8 @@ and does not perform longest-prefix forwarding. Existing saved IPv4 default
 routes keep the same durable identity and work without migration.
 
 [ReplaceRoute][replace], IPv6/prefix-list destinations,
-other targets, gateway/main route-table associations and propagation are
-outside this slice. There is no alternate eligible gateway in this slice to
-replace a saved target with. It does not make a NIC, assign public addresses,
+other targets and gateway/main route-table associations are
+outside this slice. It does not make a NIC, assign public addresses,
 forward packets, or validate internet connectivity. Do not downgrade a
 database containing a saved native route to an older binary that treats those
 records as invalid. See [EC2 error codes][errors] for names; these are the

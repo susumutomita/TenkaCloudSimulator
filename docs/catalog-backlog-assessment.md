@@ -349,6 +349,7 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 - Keep unbound: ExportVerifiedAccessInstanceClientConfiguration and GetVerifiedAccessEndpointTargets (live data); no traffic is ever evaluated.
 
 ### #248 AWS Virtual Private Network — B
+- Site-to-Site VPN is served since this assessment: see [AWS Site-to-Site VPN](aws-vpn.md).
 - Model ec2 (same as above); the configuration surface is the VPN portion of the ec2 model.
 - Site-to-Site resources: CustomerGateway (BgpAsn, IpAddress, Type), VpnGateway, VpnConnection, VpnConnectionRoute, ModifyVpnConnection and ModifyVpnConnectionOptions. AttachVpnGateway and DetachVpnGateway need the VPC owned by the native handler.
 - VpnConnection returns an AWS-generated CustomerGatewayConfiguration XML with tunnel addresses and pre-shared keys. Tunnels never come up, and Replace/ModifyVpnTunnel* and GetActiveVpnTunnelStatus would have to be bounded or unbound.

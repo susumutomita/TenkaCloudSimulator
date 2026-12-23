@@ -1526,9 +1526,24 @@
     "StartSnapshot"
   ],
   "ec2": [
+    "AttachVpnGateway",
+    "CreateCustomerGateway",
     "CreateVerifiedAccessInstance",
+    "CreateVpnConnection",
+    "CreateVpnConnectionRoute",
+    "CreateVpnGateway",
+    "DeleteCustomerGateway",
     "DeleteVerifiedAccessInstance",
-    "DescribeVerifiedAccessInstances"
+    "DeleteVpnConnection",
+    "DeleteVpnConnectionRoute",
+    "DeleteVpnGateway",
+    "DescribeCustomerGateways",
+    "DescribeVerifiedAccessInstances",
+    "DescribeVpnConnections",
+    "DescribeVpnGateways",
+    "DetachVpnGateway",
+    "DisableVgwRoutePropagation",
+    "EnableVgwRoutePropagation"
   ],
   "ecr": [
     "CreateRepository",

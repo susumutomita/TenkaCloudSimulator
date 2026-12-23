@@ -115,6 +115,7 @@ async function snapshot(request,region,vpc,options) {
       ...(item.mainAssociation?{mainAssociation:Object.freeze(item.mainAssociation)}:{}),
       ...(item.localRoute?{localRoute:Object.freeze(item.localRoute)}:{}),
       ...(associations?{associations:Object.freeze(item.associations.map(Object.freeze))}:{}),
+      ...(item.gatewayRoutes?{gatewayRoutes:Object.freeze(item.gatewayRoutes)}:{}),
       ...(routeLimit?{routes:Object.freeze(item.routes.map(Object.freeze))}:{})});
     rowScopes.set(row,binding);
     return row;

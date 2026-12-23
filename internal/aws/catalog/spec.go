@@ -216,6 +216,10 @@ type Op struct {
 	// member of the same name, or the resource is not found (for example a
 	// Type sent beside the name).
 	Match []string
+	// Answer returns the output members of an update that reports the change
+	// instead of the resource (the attachment that EC2 AttachVpnGateway makes).
+	// It gets the row as stored; the engine projects the members.
+	Answer func(q *request, r row) map[string]any
 	// BodyLimit replaces the catalog request bound, in bytes, for an operation
 	// whose official input payload is a streaming blob (for example an
 	// archive upload). Zero keeps the catalog bound.
@@ -277,8 +281,11 @@ type Resource struct {
 	ID string
 	// Unique enforces name uniqueness within the region (and parent).
 	Unique bool
-	// Limit bounds live resources of this kind per region and parent.
-	Limit int
+	// Limit bounds live resources of this kind per region and parent. LimitCode
+	// is the documented error code of that quota, for a model that lists no
+	// errors to choose one from.
+	Limit     int
+	LimitCode string
 	// Parent names the parent resource kind; ParentMember is the stored
 	// member holding the parent's identifier.
 	Parent       string
@@ -375,6 +382,10 @@ type Resource struct {
 	// transaction that inserts it. It runs after authorization and after a
 	// replayed client token has been answered, so a replay never re-checks.
 	CheckCreate func(tx querier, r row) error
+	// Same reports that a create request describes a stored resource of the
+	// Region. The create then answers with that resource and stores nothing, as
+	// EC2 documents for CreateCustomerGateway and CreateVpnConnection.
+	Same func(stored, wanted map[string]any) bool
 	// IdentityOnly resolves a lookup identifier by ARN or ID only, so a
 	// resource name that looks like another resource's ID cannot capture it.
 	IdentityOnly bool

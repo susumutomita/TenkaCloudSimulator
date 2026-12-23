@@ -1526,6 +1526,22 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	if r.Service == thinClientModel && tagARN != r.ARN {
 		return nil, &fault{kind: "conflict", message: "The client token expired during authorization. Retry the request."}
 	}
+	if res.Same != nil {
+		rows, err := listRegion(tx, r.Service, r.Region, r.Kind)
+		if err != nil {
+			return nil, err
+		}
+		if i := slices.IndexFunc(rows, func(stored row) bool { return res.Same(stored.Document, r.Document) }); i >= 0 {
+			// Ask IAM about the stored resource after the transaction is released.
+			if err := tx.Rollback(); err != nil {
+				return nil, err
+			}
+			if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), rows[i].ARN); err != nil {
+				return nil, err
+			}
+			return q.output(rows[i], parent), nil
+		}
+	}
 	if err := q.checkRefsIn(tx, res, r.Document); err != nil {
 		return nil, err
 	}
@@ -1759,7 +1775,7 @@ func admitNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
 		return err
 	}
 	if count >= limit {
-		f := &fault{kind: "limit", message: fmt.Sprintf("The simulator allows at most %d %s resources per scope.", limit, res.Kind)}
+		f := &fault{kind: "limit", code: res.LimitCode, message: fmt.Sprintf("The simulator allows at most %d %s resources per scope.", limit, res.Kind)}
 		if r.Service == "cur" && r.Kind == "reportDefinition" {
 			f.code = "ReportLimitReachedException"
 		}
@@ -2744,6 +2760,10 @@ func (q *request) output(r row, parent *row) map[string]any {
 		r.Document = document
 	}
 	res := q.b.spec.resource(r.Kind)
+	members := r.Document
+	if q.op.Answer != nil {
+		members = q.op.Answer(q, r)
+	}
 	shape := q.b.model.shape(q.official.Output)
 	enc := &encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}
 	// Only the output's own tags member carries the resource's tags; any other
@@ -2762,7 +2782,7 @@ func (q *request) output(r row, parent *row) map[string]any {
 		case name == tagsMember:
 			value, ok = enc.project(member.Shape, q.renderTags(member.Shape, r.Tags), 0)
 		default:
-			if stored, present := r.Document[name]; present {
+			if stored, present := members[name]; present {
 				value, ok = enc.project(member.Shape, stored, 0)
 			}
 		}

@@ -8,14 +8,14 @@ import "slices"
 // operation is declared in one place only. Each group of resources has its own
 // file; a new group is one line in Resources and one in Ops.
 var ec2Networking = &Service{
-	Model: ec2Model, Title: "Amazon EC2 networking", IAMPrefix: "ec2", Issues: []int{247},
-	Resources: slices.Concat(verifiedAccessResources),
-	Ops:       slices.Concat(verifiedAccessOps),
-	Bounds: []string{
+	Model: ec2Model, Title: "Amazon EC2 networking", IAMPrefix: "ec2", Issues: []int{247, 248},
+	Resources: slices.Concat(verifiedAccessResources, vpnResources),
+	Ops:       slices.Concat(verifiedAccessOps, vpnOps),
+	Bounds: slices.Concat([]string{
 		"These operations are declared here; the other EC2 operations that the simulator serves (VPCs, subnets, security groups, routes, EBS volumes and snapshots) are listed under ec2, and every remaining one returns UnsupportedOperation.",
 		"CreateTags and DeleteTags change one tag of one resource, also of these kinds. DescribeTags is not served; each Describe operation returns the tags.",
 		"DryRun makes every check of the request, commits nothing and answers DryRunOperation (HTTP 412).",
-	},
+	}, vpnBounds),
 }
 
 // ec2Describe is a Describe operation of an EC2 kind. The service authorization

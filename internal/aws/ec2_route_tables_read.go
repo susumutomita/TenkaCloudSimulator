@@ -8,10 +8,11 @@ import (
 	"encoding/xml"
 	"errors"
 	"maps"
-	"net/netip"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 const (
@@ -38,6 +39,7 @@ type ec2RouteTableRead struct {
 	Routes       []ec2RouteRead            `xml:"routeSet>item"`
 	Associations []ec2RouteAssociationRead `xml:"associationSet>item"`
 	Tags         []ec2Tag                  `xml:"tagSet>item"`
+	Propagating  []ec2PropagatingVGW       `xml:"propagatingVgwSet>item"`
 }
 type ec2RouteRead struct {
 	CIDR    string `xml:"destinationCidrBlock"`
@@ -267,6 +269,13 @@ func describeEC2RouteTablesInSnapshot(ctx context.Context, tx *sql.Tx, region st
 			CIDR: key.destination.String(), Gateway: routes[key].gateway, Origin: "CreateRoute", State: "active",
 		})
 	}
+	if err := addGatewayRoutes(tx, region, byTable); err != nil {
+		return nil, err
+	}
+	propagating, err := catalog.EC2RoutePropagations(tx, region)
+	if err != nil {
+		return nil, err
+	}
 	associationIDs := make(map[string]bool, associationCount)
 	for _, matches := range associations {
 		for _, association := range matches {
@@ -285,15 +294,9 @@ func describeEC2RouteTablesInSnapshot(ctx context.Context, tx *sql.Tx, region st
 		table.Associations = append(table.Associations, associations[item.ID]...)
 		delete(associations, item.ID)
 		table.Routes = append(table.Routes, byTable[item.ID]...)
-		if item.CIDR != "" {
-			slices.SortFunc(table.Routes, func(a, b ec2RouteRead) int {
-				aPrefix, _ := netip.ParsePrefix(a.CIDR)
-				bPrefix, _ := netip.ParsePrefix(b.CIDR)
-				if n := aPrefix.Addr().Compare(bPrefix.Addr()); n != 0 {
-					return n
-				}
-				return cmp.Compare(aPrefix.Bits(), bPrefix.Bits())
-			})
+		sortEC2Routes(table.Routes)
+		for _, gateway := range propagating[item.ID] {
+			table.Propagating = append(table.Propagating, ec2PropagatingVGW{gateway})
 		}
 		delete(byTable, item.ID)
 		out = append(out, table)

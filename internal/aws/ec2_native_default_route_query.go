@@ -57,7 +57,7 @@ func parseEC2NativeDefaultRoute(action string, fields map[string][]string) (ec2N
 			}
 			q.dryRun = value == "true"
 		default:
-			return q, ec2Invalid("UnsupportedOperation", "Only an explicitly configured IPv4 route to a native internet gateway is supported.")
+			return q, ec2Invalid("UnsupportedOperation", "Only an IPv4 route to an internet gateway or a virtual private gateway is supported.")
 		}
 	}
 	if q.table == "" || destination == "" || action == ec2CreateNativeDefaultRoute && q.gateway == "" {
@@ -74,9 +74,12 @@ func parseEC2NativeDefaultRoute(action string, fields map[string][]string) (ec2N
 	if action == ec2DeleteNativeDefaultRoute && destination != q.destination.String() {
 		return q, ec2Invalid("InvalidRoute.NotFound", "DeleteRoute requires the exact saved IPv4 CIDR.")
 	}
-	if action == ec2CreateNativeDefaultRoute && !ec2InternetGatewayID.MatchString(q.gateway) {
+	if action == ec2CreateNativeDefaultRoute && !ec2InternetGatewayID.MatchString(q.gateway) && !ec2CatalogGatewayID.MatchString(q.gateway) {
+		if strings.HasPrefix(q.gateway, "vgw-") {
+			return q, ec2Invalid("InvalidVpnGatewayID.Malformed", "GatewayId must be a complete vgw- ID.")
+		}
 		if !strings.HasPrefix(q.gateway, "igw-") {
-			return q, ec2Invalid("UnsupportedOperation", "This target is not a native internet gateway.")
+			return q, ec2Invalid("UnsupportedOperation", "This target is not an internet gateway or a virtual private gateway.")
 		}
 		return q, ec2Invalid("InvalidInternetGatewayId.Malformed", "GatewayId must be an igw- ID.")
 	}

@@ -49,6 +49,15 @@ test('preserves recorded default, explicit association, bare tables and escaped 
   assert.deepEqual(parse(document([])),[]);
 });
 
+test('keeps routes to a virtual private gateway apart from the internet gateway routes that the console edits',()=>{
+  const vgw=id('vgw','a'), toVPN=(state,extra)=>route({destinationCidrBlock:'192.168.0.0/16',gatewayId:vgw,state,...extra});
+  const [row]=parse(document([table({routeSet:[route(),toVPN('blackhole')],propagatingVgwSet:[item({gatewayId:vgw})]})]));
+  assert.deepEqual(row.routes,[{cidr:'0.0.0.0/0',gateway}]);
+  assert.deepEqual(row.gatewayRoutes,[{cidr:'192.168.0.0/16',gateway:vgw,state:'blackhole'}]);
+  for(const bad of [toVPN('pending'),toVPN('active',{origin:'EnableVgwRoutePropagation'}),toVPN('active',{gatewayId:'vgw-1'})])
+    assert.throws(()=>parse(document([table({routeSet:[bad]})])),/Invalid or incomplete EC2 response/);
+});
+
 test('rejects malformed, partial, unknown, duplicate and out-of-scope corrupt data without publishing empty or partial rows',()=>{
   for(const doc of [
     {documentElement:n('DescribeRouteTablesResponse',[],'urn:foreign')},

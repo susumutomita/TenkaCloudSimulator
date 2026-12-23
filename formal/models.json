@@ -6749,7 +6749,10 @@
         "internal/aws/catalog/models/ec2.json",
         "internal/aws/catalog/services_ec2.go",
         "internal/aws/catalog/verified_access.go",
-        "internal/aws/ec2_catalog.go"
+        "internal/aws/ec2_catalog.go",
+        "internal/aws/catalog/ec2_routes.go",
+        "internal/aws/catalog/vpn.go",
+        "internal/aws/ec2_gateway_routes.go"
       ],
       "mutants": [
         {
