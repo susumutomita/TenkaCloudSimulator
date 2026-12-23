@@ -55,7 +55,7 @@ Further row rules: names and user-provided IDs are matched against the current v
 | `DeleteSourceServer` | Deletes any stored server with its configurations, application membership and staged EBS snapshots. HTTP 204. |
 | `ChangeServerLifeCycleState` | The API reference allows it only for launchable servers (`dataReplicationInfo.lagDuration` set). A server with a disk report can move to `READY_FOR_TEST` or `READY_FOR_CUTOVER`. `CUTOVER` is a `ConflictException`, because no cutover instance exists. A server without staged data answers every valid request with `ConflictException`. |
 | `Get/UpdateLaunchConfiguration` | Stored members: `bootMode`, `copyPrivateIp`, `copyTags`, `enableMapAutoTagging`, `launchDisposition`, `licensing`, `mapAutoTaggingMpeID`, `name`, `targetInstanceTypeRightSizingMethod`. Members never set are absent and `ec2LaunchTemplateID` is never reported. `postLaunchActions` is refused. |
-| `Get/UpdateReplicationConfiguration` | Stored members: the fourteen members of the model except `replicatedDisks`, which is refused when non-empty because no staging disk exists. Only `stagingAreaTags` has an effect, on the EBS snapshots of later disk reports. An update therefore accepts at most 49 tags with keys of 1 to 128 bytes, and not the key `AWSApplicationMigrationServiceManaged`, which the service sets. An import does not check this: the service still sets its own tag, and a report that breaks another of these rules answers HTTP 409. `ebsEncryption` `CUSTOM` needs `ebsEncryptionKeyArn`; `DEFAULT` removes it and refuses a new one. `stagingAreaTags` keys starting with `aws:` are refused. |
+| `Get/UpdateReplicationConfiguration` | Stored members: the fourteen members of the model except `replicatedDisks`, which is refused when non-empty because no staging disk exists. Only `stagingAreaTags` has an effect, on the EBS snapshots of later disk reports. An update accepts the tags that the model allows, except the key `AWSApplicationMigrationServiceManaged`, which the service sets. An import accepts this key too, and the service overwrites its value. EBS snapshots of the simulator take less than the model allows: with more than 49 staging tags, a key outside 1 to 128 bytes or a value over 256 bytes (UTF-8), a disk report answers HTTP 409 and names `stagingAreaTags` and the server. Correct the tags with `UpdateReplicationConfiguration`, then report again. `ebsEncryption` `CUSTOM` needs `ebsEncryptionKeyArn`; `DEFAULT` removes it and refuses a new one. `stagingAreaTags` keys starting with `aws:` are refused. |
 
 Changing an archived server (`UpdateSourceServer` with a `connectorAction`, `Update*Configuration`, `DisconnectFromService`, an import row) is a `ConflictException`, or a failed row for an import. Every source server operation authorizes `arn:aws:mgn:<region>:<account>:source-server/<id>` before the server is read, so a denied caller learns nothing about its existence. A server of another Region is not found.
 
@@ -114,7 +114,7 @@ A denied request answers `AccessDeniedException` with HTTP 403, the status the [
 | Import errors kept | 200 per import | Simulator |
 | Imports kept | 100 per Region | Simulator |
 | Launch jobs | 100 per Region, 20 servers in one job | Simulator |
-| Tags | 50 per resource, keys and values up to 256 characters | Model |
+| Tags, `stagingAreaTags` | 50 per resource, keys and values up to 256 characters. For [disk reports](#disk-contents-and-launch-jobs), the staging tags must also fit an EBS snapshot. | Model |
 
 ## Console
 

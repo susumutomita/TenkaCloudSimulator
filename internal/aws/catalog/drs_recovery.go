@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"database/sql"
+	"errors"
 	"math"
 	"slices"
 )
@@ -30,11 +31,17 @@ var drsReplication = serverSettings{key: "replicationConfiguration",
 		"pitPolicy":             "a point in time exists for each of the last 10 reports of the team operator, not for a schedule.",
 		"replicatedDisks":       "no staging disk exists.",
 	},
-	check: func(config, _ map[string]any) error {
+	check: func(config, supplied map[string]any) error {
 		if mode := dataText(config["ebsEncryption"]); mode != "" && mode != "NONE" {
 			return invalid("ebsEncryption is supported only as NONE: the EBS snapshots of the simulator are not encrypted.")
 		}
-		return nil
+		staging, _ := config["stagingAreaTags"].(map[string]any)
+		var refused *EBSFailure
+		_, err := stagedTags(replicationRules[drsModel].tag, dataText(supplied["sourceServerID"]), staging)
+		if errors.As(err, &refused) {
+			return invalid("%s", refused.Message)
+		}
+		return err
 	}}
 
 // drsServerListed evaluates the filters of DescribeSourceServers. hardwareId is

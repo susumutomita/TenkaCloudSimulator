@@ -230,15 +230,10 @@ func (s serverSettings) update(q *request) (map[string]any, error) {
 	if err := reservedTags(q.input["stagingAreaTags"]); err != nil {
 		return nil, err
 	}
-	if staging, sent := q.input["stagingAreaTags"].(map[string]any); sent {
-		tag := replicationRules[q.b.spec.Model].tag
-		if _, taken := staging[tag]; taken {
-			return nil, invalid("The service sets the tag %s itself.", tag)
-		}
-		var refused *EBSFailure
-		if _, err := stagedTags(tag, dataText(q.input["sourceServerID"]), staging); errors.As(err, &refused) {
-			return nil, invalid("stagingAreaTags and the tag %s of the service are the tags of an EBS snapshot. %s", tag, refused.Message)
-		}
+	tag := replicationRules[q.b.spec.Model].tag
+	staging, _ := q.input["stagingAreaTags"].(map[string]any)
+	if _, taken := staging[tag]; taken {
+		return nil, invalid("The service sets the tag %s itself.", tag)
 	}
 	return serverAction(func(q *request, tx *sql.Tx, r *row) error {
 		if archived, _ := r.Document["isArchived"].(bool); archived {
@@ -512,15 +507,21 @@ func (q *request) stagePoint(tx *sql.Tx, server *row, report SourceDiskReport, s
 	return point, nil
 }
 
-// stagedTags are the tags of the EBS snapshots of a server. The tag of the
-// service is written last: an import can store any staging tag, also this one.
+// stagedTags are the tags of the EBS snapshots of a server. MGN stores staging
+// tags that a snapshot cannot have, and its imports also the tag of the service,
+// which is therefore written last. The refusal names what has to change.
 func stagedTags(tag, server string, staging map[string]any) (map[string]string, error) {
 	tags := make(map[string]string, len(staging)+1)
 	for key, value := range staging {
 		tags[key] = dataText(value)
 	}
 	tags[tag] = server
-	return tags, CheckEBSTags(tags)
+	var refused *EBSFailure
+	err := CheckEBSTags(tags)
+	if errors.As(err, &refused) {
+		err = ebsRefuse(refused.Code, "The stagingAreaTags of the source server %s and the tag %s, which the service adds, cannot be the tags of an EBS snapshot. %s", server, tag, refused.Message)
+	}
+	return tags, err
 }
 
 // blockChecksums maps the written blocks of a volume or snapshot.

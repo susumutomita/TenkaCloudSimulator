@@ -33,8 +33,8 @@ func (l sourceLab) call(op string, input map[string]any, status int, code string
 }
 
 // report supplies the first block of the first of two disks; status is 0 or
-// that of the refusal.
-func (l sourceLab) report(server, content string, full bool, status int) SourceDiskReceipt {
+// that of the refusal, whose message contains names.
+func (l sourceLab) report(server, content string, full bool, status int, names ...string) SourceDiskReceipt {
 	l.t.Helper()
 	receipt, err := l.engine.ReportSourceDisks(context.Background(), SourceDiskReport{Service: l.model, Region: "us-east-1", SourceServerID: server, Full: full,
 		SourceProperties: json.RawMessage(`{"identificationHints":{"hostname":"web-1","vmWareUuid":"uuid-1"}}`),
@@ -42,6 +42,11 @@ func (l sourceLab) report(server, content string, full bool, status int) SourceD
 	var refused *ControlError
 	if status == 0 && err != nil || status != 0 && (!errors.As(err, &refused) || refused.Status != status) {
 		l.t.Fatalf("report %q: want %d, got %v", content, status, err)
+	}
+	for _, name := range names {
+		if !strings.Contains(err.Error(), name) {
+			l.t.Fatalf("report %q: %v does not name %s", content, err, name)
+		}
 	}
 	return receipt
 }
@@ -92,7 +97,7 @@ func TestDRSRecoversRealBlocksFromAPointInTime(t *testing.T) {
 	for i := range EBSTagLimit {
 		tags[fmt.Sprint("k", i)] = "v"
 	}
-	for _, refused := range []map[string]any{tags, {"": "v"}, {strings.Repeat("k", 129): "v"}, {"AWSElasticDisasterRecoveryManaged": "s-other"}} {
+	for _, refused := range []map[string]any{tags, {"": "v"}, {strings.Repeat("k", 129): "v"}, {"k": strings.Repeat("あ", 86)}, {"AWSElasticDisasterRecoveryManaged": "s-other"}} {
 		l.call("UpdateReplicationConfiguration", map[string]any{"sourceServerID": id, "stagingAreaTags": refused}, 400, "ValidationException")
 	}
 	delete(tags, "k0")
@@ -143,6 +148,27 @@ func TestDRSRecoversRealBlocksFromAPointInTime(t *testing.T) {
 	l.call("DisconnectSourceServer", server, 200, "")
 	l.call("DeleteSourceServer", server, 204, "")
 	l.stored("snapshot", id, 0)
+}
+
+func TestMGNStagingTagsKeepTheLimitsOfTheModel(t *testing.T) {
+	m, id, _ := mgnImported(t)
+	l := newSourceLab(m.harness, "mgn")
+	staging := func(tags map[string]any, status int, code string) {
+		t.Helper()
+		l.call("UpdateReplicationConfiguration", map[string]any{"sourceServerID": id, "stagingAreaTags": tags}, status, code)
+	}
+	full := map[string]any{"": "v", "value": strings.Repeat("あ", 256)}
+	for i := len(full); i < 50; i++ {
+		full[fmt.Sprint("k", i)] = "v"
+	}
+	staging(map[string]any{"AWSApplicationMigrationServiceManaged": "s-other"}, 400, "ValidationException")
+	for _, tags := range []map[string]any{full, {"": "v"}, {"value": full["value"]}} {
+		staging(tags, 200, "")
+		l.report(id, "one", false, 409, "stagingAreaTags", id)
+	}
+	staging(map[string]any{"cost": "移行"}, 200, "")
+	l.report(id, "one", false, 0)
+	l.stored("snapshot", id, 2)
 }
 
 func TestMGNLaunchJobsUseTheReportedDisks(t *testing.T) {
