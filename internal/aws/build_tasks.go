@@ -24,7 +24,6 @@ const (
 	buildTaskAlive = provision.BuildHeartbeat / 3 * time.Second
 	buildTasks     = 64
 	taskCauseLimit = 32768 // characters that Step Functions accepts as a cause
-	stepFunctions  = "AWSStepFunctions."
 	taskFailed     = "States.TaskFailed"
 )
 
@@ -61,7 +60,7 @@ func (b *buildBridge) close() {
 }
 
 func (b *buildBridge) states(ctx context.Context, region, operation string, input, output any) error {
-	return b.emulator.jsonCall(ctx, region, "states", sqsMedia, stepFunctions+operation, input, output)
+	return b.emulator.jsonCall(ctx, region, "states", sqsMedia, operation, input, output)
 }
 
 // identity returns the ARN that the AWS Emulator gives to this simulator.
