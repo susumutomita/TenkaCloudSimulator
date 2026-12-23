@@ -628,6 +628,15 @@ also holds for a role that allows every action, because the policies of the
 queues and the bucket deny everything else. Tenka takes the identity of the function from SQS and not from
 the message. The roles of the functions stay as they are.
 
+Any session of a role in the account can send a message, but Tenka serves only
+functions. The session must have the name of a function in the same Region, and
+the function must have the role of the session. Tenka ignores other messages. If a
+session with a session policy, tags or MFA was assumed through the simulator under
+the name of a function, Tenka refuses the requests of that function until one
+minute after the session ends. Tenka does not know a session that was
+assumed directly at the AWS Emulator, so do not let others assume the role of a
+function there.
+
 ### Limits
 
 - Python functions get no access. A Node.js function that keeps its layers, as

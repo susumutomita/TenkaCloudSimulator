@@ -44,12 +44,14 @@ type egressCloud struct {
 	waiting map[string][]map[string]any  // name to messages
 	order   []string                     // "<operation> <queue>" for queue changes
 	allowed map[string]bool              // "<action> <resource>"
+	workers map[string]string            // Lambda function to its role
 	created string                       // the last CreateBucket body
 	endless bool                         // lists always name the same next page
 }
 
 func newEgressCloud(t *testing.T) *egressCloud {
-	c := &egressCloud{fakeEmulator: newFakeEmulator(t), buckets: map[string]string{}, queues: map[string]map[string]string{}, waiting: map[string][]map[string]any{}, allowed: map[string]bool{}}
+	c := &egressCloud{fakeEmulator: newFakeEmulator(t), buckets: map[string]string{}, queues: map[string]map[string]string{}, waiting: map[string][]map[string]any{}, allowed: map[string]bool{},
+		workers: map[string]string{"reports-export": egressTestRole, "reports-import": egressTestRole}}
 	c.more = c.serve
 	c.roles["reports"] = fakeRole{arn: egressTestRole, id: "AROATESTROLE0001", allowed: func(action, resource string, _ map[string]string) bool { return c.allowed[action+" "+resource] }}
 	return c
@@ -109,6 +111,12 @@ func (c *egressCloud) serve(w http.ResponseWriter, r *http.Request, operation st
 			c.mu.Lock()
 		}
 		return answer(map[string]any{"Messages": batch})
+	case strings.HasPrefix(operation, "GET /2015-03-31/functions/"):
+		role := c.workers[path.Base(r.URL.Path)]
+		if role == "" {
+			return false
+		}
+		return answer(map[string]any{"Configuration": map[string]string{"Role": role}})
 	case operation == "GET /":
 		fmt.Fprint(w, "<ListAllMyBucketsResult><Buckets><Bucket><Name>reports</Name></Bucket>")
 		for path := range c.buckets {
@@ -416,6 +424,72 @@ func TestFunctionEgressRefuses(t *testing.T) {
 			}
 		}
 	})
+}
+
+// Every session of the account can send a message. Only a function gets out, and
+// a session that may do less than its role cannot take the name of one.
+func TestFunctionEgressServesFunctionsOnly(t *testing.T) {
+	c, routes, owner, _ := roleFront(t)
+	c.allowed["codebuild:StartBuild arn:aws:codebuild:us-east-1:000000000000:project/archive"] = true
+	c.workers["ledger"] = "arn:aws:iam::000000000000:role/other"
+	var calls atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
+	defer server.Close()
+	ca := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := routes.SelectFunctionHosts([]string{"api.example.com=" + server.URL}, ca); err != nil {
+		t.Fatal(err)
+	}
+	routes.serveFunctions()
+	egress := routes.provisioner.egress
+	if err := egress.open(t.Context(), "us-east-1"); err != nil {
+		t.Fatal(err)
+	}
+	messages := []string{testMessage(nil), testMessage(func(m map[string]any) {
+		m["method"], m["url"], m["body"] = "POST", "https://codebuild.us-east-1.amazonaws.com/", base64.StdEncoding.EncodeToString([]byte(`{"projectName":"archive"}`))
+		m["headers"] = [][2]string{{"x-amz-target", buildTarget + "StartBuild"}}
+	})}
+	for _, message := range messages {
+		egress.answer("us-east-1", egressTestSender, []byte(message))
+		if reply := c.reply(egressTestSender, testEnvironment); reply.Status != http.StatusOK {
+			t.Errorf("a function: %+v", reply)
+		}
+	}
+	if <-owner.calls; calls.Swap(0) != 1 {
+		t.Error("the host did not get one request")
+	}
+	for name, test := range map[string]struct {
+		sender string
+		end    time.Duration
+	}{
+		"no function":       {"AROATESTROLE0001:narrow", 0},
+		"another role":      {"AROATESTROLE0001:ledger", 0},
+		"a limited session": {"AROATESTROLE0001:reports-import", time.Hour},
+		// Its message can be in the queue at the end of the session.
+		"a session that ended": {egressTestSender, -time.Second},
+	} {
+		if test.end != 0 && !routes.roles.remember([]byte("Action=AssumeRole&Version=2011-06-15&RoleArn=r&RoleSessionName=s&Policy=x"), issuedSession("ASIA"+strings.ToUpper(name), test.sender, time.Now().Add(test.end)), false, time.Now().Add(-time.Hour)) {
+			t.Fatal("no session")
+		}
+		for _, message := range messages {
+			egress.answer("us-east-1", test.sender, []byte(message))
+			if test.end != 0 {
+				if reply := c.reply(test.sender, testEnvironment); reply.Refused != "failed" || !strings.Contains(reply.Detail, "policies, tags or MFA") {
+					t.Errorf("%s: %+v", name, reply)
+				}
+			}
+			c.locked(func() {
+				if test.end == 0 && c.queues[replyQueueName(test.sender, testEnvironment)] != nil {
+					t.Errorf("%s: got a queue of replies", name)
+				}
+			})
+		}
+		if len(owner.calls) != 0 || calls.Load() != 0 {
+			t.Errorf("%s: the owner got %d requests, and the host %d", name, len(owner.calls), calls.Load())
+		}
+	}
 }
 
 // Without a way to answer, or if the request could run twice, nothing is sent.
