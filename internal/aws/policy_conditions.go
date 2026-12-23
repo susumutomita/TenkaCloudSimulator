@@ -53,7 +53,7 @@ func roleStatements(document string) ([]roleStatement, error) {
 		Version   string
 		Statement json.RawMessage
 	}
-	if err := json.Unmarshal([]byte(document), &policy); err != nil {
+	if err := json.Unmarshal([]byte(unescaped(document)), &policy); err != nil {
 		return nil, fmt.Errorf("cannot read a policy document: %w", err)
 	}
 	var list []json.RawMessage
@@ -102,6 +102,23 @@ func roleStatements(document string) ([]roleStatement, error) {
 		statements[i] = s
 	}
 	return statements, nil
+}
+
+var escapedCharacter = regexp.MustCompile(`\\(?:u00[0-7][0-9A-Fa-f]|.)`)
+
+// unescaped writes the printable characters of a JSON text as they are, so that
+// \u0024{ is the start of a variable in it, too.
+func unescaped(document string) string {
+	return escapedCharacter.ReplaceAllStringFunc(document, func(escape string) string {
+		if escape == `\/` {
+			return "/"
+		}
+		code, err := strconv.ParseUint(strings.TrimPrefix(escape, `\u`), 16, 7)
+		if len(escape) != 6 || err != nil || code < ' ' || code == 0x7f || code == '"' || code == '\\' {
+			return escape
+		}
+		return string(rune(code))
+	})
 }
 
 // requestView is what a policy can see of one request.

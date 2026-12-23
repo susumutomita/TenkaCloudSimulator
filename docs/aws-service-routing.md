@@ -1306,6 +1306,12 @@ rules follow from that:
   type of Systems Manager, can name a resource of anybody. If a stack has one, no
   condition on the tags or the account of a resource holds for requests that read
   from this service.
+- A text that Tenka cannot read counts as a dynamic reference to both services.
+  This is a parameter with `NoEcho`, the value of a parameter in Systems Manager,
+  `Fn::ImportValue`, a function that Tenka does not know, and what `Ref` or
+  `Fn::GetAtt` returns for a custom resource, a private type, a wait condition or a
+  provisioned product. A text that `Fn::Split` or a list parameter can cut inside
+  of `{{resolve:` counts, too. `Ref` and `Fn::GetAtt` of other resources do not.
 - A conditional `Deny` applies without its condition if it holds for every
   request. If it can hold for some of them, Tenka adds no permission for that
   service. The same applies to a `Deny` whose actions Tenka cannot assign to its
@@ -1313,7 +1319,8 @@ rules follow from that:
   if it has no condition.
 - Only policies with the version `2012-10-17` have policy variables. If a statement
   of another policy contains `${`, Tenka does not evaluate it: an `Allow` adds
-  nothing, and a `Deny` counts as one that can hold.
+  nothing, and a `Deny` counts as one that can hold. Tenka reads the text without
+  the escapes of JSON, so `\u0024{` is the same as `${`.
 - Tenka does not evaluate stacks with a service role, a nested stack or a macro,
   and sessions with a session policy, tags or MFA. It also leaves out stacks that
   still change or whose last change failed without a complete rollback, and the

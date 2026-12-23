@@ -128,6 +128,9 @@ func TestATemplateTellsWhichServicesItAsksForValues(t *testing.T) {
 	template := func(value, parameter string) string {
 		return `{"Parameters":{"Key":{"Type":"String"` + parameter + `}},"Resources":{"A":{"Type":"AWS::Logs::LogGroup","Properties":{"LogGroupName":` + value + `}}}}`
 	}
+	beside := func(kind, value string) string {
+		return strings.Replace(template(value, ``), `"Resources":{`, `"Resources":{"B":{"Type":"`+kind+`"},`, 1)
+	}
 	for name, test := range map[string]struct {
 		template, value string
 		tags            map[string]string
@@ -148,7 +151,24 @@ func TestATemplateTellsWhichServicesItAsksForValues(t *testing.T) {
 		"a default value":                    {template(`{"Ref":"Key"}`, `,"Default":"{{resolve:ssm:a}}"`), "", nil, "ssm"},
 		"a value that nobody knows":          {template(`{"Ref":"Key"}`, ``), "****", nil, both},
 		"a tag of the stack":                 {template(`"a"`, ``), "", map[string]string{"team": "{{resolve:ssm:a}}"}, "ssm"},
-		"the type of a value in a parameter": {template(`"a"`, `,"Type":"AWS::SSM::Parameter::Value<String>"`), "/films/key", nil, "ssm"},
+		"the type of a value in a parameter": {template(`"a"`, `,"Type":"AWS::SSM::Parameter::Value<String>"`), "/films/key", nil, both},
+		"the name of a parameter":            {template(`"a"`, `,"Type":"AWS::SSM::Parameter::Name"`), "/films/key", nil, "ssm"},
+		"a text that is no reference":        {template(`{"Fn::Select":[0,{"Fn::Split":["/","{a}/{re-/resolve"]}]}`, ``), "{,", nil, ""},
+		"a reference that a list cuts":       {template(`{"Fn::Join":["",{"Fn::Split":["|","{{re|solve:ssm:a}}"]}]}`, ``), "", nil, both},
+		"a service that a list cuts":         {template(`{"Fn::Join":["",{"Fn::Split":["|","{{resolve:|ssm:a}}"]}]}`, ``), "", nil, both},
+		"a separator that a function joins":  {template(`{"Fn::Join":["",{"Fn::Split":["ab",{"Fn::Join":["",["{{resa","bolve:ssm:a}}"]]}]}]}`, ``), "", nil, both},
+		"a value that a list cuts":           {template(`{"Fn::Join":["",{"Fn::Split":["|",{"Ref":"Key"}]}]}`, ``), "{{re|solve:ssm:a}}", nil, both},
+		"a list of values":                   {template(`{"Fn::Join":["",{"Ref":"Key"}]}`, `,"Type":"CommaDelimitedList"`), "{{re,solve:ssm:a}}", nil, both},
+		"a separator that nobody knows":      {template(`{"Fn::Split":[{"Ref":"Key"},"a"]}`, ``), "", nil, both},
+		"a value of another stack":           {template(`{"Fn::ImportValue":"films"}`, ``), "", nil, both},
+		"a new function":                     {template(`{"Fn::Fetch":"films"}`, ``), "", nil, both},
+		"the answer of a function":           {beside("Custom::Text", `{"Fn::GetAtt":["B","Text"]}`), "", nil, both},
+		"such an answer in a text":           {beside("Custom::Text", `{"Fn::Sub":"${B.Text}"}`), "", nil, both},
+		"the ID of an extension":             {beside("Films::Text::Line", `{"Ref":"B"}`), "", nil, both},
+		"the output of a product":            {beside("AWS::ServiceCatalog::CloudFormationProvisionedProduct", `{"Fn::GetAtt":"B.Outputs.Text"}`), "", nil, both},
+		"an answer that nobody reads":        {beside("Custom::Text", `"a"`), "", nil, ""},
+		"an attribute of a resource":         {beside("AWS::SQS::Queue", `{"Fn::GetAtt":["B","Arn"]}`), "", nil, ""},
+		"the name of a resource":             {beside("AWS::SQS::Queue", `{"Fn::Sub":["${B}-${AWS::StackName}-${x}",{"x":{"Fn::Select":[0,{"Fn::GetAZs":""}]}}]}`), "", nil, ""},
 	} {
 		parsed, err := Parse([]byte(strings.Replace(test.template, `"Type":"String","Type"`, `"Type"`, 1)), "us-east-1")
 		if err != nil {

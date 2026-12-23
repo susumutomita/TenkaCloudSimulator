@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // Subject is what the conditions of a policy can ask about a resource of a
@@ -143,18 +144,76 @@ func (t *Template) Subjects(values Values, stack string, tags map[string]string)
 // add the rest.
 var reference = regexp.MustCompile(`\{(?:resolve:(?:(ssm)(?:-secure)?:|(secretsmanager):)?|r?e?s?o?l?v?e?(?:\$\{|$))`)
 
+// readFunctions return a text that the template states, or none of a reference.
+// Any other function, such as Fn::ImportValue, can return one from elsewhere.
+var readFunctions = strings.Fields(`Fn::And Fn::Base64 Fn::Cidr Fn::Contains Fn::EachMemberEquals Fn::EachMemberIn Fn::Equals
+	Fn::FindInMap Fn::GetAZs Fn::GetAtt Fn::If Fn::Join Fn::Not Fn::Or Fn::RefAll Fn::Select Fn::Split Fn::Sub Fn::ValueOf Fn::ValueOfAll`)
+
+// foreignText reports a type whose Ref or attributes can return any text from
+// outside of the template: that of a function, an extension or another stack.
+func foreignText(kind string) bool {
+	return !strings.HasPrefix(kind, "AWS::") || slices.Contains([]string{"AWS::CloudFormation::CustomResource",
+		"AWS::CloudFormation::WaitCondition", "AWS::ServiceCatalog::CloudFormationProvisionedProduct"}, kind)
+}
+
+// cuts returns the characters where a function can divide a text of the
+// template, and whether these are all.
+func (v Values) cuts() (first string, known bool) {
+	known = true
+	for _, declaration := range fields(v.template.document["Parameters"]) {
+		if kind, _ := fields(declaration)["Type"].(string); strings.Contains(kind, "List<") || kind == "CommaDelimitedList" {
+			first += ","
+		}
+	}
+	var look func(value any)
+	look = func(value any) {
+		switch value := value.(type) {
+		case []any:
+			for _, item := range value {
+				look(item)
+			}
+		case map[string]any:
+			if arguments, _ := value["Fn::Split"].([]any); len(arguments) != 0 {
+				separator, _ := arguments[0].(string)
+				start, _ := utf8.DecodeRuneInString(separator)
+				first, known = first+string(start), known && separator != ""
+			}
+			for _, item := range value {
+				look(item)
+			}
+		}
+	}
+	look(v.template.document)
+	return first, known
+}
+
 // reads returns the services that CloudFormation asks for the values of dynamic
-// references and of parameters in AWS Systems Manager.
+// references and of parameters in AWS Systems Manager. A text that nobody can
+// read here can be a reference to both.
 func (v Values) reads(tags map[string]string) []string {
 	services := map[string]bool{}
+	unread := func() { services["ssm"], services["secretsmanager"] = true, true }
+	first, known := v.cuts()
+	if !known {
+		unread()
+	}
+	for _, name := range references(v.template.document) {
+		if kind, stated := fields(v.template.resources[name])["Type"].(string); stated && foreignText(kind) {
+			unread()
+		}
+	}
 	var look func(value any)
 	look = func(value any) {
 		switch value := value.(type) {
 		case string:
-			for _, match := range reference.FindAllStringSubmatch(value, -1) {
-				name := match[1] + match[2]
-				services["ssm"] = services["ssm"] || name != "secretsmanager"
-				services["secretsmanager"] = services["secretsmanager"] || name != "ssm"
+			// A part of a divided text can be the start of a reference.
+			parts := strings.FieldsFunc(value, func(r rune) bool { return strings.ContainsRune(first, r) })
+			for _, part := range append(parts, value) {
+				for _, match := range reference.FindAllStringSubmatch(part, -1) {
+					name := match[1] + match[2]
+					services["ssm"] = services["ssm"] || name != "secretsmanager"
+					services["secretsmanager"] = services["secretsmanager"] || name != "ssm"
+				}
 			}
 		case []any:
 			for _, item := range value {
@@ -162,6 +221,9 @@ func (v Values) reads(tags map[string]string) []string {
 			}
 		case map[string]any:
 			for name, item := range value {
+				if strings.HasPrefix(name, "Fn::") && !slices.Contains(readFunctions, name) {
+					unread()
+				}
 				look(name)
 				look(item)
 			}
@@ -170,12 +232,11 @@ func (v Values) reads(tags map[string]string) []string {
 	look(v.template.document)
 	for name, declaration := range fields(v.template.document["Parameters"]) {
 		look(v.given[name])
-		if slices.Contains(v.kept, name) { // Its text can be a reference.
-			services["ssm"], services["secretsmanager"] = true, true
+		kind, _ := fields(declaration)["Type"].(string)
+		if slices.Contains(v.kept, name) || strings.HasPrefix(kind, "AWS::SSM::Parameter::Value<") {
+			unread()
 		}
-		if kind, _ := fields(declaration)["Type"].(string); strings.HasPrefix(kind, "AWS::SSM::Parameter::") {
-			services["ssm"] = true
-		}
+		services["ssm"] = services["ssm"] || strings.HasPrefix(kind, "AWS::SSM::Parameter::")
 	}
 	for name, value := range tags {
 		look(name)

@@ -335,8 +335,11 @@ Resources:
 		"a value from any place in this account": {"", vault + copied, []string{
 			statement("Allow", `"secretsmanager:GetSecretValue"`, `"Resource":"*",`+here)}, nil},
 		"a value with a condition on the caller": {"", journal + "\nParameters: {Key: {Type: 'AWS::SSM::Parameter::Value<String>', Default: /films/key}}", []string{
-			statement("Allow", `["ssm:GetParameters","secretsmanager:GetSecretValue"]`, `"Resource":"*","Condition":{"Bool":{"aws:ViaAWSService":"true"}}`)},
+			statement("Allow", `["ssm:GetParameters","sqs:GetQueueUrl"]`, `"Resource":"*","Condition":{"Bool":{"aws:ViaAWSService":"true"}}`)},
 			[]string{`Allow Resource "*": ssm:GetParameters`}},
+		"a secret that the value of a parameter can name": {"", vault + "Parameters: {Key: {Type: 'AWS::SSM::Parameter::Value<String>', Default: /films/key}}", []string{
+			statement("Allow", `["secretsmanager:GetSecretValue","secretsmanager:DeleteSecret"]`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": secretsmanager:DeleteSecret`}},
 		"a pool that gets a tag which is refused": {pool("team: books"), pool("team: books, env: prod"), []string{
 			statement("Allow", `"cognito-idp:UpdateUserPool"`, `"Resource":"*",`+existing), statement("Deny", `"cognito-idp:UpdateUserPool"`, `"Resource":"*",`+prod)}, nil},
 		"a pool that has such a tag": {pool("team: books, env: prod"), pool("team: books, env: prod"), []string{
@@ -399,10 +402,19 @@ func TestAnOldPolicyHasNoVariables(t *testing.T) {
 		literal  = `{"Effect":"Deny","Action":"logs:DeleteLogGroup","Resource":"${*}"}`
 	)
 	create, parts := []string{`Allow Resource "*": logs:CreateLogGroup`}, []string{`Allow Resource "arn:aws:cognito:us-east-1:000000000000:user-pool-*": cognito-idp:*`}
+	escape := func(statement string) string {
+		return strings.NewReplacer("$", `\u0024`, "{aws", `\u007Baws`, "aws:", `aws\u003a`, "/team", `\/team`).Replace(statement)
+	}
 	for name, test := range map[string]struct {
 		statements   []string
 		current, old []string
 	}{
+		"a condition with an escaped variable":  {[]string{escape(variable)}, create, nil},
+		"resources with an escaped variable":    {[]string{escape(pools)}, parts, nil},
+		"a refusal with an escaped variable":    {[]string{plain, escape(refusal)}, create, nil},
+		"an escaped variable that nobody knows": {[]string{escape(strings.Replace(variable, "aws:RequestedRegion", "aws:SourceIp", 1))}, nil, nil},
+		"an escaped refusal for some resources": {[]string{plain, escape(strings.Replace(literal, "${*}", "${aws:PrincipalTag/team}", 1))}, nil, nil},
+		"an escaped backslash":                  {[]string{plain, strings.Replace(literal, "$", `\\u0024`, 1)}, create, create},
 		"no variable":                           {[]string{plain}, create, create},
 		"a condition with a variable":           {[]string{variable}, create, nil},
 		"resources with a variable":             {[]string{pools}, parts, nil},
