@@ -417,6 +417,37 @@ func (d readingDesk) reopen(roots func() (*x509.CertPool, error)) readingDesk {
 	return d
 }
 
+// soon returns the next value of a channel. A test ends here if there is none.
+func soon[T any](t *testing.T, what string, values <-chan T) (value T) {
+	t.Helper()
+	select {
+	case value = <-values:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("%s: nothing after ten seconds", what)
+	}
+	return value
+}
+
+// repaired waits until nothing is left to put back.
+func (d readingDesk) repaired() {
+	d.t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		d.signIn.repair.Wait()
+	}()
+	soon(d.t, "the end of the repairs", done)
+}
+
+// asksForCode reports whether the triggers of a sign-in have run. Its next
+// reservation is the one for the code.
+func (d readingDesk) asksForCode() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	ran := d.sources()
+	return len(ran) != 0 && strings.Contains(ran[len(ran)-1], " Post")
+}
+
 func (d readingDesk) serve(r *http.Request) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
 	d.signIn.ServeHTTP(w, r)
@@ -1164,7 +1195,7 @@ func TestAnUnfinishedUserIsRemovedBeforeTheNextSignIn(t *testing.T) {
 		d.mu.Lock()
 		clear(d.broken)
 		d.mu.Unlock()
-		if returned(t, <-done).Get("code") == "" || d.users[libraryReader]["sub"] != "sub-2" {
+		if returned(t, soon(t, "the next sign-in", done)).Get("code") == "" || d.users[libraryReader]["sub"] != "sub-2" {
 			t.Errorf("%s: users %v", name, d.users)
 		}
 	}
@@ -1228,10 +1259,14 @@ func TestOnlyACompleteDescriptionOfTheUserCounts(t *testing.T) {
 func TestASignInHoldsItsUserUntilItHasTheCode(t *testing.T) {
 	d := openReadingDesk(t)
 	d.client.WriteAttributes = []string{"email"}
-	reached, go_ := make(chan struct{}, 2), make(chan struct{})
+	reached, held := make(chan struct{}, 2), make(chan struct{})
+	release := sync.OnceFunc(func() { close(held) })
+	t.Cleanup(release)
 	d.asks = func() {
-		reached <- struct{}{}
-		<-go_
+		if d.asksForCode() {
+			reached <- struct{}{}
+			<-held
+		}
 	}
 	begin := func(address string) chan *httptest.ResponseRecorder {
 		login := d.begin(libraryQuery())
@@ -1241,7 +1276,7 @@ func TestASignInHoldsItsUserUntilItHasTheCode(t *testing.T) {
 		return done
 	}
 	first := begin("one@example.invalid")
-	<-reached
+	soon(t, "the first sign-in", reached)
 	second := begin("two@example.invalid")
 	select {
 	case <-reached:
@@ -1253,8 +1288,8 @@ func TestASignInHoldsItsUserUntilItHasTheCode(t *testing.T) {
 		t.Errorf("during the first sign-in: ran %v, user %v", d.sources(), d.users[libraryReader])
 	}
 	d.mu.Unlock()
-	close(go_)
-	if returned(t, <-first).Get("code") == "" || returned(t, <-second).Get("code") == "" || d.users[libraryReader]["email"] != "two@example.invalid" || len(d.signIn.busy) != 0 {
+	release()
+	if returned(t, soon(t, "the first code", first)).Get("code") == "" || returned(t, soon(t, "the second code", second)).Get("code") == "" || d.users[libraryReader]["email"] != "two@example.invalid" || len(d.signIn.busy) != 0 {
 		t.Errorf("users %v, busy %v", d.users, d.signIn.busy)
 	}
 }
@@ -1270,7 +1305,7 @@ func TestSignInsOfOneUserRunAfterEachOther(t *testing.T) {
 	}
 	login := d.begin(libraryQuery())
 	request := hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: "reader-1"}, nil))
-	done := make(chan *httptest.ResponseRecorder)
+	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() { done <- d.serve(request) }()
 	select {
 	case w := <-done:
@@ -1286,7 +1321,7 @@ func TestSignInsOfOneUserRunAfterEachOther(t *testing.T) {
 	d.users[libraryReader] = map[string]string{"sub": "first", "identities": `[{"userId":"reader-1","providerName":"OperatorDirectory"}]`}
 	d.mu.Unlock()
 	release()
-	if returned(t, <-done).Get("code") == "" || d.imports != 0 || d.sources()[0] != "guard PreAuthentication_Authentication" || len(d.signIn.busy) != 0 {
+	if returned(t, soon(t, "the second sign-in", done)).Get("code") == "" || d.imports != 0 || d.sources()[0] != "guard PreAuthentication_Authentication" || len(d.signIn.busy) != 0 {
 		t.Fatalf("%d imports, ran %v", d.imports, d.sources())
 	}
 	if release, err = d.signIn.hold(t.Context(), user); err != nil {
@@ -1340,7 +1375,7 @@ func TestFederatedSignInAlwaysRestoresMFA(t *testing.T) {
 		d.mu.Lock()
 		d.broken, d.forgets = map[string]error{}, nil
 		d.mu.Unlock()
-		d.signIn.repair.Wait()
+		d.repaired()
 		if mode, mark, reserved := state(); mode != "ON" || mark != "" || reserved {
 			t.Fatalf("%s: not repaired: mfa %s, mark %q, reserved %v", name, mode, mark, reserved)
 		}
@@ -1400,7 +1435,7 @@ func TestOnlyAMarkedPoolGetsItsRequirementBack(t *testing.T) {
 			clear(d.broken)
 		}
 		d.mu.Unlock()
-		d.signIn.repair.Wait()
+		d.repaired()
 		if d.mfa != "OPTIONAL" || d.tags[PoolMFATag] != tc.value || d.reserved {
 			t.Errorf("%s: mfa %s, tags %v, reserved %v", name, d.mfa, d.tags, d.reserved)
 		}
@@ -1449,7 +1484,7 @@ func TestOnlyAMarkedPoolGetsItsRequirementBack(t *testing.T) {
 	d.during = nil
 	clear(d.broken)
 	d.mu.Unlock()
-	if d.signIn.repair.Wait(); d.reserved || len(d.tags) != 0 || d.mfa != "ON" {
+	if d.repaired(); d.reserved || len(d.tags) != 0 || d.mfa != "ON" {
 		t.Errorf("after the repair: mfa %s, tags %v, reserved %v", d.mfa, d.tags, d.reserved)
 	}
 }
@@ -1489,7 +1524,7 @@ func TestAChangeDuringAConfigurationReadIsKept(t *testing.T) {
 			return nil
 		}
 		w := d.answer(d.begin(libraryQuery()), nil)
-		d.signIn.repair.Wait()
+		d.repaired()
 		if w.Code != tc.status || d.mfa != tc.mode || d.tags[PoolMFATag] != tc.mark || !slices.Equal(d.modes, tc.changes) || d.reserved {
 			t.Errorf("%s: status %d, mfa %s, tags %v, changes %v, reserved %v", name, w.Code, d.mfa, d.tags, d.modes, d.reserved)
 		}
@@ -1558,7 +1593,7 @@ func TestAModeSetDuringTheMarkingIsKept(t *testing.T) {
 			return nil
 		}
 		d.answer(d.begin(libraryQuery()), nil)
-		d.signIn.repair.Wait()
+		d.repaired()
 		if d.mfa != tc.mode || len(d.tags) != 0 || len(d.modes) != 0 || d.reserved || failed != (tc.fail != "") {
 			t.Errorf("%s: mfa %s, tags %v, changes %v, reserved %v", name, d.mfa, d.tags, d.modes, d.reserved)
 		}
@@ -1609,12 +1644,14 @@ func TestABlockedRedirectHoldsNoLock(t *testing.T) {
 		d := openReadingDesk(t)
 		r := request(d)
 		browser := blockedBrowser{httptest.NewRecorder(), make(chan struct{}), make(chan struct{})}
+		release := sync.OnceFunc(func() { close(browser.release) })
+		t.Cleanup(release)
 		served := make(chan struct{})
 		go func() {
 			defer close(served)
 			d.signIn.ServeHTTP(browser, r)
 		}()
-		<-browser.writing
+		soon(t, name, browser.writing)
 		waited := make(chan struct{})
 		go func() {
 			defer close(waited)
@@ -1629,9 +1666,9 @@ func TestABlockedRedirectHoldsNoLock(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Errorf("%s: another user waits for this browser", name)
 		}
-		close(browser.release)
-		<-served
-		<-waited
+		release()
+		soon(t, "the end of the redirect", served)
+		soon(t, "the other user", waited)
 		if browser.Code != http.StatusFound {
 			t.Errorf("%s: status %d %s", name, browser.Code, browser.Body)
 		}

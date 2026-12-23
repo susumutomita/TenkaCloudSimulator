@@ -404,7 +404,7 @@ func TestEveryPathToThePoolsWaitsForARepair(t *testing.T) {
 		}
 		// The next attempt succeeds, and whoever waits goes on.
 		d.set(func() { d.fails["Restore"] = false })
-		if w := <-waiting; w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "code-of-Directory_bob") {
+		if w := soon(t, name, waiting); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "code-of-Directory_bob") {
 			t.Errorf("%s: the waiting sign-in got %d %s", name, w.Code, w.Body)
 		}
 		for way, call := range ways {
@@ -450,7 +450,7 @@ func TestALateImportDoesNotBlockTheNextSignIn(t *testing.T) {
 				d.users, d.job = users, "Stopped"
 			}
 		})
-		w := <-done
+		w := soon(t, name, done)
 		if users == nil && (w.Code != http.StatusOK || d.users["Directory_ann"]["sub"] != "sub-2") ||
 			users != nil && (w.Code != http.StatusBadRequest || d.users["Directory_ann"]["sub"] != "theirs" || !strings.Contains(w.Body.String(), "without its identity")) {
 			t.Errorf("%s: status %d %s, users %v", name, w.Code, w.Body, d.users)

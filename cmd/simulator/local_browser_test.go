@@ -200,13 +200,22 @@ func TestTheSignInListenerFinishesAChange(t *testing.T) {
 		time.Sleep(100 * time.Millisecond) // the restoration
 		restored = true
 	}), certificate)
+	t.Cleanup(func() { _ = stop() })
 	leaf, err := x509.ParseCertificate(certificate.Certificate[0])
 	if err != nil {
 		t.Fatal(err)
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(leaf)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}, DisableKeepAlives: true}}
+	client := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}, DisableKeepAlives: true}}
+	wait := func(what string, end <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-end:
+		case <-time.After(20 * time.Second):
+			t.Fatalf("%s: nothing after twenty seconds", what)
+		}
+	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -214,11 +223,11 @@ func TestTheSignInListenerFinishesAChange(t *testing.T) {
 			_ = response.Body.Close()
 		}
 	}()
-	<-started
+	wait("the sign-in", started)
 	if err := stop(); err != nil || !restored {
 		t.Fatalf("stopped before the restoration: %v", err)
 	}
-	<-done
+	wait("the answer", done)
 	if _, err := net.Dial("tcp4", l.Addr().String()); err == nil {
 		t.Fatal("the address is still open")
 	}

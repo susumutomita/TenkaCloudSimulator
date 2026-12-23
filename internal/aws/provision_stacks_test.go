@@ -2017,19 +2017,28 @@ func TestQuestionsAboutStacksLookForTheQueueOnce(t *testing.T) {
 	f := newFakeEmulator(t)
 	f.queues = f.queues[:1]
 	routes := provisioningRoutes(t, f)
+	settled := func() {
+		t.Helper()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			routes.channel.workers.Wait()
+		}()
+		soon(t, "the end of the look for a queue", done)
+	}
 	for range 3 {
 		for _, action := range []string{"DescribeStacks", "DescribeStackEvents"} {
 			if w := operatorCall(t, routes, url.Values{"Action": {action}, "StackName": {"s"}}); w.Code != http.StatusOK {
 				t.Fatalf("%d %s", w.Code, w.Body)
 			}
 		}
-		routes.channel.workers.Wait()
+		settled()
 	}
 	if looks := f.called("GetQueueUrl"); looks != 1 || f.called("CreateQueue") != 0 {
 		t.Errorf("looked %d times, calls %v", looks, f.calls)
 	}
 	_ = routes.channel.expect(t.Context(), "eu-west-1", url.Values{"Action": {"DescribeStacks"}}, nil)
-	routes.channel.workers.Wait()
+	settled()
 	if looks := f.called("GetQueueUrl"); looks != 2 {
 		t.Errorf("looked %d times", looks)
 	}

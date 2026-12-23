@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,25 +11,34 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
 )
 
+// deskRole is what an emulator says about the import role.
+type deskRole struct {
+	trust   string   // its trust policy
+	purpose string   // its description
+	policy  string   // its permissions, if it has any
+	inline  []string // its other inline policies
+	managed string   // its attached policies, as XML
+	extra   string   // more fields of the role, as XML
+}
+
 // importDesk is an emulator that runs one user import job.
 type importDesk struct {
 	pools emulatorPools
+	mu    sync.Mutex // guards calls, which has a call as soon as it arrives
 	calls []string
+	turn  sync.Mutex // one answer at a time reads and changes the rest
 	file  string
 	// The answers of a test.
-	exists  bool                            // whether the role exists
-	trust   string                          // its trust policy
-	purpose string                          // its description
-	policy  string                          // its permissions, if it has any
-	inline  []string                        // its other inline policies
-	managed string                          // its attached policies, as XML
-	extra   string                          // more fields of the role, as XML
+	exists  bool   // whether the role exists
+	refuses string // another reason why IAM does not create it
+	deskRole
 	address func(host string) string        // where the file goes; empty for the emulator itself
 	fails   string                          // operation that fails, or "gone" for a deleted pool
 	created string                          // more fields of a new job
@@ -58,7 +68,12 @@ func openImportDesk(t *testing.T) *importDesk {
 		} else if operation == "" {
 			operation = form.Get("Action")
 		}
+		d.mu.Lock()
 		d.calls = append(d.calls, operation)
+		d.mu.Unlock()
+		// A caller who leaves can ask again before the first answer is complete.
+		d.turn.Lock()
+		defer d.turn.Unlock()
 		if d.asked != nil {
 			d.asked(operation, d)
 		}
@@ -87,9 +102,9 @@ func openImportDesk(t *testing.T) *importDesk {
 			if form.Get("RoleName") != importRole || !strings.Contains(form.Get("AssumeRolePolicyDocument"), "cognito-idp.amazonaws.com") {
 				t.Errorf("role %v", form)
 			}
-			if d.exists {
+			if d.exists || d.refuses != "" {
 				w.WriteHeader(http.StatusConflict)
-				_, _ = io.WriteString(w, "<ErrorResponse><Error><Code>EntityAlreadyExists</Code></Error></ErrorResponse>")
+				_, _ = io.WriteString(w, "<ErrorResponse><Error><Code>"+cmp.Or(d.refuses, "EntityAlreadyExists")+"</Code></Error></ErrorResponse>")
 				return
 			}
 			d.trust, d.purpose = form.Get("AssumeRolePolicyDocument"), form.Get("Description")
@@ -155,8 +170,19 @@ func shorten(t *testing.T, wait *time.Duration, to time.Duration) {
 	t.Cleanup(func() { *wait = before })
 }
 
+// importPatience ends an import whose job never ends.
+const importPatience = 10 * time.Second
+
 func (d *importDesk) add(ctx context.Context) (bool, error) {
+	ctx, stop := context.WithTimeout(ctx, importPatience)
+	defer stop()
 	return d.pools.Import(ctx, "us-east-1_Archive", []byte("cognito:username\nreader\n"))
+}
+
+func (d *importDesk) end(ctx context.Context) (bool, error) {
+	ctx, stop := context.WithTimeout(ctx, importPatience)
+	defer stop()
+	return d.pools.EndImport(ctx, "us-east-1_Archive", "import-1")
 }
 
 func TestAnImportWaitsForItsJob(t *testing.T) {
@@ -175,23 +201,23 @@ func TestAnImportUsesOnlyItsOwnRole(t *testing.T) {
 	const attached = "<member><PolicyName>Audit</PolicyName><PolicyArn>arn:aws:iam::000000000000:policy/Audit</PolicyArn></member>"
 	const boundary = "<PermissionsBoundary><PermissionsBoundaryArn>arn:aws:iam::000000000000:policy/Audit</PermissionsBoundaryArn></PermissionsBoundary>"
 	for name, tc := range map[string]struct {
-		role             importDesk
+		role             deskRole
 		accepted, writes bool
 	}{
-		"as Tenka made it":                {importDesk{trust: importTrust, purpose: importPurpose, policy: importPolicy}, true, false},
-		"in another notation":             {importDesk{trust: strings.NewReplacer("[{", "{", "}]", "}").Replace(importTrust), policy: importPolicy}, true, false},
-		"without its rights":              {importDesk{trust: importTrust, purpose: importPurpose}, true, true},
-		"of somebody else, without any":   {importDesk{trust: importTrust, purpose: "Imports the staff"}, false, false},
-		"without rights or a description": {importDesk{trust: importTrust}, false, false},
-		"with other rights":               {importDesk{trust: importTrust, purpose: importPurpose, policy: other}, false, false},
-		"with one other policy":           {importDesk{trust: importTrust, purpose: importPurpose, inline: []string{"audit"}}, false, false},
-		"with one policy more":            {importDesk{trust: importTrust, purpose: importPurpose, policy: importPolicy, inline: []string{"audit"}}, false, false},
-		"with one later policy more":      {importDesk{trust: importTrust, purpose: importPurpose, policy: importPolicy, inline: []string{"network"}}, false, false},
-		"with an attached policy":         {importDesk{trust: importTrust, purpose: importPurpose, policy: importPolicy, managed: attached}, false, false},
-		"with only an attached policy":    {importDesk{trust: importTrust, purpose: importPurpose, managed: attached}, false, false},
-		"with a boundary":                 {importDesk{trust: importTrust, purpose: importPurpose, policy: importPolicy, extra: boundary}, false, false},
-		"with another trust":              {importDesk{trust: other, purpose: importPurpose, policy: importPolicy}, false, false},
-		"with a damaged trust":            {importDesk{trust: "%zz", purpose: importPurpose, policy: importPolicy}, false, false},
+		"as Tenka made it":                {deskRole{trust: importTrust, purpose: importPurpose, policy: importPolicy}, true, false},
+		"in another notation":             {deskRole{trust: strings.NewReplacer("[{", "{", "}]", "}").Replace(importTrust), policy: importPolicy}, true, false},
+		"without its rights":              {deskRole{trust: importTrust, purpose: importPurpose}, true, true},
+		"of somebody else, without any":   {deskRole{trust: importTrust, purpose: "Imports the staff"}, false, false},
+		"without rights or a description": {deskRole{trust: importTrust}, false, false},
+		"with other rights":               {deskRole{trust: importTrust, purpose: importPurpose, policy: other}, false, false},
+		"with one other policy":           {deskRole{trust: importTrust, purpose: importPurpose, inline: []string{"audit"}}, false, false},
+		"with one policy more":            {deskRole{trust: importTrust, purpose: importPurpose, policy: importPolicy, inline: []string{"audit"}}, false, false},
+		"with one later policy more":      {deskRole{trust: importTrust, purpose: importPurpose, policy: importPolicy, inline: []string{"network"}}, false, false},
+		"with an attached policy":         {deskRole{trust: importTrust, purpose: importPurpose, policy: importPolicy, managed: attached}, false, false},
+		"with only an attached policy":    {deskRole{trust: importTrust, purpose: importPurpose, managed: attached}, false, false},
+		"with a boundary":                 {deskRole{trust: importTrust, purpose: importPurpose, policy: importPolicy, extra: boundary}, false, false},
+		"with another trust":              {deskRole{trust: other, purpose: importPurpose, policy: importPolicy}, false, false},
+		"with a damaged trust":            {deskRole{trust: "%zz", purpose: importPurpose, policy: importPolicy}, false, false},
 	} {
 		d := openImportDesk(t)
 		d.exists, d.trust, d.purpose, d.policy, d.inline, d.managed, d.extra = true, tc.role.trust, tc.role.purpose, tc.role.policy, tc.role.inline, tc.role.managed, tc.role.extra
@@ -290,7 +316,7 @@ func TestAnImportReportsWhatBecameOfTheUser(t *testing.T) {
 		}
 		d = openImportDesk(t)
 		d.states = append(slices.Clone(before), state)
-		if got := outcome(d.pools.EndImport(t.Context(), "us-east-1_Archive", "import-1")); got != want || len(d.states) != 1 || d.calls[1] != "StopUserImportJob" {
+		if got := outcome(d.end(t.Context())); got != want || len(d.states) != 1 || d.calls[1] != "StopUserImportJob" {
 			t.Errorf("after a stop, %s: %s", state, got)
 		}
 		// The browser leaves during the wait.
@@ -327,6 +353,11 @@ func TestAnImportEndsWithItsFailure(t *testing.T) {
 			t.Errorf("%s: went on with %v", operation, d.calls)
 		}
 	}
+	d := openImportDesk(t)
+	d.refuses = "LimitExceeded"
+	if _, err := d.add(t.Context()); err == nil || !slices.Equal(d.calls, []string{"CreateRole"}) {
+		t.Errorf("went on without a role: %v, calls %v", err, d.calls)
+	}
 	for _, unreadable := range []string{"ListRolePolicies", "ListAttachedRolePolicies", "GetRolePolicy"} {
 		d := openImportDesk(t)
 		d.exists, d.trust, d.purpose, d.policy, d.fails = true, importTrust, importPurpose, importPolicy, unreadable
@@ -352,9 +383,7 @@ func TestAnImportTrustsOnlyTheDescriptionOfItsJob(t *testing.T) {
 	} {
 		for way, call := range map[string]func(d *importDesk) (bool, error){
 			"import": func(d *importDesk) (bool, error) { return d.add(t.Context()) },
-			"end": func(d *importDesk) (bool, error) {
-				return d.pools.EndImport(t.Context(), "us-east-1_Archive", "import-1")
-			},
+			"end":    func(d *importDesk) (bool, error) { return d.end(t.Context()) },
 		} {
 			d := openImportDesk(t)
 			d.states = []string{other, `"Status":"InProgress"`, `"Status":"Succeeded","SkippedUsers":1`}
@@ -421,7 +450,7 @@ func TestAnUnclearStartIsSettledByAnotherOne(t *testing.T) {
 	// A pool that is gone has no job any more.
 	d := openImportDesk(t)
 	d.fails = "gone"
-	if got := outcome(d.pools.EndImport(t.Context(), "us-east-1_Archive", "import-1")); got != "ResourceNotFoundException" {
+	if got := outcome(d.end(t.Context())); got != "ResourceNotFoundException" {
 		t.Errorf("without its pool: %s", got)
 	}
 	// A job that has not started has no end, whatever the stop answers.
@@ -471,6 +500,8 @@ func TestAnImportAwaitsTheAnswerToItsStart(t *testing.T) {
 		if operation == "StartUserImportJob" {
 			leave()
 			time.Sleep(100 * time.Millisecond)
+			seen.mu.Lock()
+			defer seen.mu.Unlock()
 			if last := seen.calls[len(seen.calls)-1]; last != operation {
 				t.Errorf("%s was sent before the start had its answer", last)
 			}

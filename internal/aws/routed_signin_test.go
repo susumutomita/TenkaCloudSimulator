@@ -34,6 +34,13 @@ func signInEmulator(t *testing.T, answer func(w http.ResponseWriter, r *http.Req
 	return &localEmulator{host: server.Listener.Addr().String(), key: "EMULATORONLY", secret: "synthetic", transport: server.Client().Transport.(*http.Transport)}
 }
 
+// enterPools waits for a turn at the pools, but not without end.
+func enterPools(t *testing.T, emulator *localEmulator) (release func(), err error) {
+	brief, done := context.WithTimeout(t.Context(), 20*time.Second)
+	defer done()
+	return emulator.pools.read(brief)
+}
+
 func TestFederationRouteNeedsItsNeighbours(t *testing.T) {
 	complete := []string{"*=aws-emulator", "browser.endpoints=aws-emulator", "cloudfront.viewers=aws-emulator"}
 	for name, tc := range map[string]struct {
@@ -196,7 +203,9 @@ func TestRoutedPoolCallsWaitForASignIn(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		done := make(chan string)
+		release = sync.OnceFunc(release)
+		t.Cleanup(release)
+		done := make(chan string, 1)
 		go func() {
 			w := httptest.NewRecorder()
 			done <- fmt.Sprint(call(w), w.Code)
@@ -209,7 +218,7 @@ func TestRoutedPoolCallsWaitForASignIn(t *testing.T) {
 		case <-time.After(50 * time.Millisecond):
 		}
 		release()
-		if answer := <-done; answer != "true 200" || <-called != "ListUserPools" {
+		if answer := soon(t, name, done); answer != "true 200" || soon(t, name, called) != "ListUserPools" {
 			t.Fatalf("the waiting call of the %s was lost: %s", name, answer)
 		}
 	}
@@ -302,8 +311,9 @@ func TestTheNextProcessRestoresEveryInterruptedPool(t *testing.T) {
 	if err := routes.RestorePools(); err != nil {
 		t.Fatal(err)
 	}
+	defer routes.Close()
 	// Nobody uses a pool before its requirement is back.
-	release, err := routes.emulator.pools.read(t.Context())
+	release, err := enterPools(t, routes.emulator)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,9 +351,9 @@ func TestTheNextProcessNeedsACompleteLookAtThePools(t *testing.T) {
 		if err := routes.RestorePools(); err != nil {
 			t.Fatal(err)
 		}
-		brief, done := context.WithTimeout(t.Context(), 10*time.Second)
-		release, err := routes.emulator.pools.read(brief)
-		if done(); err != nil {
+		t.Cleanup(routes.Close)
+		release, err := enterPools(t, routes.emulator)
+		if err != nil {
 			t.Fatalf("%s: %v, calls %q", name, err, i.calls)
 		}
 		i.mu.Lock()
@@ -379,9 +389,7 @@ func TestASlowPoolInventoryIsRepairedToItsLastPool(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer routes.Close()
-	brief, done := context.WithTimeout(t.Context(), 20*time.Second)
-	defer done()
-	release, err := routes.emulator.pools.read(brief)
+	release, err := enterPools(t, routes.emulator)
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if err != nil {
@@ -411,14 +419,19 @@ func TestTheNextProcessLeavesAPoolWithoutItsMark(t *testing.T) {
 		if err := routes.RestorePools(); err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(routes.Close)
+		started := time.Now()
 		for failed := false; !failed; time.Sleep(time.Millisecond) {
+			if time.Since(started) > 20*time.Second {
+				t.Fatalf("%s: the repair does not try to restore the requirement", name)
+			}
 			i.mu.Lock()
 			if failed = i.broken["SetUserPoolMfaConfig"] < 1<<20; failed {
 				i.marks[pool], i.broken = mark, nil
 			}
 			i.mu.Unlock()
 		}
-		release, err := routes.emulator.pools.read(t.Context())
+		release, err := enterPools(t, routes.emulator)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -491,7 +504,9 @@ func TestACompositeStackWaitsForASignIn(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		done := make(chan error)
+		release = sync.OnceFunc(release)
+		t.Cleanup(release)
+		done := make(chan error, 1)
 		go func() { done <- call(plan, emulator) }()
 		select {
 		case err := <-done:
@@ -502,7 +517,7 @@ func TestACompositeStackWaitsForASignIn(t *testing.T) {
 		mode = "ON"
 		mu.Unlock()
 		release()
-		if err := <-done; err != nil {
+		if err := soon(t, name, done); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
