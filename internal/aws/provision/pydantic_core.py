@@ -668,8 +668,8 @@ def _shows_urls():
         return os.environ.get('PYDANTIC_ERRORS_INCLUDE_URL', '1').lower() in ('1', 'true')
     try:
         _warnings.warn('PYDANTIC_ERRORS_OMIT_URL is deprecated, use PYDANTIC_ERRORS_INCLUDE_URL instead', DeprecationWarning, 2)
-    except Exception as exc:  # a filter that turns warnings into errors
-        _not_too_deep(exc)
+    except Exception:  # a filter that turns warnings into errors
+        pass
     return not old
 
 
