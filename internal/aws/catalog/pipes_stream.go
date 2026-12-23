@@ -31,6 +31,7 @@ END;`
 const (
 	pipesStreamBatch  = kinesisPageRecords
 	pipesRetryBackoff = 60 // seconds, the longest pause before a failed batch is read again
+	pipesShards       = 1000
 )
 
 // pipesShard is the stored position of one shard; end is the last record of
@@ -109,6 +110,9 @@ func (p *pipe) openStream() error {
 	shards, err := kinesisShardCount(stream)
 	if err != nil {
 		return err
+	}
+	if shards > pipesShards {
+		return pipesRefuse("The stream has %d shards; the simulator reads streams of at most %d.", shards, pipesShards)
 	}
 	kind, at, err := p.q.pipesStart(p.row.Document)
 	if err != nil {
