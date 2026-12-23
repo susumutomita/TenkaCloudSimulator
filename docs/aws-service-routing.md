@@ -984,9 +984,10 @@ same name. So Tenka goes by the `sub` of the user that the sign-in found or
 created. Before each group of changes to a user, before the removal of a user
 and before step 4, Tenka reads the user again. If the `sub` is another one or
 the user is gone, Tenka changes, links and removes nobody, and the sign-in ends
-with HTTP 409. From that look to the last change of the group, requests to user
-pools through the simulator wait. Cognito has no conditional change, so a
-request that goes directly to the emulator can still replace the user in
+with HTTP 409. That also holds if Tenka finds it while it removes the user of a
+failed first sign-in. From that look to the last change of the group, requests
+to user pools through the simulator wait. Cognito has no conditional change, so
+a request that goes directly to the emulator can still replace the user in
 between. A change can also reach the emulator after Tenka stopped waiting for
 its answer, which it does after ten seconds.
 

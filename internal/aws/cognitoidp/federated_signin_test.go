@@ -1208,15 +1208,14 @@ func TestAUserWhoReplacesTheOneOfASignInKeepsEverything(t *testing.T) {
 		prepare func(d readingDesk)
 		mail    string
 		moments int // at which others can act once the user exists
-		status  int
 	}{
-		"created":                    {simple, "two@example.invalid", 3, http.StatusConflict},
-		"imported":                   {func(readingDesk) {}, "two@example.invalid", 4, http.StatusConflict},
-		"returning":                  {known, "two@example.invalid", 4, http.StatusConflict},
-		"returning without a change": {known, "one@example.invalid", 4, http.StatusConflict},
-		"losing an attribute":        {known, "", 4, http.StatusConflict},
-		"created, but not linked":    {func(d readingDesk) { simple(d); unlinked(d) }, "two@example.invalid", 2, 0},
-		"imported, but not linked":   {unlinked, "two@example.invalid", 3, 0},
+		"created":                    {simple, "two@example.invalid", 3},
+		"imported":                   {func(readingDesk) {}, "two@example.invalid", 4},
+		"returning":                  {known, "two@example.invalid", 4},
+		"returning without a change": {known, "one@example.invalid", 4},
+		"losing an attribute":        {known, "", 4},
+		"created, but not linked":    {func(d readingDesk) { simple(d); unlinked(d) }, "two@example.invalid", 2},
+		"imported, but not linked":   {unlinked, "two@example.invalid", 3},
 	} {
 		for moment := 1; moment <= tc.moments; moment++ {
 			d := openReadingDesk(t)
@@ -1243,11 +1242,8 @@ func TestAUserWhoReplacesTheOneOfASignInKeepsEverything(t *testing.T) {
 				act()
 			}
 			w := d.answer(d.begin(libraryQuery()), nil, mailbox(tc.mail))
-			if status := cmp.Or(tc.status, w.Code); w.Code != status || w.Code == http.StatusOK || !maps.Equal(d.users[libraryReader], other) || len(d.passwords) != 0 || seen < moment {
+			if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "replaced or removed this user") || !maps.Equal(d.users[libraryReader], other) || len(d.passwords) != 0 || seen < moment {
 				t.Errorf("%s, replaced at moment %d of %d: status %d %s, user %v, %d passwords", name, moment, seen, w.Code, w.Body, d.users[libraryReader], len(d.passwords))
-			}
-			if tc.status != 0 && !strings.Contains(w.Body.String(), "replaced or removed this user") {
-				t.Errorf("%s, replaced at moment %d: %s", name, moment, w.Body)
 			}
 		}
 	}
@@ -1271,51 +1267,60 @@ func TestAFailedSignUpRemovesOnlyItsOwnUser(t *testing.T) {
 			return answer
 		}
 	}
+	const unlinked, foreign = "Delete that user if an interrupted first sign-in has left it", "another user with the name of this federated user"
 	for name, tc := range map[string]struct {
 		during func(l *library, operation string) error
-		kept   int
-		status int // other than 502
+		status int
+		kept   string // the sub of the user who stays, if any
+		next   string // what the next sign-in says; empty for a code
 	}{
-		"replaced before the link": {on("AdminLinkProviderForUser", appears(map[string]string{"sub": "other"}, failed)), 1, 0},
+		"replaced before the link": {on("AdminLinkProviderForUser", appears(map[string]string{"sub": "other"}, failed)), http.StatusConflict, "other", unlinked},
 		"removed before the link": {on("AdminLinkProviderForUser", func(l *library) error {
 			delete(l.users, libraryReader)
 			return failed
-		}), 0, 0},
+		}), http.StatusConflict, "", ""},
 		"no answer to the link": {on("AdminLinkProviderForUser", func(l *library) error {
 			l.users[libraryReader]["identities"] = readerIdentity
 			return failed
-		}), 0, 0},
+		}), http.StatusBadGateway, "", ""},
 		"no answer to the look at the user": {func(l *library, operation string) error {
 			if user := l.users[libraryReader]; operation == "AdminGetUser" && user["identities"] != "" {
 				delete(user, "identities")
 				return failed
 			}
 			return nil
-		}, 0, 0},
+		}, http.StatusBadGateway, "", ""},
 		"replaced after the link": {func(l *library, operation string) error {
 			if user := l.users[libraryReader]; operation == "AdminGetUser" && user["identities"] != "" {
 				user["sub"] = "other"
 			}
 			return nil
-		}, 1, http.StatusConflict},
+		}, http.StatusConflict, "other", ""},
 		// Somebody else can have made each of these users.
-		"no answer to the creation":         {on("AdminCreateUser", appears(map[string]string{"sub": "other"}, failed)), 1, 0},
-		"an internal error of the creation": {on("AdminCreateUser", appears(map[string]string{"sub": "other"}, OwnerFailure{"InternalErrorException", ""})), 1, 0},
-		"a linked user after no answer":     {on("AdminCreateUser", appears(map[string]string{"sub": "other", "identities": "[]"}, failed)), 1, 0},
-		"a user that exists":                {on("AdminCreateUser", appears(map[string]string{"sub": "other"}, OwnerFailure{"UsernameExistsException", ""})), 1, 0},
+		"no answer to the creation":         {on("AdminCreateUser", appears(map[string]string{"sub": "other"}, failed)), http.StatusBadGateway, "other", unlinked},
+		"an internal error of the creation": {on("AdminCreateUser", appears(map[string]string{"sub": "other"}, OwnerFailure{"InternalErrorException", ""})), http.StatusBadGateway, "other", unlinked},
+		"a linked user after no answer":     {on("AdminCreateUser", appears(map[string]string{"sub": "other", "identities": readerIdentity}, failed)), http.StatusBadGateway, "other", ""},
+		"an empty list after no answer":     {on("AdminCreateUser", appears(map[string]string{"sub": "other", "identities": "[]"}, failed)), http.StatusBadGateway, "other", foreign},
+		"a user that exists":                {on("AdminCreateUser", appears(map[string]string{"sub": "other"}, OwnerFailure{"UsernameExistsException", ""})), http.StatusBadGateway, "other", unlinked},
 	} {
 		d := openReadingDesk(t)
 		d.pool["LambdaConfig"] = map[string]any{}
 		d.during = func(operation string) error { return tc.during(d.library, operation) }
-		if w := d.answer(d.begin(libraryQuery()), nil); w.Code != cmp.Or(tc.status, http.StatusBadGateway) || len(d.users) != tc.kept || len(d.passwords) != 0 {
-			t.Errorf("%s: status %d, users %v", name, w.Code, d.users)
+		if w := d.answer(d.begin(libraryQuery()), nil); w.Code != tc.status || d.users[libraryReader]["sub"] != tc.kept || (d.users[libraryReader] != nil) != (tc.kept != "") || len(d.passwords) != 0 {
+			t.Errorf("%s: status %d %s, users %v", name, w.Code, w.Body, d.users)
 		}
 		// The next sign-in works, or says what to do about the user.
 		d.during = nil
 		w := d.answer(d.begin(libraryQuery()), nil)
-		if user := d.users[libraryReader]; tc.kept == 0 && w.Code != http.StatusOK || tc.kept == 1 && (w.Code != http.StatusBadRequest || user["sub"] != "other") && user["identities"] == "" ||
-			user["identities"] == "" && !strings.Contains(w.Body.String(), "Delete that user if an interrupted first sign-in has left it") {
-			t.Errorf("%s: the next sign-in got %d %s, user %v", name, w.Code, w.Body, user)
+		if sub := d.users[libraryReader]["sub"]; sub != cmp.Or(tc.kept, "sub-2") {
+			t.Errorf("%s: the next sign-in left the user %q", name, sub)
+		}
+		if tc.next == "" {
+			if returned(t, w).Get("code") == "" {
+				t.Errorf("%s: the next sign-in got no code", name)
+			}
+		} else if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), tc.next) || len(d.passwords) != 0 {
+			t.Errorf("%s: the next sign-in got %d %s", name, w.Code, w.Body)
 		}
 	}
 	// An answer without the sub does not say which user it means.

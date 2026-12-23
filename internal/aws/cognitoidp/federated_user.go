@@ -235,7 +235,12 @@ func (f *FederatedSignIn) signIn(ctx context.Context, pool userPool, domain stri
 		}
 		f.repair.Go(func() {
 			defer release()
-			Retry(f.repairs, bounded(open.remove))
+			Retry(f.repairs, bounded(func(ctx context.Context) error {
+				if err := open.remove(ctx); !errors.Is(err, errReplaced) {
+					return err
+				}
+				return nil // Nothing of this sign-in is left.
+			}))
 		})
 	}()
 	call := triggerCall{pool: pool.Id, client: query.Get("client_id"), user: name}
