@@ -454,6 +454,11 @@ missing feature, delete the two statements.
 
 `GetTemplate` returns your original text of a template that Tenka changed. The
 changed template carries it, sealed with the operator's key of the emulator. A
+transform, such as `AWS::LanguageExtensions`, makes another text of the changed
+template. A question that names no `TemplateStage` then reads the stage
+`Original`, too, with the credentials of its caller, and returns your text. The
+stage `Processed` returns what the stack really has: the result of the transform
+with the extra resources of Tenka. A
 template that needed no change comes back as the emulator returns it, with a
 question mark in the place of each character outside ASCII. The requests of a
 stack have a seal of the same key. If you replace that key, `GetTemplate` returns

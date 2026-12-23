@@ -329,10 +329,18 @@ func (t *Template) each(selected []string, visit func(id, kind string, resource,
 	return nil
 }
 
-// Untagged reports a scalable target of the template without tags.
+// Untagged reports a scalable target of the template without tags. Render moves
+// them to a helper.
 func (t *Template) Untagged(id string) bool {
-	resource := fields(t.resources[id])
-	return resource["Type"] == targetType && fields(resource["Properties"])["Tags"] == nil
+	resource, helper := fields(t.resources[id]), fields(t.resources[id+TagsSuffix])
+	return resource["Type"] == targetType && fields(resource["Properties"])["Tags"] == nil && helper["Type"] != TagsType
+}
+
+// Prepared reports whether a text says that Render wrote it. Only Original shows
+// whether that is true.
+func Prepared(text []byte) bool {
+	document, err := decode(text)
+	return err == nil && fields(document["Metadata"])[metadataKey] != nil
 }
 
 // CheckMetadata refuses metadata that Render would replace.

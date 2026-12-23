@@ -651,7 +651,7 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		http.Error(w, "Local AWS Emulator unavailable", 502)
 		return true
 	}
-	return routes.relayResponse(w, r, resp, s, body)
+	return routes.relayResponse(w, r, resp, s, signer{routes.emulator.key, routes.emulator.secret, ""}, body)
 }
 
 // prepareStack returns the body to send for a CloudFormation request, and gets
@@ -704,7 +704,7 @@ func (h *heldResponse) send() {
 	}
 }
 
-func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, r *http.Request, resp *http.Response, s sdkSignature, body []byte) bool {
+func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, r *http.Request, resp *http.Response, s sdkSignature, caller signer, body []byte) bool {
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.StatusCode != 304 {
 		http.Error(w, "Local AWS Emulator redirect refused", 502)
@@ -724,7 +724,12 @@ func (routes *ServiceRoutes) relayResponse(w http.ResponseWriter, r *http.Reques
 	if s.service == "cloudformation" && resp.StatusCode == http.StatusOK {
 		if fields, _ := url.ParseQuery(string(body)); fields.Get("Action") == "GetTemplate" {
 			// The stack can come from an earlier policy.
-			if restored := restoreTemplate(response, routes.emulator.secret); !bytes.Equal(restored, response) {
+			restored, err := routes.emulator.restoreTemplate(resp.Request.Context(), caller, s.region, fields, response)
+			if err != nil {
+				http.Error(w, "Local AWS Emulator unavailable", 502)
+				return true
+			}
+			if !bytes.Equal(restored, response) {
 				response = restored
 				resp.Header.Del("Content-Length")
 			}

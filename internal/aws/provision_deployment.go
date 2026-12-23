@@ -801,7 +801,7 @@ func (c *provisionChannel) untagTarget(ctx context.Context, region string, reque
 	var target stackResource
 	if err := c.poll(ctx, func(ctx context.Context) error {
 		// Only a template and a resource that one attempt read whole decide.
-		read, err := c.statedTemplate(ctx, region, request.StackId)
+		read, err := c.currentTemplate(ctx, region, request.StackId)
 		if err != nil {
 			return err
 		}
@@ -827,19 +827,16 @@ func (c *provisionChannel) untagTarget(ctx context.Context, region string, reque
 	return c.scaling(ctx, region, "UntagResource", map[string]any{"ResourceARN": arn, "TagKeys": keys}, nil)
 }
 
-// statedTemplate reads the template of a stack as its author wrote it.
-func (c *provisionChannel) statedTemplate(ctx context.Context, region, stack string) (*provision.Template, error) {
+// currentTemplate reads the template of a stack with everything that Tenka and
+// the transforms of the emulator added.
+func (c *provisionChannel) currentTemplate(ctx context.Context, region, stack string) (*provision.Template, error) {
 	var answer struct {
 		Text string `xml:"GetTemplateResult>TemplateBody"`
 	}
 	if err := c.describe(ctx, region, "GetTemplate", stack, &answer); err != nil {
 		return nil, err
 	}
-	source := []byte(answer.Text)
-	if original, ok := provision.Original(source, c.emulator.secret); ok {
-		source = original
-	}
-	template, err := provision.Parse(source, region)
+	template, err := provision.Parse([]byte(answer.Text), region)
 	if err != nil {
 		return nil, provision.NewFault("UntagResource", "StackId", "the template of the stack cannot be read")
 	}

@@ -1397,13 +1397,14 @@ func TestDroppedTagsLeaveTheTarget(t *testing.T) {
 		template, target, state string
 		calls                   []string
 	}{
-		"dropped":        {testTemplate(scale("")), listed(provision.TargetType, "UPDATE_COMPLETE", target), "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", untag},
-		"replaced":       {testTemplate(scale("")), listed(provision.TargetType, "UPDATE_COMPLETE", "table/u|d|n"), "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", nil},
-		"another type":   {testTemplate(scale("")), listed("AWS::SNS::Topic", "UPDATE_COMPLETE", target), "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", nil},
-		"stack deletion": {testTemplate(scale(`,"Tags":[{"Key":"a","Value":"1"}]`)), listed(provision.TargetType, "DELETE_COMPLETE", target), "DELETE_IN_PROGRESS", nil},
-		"no target":      {testTemplate(`"T":{"Type":"AWS::SNS::Topic"}`), "", "DELETE_IN_PROGRESS", nil},
-		"ending":         {testTemplate(scale("")), listed(provision.TargetType, "DELETE_IN_PROGRESS", target), "DELETE_IN_PROGRESS", nil},
-		"nobody asks":    {testTemplate(scale("")), listed(provision.TargetType, "UPDATE_COMPLETE", target), "UPDATE_COMPLETE", nil},
+		"dropped":             {testTemplate(scale("")), listed(provision.TargetType, "UPDATE_COMPLETE", target), "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", untag},
+		"replaced":            {testTemplate(scale("")), listed(provision.TargetType, "UPDATE_COMPLETE", "table/u|d|n"), "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", nil},
+		"moved to the helper": {testTemplate(scale(""), `"ScaleTenkaTags":{"Type":"`+provision.TagsType+`"}`), listed(provision.TargetType, "UPDATE_COMPLETE", target), "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", nil},
+		"another type":        {testTemplate(scale("")), listed("AWS::SNS::Topic", "UPDATE_COMPLETE", target), "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", nil},
+		"stack deletion":      {testTemplate(scale(`,"Tags":[{"Key":"a","Value":"1"}]`)), listed(provision.TargetType, "DELETE_COMPLETE", target), "DELETE_IN_PROGRESS", nil},
+		"no target":           {testTemplate(`"T":{"Type":"AWS::SNS::Topic"}`), "", "DELETE_IN_PROGRESS", nil},
+		"ending":              {testTemplate(scale("")), listed(provision.TargetType, "DELETE_IN_PROGRESS", target), "DELETE_IN_PROGRESS", nil},
+		"nobody asks":         {testTemplate(scale("")), listed(provision.TargetType, "UPDATE_COMPLETE", target), "UPDATE_COMPLETE", nil},
 	} {
 		s := newDeploymentStage(t)
 		s.state, s.resources = test.state, map[string]string{"ScaleTenkaTags": listed(provision.TagsType, "DELETE_IN_PROGRESS", target+"|tags")}
