@@ -78,12 +78,16 @@ verify-assets:
 structure:
 	$(MAKE) -j2 --output-sync=target structure-go structure-web
 
+SERVICE_TABLE := docs/aws-catalog-services.md
+
 # One set of build flags, so that vet and the build share the compiled packages.
 structure-go: export CGO_ENABLED = 0
 structure-go: export GOFLAGS := $(GOFLAGS) -trimpath
 structure-go:
 	$(MAKE) format-check build
 	$(PYTHON) test/ci/starts.py $(BINARY)
+	@./$(BINARY) --print-aws-catalog-services | cmp - $(SERVICE_TABLE) || { \
+		echo '$(SERVICE_TABLE) differs from the specifications. Run: ./$(BINARY) --print-aws-catalog-services > $(SERVICE_TABLE)'; exit 1; }
 	$(MAKE) vet
 	$(GO) mod verify
 

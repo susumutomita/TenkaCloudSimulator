@@ -7,14 +7,20 @@ import (
 	"strings"
 )
 
-// OpenAPI renders each reviewed provider as an OpenAPI 3.1 document derived
-// only from its embedded official subset.
-func (e *Engine) OpenAPI() map[string]map[string]any {
-	out := map[string]map[string]any{}
+// Reference returns the files of the served API reference by name: index.json
+// and one OpenAPI document for each provider. Each is rendered when it is called.
+func (e *Engine) Reference() map[string]func() any {
+	files := map[string]func() any{"index.json": func() any {
+		index := []map[string]any{}
+		for _, d := range e.Describe() {
+			index = append(index, map[string]any{"model": d.Namespace, "title": d.Title + " (" + d.Namespace + " " + d.APIVersion + ")", "operations": len(d.Operations), "official": d.Official})
+		}
+		return index
+	}}
 	for _, p := range e.order {
-		out[p.spec.Namespace] = e.openAPI(p)
+		files[p.spec.Namespace+".json"] = func() any { return e.openAPI(p) }
 	}
-	return out
+	return files
 }
 
 var errorResponses = map[string]string{
@@ -25,6 +31,8 @@ var errorResponses = map[string]string{
 	"409": "Conflict, QuotaExceeded, InvalidResourceLocation or an in-use reference.",
 }
 
+// openAPI renders one reviewed provider as an OpenAPI 3.1 document derived only
+// from its embedded official subset.
 func (e *Engine) openAPI(p *boundProvider) map[string]any {
 	paths := map[string]any{}
 	schemas := map[string]any{}

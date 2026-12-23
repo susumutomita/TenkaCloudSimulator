@@ -1,6 +1,6 @@
 # AWS service catalog: services
 
-Generated from the reviewed specifications by `CATALOG_WRITE_DOCS=1 go test ./internal/aws/catalog`. Every other official operation of each service returns HTTP 501 `UnknownOperationException`.
+Generated from the reviewed specifications by `dist/tenkacloud-simulator --print-aws-catalog-services`. Every other official operation of each service returns HTTP 501 `UnknownOperationException`.
 
 | Service | Issues | Protocol | Implemented / official operations | Implemented operations | Bounds |
 | --- | --- | --- | --- | --- | --- |
