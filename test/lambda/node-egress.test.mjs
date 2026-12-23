@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {EventEmitter} from "node:events";
+import {readFileSync} from "node:fs";
 import Module, {createRequire} from "node:module";
 import test, {beforeEach} from "node:test";
 
@@ -327,15 +328,16 @@ test("the end of the call budget is an error, not a wait", async () => {
 });
 
 // The stand-in for a container image asks again and again until the image has
-// its answer. Tenka answers each request after 38 seconds, and its way is slow here.
-const standIn = async (seconds, event) => {
+// its answer. Tenka answers each request after this time. Its way can take seconds.
+const answerTime = Number(/imageAnswerTime\s+= (\d+) \* time\.Second/.exec(readFileSync(new URL("../../internal/aws/function_containers.go", import.meta.url), "utf8"))[1]);
+const standIn = async (seconds, event, way = 0.25) => {
   objects.set("hosts.json", Buffer.from('["function-images.tenka.internal"]').toString("base64"));
   const asked = [];
   tenka = (message, reply) => {
     const stored = message.stored && objects.get(`${session}/${message.id}/request`);
     if (!queues.has(replies(message))) setTimeout(() => queues.set(replies(message), []), 200);
     asked.push([new URL(message.url).pathname, JSON.parse(Buffer.from(stored || message.body, "base64"))]);
-    const at = Math.min(clock + 41_000, seconds * 1000);
+    const at = Math.min(clock + (answerTime + way) * 1000, seconds * 1000);
     const answer = at < seconds * 1000 ? {running: true} : {payload: "high tide"};
     due = {at, arrive: () => reply({status: 200, body: Buffer.from(JSON.stringify(answer)).toString("base64")})};
   };
@@ -345,10 +347,13 @@ const standIn = async (seconds, event) => {
 };
 
 test("a container image can work for 15 minutes", async () => {
-  const {asked, answer} = await standIn(899, {tide: 1});
-  assert.equal(answer, "high tide");
-  assert.deepEqual([asked[0][0], asked[0][1].event, asked.slice(1).every(([path, {id}]) => path === "/wait" && id === "event-1")], ["/invoke", {tide: 1}, true]);
-  assert.ok(budget >= 16, `${256 - budget} calls`);
+  for (const way of [0.25, 1, 2.25, 3, 5, 10]) {
+    [clock, budget] = [0, 256];
+    const {asked, answer} = await standIn(899, {tide: 1}, way);
+    assert.equal(answer, "high tide");
+    assert.deepEqual([asked[0][0], asked[0][1].event, asked.slice(1).every(([path, {id}]) => path === "/wait" && id === "event-1")], ["/invoke", {tide: 1}, true]);
+    assert.ok(budget >= 8, `${256 - budget} calls`);
+  }
 });
 
 test("a container image gets the largest event", async () => {

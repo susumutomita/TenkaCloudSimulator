@@ -577,6 +577,42 @@ func TestFunctionEgressSendsAtMostOnce(t *testing.T) {
 	}
 }
 
+// A question of a stand-in can wait behind other requests. The function still
+// gets the answer in time, and never misses a result that is there.
+func TestAQuestionAboutAnImageThatWaited(t *testing.T) {
+	c := newEgressCloud(t)
+	egress := egressRoutes(t, c, http.NotFoundHandler(), nil)
+	for name, test := range map[string]struct {
+		waited      time.Duration
+		ended       bool
+		least, most time.Duration
+		want        string
+	}{
+		"most of the time": {imageAnswerTime - time.Second, false, 800 * time.Millisecond, 10 * time.Second, `{"running":true}`},
+		"all the time":     {imageAnswerTime + time.Second, false, 0, 10 * time.Second, `{"running":true}`},
+		"a result":         {imageAnswerTime + time.Second, true, 0, 10 * time.Second, `{"payload":"high tide"}`},
+	} {
+		for range 10 {
+			call := &imageCall{done: make(chan struct{}), taken: make(chan struct{}), answer: imageAnswer{Payload: []byte(`"high tide"`)}}
+			if test.ended {
+				close(call.done)
+			}
+			egress.images = &FunctionContainers{ctx: t.Context(), change: make(chan struct{}), calls: map[string]*imageCall{"us-east-1 AROATESTROLE0001 reports-export event-1": call}}
+			begun := time.Now()
+			egress.answer("us-east-1", egressTestSender, begun.Add(-test.waited), parsedMessage(t, testMessage(func(m map[string]any) {
+				m["method"], m["url"], m["body"] = "POST", "https://"+provision.ImageHost+"/wait", []byte(`{"id":"event-1"}`)
+			})))
+			took, reply := time.Since(begun), c.reply(egressTestSender, testEnvironment)
+			if took < test.least || took > test.most || string(reply.Body) != test.want {
+				t.Fatalf("%s: %s after %v: %+v", name, reply.Body, took, reply)
+			}
+			if !test.ended {
+				break
+			}
+		}
+	}
+}
+
 func TestFunctionEgressReportsUnreachableHosts(t *testing.T) {
 	c := newEgressCloud(t)
 	egress := egressRoutes(t, c, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }), nil)
