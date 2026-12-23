@@ -991,6 +991,12 @@ a request that goes directly to the emulator can still replace the user in
 between. A change can also reach the emulator after Tenka stopped waiting for
 its answer, which it does after ten seconds.
 
+Somebody else can also change a returning user while `PreAuthentication` runs.
+Tenka then compares the mapped attributes with the user as they are after the
+trigger. The mapped values win, and `PostAuthentication` gets the attributes
+that the pool has after the update. If the user was disabled or lost the link to
+the identity in the meantime, the sign-in is refused.
+
 For step 4 Tenka fills in the emulator's sign-in page. The page must arrive
 completely with status 200 and have one form. That form posts to the address of
 the page. Its query can leave out parameters of the sign-in, as the emulator does

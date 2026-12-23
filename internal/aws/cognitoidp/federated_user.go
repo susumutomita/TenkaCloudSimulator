@@ -328,33 +328,47 @@ func enroll(ctx context.Context, pools ReservedPools, call triggerCall, who fede
 	}, nil)
 }
 
-// recognize lets a known user sign in again and brings the mapped attributes
-// up to date. The functions see the values of this assertion.
-func (f *FederatedSignIn) recognize(ctx context.Context, triggers poolTriggers, call triggerCall, own poolAttribute, who federatedUser, user poolUser) error {
-	if user.attributes["identities"] == "" {
-		return refuse("The user pool has a user with the name of this federated user, but without its identity. Delete that user if an interrupted first sign-in has left it, and start the sign-in again.")
+// signedInAs returns what a sign-in changes in the attributes of a known user,
+// and all of them after that. It refuses a user who may not sign in.
+func (u poolUser) signedInAs(who federatedUser) (changed, all map[string]string, err error) {
+	if u.attributes["identities"] == "" {
+		return nil, nil, refuse("The user pool has a user with the name of this federated user, but without its identity. Delete that user if an interrupted first sign-in has left it, and start the sign-in again.")
 	}
-	if !user.linkedTo(who) {
-		return refuse("The user pool has another user with the name of this federated user.")
+	if !u.linkedTo(who) {
+		return nil, nil, refuse("The user pool has another user with the name of this federated user.")
 	}
-	if !user.enabled {
-		return refuse("The user is disabled.")
+	if !u.enabled {
+		return nil, nil, refuse("The user is disabled.")
 	}
-	changed, current := map[string]string{}, maps.Clone(user.attributes)
+	changed, all = map[string]string{}, maps.Clone(u.attributes)
 	for name, value := range who.attributes {
-		if value != user.attributes[name] {
-			changed[name], current[name] = value, value
+		if value != u.attributes[name] {
+			changed[name], all[name] = value, value
 		}
 		if value == "" {
-			delete(current, name)
+			delete(all, name)
 		}
 	}
-	call.attributes = externalAttributes(current)
-	err := f.run(ctx, triggers.PreAuthentication, "PreAuthentication", "PreAuthentication_Authentication", call, map[string]any{"validationData": map[string]string{}}, map[string]any{})
+	return changed, externalAttributes(all), nil
+}
+
+// recognize lets a known user sign in again and brings the mapped attributes
+// up to date. The functions see the values of this assertion. Others can change
+// the user during the first function, so the user is looked at again after it.
+func (f *FederatedSignIn) recognize(ctx context.Context, triggers poolTriggers, call triggerCall, own poolAttribute, who federatedUser, user poolUser) (err error) {
+	if _, call.attributes, err = user.signedInAs(who); err != nil {
+		return err
+	}
+	err = f.run(ctx, triggers.PreAuthentication, "PreAuthentication", "PreAuthentication_Authentication", call, map[string]any{"validationData": map[string]string{}}, map[string]any{})
 	if err != nil {
 		return err
 	}
-	err = f.change(ctx, call, own, func(ctx context.Context, pools ReservedPools, _ *poolUser) error {
+	err = f.change(ctx, call, own, func(ctx context.Context, pools ReservedPools, current *poolUser) error {
+		changed, all, err := current.signedInAs(who)
+		if err != nil {
+			return err
+		}
+		call.attributes = all
 		return setAttributes(ctx, pools, call, changed)
 	})
 	if err != nil {

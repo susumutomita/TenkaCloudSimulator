@@ -1071,6 +1071,56 @@ func TestFederatedSignInUpdatesOnlyWhatChanged(t *testing.T) {
 	}
 }
 
+// Others can change a user while a trigger decides about the sign-in. What the
+// sign-in changes, and what the last trigger sees, comes from the user as they
+// are after that.
+func TestAChangeOfTheUserDuringATriggerCounts(t *testing.T) {
+	set := func(name, value string) func(readingDesk) {
+		return func(d readingDesk) { d.users[libraryReader][name] = value }
+	}
+	for name, tc := range map[string]struct {
+		mail   string // that the pool has and the provider sends
+		change func(readingDesk)
+		want   map[string]string
+	}{
+		"a mapped value is replaced":              {"one@example.invalid", set("email", "theirs@example.invalid"), map[string]string{"email": "one@example.invalid"}},
+		"a mapped value is removed":               {"one@example.invalid", func(d readingDesk) { delete(d.users[libraryReader], "email") }, map[string]string{"email": "one@example.invalid"}},
+		"a value that the provider has withdrawn": {"", set("email", "theirs@example.invalid"), nil},
+		"an attribute without a mapping":          {"one@example.invalid", set("nickname", "Reader"), map[string]string{"email": "one@example.invalid", "nickname": "Reader"}},
+	} {
+		d := openReadingDesk(t)
+		returned(t, d.answer(d.begin(libraryQuery()), nil, mailbox(tc.mail)))
+		d.triggered = func(source string) {
+			if source == "PreAuthentication_Authentication" {
+				tc.change(d)
+			}
+		}
+		if returned(t, d.answer(d.begin(libraryQuery()), nil, mailbox(tc.mail))).Get("code") == "" {
+			t.Errorf("%s: no code", name)
+		}
+		seen := d.events[len(d.events)-1]
+		attributes := seen["request"].(map[string]any)["userAttributes"].(map[string]any)
+		for _, attribute := range []string{"email", "nickname"} {
+			value, _ := attributes[attribute].(string)
+			if got := d.users[libraryReader][attribute]; got != tc.want[attribute] || value != got || seen["triggerSource"] != "PostAuthentication_Authentication" {
+				t.Errorf("%s: the pool has the %s %q and %s saw %q", name, attribute, got, seen["triggerSource"], value)
+			}
+		}
+	}
+	for name, change := range map[string]func(readingDesk){
+		"disabled":         func(d readingDesk) { d.disabled[libraryReader] = true },
+		"without the link": func(d readingDesk) { delete(d.users[libraryReader], "identities") },
+	} {
+		d := openReadingDesk(t)
+		returned(t, d.answer(d.begin(libraryQuery()), nil, mailbox("one@example.invalid")))
+		clear(d.passwords)
+		d.triggered = func(string) { change(d) }
+		if w := d.answer(d.begin(libraryQuery()), nil, mailbox("two@example.invalid")); w.Code != http.StatusBadRequest || d.users[libraryReader]["email"] != "one@example.invalid" || len(d.passwords) != 0 {
+			t.Errorf("%s: status %d %s, user %v", name, w.Code, w.Body, d.users[libraryReader])
+		}
+	}
+}
+
 func TestFederatedSignInEndsWhenTheBrowserLeaves(t *testing.T) {
 	d := openReadingDesk(t)
 	login := d.begin(libraryQuery())
