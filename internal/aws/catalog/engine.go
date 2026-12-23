@@ -230,6 +230,9 @@ type Config struct {
 	// QuickSightObject reads one bounded object of the native S3 store in the
 	// caller's transaction for a Quick Sight SPICE ingestion.
 	QuickSightObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
+	// LatticeLambda is the trusted native Lambda composition of VPC Lattice
+	// LAMBDA target groups. nil refuses to register a target.
+	LatticeLambda *LatticeLambda
 }
 
 // binding joins one reviewed specification with its official model.
@@ -1404,7 +1407,7 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 		if err != nil {
 			err = q.latticeFault(err)
 		} else {
-			q.latticeOutput(output)
+			err = q.latticeOutput(output)
 		}
 	}
 	if err != nil {

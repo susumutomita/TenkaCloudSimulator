@@ -278,6 +278,9 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DMS = aws.LocalDMS()
 	catalogConfig.A2IOutput = aws.LocalA2IOutput
 	catalogConfig.FleetWise = aws.LocalFleetWise
+	// The gateway that runs functions is composed after the catalog.
+	var gateway *aws.Gateway
+	catalogConfig.LatticeLambda = aws.LatticeLambda(func() *aws.Gateway { return gateway })
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay
 	catalogConfig.SavingsPlans = options.SavingsPlans
 	catalogConfig.DevOpsGuru = options.DevOpsGuru
@@ -329,7 +332,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			return nil, nil, err
 		}
 	}
-	gateway := &aws.Gateway{Notifications: notifications, CognitoUserPools: cognitoUserPools, CognitoResourceAccount: localCognitoAccount, SimpleDB: simpleDB, SimpleDBScope: simpledb.Scope{Account: "000000000000", Region: "us-east-1"}, AutoScalingPlans: autoScalingPlans, BedrockRuntime: options.BedrockRuntime, ELB: elb, CloudFront: cloudFront, Route53: route53, WAF: waf, SNS: snsTopics, CloudWatchLogs: cloudWatchLogs, CloudWatchMetrics: metrics, Secrets: secrets, DynamoDB: dynamodb, KMS: keys, APIGateway: apiGateway, LambdaPermissions: lambdaPermissions, Store: store, S3: s3, Identities: identities, Parameters: parameters, Queues: queues, Stacks: stacks, Lambdas: lambdas, Roles: roles, Documents: documents}
+	gateway = &aws.Gateway{Notifications: notifications, CognitoUserPools: cognitoUserPools, CognitoResourceAccount: localCognitoAccount, SimpleDB: simpleDB, SimpleDBScope: simpledb.Scope{Account: "000000000000", Region: "us-east-1"}, AutoScalingPlans: autoScalingPlans, BedrockRuntime: options.BedrockRuntime, ELB: elb, CloudFront: cloudFront, Route53: route53, WAF: waf, SNS: snsTopics, CloudWatchLogs: cloudWatchLogs, CloudWatchMetrics: metrics, Secrets: secrets, DynamoDB: dynamodb, KMS: keys, APIGateway: apiGateway, LambdaPermissions: lambdaPermissions, Store: store, S3: s3, Identities: identities, Parameters: parameters, Queues: queues, Stacks: stacks, Lambdas: lambdas, Roles: roles, Documents: documents}
 	gateway.Support = support
 	if options.commandAPI != nil {
 		gateway.Commands = options.commandAPI()

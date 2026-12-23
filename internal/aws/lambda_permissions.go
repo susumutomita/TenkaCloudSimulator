@@ -92,9 +92,9 @@ func (s *LambdaPermissionStore) Add(ctx context.Context, region, name, sid, prin
 }
 func addTx(ctx context.Context, tx *sql.Tx, region, name, sid, principal, action, source, revision string) (LambdaResourceStatement, error) {
 	var err error
-	service := principal == "apigateway.amazonaws.com" && localAPISource(region, source) || principal == lambdaELBPrincipal && localELBSource(region, source)
-	if !lambdaStatementID.MatchString(sid) || !service || action != "lambda:InvokeFunction" {
-		return LambdaResourceStatement{}, apiFailure("InvalidParameterValueException", "Use a bounded local API Gateway or Elastic Load Balancing target group SourceArn and InvokeFunction permission.")
+	local := lambdaServiceSources[principal]
+	if !lambdaStatementID.MatchString(sid) || local == nil || !local(region, source) || action != "lambda:InvokeFunction" {
+		return LambdaResourceStatement{}, apiFailure("InvalidParameterValueException", "Use a bounded local API Gateway, Elastic Load Balancing target group or VPC Lattice target group SourceArn and InvokeFunction permission.")
 	}
 	policy, current, err := lambdaPolicyRead(ctx, tx, region, name)
 	if err != nil {
@@ -138,31 +138,32 @@ func (s *LambdaPermissionStore) AllowsAPI(ctx context.Context, region, name, sou
 	return lambdaPolicyAllowsAPI(policy, region, name, source), nil
 }
 func lambdaPolicyAllowsAPI(policy LambdaResourcePolicy, region, name, source string) bool {
-	if !localAPISource(region, source) || strings.ContainsAny(source, "*?") {
-		return false
-	}
-	for _, statement := range policy.Statement {
-		if statement.Effect != "Allow" || statement.Principal["Service"] != "apigateway.amazonaws.com" || statement.Action != "lambda:InvokeFunction" || statement.Resource != lambdaARN(region, name) {
-			continue
-		}
-		pattern := statement.Condition["ArnLike"]["AWS:SourceArn"]
-		if !localAPISource(region, pattern) {
-			continue
-		}
-		if core.Evaluate(core.Policy{Version: "2012-10-17", Statement: core.Statements{{Effect: "Allow", Action: core.StringList{"lambda:InvokeFunction"}, Resource: core.StringList{pattern}}}}, "lambda:InvokeFunction", source) == "allowed" {
-			return true
-		}
-	}
-	return false
+	return lambdaPolicyAllows(policy, region, name, lambdaAPIPrincipal, source)
 }
 
-const lambdaELBPrincipal = "elasticloadbalancing.amazonaws.com"
+const (
+	lambdaAPIPrincipal     = "apigateway.amazonaws.com"
+	lambdaELBPrincipal     = "elasticloadbalancing.amazonaws.com"
+	lambdaLatticePrincipal = "vpc-lattice.amazonaws.com"
+)
 
-// localELBSource admits a same-region local target group ARN or an ArnLike
-// pattern over target group names and IDs. No other ELB resource is a source.
-func localELBSource(region, source string) bool {
-	prefix := elbPrefix(region) + "targetgroup/"
-	rest, ok := strings.CutPrefix(source, prefix)
+// lambdaServiceSources names the service principals a function can be shared
+// with and the local SourceArn, or ArnLike pattern, each of them may carry.
+var lambdaServiceSources = map[string]func(region, source string) bool{
+	lambdaAPIPrincipal: localAPISource,
+	lambdaELBPrincipal: func(region, source string) bool {
+		return localTargetGroupSource(elbPrefix(region), source)
+	},
+	lambdaLatticePrincipal: func(region, source string) bool {
+		return localTargetGroupSource("arn:aws:vpc-lattice:"+region+":000000000000:", source)
+	},
+}
+
+// localTargetGroupSource admits a target group ARN under a service's local
+// prefix or an ArnLike pattern over target group names and IDs. No other
+// resource of the service is a source.
+func localTargetGroupSource(prefix, source string) bool {
+	rest, ok := strings.CutPrefix(source, prefix+"targetgroup/")
 	if !ok || rest == "" || len(source) > 1024 {
 		return false
 	}
@@ -174,18 +175,19 @@ func localELBSource(region, source string) bool {
 	return true
 }
 
-// lambdaPolicyAllowsELB requires an exact concrete target group source and a
-// matching Elastic Load Balancing service statement on this function.
-func lambdaPolicyAllowsELB(policy LambdaResourcePolicy, region, name, source string) bool {
-	if elbTGARNPattern.FindStringSubmatch(source) == nil || !localELBSource(region, source) || strings.ContainsAny(source, "*?") {
+// lambdaPolicyAllows requires a concrete local source and a statement of the
+// function's own resource policy that lets the service invoke it for that source.
+func lambdaPolicyAllows(policy LambdaResourcePolicy, region, name, principal, source string) bool {
+	local := lambdaServiceSources[principal]
+	if local == nil || !local(region, source) || strings.ContainsAny(source, "*?") {
 		return false
 	}
 	for _, statement := range policy.Statement {
-		if statement.Effect != "Allow" || statement.Principal["Service"] != lambdaELBPrincipal || statement.Action != "lambda:InvokeFunction" || statement.Resource != lambdaARN(region, name) {
+		if statement.Effect != "Allow" || statement.Principal["Service"] != principal || statement.Action != "lambda:InvokeFunction" || statement.Resource != lambdaARN(region, name) {
 			continue
 		}
 		pattern := statement.Condition["ArnLike"]["AWS:SourceArn"]
-		if !localELBSource(region, pattern) {
+		if !local(region, pattern) {
 			continue
 		}
 		if core.Evaluate(core.Policy{Version: "2012-10-17", Statement: core.Statements{{Effect: "Allow", Action: core.StringList{"lambda:InvokeFunction"}, Resource: core.StringList{pattern}}}}, "lambda:InvokeFunction", source) == "allowed" {
@@ -193,6 +195,12 @@ func lambdaPolicyAllowsELB(policy LambdaResourcePolicy, region, name, source str
 		}
 	}
 	return false
+}
+
+// lambdaPolicyAllowsELB requires an exact concrete target group source and a
+// matching Elastic Load Balancing service statement on this function.
+func lambdaPolicyAllowsELB(policy LambdaResourcePolicy, region, name, source string) bool {
+	return elbTGARNPattern.MatchString(source) && lambdaPolicyAllows(policy, region, name, lambdaELBPrincipal, source)
 }
 
 func (s *LambdaPermissionStore) Remove(ctx context.Context, region, name, sid, revision string) error {

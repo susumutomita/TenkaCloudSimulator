@@ -10,3 +10,10 @@ func ApplicationHeaders(input http.Header) (map[string]string, error) {
 	last, _, err := applicationHeaders(input)
 	return last, err
 }
+
+// ApplicationHeaderValues is the same projection with every value of a header
+// that was sent more than once.
+func ApplicationHeaderValues(input http.Header) (map[string][]string, error) {
+	_, all, err := applicationHeaders(input)
+	return all, err
+}
