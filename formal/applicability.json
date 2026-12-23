@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "477275a28346e0030affd492aa0f825c6c839fc2",
+  "base_sha": "996de80c4212e6b32278cca219d9dd4cae7a7df6",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -10,15 +10,398 @@
       "models": []
     },
     {
+      "path": "cmd/simulator/build_flags.go",
+      "sha256": "1ee8ca3fa4494371aa837860556a37ace4503dbbd2fff0449d193536fea67451",
+      "disposition": "modeled",
+      "reason": "Names the two images for builds in the help text.",
+      "models": [
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "LimitHolds",
+            "TimeoutEnds",
+            "TimedOutOnlyWhenLonger",
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning",
+            "DeletedWasComplete",
+            "NumbersNeverReused"
+          ],
+          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/companion.go",
+      "sha256": "c78964c4aa46f4ec59f26298e60bcde5cebd9f53d59fc5004c824e1938e38732",
+      "disposition": "modeled",
+      "reason": "Chooses the options of the existing routes that an operator leaves open, and prints them.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/companion_test.go",
+      "sha256": "80ca084f8be762dfaa99365bdbb026fd5515d5370a8c9312aae0d549420482ff",
+      "disposition": "modeled",
+      "reason": "Exercises the choices with and without an engine and with options of the operator.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/entra_graph.go",
+      "sha256": "7b5eedb624abf2920933711239d04794743a612b6841ee93eabaac3bad40caa4",
+      "disposition": "modeled",
+      "reason": "Serves the existing sign-in next to a simulator, with the reply addresses of its user pools.",
+      "models": [
+        {
+          "id": "EntraApplicationGrant",
+          "properties": [
+            "LocalDirectoryOnly",
+            "OperatorOnlyChanges",
+            "BoundReaderGrant",
+            "GrantBeforeToken",
+            "ClientCredentialsRequired",
+            "RemovalRevokes",
+            "ReadAuthority",
+            "TemplateAuthority",
+            "DiscardAuthority",
+            "ExactReadback",
+            "VerifiedBeforeOutput",
+            "UserReadAuthority"
+          ],
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. A directory next to a simulator that completes an AWS Emulator also grants a permission when a request needs it, on behalf of the operator who starts both; that mode is outside of this model. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+        },
+        {
+          "id": "EntraDirectorySAML",
+          "properties": [
+            "TrustedEnrollment",
+            "PatchAuthority",
+            "AssignmentAuthority",
+            "ResourceBinding",
+            "SignCurrent",
+            "SignAssigned",
+            "SignConfigured",
+            "SigningAuthority",
+            "ActivePin",
+            "PolicyAuthority",
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
+          ],
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+        },
+        {
+          "id": "EntraTenantSignIn",
+          "properties": [
+            "ConfigureAuthority",
+            "AssignAuthority",
+            "IdentifierUnique",
+            "OpenRegistered",
+            "SignIdentified",
+            "SignRegistered",
+            "SignAssigned",
+            "SignSelected",
+            "OwnKey",
+            "FormConsumed",
+            "FormKept",
+            "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
+            "CodeReplaced"
+          ],
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/entra_saml.go",
+      "sha256": "f868eb701760aef928b934799af2ff655f0cbb851d8b2fa6062d5c265ef2b847",
+      "disposition": "modeled",
+      "reason": "Takes the user of a neighbouring directory, and sends the browser to the listener that completes the sign-in.",
+      "models": [
+        {
+          "id": "LocalSSOSyntheticLifecycle",
+          "properties": [
+            "ExplicitOnly",
+            "ReadyAfterPrivateBootstrap",
+            "NoPublicCredentialValues",
+            "PinnedPromptOnly",
+            "OneShotPerFixture",
+            "IssuanceBoundToBrowserAndCode",
+            "ExactACSWitness",
+            "ACSConsumesPendingAndMarksReplay",
+            "BoundSingleExchange",
+            "AppRequiresVerifiedCallback",
+            "RetiredHasNoLiveState"
+          ],
+          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
+        },
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner",
+            "GatewayInventory",
+            "CredentialAdmission"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        },
+        {
+          "id": "EntraDirectorySAML",
+          "properties": [
+            "TrustedEnrollment",
+            "PatchAuthority",
+            "AssignmentAuthority",
+            "ResourceBinding",
+            "SignCurrent",
+            "SignAssigned",
+            "SignConfigured",
+            "SigningAuthority",
+            "ActivePin",
+            "PolicyAuthority",
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
+          ],
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/local_signin.go",
+      "sha256": "a8e665d20872711708784719c05f3161bb4a21859224b677eb043263395ba57f",
+      "disposition": "modeled",
+      "reason": "Writes the address of the emulator next to the one of the sign-in.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/main.go",
+      "sha256": "d3d5e8b63e06b8580df8420a185a09dd87382026683ceb75e26153151aad36db",
+      "disposition": "modeled",
+      "reason": "Completes the options of a start that names only the emulator, before the existing admission checks.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        },
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        },
+        {
+          "id": "CloudFrontViewerRouting",
+          "properties": [
+            "ExplicitOptIn",
+            "CurrentInventory",
+            "ReadOnly",
+            "ExactDistribution",
+            "NoViewerCredentials"
+          ],
+          "limits": "Checks observed inventory, local opt-in and forwarding at discrete reconciliation boundaries. Assumes parsed inputs and classified requests. Excludes XML, TLS, socket scheduling, concurrent in-flight requests, polling delay and origin authorization."
+        },
+        {
+          "id": "EntraApplicationGrant",
+          "properties": [
+            "LocalDirectoryOnly",
+            "OperatorOnlyChanges",
+            "BoundReaderGrant",
+            "GrantBeforeToken",
+            "ClientCredentialsRequired",
+            "RemovalRevokes",
+            "ReadAuthority",
+            "TemplateAuthority",
+            "DiscardAuthority",
+            "ExactReadback",
+            "VerifiedBeforeOutput",
+            "UserReadAuthority"
+          ],
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. A directory next to a simulator that completes an AWS Emulator also grants a permission when a request needs it, on behalf of the operator who starts both; that mode is outside of this model. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/neighbours_test.go",
+      "sha256": "b6161c60c50ea796c676ac402da44a05252d80baa1351e36a87ff0767d56fe83",
+      "disposition": "modeled",
+      "reason": "Exercises programs that share a user, and a sign-in of a service provider of the emulator.",
+      "models": [
+        {
+          "id": "EntraTenantSignIn",
+          "properties": [
+            "ConfigureAuthority",
+            "AssignAuthority",
+            "IdentifierUnique",
+            "OpenRegistered",
+            "SignIdentified",
+            "SignRegistered",
+            "SignAssigned",
+            "SignSelected",
+            "OwnKey",
+            "FormConsumed",
+            "FormKept",
+            "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
+            "CodeReplaced"
+          ],
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/support_test.go",
+      "sha256": "26fd2851a9393397328cca6251db216d55755415e65e24aa2c0521c3639fb5b6",
+      "disposition": "modeled",
+      "reason": "Expects both images for builds.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
       "path": "docs/aws-service-routing.md",
-      "sha256": "9d97cca2fc6d6defea9ef0511552becd0b478628e38718f107ae8c96d8717d21",
+      "sha256": "2ab2e94b16cb9d614f010706247fd41cc40d7a7cd24281b16c5002d911f28f0c",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "702b11119ce57aad22ce464b3823b25fad9e064cfeff6d411d277027517494d0",
+      "sha256": "b27e40174e8b8f8ab729349dc8b2c4fc27cc83fc0ee34c818d906392a6557d85",
+      "disposition": "documentation",
+      "reason": "Documents the behavior without changing it.",
+      "models": []
+    },
+    {
+      "path": "docs/azure-entra-local-saml.md",
+      "sha256": "9c45edaef899ce80ebd4f126064c868b606d39d0c78bd8d7ed8dfbe9f15e8fac",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -32,16 +415,126 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "b253f7f9ee35171f8186cb87ee8a17826fe7aceba6852ff6d2412ff01e0b4da1",
+      "sha256": "17d2060fef8a264b7beccadd37b429fb89bdc6d53ad064a9cefb36701179d062",
       "disposition": "formal-infrastructure",
-      "reason": "Adds the new file to the scope of its model.",
+      "reason": "Adds the new files to the scopes of their models and names what the models leave out.",
       "models": []
     },
     {
-      "path": "internal/aws/cloudfront_names_test.go",
-      "sha256": "17d0f609f6ec04552625247ba6021085309499d796a8b4fc85f821907c62f0a6",
+      "path": "internal/aws/browser_endpoints.go",
+      "sha256": "599e06b4ec3e8239722609788b822361de2857c2cde1143ee99afeb87c8a29a4",
       "disposition": "modeled",
-      "reason": "Exercises the ID of a WAF resource next to the name of a distribution.",
+      "reason": "Names only the distributions that need a name.",
+      "models": [
+        {
+          "id": "CloudFrontViewerRouting",
+          "properties": [
+            "ExplicitOptIn",
+            "CurrentInventory",
+            "ReadOnly",
+            "ExactDistribution",
+            "NoViewerCredentials"
+          ],
+          "limits": "Checks observed inventory, local opt-in and forwarding at discrete reconciliation boundaries. Assumes parsed inputs and classified requests. Excludes XML, TLS, socket scheduling, concurrent in-flight requests, polling delay and origin authorization."
+        },
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner",
+            "GatewayInventory",
+            "CredentialAdmission"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/build_containers.go",
+      "sha256": "632d661aea44fde343d7c80322f8fd34e992e414bab18fcc4ceadc287b64fff3",
+      "disposition": "modeled",
+      "reason": "Chooses the image by the name of the project image, and waits until it is built.",
+      "models": [
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "LimitHolds",
+            "TimeoutEnds",
+            "TimedOutOnlyWhenLonger",
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning",
+            "DeletedWasComplete",
+            "NumbersNeverReused"
+          ],
+          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/build_host.go",
+      "sha256": "447c5a8fbf24d234e88e33e2f5ecaccf22b9ae4f1df35a086f4e9da02ad9e85b",
+      "disposition": "modeled",
+      "reason": "Knows the distributions that have a name.",
+      "models": [
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "LimitHolds",
+            "TimeoutEnds",
+            "TimedOutOnlyWhenLonger",
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning",
+            "DeletedWasComplete",
+            "NumbersNeverReused"
+          ],
+          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cloudfront_names.go",
+      "sha256": "b412d18f1d0ac5043263a575083a1fdc77a3e5fe79faab7ed7af82f824fb72cb",
+      "disposition": "modeled",
+      "reason": "Gives a name to no, some or all distributions.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -69,10 +562,79 @@
       ]
     },
     {
-      "path": "internal/aws/cognitoidp/federated_signin.go",
-      "sha256": "2c00588dcc11c4a8438f7f4f3176b62c721e3d74f7aa4adadd89098b15aa9f5c",
+      "path": "internal/aws/cloudfront_names_test.go",
+      "sha256": "41001fda3150e1ffab158af486a196b585c58e2eecc8e6264a1774937c86a773",
       "disposition": "modeled",
-      "reason": "Accepts one more parameter that has no effect on the sign-in.",
+      "reason": "Exercises the ID of a WAF resource next to the name of a distribution, and distributions without a name.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        },
+        {
+          "id": "CloudFrontViewerRouting",
+          "properties": [
+            "ExplicitOptIn",
+            "CurrentInventory",
+            "ReadOnly",
+            "ExactDistribution",
+            "NoViewerCredentials"
+          ],
+          "limits": "Checks observed inventory, local opt-in and forwarding at discrete reconciliation boundaries. Assumes parsed inputs and classified requests. Excludes XML, TLS, socket scheduling, concurrent in-flight requests, polling delay and origin authorization."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cloudfront_viewers.go",
+      "sha256": "a2e38a9df357cdbce9fcb5b30d9146c95fa66c53ca69cda1cd7d2b3da448dae2",
+      "disposition": "modeled",
+      "reason": "Serves a distribution without a name at its own address, as before.",
+      "models": [
+        {
+          "id": "CloudFrontViewerRouting",
+          "properties": [
+            "ExplicitOptIn",
+            "CurrentInventory",
+            "ReadOnly",
+            "ExactDistribution",
+            "NoViewerCredentials"
+          ],
+          "limits": "Checks observed inventory, local opt-in and forwarding at discrete reconciliation boundaries. Assumes parsed inputs and classified requests. Excludes XML, TLS, socket scheduling, concurrent in-flight requests, polling delay and origin authorization."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cloudfront_viewers_test.go",
+      "sha256": "4eeec2372c123637568fc06bcf5dbb50ab25c92b4ce17e66760316762683e509",
+      "disposition": "modeled",
+      "reason": "Adapts to the choice of names.",
+      "models": [
+        {
+          "id": "CloudFrontViewerRouting",
+          "properties": [
+            "ExplicitOptIn",
+            "CurrentInventory",
+            "ReadOnly",
+            "ExactDistribution",
+            "NoViewerCredentials"
+          ],
+          "limits": "Checks observed inventory, local opt-in and forwarding at discrete reconciliation boundaries. Assumes parsed inputs and classified requests. Excludes XML, TLS, socket scheduling, concurrent in-flight requests, polling delay and origin authorization."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/federated_link.go",
+      "sha256": "0a315829931b6dca676ecfa06105832096ee2eb5051901faef9bf3ee072a3fa7",
+      "disposition": "modeled",
+      "reason": "Finds the user who has the identity, and links an invited user after the trigger has allowed the sign-up.",
       "models": [
         {
           "id": "FederatedPoolSignIn",
@@ -86,15 +648,59 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/federated_link_test.go",
+      "sha256": "a1ea8aea307f27742058c8d375ef9bbb570e07066cf320eb77d447e7c1651958",
+      "disposition": "modeled",
+      "reason": "Exercises linked and invited users, refusals of the trigger and uncertain answers.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/federated_signin.go",
+      "sha256": "d210b8ae817e22065ddd4674d89219c1a15ec3cc6dbaf0ec5f99770289648b20",
+      "disposition": "modeled",
+      "reason": "Accepts one more parameter that has no effect on the sign-in, and holds the report about a link.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
         }
       ]
     },
     {
       "path": "internal/aws/cognitoidp/federated_signin_test.go",
-      "sha256": "19c696c3fb6617c86566f441d9a826cf756b8ed91614162749030a659c7762e3",
+      "sha256": "977ab9502a512420cf1ea06933c03b878a58c8e68be5cd84a80e5950d0fabbd6",
       "disposition": "modeled",
-      "reason": "Exercises the additional parameter.",
+      "reason": "Exercises the additional parameter, and lists the users of the stand-in pool.",
       "models": [
         {
           "id": "FederatedPoolSignIn",
@@ -108,15 +714,149 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cognitoidp/federated_user.go",
+      "sha256": "dec39f21822bb101b5cfea59a738183d34ee97c222acee9926b084674651c36a",
+      "disposition": "modeled",
+      "reason": "Continues with the linked user. The order of trigger, change and code stays.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/completed_routes.go",
+      "sha256": "d915d097a918d65e71121bf6072f4942a53613f6beeb971c7be474d1df9938d6",
+      "disposition": "modeled",
+      "reason": "Adds the default owners to routes that name only the emulator.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/completed_routes_test.go",
+      "sha256": "4215fb11ec4cff041c26566c728f52c64f96121946fd35bb30231e6f2aa31547",
+      "disposition": "modeled",
+      "reason": "Exercises the added owners and the routes that stay as they are.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/entra_directory.go",
+      "sha256": "24e5d8147cd1a937733fb8a3c1b358e4681f762a25ea26240621d6aa424f8f21",
+      "disposition": "modeled",
+      "reason": "Finds local directories next to the SDK directory.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/function_containers.go",
+      "sha256": "f235dffe3cc77fbf798bd8931ef18e51bdc077d97cbff5d7404b07abeb00b0ed",
+      "disposition": "modeled",
+      "reason": "Waits until the image is built.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/function_containers_test.go",
+      "sha256": "4768ea0b5574eb4940debfd81de44dac1b94afa85f7a81ff041fb9e45f803826",
+      "disposition": "modeled",
+      "reason": "Waits for the end of the first event before it fills every place.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
         }
       ]
     },
     {
       "path": "internal/aws/function_egress.go",
-      "sha256": "33213532da1f82f9acecb7ad82071b146ea35ae741853a159788c85a7c1d25ad",
+      "sha256": "b90f6467944b1118702b6c86133ae378718d0b903c4fb1591771b774ce29c3f1",
       "disposition": "modeled",
-      "reason": "Sends a refused metric of a function again, if the policies of its role allow the namespace.",
+      "reason": "Sends a refused metric of a function again, if the policies of its role allow the namespace. Checks the setting for every other public host.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -152,9 +892,9 @@
     },
     {
       "path": "internal/aws/function_egress_test.go",
-      "sha256": "1ff6837aa8e3e51394273e8ee6ff3f19e9604f6b516dbf3bc7ba69da018190a0",
+      "sha256": "559cd02d94a3d71597b5e0f88364ee771ede170fa8df5837055239157381285f",
       "disposition": "modeled",
-      "reason": "Exercises allowed, refused and unclear namespaces.",
+      "reason": "Exercises allowed, refused and unclear namespaces, and the setting for public hosts.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -185,6 +925,53 @@
             "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/function_environment.go",
+      "sha256": "4f7aee944d405240c1145f717ce909c032b8abc91946956fd4dc4b167f0b321d",
+      "disposition": "modeled",
+      "reason": "Records that the image is built later.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/images/Dockerfile",
+      "sha256": "bc8d8d5b930c36f2161b376006dac65799caa54e36e66ecfcdb686cef36b8abe",
+      "disposition": "modeled",
+      "reason": "Adds an image with the package manager of Amazon Linux.",
+      "models": [
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "LimitHolds",
+            "TimeoutEnds",
+            "TimedOutOnlyWhenLonger",
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning",
+            "DeletedWasComplete",
+            "NumbersNeverReused"
+          ],
+          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
@@ -316,9 +1103,9 @@
     },
     {
       "path": "internal/aws/provision/node_egress.cjs",
-      "sha256": "2d7d9e2e21de8000ba772462eb746e0560328a6ec490731349f9ba53b4689dec",
+      "sha256": "932160f4a48efc33a27bc4016420de86b99e82ba02a9989692f096a4ef6923f7",
       "disposition": "modeled",
-      "reason": "Hands a refused metric to Tenka and keeps the first answer otherwise.",
+      "reason": "Hands a refused metric to Tenka and keeps the first answer otherwise. A setting lets every other public host through.",
       "models": [
         {
           "id": "StackPreparation",
@@ -367,10 +1154,36 @@
       ]
     },
     {
-      "path": "internal/aws/provision/python.go",
-      "sha256": "031976fa3ef2e7e12bd96f01b0ee3c79814eea92da600b0e069b4c905f9882ea",
+      "path": "internal/aws/provision/pydantic_core.py",
+      "sha256": "a34bcae617a02efe72be8114591aab0372fe9f19c66eeb24570e4c81664e6916",
       "disposition": "modeled",
-      "reason": "Embeds the file of that package.",
+      "reason": "Matches the same strings with faster expressions.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/python.go",
+      "sha256": "8677c663240172b9882ab41fe44081100ab6d2271c927899be61357887d17ac9",
+      "disposition": "modeled",
+      "reason": "Embeds the file of that package, and leaves native modules out of a layer.",
       "models": [
         {
           "id": "StackPreparation",
@@ -397,6 +1210,32 @@
       "sha256": "00ede3774a23db23d8f3ef98b42626a9856ae5cfd62b7b2dddebd264c0dbdb14",
       "disposition": "modeled",
       "reason": "Lets a timer of a function wait for its time. It sends nothing.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/python_test.go",
+      "sha256": "f186f50149cfb2abfcfa4ca0b9a80f268a1aa2890876de182d1cb5f83431e4b7",
+      "disposition": "modeled",
+      "reason": "Exercises a layer without its native modules.",
       "models": [
         {
           "id": "StackPreparation",
@@ -484,9 +1323,9 @@
     },
     {
       "path": "internal/aws/provision_channel.go",
-      "sha256": "89e696445bcc802a8ee75cac3242c284ccc920690cf7f7a0a4f3b8cef21ffe5a",
+      "sha256": "d80d7721723f8e7dc37631946a4aa5bd9c98d61ef190c7dc70b6c5d12a4dfc7c",
       "disposition": "modeled",
-      "reason": "Answers for the additional resource. It calls no service.",
+      "reason": "Answers for the additional resource, and knows the distributions that have a name. It calls no service.",
       "models": [
         {
           "id": "FederatedPoolSignIn",
@@ -500,7 +1339,45 @@
             "RefusedAfterRestore",
             "ChoiceStays"
           ],
-          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision_stacks.go",
+      "sha256": "325cb6ff9ef1aae4bcf281c67b2c4688352ae9872fde06547b62e779e4490721",
+      "disposition": "modeled",
+      "reason": "Prepares a layer without its native modules, and knows the distributions that have a name.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
         },
         {
           "id": "StackPreparation",
@@ -575,6 +1452,32 @@
       ]
     },
     {
+      "path": "internal/aws/publiclayer/layers.json",
+      "sha256": "7c99584f802f9020f585dc315d96bf66892cfe060997e73c9d4524608fafccf4",
+      "disposition": "modeled",
+      "reason": "Adds two versions of a public layer.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/repeated_request.go",
       "sha256": "93cb95223e9a4b1ca666880c386f0e8a07c4c2db8cfee4a0ed93b0584dc1a7d7",
       "disposition": "modeled",
@@ -625,6 +1528,157 @@
       ]
     },
     {
+      "path": "internal/aws/routed_federation_test.go",
+      "sha256": "3a7c25ddceb857cdc98fdc8a8377177598806e2005d9d8902e7da28212aaa052",
+      "disposition": "modeled",
+      "reason": "Lists the users of the stand-in pool.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_signin.go",
+      "sha256": "b452e45c505f6aa788e3e446fc3591f5e7829aeba05b06fdc74626a9ebec7ba7",
+      "disposition": "modeled",
+      "reason": "Hands the report about a link to the sign-in.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_signin_test.go",
+      "sha256": "da38f0f2da34510c023366e065803a1f16eb975cfa3db90970cd68669b65b2c8",
+      "disposition": "modeled",
+      "reason": "Adapts to the authorities that are found later.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_signin_unix_test.go",
+      "sha256": "43342166f4be84ddea3e4f0a5b852f1fc9ba788fb0457bc7b6ef2f805be6a8a8",
+      "disposition": "modeled",
+      "reason": "Adapts to the authorities that are found later.",
+      "models": [
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/service_routes.go",
+      "sha256": "d711958c785ec94e171327c5ac967c4ecdeb60e44dc90c6a1d7be3e6049144e2",
+      "disposition": "modeled",
+      "reason": "Holds the additional settings. The owner of a request stays the same.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        },
+        {
+          "id": "CloudFrontViewerRouting",
+          "properties": [
+            "ExplicitOptIn",
+            "CurrentInventory",
+            "ReadOnly",
+            "ExactDistribution",
+            "NoViewerCredentials"
+          ],
+          "limits": "Checks observed inventory, local opt-in and forwarding at discrete reconciliation boundaries. Assumes parsed inputs and classified requests. Excludes XML, TLS, socket scheduling, concurrent in-flight requests, polling delay and origin authorization."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/stand_in_role_test.go",
       "sha256": "0ebcaaecd9b0291e8eca0ea03eec9de652864e3c88cad56ac84d304f08ff4a14",
       "disposition": "modeled",
@@ -668,10 +1722,91 @@
       ]
     },
     {
-      "path": "internal/azure/entragraph/directory.go",
-      "sha256": "d3e35d339a6366a28c4d36e3323b87da3eb4127b85fcd2f5aa8588d541e5f88e",
+      "path": "internal/aws/support.go",
+      "sha256": "e55e610cc89ed5f7e61cae8acd50b9650cac1e47eb02a93c5f067ef06767df2b",
       "disposition": "modeled",
-      "reason": "Keeps what a reader may see of the secret. The secret itself stays a hash.",
+      "reason": "Prepares an account for a start script that sets up its own one.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/support_images.go",
+      "sha256": "4ed6cd5fd5a7b253793f111a3f703627544c62f2cfc98360f11939ecd63db97b",
+      "disposition": "modeled",
+      "reason": "Builds an image while the simulator serves.",
+      "models": [
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "LimitHolds",
+            "TimeoutEnds",
+            "TimedOutOnlyWhenLonger",
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning",
+            "DeletedWasComplete",
+            "NumbersNeverReused"
+          ],
+          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/support_settings.go",
+      "sha256": "8e75f1fdc459223537a220490895a40796d157889a9fb893e02d9bf19a2e2867",
+      "disposition": "modeled",
+      "reason": "Lets the first parameter of a start replace the one of an earlier start.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/support_test.go",
+      "sha256": "154ccb306e80b782bbab28eb68d6827e2d8c0dc635de882ff48b371b374fe81e",
+      "disposition": "modeled",
+      "reason": "Exercises the replacement and the later image.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entragraph/consent.go",
+      "sha256": "79139b9693d744e8e04171170cf436d1310dd7c084a1aca92a4ab0fd96668511",
+      "disposition": "modeled",
+      "reason": "Grants a permission on behalf of the operator when a request needs it, and reports it. Only a directory next to a simulator does so.",
       "models": [
         {
           "id": "EntraApplicationGrant",
@@ -689,7 +1824,59 @@
             "VerifiedBeforeOutput",
             "UserReadAuthority"
           ],
-          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. A directory next to a simulator that completes an AWS Emulator also grants a permission when a request needs it, on behalf of the operator who starts both; that mode is outside of this model. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entragraph/consent_test.go",
+      "sha256": "1c64f7f5cb696883a56930aae49e57a4efcc0c37ded97f4d45721fa0ec3b9a48",
+      "disposition": "modeled",
+      "reason": "Exercises the smallest grant, the report and a directory without the mode.",
+      "models": [
+        {
+          "id": "EntraApplicationGrant",
+          "properties": [
+            "LocalDirectoryOnly",
+            "OperatorOnlyChanges",
+            "BoundReaderGrant",
+            "GrantBeforeToken",
+            "ClientCredentialsRequired",
+            "RemovalRevokes",
+            "ReadAuthority",
+            "TemplateAuthority",
+            "DiscardAuthority",
+            "ExactReadback",
+            "VerifiedBeforeOutput",
+            "UserReadAuthority"
+          ],
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. A directory next to a simulator that completes an AWS Emulator also grants a permission when a request needs it, on behalf of the operator who starts both; that mode is outside of this model. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entragraph/directory.go",
+      "sha256": "4b3a84a1a2a8865cc213cd5c8e66a986646a02a7d186a592ae845948b7d1e726",
+      "disposition": "modeled",
+      "reason": "Keeps what a reader may see of the secret, which itself stays a hash, and whether the directory consents for its operator.",
+      "models": [
+        {
+          "id": "EntraApplicationGrant",
+          "properties": [
+            "LocalDirectoryOnly",
+            "OperatorOnlyChanges",
+            "BoundReaderGrant",
+            "GrantBeforeToken",
+            "ClientCredentialsRequired",
+            "RemovalRevokes",
+            "ReadAuthority",
+            "TemplateAuthority",
+            "DiscardAuthority",
+            "ExactReadback",
+            "VerifiedBeforeOutput",
+            "UserReadAuthority"
+          ],
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. A directory next to a simulator that completes an AWS Emulator also grants a permission when a request needs it, on behalf of the operator who starts both; that mode is outside of this model. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
         },
         {
           "id": "EntraDirectorySAML",
@@ -735,9 +1922,9 @@
     },
     {
       "path": "internal/azure/entragraph/graph.go",
-      "sha256": "7edb96c44233e436983108602549f0ddae168d99f9e540d68cce9ef6110ec90e",
+      "sha256": "a3263637ea1eec11730d4d8ff58cacc0439ae83874eef4b82e8e6595e685bfa2",
       "disposition": "modeled",
-      "reason": "Finds an application by its client ID with the same rights as by its object ID.",
+      "reason": "Finds an application by its client ID with the same rights as by its object ID. Asks for consent only in a directory that has it.",
       "models": [
         {
           "id": "EntraApplicationGrant",
@@ -755,7 +1942,7 @@
             "VerifiedBeforeOutput",
             "UserReadAuthority"
           ],
-          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. A directory next to a simulator that completes an AWS Emulator also grants a permission when a request needs it, on behalf of the operator who starts both; that mode is outside of this model. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
         },
         {
           "id": "EntraDirectorySAML",
@@ -828,7 +2015,139 @@
             "VerifiedBeforeOutput",
             "UserReadAuthority"
           ],
-          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. A directory next to a simulator that completes an AWS Emulator also grants a permission when a request needs it, on behalf of the operator who starts both; that mode is outside of this model. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
+        },
+        {
+          "id": "EntraDirectorySAML",
+          "properties": [
+            "TrustedEnrollment",
+            "PatchAuthority",
+            "AssignmentAuthority",
+            "ResourceBinding",
+            "SignCurrent",
+            "SignAssigned",
+            "SignConfigured",
+            "SigningAuthority",
+            "ActivePin",
+            "PolicyAuthority",
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
+          ],
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/fixture.go",
+      "sha256": "6444636c7fa6e21144d94fbfa7f9ab06f9065ad11ebf51193dd3f7ac4fa2187c",
+      "disposition": "modeled",
+      "reason": "Starts with a user that is already known.",
+      "models": [
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
+          ],
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
+        },
+        {
+          "id": "LocalSSOSyntheticLifecycle",
+          "properties": [
+            "ExplicitOnly",
+            "ReadyAfterPrivateBootstrap",
+            "NoPublicCredentialValues",
+            "PinnedPromptOnly",
+            "OneShotPerFixture",
+            "IssuanceBoundToBrowserAndCode",
+            "ExactACSWitness",
+            "ACSConsumesPendingAndMarksReplay",
+            "BoundSingleExchange",
+            "AppRequiresVerifiedCallback",
+            "RetiredHasNoLiveState"
+          ],
+          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
+        },
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner",
+            "GatewayInventory",
+            "CredentialAdmission"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+        },
+        {
+          "id": "EntraDirectorySAML",
+          "properties": [
+            "TrustedEnrollment",
+            "PatchAuthority",
+            "AssignmentAuthority",
+            "ResourceBinding",
+            "SignCurrent",
+            "SignAssigned",
+            "SignConfigured",
+            "SigningAuthority",
+            "ActivePin",
+            "PolicyAuthority",
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
+          ],
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/interactive.go",
+      "sha256": "48235ec8f32106e00718e513c3fe59380c9fcbf9e5e598f04498f2ae294dfdad",
+      "disposition": "modeled",
+      "reason": "Starts with a user that is already known.",
+      "models": [
+        {
+          "id": "LocalSAMLSignout",
+          "properties": [
+            "ExplicitOptIn",
+            "PendingBoundToSession",
+            "ExactAdmission",
+            "FinishedConsumes",
+            "RetirementFences"
+          ],
+          "limits": "Symbolically checks opt-in, normalized authorization and correlation (including current browser/client/trust/origin/request and exact destination), one-use session consumption and retirement. It abstracts deadlines and cross-tenant revision changes as inputs or retirement, not concurrency, SAML parsers or signature algorithms, browser behavior, database isolation, actual scope model or Go refinement."
+        },
+        {
+          "id": "LocalSSOSyntheticLifecycle",
+          "properties": [
+            "ExplicitOnly",
+            "ReadyAfterPrivateBootstrap",
+            "NoPublicCredentialValues",
+            "PinnedPromptOnly",
+            "OneShotPerFixture",
+            "IssuanceBoundToBrowserAndCode",
+            "ExactACSWitness",
+            "ACSConsumesPendingAndMarksReplay",
+            "BoundSingleExchange",
+            "AppRequiresVerifiedCallback",
+            "RetiredHasNoLiveState"
+          ],
+          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
+        },
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner",
+            "GatewayInventory",
+            "CredentialAdmission"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
         },
         {
           "id": "EntraDirectorySAML",
@@ -853,9 +2172,9 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "b06f62a9f5d487296e1a03d6e8918b79ae95130436af0b7fe4670ded49a78371",
+      "sha256": "a51efa2c1ee38c00adfc6a0df3a5606ec07c9669e851596a6fef369c092933f6",
       "disposition": "formal-infrastructure",
-      "reason": "Requires the new file in the scope of its model.",
+      "reason": "Requires the new files in the scopes of their models.",
       "models": []
     },
     {
@@ -892,6 +2211,32 @@
       "disposition": "test-support",
       "reason": "Exercises the timers.",
       "models": []
+    },
+    {
+      "path": "tools/aws-public-layers/catalog.py",
+      "sha256": "b02e7ee5e3b058ba92572ffb5e65f8e5ecfed859d5f3bdb618e17994af33331d",
+      "disposition": "modeled",
+      "reason": "Lists two more versions of a public layer.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
     }
   ]
 }
