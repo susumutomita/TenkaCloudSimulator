@@ -62,9 +62,9 @@
     },
     {
       "path": "cmd/simulator/companion.go",
-      "sha256": "c78964c4aa46f4ec59f26298e60bcde5cebd9f53d59fc5004c824e1938e38732",
+      "sha256": "bced3db30df94ff3064381c8c5f9fa28e72cbad87ad8cec735e5305229f2f3d8",
       "disposition": "modeled",
-      "reason": "Chooses the options of the existing routes that an operator leaves open, and prints them.",
+      "reason": "Chooses the options of the existing routes that an operator leaves open, and prints them, with the way of the browser to public hosts.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -162,7 +162,103 @@
             "DenyReason",
             "CodeReplaced"
           ],
-          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML. The model has one kind of proof, the login code. A password with a one-time code of an authenticator takes its place, and the check of both is outside this model."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/entra_graph_signin.go",
+      "sha256": "c4691648f8245f14ada235bdd57028f836bd789ad69e31049239d8b5694418c4",
+      "disposition": "modeled",
+      "reason": "Writes the password of the user to a private file, and its path to the record.",
+      "models": [
+        {
+          "id": "EntraDirectorySAML",
+          "properties": [
+            "TrustedEnrollment",
+            "PatchAuthority",
+            "AssignmentAuthority",
+            "ResourceBinding",
+            "SignCurrent",
+            "SignAssigned",
+            "SignConfigured",
+            "SigningAuthority",
+            "ActivePin",
+            "PolicyAuthority",
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
+          ],
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+        },
+        {
+          "id": "EntraTenantSignIn",
+          "properties": [
+            "ConfigureAuthority",
+            "AssignAuthority",
+            "IdentifierUnique",
+            "OpenRegistered",
+            "SignIdentified",
+            "SignRegistered",
+            "SignAssigned",
+            "SignSelected",
+            "OwnKey",
+            "FormConsumed",
+            "FormKept",
+            "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
+            "CodeReplaced"
+          ],
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML. The model has one kind of proof, the login code. A password with a one-time code of an authenticator takes its place, and the check of both is outside this model."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/entra_graph_signin_test.go",
+      "sha256": "a83ffa0a0dd8cf39d279c27c1d8abe336c0a843774d4500729b76291369a9233",
+      "disposition": "modeled",
+      "reason": "Expects the private file and its path in the record.",
+      "models": [
+        {
+          "id": "EntraDirectorySAML",
+          "properties": [
+            "TrustedEnrollment",
+            "PatchAuthority",
+            "AssignmentAuthority",
+            "ResourceBinding",
+            "SignCurrent",
+            "SignAssigned",
+            "SignConfigured",
+            "SigningAuthority",
+            "ActivePin",
+            "PolicyAuthority",
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
+          ],
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+        },
+        {
+          "id": "EntraTenantSignIn",
+          "properties": [
+            "ConfigureAuthority",
+            "AssignAuthority",
+            "IdentifierUnique",
+            "OpenRegistered",
+            "SignIdentified",
+            "SignRegistered",
+            "SignAssigned",
+            "SignSelected",
+            "OwnKey",
+            "FormConsumed",
+            "FormKept",
+            "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
+            "CodeReplaced"
+          ],
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML. The model has one kind of proof, the login code. A password with a one-time code of an authenticator takes its place, and the check of both is outside this model."
         }
       ]
     },
@@ -198,7 +294,7 @@
             "GatewayInventory",
             "CredentialAdmission"
           ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement. Connections of a browser to public hosts are outside this model: their listener reads only a host name, and Go tests cover the names that it refuses."
         },
         {
           "id": "EntraDirectorySAML",
@@ -218,6 +314,94 @@
             "ReceiptIdentity"
           ],
           "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/local_browser.go",
+      "sha256": "3b67118be5a5fae247906bec53626f55f4044e328cb3a4ee679b02e7328a821b",
+      "disposition": "modeled",
+      "reason": "Publishes the certificate of a local Entra directory, and a rule for public hosts. The admission of requests for local resources stays.",
+      "models": [
+        {
+          "id": "CloudFrontViewerRouting",
+          "properties": [
+            "ExplicitOptIn",
+            "CurrentInventory",
+            "ReadOnly",
+            "ExactDistribution",
+            "NoViewerCredentials"
+          ],
+          "limits": "Checks observed inventory, local opt-in and forwarding at discrete reconciliation boundaries. Assumes parsed inputs and classified requests. Excludes XML, TLS, socket scheduling, concurrent in-flight requests, polling delay and origin authorization."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        },
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner",
+            "GatewayInventory",
+            "CredentialAdmission"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement. Connections of a browser to public hosts are outside this model: their listener reads only a host name, and Go tests cover the names that it refuses."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/local_browser_test.go",
+      "sha256": "d4f4dd88ea15047d784a17ec8595b510382f685b1a5c5615779f62ac91d76879",
+      "disposition": "modeled",
+      "reason": "Exercises the files of a browser while a local directory starts, ends and starts again, and the order of the rules.",
+      "models": [
+        {
+          "id": "CloudFrontViewerRouting",
+          "properties": [
+            "ExplicitOptIn",
+            "CurrentInventory",
+            "ReadOnly",
+            "ExactDistribution",
+            "NoViewerCredentials"
+          ],
+          "limits": "Checks observed inventory, local opt-in and forwarding at discrete reconciliation boundaries. Assumes parsed inputs and classified requests. Excludes XML, TLS, socket scheduling, concurrent in-flight requests, polling delay and origin authorization."
+        },
+        {
+          "id": "FederatedPoolSignIn",
+          "properties": [
+            "ValidAnswerOnly",
+            "OwnBrowserOnly",
+            "TriggerObeyed",
+            "OneUse",
+            "LiftIsMarked",
+            "CodeAfterRestore",
+            "RefusedAfterRestore",
+            "ChoiceStays"
+          ],
+          "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        },
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner",
+            "GatewayInventory",
+            "CredentialAdmission"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement. Connections of a browser to public hosts are outside this model: their listener reads only a host name, and Go tests cover the names that it refuses."
         }
       ]
     },
@@ -245,7 +429,7 @@
     },
     {
       "path": "cmd/simulator/main.go",
-      "sha256": "f3ec46a0ab44596d10b3fbd223e8a6dac2aec345eb1d8023907b500e0604d0d9",
+      "sha256": "eed535e346322b7b0d09c86afa3eadca4d70edc1dc2b2a1bb2bbfe72c9dd5a88",
       "disposition": "modeled",
       "reason": "Completes the options of a start that names only the emulator, before the existing admission checks.",
       "models": [
@@ -361,7 +545,7 @@
             "DenyReason",
             "CodeReplaced"
           ],
-          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML. The model has one kind of proof, the login code. A password with a one-time code of an authenticator takes its place, and the check of both is outside this model."
         }
       ]
     },
@@ -386,15 +570,22 @@
       ]
     },
     {
+      "path": "docs/aws-codebuild.md",
+      "sha256": "89fb971ba9d0fef68e3f37faeea74af9bd6b238e0bd94a8f5734c53dbdd13dd3",
+      "disposition": "documentation",
+      "reason": "Documents the behavior without changing it.",
+      "models": []
+    },
+    {
       "path": "docs/aws-service-routing.md",
-      "sha256": "23aaaf31f9b4ec90e5cb5a551dc407f423d5a26ffa101891fd5d8e241f8f6c85",
+      "sha256": "886420c8de1c301c4c3b328ca7663035040c8a1b79a5a4afa5b16b8d36ae7295",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "b27e40174e8b8f8ab729349dc8b2c4fc27cc83fc0ee34c818d906392a6557d85",
+      "sha256": "045462027f147fbab802d1eee65fc4f5227a325dadb242f799534f69b70f4317",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -415,16 +606,16 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "1d219a23c2a7a77fb0ee73cb0a74d0fe365c6d55c801629f4872c3141838c324",
+      "sha256": "a900c8d029702c3e59f94f9951259c635e26194ff7df79784bec50e3e4210bbd",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scopes of their models and names what the models leave out.",
       "models": []
     },
     {
       "path": "internal/aws/browser_endpoints.go",
-      "sha256": "599e06b4ec3e8239722609788b822361de2857c2cde1143ee99afeb87c8a29a4",
+      "sha256": "1195de736cf27f663e0c144dea8caf64cd3521cbdc38707090d2cc39b112a3ff",
       "disposition": "modeled",
-      "reason": "Names only the distributions that need a name.",
+      "reason": "Names only the distributions that need a name, and shares the names of APIs and user pools with builds.",
       "models": [
         {
           "id": "CloudFrontViewerRouting",
@@ -446,7 +637,7 @@
             "GatewayInventory",
             "CredentialAdmission"
           ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement. Connections of a browser to public hosts are outside this model: their listener reads only a host name, and Go tests cover the names that it refuses."
         },
         {
           "id": "FederatedPoolSignIn",
@@ -461,6 +652,176 @@
             "ChoiceStays"
           ],
           "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/browser_outside.go",
+      "sha256": "a9686f3f7c2b133027b8788d3a14dc1e3376f03bdeea26054d813163dd2683e6",
+      "disposition": "modeled",
+      "reason": "Connects a browser with public hosts by the name in its first TLS message. It serves no local resource, and the model leaves it out.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner",
+            "GatewayInventory",
+            "CredentialAdmission"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement. Connections of a browser to public hosts are outside this model: their listener reads only a host name, and Go tests cover the names that it refuses."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/browser_outside_test.go",
+      "sha256": "03e9a9d08e4d8deb3e87f7ffa8101daf56ab58292c05e3198e0ed5943f194a11",
+      "disposition": "modeled",
+      "reason": "Exercises the certificate of the host, the refused names and the end of the connections.",
+      "models": [
+        {
+          "id": "LocalBrowserAdmission",
+          "properties": [
+            "OneBinding",
+            "ScopedNavigation",
+            "EnrolledSigner",
+            "GatewayInventory",
+            "CredentialAdmission"
+          ],
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement. Connections of a browser to public hosts are outside this model: their listener reads only a host name, and Go tests cover the names that it refuses."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/build_agent.cjs",
+      "sha256": "18df2f9605039792d215b7eaafccbb8e50f68b39aa1a429ebbf30ffc315cc045",
+      "disposition": "modeled",
+      "reason": "Answers for the names of APIs and user pools in a build as for those of distributions.",
+      "models": [
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "LimitHolds",
+            "TimeoutEnds",
+            "TimedOutOnlyWhenLonger",
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning",
+            "DeletedWasComplete",
+            "NumbersNeverReused"
+          ],
+          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/build_agent.go",
+      "sha256": "c53becca69fa6c5f356dcf59960179402e7f030cfb8c5815cadd65b9d16fae27",
+      "disposition": "modeled",
+      "reason": "Hands the additional names to the build.",
+      "models": [
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "LimitHolds",
+            "TimeoutEnds",
+            "TimedOutOnlyWhenLonger",
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning",
+            "DeletedWasComplete",
+            "NumbersNeverReused"
+          ],
+          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/build_browser.go",
+      "sha256": "d4894c2ac0cd544d228754e1f5bb92f0e41c1cad6a5fa7779f643b3c3d6a04af",
+      "disposition": "modeled",
+      "reason": "Lets a browser in a build trust the CA of the build.",
+      "models": [
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "LimitHolds",
+            "TimeoutEnds",
+            "TimedOutOnlyWhenLonger",
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning",
+            "DeletedWasComplete",
+            "NumbersNeverReused"
+          ],
+          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/build_browser_test.go",
+      "sha256": "c5418f2596ed6eda23f87e33da4a61f9cf2244fa8ee01aa4074a4430813f8bad",
+      "disposition": "modeled",
+      "reason": "Exercises the settings of a browser in a build.",
+      "models": [
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "LimitHolds",
+            "TimeoutEnds",
+            "TimedOutOnlyWhenLonger",
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning",
+            "DeletedWasComplete",
+            "NumbersNeverReused"
+          ],
+          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
         }
       ]
     },
@@ -498,10 +859,109 @@
       ]
     },
     {
-      "path": "internal/aws/build_host.go",
-      "sha256": "fb257d8bf9624a921b9a374827ec14b13e050aadc43645946b8c1825d7bb0983",
+      "path": "internal/aws/build_containers_test.go",
+      "sha256": "077f4d7bb789b48345a941f226153a83baa121a740a6878d5468fa056ff27fcf",
       "disposition": "modeled",
-      "reason": "Knows the distributions that have a name.",
+      "reason": "Expects the additional names and files.",
+      "models": [
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "LimitHolds",
+            "TimeoutEnds",
+            "TimedOutOnlyWhenLonger",
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning",
+            "DeletedWasComplete",
+            "NumbersNeverReused"
+          ],
+          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/build_host.go",
+      "sha256": "a833fa19957fc1637625d315f88f80c34b7f41422f2c2e55b44396d2cbd341cc",
+      "disposition": "modeled",
+      "reason": "Knows the distributions, APIs and user pools that have a name.",
+      "models": [
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "LimitHolds",
+            "TimeoutEnds",
+            "TimedOutOnlyWhenLonger",
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning",
+            "DeletedWasComplete",
+            "NumbersNeverReused"
+          ],
+          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/build_names.go",
+      "sha256": "b75e76c36f90a414ced96e864c036fcaff598b858d250fc05366f03767bfb321",
+      "disposition": "modeled",
+      "reason": "Finds the names of APIs, user pools and distributions for a build. The owner of a request stays the same.",
+      "models": [
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "LimitHolds",
+            "TimeoutEnds",
+            "TimedOutOnlyWhenLonger",
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning",
+            "DeletedWasComplete",
+            "NumbersNeverReused"
+          ],
+          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/build_names_test.go",
+      "sha256": "31d438834fea0368d1972f33a024fa46bfc71797601ed4d64d92086d8873d977",
+      "disposition": "modeled",
+      "reason": "Exercises known, unknown and foreign names.",
       "models": [
         {
           "id": "CodeBuildBuildLifecycle",
@@ -532,7 +992,7 @@
     },
     {
       "path": "internal/aws/cloudfront_names.go",
-      "sha256": "b412d18f1d0ac5043263a575083a1fdc77a3e5fe79faab7ed7af82f824fb72cb",
+      "sha256": "917b8323faf583a53b9c7733edda1eb24fee66b7920c695bcd3863bbdfd0dabe",
       "disposition": "modeled",
       "reason": "Gives a name to no, some or all distributions.",
       "models": [
@@ -563,7 +1023,7 @@
     },
     {
       "path": "internal/aws/cloudfront_names_test.go",
-      "sha256": "b9c14e6c4d927828b5153bc6d16ee41b2e2f6a3155b52d01850881be450749ee",
+      "sha256": "3656957876896ddc3bb652cdcd8b21b0808c01373e44fb70fa9076d83a226b34",
       "disposition": "modeled",
       "reason": "Exercises the ID of a WAF resource next to the name of a distribution, and distributions without a name.",
       "models": [
@@ -782,9 +1242,9 @@
     },
     {
       "path": "internal/aws/entra_directory.go",
-      "sha256": "24e5d8147cd1a937733fb8a3c1b358e4681f762a25ea26240621d6aa424f8f21",
+      "sha256": "6eaf16d640a504b6bc82b8e7fa46b445ae3f4d6feca3d32863d5f30aafcd3534",
       "disposition": "modeled",
-      "reason": "Finds local directories next to the SDK directory.",
+      "reason": "Finds local directories next to the SDK directory, and reads the certificate of their sign-in.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -854,9 +1314,9 @@
     },
     {
       "path": "internal/aws/function_egress.go",
-      "sha256": "c23ee7d3a61db7d830e60aceeb5d37f5d16582d97f99a56c9fb3f727e700568e",
+      "sha256": "a2dc5b78f6314baca86cd39220143b8fc6d6a9c37de63eb5d2764cb8d69bc6b2",
       "disposition": "modeled",
-      "reason": "Sends a refused metric of a function again, if the policies of its role allow the namespace. Checks the setting for every other public host.",
+      "reason": "Sends a refused metric of a function again, if the policies of its role allow the namespace. Evaluates the conditions for every refused request. Checks the setting for every other public host.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -892,9 +1352,9 @@
     },
     {
       "path": "internal/aws/function_egress_test.go",
-      "sha256": "1de852786e6d4e90b37e66f15af573ec4acd239e1870ac1c4442c91fbef575ac",
+      "sha256": "176516e9a9db4d6ac22be2ad3d78c2c51fed988c593762d2742141b451c2d8ed",
       "disposition": "modeled",
-      "reason": "Exercises allowed, refused and unclear namespaces, and the setting for public hosts.",
+      "reason": "Exercises allowed, refused and unclear requests, and the setting for public hosts.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -930,7 +1390,7 @@
     },
     {
       "path": "internal/aws/function_environment.go",
-      "sha256": "4f7aee944d405240c1145f717ce909c032b8abc91946956fd4dc4b167f0b321d",
+      "sha256": "3c655cf2f64b6b66d1cd8c67aa046aa2eae92f5cd332fc4d2b6da5593e74d18e",
       "disposition": "modeled",
       "reason": "Records that the image is built later.",
       "models": [
@@ -1103,9 +1563,9 @@
     },
     {
       "path": "internal/aws/provision/node_egress.cjs",
-      "sha256": "08df642e6c25ec467624bba5d77c0d5ed33a79c0059228097d2cb728603f8be0",
+      "sha256": "7047949c9a19fdba23772ed2424cd37e7bbc2f9543d6829cd013d405baba44be",
       "disposition": "modeled",
-      "reason": "Hands a refused metric to Tenka and keeps the first answer otherwise. A setting lets every other public host through.",
+      "reason": "Hands a refused request to Tenka and keeps the first answer otherwise. A setting lets every other public host through.",
       "models": [
         {
           "id": "StackPreparation",
@@ -1643,7 +2103,7 @@
     },
     {
       "path": "internal/aws/service_routes.go",
-      "sha256": "af5825906a3867fe61739f90775331f264278c8f7b053fc53f3ed4b4218283ed",
+      "sha256": "216a6d67a54dbd768ec23bd62c783e192cd1e6045a719ec0e60cafd4ffb74d32",
       "disposition": "modeled",
       "reason": "Holds the additional settings. The owner of a request stays the same.",
       "models": [
@@ -1810,9 +2270,9 @@
     },
     {
       "path": "internal/aws/support_test.go",
-      "sha256": "771b51208008c69ff432dc5449e04b60fbf0788fe84082603f0b15a5065af0c5",
+      "sha256": "27f87a917e2611f51db07a20072169578026b759314b743cba749e8dbc5b05df",
       "disposition": "modeled",
-      "reason": "Exercises the replacement and the later image.",
+      "reason": "Exercises the replacement, the later image and the certificate of a local directory.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -1942,7 +2402,7 @@
             "DenyReason",
             "CodeReplaced"
           ],
-          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML. The model has one kind of proof, the login code. A password with a one-time code of an authenticator takes its place, and the check of both is outside this model."
         }
       ]
     },
@@ -2008,7 +2468,7 @@
             "DenyReason",
             "CodeReplaced"
           ],
-          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML. The model has one kind of proof, the login code. A password with a one-time code of an authenticator takes its place, and the check of both is outside this model."
         }
       ]
     },
@@ -2066,7 +2526,7 @@
     },
     {
       "path": "internal/azure/entraidp/fixture.go",
-      "sha256": "6444636c7fa6e21144d94fbfa7f9ab06f9065ad11ebf51193dd3f7ac4fa2187c",
+      "sha256": "bf540221c17bebbbf7a35a91ae7254b5b2e8a3c7b44112ea869692e10655508e",
       "disposition": "modeled",
       "reason": "Starts with a user that is already known.",
       "models": [
@@ -2107,7 +2567,7 @@
             "GatewayInventory",
             "CredentialAdmission"
           ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement. Connections of a browser to public hosts are outside this model: their listener reads only a host name, and Go tests cover the names that it refuses."
         },
         {
           "id": "EntraDirectorySAML",
@@ -2173,7 +2633,7 @@
             "GatewayInventory",
             "CredentialAdmission"
           ],
-          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement."
+          "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement. Connections of a browser to public hosts are outside this model: their listener reads only a host name, and Go tests cover the names that it refuses."
         },
         {
           "id": "EntraDirectorySAML",
@@ -2197,8 +2657,258 @@
       ]
     },
     {
+      "path": "internal/azure/entraidp/interactive.html",
+      "sha256": "2cf07609d5bf8281ef7d071921357b4ee92c7f370028253ef29766256350d382",
+      "disposition": "modeled",
+      "reason": "Adds the fields for the address, the password and the one-time code.",
+      "models": [
+        {
+          "id": "EntraDirectorySAML",
+          "properties": [
+            "TrustedEnrollment",
+            "PatchAuthority",
+            "AssignmentAuthority",
+            "ResourceBinding",
+            "SignCurrent",
+            "SignAssigned",
+            "SignConfigured",
+            "SigningAuthority",
+            "ActivePin",
+            "PolicyAuthority",
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
+          ],
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+        },
+        {
+          "id": "EntraTenantSignIn",
+          "properties": [
+            "ConfigureAuthority",
+            "AssignAuthority",
+            "IdentifierUnique",
+            "OpenRegistered",
+            "SignIdentified",
+            "SignRegistered",
+            "SignAssigned",
+            "SignSelected",
+            "OwnKey",
+            "FormConsumed",
+            "FormKept",
+            "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
+            "CodeReplaced"
+          ],
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML. The model has one kind of proof, the login code. A password with a one-time code of an authenticator takes its place, and the check of both is outside this model."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/interactive_view.go",
+      "sha256": "c4c24c34855e947b245cf54aa1ef9850f1e40754dafb7dee7b32c01124b8cf1e",
+      "disposition": "modeled",
+      "reason": "Shows the additional fields and their errors.",
+      "models": [
+        {
+          "id": "EntraDirectorySAML",
+          "properties": [
+            "TrustedEnrollment",
+            "PatchAuthority",
+            "AssignmentAuthority",
+            "ResourceBinding",
+            "SignCurrent",
+            "SignAssigned",
+            "SignConfigured",
+            "SigningAuthority",
+            "ActivePin",
+            "PolicyAuthority",
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
+          ],
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+        },
+        {
+          "id": "EntraTenantSignIn",
+          "properties": [
+            "ConfigureAuthority",
+            "AssignAuthority",
+            "IdentifierUnique",
+            "OpenRegistered",
+            "SignIdentified",
+            "SignRegistered",
+            "SignAssigned",
+            "SignSelected",
+            "OwnKey",
+            "FormConsumed",
+            "FormKept",
+            "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
+            "CodeReplaced"
+          ],
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML. The model has one kind of proof, the login code. A password with a one-time code of an authenticator takes its place, and the check of both is outside this model."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/member.go",
+      "sha256": "6d0194a211cb3f185dadc971873762a038f255e05c66d171d340d9c1ac91c95b",
+      "disposition": "modeled",
+      "reason": "Checks a password and a one-time code, which take the place of the login code.",
+      "models": [
+        {
+          "id": "EntraTenantSignIn",
+          "properties": [
+            "ConfigureAuthority",
+            "AssignAuthority",
+            "IdentifierUnique",
+            "OpenRegistered",
+            "SignIdentified",
+            "SignRegistered",
+            "SignAssigned",
+            "SignSelected",
+            "OwnKey",
+            "FormConsumed",
+            "FormKept",
+            "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
+            "CodeReplaced"
+          ],
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML. The model has one kind of proof, the login code. A password with a one-time code of an authenticator takes its place, and the check of both is outside this model."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/member_test.go",
+      "sha256": "20f96b6be641c821038b7d181ab58532e0939199169ece957744683ea526b9ae",
+      "disposition": "modeled",
+      "reason": "Exercises right and wrong passwords and codes.",
+      "models": [
+        {
+          "id": "EntraTenantSignIn",
+          "properties": [
+            "ConfigureAuthority",
+            "AssignAuthority",
+            "IdentifierUnique",
+            "OpenRegistered",
+            "SignIdentified",
+            "SignRegistered",
+            "SignAssigned",
+            "SignSelected",
+            "OwnKey",
+            "FormConsumed",
+            "FormKept",
+            "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
+            "CodeReplaced"
+          ],
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML. The model has one kind of proof, the login code. A password with a one-time code of an authenticator takes its place, and the check of both is outside this model."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/tenant.go",
+      "sha256": "c83a15e86bbe4cfc7c89aa2b53707ce58de4fabc9957d580988d5935aaee8cfd",
+      "disposition": "modeled",
+      "reason": "Accepts a password with a one-time code where it accepts the login code.",
+      "models": [
+        {
+          "id": "EntraDirectorySAML",
+          "properties": [
+            "TrustedEnrollment",
+            "PatchAuthority",
+            "AssignmentAuthority",
+            "ResourceBinding",
+            "SignCurrent",
+            "SignAssigned",
+            "SignConfigured",
+            "SigningAuthority",
+            "ActivePin",
+            "PolicyAuthority",
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
+          ],
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+        },
+        {
+          "id": "EntraTenantSignIn",
+          "properties": [
+            "ConfigureAuthority",
+            "AssignAuthority",
+            "IdentifierUnique",
+            "OpenRegistered",
+            "SignIdentified",
+            "SignRegistered",
+            "SignAssigned",
+            "SignSelected",
+            "OwnKey",
+            "FormConsumed",
+            "FormKept",
+            "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
+            "CodeReplaced"
+          ],
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML. The model has one kind of proof, the login code. A password with a one-time code of an authenticator takes its place, and the check of both is outside this model."
+        }
+      ]
+    },
+    {
+      "path": "internal/azure/entraidp/tenant_test.go",
+      "sha256": "e76299c32556427e3275eeee5f960cf7986ee9a7c78ea2c4608909cf1a472804",
+      "disposition": "modeled",
+      "reason": "Exercises a sign-in with a password.",
+      "models": [
+        {
+          "id": "EntraDirectorySAML",
+          "properties": [
+            "TrustedEnrollment",
+            "PatchAuthority",
+            "AssignmentAuthority",
+            "ResourceBinding",
+            "SignCurrent",
+            "SignAssigned",
+            "SignConfigured",
+            "SigningAuthority",
+            "ActivePin",
+            "PolicyAuthority",
+            "PolicyProjection",
+            "RenameAuthority",
+            "ReceiptIdentity"
+          ],
+          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
+        },
+        {
+          "id": "EntraTenantSignIn",
+          "properties": [
+            "ConfigureAuthority",
+            "AssignAuthority",
+            "IdentifierUnique",
+            "OpenRegistered",
+            "SignIdentified",
+            "SignRegistered",
+            "SignAssigned",
+            "SignSelected",
+            "OwnKey",
+            "FormConsumed",
+            "FormKept",
+            "CodeAfterOpen",
+            "RetryReason",
+            "DenyReason",
+            "CodeReplaced"
+          ],
+          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML. The model has one kind of proof, the login code. A password with a one-time code of an authenticator takes its place, and the check of both is outside this model."
+        }
+      ]
+    },
+    {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "77d314240130e27e7c82d21006219f53972de307ec4e2a9e9ef473498eb73e15",
+      "sha256": "4c975cb5944ca995052d84ad93df5e358cbf0b718a0cde5b94e921db75eca129",
       "disposition": "formal-infrastructure",
       "reason": "Requires the new files in the scopes of their models.",
       "models": []
@@ -2219,7 +2929,7 @@
     },
     {
       "path": "test/lambda/node-egress.test.mjs",
-      "sha256": "2e00d4a20fab813b690faaaa32595dff477a53ba562cc0fd478f8298f518f2b0",
+      "sha256": "02998c25eb16cef4af5bc36aa5d05d210115aaf44fed8dc9da3405a16f74b562",
       "disposition": "test-support",
       "reason": "Exercises the refused metric.",
       "models": []

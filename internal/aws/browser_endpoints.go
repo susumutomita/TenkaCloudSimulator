@@ -30,6 +30,12 @@ type BrowserEndpoints struct {
 const browserRegion = "us-east-1"
 const discoveryHost = "cognito-idp." + browserRegion + ".amazonaws.com"
 
+// The zones of the names of APIs and of the sign-in domains of user pools.
+const (
+	apiZone    = ".execute-api." + browserRegion + ".amazonaws.com"
+	signInZone = ".auth." + browserRegion + ".amazoncognito.com"
+)
+
 var apiIDPattern = regexp.MustCompile("^[a-z0-9]{6,32}$")
 var poolIDPattern = regexp.MustCompile("^us-east-1_[A-Za-z0-9]{1,64}$")
 var poolDomainPattern = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
@@ -92,7 +98,7 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 		}
 		seen[id] = true
 		if enabled {
-			b.apis[id+".execute-api."+browserRegion+".amazonaws.com"] = id
+			b.apis[id+apiZone] = id
 		}
 		return true
 	}
@@ -133,7 +139,7 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 			if !poolDomainPattern.MatchString(d) {
 				return nil, errInventory
 			}
-			host := d + ".auth." + browserRegion + ".amazoncognito.com"
+			host := d + signInZone
 			if b.domains[host] != "" {
 				return nil, errInventory
 			}

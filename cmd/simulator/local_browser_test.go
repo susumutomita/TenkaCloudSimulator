@@ -8,14 +8,17 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -37,7 +40,7 @@ func TestBrowserEndpointProfileOnlyNamesLocalResources(t *testing.T) {
 	if err != nil || leaf.IsCA || leaf.VerifyHostname(names[0]) != nil || leaf.VerifyHostname("other.example.invalid") == nil {
 		t.Fatal("unexpected certificate scope")
 	}
-	curl, rules := browserSettings(names, "127.0.0.1:22345")
+	curl, rules := browserSettings(names, "127.0.0.1:22345", "")
 	for _, h := range names {
 		if !strings.Contains(curl, h+":443:127.0.0.1:22345") || !strings.Contains(rules, "MAP "+h+":443 127.0.0.1:22345") {
 			t.Fatal("missing endpoint mapping")
@@ -45,6 +48,13 @@ func TestBrowserEndpointProfileOnlyNamesLocalResources(t *testing.T) {
 	}
 	if !strings.Contains(curl, "::127.0.0.1:1") || !strings.Contains(rules, "MAP * ~NOTFOUND") || strings.Contains(curl, "insecure") {
 		t.Fatal("client settings allow fallback")
+	}
+	if strings.Contains(rules, "MAP *:443") {
+		t.Error("public hosts are open without a way to them")
+	}
+	_, open := browserSettings(names, "127.0.0.1:22345", "127.0.0.1:22346")
+	if want := strings.Replace(rules, "MAP * ~NOTFOUND", "MAP *:443 127.0.0.1:22346, MAP * ~NOTFOUND", 1); open != want {
+		t.Errorf("rules with public hosts: %s, not %s", open, want)
 	}
 	// A browser that already runs learns no rule of a name that appears later.
 	for _, zone := range []string{"execute-api.us-east-1.amazonaws.com", "auth.us-east-1.amazoncognito.com", "cloudfront.net"} {
@@ -126,6 +136,102 @@ func TestFederatedSignInHasItsOwnPinnedAddress(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(sdk); err != nil || len(entries) != 0 {
 		t.Fatalf("left %v, %v", entries, err)
+	}
+}
+
+// A browser that has only the published files opens the sign-in page of the
+// local Entra directory, whenever that directory starts.
+func TestTheBrowserFilesFollowTheLocalEntraDirectory(t *testing.T) {
+	defer func(wait time.Duration) { browserPoll = wait }(browserPoll)
+	browserPoll = 20 * time.Millisecond
+	backend := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/2020-05-31/distribution":
+			_, _ = io.WriteString(w, `<DistributionList><IsTruncated>false</IsTruncated><Quantity>1</Quantity><Items><DistributionSummary><Id>EDGEX1</Id><Enabled>true</Enabled><DomainName>127.0.0.1:43210</DomainName><Origins><Items><Origin><S3OriginConfig/></Origin></Items></Origins></DistributionSummary></Items></DistributionList>`)
+		case "/restapis":
+			_, _ = io.WriteString(w, `{"item":[{"id":"books12345"}]}`)
+		case "/v2/apis":
+			_, _ = io.WriteString(w, `{"items":[]}`)
+		default:
+			_, _ = io.WriteString(w, `{"UserPools":[]}`)
+		}
+	}))
+	defer backend.Close()
+	_, port, err := net.SplitHostPort(backend.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	emulator, parent := filepath.Join(t.TempDir(), port), privateNeighbourhood(t)
+	sdk, authority := filepath.Join(parent, "sdk"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: backend.Certificate().Raw})
+	if err := os.Mkdir(emulator, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{
+		"ca.pem":               authority,
+		"emulator_credentials": []byte("[default]\naws_access_key_id = EMULATORONLY\naws_secret_access_key = synthetic-secret\n"),
+	} {
+		if err := os.WriteFile(filepath.Join(emulator, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	routes, err := aws.NewServiceRoutes([]string{"*=aws-emulator", "browser.endpoints=aws-emulator", "cloudfront.viewers=aws-emulator"}, emulator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer routes.Close()
+	routes.UseNeighbours(parent)
+	stop, err := startBrowserEndpoints(sdk, routes, authority, tls.Certificate{Certificate: [][]byte{backend.Certificate().Raw}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := stop(); err != nil {
+			t.Error(err)
+		}
+	}()
+	// wait returns the published files once their list of pins has this length.
+	wait := func(pins int) (list []string, roots *x509.CertPool) {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			text, err := os.ReadFile(filepath.Join(sdk, "browser-pins"))
+			bundle, _ := os.ReadFile(filepath.Join(sdk, "browser.pem"))
+			if list = strings.Split(string(text), ","); err == nil && len(list) == pins {
+				roots = x509.NewCertPool()
+				roots.AppendCertsFromPEM(bundle)
+				return list, roots
+			}
+		}
+		t.Fatalf("%d pins, not %d", len(list), pins)
+		return nil, nil
+	}
+	without, _ := wait(3)
+	for _, run := range []string{"first", "second"} {
+		t.Run(run, func(t *testing.T) {
+			lines := startEntra(t, "entra-graph", "serve", "--directory", filepath.Join(parent, "graph"))
+			var record signInRecord
+			if _, err := lines.ReadString('\n'); err != nil {
+				t.Fatal(err)
+			}
+			if line, err := lines.ReadString('\n'); err != nil || json.Unmarshal([]byte(line), &record) != nil {
+				t.Fatal("no sign-in", err)
+			}
+			pins, roots := wait(4)
+			page, err := url.Parse(record.SignInURL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			connection, err := tls.Dial("tcp4", page.Host, &tls.Config{RootCAs: roots})
+			if err != nil {
+				t.Fatal("the published CAs do not certify the sign-in page:", err)
+			}
+			defer connection.Close()
+			if served, err := browserPin(connection.ConnectionState().PeerCertificates[0].Raw); err != nil || !slices.Contains(pins, served) {
+				t.Errorf("the sign-in page has the pin %s, not one of %v: %v", served, pins, err)
+			}
+		})
+		if after, _ := wait(3); !slices.Equal(after, without) {
+			t.Errorf("after the end of the directory: %v, not %v", after, without)
+		}
 	}
 }
 

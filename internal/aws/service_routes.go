@@ -57,6 +57,7 @@ type ServiceRoutes struct {
 	metadataCAs     []string
 	staticAddresses bool           // see KeepStaticAddresses
 	entra           entraDirectory // empty without one
+	outside         bool           // see LetBrowserOut
 }
 
 // Groups keep related reads and mutations together. Callers cannot supply

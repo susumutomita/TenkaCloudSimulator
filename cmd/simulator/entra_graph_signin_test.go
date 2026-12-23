@@ -4,11 +4,16 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha1"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base32"
+	"encoding/binary"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"html"
 	"io"
 	"maps"
@@ -84,7 +89,7 @@ func startSignInRun(t *testing.T, args ...string) *signInRun {
 		t.Fatal("the startup record is not the content of saml.json")
 	}
 	keys := slices.Sorted(maps.Keys(members))
-	if want := []string{"email", "issuer", "loginCodeFile", "metadataUrl", "signInUrl", "subject", "tenantId", "tlsPin"}; !slices.Equal(keys, want) {
+	if want := []string{"email", "issuer", "loginCodeFile", "memberFile", "metadataUrl", "signInUrl", "subject", "tenantId", "tlsPin"}; !slices.Equal(keys, want) {
 		t.Fatal("members of the startup record", keys)
 	}
 	// The code is in the private file only, not on standard output or in a URL.
@@ -269,6 +274,30 @@ func (x *signInRun) code() string {
 	return code
 }
 
+// password signs the member in with the private file, like a test program does.
+func (x *signInRun) password(s signInAttempt) string {
+	x.Helper()
+	info, err := os.Stat(x.record.MemberFile)
+	raw, readErr := os.ReadFile(x.record.MemberFile)
+	var member entraidp.Member
+	if err != nil || readErr != nil || info.Mode().Perm() != 0600 || json.Unmarshal(raw, &member) != nil || member.Email != x.record.Email {
+		x.Fatal("member file", err, readErr)
+	}
+	secret, err := base32.StdEncoding.DecodeString(member.TOTPSecret)
+	if err != nil {
+		x.Fatal(err)
+	}
+	mac := hmac.New(sha1.New, secret)
+	_ = binary.Write(mac, binary.BigEndian, time.Now().Unix()/30)
+	sum := mac.Sum(nil)
+	otp := fmt.Sprintf("%06d", binary.BigEndian.Uint32(sum[sum[19]&15:])&0x7fffffff%1_000_000)
+	var page string
+	for _, step := range [][2]string{{"loginfmt", member.Email}, {"passwd", member.Password}, {"otc", otp}} {
+		page = x.fetch("POST", x.record.SignInURL, url.Values{"flow": {s.flow}, step[0]: {step[1]}}, 200)
+	}
+	return x.accept(s, page)
+}
+
 // complete enters the code and gives the answer to the application.
 func (x *signInRun) complete(s signInAttempt, code string) string {
 	x.Helper()
@@ -420,6 +449,12 @@ func TestEveryEnterpriseApplicationSignsIn(t *testing.T) {
 	longest.relay += strings.Repeat("r", spare)
 	longest.flow = x.field(x.fetch("GET", wide.String(), nil, 200), "flow")
 	x.complete(longest, x.code())
+	// The same user signs in with the password. The login code stays usable.
+	unused := x.code()
+	x.password(x.begin(bakery, "with a password"))
+	if x.code() != unused {
+		t.Fatal("a sign-in with the password replaced the login code")
+	}
 	// Two forms at the same moment both succeed. One form succeeds once.
 	first, second = x.begin(bakery, "first"), x.begin(dairy, "second")
 	x.browser.CloseIdleConnections() // Each request opens its own connection.

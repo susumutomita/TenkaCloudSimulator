@@ -656,7 +656,7 @@ func TestBuildAgentEndsWithItsInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := agent.configure(t.Context(), []int{0}, ""); err != nil {
+	if _, err := agent.configure(t.Context(), []int{0}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := agent.stdin.Close(); err != nil {

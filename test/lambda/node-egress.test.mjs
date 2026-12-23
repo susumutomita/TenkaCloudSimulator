@@ -336,12 +336,16 @@ test("the end of the call budget is an error, not a wait", async () => {
   assert.deepEqual(native, []);
 });
 
-test("a refused metric goes to Tenka, which decides about its namespace", async () => {
-  const url = "https://monitoring.us-east-1.amazonaws.com/";
-  const options = {method: "POST", headers: {authorization: "AWS4-HMAC-SHA256 Credential=ASIAOWNKEY/x", "x-amz-target": "GraniteServiceVersion20100801.PutMetricData"}};
-  const refusal = action => ({status: 400, headers: [], body: Buffer.from(`{"message":"User: x is not authorized to perform: ${action} because no identity-based policy allows the ${action} action"}`).toString("base64")});
-  objects.set("hosts.json", Buffer.from('["monitoring.us-east-1.amazonaws.com"]').toString("base64"));
-  let first = refusal("cloudwatch:PutMetricData");
+const lacks = (action, resource = "") => `{"message":"User: x is not authorized to perform: ${action}${resource} because no identity-based policy allows the ${action} action"}`;
+const base64 = value => Buffer.from(value).toString("base64");
+
+test("Tenka decides about a request that the emulator refused", async () => {
+  const url = "https://cognito-idp.us-east-1.amazonaws.com/", target = "AWSCognitoIdentityProviderService.AdminDisableUser";
+  const sign = (key, service) => ({authorization: `AWS4-HMAC-SHA256 Credential=${key}/20200101/us-east-1/${service}/aws4_request, SignedHeaders=host`});
+  const headers = {...sign("ASIAOWNKEY", "cognito-idp"), "x-amz-target": target, "x-amz-date": "20200101T000000Z", "X-Amz-Security-Token": "own", "x-amz-invocation-type": "Event", accept: "*/*"};
+  const refusal = {status: 400, headers: [["X-Amzn-ErrorType", "AccessDeniedException:"]], body: base64(lacks("cognito-idp:AdminDisableUser", " on resource: arn:aws:cognito-idp:us-east-1:000000000000:userpool/readers"))};
+  objects.set("hosts.json", base64('["?"]'));
+  let first = refusal;
   globalThis.__lambdaRuntime = Object.freeze({
     awsCall: (...request) => JSON.stringify(awsCall(...request)),
     httpSend: (...request) => { native.push(request); return JSON.stringify(first); },
@@ -349,34 +353,64 @@ test("a refused metric goes to Tenka, which decides about its namespace", async 
   ClientRequest.prototype.end = end;
   delete require.cache[require.resolve(path)];
   require(path);
-  assert.equal((await send(url, options, "{}")).statusCode, 200);
+  const status = async (more = {}, to = url) => (await send(to, {method: "POST", headers: {...headers, ...more}}, "{}")).statusCode;
+  assert.equal(await status(), 200);
   assert.deepEqual([native.length, sent.length, text(sent[0])], [1, 1, "{}"]);
+  assert.deepEqual([sent[0].scope, sent[0].refusal], ["us-east-1/cognito-idp", {status: 400, type: "AccessDeniedException:", body: refusal.body}]);
+  assert.deepEqual(sent[0].headers.map(([name]) => name.toLowerCase()).sort(), ["x-amz-invocation-type", "x-amz-target"]);
+  assert.equal(await status({}, "https://iam.amazonaws.com/"), 200); // a name without a Region
   tenka = (message, reply) => reply({refused: "failed", detail: "no"});
-  assert.equal((await send(url, options, "{}")).statusCode, 400); // The function sees the first answer.
-  for (first of [{status: 200, headers: [], body: ""}, {status: 400, headers: [], body: Buffer.from("other").toString("base64")}]) {
-    assert.equal((await send(url, options, "{}")).statusCode, first.status);
-  }
-  assert.equal(sent.length, 2);
+  assert.equal(await status(), 400); // The function sees the first answer.
+  assert.equal(sent.length, 3);
+  for (const other of [sign("ASIAOTHER", "cognito-idp"), sign("ASIAOWNKEY", "s3"), {authorization: ""}]) assert.equal(await status(other), 400);
+  assert.equal(await status({}, "https://elsewhere.example/"), 400);
+  for (first of [{status: 200, headers: [], body: ""}, {status: 400, headers: [], body: base64("other")}]) assert.equal(await status(), first.status);
+  assert.equal(sent.length, 3);
+  first = refusal;
+  objects.set("hosts.json", base64("[]"));
+  clock += 61_000;
+  assert.equal(await status(), 400); // Nobody evaluates conditions.
+  assert.equal(sent.length, 3);
 });
 
-test("a refused metric of the runtime's own AWS SDK goes to Tenka too", () => {
-  const refusal = {outcome: "answered", status: 403, body: JSON.stringify({__type: "AccessDenied", message: "User: x is not authorized to perform: cloudwatch:PutMetricData because no identity-based policy allows the cloudwatch:PutMetricData action"}), errorType: null, requestId: "r1", blobs: []};
-  objects.set("hosts.json", Buffer.from('["monitoring.us-east-1.amazonaws.com"]').toString("base64"));
+test("Tenka decides about a refused call of the runtime's own AWS SDK too", () => {
+  const refusal = {outcome: "answered", status: 403, body: lacks("cloudwatch:PutMetricData"), errorType: null, requestId: "r1", blobs: [], instants: []};
+  objects.set("hosts.json", base64('["?"]'));
   let first = refusal, asked = 0;
-  globalThis.__lambdaRuntime = Object.freeze({awsCall(service, ...request) {
-    if (!["cloudwatch", "logs"].includes(service)) return JSON.stringify(awsCall(service, ...request));
+  globalThis.__lambdaRuntime = Object.freeze({awsCall(service, operation, area, input, ...more) {
+    if (more.length === 0) return JSON.stringify(awsCall(service, operation, area, input));
     asked++;
     return JSON.stringify(first);
   }});
   delete require.cache[require.resolve(path)];
   require(path);
-  const put = (service = "cloudwatch", ...rest) => JSON.parse(globalThis.__lambdaRuntime.awsCall(service, "PutMetricData", "us-east-1", '{"Namespace":"App"}', ...rest));
-  tenka = (message, reply) => reply({status: 200, body: Buffer.from("{}").toString("base64")});
+  const call = (service, operation, input, ...rest) => JSON.parse(globalThis.__lambdaRuntime.awsCall(service, operation, "us-east-1", JSON.stringify(input), ...rest.length ? rest : ["", ""]));
+  const put = (...rest) => call("cloudwatch", "PutMetricData", {Namespace: "App"}, ...rest);
+  tenka = (message, reply) => reply({status: 200, body: base64("{}")});
   assert.deepEqual(put(), {...refusal, status: 200, body: "{}"});
   assert.deepEqual([asked, sent.length, sent[0].url, text(sent[0]), sent[0].headers], [1, 1, "https://monitoring.us-east-1.amazonaws.com/", '{"Namespace":"App"}', [["content-type", "application/x-amz-json-1.0"], ["x-amz-target", "GraniteServiceVersion20100801.PutMetricData"]]]);
+  assert.deepEqual([sent[0].scope, sent[0].refusal], ["us-east-1/monitoring", {status: 403, type: "", body: base64(refusal.body)}]);
+  const answers = {
+    "cognito-identity-provider ListUsers": [{Users: [{Username: "a", UserCreateDate: 1.5}]}, [], [["Users", 0, "UserCreateDate"]]],
+    "dynamodb GetItem": [{Item: {a: {S: "x"}, "x.y": {M: {B: {B: "aGk="}}}, d: {BS: ["MQ=="]}}}, [["Item", "x.y", "M", "B", "B"], ["Item", "d", "BS", 0]], []],
+    "kms Decrypt": [{Plaintext: "aGk=", KeyId: "k"}, [["Plaintext"]], []],
+    "cloudwatch-logs DescribeLogGroups": [{logGroups: [{creationTime: 1}]}, [], []],
+  };
+  for (const [name, [body, blobs, instants]] of Object.entries(answers)) {
+    tenka = (message, reply) => reply({status: 200, body: base64(JSON.stringify(body))});
+    assert.deepEqual(call(...name.split(" "), {}), {...refusal, status: 200, body: JSON.stringify(body), blobs, instants}, name);
+  }
+  tenka = (message, reply) => reply({status: 400, headers: [["x-amzn-errortype", "UserNotFoundException:"]], body: base64('{"__type":"UserNotFoundException"}')});
+  assert.deepEqual(put(), {...refusal, status: 400, body: '{"__type":"UserNotFoundException"}', errorType: "UserNotFoundException:"}); // the service's own error
+  assert.equal(sent.length, 6);
   tenka = (message, reply) => reply({refused: "failed", detail: "no"});
   assert.deepEqual(put(), refusal); // The function sees the first answer.
-  for (const other of [["logs"], ["cloudwatch", "{}"], ["cloudwatch", "", "https://a.example"]]) assert.deepEqual(put(...other), refusal);
+  assert.deepEqual([put("{}", ""), put("", "https://a.example"), call("lambda", "Invoke", {})], [refusal, refusal, refusal]);
   for (first of [{...refusal, status: 200, body: "{}"}, {...refusal, body: '{"message":"other"}'}, {outcome: "not_made", detail: "x"}]) assert.deepEqual(put(), first);
-  assert.equal(sent.length, 2);
+  assert.equal(sent.length, 7);
+  first = refusal;
+  objects.set("hosts.json", base64("[]"));
+  clock += 61_000;
+  assert.deepEqual(put(), refusal); // Nobody evaluates conditions.
+  assert.equal(sent.length, 7);
 });

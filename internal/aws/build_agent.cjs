@@ -59,6 +59,12 @@ const receive = {
     fs.mkdirSync(home, { recursive: true });
     const roots = ["/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/cert.pem"].find(fs.existsSync);
     fs.writeFileSync(bundle, (roots ? fs.readFileSync(roots, "utf8") + "\n" : "") + config.ca);
+    // Chromium reads its roots from here, and nothing else reads this file.
+    const trust = os.homedir() + "/.pki/nssdb/cert9.db";
+    if (config.browser && !fs.existsSync(trust)) {
+      fs.mkdirSync(path.dirname(trust), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(trust, Buffer.from(config.browser, "base64"), { mode: 0o600 });
+    }
     for (const [target, port] of config.ports.entries()) ports.push(await listen(port, target));
     send("c", id, JSON.stringify(ports));
   },
@@ -91,8 +97,13 @@ const receive = {
     shared.id = id;
     shared.stdio[9].write("\n");
   },
-  // Names that lead to a listener of this container from now on.
-  h(id, data) { fs.appendFileSync("/etc/hosts", JSON.parse(data).map(name => `127.0.0.1 ${name}\n`).join("")); },
+  // Names and ports that lead to a target from now on. A port that a program of
+  // the build already uses stays with that program.
+  h(id, data) {
+    const { names, ports, target } = JSON.parse(data);
+    fs.appendFileSync("/etc/hosts", names.map(name => `127.0.0.1 ${name}\n`).join(""));
+    for (const port of ports) listen(port, target).catch(() => {});
+  },
   d(id, data) { sockets.get(id)?.write(data); },
   e(id) { sockets.get(id)?.end(); },
   z(id) { const socket = sockets.get(id); sockets.delete(id); socket?.destroy(); },

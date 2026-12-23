@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -236,6 +237,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		support: supportDir, entra: entraDir, builds: buildOptions, functions: functionOptions, hosts: &functionHosts}
 	if completed {
 		chosen.choose(ctx, output)
+		if slices.Contains(functionHosts, "*=direct") {
+			routes.LetBrowserOut()
+		}
 		routes.KeepStaticAddresses()
 		routes.LinkInvitedUsers(func(l cognitoidp.Link) {
 			fmt.Fprintf(output, "The user pool %s now links the sign-in of the provider %s to the invited user %s. In AWS, an administrator does this with AdminLinkProviderForUser.\n", l.Pool, l.Provider, l.User)

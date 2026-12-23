@@ -306,7 +306,7 @@ func TestNamesOfDistributionsNeedTheBrowserEntry(t *testing.T) {
 func TestABuildReachesTheDistributionsThatExist(t *testing.T) {
 	emulator, list := distributionServer(t, func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, r.Host+" "+r.URL.Path) })
 	var sites siteNames
-	handler := sites.or(emulator, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "other") }))
+	handler := sites.or(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "other") }))
 	ask := func(host string) string {
 		r := httptest.NewRequest("GET", "/deck", nil)
 		r.Host = host
@@ -320,7 +320,7 @@ func TestABuildReachesTheDistributionsThatExist(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	learned := make(chan []string, 8)
 	var following sync.WaitGroup
-	following.Go(func() { sites.follow(ctx, emulator, nameAll, func(names []string) { learned <- names }) })
+	following.Go(func() { sites.follow(ctx, namingRoutes(emulator), func(names []string) { learned <- names }) })
 	defer following.Wait()
 	defer cancel()
 	next := func() []string {
@@ -406,21 +406,53 @@ func TestTheBuildContainerLearnsNames(t *testing.T) {
 	if err := os.WriteFile(hosts, []byte("127.0.0.1 localhost\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	dial := func(context.Context) (net.Conn, error) { return nil, io.EOF }
+	reached := make(chan struct{}, 4)
+	dial := func(context.Context) (net.Conn, error) { reached <- struct{}{}; return nil, io.EOF }
 	process := exec.Command("node", "-e", strings.NewReplacer("/codebuild/", dir+"/", "/etc/hosts", hosts).Replace(buildAgentSource))
 	agent, err := startAgent(process, io.Discard, []agentTarget{dial})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = agent.stdin.Close() }()
-	if _, err := agent.configure(t.Context(), []int{0}, ""); err != nil {
+	if _, err := agent.configure(t.Context(), []int{0}, "", nil); err != nil {
 		t.Fatal(err)
 	}
-	agent.resolve([]string{pierName, "quay2.cloudfront.net"})
+	agent.serve([]string{pierName, "quay2.cloudfront.net"}, 0)
 	if code, err := agent.run(t.Context(), agentCommand{"/bin/sh", "true", nil}, nil); code != 0 || err != nil {
 		t.Fatal(code, err)
 	}
 	if text, _ := os.ReadFile(hosts); string(text) != "127.0.0.1 localhost\n127.0.0.1 "+pierName+"\n127.0.0.1 quay2.cloudfront.net\n" {
 		t.Errorf("%s", text)
+	}
+
+	// An address with a port gets a listener. A port in use stays as it is.
+	used, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer used.Close()
+	free, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := free.Addr().String()
+	_ = free.Close()
+	agent.serve([]string{used.Addr().String(), address}, 0)
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if conn, err := net.Dial("tcp4", address); err == nil {
+			_ = conn.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the container has no listener for the address")
+		}
+	}
+	select {
+	case <-reached:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the listener leads nowhere")
+	}
+	if text, _ := os.ReadFile(hosts); strings.Contains(string(text), address) {
+		t.Errorf("an address is no host name: %s", text)
 	}
 }

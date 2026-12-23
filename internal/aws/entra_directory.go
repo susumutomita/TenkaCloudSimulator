@@ -1,8 +1,11 @@
 package aws
 
 import (
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -109,6 +112,41 @@ func (d entraDirectory) authorities() (files []string) {
 	return files
 }
 
+// EntraSignIn is what a browser needs to open the sign-in pages of the local
+// Entra directory. It is empty while no such program runs.
+type EntraSignIn struct {
+	Pin string // of the public key of its listener
+	CA  string // PEM
+}
+
+// EntraSignIn describes the program that runs now.
+func (r *ServiceRoutes) EntraSignIn() (signIn EntraSignIn) {
+	if r.entra.path == "" {
+		return signIn
+	}
+	directory, err := r.entra.find()
+	if err != nil {
+		return signIn
+	}
+	record, err := r.entra.read(filepath.Join(directory, "saml.json"))
+	if err != nil {
+		return signIn // It signs nobody in.
+	}
+	ca, err := r.entra.read(filepath.Join(directory, "ca.pem"))
+	var public struct {
+		TLSPin string `json:"tlsPin"`
+	}
+	if err != nil || json.Unmarshal(record, &public) != nil || !x509.NewCertPool().AppendCertsFromPEM(ca) {
+		return signIn
+	}
+	pin, err := base64.StdEncoding.Strict().DecodeString(public.TLSPin)
+	if err != nil || len(pin) != sha256.Size {
+		return signIn
+	}
+	// It becomes a part of a list in a browser's command line.
+	return EntraSignIn{base64.StdEncoding.EncodeToString(pin), string(ca)}
+}
+
 var errNoEntra = errors.New("the local Entra directory is not running")
 
 func (d entraDirectory) read(path string) ([]byte, error) {
@@ -123,13 +161,32 @@ func (d entraDirectory) read(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(file, 64<<10))
 }
 
+var errEntraAddress = errors.New("the local Entra directory has no address on 127.0.0.1 or no CA")
+
+// address returns the host and port of the program that runs now.
+func (d entraDirectory) address() (string, error) {
+	directory, err := d.find()
+	if err != nil {
+		return "", err
+	}
+	endpoint, err := d.read(filepath.Join(directory, "endpoint"))
+	if err != nil {
+		return "", err
+	}
+	address := egressLoopback.FindStringSubmatch(strings.TrimSpace(string(endpoint)))
+	if address == nil {
+		return "", errEntraAddress
+	}
+	return address[1], nil
+}
+
 // RoundTrip sends a request for one of entraHosts to the local Entra.
 func (d entraDirectory) RoundTrip(request *http.Request) (*http.Response, error) {
-	directory, err := d.find()
+	address, err := d.address()
 	if err != nil {
 		return nil, err
 	}
-	endpoint, err := d.read(filepath.Join(directory, "endpoint"))
+	directory, err := d.find()
 	if err != nil {
 		return nil, err
 	}
@@ -137,13 +194,12 @@ func (d entraDirectory) RoundTrip(request *http.Request) (*http.Response, error)
 	if err != nil {
 		return nil, err
 	}
-	address := egressLoopback.FindStringSubmatch(strings.TrimSpace(string(endpoint)))
 	roots := x509.NewCertPool()
-	if address == nil || !roots.AppendCertsFromPEM(pem) {
-		return nil, errors.New("the local Entra directory has no address on 127.0.0.1 or no CA")
+	if !roots.AppendCertsFromPEM(pem) {
+		return nil, errEntraAddress
 	}
 	local := request.Clone(request.Context())
-	local.URL.Host, local.Host = address[1], ""
+	local.URL.Host, local.Host = address, ""
 	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}, DisableCompression: true, DisableKeepAlives: true,
 		TLSHandshakeTimeout: 10 * time.Second, MaxResponseHeaderBytes: 64 << 10}
 	return transport.RoundTrip(local)

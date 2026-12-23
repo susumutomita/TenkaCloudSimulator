@@ -412,7 +412,7 @@ func (f *Fixture) begin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *Fixture) finish(w http.ResponseWriter, r *http.Request) {
-	flow, code, ok := loginForm(w, r, f.origin)
+	flow, _, code, ok := loginForm(w, r, f.origin, fieldCode)
 	if !ok {
 		refused(w, http.StatusBadRequest)
 		return
@@ -467,18 +467,23 @@ func (f *Fixture) finish(w http.ResponseWriter, r *http.Request) {
 	returnToApplication(w, p, p.RelayState != "", f.acsOrigin)
 }
 
-// loginForm reads the submitted code of a form that this origin served.
-func loginForm(w http.ResponseWriter, r *http.Request, origin string) (flow, code string, ok bool) {
+// loginForm reads the one field that a form of this origin submitted.
+func loginForm(w http.ResponseWriter, r *http.Request, origin string, fields ...string) (flow, field, value string, ok bool) {
 	ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || ct != "application/x-www-form-urlencoded" || len(r.Header.Values("Content-Type")) != 1 ||
 		r.Header.Get("Origin") != origin || r.URL.RawQuery != "" {
-		return "", "", false
+		return "", "", "", false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1024)
-	if r.ParseForm() != nil || len(r.PostForm) != 2 || len(r.PostForm["flow"]) != 1 || len(r.PostForm["code"]) != 1 {
-		return "", "", false
+	if r.ParseForm() != nil || len(r.PostForm) != 2 || len(r.PostForm["flow"]) != 1 {
+		return "", "", "", false
 	}
-	return r.PostForm.Get("flow"), r.PostForm.Get("code"), true
+	for _, field := range fields {
+		if len(r.PostForm[field]) == 1 {
+			return r.PostForm.Get("flow"), field, r.PostForm.Get(field), true
+		}
+	}
+	return "", "", "", false
 }
 
 func returnToApplication(w http.ResponseWriter, form saml.IdpAuthnRequestForm, relay bool, origin string) {

@@ -475,6 +475,21 @@ simulator ends the TLS connection with a certificate that exists for one build,
 and sends the request to the chosen service. The service sees its own address
 in the `Host` header.
 
+A build also reaches what the simulator serves for a browser, under the same
+addresses. The names of REST APIs, of the sign-in domains of user pools and of
+[distributions](aws-service-routing.md#names-of-distributions) resolve to the
+loopback interface. So do the addresses `https://127.0.0.1:<port>` of the
+viewers, of the sign-in with SAML and of the local Entra directory, unless a program
+in the build already uses the port. The simulator looks for new names every few
+seconds during a build. Requests of a page and the steps of a sign-in that a browser
+takes go through the [browser endpoints](aws-service-routing.md#isolated-browser-endpoints).
+All other requests go to the AWS Emulator as they are.
+
+Chromium does not read the CA variables. The simulator therefore writes a
+certificate database to `$HOME/.pki/nssdb` that contains the same CA
+certificates and trusts them for servers. If the image has a database there, the
+simulator leaves it alone, and Chromium does not trust the names above.
+
 The main process of the container ends when its standard input closes, and the
 engine then removes the container. This also happens when the simulator is
 killed. A build that was running then reads `FAULT` after the next start.

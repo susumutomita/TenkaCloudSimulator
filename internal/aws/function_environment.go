@@ -123,7 +123,7 @@ func (e *functionEnvironment) start(ctx context.Context) *functionFault {
 	if e.agent, err = startAgent(exec.Command(c.engine, args...), io.Discard, []agentTarget{dialer(c.address), runtime}); err != nil {
 		return containerFault("%v", err)
 	}
-	ports, err := e.agent.configure(ctx, []int{c.port, c.runtimePort}, c.ca)
+	ports, err := e.agent.configure(ctx, []int{c.port, c.runtimePort}, c.ca, nil)
 	if err != nil {
 		reason := e.agent.errors.String()
 		if reason == "" {

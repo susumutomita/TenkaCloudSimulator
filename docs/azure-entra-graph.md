@@ -419,6 +419,7 @@ the path of the directory must be valid UTF-8.
 | `metadataUrl` | The federation metadata, without its `appid` query |
 | `tlsPin` | SHA-256 pin of the listener's public key, for a browser that a script starts |
 | `loginCodeFile` | The file with the current login code, readable by the owner only |
+| `memberFile` | The file with the [password of the user](#sign-in-with-a-password), readable by the owner only |
 
 1. Register a client that has `Application.ReadWrite.All`,
    `AppRoleAssignment.ReadWrite.All` and the read permissions it needs.
@@ -432,9 +433,36 @@ the path of the directory must be valid UTF-8.
    policy can support [fewer](#how-a-request-is-decided). The `clientId` of the
    client from step 1 has no metadata.
 5. Sign in from the application. The page names the application and asks for
-   the login code. Read it from the file. The code changes after each use. A page
+   the login code, or for [the address and password](#sign-in-with-a-password). Read it from the file. The code changes after each use. A page
    that was open at that time still accepts the previous code. If the next code
    cannot be written to the file, new requests get 500 until it can.
+
+### Sign in with a password
+
+A test that signs in at Entra like a person fills in an address, a password and
+the code of an authenticator app. The sign-in page accepts these too, so such a
+test can run against the directory. `memberFile` has the values:
+
+| Member | Meaning |
+| --- | --- |
+| `email` | The address, the same as in `saml.json` |
+| `password` | The password |
+| `totpSecret` | The secret of the authenticator app, in Base32. The codes are those of [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238) with SHA-1, 30 seconds and six digits. |
+
+Start the command, then give these values to the test. They are new for each
+run of the directory and belong to its synthetic user only. The page asks for
+one value at a time. The names of its fields are those of the pages at
+`login.microsoftonline.com`: `loginfmt`, `passwd` and `otc`, each with one
+`input` of the type `submit`.
+
+A wrong value counts as one of the six attempts of the form. A one-time code is
+also accepted 30 seconds early or late. Such a sign-in does not use up the login
+code. These parts of Entra are missing:
+
+- the question whether to stay signed in, because the directory keeps no browser
+  session
+- conditional access, password changes and the registration of an authenticator
+- a refusal of a one-time code that was used before
 
 ### Next to a simulator that completes an AWS Emulator
 
@@ -517,7 +545,7 @@ which is the user principal name.
 These requests are refused or not supported:
 
 - `IsPassive="true"`, because the directory keeps no browser session and each
-  sign-in asks for a code
+  sign-in asks for a code or a password
 - a requested authentication context, and `Scoping`
 - sign-in that starts at the directory
 

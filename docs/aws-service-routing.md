@@ -59,7 +59,7 @@ keeps its effect. The simulator prints what it chose:
 |---|---|
 | Owners | [The default policy](#name-the-owners-in-a-policy-file) for everything that no route names |
 | `--aws-support-dir` | The emulator's directory with the ending `.tenkacloud` |
-| `--aws-lambda-host` | `*=direct`, so functions reach [every public host](#let-functions-reach-selected-hosts) |
+| `--aws-lambda-host` | `*=direct`, so functions reach [every public host](#let-functions-reach-selected-hosts). A browser with the [published rules](#isolated-browser-endpoints) does too |
 | `--build-engine`, `--aws-lambda-engine` | `docker` from `PATH`, if it answers within 5 seconds, with the network `bridge` |
 | `--build-privileged` | On. The container of a project in privileged mode controls this engine |
 | `--entra-directory`, `--aws-saml-metadata-ca` | The local Entra programs whose directories are next to the SDK directory, if only you can read the directory around them. They can start later |
@@ -1076,7 +1076,7 @@ These differ from Node.js:
 A Lambda function in the AWS Emulator reaches no host outside the emulator. If
 Tenka may `provision` `AWS::Lambda::Function`, you can select hosts that its
 Node.js functions may call over HTTPS. Without these flags, Tenka sends nothing
-to such a host. The same layer carries requests for services of Tenka, and metrics
+to such a host. The same layer carries requests for services of Tenka, and requests
 for which Tenka [evaluates a condition](#conditions-of-a-roles-policies).
 
 ```sh
@@ -1708,14 +1708,19 @@ rules apply:
   Amazon Cognito, CloudWatch Logs, DynamoDB, EventBridge, KMS, Lambda, Secrets
   Manager, Step Functions and Systems Manager. Anything else in a request that
   mentions tags makes them unknown.
-- A function in the AWS Emulator sends its requests directly to the emulator. They
-  do not pass through Tenka, so a condition in the policies of its role does not
-  hold there. `PutMetricData` of a Node.js function with [the layer for
-  requests](#let-functions-reach-selected-hosts) is the exception. After the emulator's
-  refusal, the layer hands the request to Tenka, which asks the emulator's IAM with
-  `cloudwatch:namespace` and then sends the request itself. A compressed request
-  keeps the refusal. The runtime's own AWS SDK gets its answers at once, so the
-  function stands still for this exchange, for at most 10 seconds.
+- A function in the AWS Emulator sends its requests directly to the emulator. If
+  the emulator refuses a request of a Node.js function with [the layer for
+  requests](#let-functions-reach-selected-hosts), the layer hands the request and the
+  refusal to Tenka, and the same rules apply. The function's own role must have
+  signed it. The function keeps the first answer if Tenka does not send the
+  request again. For other functions, a condition in the policies of the role does
+  not hold.
+- The AWS SDK that is part of the Lambda runtime gets its answers at once. So the
+  function stands still for this exchange, for at most 10 seconds. The layer writes
+  the requests of its clients for Amazon Cognito user pools, CloudWatch, CloudWatch
+  Logs, DynamoDB, EventBridge, KMS, Secrets Manager, Amazon SQS, Step Functions and
+  Systems Manager. The clients of other services keep the refusal. An AWS SDK that
+  the function brings with it has neither limit.
 - The tags of a resource are unknown if the AWS Emulator does not list it with
   tags. Tenka reads them before it sends the request again, so a change of the
   tags between the two steps has no effect on this request.
@@ -1920,9 +1925,32 @@ in `browser-rules`. For Chromium use an empty temporary user data directory,
 disable background networking and proxies, and pass `browser-rules` as
 the value of `--host-resolver-rules` and `browser-pins` as the value of
 `--ignore-certificate-errors-spki-list`. Use the contents of the files.
-Do not use real accounts, a shared browser profile, system trust changes
-or system DNS changes. Delete the temporary browser directory on exit.
+Sign in at local resources only with synthetic accounts. Do not use a shared
+browser profile, system trust changes or system DNS changes. Delete the temporary browser directory on exit.
 Use a separate application-level network allowlist for automated tests.
+
+While a [local Entra directory](#a-local-entra-directory) with a SAML sign-in
+runs, `browser-pins` and `browser.pem` also have its certificate. The files
+follow each start of that program. A browser reads them once, so start the
+browser after it.
+
+The rules let the browser reach nothing but local resources. The simulator
+opens the public hosts only if a
+[start script knows only the emulator](#a-start-script-that-knows-only-the-emulator)
+and functions have `*=direct`. Pages can then load scripts from other sites,
+and a user can sign in at an external service, such as a source host. For this,
+the last rule but one leads every other name on port 443 to a listener on
+`127.0.0.1`:
+
+- The listener reads the host name in the first TLS message and connects the
+  browser to that host. The browser checks the certificate of the host itself,
+  and the simulator cannot read the connection.
+- Like functions, the browser does not reach other names of AWS, the names of
+  Microsoft Entra ID while a local directory replaces them, or addresses in
+  private networks.
+- The simulator does not use a proxy for these connections. Names with another
+  port, and `http://` addresses, stay closed. `.curlrc` leads only to local
+  resources.
 
 The listener supports anonymous GET and preflight on inventoried REST
 and HTTP APIs, discovery metadata for existing pools, and navigation to

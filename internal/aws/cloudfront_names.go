@@ -7,13 +7,10 @@ import (
 	"encoding/xml"
 	"io"
 	"log"
-	"maps"
 	"net/http"
 	"net/http/httputil"
 	"net/netip"
-	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
@@ -153,16 +150,20 @@ func nameDistributions(answer []byte, naming distributionNaming) []byte {
 	return append(named, answer[done:]...)
 }
 
+const distributionRoot = "/_aws/cloudfront/"
+
 // site serves a distribution under its domain name. The AWS Emulator applies
 // its behaviors, functions and origin access. No credentials of Tenka go there.
-func (e *localEmulator) site(id string) http.Handler {
-	const root = "/_aws/cloudfront/"
+func (e *localEmulator) site(id string) http.Handler { return e.below(distributionRoot + id) }
+
+// below serves the part of the AWS Emulator that a host name of AWS stands for.
+func (e *localEmulator) below(root string) http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.Out.URL.Scheme, r.Out.URL.Host, r.Out.URL.RawQuery = "https", e.host, r.In.URL.RawQuery
-			r.Out.URL.Path = root + id + r.In.URL.Path
+			r.Out.URL.Path = root + r.In.URL.Path
 			if r.In.URL.RawPath != "" {
-				r.Out.URL.RawPath = root + id + r.In.URL.RawPath
+				r.Out.URL.RawPath = root + r.In.URL.RawPath
 			}
 			for _, name := range []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto"} {
 				if values := r.In.Header.Values(name); len(values) != 0 {
@@ -177,7 +178,7 @@ func (e *localEmulator) site(id string) http.Handler {
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) { w.WriteHeader(http.StatusBadGateway) },
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The path must stay below the distribution.
+		// The path must stay below the root.
 		if r.URL.IsAbs() || !strings.HasPrefix(r.URL.Path, "/") || dotSegment(strings.ReplaceAll(r.URL.Path, `\`, "/")) {
 			http.Error(w, "Invalid viewer request", http.StatusBadRequest)
 			return
@@ -204,44 +205,4 @@ func fetchSites(viewer *http.Request) []string {
 		return []string{"same-origin"}
 	}
 	return []string{"none", "cross-site"}
-}
-
-// siteNames keeps the distributions that a build can call.
-type siteNames struct {
-	present atomic.Pointer[map[string]string]
-}
-
-// follow reads the distributions until ctx ends. A build can create one and
-// call it. resolve learns every new name.
-func (s *siteNames) follow(ctx context.Context, emulator *localEmulator, naming distributionNaming, resolve func([]string)) {
-	known := map[string]bool{}
-	for {
-		if present, err := emulator.viewerInventory(ctx, naming); err == nil {
-			maps.DeleteFunc(present, func(name, _ string) bool { return !named(name) })
-			s.present.Store(&present)
-			names := slices.DeleteFunc(slices.Sorted(maps.Keys(present)), func(name string) bool { return known[name] })
-			for _, name := range names {
-				known[name] = true
-			}
-			if len(names) != 0 {
-				resolve(names)
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(time.Second):
-		}
-	}
-}
-
-// or serves the distributions, and every other name with next.
-func (s *siteNames) or(emulator *localEmulator, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if present := s.present.Load(); present != nil && (*present)[r.Host] != "" {
-			emulator.site((*present)[r.Host]).ServeHTTP(w, r)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
 }

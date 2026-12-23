@@ -3,6 +3,7 @@ package aws
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -1200,6 +1201,49 @@ func TestEntraDirectoryFollowsEachRun(t *testing.T) {
 		t.Errorf("another address: %+v", reply)
 	}
 	graph.transport.CloseIdleConnections()
+}
+
+func TestABrowserLearnsOnlyAValidPinOfTheEntraDirectory(t *testing.T) {
+	parent := t.TempDir()
+	directory := filepath.Join(parent, "entra")
+	routes := &ServiceRoutes{}
+	if none := routes.EntraSignIn(); none != (EntraSignIn{}) {
+		t.Errorf("without a directory: %+v", none)
+	}
+	routes.UseNeighbours(parent)
+	entraRun(t, directory, "tide")
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(directory, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("graph-id", "tide")
+	pin := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))
+	ca, err := os.ReadFile(filepath.Join(directory, "ca.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nobody := routes.EntraSignIn(); nobody != (EntraSignIn{}) {
+		t.Errorf("a directory that signs nobody in: %+v", nobody)
+	}
+	for record, want := range map[string]EntraSignIn{
+		`{"tlsPin":"` + pin + `"}`:                      {pin, string(ca)},
+		`{"tlsPin":"` + pin[:9] + `\n` + pin[9:] + `"}`: {pin, string(ca)},
+		`{"tlsPin":"` + pin + `,` + pin + `"}`:          {},
+		`{"tlsPin":"dGlkZQ=="}`:                         {},
+		`{"tlsPin":7}`:                                  {},
+		`{}`:                                            {},
+	} {
+		if write("saml.json", record); routes.EntraSignIn() != want {
+			t.Errorf("%s: %+v", record, routes.EntraSignIn())
+		}
+	}
+	write("saml.json", `{"tlsPin":"`+pin+`"}`)
+	write("ca.pem", "tide")
+	if broken := routes.EntraSignIn(); broken != (EntraSignIn{}) {
+		t.Errorf("a file that is no CA: %+v", broken)
+	}
 }
 
 func TestEntraDirectoryOptions(t *testing.T) {

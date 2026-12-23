@@ -42,7 +42,7 @@ func (c companion) choose(ctx context.Context, output io.Writer) {
 	}
 	if len(*c.hosts) == 0 {
 		*c.hosts = []string{"*=direct"}
-		fmt.Fprintln(output, "Lambda functions reach public hosts over HTTPS, except those of AWS and of a local Entra.")
+		fmt.Fprintln(output, "Lambda functions, and a browser with the published rules, reach public hosts over HTTPS, except those of AWS and of a local Entra.")
 	}
 	if c.builds.Engine != "" || c.functions.Engine != "" || c.worker {
 		return

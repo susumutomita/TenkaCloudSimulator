@@ -2,6 +2,7 @@ package aws
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -583,13 +584,13 @@ func TestFunctionEgressReportsUnreachableHosts(t *testing.T) {
 	request := functionRequest{Method: "GET", URL: "https://api.example.com/?key=secret"}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
-	if reply := egress.send(ctx, "us-east-1", roleCaller{}, request); reply.Refused != "timed_out" || !strings.Contains(reply.Detail, "api.example.com did not answer in time") {
+	if reply := egress.send(ctx, "us-east-1", "", roleCaller{}, request); reply.Refused != "timed_out" || !strings.Contains(reply.Detail, "api.example.com did not answer in time") {
 		t.Errorf("a slow host: %+v", reply)
 	}
 	untrusted := httptest.NewTLSServer(http.NotFoundHandler())
 	untrusted.Close()
 	egress.hosts["api.example.com"] = functionHost{untrusted.Listener.Addr().String(), egress.hosts["api.example.com"].transport}
-	if reply := egress.send(t.Context(), "us-east-1", roleCaller{}, request); reply.Refused != "failed" || !strings.HasPrefix(reply.Detail, "TenkaCloud Simulator: cannot reach api.example.com: ") || strings.Contains(reply.Detail, "secret") {
+	if reply := egress.send(t.Context(), "us-east-1", "", roleCaller{}, request); reply.Refused != "failed" || !strings.HasPrefix(reply.Detail, "TenkaCloud Simulator: cannot reach api.example.com: ") || strings.Contains(reply.Detail, "secret") {
 		t.Errorf("an unreachable host: %+v", reply)
 	}
 }
@@ -844,34 +845,83 @@ func TestFunctionsUseTenkasServicesWithTheirRole(t *testing.T) {
 	}
 }
 
-func TestTenkaEvaluatesTheNamespaceForAFunction(t *testing.T) {
-	c := newEgressCloud(t)
-	puts := make(chan string, 4)
-	more := c.more
-	c.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
-		if operation != "PutMetricData" {
-			return more != nil && more(w, r, operation, form, body)
-		}
-		puts <- string(body)
-		_, _ = w.Write([]byte("{}"))
-		return true
-	}
-	c.roles["reports"] = fakeRole{arn: egressTestRole, id: "AROATESTROLE0001", allowed: func(action, resource string, stated map[string]string) bool {
-		return action+resource == "cloudwatch:PutMetricData*" && stated["cloudwatch:namespace"] == "string Library/Loans"
-	}}
-	egress := egressRoutes(t, c, http.NotFoundHandler(), nil)
-	egress.judges = true
-	for body, want := range map[string]int{`{"Namespace":"Library/Loans","MetricData":[]}`: http.StatusOK, `{"Namespace":"Library/Films"}`: 0, `{"MetricData":[]}`: 0} {
-		c.deliver(egressTestSender, testMessage(func(m map[string]any) {
-			m["method"], m["url"], m["body"] = "POST", "https://monitoring.us-east-1.amazonaws.com/", base64.StdEncoding.EncodeToString([]byte(body))
-			m["headers"] = [][2]string{{"x-amz-target", "PutMetricData"}, {"content-type", "application/x-amz-json-1.0"}}
-		}))
-		if reply := c.reply(egressTestSender, testEnvironment); reply.Status != want || (want == 0) != (reply.Refused != "") {
-			t.Errorf("%s: %+v %s", body, reply, reply.Body)
-		}
-	}
-	if len(puts) != 1 {
-		t.Errorf("the emulator got %d requests", len(puts))
+func TestTenkaEvaluatesTheConditionsForAFunction(t *testing.T) {
+	const publish, refused = "cloudwatch:PutMetricData", " is not authorized to perform: %s because no identity-based policy allows the %s action"
+	policy := onePolicy(allowIf("cognito-idp:AdminDisableUser", "*", `{"Null":{"aws:ResourceTag/shelf":"true"}}`),
+		allowIf(publish, "*", `{"StringEquals":{"cloudwatch:namespace":"Library/Loans"}}`), allowIf("lambda:InvokeFunction", "*", `{"Bool":{"aws:SecureTransport":"true"}}`))
+	disable, invoke := neededPermission{"cognito-idp:AdminDisableUser", readerPool}, neededPermission{"lambda:InvokeFunction", "arn:aws:lambda:us-east-1:000000000000:function:loans"}
+	metric := `"url":"https://monitoring.us-east-1.amazonaws.com/","scope":"us-east-1/monitoring","headers":[["x-amz-target","PutMetricData"]]`
+	reader := `"url":"https://cognito-idp.us-east-1.amazonaws.com/","headers":[["content-type","application/x-amz-json-1.1"],["x-amz-target","AWSCognitoIdentityProviderService.AdminDisableUser"]],"scope":`
+	for name, tc := range map[string]struct {
+		request, body string
+		need          neededPermission
+		who           string // the session that the refusal names, if it is not the function's
+		status        int
+	}{
+		"a tag that a resource lacks":  {reader + `"us-east-1/cognito-idp"`, `{"Username":"reader"}`, disable, "", http.StatusOK},
+		"the namespace of a metric":    {metric, `{"Namespace":"Library/Loans"}`, neededPermission{publish, "*"}, "", http.StatusOK},
+		"another namespace":            {metric, `{"Namespace":"Library/Films"}`, neededPermission{publish, "*"}, "", 0},
+		"a permission that nobody has": {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminDeleteUser", readerPool}, "", 0},
+		"the refusal of another role":  {reader + `"us-east-1/cognito-idp"`, `{}`, disable, "arn:aws:sts::000000000000:assumed-role/other/x", 0},
+		"a Region without a simulator": {reader + `"eu-west-9/cognito-idp"`, `{}`, disable, "", 0},
+		"no service":                   {reader + `"us-east-1"`, `{}`, disable, "", 0},
+		"a service that is no name":    {reader + `"us-east-1/a/b"`, `{}`, disable, "", 0},
+		"an API of a customer":         {reader + `"us-east-1/execute-api"`, `{}`, disable, "", 0},
+		"Amazon S3":                    {reader + `"us-east-1/s3"`, `{}`, disable, "", 0},
+		"a host that is not of AWS":    {`"url":"https://api.example.com/","scope":"us-east-1/cognito-idp"`, `{}`, disable, "", 0},
+		"a request without a form of its own": {`"url":"https://lambda.us-east-1.amazonaws.com/2015-03-31/functions/loans/invocations","scope":"us-east-1/lambda",
+			"headers":[["X-Amz-Invocation-Type","Event"],["X-Amz-Date","20200101T000000Z"],["X-Amz-Security-Token","of the function"],["X-Other","no"]]`, `{"loan":1}`, invoke, "", http.StatusOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := repeatStage(t, policy, nil)
+			var got http.Header
+			serve := s.more
+			s.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+				if strings.Contains(r.Header.Get("Authorization"), standInKey) {
+					got = r.Header
+					if string(body) != tc.body {
+						t.Errorf("the emulator got %s", body)
+					}
+					w.Header().Set("X-Amzn-Requestid", "second")
+					fmt.Fprint(w, `{"done":true}`)
+					return true
+				}
+				return serve(w, r, operation, form, body)
+			}
+			resource := ""
+			if tc.need.resource != "*" {
+				resource = " on resource: " + tc.need.resource
+			}
+			who := cmp.Or(tc.who, "arn:aws:sts::000000000000:assumed-role/reports/"+strings.Split(stageSession, ":")[1])
+			refusal := fmt.Sprintf(`{"__type":"AccessDeniedException","message":%q}`, "User: "+who+fmt.Sprintf(strings.Replace(refused, " because", resource+" because", 1), tc.need.action, tc.need.action))
+			var request functionRequest
+			message := fmt.Sprintf(`{"method":"POST",%s,"body":%q,"refusal":{"status":400,"type":"","body":%q}}`, tc.request, base64.StdEncoding.EncodeToString([]byte(tc.body)), base64.StdEncoding.EncodeToString([]byte(refusal)))
+			if err := json.Unmarshal([]byte(message), &request); err != nil {
+				t.Fatal(err)
+			}
+			e := &functionEgress{emulator: s.routes.emulator, standIns: s.routes.standIns, calls: newRoleCalls(s.routes.emulator, nil)}
+			reply := e.send(t.Context(), "us-east-1", stageSession, roleCaller{}, request)
+			if reply.Status != tc.status || (tc.status == 0) != (reply.Refused != "") {
+				t.Fatalf("%+v %s after %v", reply, reply.Body, s.calls)
+			}
+			if tc.status == 0 {
+				if got != nil {
+					t.Error("the request ran")
+				}
+				return
+			}
+			if string(reply.Body) != `{"done":true}` || !slices.Contains(reply.Headers, [2]string{"x-amzn-requestid", "second"}) {
+				t.Errorf("reply %+v", reply)
+			}
+			if got.Get("X-Other") != "" || got.Get("X-Amz-Security-Token") == "of the function" || got.Get("X-Amz-Date") == "20200101T000000Z" || strings.Contains(tc.request, "Invocation") && got.Get("X-Amz-Invocation-Type") != "Event" {
+				t.Errorf("headers %v", got)
+			}
+			request.Refusal = nil // The function has not sent this request to the emulator.
+			if reply := e.send(t.Context(), "us-east-1", stageSession, roleCaller{}, request); reply.Refused != "unknown_service" {
+				t.Errorf("without a refusal: %+v", reply)
+			}
+			s.settle()
+		})
 	}
 }
 
@@ -965,7 +1015,7 @@ func TestAnyHostIsAPublicOne(t *testing.T) {
 		"pool.auth.us-east-1.amazoncognito.com": true, "d1.cloudfront.net": true, "quay.s3.amazonaws.com": true,
 		"tide.invalid": true, "192.0.2.1": true, "localhost": true, "tide.localhost": true,
 	} {
-		reply := e.send(ctx, "us-east-1", roleCaller{}, functionRequest{Method: http.MethodGet, URL: "https://" + name + "/"})
+		reply := e.send(ctx, "us-east-1", "", roleCaller{}, functionRequest{Method: http.MethodGet, URL: "https://" + name + "/"})
 		if (reply.Refused == "unknown_service") != refused {
 			t.Errorf("%s: %+v", name, reply)
 		}
