@@ -276,11 +276,11 @@ const extract = (body, keepalive) => {
   if (body instanceof Blob) return own([body], body.type || undefined);
   if (typeof body[Symbol.asyncIterator] !== "function") return own([Buffer.from(`${body}`.toWellFormed())], "text/plain;charset=UTF-8");
   if (keepalive) throw new TypeError("A request with keepalive cannot send a stream");
+  if (unusable({stream: body}) || body.readableDidRead || body.readableAborted) throw new TypeError("Response body object should not be disturbed or locked");
   if (!(body instanceof ReadableStream)) {
     const chunks = async function* () { for await (const chunk of body) if (chunk.length !== 0) yield new Uint8Array(Buffer.from(chunk)); };
     return {stream: ReadableStream.from(chunks()), kept: false};
   }
-  if (unusable({stream: body})) throw new TypeError("Response body object should not be disturbed or locked");
   return {stream: body, kept: false};
 };
 

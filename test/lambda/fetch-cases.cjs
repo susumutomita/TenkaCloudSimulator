@@ -241,6 +241,25 @@ const contents = {
     return [first, response.bodyUsed, await outcome(() => response.text())];
   },
   "an iterable as a body": () => outcomes(...[["a", Buffer.from("b"), bytes("c")], []].map(list => () => new Response((async function* () { yield* list; })()).text())),
+  "a Node.js stream that somebody has read as a body": async () => {
+    const ways = {
+      none: () => {},
+      seen: readable => readable.once("readable", () => {}),
+      part: readable => new Promise(resolve => readable.once("data", () => resolve(readable.pause()))),
+      all: readable => readable.resume(),
+      destroyed: readable => readable.destroy(),
+    };
+    const make = async way => {
+      const readable = Readable.from([Buffer.from("a"), Buffer.from("b")]);
+      await way(readable);
+      await pause();
+      return readable;
+    };
+    return Promise.all(Object.values(ways).map(async way => {
+      const [one, two] = [await make(way), await make(way)];
+      return outcomes(() => new Response(one).text(), () => post(two, {}, {duplex: "half"}).text());
+    }));
+  },
   "an iterable with empty text as a body": async () => new Response((async function* () { yield* ["", "d"]; })()).text(),
   "an iterable with a number as a body": () => outcome(() => new Response((async function* () { yield 1; })()).text()).then(text => text.startsWith("ERR TypeError")),
   "a Node.js stream as a body": async () => [await new Response(Readable.from([Buffer.from("a"), Buffer.from("b")])).text(), new Response(Readable.from([])).headers.get("content-type")],
