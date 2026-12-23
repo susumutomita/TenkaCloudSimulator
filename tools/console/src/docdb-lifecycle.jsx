@@ -67,14 +67,14 @@ export default function DocDBLifecycle({region, request, onPending}) {
     instances: [t('DB instances', 'DB インスタンス'), t('No DB instances in this Region', 'このリージョンに DB インスタンスはありません'),
       [t('Engine', 'エンジン'), t('Cluster', 'クラスター'), t('Instance class', 'インスタンスクラス')]],
     snapshots: [t('Cluster snapshots', 'クラスタースナップショット'), t('No cluster snapshots in this Region', 'このリージョンにクラスタースナップショットはありません'),
-      [t('Cluster', 'クラスター'), t('Type', '種類'), t('Created', '作成日時')]],
+      [t('Engine', 'エンジン'), t('Cluster', 'クラスター'), t('Type', '種類'), t('Created', '作成日時')]],
   };
   const clusterSelection = {selectionType: 'single', selectedItems: row ? [row] : [], isItemDisabled: () => acting,
     onSelectionChange: e => { if (!acting) { setSelected(e.detail.selectedItems[0]?.name || ''); setOutcome(null); } }};
-  return <Container header={<Header variant="h2">{t('DocumentDB lifecycle', 'DocumentDB のライフサイクル')}</Header>}>
+  return <Container header={<Header variant="h2">{t('DocumentDB and Neptune lifecycle', 'DocumentDB と Neptune のライフサイクル')}</Header>}>
     <SpaceBetween size="l">
-      <Box>{t('Status of docdb clusters, instances and cluster snapshots is evaluated by the simulator clock on every read: creating, stopping and starting each last 3 seconds, and a stopped cluster starts again after seven days. No DocumentDB engine runs, no endpoint is served, and a snapshot holds configuration only.',
-        'docdb のクラスター、インスタンス、クラスタースナップショットの状態は読み取りのたびにシミュレーターの時計で評価されます。creating、stopping、starting はそれぞれ 3 秒間で、停止したクラスターは 7 日後に再び起動します。DocumentDB エンジンは動作せず、エンドポイントは提供されず、スナップショットが保持するのは設定のみです。')}</Box>
+      <Box>{t('Status of docdb and neptune clusters, instances and cluster snapshots is evaluated by the simulator clock on every read: creating, stopping and starting each last 3 seconds, and a stopped cluster starts again after seven days. No database engine runs, no endpoint is served, and a snapshot holds configuration only.',
+        'docdb と neptune のクラスター、インスタンス、クラスタースナップショットの状態は読み取りのたびにシミュレーターの時計で評価されます。creating、stopping、starting はそれぞれ 3 秒間で、停止したクラスターは 7 日後に再び起動します。データベースエンジンは動作せず、エンドポイントは提供されず、スナップショットが保持するのは設定のみです。')}</Box>
       <Section state={states.clusters} loader={loaders.clusters} title={text.clusters[0]} empty={text.clusters[1]} labels={text.clusters[2]}
         columns={sections[0].columns} selection={clusterSelection}/>
       <SpaceBetween direction="horizontal" size="s">
