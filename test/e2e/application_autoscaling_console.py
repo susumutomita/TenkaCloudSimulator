@@ -76,25 +76,27 @@ def main():
             page.get_by_label('Maximum capacity',exact=True).fill('8')
             register = page.get_by_role('button',name='Register target',exact=True)
             register.focus()
-            held = []
+            sent = []
             registration = target + 'RegisterScalableTarget'
             def hold_registration(route):
                 if route.request.headers.get('x-amz-target') == registration:
-                    held.append(route)
-                else:
-                    route.fallback()
+                    sent.append(route)
+                    if len(sent) == 1:
+                        return
+                route.fallback()
             page.route('**/*', hold_registration)
             with page.expect_request(lambda r: r.headers.get('x-amz-target') == registration):
                 register.press('Enter')
             selector = page.get_by_role('button', name=re.compile('^Catalog service'))
             expect(selector).to_be_disabled()
-            assert len(held) == 1
+            assert len(sent) == 1
             with page.expect_response(lambda r: r.request.headers.get('x-amz-target') == registration):
-                held.pop().continue_()
-            page.unroute('**/*', hold_registration)
+                sent[0].continue_()
+            # Not page.unroute: it answers requests in flight, and only_team would answer them again.
             expect(page.get_by_text('Registered',exact=True)).to_be_visible()
             expect(selector).to_be_enabled()
             check_capacity()
+            assert len(sent) == 1
             page.get_by_role('tab',name='Scaling policies',exact=True).click()
             for label, value in [('Policy name','browser-policy'),('CloudWatch namespace','Workshop/Scaling'),
                                  ('Metric name','BrowserLoad'),('Target percentage','50')]:

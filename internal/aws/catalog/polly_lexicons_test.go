@@ -343,10 +343,10 @@ func TestPollyAuthorization(t *testing.T) {
 	}
 }
 
-func TestPollySynthesisAndVoicesAreRefused(t *testing.T) {
+func TestPollySynthesisIsRefused(t *testing.T) {
 	h := newHarness(t, polly)
 	for _, call := range []struct{ method, path string }{
-		{"POST", "/v1/speech"}, {"GET", "/v1/voices"}, {"POST", "/v1/synthesisTasks"},
+		{"POST", "/v1/speech"}, {"POST", "/v1/synthesisTasks"},
 		{"GET", "/v1/synthesisTasks"}, {"GET", "/v1/synthesisTasks/abc"},
 	} {
 		r := h.rest("polly", call.method, call.path, map[string]any{"Text": "hi", "VoiceId": "Joanna", "OutputFormat": "mp3", "OutputS3BucketName": "b"})

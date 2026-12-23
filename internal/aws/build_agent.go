@@ -332,12 +332,23 @@ func (a *buildAgent) place(ctx context.Context, files []catalog.BuildFile) error
 	return nil
 }
 
+// run runs a script in a shell of its own.
 func (a *buildAgent) run(ctx context.Context, command agentCommand, capture io.Writer) (int, error) {
+	return a.execute(ctx, 'x', command, capture)
+}
+
+// share runs a script in the shell that all these scripts share. An environment
+// starts a new one, and so does the first script after one that ended it.
+func (a *buildAgent) share(ctx context.Context, command agentCommand) (int, error) {
+	return a.execute(ctx, 's', command, nil)
+}
+
+func (a *buildAgent) execute(ctx context.Context, kind byte, command agentCommand, capture io.Writer) (int, error) {
 	request, err := json.Marshal(command)
 	if err != nil {
 		return 0, err
 	}
-	data, err := a.ask(ctx, 'x', capture, request)
+	data, err := a.ask(ctx, kind, capture, request)
 	if err != nil {
 		return 0, err
 	}

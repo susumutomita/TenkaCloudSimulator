@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/pem"
+	"errors"
 	"flag"
 	"io"
 	"net"
@@ -105,6 +106,62 @@ func testLocalLifecycle(t *testing.T, firehoseEnabled bool) {
 		t.Fatal("listener remained open after shutdown")
 	}
 }
+
+// A client may open a spare connection and never use it.
+func TestShutdownWaitsForRequestsOnly(t *testing.T) {
+	for name, test := range map[string]struct {
+		request string
+		want    error
+	}{
+		"connection without a request": {"", nil},
+		"request without its body":     {"POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Amz-Target: AmazonSSM.PutParameter\r\nContent-Length: 9\r\n\r\n", context.DeadlineExceeded},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			output := readyOutput{make(chan string, 1)}
+			done := make(chan error, 1)
+			go func() {
+				done <- run(ctx, []string{"--unsafe-no-auth", "--listen", "127.0.0.1:0", "--state", filepath.Join(t.TempDir(), "state.db")}, output)
+			}()
+			var endpoint string
+			select {
+			case message := <-output.ready:
+				_, endpoint, _ = strings.Cut(strings.TrimSpace(message), "AWS simulation endpoint ")
+			case err := <-done:
+				t.Fatal("server failed before readiness", err)
+			case <-time.After(45 * time.Second):
+				t.Fatal("server did not become ready")
+			}
+			open, err := net.Dial("tcp", strings.TrimPrefix(endpoint, "http://"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer open.Close()
+			if _, err := io.WriteString(open, test.request); err != nil {
+				t.Fatal(err)
+			}
+			// The server accepts connections in order, so it has the first one now.
+			client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+			response, err := client.Get(endpoint + "/_simulator/health")
+			if err != nil {
+				t.Fatal(err)
+			}
+			response.Body.Close()
+			cancel()
+			select {
+			case err := <-done:
+				if !errors.Is(err, test.want) {
+					t.Errorf("shutdown: %v, want %v", err, test.want)
+				}
+			case <-time.After(20 * time.Second):
+				t.Error("the server did not stop")
+			}
+		})
+	}
+}
+
 func TestInvalidConfigurationDoesNotStartAListener(t *testing.T) {
 	for _, args := range [][]string{
 		{"--codebuild-worker-fd", "3"},

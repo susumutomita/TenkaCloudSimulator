@@ -1,38 +1,38 @@
 {
   "version": 1,
-  "base_sha": "21fcf5c422ec475b21022c8f4a2ddb76043644b7",
+  "base_sha": "821a32f8138d7d92dd0875a3bc9eef53efbb0b32",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "0195465f6c4900e3bb279dce5070a2737182bb3b1ffe1134208828f777eec444",
+      "sha256": "8d5779b72c2b480cc4e9072208b1d47954a627c24131d2c0cb9f138a83bbf3bd",
       "disposition": "formal-infrastructure",
       "reason": "Runs the comparisons with Node.js for the new layer files.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "175922642d389ae324a4dbb90a7e1c29a7da328012e26a73ad22a2943446f3bc",
+      "sha256": "bc9cc06d45f134ec5318c355f2fae601044ec3d4d04f55fe1ed249a432e0bbf9",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "f9d8cb8e1c8af8be2970451011a6e97050152065d51ea00ff57ec00894400ee8",
+      "sha256": "07d2922faa5c865f79d547e49dd9a79c4ca49c7d6f4403c77ebf130b6579f496",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c5ebdabd7a8f05db8af4bd180f6ea7179a8d975a0122f95952e830f7e575d267",
+      "sha256": "80f8c9bfb9fad035b38d675c93bac6fd3131aad0190a4259d4ffc0e10fc77599",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "6967ad0cdeabf97349499eb3c49e0a2b1a5aa963ce92b081364ae69b52c41594",
+      "sha256": "71e21aeed19594357f6b7c4e65f6ab96ab015e82d9b1494f27d7c7e5a4eb9884",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scope of their models.",
       "models": []
@@ -91,7 +91,7 @@
     },
     {
       "path": "internal/aws/provision/node_crypto.cjs",
-      "sha256": "99bdb5189f740ef26507fc00149870307f4358b98a7afd041937a87bc6042544",
+      "sha256": "29d856f3f953c45a4df0758204a4d1c2938d2b08ea5059445e99554e4a5b34a0",
       "disposition": "modeled",
       "reason": "Adds public keys, signatures and certificates. It runs inside the emulator's functions and holds no simulator state.",
       "models": [
@@ -117,7 +117,7 @@
     },
     {
       "path": "internal/aws/provision/node_egress.cjs",
-      "sha256": "6b2583f03b9eab276b06b3efda543c0752a020a520b4d8e34b163d60fda2eebd",
+      "sha256": "5f00f49447bfc4ab0c1e9cedc18e965ca0344aa55dcd3f4e51b333cb97d466c9",
       "disposition": "modeled",
       "reason": "Sends fetch to the listed hosts through the same path as https.request, and reaches token endpoints and function URLs. It runs inside the emulator's functions and holds no simulator state.",
       "models": [
@@ -143,7 +143,7 @@
     },
     {
       "path": "internal/aws/provision/node_fetch.cjs",
-      "sha256": "1ad662b80d22fa8e0a0423ac1dc65419a1de945a051921bbd8b74a703ad341f2",
+      "sha256": "eb13ba535778d0753480841dd69f59008be8f6c42548d26bd5df5cb0d885fe1a",
       "disposition": "modeled",
       "reason": "Adds Request, Response, Headers and FormData. It runs inside the emulator's functions and holds no simulator state.",
       "models": [
@@ -169,7 +169,7 @@
     },
     {
       "path": "internal/aws/provision/node_stream.cjs",
-      "sha256": "8d6faec230cbc030556c1d9aaba16ec4ca6ecef2c77856d3c39f2d6db6c18992",
+      "sha256": "889f2e5ea93ce543321e6ad6f7a90b007512eddf26a835221cf488f0f05721dc",
       "disposition": "modeled",
       "reason": "Gives the stream classes of the runtime the methods of Node.js. It runs inside the emulator's functions and holds no simulator state.",
       "models": [
@@ -221,7 +221,7 @@
     },
     {
       "path": "internal/aws/provision/node_web_streams.cjs",
-      "sha256": "ed605645ca08ebf7617c3e051c39b38814c97f51de72b5109d29e031f07479a6",
+      "sha256": "914db85d05187d6d21188dc22e45b717556d9f2948a11afe0e6122411d6bd312",
       "disposition": "modeled",
       "reason": "Adds web streams. It runs inside the emulator's functions and holds no simulator state.",
       "models": [
@@ -247,21 +247,21 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "2217b31b9a2e9756a854da1f9fdd2e7b8488bbbe2fe3cf76636336866b331a8f",
+      "sha256": "607da5a8164d2072a59fe20d09f0dcbdd2a895803b6ad1a81506d25ad6e808f3",
       "disposition": "formal-infrastructure",
       "reason": "Requires the new files in the scope of their models.",
       "models": []
     },
     {
       "path": "test/ci/release_pipeline.py",
-      "sha256": "12a7af257d6330273a9f3af71b2e7faa32539bf89d94cb472098ee8e855dd5a7",
+      "sha256": "d1336854c0b941d93041e16ee8cd2253f655b7ad7f349d8c22596b3be4b3a8c7",
       "disposition": "test-support",
       "reason": "Permits the CI command with the new test files.",
       "models": []
     },
     {
       "path": "test/lambda/fetch-cases.cjs",
-      "sha256": "5bc52271bfd41e0f0323877f3dc640a8a5719633cb291525b2e0cdfcc08f94ac",
+      "sha256": "9ac97d9d371c97fdf3149056beb0a7735d90355b168edf8cab1fef3ece9d6198",
       "disposition": "test-support",
       "reason": "Cases for the Fetch API.",
       "models": []
@@ -275,21 +275,21 @@
     },
     {
       "path": "test/lambda/node-crypto.test.mjs",
-      "sha256": "3883f88422580362a84911ba7aa5bc92525226956866e764a4565bcd60c7fe80",
+      "sha256": "d8381598ea1de5be5a25fcff20042b0a4ff37ad4dfbc1ae570221642b7ba5900",
       "disposition": "test-support",
       "reason": "Compares public keys and signatures with those of Node.js.",
       "models": []
     },
     {
       "path": "test/lambda/node-egress.test.mjs",
-      "sha256": "29be390fa400c4a82b3fd4c5e450ddd12dd9e9f3460c97ea7bda8f350061aa66",
+      "sha256": "577f20210986358e084e2c96568f2676e231831bf5c5f94fc51935fb8c89782b",
       "disposition": "test-support",
       "reason": "Compares requests through the layer with those of Node.js.",
       "models": []
     },
     {
       "path": "test/lambda/node-fetch.test.mjs",
-      "sha256": "fda8e89733b476657582071d0d9b40e7ad516fe5b777f2e674bb38bfc306a26b",
+      "sha256": "35b9f3a5c2f7e9917418ce4f62e629d316c0d392a0fcbac779bf32281d2e5847",
       "disposition": "test-support",
       "reason": "Compares the Fetch API with that of Node.js.",
       "models": []
@@ -303,14 +303,14 @@
     },
     {
       "path": "test/lambda/node-pool-domains.test.mjs",
-      "sha256": "f93368729d6fd138d1835ca347a70debe354414c1a4b14f1f17e07f09cf62bc9",
+      "sha256": "93bee661f4c6e80875f8a331de7d080262e5f26b112d98a26aee867c8c6d5f50",
       "disposition": "test-support",
       "reason": "Exercises token endpoints of user pool domains.",
       "models": []
     },
     {
       "path": "test/lambda/node-stream-cases.cjs",
-      "sha256": "4f042ca6ee886c23cf2e1e7e775b878eff0464dfa0977627fdc6a0b0d78efccc",
+      "sha256": "d09f32fcbef728cb8fde36f69fbb6dd333a2e153bdcaa75289ec57afe0944cde",
       "disposition": "test-support",
       "reason": "Cases for streams.",
       "models": []
@@ -331,7 +331,7 @@
     },
     {
       "path": "test/lambda/node-stream-results.json",
-      "sha256": "c761d59b162bb0f51bbfaa9b831e84326085870027e140dd4062f8ba1f024956",
+      "sha256": "794019c13dde83613425dadf231a4c885406c648762070a6b65f54d68c3dee6b",
       "disposition": "test-support",
       "reason": "Results of the stream cases in Node.js.",
       "models": []
@@ -345,7 +345,7 @@
     },
     {
       "path": "test/lambda/node-stream.test.mjs",
-      "sha256": "8fd735fd43a9dd6273038ad0514b0bd6e9c5a32d357e8279734abb1fee05a51d",
+      "sha256": "0f10f224b977f6d2c47ca958d86e07d27d0853a65c2599b1a0dcb0b10ea840bf",
       "disposition": "test-support",
       "reason": "Compares streams with those of Node.js.",
       "models": []

@@ -513,7 +513,9 @@ call if it cannot read the object. Every template with the word `TenkaSeal` as a
 or a value counts as one that Tenka prepared. So does one that Tenka cannot read, if
 it has this word or a backslash. Before such a call, Tenka prepares its queue.
 After you change the owner of a type, the next update of a stack uses the new
-owner. An update with `UsePreviousTemplate` keeps the earlier changes.
+owner. An update with `UsePreviousTemplate` keeps the earlier changes, except in a
+stack with [a container image](#run-functions-with-a-container-image) if it states
+the value of a parameter.
 To change the owner of `AWS::Lambda::Url` or `AWS::WAFv2::LoggingConfiguration`,
 create the stack again.
 `AWS::WAFv2::WebACL` stays with Tenka once an update has changed a web ACL of the
@@ -891,6 +893,15 @@ queues and the bucket deny everything else. Tenka takes the identity of the
 function from SQS and not from the message. The roles of the functions stay as
 they are.
 
+Any session of a role in the account can send a message, but Tenka serves only
+functions. The session must have the name of a function in the same Region, and
+the function or one of its published versions must have the role of the session.
+Tenka ignores other messages. If a session with a session policy, tags or MFA was
+assumed through the simulator under the name of a function, Tenka refuses the
+requests that the function sends until one minute after the session ends. Tenka
+does not know a session that was assumed directly at the AWS Emulator or before
+the simulator started, so do not let others assume the role of a function there.
+
 ### Limits
 
 - Python functions get no access. A Node.js function that keeps its layers, as
@@ -922,7 +933,8 @@ in the emulator.
 The AWS Emulator accepts a function with `PackageType: Image`, and every
 invocation then fails with `InvalidRuntimeException`. If Tenka may `provision`
 `AWS::Lambda::Function`, it can run these images with a local container engine.
-This is off by default, and the simulator needs no engine without it.
+This is off by default, and the simulator needs no engine without it. A stack
+with such a function then goes to the emulator without a change for the image.
 
 ```sh
 --aws-sdk-dir /path/to/new/profile \
@@ -938,17 +950,37 @@ This is off by default, and the simulator needs no engine without it.
   reaches the simulator and nothing else. `--aws-lambda-host` has no effect on
   these functions.
 
-The image must be in an Amazon ECR repository of the same AWS Emulator, for
-example from [a privileged build](aws-codebuild.md) that ran `docker push`. A stack with an image that does not exist fails before the
+The image must be in an Amazon ECR repository of the same account in the AWS
+Emulator, for example from [a privileged build](aws-codebuild.md) that ran
+`docker push`. A stack with an image that does not exist fails before the
 emulator creates anything.
 
 In the stack, a small Node.js function takes the place of the image. It keeps
 the name, role, variables, memory, timeout, permissions, triggers and log group
 of your function. For each event it asks Tenka, which starts the image and
 returns its answer, its error and its log. The first line of its code names the
-image and the `ImageConfig`. `Code`, `PackageType` and `ImageConfig`
-can depend on a condition of the template. Tenka evaluates the condition, or
-leaves it to the emulator if it depends on the stack.
+image and the `ImageConfig`. The function, or only its `Code`, `PackageType` and
+`ImageConfig`, can depend on a condition of the template. Tenka evaluates the
+condition, or leaves it to the emulator if it depends on the stack. The `Code`
+must not choose an image under a condition within another condition. A condition
+within `ImageConfig` must not depend on the stack. An image that the condition
+turns off need not exist and gets no Node.js function.
+
+The Node.js function holds the values that the parameters had. If an update with
+`UsePreviousTemplate` states the value of a parameter, Tenka prepares your original
+template again, as if you had sent it, and the emulator gets the result if it
+differs. Tenka refuses the update if it cannot read the original template, for
+example after you replaced the operator's key. Send the template again then. It also
+refuses a result of more than 51,200 bytes. Pass the template with `TemplateURL`
+then. In a stack without such a Node.js function, `UsePreviousTemplate` changes
+nothing. If a condition turns off its only image, send the template again to turn
+the image on.
+
+As in Lambda, the function keeps the image that its tag named at the deployment.
+An update with the same `ImageUri` does not notice that the tag moved, as in
+CloudFormation. Name another tag or a digest to change the image. If `ImageUri`
+depends on the stack, Tenka cannot look the tag up at the deployment. It does so
+with the first event after each update and each start of the simulator.
 
 The container has what Lambda gives an image:
 
@@ -959,11 +991,13 @@ The container has what Lambda gives an image:
 - A user without privileges, a read-only file system, and `/tmp` with the size
   from `EphemeralStorage`.
 
-A container handles one event at a time and stays for the next one. It ends
-after a timeout, an update of the function, 10 minutes without an event, or one
-hour. A function has up to two containers, and all functions together up to
-eight. Further events wait. The containers end with the simulator, also when it
-is killed.
+A container handles one event at a time and stays for the next one. It takes that
+one when its runtime and all of its extensions ask for it. The answer does not wait
+for the extensions, but their work counts for the timeout of the function. A
+container ends after a timeout, an update of the function, 10 minutes without an
+event, or one hour. A function has up to two containers, and all functions together
+up to eight. Further events wait. The containers end with the simulator, also when
+it is killed.
 
 ### Limits of container images
 
@@ -1021,18 +1055,19 @@ list is the same in every Region.
 
 A value that the emulator does not report appears as a dash. Only a log group
 without a retention shows "Never expire", because CloudWatch Logs reports none
-then. A list that the emulator does not answer, or answers with an ID or ARN
-that does not fit its resource, shows an error, not an empty table.
-
-The lists of stacks and of user pools wait while Tenka changes one. If the change
-takes too long, the list says so instead of showing a half of it.
+then. A list that the emulator does not answer shows an error, not an empty
+table. So does a list with an identity that does not fit: the ID of a stack or
+user pool, or the ARN of a build project, state machine or log group. Tenka does
+not check, or show, other IDs and ARNs in the answers.
 
 A stack whose resources are shared between the emulator and Tenka has the
 status `INCOMPLETE` while Tenka's part is missing or failed, even if the
 emulator reports its own part as complete. If the result of creating a stack
 with software token MFA is unknown, the stack with that name in that Region has
-the same status. While a change of such a stack is running, the CloudFormation
-list waits, and after 25 seconds it shows an error.
+the same status. While another request uses such stacks, for example to change
+one, the CloudFormation list waits. The list of user pools waits in the same way
+while a sign-in has changed a pool. After 25 seconds the list endpoint answers
+with HTTP 503, and the console asks the operator to try again.
 
 When the policy gives the service to Tenka, the same page shows Tenka's own view
 again. If only the CodeBuild projects are delegated, their list appears above
@@ -1106,7 +1141,9 @@ that profile, add `--sdk-profile` to the [cross-service test](aws-codebuild.md#r
 For a Node.js SDK client, pass the same CA file via `NODE_EXTRA_CA_CERTS`.
 The listener binds to `127.0.0.1`. Its certificate lasts 24 hours. The
 directory must be absent at startup. Files are private and removed at clean
-shutdown. Protect the directory after an interrupted run. Never commit the
+shutdown. If the standard output is a pipe whose reader has already gone, the
+start fails and removes them too. Protect the directory after the
+terminal closes, a forced stop or a host crash. Never commit the
 profile, operator token, key or database. Keep the profile outside any
 application bundle or guest filesystem.
 
@@ -1159,7 +1196,7 @@ is sent, without a buffer. Native operations keep their own limits.
 | Content for Lambda | 96 MiB |
 | Content for other services | 16 MiB |
 | Time for S3, Lambda and Step Functions | 15 minutes |
-| Time for other services | 3 minutes |
+| Time for other services | 195 seconds: up to 50 to wait for a composite stack, 120 to prepare a stack and at least 25 for the call |
 
 Use header SigV4 in a region that the simulator supports. A presigned URL has
 no such header, so Tenka does not forward one. Tenka refuses the following

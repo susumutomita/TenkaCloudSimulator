@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -93,6 +94,10 @@ rm)
   kill -9 $(cat "$dir/$5/pid") 2> /dev/null ;;
 esac
 `
+	// A process that a parallel test forks now would hold the open file, and the
+	// kernel starts no file that somebody can still write.
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
 	for name, content := range map[string]string{"engine": script, "app": tideApp, "ext": tideExtension} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o700); err != nil {
 			t.Fatal(err)
@@ -126,7 +131,10 @@ const base = "http://" + process.env.AWS_LAMBDA_RUNTIME_API + "/2020-01-01/exten
   const answer = await fetch(base + "register", {method: "POST", headers: {"Lambda-Extension-Name": "gauge"}, body: JSON.stringify({events: ["INVOKE"]})});
   const headers = {"Lambda-Extension-Identifier": answer.headers.get("lambda-extension-identifier")};
   console.log("gauge of", (await answer.json()).functionName);
-  for (;;) console.log("gauge", (await (await fetch(base + "event/next", {headers})).json()).eventType);
+  for (;;) {
+    console.log("gauge", (await (await fetch(base + "event/next", {headers})).json()).eventType);
+    while (process.env.TIDE_GATE && !require("fs").existsSync(process.env.TIDE_GATE)) await new Promise(done => setTimeout(done, 10));
+  }
 })();
 `
 
@@ -139,6 +147,8 @@ type tideCloud struct {
 	location string         // where it is, if elsewhere
 	pulls    int            // of manifests by tag
 	reads    int            // of the code
+
+	parameters map[string]string // of the stack
 }
 
 func newTideCloud(t *testing.T) *tideCloud {
@@ -370,6 +380,24 @@ func TestAContainerHandlesTheEventsOfAFunction(t *testing.T) {
 	}
 }
 
+// The answer about a function names the place of its code. Another server could
+// otherwise say which image runs.
+func TestTheCodeOfAStandInComesFromTheEmulator(t *testing.T) {
+	cloud := newTideCloud(t)
+	emulator := provisioningRoutes(t, cloud.fakeEmulator).emulator
+	other := httptest.NewTLSServer(cloud.server.Config.Handler)
+	defer other.Close()
+	_, digest := cloud.archive()
+	for server, want := range map[string]string{cloud.server.URL: tideURI, other.URL: ""} {
+		if code, err := emulator.standIn(t.Context(), server+"/code/high-tide?signature=tide", digest); code.image != want || (err == nil) != (want != "") {
+			t.Errorf("%s: %+v, %v", server, code, err)
+		}
+	}
+	if cloud.reads != 1 {
+		t.Errorf("the code was read %d times", cloud.reads)
+	}
+}
+
 func TestAnImageThatDoesNotStart(t *testing.T) {
 	for want, test := range map[string]struct {
 		change func(*tideCloud, *FunctionContainers, string)
@@ -503,6 +531,50 @@ func testExtension(t *testing.T, tool string) {
 	}
 }
 
+func TestAContainerThatWaitsForItsExtension(t *testing.T) {
+	cloud := newTideCloud(t)
+	c, dir := tideContainers(t, cloud)
+	gate := filepath.Join(dir, "gate") // Until it exists, the extension works on its event.
+	cloud.function["Environment"] = map[string]any{"Variables": map[string]string{"TIDE_NAME": "spring", "TIDE_GATE": gate}}
+	if err := errors.Join(os.Mkdir(filepath.Join(dir, "extensions"), 0o700), os.WriteFile(filepath.Join(dir, "extensions", "gauge"), nil, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	count := func(answer imageAnswer) (count int) {
+		t.Helper()
+		var payload struct{ Count int }
+		if answer.Error != nil || json.Unmarshal(answer.Payload, &payload) != nil {
+			t.Fatalf("%+v, %v", answer, answer.Error)
+		}
+		return payload.Count
+	}
+	waiting := func() (names []string) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		for _, e := range c.environments {
+			if e.state == environmentWaiting {
+				names = append(names, e.name)
+			}
+		}
+		return names
+	}
+	// The answers come while the extension works, and each event has a container.
+	if first, second := count(ask(t, c, 20*time.Second, `{}`)), count(ask(t, c, 20*time.Second, `{}`)); first != 1 || second != 1 || len(waiting()) != 0 {
+		t.Errorf("events %d and %d of their containers, and %v wait", first, second, waiting())
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the end of the work of both extensions", func() bool { return len(waiting()) == 2 })
+	if err := os.Remove(gate); err != nil {
+		t.Fatal(err)
+	}
+	// The time of the function ends the work of its extension.
+	if third := count(ask(t, c, 2*time.Second, `{}`)); third != 2 {
+		t.Errorf("event %d of a container that waited", third)
+	}
+	eventually(t, "the end of the container", func() bool { return len(environmentNames(c)) == 1 })
+}
+
 func TestAnEventThatWaitsForAContainer(t *testing.T) {
 	cloud := newTideCloud(t)
 	c, _ := tideContainers(t, cloud)
@@ -559,6 +631,74 @@ func TestAnEventThatWaitsForAContainer(t *testing.T) {
 	}
 }
 
+// The function is updated while an event of the version before waits.
+func TestAContainerIsForTheEventThatWaitsForIt(t *testing.T) {
+	cloud := newTideCloud(t)
+	c, _ := tideContainers(t, cloud)
+	look := func() hostedFunction {
+		f, err := c.lookup(t.Context(), "us-east-1", tideCaller)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	old := look()
+	cloud.change(func() { cloud.function["RevisionId"] = "two" })
+	updated := look()
+	park := func(f hostedFunction, state environmentState, waiters int) *functionEnvironment {
+		e := newFunctionEnvironment(c, f, tideCaller, imageInvocation{})
+		e.state, e.waiters, e.used = state, waiters, time.Now()
+		close(e.started)
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.environments = append(c.environments, e)
+		return e
+	}
+	take := func(f hostedFunction, limit time.Duration) *functionEnvironment {
+		ctx, cancel := context.WithTimeout(t.Context(), limit)
+		defer cancel()
+		ready, _ := c.take(ctx, f, tideCaller, imageInvocation{})
+		return ready
+	}
+	is := func(e *functionEnvironment, state environmentState, waiters int) bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return e.state == state && e.waiters == waiters
+	}
+	first, second := park(old, environmentWaiting, 1), park(old, environmentWaiting, 1)
+	for name, f := range map[string]hostedFunction{"the same version": old, "the next version": updated} {
+		if got := take(f, 50*time.Millisecond); got != nil || !is(first, environmentWaiting, 1) || !is(second, environmentWaiting, 1) {
+			t.Errorf("an event of %s took or ended a container that another event waits for", name)
+		}
+	}
+	c.mu.Lock()
+	c.environments = nil
+	c.mu.Unlock()
+
+	// The container can end before its event has it.
+	first, second = park(old, environmentStarting, 0), park(old, environmentStarting, 0)
+	got := make(chan *functionEnvironment, 1)
+	go func() { got <- take(old, 20*time.Second) }()
+	eventually(t, "an event that waits", func() bool { return is(first, environmentStarting, 1) })
+	c.mu.Lock()
+	c.retire(first)
+	c.changed()
+	c.mu.Unlock()
+	eventually(t, "an event that waits for another container", func() bool { return is(first, environmentClosing, 0) && is(second, environmentStarting, 1) })
+	c.mu.Lock()
+	second.state = environmentWaiting
+	c.changed()
+	c.mu.Unlock()
+	if e := <-got; e != second || !is(second, environmentBusy, 0) {
+		t.Errorf("the event got %+v", e)
+	}
+
+	eventually(t, "the end of the first container", func() bool { return len(environmentNames(c)) == 1 })
+	if next := park(updated, environmentWaiting, 0); take(old, 50*time.Millisecond) != next || !is(next, environmentBusy, 0) {
+		t.Error("an event from before the update ended the container of the next version")
+	}
+}
+
 func TestTheTimeOfAnEvent(t *testing.T) {
 	cloud := newTideCloud(t)
 	c, _ := tideContainers(t, cloud)
@@ -575,6 +715,24 @@ func TestTheTimeOfAnEvent(t *testing.T) {
 	deadline, err := strconv.ParseInt(payload.Headers["lambda-runtime-deadline-ms"], 10, 64)
 	if left := time.Until(time.UnixMilli(deadline)); err != nil || left > imageEventTime || left < imageEventTime-time.Minute {
 		t.Errorf("%v are left, %v", left, err)
+	}
+}
+
+func TestTheSimulatorStopsDuringAnEvent(t *testing.T) {
+	c, _ := tideContainers(t, newTideCloud(t))
+	got := make(chan imageAnswer, 1)
+	go func() {
+		defer close(got)
+		got <- ask(t, c, 20*time.Second, `{"wait":20000}`)
+	}()
+	eventually(t, "a container with an event", func() bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return len(c.environments) == 1 && c.environments[0].state == environmentBusy
+	})
+	c.stop()
+	if answer := <-got; answer.Expired || answer.Error == nil || !strings.Contains(answer.Error.Message, "the simulator stops") {
+		t.Errorf("%+v", answer)
 	}
 }
 
@@ -634,10 +792,16 @@ func TestTheNumberOfContainers(t *testing.T) {
 	if c.room(tide) || len(c.environments) != environmentsInAll {
 		t.Error("the limit of all functions is wrong")
 	}
-	c.environments[3].state, c.environments[5].state = environmentWaiting, environmentWaiting
+	for _, i := range []int{1, 3, 5} {
+		c.environments[i].state = environmentWaiting
+	}
+	c.environments[1].waiters = 1 // Its event comes soon.
 	c.mu.Lock()
-	if c.room(tide) || c.environments[3].state != environmentClosing || c.environments[5].state != environmentWaiting {
+	if c.room(tide) || c.environments[1].state != environmentWaiting || c.environments[3].state != environmentClosing || c.environments[5].state != environmentWaiting {
 		t.Error("not the container that waited for the longest time ends")
+	}
+	if c.room(tide) || c.environments[5].state != environmentWaiting {
+		t.Error("a second container ends although the first one makes room")
 	}
 	c.mu.Unlock()
 	c.workers.Wait()
@@ -729,7 +893,8 @@ func TestVariablesForTheEngine(t *testing.T) {
 		}
 	}
 	image := &functionImage{entrypoint: []string{"start"}, command: []string{"image"}}
-	for want, config := range map[string]provision.ImageConfig{"start image": {}, "other image": {EntryPoint: []string{"other"}}, "start own": {Command: []string{"own"}}, "a b": {EntryPoint: []string{"a"}, Command: []string{"b"}}} {
+	for want, config := range map[string]provision.ImageConfig{"start image": {}, "other image": {EntryPoint: []string{"other"}}, "start own": {Command: []string{"own"}}, "a b": {EntryPoint: []string{"a"}, Command: []string{"b"}},
+		"own": {EntryPoint: []string{}, Command: []string{"own"}}, "start": {Command: []string{}}} {
 		if line, err := commandLine(hostedFunction{config: config}, image); strings.Join(line, " ") != want || err != nil {
 			t.Errorf("%+v: %q, %v", config, line, err)
 		}
@@ -797,7 +962,9 @@ func tideStack(repository string) url.Values {
 	return form
 }
 
-func TestAStackWithAContainerImage(t *testing.T) {
+// newTideStackCloud is a tideCloud that also has what a stack with a function
+// needs.
+func newTideStackCloud(t *testing.T) (*tideCloud, *egressCloud) {
 	cloud, egress := newTideCloud(t), newEgressCloud(t)
 	egress.fakeEmulator, cloud.roles = cloud.fakeEmulator, map[string]fakeRole{"tides": {arn: tideRole, id: "AROATIDEROLE0001"}}
 	tide := cloud.more
@@ -806,22 +973,39 @@ func TestAStackWithAContainerImage(t *testing.T) {
 			_, _ = fmt.Fprintf(w, "<ListRolesResponse><ListRolesResult><Roles><member><RoleId>AROATIDEROLE0001</RoleId><Arn>%s</Arn></member></Roles></ListRolesResult></ListRolesResponse>", tideRole)
 			return true
 		}
+		if operation == "DescribeStacks" {
+			_, _ = io.WriteString(w, "<R><DescribeStacksResult><Stacks><member><StackStatus>UPDATE_COMPLETE</StackStatus><Parameters>")
+			for name, value := range cloud.parameters {
+				_, _ = fmt.Fprintf(w, "<member><ParameterKey>%s</ParameterKey><ParameterValue>%s</ParameterValue></member>", name, value)
+			}
+			_, _ = io.WriteString(w, "</Parameters></member></Stacks></DescribeStacksResult></R>")
+			return true
+		}
 		return (operation != "GetCallerIdentity" || strings.Contains(r.Header.Get("Authorization"), "Credential=EMULATORTIDE/")) && tide(w, r, operation, form, body) || egress.serve(w, r, operation, form, body)
 	}
+	return cloud, egress
+}
+
+func TestAStackWithAContainerImage(t *testing.T) {
+	cloud, egress := newTideStackCloud(t)
 	c, dir := tideContainers(t, cloud)
 	routes := c.routes
 	repository := tideRegistry + ":45489/tides"
-	if w := operatorCall(t, routes, tideStack(repository)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Start the simulator with --aws-lambda-engine") {
-		t.Errorf("before the simulator serves functions: %d %s", w.Code, w.Body)
-	}
 	routes.ServeOwned(http.NotFoundHandler(), "secret")
-	for name, want := range map[string]string{repository + "x": "the registry does not have it", "docker.io/tides": "not in an Amazon ECR repository of this account"} {
+	const foreign = "not in an Amazon ECR repository of this account"
+	for name, want := range map[string]string{repository + "x": "the registry does not have it", "docker.io/tides": foreign, strings.Replace(repository, "000000000000", "999999999999", 1): foreign} {
 		if w := operatorCall(t, routes, tideStack(name)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "the source image "+name+":low is not usable") || !strings.Contains(w.Body.String(), want) {
 			t.Errorf("%s: %d %s", name, w.Code, w.Body)
 		}
 	}
 	if cloud.stack != nil {
 		t.Fatal("the emulator got a stack that cannot work")
+	}
+	// Nobody knows before the stack whether this function will exist.
+	later := tideStack(repository + "x")
+	later.Set("TemplateBody", strings.NewReplacer(`"Resources":`, `"Conditions":{"Later":{"Fn::Equals":[{"Fn::Select":[0,["a"]]},"b"]}},"Resources":`, `"Type":"AWS::Lambda::Function"`, `"Type":"AWS::Lambda::Function","Condition":"Later"`).Replace(later.Get("TemplateBody")))
+	if w := operatorCall(t, routes, later); w.Code != http.StatusOK || object(cloud.sent()["High"])["Condition"] != "Later" {
+		t.Errorf("a missing image that may not be needed: %d %s", w.Code, w.Body)
 	}
 	if w := operatorCall(t, routes, tideStack(repository)); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
@@ -853,6 +1037,7 @@ func TestAStackWithAContainerImage(t *testing.T) {
 		t.Errorf("%+v %s", reply, reply.Body)
 	}
 	// Events of images do not take the places of other requests, and have a limit.
+	eventually(t, "the end of the first event", func() bool { return len(c.slots) == 0 })
 	for cap(c.slots) > len(c.slots) {
 		c.slots <- struct{}{}
 	}
@@ -862,13 +1047,251 @@ func TestAStackWithAContainerImage(t *testing.T) {
 	if reply := egress.reply(tideSession, testEnvironment); reply.Refused != "failed" || !strings.Contains(fmt.Sprint(reply), "256 events of container images wait already") {
 		t.Errorf("%+v", reply)
 	}
-	// Without an engine the reason is clear, unless a condition decides later.
-	routes.provisioner.images = nil
-	if w := operatorCall(t, routes, tideStack(repository)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "--aws-lambda-engine") {
-		t.Errorf("%d %s", w.Code, w.Body)
+}
+
+func TestWithoutAnEngineTheEmulatorKeepsAContainerImage(t *testing.T) {
+	cloud, _ := newTideStackCloud(t)
+	routes := provisioningRoutes(t, cloud.fakeEmulator)
+	routes.ServeOwned(http.NotFoundHandler(), "secret")
+	for name, config := range map[string]string{"an image that does not exist": "", "a setting that depends on the stack": `"ImageConfig":{"Command":[{"Fn::GetAtt":["Other","Arn"]}]},`} {
+		form := tideStack(tideRegistry + ":45489/none")
+		form.Set("TemplateBody", strings.Replace(form.Get("TemplateBody"), `"MemorySize"`, config+`"MemorySize"`, 1))
+		if w := operatorCall(t, routes, form); w.Code != http.StatusOK || cloud.stack.Get("TemplateBody") != form.Get("TemplateBody") {
+			t.Errorf("%s: %d %s, sent %v", name, w.Code, w.Body, cloud.stack)
+		}
+		cloud.change(func() { cloud.stack = nil })
 	}
-	if changed, err := routes.provisioner.prepareImages(t.Context(), "us-east-1", []provision.ImageFunction{{}}); changed || err != nil {
-		t.Errorf("%v, %v", changed, err)
+}
+
+func TestAFunctionKeepsTheImageOfATagThatMoved(t *testing.T) {
+	cloud, _ := newTideStackCloud(t)
+	// deploy sends a stack request to a new simulator and does what it asks for.
+	deploy := func(form url.Values) (line string) {
+		t.Helper()
+		c, _ := tideContainers(t, cloud)
+		c.routes.ServeOwned(http.NotFoundHandler(), "secret")
+		if w := operatorCall(t, c.routes, form); w.Code != http.StatusOK {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		c.Close()
+		code := object(object(object(cloud.sent()["High"])["Properties"])["Code"])
+		parts := object(code["ZipFile"])["Fn::Join"].([]any)[1].([]any)
+		cloud.change(func() {
+			cloud.parameters = map[string]string{"Repository": tideRegistry + ":45489/tides"}
+			cloud.template = cloud.stack.Get("TemplateBody")
+			cloud.code = parts[0].(string) + tideURI + parts[2].(string)
+		})
+		line, _, _ = strings.Cut(cloud.code, "\n")
+		return line
+	}
+	// runs returns the digest of the image that a new simulator starts.
+	runs := func() string {
+		t.Helper()
+		c, dir := tideContainers(t, cloud)
+		if answer := ask(t, c, 20*time.Second, `{}`); answer.Error != nil {
+			t.Fatal(answer.Error)
+		}
+		create := fileText(t, dir, environmentNames(c)[0], "create")
+		_, digest, _ := strings.Cut(create, "tenkacloud-function:")
+		c.Close()
+		return "sha256:" + digest[:64]
+	}
+	move := func(image *tideImageFiles) {
+		cloud.change(func() {
+			files := maps.Clone(cloud.image.files)
+			maps.Copy(files, image.files)
+			cloud.image = &tideImageFiles{files: files}
+		})
+	}
+	update := func(edit ...string) url.Values {
+		form := tideStack(tideRegistry + ":45489/tides")
+		form.Set("Action", "UpdateStack")
+		form.Set("TemplateBody", strings.NewReplacer(edit...).Replace(form.Get("TemplateBody")))
+		return form
+	}
+	first, second := newTideImage("arm64"), newTideImage("arm64", "none")
+	created := deploy(tideStack(tideRegistry + ":45489/tides"))
+	move(second)
+	if got := runs(); got != first.digest {
+		t.Errorf("the tag moved, and the function runs %s", got)
+	}
+	template := cloud.template
+	if deploy(update()); cloud.template != template {
+		t.Errorf("the same template changes the function from\n%s\nto\n%s", template, cloud.template)
+	}
+	previous := update()
+	previous.Del("Parameters.member.1.ParameterValue")
+	previous.Set("Parameters.member.1.UsePreviousValue", "true")
+	if deploy(previous); cloud.template != template {
+		t.Errorf("the previous parameters change the function from\n%s\nto\n%s", template, cloud.template)
+	}
+	if line := deploy(update("512", "1024")); line != created {
+		t.Errorf("more memory changes the code from\n%s\nto\n%s", created, line)
+	}
+	// The image of an older stand-in, or one that is gone, is the present one.
+	cloud.template = strings.Replace(cloud.template, strings.Fields(created)[2], "e30=", 1)
+	if line := deploy(update()); line == created || !strings.HasPrefix(line, "// tenka-image ") {
+		t.Errorf("an older stand-in becomes %s", line)
+	}
+	move(newTideImage("amd64"))
+	cloud.function["Architectures"] = []string{"x86_64"}
+	deploy(update("arm64", "x86_64"))
+	if got := runs(); got != newTideImage("amd64").digest {
+		t.Errorf("with another architecture, the function runs %s", got)
+	}
+}
+
+func TestAnUpdateOfAContainerImageUsesThePresentParameters(t *testing.T) {
+	cloud, _ := newTideStackCloud(t)
+	c, _ := tideContainers(t, cloud)
+	c.routes.ServeOwned(http.NotFoundHandler(), "secret")
+	const template = `{"Parameters":{"Task":{"Type":"String","Default":"web"},"Tag":{"Type":"String","Default":"none"}},"Resources":{"High":{"Type":"AWS::Lambda::Function","Properties":{"Role":"role","PackageType":"Image","Architectures":["arm64"],
+		"Code":{"ImageUri":{"Fn::Sub":"${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/tides:${Tag}"}},"ImageConfig":{"Command":[{"Ref":"Task"}]}}}}}`
+	name := "000000000000.dkr.ecr.us-east-1.amazonaws.com/tides"
+	const refused = "the Command in ImageConfig depends on the stack"
+	for _, test := range []struct {
+		title, present string
+		form           []string // names of members, and their values
+		want           string
+	}{
+		{"left out", "worker", nil, "worker"},
+		{"the previous value", "worker", []string{"ParameterKey", "Task", "UsePreviousValue", "true"}, "worker"},
+		{"another value", "worker", []string{"ParameterKey", "Task", "ParameterValue", "cron"}, "cron"},
+		{"a parameter that the stack does not have", "", nil, "web"},
+		{"the previous value of such a parameter", "", []string{"ParameterKey", "Task", "UsePreviousValue", "true"}, refused},
+		{"a secret", "****", nil, refused},
+		{"another value of a secret", "****", []string{"ParameterKey", "Task", "ParameterValue", "cron"}, "cron"},
+	} {
+		cloud.change(func() {
+			cloud.stack, cloud.template, cloud.parameters = nil, `{"Resources":{}}`, map[string]string{"Tag": "low", "Task": test.present}
+			if test.present == "" {
+				delete(cloud.parameters, "Task")
+			}
+		})
+		form := updateStack(template)
+		for i := 0; i < len(test.form); i += 2 {
+			form.Set("Parameters.member.1."+test.form[i], test.form[i+1])
+		}
+		w := operatorCall(t, c.routes, form)
+		if test.want == refused {
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), refused) || cloud.stack != nil {
+				t.Errorf("%s: %d %s", test.title, w.Code, w.Body)
+			}
+			continue
+		}
+		if w.Code != http.StatusOK {
+			t.Errorf("%s: %d %s", test.title, w.Code, w.Body)
+			continue
+		}
+		code := object(object(object(cloud.sent()["High"])["Properties"])["Code"])
+		text := object(code["ZipFile"])["Fn::Join"].([]any)[1].([]any)[0].(string) + name + ":low"
+		if image, config, ok := provision.ParseStandIn(text); !ok || image != name+"@"+cloud.image.digest || !slices.Equal(config.Command, []string{test.want}) {
+			t.Errorf("%s: %s %+v", test.title, image, config)
+		}
+	}
+	cloud.change(func() { cloud.status["DescribeStacks"] = http.StatusServiceUnavailable })
+	if w := operatorCall(t, c.routes, updateStack(template)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "cannot read the parameters of the stack s") {
+		t.Errorf("without the parameters: %d %s", w.Code, w.Body)
+	}
+}
+
+// A stand-in holds the values of the parameters, and UsePreviousTemplate names
+// the template with that stand-in.
+func TestAnUpdateWithThePreviousTemplatePreparesItAgain(t *testing.T) {
+	cloud, _ := newTideStackCloud(t)
+	c, _ := tideContainers(t, cloud)
+	c.routes.ServeOwned(http.NotFoundHandler(), "secret")
+	const image = `"Properties":{"Role":"role","MemorySize":{"Ref":"Size"},"PackageType":"Image","Architectures":["arm64"],"Code":{"ImageUri":"000000000000.dkr.ecr.us-east-1.amazonaws.com/tides:low"},"ImageConfig":{"Command":[{"Ref":"Task"}]}}`
+	const template = `{"Description":"満潮","Parameters":{"Task":{"Type":"String","Default":"web"},"Tides":{"Type":"String","Default":"high"},"Size":{"Type":"Number","Default":512}},
+		"Conditions":{"High":{"Fn::Not":[{"Fn::Equals":[{"Ref":"Tides"},"none"]}]},"Low":{"Fn::Equals":[{"Ref":"Tides"},"both"]}},
+		"Resources":{"High":{"Condition":"High","Type":"AWS::Lambda::Function",` + image + `},"Low":{"Condition":"Low","Type":"AWS::Lambda::Function",` + image + `}}}`
+	if w := operatorCall(t, c.routes, createStack(template)); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	created := cloud.stack.Get("TemplateBody")
+	// Only TemplateURL can bring a larger one.
+	const file = "/templates/large.json"
+	cloud.objects[file] = strings.Replace(template, "{", `{"Metadata":{"Notes":"`+strings.Repeat("x", inlineTemplateLimit)+`"},`, 1)
+	if w := operatorCall(t, c.routes, url.Values{"Action": {"CreateStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}, "TemplateURL": {"https://s3.us-east-1.amazonaws.com" + file}}); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	large := cloud.objects[strings.TrimPrefix(cloud.stack.Get("TemplateURL"), "https://s3.us-east-1.amazonaws.com")]
+	pinned := cloud.image.digest
+	files := maps.Clone(cloud.image.files)
+	maps.Copy(files, newTideImage("arm64", "none").files)
+	cloud.change(func() { cloud.image = &tideImageFiles{files: files} }) // The tag moved.
+	previous := func(action string, parameter ...string) url.Values {
+		form := url.Values{"Action": {action}, "Version": {"2010-05-15"}, "StackName": {"s"}, "UsePreviousTemplate": {"true"}}
+		for i := 0; i < len(parameter); i += 2 {
+			form.Set("Parameters.member.1."+parameter[i], parameter[i+1])
+		}
+		return form
+	}
+	const key, value = "ParameterKey", "ParameterValue"
+	send := func(present string, form url.Values) *httptest.ResponseRecorder {
+		cloud.change(func() {
+			cloud.stack, cloud.template, cloud.parameters = nil, present, map[string]string{"Task": "web", "Tides": "high"}
+		})
+		return operatorCall(t, c.routes, form)
+	}
+	for _, test := range []struct {
+		form      url.Values
+		high, low []string // the commands, or nothing for a function without a stand-in
+	}{
+		{previous("UpdateStack", key, "Task", value, "worker"), []string{"worker"}, nil},
+		{previous("CreateChangeSet", key, "Task", value, "worker"), []string{"worker"}, nil},
+		{previous("UpdateStack", key, "Tides", value, "both"), []string{"web"}, []string{"web"}},
+		{previous("UpdateStack", key, "Tides", value, "none"), nil, nil},
+	} {
+		if w := send(created, test.form); w.Code != http.StatusOK || cloud.stack.Has("UsePreviousTemplate") || !cloud.stack.Has("TemplateBody") {
+			t.Errorf("%v: %d %s, sent %v", test.form, w.Code, w.Body, cloud.stack)
+			continue
+		}
+		if source, ok := provision.Original([]byte(cloud.stack.Get("TemplateBody")), c.routes.emulator.secret); ok && string(source) != template || !ok && cloud.stack.Get("TemplateBody") != template {
+			t.Errorf("%v: the caller's template became %s", test.form, source)
+		}
+		for name, want := range map[string][]string{"High": test.high, "Low": test.low} {
+			code := object(object(object(cloud.sent()[name])["Properties"])["Code"])
+			parts, _ := object(code["ZipFile"])["Fn::Join"].([]any)
+			if want == nil {
+				if code["ImageUri"] == nil {
+					t.Errorf("%v: %s has the code %v", test.form, name, code)
+				}
+				continue
+			}
+			if len(parts) != 2 {
+				t.Errorf("%v: %s has the code %v", test.form, name, code)
+				continue
+			}
+			texts := parts[1].([]any)
+			uri, config, ok := provision.ParseStandIn(texts[0].(string) + texts[1].(string))
+			if !ok || !slices.Equal(config.Command, want) || name == "High" && !strings.HasSuffix(uri, "@"+pinned) {
+				t.Errorf("%v: %s runs %s with %v", test.form, name, uri, config.Command)
+			}
+		}
+	}
+	// Every other update keeps the template that the stack has.
+	for name, test := range map[string]struct {
+		present string
+		form    url.Values
+	}{
+		"no parameter":       {created, previous("UpdateStack")},
+		"the previous value": {created, previous("UpdateStack", key, "Task", "UsePreviousValue", "true")},
+		"another parameter":  {created, previous("UpdateStack", key, "Size", value, "1024")},
+		"a large template":   {large, previous("CreateChangeSet", key, "Size", value, "1024")},
+		"no image":           {`{"Resources":{}}`, previous("UpdateStack", key, "Task", value, "worker")},
+		"no template":        {created, url.Values{"Action": {"UpdateStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}, "UsePreviousTemplate": {"false"}, "Parameters.member.1.ParameterKey": {"Task"}, "Parameters.member.1.ParameterValue": {"worker"}}},
+	} {
+		if w := send(test.present, test.form); w.Code != http.StatusOK || cloud.stack.Encode() != test.form.Encode() {
+			t.Errorf("%s: %d %s, sent %v", name, w.Code, w.Body, cloud.stack)
+		}
+	}
+	if w := send(large, previous("UpdateStack", key, "Task", value, "worker")); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Pass the template with TemplateURL") || cloud.stack != nil {
+		t.Errorf("a large template with another command: %d %s", w.Code, w.Body)
+	}
+	// Another key of the operator, or somebody else's change, breaks the seal.
+	if w := send(strings.Replace(created, `"arm64"`, `"x86_64"`, 1), previous("UpdateStack", key, "Task", value, "worker")); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Send the template again") || cloud.stack != nil {
+		t.Errorf("without the original template: %d %s", w.Code, w.Body)
 	}
 }
 

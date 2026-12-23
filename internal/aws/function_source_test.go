@@ -9,8 +9,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -54,7 +56,7 @@ func TestTheImageOfAFunction(t *testing.T) {
 	if err != nil || image.digest != cloud.image.digest || image.repository != "tides" || !slices.Equal(image.entrypoint, []string{"/bin/tide", "-v"}) || !slices.Equal(image.command, []string{"from image"}) || image.architecture != "arm64" {
 		t.Fatalf("%+v, %v", image, err)
 	}
-	if byDigest, err := find(tideRegistry+"/tides@"+image.digest, "arm64"); err != nil || byDigest.digest != image.digest {
+	if byDigest, err := find(tideRegistry+"/tides@"+image.digest, "arm64"); err != nil || byDigest.digest != image.digest || byDigest.pinned != tideRegistry+"/tides@"+image.digest || image.pinned != strings.Replace(tideURI, ":low", "@"+image.digest, 1) {
 		t.Errorf("%+v, %v", byDigest, err)
 	}
 	// A list has one image for each architecture.
@@ -64,7 +66,7 @@ func TestTheImageOfAFunction(t *testing.T) {
 		map[string]any{"digest": image.digest, "platform": map[string]string{"os": "linux", "architecture": "arm64"}},
 	}})
 	cloud.image.files["manifests/latest"] = list
-	if latest, err := find(tideRegistry+"/tides", "arm64"); err != nil || latest.digest != image.digest {
+	if latest, err := find(tideRegistry+"/tides", "arm64"); err != nil || latest.digest != image.digest || latest.pinned != fmt.Sprintf("%s/tides@sha256:%x", tideRegistry, sha256.Sum256(list)) {
 		t.Errorf("%+v, %v", latest, err)
 	}
 
@@ -84,7 +86,7 @@ func TestTheImageOfAFunction(t *testing.T) {
 			files["manifests/low"] = []byte(strings.Replace(manifest, old, new, 1))
 		})
 	}
-	good := cloud.image
+	good, other := cloud.image, newTideImage("arm64", "none")
 	for _, test := range []struct {
 		want, uri, architecture string
 		change                  func()
@@ -100,6 +102,10 @@ func TestTheImageOfAFunction(t *testing.T) {
 		{errNoImage.Error(), tideRegistry + "/tides:other", "arm64", nil},
 		{errNoImage.Error(), tideRegistry + "/tides@sha256:" + strings.Repeat("0", 64), "arm64", nil},
 		{"manifest is damaged", tideRegistry + "/tides@" + good.digest, "arm64", broken(func(files map[string][]byte) { files["manifests/"+good.digest] = []byte("{}") })},
+		{"manifest is damaged", tideRegistry + "/tides@" + good.digest, "arm64", broken(func(files map[string][]byte) {
+			maps.Copy(files, other.files)
+			files["manifests/"+good.digest] = other.files["manifests/low"]
+		})},
 		{"manifest is damaged", tideURI, "arm64", broken(func(files map[string][]byte) { files["manifests/low"] = []byte("{") })},
 		{"manifest is damaged", tideURI, "arm64", replace(good.layers[0], "sha256:../../other")},
 		{"manifest is damaged", tideURI, "arm64", replace(`"size":11`, `"size":-1`)},
@@ -154,6 +160,29 @@ func TestTheImageOfAFunction(t *testing.T) {
 	}
 	image.emulator = &localEmulator{host: "127.0.0.1:1", transport: http.DefaultTransport.(*http.Transport).Clone()}
 	if _, err := image.get(t.Context(), "manifests/low"); err == nil || !strings.Contains(err.Error(), "does not answer") {
+		t.Errorf("%v", err)
+	}
+}
+
+// Docker closes its input before it says why it cannot load an image.
+func TestTheReasonOfAnEngineThatStopsToRead(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake engine is a POSIX shell script")
+	}
+	layer, settings := make([]byte, 1<<20), []byte(`{"architecture":"arm64"}`) // more than a pipe holds
+	part := func(data []byte) imagePart {
+		return imagePart{Digest: fmt.Sprintf("sha256:%x", sha256.Sum256(data)), Size: int64(len(data))}
+	}
+	emulator := tideEmulator(t, tideRegistry+"/tides", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(layer) })
+	image := functionImage{emulator: emulator, repository: "tides", digest: part(nil).Digest, settings: settings, config: part(settings), layers: []imagePart{part(layer)}}
+	engine := filepath.Join(t.TempDir(), "engine")
+	syscall.ForkLock.RLock() // see functionEngine
+	err := os.WriteFile(engine, []byte("#!/bin/sh\nexec 0<&-; sleep 0.1; echo 'no space left' >&2; exit 1\n"), 0o700)
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := image.load(t.Context(), engine); err == nil || err.Error() != "the container engine cannot load it: no space left" {
 		t.Errorf("%v", err)
 	}
 }

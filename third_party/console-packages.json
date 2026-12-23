@@ -361,6 +361,17 @@
     ]
   },
   {
+    "name": "mnth",
+    "version": "2.0.0",
+    "license": "MIT",
+    "evidence": [
+      {
+        "file": "license.md",
+        "sha256": "ab197ebc1e87181fb684dad8a3d8e459343747e661b50a9c672d23ad1d51b3bf"
+      }
+    ]
+  },
+  {
     "name": "prop-types",
     "version": "15.8.1",
     "license": "MIT",
@@ -460,6 +471,17 @@
       {
         "file": "LICENSE",
         "sha256": "869c30f368eb08735e779027b9f4bc9fea2f39624351856aebe42741f0bc0884"
+      }
+    ]
+  },
+  {
+    "name": "weekstart",
+    "version": "1.1.0",
+    "license": "MIT",
+    "evidence": [
+      {
+        "file": "LICENSE",
+        "sha256": "e5da9d1be3df080f5f6f3a3199d99953cf1d24ccad9cc7bea60fa69cbd224107"
       }
     ]
   }

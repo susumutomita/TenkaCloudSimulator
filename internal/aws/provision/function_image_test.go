@@ -2,6 +2,7 @@ package provision
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -52,7 +53,7 @@ func TestValuesOfOneRequest(t *testing.T) {
 	}
 	for name, want := range map[string]string{"Image": "yes", "Three": "yes", "None": "no", "Both": "yes", "OnlyOne": "no", "Either": "yes", "Neither": "no",
 		"Unknown": "?", "NotKnown": "?", "Maybe": "?", "MaybeOr": "?", "Loop": "?", "Empty": "?", "Odd": "?", "OddNot": "?", "Text": "?", "Other": "?", "Missing": "?"} {
-		holds, known := values.condition(name, 0)
+		holds, known := values.condition(name)
 		got := map[bool]string{true: "yes", false: "no"}[holds]
 		if !known {
 			got = "?"
@@ -60,6 +61,28 @@ func TestValuesOfOneRequest(t *testing.T) {
 		if got != want {
 			t.Errorf("condition %s: %s, want %s", name, got, want)
 		}
+	}
+}
+
+func TestConditionsThatNeedEachOther(t *testing.T) {
+	// A circle leads through the values that a condition compares, and each
+	// condition of the chain needs the one before it twice.
+	chain := []string{`"Circle":{"Fn::Equals":[{"Fn::If":["Circle","a","b"]},"a"]}`, `"There":{"Fn::Not":[{"Condition":"Back"}]}`, `"Back":{"Fn::Equals":[{"Fn::If":["There","a","b"]},"a"]}`, `"C0":{"Fn::Equals":["a","a"]}`}
+	for i := range 60 {
+		chain = append(chain, fmt.Sprintf(`"C%d":{"Fn::Equals":[{"Fn::If":["C%d","a","b"]},{"Fn::If":["C%[2]d","a","c"]}]}`, i+1, i))
+	}
+	chain = append(chain, `"Mine":{"Fn::Equals":[{"Ref":"AWS::AccountId"},"000000000000"]}`)
+	values := parseTemplate(t, `{"Conditions":{`+strings.Join(chain, ",")+`},"Resources":{}}`).Values(nil, nil)
+	for _, name := range []string{"Circle", "There", "Back", "Mine"} {
+		if holds, known := values.condition(name); known {
+			t.Errorf("%s is known: %v", name, holds)
+		}
+	}
+	if holds, known := values.condition("C60"); !holds || !known {
+		t.Errorf("the end of the chain: %v %v", holds, known)
+	}
+	if holds, known := values.In("000000000000").condition("Mine"); !holds || !known {
+		t.Errorf("a condition on the account: %v %v", holds, known)
 	}
 }
 
@@ -95,6 +118,69 @@ func TestAnImageFunctionGetsAStandIn(t *testing.T) {
 	}
 	if fields(fields(template.resources["Role"])["Properties"])["Runtime"] != nil {
 		t.Error("another resource changed")
+	}
+}
+
+func TestAnEmptyListRemovesAPartOfTheImage(t *testing.T) {
+	for source, want := range map[string]ImageConfig{
+		`{"EntryPoint":[],"Command":["app"]}`: {EntryPoint: []string{}, Command: []string{"app"}},
+		`{"Command":[]}`:                      {Command: []string{}},
+		`{"WorkingDirectory":"/srv"}`:         {WorkingDirectory: "/srv"},
+	} {
+		template := parseTemplate(t, functionTemplate(`{"Code":{"ImageUri":"a:1"},"ImageConfig":`+source+`}`))
+		found, err := template.ImageFunctions(Types, template.Values(nil, nil))
+		if err != nil || len(found) != 1 {
+			t.Fatalf("%s: %+v, %v", source, found, err)
+		}
+		found[0].StandIn("layer:1")
+		code, _ := standInCode(t, fields(fields(template.resources["Tides"])["Properties"]), "a:1")
+		// A nil list is not the same as an empty one.
+		if _, config, ok := ParseStandIn(code); !ok || !reflect.DeepEqual(config, want) {
+			t.Errorf("%s: %#v, want %#v", source, config, want)
+		}
+	}
+}
+
+func TestAStandInKeepsTheImageOfATag(t *testing.T) {
+	const digest = "000000000000.dkr.ecr.us-east-1.localhost:4510/tides@sha256:0123"
+	pin := ImagePin{Name: tideImage, Image: digest}
+	stack := func(t *testing.T, code string, pin ImagePin, present *Template) *Template {
+		t.Helper()
+		template := parseTemplate(t, functionTemplate(`{"Code":`+code+`,"ImageConfig":{"Command":["a"]}}`))
+		found, err := template.ImageFunctions(Types, template.Values(nil, nil)) // The name of the image is not known.
+		if err != nil || len(found) != 1 || found[0].URI != "" {
+			t.Fatalf("%+v, %v", found, err)
+		}
+		if found[0].Pin = pin; present != nil {
+			found[0].Keep(present)
+		}
+		found[0].StandIn("layer:1")
+		return template
+	}
+	line := func(template *Template, name string) string {
+		code := fields(fields(template.resources["Tides"])["Properties"])["Code"]
+		if branches := conditional(fields(code)); branches != nil {
+			code = branches[2]
+		}
+		text, _ := standInCode(t, map[string]any{"Code": code}, name)
+		first, _, _ := strings.Cut(text, "\n")
+		return first
+	}
+	for _, code := range []string{`{"ImageUri":{"Ref":"Uri"}}`, `{"Fn::If":["Image",{"ZipFile":"a"},{"ImageUri":{"Ref":"Uri"}}]}`} {
+		present := stack(t, code, pin, nil)
+		for name, want := range map[string]string{tideImage: digest, tideImage + "2": tideImage + "2"} {
+			if image, config, ok := ParseStandIn(line(present, name)); !ok || image != want || !slices.Equal(config.Command, []string{"a"}) {
+				t.Errorf("%s runs %s, %+v, %v", name, image, config, ok)
+			}
+		}
+		if next := stack(t, code, ImagePin{}, present); !reflect.DeepEqual(next.document, present.document) {
+			t.Errorf("an update without a change sends %s\ninstead of %s", line(next, tideImage), line(present, tideImage))
+		}
+		// A stand-in from before the pins, and a name that needs none, stay as they are.
+		old := stack(t, code, ImagePin{}, nil)
+		if want := imageMark + "eyJDb21tYW5kIjpbImEiXX0= " + tideImage; line(old, tideImage) != want || line(stack(t, code, ImagePin{digest, digest}, nil), tideImage) != want || line(stack(t, code, ImagePin{}, old), tideImage) != want {
+			t.Errorf("a stand-in without a pin: %s", line(old, tideImage))
+		}
 	}
 }
 
@@ -162,6 +248,37 @@ func TestAConditionChoosesTheImage(t *testing.T) {
 	}
 }
 
+func TestAFunctionThatIsNotCreatedNeedsNoImage(t *testing.T) {
+	source := func(properties string) string {
+		return strings.Replace(functionTemplate(properties), `"Type":"AWS::Lambda::Function"`, `"Type":"AWS::Lambda::Function","Condition":"Image"`, 1)
+	}
+	always, chosen := `{"Code":{"ImageUri":"a:1"}}`, `{"Code":{"Fn::If":["Image",{"ImageUri":"a:1"},{"ZipFile":"a"}]}}`
+	for _, tc := range []struct {
+		properties string
+		given      map[string]string
+		want       string
+	}{
+		{always, map[string]string{"Mode": "zip"}, "none"},
+		{`{"Code":{"ImageUri":"a:1"},"ImageConfig":{"Command":[{"Ref":"Bucket"}]}}`, map[string]string{"Mode": "zip"}, "none"},
+		{always, map[string]string{"Mode": "image"}, "certain"},
+		{always, nil, "possible"},
+		{chosen, map[string]string{"Mode": "image"}, "certain"},
+		{chosen, nil, "possible"},
+		// The code is certain, and the function is not.
+		{strings.Replace(chosen, `"Image"`, `"Always"`, 1), nil, "possible"},
+	} {
+		template := parseTemplate(t, strings.Replace(source(tc.properties), `"Conditions":{`, `"Conditions":{"Always":{"Fn::Equals":["a","a"]},`, 1))
+		found, err := template.ImageFunctions(Types, template.Values(tc.given, nil))
+		got := "none"
+		if len(found) == 1 {
+			got = map[bool]string{true: "certain", false: "possible"}[found[0].Certain]
+		}
+		if got != tc.want || err != nil {
+			t.Errorf("%s with %v: %s, %v, want %s", tc.properties, tc.given, got, err, tc.want)
+		}
+	}
+}
+
 func TestAConditionalImageKeepsValuesOfOtherConditions(t *testing.T) {
 	template := parseTemplate(t, functionTemplate(`{"Code":{"Fn::If":["Image",{"ImageUri":"a:1"},{"S3Bucket":"code"}]},"Architectures":{"Fn::If":["Image",{"Ref":"AWS::NoValue"},["arm64"]]},
 		"Layers":{"Fn::If":["Large",["big:1"],["small:1"]]}}`))
@@ -177,6 +294,32 @@ func TestAConditionalImageKeepsValuesOfOtherConditions(t *testing.T) {
 	for _, name := range []string{"PackageType", "ImageConfig"} {
 		if value, ok := properties[name]; ok {
 			t.Errorf("the function had no %s, and got %v", name, value)
+		}
+	}
+}
+
+func TestTheImageConfigFollowsItsOwnConditions(t *testing.T) {
+	const none = `{"Ref":"AWS::NoValue"}`
+	worker := ImageConfig{Command: []string{"worker"}}
+	for config, wants := range map[string][2]ImageConfig{ // with the condition, and without it
+		`{"Fn::If":["Image",{"Command":["worker"]},` + none + `]}`:                                     {worker, {}},
+		`{"Fn::If":["Image",{"Fn::If":["Image",{"Command":["worker"]},` + none + `]},{"Command":[]}]}`: {worker, {Command: []string{}}},
+		`{"Command":{"Fn::If":["Image",["worker"],` + none + `]}}`:                                     {worker, {}},
+		`{"Command":["worker",{"Fn::If":["Image",` + none + `,"--slow"]}]}`:                            {worker, {Command: []string{"worker", "--slow"}}},
+		`{"WorkingDirectory":{"Fn::If":["Image","/srv",` + none + `]}}`:                                {{WorkingDirectory: "/srv"}, {}},
+	} {
+		for i, mode := range []string{"image", "zip"} {
+			for _, code := range []string{`{"ImageUri":"a:1"}`, `{"Fn::If":["Always",{"ImageUri":"a:1"},{"ZipFile":"a"}]}`} {
+				template := parseTemplate(t, strings.Replace(functionTemplate(`{"Code":`+code+`,"ImageConfig":`+config+`}`), `"Conditions":{`, `"Conditions":{"Always":{"Fn::Equals":["a","a"]},`, 1))
+				found, err := template.ImageFunctions(Types, template.Values(map[string]string{"Mode": mode}, nil))
+				if err != nil || len(found) != 1 || !reflect.DeepEqual(found[0].config, wants[i]) {
+					t.Errorf("%s with %s: %+v, %v, want %+v", config, mode, found, err, wants[i])
+				}
+			}
+		}
+		template := parseTemplate(t, functionTemplate(`{"Code":{"ImageUri":"a:1"},"ImageConfig":`+config+`}`))
+		if _, err := template.ImageFunctions(Types, template.Values(nil, nil)); err == nil || !strings.Contains(err.Error(), "depends on a condition that the simulator does not know") {
+			t.Errorf("%s with an unknown condition: %v", config, err)
 		}
 	}
 }
@@ -214,6 +357,8 @@ func TestImageFunctionsThatCannotBeReplaced(t *testing.T) {
 	const image = `"Code":{"ImageUri":"a"}`
 	for want, properties := range map[string]string{
 		"both kinds of code":        `{"Code":{"Fn::If":["Image",{"ImageUri":"a"},{"ImageUri":"b"}]}}`,
+		"condition within another":  `{"Code":{"Fn::If":["Image",{"Fn::If":["Image",{"ImageUri":"a"},{"ZipFile":"b"}]},{"ZipFile":"c"}]}}`,
+		"Combine both into one":     `{"Code":{"Fn::If":["Image",{"ImageUri":"a"},{"Fn::If":["Image",{"ZipFile":"b"},{"ImageUri":"c"}]}]}}`,
 		"list as its Command":       `{` + image + `,"ImageConfig":{"Command":"a"}}`,
 		"list as its EntryPoint":    `{` + image + `,"ImageConfig":{"EntryPoint":"a"}}`,
 		"Command in ImageConfig":    `{` + image + `,"ImageConfig":{"Command":[{"Ref":"Bucket"}]}}`,
@@ -224,9 +369,11 @@ func TestImageFunctionsThatCannotBeReplaced(t *testing.T) {
 			t.Errorf("%s: %v", properties, err)
 		}
 	}
-	template := parseTemplate(t, functionTemplate(`{"Code":{"ZipFile":"a"},"Tags":{"Fn::If":["Image",[],[]]}}`))
-	if found, err := template.ImageFunctions(Types, template.Values(nil, nil)); err != nil || len(found) != 0 {
-		t.Errorf("a function without an image: %v, %v", found, err)
+	for _, properties := range []string{`{"Code":{"ZipFile":"a"},"Tags":{"Fn::If":["Image",[],[]]}}`, `{"Code":{"Fn::If":["Image",{"Fn::If":["Image",{"ZipFile":"a"},{"ZipFile":"b"}]},{"ZipFile":"c"}]}}`} {
+		template := parseTemplate(t, functionTemplate(properties))
+		if found, err := template.ImageFunctions(Types, template.Values(nil, nil)); err != nil || len(found) != 0 {
+			t.Errorf("a function without an image: %v, %v", found, err)
+		}
 	}
 	for code, want := range map[string]string{
 		imageMark + "e30= a:1\ncode": "a:1", imageMark + "e30= a:1": "a:1", "e30= a:1\n": "", "": "", "\n" + imageMark + "e30= a:1": "", imageMark + "e30= \n": "", imageMark + "e30=\n": "",

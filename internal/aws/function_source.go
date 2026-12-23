@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"syscall"
 )
 
 // Limits of the parts of an image that are read into memory.
@@ -46,6 +47,7 @@ type functionImage struct {
 	emulator             *localEmulator
 	repository           string
 	token                string
+	pinned               string // the name with the digest, which can be the one of a list
 	digest, architecture string
 	config               imagePart
 	layers               []imagePart
@@ -57,7 +59,7 @@ type functionImage struct {
 // Lambda service does with its own permission for the repository.
 func (e *localEmulator) findImage(ctx context.Context, uri, account, architecture string) (*functionImage, error) {
 	parts := imageURI.FindStringSubmatch(uri)
-	if parts == nil || account != "" && parts[1] != account {
+	if parts == nil || parts[1] != account {
 		return nil, errors.New("it is not in an Amazon ECR repository of this account")
 	}
 	reference := parts[4] + parts[5]
@@ -97,6 +99,7 @@ func (e *localEmulator) findImage(ctx context.Context, uri, account, architectur
 	if err := read(reference); err != nil {
 		return nil, err
 	}
+	image.pinned = strings.TrimSuffix(strings.TrimSuffix(uri, "@"+parts[5]), ":"+parts[4]) + "@" + image.digest
 	if list := manifest.Manifests; len(list) != 0 {
 		manifest.Manifests = nil
 		found := false
@@ -181,8 +184,6 @@ func (i *functionImage) name() string {
 // load copies the image into the container engine. The engine needs no access
 // to the registry.
 func (i *functionImage) load(ctx context.Context, engine string) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	process := exec.CommandContext(ctx, engine, "load", "--quiet")
 	var reason tailWriter
 	process.Stderr = &reason
@@ -194,8 +195,11 @@ func (i *functionImage) load(ctx context.Context, engine string) error {
 		return errors.New("the container engine does not start")
 	}
 	err = i.archive(ctx, input)
-	if err != nil {
-		cancel() // A half image must not look like a whole one.
+	if err != nil && !errors.Is(err, syscall.EPIPE) {
+		// A half image must not look like a whole one, so the engine ends before
+		// its input does. An engine that closed its input sees no end, and may
+		// not have said why yet.
+		_ = process.Process.Kill()
 	}
 	_ = input.Close()
 	if failed := process.Wait(); failed != nil && (err == nil || reason.String() != "") {
@@ -241,7 +245,7 @@ func (i *functionImage) archive(ctx context.Context, out io.Writer) error {
 		err = write(layers[n], layer.Size, io.TeeReader(response.Body, sum))
 		_ = response.Body.Close()
 		if err != nil {
-			return errors.New("a layer of it cannot be copied: " + err.Error())
+			return fmt.Errorf("a layer of it cannot be copied: %w", err)
 		}
 		if "sha256:"+hex.EncodeToString(sum.Sum(nil)) != layer.Digest {
 			return errors.New("a layer of it is damaged")
