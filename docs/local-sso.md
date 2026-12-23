@@ -75,12 +75,12 @@ isolated Linux environment instead; do not install the CA globally.
    application** link stays in the same enrolled sample flow.
 4. Close the browser profile and stop the launcher with **Ctrl+C**.
    Normal shutdown and controlled startup failure close listeners and
-   remove temporary SQLite state and per-run files. A standard output that
-   nothing reads when the launcher prints its record is such a failure. A
-   reader that leaves after the record does not stop the launcher. If
-   cleanup fails, the launcher reports the failure without printing
-   credentials or private paths. A forced termination or host crash may leave
-   files in the private temporary directory; after establishing that this
+   remove temporary SQLite state and per-run files. A standard output pipe
+   whose reader has already gone when the launcher prints its record is such
+   a failure. A reader that leaves after the record does not stop the
+   launcher. If cleanup fails, the launcher reports the failure without
+   printing credentials or private paths. A forced termination or host crash
+   may leave files in the private temporary directory; after establishing that this
    process has stopped, remove only that run's directory. The launcher
    never installs browser trust or cleans up a browser profile for you.
 
