@@ -51623,6 +51623,7 @@
       "limits": "The finite model checks that refused writes change nothing, derived attributes follow the stored document, a write touches only its own Region, the per-Region cap holds, start-up migration moves every legacy row in one step, and synthesis never yields audio. It abstracts PLS parsing and its legacy and current rule sets, the 100-lexicon cap, HTTP, SQLite and the console, which native tests, SDK clients and the e2e script exercise.",
       "source_scope": [
         "internal/aws/catalog/polly_lexicons.go",
+        "internal/aws/catalog/polly_voices.go",
         "internal/aws/catalog/services_ml.go",
         "internal/aws/catalog/engine.go",
         "tools/console/src/polly-lexicons.jsx",
@@ -63130,7 +63131,7 @@
         "LoggingRefusalFrame",
         "LoggingRegionFrame"
       ],
-      "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. It abstracts the HTTP wire, the event record, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and a boto3 script. It is not a proof of the Go code.",
+      "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/cloudtrail_events.go",
         "internal/aws/catalog/cloudtrail_events_test.go",
@@ -63143,7 +63144,12 @@
         "test/e2e/cloudtrail_events.py",
         "formal/CloudTrailEventHistory.tla",
         "formal/CloudTrailEventHistory.cfg",
-        "internal/server/cloudtrail_events_test.go"
+        "internal/server/cloudtrail_events_test.go",
+        "internal/aws/catalog/cloudtrail_native.go",
+        "internal/aws/catalog/cloudtrail_native_test.go",
+        "internal/aws/cloudtrail_native.go",
+        "internal/server/cloudtrail_native_events_test.go",
+        "test/e2e/cloudtrail_native_events.py"
       ],
       "mutants": [
         {
@@ -67149,7 +67155,7 @@
       "id": "DocDBClusterLifecycle",
       "model": "formal/DocDBClusterLifecycle.tla",
       "config": "formal/DocDBClusterLifecycle.cfg",
-      "bounds": "One tracked docdb cluster in one Region and a peer Region, at most two instances, two snapshot names with a quota of one, a transition of 1 and a stop span of 2 time units, a clock from 0 to 6, and an allow, explicit or implicit deny on every attempt.",
+      "bounds": "One tracked docdb or neptune cluster (both engines run the same code) in one Region and a peer Region, at most two instances, two snapshot names with a quota of one, a transition of 1 and a stop span of 2 time units, a clock from 0 to 6, and an allow, explicit or implicit deny on every attempt.",
       "properties": [
         "TypeOK",
         "DeniedFrame",
@@ -67162,11 +67168,12 @@
         "FinalWithDelete",
         "PeerIsolation"
       ],
-      "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console and records stored by earlier releases; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation.",
+      "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console, records stored by earlier releases and the pairing of an instance with a cluster of its own engine; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and neptune_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/docdb_lifecycle.go",
         "internal/aws/catalog/docdb_lifecycle_test.go",
         "internal/aws/catalog/models/rds.json",
+        "internal/aws/catalog/neptune_lifecycle_test.go",
         "internal/aws/catalog/rds_instance_groups_test.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/semantics.go",
@@ -67174,6 +67181,7 @@
         "internal/aws/catalog/services_records_test.go",
         "internal/server/web/app.js",
         "test/e2e/catalog_fixtures/docdb.json",
+        "test/e2e/catalog_fixtures/neptune.json",
         "test/e2e/catalog_fixtures/rds.json",
         "test/e2e/docdb_lifecycle.py",
         "tools/console/bundle-digests.json",

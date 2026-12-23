@@ -20,7 +20,8 @@ import (
 
 // signedLambdaREST signs a Lambda REST call for the real Access boundary, the
 // way an unchanged AWS SDK sends it. Secrets are synthetic process-local values.
-func signedLambdaREST(key, secret, token, method, path string, body []byte) *http.Request {
+// An operator can select one local identity with a signed header.
+func signedLambdaREST(key, secret, token, method, path string, body []byte, selected ...string) *http.Request {
 	r := httptest.NewRequest(method, "http://127.0.0.1:4566"+path, bytes.NewReader(body))
 	now := time.Now().UTC()
 	stamp := now.Format("20060102T150405Z")
@@ -32,6 +33,11 @@ func signedLambdaREST(key, secret, token, method, path string, body []byte) *htt
 		r.Header.Set("X-Amz-Security-Token", token)
 		names += ";x-amz-security-token"
 		canonical += "x-amz-security-token:" + token + "\n"
+	}
+	for _, principal := range selected {
+		r.Header.Set("X-Simulator-Principal", principal)
+		names += ";x-simulator-principal"
+		canonical += "x-simulator-principal:" + principal + "\n"
 	}
 	payload := sha256.Sum256(body)
 	digest := sha256.Sum256([]byte(method + "\n" + path + "\n\n" + canonical + "\n" + names + "\n" + hex.EncodeToString(payload[:])))

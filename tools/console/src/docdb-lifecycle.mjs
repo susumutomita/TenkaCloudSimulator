@@ -1,8 +1,9 @@
 import {parseXML} from './catalog-query.mjs';
 
-// Pure helpers and the per-section loader of the Amazon DocumentDB lifecycle
-// panel. The panel sends the same RDS Query requests as the boto3 docdb client
-// and reads the real XML; it shows the clock-evaluated status the API reports.
+// Pure helpers and the per-section loader of the Amazon DocumentDB and Neptune
+// lifecycle panel. The panel sends the same RDS Query requests as the boto3
+// docdb and neptune clients and reads the real XML; it shows the
+// clock-evaluated status the API reports.
 
 export const API_VERSION = '2014-10-31';
 // MaxRecords 20 is inside the documented range (20 to 100) of all three Describe operations.
@@ -14,11 +15,14 @@ export const sections = [
   {id: 'instances', action: 'DescribeDBInstances', list: 'DBInstances', item: 'DBInstance', name: 'DBInstanceIdentifier', status: 'DBInstanceStatus',
     columns: ['Engine', 'DBClusterIdentifier', 'DBInstanceClass']},
   {id: 'snapshots', action: 'DescribeDBClusterSnapshots', list: 'DBClusterSnapshots', item: 'DBClusterSnapshot', name: 'DBClusterSnapshotIdentifier', status: 'Status',
-    columns: ['DBClusterIdentifier', 'SnapshotType', 'SnapshotCreateTime']},
+    columns: ['Engine', 'DBClusterIdentifier', 'SnapshotType', 'SnapshotCreateTime']},
 ];
 
 // The cluster actions the panel offers; the generic RDS tabs create, modify and delete.
 export const actions = ['StopDBCluster', 'StartDBCluster', 'CreateDBClusterSnapshot'];
+
+// The engines whose clusters follow this lifecycle.
+export const engines = ['docdb', 'neptune'];
 
 export const panelOperations = [...sections.map(section => section.action), ...actions];
 
@@ -71,9 +75,9 @@ export function validSnapshotName(value) {
   return /^[A-Za-z][A-Za-z0-9-]{0,62}$/.test(name) && !name.endsWith('-') && !name.includes('--');
 }
 
-/** Which actions a docdb cluster in this status accepts, as the API decides them. */
+/** Which actions a cluster of these engines accepts in this status, as the API decides them. */
 export function allowedActions(row) {
-  if (!row || row.Engine !== 'docdb') return [];
+  if (!row || !engines.includes(row.Engine)) return [];
   if (row.status === 'available') return ['StopDBCluster', 'CreateDBClusterSnapshot'];
   if (row.status === 'stopped') return ['StartDBCluster'];
   return [];

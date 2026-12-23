@@ -26,11 +26,15 @@ test('event rows read epoch seconds and the error code of the record, and refuse
   assert.equal(next, 'n');
   assert.deepEqual(events.map(event => [event.id, event.time, event.readOnly, event.errorCode, event.user]),
     [['a', '2026-11-06T12:00:00.000Z', true, '', 'simulator-admin'], ['b', '2026-11-06T12:00:00.000Z', false, 'AccessDeniedException', '']]);
+  assert.deepEqual(events[0].resources, []);
+  const named = [{ResourceType:'AWS::IAM::User', ResourceName:'deployer'}, {ResourceType:'AWS::IAM::AccessKey', ResourceName:'SIMK0'}];
+  assert.deepEqual(cloudTrailEventRows({Events:[wire('a', {Resources:named})]}).events[0].resources, [{type:'AWS::IAM::User', name:'deployer'}, {type:'AWS::IAM::AccessKey', name:'SIMK0'}]);
   assert.deepEqual(cloudTrailEventRows({Events:[]}), {events:[], next:undefined});
   for (const body of [null, [], {}, {Events:{}}, {Events:[], NextToken:''}, {Events:[], NextToken:5}, {Events:[wire('a'), wire('a')]},
     {Events:[wire('a', {EventTime:'2026-11-06T12:00:00Z'})]}, {Events:[wire('a', {EventTime:Infinity})]}, {Events:[wire('a', {ReadOnly:'yes'})]},
     {Events:[wire('a', {CloudTrailEvent:'{'})]}, {Events:[wire('a', {CloudTrailEvent:'[]'})]}, {Events:[wire('a', {EventId:''})]},
-    {Events:[wire('a', {Username:5})]}, {Events:[wire('a', {}, {errorCode:5})]}, {Events:[null]}]) {
+    {Events:[wire('a', {Username:5})]}, {Events:[wire('a', {Resources:undefined})]}, {Events:[wire('a', {Resources:[null]})]},
+    {Events:[wire('a', {Resources:[{ResourceType:'AWS::S3::Bucket'}]})]}, {Events:[wire('a', {Resources:[{ResourceName:'b'}]})]}, {Events:[wire('a', {}, {errorCode:5})]}, {Events:[null]}]) {
     assert.throws(() => cloudTrailEventRows(body), /Invalid CloudTrail response/, JSON.stringify(body));
   }
 });

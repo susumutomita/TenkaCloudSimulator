@@ -433,11 +433,11 @@ func auroraCreateSnapshot(q *request) (map[string]any, error) {
 }
 
 // auroraAuthorizeCreate checks rds:CreateDBInstance on the DB cluster an
-// Aurora DB instance joins as well, since the service authorization
+// Aurora or Neptune DB instance joins as well, since the service authorization
 // reference lists the cluster resource type for CreateDBInstance. It runs
 // with the other create checks, before anything is read.
 func (q *request) auroraAuthorizeCreate(r row) error {
-	if r.Service != "rds" || r.Kind != "dbInstance" || !auroraEngine(r.Document) {
+	if r.Service != "rds" || r.Kind != "dbInstance" || !auroraEngine(r.Document) && docdbEngine(r.Document) != "neptune" {
 		return nil
 	}
 	name, named := r.Document["DBClusterIdentifier"].(string)

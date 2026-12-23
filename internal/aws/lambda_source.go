@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
@@ -58,6 +59,12 @@ func (g *Gateway) ServeLambdaSource(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", "GET, PUT")
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
+	}
+	if r.Method == http.MethodPut {
+		// An edit in the console updates the function code, as UpdateFunctionCode does.
+		var done func()
+		w, done = g.audit(w, r, g.auditLambdaCode(r, region, name))
+		defer done()
 	}
 	principal := r.Header.Get("X-Simulator-Principal")
 	if principal == "" {
@@ -139,7 +146,7 @@ func (g *Gateway) ServeLambdaSource(w http.ResponseWriter, r *http.Request) {
 func lambdaSourceInput(w http.ResponseWriter, r *http.Request) (map[string]string, error) {
 	// JSON escaping can require six bytes per source byte; the decoded source
 	// and final ZIP are independently bounded below.
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 6*pythonruntime.MaxExpandedBytes+1024))
+	data, err := io.ReadAll(catalog.MaxBytesReader(w, r.Body, 6*pythonruntime.MaxExpandedBytes+1024))
 	if err != nil || !utf8.Valid(data) {
 		return nil, errors.New("Use a bounded UTF-8 source request.")
 	}

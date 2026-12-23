@@ -15,15 +15,32 @@ import (
 	"time"
 )
 
-// cloudTrailSchema holds the event history: one row per catalog request the
-// engine executed. seq is never reused, so a page token stays valid after
-// older rows are removed.
+// cloudTrailSchema holds the event history: one row per recorded request.
+// seq is never reused, so a page token stays valid after older rows are removed.
 const cloudTrailSchema = `CREATE TABLE IF NOT EXISTS aws_cloudtrail_events(
  seq INTEGER PRIMARY KEY AUTOINCREMENT, region TEXT NOT NULL, event_id TEXT NOT NULL UNIQUE,
  event_s INTEGER NOT NULL, source TEXT NOT NULL, name TEXT NOT NULL, read_only TEXT NOT NULL,
  username TEXT NOT NULL, access_key TEXT NOT NULL, record TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS aws_cloudtrail_events_time ON aws_cloudtrail_events(region, event_s, seq);
 CREATE INDEX IF NOT EXISTS aws_cloudtrail_events_bound ON aws_cloudtrail_events(region, seq);`
+
+// initCloudTrailEvents creates the event history. Events that an earlier
+// version stored name no resources.
+func initCloudTrailEvents(db *sql.DB) error {
+	if _, err := db.Exec(cloudTrailSchema); err != nil {
+		return err
+	}
+	var present int
+	if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('aws_cloudtrail_events') WHERE name='resources'").Scan(&present); err != nil {
+		return err
+	}
+	if present == 0 {
+		if _, err := db.Exec("ALTER TABLE aws_cloudtrail_events ADD COLUMN resources TEXT NOT NULL DEFAULT '[]'"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 const (
 	// cloudTrailRetention is the documented event history window.
@@ -127,65 +144,85 @@ func (a *auditWriter) finish() {
 	if status >= 500 {
 		return
 	}
-	e := a.e
-	now := e.cfg.Now().UTC().Truncate(time.Second)
-	eventID, err := newID("uuid", "")
-	if err != nil {
-		return
-	}
-	// Query responses already expose their RequestId in XML and this header.
-	requestID := a.Header().Get("X-Amzn-RequestId")
-	if requestID == "" {
-		requestID, err = newID("uuid", "")
-		if err != nil {
-			return
-		}
-	}
 	region := a.region
 	if a.b.spec.Global {
 		// Global service events are logged in US East (N. Virginia).
 		region = "us-east-1"
 	}
+	call := auditedCall{source: a.b.model.Metadata.EndpointPrefix + ".amazonaws.com", name: a.op.Name, region: region,
+		principal: a.principal, readOnly: cloudTrailReadOnly(a.op), requestID: a.Header().Get("X-Amzn-RequestId")}
+	if status >= 400 {
+		call.failed, call.code, call.message = true, a.code, a.message
+		if call.code == "" {
+			// Service-specific error envelopes set only the error type header.
+			call.code = a.ResponseWriter.Header().Get("X-Amzn-ErrorType")
+		}
+	}
+	a.e.recordCloudTrailEvent(a.r, call)
+}
+
+// auditedCall is what the event of one executed request is made from.
+type auditedCall struct {
+	source, name, region, principal string
+	readOnly                        bool
+	// requestID is empty when the response reports none.
+	requestID     string
+	failed        bool
+	code, message string
+	// parameters and resources stay empty for a catalog request.
+	parameters map[string]any
+	resources  []NativeResource
+}
+
+// recordCloudTrailEvent builds the event of an executed request and stores it.
+func (e *Engine) recordCloudTrailEvent(r *http.Request, call auditedCall) {
+	now := e.cfg.Now().UTC().Truncate(time.Second)
+	eventID, err := newID("uuid", "")
+	if err != nil {
+		return
+	}
+	if call.requestID == "" {
+		if call.requestID, err = newID("uuid", ""); err != nil {
+			return
+		}
+	}
 	accessKey := ""
-	if _, credential, ok := strings.Cut(a.r.Header.Get("Authorization"), "Credential="); ok {
+	if _, credential, ok := strings.Cut(r.Header.Get("Authorization"), "Credential="); ok {
 		accessKey, _, _ = strings.Cut(credential, "/")
 	}
-	identity := map[string]any{"type": "Unknown", "principalId": a.principal, "accountId": e.cfg.Account, "userName": a.principal}
+	identity := map[string]any{"type": "Unknown", "principalId": call.principal, "accountId": e.cfg.Account, "userName": call.principal}
 	if accessKey != "" {
 		identity["accessKeyId"] = accessKey
 	}
-	source := a.b.model.Metadata.EndpointPrefix + ".amazonaws.com"
-	readOnly := cloudTrailReadOnly(a.op)
-	address, _, err := net.SplitHostPort(a.r.RemoteAddr)
+	address, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		address = a.r.RemoteAddr
+		address = r.RemoteAddr
 	}
 	record := map[string]any{
 		"eventVersion": "1.11", "userIdentity": identity, "eventTime": now.Format(time.RFC3339),
-		"eventSource": source, "eventName": a.op.Name, "awsRegion": region, "sourceIPAddress": address,
-		"requestParameters": nil, "responseElements": nil, "requestID": requestID, "eventID": eventID,
-		"readOnly": readOnly, "eventType": "AwsApiCall", "managementEvent": true,
+		"eventSource": call.source, "eventName": call.name, "awsRegion": call.region, "sourceIPAddress": address,
+		"requestParameters": nil, "responseElements": nil, "requestID": call.requestID, "eventID": eventID,
+		"readOnly": call.readOnly, "eventType": "AwsApiCall", "managementEvent": true,
 		"recipientAccountId": e.cfg.Account, "eventCategory": "Management",
 	}
-	if agent := a.r.UserAgent(); agent != "" {
+	if len(call.parameters) > 0 {
+		record["requestParameters"] = call.parameters
+	}
+	if agent := r.UserAgent(); agent != "" {
 		record["userAgent"] = cloudTrailClip(agent)
 	}
-	if status >= 400 {
-		code := a.code
-		if code == "" {
-			// Service-specific error envelopes set only the error type header.
-			code = a.ResponseWriter.Header().Get("X-Amzn-ErrorType")
-		}
-		record["errorCode"] = cloudTrailClip(code)
-		if a.message != "" {
-			record["errorMessage"] = cloudTrailClip(a.message)
+	if call.failed {
+		record["errorCode"] = cloudTrailClip(call.code)
+		if call.message != "" {
+			record["errorMessage"] = cloudTrailClip(call.message)
 		}
 	}
 	raw, _ := json.Marshal(record)
 	// The request may already be cancelled; the event of an executed request is still kept.
-	ctx := context.WithoutCancel(a.r.Context())
-	args := []any{region, eventID, now.Unix(), source, a.op.Name, strconv.FormatBool(readOnly), a.principal, accessKey, string(raw)}
-	e.storeCloudTrailEvent(ctx, region, now, args)
+	ctx := context.WithoutCancel(r.Context())
+	resources, _ := json.Marshal(append([]NativeResource{}, call.resources...))
+	args := []any{call.region, eventID, now.Unix(), call.source, call.name, strconv.FormatBool(call.readOnly), call.principal, accessKey, string(raw), string(resources)}
+	e.storeCloudTrailEvent(ctx, call.region, now, args)
 }
 
 // Count only committed events. Keep the decision and write in the same order
@@ -226,8 +263,8 @@ func (e *Engine) storeCloudTrailEvent(ctx context.Context, region string, now ti
 }
 
 const (
-	cloudTrailInsert = `INSERT INTO aws_cloudtrail_events(region,event_id,event_s,source,name,read_only,username,access_key,record)
-		VALUES(?,?,?,?,?,?,?,?,?)`
+	cloudTrailInsert = `INSERT INTO aws_cloudtrail_events(region,event_id,event_s,source,name,read_only,username,access_key,record,resources)
+		VALUES(?,?,?,?,?,?,?,?,?,?)`
 	cloudTrailPruneExpired = "DELETE FROM aws_cloudtrail_events WHERE region=? AND event_s<?"
 	// The subquery walks the (region, seq) index backwards to the first event beyond the bound.
 	cloudTrailPruneBound = `DELETE FROM aws_cloudtrail_events WHERE region=? AND seq<=
@@ -295,7 +332,7 @@ func cloudTrailLookupCheck(input map[string]any) error {
 		key, _ := attribute["AttributeKey"].(string)
 		value, _ := attribute["AttributeValue"].(string)
 		if cloudTrailLookupColumns[key] == "" {
-			return Failure("InvalidLookupAttributesException", "The simulator records no resources for an event, so "+key+" lookups are not supported.")
+			return Failure("InvalidLookupAttributesException", "The simulator records resources for a few operations only, so "+key+" lookups are not supported.")
 		}
 		if lookupAttributeWeight(value) > 2000 {
 			return Failure("InvalidLookupAttributesException", "AttributeValue is longer than 2000 characters; underscore, space, comma and newline count as two.")
@@ -389,7 +426,7 @@ func cloudTrailLookupEvents(q *request) (map[string]any, error) {
 	// The event history holds management events only: an Insights lookup has
 	// nothing to return because no trail can enable Insights.
 	if category == "" {
-		rows, err := q.e.store.db.QueryContext(q.ctx, "SELECT seq,event_id,event_s,source,name,read_only,username,access_key,record FROM aws_cloudtrail_events WHERE "+where+" ORDER BY event_s DESC, seq DESC LIMIT ?", append(args, limit+1)...)
+		rows, err := q.e.store.db.QueryContext(q.ctx, "SELECT seq,event_id,event_s,source,name,read_only,username,access_key,record,resources FROM aws_cloudtrail_events WHERE "+where+" ORDER BY event_s DESC, seq DESC LIMIT ?", append(args, limit+1)...)
 		if err != nil {
 			return nil, err
 		}
@@ -397,8 +434,8 @@ func cloudTrailLookupEvents(q *request) (map[string]any, error) {
 		var lastSecond, lastSeq int64
 		for rows.Next() {
 			var seq, second int64
-			var id, source, name, readOnly, username, accessKey, record string
-			if err := rows.Scan(&seq, &id, &second, &source, &name, &readOnly, &username, &accessKey, &record); err != nil {
+			var id, source, name, readOnly, username, accessKey, record, stored string
+			if err := rows.Scan(&seq, &id, &second, &source, &name, &readOnly, &username, &accessKey, &record, &stored); err != nil {
 				return nil, err
 			}
 			if len(events) == limit {
@@ -408,8 +445,12 @@ func cloudTrailLookupEvents(q *request) (map[string]any, error) {
 			if !json.Valid([]byte(record)) {
 				return nil, errors.New("stored CloudTrail event record is corrupt; preserved for explicit repair")
 			}
+			resources := []any{}
+			if err := json.Unmarshal([]byte(stored), &resources); err != nil {
+				return nil, err
+			}
 			event := map[string]any{"EventId": id, "EventName": name, "ReadOnly": readOnly, "EventTime": time.Unix(second, 0).UTC(),
-				"EventSource": source, "Username": username, "Resources": []any{}, "CloudTrailEvent": record}
+				"EventSource": source, "Username": username, "Resources": resources, "CloudTrailEvent": record}
 			if accessKey != "" {
 				event["AccessKeyId"] = accessKey
 			}

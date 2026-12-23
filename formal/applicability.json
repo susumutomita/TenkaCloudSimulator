@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "57c8eda6906ad8ec8b0755e021aa4b300913b2fe",
+  "base_sha": "d440743d7eef5fb9649652c3b93684290da8adf6",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "94cfe44e21cda6f39819ea66a6274bc94e290201e4ade17bfdbaeb85f663bd2d",
+      "sha256": "81146d78afacbdc903d172fe945859167fe48a314aa28a7632b184d9c8562a40",
       "disposition": "formal-infrastructure",
       "reason": "Runs the comparison of the outgoing-request layer with Node.js.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "a8b3c1226b4a63d2b20655f6a4af2b8aad24658f5430b5db0c54247ed6fe1564",
+      "sha256": "1bdf0d8d375ac826c2c6fffb52534a4cf8519dfa236c76cadb413606d8b7f6e3",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -104,7 +104,7 @@
     },
     {
       "path": "cmd/simulator/main.go",
-      "sha256": "222aaa7904bd060d1d7860a0e3da479a57e1b5a3121b66bfae0ae9b7ce75aa93",
+      "sha256": "64a50a5a2ef47f498f3f54dfeab44161321253ae67b4f1ae8850137e0e5b95f0",
       "disposition": "modeled",
       "reason": "Starts and stops the build containers and the requests of functions with the simulator, and accepts their hosts.",
       "models": [
@@ -154,14 +154,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "a8d84a28cd89520b0954c0222672a7fc485f62fe622600e2616ccb0e032f25bc",
+      "sha256": "d7056deea539c7243999e9c2e4f2ef842a607f27f3d7a4a2b435bd1090c073ea",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "docs/aws-codebuild.md",
-      "sha256": "cd602c94a2f840559051dbf1393743f7323d0282706e142c36a17c11506e0a84",
+      "sha256": "515f9458b5e937a7b36ade231b6695ebce5a755cb65835fd60146f62a44291b8",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -175,7 +175,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "2d8d351841b3aed080b8a89a4f6e1eb4b9a862947a09aaff4279223d4c5af43a",
+      "sha256": "a762cb4b5245d146c418223e558975c91a8a51bb361f80238c253cee8ccb1fe5",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -189,21 +189,21 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "a86f48ba3ca7d3901ca3472fd64c9aebbbe998eaf3131d9d82fcfab8e13aed1b",
+      "sha256": "8f924ceaa52befcc37f3860c44aea375552a5297f287eecca054dabef2dd90f4",
       "disposition": "documentation",
       "reason": "Describes container builds and the requests of functions.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "041f4dcb198daa6ee9d3317981cc72a280aa15069cf8bd5924fbb64e5189bd08",
+      "sha256": "91e3ca8ae22c40eba351d71b12064aaf15f87be9fe75074d4b50ac3658b6bac3",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scope of their models.",
       "models": []
     },
     {
       "path": "internal/aws/build_agent.cjs",
-      "sha256": "fae0f78da2b9d0c0992c8dd735590a3d06172eb5b2c4712bc43120da78c5b8d1",
+      "sha256": "7dceac796b0a862daf7143b9cded0991c46ff06c56b9e700469600424e24542d",
       "disposition": "modeled",
       "reason": "Runs inside a build container and connects it to the simulator through its own standard streams. It holds no simulator state.",
       "models": [
@@ -236,7 +236,7 @@
     },
     {
       "path": "internal/aws/build_agent.go",
-      "sha256": "c943715cd60b8d363e92c9bb713d01943693eb48bfacde41a5830799c6013c9b",
+      "sha256": "f22106fe6137dbef2eb13692ac4f7cb3bf65a5bac4ddab48e1297ebb1d665cde",
       "disposition": "modeled",
       "reason": "Carries the requests of one build container to the simulator and to the listed hosts only.",
       "models": [
@@ -302,7 +302,7 @@
     },
     {
       "path": "internal/aws/build_containers_test.go",
-      "sha256": "97736aed394db10c78e457734d4478252d997dcb941038dc604c5364aeaa3b35",
+      "sha256": "110fb3da7a5a72817054bda1350a754ac4eab0c5bdc75e896c5e64f284977345",
       "disposition": "modeled",
       "reason": "Exercises a build's container, limits, stop and removal with a fake engine.",
       "models": [
@@ -335,7 +335,7 @@
     },
     {
       "path": "internal/aws/build_host.go",
-      "sha256": "99bf2f3f5174dbfdf162e1a29dd3b3aefddbd9bb21229321f3a12d72b8327022",
+      "sha256": "7e88ff6a2d0e64c18bd215f1677114cecbb5cb5689b59a7532f4f172bcb65098",
       "disposition": "modeled",
       "reason": "Accepts one host name and one loopback address with its own authority for a build.",
       "models": [
@@ -368,7 +368,7 @@
     },
     {
       "path": "internal/aws/build_tasks.go",
-      "sha256": "101fd6e08a023829a5114ee0380d0b673d87244999c9e1671b1f64994f1bb2db",
+      "sha256": "432f9d8cc12f1e3ef64290e6896688f4bd789f59a1d6ff4dda5293b5c00ade9b",
       "disposition": "modeled",
       "reason": "Starts and follows the builds of a state machine with the permissions of its role.",
       "models": [
@@ -419,7 +419,7 @@
     },
     {
       "path": "internal/aws/build_tasks_test.go",
-      "sha256": "d8b901a860edd2098b34f54ce61e2c12b77d43aa961a6f0a1dcc59d251787326",
+      "sha256": "481705ec8a5d85fedf071a73c7bf201178657eae0ac6a60448fba98d0157b06d",
       "disposition": "modeled",
       "reason": "Exercises build tasks, their errors and their permissions.",
       "models": [
@@ -470,7 +470,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_builds.go",
-      "sha256": "13407fb64094af96ce18365fac826df7daa1fd4ed7fb1771e5827fb16c467360",
+      "sha256": "f9610c8c27fab253f857ba88d6365a1d8501e6fdfb3b87893bfc374f0125cefe",
       "disposition": "modeled",
       "reason": "Hands a build to the container runner when one is configured. The states and transitions of a build are unchanged.",
       "models": [
@@ -524,7 +524,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_container.go",
-      "sha256": "eab709d542b1c3ee79fe6464e4906391bd4d989dd0e28b428002a396074473f2",
+      "sha256": "fd32affc59677887d344e8942e3d3c426798072fbf2405f76b13ada8301d14b7",
       "disposition": "modeled",
       "reason": "Records the phases, the result and the log of a container build, and ends the builds of an earlier process.",
       "models": [
@@ -557,7 +557,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_container_run.go",
-      "sha256": "ae058ee90e9201f71405f7318a5e5fe07e41b5190757eac48b97e6adac2ffd4c",
+      "sha256": "18adfa57efefc0455d46684ce8a18d77792089362e9b81ec07665ceccaef01fa",
       "disposition": "modeled",
       "reason": "Runs the phases of a build in the order of CodeBuild and stores its artifacts as the service role.",
       "models": [
@@ -611,7 +611,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_container_test.go",
-      "sha256": "6dae3030d71e89ccb1288c68f68943caa48b99e5e4f9dc450c8baa830eb0fe70",
+      "sha256": "74484ff0d28139b0b6515ac2bb84e279151a0d16c74e0473cec146f969ccd55a",
       "disposition": "modeled",
       "reason": "Exercises phases, failures, variables, artifacts and refused settings.",
       "models": [
@@ -631,8 +631,48 @@
       ]
     },
     {
+      "path": "internal/aws/catalog/codebuild_source.go",
+      "sha256": "a6a7fc2d11ecb01e1dedf7b74cc4df0c1225d4ae0fe8f5dd758ee0294bbc6563",
+      "disposition": "modeled",
+      "reason": "Takes the limit of the buildspec inside of a source archive from its caller. Builds without a container keep their limit.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/codebuild_source_test.go",
+      "sha256": "8282dcab3ea2710519e62f6bf6f69dc5c8905981210950257bd45f1e306e50cf",
+      "disposition": "modeled",
+      "reason": "Passes the limit of a buildspec to the function that reads a source archive.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "a62a3861ba46bfd924dfc1ce3a78a938f4bcf70cca56e1fad75c64100218bb01",
+      "sha256": "13cce2c54dc83596f63fcfcc209ad2a792449621b26ce64132204098e7307aee",
       "disposition": "modeled",
       "reason": "Adds the optional container runner and ends the builds of an earlier process at startup.",
       "models": [
@@ -686,7 +726,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/federated_claims.go",
-      "sha256": "40500841ac90d301f4ad6d9631ddfb66f56a87f36d545ddd64e92dd8f03392a2",
+      "sha256": "6ba1273c608384986963ff9dca92fa4ce0a1e7d4f9c6ac004f2395924bdb902d",
       "disposition": "modeled",
       "reason": "Reads the claims that an identity provider maps to attributes, with their types.",
       "models": [
@@ -708,7 +748,7 @@
     },
     {
       "path": "internal/aws/cognitoidp/federated_claims_test.go",
-      "sha256": "3295ac1d74fc0b1fa85517954d822f633af608d31c373517c4689b93fd46d550",
+      "sha256": "e074426c5a209daed405595586f233ec210e9db2aeedc91935264642db1e5691",
       "disposition": "modeled",
       "reason": "Exercises mapped claims, their types and their limits.",
       "models": [
@@ -920,7 +960,7 @@
     },
     {
       "path": "internal/aws/emulator_resources.go",
-      "sha256": "ada4a9ed41f7c1c6991292dda423a23cc679a09e0fe493904ff9e6b70c1067ea",
+      "sha256": "30450cd1a21d2459bf6bc54b74212d0db39c0fe4f08c70eb21a633ac2f387300",
       "disposition": "modeled",
       "reason": "Lists what the emulator keeps also for a service that a rule for all services gives to it.",
       "models": [
@@ -940,7 +980,7 @@
     },
     {
       "path": "internal/aws/function_egress.go",
-      "sha256": "00111ba84253a327ce689858930af542326f0139426f51eaab3748b140aad70b",
+      "sha256": "922537bf6c58f54dcad797e5a705e6f07c0b86d2e39bdc5f43db9fc77de864a3",
       "disposition": "modeled",
       "reason": "Answers the HTTPS requests of prepared functions for the listed hosts, within limits, after a check of the sender.",
       "models": [
@@ -978,7 +1018,7 @@
     },
     {
       "path": "internal/aws/function_egress_test.go",
-      "sha256": "ec21ed2654722c02d22fe333dc5d1e70b9b0725df769aa425b0362c0445a9404",
+      "sha256": "ad00c43e5b32b814ee86fd0cfae0cc6c82f0a40f571cc28cffd6f0d996fd41c9",
       "disposition": "modeled",
       "reason": "Exercises accepted hosts, the sender, limits and the removal of stored bodies.",
       "models": [
@@ -1079,7 +1119,7 @@
     },
     {
       "path": "internal/aws/provision/node_egress.cjs",
-      "sha256": "d1e2ebb54c5064cef35ba4b33ad61d56274339b50ee5329d8f70c27c861878a8",
+      "sha256": "207d1793254bc8a53ae6f9a1c4dfdc57de75432c8acb66244ffc3d92fc7ad1d4",
       "disposition": "modeled",
       "reason": "Runs inside the emulator's functions and sends HTTPS requests over a queue. It holds no simulator state.",
       "models": [
@@ -1221,7 +1261,7 @@
     },
     {
       "path": "internal/aws/provision_channel.go",
-      "sha256": "843c99735829b518f7c92b34beed203c22e14c35d69e49be480edb5735187b48",
+      "sha256": "83c672e9e3e5657e20a4d6d9bfbb52777faf7371dcea70a1101a72620b43efe2",
       "disposition": "modeled",
       "reason": "Refuses work for a stack that the stack's service role or its caller may not do.",
       "models": [
@@ -1247,7 +1287,7 @@
     },
     {
       "path": "internal/aws/provision_deployment.go",
-      "sha256": "a9844d61b68ddde183d8682d435b287f7272f9336cbddb7492efc565d45b55e8",
+      "sha256": "e7ba228d0a6db77148cbfb53d448d844a9ebb4add0f3d3775560d4b6ef391e32",
       "disposition": "modeled",
       "reason": "Checks the permission to tag and untag a target before it changes one.",
       "models": [
@@ -1273,7 +1313,7 @@
     },
     {
       "path": "internal/aws/provision_deployment_test.go",
-      "sha256": "f8c3a0e402853a41e4344553a89b36e8bf38aaf728dfcd2418afc72872e5d898",
+      "sha256": "27bcaebeae031db559e7d78e455ae2e6046253a63a607e65184bde4343f31bd5",
       "disposition": "modeled",
       "reason": "Exercises tags and deployments with the new checks.",
       "models": [
@@ -1389,7 +1429,7 @@
     },
     {
       "path": "internal/aws/provision_stacks_test.go",
-      "sha256": "616ecf4570aa1e2368999efcbe837b3117f0da37ea99694b8a328692ad3a63db",
+      "sha256": "7b5f8110bc3906c9a1360b9934eafb71c302fd698440ddd6f92d792133e5ea71",
       "disposition": "modeled",
       "reason": "Exercises the caller of a stack and the prepared functions and state machines.",
       "models": [
@@ -1441,7 +1481,7 @@
     },
     {
       "path": "internal/aws/provision_starter_test.go",
-      "sha256": "c8876afa719a6d800022e450e6f5926e952788441fc20483d48316e148a45bdf",
+      "sha256": "edf2b11c04eb3332fc2794c379b9bc3394ce9fe4cbed9c473697e4ca5cd419db",
       "disposition": "modeled",
       "reason": "Exercises operations, rollbacks, nameless calls and callers that cannot be told apart.",
       "models": [
@@ -1717,7 +1757,7 @@
     },
     {
       "path": "internal/aws/routed_role.go",
-      "sha256": "6d9eae8b6cdde3d89f4412f8f602478f2a611c83462d8e0a4f6ed9e1c64480c0",
+      "sha256": "f874e1f74fbb3228207891263661ce18ac8f67987be51cbe17afc9e30dc756ec",
       "disposition": "modeled",
       "reason": "Relays the request of a role to every forwarded service, and refuses a service that this simulator does not serve.",
       "models": [
@@ -1760,7 +1800,7 @@
     },
     {
       "path": "internal/aws/routed_role_test.go",
-      "sha256": "9ec159dbc1f589f4b5d81c1886913f917d7b6731c13f82d85fcb93752f861e5a",
+      "sha256": "c73c2217f2d18b2aa1ec8d5a2216a018f7da8e27b8814c98201e385b08de47bb",
       "disposition": "modeled",
       "reason": "Exercises the binding, the expiry and the order of the checks for forwarded services.",
       "models": [
@@ -1868,7 +1908,7 @@
     },
     {
       "path": "internal/aws/routed_stack_wait_test.go",
-      "sha256": "41ad54f2d5b5fa0f73f1fde3e0d79fcb6fb0f54efa451eb05df85d7ff4d61538",
+      "sha256": "db19403282d16c2060dc6e02b2afb5529e31744a148dbb8fedf2c1b648bcadd8",
       "disposition": "modeled",
       "reason": "Exercises waiting stacks with the relay of this change.",
       "models": [
@@ -2157,7 +2197,7 @@
     },
     {
       "path": "internal/server/aws_routes_test.go",
-      "sha256": "75c6ed131c08954c2239102bb32d2d8431c0e7fdb32d6dc7c8d8fcf4b314df76",
+      "sha256": "fa9914b6c2c4fa4f80df2543e7342cfd0a8fb93ec0ac5d707daa4a4580528bef",
       "disposition": "modeled",
       "reason": "Exercises the answer for a service that nobody serves.",
       "models": [
@@ -2197,7 +2237,7 @@
     },
     {
       "path": "internal/server/server.go",
-      "sha256": "629ff3e05d0da3f42a2a18a768dc021f1bb1e6131081ac93d603ba89200cb327",
+      "sha256": "c1f03fa33ce9661233f80152e58b1ccb3e48e802977e72171b3df70eed8be934",
       "disposition": "modeled",
       "reason": "Gives the container runner the catalog's configuration.",
       "models": [
@@ -2217,21 +2257,21 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "22f2929f5dd563be7fa5d018176d76351599a8dca8a58e059ab41b396ff85628",
+      "sha256": "2640b8b31a632e3bd7938a42612c582bcce68aae9f69c1ab047fcaff22da6a50",
       "disposition": "formal-infrastructure",
       "reason": "Requires the new files in the scope of their models.",
       "models": []
     },
     {
       "path": "test/ci/release_pipeline.py",
-      "sha256": "6775683c52005b8a5f1a439c9a4c00465e8dd8412cd50793af76b483f8c1e27c",
+      "sha256": "a72270d7ff84b16be83092cddf728b5d90a6e7546a59534c9b0e49c2a4835625",
       "disposition": "test-support",
       "reason": "Permits the CI command with the new test files.",
       "models": []
     },
     {
       "path": "test/lambda/node-egress.test.mjs",
-      "sha256": "99aa0c5feed3ebc906898485d3eb87c4a5ba9b5bbec8a76528d55261dca50e64",
+      "sha256": "5e3507922bf787067a9519cb2ca4d26306b4be62b311b07c69b2dd1fe4f71d63",
       "disposition": "test-support",
       "reason": "Compares requests through the layer with those of Node.js.",
       "models": []
