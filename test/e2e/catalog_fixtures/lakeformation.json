@@ -18,7 +18,18 @@
   {"op": "describe_resource", "args": {"ResourceArn": "arn:aws:s3:::fixture-lake/data"}, "expect": {"ResourceInfo.HybridAccessEnabled": true}},
   {"op": "register_resource", "args": {"ResourceArn": "arn:aws:s3:::fixture-lake/data", "RoleArn": "arn:aws:iam::000000000000:role/fixture-lake"}, "error": "AlreadyExistsException"},
   {"op": "register_resource", "args": {"ResourceArn": "arn:aws:ec2:us-east-1:000000000000:instance/i-0", "RoleArn": "arn:aws:iam::000000000000:role/fixture-lake"}, "error": "InvalidInputException"},
-  {"op": "get_lf_tag", "args": {"TagKey": "fixture-missing"}, "error": "EntityNotFoundException"}
+  {"op": "get_lf_tag", "args": {"TagKey": "fixture-missing"}, "error": "EntityNotFoundException"},
+  {"op": "create_database", "client": "glue", "args": {"DatabaseInput": {"Name": "fixture_lake"}}},
+  {"op": "create_table", "client": "glue", "args": {"DatabaseName": "fixture_lake", "TableInput": {"Name": "orders"}}},
+  {"op": "list_permissions", "args": {"Resource": {"Table": {"DatabaseName": "fixture_lake", "Name": "orders"}}}, "expect": {"PrincipalResourcePermissions#count": 1, "PrincipalResourcePermissions[0].Permissions[0]": "ALL"}},
+  {"op": "grant_permissions", "args": {"Principal": {"DataLakePrincipalIdentifier": "arn:aws:iam::000000000000:user/fixture-reader"}, "Resource": {"Table": {"DatabaseName": "fixture_lake", "Name": "orders"}}, "Permissions": ["SELECT"], "PermissionsWithGrantOption": ["SELECT"]}},
+  {"op": "list_permissions", "args": {"Principal": {"DataLakePrincipalIdentifier": "arn:aws:iam::000000000000:user/fixture-reader"}, "Resource": {"Table": {"DatabaseName": "fixture_lake", "Name": "orders"}}}, "expect": {"PrincipalResourcePermissions#count": 1, "PrincipalResourcePermissions[0].PermissionsWithGrantOption[0]": "SELECT"}},
+  {"op": "revoke_permissions", "args": {"Principal": {"DataLakePrincipalIdentifier": "arn:aws:iam::000000000000:user/fixture-reader"}, "Resource": {"Table": {"DatabaseName": "fixture_lake", "Name": "orders"}}, "Permissions": ["SELECT"]}},
+  {"op": "revoke_permissions", "args": {"Principal": {"DataLakePrincipalIdentifier": "arn:aws:iam::000000000000:user/fixture-reader"}, "Resource": {"Table": {"DatabaseName": "fixture_lake", "Name": "orders"}}, "Permissions": ["SELECT"]}, "error": "InvalidInputException"},
+  {"op": "list_permissions", "args": {"Principal": {"DataLakePrincipalIdentifier": "arn:aws:iam::000000000000:user/fixture-reader"}, "Resource": {"Table": {"DatabaseName": "fixture_lake", "Name": "orders"}}}, "expect": {"PrincipalResourcePermissions#count": 0}},
+  {"op": "get_table", "client": "glue", "args": {"DatabaseName": "fixture_lake", "Name": "orders"}, "expect": {"Table.Name": "orders"}},
+  {"op": "delete_database", "client": "glue", "args": {"Name": "fixture_lake"}},
+  {"op": "grant_permissions", "args": {"Principal": {"DataLakePrincipalIdentifier": "arn:aws:iam::000000000000:user/fixture-reader"}, "Resource": {"Table": {"DatabaseName": "fixture_lake", "Name": "orders"}}, "Permissions": ["SELECT"]}, "error": "EntityNotFoundException"}
  ],
  "isolation": [
   {"op": "list_lf_tags", "args": {}, "expect": {"LFTags#count": 0}}

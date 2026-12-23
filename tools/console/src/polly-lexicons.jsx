@@ -9,6 +9,7 @@ import Input from '@cloudscape-design/components/input';
 import Pagination from '@cloudscape-design/components/pagination';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import TextFilter from '@cloudscape-design/components/text-filter';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
@@ -82,8 +83,9 @@ export default function PollyLexicons({region, request, onPending}) {
     <Alert type="info">{t('Speech synthesis is not available: the simulator has no speech engine, so no listed voice can speak, synthesis tasks are refused and stored lexicons are never applied.',
       '音声合成は利用できません。シミュレーターには音声エンジンがないため、一覧の音声は発話できず、合成タスクは拒否され、保存したレキシコンは適用されません。')}</Alert>
     <Container header={<Header variant="h2" actions={<Button disabled={busy} onClick={() => refresh()}>{t('Refresh', '更新')}</Button>}>{t('Pronunciation lexicons', '発音レキシコン')}</Header>}>
-      <Table items={rows} trackBy="name" variant="embedded" selectionType="single" loading={busy}
-        ariaLabels={{tableLabel: t('Pronunciation lexicons', '発音レキシコン'), selectionGroupLabel: t('Select a lexicon', 'レキシコンを選択'), itemSelectionLabel: (_, row) => t('Select ', '選択: ') + row.name}}
+      <SelectableTable label={t('Select a lexicon', 'レキシコンを選択')} rowName={row => t('Select ', '選択: ') + row.name}
+        items={rows} trackBy="name" variant="embedded" loading={busy}
+        ariaLabels={{tableLabel: t('Pronunciation lexicons', '発音レキシコン')}}
         selectedItems={selected ? rows.filter(row => row.name === selected.name) : []}
         onSelectionChange={({detail}) => detail.selectedItems[0] && !busy && load(detail.selectedItems[0])}
         empty={<Box textAlign="center">{t('No lexicons in this Region', 'このリージョンにレキシコンはありません')}</Box>}

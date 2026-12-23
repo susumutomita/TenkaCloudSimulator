@@ -227,9 +227,8 @@ func (q *request) lwCreate() (map[string]any, error) {
 		err = q.authorizeAction("launchwizard:TagResource", arn)
 	}
 	if err != nil {
-		var refusal *fault
-		if dryRun && errors.As(err, &refusal) && refusal.kind == "denied" {
-			return nil, &fault{kind: "missing", code: "UnauthorizedOperation", message: "The caller lacks permission for this dry run."}
+		if dryRun {
+			err = dryRunAnswer(err)
 		}
 		return nil, err
 	}
@@ -250,7 +249,7 @@ func (q *request) lwCreate() (map[string]any, error) {
 		return nil, invalid("The specifications are not valid: %s.", strings.Join(problems, "; "))
 	}
 	if dryRun {
-		return nil, &fault{kind: "missing", code: "DryRunOperation", message: "The request would have succeeded; nothing was created."}
+		return nil, dryRunAnswer(nil)
 	}
 	name, _ := q.input["name"].(string)
 	// A map of strings always encodes.

@@ -367,7 +367,8 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
   - dataflowEndpointGroup (CreateDataflowEndpointGroup and V2, Get, List, Delete; no update).
   - ephemeris (CreateEphemeris, DescribeEphemeris, ListEphemerides, UpdateEphemeris, DeleteEphemeris) stores element metadata only.
   - tags: TagResource, UntagResource, ListTagsForResource.
-- Not servable: ReserveContact, CancelContact, DescribeContact (reserve real satellite time), satellites, ground stations and GetMinuteUsage (AWS-owned), RegisterAgent, UpdateAgentStatus, GetAgentConfiguration.
+- Contacts, satellites and ground stations were added later: the operator supplies synthetic satellites and stations in a start-up file, and a contact is a stored reservation that never becomes a pass ([AWS Ground Station](aws-ground-station.md)).
+- Not servable: GetMinuteUsage (AWS-owned), RegisterAgent, UpdateAgentStatus, GetAgentConfiguration.
 - Check hooks: mission profile dataflowEdges must name existing configs; minimum viable contact duration range.
 
 ### #252 AWS Artifact — A (singleton only)

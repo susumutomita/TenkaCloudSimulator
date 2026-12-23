@@ -9013,6 +9013,9 @@ REQUIRED_MUTANTS['ShieldProtectionGroups'] = {
     'CreateGroupAfterTermEnded',
 }
 REQUIRED_SOURCE_SCOPES['ShieldProtectionGroups'] = {
+    'internal/aws/catalog/shield_attacks.go',
+    'internal/aws/catalog/shield_attacks_test.go',
+    'internal/server/operator_control.go',
     'internal/aws/catalog/shield_state.go',
     'internal/aws/catalog/shield_ops.go',
     'internal/aws/catalog/shield_settings.go',
@@ -9171,6 +9174,8 @@ REQUIRED_SOURCE_SCOPES['SignerRevocation'] = {
     'formal/SignerRevocation.cfg',
     'internal/aws/catalog/signer_jobs.go',
     'internal/aws/catalog/signer_jobs_test.go',
+    'internal/aws/signer_s3.go',
+    'internal/aws/signer_s3_test.go',
     'internal/aws/catalog/services_security.go',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/selection.json',
@@ -9602,6 +9607,7 @@ BASE_INVARIANTS['AppFabricResources'] = {
     'NoDanglingAuthorizationDelete',
     'AuthorizationNeverConnected',
     'IngestionStaysDisabled',
+    'EnabledOnlyWithAuthorization',
     'DestinationQuota',
     'CredentialsNotStored',
 }
@@ -9618,6 +9624,8 @@ REQUIRED_MUTANTS['AppFabricResources'] = {
 }
 REQUIRED_SOURCE_SCOPES['AppFabricResources'] = {
     'internal/aws/catalog/appfabric.go',
+    'internal/aws/catalog/appfabric_ingestion.go',
+    'internal/aws/catalog/appfabric_ingestion_test.go',
     'internal/aws/catalog/appfabric_test.go',
     'internal/aws/catalog/services_integration.go',
     'internal/aws/catalog/semantics.go',
@@ -10225,6 +10233,7 @@ REQUIRED_MUTANTS['GlobalAcceleratorListeners'] = {
 }
 REQUIRED_SOURCE_SCOPES['GlobalAcceleratorListeners'] = {
     'internal/aws/catalog/globalaccelerator.go',
+    'internal/aws/catalog/globalaccelerator_route.go',
     'internal/aws/catalog/globalaccelerator_test.go',
     'internal/aws/catalog/services_network.go',
     'internal/aws/catalog/engine.go',
@@ -10358,6 +10367,8 @@ REQUIRED_SOURCE_SCOPES['GuardDutyFindings'] = {
     'internal/aws/catalog/guardduty_members.go',
     'internal/aws/catalog/guardduty_findings_test.go',
     'internal/aws/catalog/guardduty_members_test.go',
+    'internal/aws/catalog/guardduty_rules.go',
+    'internal/aws/catalog/guardduty_rules_test.go',
     'internal/aws/catalog/services_security2.go',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/selection.json',
@@ -10577,6 +10588,8 @@ REQUIRED_MUTANTS['ControlTowerEnabledControls'] = {
 REQUIRED_SOURCE_SCOPES['ControlTowerEnabledControls'] = {
     'internal/aws/catalog/controltower.go',
     'internal/aws/catalog/controltower_catalog.go',
+    'internal/aws/catalog/controltower_landingzone.go',
+    'internal/aws/catalog/controltower_landingzone_test.go',
     'internal/aws/catalog/controltower_test.go',
     'internal/aws/catalog/models/controltower.json',
     'internal/aws/catalog/models/controlcatalog.json',
@@ -10704,7 +10717,10 @@ REQUIRED_MUTANTS['TrustedAdvisorAuthoredState'] = {
 REQUIRED_SOURCE_SCOPES['TrustedAdvisorAuthoredState'] = {
     'internal/aws/catalog/trustedadvisor.go',
     'internal/aws/catalog/trustedadvisor_data.go',
+    'internal/aws/catalog/trustedadvisor_rules.go',
     'internal/aws/catalog/trustedadvisor_test.go',
+    'internal/aws/trusted_advisor_facts.go',
+    'internal/aws/trusted_advisor_facts_test.go',
     'internal/aws/catalog/models/trustedadvisor.json',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services.go',
@@ -10926,6 +10942,8 @@ REQUIRED_MUTANTS['SocialMessagingLink'] = {
     'DisassociateDespiteDenial',
 }
 REQUIRED_SOURCE_SCOPES['SocialMessagingLink'] = {
+    'internal/server/social_sink.go',
+    'internal/aws/catalog/socialmessaging_sink.go',
     'internal/aws/catalog/socialmessaging.go',
     'internal/aws/catalog/socialmessaging_test.go',
     'internal/aws/catalog/models/socialmessaging.json',
@@ -11565,6 +11583,8 @@ REQUIRED_MUTANTS['AuditManagerAssessmentReport'] = {
     'SelectUnstoredEvidence',
 }
 REQUIRED_SOURCE_SCOPES['AuditManagerAssessmentReport'] = {
+    'internal/aws/catalog/auditmanager_collect.go',
+    'internal/aws/catalog/auditmanager_collect_test.go',
     'internal/aws/catalog/auditmanager.go',
     'internal/aws/catalog/auditmanager_assessment.go',
     'internal/aws/catalog/auditmanager_evidence.go',
@@ -12970,12 +12990,16 @@ REQUIRED_MUTANTS['FleetWiseVehicles'] = {
 REQUIRED_SOURCE_SCOPES['FleetWiseVehicles'] = {
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/fleetwise.go',
+    'internal/aws/catalog/fleetwise_telemetry.go',
     'internal/aws/catalog/fleetwise_test.go',
     'internal/aws/catalog/models/iotfleetwise.json',
     'internal/aws/catalog/openapi_test.go',
     'internal/aws/catalog/securityir.go',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services_edge.go',
+    'internal/aws/fleetwise_delivery.go',
+    'internal/aws/service_role.go',
+    'internal/server/iotfleetwise_telemetry_test.go',
     'internal/server/web/app.js',
     'test/e2e/catalog_fixtures/iotfleetwise.json',
     'test/e2e/iotfleetwise_campaigns.py',
@@ -13857,17 +13881,21 @@ REQUIRED_MUTANTS['ForecastDatasetImports'] = {
     'WritePeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['ForecastDatasetImports'] = {
+    'internal/aws/catalog/forecast_baseline.go',
+    'internal/aws/catalog/forecast_baseline_test.go',
     'internal/aws/catalog/forecast_import.go',
     'internal/aws/catalog/forecast_import_test.go',
     'internal/aws/catalog/services_ml2.go',
     'internal/aws/catalog/services_ml2_test.go',
     'internal/aws/catalog/models/forecast.json',
+    'internal/aws/catalog/models/forecastquery.json',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/engine.go',
     'internal/aws/forecast_s3.go',
     'internal/aws/forecast_s3_test.go',
     'internal/server/server.go',
     'test/e2e/catalog_fixtures/forecast.json',
+    'test/e2e/catalog_fixtures/forecastquery.json',
     'test/e2e/forecast_import.py',
     'tools/console/src/forecast-imports.jsx',
     'tools/console/src/forecast-imports.mjs',
@@ -14188,6 +14216,7 @@ REQUIRED_SOURCE_SCOPES['A2IHumanLoops'] = {
     'internal/aws/a2i_output_test.go',
     'internal/server/a2i_completion.go',
     'internal/server/a2i_completion_test.go',
+    'internal/server/operator_control.go',
     'test/e2e/catalog_fixtures/sagemaker-a2i-runtime.json',
     'test/e2e/a2i_human_loops.py',
     'internal/aws/catalog/semantics.go',
@@ -14756,6 +14785,10 @@ REQUIRED_MUTANTS['IoTCertificateAttachments'] = {
     'DeleteCertificateAttachedToThing',
 }
 REQUIRED_SOURCE_SCOPES['IoTCertificateAttachments'] = {
+    'internal/aws/catalog/iot_defender.go',
+    'internal/aws/catalog/iot_defender_detect.go',
+    'internal/aws/catalog/iot_defender_test.go',
+    'internal/server/operator_control.go',
     'internal/aws/catalog/iot_certificates.go',
     'internal/aws/catalog/iot_certificates_test.go',
     'internal/aws/catalog/services_edge.go',
@@ -14966,6 +14999,9 @@ REQUIRED_MUTANTS['GreengrassDeployments'] = {
     'UnknownCanceledStatus',
 }
 REQUIRED_SOURCE_SCOPES['GreengrassDeployments'] = {
+    'internal/aws/catalog/greengrass_core.go',
+    'internal/aws/catalog/greengrass_core_test.go',
+    'internal/server/operator_control.go',
     'internal/aws/catalog/greengrass.go',
     'internal/aws/catalog/greengrass_components.go',
     'internal/aws/catalog/greengrass_deployments.go',

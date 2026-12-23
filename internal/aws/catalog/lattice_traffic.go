@@ -22,6 +22,14 @@ var latticeMethods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "
 // latticeRoute is one consistent snapshot of everything a request resolves to.
 type latticeRoute struct {
 	network, service, listener row
+	// group is the target group the listener forwards to; it has no ID when
+	// the listener answers with a fixed response.
+	group row
+}
+
+// usesIAM reports whether an auth policy decides about the request.
+func (r latticeRoute) usesIAM() bool {
+	return r.network.Document["authType"] == "AWS_IAM" || r.service.Document["authType"] == "AWS_IAM"
 }
 
 // latticeRefusal is an answer of the simulator itself, not of a listener.
@@ -86,7 +94,8 @@ func (e *Engine) latticeResolve(ctx context.Context, region, vpc, domain string,
 	for _, listener := range listeners {
 		if n, ok := Number(listener.Document["port"]); ok && int64(n) == port {
 			route.listener = listener
-			return route, nil
+			route.group, err = latticeForwardGroup(tx, listener)
+			return route, err
 		}
 	}
 	return route, &latticeRefusal{http.StatusNotFound, "The service has no listener on this port."}
@@ -102,11 +111,7 @@ func (e *Engine) latticeAuthorize(ctx context.Context, w http.ResponseWriter, pr
 		r      row
 		reason string
 	}{{route.network, "Network"}, {route.service, "Service"}}
-	enabled := false
-	for _, level := range levels {
-		enabled = enabled || level.r.Document["authType"] == "AWS_IAM"
-	}
-	if !enabled {
+	if !route.usesIAM() {
 		return "", nil
 	}
 	decision, err := e.cfg.Authorize(ctx, principal, "vpc-lattice-svcs:Invoke", resource)
@@ -139,7 +144,8 @@ func (e *Engine) latticeAuthorize(ctx context.Context, w http.ResponseWriter, pr
 
 // serveLatticeTraffic resolves, authorizes and routes one request to a
 // service. The local token perimeter precedes it. A listener answers with
-// the fixed response of its default action; nothing is forwarded.
+// the fixed response of its default action or with the response of the Lambda
+// function registered with the target group it forwards to.
 func (e *Engine) serveLatticeTraffic(w http.ResponseWriter, r *http.Request) bool {
 	bindings := e.bySigning[latticeModel]
 	if len(bindings) == 0 || !strings.HasPrefix(r.URL.Path, latticeTrafficPrefix) || restService(r) != latticeModel || r.Header.Get("X-Amz-Target") != "" {
@@ -194,11 +200,19 @@ func (e *Engine) serveLatticeTraffic(w http.ResponseWriter, r *http.Request) boo
 		latticeRefuse(w, http.StatusForbidden, "Access to the service is denied.")
 		return true
 	}
+	if route.listener.Document["protocol"] != "HTTP" {
+		latticeRefuse(w, http.StatusNotImplemented, "The simulator serves only HTTP listeners: it terminates no TLS.")
+		return true
+	}
+	if route.group.ID != "" {
+		e.latticeForward(w, r, route, LatticeForward{Region: region, VPC: parts[1], Path: "/" + path, Caller: principal})
+		return true
+	}
 	action, _ := route.listener.Document["defaultAction"].(map[string]any)
 	fixed, _ := action["fixedResponse"].(map[string]any)
 	status, ok := Number(fixed["statusCode"])
-	if route.listener.Document["protocol"] != "HTTP" || !ok || status != 404 && status != 500 {
-		latticeRefuse(w, http.StatusNotImplemented, "The simulator serves only HTTP listeners whose default action is a fixed response.")
+	if !ok || status != 404 && status != 500 {
+		latticeRefuse(w, http.StatusNotImplemented, "The simulator cannot serve the default action of this listener.")
 		return true
 	}
 	w.Header().Set("X-Simulator-Lattice-Listener", route.listener.ID)

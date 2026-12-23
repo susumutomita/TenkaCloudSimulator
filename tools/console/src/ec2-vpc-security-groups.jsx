@@ -11,6 +11,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {loadVpcSecurityGroups, vpcSecurityGroupsFailure} from './ec2-security-groups.mjs';
 import {changeVpcNativeSecurityGroupRule, createVpcNativeSecurityGroup, deleteVpcNativeSecurityGroup, loadVpcNativeSecurityGroups,
@@ -46,14 +47,10 @@ export function SecurityGroupDetails({group}) {
 
 export function SecurityGroupInventoryTable({groups, group, onSelect}) {
   const {t} = useLocale();
-  return <Table variant="embedded" trackBy="id" selectionType="single"
+  return <SelectableTable label={t('Select a security group','セキュリティグループを選択')} rowName={row=>row.id} variant="embedded" trackBy="id"
     items={groups} selectedItems={group ? [group] : []}
     onSelectionChange={({detail}) => onSelect(detail.selectedItems[0]?.id ?? '')}
-    ariaLabels={{
-      tableLabel:t('Saved security groups','保存済みセキュリティグループ'),
-      selectionGroupLabel:t('Select a security group','セキュリティグループを選択'),
-      itemSelectionLabel:(_, row)=>row.id,
-    }}
+    ariaLabels={{tableLabel:t('Saved security groups','保存済みセキュリティグループ')}}
     columnDefinitions={[
       {id:'id',header:t('Group ID','グループ ID'),cell:row=>wrap(row.id)},
       {id:'name',header:t('Name','名前'),cell:row=>row.name ? wrap(row.name) : '—'},

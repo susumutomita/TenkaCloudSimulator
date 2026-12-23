@@ -8,7 +8,7 @@ import Input from '@cloudscape-design/components/input';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {MedicalJobsView, formatTime, medicalJobTypes, validBucket, validJobName, validKey, validRole} from './comprehendmedical-jobs.mjs';
 
 const empty = {inputBucket: '', inputKey: '', outputBucket: '', outputKey: '', roleArn: '', name: ''};
@@ -41,8 +41,9 @@ export default function ComprehendMedicalJobs({region, request, t}) {
           <Select selectedOption={{value: state.type, label: state.type}} options={medicalJobTypes.map(value => ({value, label: value}))}
             onChange={e => view.current.selectType(e.detail.selectedOption.value)}/></FormField>
         {state.listError && <Alert type="error">{state.listError}</Alert>}
-        <Table items={state.jobs || []} loading={state.jobs === null} trackBy="JobId" variant="embedded"
-          selectionType="single" selectedItems={selected ? [selected] : []} onSelectionChange={e => view.current.selectJob(e.detail.selectedItems[0].JobId)}
+        <SelectableTable label={t('Analysis jobs', '分析ジョブ')} rowName={job => (job.JobName ?? '') + ' ' + job.JobId}
+          items={state.jobs || []} loading={state.jobs === null} trackBy="JobId" variant="embedded"
+          selectedItems={selected ? [selected] : []} onSelectionChange={e => view.current.selectJob(e.detail.selectedItems[0].JobId)}
           empty={t('No jobs', 'ジョブはありません')}
           columnDefinitions={[{id: 'id', header: t('Job ID', 'ジョブ ID'), minWidth: 280, cell: job => job.JobId},
             {id: 'name', header: t('Name', '名前'), minWidth: 140, cell: job => job.JobName ?? '-'},

@@ -748,7 +748,7 @@ func TestResilienceHubUnboundOperationsAnswer501(t *testing.T) {
 			t.Errorf("%s: %d %s", name, r.status, r.raw)
 		}
 	}
-	if unbound != 63-len(resilienceHub.Ops) || len(resilienceHub.Ops) != 17 {
+	if unbound != 63-len(resilienceHub.Ops) || len(resilienceHub.Ops) != 22 {
 		t.Fatalf("%d unbound and %d bound operations", unbound, len(resilienceHub.Ops))
 	}
 	var assessments int
@@ -1013,10 +1013,13 @@ func TestResilienceHubConsoleStillDescribesApplicationCreateAndUpdate(t *testing
 	// console forms are built from the descriptors and must keep both.
 	h := rhHarness(t)
 	services := h.engine.Describe()
-	if len(services) != 1 || len(services[0].Resources) != 2 {
+	if len(services) != 1 || len(services[0].Resources) != 3 {
 		t.Fatalf("described %d services", len(services))
 	}
 	for _, resource := range services[0].Resources {
+		if resource.Kind == "assessment" {
+			continue // an assessment is started, not created or changed
+		}
 		for _, kind := range []string{"create", "read", "list", "update", "delete"} {
 			if _, described := resource.Ops[kind]; !described {
 				t.Errorf("%s has no %s operation in the descriptors", resource.Kind, kind)

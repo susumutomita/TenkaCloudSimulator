@@ -196,24 +196,36 @@ var fsx = &Service{
 			ARNMember: "ResourceARN", IDMember: "FileSystemId", Limit: 20,
 			Generate: map[string]any{"OwnerId": "$account", "CreationTime": "$now", "Lifecycle": "CREATING", "StorageType": "SSD"}},
 		{Kind: "fileCache", Shape: "FileCache", Summary: "FileCacheCreating", ID: "hex:17:fc-", ARN: "arn:{partition}:fsx:{region}:{account}:file-cache/{id}",
-			ARNMember: "ResourceARN", IDMember: "FileCacheId", Limit: 20,
-			Generate: map[string]any{"OwnerId": "$account", "CreationTime": "$now", "Lifecycle": "CREATING"}},
+			ARNMember: "ResourceARN", IDMember: "FileCacheId", Limit: 20, Cascade: true,
+			Beside:          []string{"CopyTagsToDataRepositoryAssociations"},
+			Generate:        map[string]any{"OwnerId": "$account", "CreationTime": "$now", "Lifecycle": "CREATING", "CopyTagsToDataRepositoryAssociations": false},
+			ProjectResponse: fsxMountAddress},
+		{Kind: "association", Shape: "DataRepositoryAssociation", ID: "hex:17:dra-", ARN: "arn:{partition}:fsx:{region}:{account}:association/{parent}/{id}",
+			ARNMember: "ResourceARN", IDMember: "AssociationId", Parent: "fileCache", ParentMember: "FileCacheId", Limit: 8,
+			CreateAction: "CreateDataRepositoryAssociation", DeleteAction: "DeleteDataRepositoryAssociation", TagOnCreate: "TagResource",
+			Generate: map[string]any{"FileCacheId": "$parentId", "CreationTime": "$now", "Lifecycle": "CREATING"}},
 	},
 	Ops: []Op{
 		{Name: "CreateFileSystem", Kind: Create, Resource: "fileSystem", Check: fsxFileSystem},
 		{Name: "DescribeFileSystems", Kind: List, Resource: "fileSystem", Names: "FileSystemIds"},
 		{Name: "DeleteFileSystem", Kind: Delete, Resource: "fileSystem", Lookup: "FileSystemId", Accept: []string{"ClientRequestToken", "LustreConfiguration"},
 			Check: fsxDeleteFileSystem, Set: map[string]any{"Lifecycle": "DELETING"}},
-		{Name: "CreateFileCache", Kind: Create, Resource: "fileCache", Check: fsxFileCache},
+		{Name: "CreateFileCache", Kind: Create, Resource: "fileCache", Check: fsxFileCache, Children: &Children{
+			Member: "DataRepositoryAssociations", Kind: "association", IDs: "DataRepositoryAssociationIds", CopyTags: "CopyTagsToDataRepositoryAssociations"}},
 		{Name: "DescribeFileCaches", Kind: List, Resource: "fileCache", Names: "FileCacheIds"},
 		{Name: "DeleteFileCache", Kind: Delete, Resource: "fileCache", Lookup: "FileCacheId", Accept: []string{"ClientRequestToken"}, Set: map[string]any{"Lifecycle": "DELETING"}},
+		{Name: "DescribeDataRepositoryAssociations", Kind: List, Resource: "association", EveryParent: true, Names: "AssociationIds",
+			Accept: []string{"Filters"}, Check: fsxAssociationFilters, Keep: fsxAssociationKept, ListRequiresWildcard: true},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceARN"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceARN"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
 	},
 	Bounds: []string{
-		"FSx for Lustre file systems and Amazon File Cache resources are configuration records that stay CREATING: no file server, network interface, DNS name, mount name or storage exists and no data is read or written. Windows File Server, ONTAP and OpenZFS file systems are refused because they need Active Directory credentials, administrator passwords or volumes the simulator does not provide.",
-		"Data repository links (ImportPath, ExportPath, AutoImportPolicy, data repository associations and tasks), backups, final backups on deletion, snapshots, storage virtual machines, volumes and aliases are not implemented; their APIs return UnknownOperationException with HTTP 501. SecurityGroupIds are refused because no network interface is created.",
+		"FSx for Lustre file systems and Amazon File Cache resources are configuration records that stay CREATING: no file server, network interface or storage exists and no data is read or written. Windows File Server, ONTAP and OpenZFS file systems are refused because they need Active Directory credentials, administrator passwords or volumes the simulator does not provide.",
+		"A file cache reports a DNSName and a MountName, as AWS does while a cache is CREATING. They are metadata derived from the cache ID: the name is not in any DNS zone, nothing listens there, and a mount fails.",
+		"CreateFileCache stores up to 8 data repository associations with the cache, all S3 or all NFS, and refuses overlapping paths, also among the exports of one association. An association is a record that stays CREATING: the bucket or NFS server is not looked up or contacted, no object or file is imported, loaded or exported, and no DNS server is asked. DescribeDataRepositoryAssociations filters by file-cache-id, file-system-id and data-repository-type. As in AWS, associations of a cache cannot be added, changed or deleted; they go with the cache. CreateDataRepositoryAssociation, UpdateDataRepositoryAssociation and DeleteDataRepositoryAssociation serve only FSx for Lustre file systems in AWS and are not implemented.",
+		"Creating a cache with associations also needs fsx:CreateDataRepositoryAssociation on the ARN of each association, deleting it needs fsx:DeleteDataRepositoryAssociation there, and associations created with tags need fsx:TagResource. Tags of the cache itself do not need fsx:TagResource here, as they do in AWS.",
+		"Data repository links of file systems (ImportPath, ExportPath, AutoImportPolicy, data repository associations) and data repository tasks, backups, final backups on deletion, snapshots, storage virtual machines, volumes and aliases are not implemented; their APIs return UnknownOperationException with HTTP 501. SecurityGroupIds are refused because no network interface is created.",
 		"Exactly one subnet ID is accepted, StorageCapacity is required for file systems and Lustre deployments default to SCRATCH_1. UpdateFileSystem and UpdateFileCache are not implemented because they merge nested configuration. Client tokens on deletions are accepted without replaying earlier responses.",
 	},
 }
@@ -268,13 +280,6 @@ func fsxDeleteFileSystem(input map[string]any) error {
 		return Failure("BadRequest", "Final backups are not supported by the simulator; omit SkipFinalBackup false and FinalBackupTags.")
 	}
 	return nil
-}
-
-func fsxFileCache(input map[string]any) error {
-	if _, ok := input["LustreConfiguration"]; !ok {
-		return Failure("MissingFileCacheConfiguration", "LustreConfiguration is required for a LUSTRE cache.")
-	}
-	return fsxNetwork(input)
 }
 
 var efs = &Service{

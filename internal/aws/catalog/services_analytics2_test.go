@@ -610,7 +610,7 @@ func TestLakeFormationStoresTagsSettingsAndLocations(t *testing.T) {
 	}
 	expect(t, call("DeregisterResource", map[string]any{"ResourceArn": location}), 200, "")
 	expect(t, call("DescribeResource", map[string]any{"ResourceArn": location}), 404, "EntityNotFoundException")
-	expect(t, call("GrantPermissions", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, call("BatchGrantPermissions", map[string]any{}), 501, "UnknownOperationException")
 	expect(t, call("GetTemporaryGluePartitionCredentials", map[string]any{}), 501, "UnknownOperationException")
 }
 

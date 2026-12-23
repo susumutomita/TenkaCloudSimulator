@@ -137,10 +137,9 @@ func elbHeader(name, value string) bool {
 	return true
 }
 
-// elbRawQuery keeps names and values exactly as sent: the load balancer does
-// not URL-decode them. Duplicate names keep the last value.
-func elbRawQuery(raw string) (map[string]string, error) {
-	result := map[string]string{}
+// rawQuery keeps names and values exactly as sent, without URL-decoding them.
+func rawQuery(raw string) (map[string][]string, error) {
+	result := map[string][]string{}
 	if raw == "" {
 		return result, nil
 	}
@@ -152,9 +151,30 @@ func elbRawQuery(raw string) (map[string]string, error) {
 		if !utf8.ValidString(key) || !utf8.ValidString(value) {
 			return nil, errors.New("invalid query text")
 		}
-		result[key] = value
+		result[key] = append(result[key], value)
 	}
 	return result, nil
+}
+
+// lastValues keeps the last value of every duplicate name.
+func lastValues(all map[string][]string) map[string]string {
+	last := make(map[string]string, len(all))
+	for name, values := range all {
+		last[name] = values[len(values)-1]
+	}
+	return last
+}
+
+// forwardedFor appends the client address to the X-Forwarded-For it sent.
+func forwardedFor(r *http.Request, previous string) string {
+	client := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		client = host
+	}
+	if previous != "" {
+		return previous + ", " + client
+	}
+	return client
 }
 
 func elbBuildEvent(r *http.Request, targetGroup, path string, port int, body []byte) ([]byte, error) {
@@ -162,20 +182,14 @@ func elbBuildEvent(r *http.Request, targetGroup, path string, port int, body []b
 	if err != nil {
 		return nil, err
 	}
-	query, err := elbRawQuery(r.URL.RawQuery)
+	// The load balancer does not URL-decode the query.
+	query, err := rawQuery(r.URL.RawQuery)
 	if err != nil {
 		return nil, err
 	}
 	headers["host"] = r.Host
-	client := r.RemoteAddr
-	if host, _, splitErr := net.SplitHostPort(r.RemoteAddr); splitErr == nil {
-		client = host
-	}
-	if previous := headers["x-forwarded-for"]; previous != "" {
-		client = previous + ", " + client
-	}
-	headers["x-forwarded-for"], headers["x-forwarded-proto"], headers["x-forwarded-port"] = client, "http", strconv.Itoa(port)
-	event := elbEvent{HTTPMethod: r.Method, Path: path, QueryStringParameters: query, Headers: headers}
+	headers["x-forwarded-for"], headers["x-forwarded-proto"], headers["x-forwarded-port"] = forwardedFor(r, headers["x-forwarded-for"]), "http", strconv.Itoa(port)
+	event := elbEvent{HTTPMethod: r.Method, Path: path, QueryStringParameters: lastValues(query), Headers: headers}
 	event.RequestContext.ELB.TargetGroupArn = targetGroup
 	if utf8.Valid(body) {
 		event.Body = string(body)
@@ -215,11 +229,16 @@ func elbTargetError(err error, missing ...error) error {
 	return errELBInternal
 }
 
-// invokeELBTarget runs the registered function with Elastic Load Balancing's
-// authority: the function's resource policy must allow this exact target group.
-// Function, policy and execution role are captured in one read transaction,
-// which closes before guest code runs and may call the same database.
 func (g *Gateway) invokeELBTarget(ctx context.Context, region, targetGroup, function string, event []byte, limit time.Duration) ([]byte, error) {
+	return g.invokeLambdaTarget(ctx, region, lambdaELBPrincipal, targetGroup, function, event, limit)
+}
+
+// invokeLambdaTarget runs the registered function with the calling service's
+// authority: the function's resource policy must allow that service principal
+// for this exact target group. Function, policy and execution role are
+// captured in one read transaction, which closes before guest code runs and
+// may call the same database.
+func (g *Gateway) invokeLambdaTarget(ctx context.Context, region, principal, targetGroup, function string, event []byte, limit time.Duration) ([]byte, error) {
 	name, err := elbFunctionName(region, function)
 	if err != nil {
 		return nil, errELBTargetFailed
@@ -244,7 +263,7 @@ func (g *Gateway) invokeELBTarget(ctx context.Context, region, targetGroup, func
 	if err != nil {
 		return nil, elbTargetError(err)
 	}
-	if !lambdaPolicyAllowsELB(policy, region, name, targetGroup) {
+	if !lambdaPolicyAllows(policy, region, name, principal, targetGroup) {
 		return nil, errELBTargetFailed
 	}
 	if err = iamExecutionRole(ctx, tx, saved.Role); err != nil {
@@ -373,27 +392,33 @@ func (g *Gateway) serveELBTraffic(w http.ResponseWriter, r *http.Request) {
 		elbPlainError(w, 400, "Request headers, query or body cannot form a bounded Lambda event.")
 		return
 	}
+	if status, reason := g.serveLambdaTarget(w, r, region, lambdaELBPrincipal, action.TargetGroupARN, route.target, event); status != 0 {
+		elbPlainError(w, status, reason)
+	}
+}
+
+// serveLambdaTarget runs the function registered with a target group under one
+// response deadline and writes its answer. When it wrote nothing it returns
+// the status and the reason of the refusal, which the calling service words.
+func (g *Gateway) serveLambdaTarget(w http.ResponseWriter, r *http.Request, region, principal, targetGroup, function string, event []byte) (int, string) {
 	deadline := time.Now().Add(elbInvocationBudget)
 	if err := http.NewResponseController(w).SetWriteDeadline(deadline.Add(elbResponseGrace)); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		elbPlainError(w, 500, "The load balancer response deadline could not be configured.")
-		return
+		return 500, "The response deadline could not be configured."
 	}
 	ctx, cancel := context.WithDeadline(r.Context(), deadline)
 	defer cancel()
-	payload, err := g.invokeELBTarget(ctx, region, action.TargetGroupARN, route.target, event, 0)
+	payload, err := g.invokeLambdaTarget(ctx, region, principal, targetGroup, function, event, 0)
 	if errors.Is(err, errELBInternal) {
-		elbPlainError(w, 500, "The simulator could not read or run the Lambda target.")
-		return
+		return 500, "The simulator could not read or run the Lambda target."
 	} else if err != nil {
-		elbPlainError(w, 502, "The Lambda target failed, timed out, was not permitted or no longer exists.")
-		return
+		return 502, "The Lambda target failed, timed out, was not permitted or no longer exists."
 	}
-	status, headers, responseBody, err := elbParseResponse(payload)
+	status, headers, body, err := elbParseResponse(payload)
 	if err != nil {
-		elbPlainError(w, 502, "The Lambda target returned a malformed or oversized response.")
-		return
+		return 502, "The Lambda target returned a malformed or oversized response."
 	}
-	elbWrite(w, r, status, headers, responseBody)
+	elbWrite(w, r, status, headers, body)
+	return 0, ""
 }
 
 // elbWrite deliberately differs from a live load balancer in the same way as

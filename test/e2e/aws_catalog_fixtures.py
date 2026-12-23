@@ -15,10 +15,16 @@ separate pair of binaries so they cannot disturb the model's own fixture.
 
 A fixture may also list in "not_exercised" single bound operations that can
 never succeed in a real-time run, each with a non-empty reason (the Shield
-fixture exempts DeleteSubscription, whose one-year commitment cannot complete,
-and DescribeAttack, because no attack ever happens).
+fixture exempts DeleteSubscription, whose one-year commitment cannot complete).
 An exempt operation must not succeed in the run; every other bound operation
 still must.
+
+A fixture whose service reads records that only the operator supplies carries
+them in "operator_file": the start-up flag and the synthetic content. Team A
+starts with that file and team B without it.
+
+A step with "control" instead of "op" posts its "args" to that operator-only
+simulator control, which supplies what AWS takes from people or hardware.
 """
 from datetime import datetime, timedelta, timezone
 from email import policy
@@ -84,6 +90,12 @@ def run_steps(team, fixture, steps, saved, called, token=None):
         # Official host prefixes (for example MWAA "api.") cannot address loopback.
         primary.meta.config.inject_host_prefix = False
     for step in steps:
+        if 'control' in step:
+            response = team.control('POST', step['control'], substitute(step['args'], saved))
+            saved.update({name: lookup(response, path) for name, path in step.get('save', {}).items()})
+            for path, expected in step.get('expect', {}).items():
+                assert lookup(response, path) == substitute(expected, saved), (step['control'], response)
+            continue
         name = step.get('client', fixture['client'])
         if name not in clients:
             config = None
@@ -165,13 +177,15 @@ def main(selected=None):
     advisor = [f for f in fixtures if f.stem == 'trustedadvisor']
     optimizer = [f for f in fixtures if f.stem == 'compute-optimizer']
     artifact = [f for f in fixtures if f.stem == 'artifact']
+    fabric = [f for f in fixtures if f.stem == 'appfabric']
     # A Bytes usage budget measures every visible S3 object of the team, so the
     # objects other fixtures keep until their cleanup would change its spend.
     budgets = [f for f in fixtures if f.stem == 'budgets']
     # ACM creates its own Private CA in the shared team before the Private CA
     # fixture verifies its cleanup. Isolate ACM when both fixtures are selected.
     acm = [f for f in fixtures if f.stem == 'acm' and any(p.stem == 'acm-pca' for p in fixtures)]
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in artifact and f not in budgets and f not in guru and f not in acm]
+    supplied = [f for f in fixtures if 'operator_file' in json.loads(f.read_text())]
+    own = [f for f in fixtures if f not in supplied and f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in artifact and f not in fabric and f not in budgets and f not in guru and f not in acm]
     # A team can own only one organization. Keep each fixture that creates
     # one as a prerequisite (FMS, Serverless Application Repository) apart
     # from Organizations and from each other through restart and cleanup.
@@ -183,7 +197,13 @@ def main(selected=None):
         # SWF holds a decision across restart. Other fixtures can exhaust
         # its 60-second deadline before the team comes back up.
         holds_task = any('taskToken' in step.get('args', {}) for step in data.get('after_restart', []))
-        if creates_org or holds_task:
+        if 'operator_file' in data:
+            # Synthetic data only the operator supplies; team B starts without it.
+            with tempfile.TemporaryDirectory(prefix='tcsim-operator-') as directory:
+                path = Path(directory) / 'data.json'
+                path.write_text(json.dumps(data['operator_file']['content']))
+                run_group([fixture], (data['operator_file']['flag'], str(path)))
+        elif creates_org or holds_task:
             run_group([fixture])
         else:
             shared.append(fixture)
@@ -228,6 +248,16 @@ def main(selected=None):
         from artifact_documents import documents_flags
         with documents_flags() as flags:
             run_group(artifact, flags)
+    for fixture in supplied:
+        operator_file = json.loads(fixture.read_text())['operator_file']
+        with tempfile.TemporaryDirectory(prefix='tcsim-operator-') as directory:
+            path = Path(directory) / 'records.json'
+            path.write_text(json.dumps(operator_file['content']))
+            run_group([fixture], (operator_file['flag'], str(path)))
+    if fabric:
+        from appfabric_destinations import tenants_flags
+        with tenants_flags() as flags:
+            run_group(fabric, flags)
     bedrock = [p for p in shared if p.stem == 'bedrock']
     # Config snapshots the whole team, including resources that other
     # fixtures deliberately keep until the shared restart.
@@ -264,6 +294,13 @@ def run_group(fixtures, owner_flags=()):
                     # Timestamps inside the documented ingestion window, and one outside it.
                     now = int(time.time())
                     saved.update(now_seconds=now - 120, next_seconds=now - 60, stale_seconds=now - 8 * 24 * 3600)
+                if model == "groundstation":
+                    # A contact is reserved at most 7 days ahead of the clock.
+                    start = int(time.time()) + 24 * 3600
+                    saved.update(contact_start=start, contact_end=start + 600, contact_limit=start - 1)
+                if model == "iot":
+                    now = int(time.time())
+                    saved.update(audit_start=now - 3600, audit_end=now + 24 * 3600)
                 first = fixture['steps'][0]
                 # Query services answer AccessDenied; JSON and REST services
                 # AccessDeniedException. A fixture names its code in "denied".
@@ -284,6 +321,11 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'application-autoscaling':
                     from application_autoscaling_metric_fixture import future_schedule, observe_target_tracking
                     saved['future_schedule'] = future_schedule()
+                if model == 'discovery':
+                    # No SDK operation registers an agent: the operator reports a synthetic one.
+                    saved['agent'] = a.control('POST', '/_simulator/v1/discovery/agents', {
+                        'hostName': 'discovery.example', 'ipAddress': '10.0.0.5', 'macAddress': '02:00:00:00:00:05',
+                        'version': '2.0.0', 'health': 'HEALTHY'})['agentId']
                 if model == 'mq':
                     # Credentials are generated for each run, never kept in the repository.
                     saved.update(password=secrets.token_urlsafe(16), password2=secrets.token_urlsafe(16))
@@ -348,6 +390,10 @@ def run_group(fixtures, owner_flags=()):
                     from m2_environments import network
                     net = network(a)
                     saved.update(m2_vpc=net['vpc'], m2_subnet_a=net['subnets'][0], m2_subnet_b=net['subnets'][1], m2_group=net['group'])
+                if model == 'vpc-lattice':
+                    # A target group registers a native Lambda function.
+                    from vpc_lattice_request import make_function
+                    saved['function'] = make_function(a)
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 if model == 'application-autoscaling':
                     observe_target_tracking(a, saved['table'], saved['table_id'], saved['metric_namespace'], saved['metric_name'])

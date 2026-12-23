@@ -6329,12 +6329,22 @@
       ],
       "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
       "source_scope": [
+        "internal/aws/arc_zonal_shift.go",
+        "internal/server/discovery_export.go",
         "internal/aws/catalog/appflow_profiles.go",
         "internal/aws/catalog/appflow_profiles_test.go",
+        "internal/aws/catalog/arc_zonal_shift.go",
+        "internal/aws/catalog/arc_zonal_shift_test.go",
         "internal/aws/catalog/batch_job_definitions.go",
         "internal/aws/catalog/canceled_writes_test.go",
+        "internal/aws/catalog/chatbot_channels.go",
+        "internal/aws/catalog/chatbot_channels_test.go",
         "internal/aws/catalog/describe.go",
+        "internal/aws/catalog/directconnect.go",
+        "internal/aws/catalog/directconnect_test.go",
         "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/groundstation_contacts.go",
+        "internal/aws/catalog/groundstation_contacts_test.go",
         "internal/aws/catalog/model.go",
         "internal/aws/catalog/msk_admission.go",
         "internal/aws/catalog/models/account.json",
@@ -6350,6 +6360,7 @@
         "internal/aws/catalog/models/apprunner.json",
         "internal/aws/catalog/models/appstream.json",
         "internal/aws/catalog/models/appsync.json",
+        "internal/aws/catalog/models/arc-zonal-shift.json",
         "internal/aws/catalog/models/artifact.json",
         "internal/aws/catalog/models/athena.json",
         "internal/aws/catalog/models/auditmanager.json",
@@ -6475,6 +6486,7 @@
         "internal/aws/catalog/models/quicksight.json",
         "internal/aws/catalog/models/ram.json",
         "internal/aws/catalog/models/rds.json",
+        "internal/aws/catalog/models/redshift-serverless.json",
         "internal/aws/catalog/models/redshift.json",
         "internal/aws/catalog/models/rekognition.json",
         "internal/aws/catalog/models/repostspace.json",
@@ -6513,9 +6525,14 @@
         "internal/aws/catalog/models/workspaces.json",
         "internal/aws/catalog/models/xray.json",
         "internal/aws/catalog/openapi.go",
+        "internal/aws/catalog/operator_records.go",
         "internal/aws/catalog/protocol.go",
+        "internal/aws/catalog/redshift_serverless.go",
+        "internal/aws/catalog/redshift_serverless_test.go",
         "internal/aws/catalog/redshift_tags.go",
         "internal/aws/catalog/redshift_tags_reference.go",
+        "internal/aws/catalog/resiliencehub_assessments.go",
+        "internal/aws/catalog/resiliencehub_assessments_test.go",
         "internal/aws/catalog/resource_group_query.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/semantics.go",
@@ -6642,7 +6659,16 @@
         "tools/awsmodels/extract.py",
         "tools/azuremodels/extract.py",
         "tools/gcpmodels/extract.py",
-        "internal/aws/catalog/ses_template_preview.go"
+        "internal/aws/catalog/ses_template_preview.go",
+        "internal/aws/catalog/lakeformation_permissions.go",
+        "internal/aws/catalog/lakeformation_permissions_test.go",
+        "internal/aws/catalog/children.go",
+        "internal/aws/catalog/filecache.go",
+        "internal/aws/catalog/filecache_test.go",
+        "internal/aws/catalog/discovery_agents.go",
+        "internal/aws/catalog/discovery_tasks.go",
+        "internal/aws/catalog/lattice_targets.go",
+        "internal/aws/lattice_target.go"
       ],
       "mutants": [
         {
@@ -51888,6 +51914,8 @@
       "source_scope": [
         "internal/aws/catalog/shield_state.go",
         "internal/aws/catalog/shield_ops.go",
+        "internal/aws/catalog/shield_attacks.go",
+        "internal/aws/catalog/shield_attacks_test.go",
         "internal/aws/catalog/shield_settings.go",
         "internal/aws/catalog/shield_test.go",
         "internal/aws/catalog/services_security.go",
@@ -51898,6 +51926,7 @@
         "internal/aws/shield_resource.go",
         "internal/aws/shield_resource_test.go",
         "internal/server/server.go",
+        "internal/server/operator_control.go",
         "test/e2e/shield_subscription.py",
         "test/e2e/catalog_fixtures/shield.json",
         "tools/console/src/shield-subscription.jsx",
@@ -52480,6 +52509,8 @@
         "formal/SignerRevocation.cfg",
         "internal/aws/catalog/signer_jobs.go",
         "internal/aws/catalog/signer_jobs_test.go",
+        "internal/aws/signer_s3.go",
+        "internal/aws/signer_s3_test.go",
         "internal/aws/catalog/services_security.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/selection.json",
@@ -54275,7 +54306,7 @@
       "id": "AppFabricResources",
       "model": "formal/AppFabricResources.tla",
       "config": "formal/AppFabricResources.cfg",
-      "bounds": "One Region with one app bundle, two tenants and two authorization identifiers (each holding one tenant, which an update can change), one ingestion per tenant, at most two destinations per ingestion, create and delete of each resource, and update of an authorization's tenant.",
+      "bounds": "One Region with one app bundle, two tenants and two authorization identifiers (each holding one tenant, which an update can change), one ingestion per tenant, at most two destinations per ingestion, create and delete of each resource, update of an authorization's tenant, connection of an authorization to the one tenant the operator declares, and start and stop of an ingestion.",
       "properties": [
         "TypeOK",
         "ParentsExist",
@@ -54283,12 +54314,15 @@
         "NoDanglingAuthorizationDelete",
         "AuthorizationNeverConnected",
         "IngestionStaysDisabled",
+        "EnabledOnlyWithAuthorization",
         "DestinationQuota",
         "CredentialsNotStored"
       ],
-      "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations stay PendingConnect and ingestions stay disabled, and that a credential is not kept (the Persist decision). It abstracts the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation.",
+      "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations and ingestions of a tenant the operator did not declare stay PendingConnect and disabled, that an enabled ingestion has an authorization of its declared tenant, and that a credential is not kept (the Persist decision). It abstracts the delivery to Amazon S3 and the status of a destination, the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/appfabric.go",
+        "internal/aws/catalog/appfabric_ingestion.go",
+        "internal/aws/catalog/appfabric_ingestion_test.go",
         "internal/aws/catalog/appfabric_test.go",
         "internal/aws/catalog/services_integration.go",
         "internal/aws/catalog/semantics.go",
@@ -54322,8 +54356,8 @@
           "id": "DeleteIngestionWithDestinations",
           "edits": [
             {
-              "old": "ing[t]#\"none\" /\\ dest[t]=0 /\\ ing'=",
-              "new": "ing[t]#\"none\" /\\ ing'=",
+              "old": "ing[t]=\"disabled\" /\\ dest[t]=0 /\\ ing'=",
+              "new": "ing[t]=\"disabled\" /\\ ing'=",
               "count": 1
             }
           ],
@@ -54366,12 +54400,12 @@
           "id": "EnableOnCreate",
           "edits": [
             {
-              "old": "ing'=[ing EXCEPT ![t]=\"disabled\"]",
-              "new": "ing'=[ing EXCEPT ![t]=\"enabled\"]",
+              "old": "ing[t]=\"none\" /\\ ing'=[ing EXCEPT ![t]=\"disabled\"]",
+              "new": "ing[t]=\"none\" /\\ ing'=[ing EXCEPT ![t]=\"enabled\"]",
               "count": 1
             }
           ],
-          "expect_invariant": "IngestionStaysDisabled"
+          "expect_invariant": "EnabledOnlyWithAuthorization"
         },
         {
           "id": "ExceedDestinationQuota",
@@ -56132,9 +56166,10 @@
         "OverridesOutsideListeners",
         "FailedWriteFrame"
       ],
-      "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. No health check or route selection exists to model.",
+      "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. Endpoint health and the local route selection only read state and are not modeled.",
       "source_scope": [
         "internal/aws/catalog/globalaccelerator.go",
+        "internal/aws/catalog/globalaccelerator_route.go",
         "internal/aws/catalog/globalaccelerator_test.go",
         "internal/aws/catalog/services_network.go",
         "internal/aws/catalog/engine.go",
@@ -56419,12 +56454,14 @@
         "NoSelfMember",
         "MemberQuota"
       ],
-      "limits": "The finite model checks refusal frames, Region isolation, suppression at finding creation only, the retained-finding budget, retention of expired findings, detector cascade and member rules. It abstracts the HTTP wire, criteria parsing, sorting, pagination, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/guardduty_findings_test.go and guardduty_members_test.go and by the boto3 script.",
+      "limits": "The finite model checks refusal frames, Region isolation, suppression at finding creation only, the retained-finding budget, retention of expired findings, detector cascade and member rules. It abstracts the HTTP wire, criteria parsing, sorting, pagination, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/guardduty_findings_test.go and guardduty_members_test.go and by the boto3 script. It does not cover the rules over recorded CloudTrail events in guardduty_rules.go.",
       "source_scope": [
         "internal/aws/catalog/guardduty_findings.go",
         "internal/aws/catalog/guardduty_members.go",
         "internal/aws/catalog/guardduty_findings_test.go",
         "internal/aws/catalog/guardduty_members_test.go",
+        "internal/aws/catalog/guardduty_rules.go",
+        "internal/aws/catalog/guardduty_rules_test.go",
         "internal/aws/catalog/services_security2.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/selection.json",
@@ -57351,6 +57388,8 @@
       "source_scope": [
         "internal/aws/catalog/controltower.go",
         "internal/aws/catalog/controltower_catalog.go",
+        "internal/aws/catalog/controltower_landingzone.go",
+        "internal/aws/catalog/controltower_landingzone_test.go",
         "internal/aws/catalog/controltower_test.go",
         "internal/aws/catalog/models/controltower.json",
         "internal/aws/catalog/models/controlcatalog.json",
@@ -57688,11 +57727,14 @@
         "StaleStageHidden",
         "NoPruneWithoutFile"
       ],
-      "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. No invariant covers the removal of stale state while a file is loaded: the model removes the stage of a recommendation the file no longer lists on every accepted request, where the implementation removes it only when the request stored a stage or an exclusion, and a model that never removed it would pass the same invariants; native tests check when it is removed. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation.",
+      "limits": "The finite model checks that a lifecycle stage changes only along the console actions of the Trusted Advisor Priority user guide, that a lifecycle request for a standard recommendation stores no stage and an exclusion entry for a priority resource stores no exclusion, that a batch above the entry limit stores nothing, that a refused request changes no stored state, that a read derives status from the included resources only, that a read does not show a stored stage of a recommendation the loaded file no longer lists, and that a write without a loaded file removes no stored stage. No invariant covers the removal of stale state while a file is loaded: the model removes the stage of a recommendation the file no longer lists on every accepted request, where the implementation removes it only when the request stored a stage or an exclusion, and a model that never removed it would pass the same invariants; native tests check when it is removed. It covers the operator's data only, not the checks the simulator evaluates over its own resources. It abstracts the HTTP wire, SQLite, IAM decisions, Regions, timestamps, paging, duplicate entries and the operator file's validation, which native tests and the SDK script exercise, and it does not prove the Go implementation.",
       "source_scope": [
         "internal/aws/catalog/trustedadvisor.go",
         "internal/aws/catalog/trustedadvisor_data.go",
+        "internal/aws/catalog/trustedadvisor_rules.go",
         "internal/aws/catalog/trustedadvisor_test.go",
+        "internal/aws/trusted_advisor_facts.go",
+        "internal/aws/trusted_advisor_facts_test.go",
         "internal/aws/catalog/models/trustedadvisor.json",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/services.go",
@@ -58266,6 +58308,8 @@
       "limits": "The finite model checks that a signup token links at most once and only in its own Region, that a fixture number is linked once per Region, that the WABA quota and the pending-signup limit hold, and that a refused finalization or disassociation changes nothing. The quota of 25 and the pending limit of 25 are scaled down to two. It abstracts the HTTP wire, SQLite, tags, event destinations, pagination and the IAM evaluation itself, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/socialmessaging.go",
+        "internal/server/social_sink.go",
+        "internal/aws/catalog/socialmessaging_sink.go",
         "internal/aws/catalog/socialmessaging_test.go",
         "internal/aws/catalog/models/socialmessaging.json",
         "internal/aws/catalog/selection.json",
@@ -61747,16 +61791,20 @@
         "CampaignSignalsKnown",
         "CampaignTargetLive"
       ],
-      "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those.",
+      "limits": "The finite model checks that a refused or denied request changes nothing, that a vehicle model's nodes stay in its signal catalog, that a decoder manifest decodes only nodes of its live vehicle model, that a vehicle has an ACTIVE model and an ACTIVE decoder manifest that decodes every node of the model, that a fleet holds only a live vehicle and a deleted fleet held none, that a campaign moves only along APPROVE, SUSPEND and RESUME as documented, and that a live campaign collects only signals of the catalog and its target vehicle stays live (catalog removals and vehicle deletion are refused while the campaign uses them). It abstracts node kinds (sensors and actuators versus attributes), network interfaces and decoder types, campaign destinations and iam:PassRole, the operator's telemetry control with collection and delivery, the AWS IoT thing of a vehicle, Regions, quotas, pagination, timestamps, the HTTP wire, SQLite and the console; the Go tests, the SDK fixture, the boto3 script and the console unit tests exercise those.",
       "source_scope": [
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/fleetwise.go",
+        "internal/aws/catalog/fleetwise_telemetry.go",
         "internal/aws/catalog/fleetwise_test.go",
         "internal/aws/catalog/models/iotfleetwise.json",
         "internal/aws/catalog/openapi_test.go",
         "internal/aws/catalog/securityir.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/services_edge.go",
+        "internal/aws/fleetwise_delivery.go",
+        "internal/aws/service_role.go",
+        "internal/server/iotfleetwise_telemetry_test.go",
         "internal/server/web/app.js",
         "test/e2e/catalog_fixtures/iotfleetwise.json",
         "test/e2e/iotfleetwise_campaigns.py",
@@ -62648,10 +62696,12 @@
         "ReportHoldsSelection",
         "FailedReportLeavesBucket"
       ],
-      "limits": "The finite model checks that a refused, denied, failed or other-Region request changes nothing, the per-day manual evidence quota across days, that inactive is final and read-only, that a COMPLETE report holds exactly the selected evidence and adds one object, and that a FAILED report leaves the bucket unchanged. It abstracts the HTTP wire, SQLite, the IAM evaluator, Amazon S3, frameworks, controls, evidence folders, pagination and the console; those are exercised by the native Go tests, the console unit test and the boto3 scripts, and the model is not a proof of the Go code.",
+      "limits": "The finite model checks that a refused, denied, failed or other-Region request changes nothing, the per-day manual evidence quota across days, that inactive is final and read-only, that a COMPLETE report holds exactly the selected evidence and adds one object, and that a FAILED report leaves the bucket unchanged. It abstracts the HTTP wire, SQLite, the IAM evaluator, Amazon S3, frameworks, controls, evidence folders, the collection of CloudTrail events, pagination and the console; those are exercised by the native Go tests, the console unit test and the boto3 scripts, and the model is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/auditmanager.go",
         "internal/aws/catalog/auditmanager_assessment.go",
+        "internal/aws/catalog/auditmanager_collect.go",
+        "internal/aws/catalog/auditmanager_collect_test.go",
         "internal/aws/catalog/auditmanager_evidence.go",
         "internal/aws/catalog/auditmanager_report.go",
         "internal/aws/catalog/auditmanager_test.go",
@@ -68420,17 +68470,21 @@
       ],
       "limits": "The finite model checks that refused imports change nothing, failed imports keep the dataset's data, every stored job was authorized including iam:PassRole and tagging, the job limit, unique job names per dataset, that a dataset with jobs is never deleted, the one-dataset-per-type and same-domain composition of a dataset group, and Region isolation. CSV parsing, field statistics, the S3 and IAM bridge, paging, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/forecast_import_test.go and internal/aws/forecast_s3_test.go and the SDK script; the model does not prove the Go implementation.",
       "source_scope": [
+        "internal/aws/catalog/forecast_baseline.go",
+        "internal/aws/catalog/forecast_baseline_test.go",
         "internal/aws/catalog/forecast_import.go",
         "internal/aws/catalog/forecast_import_test.go",
         "internal/aws/catalog/services_ml2.go",
         "internal/aws/catalog/services_ml2_test.go",
         "internal/aws/catalog/models/forecast.json",
+        "internal/aws/catalog/models/forecastquery.json",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/engine.go",
         "internal/aws/forecast_s3.go",
         "internal/aws/forecast_s3_test.go",
         "internal/server/server.go",
         "test/e2e/catalog_fixtures/forecast.json",
+        "test/e2e/catalog_fixtures/forecastquery.json",
         "test/e2e/forecast_import.py",
         "tools/console/src/forecast-imports.jsx",
         "tools/console/src/forecast-imports.mjs",
@@ -69583,7 +69637,8 @@
         "tools/console/src/catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "internal/server/operator_control.go"
       ],
       "mutants": [
         {
@@ -71634,6 +71689,10 @@
       "source_scope": [
         "internal/aws/catalog/iot_certificates.go",
         "internal/aws/catalog/iot_certificates_test.go",
+        "internal/aws/catalog/iot_defender.go",
+        "internal/aws/catalog/iot_defender_detect.go",
+        "internal/aws/catalog/iot_defender_test.go",
+        "internal/server/operator_control.go",
         "internal/aws/catalog/services_edge.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/securityir.go",
@@ -71808,7 +71867,7 @@
         "RefusedChangesNothing",
         "RegionIsolation"
       ],
-      "limits": "The finite model checks that no fleet leaves STOPPED and no streaming session exists, that fleet-stack and user-stack associations name live resources (deletes of associated fleets and stacks are refused, user assignments go with their stack or user), that denied, image-based, role-unauthorized or email-sending requests change nothing, and Region isolation. It abstracts the JSON wire, the Elastic fleet field rules, quotas, tags, pagination, SQLite and the console, which internal/aws/catalog/appstream_fleet_test.go, internal/aws/catalog/appstream_users_test.go and the boto3 script test/e2e/appstream_fleets.py exercise.",
+      "limits": "The finite model checks that no fleet leaves STOPPED and no streaming session exists, that fleet-stack and user-stack associations name live resources (deletes of associated fleets and stacks are refused, user assignments go with their stack or user), that denied, image-based, role-unauthorized or email-sending requests change nothing, and Region isolation. It abstracts the fleet error that a failed StartFleet records and StopFleet removes, the refusals of CreateStreamingURL and ExpireSession, the JSON wire, the Elastic fleet field rules, quotas, tags, pagination, SQLite and the console, which internal/aws/catalog/appstream_fleet_test.go, internal/aws/catalog/appstream_users_test.go and the boto3 script test/e2e/appstream_fleets.py exercise.",
       "source_scope": [
         "internal/aws/catalog/appstream_fleet.go",
         "internal/aws/catalog/appstream_users.go",
@@ -72418,6 +72477,8 @@
       "source_scope": [
         "internal/aws/catalog/greengrass.go",
         "internal/aws/catalog/greengrass_components.go",
+        "internal/aws/catalog/greengrass_core.go",
+        "internal/aws/catalog/greengrass_core_test.go",
         "internal/aws/catalog/greengrass_deployments.go",
         "internal/aws/catalog/greengrass_test.go",
         "internal/aws/catalog/greengrass_deployments_test.go",
@@ -72426,6 +72487,7 @@
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/greengrassv2.json",
+        "internal/server/operator_control.go",
         "test/e2e/catalog_fixtures/greengrassv2.json",
         "test/e2e/greengrass_deployments.py",
         "tools/console/src/greengrass-v2.jsx",
@@ -75255,7 +75317,7 @@
         "RecordedDeleteIsGone",
         "PeerRegionFrame"
       ],
-      "limits": "The finite model checks that every live environment has an activation code, that a replayed create answers the environment its token created, that refused, replayed and not-found requests change nothing, that a recorded delete token names an environment that is gone, and that a request changes only its own Region. It does not model updates, validation of names and tag keys, list pagination or the Region guard, which native Go tests cover, and it abstracts the HTTP wire, SQLite, IAM evaluation, the console and the 24-hour token lifetime (expiry is a free action). No device or software set exists in the model or in the simulator.",
+      "limits": "The finite model checks that every live environment has an activation code, that a replayed create answers the environment its token created, that refused, replayed and not-found requests change nothing, that a recorded delete token names an environment that is gone, and that a request changes only its own Region. It does not model updates, validation of names and tag keys, list pagination or the Region guard, which native Go tests cover, and it abstracts the HTTP wire, SQLite, IAM evaluation, the console and the 24-hour token lifetime (expiry is a free action). Devices, which refuse the deletion of their environment, are not in the model, and no software set exists in the simulator.",
       "source_scope": [
         "internal/aws/catalog/thinclient.go",
         "internal/aws/catalog/thinclient_test.go",

@@ -10,7 +10,7 @@ This page records three things:
 - what the simulator decides for itself;
 - what could not be checked.
 
-Issue #144 asks for "workspace capacity and directory integration metadata; explicit bounded VDI control-plane workflow". Directory integration is part of the bundle model. Those operations (RegisterWorkspaceDirectory and the rest) belong to the Amazon WorkSpaces API, which issue #142 implements. WorkSpaces Instances has no directory operation. This change therefore covers the Managed Instances workflow and capacity only, and the pull request says "Part of #144".
+Issue #144 asks for "workspace capacity and directory integration metadata; explicit bounded VDI control-plane workflow". Directory integration is part of the bundle model. Those operations (RegisterWorkspaceDirectory and the rest) belong to the Amazon WorkSpaces API, which issue #142 implements. WorkSpaces Instances has no directory operation. This service therefore covers the Managed Instances workflow and capacity only.
 
 ## Operations
 

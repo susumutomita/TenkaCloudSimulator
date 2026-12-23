@@ -5,6 +5,7 @@ import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {dashboardDetail, ingestionResult, ingestionsPath, loadSections, publishVersion, qsPages, refreshDataSet, selectionLoader} from './quicksight-panel.mjs';
 
 // Data sources, datasets with their SPICE ingestions, and dashboards with
@@ -89,7 +90,8 @@ export default function QuickSightPanel({region, request, account, t}) {
       {t('Datasets', 'データセット')}</Header>}>
       <SpaceBetween size="m">
         {listErrors.sets && <Alert type="error">{listErrors.sets}</Alert>}
-        <Table items={sets || []} loading={sets === null && !listErrors.sets} trackBy="DataSetId" variant="embedded" selectionType="single"
+        <SelectableTable label={t('Datasets', 'データセット')} rowName={item => item.Name + ' ' + item.DataSetId}
+          items={sets || []} loading={sets === null && !listErrors.sets} trackBy="DataSetId" variant="embedded"
           selectedItems={(sets || []).filter(item => item.DataSetId === set)} onSelectionChange={e => ingestionLoader.select(e.detail.selectedItems[0]?.DataSetId ?? null)}
           empty={t('No datasets', 'データセットはありません')}
           columnDefinitions={[{id: 'id', header: 'ID', minWidth: 140, cell: item => item.DataSetId},
@@ -110,7 +112,8 @@ export default function QuickSightPanel({region, request, account, t}) {
       {t('Dashboards', 'ダッシュボード')}</Header>}>
       <SpaceBetween size="m">
         {listErrors.dashboards && <Alert type="error">{listErrors.dashboards}</Alert>}
-        <Table items={dashboards || []} loading={dashboards === null && !listErrors.dashboards} trackBy="DashboardId" variant="embedded" selectionType="single"
+        <SelectableTable label={t('Dashboards', 'ダッシュボード')} rowName={item => item.Name + ' ' + item.DashboardId}
+          items={dashboards || []} loading={dashboards === null && !listErrors.dashboards} trackBy="DashboardId" variant="embedded"
           selectedItems={(dashboards || []).filter(item => item.DashboardId === board)} onSelectionChange={e => dashboardLoader.select(e.detail.selectedItems[0]?.DashboardId ?? null)}
           empty={t('No dashboards', 'ダッシュボードはありません')}
           columnDefinitions={[{id: 'id', header: 'ID', minWidth: 140, cell: item => item.DashboardId},

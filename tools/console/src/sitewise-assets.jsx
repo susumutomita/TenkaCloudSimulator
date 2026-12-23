@@ -7,6 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {swAssetDetail, swAssetRows, swLatestLoader, swListAll, swModelRows, swStatusType} from './sitewise-assets.mjs';
 
@@ -57,7 +58,8 @@ export default function SiteWiseAssets({region, request}) {
     <SpaceBetween size="m">
       <Box>{t('Asset models, assets and ingested property values are stored locally. No gateway, formula or other AWS service is involved.',
         'アセットモデル、アセット、取り込んだプロパティ値をローカルに保存します。ゲートウェイ、数式、他の AWS サービスは使いません。')}</Box>
-      <Table items={models.value || []} trackBy="id" selectionType="single" selectedItems={model} onSelectionChange={e => chooseModel(e.detail.selectedItems)}
+      <SelectableTable label={t('Asset models', 'アセットモデル')} rowName={r => r.name}
+        items={models.value || []} trackBy="id" selectedItems={model} onSelectionChange={e => chooseModel(e.detail.selectedItems)}
         loading={models.loading} loadingText={t('Loading asset models', 'アセットモデルを読み込み中')}
         header={<Header counter={'(' + (models.value || []).length + ')'}>{t('Asset models', 'アセットモデル')}</Header>}
         empty={<Box textAlign="center">{t('No asset models in this Region', 'このリージョンにアセットモデルはありません')}</Box>}
@@ -66,7 +68,8 @@ export default function SiteWiseAssets({region, request}) {
           {id: 'status', header: t('Status', '状態'), minWidth: 120, cell: status},
           {id: 'id', header: 'ID', minWidth: 300, cell: r => r.id}]}/>
       {models.error && <Alert type="error" header={t('Asset models could not be read', 'アセットモデルを読み込めませんでした')}>{models.error}</Alert>}
-      {model[0] && <Table items={assets.value || []} trackBy="id" selectionType="single" selectedItems={asset} onSelectionChange={e => chooseAsset(e.detail.selectedItems)}
+      {model[0] && <SelectableTable label={t('Assets of ', 'アセット: ') + model[0].name} rowName={r => r.name + ' ' + r.id}
+        items={assets.value || []} trackBy="id" selectedItems={asset} onSelectionChange={e => chooseAsset(e.detail.selectedItems)}
         loading={assets.loading} loadingText={t('Loading assets', 'アセットを読み込み中')}
         header={<Header counter={'(' + (assets.value || []).length + ')'}>{t('Assets of ', 'アセット: ') + model[0].name}</Header>}
         empty={<Box textAlign="center">{t('No assets of this model', 'このモデルのアセットはありません')}</Box>}

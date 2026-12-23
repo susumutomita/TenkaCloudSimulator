@@ -10,8 +10,9 @@ import (
 
 // Reviewed bounded specifications for four more machine learning services:
 // Amazon Forecast, Amazon Fraud Detector, Amazon Personalize and Amazon
-// CodeGuru Profiler. Only stored configuration is bound. Nothing that
-// imports data, trains, infers, evaluates rules or produces findings is.
+// CodeGuru Profiler. Stored configuration is bound here; what a service
+// computes from it is in its own file (forecast_import.go and
+// forecast_baseline.go for Amazon Forecast).
 
 // ml2RefuseNonEmpty refuses a list member that would reference or hold data
 // the stored model cannot resolve, and drops it when it is empty.
@@ -46,9 +47,9 @@ var (
 	forecastFrequencyMax = map[string]int{"min": 59, "H": 23, "D": 6, "W": 4, "M": 11, "Y": 1}
 )
 
-// forecast serves datasets, dataset groups and dataset import jobs that read
-// a CSV object from the local S3 store. No predictor, forecast or other
-// trained resource is bound: training needs the algorithms of the service.
+// forecast serves datasets, dataset groups, dataset import jobs that read a
+// CSV object from the local S3 store, and predictors and forecasts computed
+// from the imported data by the simulator's own baseline (forecastAlgorithm).
 var forecast = &Service{
 	Model: "forecast", Title: "Amazon Forecast", IAMPrefix: "forecast", Issues: []int{169},
 	Resources: []*Resource{
@@ -59,8 +60,19 @@ var forecast = &Service{
 		{Kind: "datasetGroup", Shape: "DescribeDatasetGroupResponse", Summary: "DatasetGroupSummary", ID: "name",
 			ARN:       "arn:{partition}:forecast:{region}:{account}:dataset-group/{name}",
 			ARNMember: "DatasetGroupArn", NameMember: "DatasetGroupName", Unique: true, Limit: 500, TagOnCreate: "TagResource",
-			CheckCreate: forecastCheckGroupCreate,
-			Generate:    map[string]any{"Status": "ACTIVE", "CreationTime": "$now", "LastModificationTime": "$now"}},
+			CheckCreate: forecastCheckGroupCreate, InUse: "ResourceInUseException",
+			Generate: map[string]any{"Status": "ACTIVE", "CreationTime": "$now", "LastModificationTime": "$now"}},
+		{Kind: "predictor", Shape: "DescribePredictorResponse", Summary: "PredictorSummary", ID: "name",
+			ARN:       "arn:{partition}:forecast:{region}:{account}:predictor/{name}",
+			ARNMember: "PredictorArn", NameMember: "PredictorName", Unique: true, Limit: 500, TagOnCreate: "TagResource",
+			Refs: map[string]string{"InputDataConfig.DatasetGroupArn": "datasetGroup"}, CheckRef: forecastSameRegion, InUse: "ResourceInUseException",
+			Generate: map[string]any{"Status": "ACTIVE", "CreationTime": "$now", "LastModificationTime": "$now",
+				"ForecastTypes": []any{"0.1", "0.5", "0.9"}, "PerformAutoML": false, "PerformHPO": false, "IsAutoPredictor": false}},
+		{Kind: "forecast", Shape: "DescribeForecastResponse", Summary: "ForecastSummary", ID: "name",
+			ARN:       "arn:{partition}:forecast:{region}:{account}:forecast/{name}",
+			ARNMember: "ForecastArn", NameMember: "ForecastName", Unique: true, Limit: 100, TagOnCreate: "TagResource",
+			Refs: map[string]string{"PredictorArn": "predictor"}, CheckRef: forecastSameRegion,
+			Generate: map[string]any{"Status": "ACTIVE", "CreationTime": "$now", "LastModificationTime": "$now"}},
 	},
 	Ops: []Op{
 		{Name: "CreateDataset", Kind: Create, Resource: "dataset", Check: forecastDataset},
@@ -74,19 +86,31 @@ var forecast = &Service{
 		{Name: "DeleteDatasetGroup", Kind: Delete, Resource: "datasetGroup", Lookup: "DatasetGroupArn"},
 		{Name: "CreateDatasetImportJob", Kind: Native, Handle: forecastCreateDatasetImportJob},
 		{Name: "DescribeDatasetImportJob", Kind: Native, Handle: forecastDescribeDatasetImportJob},
-		{Name: "ListDatasetImportJobs", Kind: Native, Handle: forecastListDatasetImportJobs},
+		{Name: "ListDatasetImportJobs", Kind: Native, Handle: forecastList("datasetImportJob", "DatasetImportJobs", "DatasetArn", "Status")},
 		{Name: "DeleteDatasetImportJob", Kind: Native, Handle: forecastDeleteDatasetImportJob},
+		{Name: "CreatePredictor", Kind: Create, Resource: "predictor", Check: forecastPredictorInput, Fixed: map[string]any{"AlgorithmArn": forecastAlgorithm},
+			AuthorizeResource: forecastSource("InputDataConfig.DatasetGroupArn"), Record: forecastTrain},
+		{Name: "DescribePredictor", Kind: Read, Resource: "predictor", Lookup: "PredictorArn"},
+		{Name: "ListPredictors", Kind: List, Resource: "predictor", Handle: forecastList("predictor", "Predictors", "DatasetGroupArn", "Status"), Described: true},
+		{Name: "DeletePredictor", Kind: Delete, Resource: "predictor", Lookup: "PredictorArn"},
+		{Name: "CreateForecast", Kind: Create, Resource: "forecast", Check: forecastForecastInput, AuthorizeResource: forecastSource("PredictorArn"), Record: forecastGenerate},
+		{Name: "DescribeForecast", Kind: Read, Resource: "forecast", Lookup: "ForecastArn"},
+		{Name: "ListForecasts", Kind: List, Resource: "forecast", Handle: forecastList("forecast", "Forecasts", "DatasetGroupArn", "PredictorArn", "Status"), Described: true},
+		{Name: "DeleteForecast", Kind: Delete, Resource: "forecast", Lookup: "ForecastArn"},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: forecastTagResource},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn", Check: forecastUntagResource},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Amazon Forecast is no longer available to new customers (notice on the Amazon Forecast Developer Guide pages); existing customers can continue to use it, and the simulator serves it as for an existing customer. Datasets, dataset groups and dataset import jobs are served. Training and prediction need the service's algorithms (the ETS algorithm page names the ets function of the R forecast package; DeepAR+, CNN-QR, Prophet, NPTS and ARIMA are equally external), which the simulator does not have, so CreatePredictor, CreateAutoPredictor, CreateForecast and every other predictor, forecast, explainability, monitor, what-if and export operation, StopResource, ResumeResource, GetAccuracyMetrics and DeleteResourceTree return UnknownOperationException with HTTP 501. QueryForecast belongs to the separate forecastquery service and is not served.",
-		"CreateDatasetImportJob reads one CSV object (Path s3://bucket/key, at most 1 MiB, a simulator bound) from the local S3 store in the request's transaction, through the RoleArn: the caller must be allowed forecast:CreateDatasetImportJob on the job, iam:PassRole on the role and, when Tags are given, forecast:TagResource; the role must be in the account (InvalidInputException otherwise), trust forecast.amazonaws.com and be allowed s3:GetObject on the object. Every row must have one field per schema attribute in schema order, without a header; integer and float fields must parse (a missing value counts in CountNull, NaN in CountNan), other fields must be non-empty, timestamps must match TimestampFormat (yyyy-MM-dd for Y, M, W and D data, else yyyy-MM-dd HH:mm:ss, the documented default) and no field may hold a control character. A job that cannot read or use the data is stored CREATE_FAILED with a Message and changes nothing else; otherwise it is ACTIVE at once with FieldStatistics computed from the object (Min, Max, Avg and the population Stddev only for numeric fields) and DataSize, the dataset's imported bytes in decimal gigabytes, which ImportMode FULL replaces and INCREMENTAL adds to. These statistics definitions are the simulator's own. The imported values themselves are not kept, because nothing can use them.",
+		"Amazon Forecast is no longer available to new customers (notice on the Amazon Forecast Developer Guide pages); existing customers can continue to use it, and the simulator serves it as for an existing customer. Datasets, dataset groups, dataset import jobs, predictors and forecasts are served; QueryForecast belongs to the separate forecastquery service. The simulator has none of the Amazon Forecast algorithms (ETS, ARIMA, Prophet, NPTS, DeepAR+, CNN-QR). CreatePredictor accepts one AlgorithmArn, " + forecastAlgorithm + ", a baseline this simulator defines, and refuses every other one, PerformAutoML and PerformHPO with InvalidInputException. CreateAutoPredictor and every other auto predictor, explainability, monitor, what-if and export operation, StopResource, ResumeResource, GetAccuracyMetrics and DeleteResourceTree return UnknownOperationException with HTTP 501.",
+		"The simulator's baseline, which is not an Amazon Forecast algorithm: CreatePredictor reads the imported target time series; a record replaces an earlier one with the same item, dimensions and timestamp. It sums the target values per item and forecast period (dimensions are summed), sets missing values and periods without a record up to the dataset's last period to 0, and keeps the result. Periods start at the documented default time boundaries: the minute, the hour, midnight, Monday, the first of the month, January 1. For each step of the horizon CreateForecast takes as sample the item's values at the same position of the season (a day for min and H, 7 days for D, 52 weeks for W, 12 months for M, none for Y), or all its values when it has less than two seasons. mean is the average of the sample and a quantile is the smallest sample value that at least that share of the sample does not exceed.",
+		"CreatePredictor needs a dataset group with exactly one dataset, the target time series: a group that also holds related data or item metadata is refused, because the baseline would not use it. The dataset needs the item, timestamp and target attributes of its domain, any other attribute must be a string, and its data must have been imported by a release that keeps the values (else import again with ImportMode FULL). ForecastFrequency is D, W, Y or a count of min, H or M that divides an hour, a day or a year, and not finer than the dataset's DataFrequency. ForecastHorizon is at most 500 and at most one third of the dataset's periods. ForecastTypes holds up to five distinct values, mean or 0.01 to 0.99 (0.1, 0.5 and 0.9 when omitted; a forecast takes its predictor's). Every other member (ForecastDimensions, Featurizations, SupplementaryFeatures, TrainingParameters, EvaluationParameters, HPOConfig, OptimizationMetric, AutoMLOverrideStrategy, EncryptionConfig, TimeSeriesSelector) is refused. All these refusals are InvalidInputException.",
+		"CreatePredictor and CreateForecast finish inside the request: the result is ACTIVE at once, and what cannot be computed is refused and stores nothing instead of becoming CREATE_FAILED. A predictor keeps the data it was trained on; later imports change only predictors created afterwards. Deleting a dataset group with predictors or a predictor with forecasts answers ResourceInUseException. IAM: CreatePredictor is authorized on the dataset group, CreateForecast on the predictor, both also as forecast:TagResource on the new resource when Tags are given, Describe and Delete on the resource, the lists on *. The lists take the documented filters (DatasetGroupArn and Status, for forecasts also PredictorArn). Simulator bounds: 100,000 periods per predictor, 100,000 values per forecast, 8 MiB of imported data per target dataset (a job beyond it fails) and 64 MiB of imported data, predictors and forecasts together (LimitExceededException).",
+		"CreateDatasetImportJob reads one CSV object (Path s3://bucket/key, at most 1 MiB, a simulator bound) from the local S3 store in the request's transaction, through the RoleArn: the caller must be allowed forecast:CreateDatasetImportJob on the job, iam:PassRole on the role and, when Tags are given, forecast:TagResource; the role must be in the account (InvalidInputException otherwise), trust forecast.amazonaws.com and be allowed s3:GetObject on the object. Every row must have one field per schema attribute in schema order, without a header; integer and float fields must parse (a missing value counts in CountNull, NaN in CountNan), other fields must be non-empty, timestamps must match TimestampFormat (yyyy-MM-dd for Y, M, W and D data, else yyyy-MM-dd HH:mm:ss, the documented default) and no field may hold a control character. A job that cannot read or use the data is stored CREATE_FAILED with a Message and changes nothing else; otherwise it is ACTIVE at once with FieldStatistics computed from the object (Min, Max, Avg and the population Stddev only for numeric fields) and DataSize, the dataset's imported bytes in decimal gigabytes, which ImportMode FULL replaces and INCREMENTAL adds to. These statistics definitions are the simulator's own. The imported objects of TARGET_TIME_SERIES datasets are kept for CreatePredictor; of other datasets only the statistics are.",
 		"CreateDatasetImportJob refuses with InvalidInputException what the simulator does not implement: a bucket or folder Path, KMSKeyArn, TimeZone, GeolocationFormat, UseGeolocationForTimeZone, Format PARQUET and any other TimestampFormat; a schema with a geolocation attribute fails the job. Job names are unique per dataset (ResourceAlreadyExistsException) and a Region holds at most 1,000 import jobs (LimitExceededException), the documented quota. ListDatasetImportJobs lists in creation order, takes the documented DatasetArn and Status filters with IS and IS_NOT, MaxResults 1-100 (100 when omitted, a simulator choice) and a NextToken (InvalidNextTokenException for one it did not issue). Deleting a dataset that has import jobs answers ResourceInUseException; DeleteDatasetImportJob removes only the job.",
 		"A dataset group holds at most three datasets, one of each dataset type, whose Domain equals the group's (the quotas page and the Dataset Groups section of the Importing Datasets page): CreateDatasetGroup and UpdateDatasetGroup answer ResourceNotFoundException for a dataset that does not exist in the Region and InvalidInputException otherwise; UpdateDatasetGroup is authorized on the group and on every named dataset. Deleting a dataset does not update groups that hold it, as documented.",
 		"A dataset is stored as given: the Domain and DatasetType combination and the fields the schema must contain for them are not checked. EncryptionConfig is refused because the simulator stores no encrypted data. DataFrequency is required for RELATED_TIME_SERIES datasets and follows the CreateDataset API reference text: an integer followed by min, H, D, W, M or Y within the range of that unit (min 1-59, H 1-23, D 1-6, W 1-4, M 1-11, Y 1), or one of the bare units Y, M, W, D and H the model lists. The published pattern admits only those bare units and five minute values, so it is replaced by this rule, and the shared Arn pattern, which no IAM role ARN can match, is replaced by an IAM role pattern for RoleArn and dropped for filter values.",
-		"Names are unique per Region. Quotas from the Amazon Forecast quotas page: 1,500 datasets and 500 dataset groups per Region. Creating a dataset or dataset group with Tags is also authorized as forecast:TagResource on the new resource. Tags follow the documented rules that keys must not start with aws: (any letter case) and that a resource holds at most 50; the length limits and character patterns come from the official shapes. TagResource and UntagResource refuse keys with the reserved prefix.",
+		"Names are unique per Region. Quotas from the Amazon Forecast quotas page: 1,500 datasets, 500 dataset groups, 500 predictors and 100 forecasts per Region. Creating a dataset or dataset group with Tags is also authorized as forecast:TagResource on the new resource. Tags follow the documented rules that keys must not start with aws: (any letter case) and that a resource holds at most 50; the length limits and character patterns come from the official shapes. TagResource and UntagResource refuse keys with the reserved prefix.",
 	},
 }
 

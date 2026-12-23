@@ -88,6 +88,7 @@ async function panel(request, file = 'managedblockchain-fabric.jsx') {
     if (name === 'react') return react;
     if (name === './managedblockchain-fabric.mjs') return helpers;
     if (name === './i18n.jsx') return {useLocale: () => ({t: english => english})};
+    if (name === './selectable-table.jsx') return {__esModule: true, default: 'table'};
     assert.match(name, /^@cloudscape-design\/components\/[a-z-]+$/);
     return {__esModule: true, default: name.split('/').pop()};
   }, module, module.exports);
@@ -103,7 +104,7 @@ async function panel(request, file = 'managedblockchain-fabric.jsx') {
   const tables = () => nodes().filter(n => n.type === 'table');
   await settle();
   return {
-    async choose(id) { tables().find(t => t.props.selectionType === 'single').props.onSelectionChange({detail: {selectedItems: [{Id: id}]}}); await settle(); },
+    async choose(id) { tables().find(t => t.props.rowName).props.onSelectionChange({detail: {selectedItems: [{Id: id}]}}); await settle(); },
     async chooseProposal(id) { tables().find(t => t.props.trackBy === 'ProposalId').props.onSelectionChange({detail: {selectedItems: [{ProposalId: id}]}}); await settle(); },
     async chooseInvitation(id) { tables().find(t => t.props.trackBy === 'InvitationId').props.onSelectionChange({detail: {selectedItems: [{InvitationId: id}]}}); await settle(); },
     table: track => tables().find(t => t.props.trackBy === track),
@@ -112,7 +113,7 @@ async function panel(request, file = 'managedblockchain-fabric.jsx') {
     input: label => nodes().find(n => n.type === 'form-field' && n.props.label === label)?.props.children[0],
     alert: () => nodes().find(n => n.type === 'alert'),
     member: () => nodes().filter(n => n.type === 'box').map(n => n.props.children.join('')).find(text => text.includes('(m-')),
-    nodeTable: () => tables().find(t => t.props.selectionType !== 'single'),
+    nodeTable: () => tables().find(t => !t.props.rowName),
     settle,
   };
 }

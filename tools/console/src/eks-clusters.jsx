@@ -7,7 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {clusterFacts, eksPanelCall, latest, pageTokens, scopeText} from './eks-clusters.mjs';
 
@@ -52,11 +52,12 @@ function useRecord(request, region, operation, input, key) {
   return state;
 }
 
-function Section({title, description, list, columns, selected, onSelect, t, label}) {
-  return <Table variant="embedded" items={list.items.map(item => typeof item === 'string' ? {name: item} : item)} loading={list.loading}
-    loadingText={t('Loading', '読み込み中')} trackBy={columns[0].id} selectionType={onSelect ? 'single' : undefined}
+function Section({title, description, list, columns, selected, onSelect, t}) {
+  return <SelectableTable label={title} rowName={item => item.name} selectable={!!onSelect}
+    variant="embedded" items={list.items.map(item => typeof item === 'string' ? {name: item} : item)} loading={list.loading}
+    loadingText={t('Loading', '読み込み中')} trackBy={columns[0].id}
     selectedItems={selected ? [{name: selected}] : []} isItemDisabled={() => list.loading}
-    onSelectionChange={({detail}) => onSelect?.(detail.selectedItems[0]?.name ?? '')} ariaLabels={{selectionGroupLabel: label, itemSelectionLabel: (_, item) => item.name}}
+    onSelectionChange={({detail}) => onSelect?.(detail.selectedItems[0]?.name ?? '')}
     columnDefinitions={columns} empty={list.error ? <Alert type="error">{list.error}</Alert> : <Box>{t('None', 'なし')}</Box>}
     header={<Header variant="h3" description={description} actions={<SpaceBetween direction="horizontal" size="xs">
       <Button iconName="refresh" ariaLabel={t('Refresh ', '再読み込み: ') + title} disabled={list.loading} onClick={list.refresh}/>
@@ -90,7 +91,7 @@ function ClusterDetail({request, region, cluster, t}) {
       'マネージド型ノードグループはメタデータです。EC2 インスタンスは起動されません。')}>{t('Node groups', 'ノードグループ')}</Header>}>
       <SpaceBetween size="m">
         <Section title={t('Node groups', 'ノードグループ')} list={nodegroups} t={t} selected={nodegroup} onSelect={setNodegroup}
-          label={t('Node groups', 'ノードグループ')} columns={[{id: 'name', header: t('Name', '名前'), cell: item => item.name, minWidth: 160}]}/>
+          columns={[{id: 'name', header: t('Name', '名前'), cell: item => item.name, minWidth: 160}]}/>
         {nodegroup && (group.loading ? <StatusIndicator type="loading">{t('Loading', '読み込み中')}</StatusIndicator>
           : group.error ? <Alert type="error">{group.error}</Alert> : group.record && <KeyValuePairs columns={3} items={[
             {label: t('Status', 'ステータス'), value: group.record.status},
@@ -103,7 +104,7 @@ function ClusterDetail({request, region, cluster, t}) {
       'アクセスエントリーとアクセスポリシーは保存されますが、Kubernetes リクエストの評価には使われません。')}>{t('Access entries', 'アクセスエントリー')}</Header>}>
       <SpaceBetween size="m">
         <Section title={t('Access entries', 'アクセスエントリー')} list={entries} t={t} selected={principal} onSelect={setPrincipal}
-          label={t('Access entries', 'アクセスエントリー')} columns={[{id: 'name', header: t('Principal ARN', 'プリンシパル ARN'), cell: item => item.name, minWidth: 240}]}/>
+          columns={[{id: 'name', header: t('Principal ARN', 'プリンシパル ARN'), cell: item => item.name, minWidth: 240}]}/>
         {principal && <Section title={t('Associated access policies', '関連付けられたアクセスポリシー')} list={policies} t={t}
           columns={[{id: 'policyArn', header: t('Policy', 'ポリシー'), cell: item => item.policyArn.split('/').pop(), minWidth: 200},
             {id: 'scope', header: t('Scope', 'スコープ'), cell: item => scopeText(item.accessScope), minWidth: 160}]}/>}
@@ -121,7 +122,7 @@ export default function EKSClusters({region, request}) {
   return <SpaceBetween size="l">
     <Container>
       <Section title={t('Clusters', 'クラスター')} list={clusters} t={t} selected={cluster} onSelect={setCluster}
-        label={t('Clusters', 'クラスター')} columns={[{id: 'name', header: t('Name', '名前'), cell: item => item.name, minWidth: 160}]}/>
+        columns={[{id: 'name', header: t('Name', '名前'), cell: item => item.name, minWidth: 160}]}/>
     </Container>
     {cluster && <ClusterDetail key={cluster} request={request} region={region} cluster={cluster} t={t}/>}
   </SpaceBetween>;

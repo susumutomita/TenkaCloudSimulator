@@ -15,7 +15,8 @@ import (
 // accelerators keep their own state in two SQLite tables. Accelerators stay
 // generic catalog rows (kind "accelerator") as earlier releases stored them.
 // Nothing here allocates an address, probes an endpoint or routes traffic:
-// the tables hold the configuration the official API describes.
+// the tables hold the configuration the official API describes, and
+// globalaccelerator_route.go answers which endpoint it would select.
 const (
 	gaModel = "globalaccelerator"
 	// The only Region of the Global Accelerator API endpoint.
@@ -37,8 +38,10 @@ const (
 	gaDefaultThreshold = 3
 	gaDefaultProtocol  = "TCP"
 	gaDefaultAffinity  = "NONE"
-	// HealthState the simulator reports: it never runs a health check.
-	gaHealthState = "INITIAL"
+	// HealthState values. INITIAL is an endpoint nothing here has checked.
+	gaInitial   = "INITIAL"
+	gaHealthy   = "HEALTHY"
+	gaUnhealthy = "UNHEALTHY"
 )
 
 const gaSchema = `
@@ -201,7 +204,11 @@ func gaListenersOf(db querier, accelerator string) ([]gaListener, error) {
 }
 
 func gaGroupsOf(db querier, column, value string) ([]gaGroup, error) {
-	rows, err := db.Query("SELECT "+gaGroupColumns+" FROM aws_ga_endpoint_groups WHERE "+column+"=? ORDER BY seq", value)
+	return gaScanGroups(db.Query("SELECT "+gaGroupColumns+" FROM aws_ga_endpoint_groups WHERE "+column+"=? ORDER BY seq", value))
+}
+
+// gaScanGroups reads every group of a query result.
+func gaScanGroups(rows *sql.Rows, err error) ([]gaGroup, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -741,10 +748,41 @@ func gaAcceleratorInUse(_ *request, tx querier, accelerator row) error {
 
 // ----- endpoint groups -----
 
-func gaGroupDocument(g gaGroup, listener gaListener) map[string]any {
+// gaHealth is the HealthState of one endpoint. The only endpoint health this
+// simulator observes is that of its own Application Load Balancers, whose
+// target groups run health checks; nothing ever checked any other endpoint.
+func (q *request) gaHealth(tx *sql.Tx, endpoint string) (string, error) {
+	if q.e.cfg.LoadBalancerHealth == nil || !gaLoadBalancerARN.MatchString(endpoint) {
+		return gaInitial, nil
+	}
+	healthy, observed, err := q.e.cfg.LoadBalancerHealth(q.ctx, tx, endpoint)
+	switch {
+	case err != nil || !observed:
+		return gaInitial, err
+	case healthy:
+		return gaHealthy, nil
+	}
+	return gaUnhealthy, nil
+}
+
+// gaGroupOutput is the output of the operations that return one group.
+func (q *request) gaGroupOutput(tx *sql.Tx, g gaGroup, listener gaListener) (map[string]any, error) {
+	doc, err := q.gaGroupDocument(tx, g, listener)
+	return map[string]any{"EndpointGroup": doc}, err
+}
+
+func (q *request) gaGroupDocument(tx *sql.Tx, g gaGroup, listener gaListener) (map[string]any, error) {
 	endpoints := make([]any, len(g.Endpoints))
 	for i, e := range g.Endpoints {
-		endpoints[i] = gaEndpointDescription(e)
+		health, err := q.gaHealth(tx, e.EndpointID)
+		if err != nil {
+			return nil, err
+		}
+		description := map[string]any{"EndpointId": e.EndpointID, "Weight": e.Weight, "HealthState": health}
+		if e.ClientIPPreserve != nil {
+			description["ClientIPPreservationEnabled"] = *e.ClientIPPreserve
+		}
+		endpoints[i] = description
 	}
 	overrides := make([]any, len(g.Overrides))
 	for i, o := range g.Overrides {
@@ -764,15 +802,7 @@ func gaGroupDocument(g gaGroup, listener gaListener) map[string]any {
 	} else if g.HealthProtocol != "TCP" {
 		doc["HealthCheckPath"] = "/"
 	}
-	return doc
-}
-
-func gaEndpointDescription(e gaEndpoint) map[string]any {
-	out := map[string]any{"EndpointId": e.EndpointID, "Weight": e.Weight, "HealthState": gaHealthState}
-	if e.ClientIPPreserve != nil {
-		out["ClientIPPreservationEnabled"] = *e.ClientIPPreserve
-	}
-	return out
+	return doc, nil
 }
 
 // gaGroupSettings applies the supplied health check, traffic dial, override
@@ -895,7 +925,10 @@ func (q *request) gaCreateGroup() (map[string]any, error) {
 				return err
 			}
 			l, err := gaListenerByARN(tx, existing.ListenerARN)
-			result = map[string]any{"EndpointGroup": gaGroupDocument(existing, l)}
+			if err != nil {
+				return err
+			}
+			result, err = q.gaGroupOutput(tx, existing, l)
 			return err
 		}
 		l, err := gaReadListener(tx, listenerARN)
@@ -923,8 +956,8 @@ func (q *request) gaCreateGroup() (map[string]any, error) {
 		if err := q.gaRemember(tx, g.ARN); err != nil {
 			return err
 		}
-		result = map[string]any{"EndpointGroup": gaGroupDocument(g, l)}
-		return nil
+		result, err = q.gaGroupOutput(tx, g, l)
+		return err
 	})
 	return result, err
 }
@@ -977,16 +1010,21 @@ func (q *request) gaDescribeGroup() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	g, l, err := gaReadGroup(q.e.store.db, arn)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"EndpointGroup": gaGroupDocument(g, l)}, nil
+	var out map[string]any
+	err = q.gaRead(func(tx *sql.Tx) error {
+		g, l, err := gaReadGroup(tx, arn)
+		if err != nil {
+			return err
+		}
+		out, err = q.gaGroupOutput(tx, g, l)
+		return err
+	})
+	return out, err
 }
 
-// gaRead runs a listener read and the list of its groups in one transaction,
-// so a concurrent delete cannot fall between them.
-func (q *request) gaRead(read func(querier) error) error {
+// gaRead runs the reads of one answer in one transaction, so a concurrent
+// write cannot fall between them.
+func (q *request) gaRead(read func(*sql.Tx) error) error {
 	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
 	if err != nil {
 		return err
@@ -1005,32 +1043,27 @@ func (q *request) gaListGroups() (map[string]any, error) {
 		return nil, err
 	}
 	out := map[string]any{}
-	err = q.gaRead(func(db querier) error {
-		l, err := gaReadListener(db, arn)
+	err = q.gaRead(func(tx *sql.Tx) error {
+		l, err := gaReadListener(tx, arn)
 		if err != nil {
 			return err
 		}
-		rows, err := db.Query("SELECT "+gaGroupColumns+" FROM aws_ga_endpoint_groups WHERE listener_arn=? AND seq>? ORDER BY seq LIMIT ?", arn, after, limit+1)
+		page, err := gaScanGroups(tx.Query("SELECT "+gaGroupColumns+" FROM aws_ga_endpoint_groups WHERE listener_arn=? AND seq>? ORDER BY seq LIMIT ?", arn, after, limit+1))
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		groups := []any{}
-		var last int64
-		for rows.Next() {
-			g, err := gaScanGroup(rows)
-			if err != nil {
+		if len(page) > limit {
+			page = page[:limit]
+			out["NextToken"] = pageToken(q.op.Name, q.region, arn, page[limit-1].Seq)
+		}
+		groups := make([]any, len(page))
+		for i, g := range page {
+			if groups[i], err = q.gaGroupDocument(tx, g, l); err != nil {
 				return err
 			}
-			if len(groups) == limit {
-				out["NextToken"] = pageToken(q.op.Name, q.region, arn, last)
-				break
-			}
-			groups = append(groups, gaGroupDocument(g, l))
-			last = g.Seq
 		}
 		out["EndpointGroups"] = groups
-		return rows.Err()
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -1038,23 +1071,22 @@ func (q *request) gaListGroups() (map[string]any, error) {
 	return out, nil
 }
 
-// gaChangeGroup authorizes the group, then applies change to the stored group
-// and writes it inside one transaction.
-func (q *request) gaChangeGroup(extraAction string, change func(*gaGroup) error) (gaGroup, gaListener, error) {
+// gaChangeGroup authorizes the group, then applies change to the stored group,
+// writes it and describes it inside one transaction.
+func (q *request) gaChangeGroup(extraAction string, change func(*gaGroup) error) (map[string]any, error) {
 	arn, err := q.gaGroupTarget()
 	if err != nil {
-		return gaGroup{}, gaListener{}, err
+		return nil, err
 	}
 	if extraAction != "" {
 		if err := q.authorizeAction(gaModel+":"+extraAction, arn); err != nil {
-			return gaGroup{}, gaListener{}, err
+			return nil, err
 		}
 	}
-	var g gaGroup
-	var l gaListener
+	var doc map[string]any
 	err = q.commit(func(tx *sql.Tx) error {
-		var err error
-		if g, l, err = gaReadGroup(tx, arn); err != nil {
+		g, l, err := gaReadGroup(tx, arn)
+		if err != nil {
 			return err
 		}
 		if err := change(&g); err != nil {
@@ -1063,17 +1095,18 @@ func (q *request) gaChangeGroup(extraAction string, change func(*gaGroup) error)
 		if err := gaCheckGroup(tx, g); err != nil {
 			return err
 		}
-		return gaWriteGroup(tx, g)
+		if err := gaWriteGroup(tx, g); err != nil {
+			return err
+		}
+		doc, err = q.gaGroupDocument(tx, g, l)
+		return err
 	})
-	return g, l, err
+	return doc, err
 }
 
 func (q *request) gaUpdateGroup() (map[string]any, error) {
-	g, l, err := q.gaChangeGroup("", q.gaGroupSettings)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"EndpointGroup": gaGroupDocument(g, l)}, nil
+	doc, err := q.gaChangeGroup("", q.gaGroupSettings)
+	return map[string]any{"EndpointGroup": doc}, err
 }
 
 func (q *request) gaDeleteGroup() (map[string]any, error) {
@@ -1100,8 +1133,8 @@ func (q *request) gaDeleteGroup() (map[string]any, error) {
 // gaAddEndpoints adds new endpoints; an endpoint already in the group is
 // refused. The service authorization reference also lists UpdateEndpointGroup.
 func (q *request) gaAddEndpoints() (map[string]any, error) {
-	var added []gaEndpoint
-	g, _, err := q.gaChangeGroup("UpdateEndpointGroup", func(g *gaGroup) error {
+	var before int
+	doc, err := q.gaChangeGroup("UpdateEndpointGroup", func(g *gaGroup) error {
 		endpoints, err := q.gaEndpoints(q.input["EndpointConfigurations"], g.Region)
 		if err != nil {
 			return err
@@ -1113,24 +1146,21 @@ func (q *request) gaAddEndpoints() (map[string]any, error) {
 				}
 			}
 		}
-		added = endpoints
+		before = len(g.Endpoints)
 		g.Endpoints = append(g.Endpoints, endpoints...)
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	descriptions := make([]any, len(added))
-	for i, e := range added {
-		descriptions[i] = gaEndpointDescription(e)
-	}
-	return map[string]any{"EndpointDescriptions": descriptions, "EndpointGroupArn": g.ARN}, nil
+	// The answer describes the added endpoints only.
+	return map[string]any{"EndpointDescriptions": doc["EndpointDescriptions"].([]any)[before:], "EndpointGroupArn": doc["EndpointGroupArn"]}, nil
 }
 
 // gaRemoveEndpoints removes endpoints by EndpointId. A supplied
 // ClientIPPreservationEnabled must match the endpoint's setting.
 func (q *request) gaRemoveEndpoints() (map[string]any, error) {
-	_, _, err := q.gaChangeGroup("UpdateEndpointGroup", func(g *gaGroup) error {
+	_, err := q.gaChangeGroup("UpdateEndpointGroup", func(g *gaGroup) error {
 		items, _ := q.input["EndpointIdentifiers"].([]any)
 		remove := map[string]bool{}
 		for _, item := range items {

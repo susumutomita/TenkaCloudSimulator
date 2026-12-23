@@ -2,7 +2,17 @@
  "client": "controltower",
  "steps": [
   {"op": "list_enabled_controls", "args": {}, "expect": {"enabledControls#count": 0}},
+  {"op": "create_landing_zone", "args": {"version": "4.0"}, "error": "ValidationException", "status": 400},
   {"client": "organizations", "op": "create_organization", "args": {"FeatureSet": "ALL"}},
+  {"op": "create_landing_zone", "args": {"version": "4.0", "tags": {"team": "fixture"}}, "save": {"zone": "arn", "create_op": "operationIdentifier"}},
+  {"op": "create_landing_zone", "args": {"version": "4.0"}, "error": "ConflictException", "status": 409},
+  {"op": "get_landing_zone", "args": {"landingZoneIdentifier": "${zone}"}, "expect": {"landingZone.status": "ACTIVE", "landingZone.version": "4.0", "landingZone.latestAvailableVersion": "4.0"}},
+  {"op": "get_landing_zone_operation", "args": {"operationIdentifier": "${create_op}"}, "expect": {"operationDetails.operationType": "CREATE", "operationDetails.status": "SUCCEEDED"}},
+  {"op": "update_landing_zone", "args": {"landingZoneIdentifier": "${zone}", "version": "4.0", "manifest": {"centralizedLogging": {"enabled": true}}}, "error": "ValidationException", "status": 400},
+  {"op": "update_landing_zone", "args": {"landingZoneIdentifier": "${zone}", "version": "4.0", "manifest": {"centralizedLogging": {"enabled": true, "accountId": "111122223333"}}}, "save": {"zone_op": "operationIdentifier"}},
+  {"op": "get_landing_zone_operation", "args": {"operationIdentifier": "${zone_op}"}, "expect": {"operationDetails.operationType": "UPDATE", "operationDetails.status": "FAILED"}},
+  {"op": "list_landing_zone_operations", "args": {"filter": {"statuses": ["FAILED"]}}, "expect": {"landingZoneOperations#count": 1, "landingZoneOperations[0].operationIdentifier": "${zone_op}"}},
+  {"op": "list_landing_zones", "args": {}, "expect": {"landingZones#count": 1, "landingZones[0].arn": "${zone}"}},
   {"client": "organizations", "op": "list_roots", "args": {}, "save": {"root": "Roots[0].Id"}},
   {"client": "organizations", "op": "create_organizational_unit", "args": {"ParentId": "${root}", "Name": "Workloads"}, "save": {"ou": "OrganizationalUnit.Arn", "ou_id": "OrganizationalUnit.Id"}},
   {"op": "enable_control", "args": {"controlIdentifier": "arn:aws:controlcatalog:::control/missing1", "targetIdentifier": "${ou}"}, "error": "ResourceNotFoundException", "status": 404},
@@ -21,14 +31,19 @@
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${enabled}"}, "expect": {"tags": {"team": "fixture"}}}
  ],
  "isolation": [
+  {"op": "list_landing_zones", "args": {}, "expect": {"landingZones#count": 0}},
   {"op": "list_enabled_controls", "args": {}, "expect": {"enabledControls#count": 0}},
   {"op": "list_control_operations", "args": {}, "expect": {"controlOperations#count": 0}}
  ],
  "after_restart": [
+  {"op": "get_landing_zone", "args": {"landingZoneIdentifier": "${zone}"}, "expect": {"landingZone.status": "FAILED", "landingZone.manifest.centralizedLogging.accountId": "111122223333"}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${zone}"}, "expect": {"tags": {"team": "fixture"}}},
   {"op": "get_enabled_control", "args": {"enabledControlIdentifier": "${enabled}"}, "expect": {"enabledControlDetails.statusSummary.lastOperationIdentifier": "${update_op}"}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${enabled}"}, "expect": {"tags": {"team": "fixture"}}}
  ],
  "cleanup": [
+  {"op": "delete_landing_zone", "args": {"landingZoneIdentifier": "${zone}"}},
+  {"op": "get_landing_zone", "args": {"landingZoneIdentifier": "${zone}"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "disable_control", "args": {"controlIdentifier": "arn:aws:controlcatalog:::control/fixtureglobal1", "targetIdentifier": "${ou}"}},
   {"op": "get_enabled_control", "args": {"enabledControlIdentifier": "${enabled}"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "list_enabled_controls", "args": {}, "expect": {"enabledControls#count": 0}},

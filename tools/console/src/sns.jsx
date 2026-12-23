@@ -16,7 +16,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {isLocalTopicArn, isStandardTopicName, isTopicDisplayName, snsClient, SNS_ENDPOINT_PROTOCOLS} from './sns-client.mjs';
 import './sns.css';
@@ -320,17 +320,13 @@ export default function SNSView({region, request, onSaving = noOp}) {
             </Alert> : <StatusIndicator type="loading">{t('Verifying the saved topic', '保存されたトピックを確認中')}</StatusIndicator>}
           </Container>}
           {!!error && !deleting && <Alert type="error">{error}</Alert>}
-          {!!topic && <Table variant="container" trackBy="arn" items={currentPage}
+          {!!topic && <SelectableTable label={t('Select subscription', 'サブスクリプションを選択')} rowName={row => row.arn} variant="container" trackBy="arn" items={currentPage}
             loading={pending === 'list' || pending === 'subscribe' || pending === 'unsubscribe'}
             loadingText={t('Reading local subscriptions', 'ローカルのサブスクリプションを読み込み中')}
-            selectionType="single" selectedItems={selection ? [selection] : []}
+            selectedItems={selection ? [selection] : []}
             onSelectionChange={({detail}) => {if (!busy) setSelection(detail.selectedItems[0] || null);}}
             isItemDisabled={row => busy || !SNS_ENDPOINT_PROTOCOLS.includes(row.protocol)}
-            ariaLabels={{
-              tableLabel: t('Saved subscriptions', '保存済みサブスクリプション'),
-              selectionGroupLabel: t('Select subscription', 'サブスクリプションを選択'),
-              itemSelectionLabel: (_, row) => row.arn,
-            }}
+            ariaLabels={{tableLabel: t('Saved subscriptions', '保存済みサブスクリプション')}}
             header={<Header variant="h2" description={identifier(topic)} actions={
               <SpaceBetween direction="horizontal" size="xs">
                 <Button formAction="none" disabled={busy} onClick={() => loadTopic(topic)}>{t('Refresh subscriptions', 'サブスクリプションを更新')}</Button>

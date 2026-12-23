@@ -37,9 +37,10 @@ const (
 	eventsDefaultPage         = 100
 )
 
-// EventDeliveryFailure is returned by Config.EventQueueSend when the queue
-// cannot take the message; the attempt is recorded as FAILED and the event is
-// not reported as delivered. Any other error aborts the whole request.
+// EventDeliveryFailure is returned by Config.EventQueueSend and
+// Config.SocialEventPublish when the queue or topic cannot take the message;
+// the event is not reported as delivered. Any other error aborts the whole
+// request.
 type EventDeliveryFailure struct{ Reason string }
 
 func (f *EventDeliveryFailure) Error() string { return f.Reason }

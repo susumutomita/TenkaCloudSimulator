@@ -215,11 +215,25 @@ func TestELBRoutesToSavedLambdaAndTracksHealthTransitions(t *testing.T) {
 	}
 	run(later)
 	elbState(t, h.health(tg.TargetGroupArn), "initial", "Elb.InitialHealthChecking")
+	// What Global Accelerator reads about this load balancer follows the checks.
+	seen := func(healthy, observed bool) {
+		t.Helper()
+		tx, err := h.store.Database().BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		if up, known, err := LocalLoadBalancerHealth(ctx, tx, lb.LoadBalancerArn); err != nil || up != healthy || known != observed {
+			t.Fatal("load balancer health", up, known, err)
+		}
+	}
+	seen(false, false)
 	if n, err := h.gateway.RunELBHealthChecks(ctx, elbAt(later), 4); err != nil || n != 0 {
 		t.Fatal("a check ran again before its interval", n, err)
 	}
 	step(30)
 	elbState(t, h.health(tg.TargetGroupArn), "healthy", "")
+	seen(true, true)
 	// Re-applying identical settings is not a change and keeps the health.
 	h.ok("ModifyTargetGroup", "TargetGroupArn", tg.TargetGroupArn)
 	h.ok("ModifyTargetGroup", "TargetGroupArn", tg.TargetGroupArn, "HealthCheckIntervalSeconds", "30", "Matcher.HttpCode", "200")
@@ -230,6 +244,7 @@ func TestELBRoutesToSavedLambdaAndTracksHealthTransitions(t *testing.T) {
 	step(30)
 	got := h.health(tg.TargetGroupArn)
 	elbState(t, got, "unhealthy", "Target.ResponseCodeMismatch")
+	seen(false, true)
 	if got[0].TargetHealth.Description != "Health checks failed with these codes: [500]" {
 		t.Fatal(got[0].TargetHealth.Description)
 	}
@@ -265,6 +280,7 @@ func TestELBRoutesToSavedLambdaAndTracksHealthTransitions(t *testing.T) {
 
 	h.ok("ModifyTargetGroup", "TargetGroupArn", tg.TargetGroupArn, "HealthCheckEnabled", "false")
 	elbState(t, h.health(tg.TargetGroupArn), "unavailable", "Target.HealthCheckDisabled")
+	seen(false, false)
 	if n, err := h.gateway.RunELBHealthChecks(ctx, elbAt(later.Add(time.Hour)), 4); err != nil || n != 0 {
 		t.Fatal("disabled health checks invoked the target", n, err)
 	}

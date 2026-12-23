@@ -58,7 +58,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('kinesis', 'Amazon Kinesis Data Streams', 'analytics', route('kinesis', kinesisStreamsRead), model('kinesis', 'ListStreams')),
   product('opensearch', 'Amazon OpenSearch Service', 'analytics', model('opensearch', 'ListDomainNames')),
   // https://docs.aws.amazon.com/redshift/latest/mgmt/data-api.html
-  product('redshift', 'Amazon Redshift', 'analytics', model('redshift', 'DescribeClusters'), model('redshift-data', 'ListStatements')),
+  product('redshift', 'Amazon Redshift', 'analytics', model('redshift', 'DescribeClusters'), model('redshift-data', 'ListStatements'), model('redshift-serverless', 'ListWorkgroups')),
   // https://docs.aws.amazon.com/iot/latest/developerguide/jobs-http-device-api.html
   product('iot-device-management', 'AWS IoT Device Management', 'iot', model('iot-jobs-data', 'GetPendingJobExecutions')),
 
@@ -169,6 +169,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('globalaccelerator', 'AWS Global Accelerator', 'networking', model('globalaccelerator', 'ListAccelerators')),
   // https://docs.aws.amazon.com/r53recovery/latest/dg/routing-control.update.api.html
   product('arc-routing-control', 'Amazon Application Recovery Controller routing control', 'networking', model('route53-recovery-cluster', 'ListRoutingControls')),
+  // https://docs.aws.amazon.com/r53recovery/latest/dg/arc-zonal-shift.html
+  product('arc-zonal-shift', 'Amazon Application Recovery Controller zonal shift', 'networking', model('arc-zonal-shift', 'ListManagedResources')),
   product('route53', 'Amazon Route 53', 'networking', route('route53')),
   // EC2 and VPC share a local capability key; their product identities differ.
   product('vpc', 'Amazon VPC', 'networking', route('vpc')),

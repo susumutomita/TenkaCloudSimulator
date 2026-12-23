@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
-	"strings"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
@@ -18,36 +17,7 @@ import (
 // the shared current-object view, which holds the latest non-deleted version.
 var LocalDataSyncS3 = &catalog.DataSyncObjects{
 	Role: func(ctx context.Context, tx *sql.Tx, roleARN string) (func(string, string) bool, error) {
-		name, ok := strings.CutPrefix(roleARN, "arn:aws:iam::000000000000:role/")
-		if !ok || !iamRoleName.MatchString(name) {
-			return nil, catalog.ErrDataSyncRoleUnusable
-		}
-		role, err := iamReadRole(ctx, tx, name, false)
-		var missing ssmFailure
-		if errors.As(err, &missing) {
-			return nil, catalog.ErrDataSyncRoleUnusable
-		}
-		if err != nil {
-			return nil, err
-		}
-		trusted, err := iamTrustForService(role.AssumeRolePolicyDocument, "datasync.amazonaws.com")
-		if err != nil || !trusted {
-			return nil, catalog.ErrDataSyncRoleUnusable
-		}
-		var document string
-		err = tx.QueryRowContext(ctx, "SELECT document FROM identity_policies WHERE name=?", role.RoleName).Scan(&document)
-		if errors.Is(err, sql.ErrNoRows) {
-			// A role without an identity policy is allowed nothing.
-			return func(string, string) bool { return false }, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		policy, err := core.ParsePolicy([]byte(document))
-		if err != nil {
-			return nil, err
-		}
-		return func(action, resource string) bool { return core.Evaluate(policy, action, resource) == "allowed" }, nil
+		return serviceRoleDecision(ctx, tx, roleARN, "datasync.amazonaws.com", catalog.ErrDataSyncRoleUnusable)
 	},
 	Bucket: dataSyncBucket,
 	List: func(ctx context.Context, tx *sql.Tx, bucket, prefix string, limit int) ([]catalog.DataSyncObject, error) {

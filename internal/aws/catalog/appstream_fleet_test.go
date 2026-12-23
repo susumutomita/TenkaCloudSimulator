@@ -354,19 +354,88 @@ func TestAppStreamDescribeSessionsHasNoFabricatedSessions(t *testing.T) {
 	expect(t, h.as("DescribeSessions", map[string]any{"StackName": "front", "FleetName": "kiosk"}), 403, "AccessDeniedException")
 }
 
-func TestAppStreamStreamingAndProvisioningAPIsAreNotImplemented(t *testing.T) {
+func TestAppStreamImageAndApplicationFleetAPIsAreNotImplemented(t *testing.T) {
 	h, _ := appStreamHarness(t, filepath.Join(t.TempDir(), "state.db"))
 	h.asOK("CreateFleet", elasticFleet("kiosk"))
 	for op, input := range map[string]map[string]any{
-		"StartFleet":                {"Name": "kiosk"},
-		"StopFleet":                 {"Name": "kiosk"},
-		"CreateStreamingURL":        {"StackName": "front", "FleetName": "kiosk", "UserId": "user1"},
-		"ExpireSession":             {"SessionId": "s"},
 		"CreateImageBuilder":        {"Name": "b", "InstanceType": "stream.standard.small"},
 		"DescribeImages":            {},
 		"AssociateApplicationFleet": {"FleetName": "kiosk", "ApplicationArn": "arn:aws:appstream:us-east-1:000000000000:application/a"},
 	} {
 		expect(t, h.as(op, input), 501, "UnknownOperationException")
+	}
+}
+
+// A start fails with its reason on the fleet, which stays STOPPED, so nothing
+// ever offers a streaming URL or a session.
+func TestAppStreamStartFailsAndNothingStreams(t *testing.T) {
+	h, _ := appStreamHarness(t, filepath.Join(t.TempDir(), "state.db"))
+	h.asOK("CreateFleet", elasticFleet("kiosk"))
+	h.asOK("CreateStack", map[string]any{"Name": "front"})
+	h.asOK("CreateStack", map[string]any{"Name": "other"})
+	h.asOK("AssociateFleet", map[string]any{"FleetName": "kiosk", "StackName": "front"})
+	fleet := func() (state string, errors []any) {
+		t.Helper()
+		described := h.asOK("DescribeFleets", map[string]any{"Names": []string{"kiosk"}})["Fleets"].([]any)[0].(map[string]any)
+		if running := described["ComputeCapacityStatus"].(map[string]any)["Running"]; running != json.Number("0") {
+			t.Fatalf("running instances %v", running)
+		}
+		errors, _ = described["FleetErrors"].([]any)
+		return described["State"].(string), errors
+	}
+	url := func(changes ...any) map[string]any {
+		return with(map[string]any{"StackName": "front", "FleetName": "kiosk", "UserId": "user1"}, changes...)
+	}
+	const fleetARN, stackARN = "arn:aws:appstream:us-east-1:000000000000:fleet/kiosk", "arn:aws:appstream:us-east-1:000000000000:stack/front"
+
+	h.policy.calls = nil
+	if r := h.as("StartFleet", map[string]any{"Name": "kiosk"}); r.status != 200 || r.raw != "{}" || len(h.policy.calls) != 1 || h.policy.calls[0] != "simulator-admin appstream:StartFleet "+fleetARN {
+		t.Fatalf("%d %s %v", r.status, r.raw, h.policy.calls)
+	}
+	state, errors := fleet()
+	if state != "STOPPED" || len(errors) != 1 || errors[0].(map[string]any)["ErrorCode"] != "FLEET_INSTANCE_PROVISIONING_FAILURE" {
+		t.Fatalf("%s %v", state, errors)
+	}
+
+	before := appStreamSnapshot(t, h.db)
+	refused := h.as("CreateStreamingURL", url("Validity", 604800))
+	expect(t, refused, 400, "ResourceNotAvailableException")
+	for name, c := range map[string]struct {
+		op    string
+		input map[string]any
+		code  string
+	}{
+		"validity 0":        {"CreateStreamingURL", url("Validity", 0), "InvalidParameterCombinationException"},
+		"validity too long": {"CreateStreamingURL", url("Validity", 604801), "InvalidParameterCombinationException"},
+		"not associated":    {"CreateStreamingURL", url("StackName", "other"), "InvalidParameterCombinationException"},
+		"missing fleet URL": {"CreateStreamingURL", url("FleetName", "none"), "ResourceNotFoundException"},
+		"missing session":   {"ExpireSession", map[string]any{"SessionId": "s"}, "ResourceNotFoundException"},
+		"missing fleet":     {"StartFleet", map[string]any{"Name": "none"}, "ResourceNotFoundException"},
+		"stop missing":      {"StopFleet", map[string]any{"Name": "none"}, "ResourceNotFoundException"},
+	} {
+		if r := h.as(c.op, c.input); r.status != 400 || r.code() != c.code {
+			t.Errorf("%s: %d %s", name, r.status, r.raw)
+		}
+	}
+	for denied, call := range map[string]map[string]any{
+		"appstream:StartFleet " + fleetARN:         {"Name": "kiosk"},
+		"appstream:StopFleet " + fleetARN:          {"Name": "kiosk"},
+		"appstream:CreateStreamingURL " + fleetARN: url(),
+		"appstream:CreateStreamingURL " + stackARN: url(),
+		"appstream:ExpireSession *":                {"SessionId": "s"},
+	} {
+		h.policy.deny = map[string]bool{denied: true}
+		op, _, _ := strings.Cut(strings.TrimPrefix(denied, "appstream:"), " ")
+		expect(t, h.as(op, call), 403, "AccessDeniedException")
+	}
+	h.policy.deny = nil
+	if after := appStreamSnapshot(t, h.db); after != before {
+		t.Fatalf("a refused request changed the state:\n%s\n%s", before, after)
+	}
+
+	h.asOK("StopFleet", map[string]any{"Name": "kiosk"})
+	if state, errors := fleet(); state != "STOPPED" || len(errors) != 0 {
+		t.Fatalf("%s %v", state, errors)
 	}
 }
 

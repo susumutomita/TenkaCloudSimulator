@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -266,7 +265,9 @@ func (s *forecastStats) averages() (float64, float64) {
 
 // forecastParse checks every row of a CSV object against the dataset schema
 // and returns field statistics, the row count, or a reason for CREATE_FAILED.
-func forecastParse(data []byte, dataset row, timestampFormat string) (map[string]any, int64, string) {
+// each, when given, receives the fields of every row that passed the checks; it
+// must not keep the slice.
+func forecastParse(data []byte, dataset row, timestampFormat string, each func(fields []string)) (map[string]any, int64, string) {
 	schema, _ := dataset.Document["Schema"].(map[string]any)
 	attributes, _ := schema["Attributes"].([]any)
 	if len(attributes) == 0 {
@@ -284,10 +285,7 @@ func forecastParse(data []byte, dataset row, timestampFormat string) (map[string
 		}
 		stats[i] = &forecastStats{distinct: map[string]bool{}, numeric: types[i] == "integer" || types[i] == "float"}
 	}
-	layout := forecastTimeFull
-	if timestampFormat == "yyyy-MM-dd" {
-		layout = forecastTimeDate
-	}
+	layout := forecastLayout(timestampFormat)
 	reader := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))))
 	reader.FieldsPerRecord = -1
 	reader.ReuseRecord = true
@@ -345,6 +343,9 @@ func forecastParse(data []byte, dataset row, timestampFormat string) (map[string
 				}
 			}
 		}
+		if each != nil {
+			each(record)
+		}
 	}
 	if rows == 0 {
 		return nil, 0, "The object holds no rows."
@@ -354,6 +355,13 @@ func forecastParse(data []byte, dataset row, timestampFormat string) (map[string
 		out[name] = stats[i].output()
 	}
 	return out, rows, ""
+}
+
+func forecastLayout(timestampFormat string) string {
+	if timestampFormat == "yyyy-MM-dd" {
+		return forecastTimeDate
+	}
+	return forecastTimeFull
 }
 
 func (s *forecastStats) add(value *big.Float, text string) {
@@ -490,7 +498,7 @@ func (q *request) forecastRunImport(tx *sql.Tx, dataset row, document map[string
 	if !found {
 		return "The object s3://" + bucket + "/" + key + " does not exist or is larger than the simulator's 1 MiB import bound.", nil
 	}
-	statistics, rows, failure := forecastParse(data, dataset, timestampFormat)
+	statistics, rows, failure := forecastParse(data, dataset, timestampFormat, nil)
 	if failure != "" {
 		return failure, nil
 	}
@@ -501,6 +509,14 @@ func (q *request) forecastRunImport(tx *sql.Tx, dataset row, document map[string
 		}
 	}
 	size := stored + int64(len(data))
+	if dataset.Document["DatasetType"] == forecastTargetType {
+		if size > forecastDatasetBytes {
+			return "The dataset would hold more than the simulator's bound of 8 MiB of imported target data.", nil
+		}
+		if err := forecastKeepObject(tx, dataset.ARN, document["DatasetImportJobArn"], timestampFormat, mode, data); err != nil {
+			return "", err
+		}
+	}
 	if _, err := tx.Exec(`INSERT INTO aws_forecast_data(dataset, bytes, rows) VALUES(?,?,?)
  ON CONFLICT(dataset) DO UPDATE SET bytes=excluded.bytes, rows=CASE WHEN ? THEN aws_forecast_data.rows+excluded.rows ELSE excluded.rows END`,
 		dataset.ARN, size, rows, mode == "INCREMENTAL"); err != nil {
@@ -572,69 +588,67 @@ func forecastDeleteDatasetImportJob(q *request) (map[string]any, error) {
 	return map[string]any{}, nil
 }
 
-// forecastListDatasetImportJobs lists the jobs of a Region in creation order.
-// Filters take the documented keys DatasetArn and Status with IS or IS_NOT.
-func forecastListDatasetImportJobs(q *request) (map[string]any, error) {
-	filters := anyList(q.input["Filters"])
-	for _, item := range filters {
-		filter, _ := item.(map[string]any)
-		key, _ := filter["Key"].(string)
-		value, _ := filter["Value"].(string)
-		switch key {
-		case "DatasetArn":
-		case "Status":
-			if !slices.Contains([]string{"ACTIVE", "CREATE_PENDING", "CREATE_IN_PROGRESS", "CREATE_FAILED", "DELETE_PENDING", "DELETE_IN_PROGRESS",
-				"DELETE_FAILED", "CREATE_STOPPING", "CREATE_STOPPED"}, value) {
-				return nil, forecastInputFault("The Status filter value %q is not a dataset import job status.", value)
+var forecastStatuses = []string{"ACTIVE", "CREATE_PENDING", "CREATE_IN_PROGRESS", "CREATE_FAILED", "DELETE_PENDING", "DELETE_IN_PROGRESS",
+	"DELETE_FAILED", "CREATE_STOPPING", "CREATE_STOPPED"}
+
+// forecastList lists the rows of one kind of a Region in creation order.
+// Filters take the documented keys with IS or IS_NOT.
+func forecastList(kind, member string, keys ...string) func(*request) (map[string]any, error) {
+	return func(q *request) (map[string]any, error) {
+		filters := anyList(q.input["Filters"])
+		for _, item := range filters {
+			filter, _ := item.(map[string]any)
+			key, _ := filter["Key"].(string)
+			value, _ := filter["Value"].(string)
+			if !slices.Contains(keys, key) {
+				return nil, forecastInputFault("Filter keys are %s.", strings.Join(keys, ", "))
 			}
-		default:
-			return nil, forecastInputFault("Filter keys are DatasetArn and Status.")
+			if key == "Status" && !slices.Contains(forecastStatuses, value) {
+				return nil, forecastInputFault("The Status filter value %q is not a status of this resource.", value)
+			}
 		}
-	}
-	if err := q.authorize("*"); err != nil {
-		return nil, err
-	}
-	limit := forecastListDefault
-	if n, ok := q.input["MaxResults"].(int64); ok {
-		limit = int(n)
-	}
-	after := int64(0)
-	if token, ok := q.input["NextToken"].(string); ok {
-		raw, err := base64.RawURLEncoding.DecodeString(token)
-		seq, parseErr := strconv.ParseInt(strings.TrimPrefix(string(raw), "forecast-import:"), 10, 64)
-		if err != nil || parseErr != nil || !strings.HasPrefix(string(raw), "forecast-import:") || seq <= 0 {
-			return nil, &fault{kind: "validation", code: "InvalidNextTokenException", message: "The NextToken is not valid."}
+		if err := q.authorize("*"); err != nil {
+			return nil, err
 		}
-		after = seq
-	}
-	rows, err := q.e.store.db.Query("SELECT "+columns+" FROM aws_catalog_resources WHERE service='forecast' AND region=? AND kind='datasetImportJob' AND seq>? ORDER BY seq", q.region, after)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	jobs := []any{}
-	out := map[string]any{}
-	var last int64
-	for rows.Next() {
-		job, err := scanRow(rows)
+		limit := forecastListDefault
+		if n, ok := q.input["MaxResults"].(int64); ok {
+			limit = int(n)
+		}
+		after, scope := int64(0), fingerprint(map[string]any{"Filters": filters})
+		if token, ok := q.input["NextToken"].(string); ok {
+			if after, ok = pageAfter(token, q.op.Name, q.region, scope); !ok {
+				return nil, &fault{kind: "validation", code: "InvalidNextTokenException", message: "The NextToken is not valid."}
+			}
+		}
+		rows, err := q.e.store.db.Query("SELECT "+columns+" FROM aws_catalog_resources WHERE service='forecast' AND region=? AND kind=? AND seq>? ORDER BY seq", q.region, kind, after)
 		if err != nil {
 			return nil, err
 		}
-		if !forecastFiltersMatch(filters, job.Document) {
-			continue
+		defer rows.Close()
+		listed := []any{}
+		out := map[string]any{}
+		var last int64
+		for rows.Next() {
+			r, err := scanRow(rows)
+			if err != nil {
+				return nil, err
+			}
+			if !forecastFiltersMatch(filters, r.Document) {
+				continue
+			}
+			if len(listed) == limit {
+				out["NextToken"] = pageToken(q.op.Name, q.region, scope, last)
+				break
+			}
+			listed = append(listed, r.Document)
+			last = r.Seq
 		}
-		if len(jobs) == limit {
-			out["NextToken"] = base64.RawURLEncoding.EncodeToString([]byte("forecast-import:" + strconv.FormatInt(last, 10)))
-			break
+		if err := rows.Err(); err != nil {
+			return nil, err
 		}
-		jobs = append(jobs, job.Document)
-		last = job.Seq
+		out[member] = listed
+		return q.forecastProject(q.official.Output, out)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	out["DatasetImportJobs"] = jobs
-	return q.forecastProject(q.official.Output, out)
 }
 
 func forecastFiltersMatch(filters []any, document map[string]any) bool {

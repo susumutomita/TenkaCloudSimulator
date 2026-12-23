@@ -9,6 +9,7 @@ import Input from '@cloudscape-design/components/input';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {collectPages, executeInput, executeProblem, formatTime, latestOnly, listInput, loadDetail, parseBody, statementRows, targetFor} from './redshift-data.mjs';
@@ -97,8 +98,9 @@ export default function RedshiftStatements({region,request,onPending}) {
       {runFeedback&&<Alert type={runFeedback.type}>{runFeedback.message}</Alert>}
       {listError&&<Alert type="error" header={t('Statements could not be listed','ステートメントを一覧できませんでした')}>{listError}</Alert>}
       {truncated&&<Alert type="warning">{t('Only the first 5000 statements are shown.','最初の 5000 件のステートメントだけを表示しています。')}</Alert>}
-      <Table variant="embedded" loading={loading} loadingText={t('Loading','読み込み中')} items={statements} trackBy="id"
-        selectionType="single" selectedItems={statements.filter(s=>s.id===selected)} onSelectionChange={({detail})=>select(detail.selectedItems[0]?.id||'')}
+      <SelectableTable label={t('Statements','ステートメント')} rowName={s => s.name + ' ' + s.id}
+        variant="embedded" loading={loading} loadingText={t('Loading','読み込み中')} items={statements} trackBy="id"
+        selectedItems={statements.filter(s=>s.id===selected)} onSelectionChange={({detail})=>select(detail.selectedItems[0]?.id||'')}
         header={<Header counter={'('+statements.length+')'} actions={<Button iconName="refresh" disabled={busy||loading} onClick={loadList}>{t('Refresh','更新')}</Button>}>{t('Statements','ステートメント')}</Header>}
         empty={<Box textAlign="center">{t('No statements in the last 24 hours','過去 24 時間のステートメントはありません')}</Box>}
         columnDefinitions={[{id:'id',header:'ID',cell:s=>s.id,minWidth:300},{id:'name',header:t('Name','名前'),cell:s=>s.name,minWidth:120},

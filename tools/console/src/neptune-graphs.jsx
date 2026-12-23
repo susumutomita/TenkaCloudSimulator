@@ -9,6 +9,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {cellText, collectPages, fetchPage, formatTime, graphBody, nextPage, resultColumns, runQuery, send, latestOnly, validMemory, validName} from './neptune-graphs.mjs';
@@ -125,7 +126,7 @@ export default function NeptuneGraphs({region, request, onPending}) {
       'グラフデータはシミュレーターが保存し、openCypher のサブセットで照会します。コンピュート、エンドポイント、レプリカは存在しません。')}>{t('Neptune Analytics graphs', 'Neptune Analytics グラフ')}</Header>}>
       <SpaceBetween size="m">
         {listError && <Alert type="error" header={t('Graphs could not be listed', 'グラフを一覧できませんでした')}>{listError}</Alert>}
-        <Table items={graphs} trackBy="id" selectionType="single" selectedItems={graphs.filter(g => g.id === chosen)}
+        <SelectableTable label={t('Graphs', 'グラフ')} rowName={g => g.name} items={graphs} trackBy="id" selectedItems={graphs.filter(g => g.id === chosen)}
           onSelectionChange={({detail: d}) => choose(d.selectedItems[0]?.id || null)}
           loading={loading && !graphs.length} loadingText={t('Loading', '読み込み中')}
           empty={<Box textAlign="center">{t('No graphs', 'グラフがありません')}</Box>}

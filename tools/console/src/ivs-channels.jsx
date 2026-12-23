@@ -8,7 +8,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {ivsCall, ivsChannelRows, ivsCreateInput, ivsKeyRows, ivsMask, ivsPages, ivsStreamState, ivsTypes, latest} from './ivs-channels.mjs';
 
@@ -74,10 +74,10 @@ export default function IVSChannels({region, request, onPending}) {
         'インジェストや再生のサーバーはありません。チャネルはライブにならず、インジェストエンドポイントや再生 URL は返しません。')}>{t('IVS channels', 'IVS チャネル')}</Header>}>
     <SpaceBetween size="m">
       {listError && <Alert type="error">{listError}</Alert>}
-      <Table items={channels.items} trackBy="arn" selectionType="single" selectedItems={picked ? [picked] : []}
+      <SelectableTable label={t('Select a channel', 'チャネルを選択')} rowName={item => item.name || item.id}
+        items={channels.items} trackBy="arn" selectedItems={picked ? [picked] : []}
         empty={t('No channels', 'チャネルはありません')}
         onSelectionChange={({detail: d}) => {const next = d.selectedItems[0] || null; setPicked(next); loadDetail(next);}}
-        ariaLabels={{selectionGroupLabel: t('Select a channel', 'チャネルを選択'), itemSelectionLabel: (_, item) => item.name || item.id, allItemsSelectionLabel: () => t('Select', '選択')}}
         columnDefinitions={[
           {id: 'name', header: t('Name', '名前'), minWidth: 150, cell: row => row.name || '—'},
           {id: 'id', header: t('Channel ID', 'チャネル ID'), minWidth: 150, cell: row => row.id},

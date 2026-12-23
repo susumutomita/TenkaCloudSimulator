@@ -7,7 +7,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {buildRows, maxPages, nextToken, pipelineOptions, readAnswer, versionArns} from './imagebuilder-builds.mjs';
 
@@ -77,7 +77,8 @@ export default function ImageBuilderBuilds({region, request, onPending}) {
         </FormField>
         <Button variant="primary" disabled={busy || !pipeline} onClick={() => run(controller => call('PUT', 'StartImagePipelineExecution', {imagePipelineArn: pipeline.value, clientToken: token()}, controller), t('Build started', 'ビルドを開始しました'))}>{t('Start build', 'ビルドを開始')}</Button>
       </SpaceBetween>
-      {rows && <Table variant="embedded" items={rows} trackBy="key" selectionType="single" selectedItems={selected}
+      {rows && <SelectableTable label={t('Image builds', 'イメージビルド')} rowName={r => r.name + ' ' + r.version + '/' + r.build}
+        variant="embedded" items={rows} trackBy="key" selectedItems={selected}
         onSelectionChange={({detail}) => setSelected(detail.selectedItems)}
         empty={<Box textAlign="center">{t('No image builds', 'イメージビルドなし')}</Box>}
         columnDefinitions={[

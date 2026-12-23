@@ -7,6 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {currentToken, dmsCall, dmsPage, endpointRow, firstPager, instanceRow, latestOnly, nextPager, previousPager, replicationRow, startInput, startTypes, tableRow, taskRow} from './dms-replication.mjs';
 
@@ -39,7 +40,7 @@ function DmsList({t, region, request, operation, member, toRow, title, columns, 
   }, [request, region, operation, member, pager, revision]);
   return <SpaceBetween size="xs">
     {error && <Alert type="error">{error}</Alert>}
-    <Table loading={loading} loadingText={t('Loading', '読み込み中')} items={items} trackBy="id" selectionType={onSelect ? 'single' : undefined}
+    <SelectableTable label={title} rowName={item => item.name} selectable={!!onSelect} loading={loading} loadingText={t('Loading', '読み込み中')} items={items} trackBy="id"
       selectedItems={items.filter(item => item.id === selected)} onSelectionChange={({detail}) => onSelect(detail.selectedItems[0] ?? null)}
       empty={t('None', 'ありません')}
       header={<Header variant="h3" counter={'(' + items.length + (next ? '+' : '') + ')'} description={<code>{operation}</code>} actions={<SpaceBetween direction="horizontal" size="xs">

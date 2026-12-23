@@ -1,18 +1,18 @@
 # AWS Shield
 
-The simulator stores the AWS Shield Advanced subscription, protections, protection groups and response team settings of the local account `000000000000` in the team's SQLite database. The service is global: its state does not depend on the Region of a request and survives a restart. Thirty-one of the 36 operations of the pinned model (`shield` 2016-06-02, botocore 1.41.6) are bound. Nothing is inspected, mitigated, billed or sent: no traffic reaches a protected resource, no attack ever happens, and the Shield Response Team, e-mail addresses and phone numbers are never contacted.
+The simulator stores the AWS Shield Advanced subscription, protections, protection groups and response team settings of the local account `000000000000` in the team's SQLite database. The service is global: its state does not depend on the Region of a request and survives a restart. Thirty-one of the 36 operations of the pinned model (`shield` 2016-06-02, botocore 1.41.6) are bound. Nothing is inspected, mitigated, billed or sent: no traffic reaches a protected resource, no attack is ever detected, and the Shield Response Team, e-mail addresses and phone numbers are never contacted.
 
 | Data | Operations | Local state |
 | --- | --- | --- |
 | Subscription | CreateSubscription, DescribeSubscription, GetSubscriptionState, UpdateSubscription, DeleteSubscription | One subscription per account with a one-year commitment (31,536,000 seconds) and `AutoRenew` ENABLED. [CreateSubscription](https://docs.aws.amazon.com/waf/latest/DDOSAPIReference/API_CreateSubscription.html) |
 | Protections | CreateProtection, DescribeProtection, ListProtections, DeleteProtection | One protection per protected resource. Needs an active subscription. |
 | Protection groups | CreateProtectionGroup, DescribeProtectionGroup, ListProtectionGroups, UpdateProtectionGroup, DeleteProtectionGroup, ListResourcesInProtectionGroup | `ALL`, `BY_RESOURCE_TYPE` and `ARBITRARY` groups. Members are computed when read. |
-| Attacks | ListAttacks, DescribeAttack, DescribeAttackStatistics | Always the answer for an account that was never attacked. |
+| Attacks | ListAttacks, DescribeAttack, DescribeAttackStatistics | The synthetic records the simulator operator supplied, and nothing else. |
 | Response team access | AssociateDRTRole, DisassociateDRTRole, AssociateDRTLogBucket, DisassociateDRTLogBucket, DescribeDRTAccess | A stored role ARN and up to 10 stored bucket names. |
 | Proactive engagement | AssociateProactiveEngagementDetails, EnableProactiveEngagement, DisableProactiveEngagement, UpdateEmergencyContactSettings, DescribeEmergencyContactSettings | Stored contacts and status. Nobody is contacted. |
 | Tags | TagResource, UntagResource, ListTagsForResource | Work on protection and protection group ARNs, up to 50 tags per resource. |
 
-Every operation is authorized as `shield:<Operation>` before any state is read. `CreateProtection`, `CreateProtectionGroup`, `ListProtections` and `ListProtectionGroups` are authorized on `*`, as the service authorization reference lists no resource type for them; the operations that name an existing protection or protection group are authorized on its ARN (`arn:aws:shield::000000000000:protection/<id>` and `...:protection-group/<name>`), and the rest on `*`. A refused or failed call changes nothing.
+Every operation is authorized as `shield:<Operation>` before any state is read. `CreateProtection`, `CreateProtectionGroup`, `ListProtections` and `ListProtectionGroups` are authorized on `*`, as the service authorization reference lists no resource type for them; the operations that name an existing protection or protection group are authorized on its ARN (`arn:aws:shield::000000000000:protection/<id>` and `...:protection-group/<name>`), `DescribeAttack` on the attack ARN (`...:attack/<AttackId>`), and the rest on `*`. A refused or failed call changes nothing.
 
 ## Subscription
 
@@ -43,7 +43,39 @@ Creating or updating a group needs an active subscription; deleting a group or a
 
 ## Attacks
 
-`ListAttacks` always returns an empty `AttackSummaries`; a `StartTime` or `EndTime` whose `FromInclusive` is not before `ToExclusive`, and any `NextToken`, answer `InvalidParameterException`. `DescribeAttack` answers every ID with `AccessDeniedException`, the documented error for an attack that does not exist. `DescribeAttackStatistics` returns the documented range, from midnight UTC one year ago to midnight UTC today, and one data item with `AttackCount` 0 and no `AttackVolume`, which the model allows for a count of zero. [DescribeAttackStatistics](https://docs.aws.amazon.com/waf/latest/DDOSAPIReference/API_DescribeAttackStatistics.html)
+The simulator detects no attack and mitigates nothing. It holds attack records only when its operator supplies them, and every record is synthetic: its `AttackId` begins with `synthetic-`, in every answer that names an attack. `DescribeAttackStatistics` has no member for a label, so its count and volume are synthetic without saying so.
+
+### Supplying records
+
+```
+POST /_simulator/v1/shield/attacks
+X-Simulator-Token: <operator token>
+
+{"attacks": [{"AttackId": "synthetic-flood-1", "ResourceArn": "arn:aws:route53:::hostedzone/Z1ABCDEF",
+  "StartTime": "2026-10-01T00:00:00Z", "EndTime": "2026-10-01T01:00:00Z",
+  "SubResources": [{"Type": "IP", "Id": "192.0.2.1", "AttackVectors": [{"VectorType": "SYN_FLOOD",
+    "VectorCounters": [{"Name": "SYN_FLOOD_BPS", "Max": 982184, "Unit": "BPS"}]}]}]}]}
+```
+
+This control is not an AWS API. Only the operator token acting as the administrator may call it: a participant token, or an operator who selected a participant identity, gets 403. It is a request and not a start-up file because the IDs of distributions, hosted zones, load balancers and accelerators exist only after they are created. Each call replaces the whole set, so the same call corrects a record, ends an attack or, with an empty list, removes everything. The answer is `{"attacks": <number>, "synthetic": true}`. A refused call changes nothing and answers 400 for an invalid record or 409 for the conflicts named below, with the reason as text.
+
+Each record is an [AttackDetail](https://docs.aws.amazon.com/waf/latest/DDOSAPIReference/API_AttackDetail.html) of the pinned model, and members the model does not have are refused. Also required:
+
+- `AttackId` begins with `synthetic-` and is unique in the set (409).
+- `ResourceArn` names a resource that has a protection at that moment, while the subscription is active (409).
+- `StartTime` is not in the future. `EndTime`, when sent, lies between `StartTime` and now; without it the attack has not ended.
+- `VectorType` is one of the values documented for [AttackVectorDescription](https://docs.aws.amazon.com/waf/latest/DDOSAPIReference/API_AttackVectorDescription.html).
+- `Mitigations` is not sent. It is always answered as an empty list.
+
+The request holds at most 1 MiB. The records are stored in the team's database and survive a restart. Deleting a protection keeps the records of its resource, but the next call must leave them out. Deleting or replacing the subscription removes them.
+
+### Reading records
+
+[ListAttacks](https://docs.aws.amazon.com/waf/latest/DDOSAPIReference/API_ListAttacks.html) (`shield:ListAttacks` on `*`) returns the records in the order supplied, 20 per page unless `MaxResults` says otherwise. `ResourceArns`, `StartTime` and `EndTime` must all match when sent; an attack that has not ended matches no `EndTime` range. `AttackVectors` lists the distinct vector types of the record's sub-resources. A range whose `FromInclusive` is not before `ToExclusive`, and a `NextToken` of another request or of a set that was replaced, answer `InvalidParameterException`.
+
+[DescribeAttack](https://docs.aws.amazon.com/waf/latest/DDOSAPIReference/API_DescribeAttack.html) (`shield:DescribeAttack` on the attack ARN) returns the record. Any other ID answers `AccessDeniedException`, the documented error for an attack that does not exist.
+
+[DescribeAttackStatistics](https://docs.aws.amazon.com/waf/latest/DDOSAPIReference/API_DescribeAttackStatistics.html) (`shield:DescribeAttackStatistics` on `*`) returns the documented range, from midnight UTC one year ago to midnight UTC today, and one data item. `AttackCount` is the number of records that started in the range, so a record of today is not counted yet. `AttackVolume` follows a rule of the simulator, because AWS does not document its own: the largest `Max` of the counters of those records whose `Unit` is `BPS`, `PPS` or `RPS`, as `BitsPerSecond`, `PacketsPerSecond` and `RequestsPerSecond`. It is left out when no counter has such a unit.
 
 ## Response team access and proactive engagement
 
@@ -65,12 +97,12 @@ These decisions are not stated by the model or the pages read, and follow the cl
 - Which error `DisassociateDRTRole`, `EnableProactiveEngagement` and `DisableProactiveEngagement` return when nothing would change (`InvalidOperationException`), and `DisassociateDRTLogBucket` for an unknown bucket (`ResourceNotFoundException`).
 - That `DisassociateDRTRole` keeps the stored log buckets.
 - That the 1,000 protections per resource type are counted for each of the six types separately (the quotas page does not say whether Classic and Application Load Balancers share one quota; no Classic Load Balancer is ever protected here), and the type names in the `Limits` list.
-- That `MaxResults` 0, which the model allows without a meaning, is read as not sent, and that `ListAttacks` refuses any `NextToken`.
+- That `MaxResults` 0, which the model allows without a meaning, is read as not sent, and that `ListAttacks` without a time range returns every record, ended or not.
 - That `UpdateProtectionGroup` needs an active subscription while the delete operations do not.
 - That `CreateProtection`, `CreateProtectionGroup`, `ListProtections` and `ListProtectionGroups` are authorized on `*`.
 - That `OptimisticLockException` is never returned: every write runs in one transaction.
-- That the one data item of `DescribeAttackStatistics` covers the whole range.
+- That the one data item of `DescribeAttackStatistics` covers the whole range, that an attack is counted by its start, and the units that make up `AttackVolume`. `BPS` appears in the [AWS CLI example](https://github.com/aws/aws-cli/blob/develop/awscli/examples/shield/describe-attack.rst); `PPS` and `RPS` are read by analogy.
 
 ## Console
 
-The AWS Shield catalog page shows the subscription state and term, the attack count of the documented range, and every protection and protection group (it follows `NextToken` up to 50 pages and says when a list is truncated). A button creates the subscription when none is active.
+The AWS Shield catalog page shows the subscription state and term, the number of synthetic attack records in the documented range, and every protection and protection group (it follows `NextToken` up to 50 pages and says when a list is truncated). A button creates the subscription when none is active.

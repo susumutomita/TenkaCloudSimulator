@@ -7,7 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {ScheduleView, kindText, startText, validName, validTime} from './medialive-schedule.mjs';
 
 // The schedule of a MediaLive channel: list, add an input switch, delete.
@@ -33,7 +33,8 @@ export default function MediaLiveSchedule({region, request, t}) {
     <Container header={<Header variant="h2" counter={state.channels ? '(' + state.channels.length + ')' : undefined}>{t('Channel schedules', 'チャネルのスケジュール')}</Header>}>
       <SpaceBetween size="m">
         {state.listError && <Alert type="error">{state.listError}</Alert>}
-        <Table items={state.channels || []} loading={state.channels === null} trackBy="id" variant="embedded" selectionType="single"
+        <SelectableTable label={t('Channel schedules', 'チャネルのスケジュール')} rowName={item => (item.name ?? '') + ' ' + item.id}
+          items={state.channels || []} loading={state.channels === null} trackBy="id" variant="embedded"
           selectedItems={channel ? [channel] : []} empty={t('No channels', 'チャネルはありません')}
           onSelectionChange={e => {if (!state.busy) {setSelected([]); view.current.select(e.detail.selectedItems[0].id);}}}
           columnDefinitions={[{id: 'id', header: t('Channel ID', 'チャネル ID'), minWidth: 120, cell: item => item.id},
@@ -49,7 +50,8 @@ export default function MediaLiveSchedule({region, request, t}) {
       </SpaceBetween>}>{t('Schedule of ', 'スケジュール: ')}{channel.name ?? channel.id}</Header>}>
       <SpaceBetween size="m">
         {state.scheduleError && <Alert type="error">{state.scheduleError}</Alert>}
-        <Table items={state.actions || []} loading={state.actions === null} trackBy="actionName" variant="embedded" selectionType="multi"
+        <SelectableTable label={t('Schedule of ', 'スケジュール: ') + (channel.name ?? channel.id)} rowName={item => item.actionName} allLabel={t('All actions', 'すべてのアクション')}
+          items={state.actions || []} loading={state.actions === null} trackBy="actionName" variant="embedded"
           selectedItems={selected} onSelectionChange={e => setSelected(e.detail.selectedItems)} empty={t('No actions', 'アクションはありません')}
           columnDefinitions={[{id: 'name', header: t('Action', 'アクション'), minWidth: 140, cell: item => item.actionName},
             {id: 'start', header: t('Start', '開始'), minWidth: 220, cell: startText},

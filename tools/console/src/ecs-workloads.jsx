@@ -7,7 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {ecsCall, ecsLoadCluster, ecsPages, ecsRunInput, ecsServiceInput, latest} from './ecs-workloads.mjs';
 
@@ -74,10 +74,9 @@ export default function ECSWorkloads({region, request, onPending}) {
         <Button iconName="refresh" ariaLabel={t('Refresh', '更新')} disabled={!cluster} onClick={() => load(cluster)}/>
       </SpaceBetween>
       {loadError && <Alert type="error">{loadError}</Alert>}
-      <Table items={view.tasks} trackBy="arn" selectionType="single" selectedItems={pickedTask ? [pickedTask] : []}
+      <SelectableTable label={t('Select a task', 'タスクを選択')} rowName={item => item.id} items={view.tasks} trackBy="arn" selectedItems={pickedTask ? [pickedTask] : []}
         header={<Header variant="h3" counter={'(' + view.tasks.length + (view.truncated ? '+' : '') + ')'}>{t('Tasks', 'タスク')}</Header>}
         empty={t('No tasks', 'タスクはありません')} onSelectionChange={({detail}) => setPickedTask(detail.selectedItems[0] || null)}
-        ariaLabels={{selectionGroupLabel: t('Select a task', 'タスクを選択'), itemSelectionLabel: (_, item) => item.id, allItemsSelectionLabel: () => t('Select', '選択')}}
         columnDefinitions={[
           {id: 'id', header: t('Task', 'タスク'), minWidth: 280, cell: row => row.id},
           {id: 'definition', header: t('Task definition', 'タスク定義'), minWidth: 160, cell: row => row.definition},
@@ -85,10 +84,10 @@ export default function ECSWorkloads({region, request, onPending}) {
           {id: 'stop', header: t('Stop code', '停止コード'), minWidth: 170, cell: row => row.stopCode},
           {id: 'created', header: t('Created', '作成日時'), minWidth: 210, cell: row => row.created}]}/>
       <Button disabled={busy || !pickedTask || pickedTask.desired === 'STOPPED'} onClick={stop}>{t('Stop task', 'タスクを停止')}</Button>
-      <Table items={view.services} trackBy="arn" selectionType="single" selectedItems={pickedService ? [pickedService] : []}
+      <SelectableTable label={t('Select a service', 'サービスを選択')} rowName={item => item.name}
+        items={view.services} trackBy="arn" selectedItems={pickedService ? [pickedService] : []}
         header={<Header variant="h3" counter={'(' + view.services.length + ')'}>{t('Services', 'サービス')}</Header>}
         empty={t('No services', 'サービスはありません')} onSelectionChange={({detail}) => setPickedService(detail.selectedItems[0] || null)}
-        ariaLabels={{selectionGroupLabel: t('Select a service', 'サービスを選択'), itemSelectionLabel: (_, item) => item.name, allItemsSelectionLabel: () => t('Select', '選択')}}
         columnDefinitions={[
           {id: 'name', header: t('Name', '名前'), minWidth: 160, cell: row => row.name},
           {id: 'status', header: t('Status', 'ステータス'), minWidth: 110, cell: row => row.status},

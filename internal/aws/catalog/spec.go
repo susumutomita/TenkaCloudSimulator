@@ -1,6 +1,12 @@
 package catalog
 
-import "encoding/json"
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+)
 
 // Kind is the reviewed semantic role of one implemented official operation.
 type Kind string
@@ -27,8 +33,9 @@ const (
 // Lookup names the input member that identifies the resource (an ARN, name or
 // identifier as permitted by the official pattern). Fields limits which input
 // members an Update may change. Filters maps list-request members to stored
-// resource members compared for equality. ListValue selects the stored member
-// rendered when the official list output is a list of strings.
+// resource members, or dotted paths into them, compared for equality.
+// ListValue selects the stored member rendered when the official list output
+// is a list of strings.
 type Op struct {
 	Name string
 	// Handle implements a service-owned operation against its own state.
@@ -46,6 +53,10 @@ type Op struct {
 	// a copy of the document as it was stored and the new document, and merges
 	// nested members the request did not mention back into the new one.
 	Patch func(previous, document map[string]any) error
+	// Guard refuses a caller IAM already authorized, by permissions another
+	// service keeps on the resource. It runs on the row a Read, Update or
+	// Delete resolved, before anything about it is disclosed or changed.
+	Guard func(q *request, target row, parent *row) error
 	// Action is the documented IAM action when it differs from the
 	// operation name (for example budgets:ModifyBudget for CreateBudget).
 	Action    string
@@ -57,9 +68,9 @@ type Op struct {
 	Filters   map[string]string
 	ListValue string
 
-	// AuthorizeParent binds a child Read, Put, Create or List to its resolved
-	// parent's ARN. The child ARN remains an internal storage identity, not an
-	// IAM target.
+	// AuthorizeParent binds a child Read, Put, Create, Update or List to its
+	// resolved parent's ARN. The child ARN remains an internal storage
+	// identity, not an IAM target.
 	AuthorizeParent bool
 	// Ancestor names the input member that identifies the parent's own
 	// parent (for a destination under an ingestion, the app bundle). The
@@ -72,11 +83,25 @@ type Op struct {
 	// stops its children, as the service authorization reference lists both
 	// resource types for such operations.
 	AuthorizeChain bool
+	// Record runs in the transaction of a create, update or delete, after its
+	// checks and just before the row is written. It performs the effect of the
+	// change on other local state, stores service-owned rows about it (for
+	// example its operation) and may set members of the document. An error
+	// undoes all of it.
+	Record func(q *request, tx *sql.Tx, r *row) error
 	// CheckUpdate validates the authorized row's matching generation against
 	// the replacement in the update transaction and can read related rows.
 	CheckUpdate func(tx querier, previous, next row) error
 	// ListRequiresWildcard marks a list action whose IAM resource must be "*".
 	ListRequiresWildcard bool
+	// EveryParent lists the children of every parent in the Region, for an
+	// official list of child resources whose request names no parent.
+	EveryParent bool
+	// Keep reports whether a list request selects a stored document, for a
+	// filter Filters cannot express. Accept names the members it reads.
+	Keep func(input, document map[string]any) bool
+	// Children creates child resources from a list member of a create request.
+	Children *Children
 	// Described publishes a native List handler in the console descriptors,
 	// which otherwise leave out every operation that has a Handle. The
 	// handler must serve the official list shape and its own token member.
@@ -85,6 +110,17 @@ type Op struct {
 	// when the service authorization reference gives it a resource other than
 	// the new resource's own ARN. It receives that ARN and returns the target.
 	AuthorizeResource func(q *request, own string) string
+	// PassRoles lists the input members, as paths written like the keys of
+	// Resource.Refs, that hold role ARNs the caller hands to the service. The
+	// caller must be allowed iam:PassRole on each of them.
+	PassRoles []string
+	// AuthorizeEach returns, in place of AuthorizeResource, every ARN the
+	// request must be allowed on, for an operation whose reference entry
+	// lists more than one resource type.
+	AuthorizeEach func(q *request) []string
+	// EveryRegion makes a List answer with the resources of every Region, for
+	// a relation of a Global kind that reaches regional resources.
+	EveryRegion bool
 	// Touch lists stored members set to the current time by this operation.
 	Touch []string
 	// Set assigns fixed values to stored members after a successful mutation,
@@ -163,6 +199,33 @@ func Failure(code, message string) error {
 	return &fault{kind: "validation", code: code, message: message}
 }
 
+// ControlError is a refusal of an operator-only simulator control, which is
+// not an AWS API; Status is the HTTP status the control answers with.
+type ControlError struct {
+	Status  int
+	Message string
+}
+
+func (e *ControlError) Error() string { return e.Message }
+
+func controlRefusal(status int, format string, args ...any) error {
+	return &ControlError{Status: status, Message: fmt.Sprintf(format, args...)}
+}
+
+// dryRunAnswer is the documented answer to a dry run whose checks returned
+// err: UnauthorizedOperation for a denied caller, any other refusal as it is,
+// and DryRunOperation when the request would have been accepted.
+func dryRunAnswer(err error) error {
+	var refusal *fault
+	if errors.As(err, &refusal) && refusal.kind == "denied" {
+		return &fault{kind: "missing", code: "UnauthorizedOperation", message: "The caller lacks permission for this dry run."}
+	}
+	if err != nil {
+		return err
+	}
+	return &fault{kind: "missing", code: "DryRunOperation", message: "The request would have been accepted; nothing was changed."}
+}
+
 // Resource describes one resource kind owned by a service specification.
 type Resource struct {
 	Kind string
@@ -202,6 +265,14 @@ type Resource struct {
 	// ProjectResponse adjusts the shallow copy used to encode a resource.
 	// It must copy any nested values it changes; stored state is read-only here.
 	ProjectResponse func(document map[string]any)
+	// At derives what the passage of time has made of a stored document. Every
+	// read, list, filter and update of the resource sees the document as it is
+	// at the engine clock, so no operation can answer from an outdated state.
+	At func(document map[string]any, now time.Time)
+	// Supplied returns the documents of a resource that AWS owns and no
+	// operation creates: the records of the file the operator named at
+	// start-up. The kind has no stored rows, and only reads and lists bind to it.
+	Supplied func(cfg *Config) []map[string]any
 	// Cascade deletes children with this resource; otherwise deletion with
 	// live children is refused.
 	Cascade bool
@@ -211,10 +282,15 @@ type Resource struct {
 	// for each element of a list (Policy.RuleGroupReferences[].ResourceArn,
 	// DatasetArns[]).
 	Refs map[string]string
+	// RefIDs is Refs for members that hold the target's identifier instead of
+	// its ARN. The target lives in the Region of the request, or in the
+	// partition-wide scope when its kind is Global.
+	RefIDs map[string]string
 	// CheckRef checks service-specific compatibility with the resolved reference
 	// before a write and again in the transaction that commits the reference.
+	// It may copy fixed members of the target into the document.
 	CheckRef func(region, account string, document map[string]any, target row) error
-	// InUse refuses deleting this resource while a Refs member of another
+	// InUse refuses deleting this resource while a Refs or RefIDs member of another
 	// live resource of the service names it; the value is the official
 	// exception code reported (the dependents family when the operation
 	// does not model it).
@@ -222,6 +298,10 @@ type Resource struct {
 	// InUseMessage optionally supplies a static public refusal instead of
 	// including the names of related resources in the dependency error.
 	InUseMessage string
+	// Global marks a partition-wide kind of a service whose other kinds are
+	// regional (Direct Connect gateways): every Region reads and changes the
+	// same resources, and their ARNs omit the region.
+	Global bool
 	// Singleton resources have exactly one instance per region (account
 	// settings). Reads without a stored instance return the Generate
 	// defaults; Put and Update store it.
@@ -244,11 +324,28 @@ type Resource struct {
 	// create request carrying tags must also be allowed to perform on the
 	// new resource, for example TagResource.
 	TagOnCreate string
+	// CreateAction and DeleteAction name the IAM actions (without the service
+	// prefix) that creating and deleting the parent must also be allowed to
+	// perform on each child of this kind, for a kind that Children creates
+	// and that only the deletion of its parent removes.
+	CreateAction string
+	DeleteAction string
 	// Beside lists input members stored with the resource outside its
 	// official shape (for example a FirewallPolicy body beside the
 	// FirewallPolicyResponse metadata); an output returns one in its
 	// top-level member of the same name.
 	Beside []string
+}
+
+// globalScope is the storage region of Global services and Global kinds.
+const globalScope = "aws-global"
+
+// scope is the storage region of a kind for a request resolved to region.
+func (s *Service) scope(kind, region string) string {
+	if res := s.resource(kind); res != nil && res.Global {
+		return globalScope
+	}
+	return region
 }
 
 func (r *Resource) liveLimit() int {

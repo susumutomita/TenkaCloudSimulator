@@ -52,6 +52,9 @@ type request struct {
 	useErr error
 	// ancestorRow is the row an operation's Ancestor member resolved to.
 	ancestorRow *row
+	// owner is the new parent of the child that childRows prepares; its row is
+	// not stored yet.
+	owner *row
 	// cacheErr records an ElastiCache row whose lifecycle could not be evaluated.
 	cacheErr error
 	// docdbErr records a DocumentDB record whose lifecycle could not be read.
@@ -60,6 +63,9 @@ type request struct {
 	lexErr error
 	// lexAliases holds the aliases DeleteBot authorized lex:DeleteBotAlias on.
 	lexAliases []string
+	// guardDutyRefused names the stored GuardDuty filter that keeps recorded
+	// events from becoming findings.
+	guardDutyRefused error
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -145,10 +151,18 @@ func (q *request) execute() (map[string]any, error) {
 			}
 		}
 	}
-	// The service authorization reference lists iam:PassRole for the Greengrass service role.
-	if q.b.spec.Model == ggModel && q.op.Name == "AssociateServiceRoleToAccount" {
-		if err := q.authorizeAction("iam:PassRole", dataText(q.input["roleArn"])); err != nil {
+	// The service authorization reference lists iam:PassRole for the Greengrass
+	// service role and for the role of AWS IoT Device Defender audits.
+	if role, sent := q.input["roleArn"].(string); sent && (q.b.spec.Model == ggModel && q.op.Name == "AssociateServiceRoleToAccount" || q.b.spec.Model == "iot" && q.op.Name == "UpdateAccountAuditConfiguration") {
+		if err := q.authorizeAction("iam:PassRole", role); err != nil {
 			return nil, err
+		}
+	}
+	for _, path := range q.op.PassRoles {
+		for _, role := range refValues(q.input, path) {
+			if err := q.authorizeAction("iam:PassRole", role); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if q.b.spec.Model == "appflow" {
@@ -168,6 +182,11 @@ func (q *request) execute() (map[string]any, error) {
 	}
 	if q.b.spec.Model == "ssm-incidents" && (q.op.Name == "CreateResponsePlan" || q.op.Name == "UpdateResponsePlan") {
 		if err := q.incidentsPassRole(); err != nil {
+			return nil, err
+		}
+	}
+	if q.b.spec.Model == amModel {
+		if err := q.amCollect(); err != nil {
 			return nil, err
 		}
 	}
@@ -395,6 +414,9 @@ func (q *request) passive(key string) bool {
 	if key == q.op.Lookup || key == q.op.Parent || q.op.Ancestor != "" && key == q.op.Ancestor || key == q.op.Names || key == q.op.Token || key == strings.Split(q.op.Lookup, ".")[0] {
 		return true
 	}
+	if q.op.Children != nil && key == q.op.Children.Member {
+		return true
+	}
 	for _, member := range q.op.LookupAlt {
 		if key == member {
 			return true
@@ -447,17 +469,17 @@ func (q *request) checkRefsIn(db querier, res *Resource, document map[string]any
 	if err := q.checkPCSQueueReferences(db, res, document); err != nil {
 		return err
 	}
-	paths := make([]string, 0, len(res.Refs))
-	for path := range res.Refs {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
-	for _, path := range paths {
-		kind := res.Refs[path]
-		for _, arn := range refValues(document, path) {
-			found, err := findARN(db, q.b.spec.Model, arn)
-			if errors.Is(err, sql.ErrNoRows) || err == nil && found.Kind != kind {
-				return &fault{kind: "notfound", message: fmt.Sprintf("The referenced %s %s does not exist.", kind, arn)}
+	for _, ref := range res.references() {
+		for _, value := range refValues(document, ref.path) {
+			var found row
+			var err error
+			if ref.byID {
+				found, err = findBy(db, q.b.spec.Model, q.b.spec.scope(ref.kind, q.region), ref.kind, "", value, "id")
+			} else {
+				found, err = findARN(db, q.b.spec.Model, value)
+			}
+			if errors.Is(err, sql.ErrNoRows) || err == nil && found.Kind != ref.kind {
+				return &fault{kind: "notfound", message: fmt.Sprintf("The referenced %s %s does not exist.", ref.kind, value)}
 			}
 			if err != nil {
 				return err
@@ -470,6 +492,33 @@ func (q *request) checkRefsIn(db querier, res *Resource, document map[string]any
 		}
 	}
 	return nil
+}
+
+// reference is one declared Refs or RefIDs member of a resource.
+type reference struct {
+	path, kind string
+	byID       bool
+}
+
+// names is the identity of the target that the reference holds.
+func (r reference) names(target row) string {
+	if r.byID {
+		return target.ID
+	}
+	return target.ARN
+}
+
+// references lists the declared references of a kind, ordered by path.
+func (res *Resource) references() []reference {
+	out := make([]reference, 0, len(res.Refs)+len(res.RefIDs))
+	for path, kind := range res.Refs {
+		out = append(out, reference{path: path, kind: kind})
+	}
+	for path, kind := range res.RefIDs {
+		out = append(out, reference{path: path, kind: kind, byID: true})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
+	return out
 }
 
 // refValues returns the strings a reference path names in a document: a
@@ -515,13 +564,13 @@ func (q *request) referenced(tx *sql.Tx, res *Resource, r row) error {
 		return nil
 	}
 	for _, other := range q.b.spec.Resources {
-		var paths []string
-		for path, kind := range other.Refs {
-			if kind == res.Kind {
-				paths = append(paths, path)
+		var refs []reference
+		for _, ref := range other.references() {
+			if ref.kind == res.Kind {
+				refs = append(refs, ref)
 			}
 		}
-		if len(paths) == 0 {
+		if len(refs) == 0 {
 			continue
 		}
 		rows, err := listKind(tx, r.Service, other.Kind)
@@ -529,8 +578,8 @@ func (q *request) referenced(tx *sql.Tx, res *Resource, r row) error {
 			return err
 		}
 		for _, candidate := range rows {
-			for _, path := range paths {
-				if slices.Contains(refValues(candidate.Document, path), r.ARN) {
+			for _, ref := range refs {
+				if slices.Contains(refValues(candidate.Document, ref.path), ref.names(r)) {
 					message := res.InUseMessage
 					if message == "" {
 						message = fmt.Sprintf("The %s %s is still referenced by the %s %s.", res.Kind, r.Name, other.Kind, candidate.Name)
@@ -554,6 +603,14 @@ func (q *request) authorize(resource string) error {
 		if err := q.fisAuthorizeActions(); err != nil {
 			return err
 		}
+	}
+	if q.op.AuthorizeEach != nil {
+		for _, arn := range q.op.AuthorizeEach(q) {
+			if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), arn); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	if q.op.AuthorizeResource != nil {
 		resource = q.op.AuthorizeResource(q, resource)
@@ -648,7 +705,7 @@ func (op *Op) action() string {
 }
 
 func (q *request) arnRegion() string {
-	if q.b.spec.Global {
+	if q.region == globalScope {
 		return ""
 	}
 	return q.region
@@ -679,8 +736,11 @@ func (q *request) formatARN(res *Resource, id, name string, parent *row) string 
 
 // parentRow resolves the parent identified by the operation's parent member.
 func (q *request) parentRow(res *Resource) (*row, error) {
-	if res.Parent == "" {
+	if res.Parent == "" || q.op.EveryParent {
 		return nil, nil
+	}
+	if q.owner != nil {
+		return q.owner, nil
 	}
 	identifier, _ := q.input[q.op.Parent].(string)
 	parentRes := q.b.spec.resource(res.Parent)
@@ -803,6 +863,8 @@ func (q *request) lookup() (row, *row, error) {
 		if err == nil && (found.Region != q.region || found.Kind != res.Kind) {
 			err = sql.ErrNoRows
 		}
+	} else if res.Supplied != nil {
+		found, err = suppliedRow(q.current(res, nil), func(r row) bool { return r.ARN == identifier || r.ID == identifier })
 	} else if res.IdentityOnly {
 		found, err = findIdentity(q.e.store.db, q.b.spec.Model, q.region, res.Kind, parentID(parent), identifier)
 	} else if q.op.By != "" {
@@ -822,6 +884,9 @@ func (q *request) lookup() (row, *row, error) {
 			}
 		}
 		return r, parent, nil
+	}
+	if err == nil {
+		res.advance(found, q.now())
 	}
 	if err == nil && !q.matches(found) {
 		// A Match mismatch is a missing resource: answer before the stored ARN
@@ -850,6 +915,11 @@ func (q *request) lookup() (row, *row, error) {
 	}
 	if err := q.authorizeTarget(target, parent); err != nil {
 		return row{}, nil, err
+	}
+	if q.op.Guard != nil {
+		if err := q.op.Guard(q, found, parent); err != nil {
+			return row{}, nil, err
+		}
 	}
 	return pcsEffective(found, q.now()), parent, nil
 }
@@ -1084,7 +1154,13 @@ func (q *request) prepareCreate(ecsRevision int) (row, *row, error) {
 	if err != nil {
 		return row{}, nil, err
 	}
+	// Creation tags are a member of the request, or of the structure From names.
+	tagsShape := inputShape
 	tagsMember := q.tagMember(q.official.Input)
+	if tagsMember == "" && q.op.From != "" {
+		from := inputShape.Members[q.op.From].Shape
+		tagsShape, tagsMember = q.b.model.shape(from), q.tagMember(from)
+	}
 	tokenMember := idempotencyMember(inputShape)
 	name := ""
 	document := map[string]any{}
@@ -1123,8 +1199,8 @@ func (q *request) prepareCreate(ecsRevision int) (row, *row, error) {
 	}
 	tags := map[string]string{}
 	if tagsMember != "" {
-		if value, ok := q.input[tagsMember]; ok {
-			tags = q.tagsFrom(inputShape.Members[tagsMember].Shape, value)
+		if value, ok := members[tagsMember]; ok {
+			tags = q.tagsFrom(tagsShape.Members[tagsMember].Shape, value)
 		}
 	}
 	if len(tags) > q.tagLimit() {
@@ -1238,6 +1314,10 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	children, err := q.childRows(&r)
+	if err != nil {
+		return nil, err
+	}
 	tagARN := r.ARN
 	if r.Service == thinClientModel {
 		if token, _ := q.input[tokenMember].(string); token != "" {
@@ -1266,8 +1346,8 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
-	if r.Service == "chatbot" && r.Kind == "chimeWebhookConfiguration" {
-		if err := q.grafanaPassRole(r.Document["IamRoleArn"]); err != nil {
+	if r.Service == "chatbot" {
+		if err := q.chatbotCreating(r); err != nil {
 			return nil, err
 		}
 	}
@@ -1349,6 +1429,7 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			if err != nil {
 				return nil, &fault{kind: "conflict", message: "The resource created with this client token no longer exists."}
 			}
+			res.advance(existing, q.now())
 			if r.Service == thinClientModel && tagARN != arn {
 				// A concurrent request won the token. Release the transaction
 				// before asking IAM about the environment that actually won.
@@ -1375,9 +1456,6 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		if err := res.CheckCreate(tx, r); err != nil {
 			return nil, err
 		}
-	}
-	if err := q.glsApplicationContent(tx, &r); err != nil {
-		return nil, err
 	}
 	if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
 		return nil, err
@@ -1412,8 +1490,18 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if q.op.Record != nil {
+		if err := q.op.Record(q, tx, &r); err != nil {
+			return nil, err
+		}
+	}
 	if err := insertNewResource(tx, res, &r, parent); err != nil {
 		return nil, err
+	}
+	for i := range children {
+		if err := insertNewResource(tx, q.b.spec.resource(children[i].Kind), &children[i], &r); err != nil {
+			return nil, err
+		}
 	}
 	if stream != nil {
 		if err := q.bindFirehose(tx, r, *stream); err != nil {
@@ -1732,8 +1820,8 @@ func (q *request) update() (map[string]any, error) {
 			return nil, err
 		}
 	}
-	if r.Service == "chatbot" && r.Kind == "chimeWebhookConfiguration" {
-		if err := q.grafanaPassRole(q.input["IamRoleArn"]); err != nil {
+	if r.Service == "chatbot" {
+		if err := q.chatbotUpdating(r); err != nil {
 			return nil, err
 		}
 	}
@@ -1786,6 +1874,7 @@ func (q *request) update() (map[string]any, error) {
 				return err
 			}
 			if err == nil && previous.Seq == r.Seq && previous.Generation == r.Generation {
+				res.advance(previous, q.now())
 				if err := q.op.CheckUpdate(tx, previous, r); err != nil {
 					return err
 				}
@@ -1799,6 +1888,7 @@ func (q *request) update() (map[string]any, error) {
 			// A concurrent update/delete/recreation still receives the existing
 			// CAS failure from updateRow; never validate against a new generation.
 			if err == nil && previous.Seq == r.Seq && previous.Generation == r.Generation {
+				res.advance(previous, q.now())
 				if err := q.op.CheckReplacement(previous.Document, r.Document); err != nil {
 					return err
 				}
@@ -1879,6 +1969,11 @@ func (q *request) update() (map[string]any, error) {
 			}
 		}
 		q.curDocument(r)
+		if q.op.Record != nil {
+			if err := q.op.Record(q, tx, &r); err != nil {
+				return err
+			}
+		}
 		if err := updateRow(tx, r); err != nil {
 			return err
 		}
@@ -1894,10 +1989,21 @@ func (q *request) update() (map[string]any, error) {
 func (q *request) beginMutation() (*sql.Tx, error) {
 	q.conductorChecks = nil
 	q.waWrites = waWrites{}
-	if q.ctx == nil {
-		return q.e.store.db.Begin()
+	ctx := q.ctx
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	return q.e.store.db.BeginTx(q.ctx, nil)
+	tx, err := q.e.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	if q.b != nil && q.b.spec.Model == "guardduty" {
+		if err := q.guardDutyEvaluate(tx); err != nil {
+			_ = tx.Rollback()
+			return nil, err
+		}
+	}
+	return tx, nil
 }
 
 // database/sql checks its own child context at Commit. Its notification may
@@ -1932,8 +2038,9 @@ func (q *request) commit(change func(*sql.Tx) error) error {
 		}
 		if strings.Contains(err.Error(), "exactly one") {
 			lost := &fault{kind: "conflict", message: "The resource changed concurrently; read it again before retrying."}
-			// AppSync models ConcurrentModificationException (HTTP 409) on its writes.
-			if q.b.spec.Model == "appsync" {
+			// AppSync (HTTP 409) and WorkSpaces Applications model
+			// ConcurrentModificationException on their writes.
+			if q.b.spec.Model == "appsync" || q.b.spec.Model == "appstream" {
 				lost.code = "ConcurrentModificationException"
 			}
 			return lost
@@ -1983,6 +2090,9 @@ func (q *request) remove() (map[string]any, error) {
 		return nil, err
 	}
 	kinds := q.children(res)
+	if err := q.authorizeChildDeletion(r, kinds); err != nil {
+		return nil, err
+	}
 	err = q.commit(func(tx *sql.Tx) error {
 		if q.op.CheckDelete != nil || q.op.CheckInUse != nil {
 			current, err := findARN(tx, r.Service, r.ARN)
@@ -2063,6 +2173,11 @@ func (q *request) remove() (map[string]any, error) {
 			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_reviews WHERE workload=?)", r.ARN)
 			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_detached_reviews WHERE workload=?)", r.ARN)
 			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_milestones WHERE workload=?)", r.ARN)
+		}
+		if q.op.Record != nil {
+			if err := q.op.Record(q, tx, &r); err != nil {
+				return err
+			}
 		}
 		return deleteRow(tx, r)
 	})
@@ -2203,10 +2318,18 @@ func (q *request) list() (map[string]any, error) {
 	} else if err := q.authorize(listResource); err != nil {
 		return nil, err
 	}
-	rows, err := list(q.readStore(), q.b.spec.Model, q.region, res.Kind, parentID(parent))
+	var rows []row
+	if q.op.EveryRegion {
+		rows, err = listKind(q.readStore(), q.b.spec.Model, res.Kind)
+	} else if q.op.EveryParent {
+		rows, err = listRegion(q.readStore(), q.b.spec.Model, q.region, res.Kind)
+	} else {
+		rows, err = list(q.readStore(), q.b.spec.Model, q.region, res.Kind, parentID(parent))
+	}
 	if err != nil {
 		return nil, err
 	}
+	rows = q.current(res, rows)
 	if q.isECSTaskDefinition() {
 		return q.listECSRevisions(rows, parent, inputToken, outputToken, limitKey, limit)
 	}
@@ -2222,6 +2345,9 @@ func (q *request) list() (map[string]any, error) {
 		if appFlowProfileList && !appFlowProfileNamed(r.Name, q.input["connectorProfileNames"]) {
 			continue
 		}
+		if q.op.Keep != nil && !q.op.Keep(q.input, r.Document) {
+			continue
+		}
 		if connectFlows && !connectFlowTyped(r.Document, q.input["ContactFlowTypes"]) {
 			continue
 		}
@@ -2233,7 +2359,7 @@ func (q *request) list() (map[string]any, error) {
 			miDatastoreStatus(document, q.now())
 		}
 		for member, stored := range q.op.Filters {
-			if want, ok := q.input[member]; ok && fmt.Sprint(document[stored]) != fmt.Sprint(want) {
+			if want, ok := q.input[member]; ok && fmt.Sprint(lookupPath(document, stored)) != fmt.Sprint(want) {
 				keep = false
 			}
 		}
@@ -2273,7 +2399,9 @@ func (q *request) list() (map[string]any, error) {
 				continue
 			}
 			if match == nil {
-				return nil, &fault{kind: "notfound", message: fmt.Sprintf("The %s %s does not exist.", res.Kind, identifier)}
+				// The code applies when the operation models an error named after
+				// the resource (DataRepositoryAssociationNotFound).
+				return nil, &fault{kind: "notfound", code: res.Shape + "NotFound", message: fmt.Sprintf("The %s %s does not exist.", res.Kind, identifier)}
 			}
 			selected = append(selected, *match)
 		}
@@ -2527,7 +2655,7 @@ func (q *request) tagged() (row, error) {
 	if err := q.authorize(found.ARN); err != nil {
 		return row{}, err
 	}
-	if found.Region != q.region {
+	if found.Region != q.b.spec.scope(found.Kind, q.region) {
 		// Tagging stays inside the request's regional scope, like reads.
 		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
 	}
@@ -2574,10 +2702,14 @@ func parentAlive(tx *sql.Tx, parent *row) error {
 }
 
 // tagLimit is the per-resource tag limit: the simulator's 50, or the TagMap
-// maximum of the official model for a service that serves it (Clean Rooms).
+// maximum of the official model for a service that serves it (Clean Rooms and
+// Control Tower).
 func (q *request) tagLimit() int {
-	if q.b.spec.Model == crService {
+	switch q.b.spec.Model {
+	case crService:
 		return crTagLimit
+	case "controltower":
+		return ctMaxTags
 	}
 	return maxTagsPerResource
 }

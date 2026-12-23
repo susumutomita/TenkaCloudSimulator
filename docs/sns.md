@@ -14,7 +14,7 @@ simulator runs with `--state`.
 | CreateTopic | Idempotent like real SNS. `Name` plus `Attributes.entry.N` for `DisplayName` and `FifoTopic` only. FIFO names must end in `.fifo`. |
 | ListTopics | Per region, scoped `NextToken` pagination bound to operation, region and topic (page size 100). |
 | GetTopicAttributes | TopicArn, Owner, DisplayName, subscription counts, FifoTopic, and the exact Policy string when configured. |
-| SetTopicAttributes | Set the Policy attribute on an existing Standard topic for the notification service described below. |
+| SetTopicAttributes | Set the Policy attribute on an existing Standard topic for the services described below. |
 | DeleteTopic | Removes the topic, subscriptions, messages and all delivery records in one transaction, including history from removed subscriptions. A valid, authorized deletion of an absent topic succeeds without changing state; retries are idempotent. |
 | Subscribe | Protocols: sqs, http, https, email, email-json, sms, lambda, application, firehose. SQS requires a same-region Standard queue and caller SendMessage permission. Duplicate (topic, protocol, endpoint) returns the existing subscription. |
 | GetSubscriptionAttributes | Read the retained subscription by ARN in the selected region, with IAM on its topic. |
@@ -43,12 +43,18 @@ These are local simulator limits and do not claim AWS quotas or process RSS. Err
 unimplemented operations (HTTP 400), `NotFound` (404),
 `AuthorizationError` (403), `LimitExceededException` (409).
 
-## CodeStar Notifications topic policies
+<a id="codestar-notifications-topic-policies"></a>
+
+## Service topic policies
 
 On an existing Standard topic, send an authenticated SNS Query
 `SetTopicAttributes` with its `TopicArn`, `AttributeName=Policy` and a JSON
-policy string in `AttributeValue`. The AWS notification guide uses this
-statement for an existing topic:
+policy string in `AttributeValue`. A policy grants access to the two services
+that publish on local topics: `codestar-notifications.amazonaws.com`
+([CodeStar Notifications](aws-codestar-notifications.md)) and
+`social-messaging.amazonaws.com`
+([AWS End User Messaging Social](aws-socialmessaging.md#receiving)). The AWS
+notification guide uses this statement for an existing topic:
 
 ```json
 {"Version":"2008-10-17","Statement":[{"Sid":"AWSCodeStarNotifications_publish","Effect":"Allow","Principal":{"Service":["codestar-notifications.amazonaws.com"]},"Action":"SNS:Publish","Resource":"arn:aws:sns:us-east-1:000000000000:events"}]}
@@ -62,7 +68,8 @@ created topic with the same ARN starts without a policy.
 
 The document accepts versions `2008-10-17` and `2012-10-17`. `Statement` can
 be an object or a list of one to eight objects. Each statement applies only
-to the exact local topic ARN, service principal and publish action shown above.
+to the exact local topic ARN, one of the two service principals and the publish
+action shown above. It decides for its own service only.
 The three values accept either a string or a singleton string list. Action
 names are ASCII case-insensitive. Optional document `Id` and statement `Sid`
 contain 1–128 bytes of printable UTF-8. Statement identifiers must be unique.

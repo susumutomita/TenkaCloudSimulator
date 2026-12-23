@@ -38,8 +38,8 @@ test('only an ingestion of the selected Region with the list operation bound get
 });
 
 test('rows keep only members of the ingestion they belong to',()=>{
-  assert.deepEqual(destinationRow(s3,ingestion),{arn:d1,id:'33333333-3333-4333-8333-333333333333',target:'Amazon S3',name:'audit/okta',schema:'ocsf',format:'json'});
-  assert.deepEqual(destinationRow(stream,ingestion),{arn:d2,id:'44444444-4444-4444-8444-444444444444',target:'Amazon Data Firehose',name:'audit-stream',schema:'raw',format:'parquet'});
+  assert.deepEqual(destinationRow(s3,ingestion),{arn:d1,id:'33333333-3333-4333-8333-333333333333',target:'Amazon S3',name:'audit/okta',schema:'ocsf',format:'json',status:'',reason:''});
+  assert.deepEqual(destinationRow({...stream,status:'Failed',statusReason:'S3 only'},ingestion),{arn:d2,id:'44444444-4444-4444-8444-444444444444',target:'Amazon Data Firehose',name:'audit-stream',schema:'raw',format:'parquet',status:'Failed',reason:'S3 only'});
   assert.equal(destinationRow({arn:d1},ingestion).target,'');
   for(const bad of [null,{},{...s3,arn:'arn:aws:appfabric:us-east-1:000000000000:appbundle/x/ingestion/y/ingestiondestination/z'},{...s3,ingestionArn:'arn:other'},
     {...s3,destinationConfiguration:{auditLog:{destination:{}}}},{...s3,arn:d1+'x'}])
@@ -92,7 +92,7 @@ async function mountCatalog(request) {
   let slots=[], cursor=0, effects=[];
   const same=(a,b)=>a&&b&&a.length===b.length&&a.every((x,i)=>Object.is(x,b[i]));
   const react={
-    createElement:(type,props,...children)=>type?.name==='CatalogViewBody'?type({...props,children}):{type,props:{...props,children:children.flat(Infinity)}},
+    createElement:(type,props,...children)=>['CatalogViewBody','SelectableTable'].includes(type?.name)?type({...props,children}):{type,props:{...props,children:children.flat(Infinity)}},
     Fragment:'fragment',
     useState(initial){const i=cursor++;if(!slots[i])slots[i]={value:typeof initial==='function'?initial():initial};return [slots[i].value,v=>{slots[i].value=typeof v==='function'?v(slots[i].value):v}]},
     useRef(value){const i=cursor++;return slots[i]||(slots[i]={current:value})},

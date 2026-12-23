@@ -10,6 +10,7 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {selectWhenIdle} from './idle-selection.mjs';
@@ -108,7 +109,8 @@ export default function DataPipelinePanel({region, request, onPending}) {
         <FormField label={t('Unique ID', '一意の ID')}><Input value={uniqueId} disabled={busy} onChange={({detail}) => setUniqueId(detail.value)}/></FormField>
         <Box margin={{top: 'l'}}><Button variant="primary" disabled={busy || !name || !uniqueId} onClick={create}>{t('Create pipeline', 'パイプラインを作成')}</Button></Box>
       </SpaceBetween>
-      <Table items={rows} selectionType="single" selectedItems={chosen} onSelectionChange={({detail}) => select(detail.selectedItems)} isItemDisabled={() => busy} trackBy="id"
+      <SelectableTable label={t('Data Pipelines', 'Data Pipeline')} rowName={item => item.name + ' ' + item.id}
+        items={rows} selectedItems={chosen} onSelectionChange={({detail}) => select(detail.selectedItems)} isItemDisabled={() => busy} trackBy="id"
         empty={<Box textAlign="center">{t('No pipelines', 'パイプラインはありません')}</Box>}
         columnDefinitions={[
           {id: 'name', header: t('Name', '名前'), cell: item => item.name, minWidth: 160},

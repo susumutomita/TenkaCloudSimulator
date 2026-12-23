@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/codestarnotifications"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 )
@@ -207,13 +208,36 @@ func NewNotificationRules(db *sql.DB) (*codestarnotifications.Store, error) {
 }
 
 func (g *Gateway) DeliverNotifications(ctx context.Context) {
-	g.Notifications.RunWorker(ctx, func(ctx context.Context, tx *sql.Tx, topicARN, body string, allowQueue func(string) error) (string, error) {
-		var topic SNSTopic
-		err := tx.QueryRowContext(ctx, "SELECT region,name,arn,display_name,fifo,created FROM aws_sns_topics WHERE arn=?", topicARN).
-			Scan(&topic.Region, &topic.Name, &topic.ARN, &topic.DisplayName, &topic.FIFO, &topic.CreatedAt)
-		if err != nil {
-			return "", err
-		}
-		return snsPublishQueuesTx(tx, topic, body, "", allowQueue)
-	})
+	g.Notifications.RunWorker(ctx, snsServicePublishTx)
+}
+
+// snsServicePublishTx publishes a message of an AWS service on a topic, with
+// its queue receipts, inside the caller's transaction.
+func snsServicePublishTx(ctx context.Context, tx *sql.Tx, topicARN, body string, allowQueue func(string) error) (string, error) {
+	var topic SNSTopic
+	err := tx.QueryRowContext(ctx, "SELECT region,name,arn,display_name,fifo,created FROM aws_sns_topics WHERE arn=?", topicARN).
+		Scan(&topic.Region, &topic.Name, &topic.ARN, &topic.DisplayName, &topic.FIFO, &topic.CreatedAt)
+	if err != nil {
+		return "", err
+	}
+	return snsPublishQueuesTx(tx, topic, body, "", allowQueue)
+}
+
+// LocalSocialEventPublish publishes one AWS End User Messaging Social event on
+// a Standard topic whose policy allows the service. SQS queue policies are not
+// implemented, so the operator who supplies the message authorizes the fanout.
+func LocalSocialEventPublish(ctx context.Context, tx *sql.Tx, topicARN, event string) (string, error) {
+	_, allowed, err := snsServiceTopicGrant(ctx, tx, topicARN, snsSocialService)
+	if err == nil && !allowed {
+		return "", &catalog.EventDeliveryFailure{Reason: "The topic policy does not allow " + snsSocialService + " to publish (SNS:Publish)."}
+	}
+	id := ""
+	if err == nil {
+		id, err = snsServicePublishTx(ctx, tx, topicARN, event, func(string) error { return nil })
+	}
+	var refused ssmFailure
+	if errors.As(err, &refused) {
+		return "", &catalog.EventDeliveryFailure{Reason: refused.code + ": " + refused.message}
+	}
+	return id, err
 }

@@ -42,6 +42,8 @@ type Config struct {
 	// AuditManagerS3 reads manual evidence objects and writes assessment
 	// reports in the native S3 store inside the request's transaction.
 	AuditManagerS3 B2BIObjects
+	// SignerS3 reads the source and writes the signed object of an AWS Signer job.
+	SignerS3 SignerObjects
 
 	// Macie reads the native S3 store for Amazon Macie classification jobs
 	// and the bucket inventory.
@@ -81,7 +83,12 @@ type Config struct {
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
-	EventQueueSend     func(ctx context.Context, tx *sql.Tx, region, queue, body string) (string, error)
+	EventQueueSend func(ctx context.Context, tx *sql.Tx, region, queue, body string) (string, error)
+	// SocialEventPublish publishes one AWS End User Messaging Social event on a
+	// Standard SNS topic whose policy allows the service to publish, inside the
+	// caller's transaction, and returns the SNS message ID. A topic that cannot
+	// take the event is an *EventDeliveryFailure.
+	SocialEventPublish func(ctx context.Context, tx *sql.Tx, topicARN, event string) (string, error)
 	ApplicationScaling func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 	// Cloud9SessionUserID resolves only an issued same-team session for a live
 	// local IAM role generation in the environment transaction.
@@ -99,10 +106,24 @@ type Config struct {
 	HealthEvents *HealthEventsCatalog
 	// TrustedAdvisor holds the operator-supplied synthetic checks, recommendations and resources. nil means none.
 	TrustedAdvisor *TrustedAdvisorData
+	// TrustedAdvisorFacts reads, inside the caller's transaction, the native
+	// security groups and buckets that the evaluated Trusted Advisor checks
+	// cover. nil serves no evaluated check.
+	TrustedAdvisorFacts func(context.Context, *sql.Tx) (TrustedAdvisorFacts, error)
 	// ComputeOptimizer holds the operator-supplied synthetic recommendations. nil means none.
 	ComputeOptimizer *ComputeOptimizerFixture
+	// AppFabric holds the operator-supplied synthetic application tenants and
+	// their audit records. nil means none.
+	AppFabric *AppFabricTenants
+	// AppFabricS3 writes delivered audit logs into the native S3 store inside
+	// the request's transaction.
+	AppFabricS3 B2BIObjects
 	// Artifact holds the operator-supplied synthetic reports and customer agreements. nil means none.
 	Artifact *ArtifactCatalog
+	// GroundStation holds the operator-supplied synthetic satellites and ground stations. nil means none.
+	GroundStation *GroundStationData
+	// ChatbotWorkspaces holds the operator-declared synthetic Slack workspaces and Microsoft Teams teams.
+	ChatbotWorkspaces ChatbotWorkspaces
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
 	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
 	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
@@ -128,11 +149,19 @@ type Config struct {
 	// ShieldResource reports whether a CloudFront distribution, Route 53 hosted
 	// zone or Application Load Balancer named by ARN exists in the native store.
 	ShieldResource func(ctx context.Context, tx *sql.Tx, kind, arn string) (bool, error)
+	// LoadBalancerHealth reports what the native target health checks last
+	// recorded for an Application Load Balancer. observed is false for one that
+	// was never checked or is not in the native store.
+	LoadBalancerHealth func(ctx context.Context, tx *sql.Tx, arn string) (healthy, observed bool, err error)
 	// FirewallManagerResources lists the ARNs of the native load balancers of a
 	// Region, or of the native CloudFront distributions, that a Firewall
 	// Manager policy of that resource type covers.
 	FirewallManagerResources func(ctx context.Context, tx *sql.Tx, resourceType, region string) ([]string, error)
-	KMSKey                   func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
+	// ZonalShiftResources lists, in Seq order, the native load balancers of a
+	// Region that have Availability Zones. Without it no resource is managed
+	// for zonal shifts.
+	ZonalShiftResources func(ctx context.Context, tx *sql.Tx, region string) ([]ZonalResource, error)
+	KMSKey              func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
 	// AppFlowTransfer copies S3 objects for an on-demand AppFlow run inside the caller's transaction.
 	AppFlowTransfer func(context.Context, *sql.Tx, AppFlowCopy) (AppFlowCopied, error)
 
@@ -185,6 +214,9 @@ type Config struct {
 	// A2IOutput writes one Augmented AI output.json to local S3 with the flow
 	// definition's role, inside the caller's transaction. Refusals are *A2IProblem.
 	A2IOutput func(context.Context, *sql.Tx, A2IOutput) error
+	// FleetWise is the trusted local IAM and S3 composition that AWS IoT
+	// FleetWise campaigns deliver collected telemetry with.
+	FleetWise *FleetWiseDestinations
 	// GameLiftBuildObject checks, inside the caller's transaction, that Amazon
 	// GameLift Servers can read a build zip file in the local S3 store with
 	// the build's IAM role. A refusal is a *GameLiftBuildObjectError.
@@ -203,6 +235,9 @@ type Config struct {
 	// QuickSightObject reads one bounded object of the native S3 store in the
 	// caller's transaction for a Quick Sight SPICE ingestion.
 	QuickSightObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
+	// LatticeLambda is the trusted native Lambda composition of VPC Lattice
+	// LAMBDA target groups. nil refuses to register a target.
+	LatticeLambda *LatticeLambda
 }
 
 // binding joins one reviewed specification with its official model.
@@ -343,7 +378,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec != nil && spec.Model == "guardduty" {
-			if _, err := db.Exec(guardDutySchema); err != nil {
+			if _, err := db.Exec(guardDutySchema + guardDutyEventSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -438,7 +473,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			if err := chatbotSinkMigrate(db); err != nil {
 				return nil, err
 			}
-			if _, err := db.Exec(chatbotSinkSchema); err != nil {
+			if _, err := db.Exec(chatbotSinkSchema + ";" + chatbotAssociationSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -479,6 +514,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == arcConfigModel || spec.Model == arcClusterModel {
 			if _, err := db.Exec(arcSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == arcZonalModel {
+			if _, err := db.Exec(arcZonalSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -560,11 +600,6 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
-		if spec.Model == amModel {
-			if _, err := db.Exec(amSchema); err != nil {
-				return nil, err
-			}
-		}
 		if spec.Model == fwModel {
 			if err := e.initFleetWise(); err != nil {
 				return nil, err
@@ -585,8 +620,8 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
-		if spec.Model == "forecast" {
-			if _, err := db.Exec(forecastImportSchema); err != nil {
+		if spec.Model == "forecast" || spec.Model == "forecastquery" {
+			if _, err := db.Exec(forecastImportSchema + ";" + forecastBaselineSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -601,7 +636,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == "iot" {
-			if _, err := db.Exec(iotCertSchema); err != nil {
+			if _, err := db.Exec(iotCertSchema + iotDefenderSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -905,6 +940,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
+	if seen[amModel] {
+		if err := e.initAuditManager(); err != nil {
+			return nil, err
+		}
+	}
 	if seen["servicediscovery"] {
 		if _, err := db.Exec(cloudMapSchema); err != nil {
 			return nil, err
@@ -1068,9 +1108,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if res.Summary != "" && model.Shapes[res.Summary] == nil {
 			return nil, fmt.Errorf("catalog %s resource %s summary shape is missing", spec.Model, res.Kind)
 		}
-		for _, kind := range res.Refs {
-			if spec.resource(kind) == nil {
-				return nil, fmt.Errorf("catalog %s resource %s references unknown kind %s", spec.Model, res.Kind, kind)
+		for _, ref := range res.references() {
+			if spec.resource(ref.kind) == nil {
+				return nil, fmt.Errorf("catalog %s resource %s references unknown kind %s", spec.Model, res.Kind, ref.kind)
 			}
 		}
 		if res.Parent != "" && spec.resource(res.Parent) == nil {
@@ -1078,6 +1118,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		}
 		if !strings.HasPrefix(res.ARN, "arn:{partition}:") || res.ARNMember == "" && res.NameMember == "" && res.IDMember == "" {
 			return nil, fmt.Errorf("catalog %s resource %s has no ARN template or identity member", spec.Model, res.Kind)
+		}
+		if res.Supplied != nil && res.IDMember == "" {
+			return nil, fmt.Errorf("catalog %s resource %s is supplied without an identifier member", spec.Model, res.Kind)
 		}
 		if _, err := newID(res.ID, "name"); err != nil {
 			return nil, fmt.Errorf("catalog %s resource %s: %w", spec.Model, res.Kind, err)
@@ -1102,6 +1145,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			if spec.resource(op.Resource) == nil && (op.Handle == nil || op.Resource != "") {
 				return nil, fmt.Errorf("catalog %s operation %s names an unknown resource", spec.Model, op.Name)
 			}
+			if res := spec.resource(op.Resource); res != nil && res.Supplied != nil && op.Kind != Read && op.Kind != List {
+				return nil, fmt.Errorf("catalog %s operation %s would change records the operator supplies", spec.Model, op.Name)
+			}
 		case Query:
 			if op.Handle == nil || op.Resource != "" {
 				return nil, fmt.Errorf("catalog %s query %s requires a service-owned evaluator", spec.Model, op.Name)
@@ -1120,14 +1166,28 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 				return nil, fmt.Errorf("catalog %s operation %s names missing input member %s", spec.Model, op.Name, member)
 			}
 		}
+		for _, path := range op.PassRoles {
+			if input == nil || input.Members[strings.TrimRight(strings.Split(path, ".")[0], "[]")].Shape == "" {
+				return nil, fmt.Errorf("catalog %s operation %s passes roles from missing input member %s", spec.Model, op.Name, path)
+			}
+		}
 		singleton := spec.resource(op.Resource) != nil && spec.resource(op.Resource).Singleton
 		if (op.Kind == Read || op.Kind == Update || op.Kind == Delete || op.Kind == Put || op.Kind == Tag || op.Kind == Untag || op.Kind == ListTags) && op.Lookup == "" && !singleton {
 			return nil, fmt.Errorf("catalog %s operation %s needs an identifying input member", spec.Model, op.Name)
+		}
+		if op.EveryRegion && op.Kind != List || op.AuthorizeEach != nil && op.AuthorizeResource != nil {
+			return nil, fmt.Errorf("catalog %s operation %s declares options that exclude each other", spec.Model, op.Name)
+		}
+		if op.Record != nil && (op.Handle != nil || singleton || op.Kind != Create && op.Kind != Update && op.Kind != Delete) {
+			return nil, fmt.Errorf("catalog %s operation %s records a change that the catalog does not write", spec.Model, op.Name)
 		}
 		for _, member := range op.Match {
 			if input == nil || input.Members[member].Shape == "" || op.Kind != Read && op.Kind != Update && op.Kind != Delete {
 				return nil, fmt.Errorf("catalog %s operation %s matches missing input member %s", spec.Model, op.Name, member)
 			}
+		}
+		if op.Guard != nil && (op.Handle != nil || singleton || op.Kind != Read && op.Kind != Update && op.Kind != Delete) {
+			return nil, fmt.Errorf("catalog %s operation %s guards a resource it does not look up", spec.Model, op.Name)
 		}
 		if err := bindToken(spec, op, input); err != nil {
 			return nil, fmt.Errorf("catalog %s operation %s: %w", spec.Model, op.Name, err)
@@ -1150,8 +1210,11 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if op.Failures != "" && (model.Shapes[official.Output] == nil || model.shape(official.Output).Members[op.Failures].Shape == "" || op.Names == "") {
 			return nil, fmt.Errorf("catalog %s operation %s reports failures in a missing output member", spec.Model, op.Name)
 		}
-		if res := spec.resource(op.Resource); res != nil && res.Parent != "" && op.Parent == "" {
-			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member", spec.Model, op.Name)
+		if res := spec.resource(op.Resource); res != nil && (res.Parent != "" && op.Parent == "") != op.EveryParent || op.EveryParent && op.Kind != List {
+			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member, or to list every parent", spec.Model, op.Name)
+		}
+		if err := bindChildren(spec, model, op, input); err != nil {
+			return nil, err
 		}
 		if op.Ancestor != "" {
 			res := spec.resource(op.Resource)
@@ -1161,7 +1224,7 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		}
 		if op.AuthorizeParent {
 			res := spec.resource(op.Resource)
-			if (op.Kind != Read && op.Kind != Put && op.Kind != Create && op.Kind != List) || res == nil || op.Parent == "" ||
+			if (op.Kind != Read && op.Kind != Put && op.Kind != Create && op.Kind != Update && op.Kind != List) || res == nil || op.Parent == "" ||
 				res.Parent == "" || spec.resource(res.Parent) == nil {
 				return nil, fmt.Errorf("catalog %s operation %s needs a modeled parent for parent-ARN authorization", spec.Model, op.Name)
 			}
@@ -1208,7 +1271,7 @@ func (e *Engine) Owns(r *http.Request) bool {
 	}
 	service := restService(r)
 	_, owned := e.bySigning[service]
-	return owned || e.byQuery[service] != nil
+	return owned || e.byQuery[service] != nil || e.gaRouteBinding(r) != nil
 }
 
 // restService names the REST service of a request: the SigV4 credential
@@ -1240,7 +1303,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveMediaTailorPlayback(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveGlobalAcceleratorRoute(w, r) || e.serveMediaTailorPlayback(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {
@@ -1313,6 +1376,7 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 	}
 	w, audited := e.audited(w, r, b, op, region, principal)
 	defer audited()
+	region = b.spec.scope(op.Resource, region)
 	if b.spec.Model == "service-quotas" {
 		if err := validateQuotaJSON(raw); err != nil {
 			e.fail(w, b, op, err)
@@ -1348,7 +1412,7 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 		if err != nil {
 			err = q.latticeFault(err)
 		} else {
-			q.latticeOutput(output)
+			err = q.latticeOutput(output)
 		}
 	}
 	if err != nil {
@@ -1459,7 +1523,7 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 				if op := b.ops[name]; b.spec.Model == "ce" && op != nil && op.Kind == Query && region != "us-east-1" {
 					return "", invalid("The Cost Explorer query endpoint is in us-east-1.")
 				}
-				return "aws-global", nil
+				return globalScope, nil
 			}
 			if b.spec.Model == mpcModel && region != mpcRegion {
 				return "", invalid("The AWS Marketplace Catalog API endpoint is in us-east-1.")
@@ -1649,7 +1713,7 @@ var errorFamilies = map[string][]string{
 	"dependents":    {"NotEmpty", "ResourceInUseException", "InUse", "DependencyViolation"},
 	"limit":         {"ServiceQuotaExceededException", "LimitExceededException", "QuotaExceeded", "LimitExceeded"},
 	"tags":          {"TooManyTagsException", "TagsLimitExceededException", "TagLimitExceededException", "TooManyTags", "TagLimit", "TagsLimit", "LimitExceededException"},
-	"mismatch":      {"IdempotentParameterMismatchException", "IdempotentParameterMismatch", "Idempotency"},
+	"mismatch":      {"IdempotentParameterMismatchException", "IdempotentParameterMismatch", "IncompatibleParameterError", "Idempotency"},
 	"stale":         {"InvalidTokenException", "VersionMismatchException", "ConcurrentModificationException", "InvalidRevisionException", "PreconditionFailed", "VersionConflict"},
 	"denied":        {"AccessDeniedException"},
 	"internal":      {"InternalServerException", "InternalFailure", "InternalServiceError", "InternalServerError", "ServiceException", "ServerException"},
@@ -1798,9 +1862,9 @@ func accessDeniedIsBadRequest(model string) bool {
 // the official resource shape.
 func bindStorage(model *Model, res *Resource) error {
 	shape := model.shape(res.Shape)
-	for path := range res.Refs {
-		if !res.storable(shape, strings.TrimRight(strings.Split(path, ".")[0], "[]")) {
-			return fmt.Errorf("reference %s is not a stored member", path)
+	for _, ref := range res.references() {
+		if !res.storable(shape, strings.TrimRight(strings.Split(ref.path, ".")[0], "[]")) {
+			return fmt.Errorf("reference %s is not a stored member", ref.path)
 		}
 	}
 	for _, member := range res.Beside {

@@ -27797,6 +27797,22 @@
       ],
       "format": "esm"
     },
+    "src/selectable-table.jsx": {
+      "bytes": 1047,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        }
+      ],
+      "format": "esm"
+    },
     "node_modules/@cloudscape-design/components/modal/styles.scoped.css": {
       "bytes": 11132,
       "imports": []
@@ -29425,7 +29441,7 @@
       "format": "esm"
     },
     "src/lambda.jsx": {
-      "bytes": 28459,
+      "bytes": 28414,
       "imports": [
         {
           "path": "src/i18n.jsx",
@@ -29553,9 +29569,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/tabs/index.js",
@@ -30755,7 +30771,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-security-groups.jsx": {
-      "bytes": 24463,
+      "bytes": 24451,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -30821,6 +30837,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -31084,7 +31105,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-internet-gateways.jsx": {
-      "bytes": 11822,
+      "bytes": 11769,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -31142,9 +31163,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -31247,7 +31268,7 @@
       "format": "esm"
     },
     "src/ec2-readonly.jsx": {
-      "bytes": 26835,
+      "bytes": 26779,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -31265,9 +31286,9 @@
           "original": "@cloudscape-design/components/header"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/button/index.js",
@@ -32014,7 +32035,7 @@
       "format": "esm"
     },
     "src/ec2-internet-gateway-page.jsx": {
-      "bytes": 23280,
+      "bytes": 23257,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -32102,9 +32123,9 @@
           "original": "@cloudscape-design/components/status-indicator"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/text-filter/index.js",
@@ -32216,7 +32237,7 @@
       "format": "esm"
     },
     "src/session-manager.jsx": {
-      "bytes": 6392,
+      "bytes": 6336,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -32234,9 +32255,9 @@
           "original": "@cloudscape-design/components/header"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/button/index.js",
@@ -32920,7 +32941,7 @@
       "format": "esm"
     },
     "src/iam-managed.jsx": {
-      "bytes": 25881,
+      "bytes": 25776,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -33001,6 +33022,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
@@ -33182,7 +33208,7 @@
       "format": "esm"
     },
     "src/kms_aliases.jsx": {
-      "bytes": 21645,
+      "bytes": 21599,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -33250,9 +33276,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/text-filter/index.js",
@@ -33379,7 +33405,7 @@
       "format": "esm"
     },
     "src/sqs.jsx": {
-      "bytes": 31373,
+      "bytes": 31321,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -33465,6 +33491,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
@@ -36303,7 +36334,7 @@
       "format": "esm"
     },
     "src/apigateway.jsx": {
-      "bytes": 21750,
+      "bytes": 21762,
       "imports": [
         {
           "path": "src/i18n.jsx",
@@ -36391,6 +36422,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "node_modules/@cloudscape-design/components/tabs/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/tabs"
@@ -36419,7 +36455,7 @@
       "format": "esm"
     },
     "src/wafv2.jsx": {
-      "bytes": 22637,
+      "bytes": 22649,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -36495,6 +36531,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/tabs/index.js",
@@ -37813,7 +37854,7 @@
       "format": "esm"
     },
     "src/s3-multipart.jsx": {
-      "bytes": 12651,
+      "bytes": 12671,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -37864,6 +37905,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -39210,7 +39256,7 @@
       "format": "esm"
     },
     "src/catalog-writes.mjs": {
-      "bytes": 2205,
+      "bytes": 2448,
       "imports": [],
       "format": "esm"
     },
@@ -39327,7 +39373,7 @@
       "format": "esm"
     },
     "src/push-messaging.jsx": {
-      "bytes": 10468,
+      "bytes": 10604,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -39380,6 +39426,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/textarea"
@@ -39403,7 +39454,7 @@
       "format": "esm"
     },
     "src/appstream-users.jsx": {
-      "bytes": 8129,
+      "bytes": 8254,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -39449,6 +39500,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/appstream-users.mjs",
@@ -39596,7 +39652,7 @@
       "format": "esm"
     },
     "src/eks-clusters.jsx": {
-      "bytes": 9625,
+      "bytes": 9411,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -39644,9 +39700,9 @@
           "original": "@cloudscape-design/components/status-indicator"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -39824,7 +39880,7 @@
       "format": "esm"
     },
     "src/artifact-documents.jsx": {
-      "bytes": 9282,
+      "bytes": 9269,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -39877,6 +39933,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
@@ -39895,7 +39956,7 @@
       "format": "esm"
     },
     "src/auditmanager.jsx": {
-      "bytes": 10998,
+      "bytes": 11419,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -39946,6 +40007,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
@@ -40047,7 +40113,7 @@
       "format": "esm"
     },
     "src/fis-experiments.jsx": {
-      "bytes": 11049,
+      "bytes": 11046,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -40108,6 +40174,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -40194,7 +40265,7 @@
       "format": "esm"
     },
     "src/datasync-transfers.jsx": {
-      "bytes": 12799,
+      "bytes": 12934,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -40245,6 +40316,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -40590,7 +40666,7 @@
       "format": "esm"
     },
     "src/macie-jobs.jsx": {
-      "bytes": 10001,
+      "bytes": 10148,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -40643,6 +40719,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/macie-jobs.mjs",
           "kind": "import-statement",
           "original": "./macie-jobs.mjs"
@@ -40656,7 +40737,7 @@
       "format": "esm"
     },
     "src/service-catalog.jsx": {
-      "bytes": 11632,
+      "bytes": 11616,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -40707,6 +40788,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
@@ -41112,7 +41198,7 @@
       "format": "esm"
     },
     "src/forecast-imports.jsx": {
-      "bytes": 13225,
+      "bytes": 13430,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -41175,6 +41261,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
@@ -41193,7 +41284,7 @@
       "format": "esm"
     },
     "src/tnb-packages.jsx": {
-      "bytes": 14237,
+      "bytes": 14148,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -41241,9 +41332,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
@@ -41345,7 +41436,7 @@
       "format": "esm"
     },
     "src/omics-references.jsx": {
-      "bytes": 12576,
+      "bytes": 12587,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -41401,6 +41492,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
@@ -41598,7 +41694,7 @@
       "format": "esm"
     },
     "src/health-events.jsx": {
-      "bytes": 7780,
+      "bytes": 7906,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -41651,6 +41747,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
@@ -41695,12 +41796,12 @@
       "format": "esm"
     },
     "src/trusted-advisor.mjs": {
-      "bytes": 5023,
+      "bytes": 5497,
       "imports": [],
       "format": "esm"
     },
     "src/trusted-advisor.jsx": {
-      "bytes": 14257,
+      "bytes": 14935,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -41766,6 +41867,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -41852,7 +41958,7 @@
       "format": "esm"
     },
     "src/managedblockchain-fabric.jsx": {
-      "bytes": 18495,
+      "bytes": 18685,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -41910,6 +42016,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
@@ -41923,7 +42034,7 @@
       "format": "esm"
     },
     "src/managedblockchain-invitations.jsx": {
-      "bytes": 6541,
+      "bytes": 6612,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -41971,9 +42082,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -41994,7 +42105,7 @@
       "format": "esm"
     },
     "src/cleanrooms-queries.jsx": {
-      "bytes": 7966,
+      "bytes": 8115,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -42040,6 +42151,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
@@ -42065,7 +42181,7 @@
       "format": "esm"
     },
     "src/greengrass-v2.jsx": {
-      "bytes": 13478,
+      "bytes": 13647,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -42116,6 +42232,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
@@ -42141,7 +42262,7 @@
       "format": "esm"
     },
     "src/swf-workflows.jsx": {
-      "bytes": 9693,
+      "bytes": 9872,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -42194,6 +42315,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
@@ -42212,7 +42338,7 @@
       "format": "esm"
     },
     "src/config-recording.jsx": {
-      "bytes": 11489,
+      "bytes": 11724,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -42270,6 +42396,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/config-recording.mjs",
           "kind": "import-statement",
           "original": "./config-recording.mjs"
@@ -42283,7 +42414,7 @@
       "format": "esm"
     },
     "src/neptune-graphs.jsx": {
-      "bytes": 14631,
+      "bytes": 14727,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -42341,6 +42472,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/textarea"
@@ -42364,7 +42500,7 @@
       "format": "esm"
     },
     "src/launch-wizard.jsx": {
-      "bytes": 15528,
+      "bytes": 15654,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -42432,6 +42568,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/textarea"
@@ -42455,7 +42596,7 @@
       "format": "esm"
     },
     "src/marketplace-catalog.jsx": {
-      "bytes": 7807,
+      "bytes": 7919,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -42508,6 +42649,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
@@ -42526,7 +42672,7 @@
       "format": "esm"
     },
     "src/social-messaging.jsx": {
-      "bytes": 6424,
+      "bytes": 6742,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -42569,6 +42715,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
@@ -42587,7 +42738,7 @@
       "format": "esm"
     },
     "src/lightsail-records.jsx": {
-      "bytes": 9051,
+      "bytes": 9154,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -42640,9 +42791,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -42663,7 +42814,7 @@
       "format": "esm"
     },
     "src/emr-clusters.jsx": {
-      "bytes": 10802,
+      "bytes": 10936,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -42716,6 +42867,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
@@ -42734,7 +42890,7 @@
       "format": "esm"
     },
     "src/iot-jobs.jsx": {
-      "bytes": 10380,
+      "bytes": 10471,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -42797,6 +42953,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/textarea"
@@ -42842,7 +43003,7 @@
       "format": "esm"
     },
     "src/docdb-lifecycle.jsx": {
-      "bytes": 7960,
+      "bytes": 7868,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -42895,9 +43056,9 @@
           "original": "@cloudscape-design/components/status-indicator"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -43004,7 +43165,7 @@
       "format": "esm"
     },
     "src/datapipeline.jsx": {
-      "bytes": 10581,
+      "bytes": 10719,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43067,6 +43228,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/textarea"
@@ -43095,7 +43261,7 @@
       "format": "esm"
     },
     "src/sms-messaging.jsx": {
-      "bytes": 18720,
+      "bytes": 19056,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43163,6 +43329,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/textarea"
@@ -43186,7 +43357,7 @@
       "format": "esm"
     },
     "src/devops-guru.jsx": {
-      "bytes": 16122,
+      "bytes": 16248,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43252,6 +43423,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -43272,7 +43448,7 @@
       "format": "esm"
     },
     "src/efs-file-systems.jsx": {
-      "bytes": 15102,
+      "bytes": 15369,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43335,9 +43511,9 @@
           "original": "@cloudscape-design/components/status-indicator"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -43358,7 +43534,7 @@
       "format": "esm"
     },
     "src/security-lake.jsx": {
-      "bytes": 19379,
+      "bytes": 19262,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43426,9 +43602,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -43449,7 +43625,7 @@
       "format": "esm"
     },
     "src/dms-replication.jsx": {
-      "bytes": 12383,
+      "bytes": 12465,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43497,6 +43673,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
@@ -43515,7 +43696,7 @@
       "format": "esm"
     },
     "src/storagegateway.jsx": {
-      "bytes": 18718,
+      "bytes": 18855,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43583,6 +43764,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
@@ -43601,7 +43787,7 @@
       "format": "esm"
     },
     "src/a2i-human-loops.jsx": {
-      "bytes": 11772,
+      "bytes": 11909,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43644,9 +43830,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
@@ -43672,7 +43858,7 @@
       "format": "esm"
     },
     "src/redshift-data.jsx": {
-      "bytes": 8483,
+      "bytes": 8615,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43730,6 +43916,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/textarea"
@@ -43753,7 +43944,7 @@
       "format": "esm"
     },
     "src/datazone-catalog.jsx": {
-      "bytes": 20169,
+      "bytes": 20231,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -43811,9 +44002,9 @@
           "original": "@cloudscape-design/components/status-indicator"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -43976,7 +44167,7 @@
       "format": "esm"
     },
     "src/mq-brokers.jsx": {
-      "bytes": 6231,
+      "bytes": 6305,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -44024,9 +44215,9 @@
           "original": "@cloudscape-design/components/status-indicator"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -44052,7 +44243,7 @@
       "format": "esm"
     },
     "src/sitewise-assets.jsx": {
-      "bytes": 6478,
+      "bytes": 6688,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -44098,6 +44289,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -44190,7 +44386,7 @@
       "format": "esm"
     },
     "src/memorydb-clusters.jsx": {
-      "bytes": 6730,
+      "bytes": 6842,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -44241,6 +44437,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -44499,7 +44700,7 @@
       "format": "esm"
     },
     "src/dataexchange-assets.jsx": {
-      "bytes": 10607,
+      "bytes": 10628,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -44555,6 +44756,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/dataexchange-assets.mjs",
@@ -44641,7 +44847,7 @@
       "format": "esm"
     },
     "src/codeguru-profiler.jsx": {
-      "bytes": 10096,
+      "bytes": 10239,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -44697,6 +44903,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -44789,7 +45000,7 @@
       "format": "esm"
     },
     "src/iottwinmaker.jsx": {
-      "bytes": 11107,
+      "bytes": 11256,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -44847,6 +45058,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
@@ -44865,7 +45081,7 @@
       "format": "esm"
     },
     "src/apprunner-services.jsx": {
-      "bytes": 8224,
+      "bytes": 8168,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -44913,6 +45129,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
@@ -44931,7 +45152,7 @@
       "format": "esm"
     },
     "src/ecs-workloads.jsx": {
-      "bytes": 9359,
+      "bytes": 9128,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -44979,9 +45200,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -45002,7 +45223,7 @@
       "format": "esm"
     },
     "src/ivs-channels.jsx": {
-      "bytes": 8173,
+      "bytes": 8060,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45055,9 +45276,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -45149,7 +45370,7 @@
       "format": "esm"
     },
     "src/iot-certificates.jsx": {
-      "bytes": 11533,
+      "bytes": 11520,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45212,6 +45433,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/textarea"
@@ -45235,7 +45461,7 @@
       "format": "esm"
     },
     "src/mediaconnect-flows.jsx": {
-      "bytes": 12618,
+      "bytes": 12605,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45301,6 +45527,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -45402,7 +45633,7 @@
       "format": "esm"
     },
     "src/shield-subscription.jsx": {
-      "bytes": 7252,
+      "bytes": 7338,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45473,7 +45704,7 @@
       "format": "esm"
     },
     "src/global-accelerator.jsx": {
-      "bytes": 10637,
+      "bytes": 10693,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45539,6 +45770,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -45792,7 +46028,7 @@
       "format": "esm"
     },
     "src/firewall-manager.jsx": {
-      "bytes": 11677,
+      "bytes": 11666,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45865,6 +46101,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
@@ -45883,7 +46124,7 @@
       "format": "esm"
     },
     "src/securityhub-findings.jsx": {
-      "bytes": 15970,
+      "bytes": 16104,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45944,6 +46185,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -46040,7 +46286,7 @@
       "format": "esm"
     },
     "src/network-firewall.jsx": {
-      "bytes": 8811,
+      "bytes": 8880,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46108,9 +46354,9 @@
           "original": "@cloudscape-design/components/status-indicator"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -46192,7 +46438,7 @@
       "format": "esm"
     },
     "src/user-notifications.jsx": {
-      "bytes": 13973,
+      "bytes": 13884,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46250,9 +46496,9 @@
           "original": "@cloudscape-design/components/status-indicator"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
@@ -46359,7 +46605,7 @@
       "format": "esm"
     },
     "src/deadline-jobs.jsx": {
-      "bytes": 13628,
+      "bytes": 13802,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46410,6 +46656,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
@@ -46593,7 +46844,7 @@
       "format": "esm"
     },
     "src/autoscaling-groups.jsx": {
-      "bytes": 8651,
+      "bytes": 8534,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46651,9 +46902,9 @@
           "original": "@cloudscape-design/components/status-indicator"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -46755,7 +47006,7 @@
       "format": "esm"
     },
     "src/imagebuilder-builds.jsx": {
-      "bytes": 6851,
+      "bytes": 6950,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46803,9 +47054,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -46826,7 +47077,7 @@
       "format": "esm"
     },
     "src/medicalimaging-imagesets.jsx": {
-      "bytes": 6266,
+      "bytes": 6319,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46874,9 +47125,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -46897,7 +47148,7 @@
       "format": "esm"
     },
     "src/thinclient-environments.jsx": {
-      "bytes": 4554,
+      "bytes": 4783,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46935,9 +47186,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -46958,7 +47209,7 @@
       "format": "esm"
     },
     "src/entity-resolution.jsx": {
-      "bytes": 11990,
+      "bytes": 12119,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -47014,6 +47265,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
@@ -47125,7 +47381,7 @@
       "format": "esm"
     },
     "src/polly-lexicons.jsx": {
-      "bytes": 10491,
+      "bytes": 10510,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -47183,6 +47439,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "node_modules/@cloudscape-design/components/text-filter/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/text-filter"
@@ -47237,7 +47498,7 @@
       "format": "esm"
     },
     "src/guardduty-findings.jsx": {
-      "bytes": 12307,
+      "bytes": 12563,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -47300,9 +47561,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -47389,7 +47650,7 @@
       "format": "esm"
     },
     "src/workmail-users.jsx": {
-      "bytes": 6160,
+      "bytes": 6229,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -47442,9 +47703,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -47536,7 +47797,7 @@
       "format": "esm"
     },
     "src/payment-cryptography.jsx": {
-      "bytes": 11568,
+      "bytes": 11670,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -47589,6 +47850,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
@@ -47607,7 +47873,7 @@
       "format": "esm"
     },
     "src/keyspaces-schema.jsx": {
-      "bytes": 11247,
+      "bytes": 11542,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -47658,6 +47924,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -47892,7 +48163,7 @@
       "format": "esm"
     },
     "src/codebuild-builds.jsx": {
-      "bytes": 7372,
+      "bytes": 7438,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -47935,9 +48206,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/codebuild-builds.mjs",
@@ -47953,7 +48224,7 @@
       "format": "esm"
     },
     "src/clouddirectory-graph.jsx": {
-      "bytes": 11728,
+      "bytes": 11908,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48009,6 +48280,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/clouddirectory-graph.mjs",
@@ -48151,7 +48427,7 @@
       "format": "esm"
     },
     "src/secure-browser.jsx": {
-      "bytes": 6141,
+      "bytes": 6215,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48199,9 +48475,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -48222,7 +48498,7 @@
       "format": "esm"
     },
     "src/flink-applications.jsx": {
-      "bytes": 9329,
+      "bytes": 9428,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48270,9 +48546,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/flink-applications.mjs",
@@ -48288,7 +48564,7 @@
       "format": "esm"
     },
     "src/codedeploy-deployments.jsx": {
-      "bytes": 14437,
+      "bytes": 14575,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48351,6 +48627,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/i18n.jsx",
           "kind": "import-statement",
           "original": "./i18n.jsx"
@@ -48369,7 +48650,7 @@
       "format": "esm"
     },
     "src/comprehendmedical-jobs.jsx": {
-      "bytes": 7243,
+      "bytes": 7338,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48422,9 +48703,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/comprehendmedical-jobs.mjs",
@@ -48446,7 +48727,7 @@
       "format": "esm"
     },
     "src/aurora.jsx": {
-      "bytes": 7498,
+      "bytes": 7634,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48494,6 +48775,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/textarea"
@@ -48512,7 +48798,7 @@
       "format": "esm"
     },
     "src/medialive-schedule.jsx": {
-      "bytes": 6533,
+      "bytes": 6819,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48560,9 +48846,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/medialive-schedule.mjs",
@@ -48578,7 +48864,7 @@
       "format": "esm"
     },
     "src/agentcore-runtimes.jsx": {
-      "bytes": 13062,
+      "bytes": 13056,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48636,6 +48922,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/agentcore-runtimes.mjs",
           "kind": "import-statement",
           "original": "./agentcore-runtimes.mjs"
@@ -48649,7 +48940,7 @@
       "format": "esm"
     },
     "src/chime-sdk.jsx": {
-      "bytes": 11695,
+      "bytes": 11844,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48707,6 +48998,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/chime-sdk.mjs",
           "kind": "import-statement",
           "original": "./chime-sdk.mjs"
@@ -48720,7 +49016,7 @@
       "format": "esm"
     },
     "src/evs-environments.jsx": {
-      "bytes": 6278,
+      "bytes": 6428,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48763,9 +49059,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/evs-environments.mjs",
@@ -48781,7 +49077,7 @@
       "format": "esm"
     },
     "src/mgn.jsx": {
-      "bytes": 9829,
+      "bytes": 10041,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48834,6 +49130,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "src/mgn.mjs",
           "kind": "import-statement",
           "original": "./mgn.mjs"
@@ -48847,7 +49148,7 @@
       "format": "esm"
     },
     "src/m2-versions.jsx": {
-      "bytes": 5216,
+      "bytes": 5293,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48900,9 +49201,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -48999,7 +49300,7 @@
       "format": "esm"
     },
     "src/connect-tasks.jsx": {
-      "bytes": 8873,
+      "bytes": 9030,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -49057,6 +49358,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/textarea"
@@ -49075,7 +49381,7 @@
       "format": "esm"
     },
     "src/workspaces-native.jsx": {
-      "bytes": 5922,
+      "bytes": 5984,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -49108,9 +49414,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/workspaces-native.mjs",
@@ -49126,7 +49432,7 @@
       "format": "esm"
     },
     "src/workspaces-instances.jsx": {
-      "bytes": 9771,
+      "bytes": 9873,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -49174,9 +49480,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
@@ -49197,7 +49503,7 @@
       "format": "esm"
     },
     "src/quicksight-panel.jsx": {
-      "bytes": 10339,
+      "bytes": 10584,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -49233,6 +49539,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/quicksight-panel.mjs",
@@ -49878,7 +50189,7 @@
       "format": "esm"
     },
     "src/beanstalk-environments.jsx": {
-      "bytes": 21588,
+      "bytes": 21528,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -49944,6 +50255,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/beanstalk-environments.mjs",
@@ -50167,12 +50483,12 @@
       "format": "esm"
     },
     "src/appfabric-destinations.mjs": {
-      "bytes": 5113,
+      "bytes": 5368,
       "imports": [],
       "format": "esm"
     },
     "src/appfabric-destinations.jsx": {
-      "bytes": 3181,
+      "bytes": 3388,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -50274,7 +50590,7 @@
       "format": "esm"
     },
     "src/iotwireless-devices.jsx": {
-      "bytes": 6883,
+      "bytes": 6874,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -50322,9 +50638,9 @@
           "original": "@cloudscape-design/components/space-between"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/iotwireless-devices.mjs",
@@ -50340,7 +50656,7 @@
       "format": "esm"
     },
     "src/vpc-lattice.jsx": {
-      "bytes": 7967,
+      "bytes": 8077,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -50579,12 +50895,12 @@
       "format": "esm"
     },
     "src/resiliencehub-versions.mjs": {
-      "bytes": 8470,
+      "bytes": 8466,
       "imports": [],
       "format": "esm"
     },
     "src/resiliencehub-versions.jsx": {
-      "bytes": 9464,
+      "bytes": 9631,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -51295,7 +51611,7 @@
       "format": "esm"
     },
     "src/fleetwise-campaigns.jsx": {
-      "bytes": 4256,
+      "bytes": 4357,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -52021,12 +52337,12 @@
       "format": "esm"
     },
     "src/catalog-names.mjs": {
-      "bytes": 5273,
+      "bytes": 5435,
       "imports": [],
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 127838,
+      "bytes": 127775,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -53489,6 +53805,11 @@
           "original": "@cloudscape-design/components/table"
         },
         {
+          "path": "src/selectable-table.jsx",
+          "kind": "import-statement",
+          "original": "./selectable-table.jsx"
+        },
+        {
           "path": "node_modules/@cloudscape-design/components/tabs/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/tabs"
@@ -53966,7 +54287,7 @@
       "imports": []
     },
     "src/sns.jsx": {
-      "bytes": 21779,
+      "bytes": 21676,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -54059,9 +54380,9 @@
           "original": "@cloudscape-design/components/status-indicator"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "src/i18n.jsx",
@@ -54551,7 +54872,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 86714,
+      "bytes": 86679,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -54679,9 +55000,9 @@
           "original": "@cloudscape-design/components/content-layout"
         },
         {
-          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "path": "src/selectable-table.jsx",
           "kind": "import-statement",
-          "original": "@cloudscape-design/components/table"
+          "original": "./selectable-table.jsx"
         },
         {
           "path": "node_modules/@cloudscape-design/components/header/index.js",
@@ -56939,7 +57260,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 64644
+          "bytesInOutput": 64591
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -57889,6 +58210,9 @@
         "node_modules/@cloudscape-design/components/breadcrumb-group/internal.js": {
           "bytesInOutput": 20
         },
+        "src/selectable-table.jsx": {
+          "bytesInOutput": 281
+        },
         "node_modules/@cloudscape-design/components/modal/index.js": {
           "bytesInOutput": 1530
         },
@@ -58052,7 +58376,7 @@
           "bytesInOutput": 1105
         },
         "node_modules/@marijn/find-cluster-break/src/index.js": {
-          "bytesInOutput": 2359
+          "bytesInOutput": 2363
         },
         "node_modules/@codemirror/state/dist/index.js": {
           "bytesInOutput": 47359
@@ -58112,13 +58436,13 @@
           "bytesInOutput": 1902
         },
         "src/lambda.jsx": {
-          "bytesInOutput": 27454
+          "bytesInOutput": 27401
         },
         "node_modules/@cloudscape-design/components/checkbox/index.js": {
           "bytesInOutput": 237
         },
         "src/ec2-readonly.jsx": {
-          "bytesInOutput": 19627
+          "bytesInOutput": 19561
         },
         "src/ec2-vpc-create.jsx": {
           "bytesInOutput": 7193
@@ -58226,7 +58550,7 @@
           "bytesInOutput": 5133
         },
         "src/ec2-vpc-security-groups.jsx": {
-          "bytesInOutput": 22240
+          "bytesInOutput": 22188
         },
         "src/ec2-security-group-tags.mjs": {
           "bytesInOutput": 3530
@@ -58250,7 +58574,7 @@
           "bytesInOutput": 27289
         },
         "src/ec2-vpc-internet-gateways.jsx": {
-          "bytesInOutput": 10608
+          "bytesInOutput": 10556
         },
         "src/ec2-vpc-delete-review.jsx": {
           "bytesInOutput": 9743
@@ -58286,10 +58610,10 @@
           "bytesInOutput": 4286
         },
         "src/ec2-internet-gateway-page.jsx": {
-          "bytesInOutput": 20098
+          "bytesInOutput": 20065
         },
         "src/session-manager.jsx": {
-          "bytesInOutput": 4911
+          "bytesInOutput": 4846
         },
         "src/session-manager-state.mjs": {
           "bytesInOutput": 304
@@ -58349,10 +58673,10 @@
           "bytesInOutput": 2332
         },
         "src/iam-managed.jsx": {
-          "bytesInOutput": 25770
+          "bytesInOutput": 25574
         },
         "src/kms_aliases.jsx": {
-          "bytesInOutput": 17567
+          "bytesInOutput": 17514
         },
         "node_modules/@cloudscape-design/global-styles/index.js": {
           "bytesInOutput": 526
@@ -58361,7 +58685,7 @@
           "bytesInOutput": 15654
         },
         "src/sqs.jsx": {
-          "bytesInOutput": 30661
+          "bytesInOutput": 30529
         },
         "src/dynamodb.jsx": {
           "bytesInOutput": 25775
@@ -58607,7 +58931,7 @@
           "bytesInOutput": 8408
         },
         "src/apigateway.jsx": {
-          "bytesInOutput": 20934
+          "bytesInOutput": 20881
         },
         "node_modules/@cloudscape-design/components/toggle/index.js": {
           "bytesInOutput": 229
@@ -58631,7 +58955,7 @@
           "bytesInOutput": 1255
         },
         "src/wafv2.jsx": {
-          "bytesInOutput": 22525
+          "bytesInOutput": 22470
         },
         "src/s3-settings.jsx": {
           "bytesInOutput": 9073
@@ -58754,7 +59078,7 @@
           "bytesInOutput": 1394
         },
         "src/s3-multipart.jsx": {
-          "bytesInOutput": 11992
+          "bytesInOutput": 11981
         },
         "src/s3-multipart-parts.mjs": {
           "bytesInOutput": 1769
@@ -58940,10 +59264,10 @@
           "bytesInOutput": 3262
         },
         "src/catalog-writes.mjs": {
-          "bytesInOutput": 1053
+          "bytesInOutput": 1181
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 79878
+          "bytesInOutput": 79724
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -58955,13 +59279,13 @@
           "bytesInOutput": 2210
         },
         "src/push-messaging.jsx": {
-          "bytesInOutput": 8784
+          "bytesInOutput": 8847
         },
         "src/push-messaging.mjs": {
           "bytesInOutput": 5382
         },
         "src/appstream-users.jsx": {
-          "bytesInOutput": 6998
+          "bytesInOutput": 7063
         },
         "src/appstream-users.mjs": {
           "bytesInOutput": 5789
@@ -58976,7 +59300,7 @@
           "bytesInOutput": 5435
         },
         "src/eks-clusters.jsx": {
-          "bytesInOutput": 7509
+          "bytesInOutput": 7238
         },
         "src/eks-clusters.mjs": {
           "bytesInOutput": 2802
@@ -58994,13 +59318,13 @@
           "bytesInOutput": 3949
         },
         "src/artifact-documents.jsx": {
-          "bytesInOutput": 7476
+          "bytesInOutput": 7411
         },
         "src/artifact-documents.mjs": {
           "bytesInOutput": 2887
         },
         "src/auditmanager.jsx": {
-          "bytesInOutput": 9822
+          "bytesInOutput": 10276
         },
         "src/auditmanager.mjs": {
           "bytesInOutput": 6378
@@ -59012,7 +59336,7 @@
           "bytesInOutput": 4375
         },
         "src/fis-experiments.jsx": {
-          "bytesInOutput": 8137
+          "bytesInOutput": 8072
         },
         "src/fis-experiments.mjs": {
           "bytesInOutput": 2814
@@ -59024,13 +59348,13 @@
           "bytesInOutput": 1378
         },
         "src/datasync-transfers.jsx": {
-          "bytesInOutput": 9570
+          "bytesInOutput": 9641
         },
         "src/datasync-transfers.mjs": {
           "bytesInOutput": 2420
         },
         "src/macie-jobs.jsx": {
-          "bytesInOutput": 8133
+          "bytesInOutput": 8204
         },
         "node_modules/@cloudscape-design/components/multiselect/index.js": {
           "bytesInOutput": 1251
@@ -59057,7 +59381,7 @@
           "bytesInOutput": 2954
         },
         "src/service-catalog.jsx": {
-          "bytesInOutput": 8543
+          "bytesInOutput": 8494
         },
         "src/service-catalog.mjs": {
           "bytesInOutput": 2948
@@ -59093,13 +59417,13 @@
           "bytesInOutput": 2658
         },
         "src/forecast-imports.jsx": {
-          "bytesInOutput": 9964
+          "bytesInOutput": 10143
         },
         "src/forecast-imports.mjs": {
           "bytesInOutput": 1963
         },
         "src/tnb-packages.jsx": {
-          "bytesInOutput": 11030
+          "bytesInOutput": 10926
         },
         "src/tnb-packages.mjs": {
           "bytesInOutput": 2643
@@ -59111,7 +59435,7 @@
           "bytesInOutput": 2143
         },
         "src/omics-references.jsx": {
-          "bytesInOutput": 8989
+          "bytesInOutput": 8937
         },
         "src/omics-references.mjs": {
           "bytesInOutput": 2487
@@ -59129,19 +59453,19 @@
           "bytesInOutput": 1885
         },
         "src/health-events.jsx": {
-          "bytesInOutput": 6245
+          "bytesInOutput": 6295
         },
         "src/health-events.mjs": {
           "bytesInOutput": 2347
         },
         "src/trusted-advisor.jsx": {
-          "bytesInOutput": 11438
+          "bytesInOutput": 12201
         },
         "node_modules/@cloudscape-design/components/column-layout/index.js": {
           "bytesInOutput": 346
         },
         "src/trusted-advisor.mjs": {
-          "bytesInOutput": 2493
+          "bytesInOutput": 2715
         },
         "src/compute-optimizer.jsx": {
           "bytesInOutput": 5892
@@ -59150,82 +59474,82 @@
           "bytesInOutput": 1285
         },
         "src/managedblockchain-fabric.jsx": {
-          "bytesInOutput": 13825
+          "bytesInOutput": 13930
         },
         "src/managedblockchain-fabric.mjs": {
           "bytesInOutput": 2525
         },
         "src/managedblockchain-invitations.jsx": {
-          "bytesInOutput": 4518
+          "bytesInOutput": 4573
         },
         "src/cleanrooms-queries.jsx": {
-          "bytesInOutput": 5734
+          "bytesInOutput": 5819
         },
         "src/cleanrooms-queries.mjs": {
           "bytesInOutput": 1475
         },
         "src/greengrass-v2.jsx": {
-          "bytesInOutput": 10780
+          "bytesInOutput": 10898
         },
         "src/greengrass-v2.mjs": {
           "bytesInOutput": 2269
         },
         "src/swf-workflows.jsx": {
-          "bytesInOutput": 7033
+          "bytesInOutput": 7124
         },
         "src/swf-workflows.mjs": {
           "bytesInOutput": 1464
         },
         "src/config-recording.jsx": {
-          "bytesInOutput": 10478
+          "bytesInOutput": 10629
         },
         "src/config-recording.mjs": {
           "bytesInOutput": 6197
         },
         "src/neptune-graphs.jsx": {
-          "bytesInOutput": 11022
+          "bytesInOutput": 11058
         },
         "src/neptune-graphs.mjs": {
           "bytesInOutput": 2221
         },
         "src/launch-wizard.jsx": {
-          "bytesInOutput": 11850
+          "bytesInOutput": 11907
         },
         "src/launch-wizard.mjs": {
           "bytesInOutput": 2879
         },
         "src/marketplace-catalog.jsx": {
-          "bytesInOutput": 6049
+          "bytesInOutput": 6098
         },
         "src/marketplace-catalog.mjs": {
           "bytesInOutput": 1290
         },
         "src/social-messaging.jsx": {
-          "bytesInOutput": 4450
+          "bytesInOutput": 4798
         },
         "src/social-messaging.mjs": {
           "bytesInOutput": 1287
         },
         "src/lightsail-records.jsx": {
-          "bytesInOutput": 7325
+          "bytesInOutput": 7399
         },
         "src/lightsail-records.mjs": {
           "bytesInOutput": 1050
         },
         "src/emr-clusters.jsx": {
-          "bytesInOutput": 8015
+          "bytesInOutput": 8072
         },
         "src/emr-clusters.mjs": {
           "bytesInOutput": 2881
         },
         "src/iot-jobs.jsx": {
-          "bytesInOutput": 8222
+          "bytesInOutput": 8252
         },
         "src/iot-jobs.mjs": {
           "bytesInOutput": 2364
         },
         "src/docdb-lifecycle.jsx": {
-          "bytesInOutput": 6657
+          "bytesInOutput": 6519
         },
         "src/catalog-input.mjs": {
           "bytesInOutput": 5682
@@ -59243,7 +59567,7 @@
           "bytesInOutput": 3175
         },
         "src/datapipeline.jsx": {
-          "bytesInOutput": 7500
+          "bytesInOutput": 7546
         },
         "src/idle-selection.mjs": {
           "bytesInOutput": 65
@@ -59252,55 +59576,55 @@
           "bytesInOutput": 1889
         },
         "src/sms-messaging.jsx": {
-          "bytesInOutput": 14473
+          "bytesInOutput": 14713
         },
         "src/sms-messaging.mjs": {
           "bytesInOutput": 2727
         },
         "src/devops-guru.jsx": {
-          "bytesInOutput": 12206
+          "bytesInOutput": 12263
         },
         "src/devops-guru.mjs": {
           "bytesInOutput": 2510
         },
         "src/efs-file-systems.jsx": {
-          "bytesInOutput": 11422
+          "bytesInOutput": 11664
         },
         "src/efs-file-systems.mjs": {
           "bytesInOutput": 3059
         },
         "src/security-lake.jsx": {
-          "bytesInOutput": 16139
+          "bytesInOutput": 16007
         },
         "src/security-lake.mjs": {
           "bytesInOutput": 3621
         },
         "src/dms-replication.jsx": {
-          "bytesInOutput": 8866
+          "bytesInOutput": 8875
         },
         "src/dms-replication.mjs": {
           "bytesInOutput": 3609
         },
         "src/storagegateway.jsx": {
-          "bytesInOutput": 15410
+          "bytesInOutput": 15473
         },
         "src/storagegateway.mjs": {
           "bytesInOutput": 1892
         },
         "src/a2i-human-loops.jsx": {
-          "bytesInOutput": 8883
+          "bytesInOutput": 9008
         },
         "src/a2i-human-loops.mjs": {
           "bytesInOutput": 3455
         },
         "src/redshift-data.jsx": {
-          "bytesInOutput": 6406
+          "bytesInOutput": 6477
         },
         "src/redshift-data.mjs": {
           "bytesInOutput": 1769
         },
         "src/datazone-catalog.jsx": {
-          "bytesInOutput": 14121
+          "bytesInOutput": 14151
         },
         "src/datazone-catalog.mjs": {
           "bytesInOutput": 3147
@@ -59318,13 +59642,13 @@
           "bytesInOutput": 1617
         },
         "src/mq-brokers.jsx": {
-          "bytesInOutput": 4564
+          "bytesInOutput": 4631
         },
         "src/mq-brokers.mjs": {
           "bytesInOutput": 1000
         },
         "src/sitewise-assets.jsx": {
-          "bytesInOutput": 5001
+          "bytesInOutput": 5130
         },
         "src/sitewise-assets.mjs": {
           "bytesInOutput": 2723
@@ -59336,7 +59660,7 @@
           "bytesInOutput": 2224
         },
         "src/memorydb-clusters.jsx": {
-          "bytesInOutput": 5165
+          "bytesInOutput": 5213
         },
         "src/memorydb-clusters.mjs": {
           "bytesInOutput": 2012
@@ -59360,7 +59684,7 @@
           "bytesInOutput": 6394
         },
         "src/dataexchange-assets.jsx": {
-          "bytesInOutput": 7847
+          "bytesInOutput": 7795
         },
         "src/dataexchange-assets.mjs": {
           "bytesInOutput": 3169
@@ -59372,13 +59696,13 @@
           "bytesInOutput": 1914
         },
         "src/codeguru-profiler.jsx": {
-          "bytesInOutput": 6911
+          "bytesInOutput": 6987
         },
         "src/codeguru-profiler.mjs": {
           "bytesInOutput": 2500
         },
         "src/iottwinmaker.jsx": {
-          "bytesInOutput": 7790
+          "bytesInOutput": 7865
         },
         "node_modules/@cloudscape-design/components/badge/index.js": {
           "bytesInOutput": 379
@@ -59396,19 +59720,19 @@
           "bytesInOutput": 2320
         },
         "src/apprunner-services.jsx": {
-          "bytesInOutput": 6668
+          "bytesInOutput": 6549
         },
         "src/apprunner-services.mjs": {
           "bytesInOutput": 2666
         },
         "src/ecs-workloads.jsx": {
-          "bytesInOutput": 7338
+          "bytesInOutput": 7100
         },
         "src/ecs-workloads.mjs": {
           "bytesInOutput": 3727
         },
         "src/ivs-channels.jsx": {
-          "bytesInOutput": 6007
+          "bytesInOutput": 5888
         },
         "src/ivs-channels.mjs": {
           "bytesInOutput": 2388
@@ -59420,13 +59744,13 @@
           "bytesInOutput": 2619
         },
         "src/iot-certificates.jsx": {
-          "bytesInOutput": 8301
+          "bytesInOutput": 8236
         },
         "src/iot-certificates.mjs": {
           "bytesInOutput": 3698
         },
         "src/mediaconnect-flows.jsx": {
-          "bytesInOutput": 9163
+          "bytesInOutput": 9097
         },
         "src/mediaconnect-flows.mjs": {
           "bytesInOutput": 3648
@@ -59438,13 +59762,13 @@
           "bytesInOutput": 3331
         },
         "src/shield-subscription.jsx": {
-          "bytesInOutput": 5354
+          "bytesInOutput": 5362
         },
         "src/shield-subscription.mjs": {
           "bytesInOutput": 2349
         },
         "src/global-accelerator.jsx": {
-          "bytesInOutput": 8178
+          "bytesInOutput": 8181
         },
         "src/global-accelerator.mjs": {
           "bytesInOutput": 3698
@@ -59468,13 +59792,13 @@
           "bytesInOutput": 2998
         },
         "src/firewall-manager.jsx": {
-          "bytesInOutput": 9214
+          "bytesInOutput": 9149
         },
         "src/firewall-manager.mjs": {
           "bytesInOutput": 3452
         },
         "src/securityhub-findings.jsx": {
-          "bytesInOutput": 11360
+          "bytesInOutput": 11412
         },
         "src/securityhub-findings.mjs": {
           "bytesInOutput": 3335
@@ -59486,7 +59810,7 @@
           "bytesInOutput": 3997
         },
         "src/network-firewall.jsx": {
-          "bytesInOutput": 6405
+          "bytesInOutput": 6472
         },
         "src/network-firewall.mjs": {
           "bytesInOutput": 2406
@@ -59498,7 +59822,7 @@
           "bytesInOutput": 689
         },
         "src/user-notifications.jsx": {
-          "bytesInOutput": 12191
+          "bytesInOutput": 12072
         },
         "src/user-notifications.mjs": {
           "bytesInOutput": 5825
@@ -59510,7 +59834,7 @@
           "bytesInOutput": 2407
         },
         "src/deadline-jobs.jsx": {
-          "bytesInOutput": 10125
+          "bytesInOutput": 10205
         },
         "src/deadline-jobs.mjs": {
           "bytesInOutput": 3777
@@ -59528,7 +59852,7 @@
           "bytesInOutput": 815
         },
         "src/autoscaling-groups.jsx": {
-          "bytesInOutput": 7324
+          "bytesInOutput": 7194
         },
         "src/beanstalk-environments.mjs": {
           "bytesInOutput": 4500
@@ -59543,25 +59867,25 @@
           "bytesInOutput": 845
         },
         "src/imagebuilder-builds.jsx": {
-          "bytesInOutput": 4948
+          "bytesInOutput": 5038
         },
         "src/imagebuilder-builds.mjs": {
           "bytesInOutput": 2268
         },
         "src/medicalimaging-imagesets.jsx": {
-          "bytesInOutput": 4304
+          "bytesInOutput": 4364
         },
         "src/medicalimaging-imagesets.mjs": {
           "bytesInOutput": 2022
         },
         "src/thinclient-environments.jsx": {
-          "bytesInOutput": 3193
+          "bytesInOutput": 3486
         },
         "src/thinclient-environments.mjs": {
           "bytesInOutput": 1867
         },
         "src/entity-resolution.jsx": {
-          "bytesInOutput": 8866
+          "bytesInOutput": 8938
         },
         "src/entity-resolution.mjs": {
           "bytesInOutput": 2038
@@ -59573,13 +59897,13 @@
           "bytesInOutput": 1453
         },
         "src/polly-lexicons.jsx": {
-          "bytesInOutput": 8320
+          "bytesInOutput": 8268
         },
         "src/polly-lexicons.mjs": {
           "bytesInOutput": 1436
         },
         "src/guardduty-findings.jsx": {
-          "bytesInOutput": 9489
+          "bytesInOutput": 9973
         },
         "node_modules/@cloudscape-design/components/segmented-control/index.js": {
           "bytesInOutput": 251
@@ -59594,7 +59918,7 @@
           "bytesInOutput": 1587
         },
         "src/workmail-users.jsx": {
-          "bytesInOutput": 5219
+          "bytesInOutput": 5273
         },
         "src/workmail-users.mjs": {
           "bytesInOutput": 4715
@@ -59606,13 +59930,13 @@
           "bytesInOutput": 3750
         },
         "src/payment-cryptography.jsx": {
-          "bytesInOutput": 9305
+          "bytesInOutput": 9329
         },
         "src/payment-cryptography.mjs": {
           "bytesInOutput": 2902
         },
         "src/keyspaces-schema.jsx": {
-          "bytesInOutput": 8376
+          "bytesInOutput": 8574
         },
         "src/keyspaces-schema.mjs": {
           "bytesInOutput": 1808
@@ -59636,13 +59960,13 @@
           "bytesInOutput": 712
         },
         "src/codebuild-builds.jsx": {
-          "bytesInOutput": 5451
+          "bytesInOutput": 5496
         },
         "src/codebuild-builds.mjs": {
           "bytesInOutput": 2459
         },
         "src/clouddirectory-graph.jsx": {
-          "bytesInOutput": 8530
+          "bytesInOutput": 8640
         },
         "src/clouddirectory-graph.mjs": {
           "bytesInOutput": 2681
@@ -59660,67 +59984,67 @@
           "bytesInOutput": 1333
         },
         "src/secure-browser.jsx": {
-          "bytesInOutput": 4440
+          "bytesInOutput": 4495
         },
         "src/secure-browser.mjs": {
           "bytesInOutput": 2765
         },
         "src/flink-applications.jsx": {
-          "bytesInOutput": 7385
+          "bytesInOutput": 7478
         },
         "src/flink-applications.mjs": {
           "bytesInOutput": 3303
         },
         "src/codedeploy-deployments.jsx": {
-          "bytesInOutput": 11303
+          "bytesInOutput": 11378
         },
         "src/codedeploy-deployments.mjs": {
           "bytesInOutput": 3727
         },
         "src/comprehendmedical-jobs.jsx": {
-          "bytesInOutput": 6275
+          "bytesInOutput": 6349
         },
         "src/comprehendmedical-jobs.mjs": {
           "bytesInOutput": 3952
         },
         "src/aurora.jsx": {
-          "bytesInOutput": 6574
+          "bytesInOutput": 6640
         },
         "src/aurora.mjs": {
           "bytesInOutput": 5481
         },
         "src/medialive-schedule.jsx": {
-          "bytesInOutput": 5333
+          "bytesInOutput": 5606
         },
         "src/medialive-schedule.mjs": {
           "bytesInOutput": 4535
         },
         "src/agentcore-runtimes.jsx": {
-          "bytesInOutput": 9790
+          "bytesInOutput": 9725
         },
         "src/agentcore-runtimes.mjs": {
           "bytesInOutput": 2396
         },
         "src/chime-sdk.jsx": {
-          "bytesInOutput": 10805
+          "bytesInOutput": 10881
         },
         "src/chime-sdk.mjs": {
           "bytesInOutput": 7531
         },
         "src/evs-environments.jsx": {
-          "bytesInOutput": 4176
+          "bytesInOutput": 4293
         },
         "src/evs-environments.mjs": {
           "bytesInOutput": 2675
         },
         "src/mgn.jsx": {
-          "bytesInOutput": 8087
+          "bytesInOutput": 8248
         },
         "src/mgn.mjs": {
           "bytesInOutput": 2378
         },
         "src/m2-versions.jsx": {
-          "bytesInOutput": 4120
+          "bytesInOutput": 4190
         },
         "src/m2-versions.mjs": {
           "bytesInOutput": 3384
@@ -59732,25 +60056,25 @@
           "bytesInOutput": 2391
         },
         "src/connect-tasks.jsx": {
-          "bytesInOutput": 7480
+          "bytesInOutput": 7559
         },
         "src/connect-tasks.mjs": {
           "bytesInOutput": 5279
         },
         "src/workspaces-native.jsx": {
-          "bytesInOutput": 4906
+          "bytesInOutput": 4919
         },
         "src/workspaces-native.mjs": {
           "bytesInOutput": 3321
         },
         "src/workspaces-instances.jsx": {
-          "bytesInOutput": 7095
+          "bytesInOutput": 7185
         },
         "src/workspaces-instances.mjs": {
           "bytesInOutput": 2463
         },
         "src/quicksight-panel.jsx": {
-          "bytesInOutput": 7647
+          "bytesInOutput": 7797
         },
         "src/quicksight-panel.mjs": {
           "bytesInOutput": 2946
@@ -59798,7 +60122,7 @@
           "bytesInOutput": 5089
         },
         "src/beanstalk-environments.jsx": {
-          "bytesInOutput": 17215
+          "bytesInOutput": 17085
         },
         "src/cloud9-memberships.jsx": {
           "bytesInOutput": 4234
@@ -59819,10 +60143,10 @@
           "bytesInOutput": 2012
         },
         "src/appfabric-destinations.jsx": {
-          "bytesInOutput": 2365
+          "bytesInOutput": 2704
         },
         "src/appfabric-destinations.mjs": {
-          "bytesInOutput": 2786
+          "bytesInOutput": 2931
         },
         "src/transfer-principals.jsx": {
           "bytesInOutput": 3847
@@ -59837,7 +60161,7 @@
           "bytesInOutput": 2009
         },
         "src/vpc-lattice.jsx": {
-          "bytesInOutput": 7056
+          "bytesInOutput": 7208
         },
         "src/vpc-lattice.mjs": {
           "bytesInOutput": 4853
@@ -59861,7 +60185,7 @@
           "bytesInOutput": 2855
         },
         "src/resiliencehub-versions.jsx": {
-          "bytesInOutput": 7896
+          "bytesInOutput": 8141
         },
         "src/resiliencehub-versions.mjs": {
           "bytesInOutput": 4215
@@ -59927,7 +60251,7 @@
           "bytesInOutput": 1858
         },
         "src/fleetwise-campaigns.jsx": {
-          "bytesInOutput": 2684
+          "bytesInOutput": 2839
         },
         "src/fleetwise-campaigns.mjs": {
           "bytesInOutput": 1825
@@ -59981,7 +60305,7 @@
           "bytesInOutput": 1075
         },
         "src/catalog-names.mjs": {
-          "bytesInOutput": 2558
+          "bytesInOutput": 2600
         },
         "src/gcp-catalog.jsx": {
           "bytesInOutput": 18003
@@ -60050,7 +60374,7 @@
           "bytesInOutput": 8310
         },
         "src/sns.jsx": {
-          "bytesInOutput": 17024
+          "bytesInOutput": 16970
         },
         "src/sns-client.mjs": {
           "bytesInOutput": 3852
@@ -60089,7 +60413,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5134474
+      "bytes": 5140291
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

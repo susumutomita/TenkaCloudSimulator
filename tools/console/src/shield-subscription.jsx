@@ -14,7 +14,8 @@ import {attackFacts, groupRows, protectionRows, shieldAll, shieldCall, subscript
 const exact = value => <code style={{overflowWrap: 'anywhere'}}>{value}</code>;
 
 // The subscription, protections, protection groups and attack count of the
-// account, each read from the native API. No attack ever happens locally.
+// account, each read from the native API. No attack is ever detected locally:
+// the count is of the synthetic records the simulator operator supplied.
 export default function ShieldSubscription({region, request}) {
   const {t} = useLocale();
   const [state, setState] = useState(null), [facts, setFacts] = useState(null), [attacks, setAttacks] = useState(null);
@@ -75,7 +76,7 @@ export default function ShieldSubscription({region, request}) {
         {label: t('Proactive engagement', 'プロアクティブエンゲージメント'), value: facts.proactive || '-'},
         {label: t('Subscription ARN', 'サブスクリプション ARN'), value: exact(facts.arn)}]}/>}
       {attacks && <KeyValuePairs columns={2} items={[
-        {label: t('Attacks detected', '検出された攻撃'), value: attacks.count},
+        {label: t('Synthetic attack records', '合成の攻撃記録'), value: attacks.count},
         {label: t('Period (UTC)', '期間 (UTC)'), value: attacks.from + ' - ' + attacks.to}]}/>}
       {protections && <>{truncated(protections)}<Table variant="embedded" items={protections.rows} trackBy="id"
         header={<Header counter={'(' + protections.rows.length + ')'}>{t('Protections', '保護')}</Header>}
