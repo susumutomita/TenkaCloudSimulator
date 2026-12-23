@@ -35,7 +35,8 @@ workflows, so it also runs for drafts.
   (`test/ci/starts.py`). Starting binds each AWS service specification to its
   embedded official model and refuses an operation that is neither served nor
   refused by name, an unknown member, a resource without an identity and a
-  duplicate.
+  duplicate. The same binary prints the table of the AWS catalog services, which
+  must equal `docs/aws-catalog-services.md`.
 - `structure-web`: the embedded assets, the Scalar and Cloudscape bundles rebuilt
   from their locked sources and compared with the committed files, and the npm
   audits (high and critical fail).

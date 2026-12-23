@@ -58,7 +58,7 @@ NONFORMAL = {
                       'LICENSE', 'NOTICE', 'third_party/**', 'internal/legal/assets/**'],
     'presentation': ['internal/aws/catalog/application_scaling_reference.go',
                      'internal/aws/catalog/kinesisvideo_reference.go', 'tools/console/**', 'tools/scalar/**', 'internal/server/web/**',
-                     'internal/server/apidocs/**',
+                     'internal/server/apidocs/**', 'internal/server/reference_docs.go',
                      'internal/server/landing/index.html', 'internal/server/landing/landing.css'],
     'test-support': [
         'internal/aws/kinesisvideo/testdata/two-frames.mkv',

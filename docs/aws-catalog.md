@@ -466,7 +466,9 @@ verified.
    `CATALOG_WRITE_SELECTION=1 go test ./internal/aws/catalog -run TestSelection`.
 2. Run `python tools/awsmodels/extract.py` with the pinned botocore from
    `scripts/requirements-test.txt`.
-3. Regenerate the reference with
-   `CATALOG_WRITE_DOCS=1 go test ./internal/aws/catalog -run TestServedReference`.
+3. Build the simulator and write the service table with
+   `dist/tenkacloud-simulator --print-aws-catalog-services > docs/aws-catalog-services.md`.
+   `make structure-go` compares the two. The API reference needs no step: the
+   simulator renders `/_simulator/docs/catalog/` from the running engine.
 4. Add native tests and SDK evidence, list the new files in the formal source
    scope and applicability record, and document the bounds here.

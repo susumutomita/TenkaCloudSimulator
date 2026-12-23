@@ -72,6 +72,7 @@ and the boto3 end-to-end flows; the model is not a proof of the Go code.
 ## Consequences
 
 Adding a service means extending `selection.json`, running the extractor,
-writing a reviewed specification, regenerating the served reference and adding
-SDK evidence. Services that require execution, data planes, networks, OAuth or
-external systems keep those operations unbound and documented as unsupported.
+writing a reviewed specification and adding SDK evidence. The API reference is
+rendered from the running engine and needs no generated file. Services that
+require execution, data planes, networks, OAuth or external systems keep those
+operations unbound and documented as unsupported.

@@ -20,7 +20,7 @@ PY=<virtualenv>/bin/python                                                      
 | 3 | `internal/aws/catalog/engine.go` `New()` | Create the service's tables (only if it has its own tables). |
 | 4 | `internal/aws/catalog/selection.json`, `models/<model>.json` | Generated: bound operations and their official shapes. |
 | 5 | `internal/aws/catalog/<service>_*_test.go` (new), existing tests that pin the old 501 list | Behaviour tests. |
-| 6 | `docs/aws-catalog-services.md`, `internal/server/apidocs/catalog/<model>.json`, `index.json` | Generated from the spec. |
+| 6 | `docs/aws-catalog-services.md` | Printed from the spec by the built simulator. The API reference has no file: the simulator renders it from the running engine. |
 | 7 | `test/e2e/catalog_fixtures/<model>.json`, optional `test/e2e/<service>_*.py` | SDK lifecycle with pinned boto3. |
 | 8 | `tools/console/src/<panel>.jsx`, `<panel>.mjs`, `tools/console/src/catalog.jsx`, `tools/console/test/<panel>.test.mjs` | Console panel, pure helpers, registration, unit test. |
 | 9 | `internal/server/web/app.js`, `tools/console/bundle-digests.json`, `tools/console/bundle-inputs.json` | Generated bundle. |
@@ -46,14 +46,14 @@ PY=<virtualenv>/bin/python                                                      
 ```
 CATALOG_WRITE_SELECTION=1 $GO test ./internal/aws/catalog -run TestSelection     # selection.json
 $PY tools/awsmodels/extract.py                                                   # models/<model>.json
-CATALOG_WRITE_DOCS=1 $GO test -count=1 -run 'TestServedReferenceMatchesEmbeddedOfficialModels|TestServiceTableMatchesReviewedSpecifications|TestConsoleDescriptorFixtureIsFresh' ./internal/aws/catalog/
 node tools/console/build.mjs                                                     # app.js, bundle-digests.json, bundle-inputs.json
 python3 -B scripts/check-assets.py
 CGO_ENABLED=0 $GO build -trimpath -ldflags='-s -w' -o dist/tenkacloud-simulator ./cmd/simulator
+dist/tenkacloud-simulator --print-aws-catalog-services > docs/aws-catalog-services.md
 ```
 
-- The third command writes `docs/aws-catalog-services.md`, `internal/server/apidocs/catalog/<model>.json`, `index.json` and `tools/console/tests/fixtures/catalog-descriptors.json`. Run the same four tests again without the variables to confirm nothing is stale.
-- Any change to a `Bounds` string requires the third command again.
+- Any change to a `Bounds` string requires the last two commands again. `make structure-go` fails when the table differs from the built simulator.
+- `tools/console/tests/fixtures/catalog-descriptors.json` is test data of the console for eight services. After a change to one of them, run `CATALOG_WRITE_DOCS=1 $GO test -count=1 -run TestConsoleDescriptorFixtureIsFresh ./internal/aws/catalog/`.
 - Any change under `tools/console/src` requires the bundle build and a new binary before the e2e.
 - `dist/` and `reports/` are never committed.
 
@@ -64,7 +64,7 @@ CGO_ENABLED=0 $GO build -trimpath -ldflags='-s -w' -o dist/tenkacloud-simulator 
 3. A mutant is `{"id", "edits": [{"old", "new", "count"}], "expect_invariant"}`. `old` must occur exactly `count` times in the `.tla`. The mutated model must end with TLC exit code 12 and `Invariant <expect_invariant> is violated`; the base model must print `No error has been found`.
 4. Append to the end of `scripts/formal_model_gate.py`: `BASE_MODELS.add('<Id>')`, `BASE_INVARIANTS['<Id>'] = {...}` (all properties), `REQUIRED_MUTANTS['<Id>'] = {...}` (mutant ids), `REQUIRED_SOURCE_SCOPES['<Id>'] = {...}` (equal to the registry `source_scope`).
 5. Add the id to the explicit set of registry ids in `scripts/test-formal-gate.py` (the assertion on `{model['id'] for model in registry['models']}`).
-6. `source_scope`: every changed implementation, test and fixture path must be in some model's `source_scope`, or the applicability check fails. Nothing else is declared: the check derives the place of each file. Only these need no model: `README.md` and `docs/**` (documentation); `formal/models.json`, `scripts/formal_model_gate.py`, `scripts/test-formal-gate.py`, `.github/workflows/**` (formal infrastructure); `tools/console/**`, `internal/server/web/**`, `internal/server/apidocs/**` (presentation); tests and fixtures by pattern (test support). `internal/aws/catalog/*.go`, `selection.json`, `models/<model>.json` and `formal/*.tla|cfg` have none and must be modeled. Shared files such as `engine.go`, `services_ops.go`, `selection.json`, `catalog.jsx`, `app.js`, `bundle-*.json`, `apidocs/catalog/index.json` and `aws_catalog_fixtures.py` are already in other models' scopes.
+6. `source_scope`: every changed implementation, test and fixture path must be in some model's `source_scope`, or the applicability check fails. Nothing else is declared: the check derives the place of each file. Only these need no model: `README.md` and `docs/**` (documentation); `formal/models.json`, `scripts/formal_model_gate.py`, `scripts/test-formal-gate.py`, `.github/workflows/**` (formal infrastructure); `tools/console/**`, `internal/server/web/**`, `internal/server/apidocs/**` (presentation); tests and fixtures by pattern (test support). `internal/aws/catalog/*.go`, `selection.json`, `models/<model>.json` and `formal/*.tla|cfg` have none and must be modeled. Shared files such as `engine.go`, `services_ops.go`, `selection.json`, `catalog.jsx`, `app.js`, `bundle-*.json` and `aws_catalog_fixtures.py` are already in other models' scopes.
 7. Run one model with its mutants, from the repository root. The jar is the TLC release whose SHA-256 is in `formal/tla2tools.sha256`; verify it with `sha256sum` before use. The repository runs all models through `make formal` (`scripts/check-formal.py`, which needs `TLA_JAR` set to the jar), and has no single-model entry point. To run one model, write a short script (outside the repository) that imports `scripts/formal_model_gate.py` and, for the entry of `load_registry(root)` whose `id` matches, runs the base `.tla` and one `apply_mutant(source, id, mutant)` text per mutant through `java -cp <jar> tlc2.TLC -workers 1 -metadir <dir> -config <cfg> <tla>` (the `.cfg` copied next to each `.tla`), then checks each result with `validate_result(returncode, output, expected_invariant)`; the base model passes `expected=None`. Every case must pass.
 8. Run the gate's own tests: `python3 -B scripts/test-formal-gate.py` (204 tests). `FORMAL_GATE_TEST_WORKERS=2 python3 -B scripts/test-formal-gate.py` runs the same tests in two processes and prints one summary line at the end.
 
@@ -93,7 +93,7 @@ $PY -B test/e2e/<service>_*.py
 
 - A row inserted at start-up (a built-in default resource) broke `TestJSONInputIsValidatedAgainstOfficialConstraints`, `TestAuthorizationPrecedesDisclosureAndMutation` and `TestSecurityServicesRefuseUnsupportedEffectsBeforeStoring`, which count all rows of `aws_catalog_resources`. Focused `-run 'Test<Service>'` runs did not show it; only the whole package did. Serve a built-in resource from code and store it on its first update.
 - A built-in resource that is not stored cannot be reached by the generic tag operations. Refuse its ARN with a `Check` hook so the answer does not depend on whether it has been stored.
-- `-run 'Test<Service>'` does not run the generator checks (`TestSelection`, `TestServedReference...`, `TestServiceTableMatches...`, `TestConsoleDescriptorFixtureIsFresh`). Name them.
+- `-run 'Test<Service>'` does not run the generator checks (`TestSelection`, `TestConsoleDescriptorFixtureIsFresh`). Name them.
 - `models/<model>.json` holds shapes only for bound operations. Check the names of unbound operations against the pinned botocore model before writing them in docs.
 - Test helpers share the package namespace with production code: a helper named like a production function or variable does not compile.
 - A fault kind is resolved to an exception the operation declares. On `CreateSamplingRule`, which does not declare `TooManyTagsException`, the tag-limit kind resolved to `RuleLimitExceededException`. Use `invalid(...)` or an explicit `code` when the family default is not the documented error.
