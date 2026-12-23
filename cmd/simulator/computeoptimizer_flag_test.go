@@ -51,9 +51,9 @@ func TestComputeOptimizerRecommendationsFileIsValidatedAtStartUp(t *testing.T) {
 			for {
 				select {
 				case msg := <-output.ready:
+					announced += msg
 					endpoint := regexp.MustCompile(`http://127\.0\.0\.1:[0-9]+`).FindString(msg)
 					if endpoint == "" {
-						announced += msg
 						continue
 					}
 					if tc.refusal != "" {

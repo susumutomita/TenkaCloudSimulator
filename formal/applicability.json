@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "49e63e3def619f764e828a66dac3fa9b6d524348",
+  "base_sha": "bbbcd80abdbd7781a3005711aee63cb23739cd89",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "93f8eeeb7891d58428ced786c51221b1c3defb3afe021b7eecfb0b33a8fc3ab1",
+      "sha256": "621160da3c88596597cadfa325962faa444265016ef0a24fc0a145994d408e96",
       "disposition": "formal-infrastructure",
       "reason": "Runs three more checks: the Node.js, pkgutil and pydantic_core replacements for the AWS Emulator against the originals. No gate is removed or weakened.",
       "models": []
@@ -126,7 +126,7 @@
     },
     {
       "path": "cmd/simulator/main.go",
-      "sha256": "ce1e4c0f689cb350609f9339d442de12e296bf1d3c78a121dd071a02baf08693",
+      "sha256": "ecf1f7e64e76f62ca415831909962c84621de324d3ed3666bc7e4aa2be0e90e8",
       "disposition": "modeled",
       "reason": "Accepts one policy file, checks its route assignments before printing or starting, and passes on the resource types Tenka prepares and the authorities of SAML metadata.",
       "models": [
@@ -178,7 +178,7 @@
     },
     {
       "path": "cmd/simulator/main_test.go",
-      "sha256": "58f2bef9a6cf22be361beb5a6953386d84785360669df80c3d82ed94929a9f3b",
+      "sha256": "cbeb81226257a229cc338d5252c51d07efc9c518c11f8182672273de1095bbb8",
       "disposition": "modeled",
       "reason": "Shares the fake emulator directory between startup tests.",
       "models": [
@@ -205,7 +205,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "7e66926da6f029f69f6f91c1fdb51470f8c8e37bfbacf43bfbe4ef013ad46fec",
+      "sha256": "faada5e0614767bf4f1c228e7eeb6b546f899781c2a86c84c5968c5ff41eded5",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -1543,7 +1543,7 @@
     },
     {
       "path": "internal/aws/provision_deployment_test.go",
-      "sha256": "f8fddf1efebf8eadc1461f989cdad590270bad72b1ec4490d21f72871bf115e8",
+      "sha256": "05904d600ad43f571daa69a77617efd45f9778f9f73e4c2f9b0d89dd84a785bc",
       "disposition": "modeled",
       "reason": "Exercises deployments, refusals and tags against a fake emulator.",
       "models": [
@@ -2092,7 +2092,7 @@
     },
     {
       "path": "internal/aws/routed_stack_life_test.go",
-      "sha256": "61915452623333db506271b95b7945e1f6563eab6b6d7b449a058bcfb1eef016",
+      "sha256": "41c4aa26c9595568809480d709063e33b3487b3fd2ccebcf6ca88c98c3228ad3",
       "disposition": "modeled",
       "reason": "Leaves out the answer to each step of a composite stack, from its creation to its deletion, and checks what the next request sends, shows and refuses. A deletion or a rollback waits for the queue.",
       "models": [
@@ -2418,7 +2418,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "b53bda504c1fdbecf6ba33e8268ad08cde7ea4e99ba9089f2d4273c3ff2ab8bb",
+      "sha256": "f910f714eb7e7d58504c3f1881f06c21a9a6104ca3185d6b446be118d620fc40",
       "disposition": "modeled",
       "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -2507,7 +2507,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "276533d5cf3ee6ae77777efa646e42b2e588b34236a52b45ee2d8c3b5831b669",
+      "sha256": "49f1e8d1327f4302fb905791ca53a07b0acf1f7150a8820bc94ad98562cd2aaf",
       "disposition": "modeled",
       "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -2526,7 +2526,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "a2192f2464e51cfc76156cc533e93d71b21cab2625901c54ebb2f3ed3b5f6361",
+      "sha256": "9193966737115ee03ad1f996b957ff9baa141f0e23fadaf16701d9cf679cbbb0",
       "disposition": "modeled",
       "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -2621,7 +2621,7 @@
     },
     {
       "path": "tools/console/src/main.jsx",
-      "sha256": "88a594492dd0d1b677e229bd1681885d84996fdb34569ffb6a901fdc16954f02",
+      "sha256": "815c558351d82b965c0ca7d209260bf513cd2b29f523e204123498c305b09bcd",
       "disposition": "modeled",
       "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
