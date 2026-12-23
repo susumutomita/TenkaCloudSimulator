@@ -1,4 +1,4 @@
-"""What the Cloud Storage reference gained for the official clients.
+"""What the Cloud Storage and S3 references gained for the official clients.
 
 The historical inventories and digests describe the reference before that.
 Projection checks exactly these additions and removes them from a copy.
@@ -39,12 +39,17 @@ TEXTS = {
          'send the content there with PUT, whole or in parts.', 'Resumable uploads are unsupported.')),
 }
 TAG = 'google-cloud-storage and google-api-python-client work with their default settings.'
+DELETE_OBJECTS_SHA256 = 'd34f55889f95d2bc80a0f02ed0d2f565d0b997a4db812fcaa9ea163dd6c92195'
 ADDITIONS_SHA256 = '2ce178e71251884289def2ccff9e8d489b179573d6109585c7cb533ea2561c51'
 
 
 def project_before_storage_clients(spec):
     """Check and remove the additions from a caller-owned copy of the reference."""
     paths, added = spec['paths'], []
+    # DeleteObjects is the only later addition to the native S3 routes.
+    deletion = paths['/{bucket}'].pop('post', None)
+    digest = hashlib.sha256(json.dumps(deletion, sort_keys=True).encode()).hexdigest()
+    assert digest == DELETE_OBJECTS_SHA256, 'S3 DeleteObjects reference changed: ' + digest
     for (path, method), name in OPERATIONS.items():
         operation = paths[path].pop(method)
         assert operation['operationId'] == name, 'Cloud Storage reference changed at ' + path
