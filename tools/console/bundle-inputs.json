@@ -45370,7 +45370,7 @@
       "format": "esm"
     },
     "src/iot-certificates.jsx": {
-      "bytes": 11520,
+      "bytes": 11565,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -50590,7 +50590,7 @@
       "format": "esm"
     },
     "src/iotwireless-devices.jsx": {
-      "bytes": 6874,
+      "bytes": 6939,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -59744,7 +59744,7 @@
           "bytesInOutput": 2619
         },
         "src/iot-certificates.jsx": {
-          "bytesInOutput": 8236
+          "bytesInOutput": 8280
         },
         "src/iot-certificates.mjs": {
           "bytesInOutput": 3698
@@ -60155,7 +60155,7 @@
           "bytesInOutput": 2411
         },
         "src/iotwireless-devices.jsx": {
-          "bytesInOutput": 4721
+          "bytesInOutput": 4825
         },
         "src/iotwireless-devices.mjs": {
           "bytesInOutput": 2009
@@ -60413,7 +60413,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5140291
+      "bytes": 5140439
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
