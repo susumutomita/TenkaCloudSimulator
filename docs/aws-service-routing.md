@@ -249,7 +249,9 @@ resolve:
   Only a runtime without `AbortSignal.any` also gets another
   `AbortSignal.timeout` and `AbortController.prototype.abort`, because a
   combined signal must abort before the listeners of its sources run. The layer
-  does not keep a combined signal that nobody listens to. When the runtime itself aborts
+  does not keep a combined signal that nobody listens to, and one that has
+  aborted keeps none of its sources. Its `AbortSignal.timeout` stays until the
+  time has passed, even if nothing refers to it. When the runtime itself aborts
   a source, without a controller, the listeners of the combined signal can run
   before listeners of the source that were added later. A runtime without
   `events.addAbortListener` does not call them if another listener of such a
@@ -257,7 +259,10 @@ resolve:
   with `EventTarget.prototype.addEventListener.call` does not keep a combined
   signal. `crypto.sign` and `crypto.createSign` take SHA-256, SHA-384 and
   SHA-512 by their usual names (`sha256`, `sha-256`, `RSA-SHA256`), in any case,
-  and refuse other names. Of the stream options of `crypto.createSign`, the layer
+  and refuse other names. They take an unencrypted PEM key as text or bytes, or
+  `{key}` with no other option than `format` `pem`, `type` `pkcs1` or `pkcs8` and
+  `padding` `RSA_PKCS1_PADDING`, and refuse every other option by name, also one
+  that Node.js ignores. Of the stream options of `crypto.createSign`, the layer
   takes `defaultEncoding` and refuses the others by name, and it refuses a
   callback of `write` or `end`.
   A function stays as it is when it has five layers or when a template
