@@ -199,7 +199,7 @@ class TagTests(unittest.TestCase):
 
 class WorkflowTests(unittest.TestCase):
     def test_go_security_patch_pin_is_consistent(self):
-        for name, count in [('ci.yml', 10), ('release.yml', 1)]:
+        for name, count in [('ci.yml', 11), ('release.yml', 1)]:
             workflow = (ROOT / '.github/workflows' / name).read_text()
             pins = [line.strip() for line in workflow.splitlines()
                     if line.strip().startswith('go-version:')]
@@ -621,6 +621,48 @@ concurrency:
         # The same tests took between 31.6 and 44.8 minutes on hosted runners.
         self.assertGreaterEqual(int(re.search(r'^    timeout-minutes: (\d+)$', job, re.M)[1]), 55)
         self.assertIn('  workflow_call:', workflow)
+
+    def service_scripts(self):
+        name = 'service_scripts_under_test'
+        spec = importlib.util.spec_from_file_location(name, ROOT / 'test/e2e/service_scripts.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_full_runs_start_every_end_to_end_script(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        job = workflow.split('\n  service-scripts:\n', 1)[1].split('\n  s3-multipart-paging-trial:\n', 1)[0]
+        self.assertEqual([line for line in job.splitlines() if 'if:' in line],
+                         ["    if: github.event_name == 'workflow_dispatch'", '        if: always()'])
+        self.assertIn('          make build\n          AXE_SCRIPT=/tmp/simulator-audit/axe.min.js '
+                      '/tmp/simulator-tests/bin/python test/e2e/service_scripts.py\n', job)
+        module = self.service_scripts()
+        selected = module.scripts()
+        for name in module.startable():
+            with self.subTest(script=name):
+                places = (name in selected, module.started_elsewhere(name), name in module.SPECIAL)
+                self.assertEqual(places.count(True), 1, 'run once, started elsewhere or explained: %s' % (places,))
+        self.assertLessEqual(set(module.SPECIAL), module.startable())
+        for path in (ROOT / 'test/e2e').glob('*.py'):
+            if 'TestCase)' in path.read_text():
+                self.assertIn(path.stem, module.startable(), 'tests that nothing can start')
+        self.assertIn('swf_workflow', selected)
+        self.assertNotIn('login_paste', selected)  # check.py starts it.
+        self.assertNotIn('service_scripts', selected)  # The workflow starts it.
+
+    def test_service_scripts_report_a_failure_and_a_script_that_does_not_end(self):
+        module = self.service_scripts()
+        with tempfile.TemporaryDirectory() as folder:
+            module.HERE, module.LIMIT = Path(folder), 2
+            for name, text in {'good': 'import os; print(sorted(os.environ))', 'bad': 'print("the reason"); raise SystemExit(3)',
+                               'endless': 'import time; time.sleep(60)'}.items():
+                (Path(folder) / (name + '.py')).write_text(text)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                failed = module.run_all(['good', 'bad', 'endless'], {'PATH': os.environ['PATH']}, Path(folder))
+        self.assertEqual(failed, ['bad', 'endless'])
+        for part in ('ok     good', 'FAILED bad', 'exit 3', 'the reason', 'FAILED endless', 'no end after 2 seconds'):
+            self.assertIn(part, output.getvalue())
 
     def test_release_runs_tlc_and_every_change_checks_applicability(self):
         workflow = (ROOT / '.github/workflows/formal.yml').read_text()

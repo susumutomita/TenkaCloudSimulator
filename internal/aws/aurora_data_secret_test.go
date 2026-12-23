@@ -36,7 +36,7 @@ func TestLocalAuroraSecretReadsTheCurrentValueByFullARN(t *testing.T) {
 	}
 	for _, c := range []struct{ region, arn string }{
 		{"us-east-1", "app-db"},                               // a name is not resolved
-		{"us-east-1", created.ARN[:len(created.ARN)-1] + "Z"}, // another suffix
+		{"us-east-1", created.ARN[:len(created.ARN)-1] + "0"}, // another suffix: a real one has no 0
 		{"ap-northeast-1", created.ARN},                       // another Region
 		{"moon-1", created.ARN},
 	} {

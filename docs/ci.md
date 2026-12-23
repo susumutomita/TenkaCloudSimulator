@@ -69,6 +69,21 @@ exact-head runs count as verified. Official Google/Azure storage SDK acceptance 
 against local CLIs with pinned development dependencies and documented transport
 limits; native HTTP and browser proof must not be labelled official SDK compatibility.
 
+The `service-scripts` job of a manual run (not of a release tag) starts every other
+end-to-end script: `test/e2e/service_scripts.py` finds the scripts of `test/e2e` that
+neither a workflow nor the Makefile nor `check.py` names, and runs them against one
+build, three at a time, each for at most 300 seconds. A new script needs no
+registration. A script that needs something the job does not have stands in the
+`SPECIAL` table with the reason and is run by hand; `test/ci/release_pipeline.py`
+fails when a script is in none or in more than one of these groups. The job is not
+part of the required `ci` job; a failure fails the manual run. Many service documents
+and scripts were written before this job and say that no CI step runs a script: that
+now holds only for the scripts in `SPECIAL`. To run some of them locally:
+
+```bash
+SIMULATOR_BINARY=dist/tenkacloud-simulator python -B test/e2e/service_scripts.py swf_workflow
+```
+
 Coverage generation and threshold checks are ordinary required steps of a full run. An absent,
 empty, malformed or below-floor report exits nonzero. Regression tests exercise
 both floors independently, repeated statement blocks and missing/invalid reports.

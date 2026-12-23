@@ -585,6 +585,43 @@ jobs:
             reports/language-login-ja-*.png
           if-no-files-found: warn
           retention-days: 14
+  service-scripts:
+    name: Service workflows with SDK and console
+    # Not on a release tag yet: first see how steady these scripts are.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: true
+      - name: Install Python SDK and browser tools
+        timeout-minutes: 3
+        run: |
+          python="$RUNNER_TOOL_CACHE/Python/3.12.16/x64/bin/python3.12"
+          "$python" -m venv /tmp/simulator-tests
+          /tmp/simulator-tests/bin/pip install -r scripts/requirements-test.txt
+      - name: Install pinned Chromium browser
+        timeout-minutes: 12
+        run: /tmp/simulator-tests/bin/playwright install --with-deps chromium
+      - name: Prepare pinned axe-core for mandatory browser accessibility checks
+        run: /tmp/simulator-tests/bin/python scripts/get-audit-tools.py /tmp/simulator-audit
+      - name: Run every end-to-end script that no other step starts
+        run: |
+          make build
+          AXE_SCRIPT=/tmp/simulator-audit/axe.min.js /tmp/simulator-tests/bin/python test/e2e/service_scripts.py
+      - name: Retain the output of the scripts
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: service-scripts-${{ github.sha }}-${{ github.run_attempt }}
+          path: reports/service-scripts/*.txt
+          if-no-files-found: warn
+          retention-days: 7
   s3-multipart-paging-trial:
     name: Isolated S3 multipart paging on Ubuntu 22.04
     if: github.event_name == 'workflow_dispatch' && inputs.s3_paging_trial

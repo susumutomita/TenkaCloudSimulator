@@ -79,7 +79,7 @@ def main():
             held = []
             registration = target + 'RegisterScalableTarget'
             def hold_registration(route):
-                if route.request.headers.get('x-amz-target') == registration:
+                if not held and route.request.headers.get('x-amz-target') == registration:
                     held.append(route)
                 else:
                     route.fallback()
@@ -90,8 +90,8 @@ def main():
             expect(selector).to_be_disabled()
             assert len(held) == 1
             with page.expect_response(lambda r: r.request.headers.get('x-amz-target') == registration):
-                held.pop().continue_()
-            page.unroute('**/*', hold_registration)
+                held[0].continue_()
+            # Not page.unroute: it answers requests in flight, and only_team would answer them again.
             expect(page.get_by_text('Registered',exact=True)).to_be_visible()
             expect(selector).to_be_enabled()
             check_capacity()
