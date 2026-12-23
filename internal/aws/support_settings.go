@@ -273,7 +273,7 @@ func (k *keptSettings) add(ctx context.Context, s setting) error {
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.update(ctx, s)
+	k.update(ctx, s, false)
 	return nil
 }
 
@@ -307,36 +307,43 @@ var settingChanges = map[string][]string{
 	"shield": {shieldTarget + "CreateSubscription", shieldTarget + "DeleteSubscription"},
 }
 
-// changesSetting reports whether a request can change a setting that is kept.
-func changesSetting(service, target string) bool {
-	return slices.Contains(settingChanges[service], target)
+// changedBy reports whether a request can change a setting that is kept.
+func (k *keptSettings) changedBy(service, target string) bool {
+	return k != nil && slices.Contains(settingChanges[service], target)
 }
 
 // follow keeps what a request has changed in the emulator, and only the settings
 // that it names: the emulator can lack another one that nobody has deleted. The
 // operator adds settings. A role only changes or removes the ones that are
 // already kept: its own parameters come back with the stack or the program that
-// makes them.
+// makes them. The status is 0 if the answer is lost, because the change can have
+// happened. The operator can also delete a setting that the emulator does not
+// take any more, and gets the answer that it does not exist.
 func (k *keptSettings) follow(ctx context.Context, s sdkSignature, target string, status int, body []byte) {
-	if k == nil || status != http.StatusOK || !changesSetting(s.service, target) {
+	operator, deleted := s.key == "TCSIMOPERATOR", strings.Contains(target, ".Delete")
+	if !k.changedBy(s.service, target) || status != http.StatusOK && status != 0 && !(operator && deleted) {
 		return
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	var input struct {
-		Name, ResourceId string
-		Names            []string
+		Name, ResourceId, ResourceType string
+		Names                          []string
 	}
-	if json.Unmarshal(body, &input) != nil {
+	if s.service == "ssm" && json.Unmarshal(body, &input) != nil {
 		return
+	}
+	names := append(input.Names, input.Name)
+	if input.ResourceType == "Parameter" {
+		names = append(names, input.ResourceId)
 	}
 	var changed []setting
 	for _, one := range k.kept {
-		if one.Service == s.service && (s.service == "shield" || one.Region == s.region && slices.ContainsFunc(append(input.Names, input.Name, input.ResourceId), one.named)) {
+		if one.Service == s.service && (s.service == "shield" || one.Region == s.region && slices.ContainsFunc(names, one.named)) {
 			changed = append(changed, one)
 		}
 	}
-	if s.key == "TCSIMOPERATOR" && len(changed) == 0 {
+	if operator && len(changed) == 0 {
 		switch {
 		case s.service == "shield":
 			changed = []setting{{Service: "shield", Region: shieldRegion}}
@@ -346,26 +353,32 @@ func (k *keptSettings) follow(ctx context.Context, s sdkSignature, target string
 	}
 	for _, one := range changed {
 		wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), settingCall)
-		k.update(wait, one)
+		k.update(wait, one, deleted)
 		cancel()
 	}
 }
 
 // update makes the copy of a setting equal to what the emulator has. The caller
 // holds the lock. The setting itself is complete, whatever happens to its copy.
-func (k *keptSettings) update(ctx context.Context, s setting) {
-	if err := k.readBack(ctx, s); err != nil {
+func (k *keptSettings) update(ctx context.Context, s setting, deleted bool) {
+	if err := k.readBack(ctx, s, deleted); err != nil {
 		log.Printf("the next start will not have the change to %v: %v", s, publicFailure(err))
 	}
 }
 
-func (k *keptSettings) readBack(ctx context.Context, s setting) error {
+var errMissingSetting = errors.New("the AWS Emulator does not have it")
+
+// readBack removes the copy of a missing setting only if a request deleted it.
+// The emulator can lose one in other ways, such as a start of its own.
+func (k *keptSettings) readBack(ctx context.Context, s setting, deleted bool) error {
 	present := true
 	var err error
 	if s.Service == "shield" {
 		var state struct{ SubscriptionState string }
 		err = k.emulator.jsonCall(ctx, s.Region, s.Service, cognitoMedia, shieldTarget+"GetSubscriptionState", map[string]any{}, &state)
-		present = state.SubscriptionState == "ACTIVE"
+		if err == nil && state.SubscriptionState != "ACTIVE" {
+			err = errMissingSetting
+		}
 	} else {
 		s, present, err = k.emulator.keptParameter(ctx, s)
 		if _, known := k.kept[s.id()]; err == nil && present && !known {
@@ -374,6 +387,9 @@ func (k *keptSettings) readBack(ctx context.Context, s setting) error {
 				return nil
 			}
 		}
+	}
+	if deleted && err == errMissingSetting {
+		present, err = false, nil
 	}
 	if err != nil {
 		return err
@@ -412,7 +428,7 @@ func (e *localEmulator) keptParameter(ctx context.Context, s setting) (_ setting
 	err = call("GetParameter", map[string]any{"Name": s.Name, "WithDecryption": true}, &value)
 	var refused emulatorFailure
 	if errors.As(err, &refused) && refused.code == "ParameterNotFound" {
-		return s, false, nil
+		return s, false, errMissingSetting
 	}
 	if err != nil {
 		return s, false, err

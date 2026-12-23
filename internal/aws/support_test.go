@@ -33,6 +33,7 @@ type tideAccount struct {
 	refuse     map[string]string // operation to error code
 	stack      string            // the parameter that a stack has created
 	status     string            // of the parameter in that stack
+	lost       bool              // whether a caller gets no answer about a change
 }
 
 func newTideAccount(t *testing.T) *tideAccount {
@@ -76,7 +77,12 @@ func (a *tideAccount) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name = strings.TrimPrefix(name, "parameter")
 	present := a.parameters[region+name]
 	answer := func(value any) { _ = json.NewEncoder(w).Encode(value) }
+	if a.lost && (operation == "PutParameter" || operation == "DeleteParameter") {
+		answer = func(any) { panic(http.ErrAbortHandler) }
+	}
 	switch operation {
+	case "AddTagsToResource": // to a document
+		answer(map[string]any{})
 	case "PutParameter":
 		if present != nil && input["Overwrite"] != true {
 			fail("ParameterAlreadyExists")
@@ -108,6 +114,10 @@ func (a *tideAccount) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "ListTagsForResource":
 		answer(map[string]any{"TagList": a.parameters[region+input["ResourceId"].(string)]["Tags"]})
 	case "DeleteParameter":
+		if present == nil {
+			fail("ParameterNotFound")
+			return
+		}
 		delete(a.parameters, region+name)
 		answer(map[string]any{})
 	case "GetSubscriptionState":
@@ -156,6 +166,9 @@ func (a *tideAccount) start(directory string) (*ServiceRoutes, func(caller, serv
 		body, err := json.Marshal(input)
 		if err != nil {
 			a.t.Fatal(err)
+		}
+		if input == nil {
+			body = nil
 		}
 		r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
 		r.Header.Set("X-Amz-Target", routeTargets[service]+operation)
@@ -387,6 +400,53 @@ func TestAChangeLeavesTheOtherSettingsAlone(t *testing.T) {
 		if len(next.parameters) != 2 || next.parameters["us-east-1/harbor/own"] != nil {
 			t.Errorf("%s: %v", name, next.parameters)
 		}
+	}
+}
+
+// The answer to a change can be lost, and an emulator can refuse a setting for
+// good.
+func TestACopyIsNeitherLostNorStale(t *testing.T) {
+	type change struct {
+		operation string
+		input     map[string]any
+		status    int
+	}
+	for name, test := range map[string]struct {
+		lost, refused bool
+		change        change
+		want          any // the value at the next start
+	}{
+		"a lost answer to a change":                {true, false, change{"PutParameter", map[string]any{"Name": "tide", "Value": "ebb-tide", "Overwrite": true}, http.StatusBadGateway}, "ebb-tide"},
+		"a lost answer to a deletion":              {true, false, change{"DeleteParameter", map[string]any{"Name": "tide"}, http.StatusBadGateway}, nil},
+		"a document with the same name":            {false, true, change{"AddTagsToResource", map[string]any{"ResourceType": "Document", "ResourceId": "tide"}, http.StatusOK}, "spring-tide"},
+		"new tags while the emulator lacks it":     {false, true, change{"AddTagsToResource", map[string]any{"ResourceType": "Parameter", "ResourceId": "tide"}, http.StatusOK}, "spring-tide"},
+		"a deletion of what the emulator refuses":  {false, true, change{"DeleteParameter", map[string]any{"Name": "tide"}, http.StatusBadRequest}, nil},
+		"a deletion of a parameter that was there": {false, false, change{"DeleteParameter", map[string]any{"Name": "tide"}, http.StatusOK}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			directory := filepath.Join(t.TempDir(), "support")
+			account := newTideAccount(t)
+			routes, call := account.start(directory)
+			call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "tide", "Type": "SecureString", "Value": "spring-tide"})
+			if test.refused {
+				routes.Close()
+				account = newTideAccount(t)
+				account.refuse["PutParameter"] = "ParameterLimitExceeded"
+				routes, call = account.start(directory)
+				routes.settings.wait(t.Context())
+			}
+			account.lost = test.lost
+			if status := call("TCSIMOPERATOR", "ssm", "us-east-1", test.change.operation, test.change.input); status != test.change.status {
+				t.Errorf("%s: HTTP %d", test.change.operation, status)
+			}
+			routes.Close()
+			next := newTideAccount(t)
+			routes, _ = next.start(directory)
+			routes.settings.wait(t.Context())
+			if got := next.parameters["us-east-1tide"]["Value"]; got != test.want {
+				t.Errorf("%v at the next start, want %v", got, test.want)
+			}
+		})
 	}
 }
 

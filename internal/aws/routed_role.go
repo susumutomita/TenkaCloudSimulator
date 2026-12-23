@@ -221,7 +221,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	defer cancel()
 	interpreted := slices.Contains(interpretedServices, sig.service)
 	repeatable := routes.standIns.repeatable(r, sig, grant)
-	if !interpreted && !repeatable && !changesSetting(sig.service, r.Header.Get("X-Amz-Target")) {
+	if !interpreted && !repeatable && !routes.settings.changedBy(sig.service, r.Header.Get("X-Amz-Target")) {
 		return routes.finish(w, r, sig, grant, nil, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, sig, nil, "", r.Body, r.ContentLength)
 		})
