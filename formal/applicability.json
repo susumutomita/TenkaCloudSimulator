@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "60089c2c63cc0fe00750d6407d648edb1afef975",
+  "base_sha": "64dbff8bbe0fa584984c7283bc672ee6bdab7716",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "e19463902061a71442d1d80c7d92bebca80c4ea58d3f6642877247bb1220def6",
+      "sha256": "ed626bb1d964134889308c05db17e86d21f74aa313c04d67efaed644fde3a2b2",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -189,7 +189,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "7740a2bf4984bf2616326c304d22a1fb74902b9715610631dbaf015407b4477c",
+      "sha256": "ea8120661862cb314a4ac4a1699331db6274f6431a002ecb987a3e1f2a82caed",
       "disposition": "documentation",
       "reason": "Describes container builds and the requests of functions.",
       "models": []
