@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -103,6 +104,13 @@ type Config struct {
 	// SMSEvents connects the event destinations of AWS End User Messaging SMS
 	// to the native topics and log groups.
 	SMSEvents SMSEventTargets
+	// BatchPython is the interpreter that runs AWS Batch jobs; without it
+	// submitted jobs wait.
+	BatchPython func(context.Context) (BatchRunner, error)
+	// BatchLog performs a step in the log stream of an AWS Batch job attempt in
+	// the caller's transaction. A refusal is an *EventDeliveryFailure. nil gives
+	// jobs no log stream.
+	BatchLog func(context.Context, *sql.Tx, BatchLog) error
 	// Pipes connects EventBridge Pipes to the native queues, topics, functions
 	// and roles. nil refuses every pipe.
 	Pipes              *PipesServices
@@ -346,6 +354,8 @@ type Engine struct {
 	reOnce  sync.Once
 	reKinds map[[2]string]reKind
 	reTypes []reTypeEntry
+	// batchGuest is the AWS Batch job whose program runs now, or nil.
+	batchGuest atomic.Pointer[batchGuest]
 	// notifications is set when AWS User Notifications is served, so actual
 	// service events are matched against its event rules.
 	notifications bool

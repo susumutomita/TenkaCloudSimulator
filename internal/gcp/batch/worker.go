@@ -1,11 +1,8 @@
 package batch
 
 import (
-	"archive/zip"
-	"bytes"
 	"context"
 	"database/sql"
-	_ "embed"
 	"errors"
 	"fmt"
 	"maps"
@@ -14,9 +11,6 @@ import (
 
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
-
-//go:embed run_script.py
-var runScript []byte
 
 // Exit codes that Batch reserves.
 const (
@@ -67,7 +61,7 @@ func (e *Engine) runNext(ctx context.Context) (bool, error) {
 	if err != nil || a == nil {
 		return false, err
 	}
-	bundle, err := a.bundle()
+	in, err := pythonruntime.Program{Source: a.spec.TaskGroups[0].TaskSpec.Runnables[0].Script.Text, Argv: []string{pythonruntime.ProgramFile}}.Invocation()
 	if err != nil {
 		return false, err
 	}
@@ -80,13 +74,13 @@ func (e *Engine) runNext(ctx context.Context) (bool, error) {
 	e.current.Store(&currentRun{a.job, stop})
 	defer e.current.Store(nil)
 	began := false
-	_, err = interpreter.Run(run, pythonruntime.Invocation{Code: bundle, Handler: "run_script.run", Event: []byte("null"),
-		Environment: a.environment(), Timeout: runLimit, Answer: a.spec.limit(), Background: true,
-		Begin: func() error {
-			refused := e.begin(run, a)
-			began = refused == nil
-			return refused
-		}})
+	in.Environment, in.Timeout, in.Answer, in.Background = a.environment(), runLimit, a.spec.limit(), true
+	in.Begin = func() error {
+		refused := e.begin(run, a)
+		began = refused == nil
+		return refused
+	}
+	_, err = interpreter.Run(run, in)
 	if !began {
 		if errors.Is(err, errWithdrawn) || run.Err() != nil {
 			err = nil
@@ -230,22 +224,6 @@ func outcome(ctx, run context.Context, limit time.Duration, err error) (int, str
 		return exitUnknown, "the job was cancelled or deleted during the run"
 	}
 	return exitUnknown, "the sandbox stopped the run, which has at most 256 KiB of output,"
-}
-
-func (a *attempt) bundle() ([]byte, error) {
-	var out bytes.Buffer
-	archive := zip.NewWriter(&out)
-	for name, source := range map[string][]byte{"run_script.py": runScript, "script.py": []byte(a.spec.TaskGroups[0].TaskSpec.Runnables[0].Script.Text)} {
-		file, err := archive.Create(name)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := file.Write(source); err != nil {
-			return nil, err
-		}
-	}
-	err := archive.Close()
-	return out.Bytes(), err
 }
 
 // environment is the environment of the task, then that of the runnable, then

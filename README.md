@@ -576,8 +576,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   An existing FIFO job queue cannot be assigned a fair-share scheduling policy.
   Disable a job queue before deleting it; a refused deletion leaves it unchanged.
   To delete a compute environment, disable it and remove it from every job queue in the same Region.
-  Batch also stores and deregisters bounded EC2 single-container job definition
-  revisions; it does not pull images, run containers, or submit jobs.
+  Batch runs submitted jobs whose container is the official `python:3.12` image with a `python3 -c` command, in the simulator's own Python and one at a time, with retries, dependencies, exit codes and output in CloudWatch Logs. It pulls no image, and a job that it cannot run says why. [Which jobs run](docs/aws-batch.md)
   AWS Organizations creates a local organization, member accounts and OUs, moves members, and enforces a bounded SCP on actual member Organizations reads. [Organization tree, account creation and policy scope](docs/aws-organizations.md)
   AWS Application Auto Scaling changes an existing DynamoDB table’s provisioned read or write capacity using registered bounds, a custom CloudWatch metric or a one-time UTC schedule. [Supported targets, policies and schedules](docs/aws-application-auto-scaling.md)
   Service Quotas shows the AWS default and the enforced local limit for regional B2B Data Interchange Profiles. It stores account-level increase requests that you can retrieve by ID or filter by status. [Supported quota and request lifecycle](docs/aws-catalog.md#b2b-data-interchange-profile-quota).

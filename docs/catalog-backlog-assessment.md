@@ -126,8 +126,8 @@ General: no native handler or catalog claim uses any of these JSON target prefix
 ### #105 AWS Batch — A (partial; job definitions B)
 - batch / rest-json (POST /v1/...) / signing `batch`.
 - schedulingPolicy (Create/Describe by arns list (Names)/List/Update/Delete), consumableResource, jobQueue (computeEnvironmentOrder is a list of structures containing ARNs; Refs may not reach nested members, so check or skip refs), computeEnvironment (record that stays CREATING per eks/kafka precedent; managed vs unmanaged stored), tags by ARN.
-- B feature for job definitions: RegisterJobDefinition/DeregisterJobDefinition (no create, automatic name:revision numbering, INACTIVE instead of delete). SubmitJob, ListJobs, Terminate/Cancel, service jobs, snapshots unbound.
-- docs/aws-catalog.md lists Batch as unimplemented; revisit once job definitions are scoped out.
+- B feature for job definitions: RegisterJobDefinition/DeregisterJobDefinition (no create, automatic name:revision numbering, INACTIVE instead of delete). Service jobs, snapshots unbound.
+- Since this assessment: SubmitJob, DescribeJobs, ListJobs, CancelJob and TerminateJob run Python jobs ([AWS Batch](aws-batch.md)).
 
 ### #108 AWS Outposts — A
 - outposts / rest-json / signing `outposts`.
