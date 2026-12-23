@@ -944,6 +944,30 @@ func TestFederatedSignInAcceptsARequestWithoutPKCE(t *testing.T) {
 	}
 }
 
+// The owner's page writes the scopes of a request with one space between them, and
+// the ones of the client if there are none. Its form is read only if the request
+// names the same.
+func TestFederatedSignInNamesTheScopesThatTheOwnersPageNames(t *testing.T) {
+	for name, c := range map[string]struct {
+		query url.Values
+		want  string
+	}{
+		"none":         {without("scope"), "openid library/read"},
+		"empty":        {libraryQuery("scope", ""), "openid library/read"},
+		"only spaces":  {libraryQuery("scope", "  "), "openid library/read"},
+		"one":          {libraryQuery("scope", "openid"), "openid"},
+		"other order":  {libraryQuery("scope", "library/read openid"), "library/read openid"},
+		"extra spaces": {libraryQuery("scope", " openid  library/read "), "openid library/read"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := openReadingDesk(t)
+			if returned(t, d.answer(d.begin(c.query), nil)).Get("code") == "" || !slices.Equal(d.asked["scope"], []string{c.want}) {
+				t.Fatalf("the owner's page received %q", d.asked["scope"])
+			}
+		})
+	}
+}
+
 // Cognito lets an application on this computer do without TLS.
 func TestFederatedSignInReturnsToAnHTTPAddress(t *testing.T) {
 	const back = "http://localhost:18447/callback"

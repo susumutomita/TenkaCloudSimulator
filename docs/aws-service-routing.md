@@ -248,19 +248,21 @@ resolve:
   and nothing is published. The same is true if the list names a version of
   another layer, region or account. The request also fails if the emulator
   answers the publication with such a version or with other content.
-- A Node.js function gets one more layer, `tenka-node-compat`, and a
-  `--require` option in `NODE_OPTIONS`. The layer adds `AbortSignal.abort`,
+- A Node.js function gets one more layer, `tenka-node-compat`, and a `--require`
+  option in `NODE_OPTIONS`. The layer adds `AbortSignal.abort`,
   `AbortSignal.any`, `AbortSignal.timeout`, `TextEncoder.encodeInto`,
-  `URL.canParse`, `URL.parse` and RSA signatures from
-  `crypto.sign` and `crypto.createSign`, and lets code extend
-  `globalThis.awslambda`. It leaves every API that the runtime already has.
-  Only a runtime without `AbortSignal.any` also gets another
-  `AbortSignal.timeout` and `AbortController.prototype.abort`, because a
-  combined signal must abort before the listeners of its sources run. The layer
-  does not keep a combined signal that nobody listens to, and one that has
-  aborted keeps none of its sources. Its `AbortSignal.timeout` stays until the
-  time has passed, even if nothing refers to it. When the runtime itself aborts
-  a source, without a controller, the listeners of the combined signal can run
+  `URL.canParse`, `URL.parse` and RSA signatures from `crypto.sign` and
+  `crypto.createSign`, and lets code extend `globalThis.awslambda`. It leaves
+  every API that the runtime already has. Only a runtime without
+  `AbortSignal.any` also gets another `AbortSignal.timeout` and
+  `AbortController.prototype.abort`, because a combined signal must abort before
+  the listeners of its sources run. The layer does not keep a combined signal
+  that nobody listens to, and one that has aborted keeps none of its sources.
+  Its `AbortSignal.timeout` stays until the time has passed, even if nothing
+  refers to it. AWS Emulator waits for every timer, also after `unref`, before
+  it ends a handler that answers by `callback`. Such a handler sets
+  `callbackWaitsForEmptyEventLoop` to `false`. When the runtime itself aborts a
+  source, without a controller, the listeners of the combined signal can run
   before listeners of the source that were added later. A runtime without
   `events.addAbortListener` does not call them if another listener of such a
   source stops the event, although the signal reads as aborted. A listener added
@@ -268,13 +270,12 @@ resolve:
   signal. `crypto.sign` and `crypto.createSign` take SHA-256, SHA-384 and
   SHA-512 by their usual names (`sha256`, `sha-256`, `RSA-SHA256`), in any case,
   and refuse other names. They take an unencrypted PEM key as text or bytes, or
-  `{key}` with no other option than `format` `pem`, `type` `pkcs1` or `pkcs8` and
-  `padding` `RSA_PKCS1_PADDING`, and refuse every other option by name, also one
-  that Node.js ignores. Of the stream options of `crypto.createSign`, the layer
-  takes `defaultEncoding` and refuses the others by name, and it refuses a
-  callback of `write` or `end`.
-  A function stays as it is when it has five layers or when a template
-  function computes its layers or environment.
+  `{key}` with no other option than `format` `pem`, `type` `pkcs1` or `pkcs8`
+  and `padding` `RSA_PKCS1_PADDING`, and refuse every other option by name, also
+  one that Node.js ignores. Of the stream options of `crypto.createSign`, the
+  layer takes `defaultEncoding` and refuses the others by name, and it refuses a
+  callback of `write` or `end`. A function stays as it is when it has five
+  layers or when a template function computes its layers or environment.
 - A path parameter in a permission is replaced in plain text and in the text that
   `Fn::Join`, `Fn::Sub` and `Fn::If` return, also in the separator of a
   `Fn::Join`. The arguments of other functions, dynamic references such as
@@ -1179,7 +1180,8 @@ For step 5 Tenka fills in the emulator's sign-in page. The page must arrive
 completely with status 200 and have one form. That form posts to the address of
 the page. Its query can leave out parameters of the sign-in, as the emulator does
 with `lang` and `nonce`, but it names no other parameter and no other value.
-Tenka sends all of them. The form has the text field `username`, the password
+Tenka sends all of them. If the application asks for no `scope`, Tenka names all
+scopes of the client, as Cognito does. The form has the text field `username`, the password
 field `password`, the button `signInSubmitButton` and otherwise only hidden
 fields, each with its own name. The sign-in fails for any other page, such as
 one with a script, a disabled field or a second form, and for an answer that
@@ -1254,7 +1256,8 @@ Differences from Cognito:
   value of 43 characters in the attribute `zoneinfo`, and only a user with that
   value counts as the imported one. Tenka then puts the mapped value there, or
   removes the attribute, before the user gets the link to the identity. A pool
-  with a `PreSignUp` trigger is refused if `zoneinfo` cannot be changed.
+  with a `PreSignUp` trigger is refused if `zoneinfo` cannot be changed. If the
+  pool allows fewer characters in it, no user is added and the sign-in fails.
 - Sign-ins of the same user run one after another, each until it has its code.
 - There is no Cognito session. Each sign-in goes to the identity provider.
 - Sign-ins in progress are kept in memory and end with the process.

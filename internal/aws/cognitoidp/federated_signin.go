@@ -481,10 +481,17 @@ func (f *FederatedSignIn) authorize(w http.ResponseWriter, r *http.Request, doma
 	if _, err := pool.triggers(); err != nil {
 		return err
 	}
-	_, provider, err := f.signInBinding(r.Context(), pool.Id, q)
+	client, provider, err := f.signInBinding(r.Context(), pool.Id, q)
 	if err != nil {
 		return err
 	}
+	// A request without a scope gets all of its client. The owner's page names
+	// them, so the request to the page does it too, in the same way.
+	scopes := strings.Fields(q.Get("scope"))
+	if len(scopes) == 0 {
+		scopes = client.AllowedOAuthScopes
+	}
+	q.Set("scope", strings.Join(scopes, " "))
 	idp, err := f.trust(r.Context(), provider)
 	if err != nil {
 		return err

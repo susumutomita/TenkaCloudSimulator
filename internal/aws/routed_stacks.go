@@ -384,11 +384,10 @@ func relayStack(w http.ResponseWriter, status int, data []byte) bool {
 }
 
 // create sends the creation of a plan, also when an earlier answer to it was lost.
-// The backend gives the same creation the same IDs. It refuses one that differs from
-// what has these names, so these IDs belong to exactly the prepared template. A
-// refusal ends the plan if no earlier request can have created the stack: this one
-// was the first, something else has the names of a change set, or the backend knows
-// nothing with them. A stack that has the name can be the one of a lost CreateStack.
+// The backend gives the same creation the same IDs. It knows a change set by its
+// names and its template, and a stack by the token of the request. A refusal ends the
+// plan if no earlier request can have created the stack: this one was the first,
+// something else has the names, or the backend knows nothing with them.
 func (rs *routedStacks) create(ctx context.Context, e *localEmulator, p *routedPlan) ([]byte, int, error) {
 	if err := rs.ready(ctx, p.region, p.creation); err != nil {
 		return nil, 0, ssmFailure{"ValidationError", err.Error()}
@@ -409,7 +408,7 @@ func (rs *routedStacks) create(ctx context.Context, e *localEmulator, p *routedP
 			Code string `xml:"Error>Code"`
 		}
 		_ = xml.Unmarshal(data, &refusal)
-		other := p.change != "" && refusal.Code == "AlreadyExistsException"
+		other := refusal.Code == "AlreadyExistsException"
 		if status >= http.StatusInternalServerError || refusal.Code == "" || !first && !other && !p.absent(ctx, e) {
 			return data, status, nil
 		}
