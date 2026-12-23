@@ -774,7 +774,11 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 		ancestorID = ancestor.ID
 		q.ancestorRow = &ancestor
 	}
-	found, err := find(q.e.store.db, q.b.spec.Model, q.region, parentRes.Kind, ancestorID, identifier)
+	resolve := find
+	if parentRes.IdentityOnly {
+		resolve = findIdentity
+	}
+	found, err := resolve(q.e.store.db, q.b.spec.Model, q.region, parentRes.Kind, ancestorID, identifier)
 	if errors.Is(err, sql.ErrNoRows) && res.AlsoParent != "" {
 		found, err = find(q.e.store.db, q.b.spec.Model, q.region, res.AlsoParent, "", identifier)
 	}
@@ -871,7 +875,7 @@ func (q *request) lookup() (row, *row, error) {
 		return r, parent, err
 	}
 	var found row
-	if q.b.spec.Model == "kafka" {
+	if q.b.spec.Model == "kafka" || q.op.EveryParent {
 		found, err = findARN(q.readStore(), q.b.spec.Model, identifier)
 		if err == nil && (found.Region != q.region || found.Kind != res.Kind) {
 			err = sql.ErrNoRows
@@ -2151,6 +2155,7 @@ func (q *request) remove() (map[string]any, error) {
 			// A stale or missing row still receives deleteRow's existing CAS
 			// failure, rather than validating a different row than authorized.
 			if err == nil && current.Seq == r.Seq && current.Generation == r.Generation {
+				res.advance(current, q.now())
 				if q.op.CheckDelete != nil {
 					if err := q.op.CheckDelete(tx, current); err != nil {
 						return err
@@ -2607,6 +2612,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == "codeguruprofiler" && res.Kind == "profilingGroup" {
 		q.cgpDecorate(r.ARN, doc)
+	}
+	if q.b.spec.Model == dfModel && res.Kind == "upload" {
+		doc["url"] = q.localURL(dfUploadPath + r.Parent + "/" + r.ID)
 	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.

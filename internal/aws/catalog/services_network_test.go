@@ -241,5 +241,5 @@ func TestLocationAndDeviceFarmBounds(t *testing.T) {
 		t.Fatalf("project %v", p)
 	}
 	expect(t, df(h, "ListTestGridProjects", map[string]any{"maxResult": 5}), 400, "")
-	expect(t, df(h, "ScheduleRun", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, df(h, "ListDevices", map[string]any{}), 501, "UnknownOperationException")
 }

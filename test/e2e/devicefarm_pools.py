@@ -2,7 +2,7 @@
 
 Creates projects and device pools in us-west-2, the only Device Farm Region,
 pages through ListDevicePools, refuses an unsupported rule operator, another
-Region and the unimplemented run operations, restarts the process, checks
+Region and an unimplemented device operation, restarts the process, checks
 that a second team sees none of the first team's state, and deletes a project
 together with its pools. No AWS account, device or network is used; the SDK
 is held to the loopback origin. No device fleet exists: pool rules are stored
@@ -64,12 +64,10 @@ def main():
             assert names == ['tablets'] + [f'p{i:02d}' for i in range(55)], names
             assert dfc.list_device_pools(arn=project, type='CURATED')['devicePools'] == []
             dfc.tag_resource(ResourceARN=pool['arn'], Tags=[{'Key': 'team', 'Value': 'a'}])
-            # Device Farm has one endpoint, in us-west-2; runs and uploads are not implemented.
+            # Device Farm has one endpoint, in us-west-2, and the simulator has no device.
             east = team.client('devicefarm', region='us-east-1')
             refused(lambda: east.list_projects(), 'ArgumentException')
-            refused(lambda: dfc.schedule_run(projectArn=project, devicePoolArn=pool['arn'], test={'type': 'BUILTIN_FUZZ'}),
-                    'UnknownOperationException', 501)
-            refused(lambda: dfc.create_upload(projectArn=project, name='app.apk', type='ANDROID_APP'), 'UnknownOperationException', 501)
+            refused(lambda: dfc.list_devices(arn=project), 'UnknownOperationException', 501)
 
             # The second team has its own process, database and token.
             assert other.client('devicefarm').list_projects()['projects'] == []

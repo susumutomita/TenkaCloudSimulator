@@ -301,7 +301,7 @@ func (b *binding) describe() Descriptor {
 			}
 			if op.Resource == res.Kind && (op.Handle == nil || op.Described) {
 				od := b.describeOp(op, res, inputs)
-				if op.EveryParent {
+				if op.EveryParent && op.Kind == List {
 					// Clients list this kind without choosing a parent first.
 					rd.Parent = ""
 				}
@@ -372,7 +372,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 			if shape := b.model.shape(member.Shape); shape.Type == "list" && (shape.Member.Shape == res.Shape || shape.Member.Shape == res.Summary) {
 				od.Items = member.wire(name)
 				item := b.model.shape(shape.Member.Shape)
-				od.ItemName, od.ItemARN, od.ItemID = itemKey(item, res, res.NameMember, "$name"), itemKey(item, res, res.ARNMember, "$arn"), itemKey(item, res, res.IDMember, "$id")
+				od.itemKeys(item, res)
 			}
 		}
 	}
@@ -385,7 +385,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 			if shape := b.model.shape(member.Shape); shape.Type == "list" && (shape.Member.Shape == res.Shape || shape.Member.Shape == res.Summary) {
 				od.Items = member.wire(name)
 				item := b.model.shape(shape.Member.Shape)
-				od.ItemName, od.ItemARN, od.ItemID = itemKey(item, res, res.NameMember, "$name"), itemKey(item, res, res.ARNMember, "$arn"), itemKey(item, res, res.IDMember, "$id")
+				od.itemKeys(item, res)
 			}
 		}
 	}
@@ -456,6 +456,15 @@ func listRank(spec *Service, od OpDescriptor) int {
 		return 1
 	}
 	return 0
+}
+
+// itemKeys names the identity members of a listed resource. A resource that
+// only its ARN identifies is offered by that ARN, never by its name.
+func (od *OpDescriptor) itemKeys(item *Shape, res *Resource) {
+	od.ItemName, od.ItemARN, od.ItemID = itemKey(item, res, res.NameMember, "$name"), itemKey(item, res, res.ARNMember, "$arn"), itemKey(item, res, res.IDMember, "$id")
+	if res.IdentityOnly && od.ItemID == "" {
+		od.ItemID = od.ItemARN
+	}
 }
 
 // itemKey is the serialized key of a resource identity member within a list

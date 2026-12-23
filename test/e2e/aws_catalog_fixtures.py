@@ -25,10 +25,13 @@ starts with that file and team B without it.
 
 A step with "control" instead of "op" posts its "args" to that operator-only
 simulator control, which supplies what AWS takes from people or hardware.
+A step with "put_zip" sends a ZIP archive of its "entries" by HTTP PUT to a
+local upload URL that an earlier step saved.
 """
 from datetime import datetime, timedelta, timezone
 from email import policy
 from email.parser import Parser
+import io
 import json
 import os
 from pathlib import Path
@@ -37,6 +40,8 @@ import secrets
 import sys
 import tempfile
 import time
+import urllib.request
+import zipfile
 
 from botocore.config import Config
 from botocore.exceptions import ClientError
@@ -95,6 +100,16 @@ def run_steps(team, fixture, steps, saved, called, token=None):
             saved.update({name: lookup(response, path) for name, path in step.get('save', {}).items()})
             for path, expected in step.get('expect', {}).items():
                 assert lookup(response, path) == substitute(expected, saved), (step['control'], response)
+            continue
+        if 'put_zip' in step:
+            url, archive = substitute(step['put_zip'], saved), io.BytesIO()
+            assert url.startswith(team.endpoint + '/'), url
+            with zipfile.ZipFile(archive, 'w') as entries:
+                for entry, text in step['entries'].items():
+                    entries.writestr(entry, text)
+            put = urllib.request.Request(url, data=archive.getvalue(), method='PUT', headers={'X-Simulator-Token': token or team.token})
+            with urllib.request.urlopen(put, timeout=5) as response:
+                assert response.status == 200, response.status
             continue
         name = step.get('client', fixture['client'])
         if name not in clients:

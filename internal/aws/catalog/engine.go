@@ -496,6 +496,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == dfModel {
+			if _, err := db.Exec(deviceFarmUploadSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == dlModel {
 			if _, err := db.Exec(dlSchema); err != nil {
 				return nil, err
@@ -1255,8 +1260,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if op.Failures != "" && (model.Shapes[official.Output] == nil || model.shape(official.Output).Members[op.Failures].Shape == "" || op.Names == "") {
 			return nil, fmt.Errorf("catalog %s operation %s reports failures in a missing output member", spec.Model, op.Name)
 		}
-		if res := spec.resource(op.Resource); res != nil && res.Parent != "" && op.Parent == "" && !op.EveryParent || op.EveryParent && (op.Kind != List || res == nil || res.Parent == "") {
-			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member, or to list every parent", spec.Model, op.Name)
+		if res := spec.resource(op.Resource); res != nil && res.Parent != "" && op.Parent == "" && !op.EveryParent ||
+			op.EveryParent && (op.Kind == Create || op.Kind == Put || op.Kind != List && op.Parent != "" || res == nil || res.Parent == "") {
+			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member, or to reach every parent", spec.Model, op.Name)
 		}
 		if err := bindChildren(spec, model, op, input); err != nil {
 			return nil, err
@@ -1321,7 +1327,7 @@ func (e *Engine) Owns(r *http.Request) bool {
 	}
 	service := restService(r)
 	_, owned := e.bySigning[service]
-	if owned || e.byQuery[service] != nil || e.healthLakeFHIR(r) != nil {
+	if owned || e.byQuery[service] != nil || e.healthLakeFHIR(r) != nil || e.dfUploadBinding(r) != nil {
 		return true
 	}
 	b, _ := e.question(r)
@@ -1357,7 +1363,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) || e.serveDeviceFarmUpload(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {

@@ -95,9 +95,10 @@ type Op struct {
 	CheckUpdate func(tx querier, previous, next row) error
 	// ListRequiresWildcard marks a list action whose IAM resource must be "*".
 	ListRequiresWildcard bool
-	// EveryParent lists the children of every parent in the Region, for an
-	// official list of child resources whose request names no parent, or names
-	// one only as a filter (Parent).
+	// EveryParent reaches the children of every parent in the Region, for an
+	// official operation on child resources whose request names no parent: a
+	// List answers with all of them, or names a parent only as a filter
+	// (Parent), and a Read, Update or Delete identifies one by its ARN alone.
 	EveryParent bool
 	// Keep reports whether a list request selects a stored document, for a
 	// filter Filters cannot express. Accept names the members it reads.

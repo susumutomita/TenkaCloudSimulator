@@ -14187,6 +14187,9 @@ REQUIRED_MUTANTS['DeviceFarmDevicePools'] = {
 REQUIRED_SOURCE_SCOPES['DeviceFarmDevicePools'] = {
     'internal/aws/catalog/devicefarm_pool.go',
     'internal/aws/catalog/devicefarm_pool_test.go',
+    'internal/aws/catalog/devicefarm_runs.go',
+    'internal/aws/catalog/devicefarm_runs_test.go',
+    'internal/aws/catalog/devicefarm_uploads.go',
     'internal/aws/catalog/models/devicefarm.json',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services_network.go',
