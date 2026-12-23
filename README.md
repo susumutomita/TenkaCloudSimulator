@@ -10,6 +10,7 @@ EC2 offers **Create VPC** and, for local administrators using the [VM runtime](d
 New EC2-owned VPCs have one [main route table and a read-only IPv4 `local` route](docs/ec2-read-discovery.md#native-vpc-lifecycle). The VPC console shows which subnets use the main table without an explicit association. [Route table reads](docs/ec2-read-discovery.md#route-table-readback) support bounded regional pages and an explicit-only subnet association filter. There is no automatic migration. An operator can [repair one legacy native VPC on a stopped copy](docs/ec2-legacy-native-main-repair.md); CloudFormation ownership is unchanged. Native subnet [settings](docs/ec2-native-subnet.md) save the public IPv4 auto-assign preference without allocating an address or forwarding traffic.
 
 One Go binary includes the consoles, API reference, SQLite and Python Lambda runtime.
+The reference sends real requests to your simulator. Entries of the AWS service catalog [fill in the service that they are for](docs/aws-catalog.md#console-and-api-reference).
 **Running a built binary needs no Go, Node.js, host Python, Docker, external database
 or real cloud connection. Use dummy credentials and practice data only.**
 

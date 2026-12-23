@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "60089c2c63cc0fe00750d6407d648edb1afef975",
+  "base_sha": "64dbff8bbe0fa584984c7283bc672ee6bdab7716",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "ec86d06a18c5ea89512b55845b6e8fbccf68274d9138b98c111775f9280431c9",
+      "sha256": "ee389f27eb5b95310168875440885c2af24ef4926b4ef88ec8b06a91d82ab164",
       "disposition": "documentation",
       "reason": "Names the IVS playback keys and tags.",
       "models": []
@@ -32,7 +32,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "2ce7769abc5b50d01d39482353803bc742b176a86df2e89b3fa336701526de15",
+      "sha256": "1ef4613ca7141d283fb5aff5780cd7277dde2074399b3646358e90bbee70dffa",
       "disposition": "documentation",
       "reason": "States which public keys IVS accepts and how a tag request finds its model.",
       "models": []
@@ -203,6 +203,29 @@
       ]
     },
     {
+      "path": "internal/aws/catalog/openapi_test.go",
+      "sha256": "2173e6345774b6f2d7777f0416224bbba449ac2583ab92d495a967478607f1e4",
+      "disposition": "modeled",
+      "reason": "Fills the ARN of the shared IVS tag operations with a stage, because the three IVS models share one signing name and the ARN picks the operation.",
+      "models": [
+        {
+          "id": "ECSTaskServiceLifecycle",
+          "properties": [
+            "NeverRuns",
+            "StoppedHasCode",
+            "ProvisioningWindow",
+            "UserStopBeforeFailure",
+            "UserStopDropsTags",
+            "DesiredZero",
+            "RefusalChangesNothing",
+            "DeleteOnlyWhenIdle",
+            "PurgeOnlyExpired"
+          ],
+          "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/catalog/selection.json",
       "sha256": "764a75f8eeb59f32b7c9258f5ebd96b8f3cfe6d4ca723c223be3325427df1224",
       "disposition": "modeled",
@@ -302,7 +325,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/ivs-realtime.json",
-      "sha256": "9c7190601fd799ff89b848eb382b11a8d3b06401c131aa54cc311d237f9cba8c",
+      "sha256": "0d7093950f1cb1c82818243495647841e1996d5b3f24a4dd15a3ecf5a0e1e728",
       "disposition": "presentation",
       "reason": "Regenerated reference with the tag operations.",
       "models": []
@@ -316,7 +339,7 @@
     },
     {
       "path": "internal/server/apidocs/catalog/ivschat.json",
-      "sha256": "a0938875dcb12c8fb60abbe3ebc5c9b30e71f7d856dbf29434c9a18e01ad6803",
+      "sha256": "473a4175d350b35f469ab9880538193c5e2076aea68fd7d8fc98f9c0048f7d5b",
       "disposition": "presentation",
       "reason": "Regenerated reference with the tag operations.",
       "models": []
