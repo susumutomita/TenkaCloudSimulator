@@ -400,6 +400,13 @@ fragment only names the entry, and **Send** performs the real form-encoded
 `POST /` with the required `X-Simulator-Service` header and shows the XML
 response.
 
+Every entry of a REST service fills in the required `X-Simulator-Service`
+header, because nothing else in an unsigned request names the service.
+Operations that share a path and a method and differ in one fixed query value,
+such as `POST /meetings?operation=create-attendees`, are listed as
+`/meetings#operation=create-attendees`. **Send** leaves out the fragment and
+sends the query parameter, which the entry fills in.
+
 ## Verification
 
 - `go test ./internal/aws/catalog` covers every service lifecycle, every scalar

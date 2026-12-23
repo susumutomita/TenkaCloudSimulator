@@ -1,24 +1,31 @@
 {
   "version": 1,
-  "base_sha": "60089c2c63cc0fe00750d6407d648edb1afef975",
+  "base_sha": "86ee9e7332d3505f9ab9dc8e72d1565557e9dfae",
   "changes": [
     {
-      "path": "docs/aws-catalog.md",
-      "sha256": "0dad1de637cd5e9be8a03d699677bb3424774ae9a7eb7907ca7259653e671d00",
+      "path": "README.md",
+      "sha256": "c52af14d55f17e3d8864b3b7e7574ebf8a5e38e96a2e1cb27f2e4b45097d8940",
       "disposition": "documentation",
-      "reason": "Says that a canceled or expired request leaves no change, and why RDS differs.",
+      "reason": "States the rollback of a canceled catalog write and links to the rule.",
+      "models": []
+    },
+    {
+      "path": "docs/aws-catalog.md",
+      "sha256": "31fbce48b23dc2204416a42ca844aca449819660b25a63828e8338c95c9327d7",
+      "disposition": "documentation",
+      "reason": "States when a canceled or expired request leaves no change, and which finished work is recorded all the same.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "6099512d654e82fdc2bc8ebb955654543c23c9c3a89d576aec6a71ed73c1bfb2",
+      "sha256": "3dff674f7e1ec1b56d1c953afe5f4fa778a2abe9ce7226ff81d6aa50bad3c616",
       "disposition": "documentation",
       "reason": "States the same rule for catalog writes.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "23e049ac0131c7a046d8978d555264f456d3c6da066f95e2c9921af710edf006",
+      "sha256": "76e4ac38dfb8f320a22f9e3e19e744d6f6e85c7b695b7fec623c75aad2b1d52a",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new test file to the scope of the catalog lifecycle model. No property or bound changes.",
       "models": []
@@ -44,9 +51,9 @@
     },
     {
       "path": "internal/aws/catalog/canceled_writes_test.go",
-      "sha256": "f7aabe4a038f574873af3100135c83e3325e2079430b0cdaa11c889f7427b8e1",
+      "sha256": "91cbba2ce678ac27627681988b968a851c8e49c796c06adb1f18a3dae948fac5",
       "disposition": "modeled",
-      "reason": "New: a cancellation right before the commit for every service, and seventeen real writes canceled after each authorization decision.",
+      "reason": "New: a cancellation right before the commit for every service, and eighteen real writes canceled after each authorization decision.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -109,10 +116,133 @@
       ]
     },
     {
-      "path": "internal/aws/catalog/semantics.go",
-      "sha256": "5aa07eb57d513bff8371ca7ab2dca32a0e62ba06a989a14dc831950a59431bf7",
+      "path": "internal/aws/catalog/query_test.go",
+      "sha256": "70c69c5f800b94f7179e5cd619eae8458e5f5a621e63bf45d032c8d823cecbef",
       "disposition": "modeled",
-      "reason": "Binds every write to the context of its request and checks it before the commit, in place of a list of services. RDS keeps recording after the caller is gone.",
+      "reason": "The harness sends Query requests with a given context too.",
+      "models": [
+        {
+          "id": "OutpostsSiteInventory",
+          "properties": [
+            "OutpostNeedsSite",
+            "FailedWriteFrame",
+            "ReadMatchesStored",
+            "PagesCoverOnce",
+            "RegionFrame",
+            "InventoryAfterAuthorization",
+            "InventoryMatchesOutpost",
+            "InventoryHoldsStoredAssets"
+          ],
+          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city that a paged list visits each resource once, and that an inventory read answers only after authorization, reports NotFound exactly when the Region holds no such Outpost and lists only the assets stored for it, which no action creates. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/rds_owned_controls_linux_amd64_test.go",
+      "sha256": "62994e3004940fb3abe58124dbb70ab945d0f3ae69861ce6ad0c5c3dcaa0c192",
+      "disposition": "test-support",
+      "reason": "New: a caller who leaves before or while the owned database is stopped, for the three writes that stop it.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/rds_owned_runtime_linux_amd64.go",
+      "sha256": "21a96122ff60bd6f16fe88dba92452b4f79ba9e0ed5a79f3549bd3a5b1b6876b",
+      "disposition": "modeled",
+      "reason": "Names the check of the owned generation that retire already made.",
+      "models": [
+        {
+          "id": "RDSOwnedGenerationFence",
+          "properties": [
+            "LaunchNeedsCommittedAuthority",
+            "AttachNeedsCurrent",
+            "FencedGenerationCannotChange",
+            "UncertainCleanupRemainsFenced",
+            "NoPublishedEndpoint",
+            "InvalidModifyKeepsOwner"
+          ],
+          "limits": "Symbolic local generation fence and lifecycle only. Not Go refinement, IAM/SQLite/WAL concurrency proof, launch implementation or PID/authentication verification, crash recovery, actual networking or guest SQL."
+        },
+        {
+          "id": "RDSGuestPeerPreflight",
+          "properties": [
+            "CanonicalGuest",
+            "SameProviderOwner",
+            "CurrentPrivateGeneration",
+            "DestinationIngress",
+            "SnapshotClosedBeforeHost",
+            "HostAuthenticated",
+            "FinalSnapshotCommitted",
+            "DestinationAtFinalSnapshot",
+            "LiveAtReturn",
+            "ObservationOnly",
+            "DenialDoesNotRetireOwner",
+            "HealthyObservation",
+            "OriginalGroupBeforeProbe",
+            "OriginalGroupAtFinalSnapshot",
+            "MatchingGroupSnapshotRevisions"
+          ],
+          "limits": "One preflight call after DB reservation, with one independently bad static fact at a time. Guest revocation and a bounded destination loss or subnet-group edit/replacement can interleave. Reads of the reserved identity are symbolic; both successful group snapshots must read the original identity and the same revision. This does not require continuity for other dependencies or validity after the final read. It does not model how SQLite captures, allocates or commits ownership, prove Go refinement or isolation, exercise networking or PostgreSQL, or grant future I/O."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/rds_private_postgres_topology.go",
+      "sha256": "72b7df7df370015cb0985dd98d0e18acd59d26d609ad90213abc5cdfe1efe0a7",
+      "disposition": "modeled",
+      "reason": "Stops nothing for a caller who has left, and records the write once the owned database is stopped.",
+      "models": [
+        {
+          "id": "RDSPrivatePostgresTopology",
+          "properties": [
+            "LocalStartupRequired",
+            "AuthorityBeforeNative",
+            "LegacyConfigurationPreserved",
+            "OwnedTopologyBeforeWrite",
+            "AtomicRefusal",
+            "ConfigurationOnly"
+          ],
+          "limits": "Symbolic admission and metadata effects only. CLI Scope is trusted composition; Web access handling, query/SQLite implementations, VPC/AZ/ref resolution, region identities, transactions/concurrency, actual packets and SQL are not modeled."
+        },
+        {
+          "id": "RDSOwnedGenerationFence",
+          "properties": [
+            "LaunchNeedsCommittedAuthority",
+            "AttachNeedsCurrent",
+            "FencedGenerationCannotChange",
+            "UncertainCleanupRemainsFenced",
+            "NoPublishedEndpoint",
+            "InvalidModifyKeepsOwner"
+          ],
+          "limits": "Symbolic local generation fence and lifecycle only. Not Go refinement, IAM/SQLite/WAL concurrency proof, launch implementation or PID/authentication verification, crash recovery, actual networking or guest SQL."
+        },
+        {
+          "id": "RDSGuestPeerPreflight",
+          "properties": [
+            "CanonicalGuest",
+            "SameProviderOwner",
+            "CurrentPrivateGeneration",
+            "DestinationIngress",
+            "SnapshotClosedBeforeHost",
+            "HostAuthenticated",
+            "FinalSnapshotCommitted",
+            "DestinationAtFinalSnapshot",
+            "LiveAtReturn",
+            "ObservationOnly",
+            "DenialDoesNotRetireOwner",
+            "HealthyObservation",
+            "OriginalGroupBeforeProbe",
+            "OriginalGroupAtFinalSnapshot",
+            "MatchingGroupSnapshotRevisions"
+          ],
+          "limits": "One preflight call after DB reservation, with one independently bad static fact at a time. Guest revocation and a bounded destination loss or subnet-group edit/replacement can interleave. Reads of the reserved identity are symbolic; both successful group snapshots must read the original identity and the same revision. This does not require continuity for other dependencies or validity after the final read. It does not model how SQLite captures, allocates or commits ownership, prove Go refinement or isolation, exercise networking or PostgreSQL, or grant future I/O."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/semantics.go",
+      "sha256": "dc4e882966bfb30b6c9ff43dc8c0ca3231bbd8359318dcd22f89a245b46cb7bb",
+      "disposition": "modeled",
+      "reason": "Binds every write to the context of its request and checks it before the commit, in place of a list of services.",
       "models": [
         {
           "id": "CatalogResourceLifecycle",
@@ -143,6 +273,18 @@
             "RejectedUnchanged"
           ],
           "limits": "Abstract committed metadata references and atomic admission only. No Go, SQLite isolation, HTTP/SDK codec, IAM ARN matching, cancellation timing, real PCS lifecycle, Slurm or implementation refinement proof. The availability bridge covers only preservation after an abstract rejected outcome, not selection of PCS provisioning states or modeled error fields."
+        },
+        {
+          "id": "RDSOwnedGenerationFence",
+          "properties": [
+            "LaunchNeedsCommittedAuthority",
+            "AttachNeedsCurrent",
+            "FencedGenerationCannotChange",
+            "UncertainCleanupRemainsFenced",
+            "NoPublishedEndpoint",
+            "InvalidModifyKeepsOwner"
+          ],
+          "limits": "Symbolic local generation fence and lifecycle only. Not Go refinement, IAM/SQLite/WAL concurrency proof, launch implementation or PID/authentication verification, crash recovery, actual networking or guest SQL."
         }
       ]
     }

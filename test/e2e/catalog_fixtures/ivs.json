@@ -29,18 +29,28 @@
   {"op": "list_streams", "args": {}, "expect": {"streams#count": 0}},
   {"op": "list_stream_sessions", "args": {"channelArn": "${channel}"}, "expect": {"streamSessions#count": 0}},
   {"op": "delete_recording_configuration", "args": {"arn": "${recording}"}, "error": "ConflictException", "status": 409},
-  {"op": "import_playback_key_pair", "args": {"publicKeyMaterial": "x"}, "error": "UnknownOperationException", "status": 501}
+  {"op": "import_playback_key_pair", "args": {"publicKeyMaterial": "x"}, "error": "ValidationException", "status": 400},
+  {"op": "import_playback_key_pair", "args": {"name": "fixture-viewer", "publicKeyMaterial": "-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEwOR43ETwEoWif1i14aL8GtDMNkT/kBQm\nh4sas9P//bjCU988rmQQXVBfftKT9xngg+W6hzOEpeUlCRlAtz6b6U79naYYRaSk\nK/UhYGWkXlbJlc9zn13imYWgVGe/BMFp\n-----END PUBLIC KEY-----\n", "tags": {"team": "a"}}, "save": {"pair": "keyPair.arn"}, "expect": {"keyPair.name": "fixture-viewer", "keyPair.fingerprint": "ad:7b:32:4a:7b:ab:88:f2:4c:17:36:a2:46:d5:a0:11"}},
+  {"op": "get_playback_key_pair", "args": {"arn": "${pair}"}, "expect": {"keyPair.tags": {"team": "a"}}},
+  {"op": "list_playback_key_pairs", "args": {}, "expect": {"keyPairs#count": 1, "keyPairs[0].arn": "${pair}"}},
+  {"op": "tag_resource", "args": {"resourceArn": "${pair}", "tags": {"env": "dev"}}},
+  {"op": "untag_resource", "args": {"resourceArn": "${pair}", "tagKeys": ["team"]}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${pair}"}, "expect": {"tags": {"env": "dev"}}},
+  {"op": "start_viewer_session_revocation", "args": {"channelArn": "${channel}", "viewerId": "v"}, "error": "UnknownOperationException", "status": 501}
  ],
  "isolation": [
   {"op": "list_playback_restriction_policies", "args": {}, "expect": {"playbackRestrictionPolicies#count": 0}},
   {"op": "list_channels", "args": {}, "expect": {"channels#count": 0}}
  ],
  "after_restart": [
+  {"op": "get_playback_key_pair", "args": {"arn": "${pair}"}, "expect": {"keyPair.tags": {"env": "dev"}}},
   {"op": "get_playback_restriction_policy", "args": {"arn": "${policy}"}, "expect": {"playbackRestrictionPolicy.enableStrictOriginEnforcement": true}},
   {"op": "get_channel", "args": {"arn": "${channel}"}, "expect": {"channel.type": "ADVANCED_SD"}},
   {"op": "list_stream_keys", "args": {"channelArn": "${channel}"}, "expect": {"streamKeys[0].arn": "${key}"}}
  ],
  "cleanup": [
+  {"op": "delete_playback_key_pair", "args": {"arn": "${pair}"}},
+  {"op": "list_playback_key_pairs", "args": {}, "expect": {"keyPairs#count": 0}},
   {"op": "delete_channel", "args": {"arn": "${channel}"}},
   {"op": "delete_recording_configuration", "args": {"arn": "${recording}"}},
   {"op": "delete_playback_restriction_policy", "args": {"arn": "${policy}"}},

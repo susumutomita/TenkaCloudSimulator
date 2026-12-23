@@ -358,7 +358,8 @@ export function formMembers(op,skip){
 export function control(service,member){
  if(member.shape)return tagShape(service?.inputShapes,member.shape)?'tags':'json';
  if(member.type==='boolean')return 'toggle';
- return member.enum?'enum':'text';
+ // A PEM key spans lines, which a one-line field would join.
+ return member.enum?'enum':member.type==='string'&&/KeyMaterial$/.test(member.name)?'lines':'text';
 }
 
 export function convertField(member,text,service){
@@ -849,6 +850,7 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
   if(kind==='toggle')return <FormField {...props}><Toggle checked={values[member.name]===true} onChange={e=>set(e.detail.checked)}>{humanize(member.name)}</Toggle></FormField>;
   if(kind==='enum')return <FormField {...props}><Select selectedOption={values[member.name]?{value:values[member.name],label:values[member.name]}:null} placeholder={t('Choose','選択')} onChange={e=>set(e.detail.selectedOption.value)} options={member.enum.map(v=>({value:v,label:v}))}/></FormField>;
   if(kind==='tags')return <FormField {...props}><Textarea rows={3} value={values[member.name]??''} onChange={e=>set(e.detail.value)} placeholder="team=web"/></FormField>;
+  if(kind==='lines')return <FormField {...props} stretch><Textarea rows={6} value={values[member.name]??''} onChange={e=>set(e.detail.value)} spellcheck={false}/></FormField>;
   if(kind==='json')return <FormField {...props} stretch><Textarea rows={4} value={values[member.name]??''} onChange={e=>set(e.detail.value)} spellcheck={false}/></FormField>;
   return <FormField {...props}><Input value={values[member.name]??''} onChange={e=>set(e.detail.value)} inputMode={['integer','long','float','double'].includes(member.type)?'numeric':undefined}/></FormField>;
  }

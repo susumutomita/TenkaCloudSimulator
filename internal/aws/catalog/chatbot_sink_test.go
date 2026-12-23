@@ -209,9 +209,6 @@ func TestChatbotReferenceRoutesUnsignedSend(t *testing.T) {
 		}
 		expect(t, h.rest("chatbot", "POST", path, example), 200, "")
 	}
-	if other := h.engine.OpenAPI()["account"]["paths"].(map[string]any); other["/getContactInformation"].(map[string]any)["post"].(map[string]any)["parameters"].([]any)[0].(map[string]any)["required"] != false {
-		t.Fatal("the required route header must stay specific to the services that need it")
-	}
 }
 
 // Every storage failure while recording a delivery fails the publication and
