@@ -883,8 +883,10 @@ func TestFunctionsUseTenkasServicesWithTheirRole(t *testing.T) {
 
 func TestTenkaEvaluatesTheConditionsForAFunction(t *testing.T) {
 	const publish, refused = "cloudwatch:PutMetricData", " is not authorized to perform: %s because no identity-based policy allows the %s action"
+	const secure = `{"Bool":{"aws:SecureTransport":"true"}}`
 	policy := onePolicy(allowIf("cognito-idp:AdminDisableUser", "*", `{"Null":{"aws:ResourceTag/shelf":"true"}}`),
-		allowIf(publish, "*", `{"StringEquals":{"cloudwatch:namespace":"Library/Loans"}}`), allowIf("lambda:InvokeFunction", "*", `{"Bool":{"aws:SecureTransport":"true"}}`))
+		allowIf("cognito-idp:AdminEnableUser", "*", secure), strings.Replace(allowIf("cognito-idp:AdminEnableUser", readerPool, secure), "Allow", "Deny", 1),
+		allowIf(publish, "*", `{"StringEquals":{"cloudwatch:namespace":"Library/Loans"}}`), allowIf("lambda:InvokeFunction", "*", secure))
 	disable, invoke := neededPermission{"cognito-idp:AdminDisableUser", readerPool}, neededPermission{"lambda:InvokeFunction", "arn:aws:lambda:us-east-1:000000000000:function:loans"}
 	metric := `"url":"https://monitoring.us-east-1.amazonaws.com/","scope":"us-east-1/monitoring","headers":[["x-amz-target","PutMetricData"]]`
 	reader := `"url":"https://cognito-idp.us-east-1.amazonaws.com/","headers":[["content-type","application/x-amz-json-1.1"],["x-amz-target","AWSCognitoIdentityProviderService.AdminDisableUser"]],"scope":`
@@ -894,17 +896,20 @@ func TestTenkaEvaluatesTheConditionsForAFunction(t *testing.T) {
 		who           string // the session that the refusal names, if it is not the function's
 		status        int
 	}{
-		"a tag that a resource lacks":  {reader + `"us-east-1/cognito-idp"`, `{"Username":"reader"}`, disable, "", http.StatusOK},
-		"the namespace of a metric":    {metric, `{"Namespace":"Library/Loans"}`, neededPermission{publish, "*"}, "", http.StatusOK},
-		"another namespace":            {metric, `{"Namespace":"Library/Films"}`, neededPermission{publish, "*"}, "", 0},
-		"a permission that nobody has": {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminDeleteUser", readerPool}, "", 0},
-		"the refusal of another role":  {reader + `"us-east-1/cognito-idp"`, `{}`, disable, "arn:aws:sts::000000000000:assumed-role/other/x", 0},
-		"a Region without a simulator": {reader + `"eu-west-9/cognito-idp"`, `{}`, disable, "", 0},
-		"no service":                   {reader + `"us-east-1"`, `{}`, disable, "", 0},
-		"a service that is no name":    {reader + `"us-east-1/a/b"`, `{}`, disable, "", 0},
-		"an API of a customer":         {reader + `"us-east-1/execute-api"`, `{}`, disable, "", 0},
-		"Amazon S3":                    {reader + `"us-east-1/s3"`, `{}`, disable, "", 0},
-		"a host that is not of AWS":    {`"url":"https://api.example.com/","scope":"us-east-1/cognito-idp"`, `{}`, disable, "", 0},
+		"a tag that a resource lacks":            {reader + `"us-east-1/cognito-idp"`, `{"Username":"reader"}`, disable, "", http.StatusOK},
+		"another resource than that of a denial": {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", readerPool + "s"}, "", http.StatusOK},
+		// A function can say this about a request for the resource of the denial.
+		"every resource beside a denial of one": {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", "*"}, "", 0},
+		"the namespace of a metric":             {metric, `{"Namespace":"Library/Loans"}`, neededPermission{publish, "*"}, "", http.StatusOK},
+		"another namespace":                     {metric, `{"Namespace":"Library/Films"}`, neededPermission{publish, "*"}, "", 0},
+		"a permission that nobody has":          {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminDeleteUser", readerPool}, "", 0},
+		"the refusal of another role":           {reader + `"us-east-1/cognito-idp"`, `{}`, disable, "arn:aws:sts::000000000000:assumed-role/other/x", 0},
+		"a Region without a simulator":          {reader + `"eu-west-9/cognito-idp"`, `{}`, disable, "", 0},
+		"no service":                            {reader + `"us-east-1"`, `{}`, disable, "", 0},
+		"a service that is no name":             {reader + `"us-east-1/a/b"`, `{}`, disable, "", 0},
+		"an API of a customer":                  {reader + `"us-east-1/execute-api"`, `{}`, disable, "", 0},
+		"Amazon S3":                             {reader + `"us-east-1/s3"`, `{}`, disable, "", 0},
+		"a host that is not of AWS":             {`"url":"https://api.example.com/","scope":"us-east-1/cognito-idp"`, `{}`, disable, "", 0},
 		"a request without a form of its own": {`"url":"https://lambda.us-east-1.amazonaws.com/2015-03-31/functions/loans/invocations","scope":"us-east-1/lambda",
 			"headers":[["X-Amz-Invocation-Type","Event"],["X-Amz-Date","20200101T000000Z"],["X-Amz-Security-Token","of the function"],["X-Other","no"]]`, `{"loan":1}`, invoke, "", http.StatusOK},
 	} {
@@ -1050,6 +1055,7 @@ func TestAnyHostIsAPublicOne(t *testing.T) {
 		"ship.example": false, "other.example": false,
 		"pool.auth.us-east-1.amazoncognito.com": true, "d1.cloudfront.net": true, "quay.s3.amazonaws.com": true,
 		"tide.invalid": true, "192.0.2.1": true, "localhost": true, "tide.localhost": true,
+		"amazonaws.com": true, "tide.lambda-url.us-east-1.on.aws": true, "console.aws.amazon.com": true,
 	} {
 		reply := e.send(ctx, "us-east-1", "", roleCaller{}, functionRequest{Method: http.MethodGet, URL: "https://" + name + "/"})
 		if (reply.Refused == "unknown_service") != refused {
@@ -1057,7 +1063,9 @@ func TestAnyHostIsAPublicOne(t *testing.T) {
 		}
 	}
 	for address, public := range map[string]bool{
-		"203.0.113.7:443": true, "[2001:db8::7]:443": true,
+		"8.8.4.4:443": true, "[2600::7]:443": true, "[64:ff9b::808:404]:443": true,
+		"100.100.100.200:80": false, "192.0.0.192:80": false, "198.18.0.1:443": false, "240.0.0.1:443": false, "0.1.2.3:443": false,
+		"[64:ff9b::a9fe:a9fe]:80": false, "[64:ff9b:1::7]:443": false, "[2002:7f00:1::]:443": false, "[2001:db8::7]:443": false, "[fec0::1]:443": false, "[::7f00:1]:443": false,
 		"127.0.0.1:443": false, "10.1.2.3:443": false, "192.168.0.7:443": false, "169.254.169.254:80": false, "[::1]:443": false, "[::ffff:127.0.0.1]:443": false, "[fe80::1]:443": false, "x": false,
 	} {
 		if err := publicAddress("tcp", address, nil); (err == nil) != public {

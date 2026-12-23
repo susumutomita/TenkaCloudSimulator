@@ -8,6 +8,7 @@ import (
 	"io"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 const typingLimit = 1 << 20
@@ -40,7 +41,13 @@ var (
 	// The emulator tells the version of the runtime, but its typing module is
 	// that of a later one. Its type variables have defaults and are read-only.
 	typingDefaults  = regexp.MustCompile(`(?m)^_PEP_696_IMPLEMENTED = sys\.version_info >= \(3, 13, 0, "beta"\)$`)
-	pydanticVersion = string(regexp.MustCompile(`(?m)^__version__ = "(.*)"$`).FindSubmatch(pydanticCore)[1])
+	pydanticOwn     = regexp.MustCompile(`(?m)^__version__ = "(.*)"$`)
+	pydanticVersion = string(pydanticOwn.FindSubmatch(pydanticCore)[1])
+	// pydanticVersions are those that the module can stand in for. 2.50.4 has
+	// two other results: each TzInfo(0) is a new object, and a complex number in
+	// text passes validate_python(strict=True). The other changes after it are
+	// about garbage collection.
+	pydanticVersions = []string{"2.50.4", pydanticVersion}
 )
 
 // PortableLayer replaces the native module of pydantic_core in a layer archive
@@ -53,7 +60,7 @@ func PortableLayer(archive []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	releases, written, changes, empty := map[string][]string{}, map[string]bool{}, false, true
+	releases, written, versions, changes, empty := map[string][]string{}, map[string]bool{}, map[string]string{}, false, true
 	for _, file := range reader.File {
 		if release := pydanticRelease.FindStringSubmatch(file.Name); release != nil && !slices.Contains(releases[release[1]], release[2]) {
 			releases[release[1]] = append(releases[release[1]], release[2])
@@ -67,10 +74,11 @@ func PortableLayer(archive []byte) ([]byte, error) {
 			continue
 		}
 		// Another version can have other results, and pydantic refuses it.
-		if found := releases[native[1]]; !slices.Equal(found, []string{pydanticVersion}) {
-			return nil, fmt.Errorf("the layer has the versions %q of pydantic_core in %q, but TenkaCloud Simulator can only replace version %s", found, native[1], pydanticVersion)
+		found := releases[native[1]]
+		if len(found) != 1 || !slices.Contains(pydanticVersions, found[0]) {
+			return nil, fmt.Errorf("the layer has the versions %q of pydantic_core in %q, but TenkaCloud Simulator can only replace the versions %s", found, native[1], strings.Join(pydanticVersions, " and "))
 		}
-		written[pydanticModule(file.Name)] = false
+		written[pydanticModule(file.Name)], versions[pydanticModule(file.Name)] = false, found[0]
 	}
 	if !changes || empty {
 		return archive, nil
@@ -84,7 +92,8 @@ func PortableLayer(archive []byte) ([]byte, error) {
 		if done || !replaced && nativeModule.MatchString(name) {
 			continue
 		}
-		content := pydanticCore
+		// pydantic compares the version of the module with the one that it needs.
+		content := pydanticOwn.ReplaceAll(pydanticCore, fmt.Appendf(nil, "__version__ = %q", versions[name]))
 		if !replaced {
 			if content, err = laterTyping(file); err != nil {
 				return nil, err

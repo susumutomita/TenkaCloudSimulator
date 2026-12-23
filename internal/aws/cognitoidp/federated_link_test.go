@@ -54,7 +54,12 @@ func TestOnlyAnInvitedUserGetsAnIdentity(t *testing.T) {
 		"not verified":          {func(d readingDesk) { d.invite("curator", address, "email_verified", "false") }, libraryReader},
 		"with an own password":  {func(d readingDesk) { d.invite("curator", address, "test:status", "CONFIRMED") }, libraryReader},
 		"with another identity": {func(d readingDesk) { d.invite("curator", address, "identities", "[]") }, libraryReader},
-		"disabled":              {func(d readingDesk) { d.invite("curator", address); d.disabled["curator"] = true }, libraryReader},
+		"another provider":      {func(d readingDesk) { d.invite("curator", address); d.neighbour = "Harbour" }, libraryReader},
+		"its own domain": {func(d readingDesk) {
+			d.invite("curator", address)
+			d.neighbour, d.provider.IdpIdentifiers = "Harbour", []string{"Example.invalid"}
+		}, "curator"},
+		"disabled": {func(d readingDesk) { d.invite("curator", address); d.disabled["curator"] = true }, libraryReader},
 	} {
 		for _, automatic := range []bool{true, false} {
 			d := openReadingDesk(t)

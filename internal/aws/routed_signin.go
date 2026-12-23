@@ -483,6 +483,9 @@ func (r *ServiceRoutes) ConfigureFederation(authorities []string) error {
 // user. Call it before OpenFederatedSignIn.
 func (r *ServiceRoutes) LinkInvitedUsers(report func(cognitoidp.Link)) { r.linked = report }
 
+// LinksInvitedUsers reports whether LinkInvitedUsers has been called.
+func (r *ServiceRoutes) LinksInvitedUsers() bool { return r.linked != nil }
+
 // OpenFederatedSignIn creates Tenka's SAML service provider for origin.
 func (r *ServiceRoutes) OpenFederatedSignIn(origin string) (http.Handler, error) {
 	if !r.FederationEnabled() {

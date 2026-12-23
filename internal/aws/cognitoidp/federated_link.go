@@ -3,6 +3,7 @@ package cognitoidp
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -55,6 +56,19 @@ func holder(users []listedUser, who federatedUser) string {
 	return ""
 }
 
+// linkedUser waits for the turn of the user to whom the identity is linked, and
+// returns that user as they are then.
+func (f *FederatedSignIn) linkedUser(ctx context.Context, turn *turn, call triggerCall, who federatedUser) (*poolUser, error) {
+	if err := turn.take(ctx, call.user); err != nil {
+		return nil, err
+	}
+	user, err := findUser(ctx, f.owner, call.pool, call.user)
+	if err == nil && (user == nil || user.name != call.user || !user.linkedTo(who)) {
+		err = errReplaced
+	}
+	return user, err
+}
+
 // invitation is the user whom an administrator has created last for the
 // verified address of who, and who has not signed in yet. Nobody has chosen a
 // password for them, so none gets lost.
@@ -75,10 +89,10 @@ func invitation(users []listedUser, who federatedUser) (invited *listedUser) {
 type Link struct{ Pool, User, Provider string }
 
 // LinkInvited lets a first sign-in link its identity to the user whom an
-// administrator has invited with the same verified address. Cognito does so
-// only if somebody calls AdminLinkProviderForUser. So report must tell the
-// operator. The PreSignUp trigger decides before. Call it before the first
-// sign-in.
+// administrator has invited with the same verified address, if the provider
+// speaks for that address. Cognito does so only if somebody calls
+// AdminLinkProviderForUser. So report must tell the operator. The PreSignUp
+// trigger decides before. Call it before the first sign-in.
 func (f *FederatedSignIn) LinkInvited(report func(Link)) { f.linked = report }
 
 // awaited returns the invited user of an identity whose own user, if there is
@@ -94,6 +108,26 @@ func (f *FederatedSignIn) awaited(users []listedUser, who federatedUser, name st
 		}
 	}
 	return invited
+}
+
+// speaksFor reports whether the provider of an identity can vouch for its
+// address: it is the only provider of the pool, or one of its identifiers is the
+// domain of the address. Otherwise the provider of one customer could take the
+// user whom the administrator has invited for another customer.
+func (f *FederatedSignIn) speaksFor(ctx context.Context, pool string, who federatedUser) (bool, error) {
+	var listed struct {
+		Providers []struct{ ProviderName string }
+		NextToken string
+	}
+	if err := f.owner.Pool(ctx, "ListIdentityProviders", map[string]any{"UserPoolId": pool, "MaxResults": 2}, &listed); err != nil {
+		return false, err
+	}
+	if len(listed.Providers) == 1 && listed.Providers[0].ProviderName == who.provider && listed.NextToken == "" {
+		return true, nil
+	}
+	provider, err := findProvider(ctx, f.owner, pool, who.provider)
+	_, domain, _ := strings.Cut(who.attributes["email"], "@")
+	return domain != "" && slices.ContainsFunc(provider.IdpIdentifiers, func(id string) bool { return strings.EqualFold(id, domain) }), err
 }
 
 // accept links the identity to an invited user after the PreSignUp trigger has

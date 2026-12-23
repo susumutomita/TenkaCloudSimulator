@@ -468,7 +468,8 @@ code. These parts of Entra are missing:
 
 A start script that knows [only the emulator](aws-service-routing.md#a-start-script-that-knows-only-the-emulator)
 starts the first `serve` command on this page, without a flag for the sign-in. If the
-SDK directory of such a simulator is next to `--directory`, the command does more:
+SDK directory of such a simulator is next to `--directory` and has its file
+`browser-companion`, the command does more:
 
 - It acts as with `--saml-applications`, and with a
   [local reply](#public-reply-urls) that leads the domains of user

@@ -2,6 +2,7 @@ package aws
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -77,9 +78,13 @@ func spool(content io.Reader) (file *os.File, digest string, size int64, err err
 	return file, "sha256:" + hex.EncodeToString(sum.Sum(nil)), size, nil
 }
 
+// markKey is in every mark. Whoever stores a mark in a repository can read the
+// layer there, so nobody may be able to write one from the digest of a layer.
+var markKey = rand.Text()
+
 // markOf is what the emulator stores in place of a layer.
 func markOf(digest string, size int64) []byte {
-	return fmt.Appendf(nil, `{"TenkaLayer":%q,"Size":%d}`, digest, size)
+	return fmt.Appendf(nil, `{"TenkaLayer":%q,"Size":%d,"Key":%q}`, digest, size, markKey)
 }
 
 // keep takes over the file of a layer, unless there is one or no room.
@@ -195,7 +200,9 @@ func (t registryTransport) RoundTrip(request *http.Request) (*http.Response, err
 		t.layers.mu.Lock()
 		layer, large = t.layers.files[parts[1]]
 		t.layers.mu.Unlock()
-		out.Header.Del("Range")
+		if large {
+			out.Header.Del("Range")
+		}
 	}
 	response, err := t.next.RoundTrip(out)
 	if err != nil {
@@ -227,6 +234,12 @@ func (t registryTransport) RoundTrip(request *http.Request) (*http.Response, err
 		}
 	}
 	return response, nil
+}
+
+// means reports whether a digest is that of a manifest, for clients or in the
+// emulator, whose API tells the second one.
+func (l *largeLayers) means(digest string, manifest []byte) bool {
+	return digest == digestOf(manifest) || digest == digestOf([]byte(l.named(string(manifest), true)))
 }
 
 // same remembers the two digests of a manifest that is not the same in the

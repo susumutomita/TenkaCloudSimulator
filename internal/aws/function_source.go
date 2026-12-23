@@ -91,7 +91,7 @@ func (e *localEmulator) findImage(ctx context.Context, uri, account, architectur
 		}
 		sum := sha256.Sum256(data)
 		image.digest = "sha256:" + hex.EncodeToString(sum[:])
-		if strings.HasPrefix(reference, "sha256:") && reference != image.digest || json.Unmarshal(data, &manifest) != nil {
+		if strings.HasPrefix(reference, "sha256:") && !e.layers.means(reference, data) || json.Unmarshal(data, &manifest) != nil {
 			return errors.New("its manifest is damaged")
 		}
 		return nil

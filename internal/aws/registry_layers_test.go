@@ -85,7 +85,13 @@ func (s *tideStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func TestALayerAboveTheLimitOfTheEmulator(t *testing.T) {
 	store := &tideStore{blobs: map[string][]byte{}, manifests: map[string][]byte{}}
-	emulator := tideEmulator(t, tideRegistry+":45489/tides", store.ServeHTTP)
+	emulator := tideEmulator(t, tideRegistry+":45489/tides", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.Header.Get("X-Amz-Target"), ".GetAuthorizationToken") {
+			fmt.Fprint(w, `{"authorizationData":[{"authorizationToken":"dGlkZQ=="}]}`)
+			return
+		}
+		store.ServeHTTP(w, r)
+	})
 	registry, err := emulator.registry(t.Context(), "us-east-1")
 	if err != nil {
 		t.Fatal(err)
@@ -128,7 +134,7 @@ func TestALayerAboveTheLimitOfTheEmulator(t *testing.T) {
 	expect(send("HEAD", "blobs/"+digest, nil), http.StatusNotFound)
 	expect(send("PUT", "blobs/uploads/a?digest="+fitting, nil), http.StatusBadRequest)
 	expect(send("PUT", "blobs/uploads/a?digest="+digest, nil), http.StatusCreated, "Docker-Content-Digest", digest)
-	if mark := store.blobs[digestOf(markOf(digest, int64(len(large))))]; len(mark) == 0 || len(mark) > 200 || len(store.blobs) != 1 {
+	if mark := store.blobs[digestOf(markOf(digest, int64(len(large))))]; len(mark) == 0 || len(mark) > 200 || len(store.blobs) != 1 || !bytes.Contains(mark, []byte(markKey)) {
 		t.Fatalf("the emulator has %q", mark)
 	}
 	length := strconv.Itoa(len(large))
@@ -160,6 +166,13 @@ func TestALayerAboveTheLimitOfTheEmulator(t *testing.T) {
 		w := send("GET", "manifests/"+reference, nil)
 		if expect(w, http.StatusOK, "Docker-Content-Digest", digestOf(want), "Content-Length", strconv.Itoa(len(want))); !bytes.Equal(w.Body.Bytes(), want) {
 			t.Errorf("%s is %s", reference, w.Body)
+		}
+	}
+	// The API of the emulator tells another digest of the image. A function can
+	// have either one.
+	for _, image := range []string{":wave", "@" + digestOf(manifest), "@" + digestOf(store.manifests["wave"])} {
+		if found, err := emulator.findImage(t.Context(), tideRegistry+"/tides"+image, "000000000000", "x86_64"); err != nil || found.digest != digestOf(manifest) {
+			t.Errorf("%s: %+v, %v", image, found, err)
 		}
 	}
 	// Whoever reads a tag first can ask for its digest then, even if the

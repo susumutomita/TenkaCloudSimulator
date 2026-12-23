@@ -116,6 +116,11 @@ type hostedFunction struct {
 	read                                      time.Time
 }
 
+// HasFunctionImages reports whether an engine can get the images of functions.
+func (r *ServiceRoutes) HasFunctionImages() bool {
+	return r != nil && r.external["ecr"] && r.roles != nil
+}
+
 // NewFunctionContainers checks the options. It returns nil when no engine is
 // named.
 func NewFunctionContainers(options FunctionOptions, routes *ServiceRoutes) (*FunctionContainers, error) {
@@ -128,7 +133,7 @@ func NewFunctionContainers(options FunctionOptions, routes *ServiceRoutes) (*Fun
 	if !containerEngine(options.Engine) {
 		return nil, errors.New("--aws-lambda-engine must be the absolute path of a Docker-compatible command")
 	}
-	if routes == nil || !routes.provisioner.provisions("AWS::Lambda::Function") || !routes.external["ecr"] || routes.roles == nil {
+	if !routes.HasFunctionImages() || !routes.provisioner.provisions("AWS::Lambda::Function") {
 		return nil, errors.New("--aws-lambda-engine requires a policy that lets tenka provision AWS::Lambda::Function, and Amazon ECR and role sessions in the same AWS Emulator")
 	}
 	var later *laterImage

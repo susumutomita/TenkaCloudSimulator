@@ -135,22 +135,61 @@ const anyHost = "*"
 
 // ownZones are the domains whose names an emulator answers. A request for one of
 // them must not leave this computer.
-var ownZones = []string{".amazonaws.com", ".amazonaws.com.cn", ".api.aws", ".amazoncognito.com", "." + distributionZone, ".localhost", ".invalid"}
+var ownZones = append(slices.Clone(awsZones), ".amazoncognito.com", "."+distributionZone, ".localhost", ".invalid")
 
-func ownZone(name string) bool {
-	return slices.ContainsFunc(ownZones, func(zone string) bool { return strings.HasSuffix(name, zone) })
+// awsZones are the domains of AWS itself. A sign-in or a function URL has
+// another one than an API.
+var awsZones = []string{".amazonaws.com", ".amazonaws.com.cn", ".amazonaws.eu", ".api.aws", ".on.aws", ".aws.amazon.com", ".awsapps.com", ".awsapprunner.com"}
+
+func ownZone(name string) bool { return inZone(name, ownZones) }
+
+func awsZone(name string) bool { return inZone(name, awsZones) }
+
+// inZone also finds the domain itself.
+func inZone(name string, zones []string) bool {
+	return slices.ContainsFunc(zones, func(zone string) bool { return strings.HasSuffix("."+name, zone) })
 }
 
-func awsZone(name string) bool {
-	return slices.ContainsFunc(ownZones[:3], func(zone string) bool { return strings.HasSuffix(name, zone) })
+// reservedNetworks are those that IANA lists as not globally reachable, and the
+// ways to reach an IPv4 address by an IPv6 one. A cloud or a VPN can answer in
+// them, for example with credentials of this computer. Among IPv6 addresses,
+// only 2000::/3 is public at all.
+var reservedNetworks = func() (networks []netip.Prefix) {
+	for _, network := range strings.Fields("0.0.0.0/8 100.64.0.0/10 192.0.0.0/24 192.0.2.0/24 192.88.99.0/24 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 240.0.0.0/4 2001::/23 2001:db8::/32 2002::/16 3fff::/20") {
+		networks = append(networks, netip.MustParsePrefix(network))
+	}
+	return networks
+}()
+
+// translated is the network in which a provider without IPv4 offers the public
+// IPv4 addresses.
+var translated, publicIPv6 = netip.MustParsePrefix("64:ff9b::/96"), netip.MustParsePrefix("2000::/3")
+
+func isPublic(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if translated.Contains(ip) {
+		bytes := ip.As16()
+		ip = netip.AddrFrom4([4]byte(bytes[12:]))
+	}
+	return ip.IsGlobalUnicast() && !ip.IsPrivate() && (ip.Is4() || publicIPv6.Contains(ip)) &&
+		!slices.ContainsFunc(reservedNetworks, func(network netip.Prefix) bool { return network.Contains(ip) })
 }
 
-// publicAddress refuses the networks of this computer. A function in AWS does
+// publicAddress refuses this computer and its networks. A function in AWS does
 // not reach them either.
 func publicAddress(_, address string, _ syscall.RawConn) error {
 	to, err := netip.ParseAddrPort(address)
-	if ip := to.Addr().Unmap(); err != nil || !ip.IsGlobalUnicast() || ip.IsPrivate() {
+	if err != nil || !isPublic(to.Addr()) {
 		return errors.New("the name does not lead to a public address")
+	}
+	own, err := net.InterfaceAddrs()
+	if err != nil {
+		return err
+	}
+	for _, one := range own {
+		if network, ok := one.(*net.IPNet); ok && network.IP.Equal(to.Addr().Unmap().AsSlice()) {
+			return errors.New("the name leads to this computer")
+		}
 	}
 	return nil
 }
@@ -750,7 +789,9 @@ type functionRefusal struct {
 // judge sends a request again that the AWS Emulator refused only because it
 // cannot evaluate a condition, as Tenka does for a role that sends its requests
 // here. The function tells what the emulator refused. It gains nothing if that is
-// wrong, because the conditions of its role decide about just this permission.
+// wrong, because the conditions of its role decide about just this permission. A
+// refusal for every resource counts as one that names none: otherwise a denial of
+// the resource that the function really uses would seem to be about another one.
 // Without a status in the reply, the function keeps the first answer.
 func (e *functionEgress) judge(ctx context.Context, sender string, request functionRequest, target *url.URL) functionReply {
 	region, service, _ := strings.Cut(request.Scope, "/")
@@ -763,7 +804,7 @@ func (e *functionEgress) judge(ctx context.Context, sender string, request funct
 	}
 	date := now[:8]
 	sig := sdkSignature{date: date, region: region, service: service, scope: date + "/" + region + "/" + service + "/aws4_request"}
-	session := roleGrant{session: sender}
+	session := roleGrant{session: sender, told: true}
 	if !slices.Contains(Regions, region) || !signedService.MatchString(service) || service == "execute-api" || !e.standIns.repeatable(sent, sig, session) {
 		return refusedReply("failed", "nobody evaluates the conditions for this request")
 	}

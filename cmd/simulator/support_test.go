@@ -60,6 +60,20 @@ cd '`+root+`'
 			t.Errorf("start %d: %v\n%s", i+1, err, output.String())
 		}
 	}
+	// A start script can add owners of its own to the two routes of a companion.
+	if err := os.Rename(engine, filepath.Join(root, "docker")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", root+string(filepath.ListSeparator)+os.Getenv("PATH"))
+	for _, service := range []string{"codebuild", "ecr", "iam", "s3", "sts"} {
+		ctx, stop := context.WithTimeout(t.Context(), time.Minute)
+		output := &startedOutput{stop: stop}
+		err := run(ctx, slices.Concat(base, emulator, profile, []string{"--aws-support-dir", support, "--build-privileged=false", "--aws-route=*=aws-emulator", "--aws-route=cloudformation.resources=tenka", "--aws-route=" + service + "=tenka"}), output)
+		stop()
+		if err != nil || !strings.Contains(output.String(), "completes the AWS Emulator") || strings.Contains(output.String(), "privileged") {
+			t.Errorf("with %s: %v\n%s", service, err, output.String())
+		}
+	}
 	// A state in a file has the default policy without the routes for browsers.
 	if err := run(canceled(t), slices.Concat(base[:1], base[2:], emulator, profile, []string{"--state", filepath.Join(root, "state.db")}), io.Discard); err != nil {
 		t.Errorf("a state in a file: %v", err)

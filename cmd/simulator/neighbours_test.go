@@ -21,7 +21,7 @@ func privateNeighbourhood(t *testing.T) string {
 	if err != nil || os.Chmod(parent, 0o700) != nil || os.Mkdir(filepath.Join(parent, "sdk"), 0o700) != nil {
 		t.Fatal("private parent")
 	}
-	for name, origin := range map[string]string{signInForFile: "https://127.0.0.1:9328", signInFile: "https://127.0.0.1:24567"} {
+	for name, origin := range map[string]string{companionFile: "https://127.0.0.1:9328", signInForFile: "https://127.0.0.1:9328", signInFile: "https://127.0.0.1:24567"} {
 		if err := os.WriteFile(filepath.Join(parent, "sdk", name), []byte(origin+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}

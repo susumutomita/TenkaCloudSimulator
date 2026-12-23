@@ -5,7 +5,9 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -86,6 +88,7 @@ func TestPortableLayerReplacesEachPackageDirectory(t *testing.T) {
 		"two platforms":    {[]string{"python/" + module + ".x.so", "python/" + module + ".y.so", "python/" + release}, []string{"python/" + module + ".py", "python/" + release}},
 		"module after it":  {[]string{"python/" + module + ".so", "python/" + module + ".py", "python/" + release}, []string{"python/" + module + ".py", "python/" + release}},
 		"module before it": {[]string{"python/" + module + ".py", "python/" + module + ".so", "python/" + release}, []string{"python/" + module + ".py", "python/" + release}},
+		"an older version": {[]string{"python/" + module + ".so", "python/pydantic_core-2.50.4.dist-info/METADATA"}, []string{"python/" + module + ".py", "python/pydantic_core-2.50.4.dist-info/METADATA"}},
 		"another module":   {[]string{"a/" + module + ".so", "a/" + release, "b/" + module + ".py"}, []string{"a/" + module + ".py", "a/" + release, "b/" + module + ".py"}},
 	} {
 		got, err := PortableLayer(pack(t, test.files...))
@@ -97,9 +100,13 @@ func TestPortableLayerReplacesEachPackageDirectory(t *testing.T) {
 		if !reflect.DeepEqual(names, test.want) {
 			t.Errorf("%s: got %q, want %q", name, names, test.want)
 		}
+		want := string(pydanticCore)
+		if slices.ContainsFunc(names, func(name string) bool { return strings.Contains(name, "2.50.4") }) {
+			want = strings.Replace(want, `__version__ = "2.50.5"`, `__version__ = "2.50.4"`, 1)
+		}
 		for _, file := range names {
 			native := strings.TrimSuffix(file, "py") + "so"
-			if replaced := strings.HasSuffix(file, ".py") && (slices.Contains(test.files, native) || !slices.Contains(test.files, file)); replaced != (content[file] == string(pydanticCore)) {
+			if replaced := strings.HasSuffix(file, ".py") && (slices.Contains(test.files, native) || !slices.Contains(test.files, file)); replaced != (content[file] == want) {
 				t.Errorf("%s: %s has %d bytes", name, file, len(content[file]))
 			}
 		}
@@ -116,9 +123,26 @@ func TestPortableLayerRefusesOtherVersions(t *testing.T) {
 		"one is older":            {"a/" + module, "a/pydantic_core-2.50.5.dist-info/METADATA", "b/" + module, "b/pydantic_core-2.41.5.dist-info/METADATA"},
 		"one is older, before it": {"b/" + module, "b/pydantic_core-2.41.5.dist-info/METADATA", "a/" + module, "a/pydantic_core-2.50.5.dist-info/METADATA"},
 	} {
-		if _, err := PortableLayer(pack(t, files...)); err == nil || !strings.Contains(err.Error(), "can only replace version 2.50.5") {
+		if _, err := PortableLayer(pack(t, files...)); err == nil || !strings.Contains(err.Error(), "can only replace the versions 2.50.4 and 2.50.5") {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// Tenka downloads the public layers of its catalog and replaces the module in them.
+func TestPortableLayerTakesThePublicLayers(t *testing.T) {
+	catalog, err := os.ReadFile("../publiclayer/layers.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := regexp.MustCompile(`"pydantic_core-([^-]+)-`).FindAllSubmatch(catalog, -1)
+	for _, release := range found {
+		if !slices.Contains(pydanticVersions, string(release[1])) {
+			t.Fatalf("a layer has version %s", release[1])
+		}
+	}
+	if len(found) == 0 {
+		t.Error("no layer has the module")
 	}
 }
 

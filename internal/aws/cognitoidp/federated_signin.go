@@ -165,6 +165,37 @@ func (f *FederatedSignIn) hold(ctx context.Context, user string) (release func()
 	}
 }
 
+// turn is the right of one sign-in to work on users of a pool: on the one that
+// its identity names, and on the one to whom the identity is linked.
+type turn struct {
+	signIn   *FederatedSignIn
+	pool     string
+	sameCase bool // The pool tells names apart by their case, too.
+	names    []string
+	releases []func()
+}
+
+func (t *turn) take(ctx context.Context, name string) error {
+	if !t.sameCase {
+		name = strings.ToLower(name)
+	}
+	if slices.Contains(t.names, name) {
+		return nil
+	}
+	release, err := t.signIn.hold(ctx, t.pool+" "+name)
+	if err != nil {
+		return errors.Join(err, refusal{http.StatusServiceUnavailable, "An earlier sign-in of this user has not finished. Retry later."})
+	}
+	t.names, t.releases = append(t.names, name), append(t.releases, release)
+	return nil
+}
+
+func (t *turn) end() {
+	for _, release := range t.releases {
+		release()
+	}
+}
+
 // SigningCertificate returns the certificate for GetSigningCertificate.
 func (f *FederatedSignIn) SigningCertificate() string {
 	return base64.StdEncoding.EncodeToString(f.certificate.Raw)
@@ -250,6 +281,7 @@ type poolProvider struct {
 	UserPoolId                        string
 	ProviderName, ProviderType        string
 	ProviderDetails, AttributeMapping map[string]string
+	IdpIdentifiers                    []string
 }
 
 // trustedMetadata identifies where a provider's keys come from: an address or

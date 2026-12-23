@@ -985,6 +985,10 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 			suffix, added = DomainSuffix, map[string]any{"Type": DomainType, "Properties": map[string]any{
 				"ServiceToken": topic, "DistributionId": map[string]any{"Ref": id},
 			}}
+			// With other origins, the distribution can have another name.
+			if origins := fields(properties["DistributionConfig"])["Origins"]; origins != nil {
+				fields(added["Properties"])["Origins"] = origins
+			}
 			t.reads(id, domainName, id+suffix)
 		case wafTypes[0], wafTypes[1], wafTypes[2]:
 			suffix, added = WAFIDSuffix, map[string]any{"Type": WAFIDType, "Properties": map[string]any{

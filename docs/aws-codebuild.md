@@ -437,9 +437,11 @@ any other layer. Some things differ:
 
 - In the ECR API, for example in `DescribeImages`, an image with such a layer has
   another digest than `docker push` prints, and its size does not count the
-  layer. A tag names the same image in both.
+  layer. A tag names the same image in both. A function can have either digest,
+  but `docker pull` needs the one that `docker push` prints.
 - All these layers together may have 10 GiB. A layer that has no room fails with
-  the status 413.
+  the status 413. A layer that is on its way does not count yet, and one whose
+  image never came does. The files are in `TMPDIR` or `/tmp`, which can be memory.
 - A layer stays until the simulator ends, also after the image was deleted. If the
   emulator runs longer than the simulator, push the image again.
 - `UploadLayerPart` goes to the emulator, which refuses more than 128 MiB. The

@@ -23,6 +23,11 @@ const signInFile = "browser-signin"
 // sign-in serves. The emulator's own origin does not complete it.
 const signInForFile = "browser-signin-for"
 
+// companionFile holds the same origin if this simulator completes the emulator
+// for an operator who chose nothing else. The local Entra programs next to it
+// then do more by themselves.
+const companionFile = "browser-companion"
+
 // signInShutdown is longer than a sign-in needs after its browser has left.
 var signInShutdown = 45 * time.Second
 
@@ -44,6 +49,9 @@ func startFederatedSignIn(dir string, routes *aws.ServiceRoutes, key *ecdsa.Priv
 	}
 	origin := "https://" + l.Addr().String()
 	handler, err := routes.OpenFederatedSignIn(origin)
+	if err == nil && routes.LinksInvitedUsers() {
+		err = writeBrowserFile(dir, companionFile, []byte(routes.EmulatorOrigin()+"\n"))
+	}
 	if err == nil {
 		err = writeBrowserFile(dir, signInForFile, []byte(routes.EmulatorOrigin()+"\n"))
 	}
@@ -56,7 +64,7 @@ func startFederatedSignIn(dir string, routes *aws.ServiceRoutes, key *ecdsa.Priv
 	}
 	end := serveSignIn(l, handler, certs)
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certs.Certificate[0]}), func() error {
-		return errors.Join(end(), removeFiles(dir, signInFile, signInForFile))
+		return errors.Join(end(), removeFiles(dir, signInFile, signInForFile, companionFile))
 	}, nil
 }
 

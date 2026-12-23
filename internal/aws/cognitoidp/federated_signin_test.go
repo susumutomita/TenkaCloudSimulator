@@ -47,6 +47,7 @@ type library struct {
 	t         *testing.T
 	mu        sync.Mutex                   // a repair runs in the background
 	during    func(operation string) error // runs when an operation starts
+	neighbour string                       // another provider of the pool
 	asked     url.Values                   // the query of the last sign-in page
 	created   int
 	pool      map[string]any
@@ -237,6 +238,12 @@ func (l *library) perform(ctx context.Context, operation string, input, output a
 		provider := l.provider
 		provider.UserPoolId = in.UserPoolId
 		answer = map[string]any{"IdentityProvider": provider}
+	case "ListIdentityProviders":
+		page := map[string]any{"Providers": []map[string]string{{"ProviderName": cmp.Or(l.neighbour, l.provider.ProviderName)}}}
+		if l.neighbour != "" {
+			page["NextToken"] = "2"
+		}
+		answer = page
 	case "AdminGetUser":
 		for name, linked := range l.users {
 			if user == nil && l.resolves && linked["identities"] == readerIdentity && in.Username == libraryReader {
@@ -1627,8 +1634,18 @@ func TestOnlyACompleteDescriptionOfTheUserCounts(t *testing.T) {
 // The second sign-in of a user must not change the user, or run a trigger,
 // before the first one has its code.
 func TestASignInHoldsItsUserUntilItHasTheCode(t *testing.T) {
+	t.Run("one identity", func(t *testing.T) { testHeldUser(t, libraryReader, "reader-1") })
+	t.Run("two identities of a linked user", func(t *testing.T) { testHeldUser(t, "curator", "reader-2") })
+}
+
+func testHeldUser(t *testing.T, name, subject string) {
 	d := openReadingDesk(t)
 	d.client.WriteAttributes = []string{"email"}
+	want := []string{"guard PreSignUp_ExternalProvider", "welcome PostConfirmation_ConfirmSignUp"}
+	if name != libraryReader {
+		want = []string{"guard PreAuthentication_Authentication", "log PostAuthentication_Authentication"}
+		d.invite(name, "zero@example.invalid", "identities", `[{"providerName":"OperatorDirectory","userId":"reader-1"},{"providerName":"OperatorDirectory","userId":"`+subject+`"}]`)
+	}
 	// Each sign-in reserves the pools twice after its triggers.
 	reached, held := make(chan struct{}, 4), make(chan struct{})
 	release := sync.OnceFunc(func() { close(held) })
@@ -1639,28 +1656,28 @@ func TestASignInHoldsItsUserUntilItHasTheCode(t *testing.T) {
 			<-held
 		}
 	}
-	begin := func(address string) chan *httptest.ResponseRecorder {
+	begin := func(subject, address string) chan *httptest.ResponseRecorder {
 		login := d.begin(libraryQuery())
-		request := hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: "reader-1"}, nil, mailbox(address)))
+		request := hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: subject}, nil, mailbox(address)))
 		done := make(chan *httptest.ResponseRecorder, 1)
 		go func() { done <- d.serve(request) }()
 		return done
 	}
-	first := begin("one@example.invalid")
+	first := begin("reader-1", "one@example.invalid")
 	soon(t, "the first sign-in", reached)
-	second := begin("two@example.invalid")
+	second := begin(subject, "two@example.invalid")
 	select {
 	case <-reached:
 		t.Error("the second sign-in asked for its code")
 	case <-time.After(100 * time.Millisecond):
 	}
 	d.mu.Lock()
-	if want := []string{"guard PreSignUp_ExternalProvider", "welcome PostConfirmation_ConfirmSignUp"}; !slices.Equal(d.sources(), want) || d.users[libraryReader]["email"] != "one@example.invalid" {
-		t.Errorf("during the first sign-in: ran %v, user %v", d.sources(), d.users[libraryReader])
+	if !slices.Equal(d.sources(), want) || d.users[name]["email"] != "one@example.invalid" {
+		t.Errorf("during the first sign-in: ran %v, user %v", d.sources(), d.users[name])
 	}
 	d.mu.Unlock()
 	release()
-	if returned(t, soon(t, "the first code", first)).Get("code") == "" || returned(t, soon(t, "the second code", second)).Get("code") == "" || d.users[libraryReader]["email"] != "two@example.invalid" || len(d.signIn.busy) != 0 {
+	if returned(t, soon(t, "the first code", first)).Get("code") == "" || returned(t, soon(t, "the second code", second)).Get("code") == "" || d.users[name]["email"] != "two@example.invalid" || len(d.signIn.busy) != 0 {
 		t.Errorf("users %v, busy %v", d.users, d.signIn.busy)
 	}
 }

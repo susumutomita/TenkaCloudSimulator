@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
 )
 
 func TestBrowserEndpointProfileOnlyNamesLocalResources(t *testing.T) {
@@ -107,6 +108,27 @@ func TestFederatedSignInHasItsOwnPinnedAddress(t *testing.T) {
 	ca, stop, err := startFederatedSignIn(sdk, open("cognito.federation=tenka"), key)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(sdk, companionFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a simulator with choices of its operator changes its neighbours: %v", err)
+	}
+	companion := open("cognito.federation=tenka")
+	companion.LinkInvitedUsers(func(cognitoidp.Link) {})
+	beside := filepath.Join(t.TempDir(), "sdk")
+	if err := os.Mkdir(beside, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_, leave, err := startFederatedSignIn(beside, companion, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(filepath.Dir(beside))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if !besideSimulator(root) || leave() != nil || besideSimulator(root) {
+		t.Error("the neighbours of a companion do not know when it runs")
 	}
 	origin, err := os.ReadFile(filepath.Join(sdk, signInFile))
 	if err != nil || !strings.HasPrefix(string(origin), "https://127.0.0.1:") {

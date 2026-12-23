@@ -34,6 +34,11 @@ func TestCompleteRoutes(t *testing.T) {
 	if err != nil || !slices.Contains(routes, "codebuild=aws-emulator") || slices.Contains(routes, "codebuild=tenka") || CheckServiceRoutes(routes) != nil {
 		t.Errorf("with an owner for CodeBuild: %v, %v", routes, err)
 	}
+	// So does one that rules out the names of distributions.
+	routes, types, _, err = CompleteRoutes([]string{"*=aws-emulator", "cloudformation.resources=tenka", "s3=tenka"}, true)
+	if err != nil || CheckServiceRoutes(routes) != nil || slices.Contains(types, "AWS::CloudFront::Distribution") || !slices.Contains(types, "AWS::Lambda::Function") {
+		t.Errorf("with an owner for Amazon S3: %v, %v, %v", routes, types, err)
+	}
 	for _, other := range [][]string{nil, {"*=aws-emulator"}, {"cloudformation=aws-emulator", "cloudformation.resources=tenka"}} {
 		if routes, types, completed, err := CompleteRoutes(other, true); completed || err != nil || types != nil || !slices.Equal(routes, other) {
 			t.Errorf("%v became %v, %v", other, routes, err)

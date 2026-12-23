@@ -564,6 +564,12 @@ test("leaves an undefined member out of a request of the document client", async
   assert.deepEqual(Object.keys(sentInput.TransactItems[0].Put.Item), ["id"]); // The client's own rule.
   assert.equal(operation, "Query");
   assert.ok("ExclusiveStartKey" in input);
+  // The values of older parameters stay as they are.
+  class Amount {}
+  const updates = {set: new Set(["a"]), bytes: new Uint8Array([1]), number: new Amount(), map: Object.assign(Object.create(null), {Action: "PUT", Value: undefined})};
+  const sent = client.send({documentCommand: true, input: {AttributeUpdates: updates}}).input.AttributeUpdates;
+  for (const name of ["set", "bytes", "number"]) assert.equal(sent[name], updates[name]);
+  assert.deepEqual(Object.keys(sent.map), ["Action"]);
   const other = {input};
   assert.equal(client.send(other), other);
 });

@@ -17,11 +17,15 @@ type companionChoice struct {
 	hosts          []string
 }
 
-func (c *companionChoice) make(t *testing.T, worker bool) string {
+func (c *companionChoice) make(t *testing.T, worker bool, change ...func(*companion)) string {
 	t.Helper()
 	var output strings.Builder
-	companion{emulatorDir: "/tide/9328/", routes: []string{"codebuild=tenka"}, worker: worker,
-		support: &c.support, entra: &c.entra, builds: &c.builds, functions: &c.functions, hosts: &c.hosts}.choose(t.Context(), &output)
+	start := companion{emulatorDir: "/tide/9328/", buildable: true, runnable: true, worker: worker,
+		support: &c.support, entra: &c.entra, builds: &c.builds, functions: &c.functions, hosts: &c.hosts}
+	for _, apply := range change {
+		apply(&start)
+	}
+	start.choose(t.Context(), &output)
 	return output.String()
 }
 
@@ -58,7 +62,7 @@ func TestTheSimulatorChoosesWhatTheOperatorLeavesOpen(t *testing.T) {
 	if f := open.functions; f.Engine != engine || f.Network != "bridge" || !f.Later {
 		t.Errorf("functions: %+v", f)
 	}
-	for _, effect := range []string{"/tide/9328.tenkacloud", "public hosts", "privileged container"} {
+	for _, effect := range []string{"/tide/9328.tenkacloud", "public hosts", "privileged container", "in its network bridge", "your local network"} {
 		if !strings.Contains(text, effect) {
 			t.Errorf("the operator does not learn of %q: %s", effect, text)
 		}
@@ -67,6 +71,10 @@ func TestTheSimulatorChoosesWhatTheOperatorLeavesOpen(t *testing.T) {
 	own := companionChoice{support: "/tide/own", hosts: []string{"api.example.com=direct"}, functions: aws.FunctionOptions{Engine: "/tide/podman"}}
 	if own.make(t, false); own.support != "/tide/own" || own.hosts[0] != "api.example.com=direct" || own.functions.Engine != "/tide/podman" || own.builds.Engine != "" {
 		t.Errorf("the operator's choice changed: %+v", own)
+	}
+	var plain companionChoice
+	if text := plain.make(t, false, func(c *companion) { c.privilege, c.runnable = true, false }); plain.builds.Engine != engine || plain.builds.Privileged || plain.functions.Engine != "" || strings.Contains(text, "privileged") {
+		t.Errorf("without privileged builds and images: %+v, %s", plain, text)
 	}
 	var worker companionChoice
 	if worker.make(t, true); worker.builds.Engine != "" {

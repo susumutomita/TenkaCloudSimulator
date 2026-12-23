@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
-	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -248,30 +247,30 @@ func setAttributes(ctx context.Context, pools ReservedPools, call triggerCall, v
 }
 
 // signIn records the user, runs the pool's triggers and returns the callback
-// with a code from the owner. One sign-in at a time works on a user. Its turn
-// lasts until it has the code, or until nothing is left of a user that it could
-// not finish.
+// with a code from the owner. One sign-in at a time works on a user, also if the
+// user has several identities. Its turn lasts until it has the code, or until
+// nothing is left of a user that it could not finish.
 func (f *FederatedSignIn) signIn(ctx context.Context, pool userPool, domain string, query url.Values, client poolClient, who federatedUser) (target *url.URL, err error) {
 	triggers, err := pool.triggers()
 	if err != nil {
 		return nil, err
 	}
 	name := who.provider + "_" + who.subject
+	turn := &turn{signIn: f, pool: pool.Id, sameCase: true}
 	if sensitive := pool.UsernameConfiguration.CaseSensitive; sensitive != nil && !*sensitive {
-		name = strings.ToLower(name)
+		name, turn.sameCase = strings.ToLower(name), false
 	}
-	release, err := f.hold(ctx, pool.Id+" "+name)
-	if err != nil {
-		return nil, errors.Join(err, refusal{http.StatusServiceUnavailable, "An earlier sign-in of this user has not finished. Retry later."})
+	if err := turn.take(ctx, name); err != nil {
+		return nil, err
 	}
 	defer func() {
 		var open unfinished
 		if !errors.As(err, &open) {
-			release()
+			turn.end()
 			return
 		}
 		f.repair.Go(func() {
-			defer release()
+			defer turn.end()
 			Retry(f.repairs, bounded(func(ctx context.Context) error {
 				if err := open.remove(ctx); !errors.Is(err, errReplaced) {
 					return err
@@ -281,7 +280,7 @@ func (f *FederatedSignIn) signIn(ctx context.Context, pool userPool, domain stri
 		})
 	}()
 	call := triggerCall{pool: pool.Id, client: query.Get("client_id"), user: name}
-	call, own, err := f.admit(ctx, pool, triggers, call, client, who)
+	call, own, err := f.admit(ctx, turn, pool, triggers, call, client, who)
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +290,7 @@ func (f *FederatedSignIn) signIn(ctx context.Context, pool userPool, domain stri
 // admit registers a new user or recognizes a known one, then applies the claims
 // of the token trigger. It returns the call with the name of the user, and
 // their sub.
-func (f *FederatedSignIn) admit(ctx context.Context, pool userPool, triggers poolTriggers, call triggerCall, client poolClient, who federatedUser) (_ triggerCall, own poolAttribute, err error) {
+func (f *FederatedSignIn) admit(ctx context.Context, turn *turn, pool userPool, triggers poolTriggers, call triggerCall, client poolClient, who federatedUser) (_ triggerCall, own poolAttribute, err error) {
 	user, err := findUser(ctx, f.owner, call.pool, call.user)
 	if err != nil {
 		return call, own, err
@@ -301,6 +300,9 @@ func (f *FederatedSignIn) admit(ctx context.Context, pool userPool, triggers poo
 			return call, own, errUndescribed
 		}
 		call.user = user.name
+		if user, err = f.linkedUser(ctx, turn, call, who); err != nil {
+			return call, own, err
+		}
 	} else if user == nil || f.linked != nil {
 		users, err := listUsers(ctx, f.owner, call.pool)
 		if err != nil {
@@ -308,9 +310,14 @@ func (f *FederatedSignIn) admit(ctx context.Context, pool userPool, triggers poo
 		}
 		if name := holder(users, who); user == nil && name != "" {
 			call.user = name
-			user, err = findUser(ctx, f.owner, call.pool, name)
+			user, err = f.linkedUser(ctx, turn, call, who)
 		} else if invited := f.awaited(users, who, call.user); invited != nil {
-			call, user, err = f.accept(ctx, triggers, call, who, *invited, user)
+			var speaks bool
+			if speaks, err = f.speaksFor(ctx, call.pool, who); speaks && err == nil {
+				if err = turn.take(ctx, invited.Username); err == nil {
+					call, user, err = f.accept(ctx, triggers, call, who, *invited, user)
+				}
+			}
 		}
 		if err != nil {
 			return call, own, err

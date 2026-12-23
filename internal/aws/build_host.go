@@ -47,6 +47,7 @@ type buildHost struct {
 	local  []*http.Server
 	once   sync.Once
 	sites  siteNames
+	lost   sync.Once // the first line of the log that nobody got
 
 	mu      sync.Mutex
 	session roleSession
@@ -531,7 +532,9 @@ func (h *buildHost) deliver(events []LogsInputEvent) {
 		list[i] = map[string]any{"timestamp": event.Timestamp, "message": event.Message}
 	}
 	// A log that cannot be written does not change the result of a build.
-	_ = h.call(ctx, "logs", "PutLogEvents", map[string]any{"logGroupName": h.order.LogGroup, "logStreamName": h.order.LogStream, "logEvents": list}, nil)
+	if err := h.call(ctx, "logs", "PutLogEvents", map[string]any{"logGroupName": h.order.LogGroup, "logStreamName": h.order.LogStream, "logEvents": list}, nil); err != nil {
+		h.lost.Do(func() { log.Printf("the log of the build %s lacks lines: %v", h.order.ID, err) })
+	}
 }
 
 // hostProxy sends each mapped name to its HTTPS service on the host.

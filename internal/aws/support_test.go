@@ -1244,6 +1244,18 @@ func TestAParameterOfAnEarlierStartGivesWay(t *testing.T) {
 	if status := put(call, "AROASHIP", "neap-tide"); status != http.StatusBadRequest {
 		t.Errorf("a role replaced the parameter: %d", status)
 	}
+	// The answer to the first one gets lost, whether the emulator has done it or not.
+	for _, refusal := range []string{"", "ThrottlingException"} {
+		account.mu.Lock()
+		account.lost, account.refuse["PutParameter"] = "PutParameter", refusal
+		account.mu.Unlock()
+		if status := put(call, "TCSIMOPERATOR", "neap-tide"); status != http.StatusBadGateway {
+			t.Errorf("a lost answer: %d", status)
+		}
+	}
+	account.mu.Lock()
+	account.lost, account.refuse["PutParameter"] = "", ""
+	account.mu.Unlock()
 	if status := put(call, "TCSIMOPERATOR", "neap-tide"); status != http.StatusOK || account.parameters["us-east-1/tide/key"]["Value"] != "neap-tide" {
 		t.Errorf("the first one of this start: %d", status)
 	}

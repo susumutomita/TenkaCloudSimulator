@@ -218,10 +218,10 @@ func throughSignIn(root *os.Root, sp entraidp.ServiceProvider) entraidp.ServiceP
 	return sp
 }
 
-// besideSimulator reports whether a simulator that completes the sign-ins of an
-// AWS Emulator has its SDK directory in root.
+// besideSimulator reports whether a simulator that completes an AWS Emulator by
+// its own choices has its SDK directory in root.
 func besideSimulator(root *os.Root) bool {
-	return slices.ContainsFunc(neighbours(root), func(name string) bool { return readLine(root, filepath.Join(name, signInForFile)) != "" })
+	return slices.ContainsFunc(neighbours(root), func(name string) bool { return readLine(root, filepath.Join(name, companionFile)) != "" })
 }
 
 // neighbourUser is the user of the local directory in the same private

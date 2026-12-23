@@ -754,7 +754,7 @@ func TestProvisioningPublishesLayersTheEmulatorCanRun(t *testing.T) {
 	f := newFakeEmulator(t)
 	const module = "python/pydantic_core/_pydantic_core.cpython-313-aarch64-linux-gnu.so"
 	older := zipFile(t, module, "python/pydantic_core-2.41.5.dist-info/METADATA")
-	if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+older), createStack(testTemplate(testFunction))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "can only replace version 2.50.5") || len(f.layers) != 0 {
+	if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+older), createStack(testTemplate(testFunction))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "can only replace the versions 2.50.4 and 2.50.5") || len(f.layers) != 0 {
 		t.Errorf("published a layer with another pydantic_core: %d %s", w.Code, w.Body)
 	}
 	native := zipFile(t, module, "python/pydantic_core-2.50.5.dist-info/METADATA")
@@ -1503,7 +1503,7 @@ func TestProvisioningComparesItsCopiesOnEveryUpdate(t *testing.T) {
 		t.Errorf("the archive changed, and the stack got %v", got[1])
 	}
 	replace("python/pydantic_core/_pydantic_core.so", "python/pydantic_core-2.41.5.dist-info/METADATA")
-	if w := operatorCall(t, routes, source); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "can only replace version") {
+	if w := operatorCall(t, routes, source); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "can only replace the versions") {
 		t.Errorf("another pydantic_core was accepted: %d %s", w.Code, w.Body)
 	}
 	replace("python/other.py")

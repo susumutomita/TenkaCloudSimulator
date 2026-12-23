@@ -237,8 +237,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if err != nil {
 		return err
 	}
-	chosen := companion{emulatorDir: *emulatorDir, profileDir: *profileDir, routes: routeFlags, worker: *workerFD != 0,
+	chosen := companion{emulatorDir: *emulatorDir, profileDir: *profileDir, buildable: routes.BuildsInContainers(), runnable: routes.HasFunctionImages(), worker: *workerFD != 0,
 		support: supportDir, entra: entraDir, builds: buildOptions, functions: functionOptions, hosts: &functionHosts}
+	flags.Visit(func(f *flag.Flag) { chosen.privilege = chosen.privilege || f.Name == "build-privileged" })
 	if completed {
 		chosen.choose(ctx, output)
 		if slices.Contains(functionHosts, "*=direct") {
@@ -443,7 +444,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	// A lost reader of the output or the log must not end the server before it
 	// removes the private SDK profile.
 	defer reportBrokenPipes()()
-	l, err := net.Listen("tcp", *listen)
+	l, err := listenApart(*listen, *emulatorDir != "")
 	if err != nil {
 		return err
 	}

@@ -78,6 +78,11 @@ func containerEngine(path string) bool {
 // another container.
 func containerNetwork(name string) bool { return buildNetwork.MatchString(name) && name != "host" }
 
+// BuildsInContainers reports whether an engine can run the builds of the routes.
+func (r *ServiceRoutes) BuildsInContainers() bool {
+	return r.enabled("codebuild") && !r.external["codebuild"] && r.emulator != nil && r.roles != nil
+}
+
 // NewContainerBuilds checks the options and that every image is present. It
 // returns nil when no engine is named.
 func NewContainerBuilds(options BuildOptions, routes *ServiceRoutes) (*ContainerBuilds, error) {
@@ -90,7 +95,7 @@ func NewContainerBuilds(options BuildOptions, routes *ServiceRoutes) (*Container
 	if !containerEngine(options.Engine) {
 		return nil, errors.New("--build-engine must be the absolute path of a Docker-compatible command")
 	}
-	if !routes.enabled("codebuild") || routes.external["codebuild"] || routes.emulator == nil || routes.roles == nil {
+	if !routes.BuildsInContainers() {
 		return nil, errors.New("--build-engine requires CodeBuild builds in tenka, and IAM, STS and role sessions in the same AWS Emulator")
 	}
 	b := &ContainerBuilds{engine: options.Engine, network: "none", routes: routes, images: map[string]string{}, later: map[string]*laterImage{}, hosts: map[string]buildHostTarget{}}

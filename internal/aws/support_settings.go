@@ -491,8 +491,11 @@ func (k *keptSettings) change(ctx context.Context, s sdkSignature, target string
 	if err == nil {
 		outcome.status = resp.StatusCode
 	}
-	if replaces && outcome.status != http.StatusOK && outcome.status != 0 {
+	if replaces && outcome.status != http.StatusOK {
+		// If the new value has arrived although the answer is lost, the emulator
+		// refuses the old one. A client repeats such a request by itself.
 		_ = k.emulator.jsonCall(wait, old.Region, old.Service, cognitoMedia, "PutParameter", old.Parameter, nil)
+		k.returned[old.id()] = true
 	}
 	k.follow(ctx, changed, outcome)
 	return resp, err

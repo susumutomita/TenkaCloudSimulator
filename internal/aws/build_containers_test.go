@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -667,5 +668,17 @@ func TestBuildAgentEndsWithItsInput(t *testing.T) {
 	case <-time.After(20 * time.Second):
 		_ = process.Process.Kill()
 		t.Error("the main process outlived its input")
+	}
+}
+
+func TestABuildTellsThatItsLogLacksLines(t *testing.T) {
+	var told bytes.Buffer
+	log.SetOutput(&told)
+	defer log.SetOutput(os.Stderr)
+	h := &buildHost{builds: &ContainerBuilds{}, order: catalog.BuildOrder{ID: "forecasts:1f0c", Role: "none"}}
+	h.deliver(nil)
+	h.deliver(nil)
+	if text := told.String(); strings.Count(text, "the log of the build forecasts:1f0c lacks lines") != 1 || !strings.Contains(text, "the role ARN is invalid") {
+		t.Errorf("%q", text)
 	}
 }

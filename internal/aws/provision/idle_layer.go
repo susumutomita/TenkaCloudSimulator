@@ -17,35 +17,39 @@ const layerType = "AWS::Lambda::LayerVersion"
 // their content. A function or a layer version that something else names stays as
 // it is.
 func (t *Template) lighten(functions []string) {
+	taken := map[string][]any{}
 	for _, function := range functions {
 		properties := fields(fields(t.resources[function])["Properties"])
-		layers, ok := properties["Layers"].([]any)
-		if !ok || t.named(function, true) {
-			continue
+		if layers, ok := properties["Layers"].([]any); ok && !t.named(function, true) {
+			taken[function] = layers
+			delete(properties, "Layers")
 		}
+	}
+	for _, function := range slices.Sorted(maps.Keys(taken)) {
+		properties := fields(fields(t.resources[function])["Properties"])
 		code := fields(properties["Code"])
 		small := map[string]any{"S3Bucket": code["S3Bucket"], "S3Key": code["S3Key"]}
 		if code["S3ObjectVersion"] != nil {
 			small["S3ObjectVersion"] = code["S3ObjectVersion"]
 		}
-		properties["Layers"] = []any{}
-		var unused []any
-		for _, layer := range layers {
+		var unused, kept []any
+		for _, layer := range taken[function] {
 			id, _ := fields(layer)["Ref"].(string)
 			if len(fields(layer)) == 1 && fields(t.resources[id])["Type"] == layerType && !t.named(id, false) {
 				unused = append(unused, fields(fields(t.resources[id])["Properties"])["Content"])
 				continue
 			}
-			properties["Layers"] = append(properties["Layers"].([]any), layer)
+			kept = append(kept, layer)
 		}
-		if len(properties["Layers"].([]any)) == 0 {
-			delete(properties, "Layers")
+		if len(kept) != 0 {
+			properties["Layers"] = kept
 		}
 		if small["S3Bucket"] == nil || small["S3Key"] == nil {
 			continue
 		}
 		_ = t.each([]string{layerType}, func(id, _ string, _, layer map[string]any) error {
-			if slices.ContainsFunc(unused, func(content any) bool { return reflect.DeepEqual(content, layer["Content"]) }) && !t.named(id, false) {
+			// Somebody can use a layer version by the name that the template gives it.
+			if layer["LayerName"] == nil && slices.ContainsFunc(unused, func(content any) bool { return reflect.DeepEqual(content, layer["Content"]) }) && !t.named(id, false) {
 				layer["Content"] = maps.Clone(small)
 			}
 			return nil

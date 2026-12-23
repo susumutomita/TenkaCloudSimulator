@@ -58,6 +58,9 @@ type stackProvisioner struct {
 // signer is the identity that a rewritten request keeps.
 type signer struct{ key, secret, token string }
 
+// namedDistribution is the type whose names need the listener for browsers.
+const namedDistribution = "AWS::CloudFront::Distribution"
+
 // ConfigureProvisioning turns on template preparation for the types a policy
 // gives to Tenka. Layer archives are ARN=path assignments.
 func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error {
@@ -85,8 +88,8 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 	if routes == nil || routes.emulator == nil || !routes.external["cloudformation"] {
 		return errors.New("stack provisioning requires CloudFormation in the AWS Emulator")
 	}
-	if slices.Contains(types, "AWS::CloudFront::Distribution") && !routes.browser {
-		return errors.New("the names of AWS::CloudFront::Distribution require the feature browser.endpoints")
+	if slices.Contains(types, namedDistribution) && !routes.browser {
+		return errors.New("the names of " + namedDistribution + " require the feature browser.endpoints")
 	}
 	archives := make(map[string]string, len(layers))
 	for _, layer := range layers {

@@ -337,6 +337,9 @@ const items = ["Item", "Key", "Keys", "ExpressionAttributeValues", "ExclusiveSta
 const stated = value => {
   if (Array.isArray(value)) return value.map(stated);
   if (value === null || typeof value !== "object") return value;
+  // Older parameters also hold values, such as a set, bytes or a number of the client.
+  const kind = Object.getPrototypeOf(value);
+  if (kind !== null && Object.getPrototypeOf(kind) !== null) return value;
   return Object.fromEntries(Object.entries(value).filter(([, held]) => held !== undefined).map(([name, held]) => [name, items.includes(name) ? held : stated(held)]));
 };
 let documents;

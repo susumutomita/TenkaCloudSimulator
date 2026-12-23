@@ -9,7 +9,7 @@ import (
 
 func TestTheNameOfADistributionComesFromItsOwnResource(t *testing.T) {
 	const source = `{"Resources":{
-	 "Site":{"Type":"AWS::CloudFront::Distribution","Condition":"Public","Properties":{"DistributionConfig":{"Enabled":true}}},
+	 "Site":{"Type":"AWS::CloudFront::Distribution","Condition":"Public","Properties":{"DistributionConfig":{"Enabled":true,"Origins":[{"DomainName":{"Fn::GetAtt":["Site","DomainName"]}}]}}},
 	 "Quiet":{"Type":"AWS::CloudFront::Distribution","Properties":{"DistributionConfig":{"Enabled":true}}},
 	 "App":{"Type":"AWS::SSM::Parameter","Properties":{"Type":"String","Value":{"Fn::Join":["",["https://",{"Fn::GetAtt":["Site","DomainName"]}]]},"Description":{"Fn::GetAtt":["Site","Id"]}}}},
 	"Outputs":{
@@ -28,10 +28,11 @@ func TestTheNameOfADistributionComesFromItsOwnResource(t *testing.T) {
 	}
 	got := decoded(t, rendered)
 	name := map[string]any{"Fn::GetAtt": []any{"SiteTenkaDomain", "DomainName"}}
+	origins := []any{map[string]any{"DomainName": name}}
 	for _, check := range []struct{ value, want any }{
 		{at(got, "Resources", "SiteTenkaDomain"), map[string]any{"Type": DomainType, "Condition": "Public", "Properties": map[string]any{
-			"ServiceToken": "topic", "DistributionId": map[string]any{"Ref": "Site"}, "TenkaSeal": RequestSeal("key", "s", DomainType, "SiteTenkaDomain")}}},
-		{at(got, "Resources", "Site", "Properties"), map[string]any{"DistributionConfig": map[string]any{"Enabled": true}}},
+			"ServiceToken": "topic", "DistributionId": map[string]any{"Ref": "Site"}, "Origins": origins, "TenkaSeal": RequestSeal("key", "s", DomainType, "SiteTenkaDomain")}}},
+		{at(got, "Resources", "Site", "Properties"), map[string]any{"DistributionConfig": map[string]any{"Enabled": true, "Origins": origins}}},
 		{at(got, "Resources", "QuietTenkaDomain"), nil},
 		{at(got, "Resources", "App", "Properties"), map[string]any{"Type": "String", "Value": map[string]any{"Fn::Join": []any{"", []any{"https://", name}}}, "Description": map[string]any{"Fn::GetAtt": []any{"Site", "Id"}}}},
 		{at(got, "Outputs", "Url", "Value", "Fn::Sub"), "https://${SiteTenkaDomain.DomainName}/${Site.DomainNames}/${!Site.DomainName}/${Site}"},

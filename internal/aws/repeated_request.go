@@ -126,7 +126,7 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 		return nil, err
 	}
 	need := needs[len(needs)-1]
-	unnamed := need.resource == ""
+	unnamed := need.resource == "" || session.told && need.resource == "*"
 	need.resource = cmp.Or(need.resource, "*")
 	var asked []roleStatement
 	tagged := false // whether the tags of the resource matter
