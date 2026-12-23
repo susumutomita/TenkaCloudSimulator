@@ -672,7 +672,8 @@ def later_calls(rng):
                 write(*call)
         return write(*calls[-1])
 
-    return f'{ascii(schema)} {ascii(definitions)} {safe(calls)}', run, ["serialization of schema type 'date'"]
+    lacks = [text for text in lacking([definitions, schema], ways=('serialization',)) if text.endswith("of schema type 'date'")]
+    return f'{ascii(schema)} {ascii(definitions)} {safe(calls)}', run, lacks
 
 
 # wrong schemas and arguments
@@ -755,5 +756,7 @@ def wrong_serializers(rng):
         chosen = {name: rng.choice(WRONG) for name in rng.sample(FLAGS, rng.choice([1, 1, 2]))}
     given = rng.choice([1, 'a', None, {'a': 1}, {'a': 'x', 'z': 1}, [1], (1, 'a'), Letter.X, Model({'a': 1}, {'a'}), Data(), {1}, 1.5, float('inf')])
     way = rng.choice(['to_python', 'to_json', 'to_python', 'to_json', 'function', 'function'] if chosen else ['to_python', 'to_json'])
-    lacks = lacking(schema, config) + [name for name in chosen if name in LACKING_FLAGS]
+    # A function without a schema gets neither of them.
+    lacks = [] if way == 'function' else lacking(schema, config, ('serialization',))
+    lacks += [name for name in chosen if name in LACKING_FLAGS]
     return f'{way} {ascii(schema)} {config} {given!r} {chosen!r}', lambda: called(way, schema, config, given, chosen), lacks
