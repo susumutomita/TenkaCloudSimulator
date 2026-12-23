@@ -47887,7 +47887,7 @@
       "format": "esm"
     },
     "src/codebuild-builds.jsx": {
-      "bytes": 7292,
+      "bytes": 7372,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -51517,7 +51517,7 @@
       "format": "esm"
     },
     "src/service-quotas.jsx": {
-      "bytes": 18772,
+      "bytes": 18825,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -52021,7 +52021,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 126104,
+      "bytes": 125050,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -58045,7 +58045,7 @@
           "bytesInOutput": 2355
         },
         "node_modules/@codemirror/state/dist/index.js": {
-          "bytesInOutput": 47321
+          "bytesInOutput": 47325
         },
         "node_modules/style-mod/src/style-mod.js": {
           "bytesInOutput": 2238
@@ -58930,7 +58930,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 79462
+          "bytesInOutput": 78618
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -59623,7 +59623,7 @@
           "bytesInOutput": 712
         },
         "src/codebuild-builds.jsx": {
-          "bytesInOutput": 5412
+          "bytesInOutput": 5451
         },
         "src/codebuild-builds.mjs": {
           "bytesInOutput": 2459
@@ -59929,7 +59929,7 @@
           "bytesInOutput": 2101
         },
         "src/service-quotas.jsx": {
-          "bytesInOutput": 11180
+          "bytesInOutput": 11234
         },
         "src/service-quotas.css": {
           "bytesInOutput": 0
@@ -60076,7 +60076,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5132704
+      "bytes": 5131957
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
