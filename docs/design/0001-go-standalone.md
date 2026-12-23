@@ -325,7 +325,7 @@ AWS Elastic Disaster Recovery は、ソースサーバーのディスクを、�
 [AWS Support の練習用ケース](../aws-support.md)は、チームの SQLite にメッセージ、解決状態、添付ファイルを保存する。参加者は通常のローカル認証を使い、7つの AWS JSON 操作ごとに IAM 権限を評価する。作成時に指定された AMS Advanced のインシデント分類はケースと同じトランザクションで保存し、過去のケースには補完しない。AWS やメールへの外部送信は行わない。
 [AWS Migration Hub](../aws-migration-hub.md) はチームの S3 オブジェクトを Discovery の認可済み SQLite トランザクションで読み、実際の CSV からサーバー、アプリケーション、所属を登録する。移行タスクとその履歴はストリームが所有し、インポートの削除は参照元のアプリ報告とサーバー関連付けを同じトランザクションで消す。
 
-[AWS Application Discovery Service](../aws-application-discovery.md) の演習用コレクターは、オペレーターが `--discovery-cloud-map-service` で `us-east-1` の実在する Cloud Map HTTP サービス1件の ID を指定した起動でだけ動く。ID は生成されるため、存在しないサービスは後から現れず、起動を止める。ワーカーは毎秒、同じチームの SQLite で指示を受け取り、登録インスタンスが宣言した名前とアドレスを読む。指示の受信、採取したサーバー、エージェントの状態は1つのトランザクションで確定し、失敗した採取は何も残さず `UNHEALTHY` になる。指示はサービス ID の行が持つので、作り直したサービスや別のサービスには移らない。AWS Discovery Agent のプロトコル、ホスト探索、外部接続は持たない。
+[AWS Application Discovery Service](../aws-application-discovery.md) の演習用コレクターは、オペレーターが `--discovery-cloud-map-service` で `us-east-1` の実在する Cloud Map HTTP サービス1件の ID を指定した起動でだけ動く。ID は生成されるため、存在したことのないサービスは後から現れず、起動を止める。以前の起動で受け付けたサービスを参加者が削除していた場合は起動し、エージェントを `UNHEALTHY`・`STOPPED` と報告する。ワーカーは毎秒、同じチームの SQLite で指示を受け取り、登録インスタンスが宣言した名前とアドレスを読む。指示の受信、採取したサーバー、エージェントの状態は1つのトランザクションで確定し、失敗した採取は何も残さず `UNHEALTHY` になる。指示はサービス ID の行が持つので、作り直したサービスや別のサービスには移らない。AWS Discovery Agent のプロトコル、ホスト探索、外部接続は持たない。
 
 [AWS Cloud Control API](../aws-cloud-control.md) は、チームごとの SQLite に申請者・リージョン・要求と結果を保持する。作成・変更・削除を受け付けた後、ワーカーは申請者の現在の権限と CloudFormation スタックの所有権を確認し、ネイティブ SSM パラメータの変更と最終状態を同じトランザクションで確定する。再起動後は保留要求の処理を再開する。
 

@@ -122,8 +122,10 @@ func TestDiscoveryCollectorFollowsOneCloudMapService(t *testing.T) {
 	}
 	call("DeleteService", map[string]any{"Id": service})
 	contact(false)
+	call("BatchDeleteAgents", map[string]any{"deleteAgents": []any{map[string]any{"agentId": agent("UNHEALTHY STOPPED"), "force": true}}})
+	start(service, true) // A participant who deletes the service and its agent does not stop the simulator.
+	contact(false)
 	agent("UNHEALTHY STOPPED")
-	start(service, false)
 	start(create(), true)
 	contact(true)
 	agent("HEALTHY STOPPED")

@@ -28,7 +28,7 @@ AWS stopped accepting new Migration Hub customers on November 7, 2025. Existing 
 | Import/describe/notify a task, list task history, associate/disassociate/list discovered resources | `arn:aws:mgh:<region>:<account>:progressUpdateStream/<stream>/migrationTask/<task>` |
 | List tasks or streams, notify/describe/list application states | `*` for the specific authorized action |
 | Discovery import and query operations | `*` for the specific `discovery:` action. Import additionally requires `s3:GetObject` for the actual local object ARN. Both permissions use one policy snapshot. The S3 read and resulting inventory commit share a transaction. |
-| Discovery filters | Import queries accept one `IMPORT_TASK_ID`, `NAME`, `STATUS` or `FILE_CLASSIFICATION` filter. Configuration queries accept one equality filter by applicable configuration ID, name/host name, or server's application name/ID. |
+| Discovery filters | Import queries accept one `IMPORT_TASK_ID`, `NAME`, `STATUS` or `FILE_CLASSIFICATION` filter. Configuration queries accept one equality filter by applicable configuration ID, name/host name, server's application name/ID, or the agent that collected a server (`server.agentId`). |
 | Local resource bounds | 32 import receipts per team and home Region, 100 streams per Region, 200 tasks per stream, 100 server associations and 1,000 successful changes per task. Task and application list cursors bind the operation, requester, Region and filter to a persistent per-team key for 24 hours. |
 | Dry runs | Supported Migration Hub writes return the modeled `DryRunOperation` on authorization and `UnauthorizedOperation` on denial. Both leave stored state untouched. |
 

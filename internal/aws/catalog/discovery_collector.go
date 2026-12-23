@@ -29,10 +29,11 @@ CREATE TABLE IF NOT EXISTS aws_ads_collectors (
  start_requested INTEGER NOT NULL DEFAULT 0, collecting INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS aws_ads_collected (
  server TEXT PRIMARY KEY REFERENCES aws_ads_configurations(id) ON DELETE CASCADE,
- agent TEXT NOT NULL, interfaces TEXT NOT NULL, created TEXT NOT NULL);`
+ agent TEXT NOT NULL, interfaces TEXT NOT NULL, created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS aws_ads_sources (service TEXT PRIMARY KEY);`
 	discoveryCollected = "collected"
-	// discoveryCollectedLimit bounds the servers that only the collector found:
-	// it never deletes one, also when its instance is gone.
+	// discoveryCollectedLimit bounds the servers that the collector found, those
+	// of an import included: it never deletes one, also when its instance is gone.
 	discoveryCollectedLimit = 1000
 	// discoveryHostAttribute is the Cloud Map attribute that declares the name
 	// of an exercise server. Its addresses are the official AWS_INSTANCE_IPV4
@@ -48,10 +49,12 @@ func discoverySourceExists(db querier, service string) (exists bool, err error) 
 	return exists, err
 }
 
-// initDiscoveryCollector refuses a service that does not exist: its ID is
-// generated, so it cannot be created later. It then settles what the last
-// process left. No collector runs yet, and only the one that will run keeps
-// its start instruction.
+// initDiscoveryCollector refuses a service that never existed: its ID is
+// generated, so it cannot be created later. A service that an earlier start
+// accepted may be gone, because a participant can delete it and its agent; the
+// collector then reports that. aws_ads_sources, which no AWS operation changes,
+// remembers it. What the last process left is settled then: no collector runs
+// yet, and only the one that will run keeps its start instruction.
 func (e *Engine) initDiscoveryCollector(db *sql.DB) error {
 	if _, err := db.Exec(discoveryCollectorSchema); err != nil {
 		return err
@@ -62,8 +65,14 @@ func (e *Engine) initDiscoveryCollector(db *sql.DB) error {
 		if err != nil {
 			return err
 		}
+		if err := db.QueryRow("SELECT ?1 OR EXISTS(SELECT 1 FROM aws_ads_sources WHERE service=?2)", exists, service).Scan(&exists); err != nil {
+			return err
+		}
 		if !exists {
 			return fmt.Errorf("--discovery-cloud-map-service: this state database has no AWS Cloud Map HTTP service with the ID %q in %s; create the service first and name its ID, or start without the option", service, migrationHomeRegion)
+		}
+		if _, err := db.Exec("INSERT INTO aws_ads_sources(service) VALUES(?) ON CONFLICT DO NOTHING", service); err != nil {
+			return err
 		}
 	}
 	_, err := db.Exec("UPDATE aws_ads_collectors SET health='SHUTDOWN',collecting=0,start_requested=start_requested AND service=?", service)
@@ -213,7 +222,7 @@ func storeCollected(ctx context.Context, tx *sql.Tx, agent string, now time.Time
 		}
 	}
 	var stored int
-	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM aws_ads_configurations WHERE import_id=?", discoveryCollected).Scan(&stored); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM aws_ads_collected").Scan(&stored); err != nil {
 		return err
 	}
 	if stored > discoveryCollectedLimit {
