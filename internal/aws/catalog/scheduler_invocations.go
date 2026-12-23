@@ -44,7 +44,7 @@ const (
 	schedulerListMax      = 100
 	schedulerEvents       = 1000          // accepted Lambda events whose run has not ended
 	schedulerEventAge     = 6 * time.Hour // documented default age at which Lambda discards an event
-	schedulerFunctionRuns = 2             // the concurrency of the local Lambda runtime
+	schedulerFunctionRuns = 1             // a pipe may hold the other of the two slots of the local Lambda runtime
 )
 
 // SchedulerTargets lets EventBridge Scheduler use the native IAM, SQS, SNS and
