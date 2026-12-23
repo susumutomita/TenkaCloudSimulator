@@ -203,6 +203,10 @@ func newFakeEmulator(t *testing.T) *fakeEmulator {
 	return f
 }
 
+// fakeTargets are the operation prefixes of services that Tenka calls but that
+// have no route of their own.
+var fakeTargets = map[string]string{"cloudtrail": "com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101."}
+
 func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	f.mu.Lock()
@@ -217,7 +221,11 @@ func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	form, _ := url.ParseQuery(string(body))
 	target := r.Header.Get("X-Amz-Target")
-	operation := form.Get("Action") + target[strings.LastIndexByte(target, '.')+1:]
+	prefix, name := target[:strings.LastIndexByte(target, '.')+1], target[strings.LastIndexByte(target, '.')+1:]
+	if scope := strings.Split(credential, "/"); target != "" && (len(scope) < 4 || prefix != cmp.Or(routeTargets[scope[3]], fakeTargets[scope[3]])) {
+		f.t.Errorf("the target %q names no operation of the signed service in %q", target, credential)
+	}
+	operation := form.Get("Action") + name
 	if operation == "" {
 		operation = r.Method + " " + r.URL.Path
 	}
