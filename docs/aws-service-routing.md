@@ -205,7 +205,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::IAM::Role` | An AWS managed policy that the emulator does not have, copied from Tenka's own list |
 | `AWS::Lambda::Function` | A public layer version, published from a zip file you provide |
 | `AWS::Cognito::UserPool` | An MFA policy that allows only software tokens |
-| `AWS::Lambda::Function` with a `nodejs` runtime | Node.js APIs that a bundled AWS SDK needs, from a layer that `NODE_OPTIONS` loads |
+| `AWS::Lambda::Function` with a `nodejs` runtime | Node.js APIs that a bundled AWS SDK needs, and [streams that work as in Node.js](#streams-in-a-nodejs-function), from a layer that `NODE_OPTIONS` loads |
 | `AWS::Lambda::Function` with a `nodejs` runtime and [selected hosts](#let-functions-reach-selected-hosts) | A way to send HTTPS requests to these hosts |
 | `AWS::Lambda::Function` with a `python` runtime | `pkgutil.get_data`, which finds no file of a function or a layer in the emulator |
 | `AWS::Lambda::Function` with a layer that holds `pydantic_core` | The same module written in Python, because the emulator cannot load native modules |
@@ -259,9 +259,9 @@ resolve:
 - A Node.js function gets one more layer, `tenka-node-compat`, and a `--require`
   option in `NODE_OPTIONS`. The layer adds `AbortSignal.abort`,
   `AbortSignal.any`, `AbortSignal.timeout`, `TextEncoder.encodeInto`,
-  `URL.canParse`, `URL.parse` and RSA signatures from `crypto.sign` and
-  `crypto.createSign`, sends the headers that code gives to `fetch`, and lets
-  code extend `globalThis.awslambda`. It leaves every API that the runtime
+  `URL.canParse`, `URL.parse` and [public keys](#public-keys-in-nodejs-functions)
+  for `crypto`, sends the headers that code gives to `fetch`, and lets code
+  extend `globalThis.awslambda`. It leaves every API that the runtime
   already has. Only a runtime without `AbortSignal.any` also gets another
   `AbortSignal.timeout` and `AbortController.prototype.abort`, because a
   combined signal must abort before the listeners of its sources run. The layer
@@ -276,18 +276,14 @@ resolve:
   another listener of such a source stops the event, although the signal reads
   as aborted. A listener added
   with `EventTarget.prototype.addEventListener.call` does not keep a combined
-  signal. `crypto.sign` and `crypto.createSign` take SHA-256, SHA-384 and
-  SHA-512 by their usual names (`sha256`, `sha-256`, `RSA-SHA256`), in any case,
-  and refuse other names. They state what they take and refuse the rest by name,
-  also some inputs that Node.js accepts. A key is a string, a `Buffer` or
-  `Uint8Array` with no property but its bytes, or a plain object with its own
-  `key` of one of these kinds. The only other options of such an object are
-  `format` `pem`, `type` `pkcs1` or `pkcs8` and `padding` `RSA_PKCS1_PADDING`.
-  The key is one unencrypted PEM block: its BEGIN and END line have a line of
-  their own and the same label, only base64 lines are between them, and only
-  empty lines are around them. `crypto.createSign` takes no options, and the
-  layer refuses a callback of `write` or `end`. A function stays as it is when it has five
-  layers or when a template function computes its layers or environment.
+  signal.
+  A function stays as it is when it has five layers or when a template
+  function computes its layers or environment. The layer also reaches [the
+  token endpoints of user pool domains](#token-endpoints-of-user-pool-domains)
+  and [function URLs with the headers of a
+  browser](#requests-of-a-browser-that-a-function-forwards-to-a-function-url).
+- The same layer gives a Node.js function [the Fetch API](#the-fetch-api-in-nodejs-functions)
+  if the `Response` of the runtime has no `body`.
 - A path parameter in a permission is replaced in plain text and in the text that
   `Fn::Join`, `Fn::Sub` and `Fn::If` return, also in the separator of a
   `Fn::Join`. The arguments of other functions, dynamic references such as
@@ -538,6 +534,133 @@ brings a template. Only a complete answer that repeats the name of the stack and
 says that it does not exist means that there is no such template. After any other
 error, or a present template that is cut or damaged, the update is refused.
 
+### Token endpoints of user pool domains
+
+A function in the AWS Emulator cannot reach a user pool domain by its name, but
+it can reach the same endpoints under the host of the Cognito API. The layer
+`tenka-node-compat`, and `tenka-node-egress` which contains it, send these two
+requests there:
+
+| The function calls | The layer sends it to |
+|---|---|
+| `https://<domain>.auth.<region>.amazoncognito.com/oauth2/token` | `https://cognito-idp.<region>.amazonaws.com/<domain>/oauth2/token` |
+| `https://<domain>.auth.<region>.amazoncognito.com/oauth2/revoke` | `https://cognito-idp.<region>.amazonaws.com/<domain>/oauth2/revoke` |
+
+This works with `fetch` and `https.request`. It needs no flag and no policy
+statement beyond the layer itself. A query, the method and the body stay as they
+are. A `Host` or `X-Amz-Target` header is left out. `response.url` of `fetch`
+stays the address that the function asked for.
+
+The emulator's runtime drops the `Authorization` header of these requests. So:
+
+- A client with a secret cannot use `Authorization: Basic`. Put `client_id` and
+  `client_secret` in the body instead.
+- `/oauth2/userInfo` is not sent, because its access token travels in that
+  header. It fails as before.
+
+Also note:
+
+- A domain that the emulator does not have fails with `ENOTFOUND`, as before.
+- Other paths, ports and plain HTTP fail as before. So does a host name with
+  upper-case letters.
+- A user and password in the URL are ignored.
+- The emulator may answer for a domain even if `<region>` is not the region of
+  its pool.
+- The layer tries the function's own address first. A runtime that serves the
+  domain itself gets the request unchanged.
+- Python functions, for example with `urllib`, and functions with a container
+  image get none of this. Neither does a function that gets no layer.
+- A function gets the new layer when its stack is created or updated.
+
+### Requests of a browser that a function forwards to a function URL
+
+The AWS Emulator refuses a request with `Sec-Fetch-Site: cross-site`, because a
+page of another site must not reach it. It does so for the requests of a function
+too, so a function that forwards the headers of its visitor gets a 403 from a
+function URL. AWS gives this header to the function and does not check it.
+
+The same layer therefore puts the value `none` before the visitor's own values,
+when a function sends such a request to a function URL. The function behind
+the URL receives `none,cross-site`, and can still refuse another site. It
+receives the same if the request has an `Origin` and no `Sec-Fetch-Site`. A
+request whose first value is `same-origin` or `none` stays as it is, and so does
+every request to another address. A signature that covers `Sec-Fetch-Site` is
+refused.
+
+### Streams in a Node.js function
+
+`tenka-node-compat` also repairs `stream`, `stream/promises`,
+`stream/consumers` and `events` for the whole function. The emulator's runtime
+reads some sources only once, reports `finish` before the last write is done and
+loses errors, so a pipeline could end early and look complete. The layer gives
+the runtime's stream classes the methods of Node.js, and streams from `http`
+and `zlib` get them too. The expected results of its tests come from Node.js 24.
+
+These parts work as in Node.js:
+
+- `pipeline` and `finished`, with a callback or a promise. A pipeline takes
+  streams, iterables, generator functions, an async function as its last step,
+  one array of steps, and the options `signal` and `end`.
+- `Readable.from`, `for await`, `iterator`, `compose`, and `toArray`, `map`,
+  `filter`, `forEach`, `flatMap`, `reduce`, `some`, `every`, `find`, `take` and
+  `drop`.
+- `read(n)`, `unshift`, `setEncoding`, `pipe`, `highWaterMark`, `cork`, `writev`,
+  `final`, `drain`, `destroy`, `construct`, `autoDestroy` and
+  `Symbol.asyncDispose`, which `await using` calls.
+- `compose`, `addAbortSignal`, `Duplex.from`, `isReadable`, `isErrored`,
+  `isDisturbed` and `getDefaultHighWaterMark`.
+- The functions of `stream/consumers`, `events.once` and `events.on`. An ES module
+  gets the consumers as the default export: `import consumers from
+  "node:stream/consumers"`. The emulator finds no single names in a module of a
+  layer, so `import {text} from "node:stream/consumers"` fails.
+
+These parts are missing or differ:
+
+- `finished`, `pipeline`, `compose`, `addAbortSignal` and `Duplex.from` refuse a
+  web stream with an error that names it. Only the first step of a pipeline can
+  be a `ReadableStream`. `Duplex.from` refuses a `Blob`.
+- Of the classes, only `Readable` has `fromWeb` and `toWeb`, from [the Fetch
+  API](#the-fetch-api-in-nodejs-functions). `stream.duplexPair` does not exist.
+  Code can inherit from the `stream` module with `util.inherits`, as
+  `jsonwebtoken` does, and use it with `instanceof`. The module is no function,
+  so `class X extends stream` and `new stream()` fail: use `stream.Stream`.
+  Other functions of `events`, such as `getEventListeners`, do not exist either.
+- The runtime's `Buffer` and `TextDecoder` can write more replacement characters
+  than Node.js for bytes that are no UTF-8.
+- A stream that fails and has no `error` listener ends the invocation, as in
+  Node.js. The bare runtime ignores such an error, and still does so when code
+  calls `emit("error")` itself.
+- The order of events can differ when code writes to a stream after its end or
+  changes its listeners while data arrives.
+- A runtime whose streams already wait for a slow sink, or that builds them in
+  another way, keeps its own classes.
+
+### Public keys in Node.js functions
+
+The Node.js runtime of the emulator has no public keys in `crypto`. The layer
+`tenka-node-compat` adds them, so a function can check a token of a user pool or
+sign one itself. The results and the usual error codes are those of Node.js.
+
+| Part | What works |
+|---|---|
+| Keys | `createPublicKey`, `createPrivateKey`, `createSecretKey` and `KeyObject`, from and to JWK, PEM and DER (`spki`, `pkcs1`, `pkcs8`, `sec1`). `createPublicKey` also reads a certificate |
+| Signatures | `createSign`, `createVerify`, `sign` and `verify` with RSA (PKCS #1 v1.5 and PSS), ECDSA (P-256, P-384 and P-521, `der` and `ieee-p1363`) and Ed25519 |
+| Certificates | `X509Certificate` with its names, dates, serial number, fingerprints, alternative names, `ca`, `publicKey`, `verify` and the text forms |
+| WebCrypto | `importKey`, `exportKey`, `sign` and `verify` of `crypto.subtle` for RSASSA-PKCS1-v1_5, RSA-PSS, ECDSA and Ed25519. HMAC and digests stay those of the runtime |
+| Digests | `crypto.hash`, and MD5, SHA-1, SHA-256, SHA-384 and SHA-512 in signatures |
+
+- These parts throw an error that names them: encrypted private keys, key
+  generation, key agreement, public key encryption, `scrypt`, other curves, keys
+  that are only for RSA-PSS, other digests, and the parts of a certificate that
+  the table does not list.
+- The layer refuses some inputs that Node.js accepts, such as a private key of a
+  curve whose number is out of range, or a PSS signature that is shorter than
+  the modulus.
+- The code is JavaScript and its time depends on the secret values. It is for
+  tests on your computer. Do not use it with a key that protects something.
+- A function loads this code when it first uses one of these parts. An ES module
+  that imports `node:crypto` loads it at its start, which takes about 6 ms.
+
 ### Change a web ACL that exists
 
 The emulator's CloudFormation creates a web ACL and then refuses every change of
@@ -681,6 +804,46 @@ has checked it. Do not replace the object of a `TemplateURL` while a request use
 the stack could then get a template that Tenka has not checked.
 Deleting the stack leaves the copy, the copied policies and the layers in
 place.
+
+## The Fetch API in Node.js functions
+
+In the Lambda runtime of the AWS Emulator, `Response` has no `body`. Code such as
+`new Response(response.body, response)` then sends an empty body, and no error
+tells you. The layer `tenka-node-compat` replaces the API with one that behaves
+like Node.js 24. It changes nothing in a runtime whose `Response` has a `body`.
+
+The layer adds:
+
+- `ReadableStream` with its default reader, `for await`, `tee`, `cancel` and
+  `ReadableStream.from`. A source is asked for more only while the queue has
+  room. `CountQueuingStrategy` and `ByteLengthQueuingStrategy` are there too.
+- `Request`, `Response`, `Headers` and `FormData`, with the checks and the
+  `Content-Type` of Node.js. A body can be read once, and `clone` copies it.
+- `fetch` with redirects, `gzip`, `deflate` and `br` bodies, and `signal`.
+- `Blob.stream`, `Readable.toWeb`, `Readable.fromWeb` and the module
+  `node:stream/web` with these classes. An ES module gets them with
+  `require` or as the default export: `import web from "node:stream/web"`. The
+  emulator finds no single names, such as `import {ReadableStream} from
+  "node:stream/web"`, in a layer, so that import fails. The global
+  `ReadableStream` works everywhere.
+
+These raise an error that names them:
+
+- `pipeThrough`, `pipeTo`, `"byob"` readers and `autoAllocateChunkSize` of a
+  stream.
+- The options `integrity` and `referrer` of `fetch`, an address that starts with
+  `blob:`, and an answer in the encoding `zstd`.
+
+These differ from Node.js:
+
+- There is no `WritableStream` and no `TransformStream`.
+- `fetch` reads the whole request body before it sends it. It returns when the
+  whole answer is there, so an answer that never ends gives no response. If an
+  answer breaks off, `fetch` itself fails and not only the reading of the body.
+- Bytes that are not UTF-8 can give more replacement characters.
+- An IP address that is written in another form, such as `127.1` or `[0::1]`,
+  stays as it is in `url`.
+- `console.log(response)` shows no fields.
 
 ## Let functions reach selected hosts
 

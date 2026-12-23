@@ -14,6 +14,7 @@ import (
 const (
 	nodeCompatName   = "tenka-node-compat"
 	nodeCompatFile   = "nodejs/tenka-compat.cjs"
+	nodeCryptoFile   = "nodejs/tenka-crypto.cjs" // nodeCompat loads it at the first use.
 	nodePreload      = "--require=/opt/" + nodeCompatFile
 	nodeOptions      = "NODE_OPTIONS"
 	pythonCompatName = "tenka-python-compat"
@@ -25,12 +26,34 @@ const (
 	EgressLayer = "tenka-node-egress"
 	// NodeLayer is the layer that CompatLayers names for Node.js.
 	NodeLayer  = nodeCompatName
+	streamFile = "nodejs/tenka-stream.cjs"
+	webFile    = "nodejs/tenka-web-streams.cjs"
+	fetchFile  = "nodejs/tenka-fetch.cjs"
 	egressFile = "nodejs/tenka-egress.cjs"
+	loadParts  = "require(\"./tenka-stream.cjs\");\nrequire(\"./tenka-web-streams.cjs\");\nrequire(\"./tenka-fetch.cjs\");\n"
 	loadEgress = "require(\"./tenka-egress.cjs\");\n"
+
+	// The classes of the module node:stream/web that webFile adds. A runtime
+	// that has the module does not look for the files of a layer. The emulator
+	// reads a layer with the rules of require, also for an import, and finds no
+	// names in the file then. An ES module here would only break require.
+	webClasses = "{ReadableStream, ReadableStreamDefaultReader, ReadableStreamDefaultController, CountQueuingStrategy, ByteLengthQueuingStrategy}"
 )
 
 //go:embed node_compat.cjs
 var nodeCompat []byte
+
+//go:embed node_crypto.cjs
+var nodeCrypto []byte
+
+//go:embed node_stream.cjs
+var nodeStream []byte
+
+//go:embed node_web_streams.cjs
+var nodeWebStreams []byte
+
+//go:embed node_fetch.cjs
+var nodeFetch []byte
 
 //go:embed node_egress.cjs
 var nodeEgress []byte
@@ -40,6 +63,23 @@ type layerFile struct {
 	content []byte
 }
 
+// nodeFiles returns the files of both Node.js layers. The first one loads the
+// others, and ends with the text of more.
+func nodeFiles(more string) []layerFile {
+	files := []layerFile{{nodeCompatFile, slices.Concat(nodeCompat, []byte(loadParts+more))}, {nodeCryptoFile, nodeCrypto}, {streamFile, nodeStream}, {webFile, nodeWebStreams}, {fetchFile, nodeFetch}}
+	// The runtime has neither stream/web nor stream/consumers and looks for them,
+	// under both names of stream, among the packages of the layers. Node.js never
+	// does.
+	for _, name := range []string{"node:stream", "stream"} {
+		folder := "nodejs/node_modules/" + name
+		files = append(files,
+			layerFile{folder + "/package.json", []byte(`{"exports":{"./web":"./web.cjs","./consumers":"./consumers.cjs"}}`)},
+			layerFile{folder + "/web.cjs", []byte("const " + webClasses + " = globalThis;\nmodule.exports = " + webClasses + ";\n")},
+			layerFile{folder + "/consumers.cjs", []byte("module.exports = require(\"../../tenka-stream.cjs\").consumers;\n")})
+	}
+	return files
+}
+
 // CompatLayer returns the archive of EgressLayer or of a layer that
 // CompatLayers names, or nil for another name. Its bytes depend only on this
 // version of the simulator.
@@ -47,9 +87,9 @@ func CompatLayer(name string) ([]byte, error) {
 	var files []layerFile
 	switch name {
 	case nodeCompatName:
-		files = []layerFile{{nodeCompatFile, nodeCompat}}
+		files = nodeFiles("")
 	case EgressLayer:
-		files = []layerFile{{nodeCompatFile, slices.Concat(nodeCompat, []byte(loadEgress))}, {egressFile, nodeEgress}}
+		files = append(nodeFiles(loadEgress), layerFile{egressFile, nodeEgress})
 	case pythonCompatName:
 		files = []layerFile{{pythonCompatFile, pythonCompat}}
 	default:
