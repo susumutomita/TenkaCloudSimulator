@@ -28,7 +28,7 @@ The actions and resource types are those of the [service authorization reference
 - Input: RIFF/WAVE with integer PCM of 8, 16, 24 or 32 bits, mono or stereo, as `WAVE_FORMAT_PCM` or as `WAVE_FORMAT_EXTENSIBLE` with the PCM subformat. Other chunks before the audio are skipped, with the pad byte after an odd size. The size in the RIFF header is not used.
 - Output: `ContainerSettings.Container` `RAW` and `Codec` `WAV`, the setting for a [WAV file](https://docs.aws.amazon.com/mediaconvert/latest/ug/reference-codecs-containers.html). `Format` `RIFF` (default) or `EXTENSIBLE`; `BitDepth` 16 or 24; `Channels` 1 or 2; `SampleRate` of the input. The reference names no defaults for the last three. Here an omitted value is the one of the input; for the bit depth 8-bit input becomes 16 bits and 32-bit input 24.
 - Samples (the simulator's rule; AWS publishes none): more bits multiply by a power of two, which is exact. Fewer bits divide and round to the nearest integer, a tie to the even one, and saturate at the largest sample. **No dither** is added. Stereo to mono is `(left + right) / 2`, rounded once together with the change of bit depth. Mono to stereo repeats the channel. The same input always gives the same bytes.
-- Location: `Destination` + `NameModifier` + `.` + `Extension` (default `wav`). A `Destination` that ends in `/` or names only a bucket takes the file name of the input without its extension. `NameModifier` is required when a group has several outputs. Format identifiers (`$dt$`, `$fn$`, ... and `$$`) are refused.
+- Location: `Destination` + `NameModifier` + `.` + `Extension` (default `wav`). A `Destination` that ends in `/` or names only a bucket takes the file name of the input without its extension. `NameModifier` is required when a group has several outputs. Format identifiers (`$dt$`, `$fn$`, ... and `$$`) are refused in these three members; a `$` in the file name of the input is kept as it is.
 
 ## What is refused, and where
 
@@ -56,7 +56,7 @@ Values that ask for nothing are accepted: `TimecodeSource` and `TimecodeConfig` 
 
 ## Limits of the simulator
 
-8 MiB for the input and for each output; 4 outputs in a job; 32 KiB for the settings and metadata of a job; 100 jobs of a Region that have not ended (`ServiceQuotaExceededException`); of the jobs that have ended, a new job leaves the newest 500 in place (AWS keeps [three months](https://docs.aws.amazon.com/mediaconvert/latest/ug/viewing-job-history.html)); 10 custom queues, 100 presets and 100 job templates.
+8 MiB for the input and for each output; 4 outputs in a job; 16 KiB for the settings and metadata of a job, where `UserMetadata` has the [documented bounds](https://docs.aws.amazon.com/mediaconvert/latest/ug/user-metadata-tags.html) (10 tags, keys of 128 and values of 256 characters); 100 jobs of a Region that have not ended (`ServiceQuotaExceededException`); of the jobs that have ended, a new job leaves the newest 100 of its Region in place (AWS keeps [three months](https://docs.aws.amazon.com/mediaconvert/latest/ug/viewing-job-history.html)); 10 custom queues, 100 presets and 100 job templates.
 
 ## Not implemented
 

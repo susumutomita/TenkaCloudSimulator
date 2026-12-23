@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -68,7 +69,7 @@ func TestMediaConvertConvertsPCM(t *testing.T) {
 func TestMediaConvertRunsJobs(t *testing.T) {
 	h, ctx := newHarness(t, mediaConvert), context.Background()
 	input := testWAV(wavPCM, 2, 16, []byte{2, 0, 4, 0})
-	objects, denied := map[string][]byte{"in/a.wav": input}, ""
+	objects, denied := map[string][]byte{"in/a$1.wav": input}, ""
 	h.engine.cfg.MediaConvert = MediaConvertIO{
 		Role: func(context.Context, *sql.Tx, string) (func(string, string) bool, error) {
 			return func(action, resource string) bool { return action+" "+resource != denied }, nil
@@ -107,15 +108,29 @@ func TestMediaConvertRunsJobs(t *testing.T) {
 	status := func(id, member string) any { t.Helper(); return call("GET", "/jobs/"+id, nil, 200, "")[member] }
 	w := &transcoder{e: h.engine, unreadable: map[string]bool{}}
 	call("POST", "/queues", map[string]any{"name": "held", "status": "PAUSED"}, 201, "")
-	call("POST", "/jobs", request("a.wav", "AAC"), 400, "BadRequestException")
+	call("POST", "/jobs", request("a$1.wav", "AAC"), 400, "BadRequestException")
+	for from, to := range map[string]string{`"-mono"`: `"-$dt$"`, `{"role"`: `{"userMetadata":{"aws:x":""},"role"`} {
+		call("POST", "/jobs", json.RawMessage(strings.Replace(string(request("a$1.wav", "WAV").(json.RawMessage)), from, to, 1)), 400, "BadRequestException")
+	}
+	// An older version let a caller pause a queue named Default.
+	expect(t, h.rest("mediaconvert", "GET", base+"/queues/Default", nil), 200, "")
+	if _, err := h.db.Exec("UPDATE aws_catalog_resources SET document=json_set(document, '$.Status', 'PAUSED') WHERE name='Default'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(h.db, h.engine.cfg, []*Service{mediaConvert}); err != nil {
+		t.Fatal(err)
+	}
+	if queue := h.rest("mediaconvert", "GET", base+"/queues/Default", nil).body["queue"].(map[string]any); queue["status"] != "ACTIVE" {
+		t.Fatalf("the system queue stays paused: %v", queue)
+	}
 	far := httptest.NewRequest("GET", base+"/queues", nil)
 	sign(far, "mediaconvert", "ap-northeast-1")
 	expect(t, h.do(far), 200, "")
 	call("POST", "/jobs", map[string]any{"role": "r", "queue": "arn:aws:mediaconvert:ap-northeast-1:000000000000:queues/Default", "settings": map[string]any{}}, 404, "NotFoundException")
 	h.policy.deny["iam:PassRole arn:aws:iam::000000000000:role/media"] = true
-	call("POST", "/jobs", request("a.wav", "WAV"), 403, "AccessDeniedException")
+	call("POST", "/jobs", request("a$1.wav", "WAV"), 403, "AccessDeniedException")
 	clear(h.policy.deny)
-	id, again, missing, stopped := submit("a.wav"), submit("a.wav"), submit("b.wav"), submit("c.wav")
+	id, again, missing, stopped := submit("a$1.wav"), submit("a$1.wav"), submit("b.wav"), submit("c.wav")
 	if again != id || w.next(ctx) || status(id, "status") != "SUBMITTED" {
 		t.Fatal("a repeated token made another job, or a paused queue started one")
 	}
@@ -124,8 +139,8 @@ func TestMediaConvertRunsJobs(t *testing.T) {
 	if job, err := w.start(ctx); err != nil || job == nil || status(id, "status") != "PROGRESSING" {
 		t.Fatalf("start: %v", err)
 	}
-	if done := w.next(ctx); !done || !bytes.Equal(objects["out/a-mono.wav"][44:], []byte{3, 0}) {
-		t.Fatalf("output % x", objects["out/a-mono.wav"])
+	if done := w.next(ctx); !done || !bytes.Equal(objects["out/a$1-mono.wav"][44:], []byte{3, 0}) {
+		t.Fatalf("output % x", objects["out/a$1-mono.wav"])
 	}
 	if job := call("GET", "/jobs/"+id, nil, 200, ""); job["status"] != "COMPLETE" || job["retryCount"] != json.Number("1") || job["outputGroupDetails"] == nil {
 		t.Fatalf("complete %v", job)
@@ -146,9 +161,9 @@ func TestMediaConvertRunsJobs(t *testing.T) {
 	if err = w.finish(ctx, job, files, err); err != nil || objects["out/c-mono.wav"] != nil || status(stopped, "status") != "CANCELED" {
 		t.Fatalf("canceled job: %v", err)
 	}
-	denied = "s3:PutObject arn:aws:s3:::media/out/a-mono.wav"
+	denied = "s3:PutObject arn:aws:s3:::media/out/a$1-mono.wav"
 	h.now = h.now.Add(61e9)
-	refused := submit("a.wav")
+	refused := submit("a$1.wav")
 	if w.next(ctx); refused == id || status(refused, "errorCode") != json.Number("1401") {
 		t.Fatal("the role wrote without permission")
 	}

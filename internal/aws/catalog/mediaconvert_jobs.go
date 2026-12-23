@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"log"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // AWS Elemental MediaConvert jobs. CreateJob checks every setting and stores
@@ -22,20 +24,24 @@ import (
 // is canceled while it runs writes nothing.
 
 // aws_mediaconvert_work holds the jobs that have not ended. attempts counts
-// the starts: a job is SUBMITTED at 0 and PROGRESSING above it.
+// the starts: a job is SUBMITTED at 0 and PROGRESSING above it. The UPDATE lets
+// a queue Default run that was created, and paused, before it was the system
+// queue: nothing else could make it ACTIVE again.
 const mediaConvertSchema = `CREATE TABLE IF NOT EXISTS aws_mediaconvert_work(
  seq INTEGER PRIMARY KEY AUTOINCREMENT,
  job TEXT NOT NULL UNIQUE REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
  region TEXT NOT NULL, queue TEXT NOT NULL, priority INTEGER NOT NULL,
  attempts INTEGER NOT NULL DEFAULT 0, plan TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS aws_mediaconvert_work_queue ON aws_mediaconvert_work(queue);`
+CREATE INDEX IF NOT EXISTS aws_mediaconvert_work_queue ON aws_mediaconvert_work(queue);
+UPDATE aws_catalog_resources SET document=json_set(document, '$.Status', 'ACTIVE')
+ WHERE service='mediaconvert' AND kind='queue' AND name='Default' AND json_valid(document);`
 
 const (
 	mjMaxFile     = 8 << 20  // bytes of the input and of each output: the object limit of the local S3
 	mjMaxOutputs  = 4        // outputs of a job
-	mjMaxDocument = 32 << 10 // bytes of a stored job
+	mjMaxDocument = 16 << 10 // bytes of a stored job
 	mjMaxWaiting  = 100      // jobs of a Region that have not ended
-	mjMaxKept     = 500      // ended jobs of a Region that a new job leaves in place
+	mjMaxKept     = 100      // ended jobs of a Region that a new job leaves in place
 	mjMaxAttempts = 3
 
 	mjDefaultQueue = "Default"
@@ -223,9 +229,11 @@ func mjPlanJob(settings any, preset func(name string) (any, error)) (p mjPlan, e
 			if extension == "" {
 				extension = "wav"
 			}
-			if out.Key += modifier + "." + extension; strings.Contains(out.uri(), "$") {
+			// Only what the caller writes here is a pattern: a $ in the name of the input is not.
+			if strings.Contains(dataText(file["Destination"])+modifier+extension, "$") {
 				return p, invalid("%s: the simulator does not implement format identifiers such as $dt$ in Destination, NameModifier or Extension.", strings.TrimSuffix(at, "."))
 			}
+			out.Key += modifier + "." + extension
 			if names[out.mjObject] {
 				return p, invalid("Two outputs of the job have the same location %s.", out.uri())
 			}
@@ -383,6 +391,25 @@ func mediaConvertUses(q *request) []string {
 	return arns
 }
 
+var mjTagText = regexp.MustCompile(`^[\p{L}\p{N} _.:/=+\-@]{0,256}$`)
+
+// mjMetadata applies the restrictions the User Guide states for the metadata
+// tags of a job.
+func mjMetadata(value any) error {
+	tags, _ := value.(map[string]any)
+	if len(tags) > 10 {
+		return invalid("UserMetadata has more than 10 tags.")
+	}
+	for key, value := range tags {
+		text := dataText(value)
+		if utf8.RuneCountInString(key) > 128 || !mjTagText.MatchString(key) || !mjTagText.MatchString(text) ||
+			strings.HasPrefix(key, "aws:") || strings.HasPrefix(text, "aws:") {
+			return invalid("A UserMetadata key has at most 128 characters and a value 256: letters, numbers, spaces and _ . : / = + - @, without the prefix aws:.")
+		}
+	}
+	return nil
+}
+
 // mediaConvertSubmit plans a new job, stores its work and forgets the oldest
 // jobs that ended.
 func mediaConvertSubmit(q *request, tx *sql.Tx, job *row) error {
@@ -392,6 +419,9 @@ func mediaConvertSubmit(q *request, tx *sql.Tx, job *row) error {
 	}
 	if waiting >= mjMaxWaiting {
 		return &fault{kind: "limit", message: fmt.Sprintf("The simulator holds at most %d jobs per Region that have not ended.", mjMaxWaiting)}
+	}
+	if err := mjMetadata(job.Document["UserMetadata"]); err != nil {
+		return err
 	}
 	if _, err := q.mediaConvertFind(tx, "queue", dataText(job.Document["Queue"])); err != nil {
 		return err
