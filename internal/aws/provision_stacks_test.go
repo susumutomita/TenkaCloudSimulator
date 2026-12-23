@@ -205,7 +205,7 @@ func newFakeEmulator(t *testing.T) *fakeEmulator {
 
 // fakeTargets are the operation prefixes of services that Tenka calls but that
 // have no route of their own.
-var fakeTargets = map[string]string{"cloudtrail": "com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101."}
+var fakeTargets = map[string]string{"cloudtrail": "com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.", "tagging": "ResourceGroupsTaggingAPI_20170126."}
 
 func (f *fakeEmulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
