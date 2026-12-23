@@ -155,7 +155,7 @@ func TestSWFRefusalsChangeNothing(t *testing.T) {
 	token := str(h.swfDecision("dl").body["taskToken"])
 	snapshot := func() string {
 		var out strings.Builder
-		for _, table := range []string{"swf_domains", "swf_types", "swf_executions", "swf_events", "swf_tasks"} {
+		for _, table := range []string{"swf_domains", "swf_types", "swf_executions", "swf_events", "swf_tasks", "swf_timers", "swf_children", "swf_activity_cancels"} {
 			rows, err := h.db.Query("SELECT * FROM " + table)
 			if err != nil {
 				t.Fatal(err)
@@ -213,7 +213,7 @@ func TestSWFRefusalsChangeNothing(t *testing.T) {
 		{"TagResource", m{"resourceArn": "arn:aws:swf::000000000000:/domain/missing", "tags": []any{m{"key": "a", "value": "b"}}}, 400, "UnknownResourceFault"},
 		{"TagResource", m{"resourceArn": "arn:aws:swf::111111111111:/domain/d", "tags": []any{m{"key": "a", "value": "b"}}}, 400, "UnknownResourceFault"},
 		{"TagResource", m{"resourceArn": "not-an-arn", "tags": []any{m{"key": "a", "value": "b"}}}, 400, "ValidationException"},
-		{"RespondDecisionTaskCompleted", m{"taskToken": token, "decisions": []any{m{"decisionType": "StartTimer", "startTimerDecisionAttributes": m{"timerId": "t", "startToFireTimeout": "1"}}}}, 400, "ValidationException"},
+		{"RespondDecisionTaskCompleted", m{"taskToken": token, "decisions": []any{m{"decisionType": "ScheduleLambdaFunction", "scheduleLambdaFunctionDecisionAttributes": m{"id": "l", "name": "f"}}}}, 400, "ValidationException"},
 		{"RespondDecisionTaskCompleted", m{"taskToken": token, "decisions": []any{m{"decisionType": "ScheduleActivityTask", "recordMarkerDecisionAttributes": m{"markerName": "x"}}}}, 400, "ValidationException"},
 		{"RespondDecisionTaskCompleted", m{"taskToken": token, "taskList": m{"name": "sticky"}}, 400, "ValidationException"},
 		{"RespondDecisionTaskCompleted", m{"taskToken": token, "decisions": []any{m{"decisionType": "CompleteWorkflowExecution"}, schedule}}, 400, "ValidationException"},
@@ -1298,6 +1298,10 @@ func TestSWFDecisionPollStartsAtThePreviousTaskRunsBackwardsAndRefusesAForgedTok
 	swfSetup(h, "1")
 	h.swfStart("w")
 	first := h.swfDecision("dl")
+	// The official sample response of a first decision task holds 0.
+	if previous, ok := first.body["previousStartedEventId"].(json.Number); !ok || previous.String() != "0" {
+		t.Fatalf("first decision task: previousStartedEventId %v", first.body["previousStartedEventId"])
+	}
 	h.swfOK("RespondDecisionTaskCompleted", m{"taskToken": first.body["taskToken"], "decisions": []any{
 		m{"decisionType": "RecordMarker", "recordMarkerDecisionAttributes": m{"markerName": "mk"}}}})
 	h.swfOK("SignalWorkflowExecution", m{"domain": "d", "workflowId": "w", "signalName": "go"})

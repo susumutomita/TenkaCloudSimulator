@@ -121,7 +121,7 @@ func (t *Template) Subjects(values Values, stack string, tags map[string]string)
 	for _, id := range slices.Sorted(maps.Keys(t.resources)) {
 		resource := fields(t.resources[id])
 		if name, conditional := resource["Condition"].(string); conditional {
-			if holds, known := values.condition(name, 0); known && !holds {
+			if holds, known := values.condition(name); known && !holds {
 				continue
 			}
 		}

@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -44,12 +45,15 @@ type egressCloud struct {
 	waiting map[string][]map[string]any  // name to messages
 	order   []string                     // "<operation> <queue>" for queue changes
 	allowed map[string]bool              // "<action> <resource>"
+	workers map[string]string            // Lambda function to its role
+	older   map[string][]string          // Lambda function to the roles of its versions
 	created string                       // the last CreateBucket body
-	endless bool                         // lists always name the same next page
+	endless bool                         // lists always name a next page
 }
 
 func newEgressCloud(t *testing.T) *egressCloud {
-	c := &egressCloud{fakeEmulator: newFakeEmulator(t), buckets: map[string]string{}, queues: map[string]map[string]string{}, waiting: map[string][]map[string]any{}, allowed: map[string]bool{}}
+	c := &egressCloud{fakeEmulator: newFakeEmulator(t), buckets: map[string]string{}, queues: map[string]map[string]string{}, waiting: map[string][]map[string]any{}, allowed: map[string]bool{},
+		workers: map[string]string{"reports-export": egressTestRole, "reports-import": egressTestRole}, older: map[string][]string{}}
 	c.more = c.serve
 	c.roles["reports"] = fakeRole{arn: egressTestRole, id: "AROATESTROLE0001", allowed: func(action, resource string, _ map[string]string) bool { return c.allowed[action+" "+resource] }}
 	return c
@@ -59,6 +63,7 @@ func (c *egressCloud) serve(w http.ResponseWriter, r *http.Request, operation st
 	var input struct {
 		QueueName, QueueUrl, MessageBody, QueueNamePrefix string
 		Attributes                                        map[string]string
+		MessageSystemAttributeNames                       []string
 	}
 	_ = json.Unmarshal(body, &input)
 	answer := func(value any) bool { return json.NewEncoder(w).Encode(value) == nil }
@@ -108,7 +113,29 @@ func (c *egressCloud) serve(w http.ResponseWriter, r *http.Request, operation st
 			time.Sleep(2 * time.Millisecond)
 			c.mu.Lock()
 		}
+		for _, message := range batch {
+			if attributes, ok := message["Attributes"].(map[string]string); ok {
+				maps.DeleteFunc(attributes, func(name, _ string) bool { return !slices.Contains(input.MessageSystemAttributeNames, name) })
+			}
+		}
 		return answer(map[string]any{"Messages": batch})
+	case strings.HasPrefix(operation, "GET /2015-03-31/functions/") && path.Base(r.URL.Path) == "versions":
+		// Each page has one version.
+		page, _ := strconv.Atoi(r.URL.Query().Get("Marker"))
+		list := map[string]any{"Versions": []any{}}
+		if roles := c.older[path.Base(path.Dir(r.URL.Path))]; page < len(roles) {
+			list["Versions"] = []any{map[string]string{"Version": strconv.Itoa(page + 1), "Role": roles[page]}}
+		}
+		if c.endless || page+1 < len(c.older[path.Base(path.Dir(r.URL.Path))]) {
+			list["NextMarker"] = strconv.Itoa(page + 1)
+		}
+		return answer(list)
+	case strings.HasPrefix(operation, "GET /2015-03-31/functions/"):
+		role := c.workers[path.Base(r.URL.Path)]
+		if role == "" {
+			return false
+		}
+		return answer(map[string]any{"Configuration": map[string]string{"Role": role}})
 	case operation == "GET /":
 		fmt.Fprint(w, "<ListAllMyBucketsResult><Buckets><Bucket><Name>reports</Name></Bucket>")
 		for path := range c.buckets {
@@ -196,8 +223,12 @@ func parsedMessage(t *testing.T, message string) (request functionRequest) {
 
 // deliver puts a message of a sender in the queue, as SQS records it.
 func (c *egressCloud) deliver(sender, message string) {
+	c.deliverSent(sender, message, time.Now())
+}
+
+func (c *egressCloud) deliverSent(sender, message string, sent time.Time) {
 	c.locked(func() {
-		c.waiting[egressName] = append(c.waiting[egressName], map[string]any{"Body": message, "ReceiptHandle": "h", "Attributes": map[string]string{"SenderId": sender}})
+		c.waiting[egressName] = append(c.waiting[egressName], map[string]any{"Body": message, "ReceiptHandle": "h", "Attributes": map[string]string{"SenderId": sender, "SentTimestamp": strconv.FormatInt(sent.UnixMilli(), 10)}})
 	})
 }
 
@@ -222,7 +253,11 @@ type testOwner struct{ calls chan []string }
 
 func (o testOwner) serve(_ context.Context, region, role, service, target string, body []byte) (int, map[string]string, []byte) {
 	o.calls <- []string{region, role, service, target, string(body)}
-	return http.StatusOK, map[string]string{"X-Amzn-RequestId": "r", "Content-Type": "application/x-amz-json-1.1"}, []byte(`{"build":{}}`)
+	headers := map[string]string{"X-Amzn-RequestId": "r", "Content-Type": "application/x-amz-json-1.1"}
+	if target == buildTarget+"ListBuilds" {
+		delete(headers, "Content-Type")
+	}
+	return http.StatusOK, headers, []byte(`{"build":{}}`)
 }
 
 // egressRoutes starts the worker of us-east-1 for api.example.com.
@@ -392,7 +427,7 @@ func TestFunctionEgressRefuses(t *testing.T) {
 		"no environment":   {func(m map[string]any) { m["environment"] = "" }, ""},
 	} {
 		if test.refused == "" {
-			if stored := egress.answer("us-east-1", egressTestSender, parsedMessage(t, testMessage(test.change))); stored != "" {
+			if stored := egress.answer("us-east-1", egressTestSender, time.Now(), parsedMessage(t, testMessage(test.change))); stored != "" {
 				t.Errorf("%s: answered", name)
 			}
 			continue
@@ -402,11 +437,14 @@ func TestFunctionEgressRefuses(t *testing.T) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
-	for _, sender := range []string{"", "AIDATESTUSER0001", "AROATESTROLE0001", "AROATESTROLE0001:a/b", "AROATESTROLE0001:" + egressTestSender} {
-		egress.answer("us-east-1", sender, parsedMessage(t, testMessage(nil)))
-	}
 	pages := c.called("ListRoles")
-	egress.answer("us-east-1", "AROAUNKNOWNROLE1:x", parsedMessage(t, testMessage(nil)))
+	for _, sender := range []string{"", "AIDATESTUSER0001", "AROATESTROLE0001", "AROATESTROLE0001:a/b", "AROATESTROLE0001:" + egressTestSender, "AROAUNKNOWNROLE1:a.b"} {
+		egress.answer("us-east-1", sender, time.Now(), parsedMessage(t, testMessage(nil)))
+	}
+	if c.called("ListRoles") != pages {
+		t.Error("a role was looked up for a sender that cannot be a function")
+	}
+	egress.answer("us-east-1", "AROAUNKNOWNROLE1:x", time.Now(), parsedMessage(t, testMessage(nil)))
 	if pages = c.called("ListRoles") - pages; pages != 2 {
 		t.Errorf("an unknown role took %d pages", pages)
 	}
@@ -426,6 +464,95 @@ func TestFunctionEgressRefuses(t *testing.T) {
 	})
 }
 
+// Every session of the account can send a message. Only a function gets out, and
+// a session that may do less than its role cannot take the name of one.
+func TestFunctionEgressServesFunctionsOnly(t *testing.T) {
+	c, routes, owner, _ := roleFront(t)
+	c.allowed["codebuild:StartBuild arn:aws:codebuild:us-east-1:000000000000:project/archive"] = true
+	const other = "arn:aws:iam::000000000000:role/other"
+	var calls atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
+	defer server.Close()
+	ca := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := routes.SelectFunctionHosts([]string{"api.example.com=" + server.URL}, ca); err != nil {
+		t.Fatal(err)
+	}
+	routes.serveFunctions()
+	egress := routes.provisioner.egress
+	if err := egress.open(t.Context(), "us-east-1"); err != nil {
+		t.Fatal(err)
+	}
+	messages := []string{testMessage(nil), testMessage(func(m map[string]any) {
+		m["method"], m["url"], m["body"] = "POST", "https://codebuild.us-east-1.amazonaws.com/", base64.StdEncoding.EncodeToString([]byte(`{"projectName":"archive"}`))
+		m["headers"] = [][2]string{{"x-amz-target", buildTarget + "StartBuild"}}
+	})}
+	now := time.Now()
+	limit := func(name string, end time.Time) {
+		t.Helper()
+		if !routes.roles.remember([]byte("Action=AssumeRole&Version=2011-06-15&RoleArn=r&RoleSessionName=s&Policy=x"), issuedSession("ASIA"+strings.ToUpper(name), "AROATESTROLE0001:"+name, end), false, now.Add(-time.Hour)) {
+			t.Fatal("no session")
+		}
+	}
+	ended := now.Add(-10 * time.Minute)
+	limit("reports-import", now.Add(time.Hour))
+	limit("tides", ended)
+	c.locked(func() {
+		c.workers["tides"] = egressTestRole
+		c.workers["ledger"], c.older["ledger"] = other, []string{other, other}
+		c.workers["published"], c.older["published"] = other, []string{other, other, egressTestRole}
+	})
+	for name, test := range map[string]struct {
+		function string
+		sent     time.Time
+		served   bool
+	}{
+		"a function":                              {"reports-export", now, true},
+		"a published version":                     {"published", now, true},
+		"no function":                             {"narrow", now, false},
+		"another role":                            {"ledger", now, false},
+		"a limited session":                       {"reports-import", now, false},
+		"a late message of a limited one":         {"tides", ended.Add(-time.Minute), false},
+		"a message stamped after a limited one":   {"tides", ended.Add(time.Millisecond), false},
+		"a function a minute after a limited one": {"tides", ended.Add(egressPatience + time.Millisecond), true},
+		"a message without a sending time":        {"tides", time.UnixMilli(0), false},
+	} {
+		sender := "AROATESTROLE0001:" + test.function
+		for _, message := range messages {
+			if test.function == "narrow" || test.function == "ledger" {
+				egress.answer("us-east-1", sender, test.sent, parsedMessage(t, message))
+				c.locked(func() {
+					if c.queues[replyQueueName(sender, testEnvironment)] != nil {
+						t.Errorf("%s: got a queue of replies", name)
+					}
+				})
+				continue
+			}
+			c.deliverSent(sender, message, test.sent)
+			if reply := c.reply(sender, testEnvironment); (reply.Status == http.StatusOK) != test.served || !test.served && (reply.Refused != "failed" || !strings.Contains(reply.Detail, "policies, tags or MFA")) {
+				t.Errorf("%s: %+v", name, reply)
+			}
+		}
+		want := 0
+		if test.served {
+			want = 1
+		}
+		if got := calls.Swap(0); len(owner.calls) != want || got != int32(want) {
+			t.Errorf("%s: the owner got %d requests, and the host %d", name, len(owner.calls), got)
+		}
+		for len(owner.calls) != 0 {
+			<-owner.calls
+		}
+	}
+	c.locked(func() { c.endless = true })
+	egress.answer("us-east-1", "AROATESTROLE0001:ledger", time.Now(), parsedMessage(t, messages[0]))
+	if pages := c.called("GET /2015-03-31/functions/ledger/versions"); pages != 2*len(messages)+egressVersionPages {
+		t.Errorf("%d pages of versions", pages)
+	}
+}
+
 // Without a way to answer, or if the request could run twice, nothing is sent.
 func TestFunctionEgressSendsAtMostOnce(t *testing.T) {
 	c := newEgressCloud(t)
@@ -442,7 +569,7 @@ func TestFunctionEgressSendsAtMostOnce(t *testing.T) {
 		delete(c.status, "DeleteMessage")
 		c.status["CreateQueue"] = http.StatusInternalServerError
 	})
-	egress.answer("us-east-1", egressTestSender, parsedMessage(t, testMessage(nil)))
+	egress.answer("us-east-1", egressTestSender, time.Now(), parsedMessage(t, testMessage(nil)))
 	c.locked(func() { delete(c.status, "CreateQueue") })
 	c.deliver(egressTestSender, testMessage(func(m map[string]any) { m["id"] = strings.Repeat("b", 32) }))
 	if reply := c.reply(egressTestSender, testEnvironment); reply.ID != strings.Repeat("b", 32) || calls.Load() != 1 {
@@ -497,6 +624,14 @@ func TestFunctionEgressStoresLargeBodies(t *testing.T) {
 		c.locked(func() { _, found := c.objects[folder+"/response"]; gone = !found })
 		return gone
 	})
+	// A body that stays in the bucket is not sent.
+	c.locked(func() {
+		c.objects[folder+"/request"], c.status["DELETE "+folder+"/request"] = "x", http.StatusForbidden
+	})
+	c.deliver(egressTestSender, testMessage(func(m map[string]any) { m["method"], m["stored"] = "POST", true }))
+	if reply := c.reply(egressTestSender, testEnvironment); reply.Refused != "failed" || !strings.HasSuffix(reply.Detail, "cannot read the request body") {
+		t.Errorf("a body that cannot be deleted: %+v", reply)
+	}
 }
 
 func TestFunctionEgressPreparesARegionOnce(t *testing.T) {

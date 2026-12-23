@@ -201,10 +201,10 @@ func TestRDSInstanceGroupConfigurationLeavesSharedEnginesUnchanged(t *testing.T)
 				h.query("CreateDBCluster", "DBClusterIdentifier", engine, "Engine", engine, "MasterUsername", "admin").result(t, "CreateDBCluster")
 				cluster = []string{"DBClusterIdentifier", engine}
 			}
-			if engine == "docdb" {
-				// A DocumentDB instance belongs to a DocumentDB cluster.
-				h.query("CreateDBCluster", "DBClusterIdentifier", "docs", "Engine", "docdb").result(t, "CreateDBCluster")
-				cluster = []string{"DBClusterIdentifier", "docs"}
+			if engine == "docdb" || engine == "neptune" {
+				// A DocumentDB or Neptune instance belongs to a cluster of its engine.
+				h.query("CreateDBCluster", "DBClusterIdentifier", "shared", "Engine", engine).result(t, "CreateDBCluster")
+				cluster = []string{"DBClusterIdentifier", "shared"}
 			}
 			created := h.query("CreateDBInstance", append([]string{"DBInstanceIdentifier", engine, "Engine", engine, "DBInstanceClass", "db.t3.micro",
 				"DBParameterGroupName", "compatible-params", "OptionGroupName", "compatible-options"}, cluster...)...)

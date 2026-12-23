@@ -216,6 +216,7 @@ func (e *localEmulator) roleWithID(ctx context.Context, region, id string) (stri
 func (c *roleCalls) answer(w http.ResponseWriter, r *http.Request, s sdkSignature, grant roleGrant) {
 	status, headers, content := c.authenticated(r, s, grant)
 	w.Header().Set("X-Simulator-AWS-Backend", "tenka")
+	w.Header().Set("Content-Type", cognitoMedia) // unless the service names another
 	for name, value := range headers {
 		w.Header().Set(name, value)
 	}

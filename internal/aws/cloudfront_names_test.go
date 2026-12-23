@@ -171,6 +171,7 @@ func TestAnswersOfCloudFrontHaveTheNameOfTheDistribution(t *testing.T) {
 		"a list":               {strings.ReplaceAll(pierList, "</Items></DistributionList>", "<DistributionSummary><Id>QUAY2</Id>"+address+"</DistributionSummary></Items></DistributionList>"), strings.ReplaceAll(strings.Replace(pierList, "127.0.0.1:43210", pierName, 1), "</Items></DistributionList>", "<DistributionSummary><Id>QUAY2</Id><DomainName>quay2.cloudfront.net</DomainName></DistributionSummary></Items></DistributionList>")},
 		"a name already":       {one("PIER1", `<DomainName>d1.cloudfront.net</DomainName>`), one("PIER1", `<DomainName>d1.cloudfront.net</DomainName>`)},
 		"an unusual ID":        {one("pier/1", address), one("pier/1", address)},
+		"another machine":      {one("PIER1", `<DomainName>192.0.2.1:443</DomainName>`), one("PIER1", `<DomainName>192.0.2.1:443</DomainName>`)},
 		"another kind of data": {`<Origin><Id>PIER1</Id>` + address + `</Origin>`, `<Origin><Id>PIER1</Id>` + address + `</Origin>`},
 		"no XML":               {"{}", "{}"},
 		"an unfinished answer": {`<Distribution><Id>PIER1</Id>` + address, `<Distribution><Id>PIER1</Id>` + address},
@@ -335,7 +336,7 @@ func TestABuildCallsADistributionByItsName(t *testing.T) {
 				t.Errorf("hosts: %s", hosts)
 			}
 			var out strings.Builder
-			code, err := h.Run(t.Context(), "/bin/sh", `curl --silent --show-error --cacert "$CA" --resolve "`+pierName+`:$PORT:127.0.0.1" --header "Host: `+pierName+`" "https://`+pierName+`:$PORT/deck" 2>&1`,
+			code, err := h.Run(t.Context(), "/bin/sh", `curl --silent --show-error --noproxy "*" --cacert "$CA" --resolve "`+pierName+`:$PORT:127.0.0.1" --header "Host: `+pierName+`" "https://`+pierName+`:$PORT/deck" 2>&1`,
 				map[string]string{"CA": strings.Replace(env["CURL_CA_BUNDLE"], "/codebuild/", dir+"/", 1), "PORT": string(port)}, &out)
 			if code != 0 || err != nil || out.String() != pierName+" /_aws/cloudfront/PIER1/deck" {
 				t.Errorf("%d %v %s", code, err, out.String())

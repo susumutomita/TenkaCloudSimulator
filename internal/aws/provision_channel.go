@@ -453,7 +453,7 @@ func (e *localEmulator) operator(ctx context.Context, region string) (string, er
 // queuedMessage is a message of the queue with the time when it was sent.
 type queuedMessage struct {
 	Body, ReceiptHandle string
-	Attributes          struct{ SentTimestamp string }
+	Attributes          struct{ SenderId, SentTimestamp string }
 }
 
 func (m queuedMessage) sent() time.Time {

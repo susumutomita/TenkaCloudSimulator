@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -109,6 +110,7 @@ type hostedFunction struct {
 	timeout                                   time.Duration
 	variables                                 map[string]string
 	key                                       string // changes with every update
+	read                                      time.Time
 }
 
 // NewFunctionContainers checks the options. It returns nil when no engine is
@@ -341,6 +343,8 @@ func (c *FunctionContainers) run(call *imageCall, region string, caller roleCall
 	}
 	call.answer.Log = e.log.take()
 	switch {
+	case !finished && c.ctx.Err() != nil:
+		call.answer.Error = containerFault("the simulator stops").of(in.ID)
 	case !finished:
 		call.answer.Expired = true
 	case event.fault != nil:
@@ -350,13 +354,25 @@ func (c *FunctionContainers) run(call *imageCall, region string, caller roleCall
 	default:
 		call.answer.Payload = event.payload
 	}
+	c.workers.Go(func() { c.reuse(e, finished, time.UnixMilli(in.Deadline)) })
+}
+
+// reuse offers an environment to the next event once its runtime and all of its
+// extensions ask for one. The answer does not wait for that. As in Lambda, the
+// timeout of the function includes the work of the extensions.
+func (c *FunctionContainers) reuse(e *functionEnvironment, finished bool, deadline time.Time) {
+	if finished {
+		ctx, cancel := context.WithDeadline(c.ctx, deadline)
+		defer cancel()
+		_, finished = e.runtime.ready(ctx)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if e.state != environmentBusy {
 		return // Close was faster.
 	}
 	// Lambda, too, starts again after a timeout.
-	if e.state, e.used = environmentWaiting, time.Now(); !finished || e.runtime.failed() {
+	if e.state, e.used = environmentWaiting, time.Now(); !finished {
 		c.retire(e)
 	}
 	c.changed()
@@ -365,7 +381,7 @@ func (c *FunctionContainers) run(call *imageCall, region string, caller roleCall
 // lookup reads the function of a session from the AWS Emulator. The name of a
 // session is free, so the function must also have the role of the session.
 func (c *FunctionContainers) lookup(ctx context.Context, region string, caller roleCaller) (hostedFunction, error) {
-	none := hostedFunction{}
+	none, begun := hostedFunction{}, time.Now()
 	data, status, err := c.routes.emulator.rest(ctx, region, "lambda", http.MethodGet, "/2015-03-31/functions/"+url.PathEscape(caller.session), nil, nil)
 	if err != nil {
 		return none, err
@@ -402,7 +418,7 @@ func (c *FunctionContainers) lookup(ctx context.Context, region string, caller r
 		c.mu.Unlock()
 	}
 	return hostedFunction{region: region, account: caller.account, name: f.FunctionName, version: f.Version, arn: f.FunctionArn, role: f.Role, architecture: f.Architectures[0],
-		image: code.image, config: code.config, memory: f.MemorySize, storage: max(512, f.EphemeralStorage.Size), timeout: time.Duration(f.Timeout) * time.Second, variables: f.Environment.Variables, key: key}, nil
+		image: code.image, config: code.config, memory: f.MemorySize, storage: max(512, f.EphemeralStorage.Size), timeout: time.Duration(f.Timeout) * time.Second, variables: f.Environment.Variables, key: key, read: begun}, nil
 }
 
 // standIn reads the image from the code of a function. location is a signed
@@ -450,6 +466,7 @@ func (c *FunctionContainers) take(ctx context.Context, f hostedFunction, caller 
 	defer func() {
 		if awaited != nil {
 			awaited.waiters--
+			c.changed() // Others may use it now.
 		}
 	}()
 	for ctx.Err() == nil {
@@ -457,15 +474,21 @@ func (c *FunctionContainers) take(ctx context.Context, f hostedFunction, caller 
 			return nil, awaited
 		}
 		for _, e := range slices.Clone(c.environments) {
-			if e.state != environmentWaiting || e.function.arn != f.arn {
-				continue
+			if e.state != environmentWaiting || e.function.arn != f.arn || e.waiters != 0 && e != awaited {
+				continue // It is not ready, or another event waits for it.
 			}
-			if e.function.key != f.key || time.Since(e.created) > environmentAge || e.runtime.failed() {
+			// An event from before an update can use the new version.
+			outdated := e.function.key != f.key && !e.function.read.After(f.read)
+			if outdated || time.Since(e.created) > environmentAge || e.runtime.failed() {
 				c.retire(e)
 				continue
 			}
 			e.state = environmentBusy
 			return e, nil
+		}
+		if awaited != nil && awaited.state != environmentStarting {
+			awaited.waiters-- // It ended before this event had it.
+			awaited = nil
 		}
 		if awaited == nil {
 			if awaited = c.starting(f); awaited == nil && c.room(f) {
@@ -497,15 +520,17 @@ func (c *FunctionContainers) starting(f hostedFunction) *functionEnvironment {
 }
 
 // room reports whether one more environment may start. It ends the one that
-// was idle for the longest time if there are too many.
+// was idle for the longest time if there are too many, but not one that an event
+// waits for. One that is ending already makes the room.
 func (c *FunctionContainers) room(f hostedFunction) bool {
-	own := 0
+	own, ending := 0, false
 	var oldest *functionEnvironment
 	for _, e := range c.environments {
 		if e.function.arn == f.arn {
 			own++
 		}
-		if e.state == environmentWaiting && (oldest == nil || e.used.Before(oldest.used)) {
+		ending = ending || e.state == environmentClosing
+		if e.state == environmentWaiting && e.waiters == 0 && (oldest == nil || e.used.Before(oldest.used)) {
 			oldest = e
 		}
 	}
@@ -515,7 +540,7 @@ func (c *FunctionContainers) room(f hostedFunction) bool {
 	if len(c.environments) < environmentsInAll {
 		return true
 	}
-	if oldest != nil {
+	if oldest != nil && !ending {
 		c.retire(oldest)
 	}
 	return false
@@ -594,8 +619,9 @@ func (c *FunctionContainers) sweep(now time.Time) {
 	}
 }
 
-// image returns the image of a function once the engine has a copy. A tag is
-// looked up once for each update of the function, as Lambda does.
+// image returns the image of a function once the engine has a copy. The stand-in
+// names the image by a digest. If it cannot, a tag is looked up once for each
+// update of the function.
 func (c *FunctionContainers) image(ctx context.Context, f hostedFunction) (*functionImage, error) {
 	c.mu.Lock()
 	known := c.resolved[f.arn]
@@ -681,23 +707,53 @@ func (e *localEmulator) identity(ctx context.Context, region string, as signer) 
 	return out.User, nil
 }
 
-// prepareImages gives every function with a container image a stand-in. The
-// request still fails early if an image is missing, as it does in AWS.
-func (s *stackProvisioner) prepareImages(ctx context.Context, region string, functions []provision.ImageFunction) (bool, error) {
+// imageFunctions finds the functions of a template with a container image, and
+// the images that they have in the present one. The emulator takes the value
+// that a parameter has now, if an update does not state another one.
+func (s *stackProvisioner) imageFunctions(ctx context.Context, region, account, stack string, template *provision.Template, present []byte, input stackInput) ([]provision.ImageFunction, error) {
+	if present == nil {
+		return template.ImageFunctions(s.types, template.Values(input.given, input.kept).In(account))
+	}
+	values, unknown, err := s.parameters(ctx, region, stack)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(values, input.given)
+	unknown = slices.DeleteFunc(append(unknown, input.kept...), func(name string) bool { _, known := values[name]; return known })
+	functions, err := template.ImageFunctions(s.types, template.Values(values, unknown).In(account))
+	if old, unread := provision.Parse(present, region); unread == nil {
+		for i := range functions {
+			functions[i].Keep(old)
+		}
+	}
+	return functions, err
+}
+
+// prepareImages gives every function with a container image a stand-in, which
+// keeps the digest of the image. The request still fails early if an image is
+// missing, as it does in AWS.
+func (s *stackProvisioner) prepareImages(ctx context.Context, region, account string, functions []provision.ImageFunction) (bool, error) {
 	changed := false
 	for _, f := range functions {
-		if s.images == nil || s.egress == nil {
-			if f.Certain {
-				return false, errors.New("the AWS Emulator cannot run the container image of a function. Start the simulator with --aws-lambda-engine")
+		if f.URI != "" && f.Architecture != "" {
+			name := f.URI
+			if f.Pin.Name == name {
+				name = f.Pin.Image
 			}
-			continue // The emulator decides when it knows the condition.
-		}
-		if f.Certain && f.URI != "" && f.Architecture != "" {
-			image, err := s.emulator.findImage(ctx, f.URI, "", f.Architecture)
-			if err != nil {
+			image, err := s.emulator.findImage(ctx, name, account, f.Architecture)
+			if err != nil && name != f.URI {
+				// The registry lost it, or the function has another architecture now.
+				image, err = s.emulator.findImage(ctx, f.URI, account, f.Architecture)
+			}
+			if err != nil && f.Certain {
 				return false, fmt.Errorf("the source image %s is not usable: %w", f.URI, err)
 			}
-			s.images.copy(image)
+			if err == nil {
+				f.Pin = provision.ImagePin{Name: f.URI, Image: image.pinned}
+			}
+			if f.Certain {
+				s.images.copy(image)
+			}
 		}
 		if err := s.egress.open(ctx, region); err != nil {
 			return false, err

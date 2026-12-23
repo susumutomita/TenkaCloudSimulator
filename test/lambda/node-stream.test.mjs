@@ -113,18 +113,18 @@ test("gives the consumers that the layer exports", () => {
 test("refuses web streams and blobs by name", async () => {
   const {stream} = load(), {Readable, PassThrough, Duplex} = stream;
   const web = [new ReadableStream(), new WritableStream(), new TransformStream()];
-  const refused = /does not support/;
+  const refused = name => new RegExp(`does not support web streams in stream\\.${name}$`);
   for (const one of web) {
-    assert.throws(() => stream.finished(one, () => {}), refused);
-    assert.throws(() => Duplex.from(one), refused);
-    assert.throws(() => stream.compose(new PassThrough(), one), refused);
-    assert.throws(() => stream.addAbortSignal(new AbortController().signal, one), refused);
-    assert.throws(() => stream.pipeline(Readable.from(["a"]), one, () => {}), refused);
-    await assert.rejects(stream.promises.pipeline(Readable.from(["a"]), one), refused);
+    assert.throws(() => stream.finished(one, () => {}), refused("finished"));
+    assert.throws(() => Duplex.from(one), refused("Duplex\\.from"));
+    for (const parts of [[new PassThrough(), one], [one, new PassThrough()]]) assert.throws(() => stream.compose(...parts), refused("compose"));
+    assert.throws(() => stream.addAbortSignal(new AbortController().signal, one), refused("addAbortSignal"));
+    assert.throws(() => stream.pipeline(Readable.from(["a"]), one, () => {}), refused("pipeline"));
+    await assert.rejects(stream.promises.pipeline(Readable.from(["a"]), one), refused("pipeline"));
   }
-  for (const one of web.slice(1)) assert.throws(() => stream.pipeline(one, new PassThrough(), () => {}), refused);
-  assert.throws(() => Duplex.from({writable: new WritableStream()}), refused);
-  assert.throws(() => Duplex.from(new Blob(["a"])), refused);
+  for (const one of web.slice(1)) assert.throws(() => stream.pipeline(one, new PassThrough(), () => {}), refused("pipeline"));
+  assert.throws(() => Duplex.from({writable: new WritableStream()}), refused("Duplex\\.from"));
+  assert.throws(() => Duplex.from(new Blob(["a"])), /does not support a Blob in stream\.Duplex\.from$/);
   const {readable, writable} = new TransformStream();
   writable.getWriter().write("web").catch(() => {});
   assert.equal(await stream.promises.pipeline(readable, async values => { for await (const value of values) return value; }), "web");

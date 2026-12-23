@@ -135,13 +135,15 @@ type taskBuilds struct {
 	refusal string
 	calls   []string
 	inputs  []string
+	until   time.Time // when the last call must have ended
 }
 
-func (b *taskBuilds) serve(_ context.Context, region, role, service, target string, body []byte) (int, map[string]string, []byte) {
+func (b *taskBuilds) serve(ctx context.Context, region, role, service, target string, body []byte) (int, map[string]string, []byte) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	operation := strings.TrimPrefix(target, "CodeBuild_20161006.")
 	b.calls, b.inputs = append(b.calls, operation), append(b.inputs, string(body))
+	b.until, _ = ctx.Deadline()
 	if b.refusal != "" || region != "us-east-1" || role != flowRole || service != "codebuild" {
 		return http.StatusBadRequest, nil, []byte(b.refusal)
 	}
@@ -230,6 +232,19 @@ func TestATaskReceivesTheEndOfItsBuild(t *testing.T) {
 			t.Errorf("%s: %v", name, builds.inputs)
 		}
 		b.close()
+	}
+}
+
+func TestATaskWaitsForTheLongestBuild(t *testing.T) {
+	f := newTaskEmulator(t, buildTask(true, `{"ProjectName":"archive"}`))
+	builds := &taskBuilds{status: "SUCCEEDED"}
+	bridgeTo(t, f, builds, time.Hour)
+	eventually(t, "the answer", func() bool { return len(f.answered()) == 1 })
+	// A project can set timeoutInMinutes to 2160.
+	builds.mu.Lock()
+	defer builds.mu.Unlock()
+	if left := time.Until(builds.until); left <= 36*time.Hour {
+		t.Errorf("the task waits %v for its build", left)
 	}
 }
 

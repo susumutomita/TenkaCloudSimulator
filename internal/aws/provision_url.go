@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -89,7 +90,8 @@ func (c *provisionChannel) functionURL(ctx context.Context, region string, reque
 	if request.RequestType == "Delete" {
 		return "", nil, c.deleteFunctionURL(ctx, region, request)
 	}
-	if _, _, err := c.asks(ctx, region, request); err != nil {
+	status, start, err := c.asks(ctx, region, request)
+	if err != nil {
 		return "", nil, about(createsURL, "StackId", err)
 	}
 	var wanted struct {
@@ -120,6 +122,13 @@ func (c *provisionChannel) functionURL(ctx context.Context, region string, reque
 		if err != nil {
 			return "", nil, err
 		}
+		if present.FunctionArn != "" && request.PhysicalResourceId != arn && status != "UPDATE_ROLLBACK_IN_PROGRESS" {
+			// An earlier delivery of this request can have made it. So can another
+			// new resource, but probably with other settings.
+			if made, err := present.madeSince(start); err != nil || !made || present.text() != wanted.text() {
+				return "", nil, cmp.Or(err, usedURL(createsURL))
+			}
+		}
 		if present.FunctionArn == arn && present.text() == wanted.text() {
 			return arn, present.attributes(), nil // The rollback of a refused change needs no permission.
 		}
@@ -136,13 +145,17 @@ func (c *provisionChannel) functionURL(ctx context.Context, region string, reque
 	case err != nil:
 		return "", nil, publicly(unanswered(operation, urlTarget, 0), err)
 	case code == http.StatusConflict:
-		return "", nil, provision.NewFault(operation, urlTarget, "the function already has a function URL")
+		return "", nil, usedURL(operation)
 	case code/100 != 2:
 		return "", nil, unanswered(operation, urlTarget, code)
 	case json.Unmarshal(data, &created) != nil || created.FunctionUrl == "" || created.FunctionArn != arn:
 		return "", nil, provision.NewFault(operation, urlTarget, incomplete)
 	}
 	return arn, created.attributes(), nil
+}
+
+func usedURL(operation provision.Word) error {
+	return provision.NewFault(operation, urlTarget, "the function already has a function URL")
 }
 
 func urlKeys(auth string) map[string]string {
@@ -157,6 +170,15 @@ type presentURL struct {
 
 func (u presentURL) attributes() map[string]any {
 	return map[string]any{"FunctionUrl": u.FunctionUrl, "FunctionArn": u.FunctionArn}
+}
+
+// madeSince reports whether the URL is not older than a change of its stack.
+func (u presentURL) madeSince(start time.Time) (bool, error) {
+	created, err := time.Parse(time.RFC3339Nano, u.CreationTime)
+	if err != nil {
+		return false, provision.NewFault(readsURL, "CreationTime", incomplete)
+	}
+	return !created.Before(start), nil
 }
 
 // presentURL returns nothing if the function has no such URL.
@@ -294,12 +316,8 @@ func (c *provisionChannel) recentURL(ctx context.Context, region string, request
 	if err != nil {
 		return "", err
 	}
-	created, err := time.Parse(time.RFC3339Nano, present.CreationTime)
-	if err != nil {
-		return "", provision.NewFault(readsURL, "CreationTime", incomplete)
-	}
-	if created.Before(last.start()) {
-		return "", nil
+	if made, err := present.madeSince(last.start()); err != nil || !made {
+		return "", err
 	}
 	return arn, nil
 }

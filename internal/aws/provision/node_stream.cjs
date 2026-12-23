@@ -14,7 +14,7 @@ const {Readable, Writable, Duplex, Transform, PassThrough} = stream;
 
 const none = () => {};
 const later = process.nextTick;
-const {asyncIterator, iterator, hasInstance} = Symbol;
+const {asyncIterator, iterator, hasInstance, asyncDispose = Symbol.for("nodejs.asyncDispose")} = Symbol;
 const given = value => value !== undefined && value !== null;
 
 const fault = (code, message, Kind = Error) => Object.assign(new Kind(message), {code});
@@ -936,7 +936,7 @@ const isSource = one => Boolean(one && typeof one.pipe === "function" && typeof 
 const isSink = one => Boolean(one && typeof one.write === "function" && typeof one.on === "function" && (!one._readableState || one._writableState && one._writableState.writable !== false));
 const isWeb = one => ["getReader", "getWriter"].some(name => typeof one?.[name] === "function" || typeof one?.readable?.[name] === "function");
 const isRequest = one => Boolean(one?.setHeader && typeof one.abort === "function");
-const iterates = value => Boolean(value && (typeof value[asyncIterator] === "function" || typeof value[iterator] === "function"));
+const iterates = value => given(value) && (typeof value[asyncIterator] === "function" || typeof value[iterator] === "function");
 const isDestroyed = one => isNode(one) ? Boolean(one.destroyed) : null;
 // Whether all data was read or written, also if the event for it is yet to come.
 const readEnd = one => {
@@ -1040,6 +1040,14 @@ const finishedPromise = (one, options) => {
       else resolve();
     });
   });
+};
+
+// Stops a stream at the end of a block that has it with `await using`. `over`
+// names the field that tells whether the stream did all of its work.
+const disposing = (over, expected) => async function () {
+  const error = this.destroyed || this[over] ? undefined : aborted();
+  if (!this.destroyed) this.destroy(error);
+  await new Promise((resolve, reject) => finished(this, {}, failure => failure && !expected(failure, error) ? reject(failure) : resolve()));
 };
 
 // ---- pipeline
@@ -1204,7 +1212,7 @@ const pipelinePromise = (...stages) => new Promise((resolve, reject) => {
 
 function from(source, options, Class = Readable) {
   if (typeof source === "string" || Buffer.isBuffer(source)) {
-    return new Readable({objectMode: true, ...options, read() {
+    return new Class({objectMode: true, ...options, read() {
       this.push(source);
       this.push(null);
     }});
@@ -1780,6 +1788,7 @@ function repair() {
     expose(prototype, writingFields, one => one._writableState);
   }
   expose(Writable.prototype, {writableAborted}, one => one._writableState);
+  define(Writable.prototype, {[asyncDispose]: disposing("writableFinished", failure => failure.name === "AbortError")}); // A Duplex has that of Readable.
   for (const {prototype} of [Transform, PassThrough]) define(prototype, transforming);
   for (const {prototype} of [Readable, Writable]) {
     expose(prototype, sharedFields, one => sides(one).length > 0 && sides(one));
@@ -1789,6 +1798,7 @@ function repair() {
     ...answering,
     ...Object.fromEntries(Object.entries(giving).map(([name, method]) => [name, {[name](...input) { return from(method.apply(this, input)); }}[name]])),
     [asyncIterator]() { return chunks(this); },
+    [asyncDispose]: disposing("readableEnded", (failure, error) => failure === error),
     iterator(options) {
       if (options !== undefined) record(options, "options");
       return chunks(this, options);

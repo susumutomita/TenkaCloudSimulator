@@ -236,11 +236,12 @@ const branch = (stream, bytes) => {
   const reasons = new Map();
   const cancelled = deferred();
   let reading = false;
+  let last;
   const each = run => controllers.forEach((controller, at) => { if (!reasons.has(at)) run(controller, at); });
   const pull = () => {
     if (reading) return; // The chunk is for both.
     reading = true;
-    reader.read().then(({value, done}) => {
+    last = reader.read().then(({value, done}) => {
       reading = false;
       if (done) {
         each(controller => controller.close());
@@ -250,7 +251,8 @@ const branch = (stream, bytes) => {
       each(controller => controller.enqueue(value));
     }, nothing);
   };
-  reader.closed.catch(error => {
+  reader.closed.catch(async error => {
+    await last; // The chunk before the failure comes first.
     each(controller => controller.error(error));
     cancelled.resolve();
   });
@@ -342,6 +344,13 @@ set(Blob.prototype, "stream", function () {
 });
 
 set(Readable, "toWeb", readable => {
+  if (typeof readable?._readableState !== "object" && !(readable instanceof Readable)) throw coded("ERR_INVALID_ARG_TYPE", 'The "streamReadable" argument must be an stream.Readable');
+  // A source that is over has no more events. Node.js gives a cancelled stream.
+  if (readable.readable === false || readable.destroyed || readable.readableEnded) {
+    const over = new ReadableStream();
+    over.cancel();
+    return over;
+  }
   let ended = false;
   let push;
   return new ReadableStream({
@@ -368,10 +377,15 @@ set(Readable, "toWeb", readable => {
   });
 });
 
-set(Readable, "fromWeb", stream => {
+set(Readable, "fromWeb", (stream, options = {}) => {
+  if (options === null || typeof options !== "object" || Array.isArray(options)) throw coded("ERR_INVALID_ARG_TYPE", 'The "options" argument must be of type object');
+  const {highWaterMark, encoding, objectMode = false, signal} = options;
+  if (encoding !== undefined && !Buffer.isEncoding(encoding)) throw coded("ERR_INVALID_ARG_VALUE", `The property 'options.encoding' is invalid. Received ${encoding}`);
+  if (typeof objectMode !== "boolean") throw coded("ERR_INVALID_ARG_TYPE", 'The "options.objectMode" property must be of type boolean');
   const reader = stream.getReader();
   let reading = false;
   const readable = new Readable({
+    highWaterMark, encoding, objectMode, signal,
     read() {
       if (reading) return;
       reading = true;
@@ -382,9 +396,10 @@ set(Readable, "fromWeb", stream => {
   // other work run.
   const step = () => reader.read().then(({value, done}) => {
     if (readable.destroyed) return; // Or the emulator closes it twice.
-    if (readable.push(done ? null : ArrayBuffer.isView(value) ? Buffer.from(value) : value)) setImmediate(step);
+    const chunk = ArrayBuffer.isView(value) && !objectMode ? Buffer.from(value.buffer, value.byteOffset, value.byteLength) : value;
+    if (readable.push(done ? null : chunk)) setImmediate(step);
     else reading = false;
   }).catch(error => readable.destroy(error));
-  readable.on("close", () => { reader.cancel().catch(nothing); });
+  readable.on("close", () => { reader.cancel(readable.errored).catch(nothing); });
   return readable;
 });

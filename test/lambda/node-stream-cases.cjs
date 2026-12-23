@@ -10,6 +10,7 @@
 const cases = load => {
   const stream = load("node:stream"), promises = load("node:stream/promises"), consumers = load("node:stream/consumers"), events = load("node:events");
   const {Readable, Writable, Transform, PassThrough, Duplex} = stream;
+  const none = () => {};
   const wait = (time = 5) => new Promise(resolve => setTimeout(resolve, time));
   const source = (...values) => Readable.from(values);
   const bytes = (...values) => {
@@ -1391,6 +1392,22 @@ const cases = load => {
       const same = new PassThrough();
       return [...result, Duplex.from(same) === same, tell(Duplex.from(source("a"))), tell(Duplex.from(sink([])))];
     },
+    "Duplex.from text and bytes": async () => {
+      const seen = [];
+      const tell = one => [one instanceof Duplex, one.readable, one.writable, one.writableEnded, one.readableHighWaterMark];
+      for (const value of ["ab", "", Buffer.from("ab")]) {
+        const one = Duplex.from(value);
+        seen.push(tell(one), (await one.toArray()).map(chunk => [Buffer.isBuffer(chunk), String(chunk)]), one.destroyed);
+      }
+      const ended = Duplex.from("ab"), written = Duplex.from(Buffer.from("ab")), list = [];
+      follow(list, ended).resume().end();
+      follow(list, written).resume().write("c");
+      const eaten = [], both = follow(list, Duplex.from(input => { text(input).then(all => eaten.push(all)); return "answer"; }), "both ");
+      both.end("asked");
+      const answer = await text(both);
+      await wait();
+      return [...seen, list, answer, eaten];
+    },
     "Duplex.from of older streams": async () => {
       // They have no `read`. Some close in the same step as their last chunk.
       const old = events => {
@@ -1457,6 +1474,26 @@ const cases = load => {
       return [...list, tell(one), tell(last), tell(broken), tell({}), tell(null)];
     },
 
+    "a stream at the end of its block": async () => {
+      const done = one => { one.end?.("a"); one.resume?.(); return wait(); };
+      const stopped = one => { one.destroy(); return wait(); };
+      const failed = one => { one.destroy(fails("f")); return wait(); };
+      const broken = {destroy(error, callback) { callback(fails("d")); }}, kept = {autoDestroy: false};
+      const list = [];
+      for (const [make, ...ways] of [
+        [() => steps(["a"]), none, done, stopped, failed], [() => steps(["a"], kept), done], [() => steps(["a"], broken), none],
+        [() => sink([]), none, one => { one.end("a"); }, done, stopped, failed], [() => sink([], kept), done], [() => sink([], broken), none],
+        [() => new PassThrough(), none, done, one => { one.end("a"); }, stopped], [upper, one => { one.write("a"); }],
+      ]) {
+        for (const way of ways) {
+          const seen = [], one = follow(seen, make(), "", ["end", "finish", "error", "close"]);
+          const waits = way(one);
+          if (waits) await waits; // The others stop before the next tick.
+          list.push([await failure(one[Symbol.asyncDispose]()), one.destroyed, ...seen]);
+        }
+      }
+      return list;
+    },
     // ---- stream/consumers
     "consumers": async () => {
       const split = () => steps([Buffer.from([0xef, 0xbb, 0xbf, 0xe3]), Buffer.from([0x81, 0x82])]);
@@ -1525,6 +1562,48 @@ const cases = load => {
       const one = new events.EventEmitter(), controller = new AbortController(), {signal} = controller;
       setTimeout(() => controller.abort(), 1);
       return [await failure(events.once(one, "a", {signal})), one.listenerCount("a"), one.listenerCount("error"), await failure(events.once(one, "a", {signal})), await failure(events.once(one, "a", {signal: 1})), await failure(events.once({}, "a"))];
+    },
+    "events.once with a signal that aborted before the event": async () => {
+      const one = new events.EventEmitter(), first = failure(events.once(one, "a", {signal: AbortSignal.abort()}));
+      one.emit("a", 1);
+      return [await first, one.listenerCount("a")];
+    },
+    "addAbortSignal with a signal that aborted before": () => {
+      const one = new Readable({read() {}}).on("error", none);
+      return [stream.addAbortSignal(AbortSignal.abort(), one) === one, one.destroyed, show(one.errored)];
+    },
+    "chunks and encodings that a sink refuses": () => [undefined, false].flatMap(decodeStrings => {
+      const list = [], tried = (...input) => { try { return sink(list, {decodeStrings}).write(...input); } catch (error) { return show(error); } };
+      return [...[5, [1], new ArrayBuffer(2), {}, undefined].map(chunk => tried(chunk)), ...["a", Buffer.from("a")].flatMap(chunk => ["bogus", "buffer", "latin1"].map(encoding => tried(chunk, encoding))), list];
+    }),
+    "a final that calls back twice": async () => {
+      const seen = [];
+      for (const [autoDestroy, again] of [[true], [false], [true, fails("again")], [false, fails("again")]]) {
+        const list = [], one = follow(list, new Writable({autoDestroy, write(chunk, encoding, done) { done(); }, final(done) { done(); done(again); }}));
+        one.end("a", error => list.push(`end ${show(error)}`));
+        await wait();
+        seen.push([list, one.destroyed, show(one.errored)]);
+      }
+      return seen;
+    },
+    "the error of a pipeline that closes or aborts before a stage fails": async () => {
+      const seen = [];
+      for (const way of ["close", "abort", "fail"]) {
+        const controller = new AbortController(), {signal} = controller;
+        const one = new Readable({read() {}, destroy(error, done) { done(fails("source")); }}), two = new Writable({write() {}});
+        const result = failure(promises.pipeline(one, two, {signal}).catch(error => `${error.name} ${error.message}`));
+        await wait();
+        if (way === "close") two.destroy();
+        else if (way === "abort") controller.abort();
+        else two.destroy(fails("sink"));
+        seen.push(await result);
+      }
+      return seen;
+    },
+    "a pipeline whose source closes before the sink took its last chunk": async () => {
+      const list = [], one = bytes("a", "b", "c"), result = failure(promises.pipeline(one, slow(list, {highWaterMark: 1})));
+      one.once("data", () => one.emit("close"));
+      return [await result, list];
     },
     "events.once of an event target": async () => { const one = new EventTarget(); setTimeout(() => one.dispatchEvent(new Event("x")), 1); const [event] = await events.once(one, "x"); return event.type; },
     "events.on keeps every event": async () => {

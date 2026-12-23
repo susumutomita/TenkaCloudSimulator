@@ -141,6 +141,10 @@ func (r *cbContainerRun) course(ctx context.Context) {
 			break
 		}
 	}
+	if ctx.Err() == nil {
+		// The shell ends with the last command. An EXIT trap of the build runs now.
+		_, _ = r.host.Run(ctx, r.job.spec.shell, "exit\n", nil, nil)
+	}
 	if built {
 		r.phase(ctx, "UPLOAD_ARTIFACTS", func() error { return r.upload(ctx) })
 	}
@@ -175,8 +179,8 @@ func (r *cbContainerRun) prepare(ctx context.Context) error {
 	for _, notice := range slices.Concat(r.job.notices, r.job.spec.notices) {
 		r.log("%s", notice)
 	}
-	// The first script only stores the environment. Each command starts from
-	// the stored one, as commands of version 0.2 share one shell.
+	// The first script starts the shell that the commands of version 0.2 share,
+	// and stores its environment.
 	code, err := r.host.Run(ctx, r.job.spec.shell, "cd "+cbSourceDir+" && export PWD && export -p >|"+cbStateFile+"\n", env, nil)
 	if err != nil {
 		return err
@@ -188,7 +192,7 @@ func (r *cbContainerRun) prepare(ctx context.Context) error {
 }
 
 func cbSourceTree(data []byte, buildspec string) ([]BuildFile, string, error) {
-	_, spec, err := cbUnpack(data, buildspec)
+	_, spec, err := cbUnpack(data, buildspec, cbMaxContainerSpec)
 	if err != nil {
 		return nil, "", err
 	}
@@ -222,21 +226,26 @@ func cbSourceTree(data []byte, buildspec string) ([]BuildFile, string, error) {
 // request, then the project, then the buildspec.
 func (r *cbContainerRun) variables(ctx context.Context) (map[string]string, error) {
 	spec := r.job.spec
-	var all []cbVariable
+	effective := map[string]cbVariable{}
 	for _, group := range []struct {
 		kind   string
 		values map[string]string
 	}{{"PLAINTEXT", spec.variables}, {"PARAMETER_STORE", spec.parameters}, {"SECRETS_MANAGER", spec.secrets}} {
 		for name, value := range group.values {
-			all = append(all, cbVariable{name, value, group.kind})
+			effective[name] = cbVariable{name, value, group.kind}
 		}
+	}
+	for _, v := range r.job.variables {
+		effective[v.name] = v
 	}
 	env := maps.Clone(r.env)
 	if env == nil {
 		env = map[string]string{}
 	}
 	secret := map[string]bool{}
-	for _, v := range append(all, r.job.variables...) {
+	// A value that another one overrides is not read, so it cannot fail.
+	for _, name := range slices.Sorted(maps.Keys(effective)) {
+		v := effective[name]
 		value, err := v.value, error(nil)
 		switch v.kind {
 		case "", "PLAINTEXT":
@@ -245,15 +254,15 @@ func (r *cbContainerRun) variables(ctx context.Context) (map[string]string, erro
 		case "SECRETS_MANAGER":
 			value, err = r.secret(ctx, v.value)
 		default:
-			err = &BuildFailure{"CLIENT_ERROR", "the variable " + v.name + " has the unknown type " + v.kind}
+			err = &BuildFailure{"CLIENT_ERROR", "the variable " + name + " has the unknown type " + v.kind}
 		}
 		if err != nil {
 			return nil, err
 		}
-		if secret[v.name] = v.kind == "PARAMETER_STORE" || v.kind == "SECRETS_MANAGER"; secret[v.name] {
+		if secret[name] = v.kind == "PARAMETER_STORE" || v.kind == "SECRETS_MANAGER"; secret[name] {
 			r.host.Hide(value)
 		}
-		env[v.name] = value
+		env[name] = value
 	}
 	for _, name := range spec.exported {
 		if secret[name] {
@@ -325,27 +334,43 @@ func (r *cbContainerRun) commands(ctx context.Context, phase cbSpecPhase) error 
 	return failure
 }
 
-// cbCommandScript wraps one command so that it continues where the previous
-// one ended. The state is kept on every way out, so a failed command still
-// leaves the variables it set. A command may replace the EXIT trap, which is
-// why the last line stores the state as well.
+// cbCommandScript runs one command in the shell that the commands share. A
+// command can end that shell, for example with exit, or by a failure after
+// set -e. The next command then gets a new one, which continues with the
+// stored state. The state is kept on every way out, so a failed command still
+// leaves the variables it set. A command may set an EXIT trap of its own, which
+// then runs at the end of the shell, after the state is kept. __build_status
+// tells the agent the status of the command, and is no variable of the build.
 func cbCommandScript(command string, succeeding bool) string {
 	flag := "0"
 	if succeeding {
 		flag = "1"
 	}
-	return "exec 2>&1\n. " + cbStateFile + "\ncd \"$PWD\" || exit\nCODEBUILD_BUILD_SUCCEEDING=" + flag + `
-__build_state() { export PWD; export -p >|` + cbStateFile + `; }
-__build_end() { __build_state; return "$1"; }
-trap __build_state EXIT
+	return `command -v __build_state >/dev/null || {
+exec 2>&1
+__build_state() { export PWD; { export -p; set +o; } >|` + cbStateFile + `; }
+__build_exit() { set -- "$?"; __build_state; if (exit "$1"); then . ` + cbTrapFile + `; else . ` + cbTrapFile + `; fi; }
+__build_end() {
+__build_state
+{ printf 'set -- "$1" '; trap; } >|` + cbTrapsFile + `; . ` + cbTrapsFile + `
+[ "${5-} ${4-}" = "EXIT __build_exit" ] || { [ "${5-}" = EXIT ] || set -- "$1"; printf '%s\n' "${4-}" >|` + cbTrapFile + `; trap __build_exit EXIT; }
+set +a
+__build_status=$1
+}
+. ` + cbStateFile + `
+cd "$PWD" || exit
+: >|` + cbTrapFile + `
+trap __build_exit EXIT
+}
 set -a
-` + command + "\n\n__build_end \"$?\"\n"
+CODEBUILD_BUILD_SUCCEEDING=` + flag + "\n" + command + "\n\n{ __build_end \"$?\"; } 2>/dev/null\n"
 }
 
-// evaluate returns the text that a shell word expands to.
+// evaluate returns the text that a shell word expands to. The options that a
+// command set do not matter for it.
 func (r *cbContainerRun) evaluate(ctx context.Context, word string) (string, error) {
 	var out bytes.Buffer
-	code, err := r.host.Run(ctx, r.job.spec.shell, ". "+cbStateFile+"\ncd \"$PWD\" || exit\nprintf %s \""+word+"\"\n", nil, &out)
+	code, err := r.host.Run(ctx, r.job.spec.shell, ". "+cbStateFile+"\nset +eux\ncd \"$PWD\" || exit\nprintf %s \""+word+"\"\n", nil, &out)
 	if err == nil && code != 0 {
 		err = errors.New("the shell cannot evaluate " + strconv.Quote(word))
 	}
@@ -461,47 +486,98 @@ func (r *cbContainerRun) collect(ctx context.Context, spec *cbSpecArtifacts) ([]
 	if base == "." {
 		depth = 0
 	}
-	stream, err := r.host.Files(ctx, cbSourceDir)
-	if err != nil {
-		return nil, err
-	}
-	defer stream.Close()
-	var files []BuildFile
-	seen := map[string]bool{}
-	total := 0
-	for archive := tar.NewReader(stream); ; {
-		header, err := archive.Next()
-		if err == io.EOF {
-			// An engine that fails may still have written a whole archive.
-			return files, stream.Close()
-		}
+	tooLarge := &BuildFailure{"CLIENT_ERROR", "the artifacts are larger than the simulator limits of 16 MiB for a file and 256 MiB together"}
+	contents, held := map[string][]byte{}, 0
+	// members visits the files of the container. want tells if it needs the
+	// content of a regular one.
+	members := func(want func(name string, header *tar.Header) (bool, error)) error {
+		stream, err := r.host.Files(ctx, cbSourceDir)
 		if err != nil {
-			return nil, errors.New("cannot read the files of the build container")
+			return err
 		}
-		name := path.Clean(header.Name)
+		defer stream.Close()
+		for archive := tar.NewReader(stream); ; {
+			header, err := archive.Next()
+			if err == io.EOF {
+				// An engine that fails may still have written a whole archive.
+				return stream.Close()
+			}
+			if err != nil {
+				return errors.New("cannot read the files of the build container")
+			}
+			name := path.Clean(header.Name)
+			if needed, err := want(name, header); err != nil {
+				return err
+			} else if !needed {
+				continue
+			}
+			data, err := io.ReadAll(io.LimitReader(archive, cbMaxArtifact+1))
+			if err != nil {
+				return err
+			}
+			if held += len(data); len(data) > cbMaxArtifact || held > cbMaxArtifacts {
+				return tooLarge
+			}
+			contents[name] = data
+		}
+	}
+	var files []BuildFile
+	var origins []string // of the content of each file
+	seen := map[string]bool{}
+	err := members(func(origin string, header *tar.Header) (bool, error) {
+		name := origin
 		if parts := strings.SplitN(name, "/", depth+1); depth > 0 {
 			if len(parts) <= depth || !top.MatchString(strings.Join(parts[:depth], "/")) {
-				continue
+				return false, nil
 			}
 			name = parts[depth]
 		}
-		if header.Typeflag != tar.TypeReg || !matches(selected, name) || matches(excluded, name) {
-			continue
+		// The archive has a file with two names once. The second name is a link.
+		link := header.Typeflag == tar.TypeLink
+		if header.Typeflag != tar.TypeReg && !link || !matches(selected, name) || matches(excluded, name) {
+			return false, nil
 		}
 		if spec.discard {
 			name = path.Base(name)
 		}
 		if seen[name] {
-			return nil, &BuildFailure{"CLIENT_ERROR", "two artifacts have the name " + name}
+			return false, &BuildFailure{"CLIENT_ERROR", "two artifacts have the name " + name}
 		}
 		seen[name] = true
-		data, err := io.ReadAll(io.LimitReader(archive, cbMaxArtifact+1))
-		if err != nil {
+		if link {
+			origin = path.Clean(header.Linkname)
+		}
+		files, origins = append(files, BuildFile{Path: name, Mode: header.Mode}), append(origins, origin)
+		return !link, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	// The first name of a file may be no artifact. Then its content is still missing.
+	missing := map[string]bool{}
+	for _, origin := range origins {
+		if _, found := contents[origin]; !found {
+			missing[origin] = true
+		}
+	}
+	if len(missing) != 0 {
+		if err := members(func(name string, header *tar.Header) (bool, error) {
+			return missing[name] && header.Typeflag == tar.TypeReg, nil
+		}); err != nil {
 			return nil, err
 		}
-		if total += len(data); len(data) > cbMaxArtifact || total > cbMaxArtifacts {
-			return nil, &BuildFailure{"CLIENT_ERROR", "the artifacts are larger than the simulator limits of 16 MiB for a file and 256 MiB together"}
-		}
-		files = append(files, BuildFile{Path: name, Mode: header.Mode, Data: data})
 	}
+	total, kept := 0, files[:0]
+	for i, file := range files {
+		data, found := contents[origins[i]]
+		if !found {
+			continue // The link leads to no regular file.
+		}
+		if total += len(data); total > cbMaxArtifacts {
+			return nil, tooLarge
+		}
+		file.Data = data
+		kept = append(kept, file)
+	}
+	return kept, nil
 }

@@ -168,6 +168,51 @@ func TestARuntimeIsReadyWithItsExtensions(t *testing.T) {
 	})
 }
 
+func TestAnExtensionGetsTheEventOfAFasterRuntime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newFunctionRuntime(hostedFunction{})
+		w := runtimeCall(r, "POST", "/2020-01-01/extension/register", `{"events":["INVOKE"]}`, "Lambda-Extension-Name", "gauge")
+		ask := func(ctx context.Context) *httptest.ResponseRecorder {
+			return runtimeCallUntil(ctx, r, "GET", "/2020-01-01/extension/event/next", "", "Lambda-Extension-Identifier", w.Header().Get("Lambda-Extension-Identifier"))
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go func() {
+			runtimeCallUntil(ctx, r, "GET", nextEvent, "")
+			runtimeCall(r, "POST", "/2018-06-01/runtime/invocation/one/response", "1")
+			runtimeCallUntil(ctx, r, "GET", nextEvent, "")
+		}()
+		lost, lose := context.WithTimeout(ctx, time.Second)
+		defer lose()
+		ask(lost) // The connection ends before the event comes.
+		if _, ok := r.ready(ctx); !ok || !r.invoke(ctx, &functionEvent{ID: "one", Event: json.RawMessage(`{}`)}) {
+			t.Fatal("the runtime does not answer")
+		}
+		synctest.Wait()
+		ready := func() bool {
+			soon, stop := context.WithTimeout(ctx, time.Second)
+			defer stop()
+			_, ok := r.ready(soon)
+			return ok
+		}
+		if ready() {
+			t.Error("ready before the extension got its event")
+		}
+		late, stop := context.WithTimeout(ctx, time.Second)
+		defer stop()
+		if event := ask(late); !strings.Contains(event.Body.String(), `"requestId":"one"`) {
+			t.Errorf("the extension got %q", event.Body)
+		}
+		if ready() {
+			t.Error("ready while the extension works")
+		}
+		go ask(ctx)
+		if !ready() {
+			t.Error("not ready although everybody asks for an event")
+		}
+	})
+}
+
 func TestReportsToTheRuntimeAPI(t *testing.T) {
 	for want, call := range map[string][]string{
 		"Storm: no start": {"POST", "/2018-06-01/runtime/init/error", `{"errorType":"Storm","errorMessage":"no start"}`},

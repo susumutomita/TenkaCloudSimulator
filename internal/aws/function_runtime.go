@@ -39,7 +39,7 @@ type runtimeExtension struct {
 	name    string
 	invokes bool // it asked for INVOKE events
 	waiting bool
-	last    *functionEvent
+	event   *functionEvent // what it still has to get
 }
 
 // functionEvent is one invocation and its result.
@@ -118,7 +118,7 @@ func (r *functionRuntime) ready(ctx context.Context) (fault *functionFault, ok b
 
 func (r *functionRuntime) registered() bool {
 	for _, extension := range r.extensions {
-		if !extension.waiting {
+		if !extension.waiting || extension.event != nil {
 			return false
 		}
 	}
@@ -142,6 +142,11 @@ func (r *functionRuntime) invoke(ctx context.Context, event *functionEvent) bool
 		r.finish(event, nil, r.fault)
 	} else {
 		r.current = event
+		for _, extension := range r.extensions {
+			if extension.invokes {
+				extension.event = event // The runtime can be faster than an extension.
+			}
+		}
 	}
 	r.changed()
 	r.mu.Unlock()
@@ -332,11 +337,11 @@ func (r *functionRuntime) nextFor(w http.ResponseWriter, request *http.Request) 
 	}
 	var event *functionEvent
 	if !r.until(request.Context(), func() bool {
-		if !extension.invokes || r.current == nil || r.current == extension.last {
+		if extension.event == nil {
 			return false
 		}
-		event = r.current
-		extension.last, extension.waiting = event, false
+		event = extension.event
+		extension.event, extension.waiting = nil, false
 		return true
 	}) {
 		return

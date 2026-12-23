@@ -16,7 +16,11 @@ type Values struct {
 	arns       map[string]string // of resources, by logical ID
 	given      map[string]string // the texts of the parameters in the request
 	kept       []string          // the parameters whose text is unknown
+	conditions map[string]outcome
 }
+
+// outcome is the result of a condition. It is unknown until its end is reached.
+type outcome struct{ holds, known bool }
 
 // Values returns the values for one request. given holds the parameters whose
 // value the request states, and kept those that keep their previous value.
@@ -34,7 +38,14 @@ func (t *Template) Values(given map[string]string, kept []string) Values {
 			parameters[name] = text
 		}
 	}
-	return Values{template: t, parameters: parameters, given: given, kept: kept}
+	return Values{template: t, parameters: parameters, given: given, kept: kept, conditions: map[string]outcome{}}
+}
+
+// In adds the account of the stack.
+func (v Values) In(account string) Values {
+	v.parameters["AWS::AccountId"] = account
+	clear(v.conditions) // They can depend on it.
+	return v
 }
 
 // scalar returns the text of a constant as CloudFormation compares it.
@@ -115,7 +126,7 @@ func (v Values) branch(call map[string]any) (any, bool) {
 		return nil, false
 	}
 	name, _ := arguments[0].(string)
-	holds, known := v.condition(name, 0)
+	holds, known := v.condition(name)
 	if !known {
 		return nil, false
 	}
@@ -125,22 +136,29 @@ func (v Values) branch(call map[string]any) (any, bool) {
 	return arguments[2], true
 }
 
-// condition evaluates a named condition of the template.
-func (v Values) condition(name string, depth int) (holds, known bool) {
+// condition evaluates a named condition of the template, once. CloudFormation
+// refuses a circular condition. It stays unknown here.
+func (v Values) condition(name string) (holds, known bool) {
 	definition, ok := fields(v.template.document["Conditions"])[name]
-	if !ok || depth > 16 { // CloudFormation refuses a circular condition.
+	if !ok {
 		return false, false
 	}
-	return v.decide(definition, depth+1)
+	result, begun := v.conditions[name]
+	if !begun {
+		v.conditions[name] = result
+		result.holds, result.known = v.decide(definition)
+		v.conditions[name] = result
+	}
+	return result.holds, result.known
 }
 
-func (v Values) decide(value any, depth int) (holds, known bool) {
+func (v Values) decide(value any) (holds, known bool) {
 	call := fields(value)
-	if len(call) != 1 || depth > 64 {
+	if len(call) != 1 {
 		return false, false
 	}
 	if name, ok := call["Condition"].(string); ok {
-		return v.condition(name, depth)
+		return v.condition(name)
 	}
 	for function, raw := range call {
 		arguments, _ := raw.([]any)
@@ -156,14 +174,14 @@ func (v Values) decide(value any, depth int) (holds, known bool) {
 			if len(arguments) != 1 {
 				return false, false
 			}
-			holds, known = v.decide(arguments[0], depth+1)
+			holds, known = v.decide(arguments[0])
 			return !holds, known
 		case "Fn::And", "Fn::Or":
 			// One part can decide even if another part is unknown.
 			decisive := function == "Fn::Or"
 			known = len(arguments) != 0
 			for _, argument := range arguments {
-				part, ok := v.decide(argument, depth+1)
+				part, ok := v.decide(argument)
 				if ok && part == decisive {
 					return decisive, true
 				}

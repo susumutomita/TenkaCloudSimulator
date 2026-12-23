@@ -68,8 +68,8 @@ func TestARoleUsesTenkasService(t *testing.T) {
 	if got, want := <-owner.calls, []string{"us-east-1", egressTestRole, "codebuild", buildTarget + "BatchGetBuilds", `{"ids":["archive:1","archive:2"]}`}; !slices.Equal(got, want) {
 		t.Errorf("the owner got %q", got)
 	}
-	if status, _, body := send(roleCall(rolesKey, rolesSecret, buildTarget+"ListBuilds", "/", `{}`)); status != http.StatusOK || len(<-owner.calls) != 5 {
-		t.Error(status, body)
+	if status, header, body := send(roleCall(rolesKey, rolesSecret, buildTarget+"ListBuilds", "/", `{}`)); status != http.StatusOK || len(<-owner.calls) != 5 || header.Get("Content-Type") != jsonOneOne {
+		t.Error(status, header, body)
 	}
 	if c.called("ListRoles") != 2 {
 		t.Errorf("the role was looked up again: %d pages", c.called("ListRoles"))
