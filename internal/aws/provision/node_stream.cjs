@@ -936,7 +936,7 @@ const isSource = one => Boolean(one && typeof one.pipe === "function" && typeof 
 const isSink = one => Boolean(one && typeof one.write === "function" && typeof one.on === "function" && (!one._readableState || one._writableState && one._writableState.writable !== false));
 const isWeb = one => ["getReader", "getWriter"].some(name => typeof one?.[name] === "function" || typeof one?.readable?.[name] === "function");
 const isRequest = one => Boolean(one?.setHeader && typeof one.abort === "function");
-const iterates = value => Boolean(value && (typeof value[asyncIterator] === "function" || typeof value[iterator] === "function"));
+const iterates = value => given(value) && (typeof value[asyncIterator] === "function" || typeof value[iterator] === "function");
 const isDestroyed = one => isNode(one) ? Boolean(one.destroyed) : null;
 // Whether all data was read or written, also if the event for it is yet to come.
 const readEnd = one => {
@@ -1204,7 +1204,7 @@ const pipelinePromise = (...stages) => new Promise((resolve, reject) => {
 
 function from(source, options, Class = Readable) {
   if (typeof source === "string" || Buffer.isBuffer(source)) {
-    return new Readable({objectMode: true, ...options, read() {
+    return new Class({objectMode: true, ...options, read() {
       this.push(source);
       this.push(null);
     }});

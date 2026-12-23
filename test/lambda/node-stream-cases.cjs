@@ -1391,6 +1391,22 @@ const cases = load => {
       const same = new PassThrough();
       return [...result, Duplex.from(same) === same, tell(Duplex.from(source("a"))), tell(Duplex.from(sink([])))];
     },
+    "Duplex.from text and bytes": async () => {
+      const seen = [];
+      const tell = one => [one instanceof Duplex, one.readable, one.writable, one.writableEnded, one.readableHighWaterMark];
+      for (const value of ["ab", "", Buffer.from("ab")]) {
+        const one = Duplex.from(value);
+        seen.push(tell(one), (await one.toArray()).map(chunk => [Buffer.isBuffer(chunk), String(chunk)]), one.destroyed);
+      }
+      const ended = Duplex.from("ab"), written = Duplex.from(Buffer.from("ab")), list = [];
+      follow(list, ended).resume().end();
+      follow(list, written).resume().write("c");
+      const eaten = [], both = follow(list, Duplex.from(input => { text(input).then(all => eaten.push(all)); return "answer"; }), "both ");
+      both.end("asked");
+      const answer = await text(both);
+      await wait();
+      return [...seen, list, answer, eaten];
+    },
     "Duplex.from of older streams": async () => {
       // They have no `read`. Some close in the same step as their last chunk.
       const old = events => {
