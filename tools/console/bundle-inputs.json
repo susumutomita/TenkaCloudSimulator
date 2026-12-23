@@ -39880,7 +39880,7 @@
       "format": "esm"
     },
     "src/artifact-documents.jsx": {
-      "bytes": 9269,
+      "bytes": 9536,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -59318,7 +59318,7 @@
           "bytesInOutput": 3949
         },
         "src/artifact-documents.jsx": {
-          "bytesInOutput": 7411
+          "bytesInOutput": 7828
         },
         "src/artifact-documents.mjs": {
           "bytesInOutput": 2887
@@ -60413,7 +60413,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5140291
+      "bytes": 5140708
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -11110,6 +11110,8 @@ REQUIRED_MUTANTS['ArtifactDocumentCatalog'] = {
     'ReturnAnotherVersion',
 }
 REQUIRED_SOURCE_SCOPES['ArtifactDocumentCatalog'] = {
+    'internal/aws/catalog/artifact_downloads.go',
+    'internal/aws/catalog/artifact_downloads_test.go',
     'internal/aws/catalog/artifact_documents.go',
     'internal/aws/catalog/artifact_documents_test.go',
     'internal/aws/catalog/services_ops2.go',
