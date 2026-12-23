@@ -184,6 +184,11 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if q.b.spec.Model == amModel {
+		if err := q.amCollect(); err != nil {
+			return nil, err
+		}
+	}
 	if q.e.ownedPrivateRDS != nil && q.b.spec.Model == "rds" {
 		defer q.e.ownedPrivateRDS.lock(q.region, q.op.Kind)()
 	}

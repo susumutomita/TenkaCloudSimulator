@@ -62705,10 +62705,12 @@
         "ReportHoldsSelection",
         "FailedReportLeavesBucket"
       ],
-      "limits": "The finite model checks that a refused, denied, failed or other-Region request changes nothing, the per-day manual evidence quota across days, that inactive is final and read-only, that a COMPLETE report holds exactly the selected evidence and adds one object, and that a FAILED report leaves the bucket unchanged. It abstracts the HTTP wire, SQLite, the IAM evaluator, Amazon S3, frameworks, controls, evidence folders, pagination and the console; those are exercised by the native Go tests, the console unit test and the boto3 scripts, and the model is not a proof of the Go code.",
+      "limits": "The finite model checks that a refused, denied, failed or other-Region request changes nothing, the per-day manual evidence quota across days, that inactive is final and read-only, that a COMPLETE report holds exactly the selected evidence and adds one object, and that a FAILED report leaves the bucket unchanged. It abstracts the HTTP wire, SQLite, the IAM evaluator, Amazon S3, frameworks, controls, evidence folders, the collection of CloudTrail events, pagination and the console; those are exercised by the native Go tests, the console unit test and the boto3 scripts, and the model is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/auditmanager.go",
         "internal/aws/catalog/auditmanager_assessment.go",
+        "internal/aws/catalog/auditmanager_collect.go",
+        "internal/aws/catalog/auditmanager_collect_test.go",
         "internal/aws/catalog/auditmanager_evidence.go",
         "internal/aws/catalog/auditmanager_report.go",
         "internal/aws/catalog/auditmanager_test.go",

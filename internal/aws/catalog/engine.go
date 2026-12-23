@@ -566,11 +566,6 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
-		if spec.Model == amModel {
-			if _, err := db.Exec(amSchema); err != nil {
-				return nil, err
-			}
-		}
 		if spec.Model == fwModel {
 			if err := e.initFleetWise(); err != nil {
 				return nil, err
@@ -908,6 +903,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	}
 	if seen["timestream-write"] || seen["timestream-query"] {
 		if _, err := db.Exec(timeRecordSchema); err != nil {
+			return nil, err
+		}
+	}
+	if seen[amModel] {
+		if err := e.initAuditManager(); err != nil {
 			return nil, err
 		}
 	}

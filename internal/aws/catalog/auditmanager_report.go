@@ -50,7 +50,7 @@ func amDestination(r row) (uri, bucket, prefix string) {
 // amReportDocument renders the evidence selected for the assessment report
 // with the sections the "Assessment reports" page of the user guide names.
 func (q *request) amReportDocument(tx *sql.Tx, r row, report amReport) ([]byte, error) {
-	rows, err := tx.QueryContext(q.ctx, `SELECT f.id, f.control_set, f.control, f.control_name, f.day, e.id, e.time_ms, e.kind, e.value
+	rows, err := tx.QueryContext(q.ctx, `SELECT f.control_set, f.control, f.control_name, f.day, `+amEvidenceColumns+`
 		FROM aws_auditmanager_evidence e JOIN aws_auditmanager_folders f ON f.id=e.folder
 		WHERE f.assessment=? AND e.selected=1 ORDER BY f.control_set, f.control, f.seq, e.seq`, r.ARN)
 	if err != nil {
@@ -61,9 +61,9 @@ func (q *request) amReportDocument(tx *sql.Tx, r row, report amReport) ([]byte, 
 	var set, control, folder map[string]any
 	selected, controls := 0, 0
 	for rows.Next() {
-		var folderID, setName, controlID, controlName, day, id, kind, value string
-		var at int64
-		if err := rows.Scan(&folderID, &setName, &controlID, &controlName, &day, &id, &at, &kind, &value); err != nil {
+		var setName, controlID, controlName, day string
+		var item amEvidence
+		if err := rows.Scan(append([]any{&setName, &controlID, &controlName, &day}, item.columns()...)...); err != nil {
 			return nil, err
 		}
 		if set == nil || set["name"] != setName {
@@ -75,15 +75,22 @@ func (q *request) amReportDocument(tx *sql.Tx, r row, report amReport) ([]byte, 
 			set["controls"], folder = append(set["controls"].([]any), control), nil
 			controls++
 		}
-		if folder == nil || folder["id"] != folderID {
-			folder = map[string]any{"id": folderID, "name": day, "evidence": []any{}}
+		if folder == nil || folder["id"] != item.folder {
+			folder = map[string]any{"id": item.folder, "name": day, "evidence": []any{}}
 			control["evidenceFolders"] = append(control["evidenceFolders"].([]any), folder)
 		}
-		evidence := map[string]any{"id": id, "time": amStamp(at), "dataSource": "Manual", "evidenceByType": "Manual", "complianceCheck": "Inconclusive", "awsAccountId": q.e.cfg.Account}
-		if kind == "s3" {
-			evidence["s3ResourcePath"] = value
-		} else {
-			evidence["textResponse"] = value
+		evidence, event, err := item.describe(q.e.cfg.Account)
+		if err != nil {
+			return nil, err
+		}
+		evidence["complianceCheck"] = "Inconclusive"
+		switch {
+		case event != nil:
+			evidence["cloudTrailEvent"] = event
+		case item.kind == "s3":
+			evidence["s3ResourcePath"] = item.value
+		default:
+			evidence["textResponse"] = item.value
 		}
 		folder["evidence"] = append(folder["evidence"].([]any), evidence)
 		control["assessmentReportSelection"] = control["assessmentReportSelection"].(int) + 1
