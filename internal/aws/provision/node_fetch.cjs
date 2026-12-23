@@ -30,7 +30,7 @@ const readable = text => {
 
 // What Node.js encodes in the parts of an address. encodeURIComponent keeps "'".
 const inPath = /[^!-~]+|["<>^`{}]/g, inQuery = /[^!-~]+|["<>']/g, inHash = /[^!-~]+|["<>`]/g;
-const encode = (part, unsafe) => part.replace(unsafe, text => encodeURIComponent(text).replace("'", "%27"));
+const encode = (part, unsafe) => part.replace(unsafe, text => encodeURIComponent(text).replace(/'/g, "%27"));
 
 // A part of the name of a host in ASCII (Punycode, RFC 3492).
 const ascii = label => {
