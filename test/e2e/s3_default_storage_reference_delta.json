@@ -102,7 +102,7 @@
       "head",
       "description"
     ],
-    "0efa6ab6570ea0172d289e8f20d47983920efddc7f6404e0e9700de64378bec2",
+    "5f73572e7e511016f7668d4f772c390da328fe51da1f70b5987ae0c2bbf02d38",
     true,
     "**Static examples below are sample documentation, not your current state.** Click **Test Request**, then **Send** to execute this operation. The client shows the live HTTP status, headers and body. Requires s3:GetObject. Returns ETag, Last-Modified, Content-Type and Content-Length.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission."
   ],
@@ -125,7 +125,7 @@
       "get",
       "description"
     ],
-    "05d595ff1f3008cf0cd18b6efaa41936edee3413c34fb665fdc9f5e2bcceb3ae",
+    "d46a1b9ea1ce7afb4e073b0ed452836d5e018c1177f6586b550ac8203ed64a70",
     true,
     "**Static examples below are sample documentation, not your current state.** Click **Test Request**, then **Send** to execute this operation. The client shows the live HTTP status, headers and body. Requires s3:GetObject. Supports a single standard HTTP byte range and ETag conditions.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission. Multipart subset: uploadId selects ListParts with optional pagination."
   ],

@@ -250,6 +250,9 @@ func (g *Gateway) s3Decisions(r *http.Request, principal string, sdk bool) (func
 func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 	// Random: the event history keeps request IDs across restarts.
 	w.Header().Set("x-amz-request-id", rand.Text()[:16])
+	// Before any branch: saved bytes and names are never part of the console origin.
+	w.Header().Set("Content-Security-Policy", s3ObjectPolicy)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if a := r.Header.Get("Authorization"); a != "" {
 		_, credential, ok := strings.Cut(a, "Credential=")
 		key, _, _ := strings.Cut(credential, "/")
@@ -818,28 +821,20 @@ func (g *Gateway) object(w http.ResponseWriter, r *http.Request, name, key strin
 				r.Header.Set("If-Match", obj.ETag)
 			}
 		}
+		if mode == "" {
+			obj.Attributes.Checksum = nil
+		}
+		answer := s3ObjectWriter{w, obj.Attributes, r.Header.Get("Authorization") != ""}
 		if none := r.Header.Get("If-None-Match"); none == "*" || none == obj.ETag {
-			w.WriteHeader(304)
+			answer.WriteHeader(304)
 			return
 		}
 		if value := r.Header.Get("Range"); value != "" && !validRange(value, obj.Size) {
 			fail(w, r, "InvalidRange", "Only a valid single byte range is supported.")
 			return
 		}
-		// Serve downloaded data as an attachment. User HTML is never part of the console origin.
-		// Only a browser needs this and the server's no-store: a client which signs
-		// its requests would take both for metadata that was saved with the object.
 		w.Header().Set("Content-Type", obj.ContentType)
-		if r.Header.Get("Authorization") == "" {
-			w.Header().Set("Content-Disposition", "attachment")
-		} else {
-			w.Header().Del("Cache-Control")
-		}
-		obj.Attributes.writeMetadata(w.Header())
-		if mode == "" {
-			obj.Attributes.Checksum = nil
-		}
-		http.ServeContent(s3ObjectWriter{w, obj.Size, obj.Attributes.Checksum}, r, key, obj.Modified, bytes.NewReader(obj.Data))
+		http.ServeContent(answer, r, key, obj.Modified, bytes.NewReader(obj.Data))
 	case "DELETE":
 		obj, err := g.S3.DeleteContext(r.Context(), name, key, r.URL.Query().Get("versionId"))
 		if err != nil {

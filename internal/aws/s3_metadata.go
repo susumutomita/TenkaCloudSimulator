@@ -2,7 +2,6 @@ package aws
 
 import (
 	"encoding/json"
-	"fmt"
 	"mime"
 	"net/http"
 	"strconv"
@@ -17,8 +16,9 @@ const (
 	// to 2 KB each, counted over the UTF-8 bytes of the names and values.
 	s3MetadataBytes = 2 << 10
 	s3UserMetadata  = "x-amz-meta-"
-	// A saved Content-Disposition can ask a browser to open the object. It then
-	// opens in an origin of its own, without scripts, forms or subresources.
+	// Every S3 answer has this policy instead of the console's. A browser also
+	// updates a cached answer with the headers of a 304. Whatever it opens has an
+	// origin of its own, without scripts, forms or subresources.
 	s3ObjectPolicy = "sandbox; default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
@@ -96,14 +96,8 @@ func s3DecodeMetadata(raw string) string {
 	return text
 }
 
-// writeMetadata adds the saved metadata to a GetObject or HeadObject answer.
-func (a s3Attributes) writeMetadata(h http.Header) {
-	for name, value := range a.System {
-		h.Set(name, value)
-	}
-	if a.System["Content-Disposition"] != "" {
-		h.Set("Content-Security-Policy", s3ObjectPolicy)
-	}
+// writeUserMetadata adds the saved user-defined metadata to an object answer.
+func (a s3Attributes) writeUserMetadata(h http.Header) {
 	missing := 0
 	for name, value := range a.User {
 		if strings.ContainsFunc(value, func(c rune) bool { return c < ' ' && c != '\t' || c == 0x7f }) {
@@ -123,24 +117,36 @@ func (a s3Attributes) writeMetadata(h http.Header) {
 }
 
 // s3ObjectWriter completes the headers of an object answer when its status is
-// known. Only a whole body has the saved checksum: SDKs would verify the bytes
-// of a range against it.
+// known, so that a 304 and a whole body follow the same rules.
 type s3ObjectWriter struct {
 	http.ResponseWriter
-	size     int
-	checksum *s3Checksum
+	attributes s3Attributes
+	// signed is a request with an Authorization header, which a browser sends for
+	// no navigation or subresource. Only such a client gets the system metadata:
+	// a browser downloads every object, decodes nothing and keeps no copy.
+	signed bool
 }
 
 func (w s3ObjectWriter) WriteHeader(status int) {
-	// ServeContent leaves the length out when a Content-Encoding is set.
+	h := w.Header()
+	if !w.signed {
+		h.Set("Content-Disposition", "attachment")
+	}
 	switch status {
 	case http.StatusOK:
-		w.Header().Set("Content-Length", strconv.Itoa(w.size))
-		w.checksum.writeHeaders(w.Header())
+		// SDKs would verify the bytes of a range against the checksum of the body.
+		w.attributes.Checksum.writeHeaders(h)
+		fallthrough
 	case http.StatusPartialContent:
-		var first, last int
-		if n, _ := fmt.Sscanf(w.Header().Get("Content-Range"), "bytes %d-%d/", &first, &last); n == 2 {
-			w.Header().Set("Content-Length", strconv.Itoa(last-first+1))
+		w.attributes.writeUserMetadata(h)
+		fallthrough
+	case http.StatusNotModified:
+		if w.signed {
+			h.Del("Cache-Control")
+			h.Set("Vary", "Authorization")
+			for name, value := range w.attributes.System {
+				h.Set(name, value)
+			}
 		}
 	}
 	w.ResponseWriter.WriteHeader(status)

@@ -7,6 +7,8 @@ import base64
 import io
 import json
 import tempfile
+import urllib.error
+import urllib.request
 
 from aws_catalog import Team, refused
 
@@ -130,6 +132,23 @@ def participant(team, s3):
     assert s3.head_object(Bucket=BUCKET, Key='report')['Metadata'] == {'v': '2'}
 
 
+def unsigned(team, s3):
+    """A browser signs nothing: it never gets the saved headers, nor the policy of the console."""
+    etag = s3.put_object(Bucket=BUCKET, Key='page.html', Body=b'<script src="evil.js"></script>', ContentType='text/html',
+                         ContentDisposition='inline', CacheControl='max-age=600', ContentEncoding='gzip')['ETag']
+    for status, headers in ((200, {}), (206, {'Range': 'bytes=0-3'}), (304, {'If-None-Match': etag}), (412, {'If-Match': '"x"'}), (416, {'Range': 'bytes=99-'})):
+        request = urllib.request.Request(f'{team.endpoint}/{BUCKET}/page.html', headers={'X-Simulator-Token': team.token, **headers})
+        try:
+            answer = urllib.request.urlopen(request)
+        except urllib.error.HTTPError as error:
+            answer = error
+        with answer:
+            got = answer.headers
+        assert answer.status == status and got['Content-Security-Policy'].startswith("sandbox; default-src 'none'"), (status, answer.status, got)
+        assert got['Cache-Control'] == 'no-store' and got['X-Content-Type-Options'] == 'nosniff' and got['Content-Encoding'] is None, got
+        assert got['Content-Disposition'] == ('attachment' if status < 400 else None), got
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='tenkacloud-s3-default-') as directory:
         team = Team(directory)
@@ -141,6 +160,7 @@ def main():
             for check in (transfers, copies, listing, batches):
                 check(s3)
             participant(team, s3)
+            unsigned(team, s3)
             before = s3.head_object(Bucket=BUCKET, Key='large', ChecksumMode='ENABLED')
             team.stop()
             team.start()

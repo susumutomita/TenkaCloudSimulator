@@ -2,11 +2,15 @@ package aws
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
+
+const s3TestSignature = "AWS4-HMAC-SHA256 Credential=TCSIMTEST/20261223/us-east-1/s3/aws4_request, SignedHeaders=host, Signature=local"
 
 // The checksum and metadata of a version, copies of it, and batch deletes, with
 // one principal who may write but not read the source or delete one key.
@@ -36,9 +40,9 @@ func TestS3ObjectAttributesCopyAndBatchDelete(t *testing.T) {
 	put := c.ok("PUT", key, digits, h("X-Amz-Checksum-Crc64nvme", "rosUhgp5mIg=", "Content-Type", "text/plain", "Cache-Control", "max-age=60",
 		"Content-Disposition", "inline", "Content-Encoding", "gzip", "X-Amz-Meta-Team", "red", "X-Amz-Meta-Nonascii", "ÄMÄZÕÑ S3"))
 	want(put.Header(), "X-Amz-Checksum-Crc64nvme", "rosUhgp5mIg=", "X-Amz-Checksum-Type", "FULL_OBJECT")
-	whole := c.ok("GET", key, "", h(mode, "ENABLED"))
+	whole := c.ok("GET", key, "", h(mode, "ENABLED", "Authorization", s3TestSignature))
 	want(whole.Header(), "X-Amz-Checksum-Crc64nvme", "rosUhgp5mIg=", "Content-Length", "9", "Cache-Control", "max-age=60", "Content-Disposition", "inline",
-		"Content-Encoding", "gzip", "Content-Security-Policy", s3ObjectPolicy, "x-amz-meta-team", "red", "x-amz-meta-nonascii", "=?UTF-8?B?w4PChE3Dg8KEWsODwpXDg8KRIFMz?=")
+		"Content-Encoding", "gzip", "x-amz-meta-team", "red", "x-amz-meta-nonascii", "=?UTF-8?B?w4PChE3Dg8KEWsODwpXDg8KRIFMz?=")
 	want(c.ok("HEAD", key, "", nil).Header(), "X-Amz-Checksum-Crc64nvme", "", "x-amz-meta-team", "red")
 	if part := c.send("GET", key, "", h(mode, "ENABLED", "Range", "bytes=1-2")); part.Code != 206 || part.Body.String() != "23" || part.Header().Get("X-Amz-Checksum-Crc64nvme") != "" {
 		t.Fatalf("range = %d %q %v", part.Code, part.Body, part.Header())
@@ -47,7 +51,7 @@ func TestS3ObjectAttributesCopyAndBatchDelete(t *testing.T) {
 
 	copied := func(source string, pairs ...string) (*http.Header, string) {
 		w := c.ok("PUT", "/versions-test/b", "", h(append(pairs, "X-Amz-Copy-Source", source)...))
-		headers := c.ok("GET", "/versions-test/b", "", h(mode, "ENABLED")).Header()
+		headers := c.ok("GET", "/versions-test/b", "", h(mode, "ENABLED", "Authorization", s3TestSignature)).Header()
 		if w.Header().Get("X-Amz-Copy-Source-Version-Id") != put.Header().Get("X-Amz-Version-Id") || w.Header().Get("X-Amz-Version-Id") != headers.Get("X-Amz-Version-Id") {
 			t.Fatalf("copy versions = %v", w.Header())
 		}
@@ -94,6 +98,80 @@ func TestS3ObjectAttributesCopyAndBatchDelete(t *testing.T) {
 	c.refused("POST", "/versions-test?delete", `<Delete><Object><Key>a</Key></Object></Delete>`, nil, 400, "InvalidRequest")
 	if page := c.ok("GET", "/versions-test?max-keys=1&delimiter=/", "", nil).Body.String(); !strings.Contains(page, "<Marker></Marker>") || !strings.Contains(page, "<NextMarker>a</NextMarker>") || strings.Contains(page, "KeyCount") {
 		t.Fatal(page)
+	}
+}
+
+// Whatever a writer saves, no answer of any status lets a browser render, decode
+// or keep an object. A 304 matters as much as a 200: it updates a cached answer.
+func TestS3AnswersNeverJoinTheConsoleOrigin(t *testing.T) {
+	db, store := s3TestState(t)
+	s3Enable(t, store, "Enabled")
+	ids := core.NewIdentities(db)
+	if err := ids.Set("nobody", core.Policy{Version: "2012-10-17", Statement: core.Statements{{Effect: "Deny", Action: core.StringList{"s3:*"}, Resource: core.StringList{"*"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	g := &Gateway{Store: db, S3: store, Identities: ids}
+	send := func(method, path string, signed bool, pairs ...string) *httptest.ResponseRecorder {
+		r, w := httptest.NewRequest(method, path, strings.NewReader("")), httptest.NewRecorder()
+		if method == "PUT" {
+			r = httptest.NewRequest(method, path, strings.NewReader("<script src=/versions-test/evil.js></script>"))
+		}
+		for i := 0; i < len(pairs); i += 2 {
+			r.Header.Set(pairs[i], pairs[i+1])
+		}
+		if signed {
+			r.Header.Set("Authorization", s3TestSignature)
+		}
+		// These are the defaults of the server for every path of its origin.
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Security-Policy", "script-src 'self'; sandbox allow-scripts allow-same-origin")
+		g.ServeHTTP(w, r)
+		return w
+	}
+	const page, old, future = "/versions-test/a.html", "Mon, 01 Jan 2001 00:00:00 GMT", "Fri, 01 Jan 2100 00:00:00 GMT"
+	system := []string{"Cache-Control", "max-age=600", "Content-Disposition", "inline", "Content-Encoding", "gzip", "Content-Language", "ja", "Expires", future}
+	put := send("PUT", page, false, append(system, "Content-Type", "text/html")...)
+	etag := put.Header().Get("ETag")
+	marker := send("DELETE", "/versions-test/gone", false).Header().Get("X-Amz-Version-Id")
+	for _, test := range []struct {
+		status       int
+		method, path string
+		pairs        []string
+	}{
+		{200, "PUT", page, append(system, "Content-Type", "text/html")},
+		{200, "GET", page, nil}, {200, "HEAD", page, nil}, {206, "GET", page, []string{"Range", "bytes=0-3"}},
+		{304, "GET", page, []string{"If-None-Match", etag}}, {304, "HEAD", page, []string{"If-None-Match", "*"}}, {304, "GET", page, []string{"If-Modified-Since", future}},
+		{412, "GET", page, []string{"If-Match", `"other"`}}, {412, "GET", page, []string{"If-Unmodified-Since", old}}, {416, "GET", page, []string{"Range", "bytes=999-"}},
+		{404, "GET", "/versions-test/none", nil}, {404, "GET", "/versions-test/gone", nil}, {405, "GET", "/versions-test/gone?versionId=" + marker, nil},
+		{403, "GET", page, []string{"X-Simulator-Principal", "nobody"}}, {501, "GET", page + "?response-content-type=text/html", nil}, {400, "GET", page + "?versionId=", nil},
+		{204, "DELETE", "/versions-test/none", nil},
+	} {
+		for _, signed := range []bool{false, true} {
+			w := send(test.method, test.path, signed, test.pairs...)
+			if w.Code != test.status || w.Header().Get("Content-Security-Policy") != s3ObjectPolicy || w.Header().Get("X-Content-Type-Options") != "nosniff" {
+				t.Errorf("%d %s %s signed=%t: %d %v", test.status, test.method, test.path, signed, w.Code, w.Header())
+			}
+			object := test.method != "PUT" && slices.Contains([]int{200, 206, 304}, w.Code)
+			for i := 0; i < len(system); i += 2 {
+				want := ""
+				switch {
+				case signed && object:
+					want = system[i+1]
+				case system[i] == "Cache-Control":
+					want = "no-store"
+				case system[i] == "Content-Disposition" && object:
+					want = "attachment"
+				}
+				got := w.Header().Get(system[i])
+				// ServeContent answers a failed date condition itself, as a download.
+				if got != want && !(got == "attachment" && w.Code == 412 && !signed) {
+					t.Errorf("%d %s %s %v signed=%t: %s = %q, want %q", test.status, test.method, test.path, test.pairs, signed, system[i], got, want)
+				}
+			}
+			if vary := w.Header().Get("Vary"); (vary == "Authorization") != (signed && object) {
+				t.Errorf("%d %s signed=%t: Vary = %q", test.status, test.path, signed, vary)
+			}
+		}
 	}
 }
 
