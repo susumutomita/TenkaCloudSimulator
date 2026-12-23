@@ -175,7 +175,7 @@ func TestDocDBClusterInstanceAndSnapshotLifecycleOverTheWire(t *testing.T) {
 	}
 	h.now = h.now.Add(docdbTransition())
 	removed := h.docdb("DeleteDBClusterSnapshot", "DBClusterSnapshotIdentifier", "SNAP-1").result(t, "DeleteDBClusterSnapshot")
-	if nodeText(removed, "DBClusterSnapshot", "DBClusterSnapshotIdentifier") != "snap-1" {
+	if nodeText(removed, "DBClusterSnapshot", "DBClusterSnapshotIdentifier") != "snap-1" || nodeText(removed, "DBClusterSnapshot", "Status") != "available" {
 		t.Fatalf("delete snapshot %v", removed)
 	}
 	expectFault(t, h.docdb("DescribeDBClusterSnapshots", "DBClusterSnapshotIdentifier", "snap-1"), 404, "DBClusterSnapshotNotFoundFault")

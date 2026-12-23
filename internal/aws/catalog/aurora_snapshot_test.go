@@ -91,13 +91,17 @@ func TestAuroraSnapshotHoldsAndRestoresTheSQLData(t *testing.T) {
 	// The key of an encrypted snapshot must be usable.
 	inject(t, h.db, `UPDATE aws_catalog_resources SET document=json_set(document,'$.StorageEncrypted',json('true'),'$.KmsKeyId','key-1') WHERE name='last'`)
 	expectQuery(t, restore("third", "last"), 400, "KMSKeyNotAccessibleFault")
-	h.engine.cfg.KMSKey = func(_ context.Context, _ *sql.Tx, _, key string) (string, bool, bool, error) {
+	h.engine.cfg.KMSKeyOrAlias = func(_ context.Context, _ *sql.Tx, _, key string) (string, bool, bool, error) {
 		return key, key == "key-1", true, nil
 	}
 	if got := restore("third", "last").result(t, "RestoreDBClusterFromSnapshot").get("DBCluster"); nodeText(got, "StorageEncrypted") != "true" || nodeText(got, "KmsKeyId") != "key-1" {
 		t.Fatalf("restored encryption settings %+v", got)
 	}
+	// The final snapshot of a cluster whose key is unusable is refused.
+	h.query("CreateDBCluster", "DBClusterIdentifier", "keyless", "Engine", "aurora-mysql", "MasterUsername", "admin", "KmsKeyId", "alias/x").result(t, "CreateDBCluster")
 	open("third")
+	expectQuery(t, h.query("DeleteDBCluster", "DBClusterIdentifier", "keyless", "FinalDBSnapshotIdentifier", "f"), 400, "KMSKeyNotAccessibleFault")
+	h.query("DeleteDBCluster", "DBClusterIdentifier", "keyless", "SkipFinalSnapshot", "true").result(t, "DeleteDBCluster")
 	reads("third", "[[map[stringValue:りんご]] [map[stringValue:later]]]")
 
 	// Changed data and a snapshot of an earlier release are refused as they are.
@@ -105,7 +109,9 @@ func TestAuroraSnapshotHoldsAndRestoresTheSQLData(t *testing.T) {
 	expectRefusal(t, restore("fourth", "last"), 400, "InvalidDBClusterSnapshotStateFault", "damaged")
 	inject(t, h.db, `UPDATE aws_catalog_resources SET document=json_remove(document,'$.SimulatorAuroraData') WHERE name='last'`)
 	expectRefusal(t, h.query("CopyDBClusterSnapshot", "SourceDBClusterSnapshotIdentifier", "last", "TargetDBClusterSnapshotIdentifier", "copy"), 400, "InvalidDBClusterSnapshotStateFault", "no SQL data")
-	h.query("DeleteDBClusterSnapshot", "DBClusterSnapshotIdentifier", "last").result(t, "DeleteDBClusterSnapshot")
+	if got := h.query("DeleteDBClusterSnapshot", "DBClusterSnapshotIdentifier", "last").result(t, "DeleteDBClusterSnapshot"); nodeText(got, "DBClusterSnapshot", "Status") != "available" {
+		t.Fatalf("deleted snapshot %+v", got)
+	}
 	if n := rows("aws_aurora_sql_tables WHERE cluster_seq NOT IN (SELECT seq FROM aws_catalog_resources WHERE kind='dbCluster')"); n != 0 {
 		t.Fatalf("%d tables of deleted snapshots and clusters remain", n)
 	}

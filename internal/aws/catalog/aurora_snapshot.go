@@ -176,6 +176,13 @@ func (q *request) rdsFinalClusterSnapshot(tx *sql.Tx, cluster row) error {
 	if !given {
 		return nil
 	}
+	// A snapshot whose key cannot be used could not be restored, and the delete
+	// takes the only other copy of the data.
+	if auroraTracked(cluster.Document) {
+		if err := q.auroraKeyUsable(tx, cluster); err != nil {
+			return err
+		}
+	}
 	one := *q
 	one.op = &Op{Name: "CreateDBClusterSnapshot", Kind: Create, Resource: "dbClusterSnapshot"}
 	one.official = q.b.model.Operations[one.op.Name]
@@ -224,7 +231,7 @@ func (q *request) auroraHeldSnapshot(tx *sql.Tx, member string) (row, error) {
 	if status != "available" {
 		return row{}, auroraSnapshotState("The DB cluster snapshot %s is %s, not available.", snapshot.Name, status)
 	}
-	if err := q.auroraSnapshotKey(tx, snapshot); err != nil {
+	if err := q.auroraKeyUsable(tx, snapshot); err != nil {
 		return row{}, err
 	}
 	held, _ := stored.(map[string]any)
@@ -240,15 +247,18 @@ func (q *request) auroraHeldSnapshot(tx *sql.Tx, member string) (row, error) {
 	return snapshot, nil
 }
 
-// auroraSnapshotKey requires the customer managed key of an encrypted snapshot
-// to be usable, as a real restore or copy would. The key encrypts nothing here.
-func (q *request) auroraSnapshotKey(tx *sql.Tx, snapshot row) error {
-	key, named := snapshot.Document["KmsKeyId"].(string)
-	if !named {
+// auroraKeyUsable requires the customer managed key that a cluster or a snapshot
+// names to be usable, as a real final snapshot, restore or copy would. The key
+// encrypts nothing here. The AWS managed key of Amazon RDS, which is also the
+// key of an encrypted cluster that names none, cannot be disabled.
+func (q *request) auroraKeyUsable(tx *sql.Tx, r row) error {
+	const managed = "alias/aws/rds"
+	key, _ := r.Document["KmsKeyId"].(string)
+	if key == "" || key == managed || key == "arn:aws:kms:"+q.region+":"+q.e.cfg.Account+":"+managed {
 		return nil
 	}
-	if q.e.cfg.KMSKey != nil {
-		_, exists, enabled, err := q.e.cfg.KMSKey(q.ctx, tx, q.region, key)
+	if q.e.cfg.KMSKeyOrAlias != nil {
+		_, exists, enabled, err := q.e.cfg.KMSKeyOrAlias(q.ctx, tx, q.region, key)
 		if err != nil {
 			return err
 		}
@@ -256,7 +266,7 @@ func (q *request) auroraSnapshotKey(tx *sql.Tx, snapshot row) error {
 			return nil
 		}
 	}
-	return &fault{kind: "validation", code: "KMSKeyNotAccessibleFault", message: fmt.Sprintf("The KMS key %s of the DB cluster snapshot %s is not an enabled key of this Region. The simulator resolves a key ID or a key ARN, not an alias.", key, snapshot.Name)}
+	return &fault{kind: "validation", code: "KMSKeyNotAccessibleFault", message: fmt.Sprintf("The KMS key %s of %s is not an enabled key of this Region.", key, r.Name)}
 }
 
 func auroraCopySnapshotInput(input map[string]any) error {

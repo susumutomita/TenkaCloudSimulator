@@ -208,6 +208,8 @@ type Config struct {
 	// for zonal shifts.
 	ZonalShiftResources func(ctx context.Context, tx *sql.Tx, region string) ([]ZonalResource, error)
 	KMSKey              func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
+	// KMSKeyOrAlias is KMSKey that also resolves a customer alias.
+	KMSKeyOrAlias func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
 	// AppFlowTransfer copies S3 objects for an on-demand AppFlow run inside the caller's transaction.
 	AppFlowTransfer func(context.Context, *sql.Tx, AppFlowCopy) (AppFlowCopied, error)
 
