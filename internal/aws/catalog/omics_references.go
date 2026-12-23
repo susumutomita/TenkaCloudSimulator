@@ -30,6 +30,11 @@ CREATE TABLE IF NOT EXISTS aws_omics_reference_content(
  region TEXT NOT NULL,
  source BLOB NOT NULL,
  fai BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS aws_omics_read_set_content(
+ arn TEXT NOT NULL,
+ file TEXT NOT NULL,
+ data BLOB NOT NULL,
+ PRIMARY KEY(arn, file));
 `
 
 const (
@@ -49,8 +54,8 @@ const (
 	omicsDefaultPage       = 100
 )
 
-// OmicsObjectRequest asks the trusted bridge for one S3 object, read with the
-// permissions of the import role.
+// OmicsObjectRequest names one S3 object that the trusted bridge reads with
+// the permissions of an import role, or writes with those of an export role.
 type OmicsObjectRequest struct {
 	Region, RoleARN, Bucket, Key string
 	MaxBytes                     int
@@ -81,6 +86,10 @@ func omicsInvalid(format string, args ...any) error {
 
 func omicsMissing(what, id string) error {
 	return &fault{kind: "notfound", code: "ResourceNotFoundException", message: fmt.Sprintf("The %s %s does not exist.", what, id)}
+}
+
+func omicsConflict(message string) error {
+	return &fault{kind: "conflict", code: "ConflictException", message: message}
 }
 
 // omicsMessage fits a job status message to the modeled 1 to 127 characters.
@@ -235,23 +244,36 @@ func omicsSources(input map[string]any) ([]omicsSource, error) {
 	var out []omicsSource
 	for _, raw := range omicsList(input["sources"]) {
 		item, _ := raw.(map[string]any)
-		file := dataText(item["sourceFile"])
-		match := omicsS3URI.FindStringSubmatch(file)
-		if match == nil || len(match[2]) > 1024 {
-			return nil, omicsInvalid("sourceFile must be an S3 URI such as s3://bucket/key.")
+		s := omicsSource{file: dataText(item["sourceFile"]), name: dataText(item["name"]), description: dataText(item["description"]), given: item}
+		var err error
+		if s.bucket, s.key, err = omicsSourceFile("sourceFile", s.file); err != nil {
+			return nil, err
 		}
-		s := omicsSource{file: file, name: dataText(item["name"]), description: dataText(item["description"]), bucket: match[1], key: match[2], tags: map[string]string{}, given: item}
-		if tags, ok := item["tags"].(map[string]any); ok {
-			for k, v := range tags {
-				s.tags[k] = dataText(v)
-			}
-			if err := omicsCheckTags(s.tags); err != nil {
-				return nil, err
-			}
+		if s.tags, err = omicsSourceTags(item); err != nil {
+			return nil, err
 		}
 		out = append(out, s)
 	}
 	return out, nil
+}
+
+// omicsSourceFile splits the S3 URI of a source file into bucket and key.
+func omicsSourceFile(member, uri string) (string, string, error) {
+	match := omicsS3URI.FindStringSubmatch(uri)
+	if match == nil || len(match[2]) > 1024 {
+		return "", "", omicsInvalid("%s must be an S3 URI such as s3://bucket/key.", member)
+	}
+	return match[1], match[2], nil
+}
+
+// omicsSourceTags reads the tags a source gives to what it is imported as.
+func omicsSourceTags(source map[string]any) (map[string]string, error) {
+	tags := map[string]string{}
+	given, _ := source["tags"].(map[string]any)
+	for k, v := range given {
+		tags[k] = dataText(v)
+	}
+	return tags, omicsCheckTags(tags)
 }
 
 func omicsControl(r rune) bool { return r < 0x20 || r == 0x7f }
@@ -272,19 +294,14 @@ func omicsCheckTags(tags map[string]string) error {
 	return nil
 }
 
-// omicsTagCheck guards the tag operations: import jobs have no ARN in AWS,
-// so the row a job is stored as is never a tagging target.
+// omicsTagCheck guards the tag operations: import and export jobs have no ARN
+// in AWS, so the row a job is stored as is never a tagging target.
 func omicsTagCheck(input map[string]any) error {
-	if strings.Contains(dataText(input["resourceArn"]), "/importJob/") {
+	if arn := dataText(input["resourceArn"]); strings.Contains(arn, "/importJob/") || strings.Contains(arn, "/exportJob/") {
 		return &fault{kind: "notfound", code: "ResourceNotFoundException", message: "The resource " + dataText(input["resourceArn"]) + " does not exist."}
 	}
-	tags := map[string]string{}
-	if given, ok := input["tags"].(map[string]any); ok {
-		for k, v := range given {
-			tags[k] = dataText(v)
-		}
-	}
-	return omicsCheckTags(tags)
+	_, err := omicsSourceTags(input)
+	return err
 }
 
 // omicsRole parses the import role, which must be a role of this account.
@@ -334,31 +351,17 @@ func omicsStartImport(q *request) (map[string]any, error) {
 	if q.e.cfg.OmicsObject == nil {
 		return nil, omicsInvalid("This simulator has no local S3 store attached.")
 	}
-	token := dataText(q.input["clientToken"])
-	request := fingerprint(q.input, "clientToken")
 	var out map[string]any
 	err = q.commit(func(tx *sql.Tx) error {
 		store, err := q.omicsStoreRow(tx, storeID)
 		if err != nil {
 			return err
 		}
-		if token != "" {
-			jobs, err := list(tx, omicsModel, q.region, omicsJobKind, store.ID)
-			if err != nil {
-				return err
-			}
-			cutoff := q.now().Add(-time.Duration(idempotencyLifetime) * time.Second)
-			for _, job := range jobs {
-				created, _ := time.Parse(time.RFC3339Nano, dataText(job.Document["creationTime"]))
-				if job.Document["clientToken"] != token || !created.After(cutoff) {
-					continue
-				}
-				if job.Document["requestFingerprint"] != request {
-					return omicsInvalid("The client token was already used with different parameters.")
-				}
-				out = omicsJobSummary(job.Document)
-				return nil
-			}
+		if job, err := q.omicsReplay(tx, omicsJobKind, store.ID); err != nil {
+			return err
+		} else if job != nil {
+			out = omicsJobSummary(job.Document)
+			return nil
 		}
 		count, err := countKind(tx, omicsModel, q.region, omicsReferenceKind, store.ID)
 		if err != nil {
@@ -367,7 +370,7 @@ func omicsStartImport(q *request) (map[string]any, error) {
 		if count >= omicsReferencesPerStore {
 			return &fault{kind: "limit", code: "ServiceQuotaExceededException", message: fmt.Sprintf("A reference store holds at most %d references.", omicsReferencesPerStore)}
 		}
-		jobID, err := q.omicsFreshID(tx, omicsJobKind)
+		jobID, err := q.omicsFreshID(tx, omicsJobKind, store.ID)
 		if err != nil {
 			return err
 		}
@@ -395,18 +398,9 @@ func omicsStartImport(q *request) (map[string]any, error) {
 			}
 			items = append(items, item)
 		}
-		status := "COMPLETED"
-		switch {
-		case finished == 0:
-			status = "FAILED"
-		case finished < len(sources):
-			status = "COMPLETED_WITH_FAILURES"
-		}
-		document := map[string]any{"id": jobID, "referenceStoreId": store.ID, "roleArn": role, "status": status,
+		document := map[string]any{"id": jobID, "referenceStoreId": store.ID, "roleArn": role, "status": omicsJobStatus(finished, len(sources)),
 			"creationTime": now, "completionTime": now, "sources": items}
-		if token != "" {
-			document["clientToken"], document["requestFingerprint"] = token, request
-		}
+		q.omicsRemember(document)
 		seq, err := nextSeq(tx)
 		if err != nil {
 			return err
@@ -421,6 +415,51 @@ func omicsStartImport(q *request) (map[string]any, error) {
 	return out, err
 }
 
+// omicsReplay returns the job of the store that the request's clientToken
+// started in the last 24 hours, or nil. The official model does not mark the
+// clientToken of the job operations as an idempotency token, so the job row
+// itself remembers it and the digest of its request.
+func (q *request) omicsReplay(db querier, kind, storeID string) (*row, error) {
+	token := dataText(q.input["clientToken"])
+	if token == "" {
+		return nil, nil
+	}
+	jobs, err := listWhere(db, "service=? AND region=? AND kind=? AND parent=? AND json_extract(document,'$.clientToken')=?", omicsModel, q.region, kind, storeID, token)
+	if err != nil {
+		return nil, err
+	}
+	cutoff := q.now().Add(-time.Duration(idempotencyLifetime) * time.Second)
+	for _, job := range jobs {
+		created, _ := time.Parse(time.RFC3339Nano, dataText(job.Document["creationTime"]))
+		if !created.After(cutoff) {
+			continue
+		}
+		if job.Document["requestFingerprint"] != fingerprint(q.input, "clientToken") {
+			return nil, omicsInvalid("The client token was already used with different parameters.")
+		}
+		return &job, nil
+	}
+	return nil, nil
+}
+
+// omicsRemember stores the clientToken of the request in its job.
+func (q *request) omicsRemember(job map[string]any) {
+	if token := dataText(q.input["clientToken"]); token != "" {
+		job["clientToken"], job["requestFingerprint"] = token, fingerprint(q.input, "clientToken")
+	}
+}
+
+// omicsJobStatus is the final status of a job by how many items finished.
+func omicsJobStatus(finished, items int) string {
+	switch {
+	case finished == 0:
+		return "FAILED"
+	case finished < items:
+		return "COMPLETED_WITH_FAILURES"
+	}
+	return "COMPLETED"
+}
+
 func omicsJobSummary(document map[string]any) map[string]any {
 	out := map[string]any{}
 	for _, k := range []string{"id", "referenceStoreId", "roleArn", "status", "creationTime", "completionTime"} {
@@ -431,11 +470,11 @@ func omicsJobSummary(document map[string]any) map[string]any {
 	return out
 }
 
-// omicsFreshID draws a numeric identifier no row of the kind holds.
-func (q *request) omicsFreshID(tx *sql.Tx, kind string) (string, error) {
+// omicsFreshID draws a numeric identifier no row of the kind holds in the store.
+func (q *request) omicsFreshID(tx *sql.Tx, kind, storeID string) (string, error) {
 	for range 8 {
 		id := omicsNumericID(kind, "")
-		_, err := findBy(tx, omicsModel, q.region, kind, "", id, "id")
+		_, err := findBy(tx, omicsModel, q.region, kind, storeID, id, "id")
 		if errors.Is(err, sql.ErrNoRows) {
 			return id, nil
 		}
@@ -470,7 +509,7 @@ func (q *request) omicsImportOne(tx *sql.Tx, store row, jobID, role string, s om
 	if err != nil {
 		return "", err.Error(), nil
 	}
-	id, err := q.omicsFreshID(tx, omicsReferenceKind)
+	id, err := q.omicsFreshID(tx, omicsReferenceKind, store.ID)
 	if err != nil {
 		return "", "", err
 	}
@@ -670,13 +709,9 @@ func omicsGetReference(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	part, _ := q.input["partNumber"].(int64)
-	total := int64((len(data) + omicsPartSize - 1) / omicsPartSize)
-	if part > total {
-		return nil, Failure("RangeNotSatisfiableException", fmt.Sprintf("The file has %d part(s).", total))
+	if data, err = q.omicsPart(data); err != nil {
+		return nil, err
 	}
-	start := (part - 1) * omicsPartSize
-	data = data[start:min(int64(len(data)), start+omicsPartSize)]
 	if text := dataText(q.input["range"]); text != "" {
 		from, to, ok := omicsRange(text, len(data))
 		if !ok {
@@ -685,6 +720,17 @@ func omicsGetReference(q *request) (map[string]any, error) {
 		data = data[from:to]
 	}
 	return map[string]any{"payload": data}, nil
+}
+
+// omicsPart cuts the part the request's partNumber names out of a stored file.
+func (q *request) omicsPart(data []byte) ([]byte, error) {
+	part, _ := q.input["partNumber"].(int64)
+	total := int64((len(data) + omicsPartSize - 1) / omicsPartSize)
+	if part > total {
+		return nil, Failure("RangeNotSatisfiableException", fmt.Sprintf("The file has %d part(s).", total))
+	}
+	start := (part - 1) * omicsPartSize
+	return data[start:min(int64(len(data)), start+omicsPartSize)], nil
 }
 
 // omicsRange parses one byte range against a part of size bytes: a-b, a- or
@@ -729,6 +775,14 @@ func omicsDeleteReference(q *request) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
+		var users int
+		if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_catalog_resources WHERE service=? AND region=? AND kind=? AND json_extract(document,'$.referenceArn')=?",
+			omicsModel, q.region, omicsReadSetKind, arn).Scan(&users); err != nil {
+			return err
+		}
+		if users > 0 {
+			return omicsConflict("A reference can be deleted only when no read set uses it.")
+		}
 		if err := deleteRow(tx, r); err != nil {
 			return err
 		}
@@ -756,7 +810,7 @@ func omicsDeleteStore(q *request) (map[string]any, error) {
 			return err
 		}
 		if refs > 0 {
-			return &fault{kind: "conflict", code: "ConflictException", message: "A reference store can be deleted only when it holds no references."}
+			return omicsConflict("A reference store can be deleted only when it holds no references.")
 		}
 		jobs, err := list(tx, omicsModel, q.region, omicsJobKind, store.ID)
 		if err != nil {

@@ -278,6 +278,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DataPipelineCopy = aws.DataPipelineCopy
 	catalogConfig.GameLiftBuildObject = aws.LocalGameLiftBuildObject
 	catalogConfig.OmicsObject = aws.OmicsObject
+	catalogConfig.OmicsExport = aws.OmicsExport
 	catalogConfig.AppFlowTransfer = aws.AppFlowTransfer
 	catalogConfig.AuditManagerS3 = aws.LocalB2BIObjects()
 	catalogConfig.SignerS3 = aws.LocalSignerS3

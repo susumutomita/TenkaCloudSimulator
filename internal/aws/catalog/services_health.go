@@ -189,9 +189,10 @@ func healthLakeList(input map[string]any) error {
 	return nil
 }
 
-// omics serves HealthOmics run groups, run caches, sequence stores and
-// reference stores as configuration records. Identifiers are numeric, as the
-// official patterns require, and come from the Check hooks below.
+// omics serves HealthOmics run groups and run caches as configuration records,
+// reference and sequence stores with the files their import jobs read, and
+// workflows whose runs fail for want of an engine. Identifiers are numeric, as
+// the official patterns require.
 var omics = &Service{
 	Model: "omics", Title: "AWS HealthOmics", IAMPrefix: "omics", Issues: []int{173},
 	Resources: []*Resource{
@@ -202,9 +203,24 @@ var omics = &Service{
 			Generate: map[string]any{"status": "ACTIVE", "cacheBehavior": "CACHE_ON_FAILURE", "creationTime": "$now"}},
 		{Kind: "sequenceStore", Shape: "GetSequenceStoreResponse", Summary: "SequenceStoreDetail", ID: "name", NameMember: "id", IDMember: "id", Limit: omicsSequenceStores, TagOnCreate: "TagResource",
 			ARN: "arn:{partition}:omics:{region}:{account}:sequenceStore/{id}", ARNMember: "arn",
-			Generate: map[string]any{"status": "CREATING", "eTagAlgorithmFamily": "MD5up", "creationTime": "$now", "updateTime": "$now"}},
+			Cascade: true, At: omicsSequenceState,
+			Generate: map[string]any{"status": "ACTIVE", "eTagAlgorithmFamily": "MD5up", "creationTime": "$now", "updateTime": "$now"}},
+		{Kind: omicsReadSetKind, Shape: "GetReadSetMetadataResponse", Summary: "ReadSetListItem", Parent: omicsSequenceKind, ParentMember: "sequenceStoreId", ID: "digits:10", IDMember: "id", IdentityOnly: true, Limit: omicsReadSets,
+			ARN: "arn:{partition}:omics:{region}:{account}:sequenceStore/{parent}/readSet/{id}", ARNMember: "arn"},
+		{Kind: omicsImportKind, Shape: "GetReadSetImportJobResponse", Summary: "ImportReadSetJobItem", Parent: omicsSequenceKind, ParentMember: "sequenceStoreId", ID: "digits:10", IDMember: "id", Limit: omicsReadSetJobs,
+			ARN: "arn:{partition}:omics:{region}:{account}:sequenceStore/{parent}/importJob/{id}"},
+		{Kind: omicsExportKind, Shape: "GetReadSetExportJobResponse", Summary: "ExportReadSetJobDetail", Parent: omicsSequenceKind, ParentMember: "sequenceStoreId", ID: "digits:10", IDMember: "id", Limit: omicsReadSetJobs,
+			ARN: "arn:{partition}:omics:{region}:{account}:sequenceStore/{parent}/exportJob/{id}"},
 		{Kind: "referenceStore", Shape: "GetReferenceStoreResponse", Summary: "ReferenceStoreDetail", ID: "name", NameMember: "id", IDMember: "id", Limit: omicsReferenceStores, TagOnCreate: "TagResource",
 			ARN: "arn:{partition}:omics:{region}:{account}:referenceStore/{id}", ARNMember: "arn", Generate: map[string]any{"creationTime": "$now"}},
+		{Kind: omicsWorkflowKind, Shape: "GetWorkflowResponse", Summary: "WorkflowListItem", ID: "name", NameMember: "id", IDMember: "id", Limit: 100, TagOnCreate: "TagResource",
+			ARN: "arn:{partition}:omics:{region}:{account}:workflow/{id}", ARNMember: "arn",
+			Generate: map[string]any{"type": "PRIVATE", "storageType": "STATIC", "uuid": "$uuid", "creationTime": "$now"}},
+		{Kind: omicsRunKind, Shape: "GetRunResponse", Summary: "RunListItem", ID: "name", NameMember: "id", IDMember: "id", Limit: 1000, TagOnCreate: "TagResource",
+			ARN: "arn:{partition}:omics:{region}:{account}:run/{id}", ARNMember: "arn",
+			RefIDs: map[string]string{"workflowId": omicsWorkflowKind, "runGroupId": "runGroup", "cacheId": "runCache"}, CheckRef: omicsRunReference,
+			Generate: map[string]any{"status": "FAILED", "failureReason": omicsNoEngine, "statusMessage": omicsNoEngineText, "workflowType": "PRIVATE", "retentionMode": "RETAIN",
+				"startedBy": "$principal", "uuid": "$uuid", "creationTime": "$now", "stopTime": "$now"}},
 	},
 	Ops: []Op{
 		{Name: "CreateRunGroup", Kind: Create, Resource: "runGroup", Check: omicsIdentity("CreateRunGroup", "requestId")},
@@ -223,7 +239,17 @@ var omics = &Service{
 			Filters: map[string]string{"name": "name", "status": "status"}},
 		{Name: "UpdateSequenceStore", Kind: Update, Resource: "sequenceStore", Lookup: "id", Accept: []string{"clientToken"}, Touch: []string{"updateTime"}, Check: omicsLocation("fallbackLocation"),
 			Fields: []string{"name", "description", "fallbackLocation", "propagatedSetLevelTags"}},
-		{Name: "DeleteSequenceStore", Kind: Delete, Resource: "sequenceStore", Lookup: "id"},
+		{Name: "DeleteSequenceStore", Kind: Delete, Resource: "sequenceStore", Lookup: "id", CheckDelete: omicsSequenceEmpty},
+		{Name: "StartReadSetImportJob", Kind: Native, Handle: omicsImportReadSets, PassRoles: []string{"roleArn"}},
+		{Name: "GetReadSetImportJob", Kind: Read, Resource: omicsImportKind, Parent: "sequenceStoreId", Lookup: "id", AuthorizeParent: true},
+		{Name: "ListReadSetImportJobs", Kind: List, Resource: omicsImportKind, Parent: "sequenceStoreId", Accept: []string{"filter"}, Keep: omicsSelected, AuthorizeParent: true},
+		{Name: "GetReadSet", Kind: Native, Handle: omicsGetReadSet},
+		{Name: "GetReadSetMetadata", Kind: Read, Resource: omicsReadSetKind, Parent: "sequenceStoreId", Lookup: "id"},
+		{Name: "ListReadSets", Kind: List, Resource: omicsReadSetKind, Parent: "sequenceStoreId", Accept: []string{"filter"}, Keep: omicsSelected, AuthorizeParent: true},
+		{Name: "BatchDeleteReadSet", Kind: Native, Handle: omicsDeleteReadSets},
+		{Name: "StartReadSetExportJob", Kind: Native, Handle: omicsExportReadSets, PassRoles: []string{"roleArn"}},
+		{Name: "GetReadSetExportJob", Kind: Read, Resource: omicsExportKind, Parent: "sequenceStoreId", Lookup: "id", AuthorizeParent: true},
+		{Name: "ListReadSetExportJobs", Kind: List, Resource: omicsExportKind, Parent: "sequenceStoreId", Accept: []string{"filter"}, Keep: omicsSelected, AuthorizeParent: true},
 		{Name: "CreateReferenceStore", Kind: Create, Resource: "referenceStore", Accept: []string{"clientToken"}, Check: omicsIdentity("CreateReferenceStore", "")},
 		{Name: "GetReferenceStore", Kind: Read, Resource: "referenceStore", Lookup: "id"},
 		{Name: "ListReferenceStores", Kind: List, Resource: "referenceStore", Check: omicsStoreFilter(false), Filters: map[string]string{"name": "name"}},
@@ -235,16 +261,28 @@ var omics = &Service{
 		{Name: "GetReference", Kind: Native, Handle: omicsGetReference},
 		{Name: "ListReferences", Kind: Native, Handle: omicsListReferences},
 		{Name: "DeleteReference", Kind: Native, Handle: omicsDeleteReference},
+		{Name: "CreateWorkflow", Kind: Create, Resource: omicsWorkflowKind, Check: omicsWorkflow, AuthorizeResource: func(*request, string) string { return "*" }},
+		{Name: "GetWorkflow", Kind: Read, Resource: omicsWorkflowKind, Lookup: "id", Match: []string{"type"}, Check: omicsPrivate("type")},
+		{Name: "ListWorkflows", Kind: List, Resource: omicsWorkflowKind, Filters: map[string]string{"name": "name", "type": "type"}, Check: omicsPrivate("type"), ListRequiresWildcard: true},
+		{Name: "UpdateWorkflow", Kind: Update, Resource: omicsWorkflowKind, Lookup: "id", Fields: []string{"name", "description", "storageType", "storageCapacity"}, Merged: omicsStorage},
+		{Name: "DeleteWorkflow", Kind: Delete, Resource: omicsWorkflowKind, Lookup: "id"},
+		{Name: "StartRun", Kind: Create, Resource: omicsRunKind, Check: omicsRun, PassRoles: []string{"roleArn"}, AuthorizeEach: omicsRunTargets},
+		{Name: "GetRun", Kind: Read, Resource: omicsRunKind, Lookup: "id"},
+		{Name: "ListRuns", Kind: List, Resource: omicsRunKind, Filters: map[string]string{"name": "name", "runGroupId": "runGroupId", "status": "status"}, ListRequiresWildcard: true},
+		{Name: "DeleteRun", Kind: Delete, Resource: omicsRunKind, Lookup: "id"},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: omicsTagCheck},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Check: omicsTagCheck},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn", Check: omicsTagCheck},
 	},
 	Bounds: []string{
 		"Reference genomes are imported for real from the simulator's own S3 store: StartReferenceImportJob reads each source file with the import role, which must be a local IAM role of this account that trusts omics.amazonaws.com and whose policies allow s3:GetObject on the object in a bucket of the request's Region. Each plain FASTA file (an extension the user guide lists, LF line endings, unique sequence names, sequence letters only, equal line lengths within a sequence, at most 8 MiB and 10,000 sequences: simulator bounds) becomes an ACTIVE reference with the MD5 of the file and a computed FASTA index (.fai); compressed (bgzip or gzip) files and files that fail these checks fail their source with a status message. The job finishes inside the request that starts it, so Start already answers COMPLETED, COMPLETED_WITH_FAILURES or FAILED and SUBMITTED, IN_PROGRESS and CANCELLING are never observed.",
-		"GetReference returns the stored bytes of the SOURCE file or the computed INDEX file in parts of 104,857,600 bytes (the part size the user guide shows), so every file has one part; a part number beyond the file or an unsatisfiable range (a-b, a- or -n, the forms the model's Range pattern admits) answers RangeNotSatisfiableException. GetReferenceMetadata, ListReferences (filters name and md5), GetReferenceImportJob and ListReferenceImportJobs (filter status) read the stored records; the createdAfter and createdBefore filters are refused. DeleteReference removes the reference and its bytes, and DeleteReferenceStore is refused with ConflictException while the store holds references, as the user guide states; deleting a store also deletes its import job records.",
+		"GetReference returns the stored bytes of the SOURCE file or the computed INDEX file in parts of 104,857,600 bytes (the part size the user guide shows), so every file has one part; a part number beyond the file or an unsatisfiable range (a-b, a- or -n, the forms the model's Range pattern admits) answers RangeNotSatisfiableException. GetReferenceMetadata, ListReferences (filters name and md5), GetReferenceImportJob and ListReferenceImportJobs (filter status) read the stored records; the createdAfter and createdBefore filters of the two reference lists are refused. DeleteReference removes the reference and its bytes, and DeleteReferenceStore is refused with ConflictException while the store holds references, as the user guide states; deleting a store also deletes its import job records.",
 		"StartReferenceImportJob checks omics:StartReferenceImportJob on the reference store, iam:PassRole on the role and, when a source carries tags, omics:TagResource on the reference store, the dependent actions the service authorization reference lists; the tagged create operations of run groups, run caches and stores check omics:TagResource as well. Its clientToken returns the same job for the same request for 24 hours and is refused with ValidationException when reused with other parameters. Documented quotas are enforced per Region: one reference store (the user guide), 20 sequence stores and 50 references per reference store (Service quotas and endpoints for AWS HealthOmics); a full store refuses a new job with ServiceQuotaExceededException and a job that would pass the quota fails its remaining sources. Stores created by an earlier release beyond these quotas stay readable and deletable.",
-		"Run groups, run caches and sequence stores are stored configuration records: no workflow runs, no run task or cache entry exists, and a sequence store stays CREATING and holds no read sets. Workflows and runs are not implemented because they need a WDL, Nextflow or CWL engine; read sets, their import, export, activation and multipart upload, sequence store S3 access, shares and S3 access policies are not implemented either. Variant stores and annotation stores have not been open to new customers since November 7, 2025 (Document history for the HealthOmics User Guide), so they are not offered. Every operation that is not bound returns UnknownOperationException with HTTP 501.",
-		"Identifiers are numeric as the official patterns require (10 digits). Run group, run cache and sequence store creates derive the identifier from their idempotency token (requestId, clientToken), so replaying the same request returns the same record and reusing a token with different parameters fails with ConflictException; a token reused after its 24-hour replay window can recreate an identifier. CreateReferenceStore models no idempotency token: its clientToken is accepted but not recorded. Names need not be unique. s3AccessConfig of a sequence store is refused because it would create an S3 access point; sseConfig, fallbackLocation, propagatedSetLevelTags and eTagAlgorithmFamily (MD5up when omitted) are stored without contacting KMS or S3, and S3 locations must be s3://bucket with an optional prefix. ListSequenceStores filters by name and status and ListReferenceStores by name, with the time bounds refused. Tags can't contain control characters, and import jobs, which have no ARN in AWS, are not tagging targets. ListReferences and ListReferenceImportJobs return at most 100 items per page by default, a simulator choice within the model's 1 to 100. The sources read and every simulator decision are listed in docs/aws-omics.md.",
+		"Read sets are imported for real as well: StartReadSetImportJob reads one or two gzip FASTQ files of each source from the local S3 store with the job's role (s3:GetObject), reads every record, and stores the files as they were uploaded in an ACTIVE read set with the number of reads and bases and the ETag the user guide describes, a hash of the uncompressed file by the eTagAlgorithmFamily of the store. A source fails with a status message when a file is not gzip (the user guide lists FASTQ as gzip-only), is not made of four-line records with LF line endings, letters or periods as sequence and one quality character for each base, or when its referenceArn names no reference of this Region. sourceFileType BAM, UBAM and CRAM is refused with ValidationException because nothing here parses them. Simulator bounds: 8 MiB for each file, 32 MiB of files for each job, 128 MiB of expanded text for each import job, lines of 1 MiB, 1,000 read sets and 1,000 import and export jobs for each store, and 128 MiB of stored read set files in all.",
+		"GetReadSet returns a stored file (SOURCE1 or SOURCE2; an unaligned read set has no INDEX) in parts of 104,857,600 bytes, so every file has one part. ListReadSets and the job lists apply every member of their filter, creation times included. StartReadSetExportJob writes the files to <destination><read set ID>/import_source1.fastq.gz and import_source2.fastq.gz with the job's role (s3:PutObject); the key names are the simulator's. Both jobs finish inside the request that starts them, so Start already answers the final status, and their clientToken returns the same job for 24 hours. BatchDeleteReadSet reports each read set it does not find in errors. A sequence store that holds read sets and a reference that a read set uses can't be deleted (ConflictException). The import job checks omics:StartReadSetImportJob on the sequence store, iam:PassRole on the role and omics:TagResource on the store when a source carries tags; the export job checks its own action and iam:PassRole.",
+		"CreateWorkflow takes the definition only as definitionZip in the request (at most 256 KiB with everything else, a simulator bound; definitionUri, repositories, README and container registry members are refused). It reads the list of files, finds the engine and the main definition file by the rules of the user guide, and stores them with the SHA-256 digest of the archive and the parameterTemplate; the archive itself is not kept, nothing in it is parsed or linted, and no template is derived from it. An archive whose main file can't be told makes a FAILED workflow with the documented status message. An ACTIVE workflow says in statusMessage that its runs can't succeed: the simulator has no WDL, Nextflow or CWL engine. StartRun checks the ACTIVE workflow, the run group, the run cache and the parameters against the template, and stores a run that is FAILED at once with failureReason SIMULATOR_HAS_NO_WORKFLOW_ENGINE and no startTime; the role is not assumed, no task exists and nothing is written to outputUri. Run group limits and run caches therefore never take effect. Ready2Run workflows, workflow versions, run tasks, run batches, CancelRun and duplicating a run (runId) are not implemented.",
+		"Activation and multipart upload of read sets, sequence store S3 access and S3 access policies, shares and configurations are not implemented. Variant stores and annotation stores have not been open to new customers since November 7, 2025 (Document history for the HealthOmics User Guide), so they are not offered. Every operation that is not bound returns UnknownOperationException with HTTP 501.",
+		"Identifiers are numeric as the official patterns require (10 digits). Run group, run cache, sequence store, workflow and run creates derive the identifier from their idempotency token (requestId, clientToken), so replaying the same request returns the same record and reusing a token with different parameters fails with ConflictException; a token reused after its 24-hour replay window can recreate an identifier. CreateReferenceStore models no idempotency token: its clientToken is accepted but not recorded. Names need not be unique. s3AccessConfig of a sequence store is refused because it would create an S3 access point; sseConfig, fallbackLocation, propagatedSetLevelTags and eTagAlgorithmFamily (MD5up when omitted) are stored without contacting KMS or S3, and S3 locations must be s3://bucket with an optional prefix. ListSequenceStores filters by name and status and ListReferenceStores by name, with the time bounds refused. Tags can't contain control characters, and import and export jobs, which have no ARN in AWS, are not tagging targets. The lists return at most 100 items per page by default, a simulator choice within the model's 1 to 100. The sources read and every simulator decision are listed in docs/aws-omics.md.",
 	},
 }
 

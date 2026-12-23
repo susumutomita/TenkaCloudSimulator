@@ -15441,8 +15441,11 @@ REQUIRED_MUTANTS['OmicsReferenceImport'] = {
 REQUIRED_SOURCE_SCOPES['OmicsReferenceImport'] = {
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/models/omics.json',
+    'internal/aws/catalog/omics_readsets.go',
+    'internal/aws/catalog/omics_readsets_test.go',
     'internal/aws/catalog/omics_references.go',
     'internal/aws/catalog/omics_references_test.go',
+    'internal/aws/catalog/omics_workflows.go',
     'internal/aws/catalog/openapi.go',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services_health.go',

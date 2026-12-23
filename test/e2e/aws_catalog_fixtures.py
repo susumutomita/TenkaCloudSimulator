@@ -27,6 +27,8 @@ A step with "control" instead of "op" posts its "args" to that operator-only
 simulator control, which supplies what AWS takes from people or hardware.
 A step with "put_zip" sends a ZIP archive of its "entries" by HTTP PUT to a
 local upload URL that an earlier step saved.
+A step with "pack" saves bytes that a JSON string cannot hold: the gzip of a
+text or a ZIP archive of named texts.
 A step with "sign_csr" signs a certificate signing request that an earlier step
 saved with a fresh synthetic authority, as the owner of a CloudHSM cluster does.
 """
@@ -34,6 +36,7 @@ from datetime import datetime, timedelta, timezone
 from email import policy
 from email.parser import Parser
 import base64
+import gzip
 import hashlib
 import io
 import json
@@ -109,6 +112,14 @@ def sign_request(text):
     return {'certificate': issue(request.subject, request.public_key(), False), 'trustAnchor': issue(name, key.public_key(), True)}
 
 
+def zip_archive(entries):
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, 'w') as files:
+        for entry, text in entries.items():
+            files.writestr(entry, text)
+    return archive.getvalue()
+
+
 def run_steps(team, fixture, steps, saved, called, token=None):
     primary = team.client(fixture['client'], token)
     clients = {fixture['client']: primary}
@@ -126,13 +137,14 @@ def run_steps(team, fixture, steps, saved, called, token=None):
             signed = sign_request(substitute(step['sign_csr'], saved))
             saved.update({name: signed[path] for name, path in step['save'].items()})
             continue
+        if 'pack' in step:
+            for name, content in step['pack'].items():
+                saved[name] = gzip.compress(content.encode()) if isinstance(content, str) else zip_archive(content)
+            continue
         if 'put_zip' in step:
-            url, archive = substitute(step['put_zip'], saved), io.BytesIO()
+            url = substitute(step['put_zip'], saved)
             assert url.startswith(team.endpoint + '/'), url
-            with zipfile.ZipFile(archive, 'w') as entries:
-                for entry, text in step['entries'].items():
-                    entries.writestr(entry, text)
-            put = urllib.request.Request(url, data=archive.getvalue(), method='PUT', headers={'X-Simulator-Token': token or team.token})
+            put = urllib.request.Request(url, data=zip_archive(step['entries']), method='PUT', headers={'X-Simulator-Token': token or team.token})
             with urllib.request.urlopen(put, timeout=5) as response:
                 assert response.status == 200, response.status
             continue

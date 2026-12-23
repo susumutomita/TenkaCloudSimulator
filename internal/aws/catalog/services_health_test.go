@@ -423,7 +423,7 @@ func TestOmicsStoresLifecycle(t *testing.T) {
 	expect(t, created, 200, "")
 	id := str(created.body["id"])
 	arn := "arn:aws:omics:us-east-1:000000000000:sequenceStore/" + id
-	if len(id) != 10 || created.body["arn"] != arn || created.body["status"] != "CREATING" || created.body["eTagAlgorithmFamily"] != "MD5up" {
+	if len(id) != 10 || created.body["arn"] != arn || created.body["status"] != "ACTIVE" || created.body["eTagAlgorithmFamily"] != "MD5up" {
 		t.Fatalf("created %v", created.body)
 	}
 	if _, present := created.body["s3Access"]; present {
@@ -455,11 +455,11 @@ func TestOmicsStoresLifecycle(t *testing.T) {
 	if items := list.body["sequenceStores"].([]any); len(items) != 2 || items[0].(map[string]any)["id"] != id {
 		t.Fatalf("list %v", list.body)
 	}
-	byName := h.rest("omics", "POST", "/sequencestores", map[string]any{"filter": map[string]any{"name": "reads", "status": "CREATING"}})
+	byName := h.rest("omics", "POST", "/sequencestores", map[string]any{"filter": map[string]any{"name": "reads", "status": "ACTIVE"}})
 	if items := byName.body["sequenceStores"].([]any); len(items) != 1 {
 		t.Fatalf("filter %v", byName.body)
 	}
-	if items := h.rest("omics", "POST", "/sequencestores", map[string]any{"filter": map[string]any{"status": "ACTIVE"}}).body["sequenceStores"].([]any); len(items) != 0 {
+	if items := h.rest("omics", "POST", "/sequencestores", map[string]any{"filter": map[string]any{"status": "CREATING"}}).body["sequenceStores"].([]any); len(items) != 0 {
 		t.Fatalf("status filter %v", items)
 	}
 	expect(t, h.rest("omics", "POST", "/sequencestores", map[string]any{"filter": map[string]any{"createdAfter": "2026-01-01T00:00:00Z"}}), 400, "ValidationException")
@@ -503,7 +503,7 @@ func TestOmicsLimitsAndUnboundOperations(t *testing.T) {
 	expect(t, h.rest("omics", "POST", "/referencestore", map[string]any{"name": "r"}), 402, "ServiceQuotaExceededException")
 	expect(t, h.rest("omics", "GET", "/runGroup/123", nil), 404, "ResourceNotFoundException")
 	expect(t, h.rest("omics", "GET", "/runGroup/abc", nil), 400, "ValidationException")
-	for _, call := range []struct{ method, path string }{{"POST", "/workflow"}, {"POST", "/run"}, {"POST", "/annotationStore"}, {"POST", "/variantStore"}, {"POST", "/sequencestore/1234567890/importjob"}, {"POST", "/sequencestore/1234567890/readset/batch/delete"}} {
+	for _, call := range []struct{ method, path string }{{"POST", "/run/1234567890/cancel"}, {"GET", "/run/1234567890/task"}, {"POST", "/annotationStore"}, {"POST", "/variantStore"}, {"POST", "/sequencestore/1234567890/activationjob"}, {"POST", "/sequencestore/1234567890/upload"}} {
 		expect(t, h.rest("omics", call.method, call.path, map[string]any{}), 501, "UnknownOperationException")
 	}
 }

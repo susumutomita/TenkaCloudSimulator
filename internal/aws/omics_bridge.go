@@ -11,11 +11,12 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-// The HealthOmics bridge reads one local S3 object for a reference import
-// with the permissions of the import role, inside the caller's transaction:
-// the role must be a native IAM role of this simulator that trusts
-// omics.amazonaws.com and whose inline policies allow s3:GetObject on the
-// object. It never calls anything outside the SQLite store.
+// The HealthOmics bridge reads one local S3 object for a reference or read set
+// import, or writes one for a read set export, with the permissions of the
+// job's role and inside the caller's transaction: the role must be a native
+// IAM role of this simulator that trusts omics.amazonaws.com and whose inline
+// policies allow s3:GetObject or s3:PutObject on the object. It never calls
+// anything outside the SQLite store.
 
 const omicsService = "omics.amazonaws.com"
 
@@ -23,59 +24,82 @@ func omicsProblem(format string, args ...any) error {
 	return &catalog.OmicsProblem{Message: fmt.Sprintf(format, args...)}
 }
 
-// OmicsObject returns the bytes of the current version of one S3 object. A
-// refusal is a *catalog.OmicsProblem.
-func OmicsObject(ctx context.Context, tx *sql.Tx, req catalog.OmicsObjectRequest) ([]byte, error) {
+// omicsRoleAllows checks that the role trusts the service and that its
+// policies allow the action on the object. A refusal is a *catalog.OmicsProblem.
+func omicsRoleAllows(ctx context.Context, tx *sql.Tx, req catalog.OmicsObjectRequest, action, file string) error {
 	name := req.RoleARN[strings.LastIndex(req.RoleARN, "/")+1:]
 	if !iamRoleName.MatchString(name) {
-		return nil, omicsProblem("The role %s is not a local IAM role.", req.RoleARN)
+		return omicsProblem("The role %s is not a local IAM role.", req.RoleARN)
 	}
 	role, err := iamReadRole(ctx, tx, name, false)
 	var missing ssmFailure
 	if errors.As(err, &missing) && missing.code == "NoSuchEntity" || err == nil && role.Arn != req.RoleARN {
-		return nil, omicsProblem("The role %s does not exist.", req.RoleARN)
+		return omicsProblem("The role %s does not exist.", req.RoleARN)
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if trusted, err := iamTrustForService(role.AssumeRolePolicyDocument, omicsService); err != nil || !trusted {
-		return nil, omicsProblem("The role %s does not trust %s.", req.RoleARN, omicsService)
+		return omicsProblem("The role %s does not trust %s.", req.RoleARN, omicsService)
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT document FROM identity_policies WHERE name=?", role.RoleName)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var documents []string
 	for rows.Next() {
 		var document string
 		if err := rows.Scan(&document); err != nil {
 			rows.Close()
-			return nil, err
+			return err
 		}
 		documents = append(documents, document)
 	}
 	if err := rows.Close(); err != nil {
-		return nil, err
+		return err
 	}
 	object := "arn:aws:s3:::" + req.Bucket + "/" + req.Key
 	allowed := false
 	for _, document := range documents {
 		policy, err := core.ParsePolicy([]byte(document))
 		if err != nil {
-			return nil, omicsProblem("The role %s has an unreadable policy.", req.RoleARN)
+			return omicsProblem("The role %s has an unreadable policy.", req.RoleARN)
 		}
-		switch core.Evaluate(policy, "s3:GetObject", object) {
+		switch core.Evaluate(policy, action, object) {
 		case "explicitDeny":
-			return nil, omicsProblem("The role %s is denied s3:GetObject on the source file.", req.RoleARN)
+			return omicsProblem("The role %s is denied %s on the %s file.", req.RoleARN, action, file)
 		case "allowed":
 			allowed = true
 		}
 	}
 	if !allowed {
-		return nil, omicsProblem("The role %s is not allowed s3:GetObject on the source file.", req.RoleARN)
+		return omicsProblem("The role %s is not allowed %s on the %s file.", req.RoleARN, action, file)
+	}
+	return nil
+}
+
+// OmicsExport writes one file of a read set export with the permissions of the
+// export role, in the caller's transaction. A refusal is a *catalog.ObjectRefusal.
+func OmicsExport(ctx context.Context, tx *sql.Tx, req catalog.OmicsObjectRequest, data []byte) error {
+	err := omicsRoleAllows(ctx, tx, req, "s3:PutObject", "output")
+	var problem *catalog.OmicsProblem
+	if errors.As(err, &problem) {
+		return &catalog.ObjectRefusal{Message: problem.Message}
+	}
+	if err != nil {
+		return err
+	}
+	return writeRegionObject(ctx, tx, req.Region, req.Bucket, req.Key, "application/gzip", data)
+}
+
+// OmicsObject returns the bytes of the current version of one S3 object. A
+// refusal is a *catalog.OmicsProblem.
+func OmicsObject(ctx context.Context, tx *sql.Tx, req catalog.OmicsObjectRequest) ([]byte, error) {
+	if err := omicsRoleAllows(ctx, tx, req, "s3:GetObject", "source"); err != nil {
+		return nil, err
 	}
 	var region string
-	err = tx.QueryRowContext(ctx, "SELECT region FROM buckets WHERE name=?", req.Bucket).Scan(&region)
+	err := tx.QueryRowContext(ctx, "SELECT region FROM buckets WHERE name=?", req.Bucket).Scan(&region)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && region != req.Region {
 		return nil, omicsProblem("The bucket %s does not exist in %s.", req.Bucket, req.Region)
 	}
