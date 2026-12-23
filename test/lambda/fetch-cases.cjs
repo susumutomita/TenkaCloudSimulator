@@ -732,6 +732,19 @@ const streams = {
     const views = [new Uint16Array([0x4443]), new DataView(Uint8Array.of(120, 97, 98, 120).buffer, 1, 2), Uint8Array.of(120, 99, 100).subarray(1)];
     return (await collect(Readable.fromWeb(stream(views)))).join("");
   },
+  "Readable.fromWeb with options": async () => {
+    const list = [{a: 1}, "b", 2, new Uint16Array([3])];
+    const objects = await collect(Readable.fromWeb(stream(list), {objectMode: true}).map(chunk => list.indexOf(chunk)));
+    const parts = [bytes("é").subarray(0, 1), bytes("é").subarray(1)];
+    const text = await collect(Readable.fromWeb(stream(parts), {encoding: "utf8"}));
+    const {readableHighWaterMark, readableObjectMode} = Readable.fromWeb(stream([]), {highWaterMark: 5});
+    const controller = new AbortController();
+    const stopped = outcome(() => collect(Readable.fromWeb(new ReadableStream(), {signal: controller.signal})));
+    controller.abort();
+    const source = stream([]);
+    const wrong = await outcomes(...[null, 1, [], {objectMode: 1}, {encoding: "x"}].map(options => () => Readable.fromWeb(source, options)));
+    return [objects, text, readableHighWaterMark, readableObjectMode, await stopped, wrong, source.locked, await outcome(() => collect(Readable.fromWeb(stream([{a: 1}]))))];
+  },
   "Readable.toWeb that is cancelled": async () => {
     const readable = Readable.from([Buffer.from("a"), Buffer.from("b"), Buffer.from("c")]);
     readable.on("error", () => {});
