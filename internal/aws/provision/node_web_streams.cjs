@@ -344,8 +344,9 @@ set(Blob.prototype, "stream", function () {
 });
 
 set(Readable, "toWeb", readable => {
+  if (typeof readable?._readableState !== "object" && !(readable instanceof Readable)) throw coded("ERR_INVALID_ARG_TYPE", 'The "streamReadable" argument must be an stream.Readable');
   // A source that is over has no more events. Node.js gives a cancelled stream.
-  if (!readable.readable || readable.destroyed || readable.readableEnded) {
+  if (readable.readable === false || readable.destroyed || readable.readableEnded) {
     const over = new ReadableStream();
     over.cancel();
     return over;

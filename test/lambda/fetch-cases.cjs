@@ -5,7 +5,7 @@
 
 const http = require("node:http");
 const zlib = require("node:zlib");
-const {Readable} = require("node:stream");
+const {Readable, Writable} = require("node:stream");
 
 const address = "https://x.example/p?q=1";
 const post = (body, headers, more) => new Request(address, {method: "POST", body, headers, ...more});
@@ -833,6 +833,7 @@ const streams = {
     const [unread, destroyed] = [Readable.toWeb(ended), new Readable({read() {}}).destroy()];
     return [await make(last), await make(last, {autoDestroy: false}), await make(readable => readable.destroy()), await make(readable => readable.destroy(new RangeError("broken"))), await collect(Readable.toWeb(destroyed)), await outcome(() => new Response(unread)), String(await unread.cancel())];
   },
+  "Readable.toWeb of other values": () => outcomes(...[stream(["a"]), new Response("a").body, new Writable(), {}, "a", undefined, null].map(value => () => Readable.toWeb(value))),
   "Readable.toWeb that is read late": async () => {
     const readable = new Readable({read() {}});
     const reader = Readable.toWeb(readable).getReader();
