@@ -331,7 +331,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Cloud Storage for Firebase bucket links (`--enable-firebase-storage`)](docs/gcp-firebase-storage.md),
   [Error Reporting groups, event triage and source log readback](docs/gcp-error-reporting.md),
   [Cloud Trace v1 ingestion, paginated trace views and lookup by saved ID](docs/gcp-trace.md),
-  [Cloud Profiler v2 profile collection by agents or offline upload, with checked pprof data](docs/gcp-profiler.md),
+  [Cloud Profiler v2 profiles posted by a REST client in the agent protocol or offline, with checked pprof data](docs/gcp-profiler.md),
   [Google Cloud console](docs/gcp-console.md),
   [saved Compute Engine global operations](docs/gcp-catalog.md#console-and-api-reference),
   [Azure console](docs/azure-console.md),

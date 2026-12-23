@@ -35,10 +35,10 @@ The newest `startTime` comes first. The reference does not document an order; th
 | Retention | [30 days](https://docs.cloud.google.com/profiler/quotas) after `create` or `createOffline` |
 | Labels | Names of 1 to 63 lowercase letters, digits or hyphens; values up to 512 bytes; 1,024 bytes together |
 
-The local limits for sizes and counts are not Google's quotas. The API has no method to get or delete one profile.
+The local limits for sizes and counts are not Google's quotas. The API has no method to get or delete one profile, so a full project answers 429 until its oldest profile is 30 days old, also after a restart. An agent that profiles two types every minute fills it in about nine hours; start with a new state file to empty it.
 
 ## Use
 
-With the Python discovery client, set `api_endpoint` to the simulator's address followed by `/_simulator/providers/gcp/cloudprofiler/` and send the local token in `X-Simulator-Token`. Agents that use gRPC, such as the Go agent, cannot connect: only REST is served.
+With the Python discovery client, set `api_endpoint` to the simulator's address followed by `/_simulator/providers/gcp/cloudprofiler/` and send the local token in `X-Simulator-Token`. No unmodified Google agent connects: the Go agent uses gRPC, which is not served, and the Python and Node.js agents use REST but cannot send the simulator's token.
 
 **Google Cloud → Profiler** in the console lists the collected profiles with type, service, start time and size. The [API reference](/_simulator/docs/gcp-profiler.html) can send all four methods. Flame graphs, comparison and filters of the Google Cloud console are not implemented.
