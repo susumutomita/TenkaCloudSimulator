@@ -6791,7 +6791,9 @@
       ],
       "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model.",
       "source_scope": [
+        "internal/server/web/app.css",
         "internal/server/web/app.js",
+        "test/console/cloudwatch-metrics.test.mjs",
         "test/e2e/organizations_console.py",
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
@@ -6803,11 +6805,14 @@
         "tools/console/src/emulator-resources.jsx",
         "tools/console/src/emulator-resources.mjs",
         "tools/console/src/gcp-catalog.jsx",
+        "tools/console/src/global-navigation.jsx",
         "tools/console/src/main.jsx",
         "tools/console/src/organizations.jsx",
         "tools/console/src/organizations.mjs",
         "tools/console/src/resource-group-members.jsx",
-        "tools/console/test/emulator-resources.test.mjs"
+        "tools/console/src/shield-subscription.jsx",
+        "tools/console/test/emulator-resources.test.mjs",
+        "tools/console/test/mounted-console.mjs"
       ],
       "mutants": [
         {
