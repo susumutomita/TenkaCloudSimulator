@@ -360,6 +360,23 @@ phases:
 	}
 }
 
+// The file of the first command ends the export of all variables.
+func TestContainerBuildExportsAfterAnotherCommandEndedIt(t *testing.T) {
+	for _, shell := range []string{"bash", "/bin/sh"} {
+		c, h := containerTest(t)
+		c.project("dotenv", `version: 0.2
+env: {shell: `+shell+`, exported-variables: [STAGE, VERSION]}
+phases:
+  build:
+    commands: [echo STAGE=beta >.env, set -a; . ./.env; set +a, VERSION=1.2.3, "sh -c 'echo child $VERSION'"]
+`)
+		build := c.run("dotenv", nil)
+		if exported, _ := json.Marshal(build["exportedEnvironmentVariables"]); string(exported) != `[{"name":"STAGE","value":"beta"},{"name":"VERSION","value":"1.2.3"}]` || !h.said("child 1.2.3") {
+			t.Errorf("%s: %s, %s\n%s", shell, statuses(build), exported, strings.Join(h.lines, "\n"))
+		}
+	}
+}
+
 func TestContainerBuildPhaseTransitions(t *testing.T) {
 	after := cbBefore + "DOWNLOAD_SOURCE=SUCCEEDED "
 	for name, tc := range map[string]struct{ phases, want, said, silent string }{

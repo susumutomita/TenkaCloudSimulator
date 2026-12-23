@@ -359,8 +359,8 @@ return "$1"
 cd "$PWD" || exit
 : >|` + cbTrapFile + `
 trap __build_exit EXIT
-set -a
 }
+set -a
 CODEBUILD_BUILD_SUCCEEDING=` + flag + "\n" + command + "\n\n{ __build_end \"$?\"; } 2>/dev/null\n"
 }
 
