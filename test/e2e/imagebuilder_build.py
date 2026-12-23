@@ -1,6 +1,6 @@
 """Drive EC2 Image Builder components, a recipe, a pipeline and a local image
 lifecycle through boto3 and the console panel, with a restart in between.
-Run by hand against dist/tenkacloud-simulator; no CI step runs it.
+The service-scripts job of a manual CI run starts it.
 """
 import os
 import re

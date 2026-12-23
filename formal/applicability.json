@@ -41,21 +41,21 @@
       "path": "docs/aws-compute-optimizer.md",
       "sha256": "46e3f23d55c0d2b18bf467feb387604b43960e8b7cc9136eaeb37642915a1b44",
       "disposition": "documentation",
-      "reason": "Says how CI starts the script and links the official pages of the operations. No behavior changes.",
+      "reason": "Says how CI starts the script. No behavior changes.",
       "models": []
     },
     {
       "path": "docs/aws-datasync.md",
       "sha256": "4d4313ac44d172c82327ca2f8408490d97092d0ce22359a0b9d24f49ea98a0ee",
       "disposition": "documentation",
-      "reason": "Says how CI starts the script and links the official pages of the operations. No behavior changes.",
+      "reason": "Says how CI starts the script. No behavior changes.",
       "models": []
     },
     {
       "path": "docs/aws-documentdb.md",
       "sha256": "cd52c5095d389a58f9cd38d719aafd01f60976a43a34caaedb9427a3985865b4",
       "disposition": "documentation",
-      "reason": "Says how CI starts the script and links the official pages of the operations. No behavior changes.",
+      "reason": "Says how CI starts the script. No behavior changes.",
       "models": []
     },
     {
@@ -83,7 +83,7 @@
       "path": "docs/aws-ivs.md",
       "sha256": "4f1c6372ff3b2f29c75fa3224079cf70e460bde9d087e245486061655e92d990",
       "disposition": "documentation",
-      "reason": "Links the official page of every operation and says how CI starts the script. No behavior changes.",
+      "reason": "Links the official pages of the operations in its table and says how CI starts the script. No behavior changes.",
       "models": []
     },
     {
@@ -137,9 +137,9 @@
     },
     {
       "path": "docs/ci.md",
-      "sha256": "cf4850b14b0f56bd2b306d4eb71d2d1fe5375885c761ca296c3d4acfb741350d",
+      "sha256": "a03ea9cf7df63e6346f732128a90eb048c3139fad2bd068d05573caa543db324",
       "disposition": "documentation",
-      "reason": "States the current shards and why the catalog has five.",
+      "reason": "States the current shards of CI and of the local sweep, and why the catalog has five.",
       "models": []
     },
     {
@@ -250,7 +250,7 @@
       "path": "test/e2e/datasync_transfer.py",
       "sha256": "91f4d0f358d33c68262d005dee3af57a353d36a8c94b3333018486a3ca8fafad",
       "disposition": "modeled",
-      "reason": "The service script also reads its state through the API reference, and in the console where it did not. No simulator code changes.",
+      "reason": "The service script also reads its state through the API reference. No simulator code changes.",
       "models": [
         {
           "id": "DataSyncExecutions",
@@ -311,7 +311,7 @@
     },
     {
       "path": "test/e2e/imagebuilder_build.py",
-      "sha256": "d193b0b1619dc41e21fa263cbb46e9f3534ea622d9c4f4f780657f33c48bccc1",
+      "sha256": "d95cb4e2dde847536a22d29b975859e9e660d6a3bcd6a7b07232105f7adea800",
       "disposition": "modeled",
       "reason": "The build may finish between the read and the cancellation; the script now accepts that outcome.",
       "models": [
@@ -419,7 +419,7 @@
       "path": "test/e2e/notifications_codecommit.py",
       "sha256": "ec9ad52a0d0ac855e3ee98a811fcc238832595dab4d03bc44b906a0fd7b8795f",
       "disposition": "modeled",
-      "reason": "The service script also reads its state through the API reference, and in the console where it did not. No simulator code changes.",
+      "reason": "The service script also reads its state through the API reference. No simulator code changes.",
       "models": [
         {
           "id": "UserNotificationsDelivery",
@@ -461,7 +461,7 @@
       "path": "test/e2e/payment_cryptography_keys.py",
       "sha256": "8c1ec419ed53bb7b1b1eb1209ba11240deb4c8bad1ce5d1c28911ee4b3cddc1e",
       "disposition": "modeled",
-      "reason": "The service script also reads its state through the API reference, and in the console where it did not. No simulator code changes.",
+      "reason": "The service script also reads its state through the API reference. No simulator code changes.",
       "models": [
         {
           "id": "PaymentCryptographyKeys",

@@ -162,9 +162,10 @@ three large packages by test name, but not into the shards of CI. It runs
 `internal/server` in four parts and each sweep that refuses foreign state on its
 own, and `internal/aws/catalog` in six parts, with 15 minutes for each part. It
 runs `internal/aws` in three parts of 10 minutes. It verifies that each named
-test ran and passed exactly once. The remaining packages run with the race
-detector and their default deadlines. The existing validator
-merges every profile before applying the same full-module coverage floor.
+test ran and passed exactly once, except four opt-in integration tests of
+`internal/aws`, which are skipped when their inputs are not set. The remaining
+packages run with the race detector and their default deadlines. The existing
+validator merges every profile before applying the same full-module coverage floor.
 Focused CI invocations of `make test-go` retain their explicit package or
 test filter. No test or test-internal deadline is removed.
 
