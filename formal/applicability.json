@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/ci.md",
-      "sha256": "8be57beb6571f03c6d2cfd40a8a1ba1cf580b7a8f65f53d61110a48548c1ff24",
+      "sha256": "246c4efd4a6fe430a52b93a01d8bb984bf3f34f8010b4ad204eb0097c877b723",
       "disposition": "documentation",
       "reason": "Describes the new job of manual runs and how to run one script.",
       "models": []
@@ -114,7 +114,7 @@
       "path": "test/e2e/test_azure_queue_cli.py",
       "sha256": "36cbe8e7bdd0444cf704349017f7c852646f5ab53baacdfc569a62362059c829",
       "disposition": "test-support",
-      "reason": "Unit test only. The changed file has another size, because two writes can carry the same time stamp.",
+      "reason": "Unit test only. The changed file has another size, because two writes can carry the same time stamp. A second case keeps the size and changes only the time stamp.",
       "models": []
     },
     {
