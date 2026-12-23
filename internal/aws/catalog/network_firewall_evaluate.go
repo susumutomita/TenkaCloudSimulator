@@ -12,13 +12,13 @@ import (
 )
 
 // nfwEvaluatePath asks what a firewall's stored policy would decide about one
-// connection. It is a control of this simulator: AWS has no such operation, and
-// no local request path carries traffic that a VPC route table could send to a
-// firewall endpoint.
+// connection. It is a control of this simulator: AWS has no such operation. The
+// same evaluation decides about requests that the route tables send through a
+// firewall, see network_firewall_traffic.go.
 // GET /_network-firewall/evaluate?firewall={name or ARN}&protocol=tcp&source={address}:{port}&destination={address}:{port}&sni={name}
 const nfwEvaluatePath = "/_network-firewall/evaluate"
 
-const nfwNotice = "Computed by this simulator from the stored firewall policy: no firewall endpoint exists, no packet was sent, inspected or moved, and no alert was logged."
+const nfwNotice = "Computed by this simulator from the stored firewall policy: no packet was sent or moved, and no alert was logged. Whether the route tables send a connection through the firewall is not part of this answer."
 
 // nfwMatch says which engine and rule decided about one packet.
 type nfwMatch struct {
@@ -27,6 +27,7 @@ type nfwMatch struct {
 	RuleGroup string `json:"ruleGroupArn,omitempty"`
 	Rule      string `json:"rule"`
 	Action    string `json:"action"`
+	by        *nfwRule
 }
 
 // nfwAnswer is the decision about one connection.
@@ -187,12 +188,12 @@ func (e nfwEvaluation) stateless(p nfwPacket) (nfwMatch, string, error) {
 			if rule.RuleDefinition.MatchAttributes.matches(p) {
 				where := "priority " + strconv.Itoa(rule.Priority)
 				action, err := nfwStandardAction(where, rule.RuleDefinition.Actions, source.CustomActions)
-				return nfwMatch{p.name, "STATELESS", reference.ResourceArn, where, strings.Join(rule.RuleDefinition.Actions, ", ")}, action, err
+				return nfwMatch{p.name, "STATELESS", reference.ResourceArn, where, strings.Join(rule.RuleDefinition.Actions, ", "), nil}, action, err
 			}
 		}
 	}
 	action, err := nfwStandardAction("StatelessDefaultActions", e.policy.StatelessDefaultActions, e.policy.StatelessCustomActions)
-	return nfwMatch{p.name, "STATELESS", "", "StatelessDefaultActions", strings.Join(e.policy.StatelessDefaultActions, ", ")}, action, err
+	return nfwMatch{p.name, "STATELESS", "", "StatelessDefaultActions", strings.Join(e.policy.StatelessDefaultActions, ", "), nil}, action, err
 }
 
 // stateful applies the ordered stateful rules to a forwarded packet and also
@@ -208,7 +209,7 @@ func (e nfwEvaluation) stateful(rules []nfwRule, p nfwPacket, alert func(nfwMatc
 		if !rule.matches(p) {
 			continue
 		}
-		match := nfwMatch{p.name, "STATEFUL", rule.group, rule.label, strings.ToUpper(rule.action)}
+		match := nfwMatch{p.name, "STATEFUL", rule.group, rule.label, strings.ToUpper(rule.action), rule}
 		if rule.alert {
 			alert(match)
 		}
@@ -222,7 +223,7 @@ func (e nfwEvaluation) stateful(rules []nfwRule, p nfwPacket, alert func(nfwMatc
 	if decided.Action != "" {
 		return decided, flow
 	}
-	decided = nfwMatch{p.name, "STATEFUL", "", "no stateful rule decides", "PASS"}
+	decided = nfwMatch{p.name, "STATEFUL", "", "no stateful rule decides", "PASS", nil}
 	for _, action := range e.policy.StatefulDefaultActions {
 		// The strict actions take every packet. The established ones take
 		// client to server packets of established connections, and every
@@ -230,7 +231,7 @@ func (e nfwEvaluation) stateful(rules []nfwRule, p nfwPacket, alert func(nfwMatc
 		if !strings.HasSuffix(action, "_strict") && p.protocol == "tcp" && !(p.established && p.toServer) {
 			continue
 		}
-		match := nfwMatch{p.name, "STATEFUL", "", "StatefulDefaultActions", action}
+		match := nfwMatch{p.name, "STATEFUL", "", "StatefulDefaultActions", action, nil}
 		if strings.HasPrefix(action, "aws:alert") {
 			alert(match)
 		} else {
@@ -307,6 +308,36 @@ func (e nfwEvaluation) evaluate(packets []nfwPacket) (nfwAnswer, error) {
 	return answer, nil
 }
 
+// nfwLoad copies the policy and the rule groups of a firewall, so that they are
+// evaluated after the transaction.
+func (q *request) nfwLoad(tx *sql.Tx, firewall row) (row, nfwEvaluation, error) {
+	evaluation := nfwEvaluation{groups: map[string]nfwRuleGroup{}}
+	policy, err := q.nfPolicy(tx, dataText(firewall.Document["FirewallPolicyArn"]), nfNotFound)
+	if err != nil {
+		return policy, evaluation, err
+	}
+	if evaluation.policy, err = nfwDecode[nfwPolicy](policy.Document["FirewallPolicy"]); err != nil {
+		return policy, evaluation, err
+	}
+	for _, reference := range slices.Concat(evaluation.policy.StatelessRuleGroupReferences, evaluation.policy.StatefulRuleGroupReferences) {
+		if _, read := evaluation.groups[reference.ResourceArn]; read {
+			continue
+		}
+		group, err := findARN(tx, nfModel, reference.ResourceArn)
+		if err != nil {
+			return policy, evaluation, err
+		}
+		if evaluation.groups[group.ARN], err = nfwDecode[nfwRuleGroup](group.Document["RuleGroup"]); err != nil {
+			return policy, evaluation, err
+		}
+	}
+	vpc, found, err := cwanReadEC2(tx, firewall.Region, dataText(firewall.Document["VpcId"]))
+	if found && vpc.Kind == "AWS::EC2::VPC" {
+		evaluation.vpcCIDR = vpc.CIDR
+	}
+	return policy, evaluation, err
+}
+
 // nfwEvaluate answers nfwEvaluatePath. The answer discloses the firewall, its
 // policy and the rules of its rule groups, so it needs the permission to
 // describe each of them.
@@ -327,42 +358,18 @@ func (q *request) nfwEvaluate(query url.Values) (any, error) {
 	if err := q.authorize(arn); err != nil {
 		return nil, err
 	}
-	evaluation, policyARN := nfwEvaluation{groups: map[string]nfwRuleGroup{}}, ""
-	err = q.readTogether(func(tx *sql.Tx) error {
+	var policy row
+	var evaluation nfwEvaluation
+	if err = q.readTogether(func(tx *sql.Tx) error {
 		firewall, err := q.nfFirewall(tx, arn)
-		if err != nil {
-			return err
-		}
-		policyARN = dataText(firewall.Document["FirewallPolicyArn"])
-		policy, err := q.nfPolicy(tx, policyARN, nfNotFound)
-		if err != nil {
-			return err
-		}
-		if evaluation.policy, err = nfwDecode[nfwPolicy](policy.Document["FirewallPolicy"]); err != nil {
-			return err
-		}
-		for _, reference := range slices.Concat(evaluation.policy.StatelessRuleGroupReferences, evaluation.policy.StatefulRuleGroupReferences) {
-			if _, read := evaluation.groups[reference.ResourceArn]; read {
-				continue
-			}
-			group, err := findARN(tx, nfModel, reference.ResourceArn)
-			if err != nil {
-				return err
-			}
-			if evaluation.groups[group.ARN], err = nfwDecode[nfwRuleGroup](group.Document["RuleGroup"]); err != nil {
-				return err
-			}
-		}
-		vpc, found, err := cwanReadEC2(tx, q.region, dataText(firewall.Document["VpcId"]))
-		if found && vpc.Kind == "AWS::EC2::VPC" {
-			evaluation.vpcCIDR = vpc.CIDR
+		if err == nil {
+			policy, evaluation, err = q.nfwLoad(tx, firewall)
 		}
 		return err
-	})
-	if err != nil {
+	}); err != nil {
 		return nil, err
 	}
-	if err := q.authorizeAction("network-firewall:DescribeFirewallPolicy", policyARN); err != nil {
+	if err := q.authorizeAction("network-firewall:DescribeFirewallPolicy", policy.ARN); err != nil {
 		return nil, err
 	}
 	for _, group := range slices.Sorted(maps.Keys(evaluation.groups)) {
@@ -371,6 +378,6 @@ func (q *request) nfwEvaluate(query url.Values) (any, error) {
 		}
 	}
 	answer, err := evaluation.evaluate(packets)
-	answer.FirewallARN, answer.PolicyARN = arn, policyARN
+	answer.FirewallARN, answer.PolicyARN = arn, policy.ARN
 	return answer, err
 }

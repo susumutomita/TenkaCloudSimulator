@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import sync_playwright, expect
 from reflow import assert_reflow
+from apprunner_service import IMAGE as APP_RUNNER_SOURCE
 from aws_catalog import Team, refused
 from aws_catalog_fixtures import FIXTURES, substitute
 from control_tower import GLOBAL_CONTROL, controls_flags
@@ -407,8 +408,7 @@ def record_savingsplans(team):
 @sweep_record
 def record_apprunner(team):
     client = team.client('apprunner')
-    made = client.create_service(ServiceName='sweep-service', SourceConfiguration={'ImageRepository': {
-        'ImageIdentifier': 'public.ecr.aws/sweep/web:1', 'ImageRepositoryType': 'ECR_PUBLIC'}})['Service']
+    made = client.create_service(ServiceName='sweep-service', SourceConfiguration=APP_RUNNER_SOURCE)['Service']
     state = lambda: client.describe_service(ServiceArn=made['ServiceArn'])['Service']['Status']
     wait_for(lambda: state() == 'RUNNING', 'service')
     yield [{'Name': 'sweep-service', 'Status': 'RUNNING', 'Service URL': made['ServiceUrl']}]

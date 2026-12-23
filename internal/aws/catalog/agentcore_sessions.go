@@ -37,7 +37,7 @@ type AgentCoreRunner struct {
 	// Role reports whether AgentCore may assume an execution role.
 	Role func(ctx context.Context, tx *sql.Tx, role string) error
 	// Code reads a bounded code package from S3 as its execution role.
-	Code func(ctx context.Context, tx *sql.Tx, req AgentCoreCode) ([]byte, error)
+	Code func(ctx context.Context, tx *sql.Tx, req CodePackage) ([]byte, error)
 	// Bundle makes the ZIP the interpreter runs from a code package.
 	Bundle func(code []byte, entry string) ([]byte, error)
 	// Ready starts the shared interpreter once, outside the limit of a run.
@@ -51,8 +51,9 @@ type AgentCoreRefusal struct{ Message string }
 
 func (r *AgentCoreRefusal) Error() string { return r.Message }
 
-// AgentCoreCode names a code package; an empty Version is the current one.
-type AgentCoreCode struct{ Region, Role, Bucket, Key, Version string }
+// CodePackage names a code package in Amazon S3 and the role a service reads it
+// as; an empty Version is the current one.
+type CodePackage struct{ Region, Role, Bucket, Key, Version string }
 
 // AgentCoreRun is one request to an agent.
 type AgentCoreRun struct {
@@ -167,7 +168,7 @@ func agcEnvironment(config map[string]any) map[string]string {
 func (q *request) agcFetchCode(config map[string]any) ([]byte, error) {
 	code, _ := lookupPath(config, "agentRuntimeArtifact.codeConfiguration").(map[string]any)
 	object, _ := lookupPath(code, "code.s3").(map[string]any)
-	req := AgentCoreCode{Region: q.region, Role: dataText(config["roleArn"]), Bucket: dataText(object["bucket"]), Key: dataText(object["prefix"]), Version: dataText(object["versionId"])}
+	req := CodePackage{Region: q.region, Role: dataText(config["roleArn"]), Bucket: dataText(object["bucket"]), Key: dataText(object["prefix"]), Version: dataText(object["versionId"])}
 	var data []byte
 	err := q.commit(func(tx *sql.Tx) (err error) {
 		data, err = q.e.cfg.AgentCore.Code(q.ctx, tx, req)

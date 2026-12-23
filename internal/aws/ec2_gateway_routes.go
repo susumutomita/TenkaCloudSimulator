@@ -13,17 +13,19 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
-// Routes of native route tables to gateways that the catalog declares. The
-// native store owns the tables, the destination rules and the route bound; the
-// catalog owns the gateways and keeps these routes beside them.
+// Routes of native route tables to gateways and firewall endpoints that the
+// catalog declares. The native store owns the tables, the destination rules and
+// the route bound; the catalog owns the gateways and firewalls and keeps these
+// routes beside them.
 
 // ec2GatewayRouteLimit bounds these routes in one Region, as
 // ec2NativeRouteTableRowLimit bounds the other members of the tables.
 const ec2GatewayRouteLimit = 1000
 
 var (
-	ec2CatalogGatewayID = regexp.MustCompile(`^(vgw|tgw)-[0-9a-f]{17}$`)
-	ec2TransitGatewayID = regexp.MustCompile(`^tgw-[0-9a-f]{17}$`)
+	ec2CatalogGatewayID   = regexp.MustCompile(`^(vgw|tgw|vpce)-[0-9a-f]{17}$`)
+	ec2TransitGatewayID   = regexp.MustCompile(`^tgw-[0-9a-f]{17}$`)
+	ec2FirewallEndpointID = regexp.MustCompile(`^vpce-[0-9a-f]{17}$`)
 )
 
 type ec2PropagatingVGW struct {
@@ -61,7 +63,11 @@ func changeGatewayRoute(ctx context.Context, tx *sql.Tx, region string, table EC
 	if inTable+nativeIPv4RoutesForTable(native, table.ID) >= EC2NativeIPv4RouteLimit || len(stored) >= ec2GatewayRouteLimit {
 		return false, ec2Invalid("RouteLimitExceeded", "The local IPv4 route-table bound has been reached.")
 	}
-	if !ec2CatalogGatewayID.MatchString(q.gateway) {
+	_, edge, err := edgeOfTable(tx, region, table.ID)
+	if err != nil {
+		return false, err
+	}
+	if !edge && !ec2CatalogGatewayID.MatchString(q.gateway) {
 		return false, nil
 	}
 	vpc, err := networkRead(ctx, tx, region, table.VPCID)
@@ -72,8 +78,18 @@ func changeGatewayRoute(ctx context.Context, tx *sql.Tx, region string, table EC
 	if err != nil {
 		return false, err
 	}
+	if edge && !edgeRoute(cidr, q.destination, q.gateway) {
+		return false, ec2Invalid("InvalidParameterValue", "The route table is associated with an internet gateway, so it takes only routes from subnets of the VPC to firewall endpoints.")
+	}
+	// A firewall endpoint can take the traffic to a whole subnet of the VPC.
+	subnet := false
+	if ec2FirewallEndpointID.MatchString(q.gateway) {
+		if subnet, err = wholeSubnet(ctx, tx, region, table.VPCID, q.destination); err != nil {
+			return false, err
+		}
+	}
 	for _, reserved := range []netip.Prefix{cidr, reservedEC2RouteDestination} {
-		if reserved.Bits() <= q.destination.Bits() && reserved.Overlaps(q.destination) {
+		if !subnet && reserved.Bits() <= q.destination.Bits() && reserved.Overlaps(q.destination) {
 			return false, ec2Invalid("InvalidParameterValue", "The destination is inside "+reserved.String()+", which keeps its own route.")
 		}
 	}
@@ -83,6 +99,9 @@ func changeGatewayRoute(ctx context.Context, tx *sql.Tx, region string, table EC
 	}
 	if !found && ec2TransitGatewayID.MatchString(q.gateway) {
 		return false, ec2Invalid("InvalidTransitGatewayID.NotFound", "The transit gateway '"+q.gateway+"' does not exist, or has no attachment to the VPC of the route table.")
+	}
+	if !found && ec2FirewallEndpointID.MatchString(q.gateway) {
+		return false, ec2Invalid("InvalidVpcEndpointId.NotFound", "The firewall endpoint '"+q.gateway+"' does not exist. A route can name only the endpoints that DescribeFirewall of AWS Network Firewall returns.")
 	}
 	if !found {
 		return false, ec2Invalid("InvalidGatewayID.NotFound", "The gateway ID '"+q.gateway+"' does not exist.")
@@ -137,9 +156,12 @@ func releaseVPCGateways(tx *sql.Tx, vpc EC2NetworkResource) error {
 }
 
 // keepAttachedSubnet refuses to delete a subnet that a transit gateway
-// attachment uses.
+// attachment or a firewall endpoint uses.
 func keepAttachedSubnet(tx *sql.Tx, region, subnet string) error {
 	attachment, err := catalog.EC2SubnetAttachment(tx, region, subnet)
+	if err == nil && attachment == "" {
+		attachment, err = catalog.EC2SubnetFirewall(tx, region, subnet)
+	}
 	if err == nil && attachment != "" {
 		err = ec2Invalid("DependencyViolation", "The subnet '"+subnet+"' has dependencies and cannot be deleted: "+attachment+" uses it.")
 	}
@@ -163,6 +185,9 @@ func LocalEC2RouteTables(ctx context.Context, tx *sql.Tx, region, vpc string) ([
 			table.Main = table.Main || association.Main
 			if association.Subnet != "" {
 				table.Subnets = append(table.Subnets, association.Subnet)
+			}
+			if association.Gateway != "" {
+				table.Gateways = append(table.Gateways, association.Gateway)
 			}
 		}
 		for _, route := range item.Routes {

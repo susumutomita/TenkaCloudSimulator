@@ -25,17 +25,7 @@ func (e *Engine) RunBatchJobs(ctx context.Context) {
 	if _, err := batchJobs(e.store.db, "1"); err != nil {
 		log.Printf("AWS Batch could not read its stored jobs: %v", err)
 	}
-	everyTick(ctx, time.Second, func() {
-		for ctx.Err() == nil {
-			worked, err := e.runBatchJob(ctx)
-			if err != nil {
-				log.Printf("AWS Batch could not run its next job: %v", err)
-			}
-			if err != nil || !worked {
-				return
-			}
-		}
-	})
+	workEverySecond(ctx, "AWS Batch could not run its next job", e.runBatchJob)
 }
 
 // runBatchJob runs the next job and reports whether there may be another.

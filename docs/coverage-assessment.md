@@ -13,7 +13,7 @@ Pinned sources:
 - AWS: botocore 1.41.6 service models.
 - Google Cloud: the discovery documents bundled with google-api-python-client 2.199.0.
   A product that this package lacks may still have a document that Google
-  publishes on its own host, as Managed Lustre (#330) has.
+  publishes on its own host, as Managed Lustre (#330) and Earth Engine (#398) have.
 
 ## End of support
 
@@ -56,7 +56,7 @@ The official incident-reporting workflow uses an AWS Support case with `serviceC
 | #244 | AWS Interconnect | No botocore model. |
 | #215 | AWS Well-Architected Agent | No separate API; the Well-Architected Tool (#216) is served. |
 | #285 | VMware Cloud on AWS | No AWS API; `evs` is Amazon Elastic VMware Service, a different product. |
-| #398 | Earth Engine | No discovery document among the 598 pinned documents. |
+| #398 | Earth Engine | No discovery document among the 598 pinned documents; Google publishes that of `earthengine.v1` on its own host. Its assets hold imagery and its other methods compute over it, so the catalog has no configuration to serve. The simulator separately imports GeoTIFF objects of its own Cloud Storage and evaluates expressions over them. [Local workflow](gcp-earth-engine.md) |
 | #393 | Data Studio Pro | No discovery document. |
 | #370 | Telecom Network Automation | No `telcoautomation` discovery document. |
 | #380 | Assured Open Source Software | No discovery document. |

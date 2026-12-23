@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/retention"
 )
 
 // gcp_bigtable_resources holds instances and their clusters, app profiles and
@@ -228,8 +230,7 @@ func finish[T message](e *Engine, tx *sql.Tx, r resource[T], kind, metadataKind 
 	if _, err := tx.Exec("INSERT INTO gcp_bigtable_operations(project, name, body) VALUES(?,?,?)", e.config.Project, name, string(body)); err != nil {
 		return nil, err
 	}
-	_, err = tx.Exec("DELETE FROM gcp_bigtable_operations WHERE seq <= (SELECT max(seq) FROM gcp_bigtable_operations) - ?", maxOperations)
-	return json.RawMessage(body), err
+	return json.RawMessage(body), retention.Newest(tx, "gcp_bigtable_operations", e.config.Project, maxOperations, "true")
 }
 
 // times are the members of every operation metadata here. The work is over

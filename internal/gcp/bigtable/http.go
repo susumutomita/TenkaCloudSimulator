@@ -6,6 +6,7 @@ package bigtable
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/base64"
@@ -225,7 +226,7 @@ func (e *Engine) handle(w http.ResponseWriter, r *http.Request) (any, error) {
 	// other identity none.
 	w.Header().Set("X-Simulator-GCP-Permission", m.permission)
 	if subject, ok := e.config.Subject(r.Context()); !ok || subject != e.config.Owner || parts[1] != e.config.Project {
-		return nil, denied("The caller has no permission. Only the owner of the local project has its permissions.")
+		return nil, denied("The caller needs " + cmp.Or(m.permission, "access") + " on the project. Only the owner of the local project has its permissions.")
 	}
 	q := &request{ctx: r.Context(), name: strings.Join(parts[2:len(parts)/2*2], "/")}
 	var err error

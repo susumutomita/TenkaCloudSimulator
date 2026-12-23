@@ -1,5 +1,6 @@
-import React, {useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import React, {useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useLocale} from './i18n.jsx';
+import {GCPConsoleContext} from './gcp-console-shell.jsx';
 import GCPComputeGlobalOperations from './gcp-compute-operations.jsx';
 import {hasComputeGlobalOperations} from './gcp-compute-operations.mjs';
 import GCPLoggingSink from './gcp-logging-sink.jsx';
@@ -80,6 +81,8 @@ export default function GCPCatalogView({request, catalog}) {
   const api = apis.find(a => a.name === apiName) || apis[0];
   const collection = api?.collections.find(c => c.id === collectionId) || api?.collections[0];
   const project = catalog?.project;
+  const shell = useContext(GCPConsoleContext);
+  useEffect(() => { shell?.setProject(project); }, [shell, project]);
   const isLoggingSink = api?.name === 'logging' && collection?.id === 'sinks';
   const sinkScope = projectLoggingSinkScope(project,api,collection);
   const sinkStamp = {scope:sinkScope,request,api,collection,descriptorsPath:catalog?.descriptors};

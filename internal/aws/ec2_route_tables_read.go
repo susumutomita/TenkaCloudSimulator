@@ -49,11 +49,12 @@ type ec2RouteRead struct {
 	State          string `xml:"state"`
 }
 type ec2RouteAssociationRead struct {
-	ID     string                           `xml:"routeTableAssociationId"`
-	Table  string                           `xml:"routeTableId"`
-	Subnet string                           `xml:"subnetId,omitempty"`
-	Main   bool                             `xml:"main"`
-	State  *ec2NativeRouteAssociationStatus `xml:"associationState,omitempty"`
+	ID      string                           `xml:"routeTableAssociationId"`
+	Table   string                           `xml:"routeTableId"`
+	Subnet  string                           `xml:"subnetId,omitempty"`
+	Gateway string                           `xml:"gatewayId,omitempty"`
+	Main    bool                             `xml:"main"`
+	State   *ec2NativeRouteAssociationStatus `xml:"associationState,omitempty"`
 }
 
 // Exact table scope yields at most one bounded wire row for mutation
@@ -276,6 +277,13 @@ func describeEC2RouteTablesInSnapshot(ctx context.Context, tx *sql.Tx, region st
 	propagating, err := catalog.EC2RoutePropagations(tx, region)
 	if err != nil {
 		return nil, err
+	}
+	edges, err := catalog.EC2EdgeAssociations(tx, region)
+	if err != nil {
+		return nil, err
+	}
+	for _, edge := range edges {
+		associations[edge.RouteTable] = append(associations[edge.RouteTable], ec2RouteAssociationRead{ID: edge.ID, Table: edge.RouteTable, Gateway: edge.Gateway})
 	}
 	associationIDs := make(map[string]bool, associationCount)
 	for _, matches := range associations {

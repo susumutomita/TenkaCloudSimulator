@@ -252,6 +252,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.SocialEventPublish = aws.LocalSocialEventPublish
 	catalogConfig.SMSEvents = aws.LocalSMSEvents(options.AWSRoutes, cloudWatchLogs)
 	catalogConfig.ContainerLog = aws.LocalContainerLog(options.AWSRoutes, cloudWatchLogs)
+	catalogConfig.FirewallLog = aws.LocalFirewallLog(options.AWSRoutes, cloudWatchLogs)
 	catalogConfig.ContainerPython = func(ctx context.Context) (catalog.ContainerRunner, error) { return lambdas.Python(ctx) }
 	catalogConfig.SESDomainDNS = aws.LocalSESDomainDNS
 	catalogConfig.PublicCNAME = aws.LocalPublicCNAME
@@ -285,6 +286,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.OmicsObject = aws.OmicsObject
 	catalogConfig.OmicsExport = aws.OmicsExport
 	catalogConfig.OmicsRole = aws.OmicsRole
+	catalogConfig.Flink = aws.LocalFlinkAccess
 	catalogConfig.AppFlowTransfer = aws.AppFlowTransfer
 	catalogConfig.AuditManagerS3 = aws.LocalB2BIObjects()
 	catalogConfig.SignerS3 = aws.LocalSignerS3
@@ -319,6 +321,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.InspectorFunctions = aws.LocalInspectorFunctions
 	catalogConfig.ChatbotWorkspaces = options.ChatbotWorkspaces
 	catalogConfig.AppFabric = options.AppFabric
+	catalogConfig.DiscoveryCloudMapService = options.DiscoveryCloudMapService
 	catalogConfig.AppFabricS3 = aws.LocalB2BIObjects()
 	if options.RDSPrivatePostgresTopology {
 		catalogConfig.ValidateRDSPrivatePostgres = aws.ValidateRDSPrivatePostgresTopology
@@ -491,6 +494,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addGCPBigQueryCapability(r, capabilities, cloudConfig)
 		addGCPBigtableCapability(r, capabilities, cloudConfig)
 		addGCPDataflowCapability(r, capabilities, cloudConfig)
+		addGCPEarthEngineCapability(r, capabilities, cloudConfig)
 		addLicenseManagerCapability(r, capabilities, cloudConfig, licenses)
 		addFirebaseStorageCapability(r, capabilities, cloudConfig, firebase)
 		_, trustedSupportActor := provider.ActorFromContext(r.Context())
@@ -585,10 +589,14 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(awsBatchDone); catalogEngine.RunBatchJobs(healthContext) }()
 	ecsTasksDone := make(chan struct{})
 	go func() { defer close(ecsTasksDone); catalogEngine.RunECSTasks(healthContext) }()
+	appRunnerDone := make(chan struct{})
+	go func() { defer close(appRunnerDone); catalogEngine.RunAppRunnerDeployments(healthContext) }()
 	lifecycleDone := make(chan struct{})
 	go func() { defer close(lifecycleDone); catalogEngine.RunLifecyclePolicies(healthContext) }()
 	sageMakerDone := make(chan struct{})
 	go func() { defer close(sageMakerDone); catalogEngine.RunSageMaker(healthContext) }()
+	discoveryDone := make(chan struct{})
+	go func() { defer close(discoveryDone); catalogEngine.RunDiscoveryCollector(healthContext) }()
 	mediaConvertDone := make(chan struct{})
 	go func() { defer close(mediaConvertDone); catalogEngine.RunMediaConvert(healthContext) }()
 	pipesDone := make(chan struct{})
@@ -624,8 +632,10 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-smsEventsDone
 		<-awsBatchDone
 		<-ecsTasksDone
+		<-appRunnerDone
 		<-lifecycleDone
 		<-sageMakerDone
+		<-discoveryDone
 		<-mediaConvertDone
 		<-pipesDone
 		<-scalingDone

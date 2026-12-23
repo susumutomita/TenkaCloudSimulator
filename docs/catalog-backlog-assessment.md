@@ -70,7 +70,7 @@ General: no native handler or catalog claim uses any of these JSON target prefix
 
 ### #73 Amazon Managed Service for Apache Flink — B
 - kinesisanalyticsv2 / json / target `KinesisAnalytics_20180523`, signing `kinesisanalytics` (v1 `kinesisanalytics` is SQL, legacy, same signing name).
-- Missing: optimistic version token (CurrentApplicationVersionId, bumping ApplicationVersionId, ConditionalToken), update shape (ApplicationConfigurationUpdate) differing from stored ApplicationConfigurationDescription, and nested child Add*/Delete* operations (outputs, logging, VPC, reference data) that mutate the parent and bump the version. CreateApplication itself stays READY, so the resource is honest once those exist. Start/Stop/Snapshot/Rollback unbound. Matches docs/aws-catalog.md.
+- Missing: optimistic version token (CurrentApplicationVersionId, bumping ApplicationVersionId, ConditionalToken), update shape (ApplicationConfigurationUpdate) differing from stored ApplicationConfigurationDescription, and nested child Add*/Delete* operations (outputs, logging, VPC, reference data) that mutate the parent and bump the version. CreateApplication itself stays READY, so the resource is honest once those exist. A start fails with its reason, and Stop, Snapshot and Rollback answer for an application that is not running; see docs/aws-managed-flink.md.
 
 ### #76 Amazon Quick (Quick Sight) — A (narrow)
 - quicksight / rest-json / signing `quicksight`; AccountMembers AwsAccountId.

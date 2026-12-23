@@ -119,6 +119,14 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	inspectorFile := flags.String("inspector-vulnerability-file", "", "Operator-supplied JSON file of vulnerabilities and affected Python package versions that Amazon Inspector compares with the simulator's Lambda functions (not the AWS vulnerability database); without it nothing is found")
 	chatbotWorkspacesFile := flags.String("chatbot-workspaces-file", "", "Operator-supplied JSON file of synthetic Slack workspaces and Microsoft Teams teams for AWS Chatbot channel configurations (nothing is contacted); without it none is authorized")
 	appFabricFile := flags.String("appfabric-tenants-file", "", "Operator-supplied JSON file of synthetic application tenants and their audit records for AWS AppFabric (not data of a real application); without it no app authorization can be connected")
+	discoveryService := ""
+	flags.Func("discovery-cloud-map-service", "ID of one existing AWS Cloud Map HTTP service in us-east-1 of this state database; its registered instances are what the Application Discovery Service exercise collector collects (not the AWS Discovery Agent); without it no collector runs", func(v string) error {
+		if v == "" || discoveryService != "" {
+			return errors.New("expected one Cloud Map service ID")
+		}
+		discoveryService = v
+		return nil
+	})
 	defaults := server.DefaultCloudStorageConfig()
 	gcpProject := flags.String("gcp-project", defaults.GCPProject, "Configured Google Cloud project ID for this local database")
 	gcpNumber := flags.String("gcp-project-number", defaults.GCPProjectNumber, "Configured Google Cloud project number for this local database")
@@ -170,6 +178,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	if *rdsOwned != "" && *battleRuntime != "" {
 		return errors.New("--rds-owned-postgres-config cannot be combined with --battle-runtime-config")
+	}
+	if *rdsOwned != "" && discoveryService != "" {
+		return errors.New("--rds-owned-postgres-config cannot be combined with --discovery-cloud-map-service: it serves no AWS catalog")
 	}
 	if !regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`).MatchString(*cloudOwner) {
 		return fmt.Errorf("--cloud-storage-owner must contain 1–64 ASCII letters, digits, underscores or hyphens")
@@ -338,6 +349,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		CognitoLocalFederationConfig: *cognitoConfig}
 	options.ChatbotWorkspaces = chatbotWorkspaces
 	options.InspectorVulnerabilities = inspectorVulnerabilities
+	options.DiscoveryCloudMapService = discoveryService
 	if *ssmKeyFile != "" {
 		options.SSMKey, err = loadSSMKey(*ssmKeyFile, *tokenFile, *statePath)
 		if err != nil {

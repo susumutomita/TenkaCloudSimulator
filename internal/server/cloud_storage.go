@@ -16,6 +16,7 @@ import (
 	gcpcatalog "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/catalog"
 	gcpdataflow "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/dataflow"
 	gcpdns "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/dns"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/earthengine"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/errorreporting"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/firebasestorage"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/licensemanager"
@@ -112,6 +113,10 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
+	earthEngine, err := newGCPEarthEngine(db, cfg)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
 	mediaCDN, err := newGCPMediaCDN(db, cfg)
 	if err != nil {
 		return nil, nil, nil, nil, err
@@ -187,6 +192,8 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			cloudSQL.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), "/bigquery/"):
 			bigQuery.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), earthengine.Prefix):
+			earthEngine.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), bigtable.AdminPrefix) || strings.HasPrefix(r.URL.EscapedPath(), bigtable.DataPrefix):
 			tables.ServeHTTP(w, r)
 		case mediacdn.Owns(r):

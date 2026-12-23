@@ -395,7 +395,10 @@ type nfwRule struct {
 	protocol             string // ip, tcp, udp or icmp
 	application          string // HTTP or TLS when the rule needs that protocol
 	priority             int
-	alert                bool
+	alert, noalert       bool
+	sid                  uint64
+	rev                  int
+	message              string
 	established, server  *bool
 	portless             bool // both ports are any
 	// The header matches the packets of the connection in this direction.
@@ -459,7 +462,7 @@ func (t nfwText) compile(strict bool, addresses, ports *nfwSets) (nfwRule, error
 		r.toServer = r.toServer || r.toClient
 		r.toClient = r.toServer
 	}
-	sid, message := "", ""
+	sid := ""
 	for _, option := range t.options {
 		keyword, value, valued := strings.Cut(option, ":")
 		keyword, value = strings.TrimSpace(keyword), strings.TrimSpace(value)
@@ -469,13 +472,16 @@ func (t nfwText) compile(strict bool, addresses, ports *nfwSets) (nfwRule, error
 		last := len(r.contents) - 1
 		switch keyword {
 		case "msg:":
-			message = ": " + strings.Trim(value, `"`)
-		case "rev:", "reference:", "metadata:":
+			r.message = strings.Trim(value, `"`)
+		case "rev:":
+			r.rev, _ = strconv.Atoi(value)
+		case "reference:", "metadata:":
 		case "sid:":
-			if _, err := strconv.ParseUint(value, 10, 32); err != nil {
+			number, err := strconv.ParseUint(value, 10, 32)
+			if err != nil {
 				return fail("the sid %s", value)
 			}
-			sid = value
+			sid, r.sid = value, number
 		case "priority:":
 			if r.priority, err = strconv.Atoi(value); err != nil || r.priority < 1 || r.priority > 65535 || strict {
 				return fail("the priority %s, which takes 1 to 65535 and no STRICT_ORDER", value)
@@ -530,7 +536,7 @@ func (t nfwText) compile(strict bool, addresses, ports *nfwSets) (nfwRule, error
 			r.contents[last].ends = r.contents[last].ends || keyword == "endswith"
 			r.contents[last].foldsCase = r.contents[last].foldsCase || keyword == "nocase"
 		case "alert", "noalert":
-			r.alert = keyword == "alert"
+			r.alert, r.noalert = keyword == "alert", keyword == "noalert"
 		default:
 			return fail("the keyword %s", strings.TrimSuffix(keyword, ":"))
 		}
@@ -540,7 +546,9 @@ func (t nfwText) compile(strict bool, addresses, ports *nfwSets) (nfwRule, error
 	}
 	r.ipOnly = !r.packetOnly && r.application == "" && !source.negated && !target.negated
 	if r.label = t.label; r.label == "" {
-		r.label = "sid " + sid + message
+		if r.label = "sid " + sid; r.message != "" {
+			r.label += ": " + r.message
+		}
 	}
 	return r, nil
 }

@@ -17,7 +17,7 @@ The endpoint is `/_simulator/providers/gcp/batch/v1/`. Names, members and states
 | [`projects.locations.jobs.taskGroups.tasks.list`](https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs.taskGroups.tasks/list) | `batch.tasks.list` |
 | [`projects.locations.operations.get`](https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.operations/get), to follow a cancellation or deletion | `batch.operations.get` |
 
-The simulator does not evaluate Google IAM. The owner of the configured project can use every method, and any other identity receives `403 PERMISSION_DENIED` before the simulator looks for the job. The locations are `us-central1`, `us-east1`, `us-west1`, `europe-west1` and `asia-northeast1`.
+The simulator does not evaluate Google IAM. The owner of the configured project can use every method, and any other identity receives `403 PERMISSION_DENIED` with the name of the permission before the simulator looks for the job. The locations are `us-central1`, `us-east1`, `us-west1`, `europe-west1` and `asia-northeast1`.
 
 ## Create and read a job
 
@@ -50,9 +50,9 @@ The job and its tasks are saved in the transaction that accepts them, so queued 
 | Request body | 64 KiB |
 | Environment variables of a job | 32, with 4 KiB in all |
 | One attempt | 30 seconds with the start of the interpreter, 128 MiB of memory (beyond it Python raises `MemoryError`, which ends the script with exit code 1 unless it is handled), 256 KiB each of standard output and standard error |
-| Kept operations | The newest 1,000 |
+| Kept operations | The newest 1,000 of the project |
 
-The process has two sandboxes for Lambda functions and Batch together. The runs that no client waits for (Batch, AWS Batch, Amazon ECS, EventBridge Scheduler and Pipes) take turns and use at most one of them. The wait is not part of the run time of a task, and the task stays `PENDING` until it has the sandbox.
+The process has two sandboxes for Lambda functions and Batch together. The runs that no client waits for (Batch, AWS Batch, Amazon ECS, the deployments of AWS App Runner, EventBridge Scheduler and Pipes) take turns and use at most one of them. The wait is not part of the run time of a task, and the task stays `PENDING` until it has the sandbox.
 
 ## What is refused
 
