@@ -24,6 +24,8 @@ type failure string
 
 func (f failure) Error() string { return string(f) }
 
+var errOutput = failure(fmt.Sprintf("The output is larger than the limit of the simulator, %d bytes.", maxOutput))
+
 // Run runs the accepted jobs, one at a time, until ctx ends.
 func (e *Engine) Run(ctx context.Context) {
 	for ctx.Err() == nil {
@@ -58,6 +60,12 @@ func (e *Engine) runNext(ctx context.Context) (bool, error) {
 	e.current.Store(&currentRun{next.seq, stop})
 	defer e.current.Store(nil)
 	counted, err := e.count(run, next.spec)
+	var shards [][]byte
+	if err == nil {
+		if shards = counted.shards(); shards == nil {
+			err = errOutput
+		}
+	}
 	if ctx.Err() != nil {
 		return false, nil // The job runs again after the next start.
 	}
@@ -65,7 +73,6 @@ func (e *Engine) runNext(ctx context.Context) (bool, error) {
 		err = failure(fmt.Sprintf("The job ran over the limit of the simulator, %s.", runLimit))
 	}
 	if err == nil {
-		shards := counted.shards()
 		err = e.end(ctx, next.seq, func(tx *sql.Tx, j *job) error { return e.finish(ctx, tx, j, counted, shards) })
 	}
 	var why failure
@@ -168,7 +175,7 @@ func (e *Engine) count(ctx context.Context, spec jobSpec) (*wordCount, error) {
 		}
 		left -= int64(len(data))
 		if !counted.add(data) {
-			return nil, failure(fmt.Sprintf("The output is larger than the limit of the simulator, %d bytes.", maxOutput))
+			return nil, errOutput
 		}
 	}
 	return counted, ctx.Err()

@@ -46,12 +46,12 @@ func (l location) pattern() (string, func(string) bool, error) {
 // wordCount holds the counts of one run.
 type wordCount struct {
 	words                                map[string]int64
-	outputBytes                          int // a lower bound of the output
+	leastOutput                          int // the bytes of the output if every count had one digit
 	objects, bytes, lines, empty, tokens int64
 }
 
-// add counts the words of one object. It reports false when the output would
-// be larger than its limit. A line ends with \n, \r or \r\n. A word is a run
+// add counts the words of one object. It reports false as soon as the output
+// must be larger than its limit, which also bounds the words in memory. A line ends with \n, \r or \r\n. A word is a run
 // of ASCII letters and apostrophes, and its letter case counts.
 func (c *wordCount) add(data []byte) bool {
 	c.objects++
@@ -75,10 +75,10 @@ func (c *wordCount) add(data []byte) bool {
 			c.tokens++
 			n, known := c.words[string(word)]
 			if !known {
-				c.outputBytes += len(word) + len(": 1\n")
+				c.leastOutput += len(word) + len(": 1\n")
 			}
 			c.words[string(word)] = n + 1
-			if c.outputBytes > maxOutput {
+			if c.leastOutput > maxOutput {
 				return false
 			}
 		}
@@ -87,16 +87,21 @@ func (c *wordCount) add(data []byte) bool {
 }
 
 // shards formats the counts in the order of the words. Beam promises no order
-// and leaves the number of files to the runner; it writes at least one.
+// and leaves the number of files to the runner; it writes at least one. The
+// result is nil when the output is larger than its limit.
 func (c *wordCount) shards() [][]byte {
-	all := [][]byte{{}}
+	all, written := [][]byte{{}}, 0
 	for _, word := range slices.Sorted(maps.Keys(c.words)) {
 		last := &all[len(all)-1]
 		if len(*last) >= shardBytes {
 			all = append(all, nil)
 			last = &all[len(all)-1]
 		}
+		before := len(*last)
 		*last = fmt.Appendf(*last, "%s: %d\n", word, c.words[word])
+		if written += len(*last) - before; written > maxOutput {
+			return nil
+		}
 	}
 	return all
 }

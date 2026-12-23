@@ -80,8 +80,10 @@ func TestWordCountRunsOverCloudStorage(t *testing.T) {
 		t.Fatal("a dry run answered", got)
 	}
 	id := start("count", "gs://texts/in/*")
-	if again := start("count", "gs://texts/other"); again != id {
-		t.Fatal("the name of an active job started another job")
+	for _, input := range []string{"gs://texts/in/*", "gs://texts/other"} {
+		if refused := call(409, "POST", launchURL, body("count", input)); !strings.Contains(fmt.Sprint(refused), id) || !strings.Contains(fmt.Sprint(refused), "ALREADY_EXISTS") {
+			t.Fatal("the refusal does not name the active job", refused)
+		}
 	}
 	stopped, stop := context.WithCancel(t.Context())
 	if j, err := e.take(stopped); err != nil || j.state != running { // The process stops during this run.
@@ -105,6 +107,16 @@ func TestWordCountRunsOverCloudStorage(t *testing.T) {
 	}
 	if counters["emptyLines"] != 1.0 || counters["ElementCountReadLines/Read.out0"] != 4.0 || counters["ObjectsRead"] != 2.0 || counters["ElementCountMapElements/Map.out0"] != 5.0 {
 		t.Fatal(counters)
+	}
+
+	// Nine of a word fill the limit of the output. The tenth takes one byte more.
+	long := strings.Repeat("a", maxOutput-len(": 9\n"))
+	full := wordCount{words: map[string]int64{long: 9}}
+	if fits := full.shards(); len(fits) != 1 || len(fits[0]) != maxOutput {
+		t.Fatal("an output of exactly the limit was refused")
+	}
+	if full.words[long]++; full.shards() != nil {
+		t.Fatal("an output over the limit was accepted")
 	}
 
 	missing := start("missing", "gs://texts/none*")

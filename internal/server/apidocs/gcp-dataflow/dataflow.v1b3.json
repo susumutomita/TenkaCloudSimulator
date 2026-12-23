@@ -23,7 +23,7 @@
       "post": {
         "operationId": "templates.launch",
         "summary": "Launch a template",
-        "description": "Queues a job of the template Word_Count. With validateOnly=true it only checks the request and answers with an empty object. If an active job of the location has the name, the reply is that job.",
+        "description": "Queues a job of the template Word_Count. With validateOnly=true it only checks the request and answers with an empty object. If an active job of the location has the name, the reply is 409 ALREADY_EXISTS and names that job, whether or not the parameters differ. This follows the Dataflow release note of July 28, 2015, the upgrade guide and a reply reported to Apache Beam (BEAM-12673), not the description of Job.name, which says that the existing job is returned.",
         "tags": [
           "Templates"
         ],
@@ -103,7 +103,7 @@
       "post": {
         "operationId": "templates.create",
         "summary": "Create a job from a template",
-        "description": "As templates.launch, with gcsPath in the body and the job as the reply. gcloud dataflow jobs run calls this method.",
+        "description": "As templates.launch, with gcsPath in the body and the job as the reply. The name of an active job is refused with 409 as well. gcloud dataflow jobs run calls this method.",
         "tags": [
           "Templates"
         ],

@@ -2,7 +2,7 @@
 
 Issue [#395](https://github.com/susumutomita/TenkaCloudSimulator/issues/395). A job of the classic template [Word_Count](https://github.com/GoogleCloudPlatform/DataflowTemplates/blob/main/v1/README_Word_Count.md) reads objects from the simulated Cloud Storage, counts their words and writes the counts there, for real. The states, messages and metrics of a job come from that run. The pipeline is Go code of the simulator, written after the [published source of the template](https://github.com/GoogleCloudPlatform/DataflowTemplates/blob/main/v1/src/main/java/com/google/cloud/teleport/templates/WordCount.java). There is no template file, job graph, container image or worker VM.
 
-The endpoint is `/_simulator/providers/gcp/dataflow/v1b3/`. Names, members and states follow `dataflow.v1b3`, revision 20260807, of `google-api-python-client` 2.199.0.
+The endpoint is `/_simulator/providers/gcp/dataflow/v1b3/`. Names, members and states follow `dataflow.v1b3`, revision 20260807, of `google-api-python-client` 2.199.0. The [release notes](https://docs.cloud.google.com/dataflow/docs/release-notes) call the Dataflow service generally available since August 12, 2015. The [reference of the API](https://docs.cloud.google.com/dataflow/docs/reference/rest) gives no release stage for `v1b3`.
 
 ## Operations
 
@@ -28,8 +28,15 @@ Create a bucket and upload the input with the [Cloud Storage API](gcp-storage.md
 
 - `gcsPath` is `gs://dataflow-templates/latest/Word_Count` or the same path in `dataflow-templates-REGION` for a location above.
 - `environment` can hold `tempLocation`, which is stored but not used, and `additionalUserLabels`.
-- `validateOnly=true` checks the request, starts nothing and returns `{}`. Whether the input exists shows only when a job runs.
-- If an active job of the location already has the name, the reply is that job, as the reference of `Job.name` says. No second job starts.
+- `validateOnly=true` checks the request, starts nothing and returns `{}`. It does not look at the names of other jobs. Whether the input exists shows only when a job runs.
+- If an active job of the location already has the name, the launch returns `409 ALREADY_EXISTS` with the name, ID and state of that job, whether or not the parameters differ. A job in `JOB_STATE_CANCELLING` is still active.
+
+The last rule is a choice between sources that differ:
+
+- The [release note of July 28, 2015](https://docs.cloud.google.com/dataflow/docs/release-notes) says that a new job with the name of an active job can no longer be created. The [upgrade guide](https://docs.cloud.google.com/dataflow/docs/guides/upgrade-guide) says that concurrent jobs with the same name are disallowed, except in automated updates of streaming jobs. A [reply of `jobs.create` that was reported to Apache Beam in 2021](https://issues.apache.org/jira/browse/BEAM-12673) is `409` with `ALREADY_EXISTS`.
+- The reference of [`Job.name`](https://docs.cloud.google.com/dataflow/docs/reference/rest/v1b3/projects.locations.jobs#Job) says that the attempt returns the existing job. The simulator does not do that, because the reply would report success for a launch that never runs.
+
+No source above shows a reply of `templates.launch` itself.
 
 ## What the job does
 
@@ -64,13 +71,25 @@ A job that goes over a limit fails with the reason and writes nothing.
 
 ## What is refused
 
-- Another template, a Flex Template, `dynamicTemplate`, and `jobs.create`, whose steps come from a pipeline SDK and need workers.
-- Streaming jobs and what belongs to them (drain, update, `updateMask` and snapshots), and Dataflow SQL.
+- Another template and `dynamicTemplate`.
+- Streaming jobs and what belongs to them: drain, update and `updateMask`.
 - Members of `environment` for workers, networks, service accounts, encryption keys and experiments. There is nothing that they could configure.
 - Compressed input, by the ending of its name. Beam would decompress it. The job fails.
 - A backslash in `inputFile`.
 
-A member that the simulator does not read returns `400 INVALID_ARGUMENT` with its path, and a method that it does not serve `501 UNIMPLEMENTED`.
+A member that the simulator does not read returns `400 INVALID_ARGUMENT` with its path.
+
+These methods of `v1b3` are not served and return `501 UNIMPLEMENTED`. The same holds for their forms without `locations`.
+
+| Methods | Why |
+| --- | --- |
+| `jobs.create` | Its steps come from a pipeline SDK and need workers |
+| `flexTemplates.launch` | It starts a container image |
+| `templates.get` | There is no template file to describe |
+| `jobs.getExecutionDetails`, `jobs.stages.getExecutionDetails` | They report stages and workers, which a job here does not have |
+| `jobs.debug.getConfig`, `jobs.debug.getWorkerStacktraces`, `jobs.debug.sendCapture` | They debug workers |
+| `jobs.workItems.lease`, `jobs.workItems.reportStatus`, `workerMessages` | Workers call them |
+| `jobs.snapshot`, `jobs.snapshots.list`, `snapshots.get`, `snapshots.list`, `snapshots.delete`, `projects.deleteSnapshots` | Snapshots hold the state of a streaming job |
 
 ## Console
 

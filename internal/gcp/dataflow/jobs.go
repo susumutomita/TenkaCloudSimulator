@@ -163,12 +163,16 @@ func (e *Engine) set(tx *sql.Tx, j *job, state, importance, text string) error {
 		j.state, j.updated, j.started, j.ended, j.attempts, string(messages), string(metrics), j.seq))
 }
 
-// insertJob stores an accepted job. The name of an active job in the location
-// returns that job, as the reference of Job.name says.
+// insertJob stores an accepted job. It refuses the name of an active job in the
+// location: a success would claim a run that never starts.
 func (e *Engine) insertJob(tx *sql.Tx, location, name string, spec jobSpec) (job, error) {
-	active, err := loadJob(tx, "project=? AND location=? AND name=? AND ended=''", e.config.Project, location, name)
+	var id, state string
+	err := tx.QueryRow("SELECT id, state FROM gcp_dataflow_jobs WHERE project=? AND location=? AND name=? AND ended=''", e.config.Project, location, name).Scan(&id, &state)
+	if err == nil {
+		return job{}, &apiError{409, "ALREADY_EXISTS", fmt.Sprintf("The workflow could not be created. Causes: There is already an active job named %s in %s, with the ID %s and the state JOB_STATE_%s. If you want to submit a second job, try again by setting a different name.", name, location, id, state)}
+	}
 	if !errors.Is(err, sql.ErrNoRows) {
-		return active, err
+		return job{}, err
 	}
 	var stored, unfinished int
 	if err := tx.QueryRow("SELECT count(*), coalesce(sum(ended=''), 0) FROM gcp_dataflow_jobs WHERE project=?", e.config.Project).Scan(&stored, &unfinished); err != nil {
