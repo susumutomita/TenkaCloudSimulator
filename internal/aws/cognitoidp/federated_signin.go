@@ -326,10 +326,11 @@ func findProvider(ctx context.Context, pools poolCaller, pool, name string) (poo
 	return described.IdentityProvider, err
 }
 
-// signInQuery accepts the parameters of an authorization code request.
+// signInQuery accepts the parameters of an authorization code request. Cognito
+// forwards a login_hint to other kinds of providers, but not to a SAML one.
 func signInQuery(raw string) (url.Values, error) {
 	q, err := url.ParseQuery(raw)
-	if err != nil || !hostedStrictFields(q, "response_type client_id redirect_uri scope state nonce code_challenge code_challenge_method identity_provider lang", 4096) {
+	if err != nil || !hostedStrictFields(q, "response_type client_id redirect_uri scope state nonce code_challenge code_challenge_method identity_provider lang login_hint", 4096) {
 		return nil, refuse("The sign-in request has a repeated, oversized or unsupported parameter.")
 	}
 	if q.Has("state") && q.Get("state") == "" {

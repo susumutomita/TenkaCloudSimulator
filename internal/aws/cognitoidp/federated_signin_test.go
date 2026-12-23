@@ -654,6 +654,7 @@ func TestFederatedSignInRefusesUnregisteredRequests(t *testing.T) {
 		"unknown provider":           {query: libraryQuery("identity_provider", "Other")},
 		"implicit flow":              {query: libraryQuery("response_type", "token")},
 		"unsupported parameter":      {query: libraryQuery("prompt", "none")},
+		"repeated hint":              {query: url.Values{"login_hint": {"ada@example.com", "bob@example.com"}}},
 		"repeated parameter":         {query: url.Values{"client_id": {libraryClient, libraryClient}}},
 		"challenge without method":   {query: without("code_challenge_method"), text: "PKCE"},
 		"method without challenge":   {query: without("code_challenge"), text: "PKCE"},
@@ -1036,6 +1037,7 @@ func TestFederatedSignInNamesTheScopesThatTheOwnersPageNames(t *testing.T) {
 		"empty":        {libraryQuery("scope", ""), "openid library/read"},
 		"only spaces":  {libraryQuery("scope", "  "), "openid library/read"},
 		"one":          {libraryQuery("scope", "openid"), "openid"},
+		"with a hint":  {libraryQuery("scope", "openid", "login_hint", "ada@example.com"), "openid"},
 		"other order":  {libraryQuery("scope", "library/read openid"), "library/read openid"},
 		"extra spaces": {libraryQuery("scope", " openid  library/read "), "openid library/read"},
 	} {
