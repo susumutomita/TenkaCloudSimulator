@@ -84,7 +84,8 @@ class TwoInstanceBoundaryTests(unittest.TestCase):
                 r.verify_binary(path, '0' * 64)
             checked = r.verify_binary(path, digest)
             self.assertEqual(checked.digest, digest)
-            path.write_bytes(b'changed fixture')
+            # Another size: two writes can carry the same time stamp.
+            path.write_bytes(b'changed offline fixture')
             with self.assertRaisesRegex(r.Blocked, 'changed'):
                 checked.recheck()
 
