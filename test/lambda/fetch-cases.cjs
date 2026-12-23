@@ -954,9 +954,9 @@ const fetches = {
   },
   "fetch joins the address of a redirect": async () => {
     const seen = [];
-    for (const to of ["next", "?a=b=c&d", "../up", "./a/./b/..", `${origin.replace("http:", "")}/other`, `${origin}/a b?c d`, "#part"]) {
+    for (const to of ["next", "?a=b=c&d", "../up", "./a/./b/..", "http:/end", "HTTP:end", "http:?q", "http:ftp://x", `${origin.replace("http:", "")}/other`, `${origin}/a b?c d`, "#part"]) {
       const response = await fetch(`${origin}/redirect/../redirect?status=302&to=${encodeURIComponent(to)}`, {redirect: to.startsWith("#") ? "manual" : "follow"});
-      seen.push(response.url.slice(origin.length), (await response.text()).slice(0, 40));
+      seen.push(response.url.slice(origin.length), response.status === 200 ? (await response.text()).slice(0, 40) : response.headers.get("location"));
     }
     return seen;
   },
@@ -975,6 +975,7 @@ const fetches = {
     const response = await fetch(...input);
     return [response.status, response.type, response.redirected, response.headers.get("location")];
   }))),
+  "fetch gives up after twenty redirects to the scheme alone": () => Promise.all(["http:", "http:#part"].map(to => reason(() => fetch(redirect(302, to))))),
   "fetch gives up after twenty redirects": async () => {
     let path = "/end";
     const steps = [];

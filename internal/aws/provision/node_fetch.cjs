@@ -25,10 +25,16 @@ const dictionary = init => {
 // the query in `href`, and joins only paths.
 const locate = (input, base) => {
   let text = `${input}`.trim().toWellFormed();
-  if (base && !/^[a-z][a-z\d+.-]*:/i.test(text)) {
+  if (base) {
     const {protocol, host, pathname, search} = new URL(base);
-    const start = {"": pathname + search, "#": pathname + search, "?": pathname, "/": ""}[text.charAt(0)] ?? pathname.replace(/[^/]*$/, "");
-    text = protocol + (text.startsWith("//") ? "" : `//${host}${start}`) + text;
+    // With the scheme of the base and no slashes, the rest is relative too.
+    const rest = text.slice(protocol.length);
+    const same = text.toLowerCase().startsWith(protocol) && !/^[/\\]{2}/.test(rest);
+    if (same) text = rest;
+    if (same || !/^[a-z][a-z\d+.-]*:/i.test(text)) {
+      const start = {"": pathname + search, "#": pathname + search, "?": pathname, "/": ""}[text.charAt(0)] ?? pathname.replace(/[^/]*$/, "");
+      text = protocol + (text.startsWith("//") ? "" : `//${host}${start}`) + text;
+    }
   }
   const {protocol, username, password, host: given, pathname, search, hash} = new URL(text);
   if (!clients[protocol]) return {protocol, href: text.replace(/[^ -~]+/g, encodeURIComponent)};
