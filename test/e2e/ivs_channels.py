@@ -1,13 +1,16 @@
 """Drive IVS channels, stream keys, playback keys and tags through the built simulator with the pinned boto3, across a restart.
 
-Run by hand: python3 -B test/e2e/ivs_channels.py (needs dist/tenkacloud-simulator).
-No CI step runs this script; aws_catalog_fixtures.py (make e2e) covers the same operations with the ivs fixture.
+Also reads the channel, its stream state and a playback key pair in the console and through the API reference.
+The service-scripts job of a manual CI run starts it; aws_catalog_fixtures.py (make e2e) covers the same operations with the ivs fixture.
 """
 import re
 import subprocess
 import tempfile
 
+from playwright.sync_api import expect
+
 from aws_catalog import Team, refused
+from scalar_reference import Reference
 
 
 def key_pair():
@@ -38,6 +41,24 @@ def playback_keys(team, channel):
     return pair
 
 
+def read_back(team, channel, key, pair):
+    """The console and the reference page show what the SDK stored before the restart."""
+    with Reference(team) as reference:
+        sent = reference.rest('ivs', 'GetChannel', 'POST', '/GetChannel', body={'arn': channel['arn']})
+        assert (sent['channel']['name'], sent['channel']['type'], sent['channel']['tags']) == ('e2e-live', 'STANDARD', {'team': 'a'}), sent
+        sent = reference.rest('ivs', 'GetPlaybackKeyPair', 'POST', '/GetPlaybackKeyPair', body={'arn': pair['arn']})
+        assert sent['keyPair'] == pair, sent
+        with reference.console('Amazon Interactive Video Service') as page:
+            page.get_by_role('radio', name='e2e-live', exact=True).check()
+            row = page.get_by_role('row').filter(has=page.get_by_role('radio', name='e2e-live', exact=True))
+            expect(row).to_contain_text('STANDARD')
+            expect(page.get_by_text('Stream state: offline (ChannelNotBroadcasting)', exact=True)).to_be_visible()
+            expect(page.get_by_text(key['arn'].rpartition('/')[2])).to_be_visible()
+            page.get_by_role('tab', name='Playback key pairs', exact=True).click()
+            page.get_by_role('link', name='e2e-viewer', exact=True).click()
+            expect(page.get_by_text(pair['fingerprint'], exact=True)).to_be_visible()
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         team = Team(directory)
@@ -62,6 +83,7 @@ def main():
             team.start()
             sdk = team.client('ivs')
             assert sdk.get_playback_key_pair(arn=pair['arn'])['keyPair'] == pair
+            read_back(team, channel, key, pair)
             for item in sdk.list_playback_key_pairs()['keyPairs']:
                 sdk.delete_playback_key_pair(arn=item['arn'])
             assert sdk.list_playback_key_pairs()['keyPairs'] == []
@@ -77,7 +99,8 @@ def main():
             assert sdk.list_channels()['channels'] == []
         finally:
             team.stop()
-    print('IVS channel, stream key, playback key and tag lifecycle, offline stream answers, quota and reference conflicts, restart, Region isolation and cleanup passed.')
+    print('IVS channel, stream key, playback key and tag lifecycle, offline stream answers, quota and reference conflicts, '
+          'restart, Region isolation, console, API reference and cleanup passed.')
 
 
 if __name__ == '__main__':

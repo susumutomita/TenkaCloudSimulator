@@ -24,7 +24,7 @@ import Link from "@cloudscape-design/components/link";
 import Select from "@cloudscape-design/components/select";
 import SpaceBetween from "@cloudscape-design/components/space-between";
 import Table from "@cloudscape-design/components/table";
-export default function ServiceQuotas({ request, region, account }) {
+export default function ServiceQuotas({ request, region, account, onSaving }) {
   const warningHeadingId = useId();
   const { t } = useLocale(),
     [quota, setQuota] = useState(null),
@@ -222,6 +222,7 @@ export default function ServiceQuotas({ request, region, account }) {
     }
     reads.current.cancel();
     setWriting(true);
+    onSaving(true);
     setRecord(null);
     setError("");
     const controller = new AbortController();
@@ -264,6 +265,7 @@ export default function ServiceQuotas({ request, region, account }) {
     } finally {
       if (alive.current) setWriting(false);
       write.current = null;
+      onSaving(false);
     }
   }
   const disabled = loading || writing;
