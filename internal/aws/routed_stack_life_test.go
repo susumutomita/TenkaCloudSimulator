@@ -751,3 +751,20 @@ func TestASlowCompositeStackFinishesOverSeveralRequests(t *testing.T) {
 		}
 	}
 }
+
+// Tenka can add resources to the delegated part. A stack with more than 100 there
+// would be created, but nobody could describe all of it.
+func TestTooManyPreparedResourcesAreRefusedBeforeTheCreation(t *testing.T) {
+	for added, want := range map[int]int{98: http.StatusOK, 99: http.StatusBadRequest} {
+		b, rs, send := newLife(t, "CreateChangeSet", lifeTemplate(false, 1)) // One log group and one web ACL are delegated.
+		rs.render = func(_ context.Context, _, _ string, source []byte) ([]byte, error) {
+			for i := range added {
+				source = fmt.Appendf(source, "  Added%d: {Type: AWS::SNS::Topic}\n", i)
+			}
+			return source, nil
+		}
+		if w := send(b.ask("CreateChangeSet")); w.Code != want || (len(b.calls) == 1) != (want == http.StatusOK) || want != http.StatusOK && !strings.Contains(w.Body.String(), "more than 100 resources") {
+			t.Errorf("%d resources: %d %s, calls %v", added+2, w.Code, w.Body, b.calls)
+		}
+	}
+}

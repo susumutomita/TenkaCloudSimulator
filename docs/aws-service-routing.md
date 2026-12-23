@@ -678,6 +678,7 @@ Until then the stack accepts `DescribeStackEvents`, `GetTemplate` and
 `DeleteStack` only. A limit of the client or of this wait never starts a rollback.
 If one call has no time for all user pools or logging configurations, the next one
 goes on after the last one that is confirmed.
+The delegated part can have at most 100 resources, with those that Tenka adds.
 
 Only a complete answer about the stack itself changes what Tenka knows of it. After
 a connection that breaks, a server error or an answer that names another stack, the

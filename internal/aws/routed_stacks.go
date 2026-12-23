@@ -236,6 +236,10 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 		if err != nil {
 			return reject("Invalid delegated resources.")
 		}
+		// CloudFormation describes only the first 100 resources of a stack.
+		if len(delegates) > stackConditionalLimit {
+			return reject("The prepared template has more than 100 resources.")
+		}
 		// Tenka can have added a resource to the delegated part.
 		for _, leaf := range slices.Concat(leaves, edge) {
 			if _, taken := delegates[leaf.LogicalID]; taken {
