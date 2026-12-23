@@ -69,7 +69,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi_test.go",
-      "sha256": "692ff520abc61255b84e6af12dd98ea29ef8c386004a5ba587eccb5d1e53bf8b",
+      "sha256": "826171ec68345ea5273f19cda0cd02700b03be0286628a45a2737b0a838195c3",
       "disposition": "modeled",
       "reason": "New test: the defaults of each entry route an unsigned request to exactly that operation, for every REST operation.",
       "models": [
