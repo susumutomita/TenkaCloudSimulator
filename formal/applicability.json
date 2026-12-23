@@ -11,14 +11,14 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "8211fc68a8f2f00a9fb80a6c63214002b5fcd567819cc016d21acd5a2ef23796",
+      "sha256": "722a7ead3f0efebf997ae9766739be053ec3e33ecf8c3995f02a77aff7fc31ec",
       "disposition": "documentation",
       "reason": "Regenerated from the changed Polly limits text.",
       "models": []
     },
     {
       "path": "docs/aws-polly.md",
-      "sha256": "e9630bc29ed18e574c9785605cd924fb80a7880767d417cde95f30e68638a7c6",
+      "sha256": "ec201773809314c09631400d7e4cbb2cd24f782ee61e5a2ef38365147c957443",
       "disposition": "documentation",
       "reason": "Describes the voice list, its sources, its Region rules and what was not verified.",
       "models": []
@@ -2150,7 +2150,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ml.go",
-      "sha256": "7a53f13ec4f5560f6f941b5a978d284c3448625d10de99324b4afdaa5e0d397c",
+      "sha256": "4d5c551533c52741560f90aa842f0ee4ed0143b6ad8305a692ac651a77e83d5c",
       "disposition": "modeled",
       "reason": "Binds DescribeVoices and updates the Polly limits text. No other service in the file changes.",
       "models": [
@@ -2570,14 +2570,14 @@
     },
     {
       "path": "internal/server/apidocs/catalog/polly.json",
-      "sha256": "66f584c6c43527bfd7b07c2abb288bd96d70304353f9e26a6f6b6e281baf0758",
+      "sha256": "7a773308b9852a259ba921ac8435fec61e9452c11a0a99e776a17ece131377b6",
       "disposition": "presentation",
       "reason": "Regenerated reference with DescribeVoices.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "7056f5fb4eae9a52b4d7be1f35b2338feec112b3dca34a127959413a218bdb4c",
+      "sha256": "980f100166d08f94bb2764693fab4170915ed34d913ab8e65a85adb4e7c90ebe",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle.",
       "models": [
@@ -4772,7 +4772,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "934f649e0326b1a9246b69674fd2d33c09bb63c1e1a93c645ac3b331bbfda970",
+      "sha256": "eb07cec1b1b75ee7257fb6d574ba2e2c9cc030add8fd115fc8beecbe51594885",
       "disposition": "modeled",
       "reason": "Digest of the rebuilt bundle.",
       "models": [
@@ -6245,7 +6245,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "b04c051d834df274c17e9efc69e326a2d6e882c8b6b49e53870d76ebba563488",
+      "sha256": "2d6f79062c940e9277170bb0805db625c243f17adf2d384e4d7fea068568b013",
       "disposition": "modeled",
       "reason": "Inputs of the rebuilt bundle.",
       "models": [
@@ -7718,7 +7718,7 @@
     },
     {
       "path": "tools/console/src/polly-lexicons.jsx",
-      "sha256": "c9a40ae12935316e843f5fffa0610276f2b89fd12c5c7bbc9ac1f12b43240320",
+      "sha256": "98ab945d9959d8ce67e4f2d4855fead568e91d259be8b76ffc845d1026cac9a8",
       "disposition": "modeled",
       "reason": "Adds the voice table with its own error box, names the lexicon radio buttons and keeps the saved and deleted notices visible after the list is read again. Lexicon requests are unchanged.",
       "models": [
