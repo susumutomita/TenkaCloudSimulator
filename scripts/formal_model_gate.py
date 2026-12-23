@@ -12711,6 +12711,13 @@ REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'] = {
     'internal/aws/routed_principal_test.go',
     'internal/aws/routed_relay.go',
     'internal/aws/routed_relay_test.go',
+    'internal/aws/policy_conditions.go',
+    'internal/aws/policy_conditions_test.go',
+    'internal/aws/repeated_request.go',
+    'internal/aws/repeated_request_test.go',
+    'internal/aws/role_policies.go',
+    'internal/aws/stand_in_role.go',
+    'internal/aws/stand_in_role_test.go',
 }
 
 
@@ -12869,6 +12876,8 @@ REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
     'internal/aws/function_runtime_test.go',
     'internal/aws/function_source.go',
     'internal/aws/function_source_test.go',
+    'internal/aws/policy_conditions.go',
+    'internal/aws/policy_conditions_test.go',
     'internal/aws/provision/api_resource.go',
     'internal/aws/provision/api_resource_test.go',
     'internal/aws/provision/bucket_deployment.go',
@@ -12894,6 +12903,8 @@ REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
     'internal/aws/provision/python_test.go',
     'internal/aws/provision/state_machine.go',
     'internal/aws/provision/state_machine_test.go',
+    'internal/aws/provision/subject.go',
+    'internal/aws/provision/subject_test.go',
     'internal/aws/provision/template.go',
     'internal/aws/provision/template_test.go',
     'internal/aws/provision/values.go',
@@ -12925,6 +12936,8 @@ REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
     'internal/aws/routed_role_wait_test.go',
     'internal/aws/routed_stacks.go',
     'internal/aws/service_routes.go',
+    'internal/aws/stand_in_role.go',
+    'internal/aws/stand_in_role_test.go',
 }
 
 

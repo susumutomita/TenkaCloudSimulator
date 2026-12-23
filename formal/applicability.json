@@ -1,47 +1,183 @@
 {
   "version": 1,
-  "base_sha": "35c6598d7d6aff55e434b55ff791174f70d2ebee",
+  "base_sha": "131e9e21870ef9ae575a6b3f9bb8edaab451f2e9",
   "changes": [
     {
-      "path": ".github/workflows/ci.yml",
-      "sha256": "ba05d8cf71ad5be325884e85db1bfd0267dbd8c53921c0b0fbe16666081b7ac9",
-      "disposition": "formal-infrastructure",
-      "reason": "Runs the comparisons with Node.js for the new layer files.",
-      "models": []
-    },
-    {
-      "path": "README.md",
-      "sha256": "175922642d389ae324a4dbb90a7e1c29a7da328012e26a73ad22a2943446f3bc",
-      "disposition": "documentation",
-      "reason": "Documents the behavior without changing it.",
-      "models": []
-    },
-    {
       "path": "docs/aws-service-routing.md",
-      "sha256": "f9d8cb8e1c8af8be2970451011a6e97050152065d51ea00ff57ec00894400ee8",
+      "sha256": "8b728144a5f68c2211e3ddedf84f09bccd979ef0a5fa19f2a303b58c15dc33ce",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c5ebdabd7a8f05db8af4bd180f6ea7179a8d975a0122f95952e830f7e575d267",
+      "sha256": "b98171cd1b517b4963515a2bd8623c36e962e54411fb329db30990606ad34308",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "6967ad0cdeabf97349499eb3c49e0a2b1a5aa963ce92b081364ae69b52c41594",
+      "sha256": "3957840f4b69655313d79049131a3d6213e0b23c78b1bc361b1fd2cb3575f9fb",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scope of their models.",
       "models": []
     },
     {
-      "path": "internal/aws/provision/node.go",
-      "sha256": "271e9df330b6d1c2c8b570257a0aa1bc2a1f62f95828b2822a102cef819de716",
+      "path": "internal/aws/delegation_routes.go",
+      "sha256": "905c0db243dc4d95b3372b08581cd90fc64a713e54f39d650dfc79633736ea87",
       "disposition": "modeled",
-      "reason": "Puts the new files into the layer that Node.js functions of a prepared stack get.",
+      "reason": "Adds the optional evaluation of policy conditions. It is off by default.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        },
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/delegation_routes_test.go",
+      "sha256": "4567dde44a92a760e9f5c43d1f446ecde75ad7b03957a28bc7594660fcf7c74a",
+      "disposition": "modeled",
+      "reason": "Exercises the additional option.",
+      "models": [
+        {
+          "id": "AWSDelegationPolicy",
+          "properties": [
+            "OpenDecided",
+            "OpenKnown",
+            "PermittedOwner",
+            "GroupTogether",
+            "StackOwner",
+            "FeatureOptIn"
+          ],
+          "limits": "Abstract startup admission and owner selection. Assumes the Cedar library evaluates each decision correctly and that names are classified against the supported list. Resource types are open names: a misspelled one is a type of its own and appears in the printed table. StackOwner covers ordinary provisioning; the optional routes that move WAF resources out of a delegated stack are exceptions with their own expose rows. Excludes policy syntax, file reads, the route table's own startup checks, request signatures and transport."
+        },
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/policy_conditions.go",
+      "sha256": "b14eb8c66717499c2b63cf5f6a5c4c75e46ebd9314feecd28cc19d3561a175d5",
+      "disposition": "modeled",
+      "reason": "Evaluates the conditions in the policies of a role for one request, and refuses what it cannot decide.",
+      "models": [
+        {
+          "id": "DelegatedRoleRouting",
+          "properties": [
+            "ExplicitIssuer",
+            "OnlyIssuedGrants",
+            "ExactLiveGrant",
+            "LocalSignedRequest",
+            "ServiceBoundary",
+            "NoBrowserControls",
+            "OriginalIdentity",
+            "PinnedDestination",
+            "NoNativePrincipal",
+            "NoFallback",
+            "IssuerDecides"
+          ],
+          "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/policy_conditions_test.go",
+      "sha256": "72ae47ea19c315589323219415f92a79b668959df7dad6ffbcabc6edb86a835e",
+      "disposition": "modeled",
+      "reason": "Exercises operators, missing keys and conditions that cannot be decided.",
+      "models": [
+        {
+          "id": "DelegatedRoleRouting",
+          "properties": [
+            "ExplicitIssuer",
+            "OnlyIssuedGrants",
+            "ExactLiveGrant",
+            "LocalSignedRequest",
+            "ServiceBoundary",
+            "NoBrowserControls",
+            "OriginalIdentity",
+            "PinnedDestination",
+            "NoNativePrincipal",
+            "NoFallback",
+            "IssuerDecides"
+          ],
+          "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/subject.go",
+      "sha256": "cfea5168304bf3249085b61a3452bed09e10cb2cf1d763ff63cba673ffcb70b0",
+      "disposition": "modeled",
+      "reason": "Reads what a template states about a resource, for the conditions of a policy.",
       "models": [
         {
           "id": "StackPreparation",
@@ -64,10 +200,10 @@
       ]
     },
     {
-      "path": "internal/aws/provision/node_compat.cjs",
-      "sha256": "fe748b6fa875458e08f54c289b92b9eeedf7552d4569cf34a9b4bac0a41c4813",
+      "path": "internal/aws/provision/subject_test.go",
+      "sha256": "62e0bf66f4738836eb73b73a3f50cad4db75cf6a2a1da543c7d545445c5a778e",
       "disposition": "modeled",
-      "reason": "Loads the Fetch API, streams and public keys only if the runtime has none. It runs inside the emulator's functions and holds no simulator state.",
+      "reason": "Exercises exact, unclear and conditional values.",
       "models": [
         {
           "id": "StackPreparation",
@@ -90,36 +226,10 @@
       ]
     },
     {
-      "path": "internal/aws/provision/node_crypto.cjs",
-      "sha256": "99bdb5189f740ef26507fc00149870307f4358b98a7afd041937a87bc6042544",
+      "path": "internal/aws/provision_stacks.go",
+      "sha256": "72594f843c91cba49575daa1915c02a844753d6a3bffa24252c4e688990a7b3d",
       "disposition": "modeled",
-      "reason": "Adds public keys, signatures and certificates. It runs inside the emulator's functions and holds no simulator state.",
-      "models": [
-        {
-          "id": "StackPreparation",
-          "properties": [
-            "VerifiedFirst",
-            "CallerReads",
-            "CallerSigns",
-            "MinimalChange",
-            "NoGapSent",
-            "OriginalReadback",
-            "PinnedAnswer",
-            "HonestAnswer",
-            "AnsweredBeforeAck",
-            "OwnPoolOnly",
-            "ServedStack",
-            "GenuineDisplaces"
-          ],
-          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The arithmetic is not constant in time."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/provision/node_egress.cjs",
-      "sha256": "6b2583f03b9eab276b06b3efda543c0752a020a520b4d8e34b163d60fda2eebd",
-      "disposition": "modeled",
-      "reason": "Sends fetch to the listed hosts through the same path as https.request, and reaches token endpoints and function URLs. It runs inside the emulator's functions and holds no simulator state.",
+      "reason": "Starts the evaluation of policy conditions with the stack preparation, and takes care of the roles that an earlier process left behind.",
       "models": [
         {
           "id": "StackPreparation",
@@ -142,10 +252,10 @@
       ]
     },
     {
-      "path": "internal/aws/provision/node_fetch.cjs",
-      "sha256": "1ad662b80d22fa8e0a0423ac1dc65419a1de945a051921bbd8b74a703ad341f2",
+      "path": "internal/aws/provision_stacks_test.go",
+      "sha256": "5aec90c7fa61838bafe6c596aa3f6578aed3a274089c9915caa6c34f46433dd6",
       "disposition": "modeled",
-      "reason": "Adds Request, Response, Headers and FormData. It runs inside the emulator's functions and holds no simulator state.",
+      "reason": "Exercises the additional argument.",
       "models": [
         {
           "id": "StackPreparation",
@@ -168,10 +278,60 @@
       ]
     },
     {
-      "path": "internal/aws/provision/node_stream.cjs",
-      "sha256": "8d6faec230cbc030556c1d9aaba16ec4ca6ecef2c77856d3c39f2d6db6c18992",
+      "path": "internal/aws/repeated_request.go",
+      "sha256": "7f68e7c85f38a6a66864e0a6aa9620c917133f53cef8fedec577d5e5b5bfef95",
       "disposition": "modeled",
-      "reason": "Gives the stream classes of the runtime the methods of Node.js. It runs inside the emulator's functions and holds no simulator state.",
+      "reason": "Asks again for a request of a role that the emulator refused, if only a condition stood against it.",
+      "models": [
+        {
+          "id": "DelegatedRoleRouting",
+          "properties": [
+            "ExplicitIssuer",
+            "OnlyIssuedGrants",
+            "ExactLiveGrant",
+            "LocalSignedRequest",
+            "ServiceBoundary",
+            "NoBrowserControls",
+            "OriginalIdentity",
+            "PinnedDestination",
+            "NoNativePrincipal",
+            "NoFallback",
+            "IssuerDecides"
+          ],
+          "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior. The model has one relay for each request. A repeated request has the same role, content and destination."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/repeated_request_test.go",
+      "sha256": "0e4c073a2b3d3d3ac4af7c5f76882751e905a2578f41cf7e74b5466cc024d308",
+      "disposition": "modeled",
+      "reason": "Exercises repeated requests, their limits and refusals.",
+      "models": [
+        {
+          "id": "DelegatedRoleRouting",
+          "properties": [
+            "ExplicitIssuer",
+            "OnlyIssuedGrants",
+            "ExactLiveGrant",
+            "LocalSignedRequest",
+            "ServiceBoundary",
+            "NoBrowserControls",
+            "OriginalIdentity",
+            "PinnedDestination",
+            "NoNativePrincipal",
+            "NoFallback",
+            "IssuerDecides"
+          ],
+          "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/role_policies.go",
+      "sha256": "fefae3b3a1399e4d880061a039a0eadad5134563232d5fb39c1eda657dcc0ca2",
+      "disposition": "modeled",
+      "reason": "Reads the policies of a role once for permission checks and for conditions.",
       "models": [
         {
           "id": "StackPreparation",
@@ -190,15 +350,86 @@
             "GenuineDisplaces"
           ],
           "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        },
+        {
+          "id": "DelegatedRoleRouting",
+          "properties": [
+            "ExplicitIssuer",
+            "OnlyIssuedGrants",
+            "ExactLiveGrant",
+            "LocalSignedRequest",
+            "ServiceBoundary",
+            "NoBrowserControls",
+            "OriginalIdentity",
+            "PinnedDestination",
+            "NoNativePrincipal",
+            "NoFallback",
+            "IssuerDecides"
+          ],
+          "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior."
         }
       ]
     },
     {
-      "path": "internal/aws/provision/node_test.go",
-      "sha256": "7f1937a76ca13f8a59f549663e29222e26dc991e6195d74df162d073782e1d4f",
+      "path": "internal/aws/routed_relay.go",
+      "sha256": "d88898f80332b2b1be00c6bc0f227731ceb925f05816cfa444a06aa256481537",
       "disposition": "modeled",
-      "reason": "Exercises the contents of the layer.",
+      "reason": "Sends the session token of the role that signs a request.",
       "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        },
+        {
+          "id": "DelegatedRoleRouting",
+          "properties": [
+            "ExplicitIssuer",
+            "OnlyIssuedGrants",
+            "ExactLiveGrant",
+            "LocalSignedRequest",
+            "ServiceBoundary",
+            "NoBrowserControls",
+            "OriginalIdentity",
+            "PinnedDestination",
+            "NoNativePrincipal",
+            "NoFallback",
+            "IssuerDecides"
+          ],
+          "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/routed_role.go",
+      "sha256": "6ef02591f6486e6b74978fd94525c832fb165d7b7aa971efcd39bfbdbffec7db",
+      "disposition": "modeled",
+      "reason": "Signs the stack request of a role whose policies have conditions as a role that exists only for this request.",
+      "models": [
+        {
+          "id": "DelegatedRoleRouting",
+          "properties": [
+            "ExplicitIssuer",
+            "OnlyIssuedGrants",
+            "ExactLiveGrant",
+            "LocalSignedRequest",
+            "ServiceBoundary",
+            "NoBrowserControls",
+            "OriginalIdentity",
+            "PinnedDestination",
+            "NoNativePrincipal",
+            "NoFallback",
+            "IssuerDecides"
+          ],
+          "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior. The temporary role is an exception to the original identity: it has the policies of the caller's role and the statements whose conditions hold."
+        },
         {
           "id": "StackPreparation",
           "properties": [
@@ -215,16 +446,113 @@
             "ServedStack",
             "GenuineDisplaces"
           ],
-          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The temporary role is an exception to the original identity: it has the policies of the caller's role and the statements whose conditions hold."
         }
       ]
     },
     {
-      "path": "internal/aws/provision/node_web_streams.cjs",
-      "sha256": "ed605645ca08ebf7617c3e051c39b38814c97f51de72b5109d29e031f07479a6",
+      "path": "internal/aws/service_routes.go",
+      "sha256": "aa1630e644fcc319e8a55ccb8f7be4edea2d76221871a72191da45ad8954add5",
       "disposition": "modeled",
-      "reason": "Adds web streams. It runs inside the emulator's functions and holds no simulator state.",
+      "reason": "Builds the optional evaluation at startup.",
       "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        },
+        {
+          "id": "DelegatedRoleRouting",
+          "properties": [
+            "ExplicitIssuer",
+            "OnlyIssuedGrants",
+            "ExactLiveGrant",
+            "LocalSignedRequest",
+            "ServiceBoundary",
+            "NoBrowserControls",
+            "OriginalIdentity",
+            "PinnedDestination",
+            "NoNativePrincipal",
+            "NoFallback",
+            "IssuerDecides"
+          ],
+          "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/stand_in_role.go",
+      "sha256": "6f3eac0ee7417f2c6d9caac8df74753029de7b6e7cc06c663dff9dc9bc5f741d",
+      "disposition": "modeled",
+      "reason": "Creates and removes the temporary role for one stack request of a role.",
+      "models": [
+        {
+          "id": "DelegatedRoleRouting",
+          "properties": [
+            "ExplicitIssuer",
+            "OnlyIssuedGrants",
+            "ExactLiveGrant",
+            "LocalSignedRequest",
+            "ServiceBoundary",
+            "NoBrowserControls",
+            "OriginalIdentity",
+            "PinnedDestination",
+            "NoNativePrincipal",
+            "NoFallback",
+            "IssuerDecides"
+          ],
+          "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior. IAM and the time until the role is removed are symbolic."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. IAM and the time until the role is removed are symbolic."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/stand_in_role_test.go",
+      "sha256": "8405febd47257bde25f01edc54d9960d95027a31b1a8f98bda0bfe2730ed2442",
+      "disposition": "modeled",
+      "reason": "Exercises the temporary role, its removal and refusals.",
+      "models": [
+        {
+          "id": "DelegatedRoleRouting",
+          "properties": [
+            "ExplicitIssuer",
+            "OnlyIssuedGrants",
+            "ExactLiveGrant",
+            "LocalSignedRequest",
+            "ServiceBoundary",
+            "NoBrowserControls",
+            "OriginalIdentity",
+            "PinnedDestination",
+            "NoNativePrincipal",
+            "NoFallback",
+            "IssuerDecides"
+          ],
+          "limits": "Role-only request admission and relay. Grant origin, valid STS response shape and lifetime, host and signed-header binding, wire validity, resource reservation, signature continuity and TLS outcomes are symbolic. The configured issuer is responsible for signature verification and IAM. Requests that StackPreparation changes are signed again as the same role and are covered by that model. Excludes token bytes, cryptographic proofs, concrete parsers, clock skew, cache saturation, in-flight expiry, general native and browser handling, concurrency, Go refinement and real cloud behavior."
+        },
         {
           "id": "StackPreparation",
           "properties": [
@@ -247,107 +575,9 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "2217b31b9a2e9756a854da1f9fdd2e7b8488bbbe2fe3cf76636336866b331a8f",
+      "sha256": "963409ccea1f48e4350895895f517a91d3a508d7484092746fdca7ae22368824",
       "disposition": "formal-infrastructure",
       "reason": "Requires the new files in the scope of their models.",
-      "models": []
-    },
-    {
-      "path": "test/ci/release_pipeline.py",
-      "sha256": "38d2fc56b96c1c1b372f19a60c7358d3288a8dd8a84f9b685f10371cbe2cfefb",
-      "disposition": "test-support",
-      "reason": "Permits the CI command with the new test files.",
-      "models": []
-    },
-    {
-      "path": "test/lambda/fetch-cases.cjs",
-      "sha256": "5bc52271bfd41e0f0323877f3dc640a8a5719633cb291525b2e0cdfcc08f94ac",
-      "disposition": "test-support",
-      "reason": "Cases for the Fetch API.",
-      "models": []
-    },
-    {
-      "path": "test/lambda/node-compat.test.mjs",
-      "sha256": "5bfaaf516d0d99c56e37a07bbcdcbc43185a0bc122379d9bc223f50404d354b0",
-      "disposition": "test-support",
-      "reason": "Compares the layer with Node.js.",
-      "models": []
-    },
-    {
-      "path": "test/lambda/node-crypto.test.mjs",
-      "sha256": "3883f88422580362a84911ba7aa5bc92525226956866e764a4565bcd60c7fe80",
-      "disposition": "test-support",
-      "reason": "Compares public keys and signatures with those of Node.js.",
-      "models": []
-    },
-    {
-      "path": "test/lambda/node-egress.test.mjs",
-      "sha256": "29be390fa400c4a82b3fd4c5e450ddd12dd9e9f3460c97ea7bda8f350061aa66",
-      "disposition": "test-support",
-      "reason": "Compares requests through the layer with those of Node.js.",
-      "models": []
-    },
-    {
-      "path": "test/lambda/node-fetch.test.mjs",
-      "sha256": "fda8e89733b476657582071d0d9b40e7ad516fe5b777f2e674bb38bfc306a26b",
-      "disposition": "test-support",
-      "reason": "Compares the Fetch API with that of Node.js.",
-      "models": []
-    },
-    {
-      "path": "test/lambda/node-function-url.test.mjs",
-      "sha256": "b62462da614baed899f7204c0dad9616669d655e6803180e24622ae6a612f186",
-      "disposition": "test-support",
-      "reason": "Exercises forwarded browser requests.",
-      "models": []
-    },
-    {
-      "path": "test/lambda/node-pool-domains.test.mjs",
-      "sha256": "f93368729d6fd138d1835ca347a70debe354414c1a4b14f1f17e07f09cf62bc9",
-      "disposition": "test-support",
-      "reason": "Exercises token endpoints of user pool domains.",
-      "models": []
-    },
-    {
-      "path": "test/lambda/node-stream-cases.cjs",
-      "sha256": "4f042ca6ee886c23cf2e1e7e775b878eff0464dfa0977627fdc6a0b0d78efccc",
-      "disposition": "test-support",
-      "reason": "Cases for streams.",
-      "models": []
-    },
-    {
-      "path": "test/lambda/node-stream-drawn.cjs",
-      "sha256": "74baec74cc40552b0cbee91d4a6e405955aa42028a63cbf95da96e06bb2bdff7",
-      "disposition": "test-support",
-      "reason": "Draws further stream cases.",
-      "models": []
-    },
-    {
-      "path": "test/lambda/node-stream-drawn.json",
-      "sha256": "f5bd6677477304a19a22edef029f77248c58082f2ad5bd391f7c3d184095acb2",
-      "disposition": "test-support",
-      "reason": "Results of the drawn cases in Node.js.",
-      "models": []
-    },
-    {
-      "path": "test/lambda/node-stream-results.json",
-      "sha256": "c761d59b162bb0f51bbfaa9b831e84326085870027e140dd4062f8ba1f024956",
-      "disposition": "test-support",
-      "reason": "Results of the stream cases in Node.js.",
-      "models": []
-    },
-    {
-      "path": "test/lambda/node-stream-runtime.cjs",
-      "sha256": "e71eb5f00c9db15915a59825a2b0e6cf7d41ccc0f9bf2f3200f6d36f72375f0f",
-      "disposition": "test-support",
-      "reason": "Stands in for the stream classes of the emulator's runtime.",
-      "models": []
-    },
-    {
-      "path": "test/lambda/node-stream.test.mjs",
-      "sha256": "8fd735fd43a9dd6273038ad0514b0bd6e9c5a32d357e8279734abb1fee05a51d",
-      "disposition": "test-support",
-      "reason": "Compares streams with those of Node.js.",
       "models": []
     }
   ]
