@@ -373,6 +373,23 @@ artifacts:
 	}
 }
 
+func TestContainerBuildReadsALongBuildspecOfItsSource(t *testing.T) {
+	c, h := containerTest(t)
+	expect(t, c.call("CreateProject", cbProject("long", "", func(p map[string]any) {
+		p["source"] = map[string]any{"type": "S3", "location": "inbox/source.zip"}
+	})), 200, "")
+	spec := "version: 0.2\nphases: {build: {commands: [echo built]}}\n#"
+	for size, want := range map[int]string{
+		cbMaxContainerSpec:     "SUCCEEDED: " + cbBefore + "DOWNLOAD_SOURCE=SUCCEEDED INSTALL=SUCCEEDED PRE_BUILD=SUCCEEDED BUILD=SUCCEEDED POST_BUILD=SUCCEEDED UPLOAD_ARTIFACTS=SUCCEEDED FINALIZING=SUCCEEDED COMPLETED=",
+		cbMaxContainerSpec + 1: "FAILED: " + cbBefore + "DOWNLOAD_SOURCE=FAILED COMPLETED=",
+	} {
+		h.objects["inbox/source.zip"] = sourceArchive(t, "buildspec.yml", spec+strings.Repeat("x", size-len(spec)))
+		if got := statuses(c.run("long", nil)); got != want {
+			t.Errorf("a buildspec of %d bytes: %s", size, got)
+		}
+	}
+}
+
 func TestContainerBuildInterruptions(t *testing.T) {
 	spec := "version: 0.2\nphases: {build: {commands: [echo begun]}, post_build: {commands: [echo later]}}\n"
 	for status, end := range map[string]func(*cbTest, string){

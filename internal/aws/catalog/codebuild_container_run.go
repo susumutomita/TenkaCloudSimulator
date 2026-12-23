@@ -188,7 +188,7 @@ func (r *cbContainerRun) prepare(ctx context.Context) error {
 }
 
 func cbSourceTree(data []byte, buildspec string) ([]BuildFile, string, error) {
-	_, spec, err := cbUnpack(data, buildspec)
+	_, spec, err := cbUnpack(data, buildspec, cbMaxContainerSpec)
 	if err != nil {
 		return nil, "", err
 	}
