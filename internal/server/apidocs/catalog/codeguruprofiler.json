@@ -154,10 +154,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "codeguru-profiler",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "codeguru-profiler",
        "enum": [
         "codeguru-profiler"
        ],
@@ -242,10 +244,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "codeguru-profiler",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "codeguru-profiler",
        "enum": [
         "codeguru-profiler"
        ],
@@ -330,10 +334,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "codeguru-profiler",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "codeguru-profiler",
        "enum": [
         "codeguru-profiler"
        ],
@@ -383,10 +389,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "codeguru-profiler",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "codeguru-profiler",
        "enum": [
         "codeguru-profiler"
        ],
@@ -435,10 +443,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "codeguru-profiler",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "codeguru-profiler",
        "enum": [
         "codeguru-profiler"
        ],
@@ -506,10 +516,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "codeguru-profiler",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "codeguru-profiler",
        "enum": [
         "codeguru-profiler"
        ],
@@ -587,10 +599,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "codeguru-profiler",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "codeguru-profiler",
        "enum": [
         "codeguru-profiler"
        ],
@@ -663,10 +677,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "codeguru-profiler",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "codeguru-profiler",
        "enum": [
         "codeguru-profiler"
        ],
@@ -765,10 +781,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "codeguru-profiler",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "codeguru-profiler",
        "enum": [
         "codeguru-profiler"
        ],
@@ -895,10 +913,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "codeguru-profiler",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "codeguru-profiler",
        "enum": [
         "codeguru-profiler"
        ],
@@ -956,10 +976,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "codeguru-profiler",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "codeguru-profiler",
        "enum": [
         "codeguru-profiler"
        ],
@@ -1014,10 +1036,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "codeguru-profiler",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "codeguru-profiler",
        "enum": [
         "codeguru-profiler"
        ],

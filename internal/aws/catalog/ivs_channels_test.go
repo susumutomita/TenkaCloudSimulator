@@ -433,7 +433,7 @@ func TestIVSConcurrentKeyCreationKeepsOneKey(t *testing.T) {
 
 func TestIVSUnboundOperationsStay501(t *testing.T) {
 	h := ivsHarness(t)
-	for _, op := range []string{"ImportPlaybackKeyPair", "ListPlaybackKeyPairs", "StartViewerSessionRevocation", "BatchStartViewerSessionRevocation"} {
+	for _, op := range []string{"StartViewerSessionRevocation", "BatchStartViewerSessionRevocation"} {
 		expect(t, ivsCall(h, op, map[string]any{}), 501, "UnknownOperationException")
 	}
 }

@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "7736c3eb63c9cb005d09a8eb32b77e959b070123",
+  "base_sha": "4014f71c64ae171ab674b994a410b6ed5a97028b",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "7c09c77573b47eef47a5c55e560e337288633817312412a90ef3a1ca0a8aedb8",
+      "sha256": "526c43ed365a945adf2879d37d049342caf22e0b364703de988b6173b72c9e2c",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -207,14 +207,14 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "7d651b31f700c72e130651f90c14e425cb653a810cb3bb1f772db96cd48ab112",
+      "sha256": "e2ca99d0501dfde9688ad1ac4216a72b11283f8e099436d4c7e04154c4280ed7",
       "disposition": "documentation",
       "reason": "Describes image functions, image builds and function URLs.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "5aa01cce1bd11ecaad7faeb853e05930d401c5947e3e5d955e9ffbd560682834",
+      "sha256": "f8a89f66c4717309c38603b0e4db7eef2e46de55d3fb6f39d8a9e055ef9d3e9c",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scope of their models.",
       "models": []
@@ -1945,7 +1945,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "b80e1255ece5802c329fef6b7f16bc53a4abe811da15c560356c8ffe22fa7edb",
+      "sha256": "14e6d21aaa0451185ae443300c1b184a4af69fa9f6c10026ae12591be8a7620d",
       "disposition": "formal-infrastructure",
       "reason": "Requires the new files in the scope of their models.",
       "models": []
