@@ -162,7 +162,7 @@ func (c *provisionChannel) expect(ctx context.Context, region string, form url.V
 		return err
 	}
 	action := form.Get("Action")
-	needed := asksTenka(template, region)
+	needed := provision.AsksTenka(template)
 	switch action {
 	case "CreateStack":
 	case "UpdateStack", "DeleteStack", "RollbackStack", "CancelUpdateStack", "ContinueUpdateRollback", "ExecuteChangeSet":
@@ -181,12 +181,6 @@ func (c *provisionChannel) expect(ctx context.Context, region string, form url.V
 		return nil
 	}
 	return c.open(ctx, region)
-}
-
-// asksTenka reports whether a resource of the template sends its requests to Tenka.
-func asksTenka(text []byte, region string) bool {
-	template, err := provision.Parse(text, region)
-	return err == nil && template.Calls(provisionName)
 }
 
 // affected reports whether the change of a stack that exists can cause a request:
@@ -227,7 +221,7 @@ func (c *provisionChannel) affected(ctx context.Context, region string, form url
 			question.Set("ChangeSetName", change)
 		}
 		template, err := c.emulator.presentTemplate(ctx, region, question)
-		if err != nil || asksTenka(template, region) {
+		if err != nil || provision.AsksTenka(template) {
 			return err == nil, err
 		}
 	}

@@ -450,7 +450,9 @@ A simulator that starts without these statements still answers the requests of
 stacks from an earlier policy. A template that such a policy prepared can come back
 in a `CreateStack` or `UpdateStack`. So this simulator also reads the
 `TemplateURL` of these two calls, with the caller's own credentials, and refuses the
-call if it cannot read the object.
+call if it cannot read the object. Every template with the word `TenkaSeal` as a key
+or a value counts as one that Tenka prepared. So does one that Tenka cannot read, if
+it has this word or a backslash. Before such a call, Tenka prepares its queue.
 After you change the owner of a type, the next update of a stack uses the new
 owner. An update with `UsePreviousTemplate` keeps the earlier changes.
 A bucket deployment that already exists changes its owner only if
@@ -472,14 +474,19 @@ rollback, update and deletion of the stack. If the template needs none of
 these changes, the request passes through as it is. When the emulator gains a
 missing feature, delete the two statements.
 
-`GetTemplate` returns your original text of a template that Tenka changed. The
-changed template carries it, sealed with the operator's key of the emulator. A
-transform, such as `AWS::LanguageExtensions`, makes another text of the changed
-template. A question that names no `TemplateStage` then reads the stage
-`Original`, too, with the credentials of its caller, and returns your text. The
-stage `Processed` returns what the stack really has: the result of the transform
-with the extra resources of Tenka. A
-template that needed no change comes back as the emulator returns it, with a
+What `GetTemplate` returns depends on the `TemplateStage` and on the stack:
+
+| Stack | No stage, or `Original` | `Processed` |
+|---|---|---|
+| Tenka changed the template | Your original text | What the stack has: the changed template after its transforms, with the extra resources of Tenka |
+| The [resource providers](#cloudformation-resource-providers) divide the stack | Your original text | Refused |
+| Any other stack | The answer of the emulator | The answer of the emulator |
+
+The changed template carries your text, sealed with the operator's key of the
+emulator. A transform, such as `AWS::LanguageExtensions`, makes another text of the
+changed template. A question without a stage then reads the stage `Original`, too,
+with the credentials of its caller.
+A template that needed no change comes back as the emulator returns it, with a
 question mark in the place of each character outside ASCII. The requests of a
 stack have a seal of the same key. If you replace that key, `GetTemplate` returns
 the changed template, and Tenka refuses the requests of existing stacks: their
@@ -511,6 +518,9 @@ credentials, before the emulator decides whether the caller may change the
 stack. A role that can read a template can therefore cause such a copy even if
 it cannot deploy. The copies hold only Tenka's policy documents, your zip files
 and the template the role just read.
+If a template needs no change, the emulator reads your object itself, after Tenka
+has checked it. Do not replace the object of a `TemplateURL` while a request uses it:
+the stack could then get a template that Tenka has not checked.
 Deleting the stack leaves the copy, the copied policies and the layers in
 place.
 
@@ -752,35 +762,43 @@ known code are not complete, either. If this never changes, delete the stack.
 Until then the stack accepts `DescribeStackEvents`, `GetTemplate` and
 `DeleteStack` only. A limit of the client or of this wait never starts a rollback.
 If one call has no time for all user pools or logging configurations, the next one
-goes on after the last one that is confirmed.
+goes on after the last step that is confirmed.
 The delegated part can have at most 100 resources, with those that Tenka adds.
 
 Only a complete answer about the stack itself changes what Tenka knows of it. After
 a connection that breaks, a server error or an answer that names another stack, the
 next call about the stack asks the emulator again before it does anything else:
 
-- A creation without an answer is sent again exactly as before. For a change set, the
-  emulator returns the same IDs, and refuses it if something else has these names. In
-  that case nothing of your stack exists, and you can create it again. If the emulator
-  still gives no answer, the call fails with `Throttling` and does nothing else. Every
-  other call by the name of this stack waits for that, too. Tenka never executes or
-  deletes something of which it knows only the name.
-- If the emulator refuses a repeated `CreateStack` because a stack has its name, Tenka
-  cannot know whether it is yours. That stack stays hidden, and its name cannot be
-  used, until you discard the isolated backend and restart both processes. Use a
-  change set to avoid this.
+- A creation without an answer is sent again exactly as before. The emulator knows a
+  change set by its names and its template, and a stack by its `ClientRequestToken`. It
+  returns the same IDs, and the creation goes on.
+- If the emulator answers that something else has the name (`AlreadyExistsException`),
+  the result is certain: nothing of your stack exists. Tenka forgets your creation. The
+  other stack stays as it is, and everybody can use it. Create yours under another name.
+- If the emulator gives no answer, or refuses the repeated creation for another reason
+  although it knows the name, the result stays open. Every call by the name of this
+  stack repeats the creation first. Until the result is certain, the call fails with
+  `Throttling` and does nothing else. Repeat it later. Tenka never executes or deletes
+  something of which it knows only the name.
 - After an `ExecuteChangeSet` without an answer, Tenka reads the status of the
   stack. A change set that has not run can be executed again or deleted. For one that
-  runs or has run, a repeated `ExecuteChangeSet` succeeds and executes nothing.
-- If a part of Tenka fails, Tenka deletes the stack by its ID. If that is not
-  confirmed, the stack stays hidden and accepts only `DeleteStack`. Repeat it until
-  it succeeds, then create the stack again.
+  runs or has run, the same `ExecuteChangeSet` succeeds once more and executes nothing.
+  One with other parameters is another request, and is refused.
+- Repeat a `DeleteChangeSet` without an answer. If the change set is gone and the stack
+  has not run it, the names are free.
+- Tenka deletes a stack by its ID, also after a part of Tenka has failed. `DeleteStack`
+  succeeds only after the emulator reports `DELETE_COMPLETE` or knows no such stack. If
+  that does not happen within 25 seconds, or the deletion fails, the call fails. The
+  stack then stays hidden and accepts only `DeleteStack`. Repeat it until it succeeds.
 
 In every other case, `DeleteStack`, or `DeleteChangeSet` before the change set runs,
 gives a stack up. Then create it again. Both need an emulator that answers.
 While Tenka works on such a stack, other requests for CloudFormation, user pools
 and global web ACLs wait. They fail with `Retry later` after 25 seconds, or end
 when their client leaves. A client that reads its answer slowly holds nobody up.
+With `cloudformation.resources=tenka`, each CloudFormation request of the operator also
+waits until the emulator has answered the earlier ones. So no answer can show a
+composite stack without the part of Tenka.
 A logging configuration or global Web ACL cannot have the logical ID of an
 [extra resource](#fill-gaps-in-emulator-stacks) in the same stack, such as
 `<logical ID>TenkaMfa` or `<logical ID>TenkaTags`.

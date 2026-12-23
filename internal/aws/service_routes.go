@@ -646,6 +646,15 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		defer stop()
 		ctx = renewed
 	}
+	if s.service == "cloudformation" && routes.stacks != nil {
+		// A composite stack can have begun since the look above.
+		release, err := routes.stacks.admit(ctx, s.region, stack)
+		if err != nil {
+			cfnError(w, err)
+			return true
+		}
+		defer release()
+	}
 	resp, err := routes.emulator.send(ctx, s, r.Method, r.URL.Path, q, r.Header, body)
 	if err != nil {
 		http.Error(w, "Local AWS Emulator unavailable", 502)
@@ -666,13 +675,13 @@ func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, re
 			return nil, err
 		}
 	} else {
-		if err := routes.emulator.guardUpdate(ctx, caller, region, form); err != nil {
+		var err error
+		if template, err = routes.emulator.guardUpdate(ctx, caller, region, form); err != nil {
 			return nil, ssmFailure{"ValidationError", err.Error()}
 		}
 		// An earlier policy can have prepared the template for this stack. A change
 		// set is read again when somebody executes it.
-		if action := form.Get("Action"); action == "CreateStack" || action == "UpdateStack" {
-			var err error
+		if action := form.Get("Action"); template == nil && (action == "CreateStack" || action == "UpdateStack") {
 			if template, _, err = routes.emulator.namedTemplate(ctx, caller, region, form); err != nil {
 				return nil, err
 			}

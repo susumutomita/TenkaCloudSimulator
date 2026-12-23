@@ -1006,16 +1006,21 @@ func RequestSeal(key, stack, kind, logical string) string {
 	return seal([]byte(strings.Join([]string{sealProperty, stack, kind, logical}, "\n")), key)
 }
 
-// Calls reports whether a resource sends its requests to the SNS topic with
-// this name.
-func (t *Template) Calls(topic string) bool {
-	for _, resource := range t.resources {
-		token, _ := fields(fields(resource)["Properties"])["ServiceToken"].(string)
-		if strings.HasPrefix(token, "arn:aws:sns:") && strings.HasSuffix(token, ":"+topic) {
-			return true
-		}
+// AsksTenka reports whether a template can hold a resource that Render wrote. Such a
+// text can come back in every spelling that another program or a person gives it, so
+// only the name of the seal counts, wherever it is. A text that this package cannot
+// read can hold the name behind an escape, too.
+func AsksTenka(text []byte) bool {
+	root, err := Document(text)
+	if err != nil {
+		return bytes.Contains(text, []byte(sealProperty)) || bytes.Contains(text, []byte(`\`))
 	}
-	return false
+	return holds(root, sealProperty)
+}
+
+// holds reports whether a key or a value of the tree is this text.
+func holds(node *yaml.Node, text string) bool {
+	return node.Kind == yaml.ScalarNode && node.Value == text || slices.ContainsFunc(node.Content, func(child *yaml.Node) bool { return holds(child, text) })
 }
 
 // Sealed reports whether the properties of a request carry this seal.
