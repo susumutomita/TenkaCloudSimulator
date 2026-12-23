@@ -1831,18 +1831,15 @@ func (q *request) update() (map[string]any, error) {
 	return q.output(r, parent), nil
 }
 
-// rollsBack reports whether a canceled or expired request undoes its write.
-// RDS tears its owned runtime down before the write, so that write has to be
-// recorded even when the caller is gone.
-func (q *request) rollsBack() bool { return q.ctx != nil && q.b.spec.Model != "rds" }
-
+// beginMutation binds the write to the request: when the caller leaves or the
+// deadline passes before the commit, the change is rolled back.
 func (q *request) beginMutation() (*sql.Tx, error) {
 	q.conductorChecks = nil
 	q.waWrites = waWrites{}
-	if q.rollsBack() {
-		return q.e.store.db.BeginTx(q.ctx, nil)
+	if q.ctx == nil {
+		return q.e.store.db.Begin()
 	}
-	return q.e.store.db.Begin()
+	return q.e.store.db.BeginTx(q.ctx, nil)
 }
 
 // database/sql checks its own child context at Commit. Its notification may
@@ -1856,7 +1853,7 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 			return err
 		}
 	}
-	if q.rollsBack() {
+	if q.ctx != nil {
 		if err := q.ctx.Err(); err != nil {
 			return err
 		}

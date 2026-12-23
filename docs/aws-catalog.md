@@ -220,10 +220,12 @@ extra tag filters and other resource types remain outside this slice. [AWS suppo
 - Each operation is authorized as `<iam-prefix>:<Operation>` against the
   resource ARN before any disclosure or change. List operations use a wildcard
   ARN for the kind. Participant tokens bind the identity.
-- A write is one SQLite transaction bound to the request. When the client
-  disconnects or its deadline passes before the commit, the change is rolled
-  back for every service except RDS, which has already stopped the database it
-  runs by then and therefore records the change.
+- A write transaction is bound to the request. When the client disconnects or
+  its deadline passes before the commit, the change is rolled back. Work that
+  has already left the database is recorded all the same: a change to the RDS
+  instance whose PostgreSQL process this binary has just stopped, and the result
+  of a Service Catalog provisioning or CodeBuild worker run that was admitted in
+  an earlier transaction. CloudTrail event history also keeps the call.
 - Regions follow the credential scope or `X-Simulator-Region`; each region is a
   separate scope. The account is always `000000000000`.
 
