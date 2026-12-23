@@ -280,12 +280,21 @@ func namesAction(patterns []string, action string) bool {
 // CloudFormation without its context.
 const passRole = "iam:PassRole"
 
+// coversAll reports whether one of the patterns covers every text with a start.
+// This is so if it covers the start alone and also with a long rest: only an
+// asterisk can take the rest then.
+func coversAll(flags string, patterns []string, start string) bool {
+	return slices.ContainsFunc(patterns, func(pattern string) bool {
+		return applies(flags, []string{pattern}, nil, start) && applies(flags, []string{pattern}, nil, start+strings.Repeat("\x01", len(start)+1))
+	})
+}
+
 // leavesOut reports a statement that is about no action of a service.
 func (s roleStatement) leavesOut(service string) bool {
-	if service != passRole {
-		service += ":\x01"
+	if service == passRole {
+		return namesAction(s.except, passRole)
 	}
-	return namesAction(s.except, service)
+	return coversAll("(?i)", s.except, service+":")
 }
 
 // of returns the operations of a service that a statement names, and whether
@@ -766,7 +775,7 @@ func namePoolParts(statements []roleStatement, granted map[grant]bool, region, a
 		if json.Unmarshal([]byte(key.resources), &resources) != nil {
 			return
 		}
-		every := namesAction(resources, pools+"\x01")
+		every := coversAll("(?s)", resources, pools)
 		key.resources = string(parts)
 		switch {
 		case key.field != "Resource":
@@ -774,7 +783,7 @@ func namePoolParts(statements []roleStatement, granted map[grant]bool, region, a
 				key.field = "Resource"
 				partial = append(partial, key)
 			}
-		case namesAction(resources, named+"\x01"): // The statement itself covers the parts.
+		case coversAll("(?s)", resources, named): // The statement itself covers the parts.
 		case every:
 			granted[key] = true
 			allowed = allowed || key.allow

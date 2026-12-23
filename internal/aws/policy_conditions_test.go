@@ -276,6 +276,7 @@ Resources:
 			[]string{`Allow Resource "arn:aws:cognito:us-east-1:000000000000:user-pool-*": cognito-idp:*`, `Deny Resource "arn:aws:cognito:us-east-1:000000000000:user-pool-*": *`}},
 		"an unconditional permission for one pool": {"", libraryTemplate, []string{
 			statement("Allow", `"cognito-idp:*"`, `"Resource":"arn:aws:cognito-idp:us-east-1:000000000000:userpool/us-east-1_a"`), statement("Allow", `"cognito-idp:*"`, `"NotResource":"arn:aws:cognito-idp:us-east-1:000000000000:userpool/*"`),
+			statement("Allow", `"cognito-idp:*"`, `"Resource":["arn:aws:cognito-idp:us-east-1:000000000000:userpool/?","arn:aws:cognito-idp:us-east-1:000000000000:userpool/","arn:aws:cognito-idp:us-east-1:000000000000:USERPOOL/*","arn:aws:cognito-idp:us-east-1:*0???????????"]`),
 			statement("Allow", `"cognito-idp:*"`, `"Resource":"arn:aws:cognito-idp:eu-west-1:000000000000:userpool/*"`), statement("Allow", `"cognito-idp:*"`, `"Resource":"*"`)}, nil},
 		"a refusal for one pool stops its action for the parts of every pool": {"", libraryTemplate, []string{
 			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `["cognito-idp:CreateUserPoolClient","cog*:DeleteGroup","logs:*"]`, onePool)},
@@ -284,6 +285,13 @@ Resources:
 			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `"cognito-idp:DeleteGroup"`, strings.Replace(onePool, "Resource", "NotResource", 1)),
 			statement("Deny", `"cognito-idp:CreateGroup"`, strings.Replace(everyPool, "Resource", "NotResource", 1))},
 			[]string{`Allow ` + parts + `: cognito-idp:*`, `Deny ` + parts + `: cognito-idp:DeleteGroup`}},
+		"refusals that cover some pools and parts": {"", libraryTemplate, []string{
+			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `"cognito-idp:DeleteGroup"`, strings.Replace(strings.Replace(everyPool, "Resource", "NotResource", 1), "*", "?", 1)),
+			statement("Deny", `"cognito-idp:CreateGroup"`, `"Resource":["arn:aws:cognito-idp:us-east-1:000000000000:userpool/us-east-1_a","arn:aws:cognito:us-east-1:000000000000:user-pool-?","arn:aws:cognito:us-east-1:000000000000:USER-POOL-*"]`)},
+			[]string{`Allow ` + parts + `: cognito-idp:*`, `Deny ` + parts + `: cognito-idp:CreateGroup cognito-idp:DeleteGroup`}},
+		"a refusal for one pool that covers all parts": {"", libraryTemplate, []string{
+			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `"cognito-idp:CreateGroup"`, `"Resource":["arn:aws:cognito-idp:us-east-1:000000000000:userpool/us-east-1_a","arn:aws:cognito:us-*:user-pool-*"]`)},
+			[]string{`Allow ` + parts + `: cognito-idp:*`}},
 		"a refusal of all but some actions for one pool": {"", libraryTemplate, []string{
 			statement("Allow", `"cognito-idp:CreateGroup"`, everyPool), `{"Effect":"Deny","NotAction":"cognito-idp:Describe*",` + onePool + `}`},
 			[]string{`Allow ` + parts + `: cognito-idp:CreateGroup`, `Deny ` + parts + `: cognito-idp:*`}},
@@ -310,6 +318,13 @@ Resources:
 			[]string{`Allow Resource "*": logs:DeleteLogGroup`}},
 		"a refusal of roles that a variable names": {"", libraryTemplate, []string{
 			statement("Allow", `"iam:PassRole"`, `"Resource":"*",`+called), statement("Deny", `"iam:PassRole"`, `"Resource":"arn:aws:iam::*:role/${aws:PrincipalTag/team}"`)}, nil},
+		"a refusal that leaves out names of one letter": {"", libraryTemplate, []string{
+			`{"Effect":"Deny","NotAction":["logs:?","logs:","logs:??*","l*s:?"],"Resource":"*",` + address + `}`, statement("Allow", `"logs:ListTagsForResource"`, `"Resource":"*",`+existing)}, nil},
+		"a refusal that leaves out long names": {"", libraryTemplate, []string{
+			`{"Effect":"Deny","NotAction":["logs:","logs:` + strings.Repeat("?", 99) + `"],"Resource":"*",` + address + `}`, statement("Allow", `"logs:ListTagsForResource"`, `"Resource":"*",`+existing)}, nil},
+		"a refusal that leaves out every name": {"", libraryTemplate, []string{
+			`{"Effect":"Deny","NotAction":["iam:*","l?g*"],"Resource":"*",` + address + `}`, statement("Allow", `"logs:ListTagsForResource"`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": logs:ListTagsForResource`}},
 		"a refusal for other services": {"", libraryTemplate, []string{
 			`{"Effect":"Deny","NotAction":["iam:*","LOGS:*"],"Resource":"*",` + address + `}`, statement("Allow", `"logs:ListTagsForResource"`, `"Resource":"*",`+existing),
 			statement("Allow", `"iam:PassRole"`, `"Resource":"*",`+called), statement("Allow", `"cognito-idp:DescribeUserPool"`, `"Resource":"*",`+existing)},
