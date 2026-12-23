@@ -162,7 +162,7 @@ func (r *emulatorRegistry) upload(w http.ResponseWriter, request *http.Request) 
 		return
 	}
 	if err != nil {
-		http.Error(w, "the layer is incomplete", http.StatusBadRequest)
+		http.Error(w, "the layer is incomplete, or there is no space for a copy of it", http.StatusBadRequest)
 		return
 	}
 	accepted := false
