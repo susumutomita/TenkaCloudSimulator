@@ -105,6 +105,27 @@ func TestARoleIsAskedAboutTheRequest(t *testing.T) {
 	}
 }
 
+// The emulator finds a role by its name in each of these calls. A decision about
+// two roles is none.
+func TestARoleThatIsReplacedDuringADecisionIsRefused(t *testing.T) {
+	for _, operation := range []string{"GetRole", "ListRolePolicies", "ListAttachedRolePolicies", "GetRolePolicy", "GetContextKeysForCustomPolicy", "SimulatePrincipalPolicy"} {
+		f := newFakeEmulator(t)
+		emulator := provisioningRoutes(t, f).emulator
+		role := fakeRole{arn: reportsRole, id: "AROAREPORTS00001", keys: []string{"aws:PrincipalArn"}, allowed: func(string, string, map[string]string) bool { return true }}
+		f.roles["reports"] = role
+		f.more = func(_ http.ResponseWriter, _ *http.Request, asked string, _ url.Values, _ []byte) bool {
+			if asked == operation {
+				role.id = "AROAREPORTS00002"
+				f.roles["reports"] = role
+			}
+			return false
+		}
+		if refused, err := emulator.refusal(t.Context(), "us-east-1", rolePrincipal{arn: reportsRole, id: "AROAREPORTS00001"}, "books:List", "*"); err == nil || refused != "" || !strings.Contains(err.Error(), "is not the role of this session") {
+			t.Errorf("a new role during %s: %q %v", operation, refused, err)
+		}
+	}
+}
+
 // Only a statement that can apply to the action may ask for a key that nobody
 // can state.
 func TestOtherActionsConditionsDoNotMatter(t *testing.T) {

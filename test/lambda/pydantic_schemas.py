@@ -73,41 +73,99 @@ def stable(text):
     return PARTS.sub(lambda part: f'{part[1]}?>' if part[1] else part[0], text)
 
 
+# The settings of a configuration that the pure module takes: these with any value, and those only with the default.
+SETTINGS = {
+    'title', 'strict', 'extra_fields_behavior', 'from_attributes', 'validate_by_alias', 'validate_by_name', 'revalidate_instances',
+    'str_strip_whitespace', 'str_to_lower', 'str_to_upper', 'str_min_length', 'str_max_length', 'validate_default',
+    'serialize_by_alias', 'ser_json_inf_nan', 'loc_by_alias', 'cache_strings', 'hide_input_in_errors', 'use_enum_values',
+    'allow_inf_nan', 'regex_engine', 'ascii_only', 'url_preserve_empty_path', 'typed_dict_total',
+}
+DEFAULTS = {
+    'ser_json_bytes': 'utf8', 'val_json_bytes': 'utf8', 'ser_json_timedelta': 'iso8601', 'ser_json_temporal': 'iso8601',
+    'val_temporal_unit': 'infer', 'validation_error_cause': False, 'coerce_numbers_to_str': False, 'polymorphic_serialization': False,
+}
+
+
+def aliases(alias):
+    """Whether the pure module takes an alias: a key, a path of keys or a list of paths."""
+    def key(part):
+        if isinstance(part, str):
+            return not any('\ud800' <= char <= '\udfff' for char in part)
+        return isinstance(part, int) and -2**63 <= part < 2**63
+
+    paths = [[alias]] if isinstance(alias, str) else [alias] if isinstance(alias, list) and alias and isinstance(alias[0], str) else alias
+    return isinstance(paths, list) and bool(paths) and all(
+        isinstance(path, list) and bool(path) and isinstance(path[0], str) and all(map(key, path)) for path in paths)
+
+
 def lacking(schema, config=None, ways=('validation', 'serialization')):
     """The refusals that a drawn schema and its configuration permit, in the words of the pure module. `ways` names what
-    the case does with them."""
+    the case does with them. Each follows from a value that such a case uses and that the pure module does not take."""
     out = []
+    validates, writes = 'validation' in ways, 'serialization' in ways
 
     def settings(given):
         for key, value in given.items() if isinstance(given, dict) else ():
-            out.append(f'the text of a ValidationError with the title {value!r}' if key == 'title' else f'config setting {key!r}={value!r}')
+            default = DEFAULTS.get(key)
+            if key == 'title' and validates and not (isinstance(value, str) and aliases(value)):
+                out.append(f'the text of a ValidationError with the title {value!r}')
+            elif key not in SETTINGS and (key not in DEFAULTS or type(value) is not type(default) or value != default):
+                out.append(f'config setting {key!r}={value!r}')
 
     def walk(part):
-        for item in part if isinstance(part, (list, tuple)) else ():
-            walk(item)
+        if isinstance(part, (list, tuple)):
+            for item in part:
+                walk(item)
         if not isinstance(part, dict):
             return
-        for key, value in part.items():
-            walk(value)
-            if key == 'config':
-                settings(value)
-            elif key in ('validation_alias', 'discriminator'):
-                out.append(f'the alias {value!r}')
-            elif key == 'function':
-                out.append(f'the function schema {value!r}')
-            elif key == 'pattern':
-                out.append(f'the pattern {value!r}')
-            elif key == 'on_error':
-                out.append(f'on_error={value!r}')
-            elif key == 'type' and value == 'date':
-                out.extend(f"{way} of schema type 'date'" for way in ways)
-            elif key == 'steps' and value == []:
-                out.append('a chain without steps')
-            elif key == 'variadic_item_index' and isinstance(value, int) and isinstance(part.get('items_schema'), list):
-                out.extend(f'variadic_item_index={int(value)} {text} {len(part["items_schema"])} items' for text in ('on a tuple of', 'with'))
-            elif key == 'fields' and isinstance(value, dict):
+        kind = part.get('type')
+        kind = kind if isinstance(kind, str) else ''
+        settings(part.get('config'))
+        if kind == 'date':
+            out.extend(f"{way} of schema type 'date'" for way in ways)
+        if kind == 'tagged-union' and 'discriminator' in part:
+            tag = part['discriminator']
+            if not callable(tag) and not aliases(tag):
+                out.append(f'the alias {tag!r}')
+        if kind == 'tuple':
+            index, items = part.get('variadic_item_index'), part.get('items_schema')
+            if isinstance(index, int) and isinstance(items, list) and index >= len(items):
+                out.extend(f'variadic_item_index={int(index)} {text} {len(items)} items'
+                           for text, used in (('on a tuple of', validates), ('with', writes)) if used)
+        if validates:
+            if kind == 'str' and 'pattern' in part:
+                out.append(f'the pattern {part["pattern"]!r}')
+            if kind == 'default' and isinstance(part.get('on_error'), str) and part['on_error'] not in ('raise', 'omit', 'default'):
+                out.append(f'on_error={part["on_error"]!r}')
+            spec = part.get('function')
+            if kind.startswith('function-') and isinstance(spec, dict):
+                if spec.get('type') not in ('with-info', 'no-info') or spec.keys() - {'type', 'function', 'field_name'}:
+                    out.append(f'the function schema {spec!r}')
+            fields = part.get('fields')
+            named = []
+            if kind in ('typed-dict', 'model-fields') and isinstance(fields, dict):
+                named = list(fields.items())
                 known = {*cs.TypedDictField.__annotations__, *cs.ModelField.__annotations__}
-                out.extend(f'{sorted(field.keys() - known)} on field {name!r}' for name, field in value.items() if isinstance(field, dict))
+                out.extend(f'{sorted(field.keys() - known)} on field {name!r}' for name, field in named
+                           if isinstance(field, dict) and field.keys() - known)
+            elif kind == 'dataclass-args' and isinstance(fields, list):
+                named = [(None, field) for field in fields]
+            out.extend(f'the alias {field["validation_alias"]!r}' for _, field in named
+                       if isinstance(field, dict) and 'validation_alias' in field and not aliases(field['validation_alias']))
+        elif kind == 'chain' and part.get('steps') == []:
+            out.append('a chain without steps')
+        # Serialization builds only one branch of these, and only validation builds what serializes nothing.
+        skipped = {'json_schema_input_schema'}
+        if not validates:
+            skipped |= {'lax_schema'} if kind == 'lax-or-strict' else set()
+            if kind == 'chain' and isinstance(part.get('steps'), list):
+                skipped.add('steps')
+                walk(part['steps'][-1:])
+        if not writes:
+            skipped.add('serialization')
+        for key, value in part.items():
+            if key not in skipped:
+                walk(value)
 
     settings(config)
     walk(schema)

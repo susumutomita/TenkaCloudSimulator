@@ -334,27 +334,28 @@ func unknownToStacks(question url.Values, status int, data []byte) bool {
 }
 
 // guardUpdate refuses an update that would undo what Tenka did for a stack
-// under an earlier policy. It is for a simulator that prepares no template.
-func (e *localEmulator) guardUpdate(ctx context.Context, caller signer, region string, form url.Values) error {
+// under an earlier policy. It is for a simulator that prepares no template. It
+// returns the template of the request if it had to read it.
+func (e *localEmulator) guardUpdate(ctx context.Context, caller signer, region string, form url.Values) ([]byte, error) {
 	if !updatesStack(form) || !form.Has("TemplateBody") && !form.Has("TemplateURL") {
-		return nil
+		return nil, nil
 	}
 	present, err := e.presentTemplate(ctx, region, cfnFields("GetTemplate", form.Get("StackName")))
 	if err != nil || present == nil {
-		return err
+		return nil, err
 	}
 	if old, err := provision.Parse(present, region); err != nil || !old.Managed() {
-		return nil
+		return nil, nil
 	}
 	source, _, err := e.namedTemplate(ctx, caller, region, form)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	template, err := provision.Parse(source, region)
 	if err == nil {
 		err = template.Succeed(present, nil)
 	}
-	return err
+	return source, err
 }
 
 // render returns nil when the emulator can use the template as it is.
@@ -432,6 +433,13 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		return nil, err
 	}
 	counted := template.CountLocalHosts(s.types)
+	if present != nil && s.provisions(stackWebACL) && template.Has(stackWebACL) {
+		changed, err := s.keepWebACLs(ctx, region, stack, template, present, input)
+		if err != nil {
+			return nil, err
+		}
+		custom = append(custom, changed...)
+	}
 	if !adapted && !replaced && !connected && !dropped && !counted && len(custom) == 0 && len(replacements) == 0 {
 		if present == nil || !deep {
 			return nil, nil
@@ -462,7 +470,12 @@ func (s *stackProvisioner) keepParents(ctx context.Context, region, stack string
 	if len(input.given) == 0 && (bytes.Equal(rendered, present) || rendered == nil && template.Is(present)) {
 		return rendered, nil
 	}
-	ids, err := s.emulator.pathIDs(ctx, region, stack)
+	ids, err := s.emulator.stackIDs(ctx, region, stack, func(resource stackResource) string {
+		if resource.Type != provision.PathType {
+			return ""
+		}
+		return resource.Physical
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -472,8 +485,9 @@ func (s *stackProvisioner) keepParents(ctx context.Context, region, stack string
 	return template.Render(s.types, nil, nil, "", stack, s.emulator.secret)
 }
 
-// pathIDs returns the physical IDs of the parts of API paths that the stack has.
-func (e *localEmulator) pathIDs(ctx context.Context, region, stack string) (map[string]string, error) {
+// stackIDs returns what name makes of the resources that the stack has, by
+// logical ID. It leaves out those that get no name.
+func (e *localEmulator) stackIDs(ctx context.Context, region, stack string, name func(stackResource) string) (map[string]string, error) {
 	ids := map[string]string{}
 	question := cfnFields("ListStackResources", stack)
 	for seen := map[string]bool{}; ; {
@@ -491,8 +505,8 @@ func (e *localEmulator) pathIDs(ctx context.Context, region, stack string) (map[
 			return nil, fmt.Errorf("cannot read the resources of the stack %s (HTTP %d)", stack, status)
 		}
 		for _, resource := range answer.Result.Resources {
-			if resource.Type == provision.PathType && strings.HasSuffix(resource.Status, "_COMPLETE") && resource.Status != "DELETE_COMPLETE" {
-				ids[resource.Logical] = resource.Physical
+			if id := name(resource); id != "" && strings.HasSuffix(resource.Status, "_COMPLETE") && resource.Status != "DELETE_COMPLETE" {
+				ids[resource.Logical] = id
 			}
 		}
 		next := answer.Result.NextToken
@@ -935,11 +949,16 @@ func (c signer) verify(r *http.Request, sig sdkSignature, body []byte, now time.
 	return err == nil && hmac.Equal(provided, expected)
 }
 
-// restoreTemplate returns the response to a GetTemplate question with the
-// caller's own text if the operator's key sealed the prepared one. A transform
-// changes the prepared text, so its seal fits only the one of the original
-// stage. The caller asks for that one, too, unless the question names a stage.
+// restoreTemplate returns the response to a GetTemplate question. The stage
+// Processed shows what the stack really has, so its text stays, with the resources
+// of Tenka. The stage Original, and a question without a stage, get the caller's own
+// text if the operator's key sealed the prepared one. A transform changes the
+// prepared text, so its seal fits only the one of the original stage. Without a
+// stage, the caller asks for that one, too.
 func (e *localEmulator) restoreTemplate(ctx context.Context, caller signer, region string, question url.Values, response []byte) ([]byte, error) {
+	if question.Get("TemplateStage") == "Processed" {
+		return response, nil
+	}
 	text, start, stop := templateBody(response)
 	source, sealed := provision.Original(text, e.secret)
 	if !sealed && !question.Has("TemplateStage") && provision.Prepared(text) {

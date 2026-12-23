@@ -41,12 +41,20 @@ test("lets a bundled SDK extend the frozen awslambda object", () => {
   assert.equal(globalThis.awslambda, own);
 });
 
+// The same error, or the same result.
 const outcome = call => {
   try {
     return {result: call()};
   } catch (error) {
     return {name: error.name, code: error.code};
   }
+};
+// Not every version of Node.js gives each of its errors a code. The layer has to
+// give the code of an error that has one.
+const same = (actual, expected, message) => {
+  const [one, other] = [outcome(actual), outcome(expected)];
+  if (other.name !== undefined && other.code === undefined) one.code = undefined;
+  assert.deepEqual(one, other, message);
 };
 
 test("encodes text into a buffer like Node.js", () => {
@@ -64,7 +72,7 @@ test("encodes text into a buffer like Node.js", () => {
     assert.throws(() => native.encodeInto.call(encoder, source, new Uint8Array(4)), TypeError);
   }
   for (const [source, destination] of [["x", []], ["x", {}], ["x", new Uint16Array(4)], ["x", new ArrayBuffer(4)], ["x", undefined], [1, new Uint8Array(4)]]) {
-    assert.deepEqual(outcome(() => encoder.encodeInto(source, destination)), outcome(() => native.encodeInto.call(encoder, source, destination)));
+    same(() => encoder.encodeInto(source, destination), () => native.encodeInto.call(encoder, source, destination));
   }
   const foreign = runInNewContext("new Uint8Array(8)");
   assert.deepEqual({...encoder.encodeInto("Hi", foreign)}, {read: 2, written: 2});
@@ -383,7 +391,7 @@ test("gives a controller without a reason the reason of Node.js", () => {
 
 test("combines only signals", () => {
   for (const value of [undefined, 3, "ab", {length: 0}, null, [AbortSignal.abort(), 1]]) {
-    assert.deepEqual(outcome(() => AbortSignal.any(value)), outcome(() => native.any.call(AbortSignal, value)));
+    same(() => AbortSignal.any(value), () => native.any.call(AbortSignal, value));
   }
   assert.throws(() => AbortSignal.any([{aborted: true, reason: 1}]), TypeError); // Node.js 22 accepts it.
   assert.equal(AbortSignal.any(new Set([AbortSignal.abort("set")])).reason, "set");
@@ -414,13 +422,19 @@ test("reads the items of a sequence like Node.js", () => {
     return [result, reads, closed];
   };
   const live = new AbortController().signal;
-  for (const items of [[1], [live, 1], [AbortSignal.abort("a"), null], [AbortSignal.abort("a")], []]) {
+  // Some versions of Node.js read the whole sequence before they look at an item.
+  for (const items of [[1], [live, 1], [AbortSignal.abort("a"), null]]) {
+    assert.deepEqual(read(AbortSignal.any, items), [{name: "TypeError", code: "ERR_INVALID_ARG_TYPE"}, items.length, 0], String(items.length));
+  }
+  for (const items of [[AbortSignal.abort("a")], []]) {
     assert.deepEqual(read(AbortSignal.any, items), read(native.any.bind(AbortSignal), items), String(items.length));
   }
-  for (const iterator of [1, null, undefined, {}, {next: () => 1}, {next: () => null}]) {
+  for (const iterator of [1, null, undefined, {}, {next: () => null}]) {
     const items = {[Symbol.iterator]: () => iterator};
-    assert.deepEqual(outcome(() => AbortSignal.any(items)), outcome(() => native.any.call(AbortSignal, items)));
+    same(() => AbortSignal.any(items), () => native.any.call(AbortSignal, items));
   }
+  // Some versions of Node.js read on after a step that is no object, so this has no comparison.
+  assert.throws(() => AbortSignal.any({[Symbol.iterator]: () => ({next: () => 1})}), {name: "TypeError", code: "ERR_INVALID_ARG_TYPE"});
   // What is read of a sequence whose item is another signal at each read, and the reason it follows.
   const once = any => {
     const [a, b] = [new AbortController(), new AbortController()];
@@ -436,9 +450,42 @@ test("reads the items of a sequence like Node.js", () => {
     b.abort("second");
     return [log, signal.reason];
   };
-  assert.deepEqual(once(AbortSignal.any), once(native.any.bind(AbortSignal)));
+  // The standard reads `next` once. Some versions of Node.js read it at each step.
+  const [log, reason] = once(AbortSignal.any);
+  const [nativeLog, nativeReason] = once(native.any.bind(AbortSignal));
+  assert.deepEqual(log, ["next", true, "done", "value", true, "done"]);
+  assert.deepEqual([log.filter(entry => entry !== "next"), reason], [nativeLog.filter(entry => entry !== "next"), nativeReason]);
   for (const value of ["", 7, true, {[Symbol.iterator]: 1}]) {
-    assert.deepEqual(outcome(() => AbortSignal.any(value)), outcome(() => native.any.call(AbortSignal, value)), String(value));
+    same(() => AbortSignal.any(value), () => native.any.call(AbortSignal, value), String(value));
+  }
+});
+
+test("calls the functions of a sequence and a signal like Node.js, whatever their call property is", () => {
+  const iterate = reason => [AbortSignal.abort(reason)][Symbol.iterator]();
+  const mislead = (run, wrong) => Object.assign(run, {call: wrong, apply: wrong});
+  const sequences = [
+    {[Symbol.iterator]: mislead(() => iterate("first"), () => iterate("wrong"))},
+    {[Symbol.iterator]: () => {
+      const items = iterate("first");
+      return {next: mislead(() => items.next(), () => ({done: true}))};
+    }},
+  ];
+  for (const items of sequences) {
+    for (const any of [AbortSignal.any, native.any.bind(AbortSignal)]) assert.equal(any(items).reason, "first");
+  }
+  const {addEventListener} = EventTarget.prototype;
+  for (const any of [AbortSignal.any, native.any.bind(AbortSignal)]) {
+    const controller = new AbortController();
+    let heard = 0;
+    try {
+      AbortSignal.prototype.addEventListener = mislead(function (...values) { Reflect.apply(addEventListener, this, values); }, () => {});
+      const signal = any([controller.signal]);
+      signal.addEventListener("abort", () => heard++);
+    } finally {
+      delete AbortSignal.prototype.addEventListener;
+    }
+    controller.abort();
+    assert.equal(heard, 1);
   }
 });
 

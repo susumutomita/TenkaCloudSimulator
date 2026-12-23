@@ -10,6 +10,7 @@ import contextlib
 import dataclasses
 import datetime
 import decimal
+import dis
 import enum
 import fractions
 import json
@@ -146,8 +147,20 @@ def type_names(text):
                   lambda found: f"{found[1] or ''}'{found[2] or found[3]}'", text)
 
 
+def raised_by_case(exc):
+    """Whether a `raise` of a function of these tests made this error. Then its text is what the case said."""
+    trace = exc.__traceback__
+    while trace and trace.tb_next:
+        trace = trace.tb_next
+    if not trace:
+        return False
+    code = trace.tb_frame.f_code
+    return Path(code.co_filename).parent == Path(__file__).parent and dis.opname[code.co_code[trace.tb_lasti]] == 'RAISE_VARARGS'
+
+
 def record(key, function, lacks=()):
     """Runs a case. `lacks` has the refusals of the pure module that this case permits."""
+    said = False
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         try:
@@ -157,14 +170,15 @@ def record(key, function, lacks=()):
                 raise
             kind = 'NotImplementedError' if isinstance(exc, NotImplementedError) else type(exc).__name__
             text = str(exc) if type(exc).__name__ != 'Speechless' else ''
-            out = ['raised', kind, type_names(text)]
+            said = raised_by_case(exc)
+            out = ['raised', kind, text if said else type_names(text)]
         except BaseException as exc:
             if type(exc).__name__ != 'PanicException':  # the native module crashed, so a refusal is the only answer
                 raise
             out = ['crashed']
     notes = [f'{w.message} at {Path(w.filename).name}:{w.lineno}' for w in caught if 'Pydantic serializer' in str(w.message)]
     key = stable(f'{len(results):05} {key}')
-    results[key] = [stable(x) for x in out + notes]
+    results[key] = [x if said else stable(x) for x in out] + [stable(x) for x in notes]
     if lacks:
         permitted[key] = [stable(text) for text in lacks]
 
@@ -184,7 +198,7 @@ def refused(key, function, option, native='ok'):
 
 def check_comparison():
     """The comparison itself has to notice a silent answer, the refusal of another option and a changed text."""
-    from pydantic_drawn import urls
+    from pydantic_drawn import every_wrong_setting, urls
     from pydantic_schemas import lacking
 
     global PURE
@@ -212,7 +226,32 @@ def check_comparison():
     for said in ("'{}' object is not subscriptable", "unsupported operand type(s) for +: '{}' and 'int'", "for +: 'int' and '{}'", "unhashable type: '{}'"):
         assert type_names(said.format('pydantic_core._pydantic_core.Url')) == said.format('Url'), said
 
+    # what a function of a case says stays as it is, also in the form of the interpreter or with an address
+    def say(text):
+        def function():
+            raise TypeError(text)
+
+        return function
+
+    said = ["unhashable type: 'pydantic_core._pydantic_core.Url'", "unhashable type: 'Url'", 'order <memory at 0x12>', 'order <memory at 0x34>']
+    for text in said:
+        record('said', say(text))
+    assert [result[2] for result in list(results.values())[-len(said):]] == said
+    for function, by_case in ((say('x'), True), (lambda: None + 1, False)):
+        try:
+            function()
+        except TypeError as exc:
+            assert raised_by_case(exc) is by_case
+
     # a case is not refused for what it does not use
+    flagged = {key: lacks for key, _, lacks in every_wrong_setting() if key.split()[0] in ('to_json', 'to_python', 'function')}
+    for key in ('to_python serialize_as_any False', 'to_json polymorphic_serialization None', 'function polymorphic_serialization False'):
+        assert not flagged[key], key
+    assert flagged['to_json serialize_as_any True'] == ['serialize_as_any']
+    assert not lacking({'type': 'str'}, {'strict': True}, ('validation',))
+    assert not lacking({'type': 'str', 'discriminator': 5}, ways=('serialization',))
+    assert not lacking({'type': 'tagged-union', 'choices': {}, 'discriminator': 'a'}, ways=('serialization',))
+    assert lacking({'type': 'tagged-union', 'choices': {}, 'discriminator': 5}, ways=('serialization',)) == ['the alias 5']
     from pydantic_written import LACKING_FLAGS, later_calls, wrong_serializers
 
     for index in range(500):
@@ -229,9 +268,10 @@ def check_comparison():
         refusal = ['raised', 'NotImplementedError', f'pure pydantic_core does not implement {text}']
         permits = [shown for shown, *_ in drawn if shows and re.search(shows, shown)]
         assert [shown for shown, _, lacks in drawn if is_refusal(refusal, lacks)] == permits and bool(permits) == bool(shows), text
-    assert is_refusal(['raised', 'NotImplementedError', "pure pydantic_core does not implement the pattern '(' at position 1"], lacking({'pattern': '('}))
-    config = lacking({'type': 'str'}, {'strict': 1})
-    for text, permits in (("config setting 'strict'=1", True), ("config setting 'strict'=0", False), ("config setting 'title'=1", False), ('serialize_as_any', False)):
+    assert is_refusal(['raised', 'NotImplementedError', "pure pydantic_core does not implement the pattern '(' at position 1"], lacking({'type': 'str', 'pattern': '('}))
+    config = lacking({'type': 'str'}, {'coerce_numbers_to_str': 1})
+    for text, permits in (("config setting 'coerce_numbers_to_str'=1", True), ("config setting 'coerce_numbers_to_str'=0", False),
+                          ("config setting 'title'=1", False), ('serialize_as_any', False)):
         refusal = f'pure pydantic_core does not implement {text}'
         assert is_refusal(['raised', 'NotImplementedError', refusal], config) == permits, text
         assert not is_refusal(['raised', 'ValueError', refusal], config) and not is_refusal(['ok', refusal], config)
@@ -339,6 +379,7 @@ JSON_TEXTS = [
     '1 2', '01', '1.', '-', '-x', '1e', '1e+', '+1', '.5', 'NaN', 'Infinity', '-Infinity', '-Inf', '[1 2]',
     '{"a":1 "b":2}', '\n\n  x', '"\x01"', '"\\x"', '"\\ud800"', '"\\udc00"', '"\\ud800\\u0041"', '"\\ud83d\\ude00"',
     '"\\u12"', '"\\u12g4"', 'é', '["é", x]', b'\xff', b'"\xff"', '{"a":1', '{"a":', '{"a"', '{"a":1,', '[1', '"\\',
+    b'"a\\t\xff"', b'"\\u00e9\xff"', b'["\\ud83d\\ude00\\n\xff"]', b'{"\\\\\xc3": 1}',
     '{"a":1}x', '[[[]]]', '{"a":1,"a":2}', '  7  ', '1E5', '-0.5e-3', '123456789012345678901234567890',
 ]
 
@@ -673,7 +714,8 @@ PATTERNS = [
 ]
 UNKNOWN_PATTERNS = [r'\p{L}', r'\b{start}a', '(?x) a', '(?U)a+', '[a&&b]', '[a[b]]', '[a--b]', '[a~~b]', '(?i)[a-\u0131]', '(?i)[[:^lower:]]']
 WRONG_PATTERNS = ['(?=ok)', '(?!a)b', '(?<=a)b', r'(a)\1', 'a{2,1}', 'a{', '{', '*a', '[b-a]', r'[a-\d]', '[a', '(a', 'a)', r'\Z', r'\e', r'\0',
-                  '(?a)b', '(?i-i)a', '[]', 'a\\', '(?P<1>a)', r'\x{110000}', r'\ud800']
+                  '(?a)b', '(?i-i)a', '[]', 'a\\', '(?P<1>a)', r'\x{110000}', r'\ud800',
+                  '^[[:digit:]]{500000}$|^a$', '(?i)[a-z]{40000}', '(?i)[^a-z]{7000}']
 TEXTS = ['', 'a', 'b', 'A', 'ab', 'aB', 'aaa', 'a\n', 'a\nb', '\n', '$', '^', 'K', 'k', '\u212a', 'i', 'I', '\u0130', '\u0131', '\u017f', '_', '-', '.', ']',
          '\\', '5', '٣', '²', 'é', 'e\u0301', 'a\u0301', '\u203f', '\u200d', '\u24b6', '\x1c', '\x85', '\u2028', ' ', '.-/ ', 'a@b.co', 'é@b.co', '#&~', 'a b b']
 URLS = ['https://sample.test/', 'https://sample.test', 'HTTP://A.test/x?y=1#z', ' https://a.test/', 'https:/a.test/', 'https:///a.test/',

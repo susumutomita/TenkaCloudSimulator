@@ -185,7 +185,7 @@ function combine(sources) {
   for (const [name, added] of [["addEventListener", true], ["removeEventListener", false]]) {
     const method = signal[name];
     Object.defineProperty(signal, name, {configurable: true, writable: true, value(type, listener, options) {
-      method.call(this, type, listener, options);
+      Reflect.apply(method, this, [type, listener, options]);
       note(type, listener, options, added);
     }});
   }
@@ -217,12 +217,12 @@ add(AbortSignal, "any", signals => {
   const method = Object(signals) === signals ? signals[Symbol.iterator] : undefined;
   if (typeof method !== "function") throw invalid("signals", "a sequence");
   const sources = [];
-  // Like Node.js, `next` and each item are read once, the first item that is no
-  // signal ends the reading, and the iterator is not closed.
-  const iterator = method.call(signals);
+  // `next` and each item are read once, as the standard says. Like Node.js, the
+  // first item that is no signal ends the reading, and the iterator stays open.
+  const iterator = Reflect.apply(method, signals, []);
   const next = Object(iterator) === iterator ? iterator.next : undefined;
   for (;;) {
-    const step = typeof next === "function" ? next.call(iterator) : undefined;
+    const step = typeof next === "function" ? Reflect.apply(next, iterator, []) : undefined;
     if (Object(step) !== step) throw invalid("signals", "a sequence of AbortSignal");
     if (step.done) break;
     const item = step.value;

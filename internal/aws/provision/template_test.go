@@ -915,3 +915,39 @@ func TestAdaptOpensThePathParametersOfARoute(t *testing.T) {
 		t.Error("a permission gained a source")
 	}
 }
+
+// A prepared template can come back from another program, or from an editor. The
+// stack asks Tenka for work then, too, however somebody writes the resource.
+func TestEverySpellingOfAPreparedResourceAsksTenka(t *testing.T) {
+	helper := func(token, seal string) string {
+		return `{"Resources":{"PoolTenkaMfa":{"Type":"Custom::TenkaUserPoolMfa","Properties":{"ServiceToken":` + token + `,` + seal + `:"one"}}}}`
+	}
+	const topic, name = `"arn:aws:sns:us-east-1:000000000000:tenka-provision"`, `"TenkaSeal"`
+	pool := `{"Resources":{"Pool":{"Type":"AWS::Cognito::UserPool","Properties":{"MfaConfiguration":"ON","EnabledMfas":["SOFTWARE_TOKEN_MFA"]}}}}`
+	template := parse(t, pool)
+	rendered, err := template.Render(Types, nil, []string{"Pool"}, "topic", "s", "key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for text, want := range map[string]bool{
+		string(rendered):    true,
+		helper(topic, name): true,
+		helper(`{"Fn::Sub":"arn:aws:sns:${AWS::Region}:000000000000:tenka-provision"}`, name): true,
+		helper(`{"Ref":"Topic"}`, name):                                                 true,
+		helper(topic, `"TenkaS\u0065al"`):                                               true,
+		"Resources:\n  M:\n    Properties:\n      \"TenkaS\\x65al\": one\n":             true,
+		"Resources:\n  M: !If [C, {Properties: {TenkaSeal: one}}, !Ref AWS::NoValue]\n": true,
+		"Metadata: {P: &p {TenkaSeal: one}}\nResources: {M: {Properties: *p}}\n":        true,
+		"Resources: {M: {Properties: {TenkaSeal: one, TenkaSeal: two}}}\n":              true,
+		"%YAML 1.2\n---\n" + helper(topic, name):                                        true,
+		"%YAML 1.2\n---\n" + helper(topic, `"TenkaS\u0065al"`):                          true,
+		pool:                            false,
+		"%YAML 1.2\n---\nResources: {}": false,
+		`{"Description":"The TenkaSeal of a stack \\","Resources":{}}`: false,
+		"": false,
+	} {
+		if AsksTenka([]byte(text)) != want {
+			t.Errorf("asks Tenka %v: %s", !want, text)
+		}
+	}
+}
