@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "9d3922551f1269dce99e4a2413b8c5e4c4ff891e",
+  "base_sha": "0cbfb027220965c8f4ef328261e672ec4d019962",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "73221213b861ee689f27f193bcb1875e2cf70b6739f39473d4e57d83faaff841",
+      "sha256": "61ac8b82683042c4c41c00a0c7a3f070172e197668b8408c822b37d14ddd7c8a",
       "disposition": "documentation",
       "reason": "Describes the lists of delegated resources.",
       "models": []
@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "75acfdaf053c85b045387a9fbfb6a93ee16c645229422f4e22ebbf714b1b163a",
+      "sha256": "088141e72fdcfb83ff6fa629f4506f71af765592e0779b9b2b9b244b7073659e",
       "disposition": "documentation",
       "reason": "Describes the lists of delegated resources.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "caeb16c1230cc4f0c4cb065db7ec7c2b2388cac653722cdd1f3e10836e265ef0",
+      "sha256": "6dead91a94ecf485fb84fc2693661e962728dd439abe7a6a241eb7340ae7de29",
       "disposition": "formal-infrastructure",
       "reason": "Takes three presentation files out of the scope of the console model, which says nothing about them. No property or limit changes.",
       "models": []
@@ -92,7 +92,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "558703b1a196eef14544584a5bdde09d79208675489d92154dee5af5fa9e597f",
+      "sha256": "9250ecd42b466733ff1eeda6a0680d868ce4da1c9dd8611577b72214236a29cf",
       "disposition": "modeled",
       "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -111,21 +111,21 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "92e7473153dbab26058f092a8d25ded918d8bfb2e3603009dfb06a75ab7f8a3a",
+      "sha256": "cf25069df28e0a3f09878163a97a048303b7fe8c9a63e4083a36c8b20aa85ed6",
       "disposition": "formal-infrastructure",
       "reason": "Has the same scope of the console model as formal/models.json. No property, mutant or limit changes.",
       "models": []
     },
     {
       "path": "test/e2e/aws_catalog_console.py",
-      "sha256": "084c6d703176674efe75a4e8d2067d608445f013ea934922204f124fe9129fae",
+      "sha256": "23f4d6cb62e8f8e191f875659d7ea2192a815f9dce54d47fe551a36423a8b51a",
       "disposition": "test-support",
       "reason": "Browser test only. The catalog sweep expects a count where a list has answered, and only the name of a page that has asked for none. Everything else that it checks is unchanged.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "fa0d17b22bb81a29e86ea51a1e624d9f4ad4f4921e0d24e3c79c30dc02010349",
+      "sha256": "08fdb69f15d189cf536a36fac67fc85aa666401042059d6519be691cf5661e7d",
       "disposition": "modeled",
       "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -144,7 +144,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "9abe39e64788b728c48841b0af477dd43c4762f7f8685f101afc17c6d1bf820b",
+      "sha256": "fc1ee0c2b6f64631608f575319604a5ee65e4d303e4b830cc6189a1ebe34c113",
       "disposition": "modeled",
       "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [

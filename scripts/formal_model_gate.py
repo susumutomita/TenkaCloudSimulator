@@ -8960,6 +8960,7 @@ REQUIRED_MUTANTS['PollyLexicons'] = {
 }
 REQUIRED_SOURCE_SCOPES['PollyLexicons'] = {
     'internal/aws/catalog/polly_lexicons.go',
+    'internal/aws/catalog/polly_voices.go',
     'internal/aws/catalog/services_ml.go',
     'internal/aws/catalog/engine.go',
     'tools/console/src/polly-lexicons.jsx',

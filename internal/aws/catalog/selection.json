@@ -3213,6 +3213,7 @@
   ],
   "polly": [
     "DeleteLexicon",
+    "DescribeVoices",
     "GetLexicon",
     "ListLexicons",
     "PutLexicon"
