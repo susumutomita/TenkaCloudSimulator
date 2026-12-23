@@ -322,16 +322,16 @@ export function Console({ transport = standaloneTransport } = {}){
     }catch(e){if(revision===generation.current)setError(e.message)}
     finally{if(secure)setSaving(false)}
   }
-  // Until the first load of a selection ends, there is no count to show.
+  // A count is known only after a list of the selection answers.
   const [counted,setCounted]=useState(false);
   // Every change of what the native list selects calls this: the rows, the
   // count and the page belong to the selection that ends here.
-  function resetNativeList(){generation.current++;setItems([]);setPage(1);setCounted(false)}
+  function resetNativeList(){generation.current++;setItems([]);setPage(1);setCounted(false);setFilter('')}
+  // Discovery is presentation only; unavailable routes must not issue native API calls.
+  const nativeReads=!emulatorView&&serviceAvailable(service,capabilities);
   async function load(){
     const revision=++generation.current;setBusy(true);setError('');setSelected([]);
-    // Discovery is presentation only; unavailable routes must not issue native API calls.
-    if(emulatorView||!serviceAvailable(service,capabilities)){setItems([]);setBusy(false);return;}
-    if(providerForService(service)!=='aws'){setItems([]);setBusy(false);return;}
+    if(!nativeReads||providerForService(service)!=='aws'){setItems([]);setCounted(false);setBusy(false);return;}
     try{
       let list=[];
       if(service==='s3'){
@@ -339,15 +339,15 @@ export function Console({ transport = standaloneTransport } = {}){
         else{const xml=readXML(await(await request('/')).text());list=nodes(xml,'Bucket').map(n=>({name:value(n,'Name'),region:value(n,'BucketRegion'),created:value(n,'CreationDate')})).filter(b=>b.region===region);}
       }else if(service==='ssm'){
         const deepParameter=new URLSearchParams(location.hash.split('?')[1]||'').get('parameter');
-        if(deepParameter){const selection=parameterSelection.current;parameterSelection.current=null;const result=await ssm('GetParameter',{Name:deepParameter});if(revision===generation.current){const description=selection?.name===deepParameter&&selection.region===region&&selection.principal===principal?selection.description:undefined;setDetail({...result.Parameter,...(result.Parameter.Type==='SecureString'?{Value:undefined}:{}),...(description!==undefined?{Description:description}:{})});setItems([]);setPage(1)}return;}
+        if(deepParameter){const selection=parameterSelection.current;parameterSelection.current=null;const result=await ssm('GetParameter',{Name:deepParameter});if(revision===generation.current){const description=selection?.name===deepParameter&&selection.region===region&&selection.principal===principal?selection.description:undefined;setDetail({...result.Parameter,...(result.Parameter.Type==='SecureString'?{Value:undefined}:{}),...(description!==undefined?{Description:description}:{})});setItems([]);setPage(1);setCounted(false)}return;}
         const scopedParameter=capabilities?.consoleScope?.parameterName;
         // The handoff scope already supplies this exact name. Do not fetch its
         // value merely to render a list, and do not broaden enumeration rights.
-        if(scopedParameter){setDetail(null);setItems([{name:scopedParameter}]);setPage(1);return;}
+        if(scopedParameter){setDetail(null);setItems([{name:scopedParameter}]);setPage(1);setCounted(true);return;}
         let token;do{const result=await ssm('DescribeParameters',token?{NextToken:token}:{});list.push(...result.Parameters.map(p=>({...p,name:p.Name,type:p.Type,version:p.Version,modified:new Date(p.LastModifiedDate*1000).toISOString()})));token=result.NextToken;}while(token&&revision===generation.current)
       }else if(service==='cfn'){const xml=await cfn('DescribeStacks');list=nodes(xml,'StackName').map(n=>({name:n.textContent,status:value(n.parentNode,'StackStatus'),created:value(n.parentNode,'CreationTime'),id:value(n.parentNode,'StackId')}));}
-      if(revision===generation.current){setItems(list);setPage(1)}
-    }catch(e){if(revision===generation.current){setItems([]);setError(e.message)}}finally{if(revision===generation.current){setBusy(false);setCounted(true)}}
+      if(revision===generation.current){setItems(list);setPage(1);setCounted(true)}
+    }catch(e){if(revision===generation.current){setItems([]);setCounted(false);setError(e.message)}}finally{if(revision===generation.current)setBusy(false)}
   }
   useEffect(()=>{wire('/_simulator/v1/capabilities').then(async r=>{if(r.status===401){onAuthenticationRequired();return null}if(!r.ok)throw new Error('Could not load service capabilities.');setAuthenticationRequired(r.headers.get('X-Simulator-Authentication')==='required');return r.json()}).then(c=>{if(!c)return;if(embedded)c=embeddedConsoleCapabilities(c);setCapabilities(c);if(c.consoleScope?.region)setRegion(c.consoleScope.region);setPrincipal(c.principal||'simulator-admin');setIdentitySelection(c.identitySelection===true);setPersistent(c.persistence==='file');setCloudStorage(c.cloudStorage||{});setReady(true)}).catch(e=>{setError(e.message);setBusy(false)})},[]);
   // Refresh owner-bound resource discovery when the effective identity changes.
@@ -360,7 +360,9 @@ export function Console({ transport = standaloneTransport } = {}){
     }).catch(()=>{/* Previous discovery cannot show for the new identity. */});
     return ()=>pending.abort();
   },[dnsEpoch,principal,request]);
-  useEffect(()=>{if(ready){setDetail(null);setMessage('');load()}},[ready,capabilities,service,bucket,region,principal,navigationVersion,showVersions]);
+  // A discovery answer replaces the capabilities object. Read again only when
+  // a value that decides the read changes.
+  useEffect(()=>{if(ready){setDetail(null);setMessage('');load()}},[ready,nativeReads,capabilities?.consoleScope?.parameterName,service,bucket,region,principal,navigationVersion,showVersions]);
   function dismissResourceForm(){setModal(null);setModalError('');setForm({});file.current=null;}
   useEffect(()=>{
     const change=()=>{
@@ -373,7 +375,7 @@ export function Console({ transport = standaloneTransport } = {}){
         cloudWatchRouteRegion(location.hash)??systemsManagerRouteRegion(location.hash)??imageBuilderDefinitionsRoute(location.hash)?.region??cloudTrailTrailsRoute(location.hash)?.region??((cloudWatchAIOpsRoute(location.hash)===null||cloudWatchAIOpsLegacyCatalogRoute(location.hash)===null||imageBuilderDefinitionsRoute(location.hash)===null||cloudTrailTrailsRoute(location.hash)===null||appConfigApplicationsRoute(location.hash)===null||timestreamCatalogTableFromHash(location.hash)===null)?null:timestreamCatalogRegionFromHash(location.hash)??cloudWatchAIOpsLegacyCatalogRoute(location.hash)?.region??new URLSearchParams(location.hash.split('?')[1]||'').get('region'));
       if(routedRegion&&(!embedded||next!=='home'))setRegion(routedRegion);
       resetNativeList();setNavigationVersion(v=>v+1);setService(next);
-      setBucket(null);setShowVersions(false);setBucketTab('objects');setDetail(null);setFilter('');setSelected([]);dismissResourceForm();
+      setBucket(null);setShowVersions(false);setBucketTab('objects');setDetail(null);setSelected([]);dismissResourceForm();
     };
     addEventListener('hashchange',change);
     return()=>removeEventListener('hashchange',change);
@@ -423,7 +425,7 @@ export function Console({ transport = standaloneTransport } = {}){
     if(next==='cloudwatch')next=cloudWatchLandingService(capabilities,region,cloudWatchSession);
     if(saving||activeServiceWrite.current||!(next==='aiops'?aiOpsAvailable:serviceAvailable(next,capabilities)))return;
     if(next==='vpc'){navigateVpc(vpcConsoleHref(region));return;}
-    const hash=hashForService(next);if(!hash)return;setVpcCreating(false);resetNativeList();setNavigationVersion(v=>v+1);setService(next);setBucket(null);setShowVersions(false);setBucketTab('objects');setDetail(null);setFilter('');setSelected([]);dismissResourceForm();
+    const hash=hashForService(next);if(!hash)return;setVpcCreating(false);resetNativeList();setNavigationVersion(v=>v+1);setService(next);setBucket(null);setShowVersions(false);setBucketTab('objects');setDetail(null);setSelected([]);dismissResourceForm();
     // This transition already committed the React screen. Keep browser history
     // without dispatching a second hashchange that remounts and aborts its reads.
     const href=isSystemsManagerRoute(next)?systemsManagerHref(next,capabilities,region)
@@ -475,11 +477,11 @@ export function Console({ transport = standaloneTransport } = {}){
     const ssmHref=systemsManagerHref(service,capabilities,next);
     if(ssmHref)history.replaceState(null,'',ssmHref);
     else if(inCloudWatch)history.replaceState(null,'',cloudWatchHref(service,next));
-    resetNativeList();setRegion(next);setBucket(null);setShowVersions(false);setBucketTab('objects');setDetail(null);setSelected([]);setFilter('');dismissResourceForm();setError('');setMessage('');
+    resetNativeList();setRegion(next);setBucket(null);setShowVersions(false);setBucketTab('objects');setDetail(null);setSelected([]);dismissResourceForm();setError('');setMessage('');
   }
   function openStackHistory(stackName){setDetail({stackName,revision:++stackDetailsGeneration.current});}
   async function inspect(item){
-    if(service==='s3'&&!bucket){resetNativeList();setBucket(item.name);setShowVersions(false);setBucketTab('objects');setFilter('');return}
+    if(service==='s3'&&!bucket){resetNativeList();setBucket(item.name);setShowVersions(false);setBucketTab('objects');return}
     if(service==='s3'){if(item.marker){open('delete',item);return}open('object',item);return}
     try{if(service==='ssm'){parameterSelection.current={name:item.name,region,principal,description:item.Description};location.hash='/parameters?'+new URLSearchParams({region,parameter:item.name}).toString()}else{openStackHistory(item.id||item.name)} }catch(e){setError(e.message)}
   }
@@ -592,7 +594,7 @@ export function Console({ transport = standaloneTransport } = {}){
         {bucket&&bucketTab==='management'?<S3Multipart key={bucket+principal+region+navigationVersion} bucket={bucket} region={region} request={request} onSaving={setSaving} onComplete={load}/>:bucket&&bucketTab!=='objects'?<S3Settings key={bucket+principal+bucketTab} bucket={bucket} tab={bucketTab} request={request} onSaving={setSaving}/>:<>
         <Table variant="full-page" stickyHeader loading={busy} loadingText={t('Loading resources','リソースを読み込み中')} trackBy={showVersions&&bucket?"id":"name"} selectionType="single" selectedItems={selected} onSelectionChange={({detail})=>setSelected(detail.selectedItems)} ariaLabels={{selectionGroupLabel:t("Resource selection","リソースの選択"),itemSelectionLabel:(_data,item)=>t('Select ','選択 ')+item.name,tableLabel:title}} columnDefinitions={columns} items={filtered.slice((page-1)*10,page*10)} sortingColumn={sort} sortingDescending={descending} onSortingChange={({detail})=>{setSort(detail.sortingColumn);setDescending(detail.isDescending);setSelected([])}}
           header={<Header variant="awsui-h1-sticky" counter={counted?'('+items.length+')':undefined} description={bucket?t("Objects are identified by their complete key. The console and SDK share the same state.","オブジェクトは完全なキーで識別されます。コンソールとSDKは同じ状態を使用します。"):service==='ssm'?t("Store and read text settings through the same SSM API as SDK clients.","SDKと同じSSM APIを使用してテキスト設定を保存・取得します。"):service==='cfn'?t("Only the documented CloudFormation resource types are supported. Stack updates and change sets are not implemented.","ドキュメントに記載されたCloudFormationリソースのみ対応しています。更新と変更セットは未対応です。"):t("Create buckets and organize your local objects.","バケットを作成し、ローカルのオブジェクトを整理します。")} actions={<SpaceBetween direction="horizontal" size="xs"><Button iconName="refresh" ariaLabel={t('Refresh resources','リソースを更新')} onClick={load}/><Button disabled={!selected.length} onClick={()=>open('delete',{...selected[0]})}>{t('Delete','削除')}</Button>{service==='cfn'?<Button variant="primary" disabled={saving} onClick={()=>open('create-stack')}>{t('Create stack','スタックを作成')}</Button>:<Button variant="primary" onClick={primary}>{primaryText}</Button>}</SpaceBetween>}>{title}</Header>}
-          filter={<SpaceBetween direction="horizontal" size="s">{bucket&&<Toggle checked={showVersions} onChange={({detail})=>{resetNativeList();setShowVersions(detail.checked);setSelected([]);setFilter('')}}>{t('Show versions','バージョンを表示')}</Toggle>}<TextFilter filteringText={filter} filteringPlaceholder={bucket?t("Find objects by key","キーでオブジェクトを検索"):t("Find resources by name","名前でリソースを検索")} filteringAriaLabel={t('Find resources','リソースを検索')} onChange={({detail})=>{setFilter(detail.filteringText);setPage(1);setSelected([])}} countText={filtered.length+t(filtered.length===1?' match':' matches','件一致')}/></SpaceBetween>}
+          filter={<SpaceBetween direction="horizontal" size="s">{bucket&&<Toggle checked={showVersions} onChange={({detail})=>{resetNativeList();setShowVersions(detail.checked);setSelected([])}}>{t('Show versions','バージョンを表示')}</Toggle>}<TextFilter filteringText={filter} filteringPlaceholder={bucket?t("Find objects by key","キーでオブジェクトを検索"):t("Find resources by name","名前でリソースを検索")} filteringAriaLabel={t('Find resources','リソースを検索')} onChange={({detail})=>{setFilter(detail.filteringText);setPage(1);setSelected([])}} countText={counted?filtered.length+t(filtered.length===1?' match':' matches','件一致'):''}/></SpaceBetween>}
           pagination={<Pagination currentPageIndex={page} pagesCount={Math.max(1,Math.ceil(filtered.length/10))} onChange={({detail})=>{setPage(detail.currentPageIndex);setSelected([])}} ariaLabels={{nextPageLabel:t("Next page","次のページ"),previousPageLabel:t("Previous page","前のページ"),pageLabel:n=>t('Page ','ページ ')+n}}/>}
           empty={<Box textAlign="center" margin={{vertical:'l'}}><SpaceBetween size="m">{error?<Alert type="error" header={t('Could not load resources','リソースを読み込めませんでした')}>{error}</Alert>:<><Box variant="h2">{filter?t('No matching resources','一致するリソースはありません'):bucket?t('This bucket is empty','このバケットは空です'):service==='ssm'?t('No parameters yet','パラメータはありません'):service==='cfn'?t('No stacks yet','スタックはありません'):t('No buckets yet','バケットはありません')}</Box><Box>{filter?t("Clear your filter to see resources.","フィルターを解除するとリソースが表示されます。"):t("Create a resource or use an SDK client.","リソースを作成するか、SDKを使用してください。")}</Box>{filter?<Button onClick={()=>setFilter('')}>{t('Clear filter','フィルターをクリア')}</Button>:service!=='cfn'&&<Button onClick={primary}>{primaryText}</Button>}</>}</SpaceBetween></Box>}/>
         </>}

@@ -345,15 +345,21 @@ const catalog = [
       resource('reportGroup', 'ListReportGroups', {valueItems: 'reportGroups', valueMember: 'arn', ...tokens})],
     ['ListBuildsForProject', 'BatchGetBuilds', 'StartBuild', 'StopBuild', 'BatchDeleteBuilds']),
 ];
-// Every first page of the simulator has one row and a second page.
+// Every first page of the simulator has one row and a second page with another
+// row, under the token member its operation names.
+const ownRows = {
+  GetDatabases: ['NextToken', 'DatabaseList', page => [{Name: 'own' + page}]],
+  ListJobs: ['NextToken', 'JobNames', () => []],
+  ListStateMachines: ['nextToken', 'stateMachines', page => [{name: 'own-machine' + page, stateMachineArn: 'arn:machine' + page}]],
+  ListActivities: ['nextToken', 'activities', page => [{name: 'own-activity' + page, activityArn: 'arn:activity' + page}]],
+  ListProjects: ['nextToken', 'projects', page => ['own' + page]],
+  ListReportGroups: ['nextToken', 'reportGroups', page => ['arn:own' + page]],
+};
 const ownPage = options => {
   const [prefix, operation] = new Headers(options.headers).get('X-Amz-Target').split('.');
-  const input = JSON.parse(options.body);
-  const next = input.nextToken || input.NextToken ? {} : {nextToken: 'more', NextToken: 'more'};
-  const rows = {GetDatabases: {DatabaseList: [{Name: 'own'}]}, ListJobs: {JobNames: []}, ListStateMachines: {stateMachines: [{name: 'own', stateMachineArn: 'arn:own'}]},
-    ListActivities: {activities: [{name: 'own', activityArn: 'arn:own'}]}, ListProjects: {projects: ['own']}, ListReportGroups: {reportGroups: ['arn:own']}}[operation];
-  assert.ok(rows, prefix + '.' + operation);
-  return {...rows, ...next};
+  assert.ok(ownRows[operation], prefix + '.' + operation);
+  const [member, items, rows] = ownRows[operation];
+  return JSON.parse(options.body)[member] ? {[items]: rows('-2')} : {[items]: rows(''), [member]: 'more'};
 };
 // The Glue page has a second reader for jobs, which follows the second page.
 const glueReads = ['AWSGlue.GetDatabases', 'AWSGlue.ListJobs', 'AWSGlue.ListJobs'];
@@ -594,14 +600,19 @@ test('another Region in the bucket form drops the buckets, and the same Region k
     opened.find('select', props => props.options?.some(it => it.value === 'us-west-2')).props.onChange({detail: {selectedOption: {value}}});
     await opened.settle();
   };
+  const search = () => nativeTable(opened).props.filter.props.children.flat().find(it => it?.type === 'text-filter').props;
+  search().onChange({detail: {filteringText: 'shelf-0'}});
+  await opened.settle();
   await press(opened, 'Create bucket');
   await region('us-east-1');
   await press(opened, 'Cancel');
   assert.deepEqual(nativeState(opened), ['shelf-00', '(11)', 1]);
+  assert.equal(search().filteringText, 'shelf-0');
   await press(opened, 'Create bucket');
   const release = await hold(() => region('us-west-2'));
   await press(opened, 'Cancel');
   assert.deepEqual(nativeState(opened), emptied);
+  assert.equal(search().filteringText, '');
   await release();
 });
 
@@ -630,20 +641,33 @@ test('another identity or Region starts with an empty stack lookup and asks for 
 
 // What the page of the simulator offers for a service that is not delegated.
 const tabLabels = opened => opened.find('tabs')?.props.tabs.map(it => it.label);
+const inputs = (opened, operation) => opened.requests
+  .filter(it => new Headers(it.options.headers).get('X-Amz-Target')?.endsWith('.' + operation)).map(it => String(it.options.body)).sort();
+const rowsOf = (opened, member) => nativeTable(opened).props.items.map(item => item[member]);
 const nativeViews = async opened => {
   opened.requests.length = 0;
   await select(opened, 'stepfunctions');
   assert.deepEqual(tabLabels(opened), ['State machines', 'Activities']);
+  assert.deepEqual(rowsOf(opened, 'name'), ['own-machine']);
   await tab(opened, 'activity');
+  assert.deepEqual(rowsOf(opened, 'name'), ['own-activity']);
   assert.deepEqual(calls(opened), ['AWSStepFunctions.ListStateMachines', 'AWSStepFunctions.ListActivities']);
   opened.requests.length = 0;
   await select(opened, 'codebuild');
   assert.deepEqual(tabLabels(opened), ['Projects', 'Report groups']);
   assert.equal(!!section(opened, 'Builds'), true);
+  assert.deepEqual(rowsOf(opened, 'name'), ['own']);
+  // The table reads the first page. The builds read both pages.
+  assert.deepEqual(inputs(opened, 'ListProjects'), ['{"nextToken":"more"}', '{}', '{}']);
   await tab(opened, 'reportGroup');
-  opened.find('form-field', props => props.label === 'Build project').props.children[0].props.onChange({detail: {selectedOption: {value: 'own'}}});
+  assert.deepEqual(rowsOf(opened, 'arn'), ['arn:own']);
+  const builds = opened.find('form-field', props => props.label === 'Build project').props.children[0];
+  assert.ok(!builds.props.disabled, 'the project choice is disabled');
+  assert.deepEqual(builds.props.options.map(it => it.value), ['own', 'own-2']);
+  builds.props.onChange({detail: {selectedOption: builds.props.options[1]}});
   await opened.settle();
-  for (const operation of ['ListProjects', 'ListReportGroups', 'ListBuildsForProject']) assert.ok(calls(opened).includes('CodeBuild_20161006.' + operation), operation);
+  assert.deepEqual(inputs(opened, 'ListBuildsForProject').map(body => JSON.parse(body).projectName), ['own-2']);
+  assert.equal(inputs(opened, 'ListReportGroups').length, 1);
   assert.deepEqual(calls(opened).filter(it => it.startsWith(lists)), []);
   assert.equal(!!ownTable(opened), false);
 };
@@ -784,6 +808,177 @@ test('a new selection shows no count and no next page of the earlier one', async
   });
   assert.equal(counter(), '(1+)');
   await release();
+});
+
+// The list of items under a folder under an org, listed by its owner.
+const openItems = async own => {
+  const opened = await openCatalog(undefined, {services: [nested, ...Object.values(panels).map(([, service]) => service)],
+    own: options => new Headers(options.headers).get('X-Amz-Target').startsWith('Nested.') ? own(options) : {}});
+  await tab(opened, 'item');
+  return opened;
+};
+const chooseIn = (opened, label, value) => opened.find('form-field', props => props.label === label).props.children[0]
+  .props.onChange({detail: {selectedOption: {value}, value}});
+const listItems = async opened => {
+  chooseIn(opened, 'Owner', 'me');
+  await opened.settle();
+  button(opened, 'List').props.onClick();
+  await opened.settle();
+};
+const nestedCalls = opened => opened.requests.map(it => new Headers(it.options.headers).get('X-Amz-Target'))
+  .filter(it => it?.startsWith('Nested.')).map(it => it.slice('Nested.'.length));
+const known = opened => {
+  const {items, header, pagination} = nativeTable(opened).props;
+  return [items.length, header.props.counter, pagination.props.currentPageIndex, pagination.props.openEnd];
+};
+const nestedRows = {ListOrgs: ['orgs', ['o1', 'o2']], ListFolders: ['folders', ['f1', 'f2']], ListItems: ['items', ['row']]};
+const nestedPage = (options, gone = []) => {
+  const operation = new Headers(options.headers).get('X-Amz-Target').slice('Nested.'.length);
+  const [member, names] = nestedRows[operation];
+  return {[member]: names.filter(name => !gone.includes(name)).map(name => ({name})), nextToken: 'more'};
+};
+
+for (const [what, gone, heldRead] of [['parent', 'f1', 'ListItems'], ['grandparent', 'o1', 'ListFolders']]) {
+  for (const action of ['Next', 'Refresh']) {
+    test('a ' + what + ' that disappears at ' + action + ' on page 2 leaves no row, count or token of it', async () => {
+      let removed, gate;
+      const opened = await openItems(options => {
+        const page = nestedPage(options, removed);
+        return gate && new Headers(options.headers).get('X-Amz-Target').endsWith('.' + heldRead) ? gate.answer.then(() => page) : page;
+      });
+      await listItems(opened);
+      const next = index => nativeTable(opened).props.pagination.props.onChange({detail: {currentPageIndex: index}});
+      next(2);
+      await opened.settle();
+      assert.deepEqual(known(opened), [1, '(1+)', 2, true]);
+      removed = [gone];
+      const slow = gate = held();
+      opened.requests.length = 0;
+      if (action === 'Next') next(3);
+      else button(opened, 'Refresh').props.onClick();
+      await opened.settle();
+      assert.equal(nestedCalls(opened).at(-1), heldRead);
+      assert.deepEqual(known(opened), [0, undefined, 1, false]);
+      gate = undefined;
+      slow.open();
+      await opened.settle();
+      const lists = opened.requests.filter(it => new Headers(it.options.headers).get('X-Amz-Target') === 'Nested.ListItems');
+      assert.equal(lists.length, 1);
+      assert.equal(JSON.parse(lists[0].options.body).nextToken, undefined);
+      assert.deepEqual(known(opened), [1, '(1+)', 1, true]);
+    });
+  }
+}
+
+// The one view reads no list because it has no resource, the other because a
+// panel of its own shows it.
+for (const model of ['application-autoscaling', 'cloudcontrol']) {
+  test('a read of parents that ends after the switch to ' + model + ' starts no further read', async () => {
+    let gate;
+    const opened = await openItems(options => gate ? gate.answer.then(() => nestedPage(options)) : nestedPage(options));
+    const slow = gate = held();
+    button(opened, 'Refresh').props.onClick();
+    await opened.settle();
+    gate = undefined;
+    await select(opened, model);
+    opened.requests.length = 0;
+    slow.open();
+    await opened.settle();
+    assert.deepEqual(nestedCalls(opened), []);
+  });
+}
+
+const nativeFilter = opened => nativeTable(opened).props.filter.props;
+const catalogCount = async opened => {
+  nativeFilter(opened).onChange({detail: {filteringText: 'row'}});
+  await opened.settle();
+  return [nativeTable(opened).props.header.props.counter, nativeFilter(opened).countText];
+};
+for (const [what, body, after] of [
+  ['failed', [403, {message: 'denied'}], [undefined, '']],
+  ['empty', {orgs: [], folders: [], items: []}, ['(0)', '0 matches']],
+]) test('a ' + what + ' list of the catalog, first or at a refresh, shows ' + (what === 'empty' ? 'a count of zero' : 'no count'), async () => {
+  let answer;
+  const opened = await openItems(options => answer && new Headers(options.headers).get('X-Amz-Target').endsWith('.ListItems') ? answer : nestedPage(options));
+  answer = body;
+  await listItems(opened);
+  assert.deepEqual(await catalogCount(opened), after);
+  answer = undefined;
+  button(opened, 'Refresh').props.onClick();
+  await opened.settle();
+  assert.deepEqual(await catalogCount(opened), ['(1+)', '1 match']);
+  answer = body;
+  button(opened, 'Refresh').props.onClick();
+  await opened.settle();
+  assert.deepEqual(await catalogCount(opened), after);
+});
+
+test('a list of the catalog that lacks a required value or a parent shows no count', async () => {
+  const unfilled = await openItems(options => nestedPage(options));
+  assert.deepEqual(await catalogCount(unfilled), [undefined, '']);
+  const orphan = await openItems(options => nestedPage(options, ['f1', 'f2']));
+  await listItems(orphan);
+  assert.deepEqual(nestedCalls(orphan).filter(it => it === 'ListItems'), []);
+  assert.deepEqual(await catalogCount(orphan), [undefined, '']);
+});
+
+const parameterState = opened => {
+  const {header, filter} = nativeTable(opened).props;
+  return [header.props.counter, filter.props.children.flat().find(it => it?.type === 'text-filter').props.countText];
+};
+for (const [what, body, after] of [
+  ['failed', [403, {message: 'denied'}], [undefined, '']],
+  ['empty', {Parameters: []}, ['(0)', '0 matches']],
+]) test('a ' + what + ' native list, first or at a refresh, shows ' + (what === 'empty' ? 'a count of zero' : 'no count'), async () => {
+  let answer = body;
+  const opened = await mountConsole({capabilities: {services: {ssm: {console: true}}}, hash: '#/parameters', answer: () => answer ?? parameterAnswer()});
+  const refresh = async () => {
+    button(opened, 'Refresh resources').props.onClick();
+    await opened.settle();
+  };
+  assert.deepEqual(parameterState(opened), after);
+  answer = undefined;
+  await refresh();
+  assert.deepEqual(parameterState(opened), ['(11)', '11 matches']);
+  answer = body;
+  await refresh();
+  assert.deepEqual(parameterState(opened), after);
+});
+
+test('the search of a delegated list counts no match before a list answers', async () => {
+  const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/lambda', answer: () => [502, {error: 'late'}]});
+  assert.equal(ownTable(opened).props.filter.props.countText, '');
+});
+
+// A change of the identity asks for the capabilities again. The answer can
+// arrive while the user already works as that identity.
+const openAsReader = async (hash, answer) => {
+  const gate = {};
+  const opened = await mountConsole({capabilities: async () => {
+    if (gate.held) await gate.held.answer;
+    return {services: {s3: {console: true}, cloudformation: {console: true}}, identitySelection: true};
+  }, hash, answer});
+  const slow = gate.held = held();
+  await become(opened, 'reader');
+  return {opened, discover: async () => { slow.open(); await opened.settle(); }};
+};
+
+test('a later discovery answer does not read the native list again', async () => {
+  const {opened, discover} = await openAsReader('#/s3', path => s3Answer(path));
+  await discover();
+  assert.deepEqual(paths(opened), ['/', '/']);
+});
+
+test('a later discovery answer keeps the stack history that the new identity opened', async () => {
+  const {opened, discover} = await openAsReader('#/stacks', () => '');
+  opened.find('form-field', props => props.label === 'Stack name or ID').props.children[0].props.onChange({detail: {value: 'desk'}});
+  await opened.settle();
+  opened.find('form').props.onSubmit({preventDefault() {}});
+  await opened.settle();
+  opened.requests.length = 0;
+  await discover();
+  assert.ok(opened.find('CloudFormationDetails'));
+  assert.deepEqual(opened.requests.map(it => String(it.options.body)), []);
 });
 
 const menuEntry = (opened, label) => opened.find('button', props => props.role === 'menuitem' && props['aria-label'] === label);

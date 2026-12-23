@@ -12251,7 +12251,7 @@
       "format": "esm"
     },
     "src/emulator-resources.jsx": {
-      "bytes": 7500,
+      "bytes": 7533,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -50679,7 +50679,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 125247,
+      "bytes": 125801,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -53199,7 +53199,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 85667,
+      "bytes": 85835,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -55431,7 +55431,7 @@
           "bytesInOutput": 6749
         },
         "src/emulator-resources.jsx": {
-          "bytesInOutput": 6302
+          "bytesInOutput": 6321
         },
         "node_modules/@cloudscape-design/components/pagination/index.js": {
           "bytesInOutput": 470
@@ -55587,7 +55587,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 64210
+          "bytesInOutput": 64239
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -56496,7 +56496,7 @@
           "bytesInOutput": 23511
         },
         "node_modules/@codemirror/search/dist/index.js": {
-          "bytesInOutput": 20355
+          "bytesInOutput": 20363
         },
         "node_modules/@codemirror/autocomplete/dist/index.js": {
           "bytesInOutput": 35441
@@ -57168,7 +57168,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 79123
+          "bytesInOutput": 79240
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -58332,7 +58332,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5032951
+      "bytes": 5033124
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

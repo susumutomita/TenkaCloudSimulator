@@ -112,7 +112,8 @@ function runtime() {
 }
 
 // mountConsole opens the console. answer(path, options) returns the body of a
-// response, or [status, body].
+// response, or [status, body]. A test that delays or changes discovery passes
+// capabilities as a function.
 export async function mountConsole({capabilities, answer, locale = 'en', hash = '#/home', region = 'us-east-1'}) {
   const {react, flush, client} = runtime(), requests = [], listeners = new Map();
   const listen = (name, run) => listeners.set(name, [...listeners.get(name) ?? [], run]);
@@ -132,7 +133,7 @@ export async function mountConsole({capabilities, answer, locale = 'en', hash = 
     ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
     fetch: async (path, options = {}) => {
       const url = String(path).replace('http://127.0.0.1', '');
-      if (url === '/_simulator/v1/capabilities') return Response.json(capabilities, {headers: {'X-Simulator-Authentication': 'required'}});
+      if (url === '/_simulator/v1/capabilities') return Response.json(await (typeof capabilities === 'function' ? capabilities() : capabilities), {headers: {'X-Simulator-Authentication': 'required'}});
       requests.push({path: url, options});
       const body = await answer(url, options);
       const [status, value] = Array.isArray(body) ? body : [200, body];
