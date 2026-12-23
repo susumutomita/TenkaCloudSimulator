@@ -166,8 +166,12 @@ func startBrowserEndpoints(dir string, routes *aws.ServiceRoutes, ca []byte, vie
 }
 
 func removeBrowserFiles(dir string) error {
+	return removeFiles(dir, ".curlrc", "browser.pem", "browser-rules", "browser-pins")
+}
+
+func removeFiles(dir string, names ...string) error {
 	var result error
-	for _, name := range []string{".curlrc", "browser.pem", "browser-rules", "browser-pins", signInFile} {
+	for _, name := range names {
 		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			result = errors.Join(result, err)
 		}
