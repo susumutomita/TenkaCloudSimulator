@@ -45,7 +45,7 @@ Rules taken from the documentation:
 
 `DescribeTask` returns the stored options with the defaults the Options documentation states filled in. `VerifyMode` defaults to `POINT_IN_TIME_CONSISTENT` for Basic tasks and `ONLY_FILES_TRANSFERRED` for Enhanced tasks. `LogLevel` and `BytesPerSecond`, which document no default, appear only when set.
 
-`Atime`, `Mtime`, `Uid`, `Gid`, `PosixPermissions`, `PreserveDevices`, `SecurityDescriptorCopyFlags` and `ObjectTags` are stored and echoed and have no effect. Objects of the local S3 store carry no POSIX metadata, object tags or user metadata, so an execution copies the bytes and the `Content-Type` only. The metadata page lists user metadata, tags and four system headers for object storage; the simulator has only the one header to copy.
+`Atime`, `Mtime`, `Uid`, `Gid`, `PosixPermissions`, `PreserveDevices`, `SecurityDescriptorCopyFlags` and `ObjectTags` are stored and echoed and have no effect. Objects of the local S3 store carry no POSIX metadata or object tags. An execution copies the bytes and the `Content-Type` only. The metadata page also lists user metadata and other system headers for object storage: [S3](s3.md) saves them with an object, but an execution does not copy them.
 
 `UpdateTask` changes only the members it sends. `Includes` and `Excludes` replace the stored list, and an empty list clears it. A task with a `LAUNCHING` or `QUEUED` execution cannot be deleted (simulator choice). Deleting a task removes its executions.
 

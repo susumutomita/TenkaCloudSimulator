@@ -48,8 +48,8 @@ export default function S3Multipart({bucket,region,request,onSaving,onComplete})
  function start(){action(async()=>{
   if(!key||new TextEncoder().encode(key).length>1024)throw Error(t('Enter an object key up to 1024 UTF-8 bytes.','UTF-8で1024バイト以内のオブジェクトキーを入力してください。'));
   // Explicitly omit object cache metadata. Chromium may otherwise synthesize
-  // Cache-Control: no-cache when its transport cache is disabled. This API
-  // deliberately rejects nonempty, unsupported persisted metadata.
+  // Cache-Control: no-cache when its transport cache is disabled, and this API
+  // saves a nonempty value as metadata of the object.
   const d=xml(await(await call(path(key)+'?uploads',{method:'POST',headers:{'Content-Type':'application/octet-stream','Cache-Control':''}})).text());return {key,id:value(d,'UploadId'),created:''};
  },item=>{setUploads(old=>[...old,item]);setSelected([item]);setParts([]);clearPartDraft();setNotice('started');setReceipt({key:item.key,id:item.id})})}
  function upload(){action(async()=>{

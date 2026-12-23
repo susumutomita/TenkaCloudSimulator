@@ -4,16 +4,10 @@ package aws
 import (
 	"bytes"
 	"context"
-	"crypto/md5"
 	"crypto/rand"
-	"crypto/sha1"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"encoding/xml"
-	"fmt"
-	"hash/crc32"
 	"io"
 	"log/slog"
 	"net"
@@ -168,6 +162,91 @@ func acceptsExplicitStorageClass(r *http.Request, query url.Values) bool {
 	}
 }
 
+// The operations which accept headers that every other operation refuses.
+const (
+	s3OpRead          = "read"
+	s3OpPut           = "put"
+	s3OpCopy          = "copy"
+	s3OpCreateUpload  = "create"
+	s3OpUploadPart    = "part"
+	s3OpComplete      = "complete"
+	s3OpDeleteObjects = "delete-objects"
+)
+
+func s3Operation(r *http.Request, query url.Values) string {
+	bucket, key, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	switch {
+	case bucket == "":
+		return ""
+	case key == "":
+		if r.Method == http.MethodPost && query.Has("delete") {
+			return s3OpDeleteObjects
+		}
+	case r.Method == http.MethodPost && query.Has("uploads"):
+		return s3OpCreateUpload
+	case r.Method == http.MethodPost && query.Has("uploadId"):
+		return s3OpComplete
+	case r.Method == http.MethodPut && multipartIntent(query):
+		return s3OpUploadPart
+	case r.Method == http.MethodPut && r.Header.Get("x-amz-copy-source") != "":
+		return s3OpCopy
+	case r.Method == http.MethodPut:
+		return s3OpPut
+	case (r.Method == http.MethodGet || r.Method == http.MethodHead) && !multipartIntent(query):
+		return s3OpRead
+	}
+	return ""
+}
+
+// s3AcceptsHeader reports whether the operation acts on an x-amz- header.
+func s3AcceptsHeader(operation string, multipart bool, header string) bool {
+	switch header {
+	case "x-amz-date", "x-amz-content-sha256", "x-amz-user-agent":
+		return true
+	case "x-amz-sdk-checksum-algorithm":
+		return operation == s3OpUploadPart || operation != s3OpCopy && !multipart
+	case "x-amz-checksum-sha1", "x-amz-checksum-sha256", "x-amz-checksum-crc32", "x-amz-checksum-crc32c", "x-amz-checksum-crc64nvme":
+		return operation == s3OpUploadPart || operation == s3OpComplete || operation != s3OpCopy && !multipart
+	case "x-amz-checksum-mode":
+		return operation == s3OpRead
+	case "x-amz-checksum-algorithm":
+		return operation == s3OpCreateUpload || operation == s3OpCopy
+	case "x-amz-checksum-type":
+		return operation == s3OpCreateUpload || operation == s3OpComplete
+	case "x-amz-mp-object-size":
+		return operation == s3OpComplete
+	case "x-amz-copy-source", "x-amz-copy-source-if-match", "x-amz-copy-source-if-none-match", "x-amz-copy-source-if-modified-since", "x-amz-copy-source-if-unmodified-since", "x-amz-metadata-directive":
+		return operation == s3OpCopy
+	}
+	return strings.HasPrefix(header, s3UserMetadata) && (operation == s3OpPut || operation == s3OpCopy || operation == s3OpCreateUpload)
+}
+
+// s3ChunkedBody reports the aws-chunked framing, in which a body carries its
+// own signatures or trailing checksum. Saving it as is would damage the object.
+func s3ChunkedBody(h http.Header) bool {
+	for _, coding := range strings.Split(strings.Join(h.Values("Content-Encoding"), ","), ",") {
+		if strings.EqualFold(strings.TrimSpace(coding), "aws-chunked") {
+			return true
+		}
+	}
+	return strings.HasPrefix(h.Get("X-Amz-Content-Sha256"), "STREAMING-")
+}
+
+// s3Decisions evaluates the permissions of one request for its principal.
+func (g *Gateway) s3Decisions(r *http.Request, principal string, sdk bool) (func(action, resource string) (string, error), error) {
+	if sdk {
+		return func(action, resource string) (string, error) { return g.sdkDecision(r, principal, action, resource) }, nil
+	}
+	decide := func(string, string) string { return "allowed" }
+	if g.Identities != nil {
+		var err error
+		if decide, err = g.Identities.DecisionSnapshot(r.Context(), principal); err != nil {
+			return nil, err
+		}
+	}
+	return func(action, resource string) (string, error) { return decide(action, resource), nil }, nil
+}
+
 func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 	// Random: the event history keeps request IDs across restarts.
 	w.Header().Set("x-amz-request-id", rand.Text()[:16])
@@ -190,19 +269,28 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch k {
-		case "uploads", "uploadId", "partNumber", "max-parts", "part-number-marker", "max-uploads", "upload-id-marker", "list-type", "prefix", "delimiter", "max-keys", "continuation-token", "start-after", "encoding-type", "location", "x-id", "versioning", "publicAccessBlock", "versions", "versionId", "key-marker", "version-id-marker", "tagging", "default-storage-class":
+		case "uploads", "uploadId", "partNumber", "max-parts", "part-number-marker", "max-uploads", "upload-id-marker", "list-type", "marker", "delete", "prefix", "delimiter", "max-keys", "continuation-token", "start-after", "encoding-type", "location", "x-id", "versioning", "publicAccessBlock", "versions", "versionId", "key-marker", "version-id-marker", "tagging", "default-storage-class":
 		default:
 			fail(w, r, "NotImplemented", "Unsupported S3 query: "+k)
 			return
 		}
 	}
-	if r.Header.Get("Content-Encoding") == "aws-chunked" || strings.HasPrefix(r.Header.Get("X-Amz-Content-Sha256"), "STREAMING-") {
+	if s3ChunkedBody(r.Header) {
 		fail(w, r, "NotImplemented", "Streaming signatures are not supported. Use a buffered body and optional checksums.")
 		return
 	}
 	if r.Method == "DELETE" && (r.Header.Get("If-Match") != "" || r.Header.Get("If-None-Match") != "") {
 		fail(w, r, "NotImplemented", "Conditional DELETE is unsupported.")
 		return
+	}
+	operation := s3Operation(r, query)
+	var source s3CopySource
+	if operation == s3OpCopy {
+		var err error
+		if source, err = s3ParseCopySource(strings.Join(r.Header.Values("x-amz-copy-source"), ",")); err != nil {
+			fromError(w, r, err)
+			return
+		}
 	}
 	if call, ok := g.auditPublicAccess(r, query); ok {
 		var done func()
@@ -217,44 +305,47 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 	if sdk {
 		principal = identity.Principal
 	}
-	if sdk || g.Identities != nil {
-		action, resource := permission(r)
-		var decision string
-		var err error
-		if sdk {
-			decision, err = g.sdkDecision(r, principal, action, resource)
-		} else {
-			decision, err = g.Identities.DecisionContext(r.Context(), principal, action, resource)
-		}
+	decide, err := g.s3Decisions(r, principal, sdk)
+	if err != nil {
+		fail(w, r, "InternalError", "Identity state could not be read.")
+		return
+	}
+	// DeleteObjects decides key by key. A copy also reads its source: both
+	// decisions come before anything tells whether a bucket or object exists.
+	permitted := func(action, resource string) bool {
+		decision, err := decide(action, resource)
 		if err != nil {
 			fail(w, r, "InternalError", "Identity state could not be read.")
-			return
+			return false
 		}
-		w.Header().Set("X-Simulator-IAM-Decision", decision)
+		if sdk || g.Identities != nil {
+			w.Header().Set("X-Simulator-IAM-Decision", decision)
+		}
 		if decision != "allowed" {
 			fail(w, r, "AccessDenied", "IAM evaluation: "+decision+" for "+principal+" ("+action+").")
-			return
+			return false
 		}
+		return true
 	}
-	for _, header := range []string{"x-amz-expected-bucket-owner", "x-amz-request-payer", "x-amz-optional-object-attributes", "x-amz-copy-source", "x-amz-acl", "x-amz-server-side-encryption", "x-amz-tagging"} {
+	if operation != s3OpDeleteObjects && !permitted(permission(r)) || operation == s3OpCopy && !permitted(source.permission()) {
+		return
+	}
+	for _, header := range []string{"x-amz-expected-bucket-owner", "x-amz-request-payer", "x-amz-optional-object-attributes", "x-amz-acl", "x-amz-server-side-encryption", "x-amz-tagging"} {
 		if r.Header.Get(header) != "" {
 			fail(w, r, "NotImplemented", "Unsupported option: "+header)
 			return
 		}
 	}
 	for name := range r.Header {
-		if strings.HasPrefix(strings.ToLower(name), "x-amz-") {
-			switch strings.ToLower(name) {
-			case "x-amz-storage-class":
-				if queryErr != nil || !acceptsExplicitStorageClass(r, query) {
-					fail(w, r, "NotImplemented", "Unsupported option: x-amz-storage-class")
-					return
-				}
-			case "x-amz-date", "x-amz-content-sha256", "x-amz-user-agent", "x-amz-checksum-sha1", "x-amz-checksum-sha256", "x-amz-checksum-crc32", "x-amz-checksum-crc32c", "x-amz-sdk-checksum-algorithm":
-			default:
-				fail(w, r, "NotImplemented", "Unsupported header: "+name)
+		header := strings.ToLower(name)
+		if header == "x-amz-storage-class" {
+			if queryErr != nil || !acceptsExplicitStorageClass(r, query) {
+				fail(w, r, "NotImplemented", "Unsupported option: x-amz-storage-class")
 				return
 			}
+		} else if strings.HasPrefix(header, "x-amz-") && !s3AcceptsHeader(operation, multipartIntent(query), header) {
+			fail(w, r, "NotImplemented", "Unsupported header: "+name)
+			return
 		}
 	}
 	path := strings.TrimPrefix(r.URL.Path, "/")
@@ -273,7 +364,7 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, "InvalidBucketName", "Use a DNS-compatible bucket name of 3–63 characters.")
 		return
 	}
-	if g.S3 == nil && (object || r.Method == "PUT" || r.Method == "DELETE") {
+	if g.S3 == nil && (object || r.Method == "PUT" || r.Method == "DELETE" || operation == s3OpDeleteObjects) {
 		fail(w, r, "InternalError", "S3 version state is unavailable.")
 		return
 	}
@@ -296,11 +387,23 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, "InvalidArgument", "versionId must be printable UTF-8, 1–128 bytes, with GET, HEAD or DELETE.")
 			return
 		}
+		if operation == s3OpCopy {
+			g.copyObject(w, r, name, key, source)
+			return
+		}
 		g.object(w, r, name, key)
 		return
 	}
 	if multipartIntent(r.URL.Query()) {
 		g.multipart(w, r, name, "")
+		return
+	}
+	if query.Has("delete") {
+		if operation != s3OpDeleteObjects || query.Get("delete") != "" || len(query) != 1 && !(len(query) == 2 && query.Has("x-id")) {
+			fail(w, r, "InvalidArgument", "Use POST with an empty delete query and no other selector.")
+			return
+		}
+		g.deleteObjects(w, r, name, decide)
 		return
 	}
 	for _, kind := range []string{"versioning", "publicAccessBlock", "versions", "tagging", "default-storage-class"} {
@@ -461,8 +564,13 @@ type cursor struct{ Bucket, Prefix, Delimiter, Last string }
 
 func (g *Gateway) list(w http.ResponseWriter, r *http.Request, name string) {
 	q := r.URL.Query()
-	if q.Get("list-type") != "2" {
-		fail(w, r, "NotImplemented", "Use ListObjectsV2 (list-type=2).")
+	v1 := !q.Has("list-type")
+	if !v1 && q.Get("list-type") != "2" {
+		fail(w, r, "NotImplemented", "Use ListObjectsV2 (list-type=2) or ListObjects (no list-type).")
+		return
+	}
+	if v1 && (q.Has("continuation-token") || q.Has("start-after")) || !v1 && q.Has("marker") {
+		fail(w, r, "InvalidArgument", "marker belongs to ListObjects; continuation-token and start-after belong to ListObjectsV2.")
 		return
 	}
 	b, classes, err := g.currentObjects(r.Context(), name)
@@ -489,6 +597,12 @@ func (g *Gateway) list(w http.ResponseWriter, r *http.Request, name string) {
 		return
 	}
 	after := q.Get("start-after")
+	if v1 {
+		if after = q.Get("marker"); !validText(after) {
+			fail(w, r, "InvalidArgument", "Invalid marker.")
+			return
+		}
+	}
 	if t := q.Get("continuation-token"); t != "" {
 		raw, e := base64.RawURLEncoding.DecodeString(t)
 		var c cursor
@@ -531,8 +645,10 @@ func (g *Gateway) list(w http.ResponseWriter, r *http.Request, name string) {
 		Prefix                string
 		Delimiter             string `xml:",omitempty"`
 		MaxKeys               int
-		KeyCount              int
+		KeyCount              *int
 		IsTruncated           bool
+		Marker                *string
+		NextMarker            string `xml:",omitempty"`
 		ContinuationToken     string `xml:",omitempty"`
 		NextContinuationToken string `xml:",omitempty"`
 		StartAfter            string `xml:",omitempty"`
@@ -540,25 +656,37 @@ func (g *Gateway) list(w http.ResponseWriter, r *http.Request, name string) {
 		Contents              []listedObject
 		CommonPrefixes        []commonPrefix
 	}{XMLNS: ns, Name: name, Prefix: prefix, Delimiter: delimiter, MaxKeys: limit, ContinuationToken: q.Get("continuation-token"), StartAfter: q.Get("start-after"), EncodingType: encoded}
-	if len(entries) > limit && limit > 0 {
-		result.IsTruncated = true
-		entries = entries[:limit]
-		raw, _ := json.Marshal(cursor{name, prefix, delimiter, entries[len(entries)-1].name})
-		result.NextContinuationToken = base64.RawURLEncoding.EncodeToString(raw)
-	} else if limit == 0 {
-		entries = nil
-	}
 	encode := func(s string) string {
 		if encoded == "url" {
 			return strings.ReplaceAll(url.QueryEscape(s), "+", "%20")
 		}
 		return s
 	}
+	if len(entries) > limit && limit > 0 {
+		result.IsTruncated = true
+		entries = entries[:limit]
+		last := entries[len(entries)-1].name
+		if !v1 {
+			raw, _ := json.Marshal(cursor{name, prefix, delimiter, last})
+			result.NextContinuationToken = base64.RawURLEncoding.EncodeToString(raw)
+		} else if delimiter != "" {
+			// Without a delimiter the last Key is the next marker, as in AWS.
+			result.NextMarker = encode(last)
+		}
+	} else if limit == 0 {
+		entries = nil
+	}
+	if v1 {
+		marker := encode(after)
+		result.Marker = &marker
+	} else {
+		count := len(entries)
+		result.KeyCount = &count
+	}
 	result.Prefix = encode(prefix)
 	result.Delimiter = encode(delimiter)
 	result.StartAfter = encode(result.StartAfter)
 	for _, e := range entries {
-		result.KeyCount++
 		if e.obj == nil {
 			result.CommonPrefixes = append(result.CommonPrefixes, commonPrefix{encode(e.name)})
 		} else {
@@ -622,30 +750,37 @@ func s3ReadIfMatch(fields []string, selected string) bool {
 func (g *Gateway) object(w http.ResponseWriter, r *http.Request, name, key string) {
 	switch r.Method {
 	case "PUT":
+		attributes, err := s3RequestMetadata(r.Header)
+		if err != nil {
+			fromError(w, r, err)
+			return
+		}
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, core.MaxObjectBytes))
 		if err != nil {
 			fail(w, r, "EntityTooLarge", "Object exceeds the 8 MiB simulator limit.")
 			return
 		}
-		if err := checksums(r, data); err != nil {
-			fail(w, r, "BadDigest", err.Error())
+		if attributes.Checksum, err = s3BodyChecksum(r, data); err != nil {
+			fromError(w, r, err)
 			return
 		}
-		ct := r.Header.Get("Content-Type")
-		if ct == "" {
-			ct = "application/octet-stream"
-		}
-		obj, err := g.S3.PutClassContext(r.Context(), name, key, ct, data, r.Header.Get("If-Match"), r.Header.Get("If-None-Match"), r.Header.Get("X-Amz-Storage-Class"))
+		obj, err := g.S3.PutObjectContext(r.Context(), name, key, s3Write{ContentType: s3ContentType(r.Header), Data: data, Match: r.Header.Get("If-Match"), None: r.Header.Get("If-None-Match"), Class: r.Header.Get("X-Amz-Storage-Class"), Attributes: attributes})
 		if err != nil {
 			fromError(w, r, err)
 			return
 		}
+		attributes.Checksum.writeHeaders(w.Header())
 		w.Header().Set("ETag", obj.ETag)
 		if obj.ID != "" {
 			w.Header().Set("x-amz-version-id", obj.ID)
 		}
 		w.WriteHeader(200)
 	case "GET", "HEAD":
+		mode := r.Header.Get("x-amz-checksum-mode")
+		if mode != "" && mode != "ENABLED" {
+			fail(w, r, "InvalidArgument", "x-amz-checksum-mode must be ENABLED.")
+			return
+		}
 		obj, err := g.S3.GetContext(r.Context(), name, key, r.URL.Query().Get("versionId"))
 		if err != nil {
 			fromError(w, r, err)
@@ -692,9 +827,19 @@ func (g *Gateway) object(w http.ResponseWriter, r *http.Request, name, key strin
 			return
 		}
 		// Serve downloaded data as an attachment. User HTML is never part of the console origin.
+		// Only a browser needs this and the server's no-store: a client which signs
+		// its requests would take both for metadata that was saved with the object.
 		w.Header().Set("Content-Type", obj.ContentType)
-		w.Header().Set("Content-Disposition", "attachment")
-		http.ServeContent(w, r, key, obj.Modified, bytes.NewReader(obj.Data))
+		if r.Header.Get("Authorization") == "" {
+			w.Header().Set("Content-Disposition", "attachment")
+		} else {
+			w.Header().Del("Cache-Control")
+		}
+		obj.Attributes.writeMetadata(w.Header())
+		if mode == "" {
+			obj.Attributes.Checksum = nil
+		}
+		http.ServeContent(s3ObjectWriter{w, obj.Size, obj.Attributes.Checksum}, r, key, obj.Modified, bytes.NewReader(obj.Data))
 	case "DELETE":
 		obj, err := g.S3.DeleteContext(r.Context(), name, key, r.URL.Query().Get("versionId"))
 		if err != nil {
@@ -788,36 +933,6 @@ func permission(r *http.Request) (string, string) {
 	default:
 		return "s3:ListBucket", resource
 	}
-}
-
-func checksums(r *http.Request, data []byte) error {
-	md := md5.Sum(data)
-	sh1 := sha1.Sum(data)
-	sh256 := sha256.Sum256(data)
-	crc := make([]byte, 4)
-	binary.BigEndian.PutUint32(crc, crc32.ChecksumIEEE(data))
-	crcc := make([]byte, 4)
-	binary.BigEndian.PutUint32(crcc, crc32.Checksum(data, crc32.MakeTable(crc32.Castagnoli)))
-	for name, sum := range map[string][]byte{"Content-MD5": md[:], "x-amz-checksum-sha1": sh1[:], "x-amz-checksum-sha256": sh256[:], "x-amz-checksum-crc32": crc, "x-amz-checksum-crc32c": crcc} {
-		if expected := r.Header.Get(name); expected != "" && expected != base64.StdEncoding.EncodeToString(sum) {
-			return fmt.Errorf("The %s checksum does not match the object body.", name)
-		}
-	}
-	if r.Header.Get("x-amz-checksum-crc64nvme") != "" {
-		return fmt.Errorf("CRC64NVME checksums are not supported.")
-	}
-	return nil
-}
-
-// s3HasChecksum reports whether the request names one of the body checksums
-// that checksums verifies, for operations whose AWS model requires one.
-func s3HasChecksum(r *http.Request) bool {
-	for _, name := range []string{"Content-MD5", "x-amz-checksum-sha1", "x-amz-checksum-sha256", "x-amz-checksum-crc32", "x-amz-checksum-crc32c"} {
-		if r.Header.Get(name) != "" {
-			return true
-		}
-	}
-	return false
 }
 
 func validRange(value string, size int) bool {

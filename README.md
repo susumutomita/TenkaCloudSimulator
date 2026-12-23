@@ -301,6 +301,9 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   archive classes and restore remain unsupported.
   `GetObject` and `HeadObject` also accept `If-Match` lists without empty elements
   when a strong tag matches the selected version. Write conditions are unchanged.
+  An AWS SDK works with its default checksum settings: the checksum, user metadata
+  and system headers it sends are saved with the version. `CopyObject`,
+  `DeleteObjects` and `ListObjects` are available too.
 - Manage customer pricing plans, group real local Organizations accounts, and read synthetic monthly costs through [AWS Billing Conductor](docs/billing-conductor-pricing.md).
 - **Systems Manager documents:** [default-version metadata and version history](docs/ssm-documents.md).
   In the local console, Details reads saved metadata without loading the definition.

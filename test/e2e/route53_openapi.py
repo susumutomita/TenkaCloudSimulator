@@ -66,6 +66,8 @@ def project_before_route53(spec):
     projected = project_before_autoscaling_plans(spec)
     project_ssm_documents(projected)
     project_before_storage_clients(projected)
+    # DeleteObjects is the only later addition to the native S3 routes.
+    assert projected['paths']['/{bucket}'].pop('post', {}).get('operationId') == 'DeleteObjects', 'S3 DeleteObjects missing or changed'
     for path in ROUTE53_PATHS:
         del projected['paths'][path]
     projected['tags'] = [tag for tag in projected['tags'] if tag.get('name') != TAG]

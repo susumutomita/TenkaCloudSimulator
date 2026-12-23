@@ -624,6 +624,9 @@
       "limits": "Enabled version history only; suspension, byte/version IDs, quotas, SQL and HTTP are independently tested.",
       "source_scope": [
         "internal/aws/s3_versions.go",
+        "internal/aws/s3_copy.go",
+        "internal/aws/s3_delete_objects.go",
+        "internal/aws/s3_metadata.go",
         "internal/aws/s3_list_versions.go",
         "internal/aws/s3_configuration.go",
         "internal/aws/s3_cloudformation.go"
@@ -8293,6 +8296,8 @@
         "internal/aws/s3_multipart.go",
         "internal/aws/s3_multipart_http.go",
         "internal/aws/s3_versions.go",
+        "internal/aws/s3_checksums.go",
+        "internal/aws/s3_metadata.go",
         "internal/aws/s3.go",
         "internal/server/server.go"
       ],
