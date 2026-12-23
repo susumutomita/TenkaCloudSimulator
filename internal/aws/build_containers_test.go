@@ -499,6 +499,15 @@ func TestBuildLogEvents(t *testing.T) {
 			}
 		}
 	}
+	// The braces of a JSON secret say nothing, but a value of signs alone does.
+	batches = nil
+	l.hide("{\n  \"pin\": \"four\"\n}\n")
+	l.hide("--!--\n")
+	_, _ = l.Write([]byte("if x { y }\n  \"pin\": \"four\"\n--!--\n"))
+	l.close()
+	if len(batches) != 1 || len(batches[0]) != 3 || batches[0][0].Message != "if x { y }\n" || batches[0][1].Message != "***\n" || batches[0][2].Message != "***\n" {
+		t.Errorf("%+v", batches)
+	}
 	silent := newBuildLog(func([]LogsInputEvent) { t.Error("a disabled log was sent") }, false)
 	silent.line("text")
 	silent.close()

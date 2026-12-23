@@ -29,6 +29,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
@@ -503,8 +504,12 @@ func newBuildLog(deliver func([]LogsInputEvent), enabled bool) *buildLog {
 func (l *buildLog) hide(value string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	value = strings.TrimRight(value, "\r\n")
 	for line := range strings.Lines(value) {
-		if line = strings.TrimRight(line, "\r\n"); line != "" && !slices.Contains(l.hidden, line) {
+		line = strings.TrimRight(line, "\r\n")
+		// A brace of a JSON document is no secret, and the log is full of them.
+		telling := line == value || strings.ContainsFunc(line, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) })
+		if line != "" && telling && !slices.Contains(l.hidden, line) {
 			l.hidden = append(l.hidden, line)
 		}
 	}
