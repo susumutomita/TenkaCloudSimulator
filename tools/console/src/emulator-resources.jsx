@@ -14,13 +14,6 @@ import {EMULATOR_COLUMNS, InvalidList, compareResources, matchesResource, readEm
 const pageSize = 20;
 const loading = Object.freeze({items: [], truncated: false, busy: true, error: null});
 
-// aboveNative puts a list above a page of the simulator. The page keeps its
-// place with and without a list, so that React keeps its state: the catalog
-// would otherwise lose the selection that made the list appear.
-export function aboveNative(list, page) {
-  return <>{list ? <Box margin={{bottom: 'l'}}>{list}</Box> : null}{page}</>;
-}
-
 // EmulatorResources shows what the AWS Emulator keeps for one delegated
 // service. It has no control that changes a resource.
 export default function EmulatorResources({view, label, region, request}) {

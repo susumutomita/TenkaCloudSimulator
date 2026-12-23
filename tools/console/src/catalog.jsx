@@ -78,7 +78,7 @@ import DmsReplication from './dms-replication.jsx';
 import {dmsOperations} from './dms-replication.mjs';
 import StorageGatewayPanel from './storagegateway.jsx';
 import A2IHumanLoops from './a2i-human-loops.jsx';
-import EmulatorResources,{aboveNative} from './emulator-resources.jsx';
+import EmulatorResources from './emulator-resources.jsx';
 import {emulatorList} from './emulator-resources.mjs';
 import {a2iOperations} from './a2i-human-loops.mjs';
 import RedshiftStatements,{redshiftDataOperations} from './redshift-data.jsx';
@@ -604,7 +604,7 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
  }
  useEffect(()=>{const values=scopeDefaults();setScope(values);setFilter('');setError('');setNotice('');setDeregisterTarget(null);
   if(delegatedWhole||!namedReady||(legacyAIOpsSelected&&!legacyAIOpsReady)){fresh();setLoading(false);return}
-  load('',parent,values)},[model,kind,region,namedReady,legacyAIOpsReady,delegatedWhole]);
+  load('',parent,values)},[model,kind,region,namedReady,legacyAIOpsReady]);
  // Service tokens page forward; earlier pages are reached by their tokens.
  function turnPage(index){
   if(index===pager.index+1&&next){setPager(p=>({tokens:[...p.tokens.slice(0,p.index+1),next],index:p.index+1}));load(next);return}
@@ -840,11 +840,11 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
  const kindName=res=>humanize(res?.kind||'');
  const columnKeys=useMemo(()=>pickColumns(items,[keys.name,keys.id,keys.arn].filter(Boolean)),[items,keys.name,keys.id,keys.arn]);
  const shown=useMemo(()=>items.filter(row=>matches(row,filter)),[items,filter]);
- const resources=delegated&&<EmulatorResources key={JSON.stringify([delegated.service,region])} view={delegated} label={delegated.label} region={region} request={request}/>;
+ const resources=delegated&&<EmulatorResources key={delegated.service} view={delegated} label={delegated.label} region={region} request={request}/>;
  if(delegatedWhole)return <SpaceBetween size="l">
   <FormField label={t('Catalog service','カタログサービス')}><Select disabled={busy} selectedOption={{value:model,label:service?.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
   {resources}</SpaceBetween>;
- return aboveNative(resources,nativeView());
+ return <>{resources&&<Box margin={{bottom:'l'}}>{resources}</Box>}{nativeView()}</>;
  function nativeView(){
  if(descriptorError)return <Alert type="error">{descriptorError}</Alert>;
  if(services===null)return <Box>{t('Loading','読み込み中')}</Box>;

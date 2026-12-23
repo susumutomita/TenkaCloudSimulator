@@ -101,7 +101,7 @@ export function compareResources(column, left, right) {
   const [a, b] = [left, right].map(item => {
     const value = item[column] ?? '';
     const number = column === 'created' || column === 'modified' ? Date.parse(value) : typeof value === 'number' ? value : NaN;
-    return value === '' ? [0, 0] : Number.isNaN(number) ? [1, String(value)] : [2, number];
+    return Number.isNaN(number) ? [0, String(value)] : [1, number];
   });
-  return a[0] - b[0] || (a[0] === 1 ? a[1].localeCompare(b[1]) : a[1] - b[1]);
+  return a[0] - b[0] || (a[0] === 0 ? a[1].localeCompare(b[1]) : a[1] - b[1]);
 }

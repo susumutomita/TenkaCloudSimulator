@@ -64,7 +64,7 @@ test('a list is read for one service and Region, and an answer about another one
   const good = {Service: 'lambda', Region: 'us-west-2', Items: [{name: 'lend'}], Truncated: true};
   const read = body => readEmulatorResources(answers(body), 'lambda', 'us-west-2', new AbortController().signal);
   assert.deepEqual(await read(good), {items: [{name: 'lend'}], truncated: true});
-  for (const change of [{Service: 's3'}, {Region: 'us-east-1'}, {Items: null}, {Items: [{}]}, {Items: [{name: ''}]}, {Truncated: undefined}]) {
+  for (const change of [{Service: 's3'}, {Region: 'us-east-1'}, {Items: null}, {Items: [{}]}, {Items: [{name: ''}]}, {Items: [{name: 7}]}, {Truncated: undefined}]) {
     await assert.rejects(read({...good, ...change}), InvalidList);
   }
   await assert.rejects(read(null), InvalidList);
@@ -139,7 +139,7 @@ const answerOf = (path, items, truncated = false) => {
 const paths = opened => opened.requests.map(it => it.path);
 const ownTable = opened => opened.find('table', props => props.ariaLabels?.tableLabel?.includes(' · '));
 const names = opened => ownTable(opened).props.items.map(item => item.name);
-const button = (opened, label) => opened.find('button', (props, it) => opened.text(it).trim() === label || props.ariaLabel === label);
+const button = (opened, label) => opened.find('button', (props, it) => opened.text(it).trim() === label || props.ariaLabel === label || props['aria-label'] === label);
 const press = async (opened, label) => { button(opened, label).props.onClick(); await opened.settle(); };
 const chooseUtility = async (opened, title, id) => {
   opened.find('top-navigation').props.utilities.find(it => it.title === title).onItemClick({detail: {id}});
@@ -148,12 +148,12 @@ const chooseUtility = async (opened, title, id) => {
 const held = () => { let open; const answer = new Promise(resolve => { open = resolve; }); return {answer, open}; };
 const services = {lambda: {console: true}, s3: {console: true}};
 
-test('an answer that arrives after a newer one does not replace it', async () => {
+for (const [end, late] of [['answer', path => answerOf(path, [{name: 'old'}])], ['failure', () => [502, {error: 'late'}]]]) test('a late ' + end + ' does not replace a newer list', async () => {
   const slow = held(), answers = [slow.answer];
   const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/lambda', answer: path => answers.shift() ?? answerOf(path, [{name: 'new'}])});
   await press(opened, 'Refresh the list');
   assert.deepEqual(names(opened), ['new']);
-  slow.open(answerOf(paths(opened)[0], [{name: 'old'}]));
+  slow.open(late(paths(opened)[0]));
   await opened.settle();
   assert.deepEqual(names(opened), ['new']);
   assert.deepEqual(paths(opened), Array(2).fill(lists + 'lambda?region=us-east-1'));
@@ -163,14 +163,20 @@ test('an answer that arrives after a newer one does not replace it', async () =>
 test('a change of the Region or service reads one new list and drops the old answer', async () => {
   const slow = held(), answers = [slow.answer];
   const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/lambda', answer: path => answers.shift() ?? answerOf(path, [{name: path}])});
+  const search = () => ownTable(opened).props.filter.props;
+  search().onChange({detail: {filteringText: 'desk'}});
   await chooseUtility(opened, 'Region', 'us-west-2');
+  assert.equal(search().filteringText, '');
   slow.open(answerOf(paths(opened)[0], [{name: 'old'}]));
   await opened.settle();
   assert.deepEqual(names(opened), [lists + 'lambda?region=us-west-2']);
+  search().onChange({detail: {filteringText: 'lambda'}});
   opened.location.hash = '#/dynamodb';
   await opened.settle();
+  assert.equal(search().filteringText, '');
   assert.deepEqual(names(opened), [lists + 'dynamodb?region=us-west-2']);
   assert.deepEqual(paths(opened), ['lambda?region=us-east-1', 'lambda?region=us-west-2', 'dynamodb?region=us-west-2'].map(it => lists + it));
+  assert.deepEqual(opened.requests.map(it => it.options.signal.aborted), [true, true, false]);
 });
 
 for (const [locale, words] of [
@@ -192,7 +198,8 @@ for (const [locale, words] of [
 
 test('a filter covers every page and a limited list says so', async () => {
   const items = Array.from({length: 45}, (_, index) => ({name: 'desk-' + String(index).padStart(2, '0'), timeout: index === 7 ? 90 : 3}));
-  const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/lambda', answer: path => answerOf(path, items, true)});
+  const answers = [items, items.slice(0, 21)];
+  const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/lambda', answer: path => answerOf(path, answers.shift(), true)});
   const filter = () => ownTable(opened).props.filter.props;
   assert.equal(names(opened).length, 20);
   assert.match(opened.text(ownTable(opened).props.header), /Only the first 45 resources are shown/);
@@ -200,13 +207,20 @@ test('a filter covers every page and a limited list says so', async () => {
   assert.equal(pagination.pagesCount, 3);
   pagination.onChange({detail: {currentPageIndex: 3}});
   assert.deepEqual(names(opened), items.slice(40).map(item => item.name));
+  ownTable(opened).props.onSortingChange({detail: {sortingColumn: {sortingField: 'timeout'}, isDescending: true}});
+  assert.equal(names(opened).length, 5);
   filter().onChange({detail: {filteringText: '3 s'}});
   assert.equal(filter().countText, '44 matches');
   assert.equal(names(opened)[0], 'desk-00');
   filter().onChange({detail: {filteringText: '90 s'}});
   assert.equal(filter().countText, '1 match');
   assert.deepEqual(names(opened), ['desk-07']);
-  assert.equal(opened.requests.length, 1);
+  filter().onChange({detail: {filteringText: ''}});
+  assert.equal(names(opened)[0], 'desk-07');
+  ownTable(opened).props.pagination.props.onChange({detail: {currentPageIndex: 3}});
+  await press(opened, 'Refresh the list');
+  assert.equal(names(opened).length, 1);
+  assert.equal(opened.requests.length, 2);
 });
 
 test('an exercise identity gets the pages of the simulator, and the operator the lists again', async () => {
@@ -218,12 +232,20 @@ test('an exercise identity gets the pages of the simulator, and the operator the
     await press(opened, 'Choose identity');
   };
   const link = () => opened.find('side-navigation').props.items.find(item => item.href === '#/cognito-idp')?.text;
+  const menu = async () => {
+    await press(opened, 'Services');
+    const entry = opened.nodes().find(it => it.type === 'button' && it.props['aria-label'] === 'Lambda');
+    await press(opened, 'Services');
+    return opened.text(entry);
+  };
   assert.deepEqual(names(opened), ['readers']);
   assert.equal(link(), 'User pools');
+  assert.match(await menu(), /Functions in the AWS Emulator \(read-only\)/);
   await become('reader');
   assert.equal(ownTable(opened), undefined);
   assert.equal(opened.find('CognitoPasswordConsole'), undefined);
   assert.equal(link(), 'Application user');
+  assert.match(await menu(), /Run functions/);
   await become(operator);
   assert.deepEqual(names(opened), ['readers']);
   assert.deepEqual(paths(opened).filter(path => path.startsWith(lists)), Array(2).fill(lists + 'cognito-idp?region=us-east-1'));
@@ -258,6 +280,8 @@ test('the catalog asks only the owner of the selected service', async () => {
     assert.deepEqual(calls(opened), [lists + own + '?region=us-east-1']);
     assert.deepEqual(names(opened), ['bind']);
     assert.equal(opened.nodes().filter(it => it.type === 'table').length, 1);
+    assert.equal(ownTable(opened).props.filter.props.filteringText, '');
+    ownTable(opened).props.filter.props.onChange({detail: {filteringText: 'bind'}});
   }
   opened.requests.length = 0;
   await select(opened, 'glue');
