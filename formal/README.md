@@ -70,9 +70,9 @@ finite models do not prove Go/SQL/HTTP/UI refinement or complete cloud compatibi
 ## Bounded service catalog
 
 `CatalogResourceLifecycle` checks two service/region scopes, IDs 1..3, three
-names, quota two, two child slots, one client token and three steps. Its twelve
+names, quota two, two child slots, one client token and three steps. Its thirteen
 controls cover the abstract authorization/commit, allocation, generation, child
-reference and replay boundaries. Official shape and wire validation, pagination,
+reference, naming and replay boundaries. Official shape and wire validation, pagination,
 tags, ARNs, SQL/locking/crashes and Go refinement are outside this finite model.
 
 `CatalogConsoleEpoch` checks two services, epochs 0..3, one mounted view and

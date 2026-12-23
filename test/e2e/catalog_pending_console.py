@@ -325,8 +325,14 @@ def edits(team, reference):
         page.get_by_role('button', name='Save changes', exact=True).click()
         expect(page.get_by_role('heading', name='held-after', exact=True)).to_be_visible()
         expect(page.get_by_text(provider, exact=True).first).to_be_visible()
+        # The next edit finds it by the new name.
+        page.get_by_role('button', name='Edit', exact=True).click()
+        page.get_by_role('textbox', name='Description - optional', exact=True).fill('found again')
+        page.get_by_role('button', name='Save changes', exact=True).click()
+        expect(page.get_by_text('found again', exact=True).first).to_be_visible()
         expect(page.get_by_role('button', name='Edit', exact=True)).to_be_enabled()
-    assert dms.describe_data_providers()['DataProviders'][0]['DataProviderName'] == 'held-after'
+    stored, = dms.describe_data_providers()['DataProviders']
+    assert (stored['DataProviderName'], stored['Description']) == ('held-after', 'found again'), stored
 
 
 def main():

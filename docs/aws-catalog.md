@@ -248,6 +248,14 @@ catalog metadata to 32 MiB, tags to 50 per resource and client tokens to 10,000
 retained for 24 hours. Each specification also bounds resources per kind and
 region (for example 25 Amplify apps). These are local limits, not AWS quotas.
 
+An update that changes the name of a resource also changes the name by which
+later requests find it, and frees the old one. A kind that refuses a second
+resource of the same name refuses an update to a used name in the same way, with
+the conflict error that the update documents. Where it documents none, the answer
+is a choice of the simulator: `InvalidResourceStateFault` for the DMS modify
+operations and `InvalidParameterException` for Connect `UpdateQuickConnectName`
+and WorkMail `UpdateMobileDeviceAccessRule`.
+
 ### MSK custom configurations
 
 `CreateConfiguration` accepts a unique name in the Region, `ServerProperties`
@@ -443,7 +451,7 @@ sends the query parameter, which the entry fills in.
   produced by botocore's own Query serializer
   (`test/fixtures/catalog-query/generate.py`); the Go decoder and the console request
   builder are both checked against them.
-- `formal/CatalogResourceLifecycle.tla` checks bounded store invariants with 12
+- `formal/CatalogResourceLifecycle.tla` checks bounded store invariants with 13
   mutation controls, and `formal/CatalogConsoleEpoch.tla` checks view epochs,
   single writes and failure visibility with 5. They do not prove the Go or
   JavaScript implementation.
