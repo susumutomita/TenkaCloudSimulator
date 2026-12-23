@@ -49,6 +49,7 @@ const (
 	stageManaged   = "arn:aws:iam::000000000000:policy/deploy"
 	stageBoundary  = "arn:aws:iam::000000000000:policy/limits"
 	stageSession   = "AROAREPORTS00001:nightly"
+	callerSession  = "arn:aws:sts::000000000000:assumed-role/reports/nightly"
 	stageParameter = "<Parameters><member><ParameterKey>Team</ParameterKey><ParameterValue>books</ParameterValue></member></Parameters>"
 )
 
@@ -198,10 +199,14 @@ func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation s
 			return false
 		}
 		s.bodies = append(s.bodies, string(body))
+		sender := callerSession
+		if strings.Contains(r.Header.Get("Authorization"), standInKey) {
+			sender = strings.Replace(strings.Replace(s.made["session"].Get("RoleArn"), ":iam:", ":sts:", 1), ":role"+standInPath, ":assumed-role/", 1) + "/nightly"
+		}
 		for _, need := range needs {
 			if !strings.Contains(r.Header.Get("Authorization"), standInKey) || !s.allowed[need] {
 				w.WriteHeader(http.StatusBadRequest)
-				fmt.Fprintf(w, `{"__type":"AccessDeniedException","message":"User: arn:aws:sts::000000000000:assumed-role/x is not authorized to perform: %s on resource: %s because no identity-based policy allows the %[1]s action"}`, need.action, need.resource)
+				fmt.Fprintf(w, `{"__type":"com.amazonaws.any#AccessDeniedException","message":"User: `+sender+` is not authorized to perform: %s on resource: %s because no identity-based policy allows the %[1]s action"}`, need.action, need.resource)
 				return true
 			}
 		}

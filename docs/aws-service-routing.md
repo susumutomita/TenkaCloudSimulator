@@ -1359,13 +1359,19 @@ statements with a condition or a policy variable for exactly this action and thi
 resource. If one allows it and none denies it, Tenka makes a role as for a stack.
 This role gets the one permission that was missing and sends the request again.
 Then Tenka deletes the role. It repeats this for at most four permissions for each
-request. In all other cases the caller gets the first answer. These rules apply:
+request. In all other cases the caller gets the answer to the last request. These
+rules apply:
 
 - Tenka knows the caller, the Region, the time, the tags in the request and the
   tags of the resource. A statement with another condition key does not apply, and
   a `Deny` with such a key keeps the refusal. The same applies to a policy variable
   in `Resource` or `NotResource` if the request has no value for it, and to `${` in
   a policy without the version `2012-10-17`.
+- The answer must have the error code `AccessDenied` or `AccessDeniedException` and
+  name the session that sent the request. A function that the request started can
+  miss a permission, too. Tenka does not send such a request again, so nothing runs
+  twice.
+- Tenka does not evaluate a session or a role that it leaves out for stacks.
 - Tenka reads the tags of a request only in the member that the operation defines
   for them. It knows the operations that create, change and tag resources of
   Amazon Cognito, CloudWatch Logs, DynamoDB, EventBridge, KMS, Lambda, Secrets

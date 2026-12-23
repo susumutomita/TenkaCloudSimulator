@@ -256,6 +256,11 @@ type callerPolicies struct {
 
 func (c *callerPolicies) account() string { return strings.Split(c.principal.arn, ":")[4] }
 
+// sessionOf returns the ARN of this session as one of the role with a name.
+func (c *callerPolicies) sessionOf(role string) string {
+	return roleCaller{account: c.account(), role: role, session: c.principal.session}.arn()
+}
+
 // callerPolicies returns nil if no other role can stand in for this one.
 func (s *standIns) callerPolicies(ctx context.Context, region string, caller roleGrant, forwarded bool) (*callerPolicies, error) {
 	session := roleSessionID.FindStringSubmatch(caller.session)
