@@ -203,15 +203,21 @@ operator's console lists what the emulator stores:
 | Service catalog, AWS CodeBuild | Build projects |
 | Service catalog, AWS Step Functions | State machines |
 
-The lists are read-only and show at most 500 resources. A list shows the
+The lists are read-only and show at most 500 resources. A list that stops at
+500 while resources are still unread says that there can be more, although none
+of them may belong to the list. A list shows the
 resources of the selected Region, except that the S3 list shows the buckets of
 every Region and the IAM list is the same in every Region. A value that the
 emulator does not report appears as a dash. A list that the emulator does not
-answer shows an error, not an empty table.
+answer, or answers with an ID or ARN that does not fit its resource, shows an
+error, not an empty table.
 
 A stack whose resources are shared between the emulator and Tenka has the
 status `INCOMPLETE` while Tenka's part is missing or failed, even if the
-emulator reports its own part as complete.
+emulator reports its own part as complete. If the result of creating a stack
+with software token MFA is unknown, the stack with that name in that Region has
+the same status. While a change of such a stack is running, the CloudFormation
+list waits, and after 25 seconds it shows an error.
 
 When the policy gives the service to Tenka, the same page shows Tenka's own view
 again. If only the CodeBuild projects are delegated, their list appears above

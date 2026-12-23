@@ -33,19 +33,32 @@ func wireForm(t *testing.T, r *http.Request) string {
 		t.Errorf("signed for %q", credential)
 		return ""
 	}
+	// What has to be signed follows from the protocol, not from what the sender
+	// chose to send.
+	required := "host;x-amz-content-sha256;x-amz-date"
+	switch media := r.Header.Get("Content-Type"); {
+	case strings.HasPrefix(media, "application/x-amz-json-"):
+		required = "content-type;" + required + ";x-amz-target"
+	case media != "":
+		required = "content-type;" + required
+	}
+	if signed != required {
+		t.Errorf("signed %q, want %q", signed, required)
+	}
 	names := strings.Split(signed, ";")
 	for _, name := range names {
 		if name != "host" && r.Header.Get(name) == "" {
 			t.Errorf("signed the header %q without sending it", name)
 		}
 	}
-	for _, name := range []string{"Content-Type", "X-Amz-Date", "X-Amz-Target"} {
-		if r.Header.Get(name) != "" && !slices.Contains(names, strings.ToLower(name)) {
-			t.Errorf("sent the header %q without signing it", name)
-		}
+	if stamp, err := time.Parse("20060102T150405Z", r.Header.Get("X-Amz-Date")); err != nil || stamp.Format("20060102") != scope[0] {
+		t.Errorf("signed for %s at %q", scope[0], r.Header.Get("X-Amz-Date"))
 	}
 	query := strings.ReplaceAll(r.URL.Query().Encode(), "+", "%20")
 	sum := sha256.Sum256(body)
+	if r.Header.Get("X-Amz-Content-Sha256") != hex.EncodeToString(sum[:]) {
+		t.Errorf("another body than %s has the hash that was sent", body)
+	}
 	want := signatureMAC(sdkSignature{service: scope[2], region: scope[1], date: scope[0], scope: credential, headers: signed}, "synthetic",
 		r.Header.Get("X-Amz-Date"), r.Method, r.URL.EscapedPath(), query, signedHeaderBlock(r, names), hex.EncodeToString(sum[:]))
 	if hex.EncodeToString(want) != signature {
@@ -66,15 +79,15 @@ func wireForm(t *testing.T, r *http.Request) string {
 }
 
 // resourceEmulator answers the requests that pages names in their wire form.
-// Each other request fails the test, and so does a page that nobody reads. An
-// answer can start with a status other than 200.
+// Each other request fails the test, and so do a page that nobody reads and one
+// that is read twice. An answer can start with a status other than 200.
 func resourceEmulator(t *testing.T, pages map[string]string) *localEmulator {
 	t.Helper()
 	unread := maps.Clone(pages)
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		request := wireForm(t, r)
-		answer, ok := pages[request]
-		if !ok {
+		answer := pages[request]
+		if _, ok := unread[request]; !ok {
 			t.Errorf("unexpected request %s", request)
 		}
 		delete(unread, request)
@@ -309,6 +322,91 @@ func TestEmulatorResourcesNeedACompleteAnswer(t *testing.T) {
 	}
 }
 
+// An identity that does not say where its resource is, or that names another
+// resource than the one listed, is no reason to skip the row or to show it.
+func TestEmulatorResourcesNeedTheIdentityOfTheResource(t *testing.T) {
+	pool := func(id string) map[string]string {
+		return map[string]string{askPools: `{"UserPools":[{"Id":"` + id + `","Name":"readers"}]}`}
+	}
+	group := func(arn string) map[string]string {
+		return map[string]string{askLogGroups: `{"logGroups":[{"arn":"` + arn + `","logGroupName":"/desk"}]}`}
+	}
+	project := func(arn string) map[string]string {
+		return map[string]string{askProjects: `{"projects":["bind"]}`, askProject + `{"names":["bind"]}`: `{"projects":[{"name":"bind","arn":"` + arn + `"}]}`}
+	}
+	machine := func(arn string) map[string]string {
+		return map[string]string{askMachines: `{"stateMachines":[{"name":"lending","stateMachineArn":"` + arn + `"}]}`}
+	}
+	const account = ":000000000000:"
+	for service, answers := range map[string][]map[string]string{
+		"cognito-idp": {pool("malformed"), pool("us-east-1"), pool("us-east-1_"), pool("_AbCdEf123"), pool("here_AbCdEf123"), pool("us-east-1_a/b")},
+		"logs": {group("broken"), group("a:b:c:us-east-1:e"),
+			group("arn:aws:logs:" + account + "log-group:/desk"),
+			group("arn:aws:logs:here" + account + "log-group:/desk"),
+			group("arn:aws:logs:us-east-1::log-group:/desk"),
+			group("arn::logs:us-east-1" + account + "log-group:/desk"),
+			group("urn:aws:logs:us-east-1" + account + "log-group:/desk"),
+			group("arn:aws:s3:us-east-1" + account + "log-group:/desk"),
+			group("arn:aws:logs:us-east-1" + account + "log-group:/other:*"),
+			group("arn:aws:logs:us-east-1" + account + "log-group:/desk:other")},
+		"codebuild": {project("bad"), project("arn:aws:codebuild:us-east-1" + account + "project/other"),
+			project("arn:aws:codebuild:us-west-2" + account + "project/other"),
+			project("arn:aws:codebuild:us-east-1" + account + "build/bind")},
+		"states": {machine("arn:aws:states:us-east-1" + account + "stateMachine:other"),
+			machine("arn:aws:states:us-west-2" + account + "stateMachine:lending"),
+			machine("arn:aws:states:us-east-1" + account + "activity:lending")},
+	} {
+		for _, pages := range answers {
+			status, answer := askResources(delegatedToEmulator(resourceEmulator(t, pages)), http.MethodGet, EmulatorResourcesPath+service+"?region=us-east-1")
+			if text, _ := answer["error"].(string); status != http.StatusBadGateway || !strings.Contains(text, "invalid answer") {
+				t.Errorf("%s with %v: %d %v", service, pages, status, answer)
+			}
+		}
+	}
+	// A resource of another Region is skipped, also of one that the simulator
+	// does not offer. A log group's ARN can end without the wildcard.
+	for service, tc := range map[string]struct {
+		pages map[string]string
+		rows  int
+	}{
+		"a pool elsewhere":    {pool("us-gov-west-1_AbCdEf123"), 0},
+		"a project elsewhere": {project("arn:aws-cn:codebuild:cn-north-1" + account + "project/bind"), 0},
+		"a group without :*":  {group("arn:aws:logs:us-east-1" + account + "log-group:/desk"), 1},
+	} {
+		name := map[string]string{"a pool elsewhere": "cognito-idp", "a project elsewhere": "codebuild", "a group without :*": "logs"}[service]
+		status, answer := askResources(delegatedToEmulator(resourceEmulator(t, tc.pages)), http.MethodGet, EmulatorResourcesPath+name+"?region=us-east-1")
+		if items, ok := answer["Items"].([]any); status != http.StatusOK || !ok || len(items) != tc.rows {
+			t.Errorf("%s: %d %v", service, status, answer)
+		}
+	}
+}
+
+// The order of a page that has been read does not decide whether the list says
+// that there is more.
+func TestEmulatorResourcesDoNotCountAForeignResourceAsLeftOut(t *testing.T) {
+	poolPage := func(regions []string, from int) string {
+		pools := make([]string, len(regions))
+		for i, region := range regions {
+			pools[i] = fmt.Sprintf(`{"Id":"%s_%d","Name":"p"}`, region, from+i)
+		}
+		return `{"UserPools":[` + strings.Join(pools, ",") + `]}`
+	}
+	east := slices.Repeat([]string{"us-east-1"}, resourceItemLimit)
+	for name, tc := range map[string]struct {
+		regions   []string
+		truncated bool
+	}{
+		"a foreign pool last":  {append(slices.Clone(east), "us-west-2"), false},
+		"a foreign pool first": {append([]string{"us-west-2"}, east...), false},
+		"one local pool more":  {append(slices.Clone(east), "us-east-1"), true},
+	} {
+		status, answer := askResources(delegatedToEmulator(resourceEmulator(t, map[string]string{askPools: poolPage(tc.regions, 0)})), http.MethodGet, EmulatorResourcesPath+"cognito-idp?region=us-east-1")
+		if items, _ := answer["Items"].([]any); status != http.StatusOK || len(items) != resourceItemLimit || answer["Truncated"] != tc.truncated {
+			t.Errorf("%s: %d, %d items, truncated %v", name, status, len(items), answer["Truncated"])
+		}
+	}
+}
+
 // functionPage is a page of the function list. name begins the names on it.
 func functionPage(name string, count int, next string) string {
 	functions := make([]string, count)
@@ -347,8 +445,11 @@ func TestEmulatorResourcesDescribeOnlyWhatTheyShow(t *testing.T) {
 		return strings.Join(quoted, ",")
 	}
 	projects := func(from, to int) string {
-		const project = `{"arn":"arn:aws:codebuild:us-east-1:000000000000:project/n","name":`
-		return project + strings.ReplaceAll(names(from, to), ",", `},`+project) + `}`
+		described := make([]string, 0, to-from)
+		for i := from; i < to; i++ {
+			described = append(described, fmt.Sprintf(`{"arn":"arn:aws:codebuild:us-east-1:000000000000:project/n%d","name":"n%d"}`, i, i))
+		}
+		return strings.Join(described, ",")
 	}
 	tables := map[string]string{askTables: `{"TableNames":[` + names(0, resourceItemLimit+2) + `]}`}
 	for i := range resourceItemLimit + 1 {
@@ -356,14 +457,16 @@ func TestEmulatorResourcesDescribeOnlyWhatTheyShow(t *testing.T) {
 		tables[askTable+table] = `{"Table":` + table + `}`
 	}
 	tables[askTable+`{"TableName":"n0"}`] = `400|{"__type":"ResourceNotFoundException"}`
-	for service, pages := range map[string]map[string]string{
-		"dynamodb": tables,
-		"codebuild": {
-			askProjects: `{"projects":[` + names(0, resourceItemLimit+2) + `]}`,
-			askProject + `{"names":[` + names(0, resourceItemLimit) + `]}`: `{"projects":[` + projects(1, resourceItemLimit) + `],"projectsNotFound":["n0"]}`,
-			askProject + `{"names":["n500"]}`:                              `{"projects":[` + projects(500, 501) + `]}`,
-		},
-	} {
+	// One BatchGetProjects call takes at most 100 names.
+	builds := map[string]string{
+		askProjects: `{"projects":[` + names(0, resourceItemLimit+2) + `]}`,
+		askProject + `{"names":[` + names(0, 100) + `]}`: `{"projects":[` + projects(1, 100) + `],"projectsNotFound":["n0"]}`,
+		askProject + `{"names":["n500"]}`:                `{"projects":[` + projects(500, 501) + `]}`,
+	}
+	for from := 100; from < resourceItemLimit; from += 100 {
+		builds[askProject+`{"names":[`+names(from, from+100)+`]}`] = `{"projects":[` + projects(from, from+100) + `]}`
+	}
+	for service, pages := range map[string]map[string]string{"dynamodb": tables, "codebuild": builds} {
 		status, answer := askResources(delegatedToEmulator(resourceEmulator(t, pages)), http.MethodGet, EmulatorResourcesPath+service+"?region=us-east-1")
 		items, _ := answer["Items"].([]any)
 		if status != http.StatusOK || len(items) != resourceItemLimit || answer["Truncated"] != true || items[resourceItemLimit-1].(map[string]any)["name"] != "n500" {
@@ -415,22 +518,119 @@ func TestAListOfStacksWaitsForAChange(t *testing.T) {
 	routes := delegatedToEmulator(&localEmulator{host: server.Listener.Addr().String(), key: "EMULATORONLY", secret: "synthetic", transport: server.Client().Transport.(*http.Transport)})
 	routes.stacks = &routedStacks{}
 	routes.stacks.mu.Lock()
-	status := make(chan int)
+	status := make(chan int, 1)
 	go func() {
 		code, _ := askResources(routes, http.MethodGet, EmulatorResourcesPath+"cloudformation?region=us-east-1")
 		status <- code
 	}()
 	select {
-	case <-status:
-		t.Error("the list did not wait")
+	case code := <-status:
+		routes.stacks.mu.Unlock()
+		t.Fatalf("the list did not wait: %d", code)
 	case <-time.After(50 * time.Millisecond):
 	}
 	if reads.Load() != 0 {
 		t.Error("the list was read during the change")
 	}
 	routes.stacks.mu.Unlock()
-	if code := <-status; code != http.StatusOK || reads.Load() != 1 {
-		t.Errorf("%d after %d reads", code, reads.Load())
+	select {
+	case code := <-status:
+		if code != http.StatusOK || reads.Load() != 1 {
+			t.Errorf("%d after %d reads", code, reads.Load())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no answer after the change")
+	}
+}
+
+// The result of a create can be lost. Its plan then has no ID, and the stack
+// with its name in that Region may or may not have both parts.
+func TestEmulatorResourcesDoNotCallAStackWithAnUnknownCreateComplete(t *testing.T) {
+	stack := func(name string) string {
+		return `<member><StackId>stack/` + name + `</StackId><StackName>` + name + `</StackName><StackStatus>CREATE_COMPLETE</StackStatus></member>`
+	}
+	for _, action := range []string{"CreateStack", "CreateChangeSet"} {
+		routes := delegatedToEmulator(resourceEmulator(t, map[string]string{
+			askStacks: `<R><DescribeStacksResult><Stacks>` + stack("lost") + stack("west") + stack("plain") + `</Stacks></DescribeStacksResult></R>`,
+		}))
+		routes.stacks = &routedStacks{plans: map[string]*routedPlan{}}
+		for region, name := range map[string]string{"us-east-1": "lost", "us-west-2": "west"} {
+			routes.stacks.holdUnconfirmed(&routedPlan{region: region, name: name, poolMFA: map[string]string{"Pool": "ON"}}, action)
+		}
+		_, answer := askResources(routes, http.MethodGet, EmulatorResourcesPath+"cloudformation?region=us-east-1")
+		got := map[string]any{}
+		items, _ := answer["Items"].([]any)
+		for _, item := range items {
+			got[item.(map[string]any)["name"].(string)] = item.(map[string]any)["status"]
+		}
+		if want := map[string]any{"lost": "INCOMPLETE", "west": "CREATE_COMPLETE", "plain": "CREATE_COMPLETE"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %v", action, got)
+		}
+	}
+}
+
+// lockProbe records whether the composite stacks were locked for a change
+// while the answer was written.
+type lockProbe struct {
+	*httptest.ResponseRecorder
+	stacks *routedStacks
+	locked bool
+}
+
+func (p *lockProbe) Write(data []byte) (int, error) {
+	if p.stacks.mu.TryLock() {
+		p.stacks.mu.Unlock()
+	} else {
+		p.locked = true
+	}
+	return p.ResponseRecorder.Write(data)
+}
+
+// A console that reads slowly must not hold up the next change.
+func TestEmulatorResourcesAnswerWithoutTheStackLock(t *testing.T) {
+	for name, tc := range map[string]struct {
+		page   string
+		status int
+	}{
+		"a list":    {`<R><DescribeStacksResult><Stacks/></DescribeStacksResult></R>`, http.StatusOK},
+		"a failure": {`403|`, http.StatusBadGateway},
+	} {
+		routes := delegatedToEmulator(resourceEmulator(t, map[string]string{askStacks: tc.page}))
+		routes.stacks = &routedStacks{}
+		w := &lockProbe{ResponseRecorder: httptest.NewRecorder(), stacks: routes.stacks}
+		routes.ServeEmulatorResources(w, httptest.NewRequest(http.MethodGet, EmulatorResourcesPath+"cloudformation?region=us-east-1", nil))
+		if w.Code != tc.status || w.locked {
+			t.Errorf("%s: %d, locked %v", name, w.Code, w.locked)
+		}
+	}
+}
+
+// The wait for a change counts toward the time for the list.
+func TestAListOfStacksStopsWaitingAtItsDeadline(t *testing.T) {
+	limit := resourceDeadline
+	resourceDeadline = 50 * time.Millisecond
+	defer func() { resourceDeadline = limit }()
+	routes := delegatedToEmulator(resourceEmulator(t, nil))
+	routes.stacks = &routedStacks{}
+	routes.stacks.mu.Lock()
+	type reply struct {
+		code   int
+		answer map[string]any
+	}
+	replies := make(chan reply, 1)
+	go func() {
+		code, answer := askResources(routes, http.MethodGet, EmulatorResourcesPath+"cloudformation?region=us-east-1")
+		replies <- reply{code, answer}
+	}()
+	select {
+	case got := <-replies:
+		routes.stacks.mu.Unlock()
+		if got.code != http.StatusServiceUnavailable || got.answer["error"] != "A stack is still changing. Try again later." {
+			t.Errorf("%d %v", got.code, got.answer)
+		}
+	case <-time.After(5 * time.Second):
+		routes.stacks.mu.Unlock()
+		t.Fatal("the list was still waiting after its deadline")
 	}
 }
 
@@ -467,9 +667,9 @@ func TestEmulatorResourcesStopAtARepeatedToken(t *testing.T) {
 func TestEmulatorResourcesEndWithTheRequest(t *testing.T) {
 	leave, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	calls := 0
+	var calls atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if calls++; calls == 2 {
+		if calls.Add(1) == 2 {
 			cancel()
 			<-r.Context().Done()
 			return
@@ -480,8 +680,8 @@ func TestEmulatorResourcesEndWithTheRequest(t *testing.T) {
 	routes := delegatedToEmulator(&localEmulator{host: server.Listener.Addr().String(), key: "EMULATORONLY", secret: "synthetic", transport: server.Client().Transport.(*http.Transport)})
 	w := httptest.NewRecorder()
 	routes.ServeEmulatorResources(w, httptest.NewRequestWithContext(leave, http.MethodGet, EmulatorResourcesPath+"lambda?region=us-east-1", nil))
-	if w.Code != http.StatusBadGateway || calls != 2 {
-		t.Errorf("%d after %d calls", w.Code, calls)
+	if n := calls.Load(); w.Code != http.StatusBadGateway || n != 2 {
+		t.Errorf("%d after %d calls", w.Code, n)
 	}
 }
 
@@ -489,19 +689,20 @@ func TestEmulatorResourcesHaveOneDeadlineForAllPages(t *testing.T) {
 	limit := resourceDeadline
 	resourceDeadline = 200 * time.Millisecond
 	defer func() { resourceDeadline = limit }()
-	calls := 0
+	var calls atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		time.Sleep(20 * time.Millisecond)
 		next := ""
-		if calls++; calls < 50 {
-			next = fmt.Sprint("page", calls)
+		if n := calls.Add(1); n < 50 {
+			next = fmt.Sprint("page", n)
 		}
 		_, _ = io.WriteString(w, functionPage("a", 1, next))
 	}))
 	defer server.Close()
 	routes := delegatedToEmulator(&localEmulator{host: server.Listener.Addr().String(), key: "EMULATORONLY", secret: "synthetic", transport: server.Client().Transport.(*http.Transport)})
-	if status, _ := askResources(routes, http.MethodGet, EmulatorResourcesPath+"lambda?region=us-east-1"); status != http.StatusBadGateway || calls == 50 {
-		t.Errorf("%d after %d calls", status, calls)
+	status, _ := askResources(routes, http.MethodGet, EmulatorResourcesPath+"lambda?region=us-east-1")
+	if n := calls.Load(); status != http.StatusBadGateway || n < 2 || n >= 50 {
+		t.Errorf("%d after %d calls", status, n)
 	}
 }
 
