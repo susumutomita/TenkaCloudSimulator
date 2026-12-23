@@ -11,6 +11,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {REASON_CODES, REGION, SERVICE, checkRows, exclusionFailure, exclusionInput, hasNext, lifecycleInput, lifecycleTargets, listPath,
   parseBody, recommendationPath, recommendationRows, resourceRows, selectionLoader, statusType, storeNextToken} from './trusted-advisor.mjs';
@@ -122,8 +123,9 @@ export default function TrustedAdvisor({request,onPending}) {
   return <Container header={<Header variant="h2" description={t('Checks, recommendations and resources are operator-supplied synthetic data, not AWS findings. Lifecycle stages and exclusions are stored by the simulator.','チェック、推奨事項、リソースはオペレーターが用意した合成データであり、AWS の検出結果ではありません。ライフサイクルと除外はシミュレーターが保存します。')}>{t('Trusted Advisor','Trusted Advisor')}</Header>}>
     <SpaceBetween size="l">
       {recs.error&&<Alert type="error" header={t('Recommendations could not be listed','推奨事項を一覧できませんでした')}>{recs.error}</Alert>}
-      <Table loading={recs.loading} loadingText={t('Loading recommendations','推奨事項を読み込み中')} items={recs.rows} trackBy="arn"
-        selectionType="single" selectedItems={selected?recs.rows.filter(r=>r.arn===selected.arn):[]} onSelectionChange={({detail:d})=>select(d.selectedItems[0]||null)}
+      <SelectableTable label={t('Recommendations','推奨事項')} rowName={r => r.name + ' ' + r.id}
+        loading={recs.loading} loadingText={t('Loading recommendations','推奨事項を読み込み中')} items={recs.rows} trackBy="arn"
+        selectedItems={selected?recs.rows.filter(r=>r.arn===selected.arn):[]} onSelectionChange={({detail:d})=>select(d.selectedItems[0]||null)}
         empty={t('No recommendations. Without an operator data file there are none.','推奨事項はありません。オペレーターのデータファイルがなければ表示されません。')}
         header={<Header counter={'('+recs.rows.length+')'} actions={pager(recs,page=>recs.load(page,recs.tokens))}>{t('Recommendations','推奨事項')}</Header>}
         columnDefinitions={[

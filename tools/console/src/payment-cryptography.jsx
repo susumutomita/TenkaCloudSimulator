@@ -8,6 +8,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {KEY_PRESETS, aliasNameValid, call, createKeyInput, keyActions, keyRow, loadPage, newPager} from './payment-cryptography.mjs';
 
@@ -103,7 +104,8 @@ export default function PaymentCryptography({region,request,onPending}) {
       <SpaceBetween size="m">
         {keys.error&&<Alert type="error">{keys.error}</Alert>}
         {keys.notice&&<Alert type="success">{keys.notice}</Alert>}
-        <Table variant="embedded" loading={keys.busy} loadingText={t('Loading keys','キーを読み込み中')} items={rows} trackBy="arn" selectionType="single"
+        <SelectableTable label={t('Keys','キー')} rowName={row => row.id}
+          variant="embedded" loading={keys.busy} loadingText={t('Loading keys','キーを読み込み中')} items={rows} trackBy="arn"
           selectedItems={current?[current]:[]} onSelectionChange={({detail})=>setSelected(detail.selectedItems[0]?.arn||'')}
           empty={t('No keys on this page','このページにキーはありません')} columnDefinitions={[
             {id:'id',header:t('Key ID','キー ID'),minWidth:180,cell:row=>row.id},

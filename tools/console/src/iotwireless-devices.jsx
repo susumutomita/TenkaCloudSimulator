@@ -7,7 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Pagination from '@cloudscape-design/components/pagination';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {deviceStatistics, listDevicesPage, nextPages, testDevice} from './iotwireless-devices.mjs';
 
 // Wireless devices from ListWirelessDevices, and for the selected device its
@@ -73,10 +73,11 @@ export default function WirelessDevices({request, region, t}) {
 
   return <SpaceBetween size="m">
     {listError && <Alert type="error">{listError}</Alert>}
-    <Table items={rows} trackBy="id" wrapLines loading={loading} loadingText={t('Loading wireless devices', 'ワイヤレスデバイスを読み込み中')}
-      selectionType="single" selectedItems={selected ? rows.filter(r => r.id === selected.id) : []}
+    <SelectableTable label={t('Select', '選択')} rowName={item => item.id}
+      items={rows} trackBy="id" wrapLines loading={loading} loadingText={t('Loading wireless devices', 'ワイヤレスデバイスを読み込み中')}
+      selectedItems={selected ? rows.filter(r => r.id === selected.id) : []}
       onSelectionChange={e => {if (!testing) select(e.detail.selectedItems[0] ?? null);}}
-      ariaLabels={{tableLabel: t('Wireless devices', 'ワイヤレスデバイス'), itemSelectionLabel: (_, item) => item.id, selectionGroupLabel: t('Select', '選択')}}
+      ariaLabels={{tableLabel: t('Wireless devices', 'ワイヤレスデバイス')}}
       empty={<Box textAlign="center" color="inherit">{t('No wireless devices in this Region.', 'このリージョンにワイヤレスデバイスはありません。')}</Box>}
       header={<Header variant="h2" counter={'(' + rows.length + (pages[index + 1] ? '+' : '') + ')'}
         description={<span className="catalog-key">ListWirelessDevices</span>}

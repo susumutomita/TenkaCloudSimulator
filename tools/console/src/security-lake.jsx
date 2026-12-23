@@ -11,7 +11,7 @@ import Modal from '@cloudscape-design/components/modal';
 import Multiselect from '@cloudscape-design/components/multiselect';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {awsSources, collectPages, detailLoader, errorText, firstPage, hasNext, operationRequest, pageLoaded, parseBody,
   sourceRows, sourcesLabel, subscriberProblem, subscriberSources} from './security-lake.mjs';
@@ -158,8 +158,8 @@ export default function SecurityLakePanel({region, request, onPending}) {
         </SpaceBetween>}
       </SpaceBetween>
     </Container>
-    <Table items={sources} trackBy="key" selectionType="single" selectedItems={pickedSource} onSelectionChange={({detail}) => setPickedSource(detail.selectedItems)}
-      ariaLabels={{itemSelectionLabel: (_, item) => item.name, selectionGroupLabel: t('Log sources', 'ログソース')}}
+    <SelectableTable label={t('Log sources', 'ログソース')} rowName={item => item.name}
+      items={sources} trackBy="key" selectedItems={pickedSource} onSelectionChange={({detail}) => setPickedSource(detail.selectedItems)}
       header={<Header variant="h2" counter={'(' + sources.length + (sourcesTruncated ? '+' : '') + ')'} actions={<SpaceBetween direction="horizontal" size="xs">
         <Button iconName="refresh" disabled={busy} ariaLabel={t('Refresh log sources', 'ログソースを更新')} onClick={() => run(loadSources, t('Refreshed.', '更新しました。'))}/>
         <Button disabled={busy || !pickedSource[0]} onClick={() => setConfirm({kind: 'source', row: pickedSource[0]})}>{t('Remove source', 'ソースを削除')}</Button>
@@ -181,8 +181,8 @@ export default function SecurityLakePanel({region, request, onPending}) {
         {id: 'kind', header: t('Type', '種類'), cell: item => item.kind === 'aws' ? t('AWS service', 'AWS サービス') : t('Custom', 'カスタム'), minWidth: 120},
         {id: 'version', header: t('Version', 'バージョン'), cell: item => item.version || '-', minWidth: 100},
         {id: 'status', header: t('Collection', '収集'), cell: () => 'NOT_COLLECTING', minWidth: 150}]}/>
-    <Table items={subs} trackBy="subscriberId" selectionType="single" selectedItems={picked} onSelectionChange={({detail}) => select(detail.selectedItems)}
-      ariaLabels={{itemSelectionLabel: (_, item) => item.subscriberName, selectionGroupLabel: t('Subscribers', 'サブスクライバー')}}
+    <SelectableTable label={t('Subscribers', 'サブスクライバー')} rowName={item => item.subscriberName}
+      items={subs} trackBy="subscriberId" selectedItems={picked} onSelectionChange={({detail}) => select(detail.selectedItems)}
       header={<Header variant="h2" counter={'(' + subs.length + (hasNext(page) ? '+' : '') + ')'} actions={<SpaceBetween direction="horizontal" size="xs">
         <Button iconName="refresh" disabled={busy} ariaLabel={t('Refresh subscribers', 'サブスクライバーを更新')} onClick={() => turn(page.index)}/>
         <Button disabled={busy || page.index === 0} onClick={() => turn(page.index - 1)}>{t('Previous page', '前のページ')}</Button>

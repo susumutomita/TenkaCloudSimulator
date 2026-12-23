@@ -11,6 +11,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {flowDetail, flowRows, latestSelection, mcAllFlows, mcCall, mcPort, mcProtocols, toggledStatus} from './mediaconnect-flows.mjs';
 
@@ -103,10 +104,9 @@ export default function MediaConnectFlows({region, request}) {
         </SpaceBetween>
         {listLoading && <StatusIndicator type="loading">{t('Loading', '読み込み中')}</StatusIndicator>}
         {truncated}
-        {list && <Table variant="embedded" items={list.rows} trackBy="arn" selectionType="single"
+        {list && <SelectableTable label={t('Flows', 'フロー')} rowName={item => item.name} variant="embedded" items={list.rows} trackBy="arn"
           selectedItems={list.rows.filter(row => row.arn === selected)}
           onSelectionChange={({detail: change}) => setSelected(change.selectedItems[0]?.arn || '')}
-          ariaLabels={{itemSelectionLabel: (_, item) => item.name, selectionGroupLabel: t('Flows', 'フロー')}}
           empty={<Box textAlign="center">{t('No flows', 'フローはありません')}</Box>}
           columnDefinitions={[
             {id: 'name', header: t('Name', '名前'), minWidth: 160, cell: item => item.name},

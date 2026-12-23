@@ -15,7 +15,7 @@ import Pagination from '@cloudscape-design/components/pagination';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import TextFilter from '@cloudscape-design/components/text-filter';
 import {useLocale} from './i18n.jsx';
 import {changeInternetGatewayAttachment,createInternetGateway,deleteInternetGateway,describeInternetGateways,
@@ -42,11 +42,10 @@ export function InternetGatewayInventory({rows,vpcs,filter,setFilter,page,setPag
   const {t}=useLocale();
   const filtered=filterInternetGateways(rows,vpcs,filter,{attached:t('Attached','接続済み'),detached:t('Detached','未接続')});
   const pages=Math.max(1,Math.ceil(filtered.length/pageSize)),currentPage=Math.min(page,pages);
-  const selection=onSelect?{selectionType:'single',selectedItems:selected?[selected]:[],
+  const selection=onSelect?{selectedItems:selected?[selected]:[],
     onSelectionChange:({detail})=>{if(!busy)onSelect(detail.selectedItems[0]??null);}}:{};
-  return <Table trackBy="id" {...selection} ariaLabels={{tableLabel:t('Regional internet gateways','リージョンのインターネットゲートウェイ'),
-    selectionGroupLabel:t('Select an internet gateway','インターネットゲートウェイを選択'),
-    itemSelectionLabel:(_,item)=>t('Select gateway ','ゲートウェイを選択: ')+item.id}}
+  return <SelectableTable label={t('Select an internet gateway','インターネットゲートウェイを選択')} rowName={item=>t('Select gateway ','ゲートウェイを選択: ')+item.id} selectable={!!onSelect}
+    trackBy="id" {...selection} ariaLabels={{tableLabel:t('Regional internet gateways','リージョンのインターネットゲートウェイ')}}
     items={filtered.slice((currentPage-1)*pageSize,currentPage*pageSize)} loading={busy}
     loadingText={t('Reading saved internet gateway configuration','保存済みゲートウェイ設定を読み込み中')}
     header={<Header variant="h2" counter={'('+filtered.length+(filtered.length!==rows.length?'/'+rows.length:'')+')'} actions={actions}>

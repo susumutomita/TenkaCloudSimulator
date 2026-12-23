@@ -4,7 +4,7 @@ import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {WorkSpacesView, allowedActions, formatTime} from './workspaces-native.mjs';
 
 // WorkSpaces, directories, bundles and images of one Region, read with the
@@ -22,13 +22,14 @@ export default function WorkSpacesNative({region, request, t}) {
   if (!state) return null;
   const selected = state.workspaces?.find(w => w.WorkspaceId === state.selected);
   const allowed = allowedActions(selected);
-  const list = (kind, title, trackBy, columns, extra = {}) => <Container header={<Header variant="h2"
+  const list = (kind, title, trackBy, columns, selection) => <Container header={<Header variant="h2"
       counter={state[kind] ? '(' + state[kind].length + ')' : undefined}
       actions={<Button iconName="refresh" ariaLabel={t('Refresh ', '再読み込み: ') + title} onClick={() => view.current.load(kind)}/>}>{title}</Header>}>
     <SpaceBetween size="s">
       {state[kind + 'Error'] && <Alert type="error">{state[kind + 'Error']}</Alert>}
-      <Table items={state[kind] || []} loading={state[kind] === null} trackBy={trackBy} variant="embedded"
-        empty={t('None', 'ありません')} columnDefinitions={columns} {...extra}/>
+      <SelectableTable label={title} rowName={row => row[trackBy]} selectable={!!selection}
+        items={state[kind] || []} loading={state[kind] === null} trackBy={trackBy} variant="embedded"
+        empty={t('None', 'ありません')} columnDefinitions={columns} {...selection}/>
     </SpaceBetween>
   </Container>;
   return <SpaceBetween size="l">
@@ -41,7 +42,7 @@ export default function WorkSpacesNative({region, request, t}) {
       {id: 'mode', header: t('Running mode', '実行モード'), minWidth: 120, cell: w => w.WorkspaceProperties?.RunningMode ?? '-'},
       {id: 'directory', header: t('Directory', 'ディレクトリ'), minWidth: 150, cell: w => w.DirectoryId},
       {id: 'bundle', header: t('Bundle', 'バンドル'), minWidth: 150, cell: w => w.BundleId}],
-      {selectionType: 'single', selectedItems: selected ? [selected] : [], isItemDisabled: () => state.acting,
+      {selectedItems: selected ? [selected] : [], isItemDisabled: () => state.acting,
         onSelectionChange: e => view.current.select(e.detail.selectedItems[0]?.WorkspaceId ?? null)})}
     {state.selected && <Container header={<Header variant="h2">{t('WorkSpace ', 'WorkSpace ')}{state.selected}</Header>}>
       <SpaceBetween size="s">

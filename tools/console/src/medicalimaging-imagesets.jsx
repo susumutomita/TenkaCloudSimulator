@@ -7,7 +7,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {datastoreOptions, imageSetRows, pages, readAnswer} from './medicalimaging-imagesets.mjs';
 
@@ -68,7 +68,7 @@ export default function MedicalImagingImageSets({region, request, onPending}) {
         <Button disabled={busy} onClick={() => run(loadStores)}>{t('Refresh data stores', 'データストアを再読み込み')}</Button>
         <Button variant="primary" disabled={busy || !store} onClick={() => run(controller => loadSets(controller, store.value))}>{t('Load image sets', 'イメージセットを読み込む')}</Button>
       </SpaceBetween>
-      {rows && <Table variant="embedded" items={rows} trackBy="key" selectionType="single" selectedItems={selected}
+      {rows && <SelectableTable label={t('Image sets', 'イメージセット')} rowName={r => r.id} variant="embedded" items={rows} trackBy="key" selectedItems={selected}
         onSelectionChange={({detail}) => setSelected(detail.selectedItems)}
         empty={<Box textAlign="center">{t('No image sets', 'イメージセットなし')}</Box>}
         columnDefinitions={[

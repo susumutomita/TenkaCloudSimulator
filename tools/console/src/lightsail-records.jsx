@@ -8,7 +8,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {addressRows, collect, defaultZone, diskInput, diskRows, errorText, parseBody, validName, validSize} from './lightsail-records.mjs';
 
@@ -68,8 +68,9 @@ export default function LightsailRecords({region, request, onPending}) {
     <SpaceBetween size="m">
       <Box>{t('The simulator stores disk and static IP records only. No instance runs, nothing is attached, and static IPs are documentation addresses that are never routable.',
         'シミュレーターが保持するのはディスクと静的 IP のレコードのみです。インスタンスは動作せず、アタッチもされません。静的 IP はルーティングされないドキュメント用アドレスです。')}</Box>
-      <Table header={<Header variant="h3" counter={'(' + disks.length + ')'}>{t('Disks', 'ディスク')}</Header>} items={disks} trackBy="name"
-        selectionType="single" selectedItems={chosenDisk} onSelectionChange={e => setChosenDisk(e.detail.selectedItems)}
+      <SelectableTable label={t('Disks', 'ディスク')} rowName={r => r.name}
+        header={<Header variant="h3" counter={'(' + disks.length + ')'}>{t('Disks', 'ディスク')}</Header>} items={disks} trackBy="name"
+        selectedItems={chosenDisk} onSelectionChange={e => setChosenDisk(e.detail.selectedItems)}
         loading={busy && disks.length === 0} loadingText={t('Loading disks', 'ディスクを読み込み中')}
         empty={<Box textAlign="center">{t('No disks in this Region', 'このリージョンにディスクはありません')}</Box>}
         columnDefinitions={[
@@ -88,8 +89,9 @@ export default function LightsailRecords({region, request, onPending}) {
           onClick={() => change('CreateDisk', diskInput(diskName, zone, size), t('Disk created', 'ディスクを作成しました'))}>{t('Create disk', 'ディスクを作成')}</Button>
         <Button disabled={busy || !disk} onClick={() => setConfirm({kind: 'disk', name: disk.name})}>{t('Delete disk', 'ディスクを削除')}</Button>
       </SpaceBetween>
-      <Table header={<Header variant="h3" counter={'(' + ips.length + ')'}>{t('Static IPs', '静的 IP')}</Header>} items={ips} trackBy="name"
-        selectionType="single" selectedItems={chosenIp} onSelectionChange={e => setChosenIp(e.detail.selectedItems)}
+      <SelectableTable label={t('Static IPs', '静的 IP')} rowName={r => r.name}
+        header={<Header variant="h3" counter={'(' + ips.length + ')'}>{t('Static IPs', '静的 IP')}</Header>} items={ips} trackBy="name"
+        selectedItems={chosenIp} onSelectionChange={e => setChosenIp(e.detail.selectedItems)}
         loading={busy && ips.length === 0} loadingText={t('Loading static IPs', '静的 IP を読み込み中')}
         empty={<Box textAlign="center">{t('No static IPs in this Region', 'このリージョンに静的 IP はありません')}</Box>}
         columnDefinitions={[

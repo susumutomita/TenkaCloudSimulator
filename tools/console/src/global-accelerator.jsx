@@ -11,6 +11,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {gaCall, gaEndpointIds, gaErrorMessages, gaErrorState, gaKeep, gaLoadList, gaPortRanges, gaRegion} from './global-accelerator.mjs';
 
@@ -86,10 +87,10 @@ export default function GlobalAcceleratorListeners({request, onPending}) {
         <Select disabled={busy || options.length === 0} selectedOption={options.find(o => o.value === accelerator) || null}
           placeholder={t('No standard accelerators', '標準アクセラレーターはありません')} options={options}
           onChange={({detail}) => { setAccelerator(detail.selectedOption.value); setListener(''); }}/></FormField>}
-      {listeners && <>{truncated(listeners)}<Table variant="embedded" wrapLines items={listeners.rows} trackBy="arn"
-        selectionType="single" selectedItems={listeners.rows.filter(row => row.arn === listener)}
+      {listeners && <>{truncated(listeners)}<SelectableTable label={t('Listeners', 'リスナー')} rowName={row => row.ports}
+        variant="embedded" wrapLines items={listeners.rows} trackBy="arn"
+        selectedItems={listeners.rows.filter(row => row.arn === listener)}
         onSelectionChange={({detail}) => setListener(detail.selectedItems[0]?.arn || '')}
-        ariaLabels={{itemSelectionLabel: (_, row) => row.ports, selectionGroupLabel: t('Listeners', 'リスナー')}}
         header={<Header counter={'(' + listeners.rows.length + ')'} actions={<Button disabled={busy || !listener}
           onClick={() => change('DeleteListener', () => ({ListenerArn: listener}))}>{t('Delete listener', 'リスナーを削除')}</Button>}>
           {t('Listeners', 'リスナー')}</Header>}

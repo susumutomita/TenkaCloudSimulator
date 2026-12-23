@@ -9,6 +9,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {agentCoreCall,latestOnly,listAll,runtimeInput,runtimePath,updateInput,validContainerUri,validRole,validRuntimeName} from './agentcore-runtimes.mjs';
 
 const t2 = (t, en, ja) => t ? t(en, ja) : en;
@@ -154,8 +155,7 @@ export default function AgentCoreRuntimes({request, region, onPending, t}) {
   const valid = validRuntimeName(form.name.trim()) && validContainerUri(form.containerUri.trim()) && validRole(form.roleArn.trim());
   return <SpaceBetween size="l">
     {error && <Alert type="error">{error}</Alert>}
-    <Table items={runtimes} trackBy="agentRuntimeId" loading={loading} selectionType="single"
-      ariaLabels={{selectionGroupLabel:t2(t,'Agent runtimes','エージェントランタイム'), itemSelectionLabel:(_,r) => r.agentRuntimeName}}
+    <SelectableTable label={t2(t,'Agent runtimes','エージェントランタイム')} rowName={r => r.agentRuntimeName} items={runtimes} trackBy="agentRuntimeId" loading={loading}
       selectedItems={selected ? [selected] : []} onSelectionChange={e => setSelected(e.detail.selectedItems[0] ?? null)}
       header={<Header variant="h2" counter={'('+runtimes.length+')'}
         description={t2(t,'Stored configuration only: no container runs, so there is no invocation or session.','保存された設定だけです。コンテナは実行しないため、呼び出しやセッションはありません。')}

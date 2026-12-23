@@ -10,6 +10,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {call, groupBody, importBody, listAll, loaded, select, statisticRows} from './forecast-imports.mjs';
 
@@ -107,8 +108,9 @@ export default function ForecastImports({region, request, onPending}) {
     actions={<Button disabled={busy} onClick={loadLists}>{t('Refresh', '更新')}</Button>}>{t('Dataset imports and groups', 'データセットのインポートとグループ')}</Header>}>
     <SpaceBetween size="l">
       {listError && <Alert type="error">{listError}</Alert>}
-      <Table items={jobs} trackBy="DatasetImportJobArn" variant="embedded" empty={<Box>{t('No import jobs', 'インポートジョブはありません')}</Box>}
-        selectionType="single" selectedItems={jobs.filter(j => j.DatasetImportJobArn === job.arn)} onSelectionChange={({detail}) => !busy && chooseJob(detail.selectedItems[0]?.DatasetImportJobArn)}
+      <SelectableTable label={t('Dataset import jobs', 'データセットインポートジョブ')} rowName={r => r.DatasetImportJobName}
+        items={jobs} trackBy="DatasetImportJobArn" variant="embedded" empty={<Box>{t('No import jobs', 'インポートジョブはありません')}</Box>}
+        selectedItems={jobs.filter(j => j.DatasetImportJobArn === job.arn)} onSelectionChange={({detail}) => !busy && chooseJob(detail.selectedItems[0]?.DatasetImportJobArn)}
         header={<Header variant="h3" counter={'(' + jobs.length + ')'}>{t('Dataset import jobs', 'データセットインポートジョブ')}</Header>}
         columnDefinitions={[{id: 'name', header: t('Name', '名前'), cell: r => r.DatasetImportJobName, minWidth: 140},
           {id: 'status', header: t('Status', 'ステータス'), cell: r => r.Status, minWidth: 130},

@@ -11,7 +11,7 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {detailLoader, firewallRows, nfAll, nfCall, policyRows, subnetMappings} from './network-firewall.mjs';
 
@@ -77,8 +77,9 @@ export default function NetworkFirewalls({region, request, onPending}) {
       {listError && <Alert type="error" header={t('Firewall list', 'ファイアウォール一覧')}>{listError}</Alert>}
       {changeError && <Alert type="error" header={t('Change', '変更')}>{changeError}</Alert>}
       {firewalls?.truncated && <Alert type="warning">{t('More entries exist than this page follows. The list is truncated.', 'このページが辿る件数を超えるため、一覧は途中で切り詰められています。')}</Alert>}
-      <Table variant="embedded" loading={!firewalls && !listError} loadingText={t('Loading', '読み込み中')} items={firewalls?.rows || []} trackBy="arn"
-        selectionType="single" selectedItems={(firewalls?.rows || []).filter(row => row.arn === selected)}
+      <SelectableTable label={t('Firewalls', 'ファイアウォール')} rowName={row => row.name}
+        variant="embedded" loading={!firewalls && !listError} loadingText={t('Loading', '読み込み中')} items={firewalls?.rows || []} trackBy="arn"
+        selectedItems={(firewalls?.rows || []).filter(row => row.arn === selected)}
         onSelectionChange={({detail: d}) => setSelected(d.selectedItems[0]?.arn || '')}
         header={<Header counter={'(' + (firewalls?.rows.length ?? 0) + ')'}>{t('Firewalls', 'ファイアウォール')}</Header>}
         empty={<Box textAlign="center" color="inherit">{t('No firewalls', 'ファイアウォールはありません')}</Box>}

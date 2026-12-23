@@ -8,6 +8,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {componentPath, deploymentBody, deploymentPath, fetchPage, nextPage, recipeBody, send, versionLoader} from './greengrass-v2.mjs';
@@ -82,7 +83,8 @@ export default function GreengrassV2({region, request, onPending}) {
     <Container header={<Header variant="h2" description={t('Private component versions created from inline recipes. Artifacts, Lambda imports and AWS-provided public components are not available.', 'インラインレシピから作成したプライベートコンポーネントのバージョンです。アーティファクト、Lambda からの作成、AWS 提供のパブリックコンポーネントは使えません。')}>{t('Components', 'コンポーネント')}</Header>}>
       <SpaceBetween size="m">
         {failed(components)}
-        <Table items={components.items} trackBy="arn" selectionType="single" loading={components.loading} loadingText={t('Loading', '読み込み中')}
+        <SelectableTable label={t('Components', 'コンポーネント')} rowName={c => c.componentName}
+          items={components.items} trackBy="arn" loading={components.loading} loadingText={t('Loading', '読み込み中')}
           selectedItems={components.items.filter(c => c.arn === chosen)}
           onSelectionChange={({detail}) => select(detail.selectedItems[0]?.arn || null)}
           empty={<Box textAlign="center">{t('No components', 'コンポーネントがありません')}</Box>}
