@@ -116,8 +116,8 @@ func (r *ServiceRoutes) ServeEmulatorResources(w http.ResponseWriter, req *http.
 	}
 	items, truncated, err := r.readList(ctx, service, region, signed)
 	switch {
-	case errors.Is(err, errStacksChanging):
-		resourceError(w, http.StatusServiceUnavailable, "A change is still running. Try again later.")
+	case errors.Is(err, errStacksBusy):
+		resourceError(w, http.StatusServiceUnavailable, "Another request is using these resources. Try again later.")
 	case err != nil:
 		resourceError(w, http.StatusBadGateway, resourceFailure(err))
 	default:
@@ -133,7 +133,7 @@ func (r *ServiceRoutes) readList(ctx context.Context, service, region, signed st
 		// A call that changes a composite stack holds the lock to its end.
 		release, err := r.stacks.readForList(ctx)
 		if err != nil {
-			return nil, false, errStacksChanging
+			return nil, false, err
 		}
 		defer release()
 	}
@@ -143,22 +143,27 @@ func (r *ServiceRoutes) readList(ctx context.Context, service, region, signed st
 	if err == nil && composite {
 		r.stacks.withhold(region, items)
 	}
+	if err == nil {
+		err = ctx.Err() // The last answer can take longer to read than to arrive.
+	}
 	return items, truncated, err
 }
 
 // readForList locks the stacks against changes. It gives up when ctx ends,
-// which a plain RLock cannot do.
+// which a plain RLock cannot do. Only a wait up to the deadline means that
+// somebody else is using the stacks.
 func (rs *routedStacks) readForList(ctx context.Context) (release func(), err error) {
-	for ctx.Err() == nil {
-		if rs.mu.TryRLock() {
-			return rs.mu.RUnlock, nil
-		}
+	for !rs.mu.TryRLock() {
 		select {
 		case <-ctx.Done():
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return nil, errStacksBusy
+			}
+			return nil, ctx.Err()
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
-	return nil, ctx.Err()
+	return rs.mu.RUnlock, nil
 }
 
 // withhold replaces the status of each stack of which Tenka still has to make
@@ -257,7 +262,9 @@ func (l resourceListing) read(region string, read resourceReader) (items []resou
 
 var (
 	regionName = regexp.MustCompile(`^[a-z]+(-[a-z]+)+-[0-9]+$`)
-	userPoolID = regexp.MustCompile(`^([a-z]+(?:-[a-z]+)+-[0-9]+)_[A-Za-z0-9]+$`)
+	// The Regions of the simulator are in the partition aws.
+	foreignPartition = regexp.MustCompile(`^aws(-[a-z]+)+$`)
+	userPoolID       = regexp.MustCompile(`^([a-z]+(?:-[a-z]+)+-[0-9]+)_[A-Za-z0-9]+$`)
 )
 
 // poolRegion returns the Region that the ID of a user pool begins with.
@@ -271,11 +278,24 @@ func poolRegion(id string) string {
 // arnRegion returns the Region of the ARN of the named resource of a service.
 func arnRegion(arn, service, resource string) string {
 	parts := strings.SplitN(arn, ":", 6)
-	if len(parts) != 6 || parts[0] != "arn" || parts[1] == "" || parts[2] != service ||
+	if len(parts) != 6 || parts[0] != "arn" || parts[2] != service ||
 		!regionName.MatchString(parts[3]) || !stsAccount.MatchString(parts[4]) || parts[5] != resource {
 		return ""
 	}
+	if parts[1] != "aws" && (slices.Contains(Regions, parts[3]) || !foreignPartition.MatchString(parts[1])) {
+		return ""
+	}
 	return parts[3]
+}
+
+// stackRegion returns the Region of the ID of the named stack. The ID ends with
+// a part that only CloudFormation knows.
+func stackRegion(id, name string) string {
+	unique := id[strings.LastIndexByte(id, '/')+1:]
+	if unique == "" {
+		return ""
+	}
+	return arnRegion(id, "cloudformation", "stack/"+name+"/"+unique)
 }
 
 // nameless reports whether a part of the item's identity is empty.
@@ -309,7 +329,7 @@ func (e resourceRefusal) Error() string {
 }
 
 var (
-	errStacksChanging = errors.New("a composite stack is changing")
+	errStacksBusy     = errors.New("a composite stack is changing")
 	errNoResourceList = errors.New("the AWS Emulator answered without a list")
 	errOtherResource  = errors.New("the AWS Emulator did not describe the resources that it listed")
 )
@@ -411,7 +431,8 @@ func listStacks(read resourceReader, token string) ([]resourceItem, string, erro
 	}
 	items := make([]resourceItem, len(answer.Result.Stacks.Members))
 	for i, s := range answer.Result.Stacks.Members {
-		items[i] = resourceItem{"name": s.StackName, "id": s.StackId, "status": s.StackStatus, "created": s.CreationTime, "modified": s.LastUpdatedTime, "description": s.Description}
+		items[i] = resourceItem{"name": s.StackName, "id": s.StackId, "status": s.StackStatus, "created": s.CreationTime, "modified": s.LastUpdatedTime, "description": s.Description,
+			homeKey: stackRegion(s.StackId, s.StackName)}
 	}
 	return items, answer.Result.Next, nil
 }

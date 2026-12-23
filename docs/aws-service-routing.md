@@ -211,15 +211,18 @@ list is the same in every Region.
 
 A value that the emulator does not report appears as a dash. Only a log group
 without a retention shows "Never expire", because CloudWatch Logs reports none
-then. A list that the emulator does not answer, or answers with an ID or ARN
-that does not fit its resource, shows an error, not an empty table.
+then. A list that the emulator does not answer shows an error, not an empty
+table. So does a list with an identity that does not fit: the ID of a stack or
+user pool, or the ARN of a build project, state machine or log group. Tenka does
+not check, or show, other IDs and ARNs in the answers.
 
 A stack whose resources are shared between the emulator and Tenka has the
 status `INCOMPLETE` while Tenka's part is missing or failed, even if the
 emulator reports its own part as complete. If the result of creating a stack
 with software token MFA is unknown, the stack with that name in that Region has
-the same status. While a change of such a stack is running, the CloudFormation
-list waits, and after 25 seconds it shows an error.
+the same status. While another request uses such stacks, for example to change
+one, the CloudFormation list waits. After 25 seconds the list endpoint answers
+with HTTP 503, and the console asks the operator to try again.
 
 When the policy gives the service to Tenka, the same page shows Tenka's own view
 again. If only the CodeBuild projects are delegated, their list appears above

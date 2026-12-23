@@ -197,14 +197,13 @@ func TestAWSDelegatedListsFollowTheSignIn(t *testing.T) {
 	} {
 		before := calls.Load()
 		w := browserRequest(a, http.MethodGet, "/_simulator/v1/capabilities", "", tc.token, tc.cookie, tc.headers)
-		var capabilities struct{ EmulatorResources map[string]string }
-		_ = json.Unmarshal(w.Body.Bytes(), &capabilities)
-		var want map[string]string
-		if tc.delegatedShown {
-			want = map[string]string{"lambda": "all"}
+		var capabilities map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &capabilities); w.Code == 200 && (err != nil || capabilities["services"] == nil) {
+			t.Errorf("%s: no capabilities: %v", name, err)
 		}
-		if w.Code != tc.capability || !reflect.DeepEqual(capabilities.EmulatorResources, want) || calls.Load() != before {
-			t.Errorf("%s: capabilities %d %v after %d calls", name, w.Code, capabilities.EmulatorResources, calls.Load()-before)
+		shown, present := capabilities["emulatorResources"]
+		if w.Code != tc.capability || present != tc.delegatedShown || present && !reflect.DeepEqual(shown, map[string]any{"lambda": "all"}) || calls.Load() != before {
+			t.Errorf("%s: capabilities %d %v after %d calls", name, w.Code, shown, calls.Load()-before)
 		}
 		w = browserRequest(a, http.MethodGet, aws.EmulatorResourcesPath+"lambda?region=us-east-1", "", tc.token, tc.cookie, tc.headers)
 		sent := int32(0)
@@ -213,6 +212,11 @@ func TestAWSDelegatedListsFollowTheSignIn(t *testing.T) {
 		}
 		if w.Code != tc.list || calls.Load()-before != sent {
 			t.Errorf("%s: list %d after %d calls", name, w.Code, calls.Load()-before)
+		}
+		var list map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &list)
+		if want := (map[string]any{"Service": "lambda", "Region": "us-east-1", "Items": []any{}, "Truncated": false}); tc.list == 200 && !reflect.DeepEqual(list, want) {
+			t.Errorf("%s: list %s", name, w.Body)
 		}
 	}
 }
