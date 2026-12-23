@@ -362,16 +362,14 @@ func rekFaces(db querier, img rekImage) ([]rekFace, error) {
 	return media.Faces, err
 }
 
-// rekLargest is the face that a comparison or a search by image uses.
-func rekLargest(db querier, img rekImage, member string) (rekFace, error) {
+// rekSomeFaces is rekFaces for a comparison or a search, which the reference
+// refuses with InvalidParameterException when an image has no face.
+func rekSomeFaces(db querier, img rekImage, member string) ([]rekFace, error) {
 	faces, err := rekFaces(db, img)
-	if err != nil {
-		return rekFace{}, err
+	if err == nil && len(faces) == 0 {
+		err = invalid("There are no faces in %s: at least one is needed.", member)
 	}
-	if len(faces) == 0 {
-		return rekFace{}, invalid("There are no faces in %s: at least one is needed.", member)
-	}
-	return faces[0], nil
+	return faces, err
 }
 
 func rekDetectFaces(q *request) (map[string]any, error) {
@@ -425,16 +423,16 @@ func rekCompareFaces(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var face rekFace
-	var faces []rekFace
+	var sources, faces []rekFace
 	if err := q.comprehendSnapshot(func(tx *sql.Tx) (err error) {
-		if face, err = rekLargest(tx, source, "SourceImage"); err == nil {
-			faces, err = rekFaces(tx, target)
+		if sources, err = rekSomeFaces(tx, source, "SourceImage"); err == nil {
+			faces, err = rekSomeFaces(tx, target, "TargetImage")
 		}
 		return err
 	}); err != nil {
 		return nil, err
 	}
+	face := sources[0]
 	matches, others := []map[string]any{}, []any{}
 	for _, candidate := range faces {
 		if similarity := rekSimilarity(face.Vector, candidate.Vector); similarity >= rekThreshold(q.input, "SimilarityThreshold") {

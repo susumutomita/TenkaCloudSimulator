@@ -8,8 +8,8 @@ The simulator measures the colours, brightness, contrast and sharpness of an ima
 | --- | --- | --- |
 | [DetectLabels](https://docs.aws.amazon.com/rekognition/latest/APIReference/API_DetectLabels.html) | `rekognition:DetectLabels` on `*` | `IMAGE_PROPERTIES` is computed from the pixels (below). `GENERAL_LABELS`, the default, answers with declared labels and `LabelModelVersion` `operator-declared`. |
 | [DetectFaces](https://docs.aws.amazon.com/rekognition/latest/APIReference/API_DetectFaces.html) | `rekognition:DetectFaces` on `*` | Declared faces, the largest first. A requested attribute that was not declared is absent. |
-| [CompareFaces](https://docs.aws.amazon.com/rekognition/latest/APIReference/API_CompareFaces.html) | `rekognition:CompareFaces` on `*` | Compares the largest declared face of the source with every declared face of the target. |
-| [IndexFaces](https://docs.aws.amazon.com/rekognition/latest/APIReference/API_IndexFaces.html) | `rekognition:IndexFaces` on the collection | Stores declared faces. The same image, collection and external ID store no duplicate. Faces beyond `MaxFaces` are reported with `EXCEEDS_MAX_FACES`. |
+| [CompareFaces](https://docs.aws.amazon.com/rekognition/latest/APIReference/API_CompareFaces.html) | `rekognition:CompareFaces` on `*` | Compares the largest declared face of the source with every declared face of the target. An image declared without faces is refused with `InvalidParameterException`, as AWS documents. |
+| [IndexFaces](https://docs.aws.amazon.com/rekognition/latest/APIReference/API_IndexFaces.html) | `rekognition:IndexFaces` on the collection | Stores declared faces. The same image, collection and external ID store no duplicate. A `FaceId` is never used again, in another collection or after a deletion. Faces beyond `MaxFaces` are reported with `EXCEEDS_MAX_FACES`. |
 | [ListFaces](https://docs.aws.amazon.com/rekognition/latest/APIReference/API_ListFaces.html) | `rekognition:ListFaces` on the collection | Pages of at most 100, optionally only `FaceIds`. |
 | [SearchFaces](https://docs.aws.amazon.com/rekognition/latest/APIReference/API_SearchFaces.html), [SearchFacesByImage](https://docs.aws.amazon.com/rekognition/latest/APIReference/API_SearchFacesByImage.html) | the action of the same name on the collection | The most similar face first; the searched face itself is left out of SearchFaces. |
 | [DeleteFaces](https://docs.aws.amazon.com/rekognition/latest/APIReference/API_DeleteFaces.html) | `rekognition:DeleteFaces` on the collection | An unknown face is reported with `FACE_NOT_FOUND`. |
@@ -68,6 +68,7 @@ The video is read from S3 to find its declaration and is never decoded. The job 
 
 - From the [AWS quotas](https://docs.aws.amazon.com/rekognition/latest/dg/limits.html): PNG or JPEG, at least 80 pixels on each side, 5 MB as `Bytes`, and 10,000 pixels on each side for DetectLabels. More `Bytes` are refused with `InvalidParameterException`.
 - Simulator limits, checked before an image is decoded: 8,388,608 pixels and 50 scans of a JPEG file for `IMAGE_PROPERTIES`. One image is decoded at a time. An S3 object has at most 8 MiB (AWS: 15 MB).
+- Simulator limits for a request body above 256 KiB, applied before authorization: about 4096 JSON values, or `InvalidParameterException`. Two such bodies are held at a time and others wait, together with the large uploads of other catalog services.
 - A collection holds at most 1000 faces (AWS: 20 million), then IndexFaces answers `ServiceQuotaExceededException`.
 - `QualityFilter` takes `NONE` and `AUTO`, which filter nothing. `LOW`, `MEDIUM` and `HIGH` are refused, because the simulator has no quality bar.
 - `S3Object.Version` is refused, and so is `UserId` in ListFaces.

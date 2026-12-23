@@ -2,10 +2,12 @@ package catalog
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"net/url"
@@ -133,6 +135,76 @@ func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, erro
 		return nil, invalid("%s", message)
 	}
 	return buffer.Bytes(), nil
+}
+
+// largeBodiesAtOnce bounds the requests whose bodies exceed the ordinary
+// catalog bound and are in memory at one time. A body is read and decoded
+// before its caller is authorized.
+const largeBodiesAtOnce = 2
+
+// largeBody is a request body that waits for a place before more than
+// maxRequestBytes of it are read.
+type largeBody struct {
+	io.ReadCloser
+	ctx    context.Context
+	places chan struct{}
+	free   int // bytes that still need no place
+	held   bool
+}
+
+func (b *largeBody) Read(p []byte) (int, error) {
+	if b.held {
+		return b.ReadCloser.Read(p)
+	}
+	if b.free == 0 {
+		select {
+		case b.places <- struct{}{}:
+			b.held = true
+			return b.ReadCloser.Read(p)
+		case <-b.ctx.Done():
+			return 0, b.ctx.Err()
+		}
+	}
+	n, err := b.ReadCloser.Read(p[:min(len(p), b.free)])
+	b.free -= n
+	return n, err
+}
+
+func (b *largeBody) release() {
+	if b.held {
+		<-b.places
+	}
+}
+
+// placeLargeBody makes r wait for a place when its body turns out to be large.
+// The caller releases the place when the request has been answered. One byte
+// more than the bound is free, so that a body of exactly the bound ends without
+// a place.
+func (e *Engine) placeLargeBody(r *http.Request) (release func()) {
+	body := &largeBody{ReadCloser: r.Body, ctx: r.Context(), places: e.largeBodies, free: maxRequestBytes + 1}
+	r.Body = body
+	return body.release
+}
+
+// boundedJSON reports whether a JSON text holds few enough values for the
+// request decoder, without building any of them. Each value other than the
+// first follows a comma or an opening bracket, so the number of those outside
+// strings is an upper bound.
+func boundedJSON(data []byte) bool {
+	values, quoted := 1, false
+	for i := 0; i < len(data); i++ {
+		switch c := data[i]; {
+		case quoted && c == '\\':
+			i++
+		case c == '"':
+			quoted = !quoted
+		case !quoted && (c == ',' || c == '[' || c == '{'):
+			if values++; values > maxNodes {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func decodeJSONObject(data []byte) (map[string]any, error) {

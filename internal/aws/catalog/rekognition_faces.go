@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -103,30 +104,33 @@ func rekIndexFaces(q *request) (map[string]any, error) {
 	return q.comprehendProject(map[string]any{"FaceModelVersion": rekFaceModel, "FaceRecords": records, "UnindexedFaces": unindexed})
 }
 
-// rekStoreFace keeps one face. The identifier depends on the image, the
-// external image ID and the declared face, so indexing the same image again
-// stores no duplicate and answers with the same face.
+// rekStoreFace keeps one face. Its name is a digest of the image, the external
+// image ID and the declared face, so indexing the same image again finds it and
+// stores no duplicate. Its identifier also depends on the collection and on the
+// sequence of the row, so no other face ever has it, in another collection or
+// after a deletion.
 func (q *request) rekStoreFace(tx *sql.Tx, collection row, img rekImage, external string, face rekFace) (map[string]any, error) {
 	identity, err := json.Marshal([]any{face.Vector, face.Detail["BoundingBox"]})
 	if err != nil {
 		return nil, err
 	}
-	id := rekIdentifier(img.sum, external, string(identity))
-	kept, err := findBy(tx, rekModel, q.region, "face", collection.ID, id, "id")
+	name := rekHash([]byte(strings.Join([]string{img.sum, external, string(identity)}, "\x00")))
+	kept, err := findBy(tx, rekModel, q.region, "face", collection.ID, name, "name")
 	if err == nil || !errors.Is(err, sql.ErrNoRows) {
 		return kept.Document, err
-	}
-	document := map[string]any{"FaceId": id, "ImageId": rekIdentifier(img.sum), "BoundingBox": face.Detail["BoundingBox"],
-		"Confidence": face.Detail["Confidence"], "IndexFacesModelVersion": rekFaceModel, "vector": face.Vector}
-	if external != "" {
-		document["ExternalImageId"] = external
 	}
 	seq, err := nextSeq(tx)
 	if err != nil {
 		return nil, err
 	}
-	return document, insertUnchecked(tx, row{Service: rekModel, Region: q.region, Kind: "face", Parent: collection.ID, ID: id, Name: id,
-		ARN: q.formatARN(q.b.spec.resource("face"), id, id, &collection), Document: document, Tags: map[string]string{}, Seq: seq})
+	id := rekIdentifier(collection.ARN, strconv.FormatInt(seq, 10), name)
+	document := map[string]any{"FaceId": id, "ImageId": rekIdentifier(img.sum), "BoundingBox": face.Detail["BoundingBox"],
+		"Confidence": face.Detail["Confidence"], "IndexFacesModelVersion": rekFaceModel, "vector": face.Vector}
+	if external != "" {
+		document["ExternalImageId"] = external
+	}
+	return document, insertUnchecked(tx, row{Service: rekModel, Region: q.region, Kind: "face", Parent: collection.ID, ID: id, Name: name,
+		ARN: q.formatARN(q.b.spec.resource("face"), id, name, &collection), Document: document, Tags: map[string]string{}, Seq: seq})
 }
 
 func rekDeleteFaces(q *request) (map[string]any, error) {
@@ -277,15 +281,16 @@ func rekSearchFacesByImage(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var face rekFace
+	var wanted []rekFace
 	var faces []row
 	if err := q.comprehendSnapshot(func(tx *sql.Tx) (err error) {
 		if faces, err = q.rekStored(tx); err == nil {
-			face, err = rekLargest(tx, img, "Image")
+			wanted, err = rekSomeFaces(tx, img, "Image")
 		}
 		return err
 	}); err != nil {
 		return nil, err
 	}
+	face := wanted[0]
 	return q.rekSearched(faces, face.Vector, map[string]any{"SearchedFaceBoundingBox": face.Detail["BoundingBox"], "SearchedFaceConfidence": face.Detail["Confidence"]})
 }

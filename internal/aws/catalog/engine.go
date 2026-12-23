@@ -378,6 +378,9 @@ type Engine struct {
 	// omicsJobs has a place for each HealthOmics read set job that may hold
 	// files in memory at once.
 	omicsJobs chan struct{}
+	// largeBodies has a place for each request whose body exceeds the ordinary
+	// catalog bound.
+	largeBodies chan struct{}
 	// rekDecoding has the one place for an Amazon Rekognition image whose pixels
 	// are in memory.
 	rekDecoding chan struct{}
@@ -404,7 +407,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
-	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1)}
+	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce)}
 	seen := map[string]bool{}
 	for _, spec := range services {
 		if spec != nil && spec.Model == "cloudtrail" {
@@ -1516,6 +1519,9 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		e.fail(w, b, op, err)
 		return
 	}
+	if op.BodyLimit > maxRequestBytes {
+		defer e.placeLargeBody(r)()
+	}
 	body, err := readBody(w, r, op.BodyLimit)
 	if err != nil {
 		if b.spec.Model == "appconfig" && op.Name == "CreateHostedConfigurationVersion" {
@@ -1542,7 +1548,11 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	official := b.model.Operations[op.Name]
 	var raw map[string]any
 	if b.model.Metadata.Protocol == "json" {
-		raw, err = decodeJSONObject(body)
+		if len(body) > maxRequestBytes && !boundedJSON(body) {
+			err = invalid("Request structure exceeds the simulator's bounded nesting or size.")
+		} else {
+			raw, err = decodeJSONObject(body)
+		}
 	} else {
 		raw, err = restInput(b.model, official, r, labels, body)
 	}
