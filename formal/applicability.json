@@ -2223,6 +2223,13 @@
       "models": []
     },
     {
+      "path": "test/ci/release_pipeline.py",
+      "sha256": "6775683c52005b8a5f1a439c9a4c00465e8dd8412cd50793af76b483f8c1e27c",
+      "disposition": "test-support",
+      "reason": "Permits the CI command with the new test files.",
+      "models": []
+    },
+    {
       "path": "test/lambda/node-egress.test.mjs",
       "sha256": "99aa0c5feed3ebc906898485d3eb87c4a5ba9b5bbec8a76528d55261dca50e64",
       "disposition": "test-support",
