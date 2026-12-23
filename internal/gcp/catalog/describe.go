@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"slices"
 	"sort"
 	"strings"
 )
@@ -41,7 +42,8 @@ type CollectionDescriptor struct {
 	Methods    map[string]MethodDescriptor `json:"methods"`
 	Fields     []FieldDescriptor           `json:"fields,omitempty"`
 	// Unformed lists required create request fields that are objects or
-	// lists, which a generic scalar form cannot collect.
+	// lists, which a generic scalar form cannot collect; "a/b" stands for
+	// one of several.
 	Unformed []string `json:"unformed,omitempty"`
 }
 
@@ -135,6 +137,17 @@ func (b *binding) fields(m *Method, c *Collection) ([]FieldDescriptor, []string)
 			out = append(out, FieldDescriptor{Name: name, Type: p.Type, Required: required, Enum: withoutUnspecified(p.Enum)})
 		} else if required {
 			unformed = append(unformed, name)
+		}
+	}
+	for _, need := range c.Needs {
+		names, offered := strings.Split(need, "|"), false
+		for i := range out {
+			if slices.Contains(names, out[i].Name) {
+				offered, out[i].Required = true, out[i].Required || len(names) == 1
+			}
+		}
+		if !offered {
+			unformed = append(unformed, strings.Join(names, "/"))
 		}
 	}
 	return out, unformed

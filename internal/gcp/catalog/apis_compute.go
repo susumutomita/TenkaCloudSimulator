@@ -2,8 +2,10 @@ package catalog
 
 import (
 	"fmt"
+	"maps"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -26,7 +28,7 @@ var compute = &API{
 			Generate:   map[string]any{"fingerprint": "$fingerprint", "state": "READY", "purpose": "PRIVATE", "stackType": "IPV4_ONLY", "privateIpGoogleAccess": false},
 			Mutable:    []string{"privateIpGoogleAccess", "secondaryIpRanges", "logConfig", "enableFlowLogs", "role", "allowSubnetCidrRoutesOverlap"},
 			References: map[string]Reference{"network": computeUses("networks")}, Conflict: computeSubnetConflict},
-		{ID: "firewalls", Schema: "Firewall", IDField: "name", ShortName: true, Limit: 100, Permission: "compute.firewalls",
+		{ID: "firewalls", Schema: "Firewall", IDField: "name", ShortName: true, Limit: 100, Permission: "compute.firewalls", Needs: []string{"network", "allowed|denied"},
 			Generate: map[string]any{"direction": "INGRESS", "priority": 1000, "disabled": false},
 			Mutable: []string{"description", "allowed", "denied", "sourceRanges", "destinationRanges", "sourceTags", "targetTags",
 				"sourceServiceAccounts", "targetServiceAccounts", "priority", "disabled", "logConfig"},
@@ -40,7 +42,7 @@ var compute = &API{
 		{ID: "snapshots", Schema: "Snapshot", IDField: "name", ShortName: true, Limit: 100, Permission: "compute.snapshots",
 			Generate:   map[string]any{"status": "READY", "labelFingerprint": "$fingerprint", "storageBytes": "0", "storageBytesStatus": "UP_TO_DATE", "autoCreated": false},
 			References: map[string]Reference{"sourceDisk": computeFrom("disks")}},
-		{ID: "instanceTemplates", Schema: "InstanceTemplate", IDField: "name", ShortName: true, Limit: 100, Permission: "compute.instanceTemplates",
+		{ID: "instanceTemplates", Schema: "InstanceTemplate", IDField: "name", ShortName: true, Limit: 100, Permission: "compute.instanceTemplates", Needs: []string{"properties"},
 			References: map[string]Reference{"properties.networkInterfaces[].network": computeUses("networks"), "properties.networkInterfaces[].subnetwork": computeUses("subnetworks")}},
 		{ID: "routers", Schema: "Router", IDField: "name", ShortName: true, Limit: 20, Permission: "compute.routers",
 			Mutable: []string{"description", "bgp", "bgpPeers", "interfaces", "nats"},
@@ -49,7 +51,7 @@ var compute = &API{
 		{ID: "vpnGateways", Schema: "VpnGateway", IDField: "name", ShortName: true, Limit: 20, Permission: "compute.vpnGateways",
 			Generate:   map[string]any{"labelFingerprint": "$fingerprint", "stackType": "IPV4_ONLY", "vpnInterfaces": []any{map[string]any{"id": 0}, map[string]any{"id": 1}}},
 			References: map[string]Reference{"network": computeUses("networks")}},
-		{ID: "externalVpnGateways", Schema: "ExternalVpnGateway", IDField: "name", ShortName: true, Limit: 20, Permission: "compute.externalVpnGateways",
+		{ID: "externalVpnGateways", Schema: "ExternalVpnGateway", IDField: "name", ShortName: true, Limit: 20, Permission: "compute.externalVpnGateways", Needs: []string{"redundancyType", "interfaces"},
 			Generate: map[string]any{"labelFingerprint": "$fingerprint"}},
 		{ID: "vpnTunnels", Schema: "VpnTunnel", IDField: "name", ShortName: true, Limit: 40, Permission: "compute.vpnTunnels",
 			Generate: map[string]any{"labelFingerprint": "$fingerprint", "ikeVersion": 2, "status": "WAITING_FOR_FULL_CONFIG",
@@ -58,7 +60,7 @@ var compute = &API{
 		{ID: "securityPolicies", Schema: "SecurityPolicy", IDField: "name", ShortName: true, Limit: 20, Permission: "compute.securityPolicies",
 			Generate: map[string]any{"fingerprint": "$fingerprint", "labelFingerprint": "$fingerprint", "type": "CLOUD_ARMOR", "rules": []any{computeDefaultRule}},
 			Mutable:  []string{"description", "adaptiveProtectionConfig", "advancedOptionsConfig", "ddosProtectionConfig", "recaptchaOptionsConfig"}},
-		{ID: "healthChecks", Schema: "HealthCheck", IDField: "name", ShortName: true, Limit: 50, Permission: "compute.healthChecks",
+		{ID: "healthChecks", Schema: "HealthCheck", IDField: "name", ShortName: true, Limit: 50, Permission: "compute.healthChecks", Needs: []string{"type", strings.Join(slices.Sorted(maps.Values(computeProbes)), "|")},
 			Generate: map[string]any{"checkIntervalSec": 5, "timeoutSec": 5, "healthyThreshold": 2, "unhealthyThreshold": 2},
 			Mutable: []string{"description", "checkIntervalSec", "timeoutSec", "healthyThreshold", "unhealthyThreshold", "type", "tcpHealthCheck", "sslHealthCheck",
 				"httpHealthCheck", "httpsHealthCheck", "http2HealthCheck", "grpcHealthCheck", "grpcTlsHealthCheck", "logConfig", "sourceRegions"}},
@@ -95,7 +97,7 @@ var compute = &API{
 			References: map[string]Reference{"backendService": computeUses("regionBackendServices"), "network": computeUses("networks"), "subnetwork": computeUses("subnetworks"),
 				"target": computeFrom("serviceAttachments")},
 			Conflict: pscAddressConflict, Fit: pscFitRule, Settle: pscSettleRule},
-		{ID: "serviceAttachments", Schema: "ServiceAttachment", IDField: "name", ShortName: true, Limit: 20, Permission: "compute.serviceAttachments",
+		{ID: "serviceAttachments", Schema: "ServiceAttachment", IDField: "name", ShortName: true, Limit: 20, Permission: "compute.serviceAttachments", Needs: []string{"targetService", "connectionPreference", "natSubnets"},
 			Generate: map[string]any{"fingerprint": "$fingerprint", "reconcileConnections": false, "enableProxyProtocol": false, "natIpsPerEndpoint": int64(1), "propagatedConnectionLimit": 250},
 			Mutable: []string{"description", "targetService", "natSubnets", "connectionPreference", "consumerAcceptLists", "consumerRejectLists", "reconcileConnections",
 				"enableProxyProtocol", "natIpsPerEndpoint", "propagatedConnectionLimit", "metadata"},
@@ -126,7 +128,7 @@ var compute = &API{
 		{Method: "subnetworks.expandIpCidrRange", Kind: Set, Collection: "subnetworks", Transition: computeExpand},
 		{Method: "subnetworks.setPrivateIpGoogleAccess", Kind: Set, Collection: "subnetworks"},
 		{Method: "subnetworks.delete", Kind: Delete, Collection: "subnetworks"},
-		{Method: "firewalls.insert", Kind: Create, Collection: "firewalls", Check: computeAll(computeSecrets, computeNeeds("network"), computeFirewall)},
+		{Method: "firewalls.insert", Kind: Create, Collection: "firewalls", Check: computeAll(computeSecrets, computeFirewall)},
 		{Method: "firewalls.get", Kind: Get, Collection: "firewalls"},
 		{Method: "firewalls.list", Kind: List, Collection: "firewalls"},
 		{Method: "firewalls.patch", Kind: Patch, Collection: "firewalls", Check: computeSecrets, Transition: computeMerged(computeFirewall)},
@@ -224,9 +226,9 @@ var compute = &API{
 		{Method: "forwardingRules.patch", Kind: Patch, Collection: "forwardingRules", Fingerprint: "fingerprint", Transition: pscForeign},
 		{Method: "forwardingRules.setLabels", Kind: Set, Collection: "forwardingRules", Fingerprint: "labelFingerprint", Check: computeNeeds("labelFingerprint")},
 		{Method: "forwardingRules.delete", Kind: Delete, Collection: "forwardingRules"},
-		{Method: "serviceAttachments.insert", Kind: Create, Collection: "serviceAttachments", Check: computeAll(computeOnly("name the published forwarding rule in targetService; no DNS name is registered.",
+		{Method: "serviceAttachments.insert", Kind: Create, Collection: "serviceAttachments", Check: computeOnly("name the published forwarding rule in targetService; no DNS name is registered.",
 			"name", "description", "targetService", "natSubnets", "connectionPreference", "consumerAcceptLists", "consumerRejectLists", "reconcileConnections",
-			"enableProxyProtocol", "natIpsPerEndpoint", "propagatedConnectionLimit", "metadata", "fingerprint"), computeNeeds("targetService", "connectionPreference"))},
+			"enableProxyProtocol", "natIpsPerEndpoint", "propagatedConnectionLimit", "metadata", "fingerprint")},
 		{Method: "serviceAttachments.get", Kind: Get, Collection: "serviceAttachments", Refuse: []string{"showNatIps"}},
 		{Method: "serviceAttachments.list", Kind: List, Collection: "serviceAttachments", Refuse: []string{"returnPartialSuccess"}},
 		{Method: "serviceAttachments.patch", Kind: Patch, Collection: "serviceAttachments", Fingerprint: "fingerprint", Check: computeNeeds("fingerprint"),
@@ -657,7 +659,7 @@ func computeSnapshot(body map[string]any) error {
 }
 
 func computeInstanceTemplate(body map[string]any) error {
-	if err := computeAll(computeSecrets, computeNeeds("properties"), computeRefuse("instances are not simulated.", "sourceInstance", "sourceInstanceParams"))(body); err != nil {
+	if err := computeAll(computeSecrets, computeRefuse("instances are not simulated.", "sourceInstance", "sourceInstanceParams"))(body); err != nil {
 		return err
 	}
 	properties, _ := body["properties"].(map[string]any)

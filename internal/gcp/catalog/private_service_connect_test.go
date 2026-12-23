@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"fmt"
+	"maps"
 	"testing"
 )
 
@@ -70,6 +71,25 @@ func TestPrivateServiceConnectDecidesConnections(t *testing.T) {
 	states("ACCEPTED", "PENDING", "PENDING")
 	expect(t, patch(map[string]any{"connectionPreference": "ACCEPT_AUTOMATIC", "consumerAcceptLists": []any{}}), 200, "")
 	states("ACCEPTED", "ACCEPTED", "ACCEPTED")
+
+	// A new target keeps the network, protocol kind and global access of the
+	// old one, and accepted connections keep a NAT subnetwork.
+	h.ok("POST", region+"/subnetworks", map[string]any{"name": "nat2", "network": "global/networks/producer", "ipCidrRange": "10.2.0.0/24", "purpose": "PRIVATE_SERVICE_CONNECT"})
+	h.ok("POST", region+"/backendServices", map[string]any{"name": "any", "loadBalancingScheme": "INTERNAL", "protocol": "UNSPECIFIED"})
+	for i, change := range []map[string]any{{"name": "l3", "IPProtocol": "L3_DEFAULT"}, {"name": "global", "allowGlobalAccess": true}, {"name": "same"}} {
+		rule := map[string]any{"loadBalancingScheme": "INTERNAL", "backendService": link("backendServices/any"), "subnetwork": link("subnetworks/service"), "IPAddress": fmt.Sprintf("10.0.0.%d", 20+i), "allPorts": true}
+		maps.Copy(rule, change)
+		h.ok("POST", region+"/forwardingRules", rule)
+	}
+	h.rejects(region+"/serviceAttachments", map[string]any{"name": "other", "targetService": link("forwardingRules/same"), "natSubnets": []any{link("subnetworks/nat2")}, "connectionPreference": "ACCEPT_AUTOMATIC"},
+		map[string]map[string]any{"L3_DEFAULT": {"targetService": link("forwardingRules/l3")}, "no NAT subnetwork": {"natSubnets": nil}})
+	expect(t, patch(map[string]any{"targetService": link("forwardingRules/l3")}), 400, "INVALID_ARGUMENT")
+	expect(t, patch(map[string]any{"targetService": link("forwardingRules/global")}), 400, "INVALID_ARGUMENT")
+	expect(t, patch(map[string]any{"targetService": link("forwardingRules/same")}), 200, "")
+	expect(t, patch(map[string]any{"targetService": link("forwardingRules/lb")}), 200, "")
+	expect(t, patch(map[string]any{"natSubnets": []any{link("subnetworks/nat2")}}), 400, "FAILED_PRECONDITION")
+	expect(t, patch(map[string]any{"natSubnets": []any{link("subnetworks/nat"), link("subnetworks/nat2")}}), 200, "")
+	expect(t, patch(map[string]any{"natSubnets": []any{link("subnetworks/nat")}}), 200, "")
 
 	// Refused requests change nothing.
 	rule := map[string]any{"name": "bad", "network": "global/networks/consumer0", "IPAddress": "10.0.0.6", "target": link("serviceAttachments/published")}

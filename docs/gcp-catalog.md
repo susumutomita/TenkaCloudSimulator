@@ -243,7 +243,9 @@ evaluated.
    `loadBalancingScheme: INTERNAL`, the backend service, a subnetwork, a stated
    `IPAddress`, and one to five `ports` or `allPorts`.
 2. Create a service attachment with that rule as `targetService`, `natSubnets`
-   in the same network, and a `connectionPreference`.
+   in the same network, and a `connectionPreference`. The rule cannot use
+   `L3_DEFAULT`. A later `targetService` must have the same network and
+   `allowGlobalAccess`.
 3. Create an endpoint: a forwarding rule in the same region and another
    network, with a stated `IPAddress` and the attachment as `target`.
 
@@ -271,8 +273,14 @@ a rule must be a free, usable address of a subnetwork with purpose `PRIVATE`,
 which the rule then records. `patch` changes `allowGlobalAccess` or, on an
 endpoint, `allowPscGlobalAccess`.
 
-Not simulated: NAT addresses, and so `NEEDS_ATTENTION`, `natIps` and
-`showNatIps`; reserved `addresses`; propagated connections (the limit is
+A NAT subnetwork whose addresses are in use cannot be removed. The simulator
+knows this only when the current subnetworks that stay have fewer usable
+addresses than there are `ACCEPTED` endpoints, for example when all of them
+are replaced, and refuses that patch with `FAILED_PRECONDITION`.
+
+Not simulated: NAT addresses, and so which NAT subnetwork an endpoint uses
+(removing one of several is otherwise accepted), `NEEDS_ATTENTION`, `natIps`
+and `showNatIps`; reserved `addresses`; propagated connections (the limit is
 stored); DNS names and Service Directory registration (`domainNames`,
 `serviceDirectoryRegistrations`); `producerForwardingRule`; backends for
 Private Service Connect; Google API bundles; regional proxy load balancers;
@@ -300,10 +308,11 @@ location, region or zone selector where the path has one, and one selector
 per parent level. Body IDs are sent in the create body (as the full name
 where the API expects it), and short names resolve under the listed parent.
 Collections under an implicit parent, such as Firestore indexes, are listed
-under an ID you type and are read-only, as are collections whose create
-request needs nested fields (for example Spanner instances); the view says
-so. Deletion asks for an inline confirmation. Complex official fields remain
-available through SDKs and the API reference.
+under an ID you type and cannot be created there. Nor can collections whose
+create request needs nested fields or lists (for example Spanner instances,
+firewall rules and service attachments); the view names the fields. Deletion
+asks for an inline confirmation. Complex official fields remain available
+through SDKs and the API reference.
 
 In **Service catalog → Cloud Logging → sinks**, open a saved sink to review
 its destination, description and inclusion and exclusion filters. Like

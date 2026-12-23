@@ -101,6 +101,11 @@ type Collection struct {
 	// Relax lists fields whose official "Required." marker is superseded
 	// by an alternative field; a Check hook then enforces the alternative.
 	Relax []string
+	// Needs lists the request fields a create requires although the official
+	// schema does not mark them "Required."; "a|b" is met by either field.
+	// The engine enforces the list and descriptors carry it, so that no form
+	// offers a create that cannot succeed.
+	Needs []string
 	// Cascade lets delete remove children: with force=true when the
 	// official delete method has a force parameter, and always when it has
 	// none. Otherwise deleting a parent with children fails with

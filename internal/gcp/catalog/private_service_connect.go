@@ -216,10 +216,10 @@ func pscFitAttachment(q *request, tx *sql.Tx, previous, attachment map[string]an
 		return err
 	}
 	network := service.Document["network"]
-	if service.Document["loadBalancingScheme"] != "INTERNAL" {
-		return invalid("Field 'targetService' must name the forwarding rule of an internal load balancer, not a Private Service Connect endpoint.")
+	if service.Document["loadBalancingScheme"] != "INTERNAL" || service.Document["IPProtocol"] == "L3_DEFAULT" {
+		return invalid("Field 'targetService' must name the forwarding rule of an internal load balancer with IPProtocol TCP or UDP: neither L3_DEFAULT nor an endpoint can be published.")
 	}
-	subnets, seen := computeList(attachment, "natSubnets"), map[any]bool{}
+	subnets, usable := computeList(attachment, "natSubnets"), map[any]int{}
 	if len(subnets) == 0 {
 		return invalid("Field 'natSubnets' needs at least one subnetwork with purpose PRIVATE_SERVICE_CONNECT.")
 	}
@@ -229,10 +229,14 @@ func pscFitAttachment(q *request, tx *sql.Tx, previous, attachment map[string]an
 		if err != nil {
 			return err
 		}
-		if seen[link] || subnet.Document["purpose"] != "PRIVATE_SERVICE_CONNECT" || subnet.Document["network"] != network {
+		if usable[link] > 0 || subnet.Document["purpose"] != "PRIVATE_SERVICE_CONNECT" || subnet.Document["network"] != network {
 			return invalid("Field '%s' must name a different subnetwork with purpose PRIVATE_SERVICE_CONNECT in the network of the target service.", field)
 		}
-		seen[link] = true
+		primary, err := netip.ParsePrefix(computeText(subnet.Document, "ipCidrRange"))
+		if err != nil {
+			return err
+		}
+		usable[link] = 1<<(32-primary.Bits()) - 4
 	}
 	perEndpoint, _ := computeNumber(attachment["natIpsPerEndpoint"])
 	if perEndpoint != 1 && perEndpoint != 2 {
@@ -249,10 +253,40 @@ func pscFitAttachment(q *request, tx *sql.Tx, previous, attachment map[string]an
 	if err != nil {
 		return err
 	}
-	if replaced.Document["network"] != network {
-		return invalid("Field 'targetService' must stay in the network of the current target service.")
+	if replaced.Document["network"] != network || (replaced.Document["allowGlobalAccess"] == true) != (service.Document["allowGlobalAccess"] == true) {
+		return invalid("Field 'targetService' must name a rule with the network and the allowGlobalAccess of the current target service.")
+	}
+	if err := q.pscNATInUse(tx, previous, usable); err != nil {
+		return err
 	}
 	return q.pscLists(attachment)
+}
+
+// pscNATInUse refuses removing NAT subnetworks from the current attachment
+// when those that stay, with their usable addresses, cannot hold the address
+// of every accepted endpoint: then a removed one certainly is in use. Which
+// subnetwork an endpoint uses is otherwise unknown, as none is allocated.
+func (q *request) pscNATInUse(tx *sql.Tx, current map[string]any, usable map[any]int) error {
+	removed, capacity := false, 0
+	for _, link := range computeList(current, "natSubnets") {
+		removed, capacity = removed || usable[link] == 0, capacity+usable[link]
+	}
+	if !removed {
+		return nil
+	}
+	endpoints, err := q.pscEndpoints(tx, q.targetName)
+	if err != nil {
+		return err
+	}
+	for _, endpoint := range endpoints {
+		if endpoint.Document["pscConnectionStatus"] == "ACCEPTED" {
+			capacity--
+		}
+	}
+	if capacity < 0 {
+		return &status{"FAILED_PRECONDITION", "Field 'natSubnets' cannot leave out a subnetwork whose addresses are in use: the current subnetworks that stay cannot hold the accepted connections."}
+	}
+	return nil
 }
 
 // pscConsumer resolves one consumer of an accept or reject list to its kind,

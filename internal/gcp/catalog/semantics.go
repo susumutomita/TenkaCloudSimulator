@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -176,6 +177,11 @@ func (q *request) required(schema string) error {
 			if _, ok := q.body[key]; !ok {
 				return invalid("Field '%s' is required.", key)
 			}
+		}
+	}
+	for _, need := range q.collection().Needs {
+		if !slices.ContainsFunc(strings.Split(need, "|"), func(field string) bool { return q.body[field] != nil }) {
+			return invalid("Field '%s' is required.", strings.ReplaceAll(need, "|", "' or '"))
 		}
 	}
 	return nil

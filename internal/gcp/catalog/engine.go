@@ -121,6 +121,11 @@ func bindAPI(api *API, model *Model) (*binding, error) {
 		if c.Zonal && api.Scope == "zonal" {
 			return nil, fmt.Errorf("GCP catalog %s collection %s is zonal in a flat API, whose paths name zones", api.Key, c.ID)
 		}
+		for _, field := range strings.Split(strings.Join(c.Needs, "|"), "|") {
+			if p := model.Schemas[c.Schema].Properties[field]; len(c.Needs) > 0 && (p == nil || p.ReadOnly) {
+				return nil, fmt.Errorf("GCP catalog %s collection %s needs unknown field %s", api.Key, c.ID, field)
+			}
+		}
 		for path, ref := range c.References {
 			if !model.referencePath(model.Schemas[c.Schema], path) {
 				return nil, fmt.Errorf("GCP catalog %s collection %s references through unknown field %s", api.Key, c.ID, path)
