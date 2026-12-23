@@ -394,3 +394,69 @@ test('delegated build projects stay above the view of the simulator while it cha
   assert.deepEqual(calls(opened).sort(), glueReads);
   assert.equal(!!ownTable(opened), false);
 });
+
+// The place of the picker, by the types of the elements above it.
+const pickerPlace = opened => {
+  const walk = (from, path) => {
+    if (Array.isArray(from)) return from.reduce((hit, child, index) => hit ?? walk(child, [...path, index]), null);
+    if (!from?.props) return null;
+    if (from.type === 'form-field' && from.props.label === 'Catalog service') return path.join('/');
+    return Object.entries(from.props).reduce((hit, [name, value]) => hit ?? walk(value, [...path, from.type, name]), null);
+  };
+  return walk(opened.find('CatalogViewBody'), []);
+};
+
+test('the picker keeps its place when the selection moves to any view of the catalog and back', async () => {
+  const special = ['application-autoscaling', 'timestream-query', 'service-quotas', 'cloudcontrol', 'organizations'];
+  const opened = await openCatalog('part', {services: [...catalog, ...special.map(model => described(model, model, '1.1', model, model, []))],
+    own: options => new Headers(options.headers).get('X-Amz-Target')?.match(/^(AWSGlue|AWSStepFunctions|CodeBuild)/) ? ownPage(options) : {}});
+  const place = pickerPlace(opened);
+  assert.ok(place);
+  // glue is a view of the simulator, stepfunctions a delegated one.
+  for (const from of ['glue', 'stepfunctions']) for (const model of special) {
+    await select(opened, from);
+    assert.equal(pickerPlace(opened), place, from);
+    await select(opened, model);
+    assert.equal(pickerPlace(opened), place, from + ' to ' + model);
+    await select(opened, from);
+    assert.equal(pickerPlace(opened), place, model + ' to ' + from);
+  }
+});
+
+test('a new selection shows no count and no next page of the earlier one', async () => {
+  let gate;
+  const opened = await openCatalog('part', {own: options => gate ? gate.answer.then(() => ownPage(options)) : ownPage(options)});
+  const table = () => nativeTable(opened).props;
+  const counter = () => table().header.props.counter;
+  const hold = async change => {
+    const slow = gate = held();
+    await change();
+    gate = undefined;
+    return async () => { slow.open(); await opened.settle(); };
+  };
+  const unknown = () => {
+    assert.deepEqual([table().items, counter(), table().pagination.props.openEnd], [[], undefined, false]);
+  };
+  assert.equal(counter(), '(1+)');
+  // Through a delegated view, which reads nothing of the simulator.
+  await select(opened, 'stepfunctions');
+  let release = await hold(() => select(opened, 'codebuild'));
+  unknown();
+  await release();
+  assert.equal(counter(), '(1+)');
+  // From one service of the simulator to another, and from one kind to another.
+  for (const change of [() => select(opened, 'glue'), () => select(opened, 'codebuild'), () => tab(opened, 'reportGroup')]) {
+    release = await hold(change);
+    unknown();
+    await release();
+    assert.equal(counter(), '(1+)');
+  }
+  // The next page of the same selection keeps the count.
+  release = await hold(async () => {
+    table().pagination.props.onNextPageClick({detail: {requestedPageAvailable: false}});
+    table().pagination.props.onChange({detail: {currentPageIndex: 2}});
+    await opened.settle();
+  });
+  assert.equal(counter(), '(1+)');
+  await release();
+});
