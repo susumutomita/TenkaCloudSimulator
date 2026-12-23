@@ -532,8 +532,9 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   a profile. [AppFlow](docs/aws-appflow.md)
   AWS IoT FleetWise stores signal catalogs, vehicle models, decoder manifests,
   vehicles with their AWS IoT things, fleets and campaigns, and checks each
-  against the others; campaigns move between approval, running and suspended,
-  but nothing is collected because the API has no ingestion operation.
+  against the others; campaigns move between approval, running and suspended.
+  No vehicle connects, but the local administrator can supply telemetry samples
+  of one; running campaigns collect from them into local S3 or Timestream.
   Creating a resource, and UpdateVehicle, also check the action on every
   resource the request references, as the service authorization reference lists.
   [IoT FleetWise](docs/aws-iot-fleetwise.md)

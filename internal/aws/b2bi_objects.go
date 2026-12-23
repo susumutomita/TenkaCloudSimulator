@@ -14,7 +14,10 @@ import (
 // LocalB2BIObjects connects B2B Data Interchange transformer jobs to the
 // native S3 store. Both functions run in the caller's transaction.
 func LocalB2BIObjects() catalog.B2BIObjects {
-	return catalog.B2BIObjects{Read: core.ReadObjectSnapshot, Bucket: checkB2BIBucket, Write: writeB2BIObject}
+	return catalog.B2BIObjects{Read: core.ReadObjectSnapshot, Bucket: checkB2BIBucket,
+		Write: func(ctx context.Context, tx *sql.Tx, region, bucket, key string, data []byte) error {
+			return writeRegionObject(ctx, tx, region, bucket, key, "application/json", data)
+		}}
 }
 
 func checkB2BIBucket(ctx context.Context, tx *sql.Tx, region, bucket string) error {
@@ -24,10 +27,6 @@ func checkB2BIBucket(ctx context.Context, tx *sql.Tx, region, bucket string) err
 		return &catalog.ObjectRefusal{Message: "The output bucket must exist in this Region."}
 	}
 	return err
-}
-
-func writeB2BIObject(ctx context.Context, tx *sql.Tx, region, bucket, key string, data []byte) error {
-	return writeRegionObject(ctx, tx, region, bucket, key, "application/json", data)
 }
 
 // writeRegionObject stores one object for a catalog service in a bucket of the

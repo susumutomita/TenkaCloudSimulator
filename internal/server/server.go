@@ -276,6 +276,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.SignerS3 = aws.LocalSignerS3
 	catalogConfig.DMS = aws.LocalDMS()
 	catalogConfig.A2IOutput = aws.LocalA2IOutput
+	catalogConfig.FleetWise = aws.LocalFleetWise
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay
 	catalogConfig.SavingsPlans = options.SavingsPlans
 	catalogConfig.DevOpsGuru = options.DevOpsGuru

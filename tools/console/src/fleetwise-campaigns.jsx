@@ -52,8 +52,8 @@ export default function FleetWiseCampaign({region, request, name, busy, write, o
 
   const labels = {APPROVE: t('Approve', '承認'), SUSPEND: t('Suspend', '一時停止'), RESUME: t('Resume', '再開')};
   const actions = facts ? campaignActions(facts.status) : [];
-  return <Container header={<Header variant="h2" description={t('No vehicle connects to the simulator, so a running campaign collects no data.',
-    'シミュレーターに接続する車両はないため、実行中のキャンペーンはデータを収集しません。')}
+  return <Container header={<Header variant="h2" description={t('No vehicle connects to the simulator. A running campaign collects only from telemetry that the local administrator supplies.',
+    'シミュレーターに接続する車両はありません。実行中のキャンペーンは、ローカルの管理者が渡したテレメトリーだけを収集します。')}
     actions={<SpaceBetween direction="horizontal" size="xs">
       <Button iconName="refresh" disabled={loading || busy} ariaLabel={t('Read the campaign again', 'キャンペーンを再読み込み')}
         onClick={() => {setFeedback(null); setRevision(value => value + 1);}}/>
