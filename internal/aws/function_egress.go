@@ -382,8 +382,9 @@ func (e *functionEgress) serve(region, queue string) {
 		e.retire(region)
 		var batch struct{ Messages []queuedMessage }
 		call, cancel := context.WithTimeout(e.ctx, 20*time.Second)
-		err := e.sqs(call, region, "ReceiveMessage", map[string]any{"QueueUrl": queue, "MaxNumberOfMessages": 10, "WaitTimeSeconds": 5, "MessageSystemAttributeNames": []string{"SenderId", "SentTimestamp"}}, &batch)
+		err := e.sqs(call, region, "ReceiveMessage", map[string]any{"QueueUrl": queue, "MaxNumberOfMessages": 10, "WaitTimeSeconds": 5, "MessageSystemAttributeNames": []string{"SenderId", "SentTimestamp", "ApproximateFirstReceiveTimestamp"}}, &batch)
 		cancel()
+		received := time.Now()
 		if err != nil {
 			select {
 			case <-e.ctx.Done():
@@ -401,6 +402,7 @@ func (e *functionEgress) serve(region, queue string) {
 			if json.Unmarshal([]byte(message.Body), &request) != nil {
 				continue
 			}
+			request.asked = received.Add(-message.waited())
 			// A container image may call other functions. Its own function would
 			// hold a slot that they need, so events of images have their own. There
 			// are more than events, so the ones that run can ask for their answers.
@@ -458,7 +460,7 @@ type functionRequest struct {
 	Body        []byte      `json:"body"`
 	Stored      bool        `json:"stored"`
 	crowded     bool        // too many events of container images wait
-	sent        time.Time
+	asked       time.Time   // by the clock of this process
 }
 
 // functionReply has the form that the Lambda runtime expects from its host.
@@ -493,7 +495,6 @@ func (e *functionEgress) answer(region, sender string, sent time.Time, request f
 	if err != nil {
 		return ""
 	}
-	request.sent = sent
 	folder := sender + "/" + request.ID + "/"
 	if request.Stored {
 		request.Body, err = e.object(ctx, region, http.MethodGet, folder+"request", nil)
@@ -617,7 +618,7 @@ func (e *functionEgress) send(ctx context.Context, region string, caller roleCal
 			return refusedReply("failed", "%d requests for container images wait already", cap(e.images.slots))
 		}
 		// The stand-in's patience also covers the time before this process took the request.
-		ctx, cancel := context.WithDeadline(ctx, request.sent.Add(imageAnswerTime))
+		ctx, cancel := context.WithDeadline(ctx, request.asked.Add(imageAnswerTime))
 		defer cancel()
 		return e.images.serve(ctx, region, caller, request, target.Path)
 	}

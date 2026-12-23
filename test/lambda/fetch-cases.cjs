@@ -622,6 +622,11 @@ const streams = {
     const reader = source.getReader();
     return [String(result), events.filter(([name]) => name === "cancel"), await reader.read(), await reader.closed ?? "closed", ...await outcomes(() => controller.enqueue(1), () => source.locked)];
   },
+  "cancel reaches the source while its last chunk waits": async () => {
+    const reasons = [];
+    await new ReadableStream({start(controller) { controller.enqueue("a"); controller.close(); }, cancel(reason) { reasons.push(reason); }}).cancel("why");
+    return reasons;
+  },
   "cancel ends the reads that wait": async () => {
     const events = [];
     const [source] = watched(events, {}, {highWaterMark: 0});

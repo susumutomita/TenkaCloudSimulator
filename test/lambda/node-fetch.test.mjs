@@ -386,7 +386,7 @@ test("addresses are right with the emulator's URL", async () => {
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const host = `127.0.0.1:${server.address().port}`;
-  const texts = ["https://x.example", "https://x.example/a/b/..", "https://x.example/a/b/.", "HTTPS://X.Example:443/a b/\u00e9?b=c=d&a=1&b=%20+ \u3042#p", "http://x.example:80/a/./b/../../c/..?", "http://x.example:81/..", "https://x.example/%7Ea?q=\"<>#\u00e9", "https://x.example/a/%2e%2E/b/.%2e/%2e/c/%2E./d?%2e%2e/#%2e", "https://x.example/a/b/%2e%2e", "https://x.example/a/%2E", "https://x.example/%2e%2e%2e/%2ea/a%2e%2e/...", "\0 \u001fhttps://x.example/a\u001f \0"];
+  const texts = ["https://x.example", "https://x.example/a/b/..", "https://x.example/a/b/.", "HTTPS://X.Example:443/a b/\u00e9?b=c=d&a=1&b=%20+ \u3042#p", "http://x.example:80/a/./b/../../c/..?", "http://x.example:81/..", "https://x.example/%7Ea?q=\"<>#\u00e9", "https://x.example/a/%2e%2E/b/.%2e/%2e/c/%2E./d?%2e%2e/#%2e", "https://x.example/a/b/%2e%2e", "https://x.example/a/%2E", "https://x.example/%2e%2e%2e/%2ea/a%2e%2e/...", "https://x.example/!\"$&'()*+,-.:;<=>@[]^_`{|}~?!\"$&'()*+,-./:;<=>?@[\\]^_`{|}~#!\"#$&'()*+,-./:;<=>?@[\\]^_`{|}~", "\0 \u001fhttps://x.example/a\u001f \0"];
   const joined = ["next", "http:/abs", "http:next", "/abs?q", "?a=b=c&d", "../../up", `//${host}/other`, `http://${host}/a?b`, "#part", "", "\\abs\\..\\c?d\\e", "%2e%2e/a/.%2E/%2e", "a\\b", "http:\\abs", `/\\${host}/other`, `\\\\${host}\\other`, `http:\\\\${host}\\a?b\\c`];
   globalThis.URL = PlainURL;
   try {
@@ -400,8 +400,8 @@ test("addresses are right with the emulator's URL", async () => {
       const response = await fetch(start, {redirect: ["#part", ""].includes(to) ? "manual" : "follow"});
       if (response.status === 200) assert.deepEqual([response.url, await response.text()], [new native(to, start).href, new native(to, start).href.slice(`http://${host}`.length)]);
     }
-    const {url} = await fetch(`http://${host}/dir/page?to=${encodeURIComponent(`//u:p@${host}/dir/page?to=next`)}`, {mode: "same-origin"});
-    assert.equal(url, `http://u:p@${host}/dir/next`);
+    const {url} = await fetch(`http://${host}/dir/page?to=${encodeURIComponent(`//{u}:'p'@${host}/dir/page?to=next`)}`, {mode: "same-origin"});
+    assert.equal(url, new native(`http://{u}:'p'@${host}/dir/next`).href);
     await assert.rejects(fetch(`http://${host}/dir/page?to=${encodeURIComponent("#part")}`), error => error.cause.message === "redirect count exceeded");
   } finally {
     globalThis.URL = native;

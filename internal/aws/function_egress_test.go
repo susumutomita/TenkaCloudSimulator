@@ -223,12 +223,12 @@ func parsedMessage(t *testing.T, message string) (request functionRequest) {
 
 // deliver puts a message of a sender in the queue, as SQS records it.
 func (c *egressCloud) deliver(sender, message string) {
-	c.deliverSent(sender, message, time.Now())
+	c.deliverSent(sender, message, time.Now(), time.Now())
 }
 
-func (c *egressCloud) deliverSent(sender, message string, sent time.Time) {
+func (c *egressCloud) deliverSent(sender, message string, sent, received time.Time) {
 	c.locked(func() {
-		c.waiting[egressName] = append(c.waiting[egressName], map[string]any{"Body": message, "ReceiptHandle": "h", "Attributes": map[string]string{"SenderId": sender, "SentTimestamp": strconv.FormatInt(sent.UnixMilli(), 10)}})
+		c.waiting[egressName] = append(c.waiting[egressName], map[string]any{"Body": message, "ReceiptHandle": "h", "Attributes": map[string]string{"SenderId": sender, "SentTimestamp": strconv.FormatInt(sent.UnixMilli(), 10), "ApproximateFirstReceiveTimestamp": strconv.FormatInt(received.UnixMilli(), 10)}})
 	})
 }
 
@@ -530,7 +530,7 @@ func TestFunctionEgressServesFunctionsOnly(t *testing.T) {
 				})
 				continue
 			}
-			c.deliverSent(sender, message, test.sent)
+			c.deliverSent(sender, message, test.sent, test.sent)
 			if reply := c.reply(sender, testEnvironment); (reply.Status == http.StatusOK) != test.served || !test.served && (reply.Refused != "failed" || !strings.Contains(reply.Detail, "policies, tags or MFA")) {
 				t.Errorf("%s: %+v", name, reply)
 			}
@@ -580,29 +580,37 @@ func TestFunctionEgressSendsAtMostOnce(t *testing.T) {
 // A question of a stand-in can wait behind other requests. The function still
 // gets the answer in time, and never misses a result that is there.
 func TestAQuestionAboutAnImageThatWaited(t *testing.T) {
+	var unknown queuedMessage
+	if unknown.Attributes.SentTimestamp = "1766500000000"; unknown.waited() != 0 {
+		t.Errorf("without the time of the receipt: %v", unknown.waited())
+	}
 	c := newEgressCloud(t)
 	egress := egressRoutes(t, c, http.NotFoundHandler(), nil)
 	for name, test := range map[string]struct {
 		waited      time.Duration
+		ahead       time.Duration // the clock of the emulator
 		ended       bool
 		least, most time.Duration
 		want        string
 	}{
-		"most of the time": {imageAnswerTime - time.Second, false, 800 * time.Millisecond, 10 * time.Second, `{"running":true}`},
-		"all the time":     {imageAnswerTime + time.Second, false, 0, 10 * time.Second, `{"running":true}`},
-		"a result":         {imageAnswerTime + time.Second, true, 0, 10 * time.Second, `{"payload":"high tide"}`},
+		"most of the time": {imageAnswerTime - time.Second, 0, false, 800 * time.Millisecond, 10 * time.Second, `{"running":true}`},
+		"a slow clock":     {imageAnswerTime - time.Second, -time.Minute, false, 800 * time.Millisecond, 10 * time.Second, `{"running":true}`},
+		"a fast clock":     {imageAnswerTime - time.Second, time.Minute, false, 800 * time.Millisecond, 10 * time.Second, `{"running":true}`},
+		"all the time":     {imageAnswerTime + time.Second, 0, false, 0, 10 * time.Second, `{"running":true}`},
+		"a result":         {imageAnswerTime + time.Second, 0, true, 0, 10 * time.Second, `{"payload":"high tide"}`},
 	} {
 		for range 10 {
 			call := &imageCall{done: make(chan struct{}), taken: make(chan struct{}), answer: imageAnswer{Payload: []byte(`"high tide"`)}}
 			if test.ended {
 				close(call.done)
 			}
-			egress.images = &FunctionContainers{ctx: t.Context(), change: make(chan struct{}), calls: map[string]*imageCall{"us-east-1 AROATESTROLE0001 reports-export event-1": call}}
+			egress.images = &FunctionContainers{ctx: t.Context(), slots: make(chan struct{}, 1), change: make(chan struct{}), calls: map[string]*imageCall{"us-east-1 AROATESTROLE0001 reports-export event-1": call}}
 			begun := time.Now()
-			egress.answer("us-east-1", egressTestSender, begun.Add(-test.waited), parsedMessage(t, testMessage(func(m map[string]any) {
+			c.deliverSent(egressTestSender, testMessage(func(m map[string]any) {
 				m["method"], m["url"], m["body"] = "POST", "https://"+provision.ImageHost+"/wait", []byte(`{"id":"event-1"}`)
-			})))
-			took, reply := time.Since(begun), c.reply(egressTestSender, testEnvironment)
+			}), begun.Add(test.ahead-test.waited), begun.Add(test.ahead))
+			reply := c.reply(egressTestSender, testEnvironment)
+			took := time.Since(begun)
 			if took < test.least || took > test.most || string(reply.Body) != test.want {
 				t.Fatalf("%s: %s after %v: %+v", name, reply.Body, took, reply)
 			}
