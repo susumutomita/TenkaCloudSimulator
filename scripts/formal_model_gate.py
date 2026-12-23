@@ -8783,6 +8783,7 @@ REQUIRED_MUTANTS['DlmScheduleEvaluation'] = {
     'CollapseUnitStep',
 }
 REQUIRED_SOURCE_SCOPES['DlmScheduleEvaluation'] = {
+    'internal/aws/catalog/cron.go',
     'internal/aws/catalog/dlm_schedule.go',
     'internal/aws/catalog/services_management.go',
     'internal/server/dlm_schedule.go',

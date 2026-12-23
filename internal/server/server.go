@@ -284,6 +284,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	var gateway *aws.Gateway
 	catalogConfig.LatticeLambda = aws.LatticeLambda(func() *aws.Gateway { return gateway })
 	catalogConfig.AppSyncLambda = aws.AppSyncLambda(func() *aws.Gateway { return gateway })
+	catalogConfig.Scheduler = aws.SchedulerTargets(func() *aws.Gateway { return gateway })
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay
 	catalogConfig.SavingsPlans = options.SavingsPlans
 	catalogConfig.DevOpsGuru = options.DevOpsGuru
@@ -535,6 +536,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		firehoseDone = make(chan struct{})
 		go func() { defer close(firehoseDone); catalogEngine.RunFirehoseDelivery(healthContext) }()
 	}
+	schedulesDone := make(chan struct{})
+	go func() { defer close(schedulesDone); catalogEngine.RunSchedules(healthContext) }()
 	scalingDone := make(chan struct{})
 	go func() { defer close(scalingDone); applicationScaling.Run(healthContext) }()
 	var notificationsDone chan struct{}
@@ -553,6 +556,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		if firehoseDone != nil {
 			<-firehoseDone
 		}
+		<-schedulesDone
 		<-scalingDone
 		if notificationsDone != nil {
 			<-notificationsDone

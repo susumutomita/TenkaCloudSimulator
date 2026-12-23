@@ -96,7 +96,8 @@ type Op struct {
 	// ListRequiresWildcard marks a list action whose IAM resource must be "*".
 	ListRequiresWildcard bool
 	// EveryParent lists the children of every parent in the Region, for an
-	// official list of child resources whose request names no parent.
+	// official list of child resources whose request names no parent, or names
+	// one only as a filter (Parent).
 	EveryParent bool
 	// Keep reports whether a list request selects a stored document, for a
 	// filter Filters cannot express. Accept names the members it reads.
@@ -284,6 +285,10 @@ type Resource struct {
 	// than its request). Resource Explorer and the shared tag operations then
 	// treat the row as missing. It must not change the row.
 	Gone func(q *request, db querier, r row) (bool, error)
+	// BuiltIn names the resources of this kind that every Region has without a
+	// create, such as the default schedule group. They are stored like any
+	// other; the kind has no parent and its operations must not delete them.
+	BuiltIn []string
 	// Cascade deletes children with this resource; otherwise deletion with
 	// live children is refused.
 	Cascade bool

@@ -3731,6 +3731,20 @@
     "TagResource",
     "UntagResource"
   ],
+  "scheduler": [
+    "CreateSchedule",
+    "CreateScheduleGroup",
+    "DeleteSchedule",
+    "DeleteScheduleGroup",
+    "GetSchedule",
+    "GetScheduleGroup",
+    "ListScheduleGroups",
+    "ListSchedules",
+    "ListTagsForResource",
+    "TagResource",
+    "UntagResource",
+    "UpdateSchedule"
+  ],
   "security-ir": [
     "CancelMembership",
     "CloseCase",

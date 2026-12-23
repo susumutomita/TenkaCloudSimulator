@@ -122,6 +122,11 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	for _, res := range q.b.spec.Resources {
+		if err := q.provideBuiltIn(res); err != nil {
+			return nil, err
+		}
+	}
 	if q.b.spec.Model == "appsync" {
 		if err := q.appSyncPreflight(); err != nil {
 			return nil, err
@@ -736,7 +741,7 @@ func (q *request) formatARN(res *Resource, id, name string, parent *row) string 
 
 // parentRow resolves the parent identified by the operation's parent member.
 func (q *request) parentRow(res *Resource) (*row, error) {
-	if res.Parent == "" || q.op.EveryParent {
+	if res.Parent == "" || q.op.EveryParent && q.input[q.op.Parent] == nil {
 		return nil, nil
 	}
 	if q.owner != nil {
@@ -1633,6 +1638,33 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	return q.output(r, parent), nil
 }
 
+// provideBuiltIn stores the BuiltIn resources of a kind that the Region of the
+// request does not hold yet.
+func (q *request) provideBuiltIn(res *Resource) error {
+	if len(res.BuiltIn) == 0 {
+		return nil
+	}
+	return q.commit(func(tx *sql.Tx) error {
+		for _, name := range res.BuiltIn {
+			r := row{Service: q.b.spec.Model, Region: q.region, Kind: res.Kind, ID: name, Name: name, Tags: map[string]string{}}
+			r.ARN = q.formatARN(res, r.ID, r.Name, nil)
+			if exists, err := nameTaken(tx, r.Service, r.Region, r.Kind, "", name); err != nil {
+				return err
+			} else if exists {
+				continue
+			}
+			r.Document = map[string]any{res.ARNMember: r.ARN, res.NameMember: name}
+			for member, value := range res.Generate {
+				r.Document[member] = q.generated(value, r, nil)
+			}
+			if err := insertNewResource(tx, res, &r, nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // member is the stored member that a request member writes.
 func (res *Resource) member(key string) string {
 	if alias, ok := res.Aliases[key]; ok {
@@ -2326,7 +2358,7 @@ func (q *request) list() (map[string]any, error) {
 	var rows []row
 	if q.op.EveryRegion {
 		rows, err = listKind(q.readStore(), q.b.spec.Model, res.Kind)
-	} else if q.op.EveryParent {
+	} else if q.op.EveryParent && parent == nil {
 		rows, err = listRegion(q.readStore(), q.b.spec.Model, q.region, res.Kind)
 	} else {
 		rows, err = list(q.readStore(), q.b.spec.Model, q.region, res.Kind, parentID(parent))

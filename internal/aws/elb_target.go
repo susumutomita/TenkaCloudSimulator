@@ -280,17 +280,12 @@ func (g *Gateway) runLambda(ctx context.Context, region, name string, event []by
 	if err = permit(tx); err != nil {
 		return none, err
 	}
-	var data string
-	err = tx.QueryRowContext(ctx, "SELECT document FROM aws_lambda_functions WHERE region=? AND name=?", region, name).Scan(&data)
+	saved, err := lambdaSavedFunction(ctx, tx, region, name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return none, errLambdaMissing
 	}
 	if err != nil {
 		return none, err
-	}
-	var saved LambdaFunction
-	if err = json.Unmarshal([]byte(data), &saved); err != nil || saved.Name != name || saved.Region != region {
-		return none, errELBInternal
 	}
 	if err = iamExecutionRole(ctx, tx, saved.Role); err != nil {
 		return none, err
@@ -310,7 +305,7 @@ func (g *Gateway) runLambda(ctx context.Context, region, name string, event []by
 	if err != nil {
 		return none, errELBInternal
 	}
-	result, err := runner.Run(guest, pythonruntime.Invocation{Exchange: g.lambdaExchange(saved, region), Modules: lambdaSDKFiles(), Code: saved.Code, Handler: saved.Handler, Event: event, Environment: saved.Environment, Context: map[string]string{"function_name": saved.Name, "function_version": "$LATEST", "invoked_function_arn": lambdaARN(region, name)}, Timeout: timeout})
+	result, err := runner.Run(guest, g.savedInvocation(saved, event, timeout))
 	if err != nil && bounded && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 		return none, errELBTargetTimeout // The health check timeout, not the function's own.
 	}
@@ -318,6 +313,25 @@ func (g *Gateway) runLambda(ctx context.Context, region, name string, event []by
 		return none, errLambdaStopped
 	}
 	return result, nil
+}
+
+// lambdaSavedFunction reads a function in the caller's transaction. A function
+// that does not exist is sql.ErrNoRows.
+func lambdaSavedFunction(ctx context.Context, tx *sql.Tx, region, name string) (LambdaFunction, error) {
+	var data string
+	if err := tx.QueryRowContext(ctx, "SELECT document FROM aws_lambda_functions WHERE region=? AND name=?", region, name).Scan(&data); err != nil {
+		return LambdaFunction{}, err
+	}
+	var saved LambdaFunction
+	if err := json.Unmarshal([]byte(data), &saved); err != nil || saved.Name != name || saved.Region != region {
+		return LambdaFunction{}, errors.New("stored Lambda function is corrupt; preserved for explicit repair")
+	}
+	return saved, nil
+}
+
+// savedInvocation runs a saved function under its own execution role.
+func (g *Gateway) savedInvocation(saved LambdaFunction, event []byte, timeout time.Duration) pythonruntime.Invocation {
+	return pythonruntime.Invocation{Exchange: g.lambdaExchange(saved, saved.Region), Modules: lambdaSDKFiles(), Code: saved.Code, Handler: saved.Handler, Event: event, Environment: saved.Environment, Context: map[string]string{"function_name": saved.Name, "function_version": "$LATEST", "invoked_function_arn": lambdaARN(saved.Region, saved.Name)}, Timeout: timeout}
 }
 
 func elbPlainError(w http.ResponseWriter, status int, reason string) {

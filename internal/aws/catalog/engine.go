@@ -84,6 +84,9 @@ type Config struct {
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
 	EventQueueSend func(ctx context.Context, tx *sql.Tx, region, queue, body string) (string, error)
+	// Scheduler lets EventBridge Scheduler assume execution roles and invoke
+	// the native targets. nil refuses creating and updating schedules.
+	Scheduler *SchedulerTargets
 	// SocialEventPublish publishes one AWS End User Messaging Social event on a
 	// Standard SNS topic whose policy allows the service to publish, inside the
 	// caller's transaction, and returns the SNS message ID. A topic that cannot
@@ -375,6 +378,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == "events" {
 			if _, err := db.Exec(eventsSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "scheduler" {
+			if _, err := db.Exec(schedulerSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -1216,7 +1224,7 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if op.Failures != "" && (model.Shapes[official.Output] == nil || model.shape(official.Output).Members[op.Failures].Shape == "" || op.Names == "") {
 			return nil, fmt.Errorf("catalog %s operation %s reports failures in a missing output member", spec.Model, op.Name)
 		}
-		if res := spec.resource(op.Resource); res != nil && (res.Parent != "" && op.Parent == "") != op.EveryParent || op.EveryParent && op.Kind != List {
+		if res := spec.resource(op.Resource); res != nil && res.Parent != "" && op.Parent == "" && !op.EveryParent || op.EveryParent && (op.Kind != List || res == nil || res.Parent == "") {
 			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member, or to list every parent", spec.Model, op.Name)
 		}
 		if err := bindChildren(spec, model, op, input); err != nil {
