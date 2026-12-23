@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"syscall"
 )
 
 // Limits of the parts of an image that are read into memory.
@@ -194,9 +195,10 @@ func (i *functionImage) load(ctx context.Context, engine string) error {
 		return errors.New("the container engine does not start")
 	}
 	err = i.archive(ctx, input)
-	if err != nil {
+	if err != nil && !errors.Is(err, syscall.EPIPE) {
 		// A half image must not look like a whole one, so the engine ends before
-		// its input does.
+		// its input does. An engine that closed its input sees no end, and may
+		// not have said why yet.
 		_ = process.Process.Kill()
 	}
 	_ = input.Close()
@@ -243,7 +245,7 @@ func (i *functionImage) archive(ctx context.Context, out io.Writer) error {
 		err = write(layers[n], layer.Size, io.TeeReader(response.Body, sum))
 		_ = response.Body.Close()
 		if err != nil {
-			return errors.New("a layer of it cannot be copied: " + err.Error())
+			return fmt.Errorf("a layer of it cannot be copied: %w", err)
 		}
 		if "sha256:"+hex.EncodeToString(sum.Sum(nil)) != layer.Digest {
 			return errors.New("a layer of it is damaged")

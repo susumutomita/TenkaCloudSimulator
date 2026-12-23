@@ -9,8 +9,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -158,6 +160,29 @@ func TestTheImageOfAFunction(t *testing.T) {
 	}
 	image.emulator = &localEmulator{host: "127.0.0.1:1", transport: http.DefaultTransport.(*http.Transport).Clone()}
 	if _, err := image.get(t.Context(), "manifests/low"); err == nil || !strings.Contains(err.Error(), "does not answer") {
+		t.Errorf("%v", err)
+	}
+}
+
+// Docker closes its input before it says why it cannot load an image.
+func TestTheReasonOfAnEngineThatStopsToRead(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake engine is a POSIX shell script")
+	}
+	layer, settings := make([]byte, 1<<20), []byte(`{"architecture":"arm64"}`) // more than a pipe holds
+	part := func(data []byte) imagePart {
+		return imagePart{Digest: fmt.Sprintf("sha256:%x", sha256.Sum256(data)), Size: int64(len(data))}
+	}
+	emulator := tideEmulator(t, tideRegistry+"/tides", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(layer) })
+	image := functionImage{emulator: emulator, repository: "tides", digest: part(nil).Digest, settings: settings, config: part(settings), layers: []imagePart{part(layer)}}
+	engine := filepath.Join(t.TempDir(), "engine")
+	syscall.ForkLock.RLock() // see functionEngine
+	err := os.WriteFile(engine, []byte("#!/bin/sh\nexec 0<&-; sleep 0.1; echo 'no space left' >&2; exit 1\n"), 0o700)
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := image.load(t.Context(), engine); err == nil || err.Error() != "the container engine cannot load it: no space left" {
 		t.Errorf("%v", err)
 	}
 }
