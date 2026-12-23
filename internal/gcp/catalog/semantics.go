@@ -247,7 +247,13 @@ func (q *request) mutate(apply func(*sql.Tx) (any, error)) (any, error) {
 		// An operation that waited then may have ended since.
 		if op, _ := out.(map[string]any); op["done"] == false {
 			err := tx.QueryRow("SELECT document FROM gcp_catalog_operations WHERE name=?", op["name"]).Scan(&stored)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			if errors.Is(err, sql.ErrNoRows) {
+				// Only an ended operation leaves the log, and one that waited ends with its resource.
+				op["done"], op["error"] = true, map[string]any{"code": codeAborted, "message": withdrawn}
+				op["metadata"].(map[string]any)["statusMessage"] = withdrawn
+				return out, nil
+			}
+			if err != nil {
 				return nil, err
 			}
 			clear(op)
@@ -354,12 +360,13 @@ func RecordOperation(tx *sql.Tx, api, name, scope string, op map[string]any) err
 	return exactlyOne(tx.Exec("INSERT INTO gcp_catalog_operations VALUES(?,?,?,?,?)", api, name, scope, mustJSON(op), seq))
 }
 
+const withdrawn = "The resource was deleted before this operation could finish."
+
 // withdraw ends the operations that wait for a deleted resource or for one
 // below it. Each takes a new place in the sequence, as its end is news: in its
 // old place a full operation log would drop it before anyone reads the end.
 func (q *request) withdraw(tx *sql.Tx, api, name string) error {
-	const message = "The resource was deleted before this operation could finish."
-	failure, now := mustJSON(map[string]any{"code": codeAborted, "message": message}), q.now().Format(time.RFC3339Nano)
+	failure, now := mustJSON(map[string]any{"code": codeAborted, "message": withdrawn}), q.now().Format(time.RFC3339Nano)
 	for {
 		var operation string
 		err := tx.QueryRow("SELECT operation FROM gcp_catalog_waiting WHERE api=? AND (resource=? OR resource LIKE ? ESCAPE '\\') LIMIT 1", api, name, escapeLike(name)+"/%").Scan(&operation)
@@ -373,7 +380,7 @@ func (q *request) withdraw(tx *sql.Tx, api, name string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec("UPDATE gcp_catalog_operations SET seq=?, document=json_set(document, '$.done', json('true'), '$.error', json(?), '$.metadata.endTime', ?, '$.metadata.statusMessage', ?) WHERE name=?", seq, failure, now, message, operation); err != nil {
+		if _, err := tx.Exec("UPDATE gcp_catalog_operations SET seq=?, document=json_set(document, '$.done', json('true'), '$.error', json(?), '$.metadata.endTime', ?, '$.metadata.statusMessage', ?) WHERE name=?", seq, failure, now, withdrawn, operation); err != nil {
 			return err
 		}
 		if err := exactlyOne(tx.Exec("DELETE FROM gcp_catalog_waiting WHERE operation=?", operation)); err != nil {

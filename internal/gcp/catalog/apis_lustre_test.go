@@ -115,5 +115,10 @@ func TestManagedLustreInstancesWaitForAFileSystem(t *testing.T) {
 	h.ok("DELETE", instance, nil)
 	says(h.call("owner", "GET", operation, nil), 200, `"done":true`, `"error":{"code":10`, "deleted before")
 	says(h.call("owner", "POST", create+"scratch"+id, lustreBody(nil)), 200, `"done":true`, "deleted before")
+	// The log may drop it now; a repeated request still learns that it ended.
+	if _, err := h.engine.store.db.Exec("DELETE FROM gcp_catalog_operations WHERE name=?", created.body["name"]); err != nil {
+		t.Fatal(err)
+	}
+	says(h.call("owner", "POST", create+"scratch"+id, lustreBody(nil)), 200, `"done":true`, `"error":{"code":10`, `"statusMessage":"The resource was deleted before`)
 	says(h.call("owner", "GET", instance, nil), 404)
 }
