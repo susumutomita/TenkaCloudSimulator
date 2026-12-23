@@ -692,7 +692,7 @@
     },
     {
       "path": "internal/aws/function_containers.go",
-      "sha256": "3fe54a931e8ed2399a8a258d1d1c18f6d728ddd7d009f927afffec56018b0941",
+      "sha256": "725b1d23c5f87a75728ed752d8b3e4fbfb07df7a074be28ce4a99768f9258489",
       "disposition": "modeled",
       "reason": "Runs the image of a prepared function in a local container with the session of its role, within limits, and removes it.",
       "models": [
@@ -718,7 +718,7 @@
     },
     {
       "path": "internal/aws/function_containers_test.go",
-      "sha256": "16fda6b99977524a1da5c3be066372cbb2ea5bdf0f62a7cad25056745a347499",
+      "sha256": "0b0d6ddbeb08b0badf6d13bdf05b2e89afcb759c8881d58e44b29343c017d639",
       "disposition": "modeled",
       "reason": "Exercises the containers, limits, timeouts and removal of image functions with a fake engine.",
       "models": [
@@ -744,7 +744,7 @@
     },
     {
       "path": "internal/aws/function_egress.go",
-      "sha256": "b8467bf58057839be709b36b399eae4a3ca3299278780d5637afe199a480109f",
+      "sha256": "66cdde1b85abde049616ee54f39c9b8600e806b3c3b35d73fad30e78644e42fb",
       "disposition": "modeled",
       "reason": "Takes the events of image functions from the same queue as outgoing requests, after the same check of the sender.",
       "models": [
