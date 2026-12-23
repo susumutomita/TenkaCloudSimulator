@@ -87,7 +87,7 @@ In AWS an organizational unit is registered by enabling `AWSControlTowerBaseline
 | [EnableBaseline](https://docs.aws.amazon.com/controltower/latest/APIReference/API_EnableBaseline.html) | Registers a unit, and stores one child enabled baseline for each member account that is directly in it. Tags are stored on the enabled baseline of the unit. |
 | [GetEnabledBaseline](https://docs.aws.amazon.com/controltower/latest/APIReference/API_GetEnabledBaseline.html) | The enabled baseline of a unit or an account, with its parameters. |
 | [ListEnabledBaselines](https://docs.aws.amazon.com/controltower/latest/APIReference/API_ListEnabledBaselines.html) | Units in creation order; member accounts too with `includeChildren`, or when `filter.targetIdentifiers` is given. The five filters of the pinned model apply. `maxResults` 5 to 100, default 100 (simulator choice). |
-| [UpdateEnabledBaseline](https://docs.aws.amazon.com/controltower/latest/APIReference/API_UpdateEnabledBaseline.html) | Replaces the version and, when given, the parameters (what is left out stays, simulator choice), and enrolls the accounts that are in the unit now. |
+| [UpdateEnabledBaseline](https://docs.aws.amazon.com/controltower/latest/APIReference/API_UpdateEnabledBaseline.html) | Replaces the version and, when given, the parameters (what is left out stays, except as described below, simulator choice), and enrolls the accounts that are in the unit now. |
 | [ResetEnabledBaseline](https://docs.aws.amazon.com/controltower/latest/APIReference/API_ResetEnabledBaseline.html) | Enrolls the accounts that are in the unit now. |
 | [DisableBaseline](https://docs.aws.amazon.com/controltower/latest/APIReference/API_DisableBaseline.html) | Deregisters the unit: removes its record, its tags and the records of accounts that had left it. |
 | [GetBaselineOperation](https://docs.aws.amazon.com/controltower/latest/APIReference/API_GetBaselineOperation.html) | One operation of the Region, for 90 days. |
@@ -101,10 +101,11 @@ In AWS an organizational unit is registered by enabling `AWSControlTowerBaseline
 - A landing zone has its home Region in the request Region and includes the AWS Config integration: always in version 3, with `config` enabled in version 4.0. AWS also expects the landing zone to be ready. Here such a landing zone is always `FAILED`, so its status is not a condition.
 - `baselineIdentifier` is `AWSControlTowerBaseline` of the Region. The simulator enables no other baseline; an unknown one answers `ResourceNotFoundException`.
 - `baselineVersion` is `3.0` for landing zone 3.1, `4.0` for 3.2 and 3.3, and `5.0` for 4.0. An update may keep the version the unit has.
-- When the landing zone enables `accessManagement`, `parameters` holds `IdentityCenterEnabledBaselineArn` with the ARN of the enabled `IdentityCenterBaseline`, which `ListEnabledBaselines` returns (status `FAILED`, target the management account). Otherwise there are no parameters.
+- When the landing zone enables `accessManagement`, `parameters` holds `IdentityCenterEnabledBaselineArn` with the ARN of the enabled `IdentityCenterBaseline`, which `ListEnabledBaselines` returns (status `FAILED`, target the management account). Otherwise there are no parameters; when the landing zone no longer enables `accessManagement`, `UpdateEnabledBaseline` without `parameters` and `ResetEnabledBaseline` drop the stored ones (simulator choice).
 - The unit is not the Security unit or under it. The Security unit is the one that holds an account named by `securityRoles`, `centralizedLogging` or `config`, or in version 3 the top-level unit named by `organizationStructure.security.name`.
 - The parent of a nested unit is registered.
 - A child enabled baseline is not updated or reset by itself.
+- The enabled `IdentityCenterBaseline` is not updated, reset or disabled: the landing zone manages it through `accessManagement`.
 
 A second `EnableBaseline` on a unit answers `ConflictException`. So does `DisableBaseline` while the unit holds member accounts, a registered child unit or enabled controls (simulator choice: the guide shows an operation that fails), and on an account that is still in its unit.
 

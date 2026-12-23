@@ -74,13 +74,25 @@ var ctConsoleActions = map[string][]string{
 	"GetBaselineOperation": {"DescribeRegisterOrganizationalUnitOperation"},
 }
 
+// ctPreflight checks the older actions, and refuses to change the enabled
+// baseline that is part of the landing zone and has no row of its own.
 func ctPreflight(q *request) error {
 	for _, action := range ctConsoleActions[q.op.Name] {
 		if err := q.authorizeAction("controltower:"+action, "*"); err != nil {
 			return err
 		}
 	}
-	return nil
+	if q.op.Resource != ctEnabledBaseline.Kind || q.op.Kind != Update && q.op.Kind != Delete {
+		return nil
+	}
+	if err := q.authorize(q.identifier()); err != nil {
+		return err
+	}
+	zone, err := q.ctZone(q.e.store.db)
+	if err != nil || zone == nil || q.identifier() != ctIdentityCenter(zone) {
+		return err
+	}
+	return Failure("ValidationException", "The landing zone manages this enabled IdentityCenterBaseline. Change accessManagement in the manifest of the landing zone instead.")
 }
 
 // ctInherited reports the row of a member account.
@@ -95,7 +107,7 @@ func ctNotInherited(_ *request, target row, _ *row) error {
 }
 
 // ctZone returns the landing zone whose home Region is the request's, or nil.
-func (q *request) ctZone(tx *sql.Tx) (*row, error) {
+func (q *request) ctZone(tx querier) (*row, error) {
 	rows, err := listRegion(tx, q.b.spec.Model, q.region, ctLandingZone.Kind)
 	if err != nil || len(rows) == 0 {
 		return nil, err
@@ -201,11 +213,15 @@ func (q *request) ctMayGovern(tx *sql.Tx, r *row) error {
 	if wanted := r.Document["baselineVersion"]; wanted != newest && wanted != previous.Document["baselineVersion"] {
 		return refuse("Landing zone version %s needs AWSControlTowerBaseline version %s.", version, newest)
 	}
+	arn := ctIdentityCenter(zone)
+	if arn == "" && q.input["parameters"] == nil {
+		delete(r.Document, "parameters") // Stored while the landing zone had accessManagement.
+	}
 	if q.op.Name == "ResetEnabledBaseline" {
 		return nil
 	}
 	given, _ := r.Document["parameters"].([]any)
-	if arn := ctIdentityCenter(zone); arn == "" && len(given) > 0 {
+	if arn == "" && len(given) > 0 {
 		return refuse("The landing zone does not manage IAM Identity Center, so AWSControlTowerBaseline takes no parameters.")
 	} else if arn != "" && !reflect.DeepEqual(given, []any{map[string]any{"key": "IdentityCenterEnabledBaselineArn", "value": arn}}) {
 		return refuse("The landing zone manages IAM Identity Center, so parameters must hold IdentityCenterEnabledBaselineArn with the value %s and nothing else.", arn)

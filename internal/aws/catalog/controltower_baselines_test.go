@@ -103,6 +103,7 @@ func TestEnabledBaselinesFollowTheOrganization(t *testing.T) {
 		t.Errorf("enrolled in the new unit: %v", got)
 	}
 	call("update-enabled-baseline", object{"enabledBaselineIdentifier": made["arn"], "baselineVersion": "4.0"}, 400, "ValidationException")
+	call("disable-baseline", object{"enabledBaselineIdentifier": center["arn"]}, 400, "ValidationException") // part of the landing zone
 	move(2, f.ou, f.root)
 	call("disable-baseline", unit, 409, "ConflictException") // registered child unit
 	move(1, f.child, f.root)
@@ -111,7 +112,12 @@ func TestEnabledBaselinesFollowTheOrganization(t *testing.T) {
 	if got := governed(); got != "" {
 		t.Errorf("after both units were disabled: %s", got)
 	}
-	call("enable-baseline", with(enable(f.ou)), 200, "")
+	unit["enabledBaselineIdentifier"] = call("enable-baseline", with(enable(f.ou)), 200, "")["arn"]
+	call("update-landingzone", object{"landingZoneIdentifier": zone["arn"], "version": "4.0", "manifest": object{"config": integration, "securityRoles": integration, "accessManagement": object{"enabled": false}}}, 200, "")
+	call("update-enabled-baseline", object{"enabledBaselineIdentifier": unit["enabledBaselineIdentifier"], "baselineVersion": "5.0"}, 200, "")
+	if got := call("get-enabled-baseline", unit, 200, "")["enabledBaselineDetails"].(object); got["parameters"] != nil {
+		t.Errorf("parameters without accessManagement: %v", got)
+	}
 	call("delete-landingzone", object{"landingZoneIdentifier": zone["arn"]}, 200, "")
 	if got := call("list-enabled-baselines", object{}, 200, "")["enabledBaselines"].([]any); len(got) != 0 {
 		t.Errorf("after the landing zone was deleted: %v", got)
