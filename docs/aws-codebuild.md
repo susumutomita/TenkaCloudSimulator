@@ -395,6 +395,6 @@ The service catalog page for CodeBuild keeps the generic project and report grou
 
 ## Official pages of the operations
 
-Operations that the sections above name without a link:
+Official pages of the bound operations that the sections above do not link:
 
 [BatchGetReportGroups](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_BatchGetReportGroups.html), [CreateReportGroup](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_CreateReportGroup.html), [DeleteReportGroup](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_DeleteReportGroup.html), [ListProjects](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_ListProjects.html), [ListReportGroups](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_ListReportGroups.html), [UpdateProject](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_UpdateProject.html), [UpdateReportGroup](https://docs.aws.amazon.com/codebuild/latest/APIReference/API_UpdateReportGroup.html).
