@@ -177,7 +177,8 @@ func (b *lifeBackend) answerStacks(w http.ResponseWriter, operation string, form
 			refuse("ChangeSetNotFound", "ChangeSet ["+change+"] does not exist")
 			return
 		}
-		if stack != lifeStack && stack != "Traffic" || change != "" && change != lifeChange && change != "New" {
+		named := stack == lifeStack || stack == "Traffic" || stack == "" && change == lifeChange // The ARN of a change set is enough.
+		if !named || change != "" && change != lifeChange && change != "New" {
 			b.t.Errorf("%s of another stack: %v", operation, form)
 		}
 	}

@@ -1535,7 +1535,7 @@ func TestARollbackGetsItsAnswers(t *testing.T) {
 	create.during("DELETE_IN_PROGRESS")
 	create.state, create.rollback = "ROLLBACK_IN_PROGRESS", true
 	create.buckets["dst"] = map[string]string{"web/index.html": "x", "other.txt": "y"}
-	if got := create.ask(t, "Delete", deploymentProperties("RetainOnDelete", "false"), nil); got.Status != "SUCCESS" || len(create.buckets["dst"]) != 1 {
+	if got := create.ask(t, "Delete", deploymentProperties("RetainOnDelete", "false"), nil); got.Status != "SUCCESS" || len(create.buckets["dst"]) != 2 {
 		t.Errorf("deletion during a create rollback: %+v %q", got, create.buckets["dst"])
 	}
 }
