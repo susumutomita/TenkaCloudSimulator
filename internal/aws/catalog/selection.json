@@ -315,7 +315,9 @@
   ],
   "artifact": [
     "GetAccountSettings",
+    "GetReport",
     "GetReportMetadata",
+    "GetTermForReport",
     "ListCustomerAgreements",
     "ListReports",
     "PutAccountSettings"

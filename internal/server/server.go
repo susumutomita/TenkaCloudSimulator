@@ -406,6 +406,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		mux.Handle(path, control)
 	}
 	mux.Handle(catalog.DiscoveryExportPath, discoveryExport(catalogEngine))
+	mux.HandleFunc(catalog.ArtifactDocumentPattern, catalogEngine.ServeArtifactDocument)
 	mux.HandleFunc("/_simulator/", serveLanding)
 	mux.Handle("/_simulator/cloudfront/distributions/", gateway)
 	mux.Handle(cognitoidp.PasswordIssuerPath, gateway)

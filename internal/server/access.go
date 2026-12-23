@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 )
 
@@ -159,6 +160,13 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Public product information is an exact asset allowlist. Host/origin checks
 	// above still apply; API paths and console authentication remain protected.
 	if isLandingPath(r.URL.Path) {
+		a.next.ServeHTTP(w, r)
+		return
+	}
+	// A document URL of AWS Artifact is its own credential, as a presigned URL
+	// is: the handler serves only what a seal of this process opens. The one
+	// path segment after the prefix reaches no other resource.
+	if seal, ok := strings.CutPrefix(r.URL.Path, catalog.ArtifactDocumentPath); ok && !strings.Contains(seal, "/") {
 		a.next.ServeHTTP(w, r)
 		return
 	}

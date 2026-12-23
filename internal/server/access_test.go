@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 func TestAccessIdentityAndTeamBoundary(t *testing.T) {
@@ -41,6 +43,12 @@ func TestAccessIdentityAndTeamBoundary(t *testing.T) {
 	for _, token := range []string{operator, issued.AccessToken} {
 		if got := request(b, "GET", "/", "", token, nil); got.Code != 401 {
 			t.Fatal("cross-team token accepted", got)
+		}
+	}
+	// Only a document URL of AWS Artifact, one segment, is its own credential.
+	for path, code := range map[string]int{catalog.ArtifactDocumentPath + "seal": 204, catalog.ArtifactDocumentPath + "seal/x": 401, "/_simulator/artifact/documents": 401} {
+		if got := request(a, "GET", path, "", "", nil); got.Code != code {
+			t.Fatalf("%s without a token: %d", path, got.Code)
 		}
 	}
 	got := request(a, "GET", "/", "", issued.AccessToken, nil)

@@ -37,6 +37,7 @@ import secrets
 import sys
 import tempfile
 import time
+import urllib.request
 
 from botocore.config import Config
 from botocore.exceptions import ClientError
@@ -156,6 +157,12 @@ def run_steps(team, fixture, steps, saved, called, token=None):
         for path, text in step.get('expect_utf8_bytes', {}).items():
             streamed = lookup(response, path)
             assert (streamed.read() if hasattr(streamed, 'read') else streamed) == text.encode('utf-8'), (step['op'], path)
+        for path, text in step.get('expect_download', {}).items():
+            # A document URL carries its own credential and stays on this team's listener.
+            target = lookup(response, path)
+            assert target.startswith(team.endpoint + '/'), (step['op'], path, target)
+            with urllib.request.urlopen(target, timeout=5) as document:
+                assert document.read() == text.encode('utf-8'), (step['op'], path)
         # Binary payloads built at run time are compared with the saved bytes.
         for path, name in step.get('expect_saved_bytes', {}).items():
             streamed = lookup(response, path)
