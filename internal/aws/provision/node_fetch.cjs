@@ -448,6 +448,8 @@ class Request {
     const signals = [init.signal === undefined ? from?.signal : init.signal].filter(signal => signal !== undefined && signal !== null);
     if (!signals.every(signal => signal instanceof AbortSignal)) throw new TypeError("The signal must be an AbortSignal");
     state.signal = AbortSignal.any(signals);
+    // The message is the one of Node.js. It does not check the mode of another Request.
+    if (init.mode !== undefined && state.mode === "no-cors" && !["GET", "HEAD", "POST"].includes(state.method)) throw new TypeError(`'${state.method} is unsupported in no-cors mode.`);
     state.headers = new Headers(init.headers === undefined ? from?.headers : init.headers);
     const given = init.body !== undefined && init.body !== null;
     if ((given || from?.body) && ["GET", "HEAD"].includes(state.method)) throw new TypeError("Request with GET/HEAD method cannot have body.");

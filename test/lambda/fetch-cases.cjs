@@ -356,6 +356,15 @@ const requests = {
     .map(init => () => new Request(address, init).method)),
   "Request init": () => outcomes(...[null, undefined, 1, "a", {redirect: undefined, method: undefined, body: undefined, signal: undefined, headers: undefined}].map(init => () => new Request(address, init).method)),
   "Request methods": () => ["get", "post", "Put", "delete", "head", "options", "patch", "PATCH", "purge"].map(method => new Request(address, {method}).method),
+  "Request without CORS has a simple method": async () => {
+    const mode = "no-cors", hidden = new Request(address, {mode});
+    const inits = ["get", "HEAD", "post", "put", "DELETE", "options", "patch", "PURGE"].map(method => ({mode, method}));
+    return Promise.all([
+      ...[...inits, {mode, method: "PUT", headers: {"a b": "1"}}].map(init => reason(() => new Request(address, init).method)), reason(() => new Request(new Request(address, {method: "PUT"}), {mode})),
+      ...[{method: "PUT"}, {method: "PUT", mode: "cors"}].map(init => reason(() => { const {mode, method} = new Request(hidden, init); return [mode, method]; })),
+      ...["PUT", "POST"].map(method => reason(async () => (await fetch("data:,x", {mode, method})).text())),
+    ]);
+  },
   "Request addresses": () => outcomes(...[new URL(address), new String(address), "HTTPS://X.example/a b#c", {toString: () => address}, "/p", "", "https://u:p@x.example/", "https://u@x.example/", "mailto:a@b"].map(input => () => new Request(input).url)),
   "Request with an address that is wrong": () => {
     try {
