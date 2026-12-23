@@ -237,19 +237,41 @@ func ParseStandIn(code string) (uri string, config ImageConfig, ok bool) {
 	return uri, note.ImageConfig, true
 }
 
+// standInNote reads the note in the code of a function in a prepared template.
+func standInNote(code any) (note imageNote, ok bool) {
+	join, _ := fields(fields(code)["ZipFile"])["Fn::Join"].([]any)
+	if len(join) != 2 {
+		return note, false
+	}
+	parts, _ := join[1].([]any)
+	if len(parts) == 0 {
+		return note, false
+	}
+	text, _ := parts[0].(string)
+	note, _, ok = readNote(text)
+	return note, ok
+}
+
+// HasStandIns reports a prepared template with a stand-in, at least under a
+// condition.
+func (t *Template) HasStandIns() bool {
+	found := false
+	_ = t.each([]string{functionType}, func(_, _ string, _, properties map[string]any) error {
+		eachBranch(properties["Code"], func(code any) {
+			_, ok := standInNote(code)
+			found = found || ok
+		})
+		return nil
+	})
+	return found
+}
+
 // Keep takes the pin of the stand-in that the stack has. CloudFormation does not
 // notice that a tag moved, so an update without a new name changes no image.
 func (f *ImageFunction) Keep(present *Template) {
 	eachBranch(fields(fields(present.resources[f.id])["Properties"])["Code"], func(code any) {
-		join, _ := fields(fields(code)["ZipFile"])["Fn::Join"].([]any)
-		if len(join) != 2 {
-			return
-		}
-		if parts, _ := join[1].([]any); len(parts) != 0 {
-			text, _ := parts[0].(string)
-			if note, _, ok := readNote(text); ok {
-				f.Pin = note.ImagePin
-			}
+		if note, ok := standInNote(code); ok {
+			f.Pin = note.ImagePin
 		}
 	})
 }

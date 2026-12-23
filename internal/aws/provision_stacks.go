@@ -187,11 +187,15 @@ func stackForm(body []byte) (url.Values, error) {
 	if !takesTemplate(form) {
 		return form, nil
 	}
-	previous := form.Get("UsePreviousTemplate")
-	if reused := previous != "" && !strings.EqualFold(previous, "false"); form.Get("StackName") == "" || form.Has("TemplateBody") && form.Has("TemplateURL") || reused && (form.Has("TemplateBody") || form.Has("TemplateURL")) {
+	if reused := reusesTemplate(form); form.Get("StackName") == "" || form.Has("TemplateBody") && form.Has("TemplateURL") || reused && (form.Has("TemplateBody") || form.Has("TemplateURL")) {
 		return nil, ssmFailure{"ValidationError", "Specify one StackName and only one of TemplateBody, TemplateURL and UsePreviousTemplate."}
 	}
 	return form, nil
+}
+
+func reusesTemplate(form url.Values) bool {
+	previous := form.Get("UsePreviousTemplate")
+	return previous != "" && !strings.EqualFold(previous, "false")
 }
 
 func takesTemplate(form url.Values) bool {
@@ -210,16 +214,26 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(source) == 0 || location == "" && len(source) > inlineTemplateLimit {
+	input, reused := inputOf(form), reusesTemplate(form)
+	if reused && input.update && len(input.given) != 0 {
+		if source, err = s.previousTemplate(ctx, region, stack); err != nil {
+			return nil, nil, ssmFailure{"ValidationError", err.Error()}
+		}
+	}
+	if len(source) == 0 || !reused && location == "" && len(source) > inlineTemplateLimit {
 		return body, nil, nil // UsePreviousTemplate, or a template that the emulator refuses
 	}
-	rendered, err := s.render(ctx, region, stack, source, inputOf(form))
+	rendered, err := s.render(ctx, region, stack, source, input)
 	if err != nil {
 		return nil, nil, ssmFailure{"ValidationError", err.Error()}
 	}
-	if rendered == nil {
+	switch {
+	case rendered == nil && !reused:
 		return body, source, nil
+	case rendered == nil:
+		rendered = source
 	}
+	form.Del("UsePreviousTemplate")
 	if location == "" {
 		if len(rendered) > inlineTemplateLimit {
 			return nil, nil, ssmFailure{"ValidationError", "The prepared template exceeds 51200 bytes. Pass the template with TemplateURL."}
@@ -235,6 +249,30 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	}
 	form.Set("TemplateURL", object.url())
 	return []byte(form.Encode()), rendered, nil
+}
+
+// previousTemplate returns the caller's own template of a stack if the prepared
+// one has the stand-in of a container image. A stand-in holds the values that
+// the parameters had, so other ones need another stand-in. It returns nothing for
+// every other stack.
+func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack string) ([]byte, error) {
+	if s.images == nil || s.egress == nil {
+		return nil, nil
+	}
+	question := cfnFields("GetTemplate", stack)
+	question.Set("TemplateStage", "Original") // A transform would break the seal.
+	present, err := s.emulator.presentTemplate(ctx, region, question)
+	if err != nil {
+		return nil, err
+	}
+	if template, err := provision.Parse(present, region); err != nil || !template.HasStandIns() {
+		return nil, nil
+	}
+	source, sealed := provision.Original(present, s.emulator.secret)
+	if !sealed {
+		return nil, errors.New("the parameters can change a function with a container image, and tenka cannot read the original template of the stack. Send the template again instead of UsePreviousTemplate")
+	}
+	return source, nil
 }
 
 // stackInput is what a request says about its stack besides the template.

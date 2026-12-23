@@ -1166,6 +1166,94 @@ func TestAnUpdateOfAContainerImageUsesThePresentParameters(t *testing.T) {
 	}
 }
 
+// A stand-in holds the values of the parameters, and UsePreviousTemplate names
+// the template with that stand-in.
+func TestAnUpdateWithThePreviousTemplatePreparesItAgain(t *testing.T) {
+	cloud, _ := newTideStackCloud(t)
+	c, _ := tideContainers(t, cloud)
+	c.routes.ServeOwned(http.NotFoundHandler(), "secret")
+	const image = `"Properties":{"Role":"role","PackageType":"Image","Architectures":["arm64"],"Code":{"ImageUri":"000000000000.dkr.ecr.us-east-1.amazonaws.com/tides:low"},"ImageConfig":{"Command":[{"Ref":"Task"}]}}`
+	const template = `{"Description":"満潮","Parameters":{"Task":{"Type":"String","Default":"web"},"Tides":{"Type":"String","Default":"high"}},
+		"Conditions":{"High":{"Fn::Not":[{"Fn::Equals":[{"Ref":"Tides"},"none"]}]},"Low":{"Fn::Equals":[{"Ref":"Tides"},"both"]}},
+		"Resources":{"High":{"Condition":"High","Type":"AWS::Lambda::Function",` + image + `},"Low":{"Condition":"Low","Type":"AWS::Lambda::Function",` + image + `}}}`
+	if w := operatorCall(t, c.routes, createStack(template)); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	created := cloud.stack.Get("TemplateBody")
+	pinned := cloud.image.digest
+	files := maps.Clone(cloud.image.files)
+	maps.Copy(files, newTideImage("arm64", "none").files)
+	cloud.change(func() { cloud.image = &tideImageFiles{files: files} }) // The tag moved.
+	previous := func(action string, parameter ...string) url.Values {
+		form := url.Values{"Action": {action}, "Version": {"2010-05-15"}, "StackName": {"s"}, "UsePreviousTemplate": {"true"}}
+		for i := 0; i < len(parameter); i += 2 {
+			form.Set("Parameters.member.1."+parameter[i], parameter[i+1])
+		}
+		return form
+	}
+	const key, value = "ParameterKey", "ParameterValue"
+	send := func(present string, form url.Values) *httptest.ResponseRecorder {
+		cloud.change(func() {
+			cloud.stack, cloud.template, cloud.parameters = nil, present, map[string]string{"Task": "web", "Tides": "high"}
+		})
+		return operatorCall(t, c.routes, form)
+	}
+	for _, test := range []struct {
+		form      url.Values
+		high, low []string // the commands, or nothing for a function without a stand-in
+	}{
+		{previous("UpdateStack", key, "Task", value, "worker"), []string{"worker"}, nil},
+		{previous("CreateChangeSet", key, "Task", value, "worker"), []string{"worker"}, nil},
+		{previous("UpdateStack", key, "Tides", value, "both"), []string{"web"}, []string{"web"}},
+		{previous("UpdateStack", key, "Tides", value, "none"), nil, nil},
+	} {
+		if w := send(created, test.form); w.Code != http.StatusOK || cloud.stack.Has("UsePreviousTemplate") || !cloud.stack.Has("TemplateBody") {
+			t.Errorf("%v: %d %s, sent %v", test.form, w.Code, w.Body, cloud.stack)
+			continue
+		}
+		if source, ok := provision.Original([]byte(cloud.stack.Get("TemplateBody")), c.routes.emulator.secret); ok && string(source) != template || !ok && cloud.stack.Get("TemplateBody") != template {
+			t.Errorf("%v: the caller's template became %s", test.form, source)
+		}
+		for name, want := range map[string][]string{"High": test.high, "Low": test.low} {
+			code := object(object(object(cloud.sent()[name])["Properties"])["Code"])
+			parts, _ := object(code["ZipFile"])["Fn::Join"].([]any)
+			if want == nil {
+				if code["ImageUri"] == nil {
+					t.Errorf("%v: %s has the code %v", test.form, name, code)
+				}
+				continue
+			}
+			if len(parts) != 2 {
+				t.Errorf("%v: %s has the code %v", test.form, name, code)
+				continue
+			}
+			texts := parts[1].([]any)
+			uri, config, ok := provision.ParseStandIn(texts[0].(string) + texts[1].(string))
+			if !ok || !slices.Equal(config.Command, want) || name == "High" && !strings.HasSuffix(uri, "@"+pinned) {
+				t.Errorf("%v: %s runs %s with %v", test.form, name, uri, config.Command)
+			}
+		}
+	}
+	// Every other update keeps the template that the stack has.
+	for name, test := range map[string]struct {
+		present string
+		form    url.Values
+	}{
+		"no parameter":       {created, previous("UpdateStack")},
+		"the previous value": {created, previous("UpdateStack", key, "Task", "UsePreviousValue", "true")},
+		"no image":           {`{"Resources":{}}`, previous("UpdateStack", key, "Task", value, "worker")},
+		"no template":        {created, url.Values{"Action": {"UpdateStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}, "UsePreviousTemplate": {"false"}, "Parameters.member.1.ParameterKey": {"Task"}, "Parameters.member.1.ParameterValue": {"worker"}}},
+	} {
+		if w := send(test.present, test.form); w.Code != http.StatusOK || cloud.stack.Encode() != test.form.Encode() {
+			t.Errorf("%s: %d %s, sent %v", name, w.Code, w.Body, cloud.stack)
+		}
+	}
+	// Another key of the operator, or somebody else's change, breaks the seal.
+	if w := send(strings.Replace(created, `"arm64"`, `"x86_64"`, 1), previous("UpdateStack", key, "Task", value, "worker")); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Send the template again") || cloud.stack != nil {
+		t.Errorf("without the original template: %d %s", w.Code, w.Body)
+	}
+}
+
 func TestParametersOfAStackRequest(t *testing.T) {
 	input := inputOf(url.Values{
 		"Parameters.member.1.ParameterKey": {"Tide"}, "Parameters.member.1.ParameterValue": {"high"},

@@ -517,7 +517,9 @@ call if it cannot read the object. Every template with the word `TenkaSeal` as a
 or a value counts as one that Tenka prepared. So does one that Tenka cannot read, if
 it has this word or a backslash. Before such a call, Tenka prepares its queue.
 After you change the owner of a type, the next update of a stack uses the new
-owner. An update with `UsePreviousTemplate` keeps the earlier changes.
+owner. An update with `UsePreviousTemplate` keeps the earlier changes, except in a
+stack with [a container image](#run-functions-with-a-container-image) if it states
+the value of a parameter.
 To change the owner of `AWS::Lambda::Url` or `AWS::WAFv2::LoggingConfiguration`,
 create the stack again.
 `AWS::WAFv2::WebACL` stays with Tenka once an update has changed a web ACL of the
@@ -792,8 +794,15 @@ image and the `ImageConfig`. The function, or only its `Code`, `PackageType` and
 condition, or leaves it to the emulator if it depends on the stack. The `Code`
 must not choose an image under a condition within another condition. A condition
 within `ImageConfig` must not depend on the stack. An image that the condition
-turns off need not exist and gets no Node.js function. To turn it on, send the
-template again instead of `UsePreviousTemplate`.
+turns off need not exist and gets no Node.js function.
+
+The Node.js function holds the values that the parameters had. If an update with
+`UsePreviousTemplate` states the value of a parameter, Tenka prepares your original
+template again, as if you had sent it, and the emulator gets the result. It refuses
+the update if it cannot read the original template, for example after you replaced
+the operator's key. Send the template again then. In a stack without such a Node.js
+function, `UsePreviousTemplate` changes nothing. If a condition turns off its only
+image, send the template again to turn the image on.
 
 As in Lambda, the function keeps the image that its tag named at the deployment.
 An update with the same `ImageUri` does not notice that the tag moved, as in
