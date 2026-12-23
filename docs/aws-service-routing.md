@@ -488,7 +488,7 @@ permissions.
 | MFA policy | `cognito-idp:SetUserPoolMfaConfig` on the user pool |
 | Tags of a scalable target | `application-autoscaling:TagResource` and `application-autoscaling:UntagResource` on the target |
 | Function URL | `lambda:CreateFunctionUrlConfig`, `lambda:UpdateFunctionUrlConfig` and `lambda:DeleteFunctionUrlConfig` on the function. Tenka states `lambda:FunctionUrlAuthType`. |
-| Changed settings of a web ACL | `wafv2:UpdateWebACL` on the web ACL |
+| Changed settings of a web ACL | `wafv2:UpdateWebACL` on the web ACL and on each IP set, regex pattern set and rule group that its rules name. Tenka does not check managed rule groups, because a rule does not state their ARN. |
 | Logging of a web ACL | `wafv2:PutLoggingConfiguration`, `wafv2:GetLoggingConfiguration` and `wafv2:DeleteLoggingConfiguration` on the web ACL, and [the permissions for its destination](https://docs.aws.amazon.com/waf/latest/developerguide/logging-destinations.html) |
 
 The local operator needs no permission. Tenka finds the caller in the

@@ -179,6 +179,27 @@ func differs(name string, present, wanted, other any) string {
 	return ""
 }
 
+// usedByRules returns the ARNs of the IP sets, pattern sets and rule groups that
+// the rules of a web ACL name, also inside of other statements. AWS asks for the
+// permission to change the web ACL on each of them, too.
+func usedByRules(rules any) (arns []string) {
+	switch rules := rules.(type) {
+	case []any:
+		for _, item := range rules {
+			arns = append(arns, usedByRules(item)...)
+		}
+	case map[string]any:
+		for name, item := range rules {
+			if arn, ok := item.(string); ok && name == "ARN" {
+				arns = append(arns, arn)
+			}
+			arns = append(arns, usedByRules(item)...)
+		}
+	}
+	slices.Sort(arns)
+	return slices.Compact(arns)
+}
+
 // webACLSettings changes the settings of a web ACL through the WAF API of the
 // emulator. The web ACL itself belongs to the emulator's CloudFormation.
 func (c *provisionChannel) webACLSettings(ctx context.Context, region string, request customRequest) error {
@@ -231,6 +252,15 @@ func (c *provisionChannel) webACLSettings(ctx context.Context, region string, re
 	}
 	if err := c.allow(ctx, region, request, "wafv2:"+changesACL, changedACL, stated.WebACLArn, nil); err != nil {
 		return err
+	}
+	if used := usedByRules(wanted["Rules"]); len(used) != 0 {
+		actions := make([]stackAction, len(used))
+		for i, arn := range used {
+			actions[i] = stackAction{"wafv2:" + changesACL, arn, nil}
+		}
+		if err := c.allowAll(ctx, region, request, "Settings", actions...); err != nil {
+			return err
+		}
 	}
 	input := maps.Clone(wanted)
 	maps.Copy(input, map[string]any{"Name": name, "Id": id, "Scope": scope, "LockToken": token})

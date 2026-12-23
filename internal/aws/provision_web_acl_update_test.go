@@ -357,6 +357,38 @@ func TestAStackNeedsThePermissionToChangeAWebACL(t *testing.T) {
 	}
 }
 
+// AWS asks for the permission on everything that the new rules name, and not on
+// the web ACL alone.
+func TestAWebACLNeedsThePermissionForWhatItsRulesUse(t *testing.T) {
+	part := func(kind, name string) string {
+		return "arn:aws:wafv2:us-east-1:000000000000:global/" + kind + "/" + name + "/00000000-0000-4000-8000-000000000002"
+	}
+	group, nested, patterns, scoped := part("rulegroup", "shared"), part("ipset", "nested"), part("regexpatternset", "paths"), part("ipset", "scoped")
+	settings := strings.Replace(gateSettings, `"Rules":[`, `"Rules":[`+
+		`{"Name":"group","Priority":"3","OverrideAction":{"None":{}},"Statement":{"RuleGroupReferenceStatement":{"Arn":"`+group+`"}}},`+
+		`{"Name":"both","Priority":"4","Action":{"Block":{}},"Statement":{"AndStatement":{"Statements":[{"IPSetReferenceStatement":{"Arn":"`+nested+`"}},`+
+		`{"NotStatement":{"Statement":{"RegexPatternSetReferenceStatement":{"Arn":"`+patterns+`"}}}}]}}},`+
+		`{"Name":"scoped","Priority":"5","Action":{"Block":{}},"Statement":{"RateBasedStatement":{"Limit":"100","AggregateKeyType":"IP","ScopeDownStatement":{"IPSetReferenceStatement":{"Arn":"`+scoped+`"}}}}},`, 1)
+	for _, denied := range []string{"", group, nested, patterns, scoped} {
+		c := newACLCloud(t)
+		present := jsonText(c.acl)
+		c.roles = map[string]fakeRole{"deploy": {arn: deployRole, id: "AROADEPLOYROLE01", allowed: func(action, resource string, _ map[string]string) bool {
+			return action == "wafv2:UpdateWebACL" && resource != denied
+		}}}
+		c.trail = startedBy(deployKey)
+		got := c.change(t, deployChannel(t, c.fakeEmulator), "Create", "UPDATE_IN_PROGRESS", settings, gateSettings)
+		if denied == "" {
+			if got.Status != "SUCCESS" || jsonText(c.acl) == present {
+				t.Errorf("allowed: %+v, the web ACL is %s", got, jsonText(c.acl))
+			}
+			continue
+		}
+		if got.Status == "SUCCESS" || !strings.Contains(got.Reason, "Settings: the role that changes the stack is not allowed to do this") || jsonText(c.acl) != present {
+			t.Errorf("without %s: %+v, the web ACL is %s", denied, got, jsonText(c.acl))
+		}
+	}
+}
+
 // aclRow is one resource in the list of a stack.
 func aclRow(id, kind, physical string) string {
 	return "<member><LogicalResourceId>" + id + "</LogicalResourceId><PhysicalResourceId>" + physical + "</PhysicalResourceId><ResourceType>" + kind + "</ResourceType><ResourceStatus>CREATE_COMPLETE</ResourceStatus></member>"
