@@ -13,8 +13,9 @@ unfiltered source coverage is90.76%; this is not the whole-module figure.
 The pinned official Python SDK acceptance passed on 2026-11-05: twelve exact-key
 cases in each of two authenticated CLI processes, restart, checksums, generation
 conditions, denial and cleanup. Its explicit local-authentication configuration
-and unverified SDK defaults are described under
-[official Python SDK acceptance](#official-python-sdk-acceptance).
+is described under [official Python SDK acceptance](#official-python-sdk-acceptance).
+Both official Python clients now work with their default settings; see
+[official clients](#official-clients).
 This focused result does not establish final backlog-integration regression,
 formal applicability or hosted CI success. No real Google credentials/resources
 are required or used.
@@ -34,8 +35,8 @@ does not parse credentials, headers, operator roles or AWS policies. Missing or
 invalid extracted actors receive 403; invalid/expired local access-token 401
 remains the outer host's responsibility.
 
-The eight recognized permissions are exactly bucket create/list/get/delete and
-object create/list/get/delete. Only the configured project's owner subject is
+The nine recognized permissions are exactly bucket create/list/get/delete and
+object create/list/get/update/delete. Only the configured project's owner subject is
 authorized; a nonowner called "reader" has no implicit read grant. Every check
 joins persisted project number and owner binding using the operation's same
 transaction and actual owning project. Unknown permissions fail closed.
@@ -59,7 +60,7 @@ At that factory checkpoint, `formal/ProjectAuthority.tla` was a separate
 mappings (including one subject owning both projects), one optional bucket and
 unit-valued object. It models atomic constructor acceptance/refusal, immutable
 persisted owners, refusal to adopt unbound resources, actual-project decisions,
-denied-write frames and the exact finite permission set. Six intended mutants
+denied-write frames and the finite permission set of that time, without `storage.objects.update`. Six intended mutants
 cover rebinding, adoption, partial refused writes, claimed-project trust,
 unknown permissions and denied writes. It does not prove extractor/credential
 authentication, Azure semantics, HTTP/SQLite/Go implementation, growing project
@@ -85,10 +86,13 @@ Every operation invokes the required callback with its permission and actual
 persisted bucket-owning project inside the same serializable/immediate SQLite
 transaction as its read or mutation. Callbacks use that transaction for policy
 lookups; they must not commit, roll back, open another transaction or perform
-external I/O. `ErrDenied` produces a generic 403, other callback failures a
-generic 500. A missing bucket has `Exists=false` and an empty project, not an
-owner guessed from a URL/header. Its callback runs before a 404 is returned, so
-the policy can conceal absence from refused callers. Bucket creation uses the
+external I/O. `ErrDenied` produces a 403 that names the missing permission,
+`ErrAbsent` a 404, other callback failures a generic 500. A missing bucket has
+`Exists=false` and an empty project, not an owner guessed from a URL/header. Its
+callback runs before a 404 is returned, so the policy can conceal absence from
+refused callers. The project factory answers 404 for a missing bucket only to an
+owner of a configured project; every other identity gets the same 403 as for an
+existing bucket. Bucket creation uses the
 explicit configured project; a collision also requires permission to inspect
 the **existing** owner's bucket before returning 409. This conservative local
 collision rule is not a claim of identical Google error-disclosure behavior.
@@ -104,6 +108,13 @@ collision rule is not a claim of identical Google error-disclosure behavior.
 | `GET /storage/v1/b/BUCKET/o/NAME` | `storage.objects.get` | metadata, 200 |
 | Same with `alt=media` | `storage.objects.get` | exact bytes, attachment + sandbox CSP, 200 |
 | `GET /download/storage/v1/b/BUCKET/o/NAME?alt=media` | `storage.objects.get` | media alias; focused native tests passed |
+| Either download with `Range: bytes=…` | `storage.objects.get` | one range, 206; 416 without a byte in it |
+| `PATCH /storage/v1/b/BUCKET/o/NAME` | `storage.objects.update` | changed `contentType` and `metadata`, 200 |
+| `POST …/o/NAME/copyTo/b/BUCKET/o/NAME` | `storage.objects.get` on the source, `storage.objects.create` on the destination; overwrite additionally `storage.objects.delete` | object metadata, 200 |
+| `POST …/o/NAME/rewriteTo/b/BUCKET/o/NAME` | same | `storage#rewriteResponse` with `done: true`, 200 |
+| Upload collection with `uploadType=resumable` | as for the other uploads | URL of the upload in `Location`, 200 |
+| `PUT` on that URL | same, checked again | 308 before the last part, then object metadata, 200 |
+| `DELETE` on that URL | `storage.objects.create` | received parts removed, 499 |
 | `GET /storage/v1/b/BUCKET/o` | `storage.objects.list` | ordered object list/prefixes, 200 |
 | `DELETE /storage/v1/b/BUCKET/o/NAME` | `storage.objects.delete` | 204 |
 
@@ -140,7 +151,8 @@ endpoint rejects every unencoded slash.
 Uploads accept media or a small two-part `multipart/related` envelope. Query
 `name` overrides multipart metadata `name`; the URL bucket overrides metadata
 `bucket`. Unknown/case-incorrect JSON fields, duplicate fields, nulls, malformed
-Unicode, excessive nesting and unsupported query options fail with 400. Metadata
+Unicode, excessive nesting and unsupported query options fail with 400; the
+message names the field or option. Metadata
 supports at most 16 string entries, keys 1–64 bytes, values at most 256 bytes.
 Content types must be valid and contain no CR/LF. Provided base64 CRC32C
 (Castagnoli, big-endian) and MD5 must match the actual bytes. MD5 is protocol
@@ -149,9 +161,10 @@ metadata, not an authentication mechanism.
 Each successful upload allocates an increasing positive, environment-local
 64-bit generation in the same transaction as the object. Only the live object
 is saved. `ifGenerationMatch=0` creates only when absent; a positive value must
-match the live generation. It also applies to object GET/DELETE. Refusal is 412
-without a sequence or object change. Generation history, historical revision retrieval,
-metageneration conditions and AWS version IDs are not implemented. The new
+match the live generation. It also applies to object GET/PATCH/DELETE and to the
+destination of a copy. `ifMetagenerationMatch` works in the same places. Refusal
+is 412 without a sequence or object change. Generation history, historical
+revision retrieval, the `NotMatch` conditions and AWS version IDs are not implemented. The new
 `generation=POSITIVE_INTEGER` selector on object GET/DELETE (including download
 GET) selects **only the current existing generation**; a stale/missing revision
 returns 404, never the current object's bytes or a deletion of its replacement.
@@ -172,15 +185,86 @@ Lists support `prefix`, `maxResults=1..1000`, opaque actor/scope/filter-bound
 `pageToken`; object lists additionally support `delimiter=/`. Items and common
 prefixes share the page size. Tokens are local cursors, not Google tokens and
 not an authorization capability; every page is reauthorized. Concurrent writes
-can alter later pages; snapshot pagination is not promised. `prettyPrint` and
-`projection=noAcl` are accepted. `projection=full` is explicitly rejected while
-ACL representation is unsupported.
+can alter later pages; snapshot pagination is not promised. `versions=true` is
+accepted on object lists and changes nothing, because only live versions exist.
 
-No resumable uploads, ACL/IAM policy endpoints, PATCH/UPDATE, version history,
-soft delete, retention, lifecycle, folders, compose/copy/rewrite, encryption
-keys, requester-pays, signed URLs, gRPC/XML API, range reads or HTTP ETag
-preconditions. No console is provided by this source slice. Unsupported options
-are errors rather than success placeholders.
+Every method that returns JSON accepts `alt=json`, `prettyPrint`, `fields` and
+`projection`, the first three also with `$` before the name. Another `alt` and a
+repeated option return 400. `fields` is `*` or a list of members of the response;
+a selection inside a member, such as `items(name)`, returns 400.
+`projection=full` adds nothing to `noAcl`, because no resource has an access
+control list.
+
+A patch follows JSON merge rules: members that are not sent stay, and null
+removes one. `contentType` and `metadata` can change; `cacheControl`, `acl`,
+`storageClass`, retention and every other member return 400 with their name. The
+metageneration increases, the generation stays, and the ETag changes. Objects
+saved by older versions start at metageneration 1.
+
+A copy gets a new generation and metageneration 1. Without `contentType` and
+`metadata` in the body it keeps those of the source; with one of them it takes
+both from the body. A rewrite always finishes in one call, so `rewriteToken` and
+`maxBytesRewrittenPerCall` return 400.
+
+A resumable upload takes the content whole or in parts. Every part but the last
+is a multiple of 256 KiB, and `Content-Range: bytes */*` asks how much was
+received. Received parts are saved in SQLite, so an upload continues after a
+restart, and they take from the 64 MiB. An environment keeps at most 100 uploads
+for a week each; a new one replaces the oldest finished one, or returns 429.
+Only the identity that began an upload can continue it, on the same bucket. The
+conditions and permissions are checked when it begins and again with the last
+part, and the checksums with the last part. Bucket deletion removes its
+unfinished uploads. The URL of an upload repeats the `Host` of the request and
+the scheme of the connection that the simulator accepted, so it is an `http` URL
+behind a proxy that ends TLS.
+
+These parts of the API answer 501 with the name of what is missing: access
+control lists, IAM policies, `buckets.patch` and `buckets.update`,
+`objects.update`, compose, move, restore, notifications, folders, service
+accounts, HMAC keys and batch requests. There is no version history, soft delete,
+retention, lifecycle, encryption keys, requester-pays, signed URLs, gRPC/XML API
+or HTTP ETag precondition. The [console](gcp-console.md) lists, uploads, downloads
+and deletes only. Unsupported options are errors rather than success placeholders.
+
+## Official clients
+
+The unmodified clients work with their default settings. Both need the local
+token in the `X-Simulator-Token` header, which here is in `SIMULATOR_TOKEN`:
+
+```python
+import json, os
+from pathlib import Path
+
+ENDPOINT = 'http://127.0.0.1:4566/_simulator/providers/gcp'
+TOKEN = os.environ['SIMULATOR_TOKEN']
+
+# google-cloud-storage
+from google.auth.credentials import AnonymousCredentials
+from google.cloud import storage
+
+client = storage.Client(project='tenkacloud-local', credentials=AnonymousCredentials(),
+                        client_options={'api_endpoint': ENDPOINT},
+                        extra_headers={'X-Simulator-Token': TOKEN})
+client.create_bucket('practice').blob('notes.txt').upload_from_string('hello')
+
+# google-api-python-client
+from googleapiclient import discovery_cache
+from googleapiclient.discovery import build_from_document
+from googleapiclient.http import HttpRequest, build_http
+
+document = json.loads((Path(discovery_cache.__file__).parent / 'documents/storage.v1.json').read_text())
+document['rootUrl'] = ENDPOINT + '/'
+
+def request(http, postproc, uri, method='GET', body=None, headers=None, **options):
+    return HttpRequest(http, postproc, uri, method, body, {**(headers or {}), 'X-Simulator-Token': TOKEN}, **options)
+
+service = build_from_document(document, http=build_http(), requestBuilder=request)
+print(service.objects().list(bucket='practice').execute()['items'][0]['name'])
+```
+
+The second client builds its media URLs from `rootUrl` of the discovery document
+and not from `client_options.api_endpoint`: with that option alone, uploads go to
+`https://` on the host and fail. The document is the one that the package ships.
 
 ## Evidence and remaining checks
 
@@ -252,11 +336,8 @@ Official Go SDK source was inspected only, not installed or executed:
 `googleapis/google-cloud-go` commit
 `d081c0c95af1566b2284d2c6c9a43e2c87606dc9`, storage 1.70.0 (2026-10-22).
 `storage/http_client.go` requests `projection=full` on common metadata reads;
-`storage/writer.go` defaults to 16 MiB resumable chunks. Those Go SDK defaults are
-outside this first leaf. Therefore **default Go SDK flow is not supported or
-verified**, even though raw media/multipart JSON routes exist. A later bounded
-SDK slice must implement truthful representations/upload sessions with their
-own authorization, persistence, TTL and budgets, then execute actual SDK tests.
+`storage/writer.go` defaults to 16 MiB resumable chunks. The JSON API now accepts
+both, but the **default Go SDK flow is not verified**: no Go client was executed.
 
 ### Official Python SDK acceptance
 
@@ -264,8 +345,7 @@ The official Python source moved from `googleapis/python-storage` to
 `googleapis/google-cloud-python`; inspected monorepo commit
 `2b4575f36f1441792e51efb9394b636940ed539d` reports storage **3.17.1**.
 Its metadata reload defaults to `noAcl`; known-size uploads up to 8 MiB use
-multipart. This leaf still caps payloads at 1 MiB and does not support resumable
-uploads. Python blob downloads use `/download/storage/v1/...` and append a
+multipart. This leaf still caps payloads at 1 MiB. Python blob downloads use `/download/storage/v1/...` and append a
 known generation. Those source observations motivated the new alias and
 current-only selector; `download_test.go` passed their raw native contract
 normally and under race. URL routing/selection is outside the finite model.
@@ -285,14 +365,18 @@ cannot refresh after a simulator-token 401; disabling that OAuth retry exposes
 the actual official HTTP error instead. The documented Client `_http` constructor
 injection is considered private upstream and is explicitly pinned/tested here.
 The server's GCP denial uses a native nested error object. No serializer or
-status rewriting is performed. This configuration does not verify all default
-Python clients, future versions, or the Go SDK defaults discussed above.
+status rewriting is performed. This configuration does not verify future
+versions or the Go SDK defaults discussed above.
+
+The same script runs `google-cloud-storage` and `google-api-python-client==2.199.0`
+through simple, multipart and resumable uploads, an upload that a restart
+interrupts, whole, ranged and chunked downloads, patch, copy, rewrite, rename,
+forced bucket deletion, the 501 answers and the denials of another identity.
 
 See [official SDK acceptance](acceptance/crossprovider-official-storage.md) for
 the executed versions, local-only transport and evidence boundary. The successful
 combined run used the integration working binary; final committed integration
-CI remains separate. Full projection, large/resumable flows, PATCH/ACL and forced
-bucket deletion remain outside this subset.
+CI remains separate.
 
 ## Primary references
 
@@ -306,6 +390,10 @@ of real-cloud comparison. No authenticated Cloud Console screen was inspected.
   [object get](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/get),
   [object listing](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/list),
   [object deletion](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/delete)
+- [Object patch](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/patch),
+  [copy](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/copy),
+  [rewrite](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/rewrite),
+  [resumable uploads](https://docs.cloud.google.com/storage/docs/performing-resumable-uploads)
 - [Object naming](https://docs.cloud.google.com/storage/docs/objects),
   [request preconditions](https://docs.cloud.google.com/storage/docs/request-preconditions)
 - [JSON API path encoding](https://docs.cloud.google.com/storage/docs/request-endpoints#encoding),

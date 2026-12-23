@@ -10992,6 +10992,24 @@
               "type": "string"
             },
             "description": ""
+          },
+          {
+            "name": "versions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "true or false. Only live versions exist, so both give the same list."
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "* or names of members of the response separated by commas. Selection inside a member is refused."
           }
         ],
         "responses": {
@@ -11284,7 +11302,7 @@
         "tags": [
           "Google Cloud Storage"
         ],
-        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. Default response is metadata. Use alt=media for original bytes; no HTML preview or resource policy evaluation.",
+        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. Default response is metadata. Use alt=media for original bytes, whole or as one byte range (Range: bytes=0-99); no HTML preview or resource policy evaluation.",
         "parameters": [
           {
             "$ref": "#/components/parameters/SimulatorToken"
@@ -11316,6 +11334,33 @@
               "type": "string"
             },
             "description": "Only the current stored generation is available. An explicitly addressed older generation returns404, never newer bytes."
+          },
+          {
+            "name": "ifMetagenerationMatch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Metageneration that the live object must have; otherwise 412."
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "One range of the forms bytes=a-b, bytes=a- and bytes=-n, only with alt=media."
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "* or names of members of the response separated by commas. Selection inside a member is refused."
           }
         ],
         "responses": {
@@ -11346,6 +11391,15 @@
                     },
                     "md5Hash": {
                       "type": "string"
+                    },
+                    "metageneration": {
+                      "type": "string"
+                    },
+                    "metadata": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   }
                 },
@@ -11561,6 +11615,38 @@
                 }
               }
             }
+          },
+          "206": {
+            "description": "The bytes of the requested range, with Content-Range."
+          },
+          "416": {
+            "description": "The object has no byte of the requested range. Content-Range holds its size.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -11592,6 +11678,15 @@
               "type": "string"
             },
             "description": "Only the current stored generation is available. An explicitly addressed older generation returns404, never newer bytes."
+          },
+          {
+            "name": "ifMetagenerationMatch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Metageneration that the live object must have; otherwise 412."
           }
         ],
         "responses": {
@@ -11802,6 +11897,1236 @@
             }
           }
         }
+      },
+      "patch": {
+        "operationId": "GCPPatchObject",
+        "summary": "Change object metadata",
+        "tags": [
+          "Google Cloud Storage"
+        ],
+        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. JSON merge patch of contentType and metadata: members that are not sent stay, null removes a value. The metageneration increases and the generation stays. Other members, such as cacheControl, acl, storageClass or retention, are refused by name.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SimulatorToken"
+          },
+          {
+            "name": "ifGenerationMatch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": ""
+          },
+          {
+            "name": "ifMetagenerationMatch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Metageneration that the live object must have; otherwise 412."
+          },
+          {
+            "name": "generation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only the current stored generation is available. An explicitly addressed older generation returns404, never newer bytes."
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "* or names of members of the response separated by commas. Selection inside a member is refused."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contentType": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "metadata": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              },
+              "example": {
+                "metadata": {
+                  "lesson": "storage",
+                  "draft": null
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Live local operation result. Expand a static sample below only as a reference.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "bucket": {
+                      "type": "string"
+                    },
+                    "generation": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "string"
+                    },
+                    "contentType": {
+                      "type": "string"
+                    },
+                    "crc32c": {
+                      "type": "string"
+                    },
+                    "md5Hash": {
+                      "type": "string"
+                    },
+                    "metageneration": {
+                      "type": "string"
+                    },
+                    "metadata": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "name": "hello.txt",
+                  "bucket": "practice-bucket",
+                  "generation": "1",
+                  "size": "5",
+                  "contentType": "text/plain"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or unsupported option; no silent success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired local credential.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated exercise identity is not the configured owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource or addressed generation does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "ETag/generation precondition failed; saved state unchanged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Documented local state budget exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Operation is not implemented.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The bytes of the requested range, with Content-Range."
+          },
+          "416": {
+            "description": "The object has no byte of the requested range. Content-Range holds its size.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_simulator/providers/gcp/storage/v1/b/{BucketName}/o/{ObjectName}/copyTo/b/{DestinationBucket}/o/{DestinationObject}": {
+      "parameters": [
+        {
+          "name": "BucketName",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "default": "practice-bucket"
+          },
+          "description": ""
+        },
+        {
+          "name": "ObjectName",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "default": "hello.txt"
+          },
+          "description": "Entire object name percent encoded once; encoded slashes remain object-name data."
+        },
+        {
+          "name": "DestinationBucket",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "default": "practice-bucket"
+          },
+          "description": ""
+        },
+        {
+          "name": "DestinationObject",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "default": "copy.txt"
+          },
+          "description": "Entire object name percent encoded once."
+        }
+      ],
+      "post": {
+        "operationId": "GCPCopyObject",
+        "summary": "Copy a Cloud Storage object",
+        "tags": [
+          "Google Cloud Storage"
+        ],
+        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. Copies inside this simulator. Needs storage.objects.get on the source and storage.objects.create on the destination, and storage.objects.delete when an object is replaced. Without contentType or metadata in the body the copy keeps those of the source.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SimulatorToken"
+          },
+          {
+            "name": "sourceGeneration",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Generation of the source; another one returns 404."
+          },
+          {
+            "name": "ifSourceGenerationMatch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": ""
+          },
+          {
+            "name": "ifSourceMetagenerationMatch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": ""
+          },
+          {
+            "name": "ifGenerationMatch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "0 creates only."
+          },
+          {
+            "name": "ifMetagenerationMatch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Metageneration that the live object must have; otherwise 412."
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "* or names of members of the response separated by commas. Selection inside a member is refused."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "metadata": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Live local operation result. Expand a static sample below only as a reference.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "bucket": {
+                      "type": "string"
+                    },
+                    "generation": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "string"
+                    },
+                    "contentType": {
+                      "type": "string"
+                    },
+                    "crc32c": {
+                      "type": "string"
+                    },
+                    "md5Hash": {
+                      "type": "string"
+                    },
+                    "metageneration": {
+                      "type": "string"
+                    },
+                    "metadata": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "name": "hello.txt",
+                  "bucket": "practice-bucket",
+                  "generation": "1",
+                  "size": "5",
+                  "contentType": "text/plain"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or unsupported option; no silent success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired local credential.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated exercise identity is not the configured owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource or addressed generation does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "ETag/generation precondition failed; saved state unchanged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Documented local state budget exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Operation is not implemented.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The bytes of the requested range, with Content-Range."
+          },
+          "416": {
+            "description": "The object has no byte of the requested range. Content-Range holds its size.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_simulator/providers/gcp/storage/v1/b/{BucketName}/o/{ObjectName}/rewriteTo/b/{DestinationBucket}/o/{DestinationObject}": {
+      "parameters": [
+        {
+          "name": "BucketName",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "default": "practice-bucket"
+          },
+          "description": ""
+        },
+        {
+          "name": "ObjectName",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "default": "hello.txt"
+          },
+          "description": "Entire object name percent encoded once; encoded slashes remain object-name data."
+        },
+        {
+          "name": "DestinationBucket",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "default": "practice-bucket"
+          },
+          "description": ""
+        },
+        {
+          "name": "DestinationObject",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "default": "copy.txt"
+          },
+          "description": "Entire object name percent encoded once."
+        }
+      ],
+      "post": {
+        "operationId": "GCPRewriteObject",
+        "summary": "Rewrite a Cloud Storage object",
+        "tags": [
+          "Google Cloud Storage"
+        ],
+        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. Copies like copyTo and always finishes in one call (done is true); rewriteToken is refused. Needs storage.objects.get on the source and storage.objects.create on the destination, and storage.objects.delete when an object is replaced. Without contentType or metadata in the body the copy keeps those of the source.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SimulatorToken"
+          },
+          {
+            "name": "sourceGeneration",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Generation of the source; another one returns 404."
+          },
+          {
+            "name": "ifSourceGenerationMatch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": ""
+          },
+          {
+            "name": "ifSourceMetagenerationMatch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": ""
+          },
+          {
+            "name": "ifGenerationMatch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "0 creates only."
+          },
+          {
+            "name": "ifMetagenerationMatch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Metageneration that the live object must have; otherwise 412."
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "* or names of members of the response separated by commas. Selection inside a member is refused."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "metadata": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Live local operation result. Expand a static sample below only as a reference.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "totalBytesRewritten": {
+                      "type": "string"
+                    },
+                    "objectSize": {
+                      "type": "string"
+                    },
+                    "done": {
+                      "type": "boolean"
+                    },
+                    "resource": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "bucket": {
+                          "type": "string"
+                        },
+                        "generation": {
+                          "type": "string"
+                        },
+                        "size": {
+                          "type": "string"
+                        },
+                        "contentType": {
+                          "type": "string"
+                        },
+                        "crc32c": {
+                          "type": "string"
+                        },
+                        "md5Hash": {
+                          "type": "string"
+                        },
+                        "metageneration": {
+                          "type": "string"
+                        },
+                        "metadata": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "kind": "storage#rewriteResponse",
+                  "totalBytesRewritten": "5",
+                  "objectSize": "5",
+                  "done": true,
+                  "resource": {
+                    "name": "copy.txt",
+                    "generation": "2",
+                    "size": "5"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or unsupported option; no silent success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired local credential.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated exercise identity is not the configured owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource or addressed generation does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "ETag/generation precondition failed; saved state unchanged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Documented local state budget exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Operation is not implemented.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The bytes of the requested range, with Content-Range."
+          },
+          "416": {
+            "description": "The object has no byte of the requested range. Content-Range holds its size.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/_simulator/providers/gcp/upload/storage/v1/b/{BucketName}/o": {
@@ -11823,7 +13148,7 @@
         "tags": [
           "Google Cloud Storage"
         ],
-        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. Media upload shown here; bounded multipart is also supported. Max 1 MiB. ifGenerationMatch=0 creates only; overwrite requires both object create and delete permissions. Resumable uploads are unsupported.",
+        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. Media upload shown here; bounded multipart and resumable are also supported. Max 1 MiB. ifGenerationMatch=0 creates only; overwrite requires both object create and delete permissions. uploadType=resumable takes JSON metadata or no body and answers with the URL of the upload in Location: send the content there with PUT, whole or in parts.",
         "parameters": [
           {
             "$ref": "#/components/parameters/SimulatorToken"
@@ -11857,6 +13182,15 @@
               "default": "0"
             },
             "description": ""
+          },
+          {
+            "name": "ifMetagenerationMatch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Metageneration that the live object must have; otherwise 412."
           }
         ],
         "responses": {
@@ -11887,6 +13221,15 @@
                     },
                     "md5Hash": {
                       "type": "string"
+                    },
+                    "metageneration": {
+                      "type": "string"
+                    },
+                    "metadata": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
                     }
                   }
                 },
@@ -12116,6 +13459,628 @@
                 "type": "string"
               },
               "example": "hello"
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "GCPUploadObjectPart",
+        "summary": "Send content of a resumable upload",
+        "tags": [
+          "Google Cloud Storage"
+        ],
+        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. The whole content without Content-Range, or a part with it. Every part but the last is a multiple of 256 KiB. Content-Range: bytes */* asks how much was received. Only the identity that began the upload can continue it. At most 100 uploads are kept, for a week, also through a restart; received parts take from the storage budget.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SimulatorToken"
+          },
+          {
+            "name": "uploadType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "default": "resumable"
+            },
+            "description": ""
+          },
+          {
+            "name": "upload_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "From the Location of the request that began the upload."
+          },
+          {
+            "name": "Content-Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "bytes FIRST-LAST/TOTAL, or bytes */TOTAL. TOTAL can be *."
+          },
+          {
+            "name": "X-Goog-Hash",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "crc32c=\u2026 or md5=\u2026 of the whole content, checked with the last part."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Live local operation result. Expand a static sample below only as a reference.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "bucket": {
+                      "type": "string"
+                    },
+                    "generation": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "string"
+                    },
+                    "contentType": {
+                      "type": "string"
+                    },
+                    "crc32c": {
+                      "type": "string"
+                    },
+                    "md5Hash": {
+                      "type": "string"
+                    },
+                    "metageneration": {
+                      "type": "string"
+                    },
+                    "metadata": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "name": "hello.txt",
+                  "bucket": "practice-bucket",
+                  "generation": "1",
+                  "size": "5",
+                  "contentType": "text/plain"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "More content is expected. Range holds the received bytes, if there are any."
+          },
+          "400": {
+            "description": "Malformed or unsupported option; no silent success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired local credential.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated exercise identity is not the configured owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource or addressed generation does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "ETag/generation precondition failed; saved state unchanged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Documented local state budget exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Operation is not implemented.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The bytes of the requested range, with Content-Range."
+          },
+          "416": {
+            "description": "The object has no byte of the requested range. Content-Range holds its size.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "GCPCancelResumableUpload",
+        "summary": "Cancel a resumable upload",
+        "tags": [
+          "Google Cloud Storage"
+        ],
+        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. Removes the received parts. The upload_id then returns 404.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SimulatorToken"
+          },
+          {
+            "name": "uploadType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "default": "resumable"
+            },
+            "description": ""
+          },
+          {
+            "name": "upload_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "From the Location of the request that began the upload."
+          }
+        ],
+        "responses": {
+          "499": {
+            "description": "The upload is cancelled."
+          },
+          "400": {
+            "description": "Malformed or unsupported option; no silent success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired local credential.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated exercise identity is not the configured owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource or addressed generation does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "ETag/generation precondition failed; saved state unchanged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Documented local state budget exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Operation is not implemented.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The bytes of the requested range, with Content-Range."
+          },
+          "416": {
+            "description": "The object has no byte of the requested range. Content-Range holds its size.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }
@@ -13298,7 +15263,7 @@
         "tags": [
           "Google Cloud Storage"
         ],
-        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. Default response is metadata. Use alt=media for original bytes; no HTML preview or resource policy evaluation. The official SDK download endpoint requires alt=media. Range/resumable transfers remain unsupported.",
+        "description": "**Static examples are documentation, not saved state.** Test Request \u2192 Send executes against this local environment. Opaque host token/session is required; never use real cloud credentials. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. Default response is metadata. Use alt=media for original bytes, whole or as one byte range (Range: bytes=0-99); no HTML preview or resource policy evaluation. The official SDK download endpoint requires alt=media.",
         "parameters": [
           {
             "$ref": "#/components/parameters/SimulatorToken"
@@ -13330,6 +15295,24 @@
               "type": "string"
             },
             "description": "Only the current stored generation is available. An explicitly addressed older generation returns404, never newer bytes."
+          },
+          {
+            "name": "ifMetagenerationMatch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Metageneration that the live object must have; otherwise 412."
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "One range of the forms bytes=a-b, bytes=a- and bytes=-n, only with alt=media."
           }
         ],
         "responses": {
@@ -13520,6 +15503,38 @@
           },
           "501": {
             "description": "Operation is not implemented.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The bytes of the requested range, with Content-Range."
+          },
+          "416": {
+            "description": "The object has no byte of the requested range. Content-Range holds its size.",
             "content": {
               "application/json": {
                 "schema": {
@@ -20689,7 +22704,7 @@
     },
     {
       "name": "Google Cloud Storage",
-      "description": "Independent bounded local storage provider. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. "
+      "description": "Independent bounded local storage provider. Only the configured local exercise owner may operate this synthetic scope. Local owner bindings are not Google IAM or Azure RBAC; selecting an operator credential alone does not grant a different exercise identity access. google-cloud-storage and google-api-python-client work with their default settings. Every method that returns JSON accepts alt=json or $alt=json; other values are refused. Access control lists, IAM policies, bucket changes, objects.update, compose, move and batch requests answer 501."
     },
     {
       "name": "Azure Blob Storage",

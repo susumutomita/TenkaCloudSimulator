@@ -591,6 +591,8 @@ Google Cloud Earth Engine v1 は構成済みプロジェクトの owner を確�
 
 Protocol/API subsetと制限は[README](../../README.md)。限定的なGoogle Cloud Storage/Azure Blob Storageを独立providerとして接続し、認証済みActorから固定project/account所有者へ写像する。[Cloud DNS](../acceptance/gcp-cloud-dns.md) は同じproject所有者の範囲でSRVを含むRRsetの変更と参照を提供する。所有者コンソールではSRVの追加・置換・削除を変更受領証と再読で確認する。SRVの優先度・重み・ポートは保存するが、名前解決や接続先の選択は行わない。[Cloud Trace v1](../gcp-trace.md) は固定projectの所有者にスパンの一括追記、traceの取得、期間指定の一覧を提供する。同じspan IDの観測もSQLiteに順序を保って保存し、公式SDK、Scalar、Google CloudコンソールのTrace explorerが同じデータを参照する。Trace explorer では、一覧のページや期間に含まれない保存済みトレースも、既知の16進IDで同じプロジェクトの `projects.traces.get` から読み取れる。一覧へ戻る際に元のページを再取得しない。AWS IAMの権限を継承せず、owner-onlyローカル認可と公式SDKの検証範囲は[マルチクラウドストレージ](../multicloud-storage.md)に記す。旧Python world/deploy/grading protocolは復活させず、必要なSSM/CFNの知識だけGoへ移行。問題取り込み・採点はTenkaCloud/Challenge責務とする。
 
+Cloud Storage の JSON API は、Google の公式クライアント 2 種類を標準設定のまま受け付ける。オブジェクトのメタデータの変更、コピー、範囲を指定したダウンロード、再開できるアップロードを、ほかの操作と同じ所有者の認可、世代の条件、容量の上限で処理する。アップロードの途中の部分は SQLite に保存して容量に数え、開始した identity とバケットだけが続けられる。最後の部分を受け取ったトランザクションで初めてオブジェクトになる。ACL、IAM ポリシー、バケットの変更、結合、移動、バッチ要求は、対応していないものの名前を示して 501 で拒否する。[対応 API と制限](../gcp-storage.md)
+
 [Cloud Storage の Configuration タブ](../gcp-console.md#bucket-configuration)は、ユーザーがタブを開いたときだけ、同じローカル認可の経路で選択バケットの既存の `buckets.get` を呼ぶ。名前とプロジェクト番号が一致する保存済みメタデータのみ表示する。画面や選択の変更後は古い応答を表示しない。設定変更や認可の追加はなく、既存の Objects タブと保存状態は変えない。
 
 [App Engine コンソールのトラフィック分割](../gcp-appengine.md#console)は、固定プロジェクトの既存のローカル認可を使い、選択したサービスのバージョンに対する配分を既存の `services.patch` に渡す。送信前に保存値と稼働状態を読み直し、受領後は同じサービスの保存値を再読して確認する。未確認なら読み取りだけを再試行する。事前確認後の変更や停止を排除する原子的な条件はなく、実際の配信や段階移行を確認する機能ではない。

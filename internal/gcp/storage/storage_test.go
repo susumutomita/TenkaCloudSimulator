@@ -108,6 +108,7 @@ func storageSnapshot(t *testing.T, db *core.Store) string {
 		"SELECT * FROM gcp_storage_buckets ORDER BY environment,name",
 		"SELECT * FROM gcp_storage_objects ORDER BY environment,bucket,name",
 		"SELECT * FROM gcp_storage_sequence ORDER BY environment",
+		"SELECT * FROM gcp_storage_uploads ORDER BY environment,id",
 		"SELECT environment,count(*),SUM(length(data)+length(CAST(metadata AS BLOB))) FROM gcp_storage_objects GROUP BY environment ORDER BY environment",
 	} {
 		rows, err := db.Database().Query(query)
@@ -502,10 +503,10 @@ func TestStorageRejectUnsupportedOrAmbiguousInput(t *testing.T) {
 	for _, body := range []string{`{"name":"other-bucket","name":"duplicate-bucket"}`, `{"name":"other-bucket","iamConfiguration":{}}`, `{"name":null}`, `{"name":"lone-\ud800"}`, `{"name":"other-bucket"} {}`, `{"Name":"other-bucket"}`} {
 		mustStatus(t, request(s, "project-one", "POST", "/storage/v1/b?project=project-one", body, "application/json"), 400)
 	}
-	for _, query := range []string{"uploadType=resumable&name=x", "uploadType=media&name=x&generation=1", "uploadType=media&name=x&ifGenerationMatch=-1", "uploadType=media&name=x&ifGenerationMatch=01", "uploadType=media&name=x&name=y", "uploadType=media&name=x&projection=full"} {
+	for _, query := range []string{"uploadType=resumable&name=x", "uploadType=media&name=x&generation=1", "uploadType=media&name=x&ifGenerationMatch=-1", "uploadType=media&name=x&ifGenerationMatch=01", "uploadType=media&name=x&name=y", "uploadType=media&name=x&projection=acl", "uploadType=media&name=x&fields=metadata(a)", "uploadType=media&name=x&alt=media"} {
 		mustStatus(t, request(s, "project-one", "POST", "/upload/storage/v1/b/strict-bucket/o?"+query, "x", "text/plain"), 400)
 	}
-	for _, path := range []string{"/storage/v1/b/strict-bucket?userProject=project-two", "/storage/v1/b/strict-bucket/o?versions=true", "/storage/v1/b/strict-bucket/o?maxResults=0", "/storage/v1/b/strict-bucket/o?delimiter=x"} {
+	for _, path := range []string{"/storage/v1/b/strict-bucket?userProject=project-two", "/storage/v1/b/strict-bucket/o?versions=all", "/storage/v1/b/strict-bucket/o?maxResults=0", "/storage/v1/b/strict-bucket/o?delimiter=x"} {
 		mustStatus(t, request(s, "project-one", "GET", path, "", ""), 400)
 	}
 	w := request(s, "project-one", "POST", "/upload/storage/v1/b/strict-bucket/o?uploadType=media&name=x", strings.Repeat("x", (1<<20)+1), "text/plain")

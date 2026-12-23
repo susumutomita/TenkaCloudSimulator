@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -58,12 +59,17 @@ func NewProjectHandler(db *sql.DB, cfg FactoryConfig) (http.Handler, error) {
 		}
 		switch permission {
 		case "storage.buckets.create", "storage.buckets.list", "storage.buckets.get", "storage.buckets.delete",
-			"storage.objects.create", "storage.objects.list", "storage.objects.get", "storage.objects.delete":
+			"storage.objects.create", "storage.objects.list", "storage.objects.get", "storage.objects.update", "storage.objects.delete":
 		default:
 			return ErrDenied
 		}
 		binding, configured := bindings[resource.Project]
 		if !configured {
+			// Bucket names are global, so the owner of a project may learn that
+			// nobody holds a name. A bucket of another project stays a denial.
+			if resource.Bucket != "" && resource.Project == "" && permission != "storage.buckets.create" && slices.ContainsFunc(cfg.Projects, func(b ProjectBinding) bool { return b.OwnerSubject == actor.Subject }) {
+				return ErrAbsent
+			}
 			return ErrDenied
 		}
 		var number, owner string

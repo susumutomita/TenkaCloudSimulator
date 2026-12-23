@@ -1,4 +1,6 @@
 """Real official Python storage SDKs against two authenticated local CLIs.
+Google Cloud Storage is served to both google-cloud-storage and
+google-api-python-client, each with its default settings.
 No SDK install, skip, mocked client, cloud credential discovery, or cloud endpoint.
 Azure's two literal dot-segment exclusions are explicitly measured and reported;
 the full exact-key oracle remains required for Google Cloud Storage.
@@ -8,6 +10,7 @@ import base64
 import contextlib
 import hashlib
 import importlib.metadata
+import io
 import json
 import os
 from pathlib import Path
@@ -89,7 +92,7 @@ def bounded_items(items, limit=100):
 
 
 def require_sdks(selected):
-    names = {'gcp': ('google-cloud-storage', 'google-auth', 'requests'),
+    names = {'gcp': ('google-api-python-client', 'google-cloud-storage', 'google-auth', 'requests'),
              'azure': ('azure-storage-blob', 'azure-core', 'requests')}
     versions, missing = {}, []
     for name in sorted({n for p in selected for n in names[p]}):
@@ -220,6 +223,126 @@ def gcp_client(team, token):
     return storage.Client(project=PROJECT, credentials=credentials, _http=session,
                           client_options={'api_endpoint': team.url + '/_simulator/providers/gcp'},
                           extra_headers={'X-Simulator-Token': token} if token else {})
+
+
+def discovery_client(team, token):
+    """google-api-python-client from the discovery document that it ships.
+
+    Its media URLs start at rootUrl and not at client_options.api_endpoint, so
+    rootUrl of the document names the simulator.
+    """
+    from gcp_catalog_fixtures import TokenHttp
+    from googleapiclient import discovery_cache
+    from googleapiclient.discovery import build_from_document
+
+    document = json.loads((Path(discovery_cache.__file__).parent / 'documents/storage.v1.json').read_text())
+    document['rootUrl'] = team.url + '/_simulator/providers/gcp/'
+    http = TokenHttp(team, token)
+    http.redirect_codes = http.redirect_codes - {308}  # as googleapiclient.http.build_http does
+    return build_from_document(document, http=http)
+
+
+LARGE = bytes(range(256)) * 1100 * 2  # more than two parts of 256 KiB
+PART = 256 << 10
+
+
+def gcp_clients(team):
+    """Both official clients; returns an upload that the restart interrupts."""
+    from googleapiclient.http import MediaInMemoryUpload, MediaIoBaseDownload, MediaIoBaseUpload
+
+    api = discovery_client(team, team.token)
+    buckets, objects = api.buckets(), api.objects()
+    assert buckets.insert(project=PROJECT, body={'name': 'sdk-clients'}).execute()['name'] == 'sdk-clients'
+    assert buckets.get(bucket='sdk-clients').execute()['metageneration'] == '1'
+    assert len(buckets.list(project=PROJECT, prefix='sdk-clients').execute()['items']) == 1
+    simple = objects.insert(bucket='sdk-clients', name='dir/simple',
+                            media_body=MediaInMemoryUpload(b'0123456789', 'text/plain')).execute()
+    objects.insert(bucket='sdk-clients', body={'name': 'dir/multipart', 'metadata': {'kept': 'v', 'gone': 'v'}},
+                   media_body=MediaInMemoryUpload(b'multipart', 'text/plain')).execute()
+    patched = objects.patch(bucket='sdk-clients', object='dir/multipart', ifMetagenerationMatch='1',
+                            body={'metadata': {'gone': None}}).execute()
+    assert patched['metadata'] == {'kept': 'v'} and patched['metageneration'] == '2'
+    copied = objects.copy(sourceBucket='sdk-clients', sourceObject='dir/multipart', destinationBucket='sdk-clients',
+                          destinationObject='dir/copy', body={}).execute()
+    assert copied['metadata'] == {'kept': 'v'} and copied['md5Hash'] == patched['md5Hash']
+    rewritten = objects.rewrite(sourceBucket='sdk-clients', sourceObject='dir/simple', destinationBucket='sdk-clients',
+                                destinationObject='rewritten', body={}).execute()
+    assert rewritten['done'] is True and rewritten['objectSize'] == '10'
+    assert rewritten['resource']['md5Hash'] == simple['md5Hash']
+    assert objects.get(bucket='sdk-clients', object='rewritten', fields='name,size').execute() == {
+        'name': 'rewritten', 'size': '10'}
+    assert objects.list(bucket='sdk-clients', delimiter='/').execute()['prefixes'] == ['dir/']
+
+    def upload(name):
+        return objects.insert(bucket='sdk-clients', name=name, media_body=MediaIoBaseUpload(
+            io.BytesIO(LARGE), 'application/octet-stream', chunksize=PART, resumable=True))
+    request, stored = upload('resumable'), None
+    while stored is None:
+        _, stored = request.next_chunk()
+    assert stored['size'] == str(len(LARGE)) and stored['md5Hash'] == base64.b64encode(hashlib.md5(LARGE).digest()).decode()
+    received = io.BytesIO()
+    download, done = MediaIoBaseDownload(received, objects.get_media(bucket='sdk-clients', object='resumable'),
+                                         chunksize=200_000), False
+    while not done:
+        _, done = download.next_chunk()
+    assert received.getvalue() == LARGE
+    expect_status(501, objects.compose(destinationBucket='sdk-clients', destinationObject='x', body={}).execute)
+    expect_status(501, objects.update(bucket='sdk-clients', object='rewritten', body={}).execute)
+    expect_status(400, objects.patch(bucket='sdk-clients', object='rewritten', body={'cacheControl': 'x'}).execute)
+    batch = api.new_batch_http_request()
+    batch.add(buckets.get(bucket='sdk-clients'))
+    expect_status(501, batch.execute)
+
+    client = gcp_client(team, team.token)
+    bucket = client.bucket('sdk-clients')
+    assert bucket.exists(timeout=3) and client.lookup_bucket('sdk-missing', timeout=3) is None
+    blob = bucket.blob('streamed')
+    blob.metadata = {'a': '1'}
+    blob.upload_from_file(io.BytesIO(LARGE), content_type='text/plain', timeout=3)  # unknown size: resumable
+    assert blob.download_as_bytes(timeout=3) == LARGE and blob.metageneration == 1
+    assert blob.download_as_bytes(start=5, end=9, timeout=3) == LARGE[5:10]
+    blob.chunk_size = PART
+    assert blob.download_as_bytes(timeout=3) == LARGE
+    blob.metadata = {'b': '2'}
+    blob.patch(timeout=3)
+    assert blob.metageneration == 2 and bucket.get_blob('streamed', timeout=3).metadata['b'] == '2'
+    copy = bucket.copy_blob(blob, bucket, 'copied', timeout=3)
+    assert copy.metadata == blob.metadata and copy.content_type == 'text/plain'
+    assert bucket.rename_blob(copy, 'renamed', timeout=3).exists(timeout=3) and not copy.exists(timeout=3)
+    assert bucket.blob('rewritten-again').rewrite(blob, timeout=3) == (None, len(LARGE), len(LARGE))
+    with bucket.blob('empty').open('wb') as stream:
+        stream.write(b'')
+    assert bucket.blob('empty').download_as_bytes(timeout=3) == b''
+    expect_status(501, lambda: bucket.blob('x').compose([blob], timeout=3))
+    expect_status(501, lambda: bucket.get_iam_policy(timeout=3))
+    reader = gcp_client(team, team.participant())
+    for refused in (lambda: reader.bucket('sdk-clients').blob('missing').patch(timeout=3),
+                    lambda: reader.bucket('sdk-clients').copy_blob(blob, bucket, 'x', timeout=3),
+                    lambda: reader.bucket('sdk-clients').blob('x').create_resumable_upload_session(timeout=3),
+                    lambda: reader.bucket('sdk-missing').exists(timeout=3)):
+        expect_status(403, refused)
+    client.close(); reader.close()
+    interrupted = upload('interrupted')
+    status, response = interrupted.next_chunk()
+    assert response is None and status.resumable_progress == PART
+    return interrupted
+
+
+def gcp_finish_clients(team, interrupted):
+    response, broken = None, 0
+    while response is None:
+        try:
+            _, response = interrupted.next_chunk()
+        except ConnectionError:  # of the stopped process; the client then asks how much was received
+            broken += 1
+            assert broken < 3
+    objects = discovery_client(team, team.token).objects()
+    assert objects.get_media(bucket='sdk-clients', object='interrupted').execute() == LARGE
+    assert objects.get(bucket='sdk-clients', object='dir/multipart').execute()['metageneration'] == '2'
+    objects.delete(bucket='sdk-clients', object='interrupted', ifGenerationMatch=response['generation']).execute()
+    client = gcp_client(team, team.token)
+    client.bucket('sdk-clients').delete(force=True, timeout=3)
+    client.close()
 
 
 def azure_client(team, token):
@@ -398,6 +521,11 @@ def run(binary, selected):
                     for index, team in enumerate(teams):
                         with acceptance_phase(f'{provider}:create-and-conditions:team-{index}'):
                             create(team, f'team-{index}')
+                interrupted = []
+                if 'gcp' in selected:
+                    for index, team in enumerate(teams):
+                        with acceptance_phase(f'gcp:official-clients:team-{index}'):
+                            interrupted.append(gcp_clients(team))
                 tokens = [team.token for team in teams]
                 for index, team in enumerate(teams):
                     with acceptance_phase(f'cli:stop:team-{index}'):
@@ -406,6 +534,9 @@ def run(binary, selected):
                     with acceptance_phase(f'cli:restart:team-{index}'):
                         team.start()
                         assert team.token == tokens[index]
+                for index, upload in enumerate(interrupted):
+                    with acceptance_phase(f'gcp:interrupted-upload:team-{index}'):
+                        gcp_finish_clients(teams[index], upload)
                 for provider in selected:
                     verify = gcp_verify_delete if provider == 'gcp' else azure_verify_delete
                     for index, team in enumerate(teams):
