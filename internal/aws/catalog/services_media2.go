@@ -268,10 +268,7 @@ func hasSecretMember(value any) bool {
 
 // Amazon Interactive Video Service is three official models. ivs and
 // ivs-realtime share the signing name "ivs"; their routes differ except for the
-// tag routes, which no model binds. The official resourceArn pattern of all
-// three models, [a-z-]/[a-zA-Z0-9-]+, admits only a one-character resource
-// type, so no real ARN passes input validation and the tag operations stay
-// unbound; tags are accepted and returned at creation only.
+// tag routes, where the resource type of the ARN decides (ivsForeignTag).
 
 var ivs = &Service{
 	Model: "ivs", Title: "Amazon Interactive Video Service", IAMPrefix: "ivs", Issues: []int{225},
@@ -284,6 +281,10 @@ var ivs = &Service{
 			ARN:       "arn:{partition}:ivs:{region}:{account}:recording-configuration/{id}",
 			ARNMember: "arn", NameMember: "name", Limit: 20,
 			Generate: map[string]any{"state": "ACTIVE", "recordingReconnectWindowSeconds": 0}},
+		{Kind: "playbackKeyPair", Shape: "PlaybackKeyPair", Summary: "PlaybackKeyPairSummary", ID: "alnum:12",
+			ARN:       "arn:{partition}:ivs:{region}:{account}:playback-key/{id}",
+			ARNMember: "arn", NameMember: "name", Limit: 3, TagOnCreate: "TagResource",
+			Aliases: map[string]string{"publicKeyMaterial": "fingerprint"}, InitDocument: ivsFingerprint},
 	},
 	Ops: []Op{
 		{Name: "CreatePlaybackRestrictionPolicy", Kind: Create, Resource: "playbackRestrictionPolicy", Check: ivsReservedTags},
@@ -296,6 +297,13 @@ var ivs = &Service{
 		{Name: "GetRecordingConfiguration", Kind: Read, Resource: "recordingConfiguration", Lookup: "arn"},
 		{Name: "ListRecordingConfigurations", Kind: List, Resource: "recordingConfiguration"},
 		{Name: "DeleteRecordingConfiguration", Kind: Delete, Resource: "recordingConfiguration", Lookup: "arn", CheckInUse: ivsReferencedBy("recordingConfigurationArn")},
+		{Name: "ImportPlaybackKeyPair", Kind: Create, Resource: "playbackKeyPair", Check: ivsPlaybackKey},
+		{Name: "GetPlaybackKeyPair", Kind: Read, Resource: "playbackKeyPair", Lookup: "arn"},
+		{Name: "ListPlaybackKeyPairs", Kind: List, Resource: "playbackKeyPair"},
+		{Name: "DeletePlaybackKeyPair", Kind: Delete, Resource: "playbackKeyPair", Lookup: "arn"},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: ivsReservedTags},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 		{Name: "CreateChannel", Kind: Native, Handle: ivsCreateChannel},
 		{Name: "GetChannel", Kind: Native, Handle: ivsGetChannel},
 		{Name: "BatchGetChannel", Kind: Native, Handle: ivsBatchGetChannel},
@@ -319,8 +327,9 @@ var ivs = &Service{
 		"No ingest, transcoding or playback server exists. Channels report no ingestEndpoint, playbackUrl or srt endpoint rather than AWS hostnames, and no stream ever goes live: GetStream, StopStream and PutMetadata on an existing channel answer ChannelNotBroadcasting (HTTP 404), GetStreamSession answers ResourceNotFoundException, and ListStreams and ListStreamSessions return empty lists. PutMetadata refuses metadata over the documented 1 KB first. Channel names, tags and stream-key tags are stored; tag keys starting with aws: in any letter case and control characters are refused with ValidationException, here and on the generic creates.",
 		"Documented quotas from the IVS service quotas page: 5,000 channels per Region and 1 stream key per channel (ServiceQuotaExceededException, HTTP 402; delete the key to create another), 3 playback restriction policies and 20 recording configurations per Region. BatchGetChannel and BatchGetStreamKey take 1 to 50 ARNs and report unknown ones as ResourceNotFoundException entries in errors. ListChannels pages 1 to 100 (default 100) and refuses more than one filter with ConflictException, as documented; ListStreamKeys pages 1 to 50 (default 1). Tokens are bound to the operation, Region and filters. API call rate quotas are not enforced.",
 		"Authorization follows the service authorization reference and precedes every lookup: CreateChannel checks ivs:CreateChannel on the new channel and stream-key ARNs and ivs:TagResource on the channel with tags; CreateStreamKey checks ivs:CreateStreamKey and, with tags, ivs:TagResource on the new key; DeleteChannel checks ivs:DeleteChannel on the channel and then on each of its stream keys; the reads and stream operations check their action on the channel or key ARN, the batch operations on every ARN, and ListChannels and ListStreams on *. Resources are found only by ARN; an ARN of another Region or account is not found. DeleteRecordingConfiguration (documented) and DeletePlaybackRestrictionPolicy (the simulator's reading of its ConflictException) answer ConflictException while a channel names the resource.",
-		"Playback restriction policies and recording configurations are stored records: nothing is written to Amazon S3, a recording configuration is ACTIVE at once, its bucket is stored by name and not looked up, and rendition and thumbnail settings produce nothing. ImportPlaybackKeyPair and the playback key pair operations, BatchStartViewerSessionRevocation and StartViewerSessionRevocation return UnknownOperationException with HTTP 501. Update operations replace the supplied members whole.",
-		"TagResource, UntagResource and ListTagsForResource are not bound: the official resourceArn pattern admits only a one-character resource type, so no real IVS ARN passes the catalog's input validation. Tags can be set at creation and read from the resource.",
+		"Playback restriction policies and recording configurations are stored records: nothing is written to Amazon S3, a recording configuration is ACTIVE at once, its bucket is stored by name and not looked up, and rendition and thumbnail settings produce nothing. BatchStartViewerSessionRevocation and StartViewerSessionRevocation return UnknownOperationException with HTTP 501. Update operations replace the supplied members whole.",
+		"Playback key pairs are stored records that verify nothing, because no playback server exists: ImportPlaybackKeyPair checks that publicKeyMaterial is one PEM PUBLIC KEY block holding an ECDSA key on P-384, the curve of the documented openssl commands and of the ES384 token signature, refuses anything else (a private key included) with ValidationException, keeps the fingerprint and discards the key. AWS documents the form of the fingerprint (16 bytes in hexadecimal) but not its computation; the simulator uses the MD5 digest of the DER public key. The documented quota of 3 playback authorization key pairs per Region answers ServiceQuotaExceededException. The same key may be imported twice.",
+		"TagResource, UntagResource and ListTagsForResource act on every stored IVS resource. The official resourceArn pattern admits only a one-character resource type, which no IVS ARN has, although the AWS CLI examples tag a channel; the simulator accepts a whole resource type. The low-latency and real-time APIs share these routes, and the resource type of the ARN decides which of them answers. At most 50 tags, and tag keys starting with aws: and control characters in tags are refused.",
 	},
 }
 
@@ -357,7 +366,7 @@ var ivsChat = &Service{
 			Generate: map[string]any{"createTime": "$now", "updateTime": "$now", "state": "ACTIVE"}},
 	},
 	Ops: []Op{
-		{Name: "CreateRoom", Kind: Create, Resource: "room"},
+		{Name: "CreateRoom", Kind: Create, Resource: "room", Check: ivsReservedTags},
 		{Name: "GetRoom", Kind: Read, Resource: "room", Lookup: "identifier"},
 		{Name: "ListRooms", Kind: List, Resource: "room", Filters: map[string]string{"name": "name"}},
 		{Name: "UpdateRoom", Kind: Update, Resource: "room", Lookup: "identifier", Touch: []string{"updateTime"},
@@ -369,10 +378,13 @@ var ivsChat = &Service{
 		{Name: "UpdateLoggingConfiguration", Kind: Update, Resource: "loggingConfiguration", Lookup: "identifier", Touch: []string{"updateTime"},
 			Fields: []string{"name", "destinationConfiguration"}, Check: ivsChatDestination},
 		{Name: "DeleteLoggingConfiguration", Kind: Delete, Resource: "loggingConfiguration", Lookup: "identifier"},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: ivsReservedTags},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
 		"Chat rooms and logging configurations are stored records: no chat connection, message or user exists and no message is logged to the destination. CreateChatToken (which mints a credential), SendEvent, DeleteMessage and DisconnectUser return UnknownOperationException with HTTP 501.",
-		"A logging configuration is ACTIVE at once and its CloudWatch Logs, Firehose or S3 destination is stored by name without being looked up. loggingConfigurationIdentifiers of a room are stored without checking that the configurations exist, and deleting a logging configuration does not check the rooms that name it. The message review handler Lambda function is stored without being invoked. TagResource, UntagResource and ListTagsForResource are not bound because the official resourceArn pattern admits no real ARN; tags are set at creation only. ListRooms filters only by name; messageReviewHandlerUri and loggingConfigurationIdentifier filters are refused. Limits per Region are simulator limits, not AWS quotas.",
+		"A logging configuration is ACTIVE at once and its CloudWatch Logs, Firehose or S3 destination is stored by name without being looked up. loggingConfigurationIdentifiers of a room are stored without checking that the configurations exist, and deleting a logging configuration does not check the rooms that name it. The message review handler Lambda function is stored without being invoked. TagResource, UntagResource and ListTagsForResource accept the ARN of a room or a logging configuration, whose resource type the official resourceArn pattern does not admit; tag keys starting with aws: and control characters in tags are refused. ListRooms filters only by name; messageReviewHandlerUri and loggingConfigurationIdentifier filters are refused. Limits per Region are simulator limits, not AWS quotas.",
 	},
 }
 
@@ -383,7 +395,7 @@ func ivsChatDestination(input map[string]any) error {
 	if ok && len(destination) != 1 {
 		return Failure("ValidationException", "destinationConfiguration must name exactly one of s3, cloudWatchLogs or firehose.")
 	}
-	return nil
+	return ivsReservedTags(input)
 }
 
 var ivsRealtime = &Service{
@@ -400,11 +412,11 @@ var ivsRealtime = &Service{
 			ARNMember: "arn", NameMember: "name", Limit: 20},
 	},
 	Ops: []Op{
-		{Name: "CreateEncoderConfiguration", Kind: Create, Resource: "encoderConfiguration"},
+		{Name: "CreateEncoderConfiguration", Kind: Create, Resource: "encoderConfiguration", Check: ivsReservedTags},
 		{Name: "GetEncoderConfiguration", Kind: Read, Resource: "encoderConfiguration", Lookup: "arn"},
 		{Name: "ListEncoderConfigurations", Kind: List, Resource: "encoderConfiguration"},
 		{Name: "DeleteEncoderConfiguration", Kind: Delete, Resource: "encoderConfiguration", Lookup: "arn"},
-		{Name: "CreateStorageConfiguration", Kind: Create, Resource: "storageConfiguration"},
+		{Name: "CreateStorageConfiguration", Kind: Create, Resource: "storageConfiguration", Check: ivsReservedTags},
 		{Name: "GetStorageConfiguration", Kind: Read, Resource: "storageConfiguration", Lookup: "arn"},
 		{Name: "ListStorageConfigurations", Kind: List, Resource: "storageConfiguration"},
 		{Name: "DeleteStorageConfiguration", Kind: Delete, Resource: "storageConfiguration", Lookup: "arn"},
@@ -413,10 +425,13 @@ var ivsRealtime = &Service{
 		{Name: "ListStages", Kind: List, Resource: "stage"},
 		{Name: "UpdateStage", Kind: Update, Resource: "stage", Lookup: "arn", Fields: []string{"name", "autoParticipantRecordingConfiguration"}},
 		{Name: "DeleteStage", Kind: Delete, Resource: "stage", Lookup: "arn"},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: ivsReservedTags},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
 		"Encoder configurations, storage configurations and stages are stored records: no participant, session, composition or recording exists, a stage reports no activeSessionId and none of its WHIP, RTMP or events endpoints, and no S3 bucket is looked up or written to. CreateStage refuses participantTokenConfigurations because the catalog mints no participant token, so it never returns participantTokens; CreateParticipantToken and DisconnectParticipant, participants, stage sessions, compositions and participant replication return UnknownOperationException with HTTP 501.",
-		"Ingest configurations (their create output carries a stream key) and public keys (they store key material) are not bound. The tag operations are not bound for the reason given for ivs (the official resourceArn pattern admits no real ARN), so tags can be set at creation but not changed afterwards. The storage configuration named by a stage's autoParticipantRecordingConfiguration is stored without being checked, and a storage configuration in use by a stage can be deleted. Limits per Region are simulator limits, not AWS quotas.",
+		"Ingest configurations (their create output carries a stream key) and public keys (they store key material) are not bound. TagResource, UntagResource and ListTagsForResource accept the ARN of a stage, an encoder configuration or a storage configuration, whose resource type the official resourceArn pattern does not admit; tag keys starting with aws: and control characters in tags are refused. The storage configuration named by a stage's autoParticipantRecordingConfiguration is stored without being checked, and a storage configuration in use by a stage can be deleted. Limits per Region are simulator limits, not AWS quotas.",
 	},
 }
 
@@ -425,5 +440,5 @@ func ivsRealtimeStage(input map[string]any) error {
 	if _, ok := input["participantTokenConfigurations"]; ok {
 		return Failure("ValidationException", "participantTokenConfigurations is not supported: the simulator mints no participant token.")
 	}
-	return nil
+	return ivsReservedTags(input)
 }
