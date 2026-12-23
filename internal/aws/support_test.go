@@ -570,6 +570,16 @@ func TestARoleDoesNotReplaceARefusedSetting(t *testing.T) {
 	if got := routes.settings.kept[setting{Service: "ssm", Region: "us-east-1", Name: "/tide/key"}.id()].Parameter["Value"]; got != "spring-tide" {
 		t.Errorf("the copy is %v", got)
 	}
+	// The same while the simulator still tries to give the setting to an emulator
+	// in which a program has created another one.
+	id := setting{Service: "ssm", Region: "us-east-1", Name: "/tide/key"}.id()
+	account.parameters["us-east-1/tide/key"] = map[string]any{"Name": "/tide/key", "Type": "String", "Value": "placeholder"}
+	routes.settings.lacking[id] = lackOwed
+	call(role, "ssm", "us-east-1", "AddTagsToResource", map[string]any{"ResourceType": "Parameter", "ResourceId": "/tide/key"})
+	if got := routes.settings.kept[id].Parameter["Value"]; got != "spring-tide" || routes.settings.lacking[id] != lackRefused {
+		t.Errorf("the copy is %v, state %d", got, routes.settings.lacking[id])
+	}
+	delete(account.parameters, "us-east-1/tide/key")
 	// The operator decides, and a role can change the new value.
 	call(role, "ssm", "us-east-1", "PutParameter", create)
 	call(operator, "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Value": "neap-tide", "Overwrite": true})

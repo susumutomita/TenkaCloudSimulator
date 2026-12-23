@@ -1359,7 +1359,7 @@
     },
     {
       "path": "internal/aws/support_test.go",
-      "sha256": "9fe1464e560201d218aba1d0835dc7fc6858b57d62df4e3812773bfbf99e8240",
+      "sha256": "613a43f69cfb89a295cd04caf65e648481da9130cc9bbae4d31b0433542d2170",
       "disposition": "modeled",
       "reason": "Exercises the settings, the images and the local Entra directory.",
       "models": [
