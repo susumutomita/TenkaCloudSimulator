@@ -27,7 +27,7 @@ tenkacloud-simulator --inspector-vulnerability-file vulnerabilities.json
 ```
 
 - `version`, `id`, `source`, `description`, `affected` and `package` are required. `severity` is an official [Severity](https://docs.aws.amazon.com/inspector/v2/APIReference/API_Finding.html) value; without it the finding is `UNTRIAGED`.
-- A range starts at `introduced` (inclusive; without it, at the first version) and ends before `fixed` (without it, no fixed version is known). Versions follow [PEP 440](https://peps.python.org/pep-0440/), and package names are compared after [PEP 503](https://peps.python.org/pep-0503/) normalization. Only Python packages can be named, because the simulator's Lambda runs Python only.
+- A range starts at `introduced` (inclusive; without it, at the first version) and ends before `fixed` (without it, no fixed version is known). Versions follow [PEP 440](https://peps.python.org/pep-0440/), and package names are compared after [PEP 503](https://peps.python.org/pep-0503/) normalization. `package` is the bare [PEP 508](https://peps.python.org/pep-0508/#names) name: a name with extras, a version, a space or a colon stops the start. Only Python packages can be named, because the simulator's Lambda runs Python only.
 - The file is one JSON object of at most 1 MiB in a regular file. It is read once. An invalid file, or a member that the format does not have, stops the start. Participants cannot supply or change it through any API.
 - Every finding's `description` names the file, its `version` and its SHA-256, and says that it is not a finding of the AWS vulnerability database.
 - Without the file nothing is found. Coverage then says `PENDING_INITIAL_SCAN`, and BatchGetAccountStatus explains why.
@@ -38,6 +38,8 @@ A function's ZIP may hold Python sources and package metadata: files named `requ
 
 - `*.dist-info/METADATA`: the `Name` and `Version` headers (`packageManager` is `PYTHONPKG`).
 - `requirements.txt`: the lines of the form `name==version`, with optional extras and hashes (`PIP`). Other lines name no exact version, so they are not compared. Environment markers are not evaluated.
+
+Both files are read as UTF-8, or as UTF-16 when they start with its byte-order mark, as PowerShell writes them. A file that then still holds a NUL, such as UTF-16 without the mark, is unreadable.
 
 While scanning is enabled, ListCoverage and ListFindings first scan each function whose code, configuration, role or tags changed since its last scan. A different vulnerability file, after a restart, scans every function again. Nothing runs in the background, so times are those of the scan.
 

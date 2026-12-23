@@ -226,12 +226,13 @@ func (q *request) inspectorScan(tx *sql.Tx) error {
 		}
 		latest[r.Name] = r
 	}
-	coverage := map[string]*row{}
+	coverage, gone := map[string]*row{}, false
 	for i, r := range covered {
 		if slices.ContainsFunc(functions, func(f InspectorFunction) bool { return f.Name == r.ID }) {
 			coverage[r.ID] = &covered[i]
 			continue
 		}
+		gone = true
 		if err := deleteRow(tx, r); err != nil {
 			return err
 		}
@@ -244,7 +245,11 @@ func (q *request) inspectorScan(tx *sql.Tx) error {
 			return err
 		}
 	}
-	return q.inspectorSuppress(tx)
+	suppressed, err := q.inspectorSuppress(tx)
+	if err != nil || !gone && !suppressed {
+		return err
+	}
+	return withinBudget(tx)
 }
 
 // inspectorScanFunction scans a function unless it, its tags and the operator's
@@ -340,6 +345,7 @@ func tagDocument(tags map[string]string) map[string]any {
 
 // inspectorRecord makes the findings of a function those of its latest scan:
 // found findings are open, all others are closed and kept for the given time.
+// The caller checks the catalog's budget once after it.
 func (q *request) inspectorRecord(tx *sql.Tx, function string, latest map[string]row, found []map[string]any, keep time.Duration) error {
 	res, now := q.b.spec.resource("finding"), q.now()
 	stamp := now.Format(time.RFC3339Nano)
@@ -352,7 +358,7 @@ func (q *request) inspectorRecord(tx *sql.Tx, function string, latest map[string
 		if known && (r.Document["status"] != "CLOSED" || now.Sub(gsTime(r.Document, "updatedAt")) <= inspectorReopen) {
 			document["firstObservedAt"], document["findingArn"] = r.Document["firstObservedAt"], r.ARN
 			r.Document = document
-			if err := updateRow(tx, r); err != nil {
+			if err := updateUnchecked(tx, r); err != nil {
 				return err
 			}
 			continue
@@ -363,7 +369,10 @@ func (q *request) inspectorRecord(tx *sql.Tx, function string, latest map[string
 		}
 		r = row{Service: inspectorModel, Region: q.region, Kind: res.Kind, ID: id, Name: name, ARN: q.formatARN(res, id, name, nil), Document: document, Tags: map[string]string{}}
 		document["findingArn"] = r.ARN
-		if err := insertNewResource(tx, res, &r, nil); err != nil {
+		if err := admitNewResource(tx, res, &r, nil); err != nil {
+			return err
+		}
+		if err := insertUnchecked(tx, r); err != nil {
 			return err
 		}
 	}
@@ -372,7 +381,7 @@ func (q *request) inspectorRecord(tx *sql.Tx, function string, latest map[string
 			continue
 		}
 		r.Document["status"], r.Document["updatedAt"], r.Document["deletedAt"] = "CLOSED", stamp, now.Add(keep).Format(time.RFC3339Nano)
-		if err := updateRow(tx, r); err != nil {
+		if err := updateUnchecked(tx, r); err != nil {
 			return err
 		}
 	}
@@ -380,15 +389,15 @@ func (q *request) inspectorRecord(tx *sql.Tx, function string, latest map[string
 }
 
 // inspectorSuppress suppresses exactly the open findings that a SUPPRESS filter
-// matches now.
-func (q *request) inspectorSuppress(tx *sql.Tx) error {
+// matches now, and reports whether that changed a finding.
+func (q *request) inspectorSuppress(tx *sql.Tx) (changed bool, err error) {
 	filters, err := list(tx, inspectorModel, q.region, "filter", "")
 	if err != nil {
-		return err
+		return false, err
 	}
 	findings, err := list(tx, inspectorModel, q.region, "finding", "")
 	if err != nil {
-		return err
+		return false, err
 	}
 	for _, r := range findings {
 		before := r.Document["status"]
@@ -405,11 +414,12 @@ func (q *request) inspectorSuppress(tx *sql.Tx) error {
 			continue
 		}
 		r.Document["updatedAt"] = q.now().Format(time.RFC3339Nano)
-		if err := updateRow(tx, r); err != nil {
-			return err
+		if err := updateUnchecked(tx, r); err != nil {
+			return false, err
 		}
+		changed = true
 	}
-	return nil
+	return changed, nil
 }
 
 // The criteria of a request and of a stored filter, and where a covered

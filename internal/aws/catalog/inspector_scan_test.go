@@ -22,6 +22,18 @@ func TestInspectorScansFunctionsWithTheOperatorsFile(t *testing.T) {
 			t.Fatalf("%s must be earlier than %s", ordered[i-1], ordered[i])
 		}
 	}
+	wide := strings.Join(strings.Split("flask==2.2", ""), "\x00")
+	for content, want := range map[string]int{"\ufeffflask==2.2\n": 1, "\xff\xfe" + wide + "\x00": 1, "\xfe\xff\x00" + wide: 1, "a==1\rflask==2.2": 2, wide + "\x00": -1} {
+		var code bytes.Buffer
+		archive := zip.NewWriter(&code)
+		file, _ := archive.Create("requirements.txt")
+		fmt.Fprint(file, content)
+		_ = archive.Close()
+		packages, err := inspectorPackages(code.Bytes())
+		if (err != nil) != (want < 0) || err == nil && (len(packages) != want || packages[want-1].name != "flask" || packages[want-1].version != "2.2") {
+			t.Fatalf("%q: %v %v", content, packages, err)
+		}
+	}
 	h := newHarness(t, inspector)
 	function := InspectorFunction{Name: "shop", ARN: "arn:aws:lambda:us-east-1:000000000000:function:shop", Role: "arn:aws:iam::000000000000:role/worker", Runtime: "PYTHON_3_12", Modified: h.now}
 	deploy := func(files ...string) {
@@ -84,8 +96,10 @@ func TestInspectorScansFunctionsWithTheOperatorsFile(t *testing.T) {
 		t.Fatal("found something without the operator's file")
 	}
 
-	if load(`{"package":"flask","introduced":"2.0","fixed":"2.0.0"}`) == nil || load(`{"package":"flask","fixedIn":"2.0"}`) == nil {
-		t.Fatal("loaded an invalid file")
+	for _, refused := range []string{`"flask","introduced":"2.0","fixed":"2.0.0"`, `"flask","fixedIn":"2.0"`, `"flask "`, `"flask[async]"`, `"flask==2.2"`, `"org.apache:log4j"`} {
+		if load(`{"package":`+refused+`}`) == nil {
+			t.Fatalf("loaded a file with the package %s", refused)
+		}
 	}
 	if err := load(`{"package":"FLASK","introduced":"2.3","fixed":"2.3.2"},{"package":"flask","fixed":"2.2.5"}`); err != nil {
 		t.Fatal(err)

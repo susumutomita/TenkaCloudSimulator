@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf16"
 )
 
 // The simulator has no vulnerability database. A scan compares the package
@@ -133,7 +135,11 @@ func LoadInspectorVulnerabilities(name string) (*InspectorVulnerabilities, error
 		}
 		seen[v.id] = true
 		item.each("affected", func(affected *operatorObject) {
-			r := inspectorRange{name: inspectorPackageName(affected.text("package", 128, true)), fixed: affected.text("fixed", inspectorVersionLimit, false)}
+			name := affected.text("package", 128, true)
+			if !pythonPackage.MatchString(name) {
+				affected.fail("package %q must be the bare name of a Python package (PEP 508), without extras, versions or spaces", name)
+			}
+			r := inspectorRange{name: inspectorPackageName(name), fixed: affected.text("fixed", inspectorVersionLimit, false)}
 			introduced := affected.text("introduced", inspectorVersionLimit, false)
 			r.introduced, r.until = pythonVersion(introduced), pythonVersion(r.fixed)
 			if introduced != "" && r.introduced == nil || r.fixed != "" && r.until == nil {
@@ -162,6 +168,8 @@ func inspectorPackageName(name string) string {
 
 var (
 	packageSeparators = regexp.MustCompile(`[-_.]+`)
+	// https://peps.python.org/pep-0508/#names
+	pythonPackage = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$`)
 	// https://peps.python.org/pep-0440/ appendix B, on lower-case text.
 	pep440 = regexp.MustCompile(`^v?(?:([0-9]+)!)?([0-9]+(?:\.[0-9]+)*)(?:[-_.]?(a|b|c|rc|alpha|beta|pre|preview)[-_.]?([0-9]*))?` +
 		`(?:-([0-9]+)|[-_.]?(post|rev|r)[-_.]?([0-9]*))?(?:[-_.]?(dev)[-_.]?([0-9]*))?(?:\+([a-z0-9]+(?:[-_.][a-z0-9]+)*))?$`)
@@ -227,6 +235,27 @@ type inspectorPackage struct {
 	order                        []string
 }
 
+// inspectorText returns the lines of a metadata file. It honors a byte-order
+// mark as pip does: PowerShell writes requirements.txt as marked UTF-16. A NUL
+// means that the text is binary, or in an encoding that no mark declares.
+func inspectorText(data []byte) (string, error) {
+	text := strings.TrimPrefix(string(data), "\ufeff")
+	for mark, order := range map[string]binary.ByteOrder{"\xff\xfe": binary.LittleEndian, "\xfe\xff": binary.BigEndian} {
+		if bytes.HasPrefix(data, []byte(mark)) && len(data)%2 == 0 {
+			units := []uint16{}
+			for i := 2; i < len(data); i += 2 {
+				units = append(units, order.Uint16(data[i:]))
+			}
+			text = string(utf16.Decode(units))
+			break
+		}
+	}
+	if strings.Contains(text, "\x00") {
+		return "", errors.New("the package metadata is not readable text")
+	}
+	return strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text), nil
+}
+
 // inspectorPackages reads the packages a function's ZIP declares: the Name and
 // Version of each *.dist-info/METADATA, and the requirements of each
 // requirements.txt that name one exact version.
@@ -237,7 +266,7 @@ func inspectorPackages(code []byte) ([]inspectorPackage, error) {
 	}
 	var packages []inspectorPackage
 	declare := func(p inspectorPackage) error {
-		if p.order = pythonVersion(p.version); p.order == nil || p.name == "" || len(p.file) > inspectorPathLimit || len(packages) == inspectorPackageLimit {
+		if p.order = pythonVersion(p.version); p.order == nil || !pythonPackage.MatchString(p.name) || len(p.file) > inspectorPathLimit || len(packages) == inspectorPackageLimit {
 			return errors.New("the package metadata is unreadable or exceeds the simulator's bounds")
 		}
 		packages = append(packages, p)
@@ -257,7 +286,10 @@ func inspectorPackages(code []byte) ([]inspectorPackage, error) {
 		if err != nil {
 			return nil, err
 		}
-		text := strings.ReplaceAll(string(data), "\r\n", "\n")
+		text, err := inspectorText(data)
+		if err != nil {
+			return nil, err
+		}
 		if installed {
 			// Core metadata is a block of headers that the first empty line ends.
 			headers, _, _ := strings.Cut(text, "\n\n")

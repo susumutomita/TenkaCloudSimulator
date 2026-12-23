@@ -1686,6 +1686,15 @@ func (res *Resource) exists(name string) error {
 }
 
 func insertNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
+	if err := admitNewResource(tx, res, r, parent); err != nil {
+		return err
+	}
+	return insertRow(tx, *r)
+}
+
+// admitNewResource checks that a new row may exist and gives it its place in
+// the creation order.
+func admitNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
 	limit := res.liveLimit()
 	count, err := countKind(tx, r.Service, r.Region, r.Kind, r.Parent)
 	if err != nil {
@@ -1718,13 +1727,8 @@ func insertNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
 	if err := parentAlive(tx, parent); err != nil {
 		return err
 	}
-	if r.Seq, err = nextSeq(tx); err != nil {
-		return err
-	}
-	if err := insertRow(tx, *r); err != nil {
-		return err
-	}
-	return nil
+	r.Seq, err = nextSeq(tx)
+	return err
 }
 
 func (q *request) read() (map[string]any, error) {
