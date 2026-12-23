@@ -4743,6 +4743,13 @@
       ]
     },
     {
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "742b607e832060f80ee785515347776580e52639162676f851d470001b5b2fee",
+      "disposition": "formal-infrastructure",
+      "reason": "Requires the new Polly file in the source scope of the Polly model.",
+      "models": []
+    },
+    {
       "path": "test/e2e/aws_catalog_console.py",
       "sha256": "5d1d592cbb96e7038f63b977ad39f3ccb1647a19708e27d5c7e66a414eb77e20",
       "disposition": "test-support",
