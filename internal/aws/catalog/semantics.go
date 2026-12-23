@@ -151,6 +151,11 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if q.b.spec.Model == "appflow" {
+		if err := q.appFlowPassRoles(); err != nil {
+			return nil, err
+		}
+	}
 	if q.b.spec.Model == "medialive" {
 		if err := q.mediaLivePassRole(); err != nil {
 			return nil, err
@@ -1805,7 +1810,7 @@ func (q *request) update() (map[string]any, error) {
 				}
 			}
 		}
-		if r.Service == "appflow" && q.op.Name == "UpdateFlow" {
+		if r.Service == "appflow" {
 			replay, current, err := q.appFlowUpdateToken(tx, r)
 			if err != nil {
 				return err
@@ -2098,6 +2103,10 @@ func (q *request) list() (map[string]any, error) {
 	if q.b.spec.Model == "acm" {
 		consumed["Includes"], consumed["CertificateStatuses"] = true, true
 	}
+	appFlowProfileList := q.op.Name == "DescribeConnectorProfiles"
+	if appFlowProfileList {
+		consumed["connectorProfileNames"] = true
+	}
 	connectFlows := q.b.spec.Model == "connect" && q.op.Name == "ListContactFlows"
 	if connectFlows {
 		consumed["ContactFlowTypes"] = true
@@ -2155,6 +2164,9 @@ func (q *request) list() (map[string]any, error) {
 			continue
 		}
 		if q.b.spec.Model == "acm" && !acmListed(r.Document, q.input, q.now()) {
+			continue
+		}
+		if appFlowProfileList && !appFlowProfileNamed(r.Name, q.input["connectorProfileNames"]) {
 			continue
 		}
 		if connectFlows && !connectFlowTyped(r.Document, q.input["ContactFlowTypes"]) {

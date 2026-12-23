@@ -19,6 +19,11 @@
   {"op": "start_flow", "args": {"flowName": "fixture-run", "clientToken": "fixture-token"}, "expect": {"executionId": "${execution}"}},
   {"client": "s3", "op": "get_object", "args": {"Bucket": "fixture-run-target", "Key": "out/a.json"}},
   {"op": "describe_flow_execution_records", "args": {"flowName": "fixture-run"}, "expect": {"flowExecutions#count": 1, "flowExecutions[0].executionId": "${execution}", "flowExecutions[0].executionStatus": "Successful"}},
+  {"op": "create_connector_profile", "args": {"connectorProfileName": "fixture-crm", "connectorType": "Salesforce", "connectionMode": "Public", "connectorProfileConfig": {"connectorProfileProperties": {"Salesforce": {"instanceUrl": "https://crm.example.test"}}, "connectorProfileCredentials": {"Salesforce": {"accessToken": "synthetic-access"}}}}, "save": {"profile": "connectorProfileArn"}},
+  {"op": "create_connector_profile", "args": {"connectorProfileName": "fixture-crm", "connectorType": "Salesforce", "connectionMode": "Public", "connectorProfileConfig": {"connectorProfileProperties": {"Salesforce": {}}}}, "error": "ConflictException", "status": 409},
+  {"op": "create_connector_profile", "args": {"connectorProfileName": "fixture-private", "connectorType": "Salesforce", "connectionMode": "Private", "connectorProfileConfig": {"connectorProfileProperties": {"Salesforce": {}}}}, "error": "ValidationException", "status": 400},
+  {"op": "update_connector_profile", "args": {"connectorProfileName": "fixture-crm", "connectionMode": "Public", "connectorProfileConfig": {"connectorProfileProperties": {"Salesforce": {"instanceUrl": "https://new.example.test"}}}}, "expect": {"connectorProfileArn": "${profile}"}},
+  {"op": "describe_connector_profiles", "args": {"connectorProfileNames": ["fixture-crm", "fixture-absent"]}, "expect": {"connectorProfileDetails#count": 1, "connectorProfileDetails[0].connectorProfileArn": "${profile}", "connectorProfileDetails[0].connectorProfileProperties": {"Salesforce": {"instanceUrl": "https://new.example.test"}}}},
   {"op": "tag_resource", "args": {"resourceArn": "${arn}", "tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"resourceArn": "${arn}", "tagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${arn}"}, "expect": {"tags": {"team": "a"}}},
@@ -27,15 +32,19 @@
   {"op": "describe_flow", "args": {"flowName": "fixture-missing"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
-  {"op": "list_flows", "args": {}, "expect": {"flows#count": 0}}
+  {"op": "list_flows", "args": {}, "expect": {"flows#count": 0}},
+  {"op": "describe_connector_profiles", "args": {}, "expect": {"connectorProfileDetails#count": 0}}
  ],
  "after_restart": [
+  {"op": "describe_connector_profiles", "args": {}, "expect": {"connectorProfileDetails#count": 1, "connectorProfileDetails[0].connectorProfileName": "fixture-crm"}},
   {"op": "describe_flow", "args": {"flowName": "fixture-copy"}, "expect": {"description": "fixture nightly", "triggerConfig.triggerType": "Scheduled"}},
   {"op": "describe_flow_execution_records", "args": {"flowName": "fixture-run"}, "expect": {"flowExecutions#count": 1, "flowExecutions[0].executionId": "${execution}"}}
  ],
  "cleanup": [
   {"op": "delete_flow", "args": {"flowName": "fixture-copy", "forceDelete": true}},
   {"op": "delete_flow", "args": {"flowName": "fixture-run"}},
+  {"op": "delete_connector_profile", "args": {"connectorProfileName": "fixture-crm"}},
+  {"op": "delete_connector_profile", "args": {"connectorProfileName": "fixture-crm"}, "error": "ResourceNotFoundException", "status": 404},
   {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-run-source", "Key": "in/a.json"}},
   {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-run-target", "Key": "out/a.json"}},
   {"client": "s3", "op": "delete_bucket", "args": {"Bucket": "fixture-run-source"}},

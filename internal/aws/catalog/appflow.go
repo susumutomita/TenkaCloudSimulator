@@ -342,8 +342,8 @@ func appFlowRecords(q *request) (map[string]any, error) {
 	return q.appFlowProject(out)
 }
 
-// appFlowUpdateToken makes UpdateFlow idempotent for one clientToken: a retry
-// with the same request returns the stored flow without writing again, and a
+// appFlowUpdateToken makes UpdateFlow and UpdateConnectorProfile idempotent for one clientToken: a retry
+// with the same request returns the stored record without writing again, and a
 // different request under a used token is refused.
 func (q *request) appFlowUpdateToken(tx *sql.Tx, r row) (replay bool, current row, err error) {
 	token, _ := q.input["clientToken"].(string)
