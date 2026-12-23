@@ -470,6 +470,7 @@ func TestACopyIsNeitherLostNorStale(t *testing.T) {
 		"a document with the same name":            {false, true, change{operator, "AddTagsToResource", map[string]any{"ResourceType": "Document", "ResourceId": "tide"}, http.StatusOK}, "spring-tide"},
 		"new tags while the emulator lacks it":     {false, true, change{operator, "AddTagsToResource", map[string]any{"ResourceType": "Parameter", "ResourceId": "tide"}, http.StatusOK}, "spring-tide"},
 		"a deletion of what the emulator refuses":  {false, true, change{operator, "DeleteParameter", map[string]any{"Name": "tide"}, http.StatusBadRequest}, nil},
+		"a deletion with an ARN":                   {false, false, change{operator, "DeleteParameters", map[string]any{"Names": []string{"arn:aws:ssm:us-east-1:000000000000:parameter/tide"}}, http.StatusOK}, "spring-tide"},
 		"a deletion of a parameter that was there": {false, false, change{role, "DeleteParameter", map[string]any{"Name": "tide"}, http.StatusOK}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -516,6 +517,7 @@ func TestARoleFindsTheSettingsThatTheEmulatorHasLost(t *testing.T) {
 		"a role that creates what is missing":    {role, "ssm", "PutParameter", keep, http.StatusBadRequest, "spring-tide", true, ""},
 		"a role that replaces it":                {role, "ssm", "PutParameter", map[string]any{"Name": "/tide/key", "Value": "ebb-tide", "Overwrite": true}, http.StatusOK, "ebb-tide", true, ""},
 		"a role that deletes several":            {role, "ssm", "DeleteParameters", map[string]any{"Names": []string{"/tide/none", "/tide/key"}}, http.StatusOK, nil, true, ""},
+		"a role that deletes with an ARN":        {role, "ssm", "DeleteParameters", map[string]any{"Names": []string{"arn:aws:ssm:eu-west-1:000000000000:parameter/tide/key"}}, http.StatusOK, "spring-tide", true, ""},
 		"a role that deletes others":             {role, "ssm", "DeleteParameters", map[string]any{"Names": []string{"/tide/none"}}, http.StatusOK, "spring-tide", true, ""},
 		"a role that subscribes":                 {role, "shield", "CreateSubscription", nil, http.StatusBadRequest, "spring-tide", true, ""},
 		"a role that ends the subscription":      {role, "shield", "DeleteSubscription", nil, http.StatusOK, "spring-tide", false, ""},
@@ -696,6 +698,7 @@ func TestAValueThatCannotBeReadBack(t *testing.T) {
 		"a role":                              {role, false, false, false, "", "PutParameter", "neap-tide"},
 		"the operator without an answer":      {operator, false, true, false, "", "PutParameter", "neap-tide"},
 		"the operator with half the changes":  {operator, false, true, true, "", "PutParameter", "neap-tide"},
+		"the operator over a refused one":     {operator, true, true, false, "", "PutParameter", "neap-tide"},
 		"the operator":                        {operator, false, false, false, "", "PutParameter", "neap-tide"},
 		"the operator, and a role deletes it": {operator, false, false, false, "", "DeleteParameter", nil},
 		"the operator over another parameter": {operator, true, false, false, "", "PutParameter", "neap-tide"},
@@ -826,7 +829,9 @@ func TestADeletionNeedsNoReading(t *testing.T) {
 			routes, call := account.start(directory)
 			input := map[string]any{"Name": "/tide/key", "Type": "SecureString", "Value": "spring-tide"}
 			call(operator, "ssm", "us-east-1", "PutParameter", input)
+			call(operator, "shield", "us-east-1", "CreateSubscription", nil)
 			account.mu.Lock()
+			account.refuse["GetSubscriptionState"] = "ThrottlingException"
 			if test.reused {
 				account.reused = map[string]any{"Name": "/tide/key", "Type": "String", "Value": "placeholder"}
 			} else {
@@ -839,8 +844,10 @@ func TestADeletionNeedsNoReading(t *testing.T) {
 				}
 			}
 			account.mu.Unlock()
-			if status := call(test.caller, "ssm", "us-east-1", "DeleteParameter", map[string]any{"Name": "/tide/key"}); status != http.StatusOK {
-				t.Errorf("HTTP %d", status)
+			for service, operation := range map[string]string{"ssm": "DeleteParameter", "shield": "DeleteSubscription"} {
+				if status := call(test.caller, service, "us-east-1", operation, map[string]any{"Name": "/tide/key"}); status != http.StatusOK {
+					t.Errorf("%s: HTTP %d", operation, status)
+				}
 			}
 			account.mu.Lock()
 			account.before = nil
@@ -854,8 +861,8 @@ func TestADeletionNeedsNoReading(t *testing.T) {
 			next := newTideAccount(t)
 			routes, _ = next.start(directory)
 			routes.settings.wait(t.Context())
-			if len(next.parameters) != 0 {
-				t.Errorf("the next start has %v", next.parameters)
+			if len(next.parameters) != 0 || next.subscribed {
+				t.Errorf("the next start has %v and the subscription %t", next.parameters, next.subscribed)
 			}
 		})
 	}
@@ -1015,7 +1022,7 @@ func TestTheRestorationGoesOnAfterTheWait(t *testing.T) {
 			routes.Close()
 			next := newTideAccount(t)
 			next.refuse["PutParameter"] = code
-			routes, _ = next.start(directory)
+			routes, call = next.start(directory)
 			select {
 			case <-routes.settings.restored: // No request waits any longer.
 			case <-time.After(10 * time.Second):
@@ -1024,7 +1031,15 @@ func TestTheRestorationGoesOnAfterTheWait(t *testing.T) {
 			if next.count("PutParameter") < 4 {
 				t.Errorf("%d attempts", next.count("PutParameter"))
 			}
+			// The operator's change does not reach the emulator, which still needs the setting.
 			next.mu.Lock()
+			next.lost = "PutParameter"
+			next.mu.Unlock()
+			if status := call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "SecureString", "Value": "ebb-tide", "Overwrite": true}); status != http.StatusBadGateway {
+				t.Errorf("HTTP %d without an answer", status)
+			}
+			next.mu.Lock()
+			next.lost = ""
 			// A function has created it in the meantime.
 			next.parameters["us-east-1/tide/other"] = map[string]any{"Name": "/tide/other", "Type": "String", "Value": "placeholder"}
 			delete(next.refuse, "PutParameter")

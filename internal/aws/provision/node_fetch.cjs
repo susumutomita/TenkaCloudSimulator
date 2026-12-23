@@ -28,6 +28,55 @@ const readable = text => {
   return Buffer.from(read).equals(bytes) ? read : text;
 };
 
+// What Node.js encodes in the parts of an address. encodeURIComponent keeps "'".
+const inPath = /[^!-~]+|["<>^`{}]/g, inQuery = /[^!-~]+|["<>']/g, inHash = /[^!-~]+|["<>`]/g;
+const encode = (part, unsafe) => part.replace(unsafe, text => encodeURIComponent(text).replace("'", "%27"));
+
+// A part of the name of a host in ASCII (Punycode, RFC 3492).
+const ascii = label => {
+  if (/^[\0-\x7f]*$/.test(label)) return label;
+  const points = [...label].map(letter => letter.codePointAt(0)), plain = points.filter(point => point < 128);
+  const digit = value => "abcdefghijklmnopqrstuvwxyz0123456789"[value];
+  let text = `xn--${String.fromCharCode(...plain)}${plain.length > 0 ? "-" : ""}`;
+  for (let done = plain.length, delta = 0, bias = 72, next = 128; done < points.length; delta++, next++) {
+    const least = Math.min(...points.filter(point => point >= next));
+    delta += (least - next) * (done + 1);
+    next = least;
+    for (const point of points) {
+      if (point < next) delta++;
+      if (point !== next) continue;
+      let rest = delta;
+      for (let at = 36; ; at += 36) {
+        const limit = Math.min(Math.max(at - bias, 1), 26);
+        if (rest < limit) break;
+        text += digit(limit + (rest - limit) % (36 - limit));
+        rest = Math.floor((rest - limit) / (36 - limit));
+      }
+      text += digit(rest);
+      delta = Math.floor(delta / (done === plain.length ? 700 : 2));
+      delta += Math.floor(delta / ++done);
+      for (bias = 0; delta > 455; bias += 36) delta = Math.floor(delta / 35);
+      bias += Math.floor(36 * delta / (delta + 38));
+      delta = 0;
+    }
+  }
+  return text;
+};
+// A host as Node.js writes it, but numbers of an address stay as they are.
+const hostOf = (host, usual) => {
+  const [, name, port] = /^(.*?)(:\d*)?$/s.exec(host);
+  let text = name;
+  if (!name.startsWith("[")) {
+    try {
+      text = decodeURIComponent(name).normalize("NFKC").replace(/\u3002/g, ".").replace(/\u00ad/g, "");
+    } catch {
+      text = "";
+    }
+    if (text === "" || /[\0- #%/:<>?@[\\\]^|\x7f]/.test(text)) throw new TypeError("Invalid URL");
+  }
+  return text.toLowerCase().split(".").map(ascii).join(".") + (port === ":" || port === usual ? "" : port ?? "");
+};
+
 // The address as Node.js writes it. The emulator's URL encodes nothing, changes
 // the query in `href`, and joins only paths.
 const locate = (input, base) => {
@@ -47,17 +96,15 @@ const locate = (input, base) => {
   }
   const url = new URL(text), {protocol, host: given, pathname, search, hash} = url;
   if (!clients[protocol]) return {protocol, href: text.replace(/[^ -~]+/g, encodeURIComponent)};
-  const host = given.toLowerCase().replace(protocol === "https:" ? /:443$/ : /:80$/, "");
-  if (host === "") throw new TypeError("Invalid URL");
+  const host = hostOf(given, protocol === "https:" ? ":443" : ":80");
   const steps = [], dotted = pathname.replace(/(?<=\/)(?:\.|%2e){1,2}(?=\/|$)/gi, step => step.replace(/%2e/gi, "."));
   for (const step of dotted.split("/").slice(1)) {
     if (step === "..") steps.pop();
     else if (step !== ".") steps.push(step);
   }
   if (/\/\.\.?$/.test(dotted)) steps.push("");
-  const encode = part => part.replace(/[^!-~]+|["<>]/g, encodeURIComponent);
-  const origin = `${protocol}//${host}`, secret = encode(login(url)), path = `/${encode(steps.join("/") + search)}`;
-  return {protocol, origin, path, secret, href: `${protocol}//${secret}${host}${path}`, hash: encode(hash)};
+  const origin = `${protocol}//${host}`, secret = encode(login(url), inPath), path = `/${encode(steps.join("/"), inPath)}${encode(search, inQuery)}`;
+  return {protocol, origin, path, secret, href: `${protocol}//${secret}${host}${path}`, hash: encode(hash, inHash)};
 };
 const parsed = input => {
   try {
@@ -404,7 +451,7 @@ const choices = {
   redirect: ["follow", "error", "manual"],
   credentials: ["same-origin", "omit", "include"],
   mode: ["cors", "no-cors", "same-origin"],
-  cache: ["default", "no-store", "reload", "no-cache", "force-cache"],
+  cache: ["default", "no-store", "reload", "no-cache", "force-cache", "only-if-cached"],
   referrerPolicy: ["", "no-referrer", "no-referrer-when-downgrade", "same-origin", "origin", "strict-origin", "origin-when-cross-origin", "strict-origin-when-cross-origin", "unsafe-url"],
   duplex: ["half"],
 };
@@ -447,6 +494,7 @@ class Request {
       state[name] = init[name] === undefined ? name !== "referrerPolicy" && from?.[name] || list[0] : `${init[name]}`;
       if (!list.includes(state[name])) throw new TypeError(`Request constructor: ${state[name]} is not an accepted type for ${name}`);
     }
+    if (state.cache === "only-if-cached" && state.mode !== "same-origin") throw new TypeError("'only-if-cached' can be set only with 'same-origin' mode");
     if (init.window !== undefined && init.window !== null) throw new TypeError("'window' option must be null");
     if (init.referrer !== undefined && init.referrer !== "about:client") state.referrer = init.referrer === "" ? "" : parsed(init.referrer).href;
     state.integrity = `${init.integrity ?? from?.integrity ?? ""}`;

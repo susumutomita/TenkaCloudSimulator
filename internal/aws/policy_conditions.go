@@ -849,13 +849,19 @@ func grantedPolicy(granted map[grant]bool) (string, error) {
 	}
 	var statements []map[string]any
 	for key, all := range actions {
-		// One pattern can say the same as several others.
-		patterns := slices.DeleteFunc(slices.Clone(all), func(pattern string) bool {
-			return slices.ContainsFunc(all, func(other string) bool {
-				return !strings.EqualFold(other, pattern) && namesAction([]string{other}, pattern)
-			})
-		})
-		slices.Sort(patterns)
+		// One pattern can say the same as several others. Each one that goes needs
+		// one that stays. A question mark also matches the asterisk of another
+		// pattern, but not all that this stands for.
+		slices.Sort(all)
+		patterns := all
+		for i := len(patterns) - 1; i >= 0; i-- {
+			others := slices.Delete(slices.Clone(patterns), i, i+1)
+			if slices.ContainsFunc(others, func(other string) bool {
+				return !strings.Contains(other, "?") && namesAction([]string{other}, patterns[i])
+			}) {
+				patterns = others
+			}
+		}
 		effect := "Deny"
 		if key.allow {
 			effect = "Allow"

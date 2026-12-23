@@ -475,9 +475,7 @@ func (k *keptSettings) change(ctx context.Context, s sdkSignature, target string
 	}
 	defer k.leave()
 	old, replaces := k.giveWay(wait, s, target, body)
-	outcome := settingOutcome{operator: s.key == "TCSIMOPERATOR", deletion: strings.Contains(target, ".Delete")}
-	changed, created, value := k.meant(s, target, body)
-	outcome.value = value
+	changed, created, outcome := k.meant(s, target, body)
 	if !outcome.operator || strings.Contains(target, "Tags") {
 		var err error
 		if changed, err = k.ensure(ctx, changed); err != nil {
@@ -523,29 +521,39 @@ func (k *keptSettings) giveWay(ctx context.Context, s sdkSignature, target strin
 // settingOutcome is what a request did to its settings.
 type settingOutcome struct {
 	operator, deletion bool
-	value              string // that it sets, if any
-	status             int    // 0 if the answer is lost, because the change can have happened
+	names              []string // as the request has them
+	value              string   // that it sets, if any
+	status             int      // 0 if the answer is lost, because the change can have happened
+}
+
+// deleted reports whether the answer alone shows that a setting is gone. The
+// deletion of several parameters also succeeds if it does not take a name, such
+// as an ARN. The subscription has the empty name of a request without one.
+func (o settingOutcome) deleted(s setting) bool {
+	return o.deletion && o.status == http.StatusOK && slices.Contains(o.names, s.Name)
 }
 
 // meant returns the kept settings that a request names, because the emulator can
 // lack another one that nobody has deleted. If the request creates a setting that
-// is not kept yet, created is that one. The value is the one that it sets. A role
-// that only creates a missing parameter sets none: the emulator has the kept one.
-func (k *keptSettings) meant(s sdkSignature, target string, body []byte) (kept []setting, created *setting, value string) {
+// is not kept yet, created is that one. The outcome has what is known before the
+// answer. A role that only creates a missing parameter sets no value: the emulator
+// has the kept one.
+func (k *keptSettings) meant(s sdkSignature, target string, body []byte) (kept []setting, created *setting, o settingOutcome) {
+	o = settingOutcome{operator: s.key == "TCSIMOPERATOR", deletion: strings.Contains(target, ".Delete")}
 	var input struct {
 		Name, Value, ResourceId, ResourceType string
 		Names                                 []string
 		Overwrite                             bool
 	}
 	if s.service == "ssm" && json.Unmarshal(body, &input) != nil {
-		return nil, nil, ""
+		return nil, nil, o
 	}
-	names := append(input.Names, input.Name)
+	o.names = append(input.Names, input.Name)
 	if input.ResourceType == "Parameter" {
-		names = append(names, input.ResourceId)
+		o.names = append(o.names, input.ResourceId)
 	}
 	for _, one := range k.kept {
-		if one.Service == s.service && (s.service == "shield" || one.Region == s.region && slices.ContainsFunc(names, one.named)) {
+		if one.Service == s.service && (s.service == "shield" || one.Region == s.region && slices.ContainsFunc(o.names, one.named)) {
 			kept = append(kept, one)
 		}
 	}
@@ -556,10 +564,10 @@ func (k *keptSettings) meant(s sdkSignature, target string, body []byte) (kept [
 	case strings.HasSuffix(target, ".PutParameter"):
 		created = &setting{Service: "ssm", Region: s.region, Name: input.Name}
 	}
-	if s.key != "TCSIMOPERATOR" && !input.Overwrite {
-		input.Value = ""
+	if o.operator || input.Overwrite {
+		o.value = input.Value
 	}
-	return kept, created, input.Value
+	return kept, created, o
 }
 
 // follow keeps what a request has changed in the emulator. The operator adds
@@ -591,6 +599,8 @@ func (k *keptSettings) update(ctx context.Context, s setting, o settingOutcome) 
 		if o.status == http.StatusOK {
 			delete(k.unread, id)
 			delete(k.lacking, id)
+		} else if k.lacking[id] == lackRefused {
+			delete(k.lacking, id) // The next change asks again. An owed setting stays owed.
 		}
 		k.unread[id] = append(k.unread[id], o.value)
 	}
@@ -605,7 +615,7 @@ var errMissingSetting = errors.New("the AWS Emulator does not have it")
 func (k *keptSettings) readBack(ctx context.Context, s setting, o settingOutcome) error {
 	present := true
 	var err error
-	if o.deletion && o.status == http.StatusOK {
+	if o.deleted(s) {
 		err = errMissingSetting
 	} else if s.Service == "shield" {
 		var state struct{ SubscriptionState string }
