@@ -2,7 +2,9 @@ package aws
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
 func TestRoutedRoleIssuer(t *testing.T) {
@@ -107,7 +111,18 @@ func TestRoutedRoleCompositeReads(t *testing.T) {
 		return held && err == nil
 	}
 	denied := func(query string) bool { return deniedIn(p.region, query) }
-	if denied("Action=ListStacks") || denied("Action=DescribeStackResources&PhysicalResourceId=groupB") {
+	// Until a stack is complete, each such ID can belong to it. This also withholds
+	// the resources and the operations of other stacks.
+	for _, query := range []string{"Action=DescribeStackResources&PhysicalResourceId=groupA", "Action=DescribeStackResources&PhysicalResourceId=groupB", "Action=DescribeEvents&OperationId=one"} {
+		if !denied(query) {
+			t.Fatal("a part of an unfinished stack was shown", query)
+		}
+	}
+	if denied("Action=DescribeStackResources&StackName=stackB") || denied("Action=DescribeEvents&StackName=stackB") {
+		t.Fatal("a named stack was withheld")
+	}
+	p.created = "2026-01-01T00:00:00Z"
+	if denied("Action=ListStacks") || denied("Action=DescribeStackResources&PhysicalResourceId=groupB") || denied("Action=DescribeEvents&OperationId=one") {
 		t.Fatal("unrelated reads blocked")
 	}
 	p.failed = true
@@ -172,5 +187,52 @@ func TestAnExpiredGrantSignsNothing(t *testing.T) {
 		if !routes.ForwardEmulatorRole(w, roleRequest(t.Context(), signer{key, secret, token}, "cloudformation", "", form.Encode(), time.Now())) || w.Code == http.StatusOK || f.called("CreateStack") != 0 {
 			t.Errorf("%s: HTTP %d %s, calls %v", name, w.Code, w.Body, f.calls)
 		}
+	}
+}
+
+// A composite stack can hold a request until the grant of its role has ended.
+func TestAGrantThatEndsDuringAWaitSignsNothing(t *testing.T) {
+	as := signer{"ExampleRole01", "synthetic-role-secret", "synthetic-only-session"}
+	for name, form := range map[string]url.Values{
+		"a question":           {"Action": {"DescribeStacks"}, "StackName": {"s"}},
+		"an unchanged request": {"Action": {"DeleteStack"}, "StackName": {"s"}},
+		"a prepared request":   createStack(testTemplate(testPool)),
+		"a template read":      {"Action": {"CreateStack"}, "StackName": {"s"}, "TemplateURL": {"https://s3.us-east-1.amazonaws.com/templates/t.json"}},
+	} {
+		f := newFakeEmulator(t)
+		f.objects["/templates/t.json"] = testTemplate(testPool)
+		routes := compositeRoutes(t, f, provision.Types)
+		end := time.Now().Add(300 * time.Millisecond)
+		grantRole(t, routes, as, end)
+		release, err := routes.stacks.mu.write(t.Context()) // Another stack is changing.
+		if err != nil {
+			t.Fatal(err)
+		}
+		answered := make(chan int, 1)
+		go func() {
+			w := httptest.NewRecorder()
+			routes.ForwardEmulatorRole(w, roleRequest(t.Context(), as, "cloudformation", "", form.Encode(), time.Now()))
+			answered <- w.Code
+		}()
+		time.Sleep(time.Until(end.Add(50 * time.Millisecond)))
+		release()
+		if code := soon(t, name, answered); code < 400 || len(f.calls) != 0 || routes.channel.reads() {
+			t.Errorf("%s: HTTP %d, calls %v", name, code, f.calls)
+		}
+	}
+	// Nothing is signed for a caller whose time is over. There is no transport
+	// here that could stop a signed request.
+	ended, stop := context.WithCancel(t.Context())
+	stop()
+	if _, err := (&localEmulator{host: "127.0.0.1:1"}).signed(ended, as, "us-east-1", "cloudformation", http.MethodPost, "/", nil, nil); !errors.Is(err, context.Canceled) {
+		t.Errorf("a request after the end: %v", err)
+	}
+	relayed := httptest.NewRequest(http.MethodPost, "/", nil)
+	if _, err := (&localEmulator{host: "127.0.0.1:1"}).relay(ended, relayed, sdkSignature{service: "cloudformation"}, &as, "", nil, 0); !errors.Is(err, context.Canceled) {
+		t.Errorf("a relayed request after the end: %v", err)
+	}
+	routes := provisioningRoutes(t, newFakeEmulator(t))
+	if err := routes.channel.expect(ended, "us-east-1", url.Values{"Action": {"DescribeStacks"}}, nil); !errors.Is(err, context.Canceled) || routes.channel.reads() {
+		t.Errorf("a look for the queue after the end: %v", err)
 	}
 }

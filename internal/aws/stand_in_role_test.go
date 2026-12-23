@@ -128,12 +128,13 @@ func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation s
 				names += "<member><PolicyArn>" + policy + "</PolicyArn></member>"
 			}
 		}
-		fmt.Fprintf(w, "<%sResponse><%[1]sResult><PolicyNames>%[2]s</PolicyNames><AttachedPolicies>%[2]s</AttachedPolicies></%[1]sResult></%[1]sResponse>", operation, names)
+		fmt.Fprintf(w, "<%sResponse><%[1]sResult><PolicyNames>%[2]s</PolicyNames><AttachedPolicies>%[2]s</AttachedPolicies><IsTruncated>false</IsTruncated></%[1]sResult></%[1]sResponse>", operation, names)
 	case "GetRolePolicy":
 		if name == "reports" {
 			return false
 		}
-		fmt.Fprintf(w, "<GetRolePolicyResponse><GetRolePolicyResult><PolicyDocument>%s</PolicyDocument></GetRolePolicyResult></GetRolePolicyResponse>", url.PathEscape(s.given[name][form.Get("PolicyName")]))
+		fmt.Fprintf(w, "<GetRolePolicyResponse><GetRolePolicyResult><RoleName>%s</RoleName><PolicyName>%s</PolicyName><PolicyDocument>%s</PolicyDocument></GetRolePolicyResult></GetRolePolicyResponse>",
+			name, form.Get("PolicyName"), url.PathEscape(s.given[name][form.Get("PolicyName")]))
 	case "ListRoles":
 		if form.Get("PathPrefix") != standInPath {
 			return false
@@ -168,7 +169,16 @@ func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation s
 	case "DescribeChangeSet":
 		fmt.Fprintf(w, "<R><DescribeChangeSetResult><ChangeSetId>c-id</ChangeSetId><StackId>%s%s</StackId>%s<Tags>%s</Tags></DescribeChangeSetResult></R>", stageStack, s.owner, s.values, s.tags)
 	case "GetTemplate":
-		fmt.Fprintf(w, "<R><GetTemplateResult><TemplateBody>%s</TemplateBody></GetTemplateResult></R>", xmlText(s.template[form.Get("ChangeSetName")]))
+		change := form.Get("ChangeSetName")
+		if change == "c" {
+			change = "c-id"
+		}
+		if s.template[change] == "" {
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprintf(w, "<ErrorResponse><Error><Code>ValidationError</Code><Message>Stack with id %s does not exist</Message></Error></ErrorResponse>", form.Get("StackName"))
+			return true
+		}
+		fmt.Fprintf(w, "<R><GetTemplateResult><TemplateBody>%s</TemplateBody></GetTemplateResult></R>", xmlText(s.template[change]))
 	case "CreateStack", "UpdateStack", "DeleteStack", "ExecuteChangeSet":
 		if key := r.Header.Get("X-Amz-Security-Token"); strings.Contains(r.Header.Get("Authorization"), standInKey) != (key == "stand-in-token") {
 			s.t.Errorf("the token %q does not belong to the signature", key)

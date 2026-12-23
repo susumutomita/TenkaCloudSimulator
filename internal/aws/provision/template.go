@@ -75,8 +75,9 @@ type Template struct {
 // ErrDuplicate reports a key that two parsers could read differently.
 var ErrDuplicate = errors.New("duplicate key in template")
 
-// ErrUnsupported reports YAML that has no exact JSON form. CloudFormation
-// accepts none of it.
+// ErrUnsupported reports YAML that has no exact JSON form or that this package
+// cannot read. Its owner may read some of it, such as a %YAML 1.2 directive, and
+// would then miss what Tenka does for the stack.
 var ErrUnsupported = errors.New("unsupported YAML in a template that Tenka may prepare")
 
 // Replacements maps an ARN the emulator lacks to a local equivalent.
@@ -98,25 +99,25 @@ func Parse(source []byte, region string) (*Template, error) {
 	return &Template{source, document, resources, region}, nil
 }
 
+// decode reads the whole text with one reader. A JSON object with a comment or
+// another document after it is not JSON.
 func decode(source []byte) (map[string]any, error) {
-	if trimmed := bytes.TrimSpace(source); len(trimmed) > 0 && trimmed[0] == '{' {
+	if json.Valid(source) {
 		decoder := json.NewDecoder(bytes.NewReader(source))
 		decoder.UseNumber()
 		var document map[string]any
-		if decoder.Decode(&document) == nil {
-			if _, err := decoder.Token(); err != io.EOF {
-				return nil, errors.New("template has trailing data")
-			}
-			if duplicateKey(json.NewDecoder(bytes.NewReader(source))) {
-				return nil, ErrDuplicate
-			}
-			return document, nil
+		if decoder.Decode(&document) != nil {
+			return nil, errors.New("template is not an object")
 		}
+		if duplicateKey(json.NewDecoder(bytes.NewReader(source))) {
+			return nil, ErrDuplicate
+		}
+		return document, nil
 	}
 	var root yaml.Node
 	decoder := yaml.NewDecoder(bytes.NewReader(source))
-	if err := decoder.Decode(&root); err != nil || len(root.Content) != 1 {
-		return nil, errors.New("template is not valid JSON or YAML")
+	if err := decoder.Decode(&root); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnsupported, err)
 	}
 	if err := decoder.Decode(new(yaml.Node)); err != io.EOF {
 		return nil, fmt.Errorf("%w: more than one document", ErrUnsupported)
@@ -328,23 +329,14 @@ func (t *Template) External(selected []string) []string {
 // replace returns value with each constant string that choose accepts. The
 // arguments of a function whose result depends on the stack are no ARNs.
 func (t *Template) replace(value any, choose func(string) (string, bool)) any {
-	if text, ok := t.constant(value); ok {
-		if replacement, ok := choose(text); ok {
-			return replacement
+	return results(value, func(value any) any {
+		if text, ok := t.constant(value); ok {
+			if replacement, ok := choose(text); ok {
+				return replacement
+			}
 		}
 		return value
-	}
-	switch node := value.(type) {
-	case []any:
-		for i := range node {
-			node[i] = t.replace(node[i], choose)
-		}
-	case map[string]any:
-		if branches := conditional(node); branches != nil {
-			branches[1], branches[2] = t.replace(branches[1], choose), t.replace(branches[2], choose)
-		}
-	}
-	return value
+	})
 }
 
 // conditional returns the arguments of Fn::If: a condition and two values.
@@ -365,17 +357,40 @@ func eachBranch(value any, visit func(any)) {
 	visit(value)
 }
 
-// eachItem visits the items of a list, or the one item that stands for a list.
-func eachItem(value any, visit func(any)) {
-	eachBranch(value, func(value any) {
-		items, ok := value.([]any)
-		if !ok {
-			visit(value)
-		}
-		for _, item := range items {
-			eachItem(item, visit)
-		}
-	})
+// results changes everything that value can become: both results of a condition
+// and each item of a list, instead of the condition and the list.
+func results(value any, change func(any) any) any {
+	if branches := conditional(fields(value)); branches != nil {
+		branches[1], branches[2] = results(branches[1], change), results(branches[2], change)
+		return value
+	}
+	items, ok := value.([]any)
+	if !ok {
+		return change(value)
+	}
+	for i := range items {
+		items[i] = results(items[i], change)
+	}
+	return value
+}
+
+// substitution matches a name in the text of Fn::Sub.
+var substitution = regexp.MustCompile(`\$\{[^}]*\}`)
+
+// maxConstant is more than an ARN needs. Without a limit, each level of nested
+// calls could double the text.
+const maxConstant = 2048
+
+// joined puts constant texts together, unless the result is too long.
+func joined(texts []string, separator string) (string, bool) {
+	size := -len(separator)
+	for _, text := range texts {
+		size += len(separator) + len(text)
+	}
+	if size > maxConstant {
+		return "", false
+	}
+	return strings.Join(texts, separator), true
 }
 
 // constant evaluates the forms CDK uses to build an ARN from pseudo
@@ -385,6 +400,9 @@ func (t *Template) constant(value any) (string, bool) {
 	if text, ok := value.(string); ok {
 		return text, true
 	}
+	if number, ok := value.(json.Number); ok {
+		return number.String(), exactNumber.MatchString(number.String())
+	}
 	call := fields(value)
 	if len(call) != 1 {
 		return "", false
@@ -393,11 +411,30 @@ func (t *Template) constant(value any) (string, bool) {
 		text, ok := pseudo[name]
 		return text, ok
 	}
-	if text, ok := call["Fn::Sub"].(string); ok {
-		for name, replacement := range pseudo {
-			text = strings.ReplaceAll(text, "${"+name+"}", replacement)
+	pattern, values := call["Fn::Sub"], map[string]any{}
+	if pair, _ := pattern.([]any); len(pair) == 2 {
+		pattern, values = pair[0], fields(pair[1])
+	}
+	if text, ok := pattern.(string); ok && values != nil {
+		var texts []string
+		end, known := 0, map[string]string{} // A name can be used often, and its value can be another call.
+		for _, at := range substitution.FindAllStringIndex(text, -1) {
+			name := text[at[0]+2 : at[1]-1]
+			result, ok := known[name]
+			if !ok {
+				value, own := values[name]
+				if !own {
+					value = map[string]any{"Ref": name}
+				}
+				if result, ok = t.constant(value); !ok {
+					return "", false
+				}
+				known[name] = result
+			}
+			texts = append(texts, text[end:at[0]], result)
+			end = at[1]
 		}
-		return text, !strings.Contains(text, "${")
+		return joined(append(texts, text[end:]), "")
 	}
 	arguments, _ := call["Fn::Join"].([]any)
 	if len(arguments) != 2 {
@@ -416,7 +453,7 @@ func (t *Template) constant(value any) (string, bool) {
 		}
 		texts[i] = text
 	}
-	return strings.Join(texts, separator), true
+	return joined(texts, separator)
 }
 
 // Adapt rewrites values that the emulator cannot read or run, and reports any
@@ -431,8 +468,7 @@ func (t *Template) constant(value any) (string, bool) {
 //     emulator compares it with the path of the request, not of the route.
 func (t *Template) Adapt(selected []string, layers map[string]string) bool {
 	changed := false
-	var text func(value any) any
-	text = func(value any) any {
+	text := func(value any) any {
 		switch v := value.(type) {
 		case bool:
 			changed = true
@@ -440,10 +476,6 @@ func (t *Template) Adapt(selected []string, layers map[string]string) bool {
 		case json.Number:
 			changed = true
 			return v.String()
-		case map[string]any:
-			if branches := conditional(v); branches != nil {
-				branches[1], branches[2] = text(branches[1]), text(branches[2])
-			}
 		}
 		return value
 	}
@@ -456,7 +488,7 @@ func (t *Template) Adapt(selected []string, layers map[string]string) bool {
 					return
 				}
 				for name, value := range details {
-					details[name] = text(value)
+					details[name] = results(value, text)
 				}
 			})
 		case functionType:
@@ -465,15 +497,16 @@ func (t *Template) Adapt(selected []string, layers map[string]string) bool {
 			}
 		case bucketPolicyType:
 			eachBranch(properties["PolicyDocument"], func(document any) {
-				eachItem(fields(document)["Statement"], func(statement any) {
+				results(fields(document)["Statement"], func(statement any) any {
 					eachBranch(fields(statement)["Principal"], func(principal any) {
 						changed = t.nameIdentity(fields(principal)) || changed
 					})
+					return statement
 				})
 			})
 		case permissionType:
 			if source := properties["SourceArn"]; source != nil && properties["Principal"] == "apigateway.amazonaws.com" {
-				properties["SourceArn"] = anyParameter(source, &changed)
+				properties["SourceArn"] = results(source, func(value any) any { return anyParameter(value, &changed) })
 			}
 		}
 		return nil
@@ -486,43 +519,42 @@ func (t *Template) Adapt(selected []string, layers map[string]string) bool {
 var pathParameter = regexp.MustCompile(`\{\{[^{}]*\}\}|\$?\{[^{}]+\}`)
 
 // anyParameter changes only text that becomes a part of the result. Another
-// function than these three can read its arguments in any way.
+// function than Fn::Join and Fn::Sub can read its arguments in any way.
 func anyParameter(value any, changed *bool) any {
-	switch node := value.(type) {
-	case string:
-		text := pathParameter.ReplaceAllStringFunc(node, func(name string) string {
+	if text, ok := value.(string); ok {
+		opened := pathParameter.ReplaceAllStringFunc(text, func(name string) string {
 			if name[0] == '$' || strings.HasPrefix(name, "{{") {
 				return name
 			}
 			return "*"
 		})
-		*changed = *changed || text != node
-		return text
-	case map[string]any:
-		if len(node) != 1 {
-			return value
+		*changed = *changed || opened != text
+		return opened
+	}
+	call := fields(value)
+	if len(call) != 1 {
+		return value
+	}
+	open := func(value any) any { return anyParameter(value, changed) }
+	if join, _ := call["Fn::Join"].([]any); len(join) == 2 {
+		join[1] = results(join[1], open)
+		between := false // The separator stands between two parts.
+		eachBranch(join[1], func(parts any) {
+			list, listed := parts.([]any)
+			between = between || !listed || len(list) > 1
+		})
+		if between {
+			join[0] = open(join[0])
 		}
-		if branches := conditional(node); branches != nil {
-			branches[1], branches[2] = anyParameter(branches[1], changed), anyParameter(branches[2], changed)
-		}
-		if join, _ := node["Fn::Join"].([]any); len(join) == 2 {
-			parts, listed := join[1].([]any)
-			for i := range parts {
-				parts[i] = anyParameter(parts[i], changed)
-			}
-			if !listed || len(parts) > 1 {
-				join[0] = anyParameter(join[0], changed) // The separator stands between two parts.
-			}
-		}
-		switch text := node["Fn::Sub"].(type) {
-		case string:
-			node["Fn::Sub"] = anyParameter(text, changed)
-		case []any:
-			if len(text) == 2 {
-				text[0] = anyParameter(text[0], changed)
-				for name, value := range fields(text[1]) {
-					fields(text[1])[name] = anyParameter(value, changed)
-				}
+	}
+	switch text := call["Fn::Sub"].(type) {
+	case string:
+		call["Fn::Sub"] = open(text)
+	case []any:
+		if len(text) == 2 {
+			text[0] = open(text[0])
+			for name, value := range fields(text[1]) {
+				fields(text[1])[name] = results(value, open)
 			}
 		}
 	}
@@ -664,10 +696,10 @@ func (t *Template) generates() bool {
 }
 
 // retains reports a bucket deployment that leaves its files when it ends, which
-// is the default.
+// is the default. The function takes the text "True" for false.
 func retains(properties map[string]any) bool {
 	value := properties["RetainOnDelete"]
-	return absent(value) || strings.EqualFold(fmt.Sprint(value), "true")
+	return absent(value) || value == true || value == "true"
 }
 
 // Succeeds reports whether an update needs Succeed.
@@ -944,6 +976,18 @@ func RequestSeal(key, stack, kind, logical string) string {
 		stack, _, _ = strings.Cut(resource, "/")
 	}
 	return seal([]byte(strings.Join([]string{sealProperty, stack, kind, logical}, "\n")), key)
+}
+
+// Calls reports whether a resource sends its requests to the SNS topic with
+// this name.
+func (t *Template) Calls(topic string) bool {
+	for _, resource := range t.resources {
+		token, _ := fields(fields(resource)["Properties"])["ServiceToken"].(string)
+		if strings.HasPrefix(token, "arn:aws:sns:") && strings.HasSuffix(token, ":"+topic) {
+			return true
+		}
+	}
+	return false
 }
 
 // Sealed reports whether the properties of a request carry this seal.

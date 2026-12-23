@@ -266,7 +266,7 @@ func (s *standIns) callerPolicies(ctx context.Context, region string, caller rol
 	if found.role, err = e.role(ctx, region, found.principal); err != nil {
 		return nil, err
 	}
-	if found.policies, err = e.policies(ctx, region, found.role.name(), found.role.Boundary); err != nil {
+	if found.policies, err = e.policies(ctx, region, found.role.name(), found.role.boundaries()); err != nil {
 		return nil, err
 	}
 	for _, policy := range found.policies {
@@ -311,7 +311,7 @@ func (s *standIns) subjects(ctx context.Context, region string, caller signer, n
 	values, hidden := now.parameters()
 	var source []byte
 	if found && now.Status != awaitsChangeSet {
-		if source, err = s.emulator.presentTemplate(ctx, region, stack); err != nil {
+		if source, err = s.emulator.presentTemplate(ctx, region, cfnFields("GetTemplate", stack)); err != nil {
 			return nil, nil, err
 		}
 		if present, err = subjectsOf(source, region, name, values, hidden, now.tags()); err != nil {
@@ -404,11 +404,12 @@ func formTags(form url.Values) (map[string]string, bool) {
 
 // describe reads a stack. A stack that does not exist is no error.
 func (s *standIns) describe(ctx context.Context, region, stack string) (state stackState, found bool, err error) {
-	data, status, err := s.emulator.query(ctx, region, "cloudformation", cfnFields("DescribeStacks", stack))
+	question := cfnFields("DescribeStacks", stack)
+	data, status, err := s.emulator.query(ctx, region, "cloudformation", question)
 	if err != nil {
 		return state, false, err
 	}
-	if unknownToStacks(status, data) {
+	if unknownToStacks(question, status, data) {
 		return state, false, nil
 	}
 	var answer struct {
@@ -458,17 +459,17 @@ func (s *standIns) create(ctx context.Context, region, stack string, session rol
 	}()
 	form := iamForm("CreateRole", "RoleName", made.name, "Path", standInPath, "AssumeRolePolicyDocument", string(trust),
 		"MaxSessionDuration", strconv.Itoa(int(standInSession/time.Second)), "Description", purpose)
-	if role.Boundary != "" {
-		form.Set("PermissionsBoundary", role.Boundary)
+	if boundary := strings.Join(role.boundaries(), " "); boundary != "" {
+		form.Set("PermissionsBoundary", boundary) // IAM refuses more than one.
 	}
 	i := 0
-	for _, tag := range role.Tags {
+	for _, tag := range role.Tags.Members {
 		if strings.HasPrefix(tag.Key, "aws:") {
 			continue // Only AWS can set it.
 		}
 		i++
 		form.Set("Tags.member."+strconv.Itoa(i)+".Key", tag.Key)
-		form.Set("Tags.member."+strconv.Itoa(i)+".Value", tag.Value)
+		form.Set("Tags.member."+strconv.Itoa(i)+".Value", *tag.Value)
 	}
 	steps := []url.Values{form}
 	for _, policy := range caller.policies {
@@ -513,8 +514,12 @@ func (s *standIns) change(ctx context.Context, region string, form url.Values) e
 	if err != nil {
 		return err
 	}
-	if code, _ := queryError(data); status != http.StatusOK && (code != "NoSuchEntity" || form.Get("Action") == "PutRolePolicy" || form.Get("Action") == "AttachRolePolicy") {
-		return fmt.Errorf("the AWS Emulator refused %s (HTTP %d, %s)", form.Get("Action"), status, code)
+	var failure struct {
+		Code string `xml:"Error>Code"`
+	}
+	_ = xml.Unmarshal(data, &failure)
+	if status != http.StatusOK && (failure.Code != "NoSuchEntity" || form.Get("Action") == "PutRolePolicy" || form.Get("Action") == "AttachRolePolicy") {
+		return fmt.Errorf("the AWS Emulator refused %s (HTTP %d, %s)", form.Get("Action"), status, failure.Code)
 	}
 	return nil
 }
@@ -582,7 +587,7 @@ func (s *standIns) remove(region, name string) {
 }
 
 func (s *standIns) delete(region, name string) error {
-	policies, err := s.emulator.policies(s.ctx, region, name, "")
+	policies, err := s.emulator.policies(s.ctx, region, name, nil)
 	if err != nil {
 		var role emulatorRole
 		if s.emulator.iam(s.ctx, region, iamForm("GetRole", "RoleName", name), &role) != nil && s.change(s.ctx, region, iamForm("DeleteRole", "RoleName", name)) == nil {

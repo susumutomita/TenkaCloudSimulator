@@ -9,7 +9,7 @@ import test from "node:test";
 const require = createRequire(import.meta.url);
 const stream = require("node:stream");
 const observe = require("./fetch-cases.cjs");
-const layer = ["node_streams.cjs", "node_fetch.cjs"].map(name => `../../internal/aws/provision/${name}`);
+const layer = ["node_web_streams.cjs", "node_fetch.cjs"].map(name => `../../internal/aws/provision/${name}`);
 const load = () => {
   for (const path of layer) {
     delete require.cache[require.resolve(path)];

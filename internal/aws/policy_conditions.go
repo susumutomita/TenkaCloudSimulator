@@ -221,6 +221,11 @@ func startsWith(text, start string) bool {
 	return len(text) >= len(start) && strings.EqualFold(text[:len(start)], start)
 }
 
+// namesAction reports whether one of the patterns covers an action.
+func namesAction(patterns []string, action string) bool {
+	return len(patterns) != 0 && applies("(?i)", patterns, nil, action)
+}
+
 // passRole is the one action of IAM that the emulator checks for
 // CloudFormation without its context.
 const passRole = "iam:PassRole"

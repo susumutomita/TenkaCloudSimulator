@@ -81,7 +81,7 @@ func TestClientLifecycle(t *testing.T) {
 		t.Fatal("reader lost enterprise application")
 	}
 	grants := client.call(token, "GET", path, nil, 200)["value"].([]any)
-	if len(grants) != 1 || grants[0].(map[string]any)["id"] != assignment["id"] || grants[0].(map[string]any)["principalId"] != principal {
+	if len(grantIDs(t, grants)) != 1 || grants[0].(map[string]any)["id"] != assignment["id"] || grants[0].(map[string]any)["principalId"] != principal {
 		t.Fatal("assignment identity changed")
 	}
 	client.call(token, "POST", path, grant, 403)

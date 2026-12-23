@@ -79,7 +79,7 @@ permit (principal == Emulator::"tenka", action == Action::"provision", resource 
 	for _, line := range strings.Split(table.String(), "\n") {
 		rows[strings.Join(strings.Fields(line), " ")]++
 	}
-	for _, want := range []string{"provision AWS::New::* aws", "provision AWS::New::Kind aws", "provision * aws", "serve ssm aws"} {
+	for _, want := range []string{"provision AWS::New::* aws", "provision AWS::New::Kind aws", "provision AWS::StepFunctions::* aws", "provision * aws", "serve ssm aws"} {
 		if rows[want] != 1 {
 			t.Errorf("%d rows %q in\n%s", rows[want], want, table.String())
 		}

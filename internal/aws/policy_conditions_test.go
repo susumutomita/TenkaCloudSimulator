@@ -212,7 +212,7 @@ func TestAStackChangeSettlesTheConditionsOfItsPolicies(t *testing.T) {
 		if err != nil {
 			t.Fatal(name, err)
 		}
-		caller := callerContext("us-east-1", rolePrincipal{arn: reportsRole, forwarded: true}, emulatorRole{})
+		caller := callerContext("us-east-1", rolePrincipal{arn: reportsRole, forwarded: true}, emulatorRole{Tags: &list[roleTag]{}})
 		document, err := settledStatements(statements, stackViews(caller, subjects(test.present), subjects(test.next)), "us-east-1", "000000000000", judgeConditions)
 		if err != nil {
 			t.Fatal(name, err)

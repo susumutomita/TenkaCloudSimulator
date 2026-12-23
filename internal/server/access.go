@@ -378,6 +378,16 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"AccessToken": newToken, "Principal": input.Principal, "ExpiresAt": expires.Format(time.RFC3339)})
 		return
 	}
+	if strings.HasPrefix(r.URL.Path, aws.EmulatorResourcesPath) {
+		// The AWS Emulator answers as its own operator. No exercise identity,
+		// chosen or issued, may see that.
+		if actor, _ := provider.ActorFromContext(r.Context()); !hostsTheSimulator(actor) {
+			http.Error(w, "Only the host may list resources of the AWS Emulator", 403)
+			return
+		}
+		a.routes.ServeEmulatorResources(w, r)
+		return
+	}
 	if r.URL.Path == "/_simulator/v1/terminal-handoffs" {
 		a.issueTerminalHandoff(w, r)
 		return

@@ -80,10 +80,11 @@ permit (principal == Emulator::"tenka", action == Action::"expose", resource) wh
 // cannot pass unnoticed. The condition does not depend on the request.
 func TestDelegationPolicyKeepsNamesTogether(t *testing.T) {
 	for condition, want := range map[string]delegation.Owner{
-		`ResourceType::"AWS::Cognito::IdentityPool" in Service::"cognito-idp"`: delegation.Tenka,
-		`ResourceType::"AWS::ECR::PublicRepository" in Service::"ecr"`:         delegation.Tenka,
-		`ResourceType::"AWS::ECR::PublicRepository" in Service::"AWS::ECR"`:    delegation.Tenka,
-		`Service::"AWS::ECR" in Service::"ecr"`:                                delegation.AWS,
+		`ResourceType::"AWS::Cognito::IdentityPool" in Service::"cognito-idp"`:  delegation.Tenka,
+		`ResourceType::"AWS::ECR::PublicRepository" in Service::"ecr"`:          delegation.Tenka,
+		`ResourceType::"AWS::ECR::PublicRepository" in Service::"AWS::ECR"`:     delegation.Tenka,
+		`ResourceType::"AWS::StepFunctions::StateMachine" in Service::"states"`: delegation.Tenka,
+		`Service::"AWS::ECR" in Service::"ecr"`:                                 delegation.AWS,
 	} {
 		guarded := strings.ReplaceAll(move("ssm"), ");", ") when { "+condition+" };")
 		policy, err := LoadDelegation(delegationFile(t, delegateAll+guarded))

@@ -73,6 +73,7 @@ func validRoutedWAFLog(region string, config map[string]any) bool {
 }
 
 var (
+	errRoutedWAFLogUnread   = errors.New("the owner of the WAF logging configuration did not answer")
 	errRoutedWAFLogOwner    = errors.New("local WAF logging configuration unavailable")
 	errRoutedWAFLogConflict = errors.New("local WAF logging configuration is not owned by this resource")
 	errRoutedWAFLogPending  = errors.New("local WAF logging cleanup remains pending")
@@ -86,15 +87,22 @@ type routedWAFLog struct {
 	config   map[string]any
 }
 
-func (e *localEmulator) createRoutedWAFLog(ctx context.Context, region string, config map[string]any) error {
-	return (routedWAFLog{e, region, config}).change(ctx, true)
+// createRoutedWAFLog can run again after errStackRunning, with the result of the
+// run before in sent: whether a Put can have stored this configuration. One that
+// was there before the first Put is never adopted.
+func (e *localEmulator) createRoutedWAFLog(ctx context.Context, region string, config map[string]any, sent bool) (bool, error) {
+	err := (routedWAFLog{e, region, config}).change(ctx, func(ctx context.Context, log routedWAFLog) (err error) {
+		sent, err = log.create(ctx, sent)
+		return err
+	})
+	return sent, err
 }
 
 func (e *localEmulator) deleteRoutedWAFLog(ctx context.Context, region string, config map[string]any) error {
-	return (routedWAFLog{e, region, config}).change(ctx, false)
+	return (routedWAFLog{e, region, config}).change(ctx, func(ctx context.Context, log routedWAFLog) error { return log.remove(ctx) })
 }
 
-func (log routedWAFLog) change(ctx context.Context, create bool) error {
+func (log routedWAFLog) change(ctx context.Context, apply func(context.Context, routedWAFLog) error) error {
 	if log.emulator == nil || log.emulator.transport == nil || !validRoutedWAFLog(log.region, log.config) {
 		return errors.New("invalid local WAF logging configuration")
 	}
@@ -107,37 +115,41 @@ func (log routedWAFLog) change(ctx context.Context, create bool) error {
 	defer routedWAFLogActive.Delete(key)
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if !create {
-		return log.remove(ctx)
-	}
+	return apply(ctx, log)
+}
+
+// create fails only after a complete answer. Every other one leaves the
+// configuration unknown, not wrong, and the next request for the stack goes on.
+func (log routedWAFLog) create(ctx context.Context, sent bool) (bool, error) {
 	exists, err := log.request(ctx, "GetLoggingConfiguration")
-	if err != nil {
-		return err
+	switch {
+	case errors.Is(err, errRoutedWAFLogUnread):
+		return sent, errStackRunning
+	case sent && errors.Is(err, errRoutedWAFLogConflict):
+		return true, errRoutedWAFLogPending
+	case err != nil:
+		return sent, err
+	case exists && !sent:
+		return false, errRoutedWAFLogConflict
+	case exists:
+		return true, nil
 	}
-	if exists {
-		return errRoutedWAFLogConflict
-	}
-	if _, err := log.request(ctx, "PutLoggingConfiguration"); err != nil {
-		return err
+	if _, err := log.request(ctx, "PutLoggingConfiguration"); errors.Is(err, errRoutedWAFLogUnread) {
+		return true, errStackRunning
+	} else if err != nil {
+		return sent, err
 	}
 	exists, err = log.request(ctx, "GetLoggingConfiguration")
-	if err != nil {
-		// Only an acknowledged create followed by a fresh exact match permits
-		// rollback. A conflicting read never authorizes another mutation.
-		if errors.Is(err, errRoutedWAFLogConflict) {
-			return errRoutedWAFLogPending
-		}
-		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
-		defer stop()
-		if log.remove(cleanup) != nil {
-			return errRoutedWAFLogPending
-		}
-		return errRoutedWAFLogVerify
+	switch {
+	case errors.Is(err, errRoutedWAFLogUnread):
+		return true, errStackRunning
+	case err != nil:
+		// A conflicting read never authorizes another mutation.
+		return true, errRoutedWAFLogPending
+	case !exists:
+		return true, errRoutedWAFLogVerify
 	}
-	if !exists {
-		return errRoutedWAFLogVerify
-	}
-	return nil
+	return true, nil
 }
 
 func (log routedWAFLog) remove(ctx context.Context) error {
@@ -159,45 +171,52 @@ func (log routedWAFLog) remove(ctx context.Context) error {
 }
 
 // Get and Put must return the expected configuration. Only a typed WAF
-// absence or a successful Delete returns false without an error.
+// absence or a successful Delete returns false without an error. The other
+// complete answers are errRoutedWAFLogConflict and, for one of
+// routedWAFLogRefusals, errRoutedWAFLogOwner. Everything else is
+// errRoutedWAFLogUnread.
 func (log routedWAFLog) request(ctx context.Context, operation string) (bool, error) {
 	input := map[string]any{"ResourceArn": log.config["ResourceArn"]}
 	if operation == "PutLoggingConfiguration" {
 		input = map[string]any{"LoggingConfiguration": log.config}
 	}
 	data, err := json.Marshal(input)
-	if err != nil || ctx.Err() != nil {
+	if err != nil {
 		return false, errRoutedWAFLogOwner
 	}
 	resp, err := log.emulator.invoke(ctx, log.region, "wafv2", http.MethodPost, "/", "application/x-amz-json-1.1", "AWSWAF_20190729."+operation, data)
 	if err != nil {
-		return false, errRoutedWAFLogOwner
+		return false, errRoutedWAFLogUnread
 	}
 	defer resp.Body.Close()
 	const limit = 64 << 10
 	data, err = io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil || len(data) > limit || !utf8.Valid(data) {
-		return false, errRoutedWAFLogOwner
+		return false, errRoutedWAFLogUnread
 	}
 	var reply map[string]any
 	if len(data) > 0 && (!stsUniqueJSON(data) || json.Unmarshal(data, &reply) != nil || reply == nil) {
-		return false, errRoutedWAFLogOwner
+		return false, errRoutedWAFLogUnread
 	}
 	if resp.StatusCode != http.StatusOK {
-		if operation != "PutLoggingConfiguration" && routedWAFLogAbsent(resp, reply) {
+		code := routedWAFLogFailure(resp, reply)
+		if operation != "PutLoggingConfiguration" && code == routedWAFLogMissing {
 			return false, nil
 		}
-		return false, errRoutedWAFLogOwner
+		if routedWAFLogRefusals[code] {
+			return false, errRoutedWAFLogOwner
+		}
+		return false, errRoutedWAFLogUnread
 	}
 	if len(resp.Header.Values("X-Amzn-Errortype")) != 0 {
-		return false, errRoutedWAFLogOwner
+		return false, errRoutedWAFLogUnread
 	}
 	if operation == "DeleteLoggingConfiguration" && len(reply) == 0 {
 		return false, nil
 	}
 	got, ok := reply["LoggingConfiguration"].(map[string]any)
 	if operation == "DeleteLoggingConfiguration" || !ok || len(reply) != 1 {
-		return false, errRoutedWAFLogOwner
+		return false, errRoutedWAFLogUnread
 	}
 	for field, expected := range map[string]any{"ManagedByFirewallManager": false, "LogType": "WAF_LOGS", "LogScope": "CUSTOMER"} {
 		if v, present := got[field]; present && v != expected {
@@ -214,24 +233,34 @@ func (log routedWAFLog) request(ctx context.Context, operation string) (bool, er
 	return true, nil
 }
 
-func routedWAFLogAbsent(resp *http.Response, reply map[string]any) bool {
-	if resp.StatusCode != http.StatusBadRequest && resp.StatusCode != http.StatusNotFound {
-		return false
-	}
+const routedWAFLogMissing = "WAFNonexistentItemException"
+
+// routedWAFLogRefusals are the errors after which the same request can never
+// succeed.
+var routedWAFLogRefusals = map[string]bool{
+	routedWAFLogMissing: true, "WAFInvalidParameterException": true, "WAFInvalidOperationException": true,
+	"WAFLogDestinationPermissionIssueException": true, "WAFServiceLinkedRoleErrorException": true,
+	"WAFLimitsExceededException": true, "AccessDeniedException": true,
+}
+
+// routedWAFLogFailure returns the error code of a client error. It returns ""
+// if the header and the body do not name one and the same.
+func routedWAFLogFailure(resp *http.Response, reply map[string]any) string {
 	headers := resp.Header.Values("X-Amzn-Errortype")
 	kind, present := reply["__type"]
-	if _, ambiguous := reply["LoggingConfiguration"]; ambiguous || len(headers) > 1 || !present && len(headers) == 0 {
-		return false
+	_, ambiguous := reply["LoggingConfiguration"]
+	if resp.StatusCode/100 != 4 || ambiguous || len(headers) > 1 || !present && len(headers) == 0 {
+		return ""
 	}
-	const missing = "WAFNonexistentItemException"
-	if present {
-		code := stringValue(kind)
-		if _, short, ok := strings.Cut(code, "#"); ok {
-			code = short
-		}
-		if code != missing {
-			return false
-		}
+	if !present {
+		return headers[0]
 	}
-	return len(headers) == 0 || headers[0] == missing
+	code := stringValue(kind)
+	if _, short, ok := strings.Cut(code, "#"); ok {
+		code = short
+	}
+	if len(headers) == 1 && headers[0] != code {
+		return ""
+	}
+	return code
 }
