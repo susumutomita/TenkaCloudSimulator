@@ -12,23 +12,27 @@ import (
 // for this sign-in. A claim that the trigger adds therefore becomes an
 // attribute of the user, which the owner puts into the ID token.
 
-type claimedUser struct{ pool, name string }
+type claimedUser struct{ pool, sub string }
 
 // userAttributes are the attributes that the pool stores for a user, and the
 // ones that the user has without the claims of the token trigger.
-type userAttributes struct{ stored, own map[string]string }
+type userAttributes struct{ stored, unclaimed map[string]string }
 
 // suppliedClaim is an attribute that holds a claim, and what it held before.
-type suppliedClaim struct{ value, before string }
+// While a change of the claim runs or has failed, either value can be there.
+type suppliedClaim struct {
+	values []string
+	before string
+}
 
 // withoutClaims returns attributes as they were without the trigger's claims.
 // An attribute that somebody else has changed since then is not a claim.
-func (f *FederatedSignIn) withoutClaims(call triggerCall, attributes map[string]string) map[string]string {
+func (f *FederatedSignIn) withoutClaims(pool string, attributes map[string]string) map[string]string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	result := maps.Clone(attributes)
-	for name, claim := range f.claims[claimedUser{call.pool, call.user}] {
-		if result[name] != claim.value {
+	for name, claim := range f.claims[claimedUser{pool, attributes["sub"]}] {
+		if !slices.Contains(claim.values, result[name]) {
 			continue
 		}
 		if result[name] = claim.before; claim.before == "" {
@@ -38,16 +42,18 @@ func (f *FederatedSignIn) withoutClaims(call triggerCall, attributes map[string]
 	return result
 }
 
+var errUnacceptedClaim = refuse("The user pool did not accept a claim of its pre token generation trigger. The claim must be a mutable custom attribute of the pool.")
+
 // applyClaims runs the token trigger and stores its claims. An answer that
 // attributes cannot express changes nothing.
-func (f *FederatedSignIn) applyClaims(ctx context.Context, function string, call triggerCall, client poolClient, now userAttributes) error {
+func (f *FederatedSignIn) applyClaims(ctx context.Context, function string, call triggerCall, own poolAttribute, client poolClient, now userAttributes) error {
 	claims := map[string]string{}
 	if function != "" {
 		groups, err := f.groupConfiguration(ctx, call)
 		if err != nil {
 			return err
 		}
-		call.attributes = externalAttributes(now.own)
+		call.attributes = externalAttributes(now.unclaimed)
 		answer, err := f.ask(ctx, function, "PreTokenGeneration", "TokenGeneration_HostedAuth", call,
 			map[string]any{"groupConfiguration": groups}, map[string]any{"claimsOverrideDetails": nil})
 		if err != nil {
@@ -57,25 +63,38 @@ func (f *FederatedSignIn) applyClaims(ctx context.Context, function string, call
 			return err
 		}
 	}
-	wanted := maps.Clone(now.own)
+	wanted := maps.Clone(now.unclaimed)
 	maps.Copy(wanted, claims)
-	if err := f.change(ctx, call, now.stored, wanted); err != nil {
-		if ownerSays(err, "InvalidParameterException") {
-			return refuse("The user pool did not accept a claim of its pre token generation trigger. The claim must be a mutable custom attribute of the pool.")
+	supplied, possible := map[string]suppliedClaim{}, map[string]suppliedClaim{}
+	for name, value := range now.stored {
+		if value != now.unclaimed[name] {
+			possible[name] = suppliedClaim{[]string{value}, now.unclaimed[name]}
 		}
-		return err
 	}
-	supplied := map[string]suppliedClaim{}
 	for name, value := range claims {
-		supplied[name] = suppliedClaim{value, now.own[name]}
+		supplied[name] = suppliedClaim{[]string{value}, now.unclaimed[name]}
+		possible[name] = suppliedClaim{append(possible[name].values, value), now.unclaimed[name]}
 	}
+	user := claimedUser{call.pool, own.Value}
+	if changed := difference(now.stored, wanted); len(changed) > 0 {
+		f.rememberClaims(user, possible)
+		err := f.change(ctx, call, own, func(ctx context.Context, pools ReservedPools, _ *poolUser) error {
+			return setAttributes(ctx, pools, call, changed, errUnacceptedClaim)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	f.rememberClaims(user, supplied)
+	return nil
+}
+
+func (f *FederatedSignIn) rememberClaims(user claimedUser, claims map[string]suppliedClaim) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	delete(f.claims, claimedUser{call.pool, call.user})
-	if len(supplied) > 0 {
-		f.claims[claimedUser{call.pool, call.user}] = supplied
+	if delete(f.claims, user); len(claims) > 0 {
+		f.claims[user] = claims
 	}
-	return nil
 }
 
 // addedClaims reads the answer of a version 1 trigger. It accepts only what a

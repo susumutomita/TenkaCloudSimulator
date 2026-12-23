@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
+	"maps"
 	"math"
 	"net/http"
 	"path"
@@ -31,6 +33,14 @@ const MaxDeployment = 512 << 20
 // until the work can end.
 const maxPart = 16 << 20
 
+// MaxKey is the limit of Amazon S3 for a key, in bytes. The names in a source
+// have the same limit. maxName is the limit of the function's file system for one
+// part of a name.
+const (
+	MaxKey  = 1024
+	maxName = 255
+)
+
 // Parts of the text of a failure.
 const (
 	deploys          = "BucketDeployment"
@@ -38,6 +48,20 @@ const (
 )
 
 var errTooLarge = NewFault(deploys, "SourceObjectKeys", "the files exceed 512 MiB")
+
+// Each calls visit for each item until ctx ends. A deployment can have millions
+// of files and many thousands of patterns, so every pass over them uses this.
+func Each[T any](ctx context.Context, items iter.Seq[T], visit func(item T) error) error {
+	for item := range items {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := visit(item); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // BucketDeployment holds the properties of CDK's BucketDeployment construct.
 // Its results follow the function that aws-cdk-lib ships for the construct,
@@ -118,13 +142,26 @@ func ParseBucketDeployment(properties []byte) (BucketDeployment, error) {
 	case len(d.SourceMarkers) > sources:
 		return d, NewFault(deploys, "SourceMarkers", "more markers than sources")
 	}
+	for _, key := range d.SourceObjectKeys {
+		switch {
+		case key == "":
+			return d, NewFault(deploys, "SourceObjectKeys", "a key is empty")
+		case len(key) > MaxKey:
+			return d, NewFault(deploys, "SourceObjectKeys", "a key is longer than 1024 bytes")
+		case strings.HasSuffix(key, "/") && (!bool(d.Extract) || bool(d.OutputObjectVersionIds)):
+			return d, NewFault(deploys, "SourceObjectKeys", "a key that ends with a slash has no file name, which Extract and OutputObjectVersionIds need")
+		}
+	}
 	// The function reads one slash as no prefix. Any other slash is a part of
 	// the keys.
 	if d.DestinationBucketKeyPrefix == "/" {
 		d.DestinationBucketKeyPrefix = ""
 	}
-	if len(d.DistributionPaths) == 0 {
+	if _, chosen := stated["DistributionPaths"]; !chosen {
 		d.DistributionPaths = []string{"/" + strings.TrimPrefix(d.Prefix(), "/") + "*"}
+	}
+	if d.DistributionId != "" && len(d.DistributionPaths) == 0 {
+		return d, NewFault(deploys, "DistributionPaths", "the list is empty, and an invalidation needs a path")
 	}
 	return d, nil
 }
@@ -166,7 +203,11 @@ func (d BucketDeployment) files(ctx context.Context, sources [][]byte, budget in
 	files, folders := map[string][]byte{}, map[string]bool{}
 	for i, source := range sources {
 		if !d.Extract {
-			files[path.Base(d.SourceObjectKeys[i])] = source
+			name := path.Base(d.SourceObjectKeys[i])
+			if !storable(name, maxName) {
+				return nil, NewFault(deploys, "SourceObjectKeys", longName)
+			}
+			files[name] = source
 			continue
 		}
 		reader, err := zip.NewReader(archive{ctx, bytes.NewReader(source)}, int64(len(source)))
@@ -177,62 +218,82 @@ func (d BucketDeployment) files(ctx context.Context, sources [][]byte, budget in
 		if err != nil {
 			return nil, err
 		}
+		longest := maxName
+		if len(markers) != 0 {
+			longest -= len(replacing)
+		}
 		var names []string
-		for _, file := range reader.File {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
+		if err := Each(ctx, slices.Values(reader.File), func(file *zip.File) error {
 			name, folder := entryName(file.Name), strings.HasSuffix(file.Name, "/")
 			switch {
 			case !exactName(file):
-				return nil, NewFault(deploys, "SourceObjectKeys", "a source has a name that is not ASCII and not marked as UTF-8, or that is stated twice")
+				return NewFault(deploys, "SourceObjectKeys", "a source has a name that is not ASCII and not marked as UTF-8, or that is stated twice")
 			case name == "" && folder:
-				continue
+				return nil
 			case name == "":
-				return nil, NewFault(deploys, "SourceObjectKeys", "a file in a source has no name")
+				return NewFault(deploys, "SourceObjectKeys", "a file in a source has no name")
+			case !storable(name, longest):
+				return NewFault(deploys, "SourceObjectKeys", longName)
 			case !claim(files, folders, name, folder):
-				return nil, NewFault(deploys, "SourceObjectKeys", "the sources have a file and a folder with the same path")
+				return NewFault(deploys, "SourceObjectKeys", "the sources have a file and a folder with the same path")
 			case len(markers) != 0 && (path.Clean(file.Name) != name || strings.HasSuffix(file.Name, "/.")):
 				// The function looks for the markers under the original name.
-				return nil, NewFault(deploys, "SourceObjectKeys", "a source with markers has a path that changes on extraction")
+				return NewFault(deploys, "SourceObjectKeys", "a source with markers has a path that changes on extraction")
 			case folder:
-				continue
+				return nil
 			}
 			content, err := readEntry(file, budget)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			budget -= int64(len(content))
 			files[name], names = content, append(names, name)
+			return nil
+		}); err != nil {
+			return nil, err
 		}
 		if len(markers) == 0 {
 			continue
 		}
-		for _, name := range names {
-			// The function writes the new text to this file first.
-			if _, taken := files[name+".new"]; taken || folders[name+".new"] {
-				return nil, NewFault(deploys, "SourceObjectKeys", "a source with markers has a file whose name with .new exists too")
+		if err := Each(ctx, slices.Values(names), func(name string) error {
+			if _, taken := files[name+replacing]; taken || folders[name+replacing] {
+				return NewFault(deploys, "SourceObjectKeys", "a source with markers has a file whose name with .new exists too")
 			}
 			budget += int64(len(files[name]))
-			if files[name], err = replaceMarkers(ctx, files[name], markers, budget); err != nil {
-				return nil, err
+			replaced, err := replaceMarkers(ctx, files[name], markers, budget)
+			if err != nil {
+				return err
 			}
-			budget -= int64(len(files[name]))
+			files[name] = replaced
+			budget -= int64(len(replaced))
+			return nil
+		}); err != nil {
+			return nil, err
 		}
 	}
-	selected, err := d.filter()
+	selected, err := d.filter(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for name := range files {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if !selected(name) {
+	return files, Each(ctx, maps.Keys(files), func(name string) error {
+		wanted, err := selected(name)
+		if err == nil && !wanted {
 			delete(files, name)
 		}
-	}
-	return files, nil
+		return err
+	})
+}
+
+// replacing ends the name of the file to which the function writes a text with
+// replaced markers first.
+const replacing = ".new"
+
+const longName = "a file has a name that is longer than 255 bytes, 251 in a source with markers, or a path that is longer than 1024 bytes"
+
+// storable reports whether the function could write a file or a folder with this
+// name. That matters for the ones that it does not upload, too.
+func storable(name string, longest int) bool {
+	return len(name) <= MaxKey && !slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool { return len(part) > longest })
 }
 
 // archive is a source whose reads fail after ctx ends.
@@ -376,35 +437,32 @@ func (d BucketDeployment) markers(ctx context.Context, source int) (map[string]s
 	if source < len(d.SourceMarkersConfig) {
 		config = d.SourceMarkersConfig[source]
 	}
-	result := map[string]string{}
-	for marker, value := range d.SourceMarkers[source] {
-		text, err := config.encode(marker, value)
+	stated, result := d.SourceMarkers[source], map[string]string{}
+	if err := Each(ctx, maps.Keys(stated), func(marker string) error {
 		if marker == "" {
-			err = NewFault(deploys, "SourceMarkers", "a marker is empty")
+			return NewFault(deploys, "SourceMarkers", "a marker is empty")
 		}
-		if err != nil {
-			return nil, err
-		}
+		text, err := config.encode(marker, stated[marker])
 		result[marker] = text
+		return err
+	}); err != nil {
+		return nil, err
 	}
 	// See replacePart. The function also reads one line at a time.
-	for marker := range result {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
+	return result, Each(ctx, maps.Keys(result), func(marker string) error {
 		if strings.Contains(marker, "\n") {
-			return nil, NewFault(deploys, "SourceMarkers", "a marker has a line break")
+			return NewFault(deploys, "SourceMarkers", "a marker has a line break")
 		}
 		for other, text := range result {
 			if marker != other && (strings.Contains(other, marker) || strings.Contains(text, marker)) {
-				return nil, NewFault(deploys, "SourceMarkers", "a marker is a part of another marker or of its value")
+				return NewFault(deploys, "SourceMarkers", "a marker is a part of another marker or of its value")
 			}
 			if len(result) > 1 && overlap(marker, other) {
-				return nil, NewFault(deploys, "SourceMarkers", "a marker can begin inside a marker")
+				return NewFault(deploys, "SourceMarkers", "a marker can begin inside a marker")
 			}
 		}
-	}
-	return result, nil
+		return nil
+	})
 }
 
 // overlap reports whether an end of first is a beginning of second.
@@ -519,27 +577,46 @@ func pythonNumber(number json.Number) (string, error) {
 }
 
 // filter applies Exclude, then Include, as `aws s3 sync` does: the last
-// pattern that matches decides.
-func (d BucketDeployment) filter() (func(name string) bool, error) {
-	exclude, err := globs("Exclude", d.Exclude)
+// pattern that matches decides. The command puts the folder with the files and
+// the destination before each pattern and compares whole paths. So a pattern
+// selects the same names in both places only if it does not replace them, and if
+// the destination has no pattern itself.
+func (d BucketDeployment) filter(ctx context.Context) (func(name string) (bool, error), error) {
+	if len(d.Exclude)+len(d.Include) != 0 && strings.ContainsAny(d.DestinationBucketKeyPrefix, "*?[") {
+		return nil, NewFault(deploys, "DestinationBucketKeyPrefix", "a prefix with *, ? or [ is not supported together with Exclude or Include")
+	}
+	exclude, err := globs(ctx, "Exclude", d.Exclude)
 	if err != nil {
 		return nil, err
 	}
-	include, err := globs("Include", d.Include)
+	include, err := globs(ctx, "Include", d.Include)
 	if err != nil {
 		return nil, err
 	}
-	matches := func(patterns []*regexp.Regexp, name string) bool {
-		return slices.ContainsFunc(patterns, func(pattern *regexp.Regexp) bool { return pattern.MatchString(name) })
+	matches := func(patterns []*regexp.Regexp, name string) (found bool, err error) {
+		err = Each(ctx, slices.Values(patterns), func(pattern *regexp.Regexp) error {
+			found = found || pattern.MatchString(name)
+			return nil
+		})
+		return found, err
 	}
-	return func(name string) bool { return !matches(exclude, name) || matches(include, name) }, nil
+	return func(name string) (bool, error) {
+		excluded, err := matches(exclude, name)
+		if err != nil || !excluded {
+			return true, err
+		}
+		return matches(include, name)
+	}, nil
 }
 
 // globs translates the patterns of Python's fnmatch. A star also matches a
 // slash.
-func globs(field Word, patterns []string) ([]*regexp.Regexp, error) {
+func globs(ctx context.Context, field Word, patterns []string) ([]*regexp.Regexp, error) {
 	var result []*regexp.Regexp
-	for _, pattern := range patterns {
+	err := Each(ctx, slices.Values(patterns), func(pattern string) error {
+		if strings.HasPrefix(pattern, "/") {
+			return NewFault(deploys, field, "a pattern that starts with a slash is not supported")
+		}
 		var expression strings.Builder
 		for rest := pattern; rest != ""; {
 			next, size := utf8.DecodeRuneInString(rest)
@@ -570,41 +647,44 @@ func globs(field Word, patterns []string) ([]*regexp.Regexp, error) {
 		}
 		compiled, err := regexp.Compile(`(?s)\A` + expression.String() + `\z`)
 		if err != nil {
-			return nil, NewFault(deploys, field, "unsupported pattern")
+			return NewFault(deploys, field, "unsupported pattern")
 		}
 		result = append(result, compiled)
-	}
-	return result, nil
+		return nil
+	})
+	return result, err
 }
 
-// Object is one entry in the list of a bucket. Size is the text of the list, so
-// a missing size is not a size of zero.
-type Object struct{ Key, Size string }
+// Object is one entry in the list of a bucket. The other fields are the text of
+// the list, so a missing size is not a size of zero.
+type Object struct{ Key, Size, LastModified string }
 
-// Stale returns the objects that the deployment removes from its destination.
-// An empty object whose key ends with a slash stands for a folder and stays, so
-// every object needs a size.
-func (d BucketDeployment) Stale(ctx context.Context, objects []Object, files map[string][]byte) ([]Object, error) {
-	selected, err := d.filter()
+// Stale returns the keys of the objects that the deployment removes from its
+// destination. The ones that are also at old go later. An empty object whose key
+// ends with a slash stands for a folder and stays, so every object needs a size.
+func (d BucketDeployment) Stale(ctx context.Context, objects []Object, files map[string][]byte, old BucketDeployment) ([]string, error) {
+	selected, err := d.filter(ctx)
 	if err != nil || !bool(d.Prune) {
 		return nil, err
 	}
-	var stale []Object
-	for _, object := range objects {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
+	var stale []string
+	err = Each(ctx, slices.Values(objects), func(object Object) error {
 		size, err := strconv.ParseUint(object.Size, 10, 63)
 		if err != nil {
-			return nil, NewFault("s3:ListBucket", "DestinationBucketName", "the list has an object without a valid size")
+			return NewFault("s3:ListBucket", "DestinationBucketName", "the list has an object without a valid size")
 		}
 		name, below := strings.CutPrefix(object.Key, d.Prefix())
 		folder := size == 0 && strings.HasSuffix(object.Key, "/")
-		if _, uploaded := files[name]; below && !uploaded && !folder && selected(name) {
-			stale = append(stale, object)
+		if _, uploaded := files[name]; !below || uploaded || folder || old.Holds(d.DestinationBucketName, object.Key) {
+			return nil
 		}
-	}
-	return stale, nil
+		wanted, err := selected(name)
+		if err == nil && wanted {
+			stale = append(stale, object.Key)
+		}
+		return err
+	})
+	return stale, err
 }
 
 var systemHeaders = map[string]string{

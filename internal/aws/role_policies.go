@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"reflect"
 	"regexp"
 	"slices"
@@ -144,7 +145,7 @@ func stateContext(form url.Values, entries map[string]contextEntry) {
 // requestContext returns the condition keys of a direct HTTPS request, in lower
 // case because IAM ignores their case.
 func (e *localEmulator) requestContext(ctx context.Context, region string, principal rolePrincipal, action string, resources []string) (map[string]contextEntry, error) {
-	role, err := e.role(ctx, region, principal)
+	role, err := e.readRole(ctx, region, principal)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +182,7 @@ type roleTag struct {
 	Value *string
 }
 
-func (r emulatorRole) name() string { return r.ARN[strings.LastIndex(r.ARN, "/")+1:] }
+func (r emulatorRole) name() string { return path.Base(r.ARN) }
 
 // boundaries returns the ARN of the permissions boundary, if the role has one.
 func (r emulatorRole) boundaries() (arns []string) {
@@ -191,13 +192,12 @@ func (r emulatorRole) boundaries() (arns []string) {
 	return arns
 }
 
-// role reads the role of a principal.
-func (e *localEmulator) role(ctx context.Context, region string, principal rolePrincipal) (role emulatorRole, err error) {
+// readRole reads the role of a principal.
+func (e *localEmulator) readRole(ctx context.Context, region string, principal rolePrincipal) (role emulatorRole, err error) {
 	if !emulatorRoleARN.MatchString(principal.arn) {
 		return role, fmt.Errorf("%q is not a role", principal.arn)
 	}
-	name := principal.arn[strings.LastIndex(principal.arn, "/")+1:]
-	if err := e.ask(ctx, region, iamForm("GetRole", "RoleName", name), &role); err != nil {
+	if err := e.ask(ctx, region, iamForm("GetRole", "RoleName", path.Base(principal.arn)), &role); err != nil {
 		return role, fmt.Errorf("cannot read the role %s: %w", principal.arn, err)
 	}
 	// A new role can have the name of a deleted one.
@@ -205,6 +205,12 @@ func (e *localEmulator) role(ctx context.Context, region string, principal roleP
 		return role, roleRefusal{reason: "the role " + principal.arn + " is not the role of this session"}
 	}
 	return role, nil
+}
+
+// assume begins a session of the role that has this ARN now.
+func (e *localEmulator) assume(ctx context.Context, region, arn, session string) (rolePrincipal, error) {
+	role, err := e.readRole(ctx, region, rolePrincipal{arn: arn})
+	return rolePrincipal{arn: arn, id: role.ID, session: session}, err
 }
 
 // callerContext states what any request of a principal tells about it.

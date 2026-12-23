@@ -3,10 +3,10 @@ package aws
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"regexp"
 	"strings"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -19,9 +19,8 @@ func planRoutedEdge(template string) (string, []routedStackLeaf, map[string]any,
 	if !hint && !strings.Contains(template, "\\") {
 		return template, nil, nil, nil
 	}
-	var doc, extra yaml.Node
-	decoder := yaml.NewDecoder(strings.NewReader(template))
-	if len(template) > stackIntrinsicStringBytes || decoder.Decode(&doc) != nil || len(doc.Content) != 1 || decoder.Decode(&extra) != io.EOF {
+	doc, err := provision.Document([]byte(template))
+	if len(template) > stackIntrinsicStringBytes || err != nil {
 		if !hint {
 			return template, nil, nil, nil
 		}
@@ -101,7 +100,7 @@ func planRoutedEdge(template string) (string, []routedStackLeaf, map[string]any,
 	if routedStackReferencesLeaf(root, "", removed) {
 		return "", nil, nil, errors.New("backend template cannot transform or depend on native WebACLs")
 	}
-	remaining, err := routedStackEncode(template, &doc, removed)
+	remaining, err := routedStackEncode(template, doc, removed)
 	if err == nil && sections["Outputs"] != nil && json.Valid([]byte(template)) {
 		remaining, err = routedEdgeJSONOutputs(remaining, outputs)
 	}

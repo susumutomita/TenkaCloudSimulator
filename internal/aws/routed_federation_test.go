@@ -47,6 +47,7 @@ type readersEmulator struct {
 	t         *testing.T
 	mu        sync.Mutex
 	mode      string
+	trust     string // the trust policy of the import role
 	tags      map[string]string
 	users     map[string]map[string]string
 	passwords map[string]string
@@ -89,9 +90,11 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 		_, _ = io.WriteString(w, body)
 		return
 	case path == "/readers/login" && r.Method == http.MethodGet:
-		_, _ = io.WriteString(w, loginPage("https://"+r.Host+path, `<input type="hidden" name="_csrf" value="once">`))
+		named := r.URL.Query() // The emulator's form does not name every parameter.
+		maps.DeleteFunc(named, func(name string, _ []string) bool { return name == "lang" || name == "nonce" })
+		_, _ = io.WriteString(w, loginPage("https://"+r.Host+path, named, `<input type="hidden" name="_csrf" value="once">`))
 		return
-	case path == "/readers/login" && form.Get("_csrf") != "once":
+	case path == "/readers/login" && (form.Get("_csrf") != "once" || r.URL.Query().Get("nonce") != "n1"):
 		_, _ = io.WriteString(w, "This sign-in form has expired.")
 		return
 	case path == "/readers/login":
@@ -119,14 +122,14 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 		return
 	case operation == "":
 		action := form.Get("Action")
-		_, _ = fmt.Fprintf(w, "<%[1]sResponse><%[1]sResult><Role><RoleName>%[2]s</RoleName><Arn>arn:aws:iam::000000000000:role/%[2]s</Arn><AssumeRolePolicyDocument>%%7B%%7D</AssumeRolePolicyDocument></Role><PolicyNames/><AttachedPolicies/><IsTruncated>false</IsTruncated></%[1]sResult></%[1]sResponse>", action, importRole)
+		_, _ = fmt.Fprintf(w, "<%[1]sResponse><%[1]sResult><Role><RoleName>%[2]s</RoleName><Arn>arn:aws:iam::000000000000:role/%[2]s</Arn><AssumeRolePolicyDocument>%[3]s</AssumeRolePolicyDocument><Description>%[4]s</Description></Role><PolicyNames/><AttachedPolicies/><IsTruncated>false</IsTruncated></%[1]sResult></%[1]sResponse>", action, importRole, url.PathEscape(e.trust), importPurpose)
 		return
 	}
 	e.calls = append(e.calls, operation)
 	var in struct {
 		UserPoolId, Username, Password, MfaConfiguration, Domain string
 		Tags, SourceUser                                         map[string]string
-		TagKeys                                                  []string
+		TagKeys, UserAttributeNames                              []string
 	}
 	_ = json.Unmarshal([]byte(body), &in)
 	refuse := func(code string) {
@@ -143,7 +146,7 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 	case "ListUserPools":
 		answer["UserPools"] = []map[string]string{{"Id": readersPool}}
 	case "DescribeUserPool":
-		answer["UserPool"] = map[string]any{"Id": readersPool, "Arn": "arn:readers", "Domain": "readers", "MfaConfiguration": e.mode, "UserPoolTags": e.tags,
+		answer["UserPool"] = map[string]any{"Id": readersPool, "Arn": "arn:readers", "Domain": "readers", "MfaConfiguration": e.mode, "UserPoolTags": e.tags, "SchemaAttributes": []map[string]any{{"Name": "zoneinfo", "Mutable": true}},
 			"LambdaConfig": map[string]string{"PreSignUp": "arn:aws:lambda:us-east-1:000000000000:function:guard"}}
 	case "DescribeUserPoolDomain":
 		answer["DomainDescription"] = map[string]string{"Domain": in.Domain, "UserPoolId": readersPool}
@@ -167,6 +170,10 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 	case "AdminLinkProviderForUser":
 		identity, _ := json.Marshal([]map[string]string{{"userId": in.SourceUser["ProviderAttributeValue"], "providerName": "Directory"}})
 		e.users["Directory_"+in.SourceUser["ProviderAttributeValue"]]["identities"] = string(identity)
+	case "AdminDeleteUserAttributes":
+		for _, name := range in.UserAttributeNames {
+			delete(user, name)
+		}
 	case "CreateGroup", "AdminAddUserToGroup", "StopUserImportJob":
 	case "AdminSetUserPassword":
 		e.passwords[in.Username] = in.Password
@@ -249,7 +256,7 @@ type readersDesk struct {
 func openReadersDesk(t *testing.T) readersDesk {
 	t.Helper()
 	_, metadata := readersDirectory()
-	e := &readersEmulator{t: t, mode: "ON", tags: map[string]string{}, users: map[string]map[string]string{}, passwords: map[string]string{}, fails: map[string]bool{},
+	e := &readersEmulator{t: t, mode: "ON", trust: importTrust, tags: map[string]string{}, users: map[string]map[string]string{}, passwords: map[string]string{}, fails: map[string]bool{},
 		provider: map[string]any{"UserPoolId": readersPool, "ProviderName": "Directory", "ProviderType": "SAML", "ProviderDetails": map[string]string{"MetadataFile": metadata}}}
 	routes := &ServiceRoutes{external: map[string]bool{"cognito-idp": true}, browser: true, viewers: true, federation: true, emulator: signInEmulator(t, e.serve)}
 	signIn, err := routes.OpenFederatedSignIn(readersOrigin)
@@ -274,7 +281,7 @@ func (d readersDesk) visit(ctx context.Context, method, path string, form url.Va
 	return w
 }
 
-const readersStart = "/readers/oauth2/authorize?response_type=code&scope=openid&state=s1&identity_provider=Directory&client_id=" + readersClient + "&redirect_uri=https%3A%2F%2F127.0.0.1%3A43210%2Fback"
+const readersStart = "/readers/oauth2/authorize?response_type=code&scope=openid&state=s1&nonce=n1&lang=ja&identity_provider=Directory&client_id=" + readersClient + "&redirect_uri=https%3A%2F%2F127.0.0.1%3A43210%2Fback"
 
 // begin starts a sign-in and returns what brings the provider's answer back.
 func (d readersDesk) begin(reader string) func(ctx context.Context) *httptest.ResponseRecorder {
@@ -404,7 +411,7 @@ func TestEveryPathToThePoolsWaitsForARepair(t *testing.T) {
 		}
 		// The next attempt succeeds, and whoever waits goes on.
 		d.set(func() { d.fails["Restore"] = false })
-		if w := <-waiting; w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "code-of-Directory_bob") {
+		if w := soon(t, name, waiting); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "code-of-Directory_bob") {
 			t.Errorf("%s: the waiting sign-in got %d %s", name, w.Code, w.Body)
 		}
 		for way, call := range ways {
@@ -450,7 +457,7 @@ func TestALateImportDoesNotBlockTheNextSignIn(t *testing.T) {
 				d.users, d.job = users, "Stopped"
 			}
 		})
-		w := <-done
+		w := soon(t, name, done)
 		if users == nil && (w.Code != http.StatusOK || d.users["Directory_ann"]["sub"] != "sub-2") ||
 			users != nil && (w.Code != http.StatusBadRequest || d.users["Directory_ann"]["sub"] != "theirs" || !strings.Contains(w.Body.String(), "without its identity")) {
 			t.Errorf("%s: status %d %s, users %v", name, w.Code, w.Body, d.users)
@@ -460,19 +467,7 @@ func TestALateImportDoesNotBlockTheNextSignIn(t *testing.T) {
 
 func TestASignInWithoutAUsableImportRoleSaysWhy(t *testing.T) {
 	d := openReadersDesk(t)
-	d.routes.emulator = signInEmulator(t, func(w http.ResponseWriter, r *http.Request, operation, body string) {
-		if form, _ := url.ParseQuery(body); operation == "" && form.Get("Action") == "CreateRole" {
-			w.WriteHeader(http.StatusConflict)
-			_, _ = io.WriteString(w, "<ErrorResponse><Error><Code>EntityAlreadyExists</Code></Error></ErrorResponse>")
-			return
-		}
-		d.serve(w, r, operation, body)
-	})
-	signIn, err := d.routes.OpenFederatedSignIn(readersOrigin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.signIn = signIn
+	d.trust = "{}"
 	if w := d.begin("ann")(t.Context()); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), importRole) || len(d.users) != 0 {
 		t.Errorf("status %d %s", w.Code, w.Body)
 	}

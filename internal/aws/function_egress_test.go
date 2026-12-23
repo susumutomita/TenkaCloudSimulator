@@ -677,10 +677,10 @@ func TestFunctionsUseTenkasServicesWithTheirRole(t *testing.T) {
 	c.allowed["codebuild:StartBuild "+project+"archive"] = true
 	owner := testOwner{make(chan []string, 16)}
 	egressRoutes(t, c, http.NotFoundHandler(), map[string]functionServer{"codebuild": owner})
-	method := "POST"
+	method, address := "POST", "https://codebuild.eu-west-1.amazonaws.com/"
 	call := func(operation, body string) functionReply {
 		c.deliver(egressTestSender, testMessage(func(m map[string]any) {
-			m["method"], m["url"], m["body"] = method, "https://codebuild.eu-west-1.amazonaws.com/", base64.StdEncoding.EncodeToString([]byte(body))
+			m["method"], m["url"], m["body"] = method, address, base64.StdEncoding.EncodeToString([]byte(body))
 			m["headers"] = [][2]string{{"x-amz-target", operation}}
 		}))
 		return c.reply(egressTestSender, testEnvironment)
@@ -699,6 +699,10 @@ func TestFunctionsUseTenkasServicesWithTheirRole(t *testing.T) {
 	method = "GET"
 	if reply := call("CodeBuild_20161006.StartBuild", `{"projectName":"archive"}`); !strings.Contains(string(reply.Body), "UnknownOperationException") {
 		t.Errorf("a GET request: %+v", reply)
+	}
+	method, address = "POST", "https://codebuild.eu-west-9.amazonaws.com/"
+	if reply := call("CodeBuild_20161006.StartBuild", `{"projectName":"archive"}`); reply.Refused != "unknown_service" {
+		t.Errorf("a Region without a simulator: %+v", reply)
 	}
 	if len(owner.calls) != 0 {
 		t.Errorf("the owner served a refused request: %q", <-owner.calls)

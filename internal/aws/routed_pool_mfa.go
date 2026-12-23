@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -35,10 +36,9 @@ func planRoutedPoolMFA(template string) (string, map[string]string, error) {
 	if !strings.Contains(template, routedPoolType) || !strings.Contains(template, "SOFTWARE_TOKEN_MFA") {
 		return template, nil, nil
 	}
-	var doc, extra yaml.Node
-	dec := yaml.NewDecoder(strings.NewReader(template))
+	doc, err := provision.Document([]byte(template))
 	nodes := 0
-	if len(template) > stackIntrinsicStringBytes || dec.Decode(&doc) != nil || len(doc.Content) != 1 || dec.Decode(&extra) != io.EOF || !validRoutedStackTree(doc.Content[0], 1, &nodes) {
+	if len(template) > stackIntrinsicStringBytes || err != nil || !validRoutedStackTree(doc.Content[0], 1, &nodes) {
 		return "", nil, errPoolPlan
 	}
 	sections := routedStackFields(doc.Content[0])
@@ -92,7 +92,6 @@ func planRoutedPoolMFA(template string) (string, map[string]string, error) {
 		return "", nil, errPoolPlan
 	}
 	var body []byte
-	var err error
 	if json.Valid([]byte(template)) {
 		var model map[string]any
 		d := json.NewDecoder(strings.NewReader(template))
@@ -107,7 +106,7 @@ func planRoutedPoolMFA(template string) (string, map[string]string, error) {
 		}
 		body, err = json.Marshal(model)
 	} else {
-		body, err = yaml.Marshal(&doc)
+		body, err = yaml.Marshal(doc)
 	}
 	if err != nil || len(body) > stackIntrinsicStringBytes {
 		return "", nil, errPoolPlan
@@ -194,7 +193,9 @@ func (p *routedPlan) configureMFA(ctx context.Context, e *localEmulator) error {
 		return errStackRunning
 	}
 	defer release()
-	for _, logical := range ids {
+	// The time for one request can be too short for all pools. The next one goes on
+	// after the last pool that this plan has confirmed.
+	for _, logical := range ids[p.done:] {
 		pool, mode := p.physical[logical], p.poolMFA[logical]
 		out, err := e.poolOperation(ctx, p.region, "ListUserPoolClients", map[string]any{"UserPoolId": pool, "MaxResults": 1})
 		clients, listed := out["UserPoolClients"].([]any)
@@ -224,6 +225,7 @@ func (p *routedPlan) configureMFA(ctx context.Context, e *localEmulator) error {
 				return errPoolMFA
 			}
 		}
+		p.done++
 	}
 	return nil
 }
@@ -261,21 +263,6 @@ func (e *localEmulator) poolOperation(ctx context.Context, region, op string, in
 	return nil, errPoolUnread
 }
 
-// Do not infer ownership from a display name after an ambiguous write.
-// Retain a fence but never send an unverified ID to DeleteStack.
-func (rs *routedStacks) holdUnconfirmed(p *routedPlan, action string) {
-	if len(p.poolMFA) == 0 {
-		return
-	}
-	switch action {
-	case "CreateStack", "CreateChangeSet":
-		p.failed = true
-		rs.plans["unconfirmed:"+p.region+":"+p.name] = p
-	case "ExecuteChangeSet":
-		p.failed = true
-	}
-}
-
 // DeleteStack acknowledges the request before deletion finishes.
 func (p *routedPlan) confirmPoolDeletion(ctx context.Context, e *localEmulator) bool {
 	if len(p.poolMFA) == 0 {
@@ -284,7 +271,7 @@ func (p *routedPlan) confirmPoolDeletion(ctx context.Context, e *localEmulator) 
 	for {
 		state, err := p.query(ctx, e, "DescribeStacks")
 		if err != nil {
-			return false
+			return errors.Is(err, errStackGone)
 		}
 		switch state.Stacks[0].Status {
 		case "DELETE_COMPLETE":

@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"go.yaml.in/yaml/v3"
 )
 
 const (
@@ -125,6 +128,61 @@ func TestParseReadsTheWholeText(t *testing.T) {
 			t.Errorf("%s: %v", text, err)
 		}
 	}
+}
+
+// The JSON reader puts U+FFFD in the place of what is no character. The author
+// can also mean that character, and an escape can stand for half of another one.
+func TestATemplateKeepsEveryCharacter(t *testing.T) {
+	const source = `{"Resources":{"%s":{"Type":"T","Properties":{"A":["%[1]s"]}}}}`
+	for text, want := range map[string]string{
+		"\\ufffd": "\ufffd", "\ufffd": "\ufffd", `\ud83d\ude80`: "🚀", `\uD83D\uDE80`: "🚀", "🚀": "🚀", `\ud83d\ude80\ud83d\ude80`: "🚀🚀",
+		`\\ud800`: `\ud800`, `\\\ud83d\ude80`: `\🚀`, `\ud7ff\ue000`: "\ud7ff\ue000", `\/\"\n`: "/\"\n",
+	} {
+		template := parse(t, fmt.Sprintf(source, text))
+		if at(template.resources, want, "Type") != "T" || !reflect.DeepEqual(at(template.resources, want, "Properties", "A"), []any{want}) {
+			t.Errorf("%s became %v", text, template.resources)
+		}
+		rendered, err := template.Render(Types, nil, nil, "", "", "key")
+		if original, ok := Original(rendered, "key"); err != nil || !ok || string(original) != fmt.Sprintf(source, text) {
+			t.Errorf("%s: the original is %s, %v", text, original, err)
+		}
+		// Both readers give one tree, also for a text that only one of them reads.
+		left, err := Document(fmt.Appendf(nil, source, text))
+		if err != nil {
+			t.Fatal(text, err)
+		}
+		right, err := Document([]byte("# YAML\n" + fmt.Sprintf(source, strings.NewReplacer("\\", `\\`, `"`, `\"`, "\n", `\n`).Replace(want))))
+		if err != nil || !sameTree(left, right) {
+			t.Errorf("%s: another tree, %v", text, err)
+		}
+	}
+	for _, text := range []string{`\ud800`, `\udc00`, `\uDFFF`, `\udc00\ud800`, `\ud83d\ud83d`, `\ud83d\u0041`, `\ud83d x\ude80`, `\ud83d\\ude80`, `\\\ud83d`, "\xff", "\xed\xa0\x80", "\xf0\x9f\x9a"} {
+		for name, source := range map[string]string{"a value": `{"Resources":{},"Description":"%s"}`, "a name": `{"Resources":{"%s":{"Type":"T"}}}`} {
+			if template, err := Parse(fmt.Appendf(nil, source, text), "us-east-1"); !errors.Is(err, ErrUnsupported) {
+				t.Errorf("%q in %s: %v %v", text, name, template, err)
+			}
+			if _, err := Document(fmt.Appendf(nil, source, text)); !errors.Is(err, ErrUnsupported) {
+				t.Errorf("%q in %s gave a tree: %v", text, name, err)
+			}
+		}
+	}
+}
+
+func TestDocumentReadsJSONAsYAML(t *testing.T) {
+	const source = `{"a":[1,-0,1.50,1e5,true,false,null,"","null","1",{}],"b":{"c":[],"b":{"a":"x"},"b":2},"012":"y"}`
+	left, err := Document([]byte(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := Document([]byte(source + " # YAML"))
+	if err != nil || !sameTree(left, right) {
+		text, _ := yaml.Marshal(left)
+		t.Errorf("another tree: %s, %v", text, err)
+	}
+}
+
+func sameTree(left, right *yaml.Node) bool {
+	return left.Kind == right.Kind && left.Tag == right.Tag && left.Value == right.Value && left.Style == right.Style && slices.EqualFunc(left.Content, right.Content, sameTree)
 }
 
 func TestParseReportsDuplicateKeys(t *testing.T) {

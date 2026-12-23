@@ -168,10 +168,10 @@ func (g *emulatorRoleGrants) remember(request, response []byte, limited bool, no
 }
 
 // ForwardEmulatorRole has no access to native handlers or resource
-// extensions. Only the copies that prepare a stack use the operator's signer.
-// The stack request itself is signed for the role. Retain the signed numeric
-// loopback host, while selecting the actual TLS peer exclusively from
-// configuration.
+// extensions. The operator signs only the reads of a stack's present templates
+// and the copies that prepare a stack. The stack request itself is signed for
+// the role. Retain the signed numeric loopback host, while selecting the actual
+// TLS peer exclusively from configuration.
 func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.Request) bool {
 	token := r.Header.Get("X-Amz-Security-Token")
 	if routes == nil || routes.roles == nil || routes.emulator == nil || token == "" || strings.Contains(r.Header.Get("Authorization"), "Credential=TCSIM") {
@@ -221,7 +221,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	defer cancel()
 	interpreted := slices.Contains(interpretedServices, sig.service)
 	if !interpreted && !routes.standIns.repeatable(r, sig, grant) {
-		return routes.finish(w, r, sig, nil, grant.limited, func() (*http.Response, error) {
+		return routes.finish(w, r, sig, grant, nil, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, sig, nil, "", r.Body, r.ContentLength)
 		})
 	}
@@ -238,7 +238,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	prepares := sig.service == "cloudformation" && routes.channel != nil
 	verified := grant.secret != "" && grant.verify(r, sig, body, time.Now())
 	if !interpreted && !verified { // The AWS Emulator tells what is wrong.
-		return routes.finish(w, r, sig, nil, grant.limited, func() (*http.Response, error) {
+		return routes.finish(w, r, sig, grant, nil, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, sig, nil, "", bytes.NewReader(body), int64(len(body)))
 		})
 	}
@@ -304,7 +304,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			as = &other.signer
 		}
 	}
-	return routes.finish(w, r, sig, body, grant.limited, func() (*http.Response, error) {
+	return routes.finish(w, r, sig, grant, body, func() (*http.Response, error) {
 		resp, err := routes.emulator.relay(ctx, r, sig, as, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 		switch {
 		case other != nil:

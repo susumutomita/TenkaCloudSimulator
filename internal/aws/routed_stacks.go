@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/xml"
 	"errors"
 	"maps"
 	"net/http"
@@ -14,8 +16,8 @@ import (
 )
 
 // Explicit, disposable extension of delegated CloudFormation. The backend
-// assigns resource identifiers. Keep the original plan until deletion, and serialize the
-// commit barrier with reads so callers never see partial success.
+// assigns resource identifiers. Serialize the commit barrier with reads so callers
+// never see partial success.
 type routedStacks struct {
 	// mu is held during calls to the backend, so a wait for it ends with the
 	// context of the waiting request. Take it before the lock of the user pools.
@@ -39,8 +41,22 @@ func (rs *routedStacks) ready(ctx context.Context, region string, fields url.Val
 	return rs.expect(ctx, region, fields, []byte(fields.Get("TemplateBody")))
 }
 
+// A routedPlan is one stack that the backend and Tenka make together. It exists
+// from just before the creation is sent, and is in one of these states:
+//
+//	unproven  id is empty: no answer has named the IDs of the stack.
+//	waiting   Nobody has executed the change set. The stack has no resource.
+//	running   The execution, or CreateStack, was sent. The backend can have begun.
+//	complete  created is set: both parts are there.
+//	ending    failed is set: a part was refused, or the caller deletes the stack.
+//
+// Only a complete answer about this stack moves a plan on or ends it: its IDs, its
+// status, a refusal, or the deletion of the stack or of its change set. Every other
+// one can hide that the request was carried out. It changes nothing, and the next
+// request for the stack asks the backend again before anything else.
 type routedPlan struct {
-	createRequest                  *[sha256.Size]byte
+	creation                       url.Values        // as the backend gets it
+	asked                          [sha256.Size]byte // the creation as the caller sent it
 	delegates                      map[string]delegatedResource
 	poolMFA                        map[string]string
 	aclSpecs                       []routedStackLeaf
@@ -53,8 +69,14 @@ type routedPlan struct {
 	owned                          []map[string]any
 	created                        string
 	failed                         bool
-	running                        bool // the backend still creates its part
+	running                        bool
+	lost                           bool   // no answer has confirmed the execution
+	status                         string // of the backend's part, or empty if the last question got no answer
+	done                           int    // how many pools or logging configurations are confirmed, in their order
 }
+
+// complete is the only condition for showing anything of a stack.
+func (p *routedPlan) complete() bool { return p.created != "" && !p.failed }
 
 func (rs *routedStacks) lookup(region, stack, change string) (*routedPlan, error) {
 	var found *routedPlan
@@ -94,14 +116,14 @@ func (rs *routedStacks) partialRead(region string, fields url.Values) bool {
 				return true
 			}
 		case "ListStacks":
-			if held.failed || held.running {
+			if !held.complete() {
 				return true
 			}
 		case "DescribeStackResources", "DescribeEvents":
-			// These IDs name no stack. Before this one is complete, nobody knows
+			// These IDs name no stack. Unless this one is complete, nobody knows
 			// whether they belong to it.
 			id := cmp.Or(fields.Get("PhysicalResourceId"), fields.Get("OperationId"))
-			if id != "" && (held.created == "" || slices.Contains(slices.Collect(maps.Values(held.physical)), id)) {
+			if id != "" && (!held.complete() || slices.Contains(slices.Collect(maps.Values(held.physical)), id)) {
 				return true
 			}
 		}
@@ -131,6 +153,21 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 	p, err := rs.lookup(region, stack, change)
 	if err != nil {
 		return reject("Stack and change set identities must match.")
+	}
+	asked := sha256.Sum256([]byte(fields.Encode()))
+	if p != nil && p.id == "" {
+		if asked == p.asked {
+			rs.answerCreation(ctx, w, e, p)
+			return true
+		}
+		if err := rs.prove(ctx, e, p); err != nil {
+			cfnError(w, err)
+			return true
+		}
+		// The ARN of the request can belong to an earlier stack with this name.
+		if p, err = rs.lookup(region, stack, change); err != nil {
+			return reject("Stack and change set identities must match.")
+		}
 	}
 	if p == nil {
 		if rs.partialRead(region, fields) {
@@ -199,45 +236,61 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 		if err != nil {
 			return reject("Invalid delegated resources.")
 		}
+		// CloudFormation describes only the first 100 resources of a stack.
+		if len(delegates) > stackConditionalLimit {
+			return reject("The prepared template has more than 100 resources.")
+		}
 		// Tenka can have added a resource to the delegated part.
 		for _, leaf := range slices.Concat(leaves, edge) {
 			if _, taken := delegates[leaf.LogicalID]; taken {
 				return reject("The logical ID " + leaf.LogicalID + " is reserved. Rename the resource.")
 			}
 		}
-		p = &routedPlan{region: region, name: stack, change: change, template: template, poolMFA: pools, leaves: leaves, aclSpecs: edge, outputSpecs: outputs, delegates: delegates, physical: make(map[string]string)}
-		if direct && fields.Has("ClientRequestToken") {
-			if !poolCreateToken.MatchString(fields.Get("ClientRequestToken")) || !p.newPoolStack(ctx, e) {
+		p = &routedPlan{region: region, name: stack, change: change, template: template, poolMFA: pools, leaves: leaves, aclSpecs: edge, outputSpecs: outputs, delegates: delegates, physical: make(map[string]string),
+			creation: fields, asked: asked, running: direct}
+		if direct {
+			if !fields.Has("ClientRequestToken") {
+				// With a token, the backend knows a repeated creation as the same one.
+				fields.Set("ClientRequestToken", rand.Text())
+			} else if !poolCreateToken.MatchString(fields.Get("ClientRequestToken")) || !p.newPoolStack(ctx, e) {
 				return reject("Cannot confirm a new tokenized pool stack.")
 			}
-			// Include the original MFA settings before the provider translation.
-			digest := sha256.Sum256([]byte(fields.Encode()))
-			p.createRequest = &digest
 		}
 		fields.Set("TemplateBody", rest)
+		rs.answerCreation(ctx, w, e, p)
+		return true
 	} else {
 		// Only the backend-assigned ARNs can authorize subsequent lifecycle
 		// calls. A recycled display name must not redirect a mutation.
-		if p.id == "" {
-			return reject("Cannot establish stack ownership. Discard the isolated backend before retrying.")
-		}
 		if p.failed && action != "DeleteStack" {
 			return reject("Resource extension failed. Delete the stack before trying again.")
 		}
 		if fields.Has("NextToken") || fields.Has("LogicalResourceId") || fields.Has("PhysicalResourceId") {
 			return reject("Filtered or paged composite reads are unsupported.")
 		}
+		repeated := action == "ExecuteChangeSet" && p.lost
 		if p.running && action != "DescribeStacks" && action != "DescribeStackEvents" && action != "GetTemplate" && action != "DeleteStack" {
 			if refusal := rs.commit(ctx, e, p, false); refusal != "" {
 				return reject(refusal)
 			}
-			if p.running {
+			switch {
+			case p.running && p.status == "":
+				cfnError(w, errStackSilent)
+				return true
+			case p.running && p.status != stackInReview && !repeated:
 				return reject("The stack is still being created. Wait until DescribeStacks reports CREATE_COMPLETE.")
 			}
 		}
+		if repeated && p.status != stackInReview {
+			// The execution without an answer has taken effect. This is its answer.
+			p.lost = false
+			w.Header().Set("X-Simulator-AWS-Backend", "tenka+aws-emulator")
+			cfnResponse(w, action, "")
+			return true
+		}
 		switch action {
 		case "CreateStack":
-			if p.createRequest == nil || sha256.Sum256([]byte(fields.Encode())) != *p.createRequest || !p.verifyPoolRetry(ctx, e) {
+			if !fields.Has("ClientRequestToken") || asked != p.asked || !p.verifyPoolRetry(ctx, e) {
 				return reject("Cannot verify the original pool stack creation.")
 			}
 			w.Header().Set("X-Simulator-AWS-Backend", "tenka+aws-emulator")
@@ -275,58 +328,38 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 			fields.Set("StackName", p.id)
 		}
 	}
+	w.Header().Set("X-Simulator-AWS-Backend", "tenka+aws-emulator")
+	if action == "DeleteStack" {
+		data, status, err := rs.end(ctx, e, p, fields)
+		if err != nil {
+			cfnError(w, err)
+			return true
+		}
+		return relayStack(w, status, data)
+	}
 	if err := rs.ready(ctx, region, fields); err != nil {
 		return reject(err.Error())
 	}
-	if action == "DeleteStack" {
-		// Fence native reads before any destructive call, including a
-		// backend-only delete whose acknowledgement might be lost.
-		p.failed, p.running = true, false
-		if err := p.cleanup(ctx, e); err != nil {
-			return reject("Unable to release owned resources.")
-		}
+	if action == "ExecuteChangeSet" {
+		p.running, p.lost = true, true
 	}
-	w.Header().Set("X-Simulator-AWS-Backend", "tenka+aws-emulator")
-	data, status, err := e.stackQuery(ctx, region, fields)
-	var result *routedResult
-	if err == nil && status == http.StatusOK {
-		result, err = routedResponse(action, data)
-	}
-	if status > 200 && status < 300 && len(p.poolMFA) > 0 {
-		err = errors.New("unconfirmed pool stack operation")
-	}
-	if err != nil || status >= 500 {
-		rs.holdUnconfirmed(p, action)
-	}
+	data, status, result, err := e.stackAnswer(ctx, region, fields)
 	if err != nil {
-		if action == "ExecuteChangeSet" {
-			p.failed = true
-		}
 		cfnError(w, err)
 		return true
 	}
+	// Only a change set that has not run gets here. If one was executed without an
+	// answer and is unknown now, its stack can be there.
+	if action == "DeleteChangeSet" && (status == http.StatusOK || !p.running && unknownToStacks(fields, status, data)) {
+		delete(rs.plans, p.id)
+	}
 	if status == http.StatusOK {
 		switch action {
-		case "CreateChangeSet", "CreateStack":
-			existing, conflict := rs.lookup(region, result.StackID, result.ID)
-			if existing != nil || conflict != nil || !p.accept(result.StackID, result.ID) {
-				rs.holdUnconfirmed(p, action)
-				return reject("Cannot establish stack ownership.")
-			}
-			rs.plans[p.id] = p
-			if action == "CreateChangeSet" {
-				break
-			}
-			fallthrough
 		case "ExecuteChangeSet":
+			p.lost = false
 			if refusal := rs.commit(ctx, e, p, true); refusal != "" {
 				return reject(refusal)
 			}
-		case "DeleteChangeSet", "DeleteStack":
-			if action == "DeleteStack" && !p.confirmPoolDeletion(ctx, e) {
-				return reject("Pool stack deletion is unconfirmed. Retry DeleteStack.")
-			}
-			delete(rs.plans, p.id)
 		case "DescribeStacks", "DescribeChangeSet", "DescribeStackResources", "ListStackResources", "DescribeStackEvents":
 			if p.running && (action != "DescribeStacks" || len(result.Stacks) == 1 && !strings.HasSuffix(result.Stacks[0].Status, "_IN_PROGRESS")) {
 				if refusal := rs.commit(ctx, e, p, false); refusal != "" {
@@ -340,10 +373,114 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 			}
 		}
 	}
+	return relayStack(w, status, data)
+}
+
+func relayStack(w http.ResponseWriter, status int, data []byte) bool {
 	w.Header().Set("Content-Type", "text/xml")
 	w.WriteHeader(status)
 	_, _ = w.Write(data)
 	return true
+}
+
+// create sends the creation of a plan, also when an earlier answer to it was lost.
+// The backend gives the same creation the same IDs. It knows a change set by its
+// names and its template, and a stack by the token of the request. A refusal ends the
+// plan if no earlier request can have created the stack: this one was the first,
+// something else has the names, or the backend knows nothing with them.
+func (rs *routedStacks) create(ctx context.Context, e *localEmulator, p *routedPlan) ([]byte, int, error) {
+	if err := rs.ready(ctx, p.region, p.creation); err != nil {
+		return nil, 0, ssmFailure{"ValidationError", err.Error()}
+	}
+	unproven := "unproven:" + p.region + ":" + p.name
+	first := rs.plans[unproven] == nil
+	rs.plans[unproven] = p
+	data, status, result, err := e.stackAnswer(ctx, p.region, p.creation)
+	switch {
+	case err != nil:
+		return nil, 0, err
+	case status == http.StatusOK && !p.accept(result.StackID, result.ID):
+		return nil, 0, errors.New("the backend named another stack")
+	case status == http.StatusOK:
+		rs.plans[p.id] = p
+	default:
+		var refusal struct {
+			Code string `xml:"Error>Code"`
+		}
+		_ = xml.Unmarshal(data, &refusal)
+		other := refusal.Code == "AlreadyExistsException"
+		if status >= http.StatusInternalServerError || refusal.Code == "" || !first && !other && !p.absent(ctx, e) {
+			return data, status, nil
+		}
+	}
+	delete(rs.plans, unproven)
+	return data, status, nil
+}
+
+// absent reports the answer that the backend has nothing with the names of a
+// creation.
+func (p *routedPlan) absent(ctx context.Context, e *localEmulator) bool {
+	question := cfnFields("DescribeStacks", p.name)
+	if p.change != "" {
+		question.Set("Action", "DescribeChangeSet")
+		question.Set("ChangeSetName", p.change)
+	}
+	data, status, err := e.stackQuery(ctx, p.region, question)
+	return err == nil && unknownToStacks(question, status, data)
+}
+
+func (rs *routedStacks) answerCreation(ctx context.Context, w http.ResponseWriter, e *localEmulator, p *routedPlan) {
+	w.Header().Set("X-Simulator-AWS-Backend", "tenka+aws-emulator")
+	data, status, err := rs.create(ctx, e, p)
+	if err != nil {
+		cfnError(w, err)
+		return
+	}
+	if p.id != "" && p.running {
+		if refusal := rs.commit(ctx, e, p, true); refusal != "" {
+			cfnError(w, ssmFailure{"ValidationError", refusal})
+			return
+		}
+	}
+	relayStack(w, status, data)
+}
+
+// prove finds out what became of a creation without an answer. Until then, no other
+// request for the stack is sent: it could execute or delete something by its name.
+func (rs *routedStacks) prove(ctx context.Context, e *localEmulator, p *routedPlan) error {
+	_, _, _ = rs.create(ctx, e, p)
+	switch {
+	case p.id != "":
+		return nil
+	case slices.Contains(slices.Collect(maps.Values(rs.plans)), p):
+		return ssmFailure{"Throttling", "The AWS Emulator has not said whether it created this stack. Retry later."}
+	}
+	return ssmFailure{"ValidationError", "The AWS Emulator refused to create this stack, so nothing of it exists. Create it again."}
+}
+
+// end deletes a stack by its ID. It is the only way to a deletion, for a caller and
+// for a rollback. The requests that the backend sends meanwhile must arrive, so
+// before that is sure, nothing changes. Tenka's part goes first.
+func (rs *routedStacks) end(ctx context.Context, e *localEmulator, p *routedPlan, fields url.Values) ([]byte, int, error) {
+	if err := rs.ready(ctx, p.region, fields); err != nil {
+		return nil, 0, ssmFailure{"ValidationError", err.Error()}
+	}
+	p.failed, p.running = true, false
+	if err := p.cleanup(ctx, e); err != nil {
+		return nil, 0, ssmFailure{"ValidationError", "Unable to release owned resources. Retry DeleteStack."}
+	}
+	data, status, _, err := e.stackAnswer(ctx, p.region, fields)
+	if err != nil {
+		return nil, 0, err
+	}
+	gone := unknownToStacks(fields, status, data)
+	if status == http.StatusOK && !p.confirmPoolDeletion(ctx, e) {
+		return nil, 0, ssmFailure{"ValidationError", "Pool stack deletion is unconfirmed. Retry DeleteStack."}
+	}
+	if gone || status == http.StatusOK {
+		delete(rs.plans, p.id)
+	}
+	return data, status, nil
 }
 
 // Called under the same lock as named reads and lifecycle changes. Only
@@ -356,13 +493,13 @@ func (rs *routedStacks) describeAll(ctx context.Context, w http.ResponseWriter, 
 		if plan.region != region {
 			continue
 		}
-		if plan.running {
+		if plan.running && plan.id != "" {
 			if refusal := rs.commit(ctx, e, plan, false); refusal != "" {
 				cfnError(w, ssmFailure{"ValidationError", refusal})
 				return
 			}
 		}
-		if plan.failed || plan.id == "" || plan.created == "" || pending[plan.id] != nil {
+		if !plan.complete() || pending[plan.id] != nil {
 			cfnError(w, ssmFailure{"ValidationError", "Composite stack snapshot is unavailable."})
 			return
 		}
@@ -382,9 +519,7 @@ func (rs *routedStacks) describeAll(ctx context.Context, w http.ResponseWriter, 
 		cfnError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "text/xml")
-	w.WriteHeader(status)
-	_, _ = w.Write(data)
+	relayStack(w, status, data)
 }
 
 func includeStackSnapshot(data []byte, pending map[string]*routedPlan) ([]byte, error) {

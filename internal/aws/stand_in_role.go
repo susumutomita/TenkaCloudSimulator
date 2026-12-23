@@ -263,7 +263,7 @@ func (s *standIns) callerPolicies(ctx context.Context, region string, caller rol
 		return nil, err
 	}
 	found := &callerPolicies{principal: rolePrincipal{arn: arn, id: session[1], session: session[2], forwarded: forwarded}}
-	if found.role, err = e.role(ctx, region, found.principal); err != nil {
+	if found.role, err = e.readRole(ctx, region, found.principal); err != nil {
 		return nil, err
 	}
 	if found.policies, err = e.policies(ctx, region, found.role.name(), found.role.boundaries()); err != nil {
