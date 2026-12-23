@@ -159,7 +159,9 @@ type Op struct {
 	Accept []string
 	// Offer lists the accepted input members that decide what a deletion does
 	// (for example whether it takes a final backup). The console asks for them
-	// when it deletes a resource that has a member of the same name.
+	// when it deletes a resource that has a member of the same name. For a list
+	// it names the member that the console asks for first, because the service
+	// refuses the list without one of several.
 	Offer []string
 	// Fixed names input members a client must always send with these values,
 	// because the bounded model serves only that selection (for example

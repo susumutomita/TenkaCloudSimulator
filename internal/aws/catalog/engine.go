@@ -1407,8 +1407,11 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			return nil, fmt.Errorf("catalog %s operation %s lists a missing element shape", spec.Model, op.Name)
 		}
 		for _, member := range op.Offer {
+			if op.Kind == List && op.Filters[member] != "" {
+				continue
+			}
 			if op.Kind != Delete || !slices.Contains(op.Accept, member) || res == nil {
-				return nil, fmt.Errorf("catalog %s operation %s offers %s, which is not an accepted member of a deletion", spec.Model, op.Name, member)
+				return nil, fmt.Errorf("catalog %s operation %s offers %s, which is neither an accepted member of a deletion nor a filter of a list", spec.Model, op.Name, member)
 			}
 			if own := model.shape(res.Shape).Members[member]; own.Shape == "" || own.wire(member) != member {
 				return nil, fmt.Errorf("catalog %s operation %s offers %s, which its resource does not report by that name", spec.Model, op.Name, member)

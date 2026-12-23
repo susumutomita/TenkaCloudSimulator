@@ -317,7 +317,7 @@ func (b *binding) describe() Descriptor {
 				}
 				// Clients list with the most useful official list: structures
 				// over plain identifiers, and never one that needs identifiers.
-				if existing, ok := rd.Ops[string(op.Kind)]; ok && op.Kind == List && listRank(b.spec, existing) >= listRank(b.spec, od) {
+				if existing, ok := rd.Ops[string(op.Kind)]; ok && op.Kind == List && !op.EveryParent && listRank(b.spec, existing) >= listRank(b.spec, od) {
 					continue
 				}
 				rd.Ops[string(op.Kind)] = od
@@ -346,6 +346,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 			for _, required := range input.Required {
 				md.Required = md.Required || required == name
 			}
+			md.Required = md.Required || op.Kind == List && slices.Contains(op.Offer, name)
 			if shape.Type == "list" {
 				md.Element = b.model.shape(shape.Member.Shape).Type
 			}

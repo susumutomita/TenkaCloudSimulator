@@ -67,7 +67,7 @@ var codeGuruReviewer = &Service{
 			Record: cgrDisassociate, Set: map[string]any{"State": "Disassociating", "LastUpdatedTimeStamp": "$now"}},
 		{Name: "CreateCodeReview", Kind: Create, Resource: "codeReview", From: "Type", Check: cgrRequest, AuthorizeResource: cgrAssociation, Record: cgrReview},
 		{Name: "DescribeCodeReview", Kind: Read, Resource: "codeReview", Lookup: "CodeReviewArn", AuthorizeResource: cgrAssociation},
-		{Name: "ListCodeReviews", Kind: List, Resource: "codeReview", ListRequiresWildcard: true,
+		{Name: "ListCodeReviews", Kind: List, Resource: "codeReview", ListRequiresWildcard: true, Fixed: map[string]any{"Type": "RepositoryAnalysis"},
 			Accept: []string{"ProviderTypes", "States", "RepositoryNames"}, Filters: map[string]string{"Type": "Type"}, Keep: cgrKept},
 		{Name: "ListRecommendations", Kind: List, Resource: "recommendation", Parent: "CodeReviewArn", AuthorizeResource: cgrAssociation},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
