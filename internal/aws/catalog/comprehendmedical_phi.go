@@ -24,16 +24,19 @@ const medicalPHIScore = 1
 
 // medicalPHIRule finds one written form. Its first group is the entity; what
 // the form needs around it (a label, a word boundary) stays outside.
+// part, if set, returns the beginning of the group that is the entity, or "" to
+// refuse the match.
 type medicalPHIRule struct {
-	kind  string
-	form  *regexp.Regexp
-	valid func(string) bool
+	kind string
+	form *regexp.Regexp
+	part func(string) string
 }
 
 const (
-	// An entity neither starts nor ends inside a word or a number.
-	phiEdge = `(?:^|[^\p{L}\p{N}])`
-	phiEnd  = `(?:$|[^\p{L}\p{N}])`
+	// An entity neither starts nor ends inside a word or a number. A combining
+	// mark belongs to the letter before it.
+	phiEdge = `(?:^|[^\p{L}\p{M}\p{N}])`
+	phiEnd  = `(?:$|[^\p{L}\p{M}\p{N}])`
 
 	phiMonth = `(?:0?[1-9]|1[0-2])`
 	phiDay   = `(?:0?[1-9]|[12]\d|3[01])`
@@ -41,8 +44,13 @@ const (
 	phiNth   = phiDay + `(?:st|nd|rd|th)?`
 	phiMonat = `(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)`
 
-	phiYears = `(?:1[0-2]\d|[1-9]?\d)(?:(?:-|[ \t]+to[ \t]+)(?:1[0-2]\d|[1-9]?\d))?`
-	phiUnits = `[ \t-]+(?i:months?|weeks?|days?)`
+	// An age may have decimals. It is no part of a longer number: not the 5 of
+	// 2.5, .5 or 120/5, nor the 2 of 2.555.
+	phiAge     = `(?:1[0-2]\d|[1-9]?\d)(?:\.\d{1,2})?`
+	phiYears   = phiAge + `(?:(?:-|[ \t]+to[ \t]+)` + phiAge + `)?`
+	phiAgeEdge = `(?:^|[^\p{L}\p{M}\p{N}.,/]|(?:^|\P{N})[,/])`
+	phiAgeEnd  = `(?:$|[^\p{L}\p{M}\p{N}.,/]|[.,/](?:$|\P{N}))`
+	phiUnits   = `[ \t-]+(?i:months?|weeks?|days?)`
 
 	phiLabel = `(?i:MRN|SSN|NPI|VIN|` + phiRecord + `[ \t]+(?:number|no\.|id|identifier))[ \t:#=]+(?i:is[ \t]+)?|(?i:` + phiRecord + `)[ \t]*#[ \t]*`
 	// phiRecord names what an identifier belongs to.
@@ -51,9 +59,12 @@ const (
 	phiExtension = `(?:[ \t]?(?i:x|ext\.?)[ \t]?\d{1,6})?`
 
 	// A name word: Smith, McDonald, O'Brien, Smith-Jones or the initial J.
-	phiWord  = `(?:\p{Lu}\.|(?:\p{Lu}['’])?` + phiPart + `(?:-` + phiPart + `)*)`
-	phiPart  = `\p{Lu}\p{Ll}+(?:\p{Lu}\p{Ll}+)*`
-	phiField = `(?i:account|address|age|date|dob|e-?mail|fax|gender|id|medical|mrn|patient|phone|sex|ssn|tel)`
+	phiWord  = `(?:` + phiUpper + `\.|(?:` + phiUpper + `['’])?` + phiPart + `(?:-` + phiPart + `)*)`
+	phiPart  = phiUpper + phiLower + `(?:` + phiUpper + phiLower + `)*`
+	phiUpper = `\p{Lu}\p{M}*`
+	phiLower = `(?:\p{Ll}\p{M}*)+`
+	// phiField starts the field that may follow a name on the same line.
+	phiField = `(?i:account|address|aged?|birth|certificate|chart|clinical|date|device|dob|e-?mail|encounter|facility|fax|gender|health|id|insurance|licen[cs]e|medical|member|mobile|mrn|name|npi|pager|patient|phone|policy|serial|sex|social|ssn|subscriber|tel|telephone|vehicle|vin)`
 )
 
 // medicalPHIRules are tried in this order; text that one rule has taken is not
@@ -64,17 +75,28 @@ var medicalPHIRules = []medicalPHIRule{
 	{kind: "ID", form: regexp.MustCompile(phiEdge + `(?:` + phiLabel + `)((?:[A-Za-z0-9][A-Za-z0-9-]*)?\d(?:[A-Za-z0-9-]*[A-Za-z0-9])?)` + phiEnd)},
 	{kind: "ID", form: regexp.MustCompile(phiEdge + `(\d{3}-\d{2}-\d{4}|NCT\d{8})` + phiEnd)},
 	{kind: "PHONE_OR_FAX", form: regexp.MustCompile(phiEdge + `((?:\+?1[ .-]?)?(?:\(\d{3}\)[ ]?\d{3}[ .-]|\d{3}[.-]\d{3}[.-])\d{4}` + phiExtension + `)` + phiEnd)},
-	{kind: "PHONE_OR_FAX", form: regexp.MustCompile(phiEdge + `(\+[1-9]\d{0,2}(?:[ .-]?\(?\d{2,4}\)?){2,5}` + phiExtension + `)` + phiEnd), valid: phiInternational},
+	{kind: "PHONE_OR_FAX", form: regexp.MustCompile(phiEdge + `(\+[1-9]\d{0,2}(?:[ .-]?\(?\d{1,4}\)?){1,6}[ .-]?\d{2,4}` + phiExtension + `)` + phiEnd), part: phiInternational},
 	{kind: "PHONE_OR_FAX", form: regexp.MustCompile(phiEdge + `(?i:phone|telephone|tel|fax|pager|mobile)(?i:\.|[ \t]+(?:number|no\.))?[ \t:#]+((?:(?:1[ .-]?)?\d{3}[ .-]?)?\d{3}[ .-]?\d{4}` + phiExtension + `)` + phiEnd)},
-	{kind: "DATE", form: regexp.MustCompile(phiEdge + `(` + phiYear + `(?:-(?:0[1-9]|1[0-2])-|/(?:0[1-9]|1[0-2])/)(?:0[1-9]|[12]\d|3[01]))(?:$|[^\p{L}\p{N}]|T\d)`)},
+	{kind: "DATE", form: regexp.MustCompile(phiEdge + `(` + phiYear + `(?:-(?:0[1-9]|1[0-2])-|/(?:0[1-9]|1[0-2])/)(?:0[1-9]|[12]\d|3[01]))(?:$|[^\p{L}\p{M}\p{N}]|T\d)`)},
 	{kind: "DATE", form: regexp.MustCompile(phiEdge + `((?:` + phiMonth + `/` + phiDay + `|` + phiDay + `/` + phiMonth + `)/(?:` + phiYear + `|\d\d)|(?:` + phiMonth + `-` + phiDay + `|` + phiDay + `-` + phiMonth + `)-` + phiYear + `)` + phiEnd)},
 	{kind: "DATE", form: regexp.MustCompile(phiEdge + phiNamedMonth(phiMonat) + phiEnd)},
 	{kind: "DATE", form: regexp.MustCompile(phiEdge + phiNamedMonth(strings.ToUpper(phiMonat)) + phiEnd)},
-	{kind: "AGE", form: regexp.MustCompile(phiEdge + `(` + phiYears + `)(?i:[ \t-]*(?:years?|yrs?)[ \t-]+(?:old|of[ \t]+age)|[ \t-]?(?:yo|y/o|y\.o\.?))` + phiEnd)},
-	{kind: "AGE", form: regexp.MustCompile(phiEdge + `(` + phiYears + phiUnits + `)(?i:[ \t-]+(?:old|of[ \t]+age))` + phiEnd)},
-	{kind: "AGE", form: regexp.MustCompile(phiEdge + `(?i:aged?)(?:[ \t]*[:=][ \t]*|[ \t]+(?i:of[ \t]+|is[ \t]+)?)(` + phiYears + `(?:` + phiUnits + `)?)` + phiEnd)},
-	{kind: "NAME", form: regexp.MustCompile(phiEdge + `(?:(?:Mrs?|Ms)\.?|(?:Dr|Prof)\.)[ \t]+(` + phiWord + `(?:[ \t]+` + phiWord + `){0,2})` + phiEnd)},
-	{kind: "NAME", form: regexp.MustCompile(`(?:(?m:^)[ \t]*|[,;|.][ \t]*|[ \t]{2})(?i:(?:(?:patient|full|first|middle|last)[ \t]+)?name)[ \t]*:[ \t]*(` + phiWord + `,[ \t]+` + phiWord + `(?:[ \t]+` + phiWord + `)?|` + phiWord + `(?:[ \t]+` + phiWord + `){0,3})(?:[ \t]*(?:$|[\r\n,;|.(])|[ \t]{2}|[ \t]` + phiField + phiEnd + `)`)},
+	{kind: "AGE", form: regexp.MustCompile(phiAgeEdge + `(` + phiYears + `)(?i:[ \t-]*(?:years?|yrs?)[ \t-]+(?:old|of[ \t]+age)|[ \t-]?(?:yo|y/o|y\.o\.?))` + phiEnd)},
+	{kind: "AGE", form: regexp.MustCompile(phiAgeEdge + `(` + phiYears + phiUnits + `)(?i:[ \t-]+(?:old|of[ \t]+age))` + phiEnd)},
+	{kind: "AGE", form: regexp.MustCompile(phiEdge + `(?i:aged?)(?:[ \t]*[:=][ \t]*|[ \t]+(?i:of[ \t]+|is[ \t]+)?)(` + phiYears + `(?:` + phiUnits + `)?)` + phiAgeEnd)},
+	{kind: "NAME", form: regexp.MustCompile(phiEdge + `(?:(?:Mrs?|Ms)\.?|(?:Dr|Prof)\.)[ \t]+(` + phiWord + `(?:[ \t]+` + phiWord + `){0,2})` + phiEnd), part: phiName},
+	{kind: "NAME", form: regexp.MustCompile(`(?:(?m:^)[ \t]*|[,;|.][ \t]*|[ \t]{2})(?i:(?:(?:patient|full|first|middle|last)[ \t]+)?name)[ \t]*:[ \t]*(` + phiWord + `,[ \t]+` + phiWord + `(?:[ \t]+` + phiWord + `)?|` + phiWord + `(?:[ \t]+` + phiWord + `){0,3})(?:[ \t]*(?:$|[\r\n,;|.(])|[ \t]{2}|[ \t]` + phiField + phiEnd + `)`), part: phiName},
+}
+
+var phiNextField = regexp.MustCompile(`[ \t]+` + phiField + phiEnd)
+
+// phiName ends a name before the label of the next field, as in Mr. Smith Age 48.
+// The first word is always a name: Date is also a family name.
+func phiName(words string) string {
+	if next := phiNextField.FindStringIndex(words); next != nil {
+		return words[:next[0]]
+	}
+	return words
 }
 
 // phiNamedMonth is a date with the month as a word: December 23, 2026,
@@ -88,15 +110,18 @@ func phiNamedMonth(month string) string {
 
 // phiInternational holds a number after + to the 15 digits that E.164 allows,
 // and to at least 8 so that a signed amount is not a telephone number.
-func phiInternational(number string) bool {
-	number, _, _ = strings.Cut(strings.ToLower(number), "x")
+func phiInternational(match string) string {
+	number, _, _ := strings.Cut(strings.ToLower(match), "x")
 	digits := 0
 	for _, r := range number {
 		if r >= '0' && r <= '9' {
 			digits++
 		}
 	}
-	return digits >= 8 && digits <= 15
+	if digits < 8 || digits > 15 {
+		return ""
+	}
+	return match
 }
 
 // medicalPHIEntity is one Entity of the API.
@@ -130,8 +155,16 @@ func medicalPHI(text string) []medicalPHIEntity {
 				break
 			}
 			from, to := at+match[2], at+match[3]
+			if rule.part != nil {
+				if part := rule.part(text[from:to]); part != "" {
+					to = from + len(part)
+				} else {
+					at = to
+					continue
+				}
+			}
 			at = to
-			if slices.Contains(taken[from:to], true) || rule.valid != nil && !rule.valid(text[from:to]) {
+			if slices.Contains(taken[from:to], true) {
 				continue
 			}
 			for i := from; i < to; i++ {

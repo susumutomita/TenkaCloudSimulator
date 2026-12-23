@@ -19,7 +19,7 @@ func medicalFound(t *testing.T, text string, entities []any) []string {
 		if string(runes[begin:end]) != e["Text"] || fmt.Sprintf("%v %v %v %v", e["Id"], e["Score"], e["Category"], e["Traits"]) != fmt.Sprintf("%d 1 PROTECTED_HEALTH_INFORMATION []", i) {
 			t.Fatalf("entity %v", e)
 		}
-		found = append(found, fmt.Sprintf("%s %q", e["Type"], e["Text"]))
+		found = append(found, fmt.Sprintf(`%s "%s"`, e["Type"], e["Text"]))
 	}
 	return found
 }
@@ -32,6 +32,25 @@ func TestComprehendMedicalDetectsWrittenPHI(t *testing.T) {
 	expect(t, r, 200, "")
 	if found := medicalFound(t, note, r.body["Entities"].([]any)); fmt.Sprint(found) != want || r.body["ModelVersion"] != medicalPHIVersion {
 		t.Fatalf("found %v by %v", found, r.body["ModelVersion"])
+	}
+	for text, want := range map[string]string{
+		"A 2.5-year-old boy":           `[AGE "2.5"]`,
+		"10.5-month-old":               `[AGE "10.5-month"]`,
+		"Age: 2.5 years":               `[AGE "2.5"]`,
+		"Age: 48. Or 48/F, aged 48/M.": `[AGE "48" AGE "48"]`,
+		"F/48yo, 1.5-2.5 years old":    `[AGE "48" AGE "1.5-2.5"]`,
+		"120/80 years old, .5 years old, 2,5-year-old, Age: 2.555, age 120/80": `[]`,
+		"Dr. Mu\u0308ller, Mr. E\u0301mile O'Brien; Dr. M\u00fcller":           "[NAME \"Mu\u0308ller\" NAME \"E\u0301mile O'Brien\" NAME \"M\u00fcller\"]",
+		"+61 2 9876 5432, +33 1 42 68 53 00, +55 11 9 8765 4321 x12":           `[PHONE_OR_FAX "+61 2 9876 5432" PHONE_OR_FAX "+33 1 42 68 53 00" PHONE_OR_FAX "+55 11 9 8765 4321 x12"]`,
+		"+44 20 7946 0958 2 times, +33 (0)1 42 68 53 00, +1 2 3 45":            `[PHONE_OR_FAX "+44 20 7946 0958" PHONE_OR_FAX "+33 (0)1 42 68 53 00"]`,
+		"Mr. Smith Age 48":                                    `[NAME "Smith" AGE "48"]`,
+		"Mr. Smith Phone 555-0100":                            `[NAME "Smith" PHONE_OR_FAX "555-0100"]`,
+		"Name: Jane Doe Phone (206) 555-0100\nDr. Date Smith": `[NAME "Jane Doe" PHONE_OR_FAX "(206) 555-0100" NAME "Date Smith"]`,
+	} {
+		found := medicalFound(t, text, m.call("DetectPHI", map[string]any{"Text": text}).body["Entities"].([]any))
+		if fmt.Sprint(found) != want {
+			t.Errorf("%+q: found %+q, want %+q", text, fmt.Sprint(found), want)
+		}
 	}
 	expect(t, m.call("DetectPHI", map[string]any{"Text": strings.Repeat("é", 10001)}), 400, "TextSizeLimitExceededException")
 	expect(t, m.call("DetectPHI", map[string]any{"Text": strings.Repeat("a", 20001)}), 400, "TextSizeLimitExceededException")
