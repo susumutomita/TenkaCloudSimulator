@@ -70,6 +70,7 @@ var routeTargets = map[string]string{
 	"logs":                    "Logs_20140328.",
 	"secretsmanager":          "secretsmanager.",
 	"ssm":                     "AmazonSSM.",
+	"states":                  "AWSStepFunctions.",
 	"sqs":                     "AmazonSQS.",
 	"wafv2":                   "AWSWAF_20190729.",
 }
@@ -385,14 +386,17 @@ func routedRequest(r *http.Request, service string) (string, bool) {
 	}
 	media, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
 	if prefix := routeTargets[service]; prefix != "" {
-		version := "1.1"
-		if service == "dynamodb" || service == "sqs" {
-			version = "1.0"
-		}
 		op, ok := strings.CutPrefix(target, prefix)
-		return "", ok && routeAction.MatchString(op) && media == "application/x-amz-json-"+version
+		return "", ok && routeAction.MatchString(op) && media == "application/x-amz-json-"+awsJSONVersion(service)
 	}
 	return "", routeVersions[service] != "" && target == "" && media == "application/x-www-form-urlencoded"
+}
+
+func awsJSONVersion(service string) string {
+	if service == "dynamodb" || service == "sqs" || service == "states" {
+		return "1.0"
+	}
+	return "1.1"
 }
 
 type localEmulator struct {

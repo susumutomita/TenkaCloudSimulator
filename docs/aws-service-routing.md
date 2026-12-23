@@ -452,6 +452,42 @@ and the template the role just read.
 Deleting the stack leaves the copy, the copied policies and the layers in
 place.
 
+## See delegated resources in the console
+
+The AWS Emulator has no console. When it owns one of these services, the
+operator's console lists what the emulator stores:
+
+| Console page | List |
+|---|---|
+| CloudFormation | Stacks |
+| Lambda | Functions |
+| DynamoDB | Tables |
+| Amazon Cognito | User pools |
+| S3 | Buckets |
+| IAM | Roles |
+| CloudWatch Logs | Log groups |
+| Service catalog, AWS CodeBuild | Build projects |
+| Service catalog, AWS Step Functions | State machines |
+
+The lists are read-only and show at most 500 resources. A list shows the
+resources of the selected Region, except that the S3 list shows the buckets of
+every Region and the IAM list is the same in every Region. A value that the
+emulator does not report appears as a dash. A list that the emulator does not
+answer shows an error, not an empty table.
+
+A stack whose resources are shared between the emulator and Tenka has the
+status `INCOMPLETE` while Tenka's part is missing or failed, even if the
+emulator reports its own part as complete.
+
+When the policy gives the service to Tenka, the same page shows Tenka's own view
+again. If only the CodeBuild projects are delegated, their list appears above
+Tenka's view, which does not show them.
+
+Only the operator sees these lists. A participant, or an operator who selected
+an exercise identity, does not, because the emulator answers with its own
+operator's permissions. The browser never receives the emulator's address or
+credentials.
+
 ## Loopback CloudFront viewers
 
 AWS Emulator can report a distribution address that only listens inside
@@ -548,7 +584,7 @@ Only the selected native backend uses the key.
 
 | Protocol | Supported signing names |
 | --- | --- |
-| AWS JSON | `application-autoscaling`, `codebuild`, `codepipeline`, `cognito-idp`, `dynamodb`, `ecr`, `events`, `logs`, `secretsmanager`, `sqs`, `ssm`, `wafv2` |
+| AWS JSON | `application-autoscaling`, `codebuild`, `codepipeline`, `cognito-idp`, `dynamodb`, `ecr`, `events`, `logs`, `secretsmanager`, `sqs`, `ssm`, `states`, `wafv2` |
 | AWS Query | `cloudformation`, `ec2`, `iam`, `sts` |
 | Lambda REST | `lambda` for GET /2016-08-19/account-settings and synchronous POST /2015-03-31/functions/{name}/invocations (unqualified name, up to 384 KiB, no invocation options) |
 | S3 REST | `s3` with GET, PUT, HEAD, DELETE and multipart POST, simple path-style bucket and key paths |

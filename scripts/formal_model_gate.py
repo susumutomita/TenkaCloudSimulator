@@ -7369,20 +7369,28 @@ REQUIRED_SOURCE_SCOPES['OrganizationsSCP'] = {
 
 
 REQUIRED_SOURCE_SCOPES['CatalogConsoleEpoch'] = {
-    'tools/console/src/conductor-group-report.jsx',
+    'internal/server/web/app.css',
     'internal/server/web/app.js',
-    'tools/console/src/catalog.jsx',
-    'tools/console/src/resource-group-members.jsx',
-    'tools/console/src/gcp-catalog.jsx',
-    'tools/console/src/main.jsx',
-    'tools/console/src/cloudwatch-metrics.jsx',
-    'tools/console/src/cloudwatch-metrics.mjs',
-    'tools/console/src/console-navigation.mjs',
-    'tools/console/src/organizations.mjs',
-    'tools/console/src/organizations.jsx',
+    'test/console/cloudwatch-metrics.test.mjs',
     'test/e2e/organizations_console.py',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/cloudwatch-metrics.jsx',
+    'tools/console/src/cloudwatch-metrics.mjs',
+    'tools/console/src/conductor-group-report.jsx',
+    'tools/console/src/console-navigation.mjs',
+    'tools/console/src/emulator-resources.jsx',
+    'tools/console/src/emulator-resources.mjs',
+    'tools/console/src/gcp-catalog.jsx',
+    'tools/console/src/global-navigation.jsx',
+    'tools/console/src/main.jsx',
+    'tools/console/src/organizations.jsx',
+    'tools/console/src/organizations.mjs',
+    'tools/console/src/resource-group-members.jsx',
+    'tools/console/src/shield-subscription.jsx',
+    'tools/console/test/emulator-resources.test.mjs',
+    'tools/console/test/mounted-console.mjs',
 }
 
 BASE_MODELS.add('KinesisStreamRecords')
@@ -7811,6 +7819,26 @@ REQUIRED_SOURCE_SCOPES['EC2NativeVPCDeleteReview'] = {
     'test/console/ec2_vpc_delete_browser.cjs',
 }
 
+def validate_registry_inventory(models):
+    """Reject missing controls before opening any individual model files."""
+    ids = set()
+    for model in models:
+        require(isinstance(model, dict) and set(model) == {'id', 'model', 'config', 'bounds', 'properties', 'limits', 'source_scope', 'mutants'}, 'invalid model fields')
+        name = model['id']
+        require(isinstance(name, str) and IDENTIFIER.fullmatch(name) and name not in ids, 'invalid or duplicate model id')
+        ids.add(name)
+        require(isinstance(model['properties'], list) and all(isinstance(prop, str) for prop in model['properties']), 'invalid model properties')
+        require(BASE_INVARIANTS.get(name, set()) <= set(model['properties']), 'an existing required invariant was removed')
+        require(isinstance(model['mutants'], list) and model['mutants'], 'model needs a sensitivity control')
+        mutant_ids = set()
+        for mutant in model['mutants']:
+            require(isinstance(mutant, dict) and set(mutant) == {'id', 'edits', 'expect_invariant'}, 'invalid mutant fields')
+            require(isinstance(mutant['id'], str) and IDENTIFIER.fullmatch(mutant['id']) and mutant['id'] not in mutant_ids, 'invalid mutant id')
+            mutant_ids.add(mutant['id'])
+        require(REQUIRED_MUTANTS.get(name, set()) <= mutant_ids, 'a required mutation control was removed')
+    return ids
+
+
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)
     registry_path = asset(root, relative)
@@ -7826,12 +7854,10 @@ def load_registry(root, relative='formal/models.json'):
     require(tool['release_url'] == 'https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar', 'unexpected TLC download origin')
     models = registry['models']
     require(isinstance(models, list) and models, 'empty model registry')
-    ids, files = set(), set()
+    ids = validate_registry_inventory(models)
+    files = set()
     for model in models:
-        require(set(model) == {'id', 'model', 'config', 'bounds', 'properties', 'limits', 'source_scope', 'mutants'}, 'invalid model fields')
         name = model['id']
-        require(isinstance(name, str) and IDENTIFIER.fullmatch(name) and name not in ids, 'invalid or duplicate model id')
-        ids.add(name)
         require(model['model'] == f'formal/{name}.tla' and model['config'] == f'formal/{name}.cfg', 'model/config path mismatch')
         source, config = asset(root, model['model']).read_text(), asset(root, model['config']).read_text()
         files.update((model['model'], model['config']))
@@ -7853,22 +7879,15 @@ def load_registry(root, relative='formal/models.json'):
             require(config == COMMAND_DISPATCH_CONFIG, 'command dispatch configuration changed')
         require(isinstance(model['bounds'], str) and model['bounds'].strip() and isinstance(model['limits'], str) and model['limits'].strip(), 'model bounds/limits must be explicit')
         require(isinstance(model['properties'], list) and len(model['properties']) == len(set(model['properties'])) and set(model['properties']) == set(invariants(config, name)), 'registry/config invariants mismatch')
-        require(BASE_INVARIANTS.get(name, set()) <= set(model['properties']), 'an existing required invariant was removed')
         require(isinstance(model['source_scope'], list) and all(isinstance(p, str) and p and not Path(p).is_absolute() and '..' not in Path(p).parts and not any(c in p for c in '*?[') for p in model['source_scope']), 'source scope must name exact reviewed paths')
         require(len(set(model['source_scope'])) == len(model['source_scope']), 'duplicate model source scope')
         if name in REQUIRED_SOURCE_SCOPES:
             require(set(model['source_scope']) == REQUIRED_SOURCE_SCOPES[name], 'required exact source scope changed')
         for path in model['source_scope']:
             asset(root, path)
-        require(isinstance(model['mutants'], list) and model['mutants'], 'model needs a sensitivity control')
-        mutant_ids = set()
         for mutant in model['mutants']:
-            require(set(mutant) == {'id', 'edits', 'expect_invariant'}, 'invalid mutant fields')
-            require(isinstance(mutant['id'], str) and IDENTIFIER.fullmatch(mutant['id']) and mutant['id'] not in mutant_ids, 'invalid mutant id')
-            mutant_ids.add(mutant['id'])
             require(mutant['expect_invariant'] in model['properties'], 'mutant expects unchecked invariant')
             apply_mutant(source, name, mutant)
-        require(REQUIRED_MUTANTS.get(name, set()) <= mutant_ids, 'a required mutation control was removed')
         if name == 'SupportCaseLifecycle':
             expected = [{'id': mid, 'edits': [{'old': old, 'new': new, 'count': 1}], 'expect_invariant': inv}
                         for mid, old, new, inv in SUPPORT_CASE_CONTROLS]
@@ -12318,37 +12337,40 @@ REQUIRED_MUTANTS['AWSServiceRouting'] = {
 REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
     'cmd/simulator/main.go',
     'cmd/simulator/main_test.go',
+    'internal/aws/catalog/codebuild_builds.go',
+    'internal/aws/catalog/codebuild_logs.go',
+    'internal/aws/catalog/codebuild_node.go',
+    'internal/aws/catalog/codebuild_node_test.go',
+    'internal/aws/catalog/codebuild_project_reader.go',
+    'internal/aws/catalog/codebuild_session.go',
+    'internal/aws/catalog/codebuild_source.go',
+    'internal/aws/catalog/codebuild_source_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/codebuild_child.go',
+    'internal/aws/codebuild_delegated.go',
+    'internal/aws/codebuild_delegated_iam.go',
+    'internal/aws/codebuild_logs.go',
+    'internal/aws/codebuild_source.go',
+    'internal/aws/codebuild_worker.go',
+    'internal/aws/codebuild_worker_test.go',
+    'internal/aws/emulator_resources.go',
+    'internal/aws/emulator_resources_test.go',
     'internal/aws/service_routes.go',
     'internal/aws/service_routes_test.go',
     'internal/aws/sts_credentials.go',
     'internal/aws/sts_signature.go',
-    'internal/server/access.go',
-    'internal/server/access_sdk.go',
-    'internal/server/aws_routes_test.go',
-    'internal/server/sakura_provider.go',
-    'internal/server/server.go',
-    'internal/aws/catalog/codebuild_source.go',
-    'internal/aws/catalog/codebuild_source_test.go',
-    'internal/aws/codebuild_source.go',
-    'test/e2e/codebuild_service_routes.py',
-    'internal/aws/codebuild_worker.go',
-    'internal/aws/codebuild_worker_test.go',
-    'internal/aws/catalog/engine.go',
-    'internal/aws/catalog/codebuild_builds.go',
-    'internal/aws/catalog/codebuild_node.go',
-    'internal/aws/catalog/codebuild_node_test.go',
-    'tools/codebuild-node/launch.py',
-    'internal/aws/catalog/codebuild_session.go',
-    'internal/aws/catalog/codebuild_logs.go',
-    'internal/aws/catalog/codebuild_project_reader.go',
-    'internal/aws/codebuild_child.go',
-    'internal/aws/codebuild_delegated.go',
-    'internal/aws/codebuild_delegated_iam.go',
     'internal/aws/worker_dynamodb.go',
-    'internal/aws/codebuild_logs.go',
     'internal/aws/worker_s3.go',
     'internal/aws/worker_sdk.go',
     'internal/aws/worker_ssm.go',
+    'internal/server/access.go',
+    'internal/server/access_sdk.go',
+    'internal/server/aws_routes_test.go',
+    'internal/server/emulator_resources.go',
+    'internal/server/sakura_provider.go',
+    'internal/server/server.go',
+    'test/e2e/codebuild_service_routes.py',
+    'tools/codebuild-node/launch.py',
     'tools/codebuild-node/read.cjs',
 }
 
@@ -12417,6 +12439,7 @@ BASE_INVARIANTS['EntraApplicationGrant'] = {
 }
 REQUIRED_MUTANTS['EntraApplicationGrant'] = {
     'AcceptOtherConsent',
+    'InviteWithUserReadConsent',
     'DiscardRegistration',
     'DiscardTrustedApplication',
     'ReaderDiscards',
@@ -12439,17 +12462,21 @@ REQUIRED_MUTANTS['EntraApplicationGrant'] = {
     'ReaderInstantiates',
 }
 REQUIRED_SOURCE_SCOPES['EntraApplicationGrant'] = {
-    'internal/azure/entragraph/organization.go',
-    'internal/azure/entragraph/users.go',
-    'internal/azure/entraclaims/identity.go',
+    'cmd/simulator/entra_graph.go',
+    'cmd/simulator/entra_graph_invitation_test.go',
+    'cmd/simulator/entra_graph_register.go',
     'cmd/simulator/local_identity_transport.go',
+    'cmd/simulator/main.go',
+    'internal/azure/entraclaims/identity.go',
     'internal/azure/entragraph/directory.go',
     'internal/azure/entragraph/graph.go',
+    'internal/azure/entragraph/invitations.go',
+    'internal/azure/entragraph/invitations_test.go',
+    'internal/azure/entragraph/organization.go',
     'internal/azure/entragraph/principals.go',
+    'internal/azure/entragraph/settings_test.go',
     'internal/azure/entragraph/templates.go',
-    'cmd/simulator/main.go',
-    'cmd/simulator/entra_graph.go',
-    'cmd/simulator/entra_graph_register.go',
+    'internal/azure/entragraph/users.go',
 }
 
 

@@ -435,6 +435,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			"attachmentFilesPerSet": supportcases.MaxFilesPerSet,
 		}
 		addRoute53ConsoleCapability(w, r, capabilities)
+		addEmulatorResourcesCapability(w, r, capabilities, options.AWSRoutes)
 		if notifications != nil {
 			addNotificationRuleConsoleCapability(w, r, capabilities)
 		}
