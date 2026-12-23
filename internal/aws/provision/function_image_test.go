@@ -2,6 +2,7 @@ package provision
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -52,7 +53,7 @@ func TestValuesOfOneRequest(t *testing.T) {
 	}
 	for name, want := range map[string]string{"Image": "yes", "Three": "yes", "None": "no", "Both": "yes", "OnlyOne": "no", "Either": "yes", "Neither": "no",
 		"Unknown": "?", "NotKnown": "?", "Maybe": "?", "MaybeOr": "?", "Loop": "?", "Empty": "?", "Odd": "?", "OddNot": "?", "Text": "?", "Other": "?", "Missing": "?"} {
-		holds, known := values.condition(name, 0)
+		holds, known := values.condition(name)
 		got := map[bool]string{true: "yes", false: "no"}[holds]
 		if !known {
 			got = "?"
@@ -60,6 +61,28 @@ func TestValuesOfOneRequest(t *testing.T) {
 		if got != want {
 			t.Errorf("condition %s: %s, want %s", name, got, want)
 		}
+	}
+}
+
+func TestConditionsThatNeedEachOther(t *testing.T) {
+	// A circle leads through the values that a condition compares, and each
+	// condition of the chain needs the one before it twice.
+	chain := []string{`"Circle":{"Fn::Equals":[{"Fn::If":["Circle","a","b"]},"a"]}`, `"There":{"Fn::Not":[{"Condition":"Back"}]}`, `"Back":{"Fn::Equals":[{"Fn::If":["There","a","b"]},"a"]}`, `"C0":{"Fn::Equals":["a","a"]}`}
+	for i := range 60 {
+		chain = append(chain, fmt.Sprintf(`"C%d":{"Fn::Equals":[{"Fn::If":["C%d","a","b"]},{"Fn::If":["C%[2]d","a","c"]}]}`, i+1, i))
+	}
+	chain = append(chain, `"Mine":{"Fn::Equals":[{"Ref":"AWS::AccountId"},"000000000000"]}`)
+	values := parseTemplate(t, `{"Conditions":{`+strings.Join(chain, ",")+`},"Resources":{}}`).Values(nil, nil)
+	for _, name := range []string{"Circle", "There", "Back", "Mine"} {
+		if holds, known := values.condition(name); known {
+			t.Errorf("%s is known: %v", name, holds)
+		}
+	}
+	if holds, known := values.condition("C60"); !holds || !known {
+		t.Errorf("the end of the chain: %v %v", holds, known)
+	}
+	if holds, known := values.In("000000000000").condition("Mine"); !holds || !known {
+		t.Errorf("a condition on the account: %v %v", holds, known)
 	}
 }
 

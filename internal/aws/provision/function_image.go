@@ -84,7 +84,7 @@ func (t *Template) ImageFunctions(selected []string, values Values) ([]ImageFunc
 		}
 		f := ImageFunction{id: id, properties: properties, Certain: true}
 		if name, ok := resource["Condition"].(string); ok {
-			created, known := values.condition(name, 0)
+			created, known := values.condition(name)
 			if known && !created {
 				return nil
 			}
@@ -106,7 +106,7 @@ func (t *Template) ImageFunctions(selected []string, values Values) ([]ImageFunc
 			if first != nil && second != nil {
 				return errors.New("put the condition into ImageUri, because both kinds of code are an image")
 			}
-			holds, known := values.condition(f.condition, 0)
+			holds, known := values.condition(f.condition)
 			if known && holds == f.otherwise {
 				return nil
 			}
