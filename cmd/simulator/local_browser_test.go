@@ -77,8 +77,15 @@ func TestFederatedSignInHasItsOwnPinnedAddress(t *testing.T) {
 		t.Cleanup(routes.Close)
 		return routes
 	}
-	if ca, stop, err := startFederatedSignIn(sdk, open(), key); err != nil || ca != nil || stop() != nil {
+	foreign := filepath.Join(sdk, signInFile)
+	if err := os.WriteFile(foreign, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if ca, stop, err := startFederatedSignIn(sdk, open(), key); err != nil || ca != nil || errors.Join(stop(), removeBrowserFiles(sdk)) != nil {
 		t.Fatal("the emulator's own sign-in needs no address", err)
+	}
+	if err := os.Remove(foreign); err != nil {
+		t.Fatal("a file that no sign-in wrote is gone:", err)
 	}
 	ca, stop, err := startFederatedSignIn(sdk, open("cognito.federation=tenka"), key)
 	if err != nil {
@@ -107,7 +114,7 @@ func TestFederatedSignInHasItsOwnPinnedAddress(t *testing.T) {
 	if response.StatusCode != http.StatusNotFound || response.Header.Get("X-TenkaCloud-Simulator") != "true" {
 		t.Fatalf("status %d", response.StatusCode)
 	}
-	if err := errors.Join(stop(), removeBrowserFiles(sdk)); err != nil {
+	if err := stop(); err != nil {
 		t.Fatal(err)
 	}
 	if entries, err := os.ReadDir(sdk); err != nil || len(entries) != 0 {
