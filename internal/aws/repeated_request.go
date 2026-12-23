@@ -153,8 +153,12 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 	sent := requestTags(r, sig.service, body)
 	if service, _, _ := strings.Cut(need.action, ":"); service != sig.service {
 		// The service has sent another request for the caller, with tags of its own.
+		// It can have sent it to another Region.
 		sent = sentTags{}
 		delete(entries, "aws:viaawsservice")
+		if parts := strings.SplitN(need.resource, ":", 6); len(parts) != 6 || parts[3] != sig.region {
+			delete(entries, "aws:requestedregion")
+		}
 	}
 	view := sent.in(requestView{entries: entries})
 	var resource provision.Tags
@@ -331,7 +335,7 @@ func (v requestView) withMember(r *http.Request, service string, body []byte) re
 	operation, members := requestOperation(r, service), map[string]string{}
 	if operation == "" { // AWS Query names the operation in the form.
 		form, err := url.ParseQuery(string(body))
-		if err != nil || len(form["Action"]) != 1 {
+		if err != nil || len(form["Action"]) != 1 || !onlyForm(body) {
 			return v
 		}
 		operation = service + " " + form.Get("Action")
@@ -341,7 +345,7 @@ func (v requestView) withMember(r *http.Request, service string, body []byte) re
 				members[name] = ""
 			}
 		}
-	} else if fields, err := onlyMembers(body); err == nil {
+	} else if fields, err := onlyMembers(body); err == nil && !hidesForm(body, func(name string) bool { return name == "Action" }) {
 		for name, value := range fields {
 			members[name], _ = tagText(value)
 		}
@@ -358,6 +362,21 @@ func (v requestView) withMember(r *http.Request, service string, body []byte) re
 	v = requestView{maps.Clone(v.entries), v.unknown}
 	v.entries[stated.key] = oneValue("string", members[stated.member])
 	return v
+}
+
+// onlyForm reports whether a body has no character of JSON or CBOR that a client
+// encodes in a form.
+func onlyForm(body []byte) bool {
+	return !strings.ContainsFunc(string(body), func(c rune) bool { return c <= ' ' || c > '~' || c == '"' || c == '{' })
+}
+
+// hidesForm reports whether a service that reads forms could find such a
+// parameter in the text of JSON. Then nobody knows which one of the two counts.
+// Before the first separator, there is only the start of the JSON.
+func hidesForm(body []byte, such func(name string) bool) bool {
+	_, rest, _ := strings.Cut(strings.ReplaceAll(string(body), ";", "&"), "&")
+	form, err := url.ParseQuery(rest)
+	return err != nil && len(form) != 0 || slices.ContainsFunc(slices.Collect(maps.Keys(form)), such)
 }
 
 // requestOperation names a request as tagForms does.
@@ -389,7 +408,7 @@ func requestTags(r *http.Request, service string, body []byte) sentTags {
 		return sent
 	}
 	members, err := onlyMembers(body)
-	if err != nil {
+	if err != nil || hidesForm(body, aboutTags) {
 		return unknown
 	}
 	form, known := tagForms[requestOperation(r, service)]

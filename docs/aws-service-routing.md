@@ -1737,11 +1737,15 @@ rules apply:
   apply, either.
 - If the missing permission belongs to another service than the request, the
   called service has sent a request of its own. Tenka does not know the tags in it.
+  It knows the Region only if the ARN of the resource has the Region of the role's
+  request.
 - The answer must have the error code `AccessDenied` or `AccessDeniedException` and
   name the session that sent the request. A function that the request started can
   miss a permission, too. Tenka does not send such a request again, so nothing runs
   twice.
 - Tenka does not evaluate a session or a role that it leaves out for stacks.
+- If JSON or CBOR of a request also has the text of a form in it, services could
+  read other values than Tenka does. Then the tags and the namespace are unknown.
 - Tenka reads the tags of a request only in the member that the operation defines
   for them. It knows the operations that create, change and tag resources of
   Amazon Cognito, CloudWatch Logs, DynamoDB, EventBridge, KMS, Lambda, Secrets

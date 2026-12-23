@@ -73,6 +73,7 @@ func onePolicy(statements ...string) string {
 	return `{"Version":"2012-10-17","Statement":[` + strings.Join(statements, ",") + `]}`
 }
 
+const onlyTeam = `{"ForAllValues:StringEquals":{"aws:TagKeys":["team"]}}`
 const teamOfResource = `{"StringEquals":{"aws:ResourceTag/team":"books"}}`
 
 func TestARefusedRequestRunsAgainIfAConditionHolds(t *testing.T) {
@@ -199,6 +200,9 @@ func TestOnlyAPermissionWhoseConditionHoldsIsGiven(t *testing.T) {
 		"tags of a request that the service sends":   {onePolicy(allowIf("kms:*", "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, []neededPermission{{"kms:DescribeKey", "arn:aws:kms:us-east-1:000000000000:key/films"}}, false},
 		"the sender of such a request":               {onePolicy(allowIf("kms:*", "*", `{"Bool":{"aws:ViaAWSService":"false"}}`)), "logs", "CreateLogGroup", `{}`, []neededPermission{{"kms:DescribeKey", "arn:aws:kms:us-east-1:000000000000:key/films"}}, false},
 		"such a request in this Region":              {onePolicy(allowIf("kms:*", "*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, []neededPermission{{"kms:DescribeKey", "arn:aws:kms:us-east-1:000000000000:key/films"}}, true},
+		"such a request in another Region":           {onePolicy(allowIf("kms:*", "*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`)), "logs", "CreateLogGroup", `{}`, []neededPermission{{"kms:DescribeKey", "arn:aws:kms:eu-west-1:000000000000:key/films"}}, false},
+		"no tags beside a separator":                 {onePolicy(allowIf("logs:*", "*", onlyTeam)), "logs", "CreateLogGroup", `{"logGroupName":"tide & wave = 1"}`, []neededPermission{{"logs:CreateLogGroup", journalLogs}}, true},
+		"tags that only a reader of forms finds":     {onePolicy(allowIf("logs:*", "*", onlyTeam)), "logs", "CreateLogGroup", `{"logGroupName":"&T%61gs.member.1.Key=shelf&x="}`, []neededPermission{{"logs:CreateLogGroup", journalLogs}}, false},
 		"a user pool without tags":                   {onePolicy(allowIf("cognito-idp:*", "*", `{"Null":{"aws:ResourceTag/team":"true"}}`)), "cognito-idp", "DeleteUserPool", `{}`, []neededPermission{{"cognito-idp:DeleteUserPool", readerPool[:len(readerPool)-1]}}, true},
 		"a user pool of another team":                {onePolicy(allowIf("cognito-idp:*", "*", teamOfResource)), "cognito-idp", "DeleteUserPool", `{}`, []neededPermission{{"cognito-idp:DeleteUserPool", readerPool[:len(readerPool)-1]}}, false},
 	} {
