@@ -31,7 +31,7 @@ const locate = (input, base) => {
     text = protocol + (text.startsWith("//") ? "" : `//${host}${start}`) + text;
   }
   const {protocol, username, password, host: given, pathname, search, hash} = new URL(text);
-  if (!clients[protocol]) return {protocol, href: text};
+  if (!clients[protocol]) return {protocol, href: text.replace(/[^ -~]+/g, encodeURIComponent)};
   const host = given.toLowerCase().replace(protocol === "https:" ? /:443$/ : /:80$/, "");
   if (host === "") throw new TypeError("Invalid URL");
   const steps = [];

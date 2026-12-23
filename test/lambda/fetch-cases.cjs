@@ -1005,6 +1005,10 @@ const fetches = {
     const response = await fetch(input);
     return [response.status, response.statusText, response.headers.get("content-type"), response.type, response.redirected, response.url, await response.text(), await outcome(() => response.text())];
   })),
+  "fetch of data addresses with other text than ASCII": () => outcomes(...["data:text/plain,こんにちは", "data:,é%C3%A9%ffÿ\x01\x7f#é", "data:text/x;a=あ,b", "data:,😀\ud800"].map(input => async () => {
+    const response = await fetch(input);
+    return [response.url, new Request(input).url, response.headers.get("content-type"), Buffer.from(await response.arrayBuffer()).toString("hex")];
+  })),
   "fetch sends what the options of a cache need": () => Promise.all([{cache: "no-store"}, {cache: "reload"}, {cache: "no-cache"}, {cache: "force-cache"}, {headers: {range: "bytes=0-1"}}, {method: "POST", body: "é"}, {method: "POST"}, {method: "DELETE"}, {method: "DELETE", body: "é"}].map(async init => {
     const {headers} = await (await fetch(origin, init)).json();
     return ["pragma", "cache-control", "accept-encoding", "content-length"].map(name => headers[name] ?? "none");
