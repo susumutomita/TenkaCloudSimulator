@@ -689,12 +689,13 @@ func TestEmulatorResourcesHaveOneDeadlineForAllPages(t *testing.T) {
 	limit := resourceDeadline
 	resourceDeadline = 200 * time.Millisecond
 	defer func() { resourceDeadline = limit }()
-	var calls atomic.Int32
+	// The server can still answer the last request when the deadline ends the list.
+	var calls atomic.Int64
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		time.Sleep(20 * time.Millisecond)
 		next := ""
-		if n := calls.Add(1); n < 50 {
-			next = fmt.Sprint("page", n)
+		if call := calls.Add(1); call < 50 {
+			next = fmt.Sprint("page", call)
 		}
 		_, _ = io.WriteString(w, functionPage("a", 1, next))
 	}))
