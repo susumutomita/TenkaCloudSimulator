@@ -13633,6 +13633,7 @@ REQUIRED_MUTANTS['DocDBClusterLifecycle'] = {
     'ReachPeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['DocDBClusterLifecycle'] = {
+    'internal/aws/catalog/aurora_snapshot.go',
     'internal/aws/catalog/docdb_lifecycle.go',
     'internal/aws/catalog/docdb_lifecycle_test.go',
     'internal/aws/catalog/models/rds.json',
@@ -14520,6 +14521,8 @@ REQUIRED_SOURCE_SCOPES['AuroraClusterData'] = {
     'internal/aws/catalog/aurora_lifecycle.go',
     'internal/aws/catalog/aurora_data.go',
     'internal/aws/catalog/aurora_sql.go',
+    'internal/aws/catalog/aurora_snapshot.go',
+    'internal/aws/catalog/aurora_snapshot_test.go',
     'internal/aws/catalog/aurora_test.go',
     'internal/aws/aurora_data_secret.go',
     'internal/aws/aurora_data_secret_test.go',

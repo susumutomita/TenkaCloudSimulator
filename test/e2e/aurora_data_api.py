@@ -69,7 +69,7 @@ def main():
             assert snapshot['Status'] == 'creating' and snapshot['SnapshotType'] == 'manual'
             refused(lambda: rds.delete_db_cluster(DBClusterIdentifier='orders', SkipFinalSnapshot=True), 'InvalidDBClusterStateFault', 400)
             refused(lambda: rds.restore_db_cluster_from_snapshot(DBClusterIdentifier='copy', SnapshotIdentifier='orders-before', Engine='aurora-mysql'),
-                    'UnknownOperationException', 501)
+                    'InvalidDBClusterSnapshotStateFault', 400)
             # The other team sees nothing of this team.
             assert other.client('rds').describe_db_clusters()['DBClusters'] == []
             refused(lambda: other.client('rds-data').execute_statement(resourceArn=arn, secretArn=secret, sql='SELECT * FROM orders'),

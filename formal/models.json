@@ -67479,6 +67479,7 @@
       ],
       "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console, records stored by earlier releases and the pairing of an instance with a cluster of its own engine; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and neptune_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation.",
       "source_scope": [
+        "internal/aws/catalog/aurora_snapshot.go",
         "internal/aws/catalog/docdb_lifecycle.go",
         "internal/aws/catalog/docdb_lifecycle_test.go",
         "internal/aws/catalog/models/rds.json",
@@ -70737,11 +70738,13 @@
         "LegacyStays",
         "InstanceBound"
       ],
-      "limits": "The finite model checks authorization before mutation, atomic refusals, Region isolation, the Data API preconditions, deleting a cluster only without instances, SQL data removed with its cluster, snapshots of available clusters, records of an earlier release that are never promoted, and the instance bound. It abstracts the HTTP wire, SQLite, the SQL grammar, secrets and the console, which are exercised by the Go tests, the SDK fixtures and the console unit test; it is not a proof of the implementation.",
+      "limits": "The finite model checks authorization before mutation, atomic refusals, Region isolation, the Data API preconditions, deleting a cluster only without instances, SQL data removed with its cluster, snapshots of available clusters, records of an earlier release that are never promoted, and the instance bound. It does not model the SQL data a snapshot holds, its copy, a restore or a final snapshot. It abstracts the HTTP wire, SQLite, the SQL grammar, secrets and the console, which are exercised by the Go tests, the SDK fixtures and the console unit test; it is not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/aurora_lifecycle.go",
         "internal/aws/catalog/aurora_data.go",
         "internal/aws/catalog/aurora_sql.go",
+        "internal/aws/catalog/aurora_snapshot.go",
+        "internal/aws/catalog/aurora_snapshot_test.go",
         "internal/aws/catalog/aurora_test.go",
         "internal/aws/aurora_data_secret.go",
         "internal/aws/aurora_data_secret_test.go",

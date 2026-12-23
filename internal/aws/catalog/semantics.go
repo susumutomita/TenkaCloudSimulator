@@ -66,6 +66,9 @@ type request struct {
 	cacheErr error
 	// docdbErr records a DocumentDB record whose lifecycle could not be read.
 	docdbErr error
+	// auroraSource is the cluster or cluster snapshot whose SQL data a new
+	// cluster or snapshot takes over; zero for none.
+	auroraSource int64
 	// lexErr records a Lex locale whose build state could not be read.
 	lexErr error
 	// lexAliases holds the aliases DeleteBot authorized lex:DeleteBotAlias on.
@@ -1642,6 +1645,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		}
 	}
 	if err := insertNewResource(tx, res, &r, parent); err != nil {
+		return nil, err
+	}
+	if err := q.auroraStored(tx, r); err != nil {
 		return nil, err
 	}
 	for i := range children {
