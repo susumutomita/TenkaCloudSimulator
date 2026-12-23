@@ -51625,6 +51625,7 @@
       "limits": "The finite model checks that refused writes change nothing, derived attributes follow the stored document, a write touches only its own Region, the per-Region cap holds, start-up migration moves every legacy row in one step, and synthesis never yields audio. It abstracts PLS parsing and its legacy and current rule sets, the 100-lexicon cap, HTTP, SQLite and the console, which native tests, SDK clients and the e2e script exercise.",
       "source_scope": [
         "internal/aws/catalog/polly_lexicons.go",
+        "internal/aws/catalog/polly_voices.go",
         "internal/aws/catalog/services_ml.go",
         "internal/aws/catalog/engine.go",
         "tools/console/src/polly-lexicons.jsx",
