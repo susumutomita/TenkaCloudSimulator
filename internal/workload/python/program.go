@@ -32,12 +32,19 @@ func (p Program) Invocation() (Invocation, error) {
 	if err != nil {
 		return Invocation{}, err
 	}
+	return p.invocation("run_program.run", event)
+}
+
+type programFile struct {
+	name string
+	body []byte
+}
+
+// invocation is the run of a trusted handler that runs the program.
+func (p Program) invocation(handler string, event []byte, more ...programFile) (Invocation, error) {
 	var code bytes.Buffer
 	archive := zip.NewWriter(&code)
-	for _, file := range []struct {
-		name string
-		body []byte
-	}{{"run_program.py", runProgram}, {"script.py", []byte(p.Source)}} {
+	for _, file := range append([]programFile{{"run_program.py", runProgram}, {"script.py", []byte(p.Source)}}, more...) {
 		w, err := archive.Create(file.name)
 		if err != nil {
 			return Invocation{}, err
@@ -49,5 +56,5 @@ func (p Program) Invocation() (Invocation, error) {
 	if err := archive.Close(); err != nil {
 		return Invocation{}, err
 	}
-	return Invocation{Code: code.Bytes(), Handler: "run_program.run", Event: event}, nil
+	return Invocation{Code: code.Bytes(), Handler: handler, Event: event}, nil
 }

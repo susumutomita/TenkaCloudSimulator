@@ -9,7 +9,11 @@ import time
 from botocore.exceptions import ClientError
 from aws_catalog import Team
 
-IMAGE = {'ImageRepository': {'ImageIdentifier': 'public.ecr.aws/example/web:1', 'ImageRepositoryType': 'ECR_PUBLIC'}}
+# A runnable image source, which aws_catalog_console.py uses too.
+IMAGE = {'ImageRepository': {
+    'ImageIdentifier': 'public.ecr.aws/docker/library/python:3.12', 'ImageRepositoryType': 'ECR_PUBLIC', 'ImageConfiguration': {
+        'StartCommand': "python3 -c 'from wsgiref.simple_server import make_server; make_server(\"\", 8080, "
+                        "lambda request, start: (start(\"200 OK\", []), [b\"hello\"])[1]).serve_forever()'"}}}
 
 
 def settle(client, arn, status):

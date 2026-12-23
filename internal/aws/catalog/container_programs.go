@@ -15,11 +15,11 @@ import (
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
 
-// AWS Batch jobs and Amazon ECS tasks on Fargate run the command of one
-// container in the contained interpreter. This file has what both share: which
-// containers that is, one run and how it ended, and the log stream. When a run
-// begins and what follows from its end is up to batch_worker.go and
-// ecs_worker.go.
+// AWS Batch jobs, Amazon ECS tasks on Fargate and AWS App Runner services run
+// the command of one container in the contained interpreter. This file has what
+// they share: which containers that is, one run and how it ended, and the log
+// stream. When a run begins and what follows from its end is up to
+// batch_worker.go, ecs_worker.go and apprunner_runs.go.
 const (
 	// containerRunLimit is the most that the interpreter gives one run.
 	containerRunLimit = 30 * time.Second
@@ -51,7 +51,10 @@ type ContainerLog struct {
 	// CreateGroup creates a log group that does not exist: ServiceLinked with
 	// the service-linked role of the service, else with the execution role.
 	CreateGroup, ServiceLinked bool
-	Messages                   []string
+	// ServiceOwned is a group that the service itself creates and writes, with its
+	// service-linked role and without a Role. Its Messages need no earlier step.
+	ServiceOwned bool
+	Messages     []string
 }
 
 // containerRefusal is why the simulator cannot run a container, or nothing.
@@ -84,6 +87,22 @@ func containerEnvironment(variables []any) (map[string]string, error) {
 		return nil, invalid("The simulator allows at most %d environment variables of %d bytes together.", containerVariables, containerVariableBytes)
 	}
 	return all, nil
+}
+
+// workEverySecond takes the steps of a worker every second, as long as there is
+// another one, until ctx ends. failed introduces an error in the process log.
+func workEverySecond(ctx context.Context, failed string, step func(context.Context) (bool, error)) {
+	everyTick(ctx, time.Second, func() {
+		for ctx.Err() == nil {
+			worked, err := step(ctx)
+			if err != nil {
+				log.Printf("%s: %v", failed, err)
+			}
+			if err != nil || !worked {
+				return
+			}
+		}
+	})
 }
 
 // containerGuest is the run that a service has or waits for, for the request
@@ -145,12 +164,17 @@ func (e *Engine) runContainer(ctx context.Context, slot *containerSlot, owner ro
 	return output, containerOutcome(guest, began, err)
 }
 
+// containerSource is the program of a command that containerRefusal accepts.
+func containerSource(args []string) pythonruntime.Program {
+	return pythonruntime.Program{Source: args[2], Argv: append([]string{"-c"}, args[3:]...)}
+}
+
 func (e *Engine) runProgram(ctx context.Context, args []string, environment map[string]string, begin func() error) (string, error) {
 	interpreter, err := e.cfg.ContainerPython(ctx)
 	if err != nil {
 		return "", err
 	}
-	in, err := pythonruntime.Program{Source: args[2], Argv: append([]string{"-c"}, args[3:]...)}.Invocation()
+	in, err := containerSource(args).Invocation()
 	if err != nil {
 		return "", err
 	}

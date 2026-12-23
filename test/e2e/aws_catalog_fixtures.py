@@ -33,6 +33,8 @@ A step with "control" instead of "op" posts its "args" to that operator-only
 simulator control, which supplies what AWS takes from people or hardware.
 A step with "put_zip" sends a ZIP archive of its "entries" by HTTP PUT to a
 local upload URL that an earlier step saved.
+A step with "send" posts its "body" to the local path of a workload, for which
+"service" names the service, and checks the "status", "headers" and "answer".
 A step with "pack" saves bytes that a JSON string cannot hold: the gzip of a
 text or a ZIP archive of named texts.
 A step with "sign_csr" signs a certificate signing request that an earlier step
@@ -54,6 +56,7 @@ import struct
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 import zipfile
 import zlib
@@ -176,6 +179,20 @@ def run_steps(team, fixture, steps, saved, called, token=None):
             put = urllib.request.Request(url, data=zip_archive(step['entries']), method='PUT', headers={'X-Simulator-Token': token or team.token})
             with urllib.request.urlopen(put, timeout=5) as response:
                 assert response.status == 200, response.status
+            continue
+        if 'send' in step:
+            # A first run waits for the start of the shared interpreter.
+            request = urllib.request.Request(team.endpoint + substitute(step['send'], saved), data=step['body'].encode(), method='POST',
+                                             headers={'X-Simulator-Token': token or team.token, 'X-Simulator-Service': step['service']})
+            try:
+                response = urllib.request.urlopen(request, timeout=120)
+            except urllib.error.HTTPError as error:
+                response = error
+            with response:
+                answer = response.read().decode()
+            assert response.status == step['status'] and step.get('answer', answer) == answer, (step['send'], response.status, answer)
+            for header, value in step.get('headers', {}).items():
+                assert response.headers[header] == value, (step['send'], header, response.headers[header])
             continue
         name = step.get('client', fixture['client'])
         if name not in clients:

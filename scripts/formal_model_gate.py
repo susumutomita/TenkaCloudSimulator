@@ -9463,6 +9463,8 @@ REQUIRED_MUTANTS['AppRunnerServiceLifecycle'] = {
     'TouchPeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['AppRunnerServiceLifecycle'] = {
+    'internal/aws/catalog/apprunner_runs.go',
+    'internal/aws/catalog/apprunner_runs_test.go',
     'internal/aws/catalog/apprunner_service.go',
     'internal/aws/catalog/apprunner_service_test.go',
     'internal/aws/catalog/services_compute.go',

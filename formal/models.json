@@ -6807,6 +6807,8 @@
         "internal/aws/catalog/batch_worker.go",
         "internal/workload/python/program.go",
         "internal/workload/python/run_program.py",
+        "internal/workload/python/run_server.py",
+        "internal/workload/python/server.go",
         "internal/aws/container_logs.go",
         "internal/aws/container_logs_test.go",
         "internal/aws/catalog/container_programs.go"
@@ -53777,8 +53779,10 @@
         "ConfigInUseProtected",
         "PeerFrame"
       ],
-      "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none.",
+      "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It ends every operation by the clock and knows no failure. In the simulator only pause and delete end that way: a deployment ends with the health check of a worker, can fail and then leaves the last healthy version or CREATE_FAILED. The native tests check that, not this model.",
       "source_scope": [
+        "internal/aws/catalog/apprunner_runs.go",
+        "internal/aws/catalog/apprunner_runs_test.go",
         "internal/aws/catalog/apprunner_service.go",
         "internal/aws/catalog/apprunner_service_test.go",
         "internal/aws/catalog/services_compute.go",
