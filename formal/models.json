@@ -63991,11 +63991,16 @@
         "FailedWriteFrame",
         "ApiIsolation"
       ],
-      "limits": "The finite model checks that a resolver exists only on a field of the accepted schema of a live API and only with a data source, that a resolver without VTL templates stays on a Lambda data source, that a failed schema attempt keeps the accepted definition, that the status agrees with the stored definition, that deleting an API removes its schema, data source and resolver, that a denied or failed request changes nothing, and that a request changes only the API it names. It abstracts the HTTP wire, SQLite, the GraphQL schema language parser, pagination, Regions, the resolver bound and the console, which are exercised by native tests, the SDK fixture and the e2e script. The model has no GraphQL execution because the simulator has none. Bounded model checking is not an implementation proof.",
+      "limits": "The finite model checks that a resolver exists only on a field of the accepted schema of a live API and only with a data source, that a resolver without VTL templates stays on a Lambda data source, that a failed schema attempt keeps the accepted definition, that the status agrees with the stored definition, that deleting an API removes its schema, data source and resolver, that a denied or failed request changes nothing, and that a request changes only the API it names. It abstracts the HTTP wire, SQLite, the GraphQL schema language parser, pagination, Regions, the resolver bound and the console, which are exercised by native tests, the SDK fixture and the e2e script. The model has no API keys and no GraphQL execution; a native test sends queries through a local function. Bounded model checking is not an implementation proof.",
       "source_scope": [
         "internal/aws/catalog/appsync_sdl.go",
         "internal/aws/catalog/appsync_schema.go",
         "internal/aws/catalog/appsync_resolver.go",
+        "internal/aws/catalog/appsync_query.go",
+        "internal/aws/catalog/appsync_execute.go",
+        "internal/aws/catalog/appsync_traffic.go",
+        "internal/aws/appsync_target.go",
+        "internal/aws/appsync_target_test.go",
         "internal/aws/catalog/appsync_test.go",
         "internal/aws/catalog/services_network.go",
         "internal/aws/catalog/models/appsync.json",

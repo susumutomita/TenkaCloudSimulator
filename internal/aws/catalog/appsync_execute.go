@@ -1,0 +1,253 @@
+package catalog
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// gqlMaxOutput bounds the bytes of one response. The quota of the evaluated
+// response of one resolver is the same 5 MB.
+const gqlMaxOutput = 5 << 20
+
+// gqlObject is a JSON object that keeps the order of the query's fields.
+type gqlObject []gqlEntry
+
+type gqlEntry struct {
+	key   string
+	value any
+}
+
+func (o gqlObject) MarshalJSON() ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, entry := range o {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		key, _ := json.Marshal(entry.key)
+		value, err := json.Marshal(entry.value)
+		if err != nil {
+			return nil, err
+		}
+		b.Write(key)
+		b.WriteByte(':')
+		b.Write(value)
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
+}
+
+// gqlRun executes the nodes of one plan, one field after the other.
+type gqlRun struct {
+	ctx    context.Context // ends with the request execution time
+	source string          // the document, for error locations
+	// call runs a resolver; source is the parent object, nil for a root field.
+	call                      func(ctx context.Context, n *gqlNode, source any) (any, error)
+	depthLimit, resolverLimit int
+	resolvers, size           int
+	errors                    []any
+}
+
+// location is one entry of an error's locations.
+func gqlLocation(source string, pos int) []any {
+	before := source[:pos]
+	line := 1 + strings.Count(strings.ReplaceAll(before, "\r\n", "\n"), "\n")
+	return []any{map[string]any{"line": line, "column": pos - strings.LastIndex(before, "\n"), "sourceName": nil}}
+}
+
+func (x *gqlRun) spend(bytes int) {
+	if x.size += bytes; x.size > gqlMaxOutput {
+		panic(&appSyncRefusal{400, "BadRequestException", "The response is larger than 5 MiB, the simulator's bound. The resolvers that ran keep their effects."})
+	}
+}
+
+// misfit records a value that does not fit the schema, in the form that the
+// troubleshooting page of the AWS AppSync Developer Guide shows.
+func (x *gqlRun) misfit(path []any, format string, args ...any) {
+	message := fmt.Sprintf(format, args...)
+	x.spend(256 + len(message) + 16*len(path))
+	x.errors = append(x.errors, gqlObject{{"path", slices.Clone(path)}, {"locations", nil}, {"message", message}})
+}
+
+// fail records a field that was not resolved, in the form that the resolver
+// mapping template reference for AWS Lambda shows.
+func (x *gqlRun) fail(n *gqlNode, path []any, errorType, format string, args ...any) {
+	message := fmt.Sprintf(format, args...)
+	x.spend(256 + len(message) + 16*len(path))
+	x.errors = append(x.errors, gqlObject{{"path", slices.Clone(path)}, {"data", nil}, {"errorType", errorType}, {"errorInfo", nil},
+		{"locations", gqlLocation(x.source, n.pos)}, {"message", message}})
+}
+
+// object completes one object. It reports false when a non-null field has no
+// value, which makes the object itself null.
+func (x *gqlRun) object(nodes []*gqlNode, source any, path []any) (any, bool) {
+	out := make(gqlObject, 0, len(nodes))
+	for _, n := range nodes {
+		value, ok := x.field(n, source, append(path[:len(path):len(path)], n.key))
+		if !ok {
+			return nil, false
+		}
+		x.spend(len(n.key) + 4)
+		out = append(out, gqlEntry{n.key, value})
+	}
+	return out, true
+}
+
+func (x *gqlRun) field(n *gqlNode, source any, path []any) (any, bool) {
+	if n.typ == nil {
+		return n.parent, true
+	}
+	before := len(x.errors)
+	value := x.value(n, source, path)
+	if len(x.errors) > before {
+		return nil, !n.typ.nonNull
+	}
+	return x.complete(n, n.typ, value, path)
+}
+
+// value resolves a field; an error that it records leaves the field null.
+func (x *gqlRun) value(n *gqlNode, source any, path []any) any {
+	switch {
+	case n.denied:
+		x.fail(n, path, "Unauthorized", "Not Authorized to access %s on type %s", n.name, n.parent)
+	case x.depthLimit > 0 && n.depth > x.depthLimit:
+		x.fail(n, path, "QueryDepthLimitReached", "The query depth limit of the API is %d.", x.depthLimit)
+	case n.resolver == nil:
+		object, _ := source.(map[string]any)
+		return object[n.name]
+	case x.resolvers >= x.resolverLimit:
+		x.fail(n, path, "ResolverExecutionLimitReached", "The request runs at most %d resolvers.", x.resolverLimit)
+	default:
+		x.resolvers++
+		value, err := x.call(x.ctx, n, source)
+		var failure *AppSyncFailure
+		switch {
+		case x.ctx.Err() != nil:
+			x.fail(n, path, "ExecutionTimeout", "The request passed the execution time of 30 seconds.")
+		case errors.As(err, &failure):
+			x.fail(n, path, failure.Type, "%s", failure.Message)
+		case err != nil:
+			x.fail(n, path, "InternalFailure", "The simulator could not run the resolver.")
+		}
+		return value
+	}
+	return nil
+}
+
+// complete fits a resolved value to the type of its field. A value that does
+// not fit is null with an error; a null that the type forbids is reported
+// once and passed to the parent.
+func (x *gqlRun) complete(n *gqlNode, typ *sdlTypeRef, value any, path []any) (any, bool) {
+	before := len(x.errors)
+	out := x.fit(n, typ, value, path)
+	if out != nil || !typ.nonNull {
+		return out, true
+	}
+	if len(x.errors) == before {
+		x.misfit(path, "Cannot return null for non-nullable type: '%s' within parent '%s' (%s)", typ.base(), n.parent, gqlPath(path))
+	}
+	return nil, false
+}
+
+func gqlPath(path []any) string {
+	var b strings.Builder
+	for _, part := range path {
+		fmt.Fprintf(&b, "/%v", part)
+	}
+	return b.String()
+}
+
+func gqlKind(value any) string {
+	switch value.(type) {
+	case map[string]any:
+		return "OBJECT"
+	case []any:
+		return "LIST"
+	}
+	return "SCALAR"
+}
+
+func (x *gqlRun) fit(n *gqlNode, typ *sdlTypeRef, value any, path []any) any {
+	x.spend(4)
+	mismatch := func(expected string) any {
+		x.misfit(path, "Can't resolve value (%s) : type mismatch error, expected type %s, got %s", gqlPath(path), expected, gqlKind(value))
+		return nil
+	}
+	if value == nil {
+		return nil
+	}
+	if typ.of != nil {
+		items, ok := value.([]any)
+		if !ok {
+			return mismatch("LIST")
+		}
+		out := make([]any, len(items))
+		for i, item := range items {
+			if out[i], ok = x.complete(n, typ.of, item, append(path[:len(path):len(path)], i)); !ok {
+				return nil
+			}
+		}
+		return out
+	}
+	if n.children != nil {
+		object, ok := value.(map[string]any)
+		if !ok {
+			return mismatch("OBJECT")
+		}
+		nodes, exact := n.children[typ.name]
+		if !exact {
+			name, _ := object["__typename"].(string)
+			if nodes, ok = n.children[name]; !ok {
+				x.misfit(path, "The value (%s) needs a __typename that names an object type of %s.", gqlPath(path), typ.name)
+				return nil
+			}
+		}
+		out, _ := x.object(nodes, object, path)
+		return out
+	}
+	text, isText := value.(string)
+	if values := n.values; values != nil {
+		if isText && values[text] {
+			x.spend(len(text))
+			return text
+		}
+	} else if out, ok := gqlOutputScalar(typ.name, value); ok {
+		if text, isText = out.(string); isText {
+			x.spend(len(text))
+		}
+		return out
+	}
+	x.misfit(path, "Can't serialize value (%s) : it is not a valid %s.", gqlPath(path), typ.name)
+	return nil
+}
+
+// gqlOutputScalar writes a value a resolver returned. It is more lenient than
+// an input: numbers can be text, and text can be a number or a Boolean.
+func gqlOutputScalar(name string, value any) (any, bool) {
+	number, isNumber := value.(json.Number)
+	flag, isFlag := value.(bool)
+	text, isText := value.(string)
+	switch {
+	case name == "AWSJSON" && !(isText && json.Valid([]byte(text))):
+		raw, err := json.Marshal(value)
+		return string(raw), err == nil
+	case name == "AWSJSON":
+		return text, true
+	case (name == "String" || name == "ID") && isNumber:
+		return number.String(), true
+	case (name == "String" || name == "ID") && isFlag:
+		return fmt.Sprint(flag), true
+	case (name == "Int" || name == "Float" || name == "AWSTimestamp") && isText:
+		parsed, ok := gqlJSON(text)
+		if _, isNumber = parsed.(json.Number); !ok || !isNumber {
+			return nil, false
+		}
+		value = parsed
+	}
+	return gqlInputScalar(name, value)
+}

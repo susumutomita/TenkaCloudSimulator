@@ -241,6 +241,9 @@ type Config struct {
 	// LatticeLambda is the trusted native Lambda composition of VPC Lattice
 	// LAMBDA target groups. nil refuses to register a target.
 	LatticeLambda *LatticeLambda
+	// AppSyncLambda is the trusted native Lambda composition of AWS AppSync
+	// direct Lambda resolvers. nil refuses a query of an API with resolvers.
+	AppSyncLambda *AppSyncLambda
 }
 
 // binding joins one reviewed specification with its official model.
@@ -1315,7 +1318,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {

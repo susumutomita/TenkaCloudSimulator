@@ -283,6 +283,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	// The gateway that runs functions is composed after the catalog.
 	var gateway *aws.Gateway
 	catalogConfig.LatticeLambda = aws.LatticeLambda(func() *aws.Gateway { return gateway })
+	catalogConfig.AppSyncLambda = aws.AppSyncLambda(func() *aws.Gateway { return gateway })
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay
 	catalogConfig.SavingsPlans = options.SavingsPlans
 	catalogConfig.DevOpsGuru = options.DevOpsGuru

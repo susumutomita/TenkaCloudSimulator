@@ -220,7 +220,7 @@ func TestAppSyncApisCascadeAndServeNoEndpoints(t *testing.T) {
 	expect(t, h.rest("appsync", "GET", "/v1/apis?owner=CURRENT_ACCOUNT", nil), 400, "BadRequestException")
 	expect(t, h.rest("appsync", "DELETE", "/v1/apis/"+id, nil), 200, "")
 	expect(t, h.rest("appsync", "GET", "/v1/apis/"+id+"/datasources/none", nil), 404, "NotFoundException")
-	expect(t, h.rest("appsync", "POST", "/v1/apis/"+id+"/apikeys", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, h.rest("appsync", "POST", "/v1/apis/"+id+"/apikeys", map[string]any{}), 404, "NotFoundException")
 }
 
 // Map data sources are derived from the style; unsupported updates and

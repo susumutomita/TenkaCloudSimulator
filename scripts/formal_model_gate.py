@@ -11943,10 +11943,15 @@ REQUIRED_MUTANTS['AppSyncResolverPath'] = {
     'DeleteEveryApi',
 }
 REQUIRED_SOURCE_SCOPES['AppSyncResolverPath'] = {
+    'internal/aws/appsync_target.go',
+    'internal/aws/appsync_target_test.go',
+    'internal/aws/catalog/appsync_execute.go',
+    'internal/aws/catalog/appsync_query.go',
     'internal/aws/catalog/appsync_resolver.go',
     'internal/aws/catalog/appsync_schema.go',
     'internal/aws/catalog/appsync_sdl.go',
     'internal/aws/catalog/appsync_test.go',
+    'internal/aws/catalog/appsync_traffic.go',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/models/appsync.json',
     'internal/aws/catalog/selection.json',
