@@ -1342,8 +1342,8 @@ a client, a domain, a group, an identity provider or a resource server on
 `arn:aws:cognito:<region>:<account>:user-pool-<part>/<name>`, not on the pool. If a
 statement covers every user pool of the Region, Tenka repeats it for these names.
 Such a name does not tell the pool. So if Tenka repeats an `Allow`, a `Deny` for
-some pools applies to the parts of every pool. If a conditional `Deny` can hold for
-some of the requests, Tenka repeats nothing.
+some pools applies to the parts of every pool. If a `Deny` stops the permissions for
+Amazon Cognito as above, Tenka repeats nothing.
 
 Three differences remain while a stack changes:
 
@@ -1362,11 +1362,11 @@ Then Tenka deletes the role. It repeats this for at most four permissions for ea
 request. In all other cases the caller gets the answer to the last request. These
 rules apply:
 
-- Tenka knows the caller, the Region, the time, the tags in the request and the
-  tags of the resource. A statement with another condition key does not apply, and
-  a `Deny` with such a key keeps the refusal. The same applies to a policy variable
-  in `Resource` or `NotResource` if the request has no value for it, and to `${` in
-  a policy without the version `2012-10-17`.
+- Tenka knows the caller, the Region, the time, the tags in the request, the tags of
+  the resource and the account in its ARN. A statement with another condition key
+  does not apply, and a `Deny` with such a key keeps the refusal. The same applies
+  to a policy variable in `Resource` or `NotResource` if the request has no value
+  for it, and to `${` in a policy without the version `2012-10-17`.
 - The answer must have the error code `AccessDenied` or `AccessDeniedException` and
   name the session that sent the request. A function that the request started can
   miss a permission, too. Tenka does not send such a request again, so nothing runs
