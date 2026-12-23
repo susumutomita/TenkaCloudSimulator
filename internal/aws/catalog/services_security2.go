@@ -12,9 +12,9 @@ import (
 // evidence or key material exists, no directory, identity store or HSM is
 // provisioned, no log is ingested and no external system is contacted.
 //
-// AWS Directory Service and AWS CloudHSM are not served: every configurable
-// resource of either belongs to a directory or an HSM cluster, and creating
-// one of those provisions infrastructure.
+// AWS Directory Service is not served: every configurable resource belongs to
+// a directory, and creating one provisions infrastructure. AWS CloudHSM
+// (cloudhsm.go) is the control plane of clusters without any HSM.
 
 var guardDuty = &Service{
 	Model: "guardduty", Title: "Amazon GuardDuty", IAMPrefix: "guardduty", Issues: []int{255},

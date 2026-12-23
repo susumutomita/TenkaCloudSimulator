@@ -806,6 +806,32 @@ func pcaPathLimited(c *x509.Certificate) bool {
 	return c.BasicConstraintsValid && (c.MaxPathLen > 0 || c.MaxPathLen == 0 && c.MaxPathLenZero)
 }
 
+// x509ChainProblem says why a chain does not lead, in issuing order, from a
+// certificate to a self-signed root and verify at the given time. It is ""
+// when it does; member names the request member that holds the chain.
+func x509ChainProblem(certificate *x509.Certificate, chain []*x509.Certificate, member string, now time.Time) string {
+	child := certificate
+	for i, issuer := range chain {
+		if !bytes.Equal(child.RawIssuer, issuer.RawSubject) || child.CheckSignatureFrom(issuer) != nil {
+			return fmt.Sprintf("Certificate %d of %s did not sign the certificate before it; order the chain from the issuer of the given certificate to the root.", i+1, member)
+		}
+		child = issuer
+	}
+	root := chain[len(chain)-1]
+	if !pcaSelfSigned(root) {
+		return fmt.Sprintf("The last certificate of %s must be a self-signed root.", member)
+	}
+	roots, intermediates := x509.NewCertPool(), x509.NewCertPool()
+	roots.AddCert(root)
+	for _, issuer := range chain[:len(chain)-1] {
+		intermediates.AddCert(issuer)
+	}
+	if _, err := certificate.Verify(x509.VerifyOptions{Roots: roots, Intermediates: intermediates, CurrentTime: now, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}}); err != nil {
+		return fmt.Sprintf("The certificate does not verify against %s: %v", member, err)
+	}
+	return ""
+}
+
 // pcaVerifyChain requires the chain in issuing order, ending at a self-signed
 // root, and a path that verifies at the current time.
 func pcaVerifyChain(certificate *x509.Certificate, chain []*x509.Certificate, now time.Time) error {
@@ -817,24 +843,8 @@ func pcaVerifyChain(certificate *x509.Certificate, chain []*x509.Certificate, no
 			return pcaFailure("InvalidRequestException", "CertificateChain must not contain the certificate being imported.")
 		}
 	}
-	child := certificate
-	for i, issuer := range chain {
-		if !bytes.Equal(child.RawIssuer, issuer.RawSubject) || child.CheckSignatureFrom(issuer) != nil {
-			return mismatch("Certificate %d of CertificateChain did not sign the certificate before it; order the chain from the issuer of the imported certificate to the root.", i+1)
-		}
-		child = issuer
-	}
-	root := chain[len(chain)-1]
-	if !pcaSelfSigned(root) {
-		return mismatch("The last certificate of CertificateChain must be a self-signed root.")
-	}
-	roots, intermediates := x509.NewCertPool(), x509.NewCertPool()
-	roots.AddCert(root)
-	for _, issuer := range chain[:len(chain)-1] {
-		intermediates.AddCert(issuer)
-	}
-	if _, err := certificate.Verify(x509.VerifyOptions{Roots: roots, Intermediates: intermediates, CurrentTime: now, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}}); err != nil {
-		return mismatch("The certificate does not verify against CertificateChain: %v", err)
+	if problem := x509ChainProblem(certificate, chain, "CertificateChain", now); problem != "" {
+		return mismatch("%s", problem)
 	}
 	// The imported certificate is the leaf of that verification, so Go does not
 	// count the authority itself below chain[0]. chain[i] has i certificates of

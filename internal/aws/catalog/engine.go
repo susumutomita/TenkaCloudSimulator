@@ -216,8 +216,8 @@ type Config struct {
 	// it cannot read a TemplateUrl of the Serverless Application Repository.
 	StackTemplate func(body string) error
 	// EFSNetwork resolves the native EC2 subnet and security groups of an
-	// EFS mount target inside the caller's transaction. Refusals are
-	// *EFSNetworkProblem.
+	// EFS mount target, or a subnet of a CloudHSM cluster, inside the caller's
+	// transaction. Refusals are *EFSNetworkProblem.
 	EFSNetwork func(context.Context, *sql.Tx, EFSNetworkRequest) (EFSSubnet, error)
 	// ComprehendS3 reads or writes local S3 objects for Amazon Comprehend
 	// training and analysis with the request's data access role, inside the
@@ -1659,6 +1659,9 @@ func (b *binding) denial(op *Op) (string, int) {
 	}
 	if b.spec.Model == "discovery" {
 		code, status = "AuthorizationErrorException", http.StatusBadRequest
+	}
+	if b.spec.Model == cloudHSMModel {
+		code, status = "CloudHsmAccessDeniedException", http.StatusBadRequest
 	}
 	// The six Kinesis record/shard APIs document AccessDeniedException as HTTP 400.
 	if b.spec.Model == "kinesis" && op != nil && op.Kind == Native {

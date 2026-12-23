@@ -193,7 +193,9 @@ type Op struct {
 	// published edit form does not offer them; Check still refuses them.
 	Hide []string
 	// By restricts the lookup to the stored "name" or "id" only, for an
-	// operation whose official lookup member is exactly that one value.
+	// operation whose official lookup member is exactly that one value. A tag
+	// operation with "id" takes a resource identifier instead of an ARN; the
+	// prefix of the identifier generator tells the kind.
 	By string
 	// DefaultPage is the page size of a list request that sends no limit
 	// member, for an operation whose official documentation states a default
@@ -259,7 +261,8 @@ type Resource struct {
 	ARNMember  string
 	NameMember string
 	IDMember   string
-	// ID selects the identifier generator: uuid, name or alnum:<n>[:<prefix>].
+	// ID selects the identifier generator: uuid, name, digits:<n>, or
+	// alnum, hex or base32 (a-z and 2-7) as alnum:<n>[:<prefix>].
 	ID string
 	// Unique enforces name uniqueness within the region (and parent).
 	Unique bool

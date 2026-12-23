@@ -128,6 +128,11 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if q.b.spec.Model == cloudHSMModel {
+		if err := q.commit(q.cloudHSMAge); err != nil {
+			return nil, err
+		}
+	}
 	if q.b.spec.Model == "appsync" {
 		if err := q.appSyncPreflight(); err != nil {
 			return nil, err
@@ -1011,15 +1016,18 @@ func newID(generator, name string) (string, error) {
 			b[i] = '0' + b[i]%10
 		}
 		return string(b), nil
-	case "alnum", "hex":
+	case "alnum", "hex", "base32":
 		sizeText, prefix, _ := strings.Cut(rest, ":")
 		size, err := strconv.Atoi(sizeText)
 		if err != nil || size < 4 || size > 64 {
 			return "", errors.New("identifier generator needs a 4-64 character size")
 		}
 		alphabet := "0123456789abcdefghijklmnopqrstuvwxyz"
-		if kind == "hex" {
+		switch kind {
+		case "hex":
 			alphabet = "0123456789abcdef"
+		case "base32":
+			alphabet = "abcdefghijklmnopqrstuvwxyz234567"
 		}
 		var b = make([]byte, size)
 		if _, err := rand.Read(b); err != nil {
@@ -2646,6 +2654,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if q.b.spec.Model == "codeguruprofiler" && res.Kind == "profilingGroup" {
 		q.cgpDecorate(r.ARN, doc)
 	}
+	if q.b.spec.Model == cloudHSMModel && res.Kind == "cluster" {
+		q.cloudHSMView(r, doc)
+	}
 	if q.b.spec.Model == dfModel && res.Kind == "upload" {
 		doc["url"] = q.localURL(dfUploadPath + r.Parent + "/" + r.ID)
 	}
@@ -2730,8 +2741,23 @@ func (m *Model) isTagShape(name string) bool {
 	return kind != ""
 }
 
+// identifiedARN is the ARN of the resource with an identifier whose prefix
+// tells the kind (cluster-, backup-). Another identifier stays as it is and
+// matches no resource.
+func (q *request) identifiedARN(id string) string {
+	for _, res := range q.b.spec.Resources {
+		if parts := strings.SplitN(res.ID, ":", 3); len(parts) == 3 && res.Parent == "" && strings.HasPrefix(id, parts[2]) {
+			return q.formatARN(res, id, id, nil)
+		}
+	}
+	return id
+}
+
 func (q *request) tagged() (row, error) {
 	arn, _ := q.input[q.op.Lookup].(string)
+	if q.op.By == "id" {
+		arn = q.identifiedARN(arn)
+	}
 	if q.b.spec.Model == "pcs" {
 		return q.pcsTagged(arn)
 	}

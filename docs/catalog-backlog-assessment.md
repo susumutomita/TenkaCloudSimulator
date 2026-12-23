@@ -148,7 +148,8 @@ General: no native handler or catalog claim uses any of these JSON target prefix
 ### #116 AWS CloudHSM — B
 - cloudhsmv2 / json / target `BaldrApiService`, signing `cloudhsm`; classic cloudhsm / json / target `CloudHsmFrontendService`, signing `cloudhsm` (different JSON prefixes, no clash).
 - Missing: tagging by ResourceId (TagResource/UntagResource/ListTags take a cluster or backup id, not an ARN), DescribeClusters/DescribeBackups use Filters maps. Honest config exists (cluster records that stay UNINITIALIZED, backup attributes, backup resource policy), but backups only arise from clusters.
-- Classic: hapg and Luna client (Create/Describe/Modify/Delete/List, ARN-based tags) are configuration only, but classic CloudHSM is a retired product; I could not confirm its lifecycle from the pinned model. CreateHsm (both) provisions an appliance and stays unbound.
+- Added later: 15 operations of cloudhsmv2, including CreateHsm as an inventory entry that never becomes ACTIVE; see [the service page](aws-cloudhsm.md). The classic API stays unbound.
+- Classic: hapg and Luna client (Create/Describe/Modify/Delete/List, ARN-based tags) are configuration only, but classic CloudHSM is a retired product; I could not confirm its lifecycle from the pinned model. Classic CreateHsm provisions an appliance and stays unbound.
 
 ### #121 AWS re:Post Private — A
 - repostspace / rest-json / signing `repostspace`.
