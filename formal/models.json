@@ -70345,11 +70345,15 @@
         "DeniedChangesNothing",
         "RegionIsolation"
       ],
-      "limits": "The finite model checks authorization before any change, the fleet and compute quotas, removal of computes with their fleet, builds only from readable storage and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation, the S3 object store, pagination and the console, which are exercised by the Go tests in internal/aws/catalog/gamelift_hosting_test.go and internal/aws/gamelift_s3_test.go and by test/e2e/gamelift_hosting.py.",
+      "limits": "The finite model checks authorization before any change, the fleet and compute quotas, removal of computes with their fleet, builds only from readable storage and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation, the S3 object store, pagination and the console, which are exercised by the Go tests in internal/aws/catalog/gamelift_hosting_test.go and internal/aws/gamelift_s3_test.go and by test/e2e/gamelift_hosting.py. It does not model game sessions, player sessions or the operator reports of game server processes; the constraints of their tables and internal/aws/catalog/gamelift_sessions_test.go cover them.",
       "source_scope": [
         "internal/aws/catalog/gamelift_hosting.go",
         "internal/aws/catalog/gamelift_fleets.go",
+        "internal/aws/catalog/gamelift_sessions.go",
+        "internal/aws/catalog/gamelift_search.go",
+        "internal/aws/catalog/gamelift_processes.go",
         "internal/aws/catalog/gamelift_hosting_test.go",
+        "internal/aws/catalog/gamelift_sessions_test.go",
         "internal/aws/catalog/services_edge.go",
         "internal/aws/catalog/models/gamelift.json",
         "internal/aws/catalog/selection.json",

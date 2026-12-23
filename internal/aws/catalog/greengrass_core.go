@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"net/http"
 	"slices"
 	"strings"
 )
@@ -52,28 +51,12 @@ type GreengrassCoreReport struct {
 // existing AWS IoT thing, or replaces its last report. It is not an AWS API;
 // the server exposes it to the simulator operator only.
 func (e *Engine) ReportGreengrassCoreDevice(ctx context.Context, report GreengrassCoreReport) (map[string]any, error) {
-	if !slices.Contains(e.cfg.Regions, report.Region) {
-		return nil, controlRefusal(http.StatusBadRequest, "Region %q is not served.", report.Region)
-	}
-	q := &request{e: e, region: report.Region, ctx: ctx}
-	for _, b := range e.bindings {
-		if b.spec.Model == ggModel {
-			q.b = b
-		}
+	q, err := e.operatorRequest(ctx, ggModel, report.Region)
+	if err != nil {
+		return nil, err
 	}
 	out, err := q.ggReport(report)
-	var f *fault
-	if !errors.As(err, &f) {
-		return out, err
-	}
-	status := http.StatusBadRequest
-	switch f.kind {
-	case "notfound":
-		status = http.StatusNotFound
-	case "limit":
-		status = http.StatusConflict
-	}
-	return nil, controlRefusal(status, "%s", f.message)
+	return out, operatorRefusal(err)
 }
 
 // ggReportMembers accepts exactly the members a device reports, without

@@ -14378,7 +14378,11 @@ REQUIRED_MUTANTS['GameLiftAnywhereHosting'] = {
 REQUIRED_SOURCE_SCOPES['GameLiftAnywhereHosting'] = {
     'internal/aws/catalog/gamelift_hosting.go',
     'internal/aws/catalog/gamelift_fleets.go',
+    'internal/aws/catalog/gamelift_sessions.go',
+    'internal/aws/catalog/gamelift_search.go',
+    'internal/aws/catalog/gamelift_processes.go',
     'internal/aws/catalog/gamelift_hosting_test.go',
+    'internal/aws/catalog/gamelift_sessions_test.go',
     'internal/aws/catalog/services_edge.go',
     'internal/aws/catalog/models/gamelift.json',
     'internal/aws/catalog/selection.json',

@@ -838,7 +838,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == glModel {
-			if _, err := db.Exec(gameLiftComputeSchema); err != nil {
+			if _, err := db.Exec(gameLiftComputeSchema + gameLiftSessionSchema); err != nil {
 				return nil, err
 			}
 		}
