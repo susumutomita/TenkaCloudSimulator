@@ -6,7 +6,7 @@ subset. Supply `Version=2016-11-15` and `Action=DescribeInstances`,
 `Action=DescribeVpcs`, `Action=DescribeSubnets`, `Action=DescribeSecurityGroups`,
 `Action=DescribeRouteTables`, `Action=CreateVpc`, `Action=DeleteVpc`,
 the [native subnet lifecycle and public IPv4 setting](ec2-native-subnet.md), plus
-the named SG, ACL and route table operations below and the [Internet Gateway configuration operations](ec2-internet-gateways.md). Discovery uses the EC2 namespace and
+the named SG, ACL and route table operations below, the [Internet Gateway configuration operations](ec2-internet-gateways.md) and the [volume and snapshot operations](aws-ebs.md). Discovery uses the EC2 namespace and
 lower-camel-case `reservationSet/instancesSet/item`, `vpcSet/item`,
 `subnetSet/item`, `securityGroupInfo/item` and `routeTableSet/item` fields.
 A request body is bounded to 64 KiB.
@@ -26,6 +26,7 @@ Only the documented selectors are supported: security groups and network ACLs
 accept IDs or `vpc-id`. Route tables accept an exact ID, a regional list or
 [bounded pages](#route-table-readback), with an optional explicit subnet filter
 for lists. Internet gateways accept IDs or [bounded unfiltered pages](ec2-internet-gateways.md).
+Volumes and snapshots accept IDs, filters and pages.
 Other EC2 reads do not support pagination. Over-bound results fail rather than
 returning an unmarked truncated list.
 
@@ -69,7 +70,7 @@ at most 256 bytes. These byte bounds match local `CreateVpc` tags. Invalid
 XML text, reserved case-insensitive `aws:` keys, additional tags or resource
 IDs and `DryRun=true` are refused. The native API cannot change
 CloudFormation-controlled VPCs or be used from instance-scoped handoffs.
-The only other supported tag targets are an [existing EC2-managed subnet](ec2-native-subnet.md#native-subnet-tag-editing), an [existing EC2-managed internet gateway](ec2-internet-gateways.md#gateway-tags), an [existing EC2-managed custom route table](#native-route-table-tag-editing) and an [existing EC2-managed security group](#native-security-group-tag-editing). There is no general `DescribeTags` or bulk tag editing.
+The only other supported tag targets are an [existing EC2-managed subnet](ec2-native-subnet.md#native-subnet-tag-editing), an [existing EC2-managed internet gateway](ec2-internet-gateways.md#gateway-tags), an [existing EC2-managed custom route table](#native-route-table-tag-editing), an [existing EC2-managed security group](#native-security-group-tag-editing), an [EBS volume or snapshot](aws-ebs.md) and one resource of the EC2 operations in `services.catalog` (model `ec2`, for example a Verified Access instance). There is no general `DescribeTags` or bulk tag editing.
 
 Both writes acknowledge with `requestId` and `return=true`. Confirm the result
 in the same VPC's existing `DescribeVpcs` row (`tagSet`); if that read cannot
@@ -519,7 +520,8 @@ children through their own APIs, including [native gateways](ec2-internet-gatewa
 `DeleteVpc` never cascades. The console's **Delete VPC** dialog reviews these children and
 [deletes them one by one before the VPC](ec2-vpc-console.md#delete-a-vpc-with-its-components).
 [Local DNS settings](ec2-vpc-dns-attributes.md) are available through
-`DescribeVpcAttribute` and `ModifyVpcAttribute`. VPC endpoints are not implemented.
+`DescribeVpcAttribute` and `ModifyVpcAttribute`. Interface endpoints to local endpoint services are described in
+[AWS PrivateLink](aws-privatelink.md); no other VPC endpoint is implemented.
 Tags can be edited on [native VPCs](#native-vpc-tag-editing),
 [subnets](ec2-native-subnet.md#native-subnet-tag-editing),
 [internet gateways](ec2-internet-gateways.md#gateway-tags),

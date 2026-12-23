@@ -7,6 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {AuroraView, validSecretArn, validSnapshotName} from './aurora.mjs';
 
@@ -34,8 +35,9 @@ export default function Aurora({region, request, t}) {
       actions={<Button iconName="refresh" disabled={state.running || state.snapshotting} onClick={() => view.current.load()}>{t('Refresh', '更新')}</Button>}>{t('Aurora DB clusters', 'Aurora DB クラスター')}</Header>}>
       <SpaceBetween size="m">
         {state.listError && <Alert type="error">{state.listError}</Alert>}
-        <Table items={state.clusters || []} loading={state.clusters === null} trackBy="id" variant="embedded"
-          selectionType="single" selectedItems={cluster ? [cluster] : []}
+        <SelectableTable label={t('Aurora DB clusters', 'Aurora DB クラスター')} rowName={row => row.id}
+          items={state.clusters || []} loading={state.clusters === null} trackBy="id" variant="embedded"
+          selectedItems={cluster ? [cluster] : []}
           onSelectionChange={e => {if (!state.running && !state.snapshotting) view.current.select(e.detail.selectedItems[0].id);}}
           empty={t('No Aurora DB clusters', 'Aurora DB クラスターはありません')}
           columnDefinitions={[{id: 'id', header: t('Identifier', '識別子'), minWidth: 180, cell: row => row.id},

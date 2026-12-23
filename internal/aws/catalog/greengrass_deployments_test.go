@@ -23,6 +23,15 @@ func ggGroupARN(region, name string) string {
 	return "arn:aws:iot:" + region + ":" + ggAcct + ":thinggroup/" + name
 }
 
+// ggIoTMember adds a thing to a thing group through the IoT API.
+func ggIoTMember(h *harness, group, thing string) reply {
+	h.t.Helper()
+	body, _ := json.Marshal(map[string]any{"thingGroupName": group, "thingName": thing})
+	req := httptest.NewRequest("PUT", "/thing-groups/addThingToThingGroup", bytes.NewReader(body))
+	sign(req, h.binding("iot").signingName(), "us-east-1")
+	return h.do(req)
+}
+
 // ggIoT creates an AWS IoT thing or thing group through the IoT API.
 func ggIoT(h *harness, region, path string) {
 	h.t.Helper()
@@ -335,7 +344,7 @@ func TestGreengrassDeploymentCreationIsAtomicUnderStorageFaults(t *testing.T) {
 	t.Run("explicit retry", func(t *testing.T) { sweepFaultsMode(t, faultRecover, setup) })
 }
 
-func TestGreengrassCoreDevicesExistOnlyWhenANucleusRegistersThem(t *testing.T) {
+func TestGreengrassUnreportedCoreDevicesDoNotExist(t *testing.T) {
 	h := newHarness(t, greengrassV2)
 	listed := gg(h, "GET", "/greengrass/v2/coreDevices?status=HEALTHY", nil)
 	expect(t, listed, 200, "")
@@ -459,8 +468,6 @@ func TestGreengrassV1OnlyPathsAndUnboundV2OperationsAreRefused(t *testing.T) {
 	for _, path := range []struct{ method, path string }{
 		{"POST", "/greengrass/v2/resolveComponentCandidates"},
 		{"GET", ggComponentPath(ggVersionARN("us-east-1", "a", "1.0.0"), "/artifacts/a.zip")},
-		{"GET", "/greengrass/v2/coreDevices/core-1/effectiveDeployments"},
-		{"GET", "/greengrass/v2/coreDevices/core-1/installedComponents"},
 		{"POST", "/greengrass/v2/coreDevices/core-1/associateClientDevices"},
 	} {
 		expect(t, gg(h, path.method, path.path, map[string]any{}), 501, "UnknownOperationException")

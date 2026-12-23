@@ -107,7 +107,7 @@ func ecsServiceChecks(input map[string]any) error {
 		return ecsInvalid("Only the ECS deployment controller is supported by the simulator.")
 	}
 	if count, ok := input["desiredCount"].(int64); ok && count != 0 {
-		return ecsInvalid("desiredCount must be 0: the simulator has no container runtime to place service tasks.")
+		return ecsInvalid("desiredCount must be 0: the simulator keeps no service tasks running.")
 	}
 	return nil
 }
@@ -513,23 +513,24 @@ func ecsListServices(q *request) (map[string]any, error) {
 	return q.ecsProject(q.official.Output, out), nil
 }
 
-// ecsDescribeClustersCounted reports activeServicesCount from stored services.
-// No task ever reaches PENDING or RUNNING, so those counts stay 0.
-func ecsDescribeClustersCounted(q *request) (map[string]any, error) {
+// ecsClustersCounted serves the operations that answer with stored clusters and
+// adds the counts of their ACTIVE services and of their tasks.
+func ecsClustersCounted(q *request) (map[string]any, error) {
 	out, err := q.executeKind()
 	if err != nil {
 		return nil, err
 	}
-	clusters, _ := out["clusters"].([]any)
-	for _, item := range clusters {
+	for _, item := range append(refItems(out, "clusters[]"), refItems(out, "cluster")...) {
 		c, _ := item.(map[string]any)
-		name, _ := c["clusterName"].(string)
-		var n int64
-		if err := q.e.store.db.QueryRow(`SELECT count(*) FROM aws_catalog_resources WHERE service='ecs' AND region=? AND kind='service'
-AND parent=? AND json_extract(document,'$.status')='ACTIVE'`, q.region, name).Scan(&n); err != nil {
+		var services, running, pending int64
+		if err := q.e.store.db.QueryRow(`SELECT
+ count(*) FILTER (WHERE kind='service' AND json_extract(document,'$.status')='ACTIVE'),
+ count(*) FILTER (WHERE kind='task' AND json_extract(document,'$._status')='RUNNING'),
+ count(*) FILTER (WHERE kind='task' AND json_extract(document,'$._status')='PENDING')
+FROM aws_catalog_resources WHERE service='ecs' AND region=? AND kind IN ('service','task') AND parent=?`, q.region, dataText(c["clusterName"])).Scan(&services, &running, &pending); err != nil {
 			return nil, err
 		}
-		c["activeServicesCount"] = n
+		c["activeServicesCount"], c["runningTasksCount"], c["pendingTasksCount"] = services, running, pending
 	}
 	return out, nil
 }

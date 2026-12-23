@@ -1,5 +1,6 @@
 {
  "client": "tnb",
+ "not_exercised": {"CancelSolNetworkOperation": "Nothing is deployed, so every network operation is FAILED when it is recorded and a cancel always answers ValidationException; this fixture checks that refusal."},
  "steps": [
   {"op": "create_sol_function_package", "args": {"tags": {"team": "a"}}, "save": {"fp": "id", "fpArn": "arn"}, "expect": {"onboardingState": "CREATED", "operationalState": "DISABLED", "usageState": "NOT_IN_USE"}},
   {"op": "update_sol_function_package", "args": {"vnfPkgId": "${fp}", "operationalState": "ENABLED"}, "error": "ValidationException", "status": 400},
@@ -27,7 +28,14 @@
   {"op": "get_sol_network_instance", "args": {"nsInstanceId": "${ni}"}, "expect": {"nsState": "NOT_INSTANTIATED", "nsdInfoId": "${np}"}},
   {"op": "list_sol_network_instances", "args": {}, "expect": {"networkInstances#count": 1}},
   {"op": "get_sol_network_package", "args": {"nsdInfoId": "${np}"}, "expect": {"nsdUsageState": "IN_USE"}},
-  {"op": "instantiate_sol_network_instance", "args": {"nsInstanceId": "${ni}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "instantiate_sol_network_instance", "args": {"nsInstanceId": "${ni}", "additionalParamsForNs": {"cidr": "10.0.0.0/24"}, "tags": {"team": "a"}}, "save": {"no": "nsLcmOpOccId"}},
+  {"op": "get_sol_network_operation", "args": {"nsLcmOpOccId": "${no}"}, "expect": {"nsInstanceId": "${ni}", "lcmOperationType": "INSTANTIATE", "operationState": "FAILED", "error.title": "No infrastructure is deployed", "tasks#count": 0, "metadata.instantiateMetadata": {"nsdInfoId": "${np}", "additionalParamsForNs": {"cidr": "10.0.0.0/24"}}, "tags": {"team": "a"}}},
+  {"op": "get_sol_network_instance", "args": {"nsInstanceId": "${ni}"}, "expect": {"nsState": "NOT_INSTANTIATED", "lcmOpInfo": {"nsLcmOpOccId": "${no}"}}},
+  {"op": "cancel_sol_network_operation", "args": {"nsLcmOpOccId": "${no}"}, "error": "ValidationException", "status": 400},
+  {"op": "update_sol_network_instance", "args": {"nsInstanceId": "${ni}", "updateType": "UPDATE_NS", "updateNs": {"nsdInfoId": "${np}"}}},
+  {"op": "update_sol_network_instance", "args": {"nsInstanceId": "${ni}", "updateType": "MODIFY_VNF_INFORMATION", "modifyVnfInfoData": {"vnfInstanceId": "fi-00000000000000000", "vnfConfigurableProperties": {}}}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "terminate_sol_network_instance", "args": {"nsInstanceId": "${ni}"}},
+  {"op": "list_sol_network_operations", "args": {"nsInstanceId": "${ni}"}, "expect": {"networkOperations#count": 3, "networkOperations[1].updateType": "UPDATE_NS", "networkOperations[2].operationState": "FAILED"}},
   {"op": "tag_resource", "args": {"resourceArn": "${fpArn}", "tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"resourceArn": "${fpArn}", "tagKeys": ["team"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${fpArn}"}, "expect": {"tags": {"k": "v"}}},
@@ -37,17 +45,20 @@
  "isolation": [
   {"op": "list_sol_function_packages", "args": {}, "expect": {"functionPackages#count": 0}},
   {"op": "list_sol_network_packages", "args": {}, "expect": {"networkPackages#count": 0}},
-  {"op": "list_sol_network_instances", "args": {}, "expect": {"networkInstances#count": 0}}
+  {"op": "list_sol_network_instances", "args": {}, "expect": {"networkInstances#count": 0}},
+  {"op": "list_sol_network_operations", "args": {}, "expect": {"networkOperations#count": 0}}
  ],
  "after_restart": [
   {"op": "get_sol_function_package", "args": {"vnfPkgId": "${fp}"}, "expect": {"tags": {"k": "v"}, "onboardingState": "ONBOARDED"}},
   {"op": "get_sol_network_package_descriptor", "args": {"nsdInfoId": "${np}"}, "expect_saved_bytes": {"nsd": "nsd_bytes"}},
-  {"op": "get_sol_network_instance", "args": {"nsInstanceId": "${ni}"}, "expect": {"nsState": "NOT_INSTANTIATED", "tags": {"team": "a"}}}
+  {"op": "get_sol_network_instance", "args": {"nsInstanceId": "${ni}"}, "expect": {"nsState": "NOT_INSTANTIATED", "tags": {"team": "a"}}},
+  {"op": "get_sol_network_operation", "args": {"nsLcmOpOccId": "${no}"}, "expect": {"operationState": "FAILED"}}
  ],
  "cleanup": [
   {"op": "update_sol_network_package", "args": {"nsdInfoId": "${np}", "nsdOperationalState": "DISABLED"}},
   {"op": "delete_sol_network_package", "args": {"nsdInfoId": "${np}"}, "error": "ValidationException", "status": 400},
   {"op": "delete_sol_network_instance", "args": {"nsInstanceId": "${ni}"}},
+  {"op": "list_sol_network_operations", "args": {}, "expect": {"networkOperations#count": 0}},
   {"op": "get_sol_network_package", "args": {"nsdInfoId": "${np}"}, "expect": {"nsdUsageState": "NOT_IN_USE"}},
   {"op": "delete_sol_network_package", "args": {"nsdInfoId": "${np}"}},
   {"op": "update_sol_function_package", "args": {"vnfPkgId": "${fp}", "operationalState": "DISABLED"}},

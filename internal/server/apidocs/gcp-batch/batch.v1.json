@@ -1,0 +1,903 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Batch v1",
+    "version": "v1",
+    "description": "Google Cloud Batch on the local simulator. A job runs one Python script per task in the contained local interpreter. The configured project owner can use it. Members that are not listed here are refused by name."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp/batch/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Jobs"
+    },
+    {
+      "name": "Tasks"
+    },
+    {
+      "name": "Operations"
+    }
+  ],
+  "paths": {
+    "/projects/{project}/locations/{location}/jobs": {
+      "post": {
+        "operationId": "jobs.create",
+        "summary": "Create a job",
+        "description": "Stores the job with its tasks and queues it. The request can hold the output-only members of a returned job; they are ignored.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "jobId",
+            "in": "query",
+            "required": false,
+            "description": "At most 63 lowercase letters, digits and hyphens. The server generates one if it is absent.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Job"
+              },
+              "example": {
+                "taskGroups": [
+                  {
+                    "taskCount": "2",
+                    "taskSpec": {
+                      "maxRetryCount": 1,
+                      "maxRunDuration": "10s",
+                      "runnables": [
+                        {
+                          "script": {
+                            "text": "#!/usr/bin/env python3\nimport os\nprint(\"task\", os.environ[\"BATCH_TASK_INDEX\"])\n"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "jobs.list",
+        "summary": "List jobs",
+        "description": "Lists the jobs of the location, the newest first by default. filter is refused.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "Default 25. The server returns at most 50.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderBy",
+            "in": "query",
+            "required": false,
+            "description": "Order of the jobs.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "name",
+                "name desc",
+                "create_time",
+                "create_time desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jobs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Job"
+                      }
+                    },
+                    "nextPageToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/jobs/{job}": {
+      "get": {
+        "operationId": "jobs.get",
+        "summary": "Get a job",
+        "description": "Returns the saved job and its status.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "jobs.delete",
+        "summary": "Delete a job",
+        "description": "Stops a running task and removes the job with its tasks. reason and requestId are refused.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/jobs/{job}:cancel": {
+      "post": {
+        "operationId": "jobs.cancel",
+        "summary": "Cancel a job",
+        "description": "Stops a running task. Tasks that have not run become UNEXECUTED. Only a job that is QUEUED, SCHEDULED or RUNNING can be cancelled. requestId is refused.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs/cancel"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/jobs/{job}/taskGroups/{taskGroup}/tasks": {
+      "get": {
+        "operationId": "tasks.list",
+        "summary": "List tasks",
+        "description": "Lists the tasks of the job by their index. filter is refused.",
+        "tags": [
+          "Tasks"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs.taskGroups.tasks/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          },
+          {
+            "$ref": "#/components/parameters/taskGroup"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "Default 25. The server returns at most 50.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "tasks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Task"
+                      }
+                    },
+                    "nextPageToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/jobs/{job}/taskGroups/{taskGroup}/tasks/{task}": {
+      "get": {
+        "operationId": "tasks.get",
+        "summary": "Get a task",
+        "description": "Returns the state and events of the task.",
+        "tags": [
+          "Tasks"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs.taskGroups.tasks/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          },
+          {
+            "$ref": "#/components/parameters/taskGroup"
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "description": "Index of the task, from 0.",
+            "schema": {
+              "type": "string",
+              "default": "0"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/operations/{operation}": {
+      "get": {
+        "operationId": "operations.get",
+        "summary": "Get an operation",
+        "description": "Returns a cancellation or deletion. done is true when the job has ended or is gone.",
+        "tags": [
+          "Operations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.operations/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "operation",
+            "in": "path",
+            "required": true,
+            "description": "ID from the name of the operation.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Configured local project ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "location": {
+        "name": "location",
+        "in": "path",
+        "required": true,
+        "description": "Simulated region.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "job": {
+        "name": "job",
+        "in": "path",
+        "required": true,
+        "description": "Job ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "taskGroup": {
+        "name": "taskGroup",
+        "in": "path",
+        "required": true,
+        "description": "The one task group of a job.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "group0"
+          ],
+          "default": "group0"
+        }
+      }
+    },
+    "schemas": {
+      "Job": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "readOnly": true
+          },
+          "uid": {
+            "type": "string",
+            "readOnly": true
+          },
+          "priority": {
+            "type": "string",
+            "description": "0 to 99. A queued job with a higher priority starts first."
+          },
+          "taskGroups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskGroup"
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus",
+            "readOnly": true
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "taskGroups"
+        ]
+      },
+      "TaskGroup": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "readOnly": true
+          },
+          "taskCount": {
+            "type": "string",
+            "description": "1 to 20. Default 1."
+          },
+          "parallelism": {
+            "type": "string",
+            "description": "1 to 5000. The simulator runs one task at a time."
+          },
+          "schedulingPolicy": {
+            "type": "string",
+            "enum": [
+              "AS_SOON_AS_POSSIBLE",
+              "IN_ORDER"
+            ]
+          },
+          "taskSpec": {
+            "$ref": "#/components/schemas/TaskSpec"
+          }
+        },
+        "required": [
+          "taskSpec"
+        ]
+      },
+      "TaskSpec": {
+        "type": "object",
+        "properties": {
+          "runnables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Runnable"
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "environment": {
+            "$ref": "#/components/schemas/Environment"
+          },
+          "maxRetryCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Retries of a failed task."
+          },
+          "maxRunDuration": {
+            "type": "string",
+            "description": "Time limit of one attempt, at most 30s.",
+            "pattern": "^[0-9]+(\\.[0-9]{1,9})?s$",
+            "examples": [
+              "10s"
+            ]
+          }
+        },
+        "required": [
+          "runnables"
+        ]
+      },
+      "Runnable": {
+        "type": "object",
+        "properties": {
+          "script": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "Python 3 source whose first line is #!/usr/bin/env python3, /usr/bin/python3 or /usr/local/bin/python3."
+              }
+            },
+            "required": [
+              "text"
+            ]
+          },
+          "environment": {
+            "$ref": "#/components/schemas/Environment",
+            "description": "Overrides the environment of the task."
+          },
+          "timeout": {
+            "type": "string",
+            "description": "Time limit of the script, at most 30s.",
+            "pattern": "^[0-9]+(\\.[0-9]{1,9})?s$",
+            "examples": [
+              "10s"
+            ]
+          }
+        },
+        "required": [
+          "script"
+        ]
+      },
+      "Environment": {
+        "type": "object",
+        "properties": {
+          "variables": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "At most 32 variables and 4 KiB in a job. Names cannot begin with BATCH_."
+          }
+        }
+      },
+      "JobStatus": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "SCHEDULED",
+              "RUNNING",
+              "SUCCEEDED",
+              "FAILED",
+              "CANCELLATION_IN_PROGRESS",
+              "CANCELLED",
+              "DELETION_IN_PROGRESS"
+            ]
+          },
+          "statusEvents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusEvent"
+            }
+          },
+          "runDuration": {
+            "type": "string",
+            "description": "Time in the state RUNNING."
+          },
+          "taskGroups": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "counts": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Number of tasks in each state."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Task": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "PENDING",
+                  "RUNNING",
+                  "SUCCEEDED",
+                  "FAILED",
+                  "UNEXECUTED"
+                ]
+              },
+              "statusEvents": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/StatusEvent"
+                }
+              }
+            }
+          }
+        }
+      },
+      "StatusEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "eventTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "taskState": {
+            "type": "string",
+            "description": "Only in the events of a task."
+          },
+          "taskExecution": {
+            "type": "object",
+            "properties": {
+              "exitCode": {
+                "type": "integer",
+                "description": "Exit status of the script, or a code that Batch reserves: 50000, 50003 or 50005."
+              }
+            },
+            "description": "Only for a failed attempt."
+          }
+        }
+      },
+      "Operation": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "metadata": {
+            "type": "object",
+            "properties": {
+              "@type": {
+                "type": "string"
+              },
+              "createTime": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "endTime": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "target": {
+                "type": "string"
+              },
+              "verb": {
+                "type": "string",
+                "enum": [
+                  "cancel",
+                  "delete"
+                ]
+              },
+              "apiVersion": {
+                "type": "string"
+              }
+            }
+          },
+          "response": {
+            "type": "object",
+            "properties": {
+              "@type": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

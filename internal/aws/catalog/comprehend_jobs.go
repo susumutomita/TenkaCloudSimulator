@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -84,13 +85,18 @@ func comprehendArchive(model *comprehendModelData, documents []comprehendDocumen
 		lines.Write(data)
 		lines.WriteByte('\n')
 	}
+	return tarGzip(comprehendOutputEntry, lines.Bytes(), at)
+}
+
+// tarGzip packs one file into a .tar.gz archive.
+func tarGzip(name string, data []byte, at time.Time) ([]byte, error) {
 	var out bytes.Buffer
 	zipped := gzip.NewWriter(&out)
 	archive := tar.NewWriter(zipped)
-	if err := archive.WriteHeader(&tar.Header{Name: comprehendOutputEntry, Mode: 0o644, Size: int64(lines.Len()), ModTime: at, Format: tar.FormatPAX}); err != nil {
+	if err := archive.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(data)), ModTime: at, Format: tar.FormatPAX}); err != nil {
 		return nil, err
 	}
-	if _, err := archive.Write(lines.Bytes()); err != nil {
+	if _, err := archive.Write(data); err != nil {
 		return nil, err
 	}
 	if err := archive.Close(); err != nil {
@@ -287,25 +293,34 @@ func comprehendStartJob(q *request) (map[string]any, error) {
 	return q.comprehendProject(map[string]any{"JobId": job["JobId"], "JobArn": job["JobArn"], "JobStatus": job["JobStatus"], "DocumentClassifierArn": job["DocumentClassifierArn"]})
 }
 
-// comprehendWrite stores the output object with the data access role. A
-// refusal the job reports is returned as its message, and the write is
-// undone with a savepoint so a failed job leaves no object behind.
+// comprehendWrite stores the output object with the data access role.
 func (q *request) comprehendWrite(tx *sql.Tx, role, bucket, key string, archive []byte) (string, error) {
-	if _, err := tx.ExecContext(q.ctx, "SAVEPOINT comprehend_job_write"); err != nil {
+	return storeRoleObject(q.ctx, tx, q.e.cfg.ComprehendS3, ComprehendS3Request{Region: q.region, Role: role, Bucket: bucket, Key: key, Data: archive})
+}
+
+// storeRoleObject writes the objects of one job with a role. A refusal the job
+// reports is returned as its message, and every write is undone with a savepoint
+// so a failed job leaves no object behind.
+func storeRoleObject(ctx context.Context, tx *sql.Tx, s3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error), writes ...ComprehendS3Request) (string, error) {
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT role_object_write"); err != nil {
 		return "", err
 	}
-	_, err := q.e.cfg.ComprehendS3(q.ctx, tx, ComprehendS3Request{Region: q.region, Role: role, Bucket: bucket, Key: key, Write: true, Data: archive})
+	var err error
+	for i := 0; i < len(writes) && err == nil; i++ {
+		writes[i].Write = true
+		_, err = s3(ctx, tx, writes[i])
+	}
 	var failed *ComprehendS3Error
 	if errors.As(err, &failed) {
-		if _, err := tx.ExecContext(q.ctx, "ROLLBACK TO comprehend_job_write"); err != nil {
+		if _, err := tx.ExecContext(ctx, "ROLLBACK TO role_object_write"); err != nil {
 			return "", err
 		}
-		_, err = tx.ExecContext(q.ctx, "RELEASE comprehend_job_write")
+		_, err = tx.ExecContext(ctx, "RELEASE role_object_write")
 		return failed.Message, err
 	} else if err != nil {
 		return "", err
 	}
-	_, err = tx.ExecContext(q.ctx, "RELEASE comprehend_job_write")
+	_, err = tx.ExecContext(ctx, "RELEASE role_object_write")
 	return "", err
 }
 

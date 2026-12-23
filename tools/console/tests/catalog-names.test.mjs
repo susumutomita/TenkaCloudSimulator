@@ -21,7 +21,8 @@ test('official names become sentence-case labels with acronyms intact', () => {
 
 test('kinds take English plurals and read inside sentences', () => {
   const cases = {'DB subnet group': 'DB subnet groups', Policy: 'Policies', Alias: 'Aliases', Key: 'Keys', Box: 'Boxes', Match: 'Matches', Mesh: 'Meshes',
-    'Access control ACL': 'Access control ACLs', 'Item IDs': 'Item IDs', 'Data catalog': 'Data catalogs', 'Web ACL': 'Web ACLs', '': ''};
+    'Access control ACL': 'Access control ACLs', 'Item IDs': 'Item IDs', 'Data catalog': 'Data catalogs', 'Web ACL': 'Web ACLs', '': '',
+    'Global settings': 'Global settings', Settings: 'Settings', 'Logging options': 'Logging options', 'Custom lens': 'Custom lenses', 'Event bus': 'Event buses', 'Block public access': 'Block public accesses'};
   for (const [label, many] of Object.entries(cases)) assert.equal(plural(label), many, label);
   assert.equal(phrase('DB subnet groups'), 'DB subnet groups');
   assert.equal(phrase('Users'), 'users');

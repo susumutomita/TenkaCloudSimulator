@@ -15,22 +15,45 @@ separate pair of binaries so they cannot disturb the model's own fixture.
 
 A fixture may also list in "not_exercised" single bound operations that can
 never succeed in a real-time run, each with a non-empty reason (the Shield
-fixture exempts DeleteSubscription, whose one-year commitment cannot complete,
-and DescribeAttack, because no attack ever happens).
+fixture exempts DeleteSubscription, whose one-year commitment cannot complete).
 An exempt operation must not succeed in the run; every other bound operation
 still must.
+
+A fixture whose service reads records that only the operator supplies carries
+them in "operator_file": the start-up flag and the synthetic content. Team A
+starts with that file and team B without it.
+
+A fixture with "own_team" runs in its own pair of binaries, because another
+fixture counts resources of the kind it keeps.
+
+A step with "control" instead of "op" posts its "args" to that operator-only
+simulator control, which supplies what AWS takes from people or hardware.
+A step with "put_zip" sends a ZIP archive of its "entries" by HTTP PUT to a
+local upload URL that an earlier step saved.
+A step with "pack" saves bytes that a JSON string cannot hold: the gzip of a
+text or a ZIP archive of named texts.
+A step with "sign_csr" signs a certificate signing request that an earlier step
+saved with a fresh synthetic authority, as the owner of a CloudHSM cluster does.
 """
 from datetime import datetime, timedelta, timezone
 from email import policy
 from email.parser import Parser
+import base64
+import gzip
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import re
 import secrets
+import struct
 import sys
 import tempfile
 import time
+import urllib.request
+import zipfile
+import zlib
 
 from botocore.config import Config
 from botocore.exceptions import ClientError
@@ -77,13 +100,76 @@ def check_rendered_email(rendered, expected):
     assert received == [tuple(part) for part in expected['parts']]
 
 
+def zip_archive(entries):
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, 'w') as target:
+        for entry, text in entries.items():
+            target.writestr(entry, text)
+    return archive.getvalue()
+
+
+def sign_request(text):
+    """A certificate for a PEM request and the new self-signed root that issued it."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    key, request = ec.generate_private_key(ec.SECP256R1()), x509.load_pem_x509_csr(text.encode())
+    name, now = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'fixture root')]), datetime.now(timezone.utc)
+
+    def issue(subject, public, authority):
+        certificate = x509.CertificateBuilder().subject_name(subject).issuer_name(name).public_key(public) \
+            .serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(days=1)).not_valid_after(now + timedelta(days=30)) \
+            .add_extension(x509.BasicConstraints(ca=authority, path_length=None), critical=True).sign(key, hashes.SHA256())
+        return certificate.public_bytes(serialization.Encoding.PEM).decode()
+    return {'certificate': issue(request.subject, request.public_key(), False), 'trustAnchor': issue(name, key.public_key(), True)}
+
+
+def zip_archive(entries):
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, 'w') as files:
+        for entry, text in entries.items():
+            files.writestr(entry, text)
+    return archive.getvalue()
+
+
+def png(color, side=80):
+    """A square PNG image of one color."""
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    rows = (b'\0' + bytes(color) * side) * side
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', side, side, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b'')
+
+
 def run_steps(team, fixture, steps, saved, called, token=None):
-    primary = team.client(fixture['client'], token)
+    # A first invocation of an agent waits for the start of the shared interpreter.
+    primary = team.client(fixture['client'], token, config=Config(read_timeout=120) if fixture['client'] == 'bedrock-agentcore' else None)
     clients = {fixture['client']: primary}
     if fixture.get('inject_host_prefix') is False:
         # Official host prefixes (for example MWAA "api.") cannot address loopback.
         primary.meta.config.inject_host_prefix = False
     for step in steps:
+        if 'control' in step:
+            response = team.control('POST', step['control'], substitute(step['args'], saved))
+            saved.update({name: lookup(response, path) for name, path in step.get('save', {}).items()})
+            for path, expected in step.get('expect', {}).items():
+                assert lookup(response, path) == substitute(expected, saved), (step['control'], response)
+            continue
+        if 'sign_csr' in step:
+            signed = sign_request(substitute(step['sign_csr'], saved))
+            saved.update({name: signed[path] for name, path in step['save'].items()})
+            continue
+        if 'pack' in step:
+            for name, content in step['pack'].items():
+                saved[name] = gzip.compress(content.encode()) if isinstance(content, str) else zip_archive(content)
+            continue
+        if 'put_zip' in step:
+            url = substitute(step['put_zip'], saved)
+            assert url.startswith(team.endpoint + '/'), url
+            put = urllib.request.Request(url, data=zip_archive(step['entries']), method='PUT', headers={'X-Simulator-Token': token or team.token})
+            with urllib.request.urlopen(put, timeout=5) as response:
+                assert response.status == 200, response.status
+            continue
         name = step.get('client', fixture['client'])
         if name not in clients:
             config = None
@@ -118,7 +204,9 @@ def run_steps(team, fixture, steps, saved, called, token=None):
                 assert time.monotonic() < expires, f"{name}.{step['op']} did not reach {step['until']}"
                 time.sleep(0.25)
                 response = getattr(client, step['op'])(**args)
-        if client is primary:
+        # A step that names the fixture's own client calls an operation that EC2
+        # serves outside the catalog.
+        if client is primary and 'client' not in step:
             called.add(operation)
         if 'cur_delivery' in step:
             from cost_explorer import check_cur_delivery
@@ -165,13 +253,15 @@ def main(selected=None):
     advisor = [f for f in fixtures if f.stem == 'trustedadvisor']
     optimizer = [f for f in fixtures if f.stem == 'compute-optimizer']
     artifact = [f for f in fixtures if f.stem == 'artifact']
+    fabric = [f for f in fixtures if f.stem == 'appfabric']
     # A Bytes usage budget measures every visible S3 object of the team, so the
     # objects other fixtures keep until their cleanup would change its spend.
     budgets = [f for f in fixtures if f.stem == 'budgets']
     # ACM creates its own Private CA in the shared team before the Private CA
     # fixture verifies its cleanup. Isolate ACM when both fixtures are selected.
     acm = [f for f in fixtures if f.stem == 'acm' and any(p.stem == 'acm-pca' for p in fixtures)]
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in artifact and f not in budgets and f not in guru and f not in acm]
+    supplied = [f for f in fixtures if 'operator_file' in json.loads(f.read_text())]
+    own = [f for f in fixtures if f not in supplied and f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in artifact and f not in fabric and f not in budgets and f not in guru and f not in acm]
     # A team can own only one organization. Keep each fixture that creates
     # one as a prerequisite (FMS, Serverless Application Repository) apart
     # from Organizations and from each other through restart and cleanup.
@@ -183,7 +273,13 @@ def main(selected=None):
         # SWF holds a decision across restart. Other fixtures can exhaust
         # its 60-second deadline before the team comes back up.
         holds_task = any('taskToken' in step.get('args', {}) for step in data.get('after_restart', []))
-        if creates_org or holds_task:
+        if 'operator_file' in data:
+            # Synthetic data only the operator supplies; team B starts without it.
+            with tempfile.TemporaryDirectory(prefix='tcsim-operator-') as directory:
+                path = Path(directory) / 'data.json'
+                path.write_text(json.dumps(data['operator_file']['content']))
+                run_group([fixture], (data['operator_file']['flag'], str(path)))
+        elif creates_org or holds_task or data.get('own_team'):
             run_group([fixture])
         else:
             shared.append(fixture)
@@ -228,6 +324,16 @@ def main(selected=None):
         from artifact_documents import documents_flags
         with documents_flags() as flags:
             run_group(artifact, flags)
+    for fixture in supplied:
+        operator_file = json.loads(fixture.read_text())['operator_file']
+        with tempfile.TemporaryDirectory(prefix='tcsim-operator-') as directory:
+            path = Path(directory) / 'records.json'
+            path.write_text(json.dumps(operator_file['content']))
+            run_group([fixture], (operator_file['flag'], str(path)))
+    if fabric:
+        from appfabric_destinations import tenants_flags
+        with tenants_flags() as flags:
+            run_group(fabric, flags)
     bedrock = [p for p in shared if p.stem == 'bedrock']
     # Config snapshots the whole team, including resources that other
     # fixtures deliberately keep until the shared restart.
@@ -264,6 +370,16 @@ def run_group(fixtures, owner_flags=()):
                     # Timestamps inside the documented ingestion window, and one outside it.
                     now = int(time.time())
                     saved.update(now_seconds=now - 120, next_seconds=now - 60, stale_seconds=now - 8 * 24 * 3600)
+                if model == "groundstation":
+                    # A contact is reserved at most 7 days ahead of the clock.
+                    start = int(time.time()) + 24 * 3600
+                    saved.update(contact_start=start, contact_end=start + 600, contact_limit=start - 1)
+                if model == "detective":
+                    # The scope of an investigation is at least 3 hours.
+                    saved["scope_start"] = int(time.time()) - 4 * 3600
+                if model == "iot":
+                    now = int(time.time())
+                    saved.update(audit_start=now - 3600, audit_end=now + 24 * 3600)
                 first = fixture['steps'][0]
                 # Query services answer AccessDenied; JSON and REST services
                 # AccessDeniedException. A fixture names its code in "denied".
@@ -284,6 +400,11 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'application-autoscaling':
                     from application_autoscaling_metric_fixture import future_schedule, observe_target_tracking
                     saved['future_schedule'] = future_schedule()
+                if model == 'discovery':
+                    # No SDK operation registers an agent: the operator reports a synthetic one.
+                    saved['agent'] = a.control('POST', '/_simulator/v1/discovery/agents', {
+                        'hostName': 'discovery.example', 'ipAddress': '10.0.0.5', 'macAddress': '02:00:00:00:00:05',
+                        'version': '2.0.0', 'health': 'HEALTHY'})['agentId']
                 if model == 'mq':
                     # Credentials are generated for each run, never kept in the repository.
                     saved.update(password=secrets.token_urlsafe(16), password2=secrets.token_urlsafe(16))
@@ -293,7 +414,7 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'savingsplans':
                     from savings_plans import fixture_values
                     saved.update(fixture_values())
-                if model == 'acm':
+                if model in ('acm', 'ec2'):
                     from acm_certificates import fixture_values
                     saved.update(fixture_values())
                 if model == 'gamelift':
@@ -326,13 +447,31 @@ def run_group(fixtures, owner_flags=()):
                     # The runtime client cannot build a bot: the hook builds one with the models client.
                     from lex_conversation import fixture_values
                     saved.update(fixture_values(a))
+                if model == 'bedrock-agentcore':
+                    saved['package'] = zip_archive(fixture['package'])
                 if model == 'rds-data':
                     # The Data API secret is generated per run; no password sits in the fixture.
                     saved['secret_string'] = json.dumps({'username': 'admin', 'password': secrets.token_urlsafe(16)})
+                if model == 'sagemaker':
+                    # Rows for a training that is still running when the next step stops it.
+                    saved['long_training'] = '5,1\n' * 100000
+                if model == 'ebs':
+                    # Two blocks of the only size the direct APIs take, with their checksums.
+                    for name, block in (('a', b'a' * 524288), ('b', b'b' * 524288)):
+                        digest = hashlib.sha256(block).digest()
+                        saved.update({f'block_{name}': block, f'sum_{name}': base64.b64encode(digest).decode(),
+                                      f'linear_{name}': base64.b64encode(hashlib.sha256(digest).digest()).decode()})
+                if model == 'rekognition':
+                    # Plain generated colors and bytes stand for the images and the video; no picture is kept here.
+                    for name, content in (('team', png((255, 0, 0))), ('visitor', png((0, 0, 255))), ('clip', b'synthetic video')):
+                        saved.update({name: content, f'sum_{name}': hashlib.sha256(content).hexdigest()})
                 if model == 'tnb':
                     # CSAR archives built per run; see tnb_packages.py.
                     from tnb_packages import fixture_values
                     saved.update(fixture_values())
+                if model in ('ds', 'ds-data'):
+                    # Directory and trust passwords are generated for each run, never kept in the repository.
+                    saved.update(directory_password='Aa1' + secrets.token_hex(8), trust_password=secrets.token_hex(12))
                 if model == 'managedblockchain':
                     # Generated per run so no literal password sits in the fixture.
                     saved['admin_password'] = 'Aa1' + secrets.token_hex(6)
@@ -343,11 +482,20 @@ def run_group(fixtures, owner_flags=()):
                     # Buckets, role and synthetic DICOM objects built per run.
                     from healthimaging_import import fixture_values as imaging_values
                     saved.update(imaging_values(a))
-                if model == 'm2':
-                    # Runtime environments need a VPC, subnets and a security group in native EC2.
+                if model in ('m2', 'ec2'):
+                    # Runtime environments and EC2 endpoints need a VPC, subnets and a security group in native EC2.
                     from m2_environments import network
                     net = network(a)
                     saved.update(m2_vpc=net['vpc'], m2_subnet_a=net['subnets'][0], m2_subnet_b=net['subnets'][1], m2_group=net['group'])
+                if model == 'vpc-lattice':
+                    # A target group registers a native Lambda function.
+                    from vpc_lattice_request import make_function
+                    saved['function'] = make_function(a)
+                if model == 'inspector2':
+                    # Lambda standard scanning reads the package metadata in a native function's ZIP.
+                    from vpc_lattice_request import make_function
+                    saved['function'] = make_function(a, 'inspected', 'inspected-role', {
+                        'requirements.txt': 'flask==2.2.0\n', 'demo-1.4.dist-info/METADATA': 'Metadata-Version: 2.1\nName: demo\nVersion: 1.4\n'})
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 if model == 'application-autoscaling':
                     observe_target_tracking(a, saved['table'], saved['table_id'], saved['metric_namespace'], saved['metric_name'])

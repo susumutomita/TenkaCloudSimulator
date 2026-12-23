@@ -687,23 +687,15 @@ var (
 // redshiftRefuse rejects members the bounded cluster record cannot honour. A
 // password or secret is refused rather than accepted and dropped.
 func redshiftRefuse(input map[string]any) error {
-	for _, member := range []string{"MasterUserPassword", "ManageMasterPassword", "MasterPasswordSecretKmsKeyId"} {
-		if _, ok := input[member]; ok {
-			return invalid("The simulator never stores passwords, tokens or secrets: omit %s and create the cluster without one.", member)
-		}
+	if err := redshiftOmit(input, redshiftNoPassword, "MasterUserPassword", "ManageMasterPassword", "MasterPasswordSecretKmsKeyId"); err != nil {
+		return err
 	}
-	for _, member := range []string{"Port", "ElasticIp"} {
-		if _, ok := input[member]; ok {
-			return invalid("%s configures a network address or listener. None exists in the simulator, so it is not stored.", member)
-		}
+	if err := redshiftOmit(input, redshiftNoListener, "Port", "ElasticIp"); err != nil {
+		return err
 	}
-	for _, member := range []string{"ClusterSecurityGroups", "HsmClientCertificateIdentifier", "HsmConfigurationIdentifier", "SnapshotScheduleIdentifier", "AdditionalInfo",
-		"LoadSampleData", "RedshiftIdcApplicationArn", "CatalogName", "AvailabilityZoneRelocation", "AquaConfigurationStatus", "NewClusterIdentifier"} {
-		if _, ok := input[member]; ok {
-			return invalid("%s is not supported by the simulator: it needs a resource or behavior the stored cluster does not provide.", member)
-		}
-	}
-	return nil
+	return redshiftOmit(input, "is not supported by the simulator: it needs a resource or behavior the stored cluster does not provide.",
+		"ClusterSecurityGroups", "HsmClientCertificateIdentifier", "HsmConfigurationIdentifier", "SnapshotScheduleIdentifier", "AdditionalInfo",
+		"LoadSampleData", "RedshiftIdcApplicationArn", "CatalogName", "AvailabilityZoneRelocation", "AquaConfigurationStatus", "NewClusterIdentifier")
 }
 
 // redshiftNodes stores ClusterType as the node count it implies: a
@@ -801,12 +793,8 @@ func redshiftCreateCluster(input map[string]any) error {
 	if !redshiftClusterPattern.MatchString(name) || strings.HasSuffix(name, "-") || strings.Contains(name, "--") {
 		return invalid("ClusterIdentifier must be 1 to 63 lowercase letters, digits or hyphens, start with a letter and neither end with a hyphen nor contain two consecutive hyphens.")
 	}
-	user, _ := input["MasterUsername"].(string)
-	if !redshiftUserPattern.MatchString(user) || user == "public" {
-		return invalid("MasterUsername must be 1 to 128 lowercase letters, digits or _+.@- characters, start with a letter and not be public.")
-	}
-	if database, ok := input["DBName"].(string); ok && !redshiftDatabasePattern.MatchString(database) {
-		return invalid("DBName must be 1 to 64 lowercase letters or digits.")
+	if err := redshiftLogin(input, "MasterUsername", "DBName"); err != nil {
+		return err
 	}
 	if err := redshiftNodes(input, true); err != nil {
 		return err

@@ -219,6 +219,7 @@ async function panel() {
     if (name === 'react') return react;
     if (name === './firewall-manager.mjs') return helpers;
     if (name === './i18n.jsx') return {useLocale: () => ({t: english => english})};
+    if (name === './selectable-table.jsx') return {__esModule: true, default: 'table'};
     assert.match(name, /^@cloudscape-design\/components\/[a-z-]+$/);
     return {__esModule: true, default: name.split('/').pop()};
   }, module, module.exports);
@@ -243,7 +244,7 @@ async function panel() {
     pending,
     async answer(operation, body) { take(operation).answer(body); await settle(); },
     async fail(operation, error) { take(operation).fail(error); await settle(); },
-    async select(id) { find(render(), node => node.type === 'table' && node.props.selectionType)[0].props.onSelectionChange({detail: {selectedItems: [{id}]}}); await settle(); },
+    async select(id) { find(render(), node => node.type === 'table' && node.props.rowName)[0].props.onSelectionChange({detail: {selectedItems: [{id}]}}); await settle(); },
     async refresh() { find(render(), node => node.type === 'button' && label(node) === 'Refresh')[0].props.onClick(); await settle(); },
     selectedPolicy() {
       const item = find(render(), node => node.type === 'key-value-pairs').flatMap(node => node.props.items).find(entry => entry.label === 'Selected policy');

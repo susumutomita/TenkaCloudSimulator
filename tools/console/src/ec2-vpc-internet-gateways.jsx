@@ -9,7 +9,7 @@ import Input from '@cloudscape-design/components/input';
 import Modal from '@cloudscape-design/components/modal';
 import Pagination from '@cloudscape-design/components/pagination';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {changeInternetGatewayAttachment,createInternetGateway,deleteInternetGateway,describeInternetGateways,
   internetGatewayError,validInternetGatewayName,validInternetGatewayVPC} from './ec2-internet-gateways.mjs';
@@ -99,10 +99,9 @@ export default function VPCInternetGateways({request,region,acquireWrite,writeBl
   }[view?.status];
   function edit(kind) {setDialog({scope,kind,value:'',row:kind==='create'?null:selection});}
   return <SpaceBetween size="s">
-    <Table trackBy="id" selectionType="single" selectedItems={selection?[selection]:[]}
-      ariaLabels={{tableLabel:t('Regional internet gateways','リージョンのインターネットゲートウェイ'),
-        selectionGroupLabel:t('Select an internet gateway','インターネットゲートウェイを選択'),
-        itemSelectionLabel:(_,item)=>t('Select gateway ','ゲートウェイを選択: ')+item.id}}
+    <SelectableTable label={t('Select an internet gateway','インターネットゲートウェイを選択')} rowName={item=>t('Select gateway ','ゲートウェイを選択: ')+item.id}
+      trackBy="id" selectedItems={selection?[selection]:[]}
+      ariaLabels={{tableLabel:t('Regional internet gateways','リージョンのインターネットゲートウェイ')}}
       onSelectionChange={({detail})=>{if(ready&&!writeBlocked)setSelected(detail.selectedItems[0]??null);}}
       loading={loading||writing} loadingText={writing?t('Verifying saved state','保存状態を確認中'):t('Loading internet gateways','インターネットゲートウェイを読み込み中')}
       items={rows.slice((currentPage-1)*pageSize,currentPage*pageSize)}

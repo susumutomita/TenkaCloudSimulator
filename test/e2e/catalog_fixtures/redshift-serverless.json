@@ -1,0 +1,36 @@
+{
+ "client": "redshift-serverless",
+ "steps": [
+  {"op": "create_namespace", "args": {"namespaceName": "fixture-ns", "adminUsername": "owner", "dbName": "sales", "logExports": ["userlog"], "tags": [{"key": "team", "value": "a"}]}, "save": {"namespace": "namespace.namespaceArn"}, "expect": {"namespace.status": "AVAILABLE", "namespace.dbName": "sales", "namespace.adminUsername": "owner"}},
+  {"op": "create_namespace", "args": {"namespaceName": "fixture-ns"}, "error": "ConflictException", "status": 400},
+  {"op": "create_namespace", "args": {"namespaceName": "fixture-managed", "manageAdminPassword": true}, "error": "ValidationException", "status": 400},
+  {"op": "update_namespace", "args": {"namespaceName": "fixture-ns", "iamRoles": ["arn:aws:iam::000000000000:role/warehouse"], "defaultIamRoleArn": "arn:aws:iam::000000000000:role/warehouse"}, "expect": {"namespace.iamRoles": ["arn:aws:iam::000000000000:role/warehouse"]}},
+  {"op": "get_namespace", "args": {"namespaceName": "fixture-ns"}, "expect": {"namespace.namespaceArn": "${namespace}", "namespace.logExports": ["userlog"], "namespace.defaultIamRoleArn": "arn:aws:iam::000000000000:role/warehouse"}},
+  {"op": "list_namespaces", "args": {"maxResults": 1}, "expect": {"namespaces#count": 1}},
+  {"op": "create_workgroup", "args": {"workgroupName": "fixture-wg", "namespaceName": "fixture-ns", "baseCapacity": 8, "configParameters": [{"parameterKey": "query_group", "parameterValue": "fixture"}]}, "save": {"workgroup": "workgroup.workgroupArn"}, "expect": {"workgroup.status": "AVAILABLE", "workgroup.baseCapacity": 8, "workgroup.publiclyAccessible": false}},
+  {"op": "create_workgroup", "args": {"workgroupName": "fixture-second", "namespaceName": "fixture-ns"}, "error": "ConflictException", "status": 400},
+  {"op": "create_workgroup", "args": {"workgroupName": "fixture-second", "namespaceName": "fixture-absent"}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "delete_namespace", "args": {"namespaceName": "fixture-ns"}, "error": "ConflictException", "status": 400},
+  {"op": "update_workgroup", "args": {"workgroupName": "fixture-wg", "baseCapacity": 32}, "expect": {"workgroup.baseCapacity": 32}},
+  {"op": "update_workgroup", "args": {"workgroupName": "fixture-wg", "port": 5439}, "error": "ValidationException", "status": 400},
+  {"op": "get_workgroup", "args": {"workgroupName": "fixture-wg"}, "expect": {"workgroup.workgroupArn": "${workgroup}", "workgroup.configParameters": [{"parameterKey": "query_group", "parameterValue": "fixture"}]}},
+  {"op": "list_workgroups", "args": {"maxResults": 1}, "expect": {"workgroups#count": 1}},
+  {"op": "tag_resource", "args": {"resourceArn": "${workgroup}", "tags": [{"key": "stage", "value": "dev"}, {"key": "drop", "value": "me"}]}},
+  {"op": "untag_resource", "args": {"resourceArn": "${workgroup}", "tagKeys": ["drop"]}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${workgroup}"}, "expect": {"tags": [{"key": "stage", "value": "dev"}]}},
+  {"op": "get_credentials", "args": {"workgroupName": "fixture-wg"}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [
+  {"op": "get_workgroup", "args": {"workgroupName": "fixture-wg"}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "list_namespaces", "args": {}, "expect": {"namespaces#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "get_workgroup", "args": {"workgroupName": "fixture-wg"}, "expect": {"workgroup.workgroupArn": "${workgroup}", "workgroup.baseCapacity": 32}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${namespace}"}, "expect": {"tags": [{"key": "team", "value": "a"}]}}
+ ],
+ "cleanup": [
+  {"op": "delete_workgroup", "args": {"workgroupName": "fixture-wg"}, "expect": {"workgroup.status": "DELETING"}},
+  {"op": "delete_namespace", "args": {"namespaceName": "fixture-ns"}, "expect": {"namespace.status": "DELETING"}},
+  {"op": "get_namespace", "args": {"namespaceName": "fixture-ns"}, "error": "ResourceNotFoundException", "status": 400}
+ ]
+}

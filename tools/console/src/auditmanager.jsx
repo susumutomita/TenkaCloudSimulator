@@ -8,11 +8,12 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {createAudit} from './auditmanager.mjs';
 
-// Assessments, their manual evidence, the report selection and report records,
+// Assessments, their evidence, the report selection and report records,
 // through the native Audit Manager API. Controls, frameworks and assessments
 // are created with an SDK or the API reference.
 export default function AuditManager({region, request}) {
@@ -35,11 +36,12 @@ export default function AuditManager({region, request}) {
     'report-name': t('A report name has 1 to 300 letters, digits, hyphens, underscores or periods.', 'レポート名は英数字、ハイフン、アンダースコア、ピリオドの 1〜300 文字です。'),
     'evidence-text': t('Enter 1 to 1,000 characters of evidence text.', 'エビデンスのテキストを 1〜1,000 文字で入力してください。')};
   const failed = message => message && <Alert type="error">{message}</Alert>;
-  return <Container header={<Header variant="h2" description={t('Manual evidence and JSON reports only: nothing is collected automatically. A report is written to the assessment\'s S3 destination.', '手動エビデンスと JSON レポートのみです。自動収集は行いません。レポートは評価の S3 送信先に書き込みます。')}
+  return <Container header={<Header variant="h2" description={t('Evidence is what you add and the CloudTrail events of this Region that a control maps. Nothing is collected from other services. A report is a JSON document in the assessment\'s S3 destination.', 'エビデンスは、手動で追加したものと、コントロールが指定するこのリージョンの CloudTrail イベントです。ほかのサービスからは収集しません。レポートは評価の S3 送信先に書き込む JSON 文書です。')}
     actions={<Button iconName="refresh" disabled={busy} onClick={() => { audit.loadAssessments(); audit.loadReports(); if (state.selected) audit.select(state.selected); }}>{t('Refresh', '更新')}</Button>}>{t('Assessments and reports', '評価とレポート')}</Header>}>
     <SpaceBetween size="m">
       {failed(assessments.error)}
-      <Table variant="embedded" items={assessments.rows} trackBy="id" loading={assessments.loading} loadingText={t('Loading', '読み込み中')} selectionType="single"
+      <SelectableTable label={t('Assessments', '評価')} rowName={row => row.name + ' ' + row.id}
+        variant="embedded" items={assessments.rows} trackBy="id" loading={assessments.loading} loadingText={t('Loading', '読み込み中')}
         selectedItems={assessments.rows.filter(row => row.id === state.selected)} onSelectionChange={({detail: change}) => select(change.selectedItems[0]?.id || '')}
         header={<Header variant="h3" counter={'(' + assessments.rows.length + ')'}>{t('Assessments', '評価')}</Header>} empty={t('No assessments in this Region.', 'このリージョンに評価はありません。')}
         columnDefinitions={[
@@ -56,7 +58,8 @@ export default function AuditManager({region, request}) {
           {id: 'status', header: t('Status', 'ステータス'), minWidth: 140, cell: row => row.status},
           {id: 'evidence', header: t('Evidence', 'エビデンス'), minWidth: 110, cell: row => row.evidence},
           {id: 'selected', header: t('In report', 'レポート対象'), minWidth: 120, cell: row => row.selected}]}/>}
-      {state.selected && <Table variant="embedded" items={detail.folders} trackBy="id" loading={detail.loading} loadingText={t('Loading', '読み込み中')} selectionType="single"
+      {state.selected && <SelectableTable label={t('Evidence folders', 'エビデンスフォルダー')} rowName={row => row.name + ' ' + row.controlName}
+        variant="embedded" items={detail.folders} trackBy="id" loading={detail.loading} loadingText={t('Loading', '読み込み中')}
         selectedItems={detail.folders.filter(row => row.id === folder.id)} onSelectionChange={({detail: change}) => audit.openFolder(change.selectedItems[0]?.id || '')}
         header={<Header variant="h3" counter={'(' + detail.folders.length + ')'}>{t('Evidence folders', 'エビデンスフォルダー')}</Header>} empty={t('No evidence yet.', 'エビデンスはまだありません。')}
         columnDefinitions={[
@@ -74,7 +77,7 @@ export default function AuditManager({region, request}) {
         columnDefinitions={[
           {id: 'time', header: t('Time', '日時'), minWidth: 220, cell: row => row.time},
           {id: 'source', header: t('Data source', 'データソース'), minWidth: 130, cell: row => row.source},
-          {id: 'content', header: t('Text or S3 URI', 'テキストまたは S3 URI'), minWidth: 320, cell: row => <span style={{overflowWrap: 'anywhere', whiteSpace: 'pre-wrap'}}>{row.content}</span>},
+          {id: 'content', header: t('Text, S3 URI or event', 'テキスト、S3 URI、イベント'), minWidth: 320, cell: row => <span style={{overflowWrap: 'anywhere', whiteSpace: 'pre-wrap'}}>{row.content}</span>},
           {id: 'selected', header: t('In report', 'レポート対象'), minWidth: 120, cell: row => row.selected ? t('Yes', 'はい') : t('No', 'いいえ')}]}/>}
       {ready && <SpaceBetween size="s">
         {active && <FormField label={t('Control for new evidence', 'エビデンスを追加するコントロール')}><Select selectedOption={control} options={options} disabled={busy} placeholder={t('Choose a control', 'コントロールを選択')} onChange={({detail: change}) => setControl(change.selectedOption)}/></FormField>}

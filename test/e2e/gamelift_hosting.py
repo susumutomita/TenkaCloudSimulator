@@ -88,7 +88,8 @@ def main():
             rest = gl.list_compute(FleetId=fleet_id, Limit=2, NextToken=first['NextToken'])
             assert [c['ComputeName'] for c in first['ComputeList'] + rest['ComputeList']] == ['box-1', 'box-2', 'box-3'] and 'NextToken' not in rest
             refused(gl.delete_location, 'InvalidRequestException', LocationName='custom-home-lab')
-            refused(gl.create_game_session, 'UnknownOperationException', FleetId=fleet_id, MaximumPlayerSessionCount=2)
+            # No game server process has been reported, so no session can be hosted.
+            refused(gl.create_game_session, 'FleetCapacityExceededException', FleetId=fleet_id, Location='custom-home-lab', MaximumPlayerSessionCount=2)
 
             # Team B shares no state with team A.
             other = b.client('gamelift')

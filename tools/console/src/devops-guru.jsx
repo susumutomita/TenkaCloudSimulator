@@ -11,6 +11,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {collectPages, collectionContent, collectionPath, collectionUpdate, detailLoader, errorText, feedbackOptions, guruRequest, insightQuery, insightRows,
   pageTokens, parseBody, severityType, splitNames, statusType, when, writeTarget} from './devops-guru.mjs';
@@ -163,7 +164,7 @@ function InsightsSection({call, t}) {
         <FormField label={t('Type', '種類')}><Select disabled={writing} selectedOption={typeOptions.find(o => o.value === type)} options={typeOptions} onChange={({detail}) => setType(detail.selectedOption.value)}/></FormField>
         <FormField label={t('Status', 'ステータス')}><Select disabled={writing} selectedOption={statusOptions.find(o => o.value === status)} options={statusOptions} onChange={({detail}) => setStatus(detail.selectedOption.value)}/></FormField>
       </SpaceBetween>
-      <Table items={rows} loading={listBusy} selectionType="single" selectedItems={chosen} trackBy="id"
+      <SelectableTable label={t('Insights', 'インサイト')} rowName={item => item.name + ' ' + item.id} items={rows} loading={listBusy} selectedItems={chosen} trackBy="id"
         isItemDisabled={() => writing} onSelectionChange={({detail}) => select(detail.selectedItems)}
         empty={<Box textAlign="center">{t('No insights', 'インサイトはありません')}</Box>}
         columnDefinitions={[

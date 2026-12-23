@@ -185,7 +185,7 @@ with tempfile.TemporaryDirectory(prefix="elb-sdk-") as directory:
         assert lb["State"]["Code"] == "active" and lb["Type"] == "application" and lb["DNSName"].endswith(".elb.simulator.invalid")
         assert elb.create_load_balancer(Name="team-web", Subnets=list(reversed(subnets)), SecurityGroups=[security_group])["LoadBalancers"][0]["LoadBalancerArn"] == lb["LoadBalancerArn"]
         error("DuplicateLoadBalancerName", lambda: elb.create_load_balancer(Name="team-web", Scheme="internal", **placement))
-        error("InvalidConfigurationRequest", lambda: elb.create_load_balancer(Name="network", Type="network", **placement))
+        error("InvalidConfigurationRequest", lambda: elb.create_load_balancer(Name="gateway", Type="gateway", **placement))
         error("InvalidConfigurationRequest", lambda: elb.create_target_group(Name="instances", Protocol="HTTP", Port=80, VpcId="vpc-12345678"))
         # A generous health timeout keeps slow CI sandboxes from turning a
         # mismatch into a timeout; the native tests cover Target.Timeout.

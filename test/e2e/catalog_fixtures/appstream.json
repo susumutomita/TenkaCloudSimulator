@@ -1,5 +1,9 @@
 {
  "client": "appstream",
+ "not_exercised": {
+  "CreateStreamingURL": "No fleet instance ever runs, so every request that passes the checks answers ResourceNotAvailableException; the steps check that answer.",
+  "ExpireSession": "No streaming session ever exists, so every request answers ResourceNotFoundException; the steps check that answer."
+ },
  "steps": [
   {
    "op": "create_stack",
@@ -285,9 +289,20 @@
    "op": "start_fleet",
    "args": {
     "Name": "kiosk-fleet"
+   }
+  },
+  {
+   "op": "describe_fleets",
+   "args": {
+    "Names": [
+     "kiosk-fleet"
+    ]
    },
-   "error": "UnknownOperationException",
-   "status": 501
+   "expect": {
+    "Fleets[0].State": "STOPPED",
+    "Fleets[0].FleetErrors[0].ErrorCode": "FLEET_INSTANCE_PROVISIONING_FAILURE",
+    "Fleets[0].ComputeCapacityStatus.Running": 0
+   }
   },
   {
    "op": "create_streaming_url",
@@ -296,8 +311,34 @@
     "FleetName": "kiosk-fleet",
     "UserId": "user1"
    },
-   "error": "UnknownOperationException",
-   "status": 501
+   "error": "ResourceNotAvailableException",
+   "status": 400
+  },
+  {
+   "op": "expire_session",
+   "args": {
+    "SessionId": "fixture-session"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 400
+  },
+  {
+   "op": "stop_fleet",
+   "args": {
+    "Name": "kiosk-fleet"
+   }
+  },
+  {
+   "op": "describe_fleets",
+   "args": {
+    "Names": [
+     "kiosk-fleet"
+    ]
+   },
+   "expect": {
+    "Fleets[0].State": "STOPPED",
+    "Fleets[0].FleetErrors": []
+   }
   },
   {
    "op": "create_user",

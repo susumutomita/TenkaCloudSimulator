@@ -1,4 +1,5 @@
 // Requests and view state of the Amazon Managed Grafana workspace panel.
+import {labelText} from './amp-workspace.mjs';
 
 export const grafanaWorkspaceOperations = ['ListPermissions', 'UpdatePermissions', 'DescribeWorkspaceConfiguration', 'UpdateWorkspaceConfiguration', 'ListVersions'];
 export const grafanaRoles = ['ADMIN', 'EDITOR', 'VIEWER'];
@@ -100,6 +101,35 @@ export async function updatePermission(request, region, id, action, role, type, 
   const output = await send(request, region, 'PATCH', workspacePath(id, '/permissions'), {updateInstructionBatch: [{action, role, users: [{id: String(user).trim(), type}]}]}, signal);
   if (!Array.isArray(output.errors)) throw Error('Invalid workspace permission response.');
   if (output.errors.length) throw Error(typeof output.errors[0]?.message === 'string' && output.errors[0].message ? output.errors[0].message : 'The permission update was refused.');
+}
+
+// Time ranges of the metrics panel in minutes, each with a step in seconds
+// that stays below the 300 points the simulator evaluates for one panel.
+export const grafanaPanelRanges = [{minutes: 15, step: 15}, {minutes: 60, step: 30}, {minutes: 360, step: 120}, {minutes: 1440, step: 300}];
+
+// Reads one panel of the simulator's own local path, which is not the Grafana
+// HTTP API. A line has the finite values only; latest keeps the text of the
+// newest value, so NaN and infinities stay visible beside the chart.
+export async function readPanel(request, region, id, {user, prometheus, query, range}, now, signal) {
+  if (!workspaceId.test(id)) throw Error('Invalid workspace ID.');
+  const end = Math.floor(now / 1000), start = end - range.minutes * 60;
+  const input = new URLSearchParams({workspaceId: id, userId: user.trim(), prometheusWorkspaceId: prometheus.trim(), query, start, end, step: range.step});
+  const output = await send(request, region, 'GET', '/_grafana/panel?' + input, null, signal);
+  if (!Array.isArray(output.series)) throw Error('Invalid panel response.');
+  const series = output.series.map(({labels, points}) => {
+    const [seconds, latest] = points.at(-1);
+    return {title: labelText(labels), latest, at: new Date(seconds * 1000).toISOString(),
+      data: points.map(([x, y]) => ({x: new Date(x * 1000), y: Number(y)})).filter(point => Number.isFinite(point.y))};
+  });
+  return {series, role: output.role, domain: [new Date(start * 1000), new Date(end * 1000)]};
+}
+
+// What an empty chart says. No series does not mean no samples: a filter such
+// as up == 0 drops every one of them while all targets are healthy.
+export function emptyPanelText(series, t) {
+  return series.length
+    ? t('The query has values in this time range, but all are NaN or infinite and cannot be drawn', 'この時間範囲に値はありますが、すべて NaN または無限大のため描画できません')
+    : t('The query returned no series in this time range', 'この時間範囲でクエリが返した系列はありません');
 }
 
 // Runs one task at a time: starting another aborts the previous one, and a

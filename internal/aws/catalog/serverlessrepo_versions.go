@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -19,10 +20,10 @@ import (
 // Application versions of the Serverless Application Repository. A version is
 // the semantic version, the creation time, an optional source code URL and the
 // ParameterDefinitions and RequiredCapabilities the simulator derives from the
-// submitted template, and the nested applications the template names
-// (dependencies, see serverlessrepo_sharing.go). The template body is
-// validated and reduced to those members; it is not kept, and nothing deploys
-// it.
+// submitted template, the nested applications the template names
+// (dependencies, see serverlessrepo_sharing.go) and the template itself, which
+// serverlessrepo_templates.go hands to the local CloudFormation. Publishing a
+// version deploys nothing.
 const sarSchema = `
 CREATE TABLE IF NOT EXISTS aws_sar_versions(
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,6 +68,7 @@ var (
 )
 
 type sarTemplate struct {
+	body         string
 	parameters   []any
 	capabilities []any
 	dependencies []any
@@ -156,7 +158,7 @@ func sarParseTemplate(body string) (*sarTemplate, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &sarTemplate{parameters: []any{}, capabilities: sarCapabilities(types, resources), dependencies: dependencies}
+	out := &sarTemplate{body: body, parameters: []any{}, capabilities: sarCapabilities(types, resources), dependencies: dependencies}
 	declared := []string{}
 	definitions := map[string]map[string]any{}
 	if node, sent := sections["Parameters"]; sent {
@@ -476,8 +478,8 @@ func (q *request) sarInsert(tx *sql.Tx, application string, t *sarTemplate) (sar
 	if v.sourceURL != "" {
 		source = v.sourceURL
 	}
-	if _, err := tx.ExecContext(q.ctx, "INSERT INTO aws_sar_versions(application, semver, created, source_code_url, parameters, capabilities, dependencies) VALUES(?,?,?,?,?,?,?)",
-		application, v.semver, v.created, source, string(parameters), string(capabilities), string(dependencies)); err != nil {
+	if _, err := tx.ExecContext(q.ctx, "INSERT INTO aws_sar_versions(application, semver, created, source_code_url, parameters, capabilities, dependencies, template) VALUES(?,?,?,?,?,?,?,?)",
+		application, v.semver, v.created, source, string(parameters), string(capabilities), string(dependencies), t.body); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return v, &fault{kind: "conflict", message: "Version " + v.semver + " of this application already exists."}
 		}
@@ -529,22 +531,35 @@ func (q *request) sarApplication() (map[string]any, error) {
 	}
 }
 
-// sarAttach adds the named version, or the most recently created one, to an
-// application document.
-func (q *request) sarAttach(out map[string]any, arn, semver string) error {
+// sarReader is satisfied by both a database handle and a transaction.
+type sarReader interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+// sarFind returns the named version of an application or, without a name, the
+// most recently created one: sql.ErrNoRows when the application has none.
+func (q *request) sarFind(db sarReader, arn, semver string) (sarVersion, error) {
 	query := "SELECT " + sarColumns + " FROM aws_sar_versions WHERE application=? ORDER BY id DESC LIMIT 1"
 	args := []any{arn}
 	if semver != "" {
 		query = "SELECT " + sarColumns + " FROM aws_sar_versions WHERE application=? AND semver=?"
 		args = append(args, semver)
 	}
-	v, err := sarScan(q.e.store.db.QueryRowContext(q.ctx, query, args...))
-	switch {
-	case errors.Is(err, sql.ErrNoRows) && semver != "":
-		return q.missingResource("version", semver, "Version "+semver+" of this application does not exist.")
-	case errors.Is(err, sql.ErrNoRows):
+	v, err := sarScan(db.QueryRowContext(q.ctx, query, args...))
+	if errors.Is(err, sql.ErrNoRows) && semver != "" {
+		err = q.missingResource("version", semver, "Version "+semver+" of this application does not exist.")
+	}
+	return v, err
+}
+
+// sarAttach adds the named version, or the most recently created one, to an
+// application document.
+func (q *request) sarAttach(out map[string]any, arn, semver string) error {
+	v, err := q.sarFind(q.e.store.db, arn, semver)
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil
-	case err != nil:
+	}
+	if err != nil {
 		return err
 	}
 	out["Version"] = q.sarVersionOutput("Version", v)

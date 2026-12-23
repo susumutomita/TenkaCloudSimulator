@@ -1,0 +1,36 @@
+{
+ "client": "arc-zonal-shift",
+ "steps": [
+  {"op": "list_managed_resources", "args": {}, "expect": {"items#count": 0}},
+  {"client": "ec2", "op": "create_vpc", "args": {"CidrBlock": "10.42.0.0/16"}, "save": {"vpc": "Vpc.VpcId"}},
+  {"client": "ec2", "op": "create_subnet", "args": {"VpcId": "${vpc}", "CidrBlock": "10.42.1.0/24", "AvailabilityZone": "us-east-1a"}, "save": {"subnet_a": "Subnet.SubnetId"}},
+  {"client": "ec2", "op": "create_subnet", "args": {"VpcId": "${vpc}", "CidrBlock": "10.42.2.0/24", "AvailabilityZone": "us-east-1c"}, "save": {"subnet_c": "Subnet.SubnetId"}},
+  {"client": "ec2", "op": "create_security_group", "args": {"GroupName": "zonal-shift", "Description": "zonal shift", "VpcId": "${vpc}"}, "save": {"group": "GroupId"}},
+  {"client": "elbv2", "op": "create_load_balancer", "args": {"Name": "zonal-shift", "Subnets": ["${subnet_a}", "${subnet_c}"], "SecurityGroups": ["${group}"]}, "save": {"alb": "LoadBalancers[0].LoadBalancerArn"}},
+  {"op": "list_managed_resources", "args": {}, "expect": {"items#count": 1, "items[0].arn": "${alb}", "items[0].name": "zonal-shift", "items[0].availabilityZones": ["use1-az1", "use1-az3"], "items[0].zonalAutoshiftStatus": "DISABLED"}},
+  {"op": "start_zonal_shift", "args": {"resourceIdentifier": "${alb}", "awayFrom": "use1-az2", "expiresIn": "2h", "comment": "no such zone"}, "error": "ValidationException", "status": 400},
+  {"op": "start_zonal_shift", "args": {"resourceIdentifier": "${alb}", "awayFrom": "use1-az1", "expiresIn": "2h", "comment": "drill"}, "save": {"shift": "zonalShiftId"}, "expect": {"status": "ACTIVE", "resourceIdentifier": "${alb}"}},
+  {"op": "start_zonal_shift", "args": {"resourceIdentifier": "${alb}", "awayFrom": "use1-az3", "expiresIn": "2h", "comment": "second"}, "error": "ConflictException", "status": 409},
+  {"op": "get_managed_resource", "args": {"resourceIdentifier": "${alb}"}, "expect": {"appliedWeights": {"use1-az1": 0.0, "use1-az3": 1.0}, "zonalShifts[0].appliedStatus": "APPLIED", "zonalShifts[0].zonalShiftId": "${shift}"}},
+  {"op": "update_zonal_shift", "args": {"zonalShiftId": "${shift}", "comment": "longer drill", "expiresIn": "72h"}, "expect": {"comment": "longer drill", "status": "ACTIVE"}},
+  {"op": "cancel_zonal_shift", "args": {"zonalShiftId": "${shift}"}, "expect": {"status": "CANCELED"}},
+  {"op": "start_zonal_shift", "args": {"resourceIdentifier": "${alb}", "awayFrom": "use1-az3", "expiresIn": "1h", "comment": "kept"}, "save": {"kept": "zonalShiftId"}},
+  {"op": "list_zonal_shifts", "args": {"status": "ACTIVE", "resourceIdentifier": "${alb}"}, "expect": {"items#count": 1, "items[0].zonalShiftId": "${kept}"}}
+ ],
+ "isolation": [
+  {"op": "list_zonal_shifts", "args": {}, "expect": {"items#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "get_managed_resource", "args": {"resourceIdentifier": "${alb}"}, "expect": {"appliedWeights": {"use1-az1": 1.0, "use1-az3": 0.0}, "zonalShifts#count": 1}},
+  {"op": "list_zonal_shifts", "args": {}, "expect": {"items#count": 2}}
+ ],
+ "cleanup": [
+  {"client": "elbv2", "op": "delete_load_balancer", "args": {"LoadBalancerArn": "${alb}"}},
+  {"op": "list_zonal_shifts", "args": {}, "expect": {"items#count": 0}},
+  {"op": "cancel_zonal_shift", "args": {"zonalShiftId": "${kept}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"client": "ec2", "op": "delete_security_group", "args": {"GroupId": "${group}"}},
+  {"client": "ec2", "op": "delete_subnet", "args": {"SubnetId": "${subnet_a}"}},
+  {"client": "ec2", "op": "delete_subnet", "args": {"SubnetId": "${subnet_c}"}},
+  {"client": "ec2", "op": "delete_vpc", "args": {"VpcId": "${vpc}"}}
+ ]
+}

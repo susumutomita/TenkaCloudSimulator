@@ -1,8 +1,8 @@
 # AWS End User Messaging Social
 
-The simulator serves a bounded part of the AWS End User Messaging Social REST JSON API (model `socialmessaging` 2024-01-01, signing name `social-messaging`) against its own SQLite tables: linked WhatsApp Business Accounts (WABAs), their phone numbers, the WABA event destination and tags. State is kept per Region in the team's database and survives a restart.
+The simulator serves a bounded part of the AWS End User Messaging Social REST JSON API (model `socialmessaging` 2024-01-01, signing name `social-messaging`) against its own SQLite tables: linked WhatsApp Business Accounts (WABAs), their phone numbers, the WABA event destination, tags, and text messages in a local sink. State is kept per Region in the team's database and survives a restart.
 
-Every WABA and phone number of the official API comes from Meta's embedded signup, and sending or receiving a WhatsApp message goes through Meta. The simulator never contacts Meta, WhatsApp, Amazon SNS or Amazon Connect. A documented local signup fixture stands in for Meta's part of the signup, and the operations that deliver to or read from Meta stay refused. This is part of issue #96: its "bounded local send/receive fixtures" are not implemented, see [Not implemented](#not-implemented).
+Every WABA and phone number of the official API comes from Meta's embedded signup, and sending or receiving a WhatsApp message goes through Meta. The simulator never contacts Meta, WhatsApp or Amazon Connect. A documented local signup fixture stands in for Meta's part of the signup, a sent text message stays in a [local sink](#messages), the team operator supplies the messages of customers, and media and templates stay refused, see [Not implemented](#not-implemented). Issue: #96.
 
 Sources read for this contract:
 
@@ -10,6 +10,7 @@ Sources read for this contract:
 * The AWS service authorization reference for `social-messaging` (`https://servicereference.us-east-1.amazonaws.com/v1/social-messaging/social-messaging.json`).
 * The API reference pages AssociateWhatsAppBusinessAccount, PutWhatsAppBusinessAccountEventDestinations, ListLinkedWhatsAppBusinessAccounts, TagResource and Common Errors.
 * The user guide pages "Event destinations" (managing-event-destinations.html), "Add a message and event destination to AWS End User Messaging Social" (managing-event-destinations-add.html, which says "Amazon SNS FIFO topics are not supported") and "Quotas" (quotas.html), and the General Reference page "AWS End User Messaging endpoints and quotas" (end-user-messaging.html).
+* For messages: the API reference page SendWhatsAppMessage and the user guide pages linked in [Messages](#messages).
 
 The user guide's table of contents (`toc-contents.json`) and its WABA and phone number pages were read on 2026-12-11: managing-whatsapp-waba.html, managing-waba_steps.html, managing-waba-add_steps.html, whatsapp-business-account.html, whatsapp-managing-phone-numbers.html, managing-phone-numbers_body.html, managing-phone-numbers-add.html, managing-phone-numbers-status.html, managing-phone-numbers-id.html and getting-started-whatsapp.html. None of them defines the `registrationStatus` values (`COMPLETE`, `INCOMPLETE`) or says what AWS does to phone numbers on disassociation; the closest statement is that a phone number whose console status is "Incomplete setup" can be finished with "Complete setup" (managing-phone-numbers-status.html). Both are therefore not verified, and the choices below are the simulator's.
 
@@ -22,10 +23,11 @@ The user guide's table of contents (`toc-contents.json`) and its WABA and phone 
 | ListLinkedWhatsAppBusinessAccounts | Linked WABAs of the Region in link order, paginated. |
 | GetLinkedWhatsAppBusinessAccountPhoneNumber | Phone number by `phone-number-id-<id>` or its ARN, with its WABA id. |
 | PutWhatsAppBusinessAccountEventDestinations | Stores or clears the single event destination. |
-| DisassociateWhatsAppBusinessAccount | Removes the WABA, its phone numbers and their tags. |
+| DisassociateWhatsAppBusinessAccount | Removes the WABA, its phone numbers, their tags and their messages. |
+| [SendWhatsAppMessage](https://docs.aws.amazon.com/social-messaging/latest/APIReference/API_SendWhatsAppMessage.html) | Stores a text message in the local sink of its phone number, see [Messages](#messages). |
 | TagResource, UntagResource, ListTagsForResource | Tags of linked WABAs and phone numbers. |
 
-Every other official operation answers HTTP 501 `UnknownOperationException`: SendWhatsAppMessage, PostWhatsAppMessageMedia, GetWhatsAppMessageMedia, DeleteWhatsAppMessageMedia, CreateWhatsAppMessageTemplate, CreateWhatsAppMessageTemplateFromLibrary, CreateWhatsAppMessageTemplateMedia, GetWhatsAppMessageTemplate, ListWhatsAppMessageTemplates, UpdateWhatsAppMessageTemplate, DeleteWhatsAppMessageTemplate and ListWhatsAppTemplateLibrary.
+Every other official operation answers HTTP 501 `UnknownOperationException`: PostWhatsAppMessageMedia, GetWhatsAppMessageMedia, DeleteWhatsAppMessageMedia, CreateWhatsAppMessageTemplate, CreateWhatsAppMessageTemplateFromLibrary, CreateWhatsAppMessageTemplateMedia, GetWhatsAppMessageTemplate, ListWhatsAppMessageTemplates, UpdateWhatsAppMessageTemplate, DeleteWhatsAppMessageTemplate and ListWhatsAppTemplateLibrary.
 
 ## Local signup fixture
 
@@ -46,7 +48,35 @@ Rules of the fixture, all answering `InvalidParametersException` unless stated:
 
 ## Event destinations
 
-The user guide says "An event destination is an Amazon SNS topic or Connect Customer instance" and each WABA can have one. PutWhatsAppBusinessAccountEventDestinations and the `waba.eventDestinations` of a finalization accept at most one entry whose `eventDestinationArn` is an SNS standard topic ARN (`arn:aws:sns:REGION:ACCOUNT:NAME`; a FIFO topic, whose name ends in `.fifo`, is refused because the user guide page on adding an event destination says "Amazon SNS FIFO topics are not supported") or an Amazon Connect instance ARN (`arn:aws:connect:REGION:ACCOUNT:instance/ID`), with an optional IAM `roleArn`; any other ARN answers `InvalidParametersException`. An empty list clears the destination. Whether the topic or instance exists is not checked, and no event is ever published: there are no WhatsApp events to send.
+The user guide says "An event destination is an Amazon SNS topic or Connect Customer instance" and each WABA can have one. PutWhatsAppBusinessAccountEventDestinations and the `waba.eventDestinations` of a finalization accept at most one entry whose `eventDestinationArn` is an SNS standard topic ARN (`arn:aws:sns:REGION:ACCOUNT:NAME`; a FIFO topic, whose name ends in `.fifo`, is refused because the user guide page on adding an event destination says "Amazon SNS FIFO topics are not supported") or an Amazon Connect instance ARN (`arn:aws:connect:REGION:ACCOUNT:instance/ID`), with an optional IAM `roleArn`; any other ARN answers `InvalidParametersException`. An empty list clears the destination. Whether the topic or instance exists is not checked when the destination is stored. An SNS destination receives the event of every customer message that the operator supplies (next section); nothing is ever sent to Amazon Connect.
+
+## Messages
+
+### Sending
+
+SendWhatsAppMessage never hands a message to WhatsApp. It stores the message in the local sink of `originationPhoneNumberId` (the `phone-number-id-<id>` form or the ARN) and answers a new `messageId`, which means stored, not sent.
+
+* `message` is one JSON object of at most 64 KiB (a simulator limit) with `messaging_product` `whatsapp`, `to` (a phone number of 7 to 15 digits, optionally with `+`), `text.body` (1 to 4096 characters) and optionally `type` `text`, `recipient_type` `individual`, `text.preview_url`, `context.message_id` and `biz_opaque_callback_data`. Any other member or message type is refused with `InvalidParametersException` (HTTP 400) and nothing is stored: templates and media need Meta, and reactions, read receipts, locations, contacts and interactive messages are not implemented.
+* `metaApiVersion` is `v20.0` or later. The [General Reference](https://docs.aws.amazon.com/general/latest/gr/end-user-messaging.html) lists "Version 20 and later" for every Region.
+* The [user guide](https://docs.aws.amazon.com/social-messaging/latest/userguide/whatsapp-send-message.html) allows text only while a 24-hour customer service window is open. The simulator does not enforce the window. The sink shows both directions with their times.
+* No [status or handover event](https://docs.aws.amazon.com/social-messaging/latest/userguide/managing-event-destinations-generated.html) (`accepted`, `sent`, `delivered`, `read`, `failed`) is produced, because nothing is handed over.
+
+### The operator's sink
+
+No AWS API returns a sent message or creates a customer message. The team operator (the administrator token) uses `/_simulator/v1/social/sink/<region>/<phone-number-id-...>/messages`; participants get HTTP 403.
+
+* `GET` returns `{"messages": [...]}`, newest first, with `messageId`, `direction` (`OUTBOUND` or `INBOUND`), `customer`, `payload`, `recordedAt` and, for an inbound message, `snsMessageId`.
+* `DELETE` clears the messages of the phone number (HTTP 204).
+
+The newest 100 messages per phone number are kept (a simulator limit), across restarts, and are deleted when the WABA is disassociated.
+
+### Receiving
+
+The team operator supplies a customer's text message, in place of Meta's webhook, with `POST /_simulator/v1/social/inbound` and `{"region": "us-east-1", "phoneNumberId": "phone-number-id-...", "from": "+14255550150", "text": "Hi", "profileName": "Diego"}`; `profileName` is optional.
+
+The message is published on the SNS topic of the WABA in the documented [event format](https://docs.aws.amazon.com/social-messaging/latest/userguide/managing-event-destination-dlrs.html): the `context` header, `aws_account_id`, `message_timestamp`, `messageId`, and `whatsAppWebhookEntry`, a JSON string with the WhatsApp message. The WhatsApp message id starts with `wamid.local-`; the Meta ids are the local ids of the signup. SNS stores the message and puts the notification into subscribed SQS queues, in the same transaction as the sink record, and `POST` answers `messageId` and `snsMessageId`.
+
+The topic must exist in the same Region and its [policy](sns.md#service-topic-policies) must allow `social-messaging.amazonaws.com` to call `SNS:Publish`, as the [user guide](https://docs.aws.amazon.com/social-messaging/latest/userguide/managing-event-destinations-add.html) describes. If the WABA has no SNS destination, the topic is missing or its policy does not allow the service, or a queue cannot take the notification, `POST` answers HTTP 409 with the reason and nothing is stored. The `roleArn` of an SNS destination is stored but not used: the user guide describes the role for Connect and a topic policy for SNS. SQS queue policies are not evaluated; the operator's request authorizes the fanout.
 
 ## Reads and pagination
 
@@ -60,7 +90,7 @@ TagResource adds or overwrites tags, UntagResource removes the named keys (absen
 
 ## Authorization
 
-Each operation is authorized as `social-messaging:<Operation>` on the resource the service authorization reference names: the `waba` ARN, the `phone-number-id` ARN, the given `resourceArn` for the tag operations, and `*` for AssociateWhatsAppBusinessAccount and ListLinkedWhatsAppBusinessAccounts. The authorization reference lists `social-messaging:TagResource` and `iam:PassRole` as further actions of AssociateWhatsAppBusinessAccount and `iam:PassRole` for PutWhatsAppBusinessAccountEventDestinations. A finalization that sets WABA or phone number tags therefore also requires `social-messaging:TagResource` on each tagged new ARN, and an event destination with a `roleArn` requires `iam:PassRole` on that role. Authorization comes before any lookup, so a denied caller learns nothing about whether a resource exists. A denial answers `AccessDeniedException` with HTTP 403 (Common Errors page) and changes nothing. IAM condition keys (`aws:RequestTag`, `aws:ResourceTag`, `aws:TagKeys`, `iam:PassedToService`) are not evaluated.
+Each operation is authorized as `social-messaging:<Operation>` on the resource the service authorization reference names: the `waba` ARN, the `phone-number-id` ARN (also for SendWhatsAppMessage), the given `resourceArn` for the tag operations, and `*` for AssociateWhatsAppBusinessAccount and ListLinkedWhatsAppBusinessAccounts. The authorization reference lists `social-messaging:TagResource` and `iam:PassRole` as further actions of AssociateWhatsAppBusinessAccount and `iam:PassRole` for PutWhatsAppBusinessAccountEventDestinations. A finalization that sets WABA or phone number tags therefore also requires `social-messaging:TagResource` on each tagged new ARN, and an event destination with a `roleArn` requires `iam:PassRole` on that role. Authorization comes before any lookup, so a denied caller learns nothing about whether a resource exists. A denial answers `AccessDeniedException` with HTTP 403 (Common Errors page) and changes nothing. IAM condition keys (`aws:RequestTag`, `aws:ResourceTag`, `aws:TagKeys`, `iam:PassedToService`) are not evaluated.
 
 ## Regions
 
@@ -68,13 +98,15 @@ The General Reference lists the service in 34 Regions, which include every Regio
 
 ## Not implemented
 
-* Sending (SendWhatsAppMessage) and receiving messages, message status events, media (Post/Get/DeleteWhatsAppMessageMedia) and templates (the template operations and the template library). These deliver to or read from Meta and answer HTTP 501. Issue #96 also asks for bounded local send/receive fixtures; they are not part of this change because no API reads a sent message back and an inbound message would have to come from Meta.
-* `callbackUrl`, `phoneNumberParent`, the WhatsApp API version check, request-rate quotas and FIPS endpoints.
+* Media (Post/Get/DeleteWhatsAppMessageMedia) and templates (the template operations and the template library). These deliver to or read from Meta and answer HTTP 501.
+* Message types other than text, message status and handover events, the customer service window, delivery to Amazon Connect or to the default EventBridge event bus.
+* `callbackUrl`, `phoneNumberParent`, request-rate quotas and FIPS endpoints.
 * CloudFormation resources.
 
 ## Verification
 
 * `go test ./internal/aws/catalog/ -run TestSocialMessaging` covers the wire shapes, refusals without side effects, the quota and pending limit, token expiry well past one lifetime, pagination tokens, Region isolation, allow, implicit deny and explicit deny for every action including `TagResource` and `iam:PassRole`, a signup row swapped during authorization, concurrent writes, damaged rows, storage faults and a restart.
+* `go test ./internal/server/ -run TestSocialMessages` sends as a participant with and without permission, reads and clears the sink as the operator, and follows a customer message through the topic policy, SNS and SQS.
 * `test/e2e/catalog_fixtures/socialmessaging.json` runs in `test/e2e/aws_catalog_fixtures.py` against two built binaries, with a restart. `test/e2e/social_messaging.py` drives the same workflow with boto3 and is run by hand; no CI step runs it.
-* `formal/SocialMessagingLink.tla` is a finite model of the signup, finalization and disassociation rules, not a proof of the Go code.
+* `formal/SocialMessagingLink.tla` is a finite model of the signup, finalization and disassociation rules, not of messages, and not a proof of the Go code.
 * The console's AWS service catalog shows the linked WABAs of the Region and the phone numbers of the selected one; it does not link or change anything.

@@ -1,17 +1,21 @@
 # Google Cloud service catalog
 
-The Google API catalog serves bounded configuration metadata for 40 Google
+The Google API catalog serves bounded configuration metadata for 41 Google
 Cloud APIs through each API's own REST paths, from one engine and one
 provider-owned SQLite store. Contracts come from documentation-free subsets
 of the discovery documents pinned by google-api-python-client 2.199.0
-(`googleapiclient/discovery_cache/documents`). The extraction tool is
+(`googleapiclient/discovery_cache/documents`). That package has no document for
+Managed Lustre, so its subset comes from the one that
+[Google publishes](https://lustre.googleapis.com/$discovery/rest?version=v1),
+pinned by revision and content hash. The extraction tool is
 `tools/gcpmodels/extract.py`, and the reviewed method list is
 `internal/gcp/catalog/selection.json`. The original license ships as
 [`third_party/GOOGLE-DISCOVERY-NOTICES.txt`](../third_party/GOOGLE-DISCOVERY-NOTICES.txt)
 and is served at `/_simulator/licenses/GOOGLE-DISCOVERY-NOTICES.txt`.
 
 Every listed method is implemented against provider-owned SQLite state. Every
-other official method of the same API returns HTTP 501 `UNIMPLEMENTED`.
+other official method of the same API returns HTTP 501 `UNIMPLEMENTED`, with
+a reason where one is recorded.
 Request fields that are not in the official schema are refused with
 `INVALID_ARGUMENT`; output-only fields sent by a client are dropped, as
 AIP-203 requires of servers. No database engine, network, workload or real
@@ -38,6 +42,7 @@ flat APIs, currently Compute Engine (`projects/{project}/global/...`,
 | VM Manager (`osconfig.v1`) | #326 | `projects.patchDeployments.{create,get,list,patch,delete}` | Patch deployments are configuration metadata. No patch job runs and no execution time is computed; pause, resume and patch jobs are not implemented. Exactly one schedule is required and schedules cannot be updated. OS policy assignments live in zone locations and are not served |
 | Workload Manager (`workloadmanager.v1`) | #328 | `projects.locations.evaluations.{create,get,list,patch,delete}`, `operations.{get,list}` | Evaluations are configuration metadata. No execution, scan, rule result or BigQuery export runs, scheduled or on demand |
 | Filestore (`file.v1`) | #333 | `projects.locations.instances.{create,get,list,patch,delete}`, `instances.snapshots.{create,get,list,patch,delete}`, `backups.{create,get,list,patch,delete}`, `operations.{get,list}` | Instances, snapshots and backups are metadata. No NFS server, file share, address or file data exists, and resources report `READY` immediately. A backup must name an existing `sourceInstance` but captures nothing. Restores, replication, file shares from backups and tag bindings are refused. Deletion protection blocks delete; an instance with snapshots needs `force=true` |
+| Google Cloud Managed Lustre (`lustre.v1`) | #330 | `projects.locations.{get,list}`, `projects.locations.instances.{create,get,list,patch,delete}`, `operations.{get,list}` | No file system exists. An instance stays `CREATING` without a mount point and its create operation is never done. [Managed Lustre](#managed-lustre) |
 | Google Cloud NetApp Volumes (`netapp.v1`) | #335 | `projects.locations.storagePools.{create,get,list,patch,delete}`, `volumes.{create,get,list,patch,delete}`, `volumes.snapshots.{create,get,list,patch,delete}`, `backupVaults.{create,get,list,patch,delete}`, `backupPolicies.{create,get,list,patch,delete}`, `operations.{get,list}` | Metadata only: no ONTAP system, NFS, SMB or block endpoint, capacity accounting or data. A volume must name an existing storage pool, which cannot be deleted while named; derived fields such as `serviceLevel` are not populated. Active Directory, KMS, restore, backup, replication, cache, block device and cross-region vault settings are refused |
 | Memorystore for Redis (`redis.v1`) | #339 | `projects.locations.instances.{create,get,list,patch,delete}`, `clusters.{create,get,list,patch,delete}`, `operations.{get,list}` | Metadata only: no Redis node, endpoint, AUTH string, certificate or data. Instances report `READY` and clusters `ACTIVE` immediately. Backup restores, replication, ACL policies, CA pools, maintenance triggers and tag bindings are refused. Deletion protection blocks cluster delete |
 | Memorystore for Memcached (`memcache.v1`) | #339 | `projects.locations.instances.{create,get,list,patch,delete}`, `operations.{get,list}` | Metadata only: no Memcached node, discovery endpoint or data. Only `displayName` is updatable; parameter, upgrade and maintenance methods are unimplemented |
@@ -61,9 +66,9 @@ flat APIs, currently Compute Engine (`projects/{project}/global/...`,
 | Network Connectivity Center (`networkconnectivity.v1`) | #361, #362 | `projects.locations.global.hubs.{create,get,list,patch,delete}`, `projects.locations.spokes.{create,get,list,patch,delete}`, `spokes.gatewayAdvertisedRoutes.{create,get,list,patch,delete}`, `operations.{get,list}` | Hubs, spokes (including NCC gateway spokes) and gateway advertised routes are metadata that report `ACTIVE`. No route is exchanged and no linked resource is resolved. Spoke review, hub groups and route tables are not implemented |
 | Network Management (`networkmanagement.v1`) | #363 | `projects.locations.global.connectivityTests.{create,get,list,patch,delete}`, `global.operations.{get,list}` | Stored test definitions only. No reachability analysis runs, `reachabilityDetails` stays absent and `rerun` is not implemented |
 | Network Security (`networksecurity.v1`) | #353, #354, #364, #367 | `projects.locations.{securityProfiles,securityProfileGroups,firewallEndpoints,firewallEndpointAssociations,mirroringDeploymentGroups,mirroringDeployments,mirroringEndpointGroups,mirroringEndpointGroupAssociations,interceptDeploymentGroups,interceptDeployments,interceptEndpointGroups,interceptEndpointGroupAssociations,gatewaySecurityPolicies,urlLists,tlsInspectionPolicies,addressGroups}.{create,get,list,patch,delete}`, `gatewaySecurityPolicies.rules.{create,get,list,patch,delete}`, `operations.{get,list}` | Configuration metadata. No firewall engine, mirroring, interception, TLS inspection or proxy runs. Firewall endpoints, associations and deployments are zonal. Organization-level resources are not implemented |
-| Network Services (`networkservices.v1`) | #367 | `projects.locations.gateways.{create,get,list,patch,delete}`, `operations.{get,list}` | Secure Web Proxy and mesh gateways are metadata. No proxy is deployed and no address is allocated. Media CDN, meshes and routes are not implemented |
+| Network Services (`networkservices.v1`) | #367 | `projects.locations.gateways.{create,get,list,patch,delete}`, `operations.{get,list}` | Secure Web Proxy and mesh gateways are metadata. No proxy is deployed and no address is allocated. Meshes and routes are not implemented. The dedicated [Media CDN](gcp-media-cdn.md) handler serves the edge cache resources, and their operations are in the same list |
 | Service Directory (`servicedirectory.v1`) | #368 | `projects.locations.namespaces.{create,get,list,patch,delete}`, `namespaces.services.{create,get,list,patch,delete}`, `services.endpoints.{create,get,list,patch,delete}` | Registry metadata. No DNS or resolution (`services.resolve`) exists. Endpoint addresses must be literal IP addresses. Deleting a namespace or service deletes its children, as the official API does |
-| Compute Engine (`compute.v1`): Virtual Private Cloud, Persistent Disk, instance templates, Cloud Router and Cloud NAT, Cloud VPN, Google Cloud Armor (and Enterprise policy settings), Cloud Load Balancing, Cloud CDN, Partner Interconnect, Dedicated and Cross-Cloud location discovery, empty Cross-Site networks, Network Service Tiers on forwarding rules | #371, #322, #332, #355, #351, #356, #358, #359, #350, #342, #345, #347, #346, #348, #349, #365 | `networks.{insert,get,list,patch,delete}`, `subnetworks.{insert,get,list,patch,delete,expandIpCidrRange,setPrivateIpGoogleAccess}`, `firewalls.{insert,get,list,patch,delete}`, `routes.{insert,get,list,delete}`, `disks.{insert,get,list,delete,setLabels,resize}`, `snapshots.{insert,get,list,delete,setLabels}`, `instanceTemplates.{insert,get,list,delete}`, `routers.{insert,get,list,patch,delete}`, `vpnGateways`/`externalVpnGateways`/`vpnTunnels` `.{insert,get,list,delete,setLabels}`, `securityPolicies.{insert,get,list,patch,delete,setLabels}`, `healthChecks.{insert,get,list,patch,delete}`, `backendServices.{insert,get,list,patch,delete,setSecurityPolicy}`, `backendBuckets.{insert,get,list,patch,delete}`, `urlMaps.{insert,get,list,patch,delete}`, `targetHttpProxies.{insert,get,list,patch,delete}`, `globalForwardingRules.{insert,get,list,patch,delete,setTarget,setLabels}`, `interconnectAttachments.{insert,get,list,patch,delete,setLabels}`, `crossSiteNetworks.{insert,get,list,patch,delete}`, `globalOperations`/`regionOperations`/`zoneOperations` `.{get,list,wait}` | Configuration metadata only: no packet is routed, filtered, translated or load balanced, no VM runs, no BGP or IKE session exists, no probe runs and no block storage or cache exists. Only custom mode networks; no default network or system routes. References must exist, and a referenced resource cannot be deleted. No address is allocated: forwarding rules state `IPAddress`, NAT uses `AUTO_ONLY`, HA VPN interfaces carry no IP. Customer-supplied encryption keys, VPN shared secrets, router MD5 keys and IAP client secrets are refused and never stored. Security policy rules are fixed at creation (`addRule`/`patchRule`/`removeRule` return `UNIMPLEMENTED`). Partner attachments stay `PENDING_PARTNER`. Global interconnectLocations and interconnectRemoteLocations provide get/list over dated Google location data. Instances, physical circuits, wire groups and the project default network tier are unavailable |
+| Compute Engine (`compute.v1`): Virtual Private Cloud, Persistent Disk, instance templates, Cloud Router and Cloud NAT, Cloud VPN, Google Cloud Armor (and Enterprise policy settings), Cloud Load Balancing, Cloud CDN, Partner Interconnect, Dedicated and Cross-Cloud location discovery, empty Cross-Site networks, Network Service Tiers on forwarding rules, [Private Service Connect](#private-service-connect) | #371, #322, #332, #355, #351, #356, #358, #359, #350, #342, #345, #347, #346, #348, #349, #365, #366 | `networks.{insert,get,list,patch,delete}`, `subnetworks.{insert,get,list,patch,delete,expandIpCidrRange,setPrivateIpGoogleAccess}`, `firewalls.{insert,get,list,patch,delete}`, `routes.{insert,get,list,delete}`, `disks.{insert,get,list,delete,setLabels,resize}`, `snapshots.{insert,get,list,delete,setLabels}`, `instanceTemplates.{insert,get,list,delete}`, `routers.{insert,get,list,patch,delete}`, `vpnGateways`/`externalVpnGateways`/`vpnTunnels` `.{insert,get,list,delete,setLabels}`, `securityPolicies.{insert,get,list,patch,delete,setLabels}`, `healthChecks.{insert,get,list,patch,delete}`, `backendServices.{insert,get,list,patch,delete,setSecurityPolicy}`, `backendBuckets.{insert,get,list,patch,delete}`, `urlMaps.{insert,get,list,patch,delete}`, `targetHttpProxies.{insert,get,list,patch,delete}`, `globalForwardingRules.{insert,get,list,patch,delete,setTarget,setLabels}`, `regionBackendServices.{insert,get,list,patch,delete}`, `forwardingRules.{insert,get,list,patch,delete,setLabels}`, `serviceAttachments.{insert,get,list,patch,delete}`, `interconnectAttachments.{insert,get,list,patch,delete,setLabels}`, `crossSiteNetworks.{insert,get,list,patch,delete}`, `globalOperations`/`regionOperations`/`zoneOperations` `.{get,list,wait}` | Configuration metadata only: no packet is routed, filtered, translated or load balanced, no VM runs, no BGP or IKE session exists, no probe runs and no block storage or cache exists. Only custom mode networks; no default network or system routes. References must exist, and a referenced resource cannot be deleted. No address is allocated: forwarding rules state `IPAddress`, NAT uses `AUTO_ONLY`, HA VPN interfaces carry no IP. Customer-supplied encryption keys, VPN shared secrets, router MD5 keys and IAP client secrets are refused and never stored. Security policy rules are fixed at creation (`addRule`/`patchRule`/`removeRule` return `UNIMPLEMENTED`). Partner attachments stay `PENDING_PARTNER`. Private Service Connect decides connections and carries no traffic. Global interconnectLocations and interconnectRemoteLocations provide get/list over dated Google location data. Instances, physical circuits, wire groups and the project default network tier are unavailable |
 
 `/_simulator/v1/capabilities` lists the same APIs under `gcpCatalog.apis` as
 compact summaries: name, version, title, Issues, the number of implemented
@@ -103,7 +108,8 @@ keeps the capability document under 128 KiB as APIs are added.
   endpoints, take a zone as their location, and Compute Engine
   `zones/{zone}` paths take the same zones. Their operations are listed
   under the zone. Any other zone, and a region where a zone is expected, is
-  refused with `INVALID_ARGUMENT`.
+  refused with `INVALID_ARGUMENT`. So is a zone in which an API is not
+  offered: Managed Lustre has no `asia-northeast1-a`.
 - A collection's parent is the scope its official path names: for
   `location` APIs `projects/{project}/locations/{location}`, for `project`
   APIs `projects/{project}`, or `projects/{project}/locations/{location}`
@@ -114,7 +120,9 @@ keeps the capability document under 128 KiB as APIs are added.
 
 ## Request semantics
 
-- Methods that return `google.longrunning.Operation` complete synchronously.
+- Methods that return `google.longrunning.Operation` complete synchronously,
+  except the creation of a Managed Lustre instance, which
+  [never finishes](#managed-lustre).
   The operation is stored with `done: true` and the resource (or `Empty`) as
   its response, and remains readable through `operations.get/list`. The
   response `@type` uses the protobuf message name, which may differ from the
@@ -166,6 +174,10 @@ keeps the capability document under 128 KiB as APIs are added.
 - Reviewed conflict rules, such as overlapping subnetwork ranges in one
   network, are checked against every other resource of the collection on
   create and update.
+- Three reviewed hooks relate a resource to others: one checks it against the
+  resources its references name before it is stored, one brings dependent
+  resources up to date in the same transaction, and one fills output fields
+  that another resource holds when it is read, so a fact is stored once.
 - Deletion protection fields block delete with `FAILED_PRECONDITION` until a
   patch clears them. Deleting a parent with children fails with
   `FAILED_PRECONDITION` unless the API cascades: with `force=true` where the
@@ -214,12 +226,140 @@ the request body.
   `FAILED_PRECONDITION` 400, as Compute Engine's
   `resourceInUseByAnotherResource`.
 
+## Private Service Connect
+
+A producer publishes an internal load balancer with a service attachment, and
+a consumer reaches it through an endpoint, a forwarding rule in another VPC
+network. The simulator serves this control plane inside one team project:
+**it decides connections and carries no traffic.** Google's guides describe the
+[producer](https://docs.cloud.google.com/vpc/docs/configure-private-service-connect-producer)
+and [consumer](https://docs.cloud.google.com/vpc/docs/configure-private-service-connect-services)
+sides.
+
+| Resource | Methods | IAM permissions under `compute.` |
+| --- | --- | --- |
+| [`regionBackendServices`](https://docs.cloud.google.com/compute/docs/reference/rest/v1/regionBackendServices) | `insert`, `get`, `list`, `delete`; `patch` | `regionBackendServices.{create,get,list,delete}`; `get` and `update` |
+| [`forwardingRules`](https://docs.cloud.google.com/compute/docs/reference/rest/v1/forwardingRules) | `insert`, `get`, `list`, `delete`, `patch`, `setLabels` | `forwardingRules.{create,get,list,delete,update,setLabels}` |
+| [`serviceAttachments`](https://docs.cloud.google.com/compute/docs/reference/rest/v1/serviceAttachments) | `insert`, `get`, `list`, `delete`; `patch` | `serviceAttachments.{create,get,list,delete}`; `get` and `update` |
+
+Only the project owner is authorized, as for every catalog API, so the
+narrower `forwardingRules.psc*` and field-level `use` permissions are not
+evaluated.
+
+1. Create a subnetwork with purpose `PRIVATE_SERVICE_CONNECT` for NAT, a
+   regional `INTERNAL` backend service, and a forwarding rule with
+   `loadBalancingScheme: INTERNAL`, the backend service, a subnetwork, a stated
+   `IPAddress`, and one to five `ports` or `allPorts`.
+2. Create a service attachment with that rule as `targetService`, `natSubnets`
+   in the same network, and a `connectionPreference`. The rule cannot use
+   `L3_DEFAULT`. A later `targetService` must have the same network and
+   `allowGlobalAccess`.
+3. Create an endpoint: a forwarding rule in the same region and another
+   network, with a stated `IPAddress` and the attachment as `target`.
+
+The endpoint's `pscConnectionStatus` and the attachment's `connectedEndpoints`
+are one stored fact, decided as in
+[controlling access to published services](https://docs.cloud.google.com/vpc/docs/about-controlling-access-published-services):
+
+- `ACCEPT_AUTOMATIC` accepts every endpoint and takes no consumer lists.
+- `ACCEPT_MANUAL` accepts an endpoint whose project, network or
+  `selfLinkWithId` is in `consumerAcceptLists`, oldest first up to
+  `connectionLimit`. One in `consumerRejectLists` is `REJECTED`, even when both
+  lists name it, and every other one stays `PENDING`. Both lists hold one kind
+  of consumer, and the reject list at most 64.
+- A changed list, limit or preference, or a deleted endpoint, decides the
+  `PENDING` endpoints again. `ACCEPTED` and `REJECTED` endpoints change only
+  with `reconcileConnections: true`. A lower limit never ends a connection.
+- Deleting the attachment makes its endpoints `CLOSED` for good. A new
+  attachment with the same name does not reopen them.
+
+The team has one project, so another project in a list is `NOT_FOUND`, and a
+project number is stored as the project ID. An accept list entry for a project
+or network needs a limit of at least 1. Regional backend services are for
+internal passthrough load balancers only and have no backends. The address of
+a rule must be a free, usable address of a subnetwork with purpose `PRIVATE`,
+which the rule then records. `patch` changes `allowGlobalAccess` or, on an
+endpoint, `allowPscGlobalAccess`.
+
+A NAT subnetwork whose addresses are in use cannot be removed. The simulator
+knows this only when the current subnetworks that stay have fewer usable
+addresses than there are `ACCEPTED` endpoints, for example when all of them
+are replaced, and refuses that patch with `FAILED_PRECONDITION`.
+
+Not simulated: NAT addresses, and so which NAT subnetwork an endpoint uses
+(removing one of several is otherwise accepted), `NEEDS_ATTENTION`, `natIps`
+and `showNatIps`; reserved `addresses`; propagated connections (the limit is
+stored); DNS names and Service Directory registration (`domainNames`,
+`serviceDirectoryRegistrations`); `producerForwardingRule`; backends for
+Private Service Connect; Google API bundles; regional proxy load balancers;
+organization policies. `setTarget`, `aggregatedList` and the IAM policy methods
+return `UNIMPLEMENTED`.
+
+## Managed Lustre
+
+[Managed Lustre](https://docs.cloud.google.com/managed-lustre/docs/overview)
+runs Lustre file systems in a VPC network. The simulator keeps the instance
+configuration and **has no file system**, so it never reports one:
+
+- An instance stays `CREATING`, with the reason in `stateReason`. It has no
+  `mountPoint` and no version.
+- The create operation stays `done: false`, with the reason in
+  `metadata.statusMessage`. A client that waits for it waits until its own
+  timeout. When the instance is deleted, the operation ends
+  with the error `ABORTED` (10).
+- An update finishes at once, and its operation says that only the stored
+  configuration changed.
+
+| Method | IAM permission |
+| --- | --- |
+| [`instances.{create,get,list,patch,delete}`](https://docs.cloud.google.com/managed-lustre/docs/reference/rest/v1/projects.locations.instances) | `lustre.instances.{create,get,list,update,delete}` |
+| [`locations.{get,list}`](https://docs.cloud.google.com/managed-lustre/docs/reference/rest/v1/projects.locations) | `lustre.locations.{get,list}` |
+| [`operations.{get,list}`](https://docs.cloud.google.com/managed-lustre/docs/reference/rest/v1/projects.locations.operations) | `lustre.operations.{get,list}` |
+
+Locations are the zones above that are among the
+[supported ones](https://docs.cloud.google.com/managed-lustre/docs/locations).
+`instances.list` accepts `-` as the location for all of them.
+
+What the documentation states is checked on create and update:
+
+- Capacity follows the
+  [performance tier](https://docs.cloud.google.com/managed-lustre/docs/performance-tiers):
+  its minimum, maximum and step sizes, for `perUnitStorageThroughput` 125, 250,
+  500 or 1000, or 0 with `dynamicTierOptions.mode: DEFAULT_CACHE`. It
+  [only grows](https://docs.cloud.google.com/managed-lustre/docs/increase-capacity),
+  not past the threshold of the smaller steps, and not in one request with new
+  access rules or a new maintenance policy.
+- `filesystem` has 1 to 8 letters and digits. `network` must be a VPC network of
+  the simulator's Compute Engine. Neither can change, nor can the tier.
+- [Root squash](https://docs.cloud.google.com/managed-lustre/docs/ip-based-access-control)
+  rules and [maintenance windows](https://docs.cloud.google.com/managed-lustre/docs/maintenance-policies)
+  are checked and stored. Nothing is squashed and no maintenance runs.
+- A project has at most
+  [20 instances](https://docs.cloud.google.com/managed-lustre/docs/quotas).
+
+Not checked: the private services access that Managed Lustre needs in the
+network, and throughput or capacity quotas. The network can be deleted while an
+instance names it. `gkeSupportEnabled` is only stored.
+
+Refused with `INVALID_ARGUMENT`: `kmsKey`, `placementPolicy` and
+`targetVersion`, because the simulator has no Cloud KMS key, resource policy or
+Lustre version to check them against, and list filters and orders. Refused with
+`UNIMPLEMENTED` and the reason: `importData`, `exportData`, `mirrors.*`,
+`directoryPolicies.*`, `rescheduleMaintenance`, the IAM policy methods and
+`operations.cancel`.
+
+The generic google-api-python-client works with a discovery document given to
+`build_from_document`. Google's own `google-cloud-lustre` client (0.4.3) does
+not: gRPC is not served, and its REST transport sends
+`$alt=json;enum-encoding=int`, which this catalog refuses.
+
 ## Limits
 
 Requests are limited to 256 KiB, stored resource documents to 64 KiB and all
 Google API catalog metadata to 32 MiB; the metadata budget is checked after
 every insert and update, inside the write. The 10,000 most recent operations
-are kept across all APIs; older ones are pruned and then return `NOT_FOUND`.
+are kept across all APIs; older ones are pruned and then return `NOT_FOUND`,
+unless they are not done.
 Each collection also has its own resource limit, such as 20 AlloyDB clusters
 per location. Pages default to 50 items and are capped at 1,000. Requests
 nest at most 24 levels and 4,096 JSON values. These are local limits, not
@@ -235,10 +375,11 @@ location, region or zone selector where the path has one, and one selector
 per parent level. Body IDs are sent in the create body (as the full name
 where the API expects it), and short names resolve under the listed parent.
 Collections under an implicit parent, such as Firestore indexes, are listed
-under an ID you type and are read-only, as are collections whose create
-request needs nested fields (for example Spanner instances); the view says
-so. Deletion asks for an inline confirmation. Complex official fields remain
-available through SDKs and the API reference.
+under an ID you type and cannot be created there. Nor can collections whose
+create request needs nested fields or lists (for example Spanner instances,
+firewall rules and service attachments); the view names the fields. Deletion
+asks for an inline confirmation. Complex official fields remain available
+through SDKs and the API reference.
 
 In **Service catalog → Cloud Logging → sinks**, open a saved sink to review
 its destination, description and inclusion and exclusion filters. Like
@@ -288,33 +429,31 @@ single permanent application and runs Python code deployments. [App Engine guide
 
 | Issue | Service | Reason |
 | --- | --- | --- |
-| #319 | Batch | The only create method, `jobs.create`, runs a workload |
+| #319 | Batch | The only create method, `jobs.create`, runs a workload. The dedicated v1 handler runs Python script jobs in the contained interpreter. [Operations and limits](gcp-batch.md) |
 | #323 | Google Cloud Universal Ledger | The published v1 API lists and gets existing network endpoints. [P0 scope and discovery evidence](coverage-assessment.md#google-cloud-universal-ledger) |
 | #325 | License Manager | The native v1 provider stores regional configurations, local product quotas, monthly counts and typed long-running operation receipts. [Native scope and clients](gcp-license-manager.md) |
-| #330 | Cloud Managed Lustre | No discovery document in the pinned corpus |
 | #331 | Cloud Storage | Served by the native Cloud Storage provider ([guide](gcp-storage.md)), not the catalog |
-| #334 | Cloud Storage for Firebase | `firebasestorage.v1beta` only links Cloud Storage buckets to Firebase; those buckets belong to the native Cloud Storage provider |
-| #337 | Bigtable | `instances.create` creates an instance and its map of clusters in one request, which the one-resource create cannot represent |
-| #341 | Cloud SQL | `sqladmin.v1` flat paths have no `global`, `regions` or `zones` scope, which the flat conventions require, and many instance methods are lifecycle actions (`restart`, `failover`, `clone`, `import`, `executeSql`) |
+| #334 | Cloud Storage for Firebase | A native `firebasestorage.v1beta` provider links the buckets of the native Cloud Storage provider to the registered project. [Bucket links and limits](gcp-firebase-storage.md) |
+| #337 | Bigtable | `instances.create` creates an instance and its map of clusters in one request, which the one-resource create cannot represent. A dedicated handler serves the Admin API v2 and the REST mapping of the Data API v2, with real rows and without gRPC. [Operations and limits](gcp-bigtable.md) |
+| #341 | Cloud SQL | `sqladmin.v1` flat paths have no `global`, `regions` or `zones` scope, which the flat conventions require, and many instance methods are lifecycle actions (`restart`, `failover`, `clone`, `import`, `executeSql`). The dedicated v1 handler keeps instances, databases and users without a database server. [Operations and limits](gcp-cloudsql.md) |
 | #343 | Cloud DNS | The native Cloud DNS provider serves public managed zones, change batches and record sets with the `dns.v1` paths. [Cloud DNS operations and limits](acceptance/gcp-cloud-dns.md) |
 | #352 | Cloud Network Insights | No discovery document in the pinned corpus |
-| #360 | Media CDN | The `edgeCache*` resources of `networkservices.v1` expose only IAM policy methods |
-| #366 | Private Service Connect | Endpoints are regional forwarding rules and producers use `serviceAttachments`; neither is bound (only global forwarding rules are) |
+| #360 | Media CDN | The `edgeCache*` resources of the `networkservices.v1` discovery document have only IAM policy methods. The dedicated v1 handler follows the published REST reference: it keeps services, origins and keysets, and serves local buckets through their routes. [Operations and limits](gcp-media-cdn.md) |
 | #369 | Spectrum Access System | `sasportal.v1alpha1` names resources under `customers/` and `nodes/`, not `projects/` |
 | #370 | Telecom Network Automation | No discovery document in the pinned corpus |
 | #373 | Error Reporting | [Dedicated native reporting and Logging readback](gcp-error-reporting.md). Reports derive groups, `groups.update` changes tracking metadata, and project-wide reset preserves source logs. |
-| #375 | Cloud Profiler | `profiles.create` and `createOffline` collect profile data from a profiling agent; there is no configuration resource |
+| #375 | Cloud Profiler | Profiles are collected data, not configuration. The dedicated v2 handler checks and stores the pprof data that agents or offline uploads send. [Methods and limits](gcp-profiler.md) |
 | #376 | Cloud Trace | The dedicated v1 handler appends span observations and serves complete get and paged MINIMAL, ROOTSPAN and COMPLETE list views for the local project owner. The Trace explorer reads the same stored spans. [Native data contract and implementation scope](gcp-trace.md) |
 | #378 | Android Device Streaming | `testing.v1` `deviceSessions.create` opens a streaming session on a test device |
 | #380 | Assured Open Source Software | No discovery document in the pinned corpus |
 | #383 | Cloud Source Repositories | The pinned discovery document marks the service end of sales from June 17, 2024 |
 | #386 | Firebase Test Lab | `testMatrices.create` creates and runs a matrix of tests on devices |
 | #387 | Google Device Cloud | No discovery document in the pinned corpus |
-| #389 | BigQuery | Datasets and tables hold row data (`tabledata.insertAll`) and jobs run queries (`jobs.insert`, `jobs.query`) |
+| #389 | BigQuery | Datasets and tables hold row data (`tabledata.insertAll`) and jobs run queries (`jobs.insert`, `jobs.query`). The dedicated v2 handler stores the rows and runs a subset of GoogleSQL `SELECT`. [Operations and limits](gcp-bigquery.md) |
 | #391 | Cloud Life Sciences | The only resource method, `pipelines.run`, runs a workload, and operations exist only for runs |
 | #392 | Data Studio (formerly Looker Studio) | The API searches assets and manages their permissions for authorized organizations. [P0 scope and API reference](coverage-assessment.md#data-studio) |
 | #393 | Data Studio Pro | No discovery document in the pinned corpus |
-| #395 | Dataflow | Every resource-creating method runs or launches a pipeline, and the paths use `{projectId}` and `{location}` without AIP resource names |
+| #395 | Dataflow | Every resource-creating method runs or launches a pipeline, and the paths use `{projectId}` and `{location}` without AIP resource names. The dedicated v1b3 handler runs the classic batch template Word_Count over the simulated Cloud Storage. [Operations and limits](gcp-dataflow.md) |
 | #398 | Earth Engine | No discovery document in the pinned corpus |
 
 Served Issues also leave parts out: Cloud Build v2 (#381; the engine serves
@@ -339,7 +478,8 @@ The global Compute v1 methods `interconnectLocations.{get,list}` (#346) and `int
 - `go test ./internal/server` keeps the capability document under 128 KiB
   with every API registered and checks the descriptor endpoint.
 - `test/e2e/gcp_catalog_fixtures.py` drives every reviewed method through the
-  official google-api-python-client with its static discovery documents. It
+  official google-api-python-client with its static discovery documents, or
+  for Managed Lustre with the embedded subset. It
   runs against two real binaries with separate databases and token
   authorities. Another subject and another project are refused, a second team
   stays empty, state survives restart, and cleanup removes everything.

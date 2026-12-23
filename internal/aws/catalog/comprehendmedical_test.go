@@ -137,6 +137,9 @@ func TestComprehendMedicalJobLifecycleOverTheWire(t *testing.T) {
 			job := r.body["ComprehendMedicalAsyncJobProperties"].(map[string]any)
 			want := map[string]any{"JobId": id, "JobName": "notes batch", "JobStatus": "FAILED", "Message": medicalFailure, "LanguageCode": "en",
 				"DataAccessRoleArn": medicalRole, "KMSKey": "alias/results"}
+			if jobType == "PHIDetection" {
+				want["Message"] = medicalNoKMS
+			}
 			for k, v := range want {
 				if job[k] != v {
 					t.Fatalf("%s = %v, want %v", k, job[k], v)
@@ -191,7 +194,7 @@ func TestComprehendMedicalJobIsFoundOnlyUnderItsOwnType(t *testing.T) {
 
 func TestComprehendMedicalSynchronousAnalysisIsNotImplemented(t *testing.T) {
 	m := newMedicalTest(t)
-	for _, op := range []string{"DetectEntities", "DetectEntitiesV2", "DetectPHI", "InferICD10CM", "InferRxNorm", "InferSNOMEDCT"} {
+	for _, op := range []string{"DetectEntities", "DetectEntitiesV2", "InferICD10CM", "InferRxNorm", "InferSNOMEDCT"} {
 		expect(t, m.call(op, map[string]any{"Text": "synthetic note"}), 501, "UnknownOperationException")
 	}
 	if m.jobs() != 0 {

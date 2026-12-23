@@ -10,7 +10,7 @@ other team, two requests whose connection closes before the announced body ends
 (nothing is stored, and the same request then succeeds once), a restart of both
 teams, a Scalar Send readback of ListApplicationDependencies and
 GetApplicationPolicy, the console panel at 1440x960 and 390x844, and cleanup.
-The CloudFormation hand-off operations stay refused with HTTP 501.
+Versions that nest applications get no CloudFormation template, and change sets stay refused with HTTP 501.
 
 Run by hand against dist/tenkacloud-simulator (CI does not run this script).
 Needs boto3, playwright and a Chromium binary (CHROMIUM_EXECUTABLE;
@@ -240,11 +240,9 @@ def main():
             refused('ForbiddenException', lambda: b.unshare_application(ApplicationId=arn, OrganizationId=org), 403)
             assert policy(b, arn) is None
 
-            # The CloudFormation hand-off stays refused.
-            for operation, arguments in {'create_cloud_formation_change_set': dict(ApplicationId=arn, StackName='s'),
-                                         'create_cloud_formation_template': dict(ApplicationId=arn),
-                                         'get_cloud_formation_template': dict(ApplicationId=arn, TemplateId='00000000-0000-0000-0000-000000000000')}.items():
-                refused('UnknownOperationException', lambda: getattr(a, operation)(**arguments), 501)
+            # The local CloudFormation deploys no nested application and has no change sets.
+            refused('BadRequestException', lambda: a.create_cloud_formation_template(ApplicationId=arn), 400)
+            refused('UnknownOperationException', lambda: a.create_cloud_formation_change_set(ApplicationId=arn, StackName='s'), 501)
 
             for team in teams.values():
                 team.stop()
@@ -276,7 +274,7 @@ def main():
                     team.stop()
     print('Serverless Application Repository two teams: nested applications with paging, refused and interrupted writes and retry, '
           'unshare by the management account and no reshare, identity allow/deny, restart, Scalar Send, console 1440x960 and 390x844, '
-          'hand-off 501 and cleanup passed.')
+          'refused hand-off and cleanup passed.')
 
 
 if __name__ == '__main__':

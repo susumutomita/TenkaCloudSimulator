@@ -3,26 +3,52 @@
  "steps": [
   {"op": "create_file_system", "args": {"FileSystemType": "LUSTRE", "StorageCapacity": 1200, "SubnetIds": ["subnet-0a1b2c3d4e5f60718"], "LustreConfiguration": {"DeploymentType": "PERSISTENT_2", "PerUnitStorageThroughput": 125}, "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"fs": "FileSystem.FileSystemId", "fsArn": "FileSystem.ResourceARN"}, "expect": {"FileSystem.Lifecycle": "CREATING", "FileSystem.OwnerId": "000000000000", "FileSystem.StorageType": "SSD"}},
   {"op": "describe_file_systems", "args": {"FileSystemIds": ["${fs}"]}, "expect": {"FileSystems#count": 1, "FileSystems[0].LustreConfiguration.DeploymentType": "PERSISTENT_2", "FileSystems[0].Tags": [{"Key": "team", "Value": "a"}]}},
-  {"op": "create_file_cache", "args": {"FileCacheType": "LUSTRE", "FileCacheTypeVersion": "2.12", "StorageCapacity": 1200, "SubnetIds": ["subnet-0a1b2c3d4e5f60718"], "LustreConfiguration": {"PerUnitStorageThroughput": 1000, "DeploymentType": "CACHE_1", "MetadataConfiguration": {"StorageCapacity": 2400}}}, "save": {"cache": "FileCache.FileCacheId", "cacheArn": "FileCache.ResourceARN"}, "expect": {"FileCache.Lifecycle": "CREATING"}},
+  {"op": "create_file_cache", "args": {"FileCacheType": "LUSTRE", "FileCacheTypeVersion": "2.12", "StorageCapacity": 1200, "SubnetIds": ["subnet-0a1b2c3d4e5f60718"], "LustreConfiguration": {"PerUnitStorageThroughput": 1000, "DeploymentType": "CACHE_1", "MetadataConfiguration": {"StorageCapacity": 2400}}, "CopyTagsToDataRepositoryAssociations": true, "Tags": [{"Key": "team", "Value": "a"}], "DataRepositoryAssociations": [{"FileCachePath": "/ns1/", "DataRepositoryPath": "s3://example-bucket/one"}, {"FileCachePath": "/ns2/", "DataRepositoryPath": "s3://example-bucket/two/"}]}, "save": {"cache": "FileCache.FileCacheId", "cacheArn": "FileCache.ResourceARN", "association": "FileCache.DataRepositoryAssociationIds[0]"}, "expect": {"FileCache.Lifecycle": "CREATING", "FileCache.CopyTagsToDataRepositoryAssociations": true, "FileCache.DNSName": "${cache}.fsx.us-east-1.amazonaws.com", "FileCache.DataRepositoryAssociationIds#count": 2}},
+  {"op": "describe_data_repository_associations", "args": {"Filters": [{"Name": "file-cache-id", "Values": ["${cache}"]}, {"Name": "data-repository-type", "Values": ["S3"]}]}, "save": {"associationArn": "Associations[0].ResourceARN"}, "expect": {"Associations#count": 2, "Associations[0].AssociationId": "${association}", "Associations[0].DataRepositoryPath": "s3://example-bucket/one/", "Associations[0].Lifecycle": "CREATING", "Associations[0].Tags": [{"Key": "team", "Value": "a"}]}},
+  {"op": "list_tags_for_resource", "args": {"ResourceARN": "${associationArn}"}, "expect": {"Tags": [{"Key": "team", "Value": "a"}]}},
+  {"op": "delete_data_repository_association", "args": {"AssociationId": "${association}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "describe_data_repository_associations", "args": {"AssociationIds": ["dra-0123456789abcdef0"]}, "error": "DataRepositoryAssociationNotFound"},
   {"op": "describe_file_caches", "args": {}, "expect": {"FileCaches#count": 1, "FileCaches[0].FileCacheId": "${cache}", "FileCaches[0].LustreConfiguration.DeploymentType": "CACHE_1"}},
   {"op": "tag_resource", "args": {"ResourceARN": "${cacheArn}", "Tags": [{"Key": "stage", "Value": "dev"}]}},
   {"op": "untag_resource", "args": {"ResourceARN": "${fsArn}", "TagKeys": ["team"]}},
-  {"op": "list_tags_for_resource", "args": {"ResourceARN": "${cacheArn}"}, "expect": {"Tags": [{"Key": "stage", "Value": "dev"}]}},
+  {"op": "list_tags_for_resource", "args": {"ResourceARN": "${cacheArn}"}, "expect": {"Tags#count": 2}},
   {"op": "create_file_system", "args": {"FileSystemType": "WINDOWS", "StorageCapacity": 32, "SubnetIds": ["subnet-0a1b2c3d4e5f60718"]}, "error": "BadRequest"},
-  {"op": "create_backup", "args": {"FileSystemId": "${fs}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_file_system", "args": {"FileSystemType": "OPENZFS", "StorageCapacity": 64, "SubnetIds": ["subnet-0a1b2c3d4e5f60718"], "OpenZFSConfiguration": {"DeploymentType": "SINGLE_AZ_1", "ThroughputCapacity": 64, "CopyTagsToVolumes": true}, "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"zfs": "FileSystem.FileSystemId", "root": "FileSystem.OpenZFSConfiguration.RootVolumeId"}, "expect": {"FileSystem.Lifecycle": "CREATING", "FileSystem.OpenZFSConfiguration.DiskIopsConfiguration.Iops": 192}},
+  {"op": "create_volume", "args": {"VolumeType": "OPENZFS", "Name": "projects", "OpenZFSConfiguration": {"ParentVolumeId": "${root}", "StorageCapacityQuotaGiB": 32}}, "save": {"volume": "Volume.VolumeId", "volumeArn": "Volume.ResourceARN"}, "expect": {"Volume.Lifecycle": "PENDING", "Volume.FileSystemId": "${zfs}", "Volume.OpenZFSConfiguration.VolumePath": "/fsx/projects", "Volume.Tags": [{"Key": "team", "Value": "a"}]}},
+  {"op": "create_volume", "args": {"VolumeType": "OPENZFS", "Name": "projects", "OpenZFSConfiguration": {"ParentVolumeId": "${root}"}}, "error": "BadRequest"},
+  {"op": "update_volume", "args": {"VolumeId": "${volume}", "OpenZFSConfiguration": {"DataCompressionType": "ZSTD"}}, "expect": {"Volume.OpenZFSConfiguration.DataCompressionType": "ZSTD", "Volume.OpenZFSConfiguration.StorageCapacityQuotaGiB": 32}},
+  {"op": "describe_volumes", "args": {"Filters": [{"Name": "file-system-id", "Values": ["${zfs}"]}]}, "expect": {"Volumes#count": 2, "Volumes[0].VolumeId": "${root}", "Volumes[0].Name": "fsx"}},
+  {"op": "list_tags_for_resource", "args": {"ResourceARN": "${volumeArn}"}, "expect": {"Tags": [{"Key": "team", "Value": "a"}]}},
+  {"op": "delete_volume", "args": {"VolumeId": "${root}"}, "error": "BadRequest"},
+  {"op": "create_backup", "args": {"FileSystemId": "${zfs}", "Tags": [{"Key": "Name", "Value": "nightly"}]}, "save": {"backup": "Backup.BackupId"}, "expect": {"Backup.Lifecycle": "FAILED", "Backup.Type": "USER_INITIATED", "Backup.FileSystem.FileSystemId": "${zfs}"}},
+  {"op": "describe_backups", "args": {"Filters": [{"Name": "file-system-type", "Values": ["OPENZFS"]}]}, "expect": {"Backups#count": 1, "Backups[0].BackupId": "${backup}"}},
+  {"op": "create_snapshot", "args": {"Name": "s", "VolumeId": "${volume}"}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_file_systems", "args": {"FileSystemIds": ["fs-0123456789abcdef0"]}, "error": "FileSystemNotFound"}
  ],
  "isolation": [
   {"op": "describe_file_systems", "args": {}, "expect": {"FileSystems#count": 0}},
-  {"op": "describe_file_caches", "args": {}, "expect": {"FileCaches#count": 0}}
+  {"op": "describe_volumes", "args": {}, "expect": {"Volumes#count": 0}},
+  {"op": "describe_backups", "args": {}, "expect": {"Backups#count": 0}},
+  {"op": "describe_file_caches", "args": {}, "expect": {"FileCaches#count": 0}},
+  {"op": "describe_data_repository_associations", "args": {}, "expect": {"Associations#count": 0}}
  ],
  "after_restart": [
+  {"op": "describe_volumes", "args": {"VolumeIds": ["${volume}"]}, "expect": {"Volumes[0].OpenZFSConfiguration.VolumePath": "/fsx/projects"}},
+  {"op": "describe_backups", "args": {"BackupIds": ["${backup}"]}, "expect": {"Backups[0].Lifecycle": "FAILED"}},
+  {"op": "describe_data_repository_associations", "args": {"AssociationIds": ["${association}"]}, "expect": {"Associations[0].FileCacheId": "${cache}", "Associations[0].FileCachePath": "/ns1/"}},
   {"op": "describe_file_systems", "args": {}, "expect": {"FileSystems[0].FileSystemId": "${fs}", "FileSystems[0].StorageCapacity": 1200}}
  ],
  "cleanup": [
+  {"op": "delete_file_system", "args": {"FileSystemId": "${zfs}"}, "error": "BadRequest"},
+  {"op": "delete_volume", "args": {"VolumeId": "${volume}"}, "expect": {"VolumeId": "${volume}", "Lifecycle": "DELETING"}},
+  {"op": "delete_file_system", "args": {"FileSystemId": "${zfs}", "OpenZFSConfiguration": {"SkipFinalBackup": true}}, "expect": {"Lifecycle": "DELETING"}},
+  {"op": "delete_backup", "args": {"BackupId": "${backup}"}, "expect": {"BackupId": "${backup}", "Lifecycle": "DELETED"}},
+  {"op": "describe_volumes", "args": {}, "expect": {"Volumes#count": 0}},
+  {"op": "describe_backups", "args": {}, "expect": {"Backups#count": 0}},
   {"op": "delete_file_system", "args": {"FileSystemId": "${fs}", "LustreConfiguration": {"SkipFinalBackup": true}}, "expect": {"FileSystemId": "${fs}", "Lifecycle": "DELETING"}},
   {"op": "delete_file_cache", "args": {"FileCacheId": "${cache}"}, "expect": {"Lifecycle": "DELETING"}},
   {"op": "describe_file_systems", "args": {}, "expect": {"FileSystems#count": 0}},
-  {"op": "describe_file_caches", "args": {}, "expect": {"FileCaches#count": 0}}
+  {"op": "describe_file_caches", "args": {}, "expect": {"FileCaches#count": 0}},
+  {"op": "describe_data_repository_associations", "args": {}, "expect": {"Associations#count": 0}}
  ]
 }

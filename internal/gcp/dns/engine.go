@@ -16,6 +16,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/jsonwire"
 )
 
 // Config contains trusted host composition, never request-selected authority.
@@ -76,64 +78,13 @@ func respondError(w http.ResponseWriter, err error) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": f.code, "message": f.message, "errors": []any{map[string]string{"domain": "global", "reason": f.reason, "message": f.message}}}})
 }
 
-// jsonObject rejects unknown fields, nulls, duplicate keys and trailing values.
-// Explicit null optional arrays are accepted by the typed decoder, as SDKs may
-// encode an absent additions/deletions array this way; null objects are refused.
+// jsonObject decodes one request message. Explicit null optional arrays are
+// accepted, as SDKs may encode an absent additions/deletions array this way.
 func jsonObject(data []byte, target any) error {
-	if len(bytes.TrimSpace(data)) == 0 || bytes.TrimSpace(data)[0] != '{' {
-		return bad("One JSON object is required.")
-	}
-	scan := json.NewDecoder(bytes.NewReader(data))
-	if err := uniqueJSON(scan); err != nil {
-		return bad("Malformed JSON or duplicate member.")
-	}
-	if _, err := scan.Token(); err != io.EOF {
-		return bad("Trailing JSON value.")
-	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(target); err != nil {
-		return bad("Malformed JSON or unsupported field.")
+	if err := jsonwire.Object(data, target); err != nil {
+		return bad("Malformed JSON, duplicate member or unsupported field.")
 	}
 	return nil
-}
-func uniqueJSON(d *json.Decoder) error {
-	token, err := d.Token()
-	if err != nil {
-		return err
-	}
-	delim, ok := token.(json.Delim)
-	if !ok {
-		return nil
-	}
-	switch delim {
-	case '{':
-		seen := map[string]bool{}
-		for d.More() {
-			key, err := d.Token()
-			if err != nil {
-				return err
-			}
-			s, ok := key.(string)
-			if !ok || seen[s] {
-				return errors.New("duplicate key")
-			}
-			seen[s] = true
-			if err := uniqueJSON(d); err != nil {
-				return err
-			}
-		}
-	case '[':
-		for d.More() {
-			if err := uniqueJSON(d); err != nil {
-				return err
-			}
-		}
-	default:
-		return errors.New("unexpected closing token")
-	}
-	_, err = d.Token()
-	return err
 }
 
 type call struct {

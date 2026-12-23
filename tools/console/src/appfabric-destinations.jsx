@@ -8,8 +8,7 @@ import Table from '@cloudscape-design/components/table';
 import {listDestinations} from './appfabric-destinations.mjs';
 
 // Ingestion destinations of one ingestion from ListIngestionDestinations and
-// GetIngestionDestination. The simulator stores the configuration only; it
-// never delivers audit logs, and the status of a destination is not reported.
+// GetIngestionDestination, with the outcome of the last delivery to each.
 export default function AppFabricDestinations({request, region, ingestion, t}) {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -30,8 +29,8 @@ export default function AppFabricDestinations({request, region, ingestion, t}) {
       ariaLabels={{tableLabel: t('Ingestion destinations', 'インジェスチョンの送信先')}}
       empty={<Box textAlign="center" color="inherit">{t('This ingestion has no destinations.', 'このインジェスチョンに送信先はありません。')}</Box>}
       header={<Header variant="h2" counter={'(' + rows.length + ')'}
-        description={t('Stored configuration only. The simulator delivers no audit logs and reports no destination status.',
-          '保存された設定のみです。シミュレーターは監査ログを配信せず、送信先のステータスも報告しません。')}
+        description={t('Starting the ingestion delivers the audit records supplied by the simulator operator to Amazon S3 as raw JSON. A destination has no status until then.',
+          'インジェスチョンを開始すると、シミュレーターのオペレーターが渡した監査レコードを raw の JSON で Amazon S3 に配信します。それまで送信先にステータスはありません。')}
         actions={<Button iconName="refresh" disabled={loading} ariaLabel={t('Refresh destinations', '送信先を更新')}
           onClick={() => setRevision(value => value + 1)}/>}>{t('Destinations', '送信先')}</Header>}
       columnDefinitions={[
@@ -40,6 +39,7 @@ export default function AppFabricDestinations({request, region, ingestion, t}) {
         {id: 'name', header: t('Bucket or stream', 'バケットまたはストリーム'), minWidth: 200, cell: d => <span className="catalog-key">{d.name}</span>},
         {id: 'schema', header: t('Schema', 'スキーマ'), minWidth: 100, cell: d => d.schema},
         {id: 'format', header: t('Format', '形式'), minWidth: 100, cell: d => d.format},
+        {id: 'status', header: t('Status', 'ステータス'), minWidth: 200, cell: d => d.reason ? d.status + ': ' + d.reason : d.status || '-'},
       ]}/>
   </SpaceBetween>;
 }

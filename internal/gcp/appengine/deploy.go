@@ -260,31 +260,11 @@ func pack(files map[string][]byte) ([]byte, error) {
 // bundle adds the trusted adapter to stored code and validates the result
 // against the runtime's own ZIP rules.
 func bundle(code []byte) ([]byte, error) {
-	z, err := zip.NewReader(bytes.NewReader(code), int64(len(code)))
+	bundled, err := pythonruntime.WithModule(code, adapterName, adapterSource, "_tcsim_appengine.handle")
 	if err != nil {
-		return nil, errors.New("stored App Engine code is corrupt")
-	}
-	var buffer bytes.Buffer
-	w := zip.NewWriter(&buffer)
-	for _, file := range z.File {
-		if err := w.Copy(file); err != nil {
-			return nil, err
-		}
-	}
-	f, err := w.CreateHeader(&zip.FileHeader{Name: adapterName, Method: zip.Deflate})
-	if err != nil {
-		return nil, err
-	}
-	if _, err = f.Write(adapterSource); err != nil {
-		return nil, err
-	}
-	if err = w.Close(); err != nil {
-		return nil, err
-	}
-	if _, err := pythonruntime.ValidateCode(buffer.Bytes(), "_tcsim_appengine.handle"); err != nil {
 		return nil, invalid("The deployment exceeds the local runtime limits (64 files, 1 MiB expanded, 256 KiB compressed).")
 	}
-	return buffer.Bytes(), nil
+	return bundled, nil
 }
 
 func countFiles(code []byte) int {

@@ -64,7 +64,7 @@ func TestMedicalImagingBridgeListsAndWritesInOneTransaction(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for key, data := range map[string]string{"dicom/a.dcm": "alpha", "dicom/b.dcm": "bravo", "other": "x"} {
+	for key, data := range map[string]string{"dicom/a.dcm": "alpha", "dicom/b.dcm": "bravo", "other": "x", "合成/a.dcm": "charlie"} {
 		if _, err := s3.Put("in", key, "application/dicom", []byte(data), "", ""); err != nil {
 			t.Fatal(err)
 		}
@@ -86,6 +86,9 @@ func TestMedicalImagingBridgeListsAndWritesInOneTransaction(t *testing.T) {
 	listed, err := b.List(ctx, tx, "in", "dicom/", 1)
 	if err != nil || len(listed) != 2 || listed[0].Key != "dicom/a.dcm" || string(listed[1].Data) != "bravo" {
 		t.Fatalf("list %v %v", listed, err)
+	}
+	if listed, err = b.List(ctx, tx, "in", "合成/", 1); err != nil || len(listed) != 1 || string(listed[0].Data) != "charlie" {
+		t.Fatalf("list under a prefix outside ASCII %v %v", listed, err)
 	}
 	if err := b.Write(ctx, tx, "out", "job/manifest.json", "application/json", []byte("{}")); err != nil {
 		t.Fatal(err)
