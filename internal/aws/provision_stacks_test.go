@@ -740,6 +740,31 @@ func TestProvisioningPreparesACompositeStack(t *testing.T) {
 	if w := operatorCall(t, routes, change(global, testPool, scale)); w.Code != http.StatusOK || len(routes.stacks.plans) != 1 {
 		t.Errorf("distinct names: %d %s", w.Code, w.Body)
 	}
+	// Every reader understands the escapes of JSON, in the caller's template and in
+	// the one that Tenka prepared.
+	for _, text := range []string{"東京", "🚀", `\ud83d\ude80`, `a\/b`} {
+		var want string
+		if err := json.Unmarshal([]byte(`"`+text+`"`), &want); err != nil {
+			t.Fatal(err)
+		}
+		if rest, pools, err := planRoutedPoolMFA(`{"Description":"` + text + `","Resources":{` + testPool + `}}`); err != nil || len(pools) != 1 || !strings.Contains(rest, want) {
+			t.Errorf("a pool with %s: %s, %v", text, rest, err)
+		}
+		for name, edge := range map[string]bool{"a global web ACL": true, "logging": false} {
+			routes.stacks.edge, f.stack = edge, nil
+			clear(routes.stacks.plans)
+			form := change(acl, group, logging, testPool)
+			if edge {
+				form = change(global, testPool, scale)
+			}
+			form.Set("TemplateBody", strings.Replace(form.Get("TemplateBody"), "{", `{"Description":"`+text+`",`, 1))
+			w := operatorCall(t, routes, form)
+			var sent struct{ Description string }
+			if err := json.Unmarshal([]byte(f.stack.Get("TemplateBody")), &sent); w.Code != http.StatusOK || err != nil || sent.Description != want {
+				t.Errorf("%s with %s: %d %s, sent %q", name, text, w.Code, w.Body, sent.Description)
+			}
+		}
+	}
 	routes.stacks.edge, f.stack = false, nil
 	clear(routes.stacks.plans)
 	// The caller's own template is within the limit.
@@ -921,11 +946,17 @@ func TestProvisioningRefusesYAMLWithoutAnExactForm(t *testing.T) {
 		"a tagged octal":  role + "Metadata:\n  a: !!int 010\n",
 	} {
 		f := newFakeEmulator(t)
-		if w := operatorCall(t, provisioningRoutes(t, f), createStack(template)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "unsupported YAML") || len(f.calls) != 0 {
+		if w := operatorCall(t, provisioningRoutes(t, f), createStack(template)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "unsupported JSON or YAML") || len(f.calls) != 0 {
 			t.Errorf("%s: %d %s %v", name, w.Code, w.Body, f.calls)
 		}
 		if w := operatorCall(t, provisioningRoutes(t, f), updateStack(template)); w.Code != http.StatusBadRequest || len(f.calls) != 0 {
 			t.Errorf("an update with %s: %d %s %v", name, w.Code, w.Body, f.calls)
+		}
+	}
+	for name, half := range map[string]string{"a value": testTemplate(testPool, `"T":{"Type":"AWS::SNS::Topic","Metadata":"\ud800"}`), "a name": testTemplate(testPool, `"\ud800":{"Type":"AWS::SNS::Topic"}`), "bytes": testTemplate(testPool, "\"T\":{\"Type\":\"AWS::SNS::Topic\",\"Metadata\":\"\xff\"}")} {
+		f := newFakeEmulator(t)
+		if w := operatorCall(t, provisioningRoutes(t, f), createStack(half)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "not UTF-8, or with half of a surrogate pair") || len(f.calls) != 0 {
+			t.Errorf("%s without a character: %d %s %v", name, w.Code, w.Body, f.calls)
 		}
 	}
 	f := newFakeEmulator(t)

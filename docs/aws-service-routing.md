@@ -462,8 +462,9 @@ resources of the three kinds above cannot be updated, rolled back or deleted.
 Before you replace the key, finish or delete these stacks. A template that names content neither
 emulator has, or that contains a nested stack, fails before the stack is
 created. So does a template with a repeated key, which two parsers can read
-differently, one whose `Metadata` is not an object, and YAML that has no exact
-JSON form: anchors, aliases, merge keys, several documents, and tags such as
+differently, one whose `Metadata` is not an object, JSON with bytes that are not
+UTF-8 or with half of a surrogate pair, such as `\ud800` alone, and YAML that has
+no exact JSON form: anchors, aliases, merge keys, several documents, and tags such as
 `!!set` or `!!binary`. JSON with a comment is YAML. Tenka also refuses YAML that
 it cannot read, even if the emulator can, such as the directive `%YAML 1.2` or the
 escape `\/` in a template with a comment. A plain number that JSON would change,
