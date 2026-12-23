@@ -289,7 +289,7 @@ func gcpCatalogCapabilities(engine *gcpcatalog.Engine, cfg CloudStorageConfig) m
 	return map[string]any{"apis": summaries, "descriptors": gcpCatalogDescriptorsPath, "project": cfg.GCPProject, "projectNumber": cfg.GCPProjectNumber,
 		"locations": gcpLocations, "zones": gcpcatalog.Zones(gcpLocations),
 		"endpoint": "/_simulator/providers/gcp/{api}/", "reference": "/_simulator/docs/gcp-catalog.html",
-		"authorization": "Local configured project owner only; not Google IAM", "operations": "long-running operations complete synchronously and stay readable through operations.get/list",
+		"authorization": "Local configured project owner only; not Google IAM", "operations": "long-running operations complete synchronously, except the creation of a Managed Lustre instance, which never finishes; all stay readable through operations.get/list",
 		"state": "configuration metadata in provider-owned SQLite; no workload, network, data plane or real Google Cloud call"}
 }
 
