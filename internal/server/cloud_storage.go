@@ -14,6 +14,7 @@ import (
 	gcpbatch "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/batch"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/bigtable"
 	gcpcatalog "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/catalog"
+	gcpdataflow "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/dataflow"
 	gcpdns "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/dns"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/errorreporting"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/firebasestorage"
@@ -48,7 +49,7 @@ func DefaultCloudStorageConfig() CloudStorageConfig {
 // gcpLocations are the Google Cloud locations the catalog accepts.
 var gcpLocations = []string{"global", "us-central1", "us-east1", "us-west1", "europe-west1", "asia-northeast1"}
 
-func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig, batch *gcpbatch.Engine) (*gcpcatalog.Engine, *gcpappengine.Engine, *licensemanager.Engine, *firebasestorage.Handler, error) {
+func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig, batch *gcpbatch.Engine, dataflow *gcpdataflow.Engine) (*gcpcatalog.Engine, *gcpappengine.Engine, *licensemanager.Engine, *firebasestorage.Handler, error) {
 	gcp, err := gcpstorage.NewProjectHandler(db, gcpstorage.FactoryConfig{
 		Environment: cfg.Environment,
 		Projects:    []gcpstorage.ProjectBinding{{Project: gcpstorage.Project{ID: cfg.GCPProject, Number: cfg.GCPProjectNumber}, OwnerSubject: cfg.GCPOwner}},
@@ -180,6 +181,8 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			profiles.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), "/batch/"):
 			batch.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), "/dataflow/"):
+			dataflow.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), "/sqladmin/"):
 			cloudSQL.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), "/bigquery/"):

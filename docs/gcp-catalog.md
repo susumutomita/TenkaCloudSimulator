@@ -453,7 +453,7 @@ single permanent application and runs Python code deployments. [App Engine guide
 | #391 | Cloud Life Sciences | The only resource method, `pipelines.run`, runs a workload, and operations exist only for runs |
 | #392 | Data Studio (formerly Looker Studio) | The API searches assets and manages their permissions for authorized organizations. [P0 scope and API reference](coverage-assessment.md#data-studio) |
 | #393 | Data Studio Pro | No discovery document in the pinned corpus |
-| #395 | Dataflow | Every resource-creating method runs or launches a pipeline, and the paths use `{projectId}` and `{location}` without AIP resource names |
+| #395 | Dataflow | Every resource-creating method runs or launches a pipeline, and the paths use `{projectId}` and `{location}` without AIP resource names. The dedicated v1b3 handler runs the classic batch template Word_Count over the simulated Cloud Storage. [Operations and limits](gcp-dataflow.md) |
 | #398 | Earth Engine | No discovery document in the pinned corpus |
 
 Served Issues also leave parts out: Cloud Build v2 (#381; the engine serves

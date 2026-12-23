@@ -133,7 +133,7 @@ and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-st
 | #301 | AWS Support | AWS handles real support cases. The simulator separately stores participant-authored local practice cases, communications and attachments. [Local workflow](aws-support.md) |
 | #195 | AWS Control Tower | Landing zones, controls and baselines deploy across an AWS Organizations organization; catalogs are AWS-owned. The simulator separately stores enabled controls and a landing zone as governance records, over operator-supplied synthetic controls. [Local workflow](aws-control-tower.md) |
 | #199 | AWS Launch Wizard | Deployments provision workloads; workloads and patterns are AWS-owned catalogs. |
-| #395 | Dataflow | Jobs, templates and snapshots run or derive from running pipelines. |
+| #395 | Dataflow | Jobs, templates and snapshots run or derive from running pipelines. The simulator separately runs jobs of the classic batch template Word_Count over its own Cloud Storage. [Local workflow](gcp-dataflow.md) |
 | #391 | Cloud Life Sciences | The only resource method, `pipelines.run`, runs a workload. |
 | #319 | Batch (Google Cloud) | Only jobs (which run work) and tasks exist in `batch.v1`. The simulator separately runs jobs with one Python script per task in its contained interpreter. [Local workflow](gcp-batch.md) |
 | #386 | Firebase Test Lab | Test matrices run tests on devices; the environment catalog is Google-owned data. |

@@ -50,6 +50,10 @@ The project owner can open **Bigtable → Instances**, create an instance and it
 
 The project owner can open **Media CDN**, create services, origins and keysets, read the routes of a service, and send a request through its local path to see the route, the origin and the cache result. [Media CDN operations and limits](gcp-media-cdn.md)
 
+## Dataflow
+
+The project owner can open **Dataflow**, launch a job of the template Word_Count over Cloud Storage objects, follow its messages and metrics, and cancel it. [Dataflow operations and limits](gcp-dataflow.md)
+
 ## Shell, language and integration
 
 ```jsx

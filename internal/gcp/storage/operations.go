@@ -265,50 +265,67 @@ func (s *Store) putObject(ctx context.Context, bucket string, input objectInput,
 		if err != nil {
 			return nil, err
 		}
-		old, err := s.readObject(ctx, tx, bucket, input.Name)
-		exists := err == nil
-		var missing *apiError
-		if err != nil && (!errors.As(err, &missing) || missing.status != 404) {
+		old, err := s.storedObject(ctx, tx, bucket, input.Name)
+		if err != nil {
 			return nil, err
 		}
-		if exists {
+		if old != nil {
 			if err = s.permit(ctx, tx, actor, "storage.objects.delete", Resource{Project: b.Project, Bucket: bucket, Object: input.Name, Exists: true}); err != nil {
 				return nil, err
 			}
 		}
-		if match != nil && (!exists && *match != 0 || exists && old.Generation != *match) {
+		if match != nil && (old == nil && *match != 0 || old != nil && old.Generation != *match) {
 			return nil, conditionFailed()
 		}
-		var count, total int64
-		if err = tx.QueryRowContext(ctx, "SELECT count(*),COALESCE(SUM(length(data)+length(CAST(metadata AS BLOB))),0) FROM gcp_storage_objects WHERE environment=?", s.environment).Scan(&count, &total); err != nil {
-			return nil, err
-		}
-		oldBytes := int64(0)
-		if exists {
-			oldBytes = int64(len(old.Data) + len(old.Metadata))
-		}
-		if int64(len(data)) > s.limits.ObjectBytes || !exists && count >= s.limits.Objects || total-oldBytes > s.limits.StoredBytes-int64(len(data)+len(metadata)) {
-			return nil, quotaExceeded()
-		}
-		var generation int64
-		if err = tx.QueryRowContext(ctx, "SELECT next_generation FROM gcp_storage_sequence WHERE environment=?", s.environment).Scan(&generation); err != nil {
-			return nil, err
-		}
-		if generation < 0 || generation == math.MaxInt64 {
-			return nil, errors.New("invalid or exhausted local generation sequence")
-		}
-		generation++
-		if err = requireOne(tx.ExecContext(ctx, "UPDATE gcp_storage_sequence SET next_generation=? WHERE environment=?", generation, s.environment)); err != nil {
-			return nil, err
-		}
-		now := time.Now().UTC().Format(time.RFC3339Nano)
-		o := storedObject{Bucket: bucket, Name: input.Name, Data: data, ContentType: input.ContentType, Metadata: string(metadata), Generation: generation, CRC32C: crc, MD5: md, Created: now, Updated: now}
-		err = requireOne(tx.ExecContext(ctx, `INSERT INTO gcp_storage_objects(environment,bucket,name,data,content_type,metadata,generation,crc32c,md5,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(environment,bucket,name) DO UPDATE SET data=excluded.data,content_type=excluded.content_type,metadata=excluded.metadata,generation=excluded.generation,crc32c=excluded.crc32c,md5=excluded.md5,created=excluded.created,updated=excluded.updated`, s.environment, bucket, input.Name, o.Data, o.ContentType, o.Metadata, o.Generation, o.CRC32C, o.MD5, o.Created, o.Updated))
+		o, err := s.writeObject(ctx, tx, old, storedObject{Bucket: bucket, Name: input.Name, Data: data, ContentType: input.ContentType, Metadata: string(metadata), CRC32C: crc, MD5: md})
 		if err != nil {
 			return nil, err
 		}
 		return o.dto(), nil
 	})
+}
+
+// storedObject reads an object, which is nil if it does not exist.
+func (s *Store) storedObject(ctx context.Context, tx *sql.Tx, bucket, name string) (*storedObject, error) {
+	o, err := s.readObject(ctx, tx, bucket, name)
+	var missing *apiError
+	if errors.As(err, &missing) && missing.status == 404 {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &o, nil
+}
+
+// writeObject stores o as a new generation within the budgets. It replaces
+// old, the stored object of the same name, or nil.
+func (s *Store) writeObject(ctx context.Context, tx *sql.Tx, old *storedObject, o storedObject) (storedObject, error) {
+	var count, total int64
+	if err := tx.QueryRowContext(ctx, "SELECT count(*),COALESCE(SUM(length(data)+length(CAST(metadata AS BLOB))),0) FROM gcp_storage_objects WHERE environment=?", s.environment).Scan(&count, &total); err != nil {
+		return o, err
+	}
+	oldBytes := int64(0)
+	if old != nil {
+		oldBytes = int64(len(old.Data) + len(old.Metadata))
+	}
+	if int64(len(o.Data)) > s.limits.ObjectBytes || old == nil && count >= s.limits.Objects || total-oldBytes > s.limits.StoredBytes-int64(len(o.Data)+len(o.Metadata)) {
+		return o, quotaExceeded()
+	}
+	var generation int64
+	if err := tx.QueryRowContext(ctx, "SELECT next_generation FROM gcp_storage_sequence WHERE environment=?", s.environment).Scan(&generation); err != nil {
+		return o, err
+	}
+	if generation < 0 || generation == math.MaxInt64 {
+		return o, errors.New("invalid or exhausted local generation sequence")
+	}
+	generation++
+	if err := requireOne(tx.ExecContext(ctx, "UPDATE gcp_storage_sequence SET next_generation=? WHERE environment=?", generation, s.environment)); err != nil {
+		return o, err
+	}
+	o.Generation, o.Created = generation, time.Now().UTC().Format(time.RFC3339Nano)
+	o.Updated = o.Created
+	return o, requireOne(tx.ExecContext(ctx, `INSERT INTO gcp_storage_objects(environment,bucket,name,data,content_type,metadata,generation,crc32c,md5,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(environment,bucket,name) DO UPDATE SET data=excluded.data,content_type=excluded.content_type,metadata=excluded.metadata,generation=excluded.generation,crc32c=excluded.crc32c,md5=excluded.md5,created=excluded.created,updated=excluded.updated`, s.environment, o.Bucket, o.Name, o.Data, o.ContentType, o.Metadata, o.Generation, o.CRC32C, o.MD5, o.Created, o.Updated))
 }
 func (s *Store) objectOperation(ctx context.Context, method, bucket, name string, match, selected *int64) (any, error) {
 	permission := "storage.objects.get"

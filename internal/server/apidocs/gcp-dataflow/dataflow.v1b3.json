@@ -1,0 +1,923 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dataflow v1b3",
+    "version": "v1b3",
+    "description": "Google Cloud Dataflow on the local simulator. A job of the template Word_Count counts the words of objects in the simulated Cloud Storage and writes the counts there. The configured project owner can use it. There is no worker VM, and other templates and members that are not listed here are refused by name."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp/dataflow/v1b3"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Templates"
+    },
+    {
+      "name": "Jobs"
+    }
+  ],
+  "paths": {
+    "/projects/{project}/locations/{location}/templates:launch": {
+      "post": {
+        "operationId": "templates.launch",
+        "summary": "Launch a template",
+        "description": "Queues a job of the template Word_Count. With validateOnly=true it only checks the request and answers with an empty object. If an active job of the location has the name, the reply is that job.",
+        "tags": [
+          "Templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/dataflow/docs/reference/rest/v1b3/projects.locations.templates/launch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "gcsPath",
+            "in": "query",
+            "required": true,
+            "description": "The template: gs://dataflow-templates/latest/Word_Count, or the same path in the bucket dataflow-templates-REGION of a simulated region.",
+            "schema": {
+              "type": "string",
+              "default": "gs://dataflow-templates/latest/Word_Count"
+            }
+          },
+          {
+            "name": "validateOnly",
+            "in": "query",
+            "required": false,
+            "description": "Check the request without a launch.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaunchTemplateParameters"
+              },
+              "example": {
+                "jobName": "count-words",
+                "parameters": {
+                  "inputFile": "gs://BUCKET/in/*.txt",
+                  "output": "gs://BUCKET/out/counts"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchTemplateResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/templates": {
+      "post": {
+        "operationId": "templates.create",
+        "summary": "Create a job from a template",
+        "description": "As templates.launch, with gcsPath in the body and the job as the reply. gcloud dataflow jobs run calls this method.",
+        "tags": [
+          "Templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/dataflow/docs/reference/rest/v1b3/projects.locations.templates/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateJobFromTemplateRequest"
+              },
+              "example": {
+                "gcsPath": "gs://dataflow-templates/latest/Word_Count",
+                "jobName": "count-words",
+                "parameters": {
+                  "inputFile": "gs://BUCKET/in/*.txt",
+                  "output": "gs://BUCKET/out/counts"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/jobs": {
+      "get": {
+        "operationId": "jobs.list",
+        "summary": "List jobs",
+        "description": "Lists the summaries of the jobs of the location.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/dataflow/docs/reference/rest/v1b3/projects.locations.jobs/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "description": "Default: all jobs, the newest first. ALL: the active jobs, then the others by the time of their end.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ALL",
+                "TERMINATED",
+                "ACTIVE"
+              ]
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "description": "Only the jobs with this name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "At most and by default 100.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListJobsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/jobs/{job}": {
+      "get": {
+        "operationId": "jobs.get",
+        "summary": "Get a job",
+        "description": "Returns the state and the settings of the job.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/dataflow/docs/reference/rest/v1b3/projects.locations.jobs/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "description": "JOB_VIEW_SUMMARY leaves out the labels and the environment.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "JOB_VIEW_SUMMARY",
+                "JOB_VIEW_ALL",
+                "JOB_VIEW_DESCRIPTION"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "jobs.update",
+        "summary": "Cancel a job",
+        "description": "The only change is the cancellation. A queued job ends at once. A running one becomes CANCELLING, then CANCELLED, and writes no output.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/dataflow/docs/reference/rest/v1b3/projects.locations.jobs/update"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobUpdate"
+              },
+              "example": {
+                "requestedState": "JOB_STATE_CANCELLED"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/jobs/{job}/messages": {
+      "get": {
+        "operationId": "jobs.messages.list",
+        "summary": "List the messages of a job",
+        "description": "Lists the messages in the order of their times.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/dataflow/docs/reference/rest/v1b3/projects.locations.jobs.messages/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          },
+          {
+            "name": "minimumImportance",
+            "in": "query",
+            "required": false,
+            "description": "The least important level to return.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "JOB_MESSAGE_DEBUG",
+                "JOB_MESSAGE_DETAILED",
+                "JOB_MESSAGE_BASIC",
+                "JOB_MESSAGE_WARNING",
+                "JOB_MESSAGE_ERROR"
+              ]
+            }
+          },
+          {
+            "name": "startTime",
+            "in": "query",
+            "required": false,
+            "description": "Only messages of this time or later.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "endTime",
+            "in": "query",
+            "required": false,
+            "description": "Only messages before this time.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "At most and by default 100.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListJobMessagesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/jobs/{job}/metrics": {
+      "get": {
+        "operationId": "jobs.getMetrics",
+        "summary": "Get the metrics of a job",
+        "description": "Returns what the run counted. A job that is not done has no metrics.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/dataflow/docs/reference/rest/v1b3/projects.locations.jobs/getMetrics"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          },
+          {
+            "name": "startTime",
+            "in": "query",
+            "required": false,
+            "description": "Only metrics that changed at this time or later.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobMetrics"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/jobs:aggregated": {
+      "get": {
+        "operationId": "jobs.aggregated",
+        "summary": "List jobs of all locations",
+        "description": "Lists the summaries of the jobs of every simulated region. The other methods without a location in the path are served as well and mean us-central1.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/dataflow/docs/reference/rest/v1b3/projects.jobs/aggregated"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "description": "Default: all jobs, the newest first. ALL: the active jobs, then the others by the time of their end.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ALL",
+                "TERMINATED",
+                "ACTIVE"
+              ]
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "At most and by default 100.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListJobsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Configured local project ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "location": {
+        "name": "location",
+        "in": "path",
+        "required": true,
+        "description": "Simulated region.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "job": {
+        "name": "job",
+        "in": "path",
+        "required": true,
+        "description": "Job ID.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "LaunchTemplateParameters": {
+        "type": "object",
+        "properties": {
+          "jobName": {
+            "type": "string",
+            "pattern": "^[a-z]([-a-z0-9]{0,1022}[a-z0-9])?$",
+            "description": "The name of the job."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/WordCountParameters"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/RuntimeEnvironment"
+          }
+        },
+        "required": [
+          "jobName",
+          "parameters"
+        ]
+      },
+      "CreateJobFromTemplateRequest": {
+        "type": "object",
+        "properties": {
+          "gcsPath": {
+            "type": "string",
+            "default": "gs://dataflow-templates/latest/Word_Count"
+          },
+          "jobName": {
+            "type": "string",
+            "pattern": "^[a-z]([-a-z0-9]{0,1022}[a-z0-9])?$",
+            "description": "The name of the job."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/WordCountParameters"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/RuntimeEnvironment"
+          },
+          "location": {
+            "type": "string",
+            "description": "The location of the path."
+          }
+        },
+        "required": [
+          "jobName",
+          "parameters",
+          "gcsPath"
+        ]
+      },
+      "WordCountParameters": {
+        "type": "object",
+        "properties": {
+          "inputFile": {
+            "type": "string",
+            "description": "gs://BUCKET/PATTERN. *, **, ? and [...] are wildcards. The input has at most 16 MiB."
+          },
+          "output": {
+            "type": "string",
+            "description": "gs://BUCKET/PREFIX. The files are PREFIX-00000-of-00001 and so on, together at most 1 MiB."
+          }
+        },
+        "required": [
+          "inputFile",
+          "output"
+        ]
+      },
+      "RuntimeEnvironment": {
+        "type": "object",
+        "properties": {
+          "tempLocation": {
+            "type": "string",
+            "description": "A gs:// path. It is stored, and the simulator writes no temporary file."
+          },
+          "additionalUserLabels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "At most 64 labels."
+          }
+        }
+      },
+      "LaunchTemplateResponse": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/Job"
+          }
+        }
+      },
+      "Job": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "JOB_TYPE_BATCH"
+            ]
+          },
+          "currentState": {
+            "type": "string",
+            "enum": [
+              "JOB_STATE_QUEUED",
+              "JOB_STATE_RUNNING",
+              "JOB_STATE_DONE",
+              "JOB_STATE_FAILED",
+              "JOB_STATE_CANCELLING",
+              "JOB_STATE_CANCELLED"
+            ]
+          },
+          "currentStateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requestedState": {
+            "type": "string",
+            "enum": [
+              "JOB_STATE_CANCELLED"
+            ]
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the first run began."
+          },
+          "location": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "environment": {
+            "type": "object",
+            "properties": {
+              "sdkPipelineOptions": {
+                "type": "object",
+                "properties": {
+                  "options": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "description": "templateLocation, inputFile, output and tempLocation of the launch."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "JobUpdate": {
+        "type": "object",
+        "properties": {
+          "requestedState": {
+            "type": "string",
+            "enum": [
+              "JOB_STATE_CANCELLED"
+            ]
+          }
+        },
+        "required": [
+          "requestedState"
+        ]
+      },
+      "ListJobsResponse": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ListJobMessagesResponse": {
+        "type": "object",
+        "properties": {
+          "jobMessages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "messageText": {
+                  "type": "string"
+                },
+                "messageImportance": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "JobMetrics": {
+        "type": "object",
+        "properties": {
+          "metricTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "object",
+                  "properties": {
+                    "origin": {
+                      "type": "string",
+                      "description": "user for a counter of the template, dataflow/v1b3 for the elements of a step, simulator for bytes and objects."
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "context": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "scalar": {
+                  "type": "integer"
+                },
+                "updateTime": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
