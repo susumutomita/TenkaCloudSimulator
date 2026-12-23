@@ -103,11 +103,15 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 				case "DescribeChangeSet":
 					io.WriteString(w, "<DescribeChangeSetResponse xmlns=\"http://cloudformation.amazonaws.com/doc/2010-05-15/\"><DescribeChangeSetResult>"+identity+"<Changes><member><Type>Resource</Type><ResourceChange><Action>Add</Action>"+resource+"</ResourceChange></member></Changes></DescribeChangeSetResult><ResponseMetadata><RequestId>request</RequestId></ResponseMetadata></DescribeChangeSetResponse>")
 				case "DeleteChangeSet":
-					removed <- true
+					report(t, "a removal", removed, true)
 					io.WriteString(w, "<DeleteChangeSetResponse><ResponseMetadata><RequestId>request</RequestId></ResponseMetadata></DeleteChangeSetResponse>")
 				case "ExecuteChangeSet":
 					io.WriteString(w, "<ExecuteChangeSetResponse/>")
 				case "DescribeStacks":
+					if len(removed) != 0 {
+						io.WriteString(w, strings.Replace(desc, "CREATE_COMPLETE", "DELETE_COMPLETE", 1))
+						return
+					}
 					response := desc
 					if first("wrong-stack", "no-stack", "half-a-stack") {
 						response = map[string]string{"wrong-stack": strings.NewReplacer(stack, stack+"-other", "CREATE_COMPLETE", "ROLLBACK_COMPLETE").Replace(desc), "half-a-stack": strings.TrimSuffix(desc, "</DescribeStacksResponse>"),
@@ -153,7 +157,7 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 						io.WriteString(w, "<ErrorResponse/>")
 						return
 					}
-					removed <- true
+					report(t, "a removal", removed, true)
 					io.WriteString(w, "<DeleteStackResponse/>")
 				default:
 					t.Error("unexpected action")
@@ -267,6 +271,18 @@ func TestRoutedStackOwnership(t *testing.T) {
 	if got, err := s.lookup("us-east-2", "Alpha", "first"); got != nil || err != nil {
 		t.Fatal("cross region lookup")
 	}
+	const first, second = "arn:aws:cloudformation:us-east-1:123456789012:changeSet/New/first", "arn:aws:cloudformation:us-east-1:123456789012:changeSet/New/second"
+	s.plans["one"].changeID = first
+	s.plans["unproven"] = &routedPlan{region: "us-east-1", name: "Beta", change: "New"}
+	for request, want := range map[[2]string]*routedPlan{
+		{"", first}: s.plans["one"], {"one", first}: s.plans["one"], {"Alpha", "New"}: s.plans["one"], {"one", ""}: s.plans["one"],
+		{"", second}: s.plans["unproven"], {"Beta", "New"}: s.plans["unproven"], {"Beta", ""}: s.plans["unproven"], {"Gamma", "New"}: nil,
+	} {
+		if got, err := s.lookup("us-east-1", request[0], request[1]); got != want || err != nil {
+			t.Errorf("%v: %+v, %v", request, got, err)
+		}
+	}
+	delete(s.plans, "unproven")
 	w := httptest.NewRecorder()
 	bad := url.Values{"Action": {"DeleteStack", "DescribeStacks"}, "StackName": {"Alpha"}, "Version": {"2010-05-15"}}
 	if !s.serve(t.Context(), w, nil, "us-east-1", []byte(bad.Encode())) || w.Code != 400 {

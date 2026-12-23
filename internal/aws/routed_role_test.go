@@ -145,7 +145,7 @@ func TestASignatureIsCheckedBeforeCompositeStacks(t *testing.T) {
 	routes := provisioningRoutes(t, f)
 	routes.stacks = &routedStacks{plans: map[string]*routedPlan{"key": {region: "us-east-1", id: "idA", name: "stackA", changeID: "changeA"}}}
 	grantRole(t, routes, signer{key, secret, token}, time.Now().Add(time.Hour))
-	release, err := routes.stacks.mu.write(t.Context()) // A stack is changing.
+	release, err := routes.stacks.mu.write(briefly(t)) // A stack is changing.
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestAGrantThatEndsDuringAWaitSignsNothing(t *testing.T) {
 		routes := compositeRoutes(t, f, provision.Types)
 		end := time.Now().Add(300 * time.Millisecond)
 		grantRole(t, routes, as, end)
-		release, err := routes.stacks.mu.write(t.Context()) // Another stack is changing.
+		release, err := routes.stacks.mu.write(briefly(t)) // Another stack is changing.
 		if err != nil {
 			t.Fatal(err)
 		}

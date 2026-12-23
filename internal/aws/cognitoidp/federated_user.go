@@ -74,12 +74,12 @@ const unrecognizable = "Unrecognizable lambda output"
 func (e triggerRefusal) Error() string { return e.trigger + " failed with error " + e.message + "." }
 
 // callback tells the application about the refusal, as Cognito does.
-func (e triggerRefusal) callback(query url.Values) (*url.URL, error) {
-	target, err := url.Parse(query.Get("redirect_uri"))
+func (e triggerRefusal) callback(address string, state []string) (*url.URL, error) {
+	target, err := url.Parse(address)
 	if err != nil {
 		return nil, err
 	}
-	target.RawQuery = url.Values{"error": {"invalid_request"}, "error_description": {e.Error()}, "state": query["state"]}.Encode()
+	target.RawQuery = url.Values{"error": {"invalid_request"}, "error_description": {e.Error()}, "state": state}.Encode()
 	return target, nil
 }
 
@@ -265,7 +265,12 @@ func (f *FederatedSignIn) signIn(ctx context.Context, pool userPool, domain stri
 		}
 		f.repair.Go(func() {
 			defer release()
-			Retry(f.repairs, bounded(open.remove))
+			Retry(f.repairs, bounded(func(ctx context.Context) error {
+				if err := open.remove(ctx); !errors.Is(err, errReplaced) {
+					return err
+				}
+				return nil // Nothing of this sign-in is left.
+			}))
 		})
 	}()
 	call := triggerCall{pool: pool.Id, client: query.Get("client_id"), user: name}
@@ -361,10 +366,9 @@ func enroll(ctx context.Context, pools ReservedPools, call triggerCall, who fede
 	}, nil)
 }
 
-// recognize lets a known user sign in again and brings the mapped attributes
-// up to date. The functions see the values of this assertion, and none that
-// the token trigger supplied before.
-func (f *FederatedSignIn) recognize(ctx context.Context, triggers poolTriggers, call triggerCall, who federatedUser, user poolUser) (now userAttributes, err error) {
+// signedInAs returns the attributes of a known user after a sign-in. It refuses
+// a user who may not sign in.
+func (f *FederatedSignIn) signedInAs(pool string, user poolUser, who federatedUser) (now userAttributes, err error) {
 	if user.attributes["identities"] == "" {
 		return now, refuse("The user pool has a user with the name of this federated user, but without its identity. Delete that user if an interrupted first sign-in has left it, and start the sign-in again.")
 	}
@@ -374,7 +378,7 @@ func (f *FederatedSignIn) recognize(ctx context.Context, triggers poolTriggers, 
 	if !user.enabled {
 		return now, refuse("The user is disabled.")
 	}
-	now = userAttributes{stored: maps.Clone(user.attributes), unclaimed: f.withoutClaims(call.pool, user.attributes)}
+	now = userAttributes{stored: maps.Clone(user.attributes), unclaimed: f.withoutClaims(pool, user.attributes)}
 	for name, value := range who.attributes {
 		now.stored[name], now.unclaimed[name] = value, value
 		if value == "" {
@@ -382,14 +386,30 @@ func (f *FederatedSignIn) recognize(ctx context.Context, triggers poolTriggers, 
 			delete(now.unclaimed, name)
 		}
 	}
+	return now, nil
+}
+
+// recognize lets a known user sign in again and brings the mapped attributes
+// up to date. The functions see the values of this assertion, and none that
+// the token trigger supplied before. Others can change the user during the
+// first function, so the user is looked at again after it.
+func (f *FederatedSignIn) recognize(ctx context.Context, triggers poolTriggers, call triggerCall, who federatedUser, user poolUser) (now userAttributes, err error) {
+	if now, err = f.signedInAs(call.pool, user, who); err != nil {
+		return now, err
+	}
 	call.attributes = externalAttributes(now.unclaimed)
 	err = f.run(ctx, triggers.PreAuthentication, "PreAuthentication", "PreAuthentication_Authentication", call, map[string]any{"validationData": map[string]string{}}, map[string]any{})
 	if err != nil {
 		return now, err
 	}
 	own := poolAttribute{"sub", user.attributes["sub"]}
-	err = f.change(ctx, call, own, func(ctx context.Context, pools ReservedPools, _ *poolUser) error {
-		return setAttributes(ctx, pools, call, difference(user.attributes, now.stored), errUnacceptedMapping)
+	err = f.change(ctx, call, own, func(ctx context.Context, pools ReservedPools, current *poolUser) error {
+		var refused error
+		if now, refused = f.signedInAs(call.pool, *current, who); refused != nil {
+			return refused
+		}
+		call.attributes = externalAttributes(now.unclaimed)
+		return setAttributes(ctx, pools, call, difference(current.attributes, now.stored), errUnacceptedMapping)
 	})
 	if err != nil {
 		return now, err

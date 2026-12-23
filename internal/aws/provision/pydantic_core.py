@@ -1336,7 +1336,9 @@ class _JsonScanner:
         try:
             self.data[start:self.pos - 1].decode()
         except UnicodeDecodeError as exc:
-            self.error('invalid unicode code point', start + exc.start)
+            # The native parser counts the column in the text without its escapes.
+            prefix = _json_loads(f'"{self.data[start:start + exc.start].decode()}"')
+            self.error('invalid unicode code point', start + len(prefix.encode()))
 
     def escape(self):
         if self.pos >= len(self.data):
@@ -2172,7 +2174,7 @@ class _RustPattern:
                 self.refuse()
             if self.peek() == ']':
                 self.at += 1
-                return self.members(ranges, inside, outside, negated, flags, ''.join(posix))
+                return self.members(ranges, inside, outside, negated, flags, posix)
             if self.peek() == '[':
                 name = self.take(r'\[:(\^?)([a-z]+):\]')
                 if name[2] not in _POSIX_CLASSES:
@@ -2200,9 +2202,9 @@ class _RustPattern:
                     self.refuse()
                 ranges.append((low, high))
 
-    def members(self, ranges, inside, outside, negated, flags, posix=''):
+    def members(self, ranges, inside, outside, negated, flags, posix=()):
         """One character that is in a range or a class. Only ranges and POSIX classes depend on the case."""
-        parts, listed = [], posix + ''.join(f'\\U{ord(low):08x}-\\U{ord(high):08x}' for low, high in ranges)
+        parts, listed = [], ''.join(posix) + ''.join(f'\\U{ord(low):08x}-\\U{ord(high):08x}' for low, high in ranges)
         if listed and 'i' in flags:
             if any(self.odd_case(low, high) for low, high in ranges):
                 self.refuse()
@@ -2211,7 +2213,9 @@ class _RustPattern:
             parts.append(f'[{listed}]')
         parts += [f'[{chars}]' for chars in inside] + [f'[^{chars}]' for chars in outside]
         either = f'(?:{"|".join(parts)})'
-        return f'(?:(?!{either})[\\s\\S])' if negated else either, self.class_size(ranges, inside, outside, negated, flags)
+        # A POSIX class has the size of at most two ASCII ranges in the native engine.
+        counted = ranges + [('\0', '\x7f')] * (2 * len(posix))
+        return f'(?:(?!{either})[\\s\\S])' if negated else either, self.class_size(counted, inside, outside, negated, flags)
 
     def odd_case(self, low, high):
         """Whether the engines disagree about the case of a character in a range."""
@@ -2224,9 +2228,11 @@ class _RustPattern:
         """At least the size of a class in the native engine, measured with its limit."""
         sizes = {self.words: 50170, self.digits: 12750}
         size = sum(sizes.get(chars, 2000) for chars in inside + outside)
+        folded = 'i' in flags  # the other case of an ASCII letter can be outside ASCII
         for low, high in ranges:
-            size += (80 if high < '\x80' else 140 if low == high else 2000) * (1 + ('i' in flags))
-        return size + (1000 if negated else 0)
+            one, cases = (80, 4) if high < '\x80' else (140 if low == high else 2000, 2)
+            size += one * (cases if folded else 1)
+        return size + (1000 * (1 + folded) if negated else 0)
 
 class _Matcher:
     """Answers for a text as the native engine does. Most texts are ASCII and do not need the Unicode classes."""
