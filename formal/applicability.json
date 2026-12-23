@@ -1,127 +1,656 @@
 {
   "version": 1,
-  "base_sha": "bbbcd80abdbd7781a3005711aee63cb23739cd89",
+  "base_sha": "f1956caf7c9509c5efd16749174992fb90800be6",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "0242f5d9f04344dd809ff8722ba4631f44dc55350a17afe8537a86f7234bd7a1",
+      "sha256": "3703611494abee14f05ee223b488451ed1dd05f91ce664018db322e9a2a9beba",
       "disposition": "formal-infrastructure",
-      "reason": "Adds a job to manual runs that starts the end-to-end scripts no other step starts. No required job changes.",
+      "reason": "Adds the existing CloudTrail navigation test file to the list of console tests a step runs. No model, state or permission changes.",
       "models": []
     },
     {
-      "path": ".gitignore",
-      "sha256": "a853cd6913e4d42282ce5c7dce2cddea6e15f35322d58e5227cdb074ad9c5ce4",
-      "disposition": "build-metadata",
-      "reason": "Ignores the output files of the new script runner.",
-      "models": []
-    },
-    {
-      "path": "docs/ci.md",
-      "sha256": "246c4efd4a6fe430a52b93a01d8bb984bf3f34f8010b4ad204eb0097c877b723",
+      "path": "README.md",
+      "sha256": "ddb423078d20f44d5a10df8d9b530fd1c3b52f9d30c7200d74fd25add9650bfe",
       "disposition": "documentation",
-      "reason": "Describes the new job of manual runs and how to run one script.",
+      "reason": "Names the changes to Lambda code, access key status and public access settings in the CloudTrail entry.",
       "models": []
     },
     {
-      "path": "internal/aws/aurora_data_secret_test.go",
-      "sha256": "0b1d217a25feda809ce78d138a782cda18b1acb54b9cf001a41f917e2391d97c",
+      "path": "docs/aws-catalog-services.md",
+      "sha256": "34847711e14f309870ac4fd2385e919245474fa10df3a078dfac7be9d3ecc372",
+      "disposition": "documentation",
+      "reason": "Regenerated from the changed bounds text of the service.",
+      "models": []
+    },
+    {
+      "path": "docs/aws-cloudtrail.md",
+      "sha256": "d48285c286ace471f782326706346a1cd347e2f9e5b407a56346bc74e3b18f1c",
+      "disposition": "documentation",
+      "reason": "Describes the four native calls, their recorded values and what stays unrecorded.",
+      "models": []
+    },
+    {
+      "path": "docs/aws-console-navigation-coverage.md",
+      "sha256": "78836810671ba0841e1d41384f428b399b42a442d29beef8d6ec09e91af712b6",
+      "disposition": "documentation",
+      "reason": "States that every normal session can open the CloudTrail page and that the server checks each read.",
+      "models": []
+    },
+    {
+      "path": "docs/console.md",
+      "sha256": "a60fa251f0c6f551d64607027c4ab0b8d1a644e6d4cad7ca8caba8a606dd9913",
+      "disposition": "documentation",
+      "reason": "States that CloudTrail is listed for every authenticated identity, a participant included. No code or model changes here.",
+      "models": []
+    },
+    {
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "ed561bbee6da793b77f01350083b9c859fb3803617e3bfbe053bd97e7f033d10",
+      "disposition": "documentation",
+      "reason": "States which calls outside the catalog engine are recorded.",
+      "models": []
+    },
+    {
+      "path": "formal/models.json",
+      "sha256": "7efefcb8f70db35f0aeba88f7697850be03660959a37f7be430602543b996685",
+      "disposition": "formal-infrastructure",
+      "reason": "Adds the native recording files to the scope of the CloudTrail model and says what a request is. The model, its properties and its bounds are unchanged.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/cloudtrail_events.go",
+      "sha256": "99eef0db6e405ccf04fdc067c780425e468b7b5ac371fe2a2940170a323d2244",
       "disposition": "modeled",
-      "reason": "Test only. The wrong secret ARN ends in a digit that a generated suffix never has; before, one suffix in 32 already ended in the letter used. No product behaviour changes.",
+      "reason": "Stores the listed values and resources of a native call and adds the resources column to an existing table. The recording rule, retention, bound, Region filter and paging of a catalog request are unchanged.",
       "models": [
         {
-          "id": "AuroraClusterData",
+          "id": "CloudTrailEventHistory",
           "properties": [
-            "AuthorizationGate",
-            "RefusalFrame",
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/cloudtrail_events_test.go",
+      "sha256": "43f41c21544ee32528ddbccf1e4d8d9eae699cd1d208499e536e730f026799fd",
+      "disposition": "modeled",
+      "reason": "Passes the new column to the insert statement whose query plan is checked.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/cloudtrail_native.go",
+      "sha256": "9c85e84d6f3d9dc0919063b0c9203d80b9e676b503650705dc458a760789df22",
+      "disposition": "modeled",
+      "reason": "Runs a native handler, then stores one event with its final status before the held response is sent. Status 5xx and a panic store nothing, as for a catalog request.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/cloudtrail_native_test.go",
+      "sha256": "18d7803ffc15122b256cc9bc17bfabb63d6d8287f7a835aa0748a17066b2d781",
+      "disposition": "modeled",
+      "reason": "Tests order, failure, panic, request ID, Region, fields and the added column.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/engine.go",
+      "sha256": "0d9129d6ff21a419c958d65a48f2b3f4ca6827bb036afcfe80263a6c4cd63c8e",
+      "disposition": "modeled",
+      "reason": "Calls the function that creates or extends the CloudTrail table. Dispatch and authorization are unchanged.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        },
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
             "PeerFrame",
-            "DataGate",
-            "DeleteGate",
-            "DataWithCluster",
-            "SnapshotGate",
-            "LegacyStays",
-            "InstanceBound"
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
           ],
-          "limits": "The finite model checks authorization before mutation, atomic refusals, Region isolation, the Data API preconditions, deleting a cluster only without instances, SQL data removed with its cluster, snapshots of available clusters, records of an earlier release that are never promoted, and the instance bound. It abstracts the HTTP wire, SQLite, the SQL grammar, secrets and the console, which are exercised by the Go tests, the SDK fixtures and the console unit test; it is not a proof of the implementation."
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/codeguruprofiler_profiles_test.go",
-      "sha256": "82a3fd8eb9a1e3d2c946348a3a42f7cc47638a9e20c7473fc18b422b00a90868",
+      "path": "internal/aws/catalog/services_management.go",
+      "sha256": "8dfbd58c8dbd3f78c7b8c3dfb1050d0811682ff9f8a7e173e9750b3f02708aa6",
       "disposition": "modeled",
-      "reason": "Test only. The altered page token always differs from the real one; before, a token that ended in the letter a was altered back to itself. No product behaviour changes.",
+      "reason": "Bounds text of CloudTrail only.",
       "models": [
         {
-          "id": "CodeGuruProfilerAggregates",
+          "id": "CloudTrailEventHistory",
           "properties": [
-            "RefusedPostFrame",
-            "TokenOnce",
-            "DeleteCascade",
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cloudtrail_native.go",
+      "sha256": "5129973a66bd1b424becd94822ee65d1929c3e447f1364bd67252a557c7a02bf",
+      "disposition": "modeled",
+      "reason": "Builds the fixed list of recorded values for the four calls. It takes names only from stored rows, adds no permission check and changes no state.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/iam_access_keys.go",
+      "sha256": "fe67e1decebb565a10e64d3a763282bc9ec5e5f8639d8dffc79dff3e68bfe1ba",
+      "disposition": "modeled",
+      "reason": "Runs UpdateAccessKey inside the recorder. Authorization, the ownership check and the key state are unchanged.",
+      "models": [
+        {
+          "id": "IAMAccessKeyMetadata",
+          "properties": [
+            "RefusalPreservesState",
+            "AuthorizationRequired",
+            "UpdateOwnKey",
+            "UserKeyQuota",
+            "OwnedKeyState"
+          ],
+          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/iam_query.go",
+      "sha256": "966258c0458ac6dc18c30d5f7b8d0d9228a069f28bd915909e9f2d2efd5946a2",
+      "disposition": "modeled",
+      "reason": "Sends the request ID of the body in the response header too, makes it random, and passes an error code to the recorder. Ownership, authorization and state are unchanged.",
+      "models": [
+        {
+          "id": "NativeIAMOwnership",
+          "properties": [
+            "OwnershipExclusive"
+          ],
+          "limits": "Atomic name ownership abstraction only; not service trust parsing, complete IAM semantics, SQL isolation or HTTP authorization."
+        },
+        {
+          "id": "IAMManagedPolicies",
+          "properties": [
+            "FailureFrame",
+            "DeleteDependencies",
+            "VersionIDsMonotonic",
+            "FreshIncarnations",
+            "VersionCap",
+            "DefaultExists",
+            "AttachmentAuthority",
+            "ExplicitDenyWins",
+            "AggregateBudget",
+            "RoleViewsExact",
             "PeerFrame",
-            "RetainedRead",
-            "DeniedRead"
+            "ImmutableVersions"
           ],
-          "limits": "The finite model checks that refused posts change nothing, that a profile token stores a profile at most once while it is held, that deleting a group removes its aggregates and token, that a post in one Region leaves the other unchanged, and that reads sum only retained aggregates and disclose nothing when denied. It abstracts call-graph merging, the three aggregation periods, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/codeguruprofiler_profiles_test.go and the boto3 script test/e2e/codeguruprofiler_agent.py."
+          "limits": "New boundedscenario scope, not bisimilar/equivalent to original4requestcandidate which remainsUNPASSED. No Go/SQL/parser/trust/crypto/HTTP/refinement/liveness or unboundedhistory proof. Fixedaction/resource; concretequotas/hostisolation testedseparately; failedrequestidentitydiagnosticnormalized. Existing29models/gates unchanged. Native Query routing/validation, caller snapshot and RoleID admission, concrete SQL rollback/quotas and server capability metadata require real-code tests. This model abstracts authorized/storage outcomes and persisted role/policy generations, not the HTTP authorization race or UI. Two-request/four-seed scope is narrower than the unsuccessful four-request exploratory candidate."
+        },
+        {
+          "id": "IAMAccessKeyMetadata",
+          "properties": [
+            "RefusalPreservesState",
+            "AuthorizationRequired",
+            "UpdateOwnKey",
+            "UserKeyQuota",
+            "OwnedKeyState"
+          ],
+          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
         }
       ]
     },
     {
-      "path": "test/ci/release_pipeline.py",
-      "sha256": "d428cdc76892a1998dc2af338be66e7c4a452e4d05f151abe5e87dbb5d7abc8c",
-      "disposition": "test-support",
-      "reason": "Checks how the runner finds scripts, that explained scripts exist and are not started elsewhere, that every Node.js script has a starter, and that failures, scripts that do not end and left-over processes are handled. The check of the e2e job now ends before the new job.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/application_autoscaling_console.py",
-      "sha256": "f5c26e25a9fa6a93f62e03d0330a7bce5d34fc988392b65122d419c024a594f4",
-      "disposition": "test-support",
-      "reason": "Browser test only. It no longer removes its route while requests are in flight, which made Playwright answer one request twice. It still requires exactly one registration.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/iot_device_jobs.py",
-      "sha256": "f8fb3d563dc631166ce1876002bfc7c808b792f480e5c4ea419c92cee8713969",
+      "path": "internal/aws/lambda.go",
+      "sha256": "586061a715faed3011c803c926e93ceae9379f78be9383865ddfe70954782b25",
       "disposition": "modeled",
-      "reason": "Browser test only. It looks for the things of a job in the table of its executions, not in the whole page.",
+      "reason": "Runs UpdateFunctionCode inside the recorder and passes an error code to it. The body limit, invocation, log tail and authorization are unchanged.",
       "models": [
         {
-          "id": "IoTJobExecutions",
+          "id": "LambdaLogTailDisclosure",
           "properties": [
-            "RefusedFrame",
-            "AuthorizedOnly",
-            "MembersLive",
-            "TargetedOnly",
-            "GroupLimit",
-            "DeviceMovesOnly",
-            "TerminalStable",
-            "ForceToCancelInProgress",
-            "VersionStep"
+            "ResponseOptIn",
+            "ResponseSync",
+            "ResponseAuthorized",
+            "TailBound",
+            "DisplayCurrent",
+            "DisplayHasResponse"
           ],
-          "limits": "The finite model checks that a refused or denied membership, job creation or device update changes nothing, that memberships name only live things and a thing belongs to at most the group limit, that a SNAPSHOT job creates executions only for the things it resolved as targets when it was created, that a device changes only the execution of its thing's current incarnation and only along the documented device moves, that a terminal execution keeps its status until it is deleted, that an IN_PROGRESS execution is canceled only with force (by CancelJob or CancelJobExecution), and that every execution change increments its version by one. It abstracts job documents, targets per job, the Region, statusDetails, timestamps, pagination, the HTTP wire, SQLite and the console, and it models authorization only on membership, job creation and device actions; the Go tests, the SDK fixtures, the boto3 script and the console unit tests exercise those."
+          "limits": "Finite response admission and view invalidation abstraction only. Context changes invalidate the request epoch; no extra implementation context comparison is assumed. Does not prove parsers, exact byte slicing, frame filtering, base64/UTF-8 decoding, React scheduling, authentication/IAM evaluation, WASI containment, Go/JS refinement, CloudWatch delivery or AWS equivalence. Actual native/runtime/console tests remain required. Shared app.js scope is limited to the compiled Lambda invocation/reveal view; other services retain their existing model scopes. server.go scope covers only Tail capability metadata, not native authorization correctness."
         }
       ]
     },
     {
-      "path": "test/e2e/service_scripts.py",
-      "sha256": "05ebdc81e3a9bd2db37c1b738acfbfd85743e2f8b752cd95da614f10afcfcefa",
-      "disposition": "test-support",
-      "reason": "New runner of existing end-to-end scripts. It changes no product code.",
+      "path": "internal/aws/lambda_source.go",
+      "sha256": "82fa288586225a19557dac4c5d5dec125939952ab625afbbc0ab7db1bdacc93b",
+      "disposition": "modeled",
+      "reason": "Runs a source edit inside the recorder as UpdateFunctionCode, for success and refusal. Admission, revision check and stored package are unchanged.",
+      "models": [
+        {
+          "id": "LambdaSourceEdit",
+          "properties": [
+            "AuthorizedRead",
+            "AuthorizedWrite",
+            "FreshWrite",
+            "ValidWrite",
+            "PreservedPackage"
+          ],
+          "limits": "Admission and frame-condition abstraction only. Revision identities abstract nonreused generation tokens. ZIP parsing, UTF8, compression, source text, cryptographic token generation, SQL concurrency and browser/CSP behavior require implementation regression tests; not a Go refinement proof."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/s3.go",
+      "sha256": "b9fe8ddda49153dbfd94318432d65f78de66f69303018213ec8d099686ebcbf1",
+      "disposition": "modeled",
+      "reason": "Runs the two public access changes of a bucket inside the recorder, passes an error code to it and makes request IDs random. Object routes, authorization and storage are unchanged.",
+      "models": [
+        {
+          "id": "ObjectStore",
+          "properties": [
+            "NoOrphans",
+            "NoUnauthorizedMutation",
+            "DenyWins"
+          ],
+          "limits": "Abstract authorization and atomic transitions only; not IAM parsing/ARN matching, SQL, HTTP, quotas, crashes or a Go refinement proof."
+        },
+        {
+          "id": "S3MultipartState",
+          "properties": [
+            "Budget",
+            "NoOrphans",
+            "Cleanup",
+            "RefusalAtomic"
+          ],
+          "limits": "Finite atomic transaction abstraction only; does not execute Go/SQLite/HTTP/React, prove refinement, MD5 integrity, IAM parsing, version selection, ordering/minimum sizes, timestamps, random IDs, OS isolation, or real AWS parity. Scope labels abstract bucket/key/upload binding. Actual Go fault, SDK, persistence and browser tests cover those boundaries."
+        },
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/s3_configuration.go",
+      "sha256": "1a334aeafecafe8c936a95ae8ea2bc3caaf97ef5d61471385368d81fc27c6c76",
+      "disposition": "modeled",
+      "reason": "Passes the four parsed public access settings to the recorder. The body limit and the stored configuration are unchanged.",
+      "models": [
+        {
+          "id": "S3Versions",
+          "properties": [
+            "NoHistoryOrphans",
+            "CurrentMatchesLatest"
+          ],
+          "limits": "Enabled version history only; suspension, byte/version IDs, quotas, SQL and HTTP are independently tested."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/apidocs/catalog/cloudtrail.json",
+      "sha256": "631f3313d4f72bc1cc65f8c6543f529125a8e15280fb05a1077d7f861819428f",
+      "disposition": "presentation",
+      "reason": "Regenerated from the changed bounds text of the service.",
       "models": []
     },
     {
-      "path": "test/e2e/test_azure_queue_cli.py",
-      "sha256": "36cbe8e7bdd0444cf704349017f7c852646f5ab53baacdfc569a62362059c829",
+      "path": "internal/server/cloudtrail_native_events_test.go",
+      "sha256": "5a0fd6b2dfabdfe8084a6d8832dea9b636bf35f63d785cbff754b9b4b6acc7bb",
+      "disposition": "modeled",
+      "reason": "Tests the calls over HTTP: success, refusal, console edits, Region, identity, disconnects, request IDs, omitted values and two teams.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/lambda_sdk_session_test.go",
+      "sha256": "3931e5ba3a5df6720c553ab64b220c454ad29ebd6e346fe20dc91ae03e6a35b4",
       "disposition": "test-support",
-      "reason": "Unit test only. The changed file has another size, because two writes can carry the same time stamp. A second case keeps the size and changes only the time stamp.",
+      "reason": "The test signer can sign a selected identity. Existing callers are unchanged.",
       "models": []
     },
     {
-      "path": "test/e2e/test_cloudwatch_monitoring_reference.py",
-      "sha256": "24a3dcc2a915927f09af673ffa37aae3ff3562c6b55a1dbe223435f33e105fb7",
-      "disposition": "test-support",
-      "reason": "Adds an entry point, so that these unit tests can be started. The tests are unchanged.",
+      "path": "internal/server/server.go",
+      "sha256": "09a85b1723da6b32aed8eccdf2963ea94b3940961c858c304ef5b76c4906b0b5",
+      "disposition": "modeled",
+      "reason": "Connects the native gateway to the recorder of the catalog engine. Routes, authentication and authority are unchanged.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "IAMManagedPolicies",
+          "properties": [
+            "FailureFrame",
+            "DeleteDependencies",
+            "VersionIDsMonotonic",
+            "FreshIncarnations",
+            "VersionCap",
+            "DefaultExists",
+            "AttachmentAuthority",
+            "ExplicitDenyWins",
+            "AggregateBudget",
+            "RoleViewsExact",
+            "PeerFrame",
+            "ImmutableVersions"
+          ],
+          "limits": "New boundedscenario scope, not bisimilar/equivalent to original4requestcandidate which remainsUNPASSED. No Go/SQL/parser/trust/crypto/HTTP/refinement/liveness or unboundedhistory proof. Fixedaction/resource; concretequotas/hostisolation testedseparately; failedrequestidentitydiagnosticnormalized. Existing29models/gates unchanged. Native Query routing/validation, caller snapshot and RoleID admission, concrete SQL rollback/quotas and server capability metadata require real-code tests. This model abstracts authorized/storage outcomes and persisted role/policy generations, not the HTTP authorization race or UI. Two-request/four-seed scope is narrower than the unsuccessful four-request exploratory candidate."
+        },
+        {
+          "id": "LambdaLogTailDisclosure",
+          "properties": [
+            "ResponseOptIn",
+            "ResponseSync",
+            "ResponseAuthorized",
+            "TailBound",
+            "DisplayCurrent",
+            "DisplayHasResponse"
+          ],
+          "limits": "Finite response admission and view invalidation abstraction only. Context changes invalidate the request epoch; no extra implementation context comparison is assumed. Does not prove parsers, exact byte slicing, frame filtering, base64/UTF-8 decoding, React scheduling, authentication/IAM evaluation, WASI containment, Go/JS refinement, CloudWatch delivery or AWS equivalence. Actual native/runtime/console tests remain required. Shared app.js scope is limited to the compiled Lambda invocation/reveal view; other services retain their existing model scopes. server.go scope covers only Tail capability metadata, not native authorization correctness."
+        },
+        {
+          "id": "S3MultipartState",
+          "properties": [
+            "Budget",
+            "NoOrphans",
+            "Cleanup",
+            "RefusalAtomic"
+          ],
+          "limits": "Finite atomic transaction abstraction only; does not execute Go/SQLite/HTTP/React, prove refinement, MD5 integrity, IAM parsing, version selection, ordering/minimum sizes, timestamps, random IDs, OS isolation, or real AWS parity. Scope labels abstract bucket/key/upload binding. Actual Go fault, SDK, persistence and browser tests cover those boundaries."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "f00fc1ff0703e199a820ddc3aad38b7ae4cb4b0429203524af3b5922650e6907",
+      "disposition": "modeled",
+      "reason": "Rebuilt from the changed CloudTrail sources with the pinned build. The text and columns of the CloudTrail pages change, and the pages are offered to every authenticated identity, a participant included. The server still decides what that identity can read.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
+    },
+    {
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "0be659702fbcd4ca5fde19ee343e3123076f470421095373a67eb32c1d09ce95",
+      "disposition": "formal-infrastructure",
+      "reason": "Requires the same five files in the scope of the CloudTrail model. The gate rules are unchanged.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/check.py",
+      "sha256": "884c57aea70e67e5fea238a8432529bae8c93e9aa4e6c7902a80522fa8bb3059",
+      "disposition": "modeled",
+      "reason": "Runs the new browser and SDK test of the native events. Other cases are unchanged.",
+      "models": [
+        {
+          "id": "SSMSecureString",
+          "properties": [
+            "PrivateStartup",
+            "OriginalKey",
+            "PrivateEndpoint",
+            "SealedStorage",
+            "MaskedOverview",
+            "DefaultRead",
+            "AuthorizedPlaintext",
+            "CurrentSelection",
+            "EditablePlaintext"
+          ],
+          "limits": "Symbolic sealing, listener admission and read projections only. Excludes AEAD, key and file contents, crash cleanup, IAM parsing, concurrent requests, browser scheduling, SQLite and wire encoding. Native and browser tests cover concrete behavior."
+        }
+      ]
+    },
+    {
+      "path": "test/e2e/cloudtrail_native_events.py",
+      "sha256": "6a1d5e014782e14ee459ff20801a766cc5100b0ae258f53c17134aa66afc6521",
+      "disposition": "modeled",
+      "reason": "Makes the changes with an SDK and compares the events in the SDK and the console, also as an identity that may only look up events, after a restart and in a second team.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "3667be556475013bc32fd01f66a1649b29c127f713a2d3f1c144b41b5f4d350e",
+      "disposition": "modeled",
+      "reason": "Rebuilt from the changed CloudTrail sources with the pinned build. Only the CloudTrail pages and who is offered them change.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "860fe5d21d161a375d8a3ca6aa4abfc7da3958910c40f2b5fdfb72821b808488",
+      "disposition": "modeled",
+      "reason": "Rebuilt from the changed CloudTrail sources with the pinned build. Only the CloudTrail pages and who is offered them change.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/cloudtrail-events.jsx",
+      "sha256": "d983fecf6ff1d6b9e6dc687e463cb8aac55b0980b8141cb92256045661370787",
+      "disposition": "presentation",
+      "reason": "Shows the type and name of the resources of an event. Reads and paging are unchanged.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/cloudtrail-events.mjs",
+      "sha256": "ac886ff2999bc71a2de2643392fd922dc4f34cb726d0d93baf4825118f9604bd",
+      "disposition": "presentation",
+      "reason": "Accepts and checks the resources of an event in the response.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/cloudtrail-trails.jsx",
+      "sha256": "f13854aef415280856d2e32d1606c2ab36b95fe94e53b4faba5cb35e1b90b384",
+      "disposition": "presentation",
+      "reason": "Text only: the event history does not depend on a trail, and the page is not limited to the operator.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/cloudtrail-trails.mjs",
+      "sha256": "fb1669128ac7307af443901b987bbd3672172643b078a4b2a6d88627beebbfde",
+      "disposition": "presentation",
+      "reason": "Offers the CloudTrail page to every unscoped session with its own identity, not only to the operator. The server still authorizes each read.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/aws-navigation-coverage.test.mjs",
+      "sha256": "506724bd4daa1bb66036ae547c901ae0a58d32b02b7462440195c1a75d00ac2f",
+      "disposition": "presentation",
+      "reason": "An identity that the operator selected is offered the CloudTrail page. AppConfig stays limited to the operator.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/cloudtrail-events.test.mjs",
+      "sha256": "fabc6b3e3f4ab5515f882a4353bff20222dcfbd6f52b7c551df9d9f43375adca",
+      "disposition": "presentation",
+      "reason": "Tests the resources of an event and refuses a malformed one.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/cloudtrail-trails.test.mjs",
+      "sha256": "426304565f0601aaa8189fa8b9db64933efacfe2aaf9f636f9d4ff360681a934",
+      "disposition": "presentation",
+      "reason": "Tests which sessions are offered the CloudTrail page.",
       "models": []
     }
   ]

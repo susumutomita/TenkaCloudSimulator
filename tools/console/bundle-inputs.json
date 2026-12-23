@@ -12709,12 +12709,12 @@
       "format": "esm"
     },
     "src/cloudtrail-events.mjs": {
-      "bytes": 7433,
+      "bytes": 7731,
       "imports": [],
       "format": "esm"
     },
     "src/cloudtrail-events.jsx": {
-      "bytes": 6683,
+      "bytes": 7247,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -12790,12 +12790,12 @@
       "format": "esm"
     },
     "src/cloudtrail-trails.mjs": {
-      "bytes": 9624,
+      "bytes": 10024,
       "imports": [],
       "format": "esm"
     },
     "src/cloudtrail-trails.jsx": {
-      "bytes": 7209,
+      "bytes": 7041,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -56871,16 +56871,16 @@
           "bytesInOutput": 6999
         },
         "src/cloudtrail-trails.jsx": {
-          "bytesInOutput": 5638
+          "bytesInOutput": 5374
         },
         "src/cloudtrail-events.jsx": {
-          "bytesInOutput": 5768
+          "bytesInOutput": 6396
         },
         "src/cloudtrail-events.mjs": {
-          "bytesInOutput": 3959
+          "bytesInOutput": 4186
         },
         "src/cloudtrail-trails.mjs": {
-          "bytesInOutput": 5221
+          "bytesInOutput": 5316
         },
         "src/appconfig-applications.jsx": {
           "bytesInOutput": 6345
@@ -60066,7 +60066,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5127230
+      "bytes": 5127916
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

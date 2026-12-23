@@ -38,14 +38,21 @@ function numericLoopback(origin) {
   } catch { return false; }
 }
 
+// An operator can select any identity. Every other session is bound to its own.
+function currentIdentity(capabilities, principal) {
+  if (typeof principal !== 'string' || principal === '') return false;
+  return capabilities?.identitySelection === true ? capabilities.principal === '' || capabilities.principal === admin :
+    capabilities?.identitySelection === false && capabilities.principal === principal;
+}
+
 // Discovery does not grant IAM. Each native request goes through the existing
-// authenticated caller with its current selected identity and Region.
+// authenticated caller with its current selected identity and Region, so an
+// identity that may only look up events sees the event history and no trail.
 export function cloudTrailTrailsAvailable(capabilities, authenticationRequired, region, principal, origin = globalThis.location?.origin) {
   const catalog = capabilities?.services?.catalog;
   const entry = single(catalog?.services, 'model', model);
   return authenticationRequired === true && numericLoopback(origin) &&
-    capabilities?.identitySelection === true && (capabilities.principal === '' || capabilities.principal === admin) &&
-    principal === admin && capabilities.consoleScope == null && regions.has(region) &&
+    currentIdentity(capabilities, principal) && capabilities.consoleScope == null && regions.has(region) &&
     Array.isArray(capabilities.regions) && capabilities.regions.includes(region) &&
     catalog?.descriptors === descriptorPath && entry?.serviceId === 'CloudTrail' && entry.protocol === 'json' &&
     Number.isSafeInteger(entry.operations) && entry.operations >= 2;
