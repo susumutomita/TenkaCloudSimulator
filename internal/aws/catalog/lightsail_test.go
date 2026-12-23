@@ -486,8 +486,7 @@ func TestLightsailTags(t *testing.T) {
 
 func TestLightsailUnboundOperationsAnswer501(t *testing.T) {
 	h := lightsailHarness(t)
-	for _, op := range []string{"CreateInstances", "StartInstance", "StopInstance", "DeleteInstance", "GetInstances", "AttachDisk", "DetachDisk", "AttachStaticIp",
-		"DetachStaticIp", "GetOperation", "GetOperations", "CreateKeyPair", "ImportKeyPair", "GetBlueprints", "GetBundles", "OpenInstancePublicPorts",
+	for _, op := range []string{"RebootInstance", "GetInstanceAccessDetails", "GetOperation", "GetOperations", "CreateKeyPair", "ImportKeyPair", "OpenInstancePublicPorts",
 		"CreateDiskSnapshot", "CreateDiskFromSnapshot", "EnableAddOn", "CreateDomain"} {
 		got := h.lightsail(op, map[string]any{})
 		if got.status != 501 || got.code() != "UnknownOperationException" {
@@ -628,7 +627,7 @@ func TestLightsailDamagedRowsAreReportedAndKept(t *testing.T) {
 		inject(t, h.db, `UPDATE aws_lightsail_resources SET document='{"createdAt":"2026-11-06T12:00:00Z","location":{"regionName":"us-east-1","availabilityZone":"us-east-1a"},"sizeInGb":32,"isSystemDisk":false,"isAttached":false,"state":"available","addOns":[]}', tags='[]'`)
 	}
 	// A row of an unknown kind cannot be stored.
-	if _, err := h.db.Exec("INSERT INTO aws_lightsail_resources(region,kind,name,id,document,tags) VALUES('us-east-1','Instance','x','1','{}','[]')"); err == nil {
+	if _, err := h.db.Exec("INSERT INTO aws_lightsail_resources(region,kind,name,id,document,tags) VALUES('us-east-1','Bucket','x','1','{}','[]')"); err == nil {
 		t.Fatal("the table accepts kinds this service does not own")
 	}
 }

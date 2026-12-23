@@ -34,6 +34,10 @@ export function diskInput(name, zone, size) {
   return {diskName: String(name).trim(), availabilityZone: String(zone).trim(), sizeInGb: Number(size)};
 }
 
+export function instanceInput(name, zone, blueprint, bundle) {
+  return {instanceNames: [String(name).trim()], availabilityZone: String(zone).trim(), blueprintId: blueprint, bundleId: bundle};
+}
+
 /**
  * Read every page of a list operation. The first request carries no token, each
  * later one carries the token the previous page returned; a token that repeats
@@ -55,9 +59,14 @@ export async function collect(call, operation, member) {
 }
 
 export function diskRows(disks) {
-  return disks.map(d => ({name: d.name, size: d.sizeInGb, zone: d.location?.availabilityZone || '', state: d.state || '', attached: d.isAttached === true}));
+  return disks.map(d => ({name: d.name, size: d.sizeInGb, zone: d.location?.availabilityZone || '', state: d.state || '', attached: d.attachedTo || ''}));
 }
 
 export function addressRows(ips) {
-  return ips.map(i => ({name: i.name, address: i.ipAddress || '', attached: i.isAttached === true}));
+  return ips.map(i => ({name: i.name, address: i.ipAddress || '', attached: i.attachedTo || ''}));
+}
+
+export function instanceRows(instances) {
+  return instances.map(i => ({name: i.name, state: i.state?.name || '', blueprint: i.blueprintName || '', bundle: i.bundleId || '',
+    zone: i.location?.availabilityZone || '', address: i.publicIpAddress || ''}));
 }

@@ -9981,6 +9981,8 @@ REQUIRED_SOURCE_SCOPES['LightsailRecords'] = {
     'formal/LightsailRecords.tla',
     'formal/LightsailRecords.cfg',
     'internal/aws/catalog/lightsail.go',
+    'internal/aws/catalog/lightsail_instances.go',
+    'internal/aws/catalog/lightsail_instances_test.go',
     'internal/aws/catalog/lightsail_test.go',
     'internal/aws/catalog/services_lightsail.go',
     'internal/aws/catalog/models/lightsail.json',

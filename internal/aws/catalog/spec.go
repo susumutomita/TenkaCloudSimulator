@@ -271,7 +271,8 @@ type Resource struct {
 	At func(document map[string]any, now time.Time)
 	// Supplied returns the documents of a resource that AWS owns and no
 	// operation creates: the records of the file the operator named at
-	// start-up. The kind has no stored rows, and only reads and lists bind to it.
+	// start-up, or a fixed list the specification cites. The kind has no stored
+	// rows, and only reads and lists bind to it.
 	Supplied func(cfg *Config) []map[string]any
 	// Cascade deletes children with this resource; otherwise deletion with
 	// live children is refused.
