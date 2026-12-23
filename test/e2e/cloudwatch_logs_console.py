@@ -5,10 +5,103 @@ import os
 import re
 import shutil
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from check import REPORTS, assert_reflow, expect, running, sync_playwright
 from cloudwatch_logs import client
+
+
+def utc(milliseconds):
+    return datetime.fromtimestamp(milliseconds / 1000, timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def read_events(page, logs, crumbs, audit):
+    """Open an event, narrow the shown page, and read a time range in pages."""
+    group, stream = "/aws/console-example", "history"
+    # Whole seconds, and old enough for each relative range to leave them out.
+    first = (int(time.time()) - 7200) * 1000
+    record = json.dumps({"level": "ERROR", "sensor": "fridge-7"}, indent=2)
+    messages = [record] + [f"entry {number:03}" for number in range(1, 151)]
+    logs.create_log_stream(logGroupName=group, logStreamName=stream)
+    logs.put_log_events(logGroupName=group, logStreamName=stream, logEvents=[
+        {"timestamp": first + second * 1000, "message": message} for second, message in enumerate(messages)])
+    crumbs.get_by_role("link", name=group, exact=True).click()
+    page.get_by_role("link", name=stream, exact=True).click()
+    table = page.get_by_role("table", name="Log events", exact=True)
+    # The first row holds the column headings.
+    def shown(expected):
+        expect(table.get_by_role("row")).to_have_count(len(expected) + 1)
+        for row, message in ((1, expected[0]), (len(expected), expected[-1])):
+            expect(table.get_by_role("row").nth(row).get_by_role("cell").nth(2)).to_have_text(message)
+    shown(messages[:100])
+
+    # A closed row shows one line, an open row the whole message.
+    toggle = page.get_by_role("button", name="Event details: " + utc(first), exact=True)
+    text = table.locator(".log-event-message").first
+    height = text.bounding_box()["height"]
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    toggle.press("Enter")
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    assert text.bounding_box()["height"] > 3 * height, "The open event does not show its lines"
+    assert text.inner_text() == record
+    audit("log-event-open")
+    ingested = logs.get_log_events(logGroupName=group, logStreamName=stream, startFromHead=True, limit=1)["events"][0]["ingestionTime"]
+    expect(table.get_by_role("row").nth(1)).to_contain_text("Ingestion time: " + utc(ingested))
+    expect(page.get_by_role("button", name=re.compile("^Event details: ")).nth(1)).to_have_attribute("aria-expanded", "false")
+
+    # The text filter covers this page only and sends no request.
+    reads = []
+    page.on("request", lambda request: reads.append(request.post_data_json) if request.headers.get("x-amz-target") == "Logs_20140328.GetLogEvents" else None)
+    find = page.get_by_role("searchbox", name="Filter the shown events", exact=True)
+    find.fill("entry 09")
+    shown(messages[90:100])
+    find.fill("entry 150")
+    expect(page.get_by_text("No event on this page has this text.", exact=True)).to_be_visible()
+    assert reads == []
+    page.get_by_role("button", name="Next events", exact=True).click()
+    shown(messages[100:])
+    find.fill("entry 150")
+    shown(messages[150:])
+
+    # The range reads the stream again. Its bounds stay the same on the next page.
+    def absolute(start, end):
+        page.get_by_role("button", name=re.compile(r"Time range \(UTC\)")).click()
+        dialog = page.get_by_role("dialog")
+        dialog.get_by_role("button", name="Absolute mode", exact=True).click()
+        for label, moment in (("Start", start), ("End", end)):
+            day, clock = utc(moment)[:19].split("T")
+            dialog.get_by_label(label + " date", exact=True).fill(day)
+            dialog.get_by_label(label + " time", exact=True).fill(clock)
+        dialog.get_by_role("button", name="Apply", exact=True).click()
+        return dialog
+    del reads[:]
+    expect(absolute(first + 9000, first + 5000).get_by_text("The start must not be after the end.", exact=True).first).to_be_visible()
+    assert reads == []
+    audit("log-time-range")
+    page.get_by_role("dialog").get_by_role("button", name="Cancel", exact=True).click()
+    absolute(first + 5000, first + 129000)
+    shown(messages[5:105])
+    page.get_by_role("button", name="Next events", exact=True).click()
+    shown(messages[105:130])
+    assert [(read["startTime"], read["endTime"]) for read in reads] == [(first + 5000, first + 130000)] * 2, reads
+
+    page.get_by_role("button", name=re.compile(r"Time range \(UTC\)")).click()
+    page.get_by_role("dialog").get_by_role("button", name="Relative mode", exact=True).click()
+    page.get_by_role("radio", name="Last 1 hour", exact=True).check()
+    before = int(time.time() * 1000)
+    page.get_by_role("dialog").get_by_role("button", name="Apply", exact=True).click()
+    expect(page.get_by_text("No log events in this page.", exact=True)).to_be_visible()
+    assert before <= reads[-1]["startTime"] + 3600000 <= int(time.time() * 1000) and "endTime" not in reads[-1], reads[-1]
+    page.get_by_role("button", name=re.compile(r"Time range \(UTC\)")).click()
+    page.get_by_role("dialog").get_by_role("button", name="Clear and dismiss", exact=True).click()
+    shown(messages[:100])
+    page.get_by_role("button", name="Expand all", exact=True).click()
+    expect(page.locator('button[aria-expanded="true"][aria-label^="Event details: "]')).to_have_count(100)
+    page.get_by_role("button", name="Collapse all", exact=True).click()
+    expect(page.locator('button[aria-expanded="true"][aria-label^="Event details: "]')).to_have_count(0)
+    crumbs.get_by_role("link", name=group, exact=True).click()
+    page.get_by_role("link", name="application", exact=True).click()
 
 
 def run():
@@ -30,7 +123,7 @@ def run():
             executable_path=os.environ.get("CHROMIUM_EXECUTABLE") or shutil.which("chromium"),
             args=["--no-sandbox"])
         try:
-            context = browser.new_context(viewport={"width": 1440, "height": 1000})
+            context = browser.new_context(viewport={"width": 1440, "height": 1000}, reduced_motion="reduce")
             page = context.new_page()
             def audit(name):
                 page.evaluate(axe)
@@ -55,14 +148,19 @@ def run():
                 expect(page.get_by_role("menuitem", name="CloudWatch Logs", exact=True)).to_have_count(0)
                 page.get_by_role("menuitem", name="CloudWatch", exact=True).click()
                 expect(page).to_have_url(re.compile(r"#/cloudwatch(?:/logs)?\?"))
-                log_groups = page.get_by_role("link", name="Log groups", exact=True)
+                log_groups = page.get_by_role("link", name="Log management", exact=True)
                 open_navigation = page.get_by_role("button", name="Toggle service navigation", exact=True)
                 if open_navigation.is_visible():
                     open_navigation.click()
                 log_groups.click()
 
+            crumbs = page.get_by_role("navigation", name="Breadcrumbs", exact=True)
+            def location(*trail):
+                expect(crumbs.get_by_role("listitem")).to_have_text(["Console Home", "CloudWatch", "Log management", *trail])
+
             open_logs()
             expect(page.get_by_role("heading", name=re.compile(r"^Log groups"))).to_be_visible()
+            location()
             # Exercise the other merged native service, not merely its import/menu.
             page.get_by_role("button", name="Services", exact=True).click()
             with page.expect_response(lambda response:response.request.headers.get("x-amz-target")=="TrentService.ListKeys") as keys_response:
@@ -99,9 +197,35 @@ def run():
             expect(page.get_by_role("link", name="/aws/console-example", exact=True)).to_be_visible()
             assert logs.describe_log_groups()["logGroups"][0]["logGroupName"] == "/aws/console-example"
             page.get_by_role("link", name="/aws/console-example", exact=True).click()
+            group = logs.describe_log_groups()["logGroups"][0]
+            details = page.locator('[class*="awsui_container_"]').filter(has=page.get_by_role("heading", name="Log group details", exact=True))
+            for label, value in (("ARN", group["logGroupArn"]), ("Creation time (UTC)", utc(group["creationTime"])),
+                                 ("Log class", "STANDARD"), ("Retention", "Never expire")):
+                expect(details.locator("dt", has_text=label).locator("xpath=following-sibling::dd[1]")).to_have_text(value)
+            location("/aws/console-example")
+            page.get_by_role("button", name="Create log stream", exact=True).click()
+            location("/aws/console-example", "Create log stream")
+            crumbs.get_by_role("link", name="/aws/console-example", exact=True).click()
+            expect(page.get_by_role("heading", name=re.compile(r"^Log streams"))).to_be_visible()
             page.get_by_role("button", name="Create log stream", exact=True).click()
             page.get_by_label("Log stream name", exact=True).fill("application")
-            page.get_by_label("Log stream name", exact=True).press("Enter")
+            # A breadcrumb does nothing while the change is being saved.
+            held = []
+            def hold_create(route):
+                if route.request.headers.get("x-amz-target") == "Logs_20140328.CreateLogStream":
+                    held.append(route)
+                else:
+                    route.fallback()
+            page.route("**/*", hold_create)
+            with page.expect_request(lambda request: request.headers.get("x-amz-target") == "Logs_20140328.CreateLogStream"):
+                page.get_by_label("Log stream name", exact=True).press("Enter")
+            crumbs.get_by_role("link", name="Log management", exact=True).click()
+            crumbs.get_by_role("link", name="/aws/console-example", exact=True).click()
+            expect(page.get_by_role("heading", name="Create log stream", exact=True)).to_be_visible()
+            location("/aws/console-example", "Create log stream")
+            assert len(held) == 1
+            held.pop().fallback()
+            page.unroute("**/*", hold_create)
             expect(page.get_by_role("link", name="application", exact=True)).to_be_visible()
             audit("log-streams")
             assert logs.describe_log_streams(logGroupName="/aws/console-example")["logStreams"][0]["logStreamName"] == "application"
@@ -123,7 +247,7 @@ def run():
             while not pending:
                 assert time.monotonic()<deadline, "GetLogEvents was not routed"
                 page.wait_for_timeout(10)
-            page.get_by_role("button", name="Log groups", exact=True).click()
+            crumbs.get_by_role("link", name="Log management", exact=True).click()
             expect(page.get_by_role("heading", name=re.compile(r"^Log groups"))).to_be_visible()
             with page.expect_response(lambda response:response.request.headers.get("x-amz-target")=="Logs_20140328.GetLogEvents"):
                 pending[0].continue_()
@@ -141,6 +265,8 @@ def run():
             expect(page.get_by_text("Created from the simulator ingestion helper", exact=True)).to_be_visible()
             audit("log-events-desktop")
             assert len(logs.get_log_events(logGroupName="/aws/console-example", logStreamName="application")["events"]) == 2
+            location("/aws/console-example", "application")
+            read_events(page, logs, crumbs, audit)
             assert_reflow(page)
             page.screenshot(path=str(REPORTS / "cloudwatch-logs-events-desktop.png"), full_page=True)
             page.set_viewport_size({"width": 390, "height": 844})
@@ -158,7 +284,7 @@ def run():
             assert box["x"]>=0 and box["x"]+box["width"]<=390, box
             page.screenshot(path=str(REPORTS / "cloudwatch-logs-events-mobile-scrolled.png"),full_page=True)
             page.set_viewport_size({"width": 1440, "height": 1000})
-            page.get_by_role("button", name="Log streams", exact=True).click()
+            crumbs.get_by_role("link", name="/aws/console-example", exact=True).click()
             page.get_by_role("button", name="Delete log group", exact=True).click()
             page.get_by_label("Enter the log group name to confirm", exact=True).fill("/aws/console-example")
             page.get_by_role("button", name="Delete", exact=True).click()

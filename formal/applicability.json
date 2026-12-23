@@ -1,12 +1,246 @@
 {
   "version": 1,
-  "base_sha": "b168ff6233af6946b4f2a19db1180a99b6c43f1f",
+  "base_sha": "07741f8f3ecfc7df55e411f3468990d32f9f6a49",
   "changes": [
     {
-      "path": "test/ci/release_pipeline.py",
-      "sha256": "973b809b0780ae5b752e13157ec72e48855ef977accaf28b64f2228bcbaeadeb",
+      "path": ".github/workflows/ci.yml",
+      "sha256": "bfdfa889f5c7c9264f0acc6d0de4c98f8a9823b732f232f131381be4b67e09c4",
+      "disposition": "formal-infrastructure",
+      "reason": "Runs the CloudWatch navigation tests and the new time range tests. No step ran the existing ones before. Other steps, permissions and gates are unchanged.",
+      "models": []
+    },
+    {
+      "path": "docs/cloudwatch-logs.md",
+      "sha256": "2ba80f939477ca5ec25b30343144527334003d86a5524977b6e8da95f58c5701",
+      "disposition": "documentation",
+      "reason": "Describes the pages, the time range and the text filter of the Logs view, and what is still missing.",
+      "models": []
+    },
+    {
+      "path": "internal/legal/assets/CONSOLE-NOTICES.txt",
+      "sha256": "75f3b3d81257dbcca8dc6d59390955cb492ef2b88839aafb8d0d57f5a3f693a7",
+      "disposition": "documentation",
+      "reason": "Adds the MIT notices of the two packages that the date range picker brings in.",
+      "models": []
+    },
+    {
+      "path": "internal/server/web/app.css",
+      "sha256": "d56db4aa2a71c995fe4e4f15447eb9e6fa126ab956e9270c54e99cbffdf70147",
+      "disposition": "modeled",
+      "reason": "Rebuilt from the changed sources with the pinned build. The new Cloudscape date range picker adds its parts and styles. No other view changes.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "3a37c18a3eb707e4c4bf1c31ebe975edabb14fcac049aeda266c25a19788920e",
+      "disposition": "modeled",
+      "reason": "Rebuilt from the changed sources with the pinned build. The new Cloudscape date range picker adds its parts and styles. No other view changes. Requests, response checks and authority of the other views are unchanged.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        },
+        {
+          "id": "LoginInputIntent",
+          "properties": [
+            "NoEmptyPOST",
+            "NoPOSTWhileBlocked",
+            "StaleFileCompletionFrame",
+            "SubmissionSelectionExact",
+            "AdoptedValueExact",
+            "IntentInvalidatesAsync",
+            "LocaleIntentFrame"
+          ],
+          "limits": "Scoped local 15-case checking at source 7bd15bf exhausted 83 distinct baseline states (101 generated, empty queue) and observed all 14 declared noninitial counterexamples. KeyDownSkipsNativeAdoption first violated AdoptedValueExact at state 5. Historical scoped 14-case checking at model source 5b270e9 exhausted 77 distinct states and observed its 13 controls, including FocusSkipsNativeAdoption. This is scoped evidence, not full current 482-case acceptance or JavaScript/React/1Password proof. Historical 13-case checking at 28d37d1 exhausted 73 states; Combined UnmountedFileCompletionPublishes first failed the file-edit scenario and establishes StaleFileCompletionFrame sensitivity, not an isolated unmount witness. Bounded committed-state input/intent safety correspondence only; not JavaScript/React/Cloudscape/DOM/OS/event scheduling refinement, actual1Password/Dia/Safari, arbitrary focused/unfocused rerenders, clipboard/undo/IME/selection bytes, file UTF8/MIME/size/parser, authentication/HTTP/cookie/crypto/server/browser sessions, liveness or arbitrary event sequences/revision horizons. Pending explicit paste has precedence over current connected DOM. Locale protects adopted control/intent state only; unfocused unadopted DOM may reset. Independent before-state oracles observe actual token/refs/POST records; no server accepts every nonempty label. Mutation sensitivity requires real noninitial named TLC counterexamples, not static anchor counts. Generated app.js scope is ONLY the compiled login-input intent projection. The local offline rebuild of source bd135b55c79b14239130dba8b4f6ca246367b5c5 produced asset commit 5219eb1349e597306b2ef125ebf41e76188908d9 with 1353 resolved inputs and retained original notices for 22 packages; exact asset digests and input metadata are committed under tools/console. Default hosted-CI build equivalence remains to be checked. Compiler/minifier correctness, React/DOM/native input APIs and backend behavior are not refinement-proved; this binding does not prove the rest of the bundle. The focus scenario explicitly assumes a possible controlled render after focus capture resets DOM from adopted controlled state. This explores a suspected ordering hazard, not an established explanation of the actual CI response timeout. The full current 482-case gate and real Dia/1Password acceptance remain unverified. The keyboard-capture extension adds one focused already-flushed-paste/native-clear/keydown/submit scenario. It explicitly assumes a possible controlled render after key capture resets DOM from the adopted token, without establishing the actual browser failure cause. Current-key pending-paste ordering is not covered by this additional scenario. The eight invariants protect bounded token/intent/POST safety; they do not establish empty-error DOM visibility. The unchanged empty-error and no-POST browser assertions remain separate required acceptance checks. Scoped 15-case success does not replace the pending current 482-case combined gate or the unchanged actual native-clear/Enter browser assertions. Integration with main catalog models requires a new immutable 53-model/429-control/482-case gate; historical scoped Login results do not establish that combined gate. On old-base head 8149cac, both complete 62-case browser suites passed the native-clear/Enter empty-error and no-POST checks. That historical success is not acceptance of this combined main-catalog tree, whose 65-case E2E and 482-case formal gates still require fresh immutable-HEAD verification."
+        }
+      ]
+    },
+    {
+      "path": "test/console/cloudwatch-metrics.test.mjs",
+      "sha256": "f4aabe268922d1f3245169bf22248381636849515216a4848cecf1972ca74b91",
+      "disposition": "modeled",
+      "reason": "Expects the CloudWatch menu to offer a click to the Logs view before it changes the route.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
+    },
+    {
+      "path": "test/e2e/cloudwatch_logs_console.py",
+      "sha256": "0dda2e21b0b86076897c62468e54caa1cb7c728aa7d56c60f2d33c2a69d50c84",
       "disposition": "test-support",
-      "reason": "The release test compares the verification parts of release.yml with a fixed text and refuses 23 broken variants of the workflow. The workflow itself is unchanged.",
+      "reason": "Browser test only. Checks the breadcrumbs, also while a change is being saved, the group details, an open event, the text filter, and the bounds that a range sends on each page.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/cloudwatch_observability_console.py",
+      "sha256": "7d2914685c478e50c9bf74c86d29d8c15c190e8e4be3388c1e4fa4376d7b4025",
+      "disposition": "test-support",
+      "reason": "Browser test only. Uses the new name of the menu item.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/service_locale.py",
+      "sha256": "17271726df06b10d4ac99386bbe1ad4b11177e5c4782491c39e8ab5d1bf3175d",
+      "disposition": "test-support",
+      "reason": "Browser test only. Uses the new name of the menu item and page.",
+      "models": []
+    },
+    {
+      "path": "third_party/CONSOLE-NOTICES.txt",
+      "sha256": "75f3b3d81257dbcca8dc6d59390955cb492ef2b88839aafb8d0d57f5a3f693a7",
+      "disposition": "documentation",
+      "reason": "Adds the MIT notices of the two packages that the date range picker brings in.",
+      "models": []
+    },
+    {
+      "path": "third_party/console-packages.json",
+      "sha256": "3fa73bab7bb8c099d206923390d939d6ea786285d4e56ceec1008fd2c2dd4a66",
+      "disposition": "documentation",
+      "reason": "Records the two packages that the date range picker brings in.",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "fc6bd92c1acbbfbd4fa88f954fd0b4cd017fd4d9e29b09980c6ab4da43166aff",
+      "disposition": "modeled",
+      "reason": "Rebuilt from the changed sources with the pinned build. The new Cloudscape date range picker adds its parts and styles. No other view changes.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "74724bd426408fa0a2db8e694c5d30f518a0b564df7d0df953a5fbf94d2ea71a",
+      "disposition": "modeled",
+      "reason": "Rebuilt from the changed sources with the pinned build. The new Cloudscape date range picker adds its parts and styles. No other view changes.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/cloudwatch-logs-range.mjs",
+      "sha256": "17fd0b3443a9f57c089116fc1e34712f98ae323f131b34c8e2c30c516ddd8bca",
+      "disposition": "presentation",
+      "reason": "Pure functions that turn a selected range into the startTime and endTime of GetLogEvents and refuse an invalid one.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/cloudwatch-logs.jsx",
+      "sha256": "a0e3eefc706b27a27a6ee64db2aee5889d1c75e0b5a2765dfe4d132ebd4b6573",
+      "disposition": "modeled",
+      "reason": "Reports its location to the shell and adds the group details, open rows, a text filter and a time range. Each read still takes a new epoch and drops a late reply. The bounds of a range are kept only when its reply is accepted, and the next page uses them. Writes and the read-only mode are unchanged.",
+      "models": [
+        {
+          "id": "CloudWatchLogsViewEpoch",
+          "properties": [
+            "FreshResults",
+            "NoUnmountedResults"
+          ],
+          "limits": "Finite async-display acceptance model, not React/AbortController/DOM execution or implementation refinement. Context abstracts a group/stream/page query; parent region/principal changes unmount the component. IAM, team authentication, page tokens, SQL state and mutation atomicity are separate backend obligations. Form input, busy indicators and navigation layout are not modeled; actual stale-reply and browser tests remain required. Shared main.jsx scope covers the added Logs identity/region/navigation remount only, not all other service views or browser authentication."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/console.css",
+      "sha256": "904a29977293dd6d49706725e5009cef38ce6c43a31210a8e80a35bb7c4ac0ad",
+      "disposition": "presentation",
+      "reason": "Styles an event message, on one line when its row is closed.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/main.jsx",
+      "sha256": "55dc6b4793b4d9d11201d61986cf292ec07ea87db032772d37d62e18d83b68a1",
+      "disposition": "modeled",
+      "reason": "Shows the location of the Logs view in the breadcrumbs and hands a click on it back to the view, but not while a change is being saved. Other views, sessions and requests are unchanged.",
+      "models": [
+        {
+          "id": "CloudWatchLogsViewEpoch",
+          "properties": [
+            "FreshResults",
+            "NoUnmountedResults"
+          ],
+          "limits": "Finite async-display acceptance model, not React/AbortController/DOM execution or implementation refinement. Context abstracts a group/stream/page query; parent region/principal changes unmount the component. IAM, team authentication, page tokens, SQL state and mutation atomicity are separate backend obligations. Form input, busy indicators and navigation layout are not modeled; actual stale-reply and browser tests remain required. Shared main.jsx scope covers the added Logs identity/region/navigation remount only, not all other service views or browser authentication."
+        },
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        },
+        {
+          "id": "BrowserSessions",
+          "properties": [
+            "RevokedCookiesDenied",
+            "AcceptedOnlyLiveParent",
+            "SDKAuthorityPreserved",
+            "UnrelatedSessionsPreserved",
+            "NoRawSDKCookie",
+            "NoBrowserSDKAuthority",
+            "ParentLifetimeBound"
+          ],
+          "limits": "One Access authority; opaque disjoint fresh tokens abstract hash storage/randomness. Clock0..3/browserTTL2/participantTTL1 and login cutoff bound exploration, not API limits. No Go/cryptographic/locking/HTTP-Origin/TLS/cookie/UI/accessibility/cross-team refinement or liveness proof. UI and named tests are caller/correspondence seams, not code executed or proven by TLC; actual native/browser assertions independently check them."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/test/cloudwatch-logs-range.test.mjs",
+      "sha256": "e705ae78f45ec346ec1dbd46f15f2246ae6873ac0d41aca12781f40a11d8a772",
+      "disposition": "presentation",
+      "reason": "Tests the bounds of relative and absolute ranges and each refusal.",
       "models": []
     }
   ]

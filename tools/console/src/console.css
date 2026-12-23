@@ -1,5 +1,7 @@
 /* Long resource identifiers must wrap inside official Cloudscape components. */
 .resource-identifier { overflow-wrap: anywhere; word-break: break-word; }
+.log-event-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+.log-event-message--closed { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; word-break: break-all; }
 
 /* Simulator chrome is separate from the provider consoles and their authority. */
 #navigation { position: relative; z-index: 1001; }

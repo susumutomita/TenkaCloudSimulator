@@ -169,7 +169,7 @@ def monitoring_reference(context, origin):
 def shown_log(page):
     menu(page, 'CloudWatch')
     expect(page).to_have_url(re.compile(r'#/cloudwatch(?:/logs)?\?'))
-    log_groups = page.get_by_role('link', name='Log groups', exact=True)
+    log_groups = page.get_by_role('link', name='Log management', exact=True)
     open_navigation = page.get_by_role('button', name='Toggle service navigation', exact=True)
     if open_navigation.is_visible():
         open_navigation.click()

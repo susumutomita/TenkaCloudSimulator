@@ -189,16 +189,26 @@ not imported. Exact paths, revisions and changes are recorded in
 `third_party/kumo-cloudwatch-logs.json`.
 
 The public [log group/stream console guide](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Working-with-log-groups-and-streams.html)
-was checked for the group → stream → event navigation and naming. It currently
-describes Log Management, group creation, stream selection, expandable messages,
-text mode, event filters and absolute/relative time controls. This component
-implements the group/stream/event navigation and tables, group/stream creation,
-confirmed group deletion, and page navigation. Text-mode switching, expandable
-rows, an AWS filter language, AWS navigation layout and absolute/relative time
-pickers remain UI gaps. The API supports time bounds, but the initial screen does
-not present those as a complete AWS picker. No authenticated AWS screen was
+was checked again on 2026-12-23 for the names and the order of the pages:
+**CloudWatch → Log management → log group → log stream → events**. The
+breadcrumbs follow this order, and each item leads back to its page.
+
+- **Log management** lists the log groups.
+- A **log group** page shows its ARN, creation time, class and retention,
+  and lists its log streams.
+- The **events** page shows at most 100 events of a stream at a time, the oldest
+  first. Open a row to read the whole message and its ingestion time.
+- **Time range** takes a relative or an absolute range in UTC, to the second.
+  GetLogEvents applies it to the whole stream, also for **Next events**. A
+  relative range starts from the time of the request; refresh to move it.
+- **Filter the shown events** finds exact text in the shown page only. It sends
+  no request. Filter patterns and a search across streams are not supported.
+
+Text mode and local time zones are UI gaps. No authenticated AWS screen was
 accessed, so pixel/layout identity has not been verified. The explicit ingestion
 helper is labeled simulator-only and does not invent an AWS console flow.
+The [browser embedding build](../tools/console/README.md#optional-browser-embedding-build)
+uses the same component and leaves out the controls that write.
 At a narrow viewport the event table scrolls inside its own container; the page
 itself does not overflow. Message columns retain a readable minimum width.
 

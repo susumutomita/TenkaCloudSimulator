@@ -13224,7 +13224,7 @@
       ]
     },
     "src/console.css": {
-      "bytes": 13503,
+      "bytes": 13721,
       "imports": []
     },
     "node_modules/@cloudscape-design/components/app-layout/defaults.js": {
@@ -34020,8 +34020,1519 @@
       ],
       "format": "esm"
     },
+    "node_modules/@cloudscape-design/components/internal/focus-tracker.js": {
+      "bytes": 1626,
+      "imports": [
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/node-belongs.js",
+          "kind": "import-statement",
+          "original": "./utils/node-belongs"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/internal/hooks/use-focus-tracker.js": {
+      "bytes": 985,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/events/index.js",
+          "kind": "import-statement",
+          "original": "../events"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/focus-tracker.js",
+          "kind": "import-statement",
+          "original": "../focus-tracker"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/internal/utils/locale/merge-locales.js": {
+      "bytes": 351,
+      "imports": [],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/internal/utils/locale/normalize-locale.js": {
+      "bytes": 1733,
+      "imports": [
+        {
+          "path": "node_modules/@cloudscape-design/component-toolkit/mjs/internal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/component-toolkit/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/locale/merge-locales.js",
+          "kind": "import-statement",
+          "original": "./merge-locales"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/weekstart/dist/es-module/api.js": {
+      "bytes": 913,
+      "imports": [],
+      "format": "esm"
+    },
+    "node_modules/weekstart/dist/es-module/langRegionMap.js": {
+      "bytes": 1257,
+      "imports": [],
+      "format": "esm"
+    },
+    "node_modules/weekstart/dist/es-module/regionDayMap.js": {
+      "bytes": 2775,
+      "imports": [],
+      "format": "esm"
+    },
+    "node_modules/weekstart/dist/es-module/main.js": {
+      "bytes": 529,
+      "imports": [
+        {
+          "path": "node_modules/weekstart/dist/es-module/api.js",
+          "kind": "import-statement",
+          "original": "./api.js"
+        },
+        {
+          "path": "node_modules/weekstart/dist/es-module/langRegionMap.js",
+          "kind": "import-statement",
+          "original": "./langRegionMap.js"
+        },
+        {
+          "path": "node_modules/weekstart/dist/es-module/regionDayMap.js",
+          "kind": "import-statement",
+          "original": "./regionDayMap.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/internal/utils/locale/normalize-start-of-week.js": {
+      "bytes": 367,
+      "imports": [
+        {
+          "path": "node_modules/weekstart/dist/es-module/main.js",
+          "kind": "import-statement",
+          "original": "weekstart"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/internal/utils/locale/index.js": {
+      "bytes": 310,
+      "imports": [
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/locale/merge-locales.js",
+          "kind": "import-statement",
+          "original": "./merge-locales"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/locale/normalize-locale.js",
+          "kind": "import-statement",
+          "original": "./normalize-locale"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/locale/normalize-start-of-week.js",
+          "kind": "import-statement",
+          "original": "./normalize-start-of-week"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/calendar/utils/intl.js": {
+      "bytes": 1600,
+      "imports": [],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/calendar/utils/navigation-day.js": {
+      "bytes": 1657,
+      "imports": [
+        {
+          "path": "node_modules/date-fns/esm/index.js",
+          "kind": "import-statement",
+          "original": "date-fns"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/calendar/utils/navigation-month.js": {
+      "bytes": 1693,
+      "imports": [
+        {
+          "path": "node_modules/date-fns/esm/index.js",
+          "kind": "import-statement",
+          "original": "date-fns"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/internal/hooks/use-date-cache/index.js": {
+      "bytes": 475,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/internal/utils/has-value.js": {
+      "bytes": 232,
+      "imports": [],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/calendar/utils.js": {
+      "bytes": 5474,
+      "imports": [
+        {
+          "path": "node_modules/date-fns/esm/index.js",
+          "kind": "import-statement",
+          "original": "date-fns"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/date-time/index.js",
+          "kind": "import-statement",
+          "original": "../../internal/utils/date-time"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/mnth/web/add-days.js": {
+      "bytes": 182,
+      "imports": [],
+      "format": "esm"
+    },
+    "node_modules/mnth/web/set-date.js": {
+      "bytes": 161,
+      "imports": [],
+      "format": "esm"
+    },
+    "node_modules/mnth/web/index.js": {
+      "bytes": 2228,
+      "imports": [
+        {
+          "path": "node_modules/@babel/runtime/helpers/esm/defineProperty.js",
+          "kind": "import-statement",
+          "original": "@babel/runtime/helpers/esm/defineProperty"
+        },
+        {
+          "path": "node_modules/mnth/web/add-days.js",
+          "kind": "import-statement",
+          "original": "./add-days"
+        },
+        {
+          "path": "node_modules/mnth/web/set-date.js",
+          "kind": "import-statement",
+          "original": "./set-date"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/internal/utils/date-time/calendar.js": {
+      "bytes": 8769,
+      "imports": [
+        {
+          "path": "node_modules/date-fns/esm/index.js",
+          "kind": "import-statement",
+          "original": "date-fns"
+        },
+        {
+          "path": "node_modules/mnth/web/index.js",
+          "kind": "import-statement",
+          "original": "mnth"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.scoped.css": {
+      "bytes": 1857,
+      "imports": []
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.css.js": {
+      "bytes": 2239,
+      "imports": [
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.scoped.css",
+          "kind": "import-statement",
+          "original": "./styles.scoped.css"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/grid-cell.js": {
+      "bytes": 2304,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/component-toolkit/mjs/internal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/component-toolkit/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/use-hidden-description/index.js",
+          "kind": "import-statement",
+          "original": "../../../internal/hooks/use-hidden-description"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/apply-display-name.js",
+          "kind": "import-statement",
+          "original": "../../../internal/utils/apply-display-name"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/tooltip/internal.js",
+          "kind": "import-statement",
+          "original": "../../../tooltip/internal.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.css.js",
+          "kind": "import-statement",
+          "original": "../../test-classes/styles.css.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/intl.js": {
+      "bytes": 1851,
+      "imports": [],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/styles.scoped.css": {
+      "bytes": 14996,
+      "imports": []
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/styles.css.js": {
+      "bytes": 1787,
+      "imports": [
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/styles.scoped.css",
+          "kind": "import-statement",
+          "original": "./styles.scoped.css"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/grid.js": {
+      "bytes": 11510,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/clsx/dist/clsx.m.js",
+          "kind": "import-statement",
+          "original": "clsx"
+        },
+        {
+          "path": "node_modules/date-fns/esm/index.js",
+          "kind": "import-statement",
+          "original": "date-fns"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/i18n/context.js",
+          "kind": "import-statement",
+          "original": "../../../i18n/context"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/components/screenreader-only/index.js",
+          "kind": "import-statement",
+          "original": "../../../internal/components/screenreader-only"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/date-time/index.js",
+          "kind": "import-statement",
+          "original": "../../../internal/utils/date-time"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/date-time/calendar.js",
+          "kind": "import-statement",
+          "original": "../../../internal/utils/date-time/calendar"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/locale/index.js",
+          "kind": "import-statement",
+          "original": "../../../internal/utils/locale/index.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/grid-cell.js",
+          "kind": "import-statement",
+          "original": "./grid-cell"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/intl.js",
+          "kind": "import-statement",
+          "original": "./intl"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.css.js",
+          "kind": "import-statement",
+          "original": "../../test-classes/styles.css.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/styles.css.js",
+          "kind": "import-statement",
+          "original": "./styles.css.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/index.js": {
+      "bytes": 7191,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/date-fns/esm/index.js",
+          "kind": "import-statement",
+          "original": "date-fns"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/calendar/utils/navigation-day.js",
+          "kind": "import-statement",
+          "original": "../../../calendar/utils/navigation-day"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/calendar/utils/navigation-month.js",
+          "kind": "import-statement",
+          "original": "../../../calendar/utils/navigation-month"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/use-date-cache/index.js",
+          "kind": "import-statement",
+          "original": "../../../internal/hooks/use-date-cache"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/keycode.js",
+          "kind": "import-statement",
+          "original": "../../../internal/keycode"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/handle-key.js",
+          "kind": "import-statement",
+          "original": "../../../internal/utils/handle-key"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/has-value.js",
+          "kind": "import-statement",
+          "original": "../../../internal/utils/has-value"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/internal.js",
+          "kind": "import-statement",
+          "original": "../../../space-between/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/calendar/utils.js",
+          "kind": "import-statement",
+          "original": "../utils"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/grid.js",
+          "kind": "import-statement",
+          "original": "./grid"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.css.js",
+          "kind": "import-statement",
+          "original": "../../test-classes/styles.css.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/calendar/header/header-button.js": {
+      "bytes": 996,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/clsx/dist/clsx.m.js",
+          "kind": "import-statement",
+          "original": "clsx"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/internal.js",
+          "kind": "import-statement",
+          "original": "../../../button/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.css.js",
+          "kind": "import-statement",
+          "original": "../../test-classes/styles.css.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/styles.scoped.css": {
+      "bytes": 7193,
+      "imports": []
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/styles.css.js": {
+      "bytes": 1428,
+      "imports": [
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/styles.scoped.css",
+          "kind": "import-statement",
+          "original": "./styles.scoped.css"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/calendar/header/index.js": {
+      "bytes": 2360,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/clsx/dist/clsx.m.js",
+          "kind": "import-statement",
+          "original": "clsx"
+        },
+        {
+          "path": "node_modules/date-fns/esm/index.js",
+          "kind": "import-statement",
+          "original": "date-fns"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/calendar/utils/intl.js",
+          "kind": "import-statement",
+          "original": "../../../calendar/utils/intl"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/i18n/context.js",
+          "kind": "import-statement",
+          "original": "../../../i18n/context.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/live-region/internal.js",
+          "kind": "import-statement",
+          "original": "../../../live-region/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/calendar/header/header-button.js",
+          "kind": "import-statement",
+          "original": "./header-button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/styles.css.js",
+          "kind": "import-statement",
+          "original": "../../styles.css.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.css.js",
+          "kind": "import-statement",
+          "original": "../../test-classes/styles.css.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/internal/components/masked-input/keyboard-handler.js": {
+      "bytes": 2848,
+      "imports": [],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/internal/components/masked-input/utils/keys.js": {
+      "bytes": 550,
+      "imports": [
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/keycode.js",
+          "kind": "import-statement",
+          "original": "../../../keycode"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/internal/components/masked-input/use-mask.js": {
+      "bytes": 3718,
+      "imports": [
+        {
+          "path": "node_modules/@cloudscape-design/component-toolkit/mjs/internal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/component-toolkit/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/keycode.js",
+          "kind": "import-statement",
+          "original": "../../keycode"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/components/masked-input/keyboard-handler.js",
+          "kind": "import-statement",
+          "original": "./keyboard-handler"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/components/masked-input/utils/keys.js",
+          "kind": "import-statement",
+          "original": "./utils/keys"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/internal/components/masked-input/utils/strings.js": {
+      "bytes": 259,
+      "imports": [],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/internal/components/masked-input/utils/mask-format.js": {
+      "bytes": 12561,
+      "imports": [
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/strings/index.js",
+          "kind": "import-statement",
+          "original": "../../../utils/strings"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/components/masked-input/utils/strings.js",
+          "kind": "import-statement",
+          "original": "./strings"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/internal/components/masked-input/index.js": {
+      "bytes": 2317,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/component-toolkit/mjs/internal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/component-toolkit/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/internal.js",
+          "kind": "import-statement",
+          "original": "../../../input/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/base-component/index.js",
+          "kind": "import-statement",
+          "original": "../../base-component"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/context/form-field-context.js",
+          "kind": "import-statement",
+          "original": "../../context/form-field-context"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/events/index.js",
+          "kind": "import-statement",
+          "original": "../../events"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/with-native-attributes.js",
+          "kind": "import-statement",
+          "original": "../../utils/with-native-attributes"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/components/masked-input/use-mask.js",
+          "kind": "import-statement",
+          "original": "./use-mask"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/components/masked-input/utils/mask-format.js",
+          "kind": "import-statement",
+          "original": "./utils/mask-format"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-input/utils.js": {
+      "bytes": 2279,
+      "imports": [
+        {
+          "path": "node_modules/date-fns/esm/index.js",
+          "kind": "import-statement",
+          "original": "date-fns"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/date-time/index.js",
+          "kind": "import-statement",
+          "original": "../internal/utils/date-time"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-input/styles.scoped.css": {
+      "bytes": 230,
+      "imports": []
+    },
+    "node_modules/@cloudscape-design/components/date-input/styles.css.js": {
+      "bytes": 98,
+      "imports": [
+        {
+          "path": "node_modules/@cloudscape-design/components/date-input/styles.scoped.css",
+          "kind": "import-statement",
+          "original": "./styles.scoped.css"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-input/internal.js": {
+      "bytes": 3701,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/clsx/dist/clsx.m.js",
+          "kind": "import-statement",
+          "original": "clsx"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/component-toolkit/mjs/internal/analytics-metadata/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/component-toolkit/internal/analytics-metadata"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/components/masked-input/index.js",
+          "kind": "import-statement",
+          "original": "../internal/components/masked-input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/events/index.js",
+          "kind": "import-statement",
+          "original": "../internal/events"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/forward-focus/index.js",
+          "kind": "import-statement",
+          "original": "../internal/hooks/forward-focus"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/date-time/index.js",
+          "kind": "import-statement",
+          "original": "../internal/utils/date-time"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/date-time/format-date-iso.js",
+          "kind": "import-statement",
+          "original": "../internal/utils/date-time/format-date-iso"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/date-time/format-date-localized.js",
+          "kind": "import-statement",
+          "original": "../internal/utils/date-time/format-date-localized"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-input/utils.js",
+          "kind": "import-statement",
+          "original": "./utils"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-input/styles.css.js",
+          "kind": "import-statement",
+          "original": "./styles.css.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/time-input/styles.scoped.css": {
+      "bytes": 230,
+      "imports": []
+    },
+    "node_modules/@cloudscape-design/components/time-input/styles.css.js": {
+      "bytes": 98,
+      "imports": [
+        {
+          "path": "node_modules/@cloudscape-design/components/time-input/styles.scoped.css",
+          "kind": "import-statement",
+          "original": "./styles.scoped.css"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/time-input/internal.js": {
+      "bytes": 1433,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/clsx/dist/clsx.m.js",
+          "kind": "import-statement",
+          "original": "clsx"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/components/masked-input/index.js",
+          "kind": "import-statement",
+          "original": "../internal/components/masked-input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/forward-focus/index.js",
+          "kind": "import-statement",
+          "original": "../internal/hooks/forward-focus"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/time-input/styles.css.js",
+          "kind": "import-statement",
+          "original": "./styles.css.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/calendar/range-inputs.js": {
+      "bytes": 5234,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/clsx/dist/clsx.m.js",
+          "kind": "import-statement",
+          "original": "clsx"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-input/internal.js",
+          "kind": "import-statement",
+          "original": "../../date-input/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/internal.js",
+          "kind": "import-statement",
+          "original": "../../form-field/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/i18n/context.js",
+          "kind": "import-statement",
+          "original": "../../i18n/context.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/time-input/internal.js",
+          "kind": "import-statement",
+          "original": "../../time-input/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/calendar/utils.js",
+          "kind": "import-statement",
+          "original": "./utils"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/styles.css.js",
+          "kind": "import-statement",
+          "original": "../styles.css.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.css.js",
+          "kind": "import-statement",
+          "original": "../test-classes/styles.css.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/calendar/index.js": {
+      "bytes": 12013,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/clsx/dist/clsx.m.js",
+          "kind": "import-statement",
+          "original": "clsx"
+        },
+        {
+          "path": "node_modules/date-fns/esm/index.js",
+          "kind": "import-statement",
+          "original": "date-fns"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/component-toolkit/mjs/internal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/component-toolkit/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/calendar/utils/intl.js",
+          "kind": "import-statement",
+          "original": "../../calendar/utils/intl"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/calendar/utils/navigation-day.js",
+          "kind": "import-statement",
+          "original": "../../calendar/utils/navigation-day"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/calendar/utils/navigation-month.js",
+          "kind": "import-statement",
+          "original": "../../calendar/utils/navigation-month"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/i18n/context.js",
+          "kind": "import-statement",
+          "original": "../../i18n/context.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/use-mobile/index.js",
+          "kind": "import-statement",
+          "original": "../../internal/hooks/use-mobile/index.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/date-time/index.js",
+          "kind": "import-statement",
+          "original": "../../internal/utils/date-time"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/locale/index.js",
+          "kind": "import-statement",
+          "original": "../../internal/utils/locale"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/live-region/internal.js",
+          "kind": "import-statement",
+          "original": "../../live-region/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/internal.js",
+          "kind": "import-statement",
+          "original": "../../space-between/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/index.js",
+          "kind": "import-statement",
+          "original": "./grids"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/calendar/header/index.js",
+          "kind": "import-statement",
+          "original": "./header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/calendar/range-inputs.js",
+          "kind": "import-statement",
+          "original": "./range-inputs.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/calendar/utils.js",
+          "kind": "import-statement",
+          "original": "./utils"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/styles.css.js",
+          "kind": "import-statement",
+          "original": "../styles.css.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.css.js",
+          "kind": "import-statement",
+          "original": "../test-classes/styles.css.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/segmented-control/style.js": {
+      "bytes": 3786,
+      "imports": [
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/environment.js",
+          "kind": "import-statement",
+          "original": "../internal/environment"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/generated/custom-css-properties/index.js",
+          "kind": "import-statement",
+          "original": "../internal/generated/custom-css-properties"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/segmented-control/styles.scoped.css": {
+      "bytes": 23121,
+      "imports": []
+    },
+    "node_modules/@cloudscape-design/components/segmented-control/styles.css.js": {
+      "bytes": 1966,
+      "imports": [
+        {
+          "path": "node_modules/@cloudscape-design/components/segmented-control/styles.scoped.css",
+          "kind": "import-statement",
+          "original": "./styles.scoped.css"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/segmented-control/segment.js": {
+      "bytes": 2747,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/clsx/dist/clsx.m.js",
+          "kind": "import-statement",
+          "original": "clsx"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/component-toolkit/mjs/internal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/component-toolkit/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/icon/internal.js",
+          "kind": "import-statement",
+          "original": "../icon/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/use-hidden-description/index.js",
+          "kind": "import-statement",
+          "original": "../internal/hooks/use-hidden-description"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/use-visual-mode/index.js",
+          "kind": "import-statement",
+          "original": "../internal/hooks/use-visual-mode"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/tooltip/internal.js",
+          "kind": "import-statement",
+          "original": "../tooltip/internal.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/segmented-control/style.js",
+          "kind": "import-statement",
+          "original": "./style"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/segmented-control/styles.css.js",
+          "kind": "import-statement",
+          "original": "./styles.css.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/segmented-control/internal-segmented-control.js": {
+      "bytes": 4098,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/clsx/dist/clsx.m.js",
+          "kind": "import-statement",
+          "original": "clsx"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/events/index.js",
+          "kind": "import-statement",
+          "original": "../internal/events"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/grouped-control/grouped-control-styles.js",
+          "kind": "import-statement",
+          "original": "../internal/grouped-control/grouped-control-styles"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/use-visual-mode/index.js",
+          "kind": "import-statement",
+          "original": "../internal/hooks/use-visual-mode"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/keycode.js",
+          "kind": "import-statement",
+          "original": "../internal/keycode"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/handle-key.js",
+          "kind": "import-statement",
+          "original": "../internal/utils/handle-key"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/segmented-control/segment.js",
+          "kind": "import-statement",
+          "original": "./segment"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/segmented-control/style.js",
+          "kind": "import-statement",
+          "original": "./style"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/segmented-control/styles.css.js",
+          "kind": "import-statement",
+          "original": "./styles.css.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/segmented-control/internal.js": {
+      "bytes": 2504,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/clsx/dist/clsx.m.js",
+          "kind": "import-statement",
+          "original": "clsx"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/internal.js",
+          "kind": "import-statement",
+          "original": "../form-field/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/base-component/index.js",
+          "kind": "import-statement",
+          "original": "../internal/base-component"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/context/control-group-context.js",
+          "kind": "import-statement",
+          "original": "../internal/context/control-group-context"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/events/index.js",
+          "kind": "import-statement",
+          "original": "../internal/events"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/grouped-control/grouped-control-styles.js",
+          "kind": "import-statement",
+          "original": "../internal/grouped-control/grouped-control-styles"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/internal.js",
+          "kind": "import-statement",
+          "original": "../select/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/segmented-control/internal-segmented-control.js",
+          "kind": "import-statement",
+          "original": "./internal-segmented-control"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/segmented-control/styles.css.js",
+          "kind": "import-statement",
+          "original": "./styles.css.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/mode-switcher.js": {
+      "bytes": 1107,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/i18n/context.js",
+          "kind": "import-statement",
+          "original": "../i18n/context"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/segmented-control/internal.js",
+          "kind": "import-statement",
+          "original": "../segmented-control/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.css.js",
+          "kind": "import-statement",
+          "original": "./test-classes/styles.css.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/relative-range/styles.scoped.css": {
+      "bytes": 1951,
+      "imports": []
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/relative-range/styles.css.js": {
+      "bytes": 461,
+      "imports": [
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/relative-range/styles.scoped.css",
+          "kind": "import-statement",
+          "original": "./styles.scoped.css"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/relative-range/index.js": {
+      "bytes": 8948,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/clsx/dist/clsx.m.js",
+          "kind": "import-statement",
+          "original": "clsx"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/component-toolkit/mjs/internal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/component-toolkit/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/internal.js",
+          "kind": "import-statement",
+          "original": "../../box/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/internal.js",
+          "kind": "import-statement",
+          "original": "../../form-field/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/i18n/context.js",
+          "kind": "import-statement",
+          "original": "../../i18n/context"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/internal.js",
+          "kind": "import-statement",
+          "original": "../../input/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/radio-group/internal.js",
+          "kind": "import-statement",
+          "original": "../../radio-group/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/internal.js",
+          "kind": "import-statement",
+          "original": "../../select/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/internal.js",
+          "kind": "import-statement",
+          "original": "../../space-between/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.css.js",
+          "kind": "import-statement",
+          "original": "../test-classes/styles.css.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/relative-range/styles.css.js",
+          "kind": "import-statement",
+          "original": "./styles.css.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/time-offset.js": {
+      "bytes": 3455,
+      "imports": [
+        {
+          "path": "node_modules/date-fns/esm/index.js",
+          "kind": "import-statement",
+          "original": "date-fns"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/component-toolkit/mjs/internal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/component-toolkit/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/date-time/index.js",
+          "kind": "import-statement",
+          "original": "../internal/utils/date-time"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/utils.js": {
+      "bytes": 3313,
+      "imports": [
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/date-time/index.js",
+          "kind": "import-statement",
+          "original": "../internal/utils/date-time"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/date-time/index.js",
+          "kind": "import-statement",
+          "original": "../internal/utils/date-time"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/date-time/join-date-time.js",
+          "kind": "import-statement",
+          "original": "../internal/utils/date-time/join-date-time"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/time-offset.js",
+          "kind": "import-statement",
+          "original": "./time-offset"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/dropdown.js": {
+      "bytes": 9246,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/clsx/dist/clsx.m.js",
+          "kind": "import-statement",
+          "original": "clsx"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/internal.js",
+          "kind": "import-statement",
+          "original": "../alert/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/internal.js",
+          "kind": "import-statement",
+          "original": "../box/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/internal.js",
+          "kind": "import-statement",
+          "original": "../button/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/i18n/context.js",
+          "kind": "import-statement",
+          "original": "../i18n/context"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/components/focus-lock/index.js",
+          "kind": "import-statement",
+          "original": "../internal/components/focus-lock"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/live-region/internal.js",
+          "kind": "import-statement",
+          "original": "../live-region/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/internal.js",
+          "kind": "import-statement",
+          "original": "../space-between/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/calendar/index.js",
+          "kind": "import-statement",
+          "original": "./calendar"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/mode-switcher.js",
+          "kind": "import-statement",
+          "original": "./mode-switcher"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/relative-range/index.js",
+          "kind": "import-statement",
+          "original": "./relative-range"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/time-offset.js",
+          "kind": "import-statement",
+          "original": "./time-offset"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/utils.js",
+          "kind": "import-statement",
+          "original": "./utils"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/styles.css.js",
+          "kind": "import-statement",
+          "original": "./styles.css.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.css.js",
+          "kind": "import-statement",
+          "original": "./test-classes/styles.css.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/@cloudscape-design/components/date-range-picker/index.js": {
+      "bytes": 12799,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/clsx/dist/clsx.m.js",
+          "kind": "import-statement",
+          "original": "clsx"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/component-toolkit/mjs/internal/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/component-toolkit/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/dropdown/internal.js",
+          "kind": "import-statement",
+          "original": "../dropdown/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/i18n/context.js",
+          "kind": "import-statement",
+          "original": "../i18n/context"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/icon/internal.js",
+          "kind": "import-statement",
+          "original": "../icon/internal"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/base-component/index.js",
+          "kind": "import-statement",
+          "original": "../internal/base-component"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/components/button-trigger/index.js",
+          "kind": "import-statement",
+          "original": "../internal/components/button-trigger"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/context/form-field-context.js",
+          "kind": "import-statement",
+          "original": "../internal/context/form-field-context"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/context/reset-contexts-for-modal.js",
+          "kind": "import-statement",
+          "original": "../internal/context/reset-contexts-for-modal.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/events/index.js",
+          "kind": "import-statement",
+          "original": "../internal/events"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/check-controlled/index.js",
+          "kind": "import-statement",
+          "original": "../internal/hooks/check-controlled"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/forward-focus/index.js",
+          "kind": "import-statement",
+          "original": "../internal/hooks/forward-focus"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/use-base-component/index.js",
+          "kind": "import-statement",
+          "original": "../internal/hooks/use-base-component"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/use-focus-tracker.js",
+          "kind": "import-statement",
+          "original": "../internal/hooks/use-focus-tracker"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/use-mobile/index.js",
+          "kind": "import-statement",
+          "original": "../internal/hooks/use-mobile"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/hooks/use-previous/index.js",
+          "kind": "import-statement",
+          "original": "../internal/hooks/use-previous"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/is-development.js",
+          "kind": "import-statement",
+          "original": "../internal/is-development.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/keycode.js",
+          "kind": "import-statement",
+          "original": "../internal/keycode"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/apply-display-name.js",
+          "kind": "import-statement",
+          "original": "../internal/utils/apply-display-name"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/date-time/format-date-time-with-offset.js",
+          "kind": "import-statement",
+          "original": "../internal/utils/date-time/format-date-time-with-offset"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/locale/index.js",
+          "kind": "import-statement",
+          "original": "../internal/utils/locale"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/internal/utils/strings/join-strings.js",
+          "kind": "import-statement",
+          "original": "../internal/utils/strings/join-strings"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/dropdown.js",
+          "kind": "import-statement",
+          "original": "./dropdown"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/time-offset.js",
+          "kind": "import-statement",
+          "original": "./time-offset"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/utils.js",
+          "kind": "import-statement",
+          "original": "./utils"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/styles.css.js",
+          "kind": "import-statement",
+          "original": "./styles.css.js"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.css.js",
+          "kind": "import-statement",
+          "original": "./test-classes/styles.css.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/cloudwatch-logs-range.mjs": {
+      "bytes": 1093,
+      "imports": [],
+      "format": "esm"
+    },
     "src/cloudwatch-logs.jsx": {
-      "bytes": 13596,
+      "bytes": 18279,
       "imports": [
         {
           "path": "src/i18n.jsx",
@@ -34059,6 +35570,11 @@
           "original": "@cloudscape-design/components/container"
         },
         {
+          "path": "node_modules/@cloudscape-design/components/date-range-picker/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/date-range-picker"
+        },
+        {
           "path": "node_modules/@cloudscape-design/components/content-layout/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/content-layout"
@@ -34067,6 +35583,11 @@
           "path": "node_modules/@cloudscape-design/components/form/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/form"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/grid/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/grid"
         },
         {
           "path": "node_modules/@cloudscape-design/components/form-field/index.js",
@@ -34112,6 +35633,11 @@
           "path": "node_modules/@cloudscape-design/components/text-filter/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/text-filter"
+        },
+        {
+          "path": "src/cloudwatch-logs-range.mjs",
+          "kind": "import-statement",
+          "original": "./cloudwatch-logs-range.mjs"
         }
       ],
       "format": "esm"
@@ -45664,200 +47190,6 @@
       ],
       "format": "esm"
     },
-    "node_modules/@cloudscape-design/components/segmented-control/style.js": {
-      "bytes": 3786,
-      "imports": [
-        {
-          "path": "node_modules/@cloudscape-design/components/internal/environment.js",
-          "kind": "import-statement",
-          "original": "../internal/environment"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/internal/generated/custom-css-properties/index.js",
-          "kind": "import-statement",
-          "original": "../internal/generated/custom-css-properties"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/@cloudscape-design/components/segmented-control/styles.scoped.css": {
-      "bytes": 23121,
-      "imports": []
-    },
-    "node_modules/@cloudscape-design/components/segmented-control/styles.css.js": {
-      "bytes": 1966,
-      "imports": [
-        {
-          "path": "node_modules/@cloudscape-design/components/segmented-control/styles.scoped.css",
-          "kind": "import-statement",
-          "original": "./styles.scoped.css"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/@cloudscape-design/components/segmented-control/segment.js": {
-      "bytes": 2747,
-      "imports": [
-        {
-          "path": "node_modules/react/index.js",
-          "kind": "import-statement",
-          "original": "react"
-        },
-        {
-          "path": "node_modules/clsx/dist/clsx.m.js",
-          "kind": "import-statement",
-          "original": "clsx"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/component-toolkit/mjs/internal/index.js",
-          "kind": "import-statement",
-          "original": "@cloudscape-design/component-toolkit/internal"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/icon/internal.js",
-          "kind": "import-statement",
-          "original": "../icon/internal"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/internal/hooks/use-hidden-description/index.js",
-          "kind": "import-statement",
-          "original": "../internal/hooks/use-hidden-description"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/internal/hooks/use-visual-mode/index.js",
-          "kind": "import-statement",
-          "original": "../internal/hooks/use-visual-mode"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/tooltip/internal.js",
-          "kind": "import-statement",
-          "original": "../tooltip/internal.js"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/segmented-control/style.js",
-          "kind": "import-statement",
-          "original": "./style"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/segmented-control/styles.css.js",
-          "kind": "import-statement",
-          "original": "./styles.css.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/@cloudscape-design/components/segmented-control/internal-segmented-control.js": {
-      "bytes": 4098,
-      "imports": [
-        {
-          "path": "node_modules/react/index.js",
-          "kind": "import-statement",
-          "original": "react"
-        },
-        {
-          "path": "node_modules/clsx/dist/clsx.m.js",
-          "kind": "import-statement",
-          "original": "clsx"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/internal/events/index.js",
-          "kind": "import-statement",
-          "original": "../internal/events"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/internal/grouped-control/grouped-control-styles.js",
-          "kind": "import-statement",
-          "original": "../internal/grouped-control/grouped-control-styles"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/internal/hooks/use-visual-mode/index.js",
-          "kind": "import-statement",
-          "original": "../internal/hooks/use-visual-mode"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/internal/keycode.js",
-          "kind": "import-statement",
-          "original": "../internal/keycode"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/internal/utils/handle-key.js",
-          "kind": "import-statement",
-          "original": "../internal/utils/handle-key"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/segmented-control/segment.js",
-          "kind": "import-statement",
-          "original": "./segment"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/segmented-control/style.js",
-          "kind": "import-statement",
-          "original": "./style"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/segmented-control/styles.css.js",
-          "kind": "import-statement",
-          "original": "./styles.css.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/@cloudscape-design/components/segmented-control/internal.js": {
-      "bytes": 2504,
-      "imports": [
-        {
-          "path": "node_modules/react/index.js",
-          "kind": "import-statement",
-          "original": "react"
-        },
-        {
-          "path": "node_modules/clsx/dist/clsx.m.js",
-          "kind": "import-statement",
-          "original": "clsx"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/form-field/internal.js",
-          "kind": "import-statement",
-          "original": "../form-field/internal"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/internal/base-component/index.js",
-          "kind": "import-statement",
-          "original": "../internal/base-component"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/internal/context/control-group-context.js",
-          "kind": "import-statement",
-          "original": "../internal/context/control-group-context"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/internal/events/index.js",
-          "kind": "import-statement",
-          "original": "../internal/events"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/internal/grouped-control/grouped-control-styles.js",
-          "kind": "import-statement",
-          "original": "../internal/grouped-control/grouped-control-styles"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/select/internal.js",
-          "kind": "import-statement",
-          "original": "../select/internal"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/segmented-control/internal-segmented-control.js",
-          "kind": "import-statement",
-          "original": "./internal-segmented-control"
-        },
-        {
-          "path": "node_modules/@cloudscape-design/components/segmented-control/styles.css.js",
-          "kind": "import-statement",
-          "original": "./styles.css.js"
-        }
-      ],
-      "format": "esm"
-    },
     "node_modules/@cloudscape-design/components/segmented-control/index.js": {
       "bytes": 858,
       "imports": [
@@ -53199,7 +54531,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 85052,
+      "bytes": 85792,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -53976,7 +55308,7 @@
           "bytesInOutput": 4724
         },
         "node_modules/@cloudscape-design/components/i18n/context.js": {
-          "bytesInOutput": 404
+          "bytesInOutput": 403
         },
         "node_modules/@cloudscape-design/components/internal/debounce.js": {
           "bytesInOutput": 106
@@ -54981,7 +56313,7 @@
           "bytesInOutput": 1719
         },
         "node_modules/@cloudscape-design/components/table/multi-column-sort/live-announcement.js": {
-          "bytesInOutput": 1181
+          "bytesInOutput": 1180
         },
         "node_modules/@cloudscape-design/components/table/multi-column-sort/utils.js": {
           "bytesInOutput": 1131
@@ -55587,7 +56919,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 63989
+          "bytesInOutput": 64438
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -55922,17 +57254,251 @@
         "node_modules/@cloudscape-design/components/drawer/internal.js": {
           "bytesInOutput": 14
         },
-        "node_modules/@cloudscape-design/components/internal/utils/date-time/format-date.js": {
-          "bytesInOutput": 158
+        "node_modules/@cloudscape-design/components/internal/utils/date-time/display-format.js": {
+          "bytesInOutput": 85
         },
         "node_modules/@cloudscape-design/components/internal/utils/date-time/index.js": {
           "bytesInOutput": 0
         },
-        "node_modules/@cloudscape-design/components/internal/utils/date-time/format-time.js": {
+        "node_modules/@babel/runtime/helpers/esm/typeof.js": {
+          "bytesInOutput": 259
+        },
+        "node_modules/date-fns/esm/_lib/toInteger/index.js": {
+          "bytesInOutput": 119
+        },
+        "node_modules/date-fns/esm/_lib/requiredArgs/index.js": {
           "bytesInOutput": 122
         },
+        "node_modules/date-fns/esm/toDate/index.js": {
+          "bytesInOutput": 553
+        },
+        "node_modules/date-fns/esm/addDays/index.js": {
+          "bytesInOutput": 115
+        },
+        "node_modules/date-fns/esm/addMonths/index.js": {
+          "bytesInOutput": 256
+        },
+        "node_modules/date-fns/esm/add/index.js": {
+          "bytesInOutput": 370
+        },
+        "node_modules/date-fns/esm/index.js": {
+          "bytesInOutput": 0
+        },
+        "node_modules/date-fns/esm/addMilliseconds/index.js": {
+          "bytesInOutput": 84
+        },
+        "node_modules/date-fns/esm/_lib/defaultOptions/index.js": {
+          "bytesInOutput": 36
+        },
+        "node_modules/date-fns/esm/_lib/getTimezoneOffsetInMilliseconds/index.js": {
+          "bytesInOutput": 210
+        },
+        "node_modules/date-fns/esm/startOfDay/index.js": {
+          "bytesInOutput": 72
+        },
+        "node_modules/date-fns/esm/addMinutes/index.js": {
+          "bytesInOutput": 76
+        },
+        "node_modules/date-fns/esm/addYears/index.js": {
+          "bytesInOutput": 63
+        },
+        "node_modules/date-fns/esm/max/index.js": {
+          "bytesInOutput": 278
+        },
+        "node_modules/date-fns/esm/min/index.js": {
+          "bytesInOutput": 280
+        },
+        "node_modules/date-fns/esm/compareAsc/index.js": {
+          "bytesInOutput": 101
+        },
+        "node_modules/date-fns/esm/constants/index.js": {
+          "bytesInOutput": 148
+        },
+        "node_modules/date-fns/esm/isSameDay/index.js": {
+          "bytesInOutput": 86
+        },
+        "node_modules/date-fns/esm/isDate/index.js": {
+          "bytesInOutput": 127
+        },
+        "node_modules/date-fns/esm/isValid/index.js": {
+          "bytesInOutput": 106
+        },
+        "node_modules/date-fns/esm/differenceInCalendarYears/index.js": {
+          "bytesInOutput": 92
+        },
+        "node_modules/date-fns/esm/endOfDay/index.js": {
+          "bytesInOutput": 77
+        },
+        "node_modules/date-fns/esm/endOfMonth/index.js": {
+          "bytesInOutput": 129
+        },
+        "node_modules/date-fns/esm/isLastDayOfMonth/index.js": {
+          "bytesInOutput": 84
+        },
+        "node_modules/date-fns/esm/differenceInYears/index.js": {
+          "bytesInOutput": 177
+        },
+        "node_modules/date-fns/esm/startOfMonth/index.js": {
+          "bytesInOutput": 85
+        },
+        "node_modules/date-fns/esm/startOfYear/index.js": {
+          "bytesInOutput": 121
+        },
+        "node_modules/date-fns/esm/subMilliseconds/index.js": {
+          "bytesInOutput": 61
+        },
+        "node_modules/date-fns/esm/_lib/getUTCDayOfYear/index.js": {
+          "bytesInOutput": 164
+        },
+        "node_modules/date-fns/esm/_lib/startOfUTCISOWeek/index.js": {
+          "bytesInOutput": 142
+        },
+        "node_modules/date-fns/esm/_lib/getUTCISOWeekYear/index.js": {
+          "bytesInOutput": 279
+        },
+        "node_modules/date-fns/esm/_lib/startOfUTCISOWeekYear/index.js": {
+          "bytesInOutput": 125
+        },
+        "node_modules/date-fns/esm/_lib/getUTCISOWeek/index.js": {
+          "bytesInOutput": 119
+        },
+        "node_modules/date-fns/esm/_lib/startOfUTCWeek/index.js": {
+          "bytesInOutput": 585
+        },
+        "node_modules/date-fns/esm/_lib/getUTCWeekYear/index.js": {
+          "bytesInOutput": 775
+        },
+        "node_modules/date-fns/esm/_lib/startOfUTCWeekYear/index.js": {
+          "bytesInOutput": 518
+        },
+        "node_modules/date-fns/esm/_lib/getUTCWeek/index.js": {
+          "bytesInOutput": 125
+        },
+        "node_modules/date-fns/esm/_lib/addLeadingZeros/index.js": {
+          "bytesInOutput": 94
+        },
+        "node_modules/date-fns/esm/_lib/format/lightFormatters/index.js": {
+          "bytesInOutput": 758
+        },
+        "node_modules/date-fns/esm/_lib/format/formatters/index.js": {
+          "bytesInOutput": 7242
+        },
+        "node_modules/date-fns/esm/_lib/format/longFormatters/index.js": {
+          "bytesInOutput": 753
+        },
+        "node_modules/date-fns/esm/_lib/protectedTokens/index.js": {
+          "bytesInOutput": 1005
+        },
+        "node_modules/date-fns/esm/locale/en-US/_lib/formatDistance/index.js": {
+          "bytesInOutput": 1114
+        },
+        "node_modules/date-fns/esm/locale/_lib/buildFormatLongFn/index.js": {
+          "bytesInOutput": 190
+        },
+        "node_modules/date-fns/esm/locale/en-US/_lib/formatLong/index.js": {
+          "bytesInOutput": 438
+        },
+        "node_modules/date-fns/esm/locale/en-US/_lib/formatRelative/index.js": {
+          "bytesInOutput": 195
+        },
+        "node_modules/date-fns/esm/locale/_lib/buildLocalizeFn/index.js": {
+          "bytesInOutput": 431
+        },
+        "node_modules/date-fns/esm/locale/en-US/_lib/localize/index.js": {
+          "bytesInOutput": 2040
+        },
+        "node_modules/date-fns/esm/locale/_lib/buildMatchFn/index.js": {
+          "bytesInOutput": 634
+        },
+        "node_modules/date-fns/esm/locale/_lib/buildMatchPatternFn/index.js": {
+          "bytesInOutput": 333
+        },
+        "node_modules/date-fns/esm/locale/en-US/_lib/match/index.js": {
+          "bytesInOutput": 1933
+        },
+        "node_modules/date-fns/esm/locale/en-US/index.js": {
+          "bytesInOutput": 156
+        },
+        "node_modules/date-fns/esm/_lib/defaultLocale/index.js": {
+          "bytesInOutput": 12
+        },
+        "node_modules/date-fns/esm/format/index.js": {
+          "bytesInOutput": 2106
+        },
+        "node_modules/date-fns/esm/getDaysInMonth/index.js": {
+          "bytesInOutput": 152
+        },
+        "node_modules/date-fns/esm/isAfter/index.js": {
+          "bytesInOutput": 84
+        },
+        "node_modules/date-fns/esm/isBefore/index.js": {
+          "bytesInOutput": 84
+        },
+        "node_modules/@babel/runtime/helpers/esm/toPrimitive.js": {
+          "bytesInOutput": 277
+        },
+        "node_modules/@babel/runtime/helpers/esm/toPropertyKey.js": {
+          "bytesInOutput": 68
+        },
+        "node_modules/@babel/runtime/helpers/esm/defineProperty.js": {
+          "bytesInOutput": 129
+        },
+        "node_modules/date-fns/esm/isSameMonth/index.js": {
+          "bytesInOutput": 123
+        },
+        "node_modules/date-fns/esm/isSameYear/index.js": {
+          "bytesInOutput": 94
+        },
+        "node_modules/date-fns/esm/isThisMonth/index.js": {
+          "bytesInOutput": 55
+        },
+        "node_modules/date-fns/esm/isToday/index.js": {
+          "bytesInOutput": 55
+        },
+        "node_modules/date-fns/esm/parseISO/index.js": {
+          "bytesInOutput": 2906
+        },
+        "node_modules/date-fns/esm/subMonths/index.js": {
+          "bytesInOutput": 61
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/date-time/format-time-offset.js": {
+          "bytesInOutput": 531
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/date-time/format-date-iso.js": {
+          "bytesInOutput": 137
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/date-time/intl-date-time-format-cache.js": {
+          "bytesInOutput": 237
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/date-time/format-date-localized.js": {
+          "bytesInOutput": 489
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/date-time/is-iso-only.js": {
+          "bytesInOutput": 130
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/date-time/format-date-time-with-offset.js": {
+          "bytesInOutput": 453
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/date-time/format-date.js": {
+          "bytesInOutput": 158
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/date-time/format-time.js": {
+          "bytesInOutput": 121
+        },
         "node_modules/@cloudscape-design/components/internal/utils/date-time/format-date-time.js": {
-          "bytesInOutput": 39
+          "bytesInOutput": 38
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/date-time/join-date-time.js": {
+          "bytesInOutput": 184
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/date-time/parse-date.js": {
+          "bytesInOutput": 152
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/date-time/parse-timezone-offset.js": {
+          "bytesInOutput": 198
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/date-time/shift-timezone-offset.js": {
+          "bytesInOutput": 164
         },
         "node_modules/@cloudscape-design/components/list/internal.js": {
           "bytesInOutput": 2041
@@ -56427,10 +57993,10 @@
           "bytesInOutput": 14
         },
         "node_modules/@cloudscape-design/components/radio-group/index.js": {
-          "bytesInOutput": 386
+          "bytesInOutput": 385
         },
         "node_modules/@cloudscape-design/components/radio-group/internal.js": {
-          "bytesInOutput": 1021
+          "bytesInOutput": 1020
         },
         "node_modules/@cloudscape-design/components/internal/hooks/forward-focus/radio-group.js": {
           "bytesInOutput": 224
@@ -56469,10 +58035,10 @@
           "bytesInOutput": 2355
         },
         "node_modules/@codemirror/state/dist/index.js": {
-          "bytesInOutput": 47299
+          "bytesInOutput": 47303
         },
         "node_modules/style-mod/src/style-mod.js": {
-          "bytesInOutput": 2232
+          "bytesInOutput": 2238
         },
         "node_modules/w3c-keyname/index.js": {
           "bytesInOutput": 1521
@@ -56481,25 +58047,25 @@
           "bytesInOutput": 614
         },
         "node_modules/@codemirror/view/dist/index.js": {
-          "bytesInOutput": 196489
+          "bytesInOutput": 196715
         },
         "node_modules/@lezer/common/dist/index.js": {
-          "bytesInOutput": 21082
+          "bytesInOutput": 21102
         },
         "node_modules/@lezer/highlight/dist/index.js": {
-          "bytesInOutput": 7228
+          "bytesInOutput": 7240
         },
         "node_modules/@codemirror/language/dist/index.js": {
-          "bytesInOutput": 25250
+          "bytesInOutput": 25298
         },
         "node_modules/@codemirror/commands/dist/index.js": {
-          "bytesInOutput": 23511
+          "bytesInOutput": 23543
         },
         "node_modules/@codemirror/search/dist/index.js": {
-          "bytesInOutput": 20355
+          "bytesInOutput": 20385
         },
         "node_modules/@codemirror/autocomplete/dist/index.js": {
-          "bytesInOutput": 35429
+          "bytesInOutput": 35443
         },
         "node_modules/@codemirror/lint/dist/index.js": {
           "bytesInOutput": 11257
@@ -56514,7 +58080,7 @@
           "bytesInOutput": 38182
         },
         "node_modules/@codemirror/lang-python/dist/index.js": {
-          "bytesInOutput": 7064
+          "bytesInOutput": 7066
         },
         "src/python-editor.css": {
           "bytesInOutput": 0
@@ -56808,7 +58374,193 @@
           "bytesInOutput": 3263
         },
         "src/cloudwatch-logs.jsx": {
-          "bytesInOutput": 12904
+          "bytesInOutput": 17529
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/index.js": {
+          "bytesInOutput": 5255
+        },
+        "node_modules/@cloudscape-design/components/internal/hooks/use-focus-tracker.js": {
+          "bytesInOutput": 299
+        },
+        "node_modules/@cloudscape-design/components/internal/focus-tracker.js": {
+          "bytesInOutput": 809
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/locale/merge-locales.js": {
+          "bytesInOutput": 60
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/locale/normalize-locale.js": {
+          "bytesInOutput": 587
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/locale/index.js": {
+          "bytesInOutput": 0
+        },
+        "node_modules/weekstart/dist/es-module/api.js": {
+          "bytesInOutput": 284
+        },
+        "node_modules/weekstart/dist/es-module/langRegionMap.js": {
+          "bytesInOutput": 710
+        },
+        "node_modules/weekstart/dist/es-module/regionDayMap.js": {
+          "bytesInOutput": 1313
+        },
+        "node_modules/weekstart/dist/es-module/main.js": {
+          "bytesInOutput": 38
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/locale/normalize-start-of-week.js": {
+          "bytesInOutput": 54
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/dropdown.js": {
+          "bytesInOutput": 3704
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/calendar/index.js": {
+          "bytesInOutput": 3438
+        },
+        "node_modules/@cloudscape-design/components/calendar/utils/intl.js": {
+          "bytesInOutput": 509
+        },
+        "node_modules/@cloudscape-design/components/calendar/utils/navigation-day.js": {
+          "bytesInOutput": 320
+        },
+        "node_modules/@cloudscape-design/components/calendar/utils/navigation-month.js": {
+          "bytesInOutput": 321
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/index.js": {
+          "bytesInOutput": 2221
+        },
+        "node_modules/@cloudscape-design/components/internal/hooks/use-date-cache/index.js": {
+          "bytesInOutput": 150
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/has-value.js": {
+          "bytesInOutput": 31
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/calendar/utils.js": {
+          "bytesInOutput": 1530
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/grid.js": {
+          "bytesInOutput": 3725
+        },
+        "node_modules/mnth/web/add-days.js": {
+          "bytesInOutput": 75
+        },
+        "node_modules/mnth/web/set-date.js": {
+          "bytesInOutput": 63
+        },
+        "node_modules/mnth/web/index.js": {
+          "bytesInOutput": 952
+        },
+        "node_modules/@cloudscape-design/components/internal/utils/date-time/calendar.js": {
+          "bytesInOutput": 2357
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/grid-cell.js": {
+          "bytesInOutput": 689
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.scoped.css": {
+          "bytesInOutput": 0
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.css.js": {
+          "bytesInOutput": 2036
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/intl.js": {
+          "bytesInOutput": 599
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/styles.scoped.css": {
+          "bytesInOutput": 0
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/styles.css.js": {
+          "bytesInOutput": 1604
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/calendar/header/index.js": {
+          "bytesInOutput": 1032
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/calendar/header/header-button.js": {
+          "bytesInOutput": 497
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/styles.scoped.css": {
+          "bytesInOutput": 0
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/styles.css.js": {
+          "bytesInOutput": 1273
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/calendar/range-inputs.js": {
+          "bytesInOutput": 2025
+        },
+        "node_modules/@cloudscape-design/components/date-input/internal.js": {
+          "bytesInOutput": 1132
+        },
+        "node_modules/@cloudscape-design/components/internal/components/masked-input/index.js": {
+          "bytesInOutput": 788
+        },
+        "node_modules/@cloudscape-design/components/internal/components/masked-input/keyboard-handler.js": {
+          "bytesInOutput": 649
+        },
+        "node_modules/@cloudscape-design/components/internal/components/masked-input/utils/keys.js": {
+          "bytesInOutput": 111
+        },
+        "node_modules/@cloudscape-design/components/internal/components/masked-input/use-mask.js": {
+          "bytesInOutput": 1181
+        },
+        "node_modules/@cloudscape-design/components/internal/components/masked-input/utils/strings.js": {
+          "bytesInOutput": 46
+        },
+        "node_modules/@cloudscape-design/components/internal/components/masked-input/utils/mask-format.js": {
+          "bytesInOutput": 4165
+        },
+        "node_modules/@cloudscape-design/components/date-input/utils.js": {
+          "bytesInOutput": 538
+        },
+        "node_modules/@cloudscape-design/components/date-input/styles.scoped.css": {
+          "bytesInOutput": 0
+        },
+        "node_modules/@cloudscape-design/components/date-input/styles.css.js": {
+          "bytesInOutput": 42
+        },
+        "node_modules/@cloudscape-design/components/time-input/internal.js": {
+          "bytesInOutput": 564
+        },
+        "node_modules/@cloudscape-design/components/time-input/styles.scoped.css": {
+          "bytesInOutput": 0
+        },
+        "node_modules/@cloudscape-design/components/time-input/styles.css.js": {
+          "bytesInOutput": 42
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/mode-switcher.js": {
+          "bytesInOutput": 402
+        },
+        "node_modules/@cloudscape-design/components/segmented-control/internal.js": {
+          "bytesInOutput": 849
+        },
+        "node_modules/@cloudscape-design/components/segmented-control/internal-segmented-control.js": {
+          "bytesInOutput": 1221
+        },
+        "node_modules/@cloudscape-design/components/segmented-control/segment.js": {
+          "bytesInOutput": 1216
+        },
+        "node_modules/@cloudscape-design/components/segmented-control/style.js": {
+          "bytesInOutput": 1792
+        },
+        "node_modules/@cloudscape-design/components/segmented-control/styles.scoped.css": {
+          "bytesInOutput": 0
+        },
+        "node_modules/@cloudscape-design/components/segmented-control/styles.css.js": {
+          "bytesInOutput": 1775
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/relative-range/index.js": {
+          "bytesInOutput": 3399
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/relative-range/styles.scoped.css": {
+          "bytesInOutput": 0
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/relative-range/styles.css.js": {
+          "bytesInOutput": 384
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/time-offset.js": {
+          "bytesInOutput": 951
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/utils.js": {
+          "bytesInOutput": 1120
+        },
+        "src/cloudwatch-logs-range.mjs": {
+          "bytesInOutput": 606
         },
         "src/cloudwatch-ai-ops.jsx": {
           "bytesInOutput": 4745
@@ -57807,25 +59559,7 @@
           "bytesInOutput": 9489
         },
         "node_modules/@cloudscape-design/components/segmented-control/index.js": {
-          "bytesInOutput": 252
-        },
-        "node_modules/@cloudscape-design/components/segmented-control/internal.js": {
-          "bytesInOutput": 850
-        },
-        "node_modules/@cloudscape-design/components/segmented-control/internal-segmented-control.js": {
-          "bytesInOutput": 1221
-        },
-        "node_modules/@cloudscape-design/components/segmented-control/segment.js": {
-          "bytesInOutput": 1216
-        },
-        "node_modules/@cloudscape-design/components/segmented-control/style.js": {
-          "bytesInOutput": 1792
-        },
-        "node_modules/@cloudscape-design/components/segmented-control/styles.scoped.css": {
-          "bytesInOutput": 0
-        },
-        "node_modules/@cloudscape-design/components/segmented-control/styles.css.js": {
-          "bytesInOutput": 1775
+          "bytesInOutput": 251
         },
         "src/guardduty-findings.mjs": {
           "bytesInOutput": 3783
@@ -58332,7 +60066,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5033190
+      "bytes": 5126731
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
@@ -58664,7 +60398,7 @@
           "bytesInOutput": 185325
         },
         "src/console.css": {
-          "bytesInOutput": 11239
+          "bytesInOutput": 11435
         },
         "node_modules/@cloudscape-design/components/app-layout/content-wrapper/styles.scoped.css": {
           "bytesInOutput": 752
@@ -58849,6 +60583,27 @@
         "node_modules/@cloudscape-design/components/wizard/analytics-metadata/styles.scoped.css": {
           "bytesInOutput": 0
         },
+        "node_modules/@cloudscape-design/components/date-range-picker/test-classes/styles.scoped.css": {
+          "bytesInOutput": 0
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/calendar/grids/styles.scoped.css": {
+          "bytesInOutput": 13679
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/styles.scoped.css": {
+          "bytesInOutput": 5823
+        },
+        "node_modules/@cloudscape-design/components/date-input/styles.scoped.css": {
+          "bytesInOutput": 0
+        },
+        "node_modules/@cloudscape-design/components/time-input/styles.scoped.css": {
+          "bytesInOutput": 0
+        },
+        "node_modules/@cloudscape-design/components/segmented-control/styles.scoped.css": {
+          "bytesInOutput": 20933
+        },
+        "node_modules/@cloudscape-design/components/date-range-picker/relative-range/styles.scoped.css": {
+          "bytesInOutput": 1227
+        },
         "node_modules/@cloudscape-design/components/toggle/styles.scoped.css": {
           "bytesInOutput": 5770
         },
@@ -58900,9 +60655,6 @@
         "node_modules/@cloudscape-design/components/badge/styles.scoped.css": {
           "bytesInOutput": 4022
         },
-        "node_modules/@cloudscape-design/components/segmented-control/styles.scoped.css": {
-          "bytesInOutput": 20933
-        },
         "src/service-quotas.css": {
           "bytesInOutput": 251
         },
@@ -58925,7 +60677,7 @@
           "bytesInOutput": 60
         }
       },
-      "bytes": 1364566
+      "bytes": 1385491
     }
   }
 }
