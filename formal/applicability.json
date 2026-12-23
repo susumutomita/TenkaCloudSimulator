@@ -1,329 +1,36 @@
 {
   "version": 1,
-  "base_sha": "07741f8f3ecfc7df55e411f3468990d32f9f6a49",
+  "base_sha": "9423831431531a7ded925635ecf1ea4dccc0b701",
   "changes": [
     {
-      "path": "cmd/simulator/entra_graph.go",
-      "sha256": "0a9b76ac82c4233fe6032c61c718545ae1fdf2cedc741aa08a72e9b1c184788a",
+      "path": "internal/aws/catalog/appconfig_schema_test.go",
+      "sha256": "e76a486873822545118d6732f86ec801c14ea5838f29487c427359653089e52f",
       "disposition": "modeled",
-      "reason": "Moves its handling of a closed output pipe to a function that the other sign-in commands share. The behavior of this command is unchanged.",
+      "reason": "Replaces tight time limits with one that only finds a validation without an end. The test now requires that nothing is recorded after the step cap, which finds a validation that goes on after it without a clock.",
       "models": [
         {
-          "id": "EntraApplicationGrant",
+          "id": "AppConfigDeployments",
           "properties": [
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "DiscardAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
+            "OneInProgress",
+            "RefusedFrame",
+            "NumbersStrict",
+            "NoReuse",
+            "StopRules",
+            "RevertRules",
+            "PctMonotonic",
+            "StoppedFrozen",
+            "StoppedTerminal",
+            "InUseIntact"
           ],
-          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
-        },
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        },
-        {
-          "id": "EntraTenantSignIn",
-          "properties": [
-            "ConfigureAuthority",
-            "AssignAuthority",
-            "IdentifierUnique",
-            "OpenRegistered",
-            "SignIdentified",
-            "SignRegistered",
-            "SignAssigned",
-            "SignSelected",
-            "OwnKey",
-            "FormConsumed",
-            "FormKept",
-            "CodeAfterOpen",
-            "RetryReason",
-            "DenyReason",
-            "CodeReplaced"
-          ],
-          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
+          "limits": "Bounded model checking is not an implementation proof and does not establish Go/SQL refinement. Time is abstracted to small integers (the 72-hour revert window is the instant of completion (zero units) and percentages are three levels), so the real growth schedule, event history, tags, ARNs, pagination, wire shapes, authorization, concurrency and SQLite faults are not modeled and are exercised by native tests, the SDK rollout check and the Scalar/console entry points. One environment stands for the per-environment rule; cross-environment isolation and environment-deletion cascades are outside the model."
         }
       ]
     },
     {
-      "path": "cmd/simulator/entra_graph_saml.go",
-      "sha256": "21c216cdb054cd60d2d20ed23236b9982bb799307c585b62c0c71564943ffdd2",
-      "disposition": "modeled",
-      "reason": "A closed output pipe no longer ends the operation by a signal. The existing removal of an application whose ID was not published now also runs in this case. Requests and authority are unchanged.",
-      "models": [
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/entra_saml.go",
-      "sha256": "0cc6f0707a460b74dba1ee3e3c6107aac69ad96f673e70c84de7e12158ace919",
-      "disposition": "modeled",
-      "reason": "A closed output pipe no longer skips the cleanup, and the run records both of its private files. Requests, addresses and enrollment are unchanged.",
-      "models": [
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "ExplicitOnly",
-            "ReadyAfterPrivateBootstrap",
-            "NoPublicCredentialValues",
-            "PinnedPromptOnly",
-            "OneShotPerFixture",
-            "IssuanceBoundToBrowserAndCode",
-            "ExactACSWitness",
-            "ACSConsumesPendingAndMarksReplay",
-            "BoundSingleExchange",
-            "AppRequiresVerifiedCallback",
-            "RetiredHasNoLiveState"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
-        },
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/local_identity_cleanup_test.go",
-      "sha256": "8edbd8a0fd4d9bf17df99138e46041bbcf6ad086e057e569b3d5d87c0333d885",
+      "path": "internal/azure/entragraph/permission_ids_test.go",
+      "sha256": "dc57b707e7af846848e2385d50b4722b939261c9a3db358d85ead26492482176",
       "disposition": "test-support",
-      "reason": "Runs each command with a closed output pipe and with replaced files.",
-      "models": []
-    },
-    {
-      "path": "cmd/simulator/local_identity_transport.go",
-      "sha256": "0eacc32ce508ae01bad3ee5696d533cb8c03cd6f1c7969a958ed818597e02581",
-      "disposition": "modeled",
-      "reason": "The cleanup of a run removes only the files that still have the contents that the run wrote, and reports any other file under one of its names. Before, it removed two names whatever their contents. Creation, permissions and the removal of an empty directory are unchanged. A shared function turns a closed output pipe into an error.",
-      "models": [
-        {
-          "id": "LocalSAMLManagedSetup",
-          "properties": [
-            "ExplicitManagedOnly",
-            "ReadyFromVerifiedSetup",
-            "PrivateDescriptor",
-            "SeparateManagementAuthority",
-            "NativeActionFrame",
-            "OriginalClientRequiresAttachment",
-            "HostedRequiresAttached",
-            "CleanupOnlyOwnedRun"
-          ],
-          "limits": "Symbolic separately opted-in launch and post-ready application setup. Includes confirmed dormant profile, withheld credential values, direct signed operator/peer/listener separation, explicit provider registration and same-client first attachment, one eligibility observation, and normal owned cleanup. Ordinary and pre-enrolled demo resources are outside this mode. The management listener used internally during bootstrap is not modeled as an observable external route before readiness. No filesystem or sockets refinement, timing/crash/cleanup race, native parsers, SigV4/IAM proof, TLS, SAML/ACS/token/browser execution, network or Go proof; the existing native and demo lifecycle models stay separate."
-        },
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "ExplicitOnly",
-            "ReadyAfterPrivateBootstrap",
-            "NoPublicCredentialValues",
-            "PinnedPromptOnly",
-            "OneShotPerFixture",
-            "IssuanceBoundToBrowserAndCode",
-            "ExactACSWitness",
-            "ACSConsumesPendingAndMarksReplay",
-            "BoundSingleExchange",
-            "AppRequiresVerifiedCallback",
-            "RetiredHasNoLiveState"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
-        },
-        {
-          "id": "EntraApplicationGrant",
-          "properties": [
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "DiscardAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
-          ],
-          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
-        },
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/local_saml_interactive.go",
-      "sha256": "4e902f2e92223c56ead9fd5d2b34061d6ce31e1e6de449d8fb055033a6e37ab4",
-      "disposition": "modeled",
-      "reason": "Removes the special case for the login code at the end of a run. The common list of files covers it.",
-      "models": [
-        {
-          "id": "LocalSAMLManagedSetup",
-          "properties": [
-            "ExplicitManagedOnly",
-            "ReadyFromVerifiedSetup",
-            "PrivateDescriptor",
-            "SeparateManagementAuthority",
-            "NativeActionFrame",
-            "OriginalClientRequiresAttachment",
-            "HostedRequiresAttached",
-            "CleanupOnlyOwnedRun"
-          ],
-          "limits": "Symbolic separately opted-in launch and post-ready application setup. Includes confirmed dormant profile, withheld credential values, direct signed operator/peer/listener separation, explicit provider registration and same-client first attachment, one eligibility observation, and normal owned cleanup. Ordinary and pre-enrolled demo resources are outside this mode. The management listener used internally during bootstrap is not modeled as an observable external route before readiness. No filesystem or sockets refinement, timing/crash/cleanup race, native parsers, SigV4/IAM proof, TLS, SAML/ACS/token/browser execution, network or Go proof; the existing native and demo lifecycle models stay separate."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/local_saml_interactive_test.go",
-      "sha256": "a84c09008a4dd4ab6dc2c5dd91d737a9a6cec623824c695a382feb98fa6ec6f5",
-      "disposition": "test-support",
-      "reason": "Expects an edited login code to stay and to be reported.",
-      "models": []
-    },
-    {
-      "path": "cmd/simulator/local_saml_setup.go",
-      "sha256": "98673cc0f38a83d449d1e8102a3307592d39afa77e5361bca6b357d5c1c13cbb",
-      "disposition": "modeled",
-      "reason": "A closed output pipe no longer skips the cleanup, and the run records both of its private files. It writes the CA before its listeners start instead of after. Requests, addresses and state are unchanged.",
-      "models": [
-        {
-          "id": "LocalSAMLManagedSetup",
-          "properties": [
-            "ExplicitManagedOnly",
-            "ReadyFromVerifiedSetup",
-            "PrivateDescriptor",
-            "SeparateManagementAuthority",
-            "NativeActionFrame",
-            "OriginalClientRequiresAttachment",
-            "HostedRequiresAttached",
-            "CleanupOnlyOwnedRun"
-          ],
-          "limits": "Symbolic separately opted-in launch and post-ready application setup. Includes confirmed dormant profile, withheld credential values, direct signed operator/peer/listener separation, explicit provider registration and same-client first attachment, one eligibility observation, and normal owned cleanup. Ordinary and pre-enrolled demo resources are outside this mode. The management listener used internally during bootstrap is not modeled as an observable external route before readiness. No filesystem or sockets refinement, timing/crash/cleanup race, native parsers, SigV4/IAM proof, TLS, SAML/ACS/token/browser execution, network or Go proof; the existing native and demo lifecycle models stay separate."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/local_saml_setup_test.go",
-      "sha256": "274677ae298a4dc4dbd29ae9f6df816db74f1fdf10757211d0a798dcd6954e2b",
-      "disposition": "test-support",
-      "reason": "Writes the files through the list of the run, as the commands do.",
-      "models": []
-    },
-    {
-      "path": "cmd/simulator/local_sso.go",
-      "sha256": "4f9a8bd4bd525770ad6a50472618c162ddcdf49b96ccb20f735e0e88c861ee69",
-      "disposition": "modeled",
-      "reason": "A closed output pipe no longer skips the removal of the private directory. Everything else is unchanged.",
-      "models": [
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "ExplicitOnly",
-            "ReadyAfterPrivateBootstrap",
-            "NoPublicCredentialValues",
-            "PinnedPromptOnly",
-            "OneShotPerFixture",
-            "IssuanceBoundToBrowserAndCode",
-            "ExactACSWitness",
-            "ACSConsumesPendingAndMarksReplay",
-            "BoundSingleExchange",
-            "AppRequiresVerifiedCallback",
-            "RetiredHasNoLiveState"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
-        }
-      ]
-    },
-    {
-      "path": "docs/azure-entra-local-saml.md",
-      "sha256": "06cece5f51b3c6a103c5108ae2f9d91045acc070b7dc1629873682c484e648f2",
-      "disposition": "documentation",
-      "reason": "Documents which files stay after a run.",
-      "models": []
-    },
-    {
-      "path": "docs/local-saml-setup.md",
-      "sha256": "cd2425748e358b8e004808f53edc3996e2e4c7f6eb3f0bd96cb0d0f02473e4c1",
-      "disposition": "documentation",
-      "reason": "Documents which files stay after a run.",
-      "models": []
-    },
-    {
-      "path": "docs/local-sso.md",
-      "sha256": "c8e0d53b56bd0f99bb8514af044f84764dde5191be1a8a4123d9891a8e28fdde",
-      "disposition": "documentation",
-      "reason": "Documents what happens when nothing reads the output.",
+      "reason": "Compares the permission IDs with the values that Microsoft documents.",
       "models": []
     }
   ]
