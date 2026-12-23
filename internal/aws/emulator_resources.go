@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -48,12 +49,14 @@ type resourceListing struct {
 	global bool
 	// The AWS Emulator lists these resources of every Region in each one.
 	everyRegion bool
-	page        func(read resourceReader, token string) (items []resourceItem, next string, err error)
-	describe    func(read resourceReader, named []resourceItem) ([]resourceItem, error)
+	// Two of these resources in one Region never have the same name.
+	uniqueName bool
+	page       func(read resourceReader, token string) (items []resourceItem, next string, err error)
+	describe   func(read resourceReader, named []resourceItem) ([]resourceItem, error)
 }
 
 var resourceListings = map[string]resourceListing{
-	"cloudformation": {route: "cloudformation", page: listStacks},
+	"cloudformation": {route: "cloudformation", uniqueName: true, page: listStacks},
 	"codebuild":      {route: buildProjectGroup, everyRegion: true, page: listBuildProjects, describe: describeBuildProjects},
 	"cognito-idp":    {route: "cognito-idp", everyRegion: true, page: listUserPools},
 	"dynamodb":       {route: "dynamodb", page: listTables, describe: describeTables},
@@ -211,7 +214,7 @@ func resourceFailure(err error) string {
 // unread. A page token that comes back would never end the list.
 func (l resourceListing) read(region string, read resourceReader) (items []resourceItem, truncated bool, err error) {
 	items = []resourceItem{}
-	seen := map[[sha256.Size]byte]bool{}
+	seen, names := map[[sha256.Size]byte]bool{}, map[any]bool{}
 	for token := ""; ; {
 		page, next, err := l.page(read, token)
 		if err != nil {
@@ -244,6 +247,10 @@ func (l resourceListing) read(region string, read resourceReader) (items []resou
 				if identified && (home == "" || home != region && !l.everyRegion) {
 					return nil, false, errors.New("the AWS Emulator listed a resource with the identity of another one")
 				}
+				if l.uniqueName && names[item["name"]] {
+					return nil, false, errors.New("the AWS Emulator listed two resources with the same name")
+				}
+				names[item["name"]] = true
 				if !identified || home == region {
 					items = append(items, item)
 				}
@@ -261,11 +268,23 @@ func (l resourceListing) read(region string, read resourceReader) (items []resou
 }
 
 var (
-	regionName = regexp.MustCompile(`^[a-z]+(-[a-z]+)+-[0-9]+$`)
-	// The Regions of the simulator are in the partition aws.
-	foreignPartition = regexp.MustCompile(`^aws(-[a-z]+)+$`)
-	userPoolID       = regexp.MustCompile(`^([a-z]+(?:-[a-z]+)+-[0-9]+)_[A-Za-z0-9]+$`)
+	regionName  = regexp.MustCompile(`^[a-z]+(-[a-z]+)+-[0-9]+$`)
+	userPoolID  = regexp.MustCompile(`^([a-z]+(?:-[a-z]+)+-[0-9]+)_[A-Za-z0-9]+$`)
+	stackUnique = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 )
+
+// partitionOf returns the partition of a Region.
+func partitionOf(region string) string {
+	for _, partition := range [][2]string{
+		{"cn-", "aws-cn"}, {"us-gov-", "aws-us-gov"}, {"eusc-", "aws-eusc"},
+		{"us-iso-", "aws-iso"}, {"us-isob-", "aws-iso-b"}, {"eu-isoe-", "aws-iso-e"}, {"us-isof-", "aws-iso-f"},
+	} {
+		if strings.HasPrefix(region, partition[0]) {
+			return partition[1]
+		}
+	}
+	return "aws"
+}
 
 // poolRegion returns the Region that the ID of a user pool begins with.
 func poolRegion(id string) string {
@@ -278,11 +297,8 @@ func poolRegion(id string) string {
 // arnRegion returns the Region of the ARN of the named resource of a service.
 func arnRegion(arn, service, resource string) string {
 	parts := strings.SplitN(arn, ":", 6)
-	if len(parts) != 6 || parts[0] != "arn" || parts[2] != service ||
+	if len(parts) != 6 || parts[0] != "arn" || parts[1] != partitionOf(parts[3]) || parts[2] != service ||
 		!regionName.MatchString(parts[3]) || !stsAccount.MatchString(parts[4]) || parts[5] != resource {
-		return ""
-	}
-	if parts[1] != "aws" && (slices.Contains(Regions, parts[3]) || !foreignPartition.MatchString(parts[1])) {
 		return ""
 	}
 	return parts[3]
@@ -292,7 +308,7 @@ func arnRegion(arn, service, resource string) string {
 // a part that only CloudFormation knows.
 func stackRegion(id, name string) string {
 	unique := id[strings.LastIndexByte(id, '/')+1:]
-	if unique == "" {
+	if !stackCreateName.MatchString(name) || !stackUnique.MatchString(unique) {
 		return ""
 	}
 	return arnRegion(id, "cloudformation", "stack/"+name+"/"+unique)
@@ -340,7 +356,7 @@ func (e *localEmulator) readResources(ctx context.Context, region string, call r
 	signature := sdkSignature{service: call.service, region: region, date: now.Format("20060102"), headers: "x-amz-date"}
 	signature.scope = signature.date + "/" + region + "/" + call.service + "/aws4_request"
 	headers := http.Header{"X-Amz-Date": {now.Format("20060102T150405Z")}}
-	method, path, query, body, decode := http.MethodPost, "/", "", []byte(nil), xml.Unmarshal
+	method, path, query, body, decode := http.MethodPost, "/", "", []byte(nil), decodeXML
 	switch {
 	case routeTargets[call.service] != "":
 		decode = json.Unmarshal
@@ -391,6 +407,38 @@ func (e *localEmulator) readResources(ctx context.Context, region string, call r
 	return resourceRefusal{call.operation, code}
 }
 
+// decodeXML reads a whole document. xml.Unmarshal ignores what follows the root.
+func decodeXML(data []byte, answer any) error {
+	decoder := xml.NewDecoder(bytes.NewReader(data))
+	if err := decoder.Decode(answer); err != nil {
+		return err
+	}
+	for {
+		switch token, err := decoder.Token(); token := token.(type) {
+		case nil:
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		case xml.CharData:
+			if len(bytes.TrimSpace(token)) != 0 {
+				return errNoResourceList
+			}
+		case xml.StartElement:
+			return errNoResourceList
+		}
+	}
+}
+
+// strangers collects what is no row of an XML list. Without it, the decoder
+// would leave out a row with an unknown name.
+type strangers struct {
+	Elements []struct{} `xml:",any"`
+	Text     string     `xml:",chardata"`
+}
+
+func (s strangers) found() bool { return len(s.Elements) != 0 || strings.TrimSpace(s.Text) != "" }
+
 // withToken adds a page token to the input of an AWS JSON call.
 func withToken(input map[string]any, name, token string) map[string]any {
 	if token != "" {
@@ -418,6 +466,7 @@ func listStacks(read resourceReader, token string) ([]resourceItem, string, erro
 	var answer struct {
 		Result struct {
 			Stacks *struct {
+				strangers
 				Members []struct{ StackId, StackName, StackStatus, CreationTime, LastUpdatedTime, Description string } `xml:"member"`
 			}
 			Next string `xml:"NextToken"`
@@ -426,7 +475,7 @@ func listStacks(read resourceReader, token string) ([]resourceItem, string, erro
 	if err := read(resourceCall{service: "cloudformation", operation: "DescribeStacks", parameters: pageToken("NextToken", token)}, &answer); err != nil {
 		return nil, "", err
 	}
-	if answer.Result.Stacks == nil {
+	if answer.Result.Stacks == nil || answer.Result.Stacks.found() {
 		return nil, "", errNoResourceList
 	}
 	items := make([]resourceItem, len(answer.Result.Stacks.Members))
@@ -441,6 +490,7 @@ func listRoles(read resourceReader, token string) ([]resourceItem, string, error
 	var answer struct {
 		Result struct {
 			Roles *struct {
+				strangers
 				Members []struct{ RoleName, Path, CreateDate, Description string } `xml:"member"`
 			}
 			More bool   `xml:"IsTruncated"`
@@ -450,7 +500,7 @@ func listRoles(read resourceReader, token string) ([]resourceItem, string, error
 	if err := read(resourceCall{service: "iam", operation: "ListRoles", parameters: pageToken("Marker", token)}, &answer); err != nil {
 		return nil, "", err
 	}
-	if answer.Result.Roles == nil {
+	if answer.Result.Roles == nil || answer.Result.Roles.found() {
 		return nil, "", errNoResourceList
 	}
 	items := make([]resourceItem, len(answer.Result.Roles.Members))
@@ -474,6 +524,7 @@ func listBuckets(read resourceReader, token string) ([]resourceItem, string, err
 	}
 	var answer struct {
 		Buckets *struct {
+			strangers
 			Members []struct{ Name, CreationDate, BucketRegion string } `xml:"Bucket"`
 		}
 		Next string `xml:"ContinuationToken"`
@@ -481,7 +532,7 @@ func listBuckets(read resourceReader, token string) ([]resourceItem, string, err
 	if err := read(resourceCall{service: "s3", operation: "ListBuckets", path: "/", parameters: parameters}, &answer); err != nil {
 		return nil, "", err
 	}
-	if answer.Buckets == nil {
+	if answer.Buckets == nil || answer.Buckets.found() {
 		return nil, "", errNoResourceList
 	}
 	items := make([]resourceItem, len(answer.Buckets.Members))

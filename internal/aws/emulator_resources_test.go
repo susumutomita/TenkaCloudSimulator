@@ -219,7 +219,7 @@ func TestEmulatorResourcesListEachService(t *testing.T) {
 		for _, region := range []string{"us-east-1", "eu-west-1"} {
 			t.Run(service+" in "+region, func(t *testing.T) {
 				move := func(text string) string {
-					if region == "us-east-1" || resourceListings[service].global {
+					if region == "us-east-1" || service == "iam" || service == "s3" {
 						return text
 					}
 					return strings.NewReplacer("us-east-1", region, region, "us-east-1").Replace(text)
@@ -315,11 +315,17 @@ func TestEmulatorResourcesNeedACompleteAnswer(t *testing.T) {
 	const roles, book, bind = `<R><ListRolesResult>%s</ListRolesResult></R>`, askTable + `{"TableName":"books"}`, askProject + `{"names":["bind"]}`
 	for service, answers := range map[string][]map[string]string{
 		"cloudformation": {{askStacks: `<R><DescribeStacksResult/></R>`},
+			{askStacks: `<R><DescribeStacksResult><Stacks><Stack><StackName>desk</StackName></Stack></Stacks></DescribeStacksResult></R>`},
+			{askStacks: `<R><DescribeStacksResult><Stacks>invalid</Stacks></DescribeStacksResult></R>`},
+			{askStacks: `<R><DescribeStacksResult><Stacks/></DescribeStacksResult></R><cut`},
 			{askStacks: `<R><DescribeStacksResult><Stacks><member><StackId>arn:aws:cloudformation:us-east-1:000000000000:stack/x/1</StackId></member></Stacks></DescribeStacksResult></R>`},
 			{askStacks: `<R><DescribeStacksResult><Stacks><member><StackName>x</StackName></member></Stacks></DescribeStacksResult></R>`}},
-		"iam": {{askRoles: fmt.Sprintf(roles, `<IsTruncated>false</IsTruncated>`)}, {askRoles: fmt.Sprintf(roles, `<Roles/><IsTruncated>true</IsTruncated>`)},
+		"iam": {{askRoles: fmt.Sprintf(roles, `<Roles><Role><RoleName>desk</RoleName></Role></Roles>`)}, {askRoles: fmt.Sprintf(roles, `<Roles>invalid</Roles>`)},
+			{askRoles: fmt.Sprintf(roles, `<Roles/>`) + `<cut`}, {askRoles: fmt.Sprintf(roles, `<Roles/>`) + `invalid`}, {askRoles: fmt.Sprintf(roles, `<Roles/>`) + `<R/>`},
+			{askRoles: fmt.Sprintf(roles, `<IsTruncated>false</IsTruncated>`)}, {askRoles: fmt.Sprintf(roles, `<Roles/><IsTruncated>true</IsTruncated>`)},
 			{askRoles: fmt.Sprintf(roles, `<Roles><member/></Roles>`)}},
-		"s3":     {{askBuckets: `<R><Owner/></R>`}, {askBuckets: `<R><Buckets><Bucket><Name/></Bucket></Buckets></R>`}},
+		"s3": {{askBuckets: `<R><Buckets><member><Name>desk</Name></member></Buckets></R>`}, {askBuckets: `<R><Buckets>invalid</Buckets></R>`}, {askBuckets: `<R><Buckets/></R><cut`},
+			{askBuckets: `<R><Owner/></R>`}, {askBuckets: `<R><Buckets><Bucket><Name/></Bucket></Buckets></R>`}},
 		"lambda": {{askFunctions: `{}`}, {askFunctions: `{"Functions":[{}]}`}, {askFunctions: `{"Functions":[null]}`}},
 		"dynamodb": {{askTables: `{"TableNames":null}`}, {askTables: `{"TableNames":[""]}`},
 			{askTables: `{"TableNames":["books"]}`, book: `{}`}, {askTables: `{"TableNames":["books"]}`, book: `{"Table":{"TableName":"loans"}}`}},
@@ -369,6 +375,10 @@ func TestEmulatorResourcesNeedTheIdentityOfTheResource(t *testing.T) {
 			stack("arn:aws:cloudformation:us-east-1" + account + "stack/desk/"),
 			stack("arn:aws:cloudformation:us-east-1" + account + "stack/other/1"),
 			stack("arn:aws:cloudformation:us-east-1" + account + "stack/desk/1/2"),
+			stack("arn:aws:cloudformation:us-east-1" + account + "stack/desk/1 "),
+			stack("arn:aws:cloudformation:us-east-1" + account + "stack/desk/1&#10;"),
+			stack("arn:aws:cloudformation:us-east-1" + account + "stack/desk/1:part"),
+			{askStacks: `<R><DescribeStacksResult><Stacks><member><StackId>arn:aws:cloudformation:us-east-1:000000000000:stack/desk/nested/1</StackId><StackName>desk/nested</StackName></member></Stacks></DescribeStacksResult></R>`},
 			stack("arn:aws:cloudformation:us-west-2" + account + "stack/desk/1"),
 			stack("arn:aws:cloudformation:us-east-1" + account + "changeSet/desk/1")},
 		"cognito-idp": {pool("malformed"), pool("us-east-1"), pool("us-east-1_"), pool("_AbCdEf123"), pool("here_AbCdEf123"), pool("us-east-1_a/b")},
@@ -381,6 +391,9 @@ func TestEmulatorResourcesNeedTheIdentityOfTheResource(t *testing.T) {
 			group("arn:aws-cn:logs:us-east-1" + account + "log-group:/desk"),
 			group("arn:other:logs:cn-north-1" + account + "log-group:/desk"),
 			group("arn:awsome:logs:cn-north-1" + account + "log-group:/desk"),
+			group("arn:aws:logs:cn-north-1" + account + "log-group:/desk"),
+			group("arn:aws-cn:logs:us-gov-west-1" + account + "log-group:/desk"),
+			group("arn:aws-cn:logs:us-east-2" + account + "log-group:/desk"),
 			group("arn:aws-:logs:cn-north-1" + account + "log-group:/desk"),
 			group("urn:aws:logs:us-east-1" + account + "log-group:/desk"),
 			group("arn:aws:s3:us-east-1" + account + "log-group:/desk"),
@@ -410,10 +423,11 @@ func TestEmulatorResourcesNeedTheIdentityOfTheResource(t *testing.T) {
 	}{
 		"a pool elsewhere":    {pool("us-gov-west-1_AbCdEf123"), 0},
 		"a project elsewhere": {project("arn:aws-cn:codebuild:cn-north-1" + account + "project/bind"), 0},
+		"a group in Ohio":     {group("arn:aws:logs:us-east-2" + account + "log-group:/desk"), 0},
 		"a group elsewhere":   {group("arn:aws-us-gov:logs:us-gov-west-1" + account + "log-group:/desk"), 0},
 		"a group without :*":  {group("arn:aws:logs:us-east-1" + account + "log-group:/desk"), 1},
 	} {
-		name := map[string]string{"a pool elsewhere": "cognito-idp", "a project elsewhere": "codebuild", "a group elsewhere": "logs", "a group without :*": "logs"}[service]
+		name := map[string]string{"a pool elsewhere": "cognito-idp", "a project elsewhere": "codebuild", "a group in Ohio": "logs", "a group elsewhere": "logs", "a group without :*": "logs"}[service]
 		status, answer := askResources(delegatedToEmulator(resourceEmulator(t, tc.pages)), http.MethodGet, EmulatorResourcesPath+name+"?region=us-east-1")
 		if items, ok := answer["Items"].([]any); status != http.StatusOK || !ok || len(items) != tc.rows {
 			t.Errorf("%s: %d %v", service, status, answer)
@@ -609,6 +623,35 @@ func TestEmulatorResourcesDoNotCallAStackWithAnUnknownCreateComplete(t *testing.
 	}
 }
 
+// Each row fits its own ID, but only one of them can be the stack whose status
+// Tenka knows. Two user pools of one Region can have the same name.
+func TestTwoStacksWithTheSameNameAreNoAnswer(t *testing.T) {
+	page := func(rest string, ids ...string) string {
+		var members strings.Builder
+		for _, id := range ids {
+			members.WriteString(`<member><StackId>arn:aws:cloudformation:us-east-1:000000000000:stack/desk/` + id + `</StackId><StackName>desk</StackName><StackStatus>CREATE_COMPLETE</StackStatus></member>`)
+		}
+		return `<R><DescribeStacksResult><Stacks>` + members.String() + `</Stacks>` + rest + `</DescribeStacksResult></R>`
+	}
+	const next = `<NextToken>s2</NextToken>`
+	for name, pages := range map[string]map[string]string{
+		"on one page":                 {askStacks: page("", "1", "2")},
+		"on two pages":                {askStacks: page(next, "1"), `cloudformation@us-east-1 Action=DescribeStacks&NextToken=s2&Version=2010-05-15`: page("", "2")},
+		"with the same ID":            {askStacks: page("", "1", "1")},
+		"with the same ID, two pages": {askStacks: page(next, "1"), `cloudformation@us-east-1 Action=DescribeStacks&NextToken=s2&Version=2010-05-15`: page("", "1")},
+	} {
+		status, answer := askResources(delegatedToEmulator(resourceEmulator(t, pages)), http.MethodGet, EmulatorResourcesPath+"cloudformation?region=us-east-1")
+		if text, _ := answer["error"].(string); status != http.StatusBadGateway || !strings.Contains(text, "invalid answer") {
+			t.Errorf("%s: %d %v", name, status, answer)
+		}
+	}
+	pools := map[string]string{askPools: `{"UserPools":[{"Id":"us-east-1_A","Name":"readers"},{"Id":"us-east-1_B","Name":"readers"}]}`}
+	status, answer := askResources(delegatedToEmulator(resourceEmulator(t, pools)), http.MethodGet, EmulatorResourcesPath+"cognito-idp?region=us-east-1")
+	if items, _ := answer["Items"].([]any); status != http.StatusOK || len(items) != 2 {
+		t.Errorf("two pools with one name: %d %v", status, answer)
+	}
+}
+
 // lockProbe records whether the composite stacks were locked for a change
 // while the answer was written.
 type lockProbe struct {
@@ -684,8 +727,23 @@ func TestAListOfStacksWithoutAnAskerIsNotBusy(t *testing.T) {
 		if locked {
 			routes.stacks.mu.Lock()
 		}
-		w := httptest.NewRecorder()
-		routes.ServeEmulatorResources(w, httptest.NewRequest(http.MethodGet, EmulatorResourcesPath+"cloudformation?region=us-east-1", nil).WithContext(gone))
+		answered := make(chan *httptest.ResponseRecorder, 1)
+		go func() {
+			w := httptest.NewRecorder()
+			routes.ServeEmulatorResources(w, httptest.NewRequest(http.MethodGet, EmulatorResourcesPath+"cloudformation?region=us-east-1", nil).WithContext(gone))
+			answered <- w
+		}()
+		var w *httptest.ResponseRecorder
+		select {
+		case w = <-answered:
+		case <-time.After(5 * time.Second):
+		}
+		if locked {
+			routes.stacks.mu.Unlock()
+		}
+		if w == nil {
+			t.Fatalf("%s: the list was still waiting although nobody waits for it", name)
+		}
 		if w.Code != http.StatusBadGateway {
 			t.Errorf("%s: %d %s", name, w.Code, w.Body)
 		}
