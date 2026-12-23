@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "119a3052c8035cb9fb5a5778bb582ec474dcc035",
+  "base_sha": "b168ff6233af6946b4f2a19db1180a99b6c43f1f",
   "changes": [
     {
       "path": "test/ci/release_pipeline.py",
