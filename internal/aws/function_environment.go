@@ -92,10 +92,11 @@ func (e *functionEnvironment) start(ctx context.Context) *functionFault {
 	c.mu.Lock()
 	e.digest = image.digest
 	c.mu.Unlock()
-	command, err := commandLine(e.function, image)
+	command, handler, err := commandLine(e.function, image)
 	if err != nil {
 		return &functionFault{Type: "Runtime.InvalidEntrypoint", Message: err.Error(), request: true}
 	}
+	e.runtime.handler = handler
 	as := signer{e.event.Credentials.Key, e.event.Credentials.Secret, e.event.Credentials.Token}
 	session := e.caller.id + ":" + e.caller.session
 	if user, err := c.routes.emulator.identity(ctx, e.function.region, as); err != nil || user != session {
@@ -151,7 +152,8 @@ func (e *functionEnvironment) start(ctx context.Context) *functionFault {
 }
 
 // commandLine is what the container runs. An override replaces only its part.
-func commandLine(f hostedFunction, image *functionImage) ([]string, error) {
+// The handler is the first word of the command.
+func commandLine(f hostedFunction, image *functionImage) (line []string, handler string, err error) {
 	entrypoint, command := image.entrypoint, image.command
 	if f.config.EntryPoint != nil {
 		entrypoint = f.config.EntryPoint
@@ -159,11 +161,14 @@ func commandLine(f hostedFunction, image *functionImage) ([]string, error) {
 	if f.config.Command != nil {
 		command = f.config.Command
 	}
-	line := slices.Concat(entrypoint, command)
+	line = slices.Concat(entrypoint, command)
 	if len(line) == 0 || line[0] == "" {
-		return nil, errors.New("the container image has neither an ENTRYPOINT nor a CMD")
+		return nil, "", errors.New("the container image has neither an ENTRYPOINT nor a CMD")
 	}
-	return line, nil
+	if len(command) != 0 {
+		handler = command[0]
+	}
+	return line, handler, nil
 }
 
 // environment returns the variables of the function. Lambda reserves the names

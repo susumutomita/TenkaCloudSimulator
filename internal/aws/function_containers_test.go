@@ -130,7 +130,8 @@ const base = "http://" + process.env.AWS_LAMBDA_RUNTIME_API + "/2020-01-01/exten
 (async () => {
   const answer = await fetch(base + "register", {method: "POST", headers: {"Lambda-Extension-Name": "gauge"}, body: JSON.stringify({events: ["INVOKE"]})});
   const headers = {"Lambda-Extension-Identifier": answer.headers.get("lambda-extension-identifier")};
-  console.log("gauge of", (await answer.json()).functionName);
+  const {functionName, handler} = await answer.json();
+  console.log("gauge of", functionName, "with", handler);
   for (;;) {
     console.log("gauge", (await (await fetch(base + "event/next", {headers})).json()).eventType);
     while (process.env.TIDE_GATE && !require("fs").existsSync(process.env.TIDE_GATE)) await new Promise(done => setTimeout(done, 10));
@@ -505,7 +506,7 @@ func testExtension(t *testing.T, tool string) {
 		}
 	}
 	answer := ask(t, c, 20*time.Second, `{}`)
-	if answer.Error != nil || !strings.Contains(answer.Log, "gauge of high-tide\n") || !strings.Contains(answer.Log, "event 1\n") {
+	if answer.Error != nil || !strings.Contains(answer.Log, "gauge of high-tide with from image\n") || !strings.Contains(answer.Log, "event 1\n") {
 		t.Fatalf("%+v, %v", answer, answer.Error)
 	}
 	time.Sleep(grace)
@@ -925,10 +926,11 @@ func TestVariablesForTheEngine(t *testing.T) {
 		}
 	}
 	image := &functionImage{entrypoint: []string{"start"}, command: []string{"image"}}
-	for want, config := range map[string]provision.ImageConfig{"start image": {}, "other image": {EntryPoint: []string{"other"}}, "start own": {Command: []string{"own"}}, "a b": {EntryPoint: []string{"a"}, Command: []string{"b"}},
-		"own": {EntryPoint: []string{}, Command: []string{"own"}}, "start": {Command: []string{}}} {
-		if line, err := commandLine(hostedFunction{config: config}, image); strings.Join(line, " ") != want || err != nil {
-			t.Errorf("%+v: %q, %v", config, line, err)
+	// The handler that an extension hears is after the arrow.
+	for want, config := range map[string]provision.ImageConfig{"start image > image": {}, "other image > image": {EntryPoint: []string{"other"}}, "start own > own": {Command: []string{"own"}}, "a b c > b": {EntryPoint: []string{"a"}, Command: []string{"b", "c"}},
+		"own > own": {EntryPoint: []string{}, Command: []string{"own"}}, "start > ": {Command: []string{}}} {
+		if line, handler, err := commandLine(hostedFunction{config: config}, image); strings.Join(line, " ")+" > "+handler != want || err != nil {
+			t.Errorf("%+v: %q, %q, %v", config, line, handler, err)
 		}
 	}
 	killed := exec.Command("/bin/sh", "-c", "exit 137").Run()

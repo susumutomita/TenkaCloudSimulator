@@ -718,7 +718,7 @@
     },
     {
       "path": "internal/aws/function_containers_test.go",
-      "sha256": "0b0d6ddbeb08b0badf6d13bdf05b2e89afcb759c8881d58e44b29343c017d639",
+      "sha256": "670475d4e443067f3f88145aa4567c329b228bea7ab663573de7f66e462413b4",
       "disposition": "modeled",
       "reason": "Exercises the containers, limits, timeouts and removal of image functions with a fake engine.",
       "models": [
@@ -820,7 +820,7 @@
     },
     {
       "path": "internal/aws/function_environment.go",
-      "sha256": "39b236dde3bc192a7bedc4ca147973212afea26df17e6fd9f76ae7b787b5bfb1",
+      "sha256": "8022ad6e6038a4453ce6d86fd6361e3b7c199e25c8809ae6c1718010aaa2dbe5",
       "disposition": "modeled",
       "reason": "Builds the variables of a function's container from its configuration.",
       "models": [
@@ -846,7 +846,7 @@
     },
     {
       "path": "internal/aws/function_runtime.go",
-      "sha256": "a3c1fafa3c4ff837b73722df277ff4ef4dd60e35ff0af33a15cfd16206a03bc4",
+      "sha256": "3d647a916eb74cee5993e49ede867eeec2505c722908237a09977f9f4c4a30ab",
       "disposition": "modeled",
       "reason": "Serves the Runtime API and the Extensions API to one container.",
       "models": [
@@ -872,7 +872,7 @@
     },
     {
       "path": "internal/aws/function_runtime_test.go",
-      "sha256": "4823d7709342522e2c65de865408ae9ab1351794bcb2a298c45b769c59e7c4aa",
+      "sha256": "a85d5cd6b068ebcd535f3a698da48e267ced6ab17c863fefed67a14e09db32fc",
       "disposition": "modeled",
       "reason": "Exercises the order of events, answers and extensions of one container.",
       "models": [
