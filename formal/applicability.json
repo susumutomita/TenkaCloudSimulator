@@ -11,16 +11,23 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "7ec9fcfc1e4871f0ea548c93515cc56cace1c38af6408e77812e2b11370c94ac",
+      "sha256": "22d51bb5877ab4b08025a6e439080ba48bb799748b9591731f321c0eb26a97e0",
       "disposition": "documentation",
       "reason": "Regenerated from the changed IVS operations and limits text.",
       "models": []
     },
     {
       "path": "docs/aws-ivs.md",
-      "sha256": "df8d00847879839cff90683decbf40d637e50ebd046cc30fb8cc647e5340eb52",
+      "sha256": "9c60a788f866fa7c82411729189bd2fe6e684793d0051921537fc005967f730e",
       "disposition": "documentation",
       "reason": "Describes the playback key pairs, the tag operations and what stays unconfirmed.",
+      "models": []
+    },
+    {
+      "path": "docs/catalog-backlog-assessment.md",
+      "sha256": "b0847e43523ba7a8a27cb9aabbc7099f281328c7671a089ca03b77fff6a4ac58",
+      "disposition": "documentation",
+      "reason": "Corrects the curve of the playback key to P-384.",
       "models": []
     },
     {
@@ -85,7 +92,7 @@
     },
     {
       "path": "internal/aws/catalog/ivs_playback_keys.go",
-      "sha256": "222dad485e0e6be7b752cc1d6ea529f17a2a350c0e40cd51b39a705875df6155",
+      "sha256": "c5b03b34b0e7a62818a375dfb7660de52be5d700e8b759482afa5b14afc55d3b",
       "disposition": "modeled",
       "reason": "Checks the public key and derives its fingerprint. The key pair itself is a generic catalog record, outside the IVS model; channels, stream keys and their references are untouched.",
       "models": [
@@ -105,7 +112,7 @@
     },
     {
       "path": "internal/aws/catalog/ivs_playback_keys_test.go",
-      "sha256": "dfe4ad3dfa2db50cd87be02b07297ab43edf62e429354be047786af1e23a0fcf",
+      "sha256": "2ebba72468457c65d24be3d627d1a4283fc057c4059e1653cc83cf29f615e7a2",
       "disposition": "modeled",
       "reason": "Tests of the playback key pairs and of tags on every IVS resource type.",
       "models": [
@@ -217,7 +224,7 @@
     },
     {
       "path": "internal/aws/catalog/services_media2.go",
-      "sha256": "e3a0c093e0979e3f011743c125cd75f8e2c7b7821442f796f1f549da2c3811ab",
+      "sha256": "f10247347139d37d04596b5add39e3124135cc30a8fd5fafd039f276a146b38a",
       "disposition": "modeled",
       "reason": "Declares the playback key pair resource, its operations and the tag operations as generic catalog steps. The channel and stream key operations are unchanged.",
       "models": [
@@ -295,21 +302,21 @@
     },
     {
       "path": "internal/server/apidocs/catalog/ivs-realtime.json",
-      "sha256": "7a58c6585da023e0b3ed390406b1402262b2f1c09ed6b62340c838cc1f3dc4a5",
+      "sha256": "9c7190601fd799ff89b848eb382b11a8d3b06401c131aa54cc311d237f9cba8c",
       "disposition": "presentation",
       "reason": "Regenerated reference with the tag operations.",
       "models": []
     },
     {
       "path": "internal/server/apidocs/catalog/ivs.json",
-      "sha256": "d8dc64cd0cfc3347dae0c6f1692c282f2f88db3cd343d215176f26dd3bcea41a",
+      "sha256": "fb0724715f344d2d9e4bd0627aca10dd3aed66a07b82e8ddc46764b8d154f2f4",
       "disposition": "presentation",
       "reason": "Regenerated reference with the playback key and tag operations.",
       "models": []
     },
     {
       "path": "internal/server/apidocs/catalog/ivschat.json",
-      "sha256": "b90e946c73ba4c8596e04a8d3f8a40e7bd9e578fdf2376a35fec00d1ebe8efef",
+      "sha256": "a0938875dcb12c8fb60abbe3ebc5c9b30e71f7d856dbf29434c9a18e01ad6803",
       "disposition": "presentation",
       "reason": "Regenerated reference with the tag operations.",
       "models": []
