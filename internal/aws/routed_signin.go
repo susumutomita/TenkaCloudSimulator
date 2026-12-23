@@ -473,7 +473,7 @@ func (r *ServiceRoutes) ConfigureFederation(authorities []string) error {
 		return nil
 	}
 	if !r.FederationEnabled() {
-		return errors.New("--aws-saml-metadata-ca requires a policy that lets tenka expose cognito.federation")
+		return errors.New("--aws-saml-metadata-ca requires --aws-route cognito.federation=tenka or a policy that lets tenka expose cognito.federation")
 	}
 	r.metadataCAs = authorities
 	return nil
