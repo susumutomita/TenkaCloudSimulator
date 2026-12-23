@@ -43,7 +43,7 @@ cd '`+root+`'
 		"--build-engine and --aws-lambda-engine require --aws-sdk-dir": {emulator, engines, {"--aws-support-dir", support}},
 		"--build-image, or --aws-support-dir to build an image":        {emulator, profile, engines[:2]},
 		"a local image with node, or --aws-support-dir":                {emulator, profile, engines[2:]},
-		"--entra-directory requires container builds":                  {{"--entra-directory", filepath.Join(root, "entra")}},
+		"--entra-directory requires --aws-emulator-dir":                {engines[:2], {"--build-image", "tide", "--entra-directory", filepath.Join(root, "entra")}},
 		"--aws-support-dir must be an absolute path":                   {emulator, {"--aws-support-dir", "support"}},
 		"requires authenticated standalone loopback":                   {emulator, {"--unsafe-no-auth"}},
 	} {

@@ -220,7 +220,8 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	ctx, cancel := context.WithTimeout(r.Context(), limit)
 	defer cancel()
 	interpreted := slices.Contains(interpretedServices, sig.service)
-	if !interpreted && !routes.standIns.repeatable(r, sig, grant) {
+	repeatable := routes.standIns.repeatable(r, sig, grant)
+	if !interpreted && !repeatable && !changesSetting(sig.service, r.Header.Get("X-Amz-Target")) {
 		return routes.finish(w, r, sig, grant, nil, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, sig, nil, "", r.Body, r.ContentLength)
 		})
@@ -237,8 +238,8 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	}
 	prepares := sig.service == "cloudformation" && routes.channel != nil
 	verified := grant.secret != "" && grant.verify(r, sig, body, time.Now())
-	if !interpreted && !verified { // The AWS Emulator tells what is wrong.
-		return routes.finish(w, r, sig, grant, nil, func() (*http.Response, error) {
+	if !interpreted && !(verified && repeatable) { // The AWS Emulator verifies it.
+		return routes.finish(w, r, sig, grant, body, func() (*http.Response, error) {
 			return routes.emulator.relay(ctx, r, sig, nil, "", bytes.NewReader(body), int64(len(body)))
 		})
 	}
@@ -318,7 +319,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 		switch {
 		case other != nil:
 			other.sent(err == nil && resp.StatusCode != http.StatusOK)
-		case err == nil && verified && routes.standIns.repeatable(r, sig, grant):
+		case err == nil && verified && repeatable:
 			return routes.standIns.repeat(ctx, r, sig, grant, body, resp)
 		}
 		return resp, err

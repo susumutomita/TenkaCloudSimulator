@@ -307,12 +307,18 @@ var settingChanges = map[string][]string{
 	"shield": {shieldTarget + "CreateSubscription", shieldTarget + "DeleteSubscription"},
 }
 
-// follow keeps what a request has changed in the emulator. The body is empty if
-// the simulator has passed it on unread, and the request can then mean any setting. The operator adds
-// settings. A role only changes or removes the ones that are already kept: its
-// own parameters come back with the stack or the program that makes them.
+// changesSetting reports whether a request can change a setting that is kept.
+func changesSetting(service, target string) bool {
+	return slices.Contains(settingChanges[service], target)
+}
+
+// follow keeps what a request has changed in the emulator, and only the settings
+// that it names: the emulator can lack another one that nobody has deleted. The
+// operator adds settings. A role only changes or removes the ones that are
+// already kept: its own parameters come back with the stack or the program that
+// makes them.
 func (k *keptSettings) follow(ctx context.Context, s sdkSignature, target string, status int, body []byte) {
-	if k == nil || status != http.StatusOK || !slices.Contains(settingChanges[s.service], target) {
+	if k == nil || status != http.StatusOK || !changesSetting(s.service, target) {
 		return
 	}
 	k.mu.Lock()
@@ -321,12 +327,12 @@ func (k *keptSettings) follow(ctx context.Context, s sdkSignature, target string
 		Name, ResourceId string
 		Names            []string
 	}
-	if len(body) != 0 && json.Unmarshal(body, &input) != nil {
+	if json.Unmarshal(body, &input) != nil {
 		return
 	}
 	var changed []setting
 	for _, one := range k.kept {
-		if one.Service == s.service && (s.service == "shield" || one.Region == s.region && (len(body) == 0 || slices.ContainsFunc(append(input.Names, input.Name, input.ResourceId), one.named))) {
+		if one.Service == s.service && (s.service == "shield" || one.Region == s.region && slices.ContainsFunc(append(input.Names, input.Name, input.ResourceId), one.named)) {
 			changed = append(changed, one)
 		}
 	}
@@ -458,13 +464,13 @@ func (e *localEmulator) keptParameter(ctx context.Context, s setting) (_ setting
 func (e *localEmulator) stackOfParameter(ctx context.Context, s setting) string {
 	data, status, err := e.query(ctx, s.Region, "cloudformation", url.Values{"Action": {"DescribeStackResources"}, "Version": {"2010-05-15"}, "PhysicalResourceId": {s.Name}})
 	var answer struct {
-		Resources []struct{ StackName, PhysicalResourceId, ResourceType string } `xml:"DescribeStackResourcesResult>StackResources>member"`
+		Resources []struct{ StackName, PhysicalResourceId, ResourceType, ResourceStatus string } `xml:"DescribeStackResourcesResult>StackResources>member"`
 	}
 	if err != nil || status != http.StatusOK || xml.Unmarshal(data, &answer) != nil {
 		return "" // No stack has it.
 	}
 	for _, resource := range answer.Resources {
-		if resource.PhysicalResourceId == s.Name && resource.ResourceType == "AWS::SSM::Parameter" {
+		if resource.PhysicalResourceId == s.Name && resource.ResourceType == "AWS::SSM::Parameter" && resource.ResourceStatus != "DELETE_COMPLETE" {
 			return resource.StackName
 		}
 	}

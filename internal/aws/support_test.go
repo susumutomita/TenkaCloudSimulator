@@ -32,6 +32,7 @@ type tideAccount struct {
 	calls      []string
 	refuse     map[string]string // operation to error code
 	stack      string            // the parameter that a stack has created
+	status     string            // of the parameter in that stack
 }
 
 func newTideAccount(t *testing.T) *tideAccount {
@@ -56,7 +57,7 @@ func (a *tideAccount) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		_, _ = fmt.Fprintf(w, `<DescribeStackResourcesResponse><DescribeStackResourcesResult><StackResources><member><StackName>harbor</StackName><PhysicalResourceId>%s</PhysicalResourceId><ResourceType>AWS::SSM::Parameter</ResourceType></member></StackResources></DescribeStackResourcesResult></DescribeStackResourcesResponse>`, a.stack)
+		_, _ = fmt.Fprintf(w, `<DescribeStackResourcesResponse><DescribeStackResourcesResult><StackResources><member><StackName>harbor</StackName><PhysicalResourceId>%s</PhysicalResourceId><ResourceType>AWS::SSM::Parameter</ResourceType><ResourceStatus>%s</ResourceStatus></member></StackResources></DescribeStackResourcesResult></DescribeStackResourcesResponse>`, a.stack, a.status)
 		return
 	}
 	fail := func(code string) {
@@ -356,12 +357,47 @@ func TestARoleChangesAKeptSetting(t *testing.T) {
 	}
 }
 
+// The emulator can lack a setting that nobody has deleted.
+func TestAChangeLeavesTheOtherSettingsAlone(t *testing.T) {
+	for name, limited := range map[string]bool{"a session": false, "a session that may do less": true} {
+		directory := filepath.Join(t.TempDir(), "support")
+		account := newTideAccount(t)
+		routes, call := account.start(directory)
+		for _, parameter := range []string{"/tide/key", "/tide/other"} {
+			call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": parameter, "Type": "SecureString", "Value": "spring-tide"})
+		}
+		routes.Close()
+		refusing := newTideAccount(t)
+		refusing.refuse["PutParameter"] = "ParameterLimitExceeded"
+		routes, _ = refusing.start(directory)
+		routes.settings.wait(t.Context())
+		delete(refusing.refuse, "PutParameter")
+		routes.roles = &emulatorRoleGrants{}
+		if !routes.roles.remember(nil, issuedSession("ASIACALLER01", stageSession, time.Now().Add(time.Hour)), limited, time.Now()) {
+			t.Fatal("grant refused")
+		}
+		w := httptest.NewRecorder()
+		if !routes.ForwardEmulatorRole(w, roleRequest(t.Context(), signer{"ASIACALLER01", rolesSecret, rolesToken}, "ssm", "PutParameter", `{"Name":"/harbor/own","Type":"String","Value":"x"}`, time.Now())) || w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", name, w.Code, w.Body)
+		}
+		routes.Close()
+		next := newTideAccount(t)
+		routes, _ = next.start(directory)
+		routes.settings.wait(t.Context())
+		if len(next.parameters) != 2 || next.parameters["us-east-1/harbor/own"] != nil {
+			t.Errorf("%s: %v", name, next.parameters)
+		}
+	}
+}
+
 func TestAStackCreatesItsParameterAgain(t *testing.T) {
 	output := captureLog(t)
 	directory := filepath.Join(t.TempDir(), "support")
 	account := newTideAccount(t)
 	routes, call := account.start(directory)
-	account.stack = "/tide/key"
+	account.stack, account.status = "/tide/former", "DELETE_COMPLETE"
+	call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/former", "Type": "String", "Value": "spring-tide"})
+	account.stack, account.status = "/tide/key", "CREATE_COMPLETE"
 	account.parameters["us-east-1/tide/key"] = map[string]any{"Name": "/tide/key", "Type": "String", "Value": "later"}
 	for _, parameter := range []string{"/tide/key", "/tide/other"} {
 		call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": parameter, "Type": "String", "Value": "spring-tide", "Overwrite": true})
@@ -370,7 +406,7 @@ func TestAStackCreatesItsParameterAgain(t *testing.T) {
 	next := newTideAccount(t)
 	routes, _ = next.start(directory)
 	routes.settings.wait(t.Context())
-	if len(next.parameters) != 1 || next.parameters["us-east-1/tide/other"] == nil {
+	if len(next.parameters) != 2 || next.parameters["us-east-1/tide/other"] == nil || next.parameters["us-east-1/tide/former"] == nil {
 		t.Errorf("parameters: %v", next.parameters)
 	}
 	if text := output.String(); strings.Count(text, "\n") != 1 || !strings.Contains(text, `the change to the parameter "/tide/key" in us-east-1: the stack "harbor" creates it again`) {
@@ -385,6 +421,7 @@ func TestRequestsDoNotWaitForAnEmulatorThatIsAway(t *testing.T) {
 	call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "String", "Value": "spring-tide"})
 	routes.Close()
 	next := newTideAccount(t)
+	next.refuse["PutParameter"] = "InternalErrorException" // while it starts
 	address := next.server.Listener.Addr().String()
 	next.server.Close()
 	_, call = next.start(directory)
@@ -394,7 +431,7 @@ func TestRequestsDoNotWaitForAnEmulatorThatIsAway(t *testing.T) {
 			t.Errorf("HTTP %d without an emulator", code)
 		}
 	}
-	if took := time.Since(began); took > settingWait/2 {
+	if took := time.Since(began); took > 2*settingRetry {
 		t.Errorf("five requests took %s", took)
 	}
 	listener, err := net.Listen("tcp", address)
@@ -406,6 +443,10 @@ func TestRequestsDoNotWaitForAnEmulatorThatIsAway(t *testing.T) {
 	server.Listener = listener
 	server.StartTLS()
 	t.Cleanup(server.Close)
+	eventually(t, "the first answer", func() bool { return next.count("PutParameter") != 0 })
+	next.mu.Lock()
+	delete(next.refuse, "PutParameter")
+	next.mu.Unlock()
 	if code := call("TCSIMOPERATOR", "ssm", "us-east-1", "GetParameter", map[string]any{"Name": "/tide/key"}); code != http.StatusOK {
 		t.Errorf("HTTP %d after the emulator has started", code)
 	}
