@@ -1465,7 +1465,8 @@ Tenka can evaluate these conditions:
 permit (principal == Emulator::"tenka", action == Action::"expose", resource == Feature::"iam.policy-conditions");
 ```
 
-With flags, add `--aws-route iam.policy-conditions=tenka`. The feature needs
+The default policy has this line. A policy of your own needs it, and with flags,
+add `--aws-route iam.policy-conditions=tenka`. The feature needs
 `sts.assumed-roles`, and CloudFormation in the same AWS Emulator. Remove the line
 when the AWS Emulator evaluates the conditions itself.
 

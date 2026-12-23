@@ -4,7 +4,7 @@
   "changes": [
     {
       "path": "README.md",
-      "sha256": "d768f406d494259d4f1ebc7aa5de251e1670b9580b774665b9f503734930e6bf",
+      "sha256": "6c2f4f505343f9e836bfaafb6c66bbec29d579c4b15fea232ff8e347ca62f96b",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -117,7 +117,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "c32c2ba69907da80f1f1b478cf131c052ed04f5850ba55a196cdad49e6f8db1c",
+      "sha256": "fde9fb02353e36434ecac3cbd86a6dc7f85e0ee910945baccb4a430ebbbb2b50",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -131,7 +131,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "a9d8a6874b4ee82385de57a1f3085b95d03c0dbcaa688e3cbf59d97e0d6b4cae",
+      "sha256": "64d797c161f99e2d9938d3f7d6ab32e9422fb123a67ae5d567ed9d4463da5c0d",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
