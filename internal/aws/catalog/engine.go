@@ -1264,6 +1264,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			op.EveryParent && (op.Kind == Create || op.Kind == Put || op.Kind != List && op.Parent != "" || res == nil || res.Parent == "") {
 			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member, or to reach every parent", spec.Model, op.Name)
 		}
+		if op.Element != "" && (op.Kind != List || model.Shapes[op.Element] == nil) {
+			return nil, fmt.Errorf("catalog %s operation %s lists a missing element shape", spec.Model, op.Name)
+		}
 		if err := bindChildren(spec, model, op, input); err != nil {
 			return nil, err
 		}
@@ -1275,7 +1278,7 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		}
 		if op.AuthorizeParent {
 			res := spec.resource(op.Resource)
-			if (op.Kind != Read && op.Kind != Put && op.Kind != Create && op.Kind != Update && op.Kind != List) || res == nil || op.Parent == "" ||
+			if (op.Kind != Read && op.Kind != Put && op.Kind != Create && op.Kind != Update && op.Kind != Delete && op.Kind != List) || res == nil || op.Parent == "" ||
 				res.Parent == "" || spec.resource(res.Parent) == nil {
 				return nil, fmt.Errorf("catalog %s operation %s needs a modeled parent for parent-ARN authorization", spec.Model, op.Name)
 			}

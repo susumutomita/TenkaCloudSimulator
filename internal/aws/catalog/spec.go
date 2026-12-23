@@ -69,7 +69,7 @@ type Op struct {
 	Filters   map[string]string
 	ListValue string
 
-	// AuthorizeParent binds a child Read, Put, Create, Update or List to its
+	// AuthorizeParent binds a child Read, Put, Create, Update, Delete or List to its
 	// resolved parent's ARN. The child ARN remains an internal storage
 	// identity, not an IAM target.
 	AuthorizeParent bool
@@ -103,9 +103,12 @@ type Op struct {
 	// Keep reports whether a list request selects a stored document, for a
 	// filter Filters cannot express. Accept names the members it reads.
 	Keep func(input, document map[string]any) bool
+	// Element is the official list element of a List that describes its
+	// resource in a shape other than the Shape and Summary of the resource.
+	Element string
 	// Children creates child resources from a list member of a create request.
 	Children *Children
-	// Described publishes a native List handler in the console descriptors,
+	// Described publishes a native Read or List handler in the console descriptors,
 	// which otherwise leave out every operation that has a Handle. The
 	// handler must serve the official list shape and its own token member.
 	Described bool

@@ -56,7 +56,7 @@ RemoveTargets, ListTargetsByRule and ListRuleNamesByTarget work on the stored ta
 
 - Scheduled rules: `ScheduleExpression` is refused (AWS supports it only on the default bus). A schedule of [EventBridge Scheduler](aws-eventbridge-scheduler.md) can put events on a custom bus at a time.
 - The default event bus and partner event buses; every operation requires a custom bus name or ARN.
-- API destinations, connections that call endpoints (connections are stored as configuration and reported `AUTHORIZED` without contact), partner event sources, endpoints, and the Schemas service. Pipes are a service of their own: [Amazon EventBridge Pipes](aws-eventbridge-pipes.md).
+- API destinations, connections that call endpoints (connections are stored as configuration and reported `AUTHORIZED` without contact), partner event sources and endpoints. Pipes and custom schema registries are services of their own: [Amazon EventBridge Pipes](aws-eventbridge-pipes.md) and [EventBridge Schemas](aws-eventbridge-schemas.md).
 - Archives store configuration only: no event is archived, `StartReplay` and the other replay operations return 501.
 - Dead-letter queues, retry policies and managed rules.
 

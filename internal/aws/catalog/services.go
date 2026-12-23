@@ -8,7 +8,7 @@ func Services() []*Service {
 		// Analytics.
 		athena, dataExchange, entityResolution, glue, kinesis, managedFlink, openSearch,
 		// Application integration and messaging.
-		appFabric, eventBridge, eventBridgePipes, eventBridgeScheduler, managedBlockchain, mwaa, pinpoint, sesV2, smsVoice, socialMessaging,
+		appFabric, eventBridge, eventBridgePipes, eventBridgeScheduler, eventBridgeSchemas, managedBlockchain, mwaa, pinpoint, sesV2, smsVoice, socialMessaging,
 		// Compute, containers and developer tools.
 		appRunner, applicationScaling, autoScaling, codeArtifact, codeBuild, codeCommit, codeDeploy, codePipeline, ecs, eks, elasticBeanstalk, imageBuilder,
 		// Management and governance.

@@ -3814,6 +3814,24 @@
     "UntagResource",
     "UpdateSchedule"
   ],
+  "schemas": [
+    "CreateRegistry",
+    "CreateSchema",
+    "DeleteRegistry",
+    "DeleteSchema",
+    "DeleteSchemaVersion",
+    "DescribeRegistry",
+    "DescribeSchema",
+    "ListRegistries",
+    "ListSchemaVersions",
+    "ListSchemas",
+    "ListTagsForResource",
+    "SearchSchemas",
+    "TagResource",
+    "UntagResource",
+    "UpdateRegistry",
+    "UpdateSchema"
+  ],
   "security-ir": [
     "CancelMembership",
     "CloseCase",

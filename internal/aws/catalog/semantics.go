@@ -2530,7 +2530,7 @@ func (q *request) listOutput(page []row, parent *row, outputToken, next string) 
 		element := target.Member.Shape
 		items := []any{}
 		switch {
-		case element == res.Shape || element == res.Summary:
+		case element == res.Shape || element == res.Summary || element == q.op.Element:
 			for _, r := range page {
 				if value, ok := enc.project(element, q.responseDocument(res, r, element), 0); ok {
 					items = append(items, value)
