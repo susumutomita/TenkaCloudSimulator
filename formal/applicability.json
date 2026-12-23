@@ -1171,7 +1171,7 @@
     },
     {
       "path": "internal/aws/provision/state_machine.go",
-      "sha256": "047756a531d5aee7b09654821bb4f7f307cde247a03b44cc9a3c0eca50a0516d",
+      "sha256": "376fd864d27932faed92ca7800c56f2e817885f4735b36eabecba1db68af62f7",
       "disposition": "modeled",
       "reason": "Replaces only the tasks and filters of a state machine that the emulator cannot run.",
       "models": [
@@ -1197,7 +1197,7 @@
     },
     {
       "path": "internal/aws/provision/state_machine_test.go",
-      "sha256": "d314657d1bb336c00fa78df6a15bfef3457a34f1cce2ac82c1d0d1f4c7dac6e4",
+      "sha256": "31551ed1eefa243fbe4d621546223139152b4054b42a7d83f1c1ce28c05fd6b1",
       "disposition": "modeled",
       "reason": "Exercises replaced tasks, kept definitions and refusals.",
       "models": [
@@ -1683,7 +1683,7 @@
     },
     {
       "path": "internal/aws/routed_relay.go",
-      "sha256": "2e3d5e3a71c294c4ce83bc2ddf51615bae7c7eebff0f9d9183f1b6665310edcb",
+      "sha256": "d1047d2b4c76f5587321756bf0e2ae537b228b95b4b36175b71956d2c551a962",
       "disposition": "modeled",
       "reason": "Sends a verified request to its owner with every header and byte of the caller, and relays the answer.",
       "models": [

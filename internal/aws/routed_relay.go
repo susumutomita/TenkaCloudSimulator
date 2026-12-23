@@ -351,26 +351,37 @@ func copyResponse(w http.ResponseWriter, resp *http.Response, content io.Reader)
 		w.Header()["Content-Type"] = nil
 	}
 	w.WriteHeader(resp.StatusCode)
+	var err error
 	if resp.ContentLength < 0 {
-		// The owner sends parts as they become ready.
-		w = &promptWriter{w, http.NewResponseController(w)}
+		err = copyParts(w, content)
+	} else {
+		_, err = io.Copy(w, content)
 	}
-	if _, err := io.Copy(w, content); err != nil {
+	if err != nil {
 		panic(http.ErrAbortHandler)
 	}
 }
 
-type promptWriter struct {
-	http.ResponseWriter
-	control *http.ResponseController
-}
-
-func (w *promptWriter) Write(p []byte) (int, error) {
-	n, err := w.ResponseWriter.Write(p)
-	if err == nil {
-		err = w.control.Flush()
+// copyParts sends the parts of a content as the owner makes them ready.
+func copyParts(w http.ResponseWriter, content io.Reader) error {
+	control, part := http.NewResponseController(w), make([]byte, 32<<10)
+	for {
+		n, end := content.Read(part)
+		if n != 0 {
+			if _, err := w.Write(part[:n]); err != nil {
+				return err
+			}
+			if err := control.Flush(); err != nil {
+				return err
+			}
+		}
+		if end == io.EOF {
+			return nil
+		}
+		if end != nil {
+			return end
+		}
 	}
-	return n, err
 }
 
 // adaptAttributes changes True and False, which Amazon Cognito accepts for the
