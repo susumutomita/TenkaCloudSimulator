@@ -136,9 +136,16 @@ func TestAFunctionURLFollowsItsStack(t *testing.T) {
 	step("ask again", "Update", "UPDATE_IN_PROGRESS", tide, map[string]any{"TargetFunctionArn": wind, "AuthType": "NONE", "Cors": map[string]any{"MaxAge": 5, "AllowCredentials": false}},
 		wind, `POST {"AuthType":"NONE","InvokeMode":"BUFFERED","Cors":{"AllowCredentials":false,"MaxAge":5}}`)
 	// A later update does not take a URL that is there. Only a rollback does.
-	c.created = "2026-12-22T10:00:05.8Z"
-	for _, properties := range []map[string]any{{"TargetFunctionArn": tide, "AuthType": "AWS_IAM"}, {"TargetFunctionArn": tide, "AuthType": "NONE", "Cors": cors}} {
-		before := c.urls[tide]
+	other, same := map[string]any{"TargetFunctionArn": tide, "AuthType": "AWS_IAM"}, map[string]any{"TargetFunctionArn": tide, "AuthType": "NONE", "Cors": cors}
+	for _, test := range []struct {
+		created    string
+		properties map[string]any
+	}{
+		{"2026-12-22T10:00:05.8Z", other}, {"2026-12-22T10:00:05.8Z", same},
+		{"2026-12-22T10:00:05.9Z", other}, // Another new resource made it in this update.
+	} {
+		before, properties := c.urls[tide], test.properties
+		c.created = test.created
 		if got := c.ask(t, channel, "Update", "UPDATE_IN_PROGRESS", wind, properties); got.Status != "FAILED" || got.PhysicalResourceId != wind || !strings.Contains(got.Reason, "the function already has a function URL") || c.urls[tide] != before {
 			t.Errorf("an update took a URL that exists: %+v, %v", got, c.urls)
 		}

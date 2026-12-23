@@ -123,8 +123,9 @@ func (c *provisionChannel) functionURL(ctx context.Context, region string, reque
 			return "", nil, err
 		}
 		if present.FunctionArn != "" && request.PhysicalResourceId != arn && status != "UPDATE_ROLLBACK_IN_PROGRESS" {
-			// An earlier delivery of this request can have made it.
-			if made, err := present.madeSince(start); err != nil || !made {
+			// An earlier delivery of this request can have made it. So can another
+			// new resource, but probably with other settings.
+			if made, err := present.madeSince(start); err != nil || !made || present.text() != wanted.text() {
 				return "", nil, cmp.Or(err, usedURL(createsURL))
 			}
 		}
