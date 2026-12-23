@@ -60,18 +60,22 @@ class Record:
         return f'Record({self.__dict__})'
 
 
-# A text in quotes, or an object without a representation of its own, `<... at 0x...>`, with names such as <lambda> in it.
-PARTS = re.compile(r"""'(?:[^'\\]|\\.)*(?:'|$)|"(?:[^"\\]|\\.)*(?:"|$)|(<(?:[^<>'"]|<[\w.]*>)* at )0x[0-9a-f]+>""", re.DOTALL)
+# A text in quotes, or the representation that the interpreter gives a function or an object without one of its own,
+# with names such as <lambda> in it.
+NAME = r'(?:[\w.]|<\w+>)+'
+PARTS = re.compile(r"""'(?:[^'\\]|\\.)*(?:'|$)|"(?:[^"\\]|\\.)*(?:"|$)|"""
+                   rf"""(<(?:memory|function {NAME}|(?:built-in method \w+ of )?{NAME} object(?: {NAME})?) at )0x[0-9a-f]+>""", re.DOTALL)
 
 
 def stable(text):
-    """The text without the addresses of objects, which differ from process to process. Only a whole representation
-    outside quotes has one. A text of a case stays as it is, also if it looks like an address."""
+    """The text without the addresses of objects, which differ from process to process. Only a whole representation of a
+    known form outside quotes has one. Any other text of a case stays as it is, also if it looks like an address."""
     return PARTS.sub(lambda part: f'{part[1]}?>' if part[1] else part[0], text)
 
 
-def lacking(schema, config=None):
-    """The refusals that a drawn schema and its configuration permit, in the words of the pure module."""
+def lacking(schema, config=None, ways=('validation', 'serialization')):
+    """The refusals that a drawn schema and its configuration permit, in the words of the pure module. `ways` names what
+    the case does with them."""
     out = []
 
     def settings(given):
@@ -96,7 +100,7 @@ def lacking(schema, config=None):
             elif key == 'on_error':
                 out.append(f'on_error={value!r}')
             elif key == 'type' and value == 'date':
-                out.extend(f"{way} of schema type 'date'" for way in ('validation', 'serialization'))
+                out.extend(f"{way} of schema type 'date'" for way in ways)
             elif key == 'steps' and value == []:
                 out.append('a chain without steps')
             elif key == 'variadic_item_index' and isinstance(value, int) and isinstance(part.get('items_schema'), list):

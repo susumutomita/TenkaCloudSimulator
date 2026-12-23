@@ -33,7 +33,7 @@ add(AbortSignal, "abort", reason => {
 (AbortSignal.any === undefined ? set : add)(AbortSignal, "timeout", milliseconds => {
   if (typeof milliseconds !== "number") throw invalid("delay", "of type number");
   if (!Number.isInteger(milliseconds) || milliseconds < 0 || milliseconds > 2 ** 32 - 1) {
-    throw new RangeError(`The value of "delay" is out of range. Received ${milliseconds}`);
+    throw Object.assign(new RangeError(`The value of "delay" is out of range. Received ${milliseconds}`), {code: "ERR_OUT_OF_RANGE"});
   }
   const controller = new AbortController();
   const expire = () => controller.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
@@ -48,10 +48,12 @@ add(AbortSignal, "abort", reason => {
 // standard, it is aborted before a listener of that source runs, and its own
 // listeners run after those of a source that a controller aborts.
 //
-// Who keeps whom alive: a combined signal keeps its sources, to read which one
-// aborted. A source keeps a combined signal only while that one has an abort
+// Who keeps whom alive: a combined signal keeps its sources until it has
+// aborted, to read which one did. A source keeps a combined signal only while that one has an abort
 // listener and has not aborted. The registry holds both weakly, so this layer
-// keeps neither once nothing else refers to them.
+// keeps neither once nothing else refers to them. A timeout of this layer stays
+// until it expires: a weak timer would drop one that somebody listens to past
+// the methods that the layer sees.
 const combined = new WeakMap(); // The state of a combined signal.
 const followed = new WeakMap(); // What follows a signal.
 const {abort} = AbortController.prototype;
@@ -119,6 +121,7 @@ function fire(state) {
     followed.get(source)?.held.delete(signal);
     forget(source, state.ref);
   }
+  state.sources = []; // It has its reason, so it keeps no source alive.
   collected?.unregister(state.ref);
   state.listeners.clear(); // It aborts only once, so they keep nothing alive.
   abort.call(state.controller, state.reason);
@@ -166,7 +169,7 @@ function combine(sources) {
 
   const {listeners} = state; // Each listener with its capture flags.
   const hold = () => {
-    for (const source of state.fired ? [] : state.sources) {
+    for (const source of state.sources) {
       followed.get(source)?.held[listeners.size > 0 ? "add" : "delete"](signal);
     }
   };
@@ -214,12 +217,17 @@ add(AbortSignal, "any", signals => {
   const method = Object(signals) === signals ? signals[Symbol.iterator] : undefined;
   if (typeof method !== "function") throw invalid("signals", "a sequence");
   const sources = [];
-  // Like Node.js, the first item that is no signal ends the reading, and the
-  // iterator is not closed.
+  // Like Node.js, `next` and each item are read once, the first item that is no
+  // signal ends the reading, and the iterator is not closed.
   const iterator = method.call(signals);
-  for (let step = iterator.next(); !step.done; step = iterator.next()) {
-    if (!(step.value instanceof AbortSignal)) throw invalid("signals", "a sequence of AbortSignal");
-    sources.push(step.value);
+  const next = Object(iterator) === iterator ? iterator.next : undefined;
+  for (;;) {
+    const step = typeof next === "function" ? next.call(iterator) : undefined;
+    if (Object(step) !== step) throw invalid("signals", "a sequence of AbortSignal");
+    if (step.done) break;
+    const item = step.value;
+    if (!(item instanceof AbortSignal)) throw invalid("signals", "a sequence of AbortSignal");
+    sources.push(item);
   }
   const aborted = sources.find(source => source.aborted);
   return aborted ? AbortSignal.abort(aborted.reason) : combine(sources);
@@ -244,12 +252,13 @@ const typedArray = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Ar
 // A bundled AWS SDK writes JSON requests with this method.
 add(TextEncoder.prototype, "encodeInto", function (source, destination) {
   if (typeof source !== "string") throw invalid("src", "of type string");
-  if (typedArray.call(destination) !== "Uint8Array") throw new TypeError('The "dest" argument must be an instance of Uint8Array');
+  if (typedArray.call(destination) !== "Uint8Array") throw invalid("dest", "an instance of Uint8Array");
   const bytes = this.encode(source.toWellFormed()); // The emulator's encoder keeps lone surrogates.
   let written = Math.min(bytes.length, destination.length);
   // Do not cut a character: step back to the first byte of the one that does not fit.
   while ((bytes[written] & 0xc0) === 0x80) written--;
-  destination.set(bytes.subarray(0, written));
+  // The emulator refuses `set` on a view whose buffer is detached or too short, even of nothing.
+  if (written > 0) destination.set(bytes.subarray(0, written));
   let read = 0;
   for (let at = 0; at < written; at++) {
     if ((bytes[at] & 0xc0) !== 0x80) read += bytes[at] < 0xf0 ? 1 : 2; // Four bytes are a surrogate pair.
