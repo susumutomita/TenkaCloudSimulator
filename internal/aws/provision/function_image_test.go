@@ -33,7 +33,7 @@ func TestValuesOfOneRequest(t *testing.T) {
 		`"plain"`: "plain", `true`: "true", `7`: "7", `{"Ref":"Mode"}`: "image", `{"Ref":"Size"}`: "3", `{"Ref":"Tag"}`: "one", `{"Ref":"AWS::Region"}`: "eu-west-1",
 		`{"Fn::Sub":"${Tag}-${AWS::Region}!"}`: "one-eu-west-1!", `{"Fn::Join":[":",["tides",{"Ref":"Tag"}]]}`: "tides:one",
 		`{"Fn::If":["Image",{"Ref":"Tag"},"b"]}`: "one", `{"Fn::If":["None","a","b"]}`: "b",
-		`{"Ref":"Kept"}`: "?", `{"Ref":"Bucket"}`: "?", `{"Ref":"Zones"}`: "?", `{"Ref":"Ids"}`: "?", `{"Ref":"Stored"}`: "?", `{"Ref":"Other"}`: "?", `{"Fn::GetAtt":["Repo","Uri"]}`: "?", `{"Fn::Sub":"${Repo.Uri}"}`: "?", `{"Fn::Sub":"${Tag"}`: "?",
+		`{"Ref":"Kept"}`: "?", `{"Ref":"Bucket"}`: "?", `{"Ref":"Zones"}`: "?", `{"Ref":"Ids"}`: "?", `{"Ref":"Stored"}`: "?", `{"Ref":"Other"}`: "?", `{"Fn::GetAtt":["Repo","Uri"]}`: "?", `{"Fn::Sub":"${Repo.Uri}"}`: "?", `{"Fn::Sub":"${Mode}${Tag"}`: "?", `{"Fn::Sub":"${Tag"}`: "${Tag", // It names nothing.
 		`{"Fn::Join":[":",["tides",{"Ref":"Kept"}]]}`: "?", `{"Fn::Join":[":"]}`: "?", `{"Fn::Join":[1,["a"]]}`: "?", `{"Fn::If":["Unknown","a","b"]}`: "?", `{"Fn::If":["Image"]}`: "?", `["a"]`: "?", `null`: "?", `{"Ref":"Tag","Other":1}`: "?",
 	} {
 		var value any

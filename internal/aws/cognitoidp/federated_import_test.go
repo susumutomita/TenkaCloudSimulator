@@ -109,14 +109,16 @@ func TestAnUncertainImportIsSettledBeforeTheNextSignIn(t *testing.T) {
 		late  map[string]string // the user when the job has ended
 		added bool
 		err   error
-		code  int // of the next sign-in
+		code  int   // of the next sign-in
+		look  error // of the look at the user that follows
 	}{
-		"it made the user late":  {own, true, nil, http.StatusOK},
-		"it made no user":        {nil, false, nil, http.StatusOK},
-		"it was stopped":         {nil, false, errors.New("stopped"), http.StatusOK},
-		"it skipped the user":    {other, false, OwnerFailure{"UsernameExistsException", ""}, http.StatusBadRequest},
-		"it cannot name a user":  {other, false, errors.New("two users"), http.StatusBadRequest},
-		"somebody removed users": {nil, true, nil, http.StatusOK},
+		"it made the user late":  {own, true, nil, http.StatusOK, nil},
+		"it made no user":        {nil, false, nil, http.StatusOK, nil},
+		"it was stopped":         {nil, false, errors.New("stopped"), http.StatusOK, nil},
+		"it skipped the user":    {other, false, OwnerFailure{"UsernameExistsException", ""}, http.StatusBadRequest, nil},
+		"it cannot name a user":  {other, false, errors.New("two users"), http.StatusBadRequest, nil},
+		"somebody removed users": {nil, true, nil, http.StatusOK, nil},
+		"nobody saw whose it is": {other, true, nil, http.StatusBadRequest, errors.New("down")},
 	} {
 		d := openReadingDesk(t)
 		d.imported = func(user string) (bool, error) {
@@ -146,6 +148,14 @@ func TestAnUncertainImportIsSettledBeforeTheNextSignIn(t *testing.T) {
 		case <-time.After(50 * time.Millisecond):
 		}
 		d.mu.Lock()
+		d.during = func(operation string) error {
+			if operation != "AdminGetUser" {
+				return nil
+			}
+			look := tc.look
+			tc.look = nil
+			return look
+		}
 		runs, d.imported = false, nil
 		d.mu.Unlock()
 		w := <-done

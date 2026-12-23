@@ -299,6 +299,9 @@ func (e *localEmulator) relay(ctx context.Context, r *http.Request, s sdkSignatu
 		req.Host = r.Host
 		return e.transport.RoundTrip(req)
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err // The key signs nothing after the end of its grant.
+	}
 	req.Header.Set("X-Amz-Content-Sha256", payload)
 	names := []string{"host"}
 	for name := range req.Header {

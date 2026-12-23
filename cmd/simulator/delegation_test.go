@@ -49,7 +49,8 @@ permit (principal == Emulator::"tenka", action == Action::"provision", resource 
 		"without auth":         {[]string{"--aws-delegation-policy", writePolicy(t, native), "--unsafe-no-auth"}, "requires authenticated standalone loopback"},
 		"viewers without SDK":  {[]string{"--aws-delegation-policy", writePolicy(t, viewers)}, "require an ephemeral simulator with --aws-sdk-dir"},
 		"layer without policy": {[]string{"--aws-lambda-layer", layer + "none.zip"}, "requires a policy that lets tenka provision AWS::Lambda::Function"},
-		"missing layer file":   {append(slices.Clone(emulator), "--aws-delegation-policy", writePolicy(t, functions), "--aws-lambda-layer", layer+filepath.Join(t.TempDir(), "none.zip")), "must be a regular file"},
+		"missing layer file":   {append(slices.Clone(emulator), "--aws-delegation-policy", writePolicy(t, functions), "--aws-lambda-layer", layer+filepath.Join(t.TempDir(), "none.zip")), "layer archive: open"},
+		"layer is a directory": {append(slices.Clone(emulator), "--aws-delegation-policy", writePolicy(t, functions), "--aws-lambda-layer", layer+t.TempDir()), "must be a regular file"},
 		"host without policy":  {[]string{"--aws-lambda-host", "api.example.com=direct"}, "requires a policy that lets tenka provision AWS::Lambda::Function"},
 		"host without CA":      {append(slices.Clone(emulator), "--aws-delegation-policy", writePolicy(t, functions), "--aws-lambda-host", "api.example.com=direct", "--aws-lambda-host", "id.example.com=https://127.0.0.1:8443"), "id.example.com requires --aws-lambda-host-ca"},
 		"missing host CA":      {append(slices.Clone(emulator), "--aws-delegation-policy", writePolicy(t, functions), "--aws-lambda-host", "api.example.com=direct", "--aws-lambda-host-ca", filepath.Join(t.TempDir(), "none.pem")), "must name a PEM file"},
@@ -78,7 +79,7 @@ permit (principal == Emulator::"tenka", action == Action::"provision", resource 
 	for _, line := range strings.Split(table.String(), "\n") {
 		rows[strings.Join(strings.Fields(line), " ")]++
 	}
-	for _, want := range []string{"provision AWS::New::* aws", "provision AWS::New::Kind aws", "provision * aws", "serve ssm aws"} {
+	for _, want := range []string{"provision AWS::New::* aws", "provision AWS::New::Kind aws", "provision AWS::StepFunctions::* aws", "provision * aws", "serve ssm aws"} {
 		if rows[want] != 1 {
 			t.Errorf("%d rows %q in\n%s", rows[want], want, table.String())
 		}

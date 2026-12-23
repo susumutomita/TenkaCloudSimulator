@@ -58,7 +58,8 @@ func (c *provisionChannel) webACLLogging(ctx context.Context, region string, req
 	if request.RequestType == "Delete" {
 		return "", nil, c.endLogging(ctx, region, request)
 	}
-	if err := c.asks(ctx, region, request); err != nil {
+	status, err := c.asks(ctx, region, request)
+	if err != nil {
 		return "", nil, about(putsLogging, "StackId", err)
 	}
 	wanted, err := parseLogging(region, request)
@@ -78,9 +79,7 @@ func (c *provisionChannel) webACLLogging(ctx context.Context, region string, req
 	if present.ResourceArn != "" && !owned {
 		// CloudFormation goes back to the web ACL that the resource had before the
 		// update. Its logging ends only with a completed update.
-		if owned, err = c.goesBack(ctx, region, request); err != nil {
-			return "", nil, err
-		}
+		owned = request.RequestType == "Update" && status == "UPDATE_ROLLBACK_IN_PROGRESS"
 	}
 	switch {
 	case present.ResourceArn != "" && !owned:
@@ -104,17 +103,6 @@ func (c *provisionChannel) webACLLogging(ctx context.Context, region string, req
 		c.logged[loggingOwner(request)] = madeLogging{arn, request.sent}
 	}
 	return arn, attributes, nil
-}
-
-// goesBack reports an update of the stack that is undone.
-func (c *provisionChannel) goesBack(ctx context.Context, region string, request customRequest) (bool, error) {
-	var stack struct {
-		Status string `xml:"DescribeStacksResult>Stacks>member>StackStatus"`
-	}
-	if c.describe(ctx, region, "DescribeStacks", request.StackId, &stack) != nil || stack.Status == "" {
-		return false, provision.NewFault(putsLogging, "StackId", provision.Word(errUnread))
-	}
-	return request.RequestType == "Update" && stack.Status == "UPDATE_ROLLBACK_IN_PROGRESS", nil
 }
 
 // loggingActions returns what AWS asks the caller for, besides the WAF action,
@@ -210,7 +198,7 @@ func (c *provisionChannel) endLogging(ctx context.Context, region string, reques
 	if parts := webACLARN.FindStringSubmatch(arn); parts == nil || parts[1] != region {
 		return provision.NewFault(endsLogging, "PhysicalResourceId", "it is not the ARN of a web ACL in this Region")
 	}
-	if err := c.asks(ctx, region, request); err != nil {
+	if _, err := c.asks(ctx, region, request); err != nil {
 		return about(endsLogging, "StackId", err)
 	}
 	if err := c.unusedLogging(ctx, region, request, arn); err != nil {

@@ -2,17 +2,21 @@ package aws
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"maps"
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -76,12 +80,12 @@ func (p emulatorPools) Trigger(ctx context.Context, function string, event []byt
 	return answer, failed, err
 }
 
-// SignIn fills in the owner's sign-in page as a browser does. The page can have
-// hidden fields that the owner wants back.
+// SignIn fills in the owner's sign-in page as a browser does. Only a complete
+// page and an answer with exactly one address count.
 func (p reservedPools) SignIn(ctx context.Context, domain string, query, form url.Values) (*url.URL, error) {
-	page := url.URL{Scheme: "https", Host: p.emulator.host, Path: "/" + domain + "/login", RawQuery: query.Encode()}
-	send := func(method, body string) (*http.Response, []byte, error) {
-		request, err := http.NewRequestWithContext(ctx, method, page.String(), strings.NewReader(body))
+	address := "https://" + p.emulator.host + "/" + domain + "/login"
+	send := func(method, body string, status int) (http.Header, []byte, error) {
+		request, err := http.NewRequestWithContext(ctx, method, address+"?"+query.Encode(), strings.NewReader(body))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -93,57 +97,159 @@ func (p reservedPools) SignIn(ctx context.Context, domain string, query, form ur
 			return nil, nil, errors.New("the AWS Emulator is unavailable")
 		}
 		defer response.Body.Close()
-		content, err := io.ReadAll(io.LimitReader(response.Body, routeObjectLimit))
-		if err != nil {
+		content, err := io.ReadAll(io.LimitReader(response.Body, routeObjectLimit+1))
+		if err != nil || len(content) > routeObjectLimit {
 			return nil, nil, errors.New("the AWS Emulator's sign-in page is incomplete")
 		}
-		return response, content, nil
+		if response.StatusCode != status {
+			return nil, nil, fmt.Errorf("the AWS Emulator's sign-in page answered with status %d", response.StatusCode)
+		}
+		return response.Header, content, nil
 	}
-	_, shown, err := send(http.MethodGet, "")
+	_, page, err := send(http.MethodGet, "", http.StatusOK)
 	if err != nil {
 		return nil, err
 	}
-	filled := hiddenFields(shown)
+	filled, err := loginFields(page, address)
+	if err != nil {
+		return nil, err
+	}
 	maps.Copy(filled, form)
-	response, _, err := send(http.MethodPost, filled.Encode())
+	header, _, err := send(http.MethodPost, filled.Encode(), http.StatusFound)
 	if err != nil {
 		return nil, err
 	}
-	if response.StatusCode != http.StatusFound {
-		return nil, fmt.Errorf("the AWS Emulator's sign-in page answered with status %d", response.StatusCode)
+	targets := header.Values("Location")
+	if len(targets) != 1 {
+		return nil, fmt.Errorf("the AWS Emulator's sign-in page named %d addresses instead of one", len(targets))
 	}
-	return url.Parse(response.Header.Get("Location"))
+	return url.Parse(targets[0])
 }
 
-// hiddenFields reads the hidden fields of an HTML page. It ends where the page
-// is not readable. The owner refuses a form without a field that it needs.
-func hiddenFields(page []byte) url.Values {
-	fields := url.Values{}
-	reader := xml.NewDecoder(bytes.NewReader(page))
-	reader.Strict, reader.AutoClose, reader.Entity = false, xml.HTMLAutoClose, xml.HTMLEntity
-	for {
-		token, err := reader.Token()
-		if err != nil {
-			return fields
-		}
-		input, ok := token.(xml.StartElement)
-		if !ok || !strings.EqualFold(input.Name.Local, "input") {
+// The part of HTML that loginFields reads. A start or end tag has quoted or
+// plain attribute values. The elements and attributes are the ones that do not
+// change what a browser sends, or that loginFields looks at.
+var (
+	pageTag       = regexp.MustCompile("^<(/?)([a-zA-Z][a-zA-Z0-9]*)((?:[\t\n\f ]+[^\t\n\f \"'<>/=]+(?:[\t\n\f ]*=[\t\n\f ]*(?:\"[^\"]*\"|'[^']*'|[^\t\n\f \"'<>=`]+))?)*)[\t\n\f ]*/?>")
+	pageAttribute = regexp.MustCompile("([^\t\n\f \"'<>/=]+)(?:[\t\n\f ]*=[\t\n\f ]*(?:\"([^\"]*)\"|'([^']*)'|([^\t\n\f \"'<>=`]+)))?")
+	pageReference = regexp.MustCompile(`&(amp|lt|gt|quot|#[0-9]+|#x[0-9a-fA-F]+);`)
+	pageTextEnds  = map[string]*regexp.Regexp{
+		"style": regexp.MustCompile(`(?i)</style[\t\n\f />]`),
+		"title": regexp.MustCompile(`(?i)</title[\t\n\f />]`),
+	}
+	// loginControls are the controls that a user fills in or presses, by name.
+	loginControls = map[string]string{"username": "text", "password": "password", "signInSubmitButton": "submit"}
+)
+
+const (
+	pageElements   = " html head title meta link style body main header footer section div p span h1 h2 h3 h4 h5 h6 a label br hr img strong em b i small ul ol li form input "
+	pageAttributes = " lang charset content rel href src alt id class for method action name type value autocomplete placeholder required autofocus "
+)
+
+func startsMarkup(c byte) bool {
+	return c == '/' || c == '!' || c == '?' || 'a' <= c|0x20 && c|0x20 <= 'z'
+}
+
+// loginFields returns the hidden fields of a sign-in page. The page has one
+// form, which posts to address and has each of the loginControls once. Every
+// other control is hidden and has a name of its own. Any other page is refused,
+// also one that a browser could send: a guess could send other fields.
+func loginFields(page []byte, address string) (url.Values, error) {
+	text := strings.ReplaceAll(strings.ReplaceAll(string(page), "\r\n", "\n"), "\r", "\n")
+	unread := func(what string) (url.Values, error) {
+		return nil, fmt.Errorf("the AWS Emulator's sign-in page has %s, which Tenka does not read", what)
+	}
+	if strings.ContainsRune(text, 0) {
+		return unread("a NUL character")
+	}
+	fields, controls := url.Values{}, map[string]bool{}
+	forms, open := 0, false
+	for at := strings.IndexByte(text, '<'); at >= 0; at = strings.IndexByte(text, '<') {
+		text = text[at:]
+		if body, comment := strings.CutPrefix(text, "<!--"); comment {
+			body, rest, closed := strings.Cut(body, "-->")
+			if !closed || strings.HasPrefix(body, ">") || strings.HasPrefix(body, "->") || strings.Contains(body, "--!>") {
+				return unread("an unclear comment")
+			}
+			text = rest
 			continue
 		}
-		field := map[string]string{}
-		for _, attribute := range input.Attr {
-			field[strings.ToLower(attribute.Name.Local)] = attribute.Value
+		if len(text) >= 9 && strings.EqualFold(text[:9], "<!doctype") {
+			_, rest, closed := strings.Cut(text, ">")
+			if !closed {
+				return unread("an unclosed doctype")
+			}
+			text = rest
+			continue
 		}
-		if strings.EqualFold(field["type"], "hidden") && field["name"] != "" {
-			fields.Add(field["name"], field["value"])
+		// A "<" before anything else is text.
+		if len(text) < 2 || !startsMarkup(text[1]) {
+			text = text[1:]
+			continue
+		}
+		tag := pageTag.FindStringSubmatch(text)
+		if tag == nil {
+			return unread("markup other than tags and comments")
+		}
+		text = text[len(tag[0]):]
+		name := strings.ToLower(tag[2])
+		if !strings.Contains(pageElements, " "+name+" ") {
+			return unread("a <" + name + "> element")
+		}
+		if tag[1] == "/" {
+			if name == "form" {
+				if !open {
+					return unread("the end of a form that is not open")
+				}
+				open = false
+			}
+			continue
+		}
+		attributes := map[string]string{}
+		for _, attribute := range pageAttribute.FindAllStringSubmatch(tag[3], -1) {
+			key, value := strings.ToLower(attribute[1]), attribute[2]+attribute[3]+attribute[4]
+			if _, repeated := attributes[key]; repeated || !strings.Contains(pageAttributes, " "+key+" ") {
+				return unread("a repeated or unknown attribute " + key)
+			}
+			if strings.Contains(pageReference.ReplaceAllString(value, ""), "&") {
+				return unread("a character reference other than &amp; &lt; &gt; &quot; and a number")
+			}
+			attributes[key] = html.UnescapeString(value)
+		}
+		switch name {
+		case "style", "title": // Their content is text up to the end tag.
+			end := pageTextEnds[name].FindStringIndex(text)
+			if end == nil {
+				return unread("an unclosed <" + name + "> element")
+			}
+			text = text[end[0]:]
+		case "form":
+			action, _, _ := strings.Cut(attributes["action"], "?")
+			if forms++; forms > 1 || action != address || !strings.EqualFold(attributes["method"], "post") {
+				return unread("a form other than its login form")
+			}
+			open = true
+		case "input":
+			control := attributes["name"]
+			if !open || control == "" || controls[control] || !strings.EqualFold(attributes["type"], cmp.Or(loginControls[control], "hidden")) {
+				return unread("a control that no user fills in")
+			}
+			if controls[control] = true; loginControls[control] == "" {
+				fields.Set(control, attributes["value"])
+			}
 		}
 	}
+	if open || len(controls)-len(fields) != len(loginControls) {
+		return nil, errors.New("the AWS Emulator's sign-in page has no complete login form")
+	}
+	return fields, nil
 }
 
-const importPause = 200 * time.Millisecond
-
-// importWait bounds each step of an import that no browser may interrupt.
-var importWait = 10 * time.Second
+var (
+	importPause = 200 * time.Millisecond
+	// importWait bounds each step of an import that no browser may interrupt.
+	importWait = 10 * time.Second
+)
 
 // importRole lets an import write its log, which it cannot run without.
 const (
@@ -155,28 +261,38 @@ const (
 )
 
 type importJob struct {
-	JobId, PreSignedUrl, Status              string
-	ImportedUsers, SkippedUsers, FailedUsers int
+	JobId, UserPoolId, PreSignedUrl, Status  string
+	ImportedUsers, SkippedUsers, FailedUsers *int
+}
+
+// ended reports whether this is a complete description of the final state of
+// the job. A job that nobody has started is not at its end.
+func (j importJob) ended(pool, job string) bool {
+	return j.UserPoolId == pool && j.JobId == job && slices.Contains([]string{"Succeeded", "Failed", "Stopped", "Expired"}, j.Status) &&
+		j.ImportedUsers != nil && j.SkippedUsers != nil && j.FailedUsers != nil
 }
 
 // added reports whether the job made its one user. Every end of a job is read
 // here, so that a late or stopped one counts as much as one in time.
 func (j importJob) added() (bool, error) {
-	switch {
-	case j.ImportedUsers == 1 && j.SkippedUsers == 0 && j.FailedUsers == 0:
+	switch imported, skipped, failed := *j.ImportedUsers, *j.SkippedUsers, *j.FailedUsers; {
+	case imported == 1 && skipped == 0 && failed == 0:
 		return true, nil
-	case j.ImportedUsers == 0 && j.SkippedUsers != 0:
+	case imported == 0 && skipped != 0:
 		return false, cognitoidp.OwnerFailure{Code: "UsernameExistsException", Message: "the user pool already has this user"}
-	case j.ImportedUsers == 0 && (j.Status == "Succeeded" || j.Status == "Failed"):
+	case imported == 0 && (j.Status == "Succeeded" || j.Status == "Failed"):
 		return false, nil
+	default:
+		return false, fmt.Errorf("the import job ended as %s with %d users", j.Status, imported)
 	}
-	return false, fmt.Errorf("the import job ended as %s with %d users", j.Status, j.ImportedUsers)
 }
 
-// refusedByOwner reports a definite answer: the operation had no effect.
-func refusedByOwner(err error) bool {
+// neverStarted recognizes the refusals that Cognito documents for the start of
+// a job. After any other failure, also one without a name, the job can run.
+func neverStarted(err error) bool {
 	var refused cognitoidp.OwnerFailure
-	return errors.As(err, &refused) && refused.Code != "InternalErrorException"
+	return errors.Is(err, cognitoidp.ErrPoolsReserved) || errors.As(err, &refused) && slices.Contains([]string{
+		"InvalidParameterException", "NotAuthorizedException", "PreconditionNotMetException", "ResourceNotFoundException", "TooManyRequestsException"}, refused.Code)
 }
 
 func (p emulatorPools) Import(ctx context.Context, pool string, file []byte) (added bool, err error) {
@@ -189,8 +305,8 @@ func (p emulatorPools) Import(ctx context.Context, pool string, file []byte) (ad
 		return false, err
 	}
 	job := answer.UserImportJob.JobId
-	if job == "" {
-		return false, errors.New("the AWS Emulator did not name an import job")
+	if job == "" || answer.UserImportJob.UserPoolId != pool {
+		return false, errors.New("the AWS Emulator did not name an import job of the user pool")
 	}
 	if err := p.upload(ctx, answer.UserImportJob.PreSignedUrl, file); err != nil {
 		return false, err
@@ -198,14 +314,13 @@ func (p emulatorPools) Import(ctx context.Context, pool string, file []byte) (ad
 	// A browser that leaves must not make it uncertain whether the job runs.
 	start, cancel := context.WithTimeout(context.WithoutCancel(ctx), importWait)
 	defer cancel()
-	named := map[string]string{"UserPoolId": pool, "JobId": job}
-	err = p.Pool(start, "StartUserImportJob", named, nil)
-	if refusedByOwner(err) || errors.Is(err, cognitoidp.ErrPoolsReserved) {
-		return false, err // The job never ran.
+	err = p.Pool(start, "StartUserImportJob", map[string]string{"UserPoolId": pool, "JobId": job}, nil)
+	if neverStarted(err) {
+		return false, err
 	}
 	if err == nil {
 		var done importJob
-		if done, err = p.awaitImport(ctx, named, false); err == nil {
+		if done, err = p.awaitImport(ctx, pool, job); err == nil {
 			return done.added()
 		}
 	}
@@ -220,34 +335,31 @@ func (p emulatorPools) Import(ctx context.Context, pool string, file []byte) (ad
 }
 
 func (p emulatorPools) EndImport(ctx context.Context, pool, job string) (added bool, err error) {
+	// A start without an answer can still arrive, and a job that has not started
+	// cannot be stopped. A job starts only once, so another start settles it.
 	named := map[string]string{"UserPoolId": pool, "JobId": job}
-	stopped := p.Pool(ctx, "StopUserImportJob", named, nil) // Refused if the job has ended.
-	done, err := p.awaitImport(ctx, named, stopped == nil || refusedByOwner(stopped))
+	started := p.Pool(ctx, "StartUserImportJob", named, nil) // Refused if the job has started.
+	stopped := p.Pool(ctx, "StopUserImportJob", named, nil)  // Refused if the job has ended.
+	done, err := p.awaitImport(ctx, pool, job)
 	var failure cognitoidp.OwnerFailure
 	if errors.As(err, &failure) && failure.Code == "ResourceNotFoundException" {
 		return false, err // Somebody has deleted the pool and its jobs.
 	}
 	if err != nil {
-		return false, cognitoidp.UncertainImport{Job: job, Err: errors.Join(stopped, err)}
+		return false, cognitoidp.UncertainImport{Job: job, Err: errors.Join(started, stopped, err)}
 	}
 	return done.added()
 }
 
-// awaitImport returns a job that has ended. After a stop, a job that has not
-// started has ended too.
-func (p emulatorPools) awaitImport(ctx context.Context, named map[string]string, stopped bool) (importJob, error) {
+// awaitImport returns the job when it has ended.
+func (p emulatorPools) awaitImport(ctx context.Context, pool, job string) (importJob, error) {
 	for {
 		var answer struct{ UserImportJob importJob }
-		if err := p.Pool(ctx, "DescribeUserImportJob", named, &answer); err != nil {
+		if err := p.Pool(ctx, "DescribeUserImportJob", map[string]string{"UserPoolId": pool, "JobId": job}, &answer); err != nil {
 			return importJob{}, err
 		}
-		switch job := answer.UserImportJob; job.Status {
-		case "Succeeded", "Failed", "Stopped", "Expired":
-			return job, nil
-		case "Created":
-			if stopped {
-				return job, nil
-			}
+		if answer.UserImportJob.ended(pool, job) {
+			return answer.UserImportJob, nil
 		}
 		select {
 		case <-ctx.Done():
@@ -292,47 +404,53 @@ func (p emulatorPools) importRole(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("the AWS Emulator did not create the role %s (HTTP %d)", importRole, status)
 	}
 	var role struct {
+		Name     string    `xml:"GetRoleResult>Role>RoleName"`
 		ARN      string    `xml:"GetRoleResult>Role>Arn"`
 		Trust    string    `xml:"GetRoleResult>Role>AssumeRolePolicyDocument"`
 		Purpose  string    `xml:"GetRoleResult>Role>Description"`
 		Boundary *struct{} `xml:"GetRoleResult>Role>PermissionsBoundary"`
 	}
-	ask := func(operation string, answer any, pairs ...string) error {
-		return p.emulator.iam(ctx, browserRegion, iamForm(operation, append([]string{"RoleName", importRole}, pairs...)...), answer)
-	}
-	if err := ask("GetRole", &role); err != nil {
+	if err := p.emulator.iam(ctx, browserRegion, iamForm("GetRole", "RoleName", importRole), &role); err != nil {
 		return "", err
+	}
+	if role.Name != importRole || role.ARN == "" || role.Trust == "" {
+		return "", fmt.Errorf("the AWS Emulator did not describe the role %s completely", importRole)
 	}
 	if exists {
 		foreign := cognitoidp.Conflict("The role " + importRole + " is not as Tenka creates it, so Tenka does not use or change it. The first sign-in to a user pool with a PreSignUp trigger needs a role with this name. Find out who uses the present one.")
+		// A list or a part of it that is missing does not say that there is no
+		// policy.
+		ask := func(answer any, operation string, pairs ...string) error {
+			if err := p.emulator.ask(ctx, browserRegion, iamForm(operation, append([]string{"RoleName", importRole}, pairs...)...), answer); err != nil {
+				return fmt.Errorf("cannot read the policies of the role %s: %w", importRole, err)
+			}
+			return nil
+		}
 		var inline struct {
-			Result *struct {
-				Names []string `xml:"PolicyNames>member"`
-				More  bool     `xml:"IsTruncated"`
-			} `xml:"ListRolePoliciesResult"`
+			Names *list[string] `xml:"ListRolePoliciesResult>PolicyNames"`
+			More  string        `xml:"ListRolePoliciesResult>IsTruncated"`
 		}
 		var attached struct {
-			Result *struct {
-				Policies []struct{} `xml:"AttachedPolicies>member"`
-				More     bool       `xml:"IsTruncated"`
-			} `xml:"ListAttachedRolePoliciesResult"`
+			Policies *list[struct {
+				ARN string `xml:"PolicyArn"`
+			}] `xml:"ListAttachedRolePoliciesResult>AttachedPolicies"`
+			More string `xml:"ListAttachedRolePoliciesResult>IsTruncated"`
 		}
-		if err := errors.Join(ask("ListRolePolicies", &inline), ask("ListAttachedRolePolicies", &attached)); err != nil {
+		if err := errors.Join(ask(&inline, "ListRolePolicies"), ask(&attached, "ListAttachedRolePolicies")); err != nil {
 			return "", err
 		}
-		if inline.Result == nil || attached.Result == nil {
-			return "", fmt.Errorf("the AWS Emulator did not list the policies of the role %s", importRole)
-		}
 		trust, err := url.PathUnescape(role.Trust)
-		if err != nil || !sameJSON(trust, importTrust) || role.Boundary != nil || len(attached.Result.Policies) != 0 || attached.Result.More || inline.Result.More {
+		if err != nil || !sameJSON(trust, importTrust) || role.Boundary != nil || len(attached.Policies.Members) != 0 || attached.More != "false" || inline.More != "false" {
 			return "", foreign
 		}
-		switch names := inline.Result.Names; {
+		switch names := inline.Names.Members; {
 		case len(names) == 1 && names[0] == importRights:
 			var policy struct {
+				Role     string `xml:"GetRolePolicyResult>RoleName" asks:"RoleName"`
+				Name     string `xml:"GetRolePolicyResult>PolicyName" asks:"PolicyName"`
 				Document string `xml:"GetRolePolicyResult>PolicyDocument"`
 			}
-			if err := ask("GetRolePolicy", &policy, "PolicyName", importRights); err != nil {
+			if err := ask(&policy, "GetRolePolicy", "PolicyName", importRights); err != nil {
 				return "", err
 			}
 			if document, err := url.PathUnescape(policy.Document); err != nil || !sameJSON(document, importPolicy) {
@@ -343,8 +461,8 @@ func (p emulatorPools) importRole(ctx context.Context) (string, error) {
 			return "", foreign
 		}
 	}
-	var written struct{}
-	return role.ARN, ask("PutRolePolicy", &written, "PolicyName", importRights, "PolicyDocument", importPolicy)
+	rights := iamForm("PutRolePolicy", "RoleName", importRole, "PolicyName", importRights, "PolicyDocument", importPolicy)
+	return role.ARN, p.emulator.iam(ctx, browserRegion, rights, &struct{}{})
 }
 
 // ConfigureFederation names the CA files for providers' metadata addresses.
@@ -404,14 +522,20 @@ func (r *ServiceRoutes) RestorePools() error {
 	r.stopRestoring = stop
 	r.restoring.Go(func() {
 		defer release()
-		cognitoidp.Retry(ctx, r.emulator.restorePools)
+		restored := map[string]bool{}
+		cognitoidp.Retry(ctx, func(ctx context.Context) error { return r.emulator.restorePools(ctx, restored) })
 	})
 	return nil
 }
 
-// restorePools looks at every pool. An answer that leaves a pool out, or that
-// could, is a failure: that pool can still need its requirement back.
-func (e *localEmulator) restorePools(ctx context.Context) error {
+// restoreStep limits the reading of one page of the pool list and the repair
+// of one pool. All of them together have no limit: there can be any number.
+var restoreStep = time.Minute
+
+// restorePools looks at every pool that is not in restored, and adds the ones
+// that need nothing more. An answer that leaves a pool out, or that could, is a
+// failure: that pool can still need its requirement back.
+func (e *localEmulator) restorePools(ctx context.Context, restored map[string]bool) error {
 	var failures error
 	pools := reservedPools{e}
 	seen := map[string]bool{}
@@ -424,7 +548,10 @@ func (e *localEmulator) restorePools(ctx context.Context) error {
 		if token != "" {
 			input["NextToken"] = token
 		}
-		if err := pools.Pool(ctx, "ListUserPools", input, &page); err != nil {
+		limited, cancel := context.WithTimeout(ctx, restoreStep)
+		err := pools.Pool(limited, "ListUserPools", input, &page)
+		cancel()
+		if err != nil {
 			return errors.Join(failures, err)
 		}
 		if page.UserPools == nil {
@@ -435,8 +562,15 @@ func (e *localEmulator) restorePools(ctx context.Context) error {
 				failures = errors.Join(failures, errors.New("the AWS Emulator did not name a user pool"))
 				continue
 			}
+			if restored[listed.Id] {
+				continue
+			}
 			// One pool that cannot be repaired leaves no other one waiting.
-			failures = errors.Join(failures, cognitoidp.RestoreMFA(ctx, pools, listed.Id))
+			limited, cancel := context.WithTimeout(ctx, restoreStep)
+			err := cognitoidp.RestoreMFA(limited, pools, listed.Id)
+			cancel()
+			restored[listed.Id] = err == nil
+			failures = errors.Join(failures, err)
 		}
 		if token = page.NextToken; token == "" {
 			return failures

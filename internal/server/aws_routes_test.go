@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"encoding/pem"
 	"io"
 	"net"
@@ -8,11 +9,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 )
 
 func TestAWSSignedServiceRoutes(t *testing.T) {
@@ -38,19 +41,7 @@ func TestAWSSignedServiceRoutes(t *testing.T) {
 		}
 	}))
 	defer upstream.Close()
-	_, port, _ := net.SplitHostPort(upstream.Listener.Addr().String())
-	dir := filepath.Join(t.TempDir(), port)
-	if err := os.Mkdir(dir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: upstream.Certificate().Raw})
-	if err := os.WriteFile(filepath.Join(dir, "ca.pem"), cert, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "emulator_credentials"), []byte("[default]\naws_access_key_id=EMULATORONLY\naws_secret_access_key=only-synthetic\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	routes, err := aws.NewServiceRoutes([]string{"sts=tenka", "*=aws-emulator"}, dir)
+	routes, err := aws.NewServiceRoutes([]string{"sts=tenka", "*=aws-emulator"}, emulatorDirectory(t, upstream))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,4 +112,96 @@ func TestAWSSignedServiceRoutes(t *testing.T) {
 	if served.Load() != 1 || sent.Load() != 2 {
 		t.Fatalf("native=%d emulator=%d", served.Load(), sent.Load())
 	}
+}
+
+func TestOnlyTheOperatorListsEmulatorResources(t *testing.T) {
+	const operator = "local-synthetic-operator-for-test-only"
+	a, err := NewAccessWithRoutes(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }), operator, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(method, path, token, principal, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://127.0.0.1"+path, strings.NewReader(body))
+		if token != "" {
+			r.Header.Set("X-Simulator-Token", token)
+		}
+		if principal != "" {
+			r.Header.Set("X-Simulator-Principal", principal)
+		}
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		return w
+	}
+	var issued struct{ AccessToken string }
+	if err := json.Unmarshal(ask(http.MethodPost, "/_simulator/v1/access", operator, "", `{"Principal":"reader"}`).Body.Bytes(), &issued); err != nil || issued.AccessToken == "" {
+		t.Fatal("no participant session", err)
+	}
+	const path = aws.EmulatorResourcesPath + "lambda?region=us-east-1"
+	for name, tc := range map[string]struct {
+		token, principal string
+		status           int
+	}{
+		"nobody":             {"", "", http.StatusUnauthorized},
+		"participant":        {issued.AccessToken, "", http.StatusForbidden},
+		"operator as reader": {operator, "reader", http.StatusForbidden},
+		"operator":           {operator, "", http.StatusConflict}, // No emulator owns the service.
+		"selected operator":  {operator, "simulator-admin", http.StatusConflict},
+	} {
+		if w := ask(http.MethodGet, path, tc.token, tc.principal, ""); w.Code != tc.status {
+			t.Errorf("%s: status %d", name, w.Code)
+		}
+	}
+	if w := ask(http.MethodGet, strings.TrimSuffix(aws.EmulatorResourcesPath, "/")+"-other", operator, "", ""); w.Code != http.StatusTeapot {
+		t.Fatalf("a neighbouring path was taken: %d", w.Code)
+	}
+}
+
+func TestCapabilitiesNameDelegatedServicesToTheOperator(t *testing.T) {
+	upstream := httptest.NewTLSServer(http.NotFoundHandler())
+	defer upstream.Close()
+	routes, err := aws.NewServiceRoutes([]string{"s3=tenka", "lambda=aws-emulator", "ec2=aws-emulator"}, emulatorDirectory(t, upstream))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer routes.Close()
+	named := func(selected *aws.ServiceRoutes, principal, exercise string, role provider.CredentialRole, authentication string) any {
+		r := httptest.NewRequest(http.MethodGet, "/_simulator/v1/capabilities", nil)
+		r = r.WithContext(provider.WithActor(r.Context(), provider.Actor{CredentialIdentity: principal, ExerciseIdentity: exercise, CredentialRole: role}))
+		w := httptest.NewRecorder()
+		w.Header().Set("X-Simulator-Authentication", authentication)
+		capabilities := map[string]any{}
+		addEmulatorResourcesCapability(w, r, capabilities, selected)
+		return capabilities["emulatorResources"]
+	}
+	const host = "simulator-admin"
+	if got := named(routes, host, host, provider.CredentialOperator, "required"); !reflect.DeepEqual(got, map[string]string{"lambda": "all"}) {
+		t.Fatalf("operator: %v", got)
+	}
+	for name, got := range map[string]any{
+		"participant":        named(routes, "reader", "reader", provider.CredentialParticipant, "required"),
+		"operator as reader": named(routes, host, "reader", provider.CredentialOperator, "required"),
+		"no authentication":  named(routes, host, host, provider.CredentialOperator, ""),
+		"no delegation":      named(nil, host, host, provider.CredentialOperator, "required"),
+	} {
+		if got != nil {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+func emulatorDirectory(t *testing.T, upstream *httptest.Server) string {
+	t.Helper()
+	_, port, _ := net.SplitHostPort(upstream.Listener.Addr().String())
+	dir := filepath.Join(t.TempDir(), port)
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: upstream.Certificate().Raw})
+	if err := os.WriteFile(filepath.Join(dir, "ca.pem"), cert, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "emulator_credentials"), []byte("[default]\naws_access_key_id=EMULATORONLY\naws_secret_access_key=only-synthetic\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }

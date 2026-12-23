@@ -91,11 +91,7 @@ func (f *Fixture) signOut(w http.ResponseWriter, r *http.Request) {
 		refused(w, http.StatusInternalServerError)
 		return
 	}
-	nonce := randomOpaque()
-	renderForm(w, postPage, struct {
-		saml.IdpAuthnRequestForm
-		Nonce string
-	}{form, nonce}, f.acsOrigin, nonce)
+	returnToApplication(w, form, form.RelayState != "", f.acsOrigin)
 }
 
 // Select exactly the implemented unsigned document inside the signed Redirect

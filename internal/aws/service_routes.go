@@ -75,6 +75,7 @@ var routeTargets = map[string]string{
 	"logs":                    "Logs_20140328.",
 	"secretsmanager":          "secretsmanager.",
 	"ssm":                     "AmazonSSM.",
+	"states":                  "AWSStepFunctions.",
 	"sqs":                     "AmazonSQS.",
 	"wafv2":                   "AWSWAF_20190729.",
 }
@@ -405,14 +406,17 @@ func routedRequest(r *http.Request, service string) (string, bool) {
 	}
 	media, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
 	if prefix := routeTargets[service]; prefix != "" {
-		version := "1.1"
-		if service == "dynamodb" || service == "sqs" {
-			version = "1.0"
-		}
 		op, ok := strings.CutPrefix(target, prefix)
-		return "", ok && routeAction.MatchString(op) && media == "application/x-amz-json-"+version
+		return "", ok && routeAction.MatchString(op) && media == "application/x-amz-json-"+awsJSONVersion(service)
 	}
 	return "", routeVersions[service] != "" && target == "" && media == "application/x-www-form-urlencoded"
+}
+
+func awsJSONVersion(service string) string {
+	if service == "dynamodb" || service == "sqs" || service == "states" {
+		return "1.0"
+	}
+	return "1.1"
 }
 
 type localEmulator struct {
@@ -487,13 +491,13 @@ func openLocalEmulator(dir string) (*localEmulator, error) {
 		if err != nil || !info.Mode().IsRegular() || info.Size() > 64<<10 || (name == "emulator_credentials" && info.Mode().Perm()&0077 != 0) {
 			return nil, errors.New("expected a local AWS Emulator CA and private emulator_credentials")
 		}
-		f, err := root.Open(name)
+		f, err := root.OpenFile(name, os.O_RDONLY|openWithoutWaiting, 0)
 		if err != nil {
 			return nil, errors.New("cannot open local AWS Emulator input")
 		}
 		defer f.Close()
 		opened, err := f.Stat()
-		if err != nil || !os.SameFile(info, opened) {
+		if err != nil || !os.SameFile(info, opened) || opened.Mode() != info.Mode() {
 			return nil, errors.New("AWS Emulator configuration changed during startup")
 		}
 		data, err := io.ReadAll(io.LimitReader(f, 64<<10+1))
@@ -604,12 +608,22 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 			return routes.emulator.relay(ctx, r, s, &operator, payload, r.Body, r.ContentLength)
 		})
 	}
+	if slices.Contains(interpretedServices, s.service) {
+		held := &heldResponse{ResponseWriter: w}
+		defer held.send() // This runs after every release below.
+		w = held
+	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, relayedLimit(s.service)+1))
 	if err != nil || int64(len(body)) > relayedLimit(s.service) {
 		http.Error(w, "Invalid local request", 400)
 		return true
 	}
+	var stack url.Values
 	if s.service == "cloudformation" {
+		if stack, err = stackForm(body); err != nil {
+			cfnError(w, err)
+			return true
+		}
 		// A preparation or a composite stack can take longer than the server
 		// gives an answer.
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(cfnMutationWriteBudget))
@@ -619,11 +633,8 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	if s.service == "wafv2" && routes.stacks != nil && routes.stacks.edge && routes.stacks.serveEdge(wait, w, s.region, strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets["wafv2"]), body) {
 		return true
 	}
-	if s.service == "cloudformation" && routes.stacks != nil {
-		routes.expectRequests(s, body)
-		if routes.stacks.serve(r.Context(), w, routes.emulator, s.region, body) {
-			return true
-		}
+	if s.service == "cloudformation" && routes.stacks != nil && routes.stacks.serve(r.Context(), w, routes.emulator, s.region, body) {
+		return true
 	}
 	leave, err := routes.enterPools(ctx, s, r.Header.Values("X-Amz-Target"), body)
 	if busy := poolsBusy(""); errors.As(err, &busy) {
@@ -635,12 +646,11 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		return true
 	}
 	defer leave()
-	body, err = routes.complete(ctx, r, s, operator, body)
+	body, err = routes.complete(ctx, r, s, operator, stack, body)
 	if err != nil {
 		cfnError(w, err)
 		return true
 	}
-	routes.expectRequests(s, body)
 	return routes.finish(w, r, s, body, false, func() (*http.Response, error) {
 		return routes.emulator.relay(ctx, r, s, &operator, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 	})
@@ -689,39 +699,71 @@ func (routes *ServiceRoutes) enterPools(ctx context.Context, s sdkSignature, tar
 }
 
 // complete returns the request body with what the AWS Emulator needs and the
-// caller cannot know. It is the caller's own body in all other cases.
-func (routes *ServiceRoutes) complete(ctx context.Context, r *http.Request, s sdkSignature, caller signer, body []byte) ([]byte, error) {
+// caller cannot know. It is the caller's own body in all other cases. stack is
+// the form of a CloudFormation request.
+func (routes *ServiceRoutes) complete(ctx context.Context, r *http.Request, s sdkSignature, caller signer, stack url.Values, body []byte) ([]byte, error) {
 	switch {
 	case s.service == "cognito-idp":
 		return adaptAttributes(strings.TrimPrefix(r.Header.Get("X-Amz-Target"), routeTargets[s.service]), body), nil
 	case s.service == "cloudformation" && routes.channel != nil:
 		ctx, cancel := context.WithTimeout(ctx, provisionDeadline)
 		defer cancel()
-		return routes.prepareStack(ctx, caller, s.region, body)
+		return routes.prepareStack(ctx, caller, s.region, stack, body)
 	}
 	return body, nil
 }
 
-// prepareStack returns the body to send for a CloudFormation request. Without
-// a type for Tenka, it only refuses an update that would undo what Tenka did
-// for the stack under an earlier policy.
-func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, region string, body []byte) ([]byte, error) {
+// prepareStack returns the body to send for a CloudFormation request, and gets
+// ready for what the stack will ask of Tenka. Without a type for Tenka, it adds
+// nothing to a template. It then refuses an update that would undo what Tenka
+// did for the stack under an earlier policy.
+func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, region string, form url.Values, body []byte) ([]byte, error) {
+	var template []byte
 	if routes.provisioner != nil {
-		return routes.provisioner.prepare(ctx, caller, region, body)
+		var err error
+		if body, template, err = routes.provisioner.prepare(ctx, caller, region, form, body); err != nil {
+			return nil, err
+		}
+	} else if err := routes.emulator.guardUpdate(ctx, caller, region, form); err != nil {
+		return nil, ssmFailure{"ValidationError", err.Error()}
 	}
-	if err := routes.emulator.guardUpdate(ctx, caller, region, body); err != nil {
+	if err := routes.channel.expect(ctx, region, form, template); err != nil {
 		return nil, ssmFailure{"ValidationError", err.Error()}
 	}
 	return body, nil
 }
 
-// expectRequests starts reading the provisioning queue of a region if a call
-// can end a resource of a stack there. It does not wait for the answer to the
-// call: the answer can get lost, and the stack still waits for its resource. A
-// call that Tenka refuses changes no stack.
-func (routes *ServiceRoutes) expectRequests(s sdkSignature, body []byte) {
-	if s.service == "cloudformation" && routes.channel != nil && stackChanges[queryAction(body)] {
-		routes.channel.drain(s.region)
+// heldResponse keeps an answer until send. A client can read as slowly as it
+// likes, so no gate may be held while an answer is written to it. The other
+// services need no gate, and their answers can be too large to keep.
+type heldResponse struct {
+	http.ResponseWriter
+	status int
+	body   bytes.Buffer
+}
+
+func (h *heldResponse) WriteHeader(status int) {
+	if h.status == 0 {
+		h.status = status
+	}
+}
+
+func (h *heldResponse) Write(data []byte) (int, error) {
+	h.WriteHeader(http.StatusOK)
+	return h.body.Write(data)
+}
+
+// FlushError sends nothing yet, and keeps Unwrap from sending the header.
+func (h *heldResponse) FlushError() error { return nil }
+
+// Unwrap gives a ResponseController the deadlines of the connection.
+func (h *heldResponse) Unwrap() http.ResponseWriter { return h.ResponseWriter }
+
+// send writes the answer, if there is one.
+func (h *heldResponse) send() {
+	if h.status != 0 {
+		h.ResponseWriter.WriteHeader(h.status)
+		_, _ = h.ResponseWriter.Write(h.body.Bytes())
 	}
 }
 
@@ -809,6 +851,9 @@ func (e *localEmulator) invoke(ctx context.Context, region, service, method, pat
 }
 
 func (e *localEmulator) sendAs(ctx context.Context, as signer, s sdkSignature, method, path, query string, headers http.Header, body []byte) (*http.Response, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err // The key signs nothing after the end of its grant.
+	}
 	endpoint := url.URL{Scheme: "https", Host: e.host, Path: path, RawQuery: query}
 	if s.service == "s3" {
 		// Amazon S3 signs a path in which every reserved character is escaped.

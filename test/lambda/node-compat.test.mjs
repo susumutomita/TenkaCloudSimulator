@@ -5,6 +5,8 @@ import {getEventListeners} from "node:events";
 import {createRequire} from "node:module";
 import {setTimeout as sleep} from "node:timers/promises";
 import test from "node:test";
+import {setFlagsFromString} from "node:v8";
+import {runInNewContext} from "node:vm";
 
 const require = createRequire(import.meta.url);
 const path = "../../internal/aws/provision/node_compat.cjs";
@@ -54,8 +56,14 @@ test("encodes text into a buffer like Node.js", () => {
       assert.deepEqual(actual, expected, `${text} in ${size}`);
     }
   }
-  for (const source of [undefined, 1, null]) assert.throws(() => encoder.encodeInto(source, new Uint8Array(4)), TypeError);
-  for (const destination of [[], new Uint16Array(4), new ArrayBuffer(4), undefined]) assert.throws(() => encoder.encodeInto("x", destination), TypeError);
+  for (const source of [undefined, 1, null, new String("hello"), {toWellFormed: () => "x"}]) {
+    assert.throws(() => encoder.encodeInto(source, new Uint8Array(4)), TypeError);
+    assert.throws(() => native.encodeInto.call(encoder, source, new Uint8Array(4)), TypeError);
+  }
+  for (const destination of [[], {}, new Uint16Array(4), new ArrayBuffer(4), undefined]) assert.throws(() => encoder.encodeInto("x", destination), TypeError);
+  const foreign = runInNewContext("new Uint8Array(8)");
+  assert.deepEqual({...encoder.encodeInto("Hi", foreign)}, {read: 2, written: 2});
+  assert.deepEqual([...foreign.subarray(0, 3)], [72, 105, 0]);
 });
 
 test("signs like Node.js", () => {
@@ -138,8 +146,84 @@ test("finishes a signature once like Node.js", async () => {
   const signer = crypto.createSign("sha256").end("x");
   assert.throws(() => signer.write("y"), {code: "ERR_STREAM_WRITE_AFTER_END"});
   assert.throws(() => crypto.createSign("sha256").write("x", "utf8", () => {}), /does not support/);
-  assert.throws(() => crypto.createSign("sha256").end(() => {}), /does not support/);
+  for (const values of [[() => {}], ["x", () => {}], [null, () => {}], [undefined, () => {}], [null, "utf8", () => {}], ["x", "utf8", () => {}]]) {
+    assert.throws(() => crypto.createSign("sha256").end(...values), /does not support a callback/, String(values));
+    assert.throws(() => crypto.createSign("sha256").write(...values), /does not support a callback/, String(values));
+  }
   assert.throws(() => crypto.sign(undefined, "x", key), TypeError);
+});
+
+test("takes the usual names of a digest and refuses the others", () => {
+  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
+  for (const bits of [256, 384, 512]) {
+    const expected = native.sign(`sha${bits}`, Buffer.from("x"), key);
+    for (const name of [`sha${bits}`, `SHA${bits}`, `sha-${bits}`, `Sha-${bits}`, `rsa-sha${bits}`, `RSA-SHA${bits}`]) {
+      assert.deepEqual(crypto.sign(name, "x", key), expected, name);
+      assert.deepEqual(crypto.createSign(name).end("x").sign(key), expected, name);
+    }
+    // Node.js has no digest of these names either.
+    for (const name of [`RSA-SHA-${bits}`, `rsasha${bits}`, `sha_${bits}`]) {
+      assert.throws(() => native.createSign(name));
+      assert.throws(() => crypto.createSign(name), /does not support/, name);
+      assert.throws(() => crypto.sign(name, "x", key), /does not support/, name);
+    }
+  }
+  for (const name of [undefined, null, 1]) assert.throws(() => crypto.createSign(name), {code: "ERR_INVALID_ARG_TYPE"});
+});
+
+test("signs a text as Node.js reads it, on a runtime that reads it otherwise", () => {
+  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
+  // Like the runtime of the emulator, but with one wrong answer for all texts that it reads otherwise.
+  const otherwise = {utf8: /\p{Surrogate}/u, "utf-8": /\p{Surrogate}/u, ascii: /[^\0-\x7f]/, base64: /=./, base64url: /=./};
+  const {from} = Buffer;
+  for (const [text, encoding] of [["a\ud800", undefined], ["a\udc00", "UTF-8"], ["a\ud800", "bogus"], ["é€", "ASCII"], ["ab==cd", "base64"], ["ab==cd", "base64url"]]) {
+    const expected = native.createSign("sha256").update(text, encoding).sign(key);
+    const signer = crypto.createSign("sha256");
+    try {
+      Buffer.from = (value, name = "utf8", ...rest) => otherwise[String(name).toLowerCase()]?.test(value) ? from("wrong") : from(value, name, ...rest);
+      signer.update(text, encoding);
+    } finally {
+      Buffer.from = from;
+    }
+    assert.deepEqual(signer.sign(key), expected, `${encoding}`);
+  }
+});
+
+test("reads written text in the encoding of the stream like Node.js", () => {
+  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
+  const writes = [
+    signer => signer.end("é1"),
+    signer => { signer.write("é1"); },
+    signer => signer.update("é1"),
+    signer => signer.end("é1", "utf8"),
+    signer => signer.end("é1", ""),
+    signer => signer.end(Buffer.from("é1")),
+    signer => signer.end(null),
+    signer => signer.write(null),
+    ...["abc", "a", "abzz", "zz"].flatMap(text => ["hex", "HEX"].flatMap(encoding => [
+      signer => signer.update(text, encoding), signer => { signer.write(text, encoding); }, signer => signer.end(text, encoding),
+    ])),
+    signer => signer.update(Buffer.from("abc"), "hex"),
+    signer => signer.end(null, "bogus"),
+    signer => signer.end(undefined),
+    ...["buffer", "bogus", "UCS2", "latin1", "hex", 5].flatMap(encoding => [
+      signer => signer.update("é1", encoding), signer => { signer.write("é1", encoding); }, signer => signer.end("é1", encoding),
+    ]),
+  ];
+  const streams = [undefined, null, {}, "latin1", {defaultEncoding: null}, ...["latin1", "ucs2", "hex", "utf8", "buffer", "bogus", "", 5].map(defaultEncoding => ({defaultEncoding}))];
+  for (const options of streams) {
+    for (const write of writes) {
+      const [actual, expected] = [crypto, native].map(({createSign}) => outcome(() => {
+        const signer = createSign("sha256", options);
+        write(signer);
+        return signer.sign(key, "hex");
+      }));
+      assert.deepEqual(actual, expected, `${JSON.stringify(options)} ${write}`);
+    }
+  }
+  for (const name of ["decodeStrings", "objectMode", "write"]) {
+    assert.throws(() => crypto.createSign("sha256", {[name]: false}), new RegExp(`does not support the option ${name} of a signature stream`));
+  }
 });
 
 test("aborts after a timeout", async () => {
@@ -237,6 +321,11 @@ test("combines signals that keep their own state", () => {
     assert.deepEqual(seen, [["source", true, "first"], ["signal", true, "first"]]);
     assert.deepEqual([signal.aborted, signal.reason], [true, "first"]);
     assert.throws(() => signal.throwIfAborted(), error => error === "first");
+    const [third, fourth] = [new Controller(), new Controller()];
+    const frozen = Signal.any([third.signal, fourth.signal]);
+    Object.freeze(frozen);
+    fourth.abort("kept");
+    assert.deepEqual([fourth.signal.aborted, frozen.aborted, frozen.reason], [true, true, "kept"]);
   } finally {
     Object.assign(globalThis, original);
   }
@@ -263,6 +352,145 @@ test("follows a signal that aborts without a controller", async () => {
   assert.deepEqual([signal.aborted, signal.reason?.name], [true, "TimeoutError"]);
 });
 
+test("keeps the reason of a timeout of the runtime that aborted first", async () => {
+  // The listener runs before the combined signal hears of the timeout, and may stop the event.
+  for (const stops of [false, true]) {
+    for (const any of [AbortSignal.any, native.any.bind(AbortSignal)]) {
+      const [source, other] = [native.timeout.call(AbortSignal, 1), new AbortController()];
+      let signal;
+      const seen = new Promise(resolve => source.addEventListener("abort", event => {
+        if (stops) event.stopImmediatePropagation();
+        const before = [signal.aborted, signal.reason?.name];
+        other.abort("inner");
+        resolve([...before, signal.aborted, signal.reason?.name]);
+      }));
+      signal = any([source, other.signal]);
+      let calls = 0;
+      signal.addEventListener("abort", () => calls++);
+      assert.deepEqual(await Promise.race([seen, sleep(1000)]), [true, "TimeoutError", true, "TimeoutError"], `${stops}`);
+      await sleep(5);
+      assert.deepEqual([calls, signal.reason.name], [1, "TimeoutError"], `${stops}`);
+    }
+  }
+});
+
+test("stays live when a source only dispatches an abort event", async () => {
+  for (const any of [AbortSignal.any, native.any.bind(AbortSignal)]) {
+    const controller = new AbortController();
+    const signal = any([controller.signal]);
+    controller.signal.dispatchEvent(new Event("abort"));
+    await sleep(1);
+    assert.deepEqual([controller.signal.aborted, signal.aborted], [false, false]);
+    controller.abort("real");
+    assert.deepEqual([signal.aborted, signal.reason], [true, "real"]);
+  }
+  const [runtime, listened] = [native.timeout.call(AbortSignal, 20), []];
+  const signal = AbortSignal.any([runtime]);
+  runtime.addEventListener("abort", event => listened.push(event.type));
+  signal.onabort = () => listened.push("combined");
+  runtime.dispatchEvent(new Event("abort"));
+  await sleep(60);
+  assert.deepEqual([signal.aborted, signal.reason.name], [true, "TimeoutError"]);
+  // The dispatched event reaches only the listeners of the source.
+  assert.deepEqual(listened, ["abort", "abort", "combined"]);
+});
+
+test("aborts a source whose combined signal takes no new property", () => {
+  for (const seal of [Object.preventExtensions, Object.seal]) {
+    for (const any of [AbortSignal.any, native.any.bind(AbortSignal)]) {
+      const controller = new AbortController();
+      const signal = any([controller.signal]);
+      seal(signal);
+      controller.abort("ok");
+      assert.deepEqual([controller.signal.aborted, signal.aborted, signal.reason], [true, true, "ok"], seal.name);
+      assert.throws(() => signal.throwIfAborted(), error => error === "ok");
+    }
+  }
+});
+
+test("discards an unheard combined signal of a live source", async () => {
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc");
+  const source = new AbortController();
+  const calls = [];
+  const dropped = Array.from({length: 20}, () => new WeakRef(AbortSignal.any([source.signal])));
+  // A combined signal stays while it has a listener.
+  const heard = (name, listen) => {
+    listen(AbortSignal.any([source.signal]), () => calls.push(name));
+  };
+  heard("listener", (signal, listener) => signal.addEventListener("abort", listener));
+  heard("onabort", (signal, listener) => { signal.onabort = listener; });
+  // A removal counts, whatever the signal in its options says.
+  heard("removed with options", (signal, listener) => {
+    signal.addEventListener("abort", listener);
+    signal.removeEventListener("abort", listener, {signal: AbortSignal.abort()});
+    dropped.push(new WeakRef(signal));
+  });
+  heard("removed", (signal, listener) => {
+    signal.addEventListener("abort", listener);
+    signal.removeEventListener("abort", listener);
+    dropped.push(new WeakRef(signal));
+  });
+  for (let turn = 0; turn < 3; turn++) {
+    await sleep(1);
+    gc();
+  }
+  assert.deepEqual(dropped.map(ref => ref.deref()).filter(Boolean), []);
+  assert.equal(getEventListeners(source.signal, "abort").length, 1);
+  // A source that no combined signal follows any more is not listened to.
+  const alone = new AbortController();
+  AbortSignal.any([alone.signal]);
+  for (let turn = 0; turn < 3; turn++) {
+    await sleep(1);
+    gc();
+  }
+  assert.equal(getEventListeners(alone.signal, "abort").length, 0);
+  source.abort("late");
+  assert.deepEqual(calls, ["listener", "onabort"]);
+  assert.equal(getEventListeners(source.signal, "abort").length, 0);
+});
+
+test("collects what nothing else refers to like Node.js", async () => {
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc");
+  const collected = async refs => {
+    for (let turn = 0; turn < 8; turn++) {
+      await sleep(1);
+      gc();
+    }
+    return refs.map(ref => ref.deref() === undefined);
+  };
+  // Each case returns weak references and what stays referred to.
+  const cases = {
+    "a listened signal that is dropped with its source": any => {
+      const [source, listener] = [new AbortController().signal, () => {}];
+      const signal = any([source]);
+      signal.addEventListener("abort", listener);
+      return {refs: [signal, source, listener].map(one => new WeakRef(one))};
+    },
+    "a listener whose own signal has aborted": any => {
+      const [source, listener] = [new AbortController(), () => {}];
+      const signal = any([source.signal]);
+      signal.addEventListener("abort", listener, {signal: AbortSignal.abort()});
+      return {kept: source, refs: [signal, listener].map(one => new WeakRef(one))};
+    },
+    "a once listener of a signal that has fired": any => {
+      const [source, listener] = [new AbortController(), () => {}];
+      const signal = any([source.signal]);
+      signal.addEventListener("abort", listener, {once: true});
+      source.abort();
+      return {kept: signal, refs: [new WeakRef(listener)]};
+    },
+  };
+  for (const [name, make] of Object.entries(cases)) {
+    for (const any of [AbortSignal.any, native.any.bind(AbortSignal)]) {
+      const {kept, refs} = make(any);
+      assert.deepEqual(await collected(refs), refs.map(() => true), name);
+      assert.ok(kept !== null);
+    }
+  }
+});
+
 test("gives a controller without a reason the reason of Node.js", () => {
   const controller = new AbortController();
   const signal = AbortSignal.any([controller.signal]);
@@ -279,6 +507,39 @@ test("combines only signals", () => {
   }
   assert.throws(() => AbortSignal.any([{aborted: true, reason: 1}]), TypeError); // Node.js 22 accepts it.
   assert.equal(AbortSignal.any(new Set([AbortSignal.abort("set")])).reason, "set");
+});
+
+test("keeps the properties of a combined signal as Node.js has them", () => {
+  for (const any of [AbortSignal.any, native.any.bind(AbortSignal)]) {
+    const signal = any([new AbortController().signal]);
+    assert.throws(() => { signal.aborted = true; }, TypeError);
+    assert.throws(() => { signal.reason = "set"; }, TypeError);
+    assert.deepEqual([signal.aborted, signal.reason], [false, undefined]);
+    assert.equal(signal.throwIfAborted, any([]).throwIfAborted);
+    assert.throws(() => signal.throwIfAborted.call(AbortSignal.abort("other")), error => error === "other");
+    signal.throwIfAborted = () => "set";
+    assert.equal(signal.throwIfAborted(), "set");
+  }
+});
+
+test("reads the items of a sequence like Node.js", () => {
+  // The error and the number of reads of an iterator that gives these items and then throws.
+  const read = (any, items) => {
+    let [reads, closed] = [0, 0];
+    const next = () => {
+      if (reads === items.length) throw new Error(`read ${++reads}`);
+      return {value: items[reads++], done: false};
+    };
+    const result = outcome(() => any({[Symbol.iterator]: () => ({next, return: () => ({done: true, value: closed++})})}));
+    return [result, reads, closed];
+  };
+  const live = new AbortController().signal;
+  for (const items of [[1], [live, 1], [AbortSignal.abort("a"), null], [AbortSignal.abort("a")], []]) {
+    assert.deepEqual(read(AbortSignal.any, items), read(native.any.bind(AbortSignal), items), String(items.length));
+  }
+  for (const value of ["", 7, true, {[Symbol.iterator]: 1}]) {
+    assert.deepEqual(outcome(() => AbortSignal.any(value)), outcome(() => native.any.call(AbortSignal, value)), String(value));
+  }
 });
 
 test("follows a signal whose listeners stop the event", () => {

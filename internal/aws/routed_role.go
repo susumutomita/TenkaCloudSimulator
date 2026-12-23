@@ -126,6 +126,9 @@ func (g *emulatorRoleGrants) remember(request, response []byte, limited bool, no
 	}
 	key, token := c.AccessKeyId[0], c.SessionToken[0]
 	exp, err := time.Parse(time.RFC3339Nano, c.Expiration[0])
+	if g.keep && (len(c.SecretAccessKey) != 1 || c.SecretAccessKey[0] == "") {
+		return false // Every request for a stack would fail.
+	}
 	if err != nil || !exp.After(now) || exp.After(now.Add(12*time.Hour+time.Minute)) ||
 		len(key) < 8 || len(key) > 128 || strings.HasPrefix(key, "TCSIM") ||
 		len(token) < 8 || len(token) > 16384 {
@@ -149,7 +152,7 @@ func (g *emulatorRoleGrants) remember(request, response []byte, limited bool, no
 	if g.grants == nil {
 		g.grants = map[[32]byte]roleGrant{}
 	}
-	if g.keep && len(c.SecretAccessKey) == 1 {
+	if g.keep {
 		grant.secret = c.SecretAccessKey[0]
 		time.AfterFunc(exp.Sub(now), func() {
 			g.mu.Lock()
@@ -220,6 +223,9 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			return routes.emulator.relay(ctx, r, sig, nil, "", r.Body, r.ContentLength)
 		})
 	}
+	held := &heldResponse{ResponseWriter: w}
+	defer held.send() // This runs after every release below.
+	w = held
 	body, err := io.ReadAll(io.LimitReader(r.Body, relayedLimit(sig.service)+1))
 	if err != nil || int64(len(body)) > relayedLimit(sig.service) {
 		return deny()
@@ -232,7 +238,17 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	if !verified && (grant.secret != "" || prepares) {
 		return deny()
 	}
+	// Every later step for the role ends with the grant: a wait, a preparation, a
+	// signature and the call itself.
+	granted, expire := context.WithDeadline(ctx, grant.until)
+	defer expire()
+	ctx, r = granted, r.WithContext(granted)
+	var stack url.Values
 	if sig.service == "cloudformation" {
+		if stack, err = stackForm(body); err != nil {
+			cfnError(w, err)
+			return true
+		}
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(cfnMutationWriteBudget))
 	}
 	if routes.stacks != nil {
@@ -258,22 +274,15 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	defer leave()
 	var as *signer
 	if verified {
-		// Every request that the role's key signs ends with the grant.
-		granted, expire := context.WithDeadline(ctx, grant.until)
-		defer expire()
-		completed, err := routes.complete(granted, r, sig, grant.signer, body)
+		completed, err := routes.complete(ctx, r, sig, grant.signer, stack, body)
 		if err != nil {
 			cfnError(w, err)
 			return true
 		}
 		if !bytes.Equal(completed, body) {
-			if granted.Err() != nil {
-				return deny()
-			}
-			ctx, body, as = granted, completed, &grant.signer
+			body, as = completed, &grant.signer
 		}
 	}
-	routes.expectRequests(sig, body)
 	return routes.finish(w, r, sig, body, grant.limited, func() (*http.Response, error) {
 		return routes.emulator.relay(ctx, r, sig, as, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 	})
@@ -284,14 +293,9 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 func (rs *routedStacks) reserved(ctx context.Context, service, region string, body []byte) (bool, error) {
 	switch service {
 	case "cloudformation":
-		fields, err := url.ParseQuery(string(body))
+		fields, err := stackForm(body)
 		if err != nil {
 			return true, nil
-		}
-		for _, values := range fields {
-			if len(values) != 1 {
-				return true, nil
-			}
 		}
 		release, err := rs.mu.read(ctx)
 		if err != nil {

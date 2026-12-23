@@ -39,59 +39,188 @@ add(AbortSignal, "abort", reason => {
   return controller.signal;
 });
 
-// Signals that follow others have the order of the DOM standard: they are
-// aborted, with the reason of the first source, before a listener of that
-// source runs, and their own listeners run after those of the source.
-const followers = new WeakMap(); // The signals that follow a signal.
-const origins = new WeakMap(); // The signals that such a signal follows.
+// A combined signal is aborted when one of its sources has aborted = true, and
+// it has the reason of the source that aborted first. Its state is kept here.
+// The accessors are added while the signal is new, so nothing that a function
+// does to the signal later can interrupt the abort of a source. As in the DOM
+// standard, it is aborted before a listener of that source runs, and its own
+// listeners run after those of a source that a controller aborts.
+//
+// Who keeps whom alive: a combined signal keeps its sources, to read which one
+// aborted. A source keeps a combined signal only while that one has an abort
+// listener and has not aborted. The registry holds both weakly, so this layer
+// keeps neither once nothing else refers to them.
+const combined = new WeakMap(); // The state of a combined signal.
+const followed = new WeakMap(); // What follows a signal.
 const {abort} = AbortController.prototype;
-const follow = sources => {
+const {throwIfAborted} = AbortSignal.prototype;
+const {addAbortListener} = require("node:events"); // Its listeners cannot be stopped.
+const Ref = globalThis.WeakRef ?? class { constructor(value) { this.value = value; } deref() { return this.value; } };
+const collected = globalThis.FinalizationRegistry && new FinalizationRegistry(({source, ref}) => {
+  const alive = source.deref();
+  if (alive) forget(alive, ref);
+});
+
+function listen(source, listener) {
+  if (!addAbortListener) {
+    source.addEventListener("abort", listener);
+    return () => source.removeEventListener("abort", listener);
+  }
+  const disposable = addAbortListener(source, listener);
+  return () => disposable[Symbol.dispose ?? Symbol.for("nodejs.dispose")]();
+}
+
+const states = record => [...record.refs].map(ref => combined.get(ref.deref())).filter(Boolean);
+
+// A source that the runtime aborted has its state before anybody is told.
+function check(state) {
+  if (!state.done) {
+    const first = state.sources.find(source => source.aborted);
+    if (first) Object.assign(state, {done: true, reason: first.reason});
+  }
+  return state.done;
+}
+
+function follow(source, ref, signal) {
+  let record = followed.get(source);
+  if (!record) {
+    // Signals are held weakly, and strongly only while they have a listener.
+    record = {refs: new Set(), held: new Set()};
+    const heard = () => {
+      // An event of this name does not abort a signal.
+      if (!source.aborted) return void queueMicrotask(() => {
+        if (followed.get(source) !== record) return;
+        record.stop();
+        record.stop = listen(source, heard);
+      });
+      for (const state of states(record)) if (check(state) && !state.claimed) fire(state);
+    };
+    record.stop = listen(source, heard);
+    followed.set(source, record);
+  }
+  record.refs.add(ref);
+  collected?.register(signal, {source: new Ref(source), ref}, ref);
+}
+
+function forget(source, ref) {
+  const record = followed.get(source);
+  if (!record?.refs.delete(ref) || record.refs.size > 0) return;
+  record.stop();
+  followed.delete(source);
+}
+
+function fire(state) {
+  if (state.fired) return;
+  state.fired = true; // The signal now reads what its controller sets.
+  const signal = state.controller.signal;
+  for (const source of state.sources) {
+    followed.get(source)?.held.delete(signal);
+    forget(source, state.ref);
+  }
+  collected?.unregister(state.ref);
+  state.listeners.clear(); // It aborts only once, so they keep nothing alive.
+  abort.call(state.controller, state.reason);
+}
+
+// Replaces a property of a new signal. The runtime can keep it in the signal
+// itself or in its prototype. It stays as writable as it was.
+function shadow(signal, name, read, written) {
+  let owner = signal;
+  while (!Object.getOwnPropertyDescriptor(owner, name)) owner = Object.getPrototypeOf(owner);
+  const found = Object.getOwnPropertyDescriptor(owner, name);
+  let stored = found.value;
+  const original = found.get ? () => found.get.call(signal) : () => stored;
+  const write = value => {
+    if (found.set) found.set.call(signal, value);
+    else stored = value;
+    written?.(value);
+  };
+  Object.defineProperty(signal, name, {
+    configurable: true,
+    enumerable: owner === signal && found.enumerable,
+    get: () => read(original),
+    set: found.set || found.writable ? write : undefined,
+  });
+}
+
+// Whether a signal has aborted and its controller has not set it yet.
+const pending = state => !state.fired && check(state);
+
+// The one method of all combined signals, so it is the same at each read.
+function throwPending() {
+  const state = combined.get(this);
+  if (state && pending(state)) throw state.reason;
+  return throwIfAborted.call(this);
+}
+
+function combine(sources) {
   const controller = new AbortController();
   const {signal} = controller;
-  const origin = new Set(sources.flatMap(source => origins.get(source) ?? source));
-  const listeners = new Map();
-  const follower = {
-    settle(reason) {
-      for (const [source, listener] of listeners) {
-        followers.get(source).delete(follower);
-        source.removeEventListener("abort", listener);
-      }
-      const values = {aborted: true, reason, throwIfAborted: () => { throw reason; }};
-      for (const [name, value] of Object.entries(values)) Object.defineProperty(signal, name, {value, configurable: true});
-    },
-    fire(reason) {
-      for (const name of ["aborted", "reason", "throwIfAborted"]) delete signal[name];
-      abort.call(controller, reason);
-    },
+  const state = {controller, ref: new Ref(signal), listeners: new Map(), sources: [...new Set(sources.flatMap(source => combined.get(source)?.sources ?? source))]};
+  combined.set(signal, state);
+  shadow(signal, "aborted", original => pending(state) || original());
+  shadow(signal, "reason", original => pending(state) ? state.reason : original());
+  Object.defineProperty(signal, "throwIfAborted", {configurable: true, writable: true, value: throwPending});
+
+  const {listeners} = state; // Each listener with its capture flags.
+  const hold = () => {
+    for (const source of state.fired ? [] : state.sources) {
+      followed.get(source)?.held[listeners.size > 0 ? "add" : "delete"](signal);
+    }
   };
-  for (const source of origin) {
-    if (!followers.has(source)) followers.set(source, new Set());
-    followers.get(source).add(follower);
-    // A signal that the runtime aborts without a controller still has its event.
-    listeners.set(source, () => { follower.settle(source.reason); follower.fire(source.reason); });
-    source.addEventListener("abort", listeners.get(source));
+  const note = (type, listener, options, added) => {
+    // The runtime adds no listener whose own signal has aborted.
+    if (`${type}` !== "abort" || !listener || (added && options?.signal?.aborted)) return;
+    const flags = listeners.get(listener) ?? new Set();
+    flags[added ? "add" : "delete"](Boolean(typeof options === "boolean" ? options : options?.capture));
+    if (flags.size > 0) listeners.set(listener, flags);
+    else listeners.delete(listener);
+    hold();
+  };
+  for (const [name, added] of [["addEventListener", true], ["removeEventListener", false]]) {
+    const method = signal[name];
+    Object.defineProperty(signal, name, {configurable: true, writable: true, value(type, listener, options) {
+      method.call(this, type, listener, options);
+      note(type, listener, options, added);
+    }});
   }
-  origins.set(signal, [...origin]);
+  if ("onabort" in signal) {
+    shadow(signal, "onabort", original => original(), value => note("abort", "onabort", undefined, typeof value === "function"));
+  }
+
+  for (const source of state.sources) follow(source, state.ref, signal);
   return signal;
-};
+}
 
 if (AbortSignal.any === undefined) {
   AbortController.prototype.abort = function (reason = new DOMException("This operation was aborted", "AbortError")) {
-    const reached = this.signal.aborted ? [] : [...followers.get(this.signal) ?? []];
-    for (const follower of reached) follower.settle(reason);
+    const reached = [];
+    const record = !this.signal.aborted && followed.get(this.signal);
+    for (const state of record ? states(record) : []) {
+      if (check(state)) continue; // Another source aborted first.
+      Object.assign(state, {done: true, claimed: true, reason});
+      reached.push(state);
+    }
     try {
       abort.call(this, reason);
     } finally {
-      for (const follower of reached) follower.fire(reason);
+      for (const state of reached) fire(state);
     }
   };
 }
 add(AbortSignal, "any", signals => {
-  if (typeof signals?.[Symbol.iterator] !== "function") throw invalid("signals", "a sequence");
-  const sources = [...signals];
-  if (!sources.every(source => source instanceof AbortSignal)) throw invalid("signals", "a sequence of AbortSignal");
+  const method = Object(signals) === signals ? signals[Symbol.iterator] : undefined;
+  if (typeof method !== "function") throw invalid("signals", "a sequence");
+  const sources = [];
+  // Like Node.js, the first item that is no signal ends the reading, and the
+  // iterator is not closed.
+  const iterator = method.call(signals);
+  for (let step = iterator.next(); !step.done; step = iterator.next()) {
+    if (!(step.value instanceof AbortSignal)) throw invalid("signals", "a sequence of AbortSignal");
+    sources.push(step.value);
+  }
   const aborted = sources.find(source => source.aborted);
-  return aborted ? AbortSignal.abort(aborted.reason) : follow(sources);
+  return aborted ? AbortSignal.abort(aborted.reason) : combine(sources);
 });
 
 // Only an address that is no URL gives null. A value that is no text throws.
@@ -107,9 +236,13 @@ const parse = (...values) => {
 add(URL, "parse", (...values) => parse(...values));
 add(URL, "canParse", (...values) => parse(...values) !== null);
 
+// The type of a typed array, also of one from another realm.
+const typedArray = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
+
 // A bundled AWS SDK writes JSON requests with this method.
 add(TextEncoder.prototype, "encodeInto", function (source, destination) {
-  if (!(destination instanceof Uint8Array)) throw new TypeError('The "dest" argument must be an instance of Uint8Array');
+  if (typeof source !== "string") throw invalid("src", "of type string");
+  if (typedArray.call(destination) !== "Uint8Array") throw new TypeError('The "dest" argument must be an instance of Uint8Array');
   const bytes = this.encode(source.toWellFormed()); // The emulator's encoder keeps lone surrogates.
   let written = Math.min(bytes.length, destination.length);
   // Do not cut a character: step back to the first byte of the one that does not fit.
@@ -130,6 +263,14 @@ const digests = {
   sha512: "3051300d060960864801650304020305000440",
 };
 const unsupported = what => new Error(`The AWS Emulator's Lambda runtime does not support ${what}`);
+// The names of a digest that the layer takes, in any case.
+const names = new Map(Object.keys(digests).flatMap(hash => [hash, `rsa-${hash}`, hash.replace("sha", "sha-")].map(name => [name, hash])));
+function digest(algorithm) {
+  if (typeof algorithm !== "string") throw invalid("algorithm", "of type string");
+  const hash = names.get(algorithm.toLowerCase());
+  if (!hash) throw unsupported(`signatures with ${algorithm}`);
+  return hash;
+}
 const number = bytes => BigInt("0x" + (bytes.toString("hex") || "0"));
 
 function* elements(der) {
@@ -170,17 +311,24 @@ function power(base, exponent, modulus) {
   return result;
 }
 
+// Reads a text as Node.js does. The emulator reads lone surrogates, "ascii" and
+// text after a base64 "=" otherwise, so it gets a text that it reads the same.
+function decode(text, encoding) {
+  const name = Buffer.isEncoding(encoding) ? encoding.toLowerCase() : "utf8"; // Node.js reads an unknown one as UTF-8.
+  if (name === "utf8" || name === "utf-8") return Buffer.from(text.toWellFormed(), name);
+  if (name === "ascii") return Buffer.from(text, "latin1");
+  if (name.startsWith("base64")) return Buffer.from(text.split("=")[0], name);
+  return Buffer.from(text, name);
+}
+
 // The caller can change its buffer later.
 function copy(data, encoding) {
-  if (typeof data === "string") return Buffer.from(data, encoding);
+  if (typeof data === "string") return decode(data, encoding);
   if (!ArrayBuffer.isView(data)) throw invalid("data", "of type string or an instance of Buffer, TypedArray, or DataView");
   return Buffer.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
 }
 
-function sign(algorithm, data, input) {
-  if (typeof algorithm !== "string") throw invalid("algorithm", "of type string");
-  const name = String(algorithm).toLowerCase().replace(/^rsa-/, "").replace("sha-", "sha");
-  if (!Object.hasOwn(digests, name)) throw unsupported(`signatures with ${algorithm}`);
+function sign(name, data, input) {
   const key = rsaKey(input);
   const info = Buffer.concat([Buffer.from(digests[name], "hex"), crypto.createHash(name).update(data).digest()]);
   if (key.size < info.length + 11) throw unsupported("a key this short");
@@ -190,44 +338,70 @@ function sign(algorithm, data, input) {
   return Buffer.from((low + high * key.q).toString(16).padStart(key.size * 2, "0"), "hex");
 }
 
+const unknownEncoding = encoding => Object.assign(new TypeError(`Unknown encoding: ${encoding}`), {code: "ERR_UNKNOWN_ENCODING"});
+
+// Of the stream options, only the encoding of written text changes a signature.
+function writtenEncoding(options) {
+  if (typeof options !== "object" || options === null) return "utf8";
+  for (const name in options) {
+    if (name !== "defaultEncoding") throw unsupported(`the option ${name} of a signature stream`);
+  }
+  const encoding = options.defaultEncoding ?? "utf8";
+  if (!Buffer.isEncoding(encoding)) throw unknownEncoding(encoding);
+  return encoding;
+}
+
 add(crypto, "sign", (algorithm, data, key, callback) => {
   if (callback !== undefined && typeof callback !== "function") throw invalid("callback", "of type function");
-  const signature = sign(algorithm, copy(data), key);
+  const signature = sign(digest(algorithm), copy(data), key);
   if (callback === undefined) return signature;
   setTimeout(callback, 0, null, signature);
 });
-add(crypto, "createSign", algorithm => {
+add(crypto, "createSign", (algorithm, options) => {
+  const name = digest(algorithm);
+  const written = writtenEncoding(options);
   let parts = [];
   let ended = false;
   const state = () => {
     if (parts === undefined) throw Object.assign(new Error("Not initialised"), {code: "ERR_CRYPTO_INVALID_STATE"});
   };
-  const streamed = values => {
+  const take = (data, encoding) => {
+    state();
+    parts.push(copy(data, encoding));
+  };
+  // What `write` and `end` do with a chunk, apart from `update`.
+  const push = (values, last) => {
     if (values.some(value => typeof value === "function")) throw unsupported("a callback of a signature stream");
+    const [data, encoding] = values;
+    if (last && (data === undefined || data === null)) return; // `end` needs no chunk.
     if (ended) throw Object.assign(new Error("write after end"), {code: "ERR_STREAM_WRITE_AFTER_END"});
+    const chosen = encoding || written;
+    // "buffer" names the encoding of bytes, not of a text.
+    if (!Buffer.isEncoding(chosen) && (chosen !== "buffer" || typeof data === "string")) throw unknownEncoding(chosen);
+    if (data === null) throw Object.assign(new TypeError("May not write null values to stream"), {code: "ERR_STREAM_NULL_VALUES"});
+    take(data, chosen);
   };
   return {
     update(data, encoding) {
-      state();
-      parts.push(copy(data, encoding));
+      // Only `update` refuses half a byte. A stream drops it, like Node.js.
+      if (typeof data === "string" && data.length % 2 && `${encoding}`.toLowerCase() === "hex") {
+        throw Object.assign(new TypeError(`The argument 'encoding' is invalid for data of length ${data.length}`), {code: "ERR_INVALID_ARG_VALUE"});
+      }
+      take(data, encoding);
       return this;
     },
     write(...values) {
-      streamed(values);
-      this.update(...values);
+      push(values);
       return true;
     },
     end(...values) {
-      if (values[0] !== undefined) {
-        streamed(values);
-        this.update(...values);
-      }
+      push(values, true);
       ended = true;
       return this;
     },
     sign(key, encoding) {
       state();
-      const signature = sign(algorithm, Buffer.concat(parts), key);
+      const signature = sign(name, Buffer.concat(parts), key);
       parts = undefined;
       return encoding && encoding !== "buffer" ? signature.toString(encoding) : signature;
     },

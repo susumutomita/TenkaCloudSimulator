@@ -1,9 +1,11 @@
 """Draws cases at the borders of what pydantic-core accepts, for test_pydantic_core.py.
 
-Each function of GROUPS draws one case from a random.Random. It returns a text that shows the case, and a function
-that runs it. The drawing must not depend on the module, because both modules have to get the same cases.
+Each function of GROUPS draws one case from a random.Random. It returns a text that shows the case, a function that
+runs it and, if the case has something that the pure module lacks, the refusals that this permits. The drawing must not
+depend on the module, because both modules have to get the same cases. No object in a case shows its address, because a
+message can show a part of it.
 EVERY has the groups that are not drawn: each wrong value in each place of a schema, a configuration or a call.
-The pure module may refuse a case by the name of what it lacks, up to the part of the group that each table states."""
+The pure module may refuse a case only up to the part of the group that each table states."""
 import collections
 import copy
 import dataclasses
@@ -17,10 +19,11 @@ import types
 
 from pydantic_core import (
     ArgsKwargs, PydanticCustomError, PydanticKnownError, PydanticOmit, PydanticSerializationUnexpectedValue, PydanticUndefined, PydanticUseDefault, SchemaError, SchemaSerializer, SchemaValidator,
-    TzInfo, Url, ValidationError, from_json)
+    TzInfo, Url, ValidationError, from_json, to_json)
 import pydantic_written
+from pydantic._internal._schema_gather import _schema_gather
 from pydantic_core import core_schema as cs
-from pydantic_schemas import Letter, One, Record, Text, Word, is_endless
+from pydantic_schemas import TOO_DEEP, Letter, One, Record, Text, Word, is_endless, lacking, with_frames
 
 
 def chance(rng, part):
@@ -50,10 +53,16 @@ class Indexed:
     def __index__(self):
         return 3
 
+    def __repr__(self):
+        return 'Indexed()'
+
 
 class Floating:
     def __float__(self):
         return 2.5
+
+    def __repr__(self):
+        return 'Floating()'
 
 
 class Broken:
@@ -62,6 +71,9 @@ class Broken:
 
     def __eq__(self, other):
         raise ValueError('no comparison')
+
+    def __repr__(self):
+        return 'Broken()'
 
     __hash__ = object.__hash__
 
@@ -276,6 +288,8 @@ def iterators(rng):
     def run():
         try:
             return SchemaValidator(schema).validate_python(value), value.reads
+        except NotImplementedError:  # a refusal
+            raise
         except Exception as exc:
             return type(exc).__name__, str(exc), value.reads
 
@@ -360,14 +374,14 @@ def every_wrong_schema():
     """Each case with one wrong part, for the validators and for the serializers."""
     for kind, parts in SCHEMAS.items():
         for schema in every_spoiled({'type': kind, **parts}, WRONG):
-            yield f'validator {schema}', lambda: SchemaValidator(schema).validate_python({'a': 1})
+            yield f'validator {schema}', lambda: SchemaValidator(schema).validate_python({'a': 1}), lacking(schema)
     for kind, parts in pydantic_written.SCHEMAS.items():
         for schema in every_spoiled({'type': kind, **parts}, pydantic_written.WRONG):
-            yield f'serializer {ascii(schema)}', lambda: SchemaSerializer(schema).to_json({'a': 1})
+            yield f'serializer {ascii(schema)}', lambda: SchemaSerializer(schema).to_json({'a': 1}), lacking(schema)
     for parts in pydantic_written.SERIALIZATIONS:
         for part in every_spoiled(parts, pydantic_written.WRONG):
             schema = {'type': 'any', 'serialization': part}
-            yield f'serialization {ascii(schema)}', lambda: SchemaSerializer(schema).to_json({'a': 1})
+            yield f'serialization {ascii(schema)}', lambda: SchemaSerializer(schema).to_json({'a': 1}), lacking(schema)
 
 
 def every_wrong_setting():
@@ -381,18 +395,16 @@ def every_wrong_setting():
     for key in [*CONFIG, 'validation_error_cause', 'ser_json_bytes', 'val_temporal_unit', 'polymorphic_serialization', 'frozen', 'extra_behavior']:
         for value in [*WRONG, 'utf8', 'infer', Text('utf8')]:
             for schema, given in configured:
-                yield f'config {key} {value!r} {schema["type"]}', lambda: SchemaValidator(schema, {key: value}).validate_python(given)
+                yield f'config {key} {value!r} {schema["type"]}', lambda: SchemaValidator(schema, {key: value}).validate_python(given), lacking(schema, {key: value})
     for key in pydantic_written.CONFIGURED:
         for value in pydantic_written.WRONG:
-            yield f'serializer config {key} {ascii(value)}', lambda: SchemaSerializer(cs.any_schema(), {key: value}).to_json({'a': float('inf')})
+            yield (f'serializer config {key} {ascii(value)}', lambda: SchemaSerializer(cs.any_schema(), {key: value}).to_json({'a': float('inf')}),
+                   lacking({}, {key: value}))
     for key in pydantic_written.FLAGS:
         for value in pydantic_written.WRONG:
             for way in ('to_json', 'to_python', 'function'):
-                yield f'{way} {key} {ascii(value)}', lambda: pydantic_written.called(way, cs.dict_schema(), None, {'a': float('inf')}, {key: value})
-
-
-# The pure module knows few of the settings.
-EVERY = {'every wrong part': (every_wrong_schema, .04), 'every wrong setting': (every_wrong_setting, .4)}
+                yield (f'{way} {key} {ascii(value)}', lambda: pydantic_written.called(way, cs.dict_schema(), None, {'a': float('inf')}, {key: value}),
+                       pydantic_written.LACKING_FLAGS & {key})
 
 
 def drawn_schema(rng):
@@ -418,7 +430,7 @@ def wrong_schemas(rng):
         except SchemaError as exc:
             return title, 'SchemaError', str(exc)
 
-    return f'{schema} {config} {value!r}', run
+    return f'{schema} {config} {value!r}', run, lacking(schema, config)
 
 
 # JSON
@@ -444,7 +456,7 @@ def json_texts(rng):
     shown = f'{len(text)} {text!r:.80} {text!r:.80}' if len(text) < 300 else f'{len(text)} {text[:60]!r} {text[-60:]!r}'
     if chance(rng, .5):
         flags = options(rng, allow_inf_nan=[True, False, 1], cache_strings=['all', 'keys', 'none', True, False, 'some', None], allow_partial=[False, 'off', 'on', True, 'x', 1])
-        return f'from_json {flags} {shown}', lambda: from_json(text, **flags)
+        return f'from_json {flags} {shown}', lambda: from_json(text, **flags), [f'allow_partial={mode!r}' for mode in ('on', True) if flags.get('allow_partial') is mode]
     schema = rng.choice([cs.any_schema(), cs.int_schema(), cs.float_schema(), cs.str_schema(), cs.list_schema(cs.any_schema()), cs.dict_schema()])
     return f'validate_json {schema} {shown}', lambda: SchemaValidator(schema).validate_json(text)
 
@@ -687,33 +699,46 @@ def classes(rng):
 
 # URLs
 
+FOREIGN = ['xn--mnchen-3ya.de', 'www.XN--a', 'xn--', 'münchen.de', '３']  # hosts that need the rules for international names
+
+
 def urls(rng):
     scheme = rng.choice(['http', 'http', 'https', 'HTTPS', 'ws', 'ftp', 'foo', 'mailto', 'a+b', 'data', 'file', '1a', ''])
     host = rng.choice([
-        'example.com', 'EXAMPLE.com.', 'a_b.c', '1.2.3.4', '0x1234', '192.00.2.1', '1.2.3', '256', '1.2.3.256', '0x', '0x.', '08', '1.0x7f.1', '4294967296', '1..2', 'a.1', 'a.0x', '.',
-        '..', 'a..b', 'xn--mnchen-3ya.de', 'www.XN--a', 'xn--', 'münchen.de', 'a%20b', '%41b', 'a%2eb', '%zz', 'a b', '[::1]', '[1::2', 'a]b', '', 'localhost', "a'b", 'a{b', 'a|b', 'a<b',
-        '\x7f', '%31', 'a!b', '1.2.3.4.5', '00000000000000000001', '0x00000000000000001', '３'])
+        *FOREIGN, 'example.com', 'EXAMPLE.com.', 'a_b.c', '1.2.3.4', '0x1234', '192.00.2.1', '1.2.3', '256', '1.2.3.256', '0x', '0x.', '08', '1.0x7f.1', '4294967296', '1..2', 'a.1', 'a.0x', '.',
+        '..', 'a..b', 'a%20b', '%41b', 'a%2eb', '%zz', 'a b', '[::1]', '[1::2', 'a]b', '', 'localhost', "a'b", 'a{b', 'a|b', 'a<b',
+        '\x7f', '%31', 'a!b', '1.2.3.4.5', '00000000000000000001', '0x00000000000000001'])
     user = rng.choice(['', '', '', 'u@', 'u:p@', ':p@', 'u:@', ':@', '@', 'a@b@', 'a:b:c@', 'ü :/@', 'a%zz:;=@'])
     port = rng.choice(['', '', '', ':', ':80', ':443', ':0', ':65535', ':65536', ':080', ':x', ':8\\', ':21', ':00000000000000000001', ':8 '])
     path = rng.choice(['', '', '/', '/a/b', '/a/../b', '/../..', '/a/./b/.', '/%2e%2E/x', '/a/.%2e', '//x', '/a//../b', '/c:/../x', '/c|/..', '/a b"<>`{}', '/é/%zz', '\\x\\..\\y', '/a^|[]', 'x/y',
                        '/a\tb', '/.', '/..', '/.//a', "/'"])
     query = rng.choice(['', '', '', '?', '?a=1&b=%41+c&&d', "?q='é\"<>#", '?a b', '?%zz', '?a=b=c&=x', '?\\', '?\x01'])
     fragment = rng.choice(['', '', '', '#', '#f g', '#a#b', '#é`<', '#\x00', '#\\', '#%'])
-    text = scheme + rng.choice([':', '://', '://', '://', '://', ':/', ':///', ':\\\\', '']) + user + host + port + path + query + fragment
-    text = rng.choice([text] * 8 + [f' {text}\n', f'{text}\x00', text.replace('a', 'a\t', 1), ' ', ''])
+    start = rng.choice([':', '://', '://', '://', '://', ':/', ':///', ':\\\\', ''])
+    text = scheme + start + user + host + port + path + query + fragment
+    text = rng.choice([text] * 8 + [f' {text}\n', f'{text}\x00', text.replace('a', 'a\t', 1)])
     flags = options(rng, strict=[True], max_length=[5, 20], preserve_empty_path=[True], allowed_schemes=[['http', 'foo']])
-    given = rng.choice([text, text, text, text.encode(), Text(text), 5])
+    given = rng.choice([text, text, text, text.encode(), Text(text)])
+    lacks = ['IPv6 addresses in URLs'] if host[:1] == '[' else []
+
+    def foreign(*names):
+        return [f'the internationalized host name {name!r} in a URL' for name in names if name]
 
     def parts(url):
         return (str(url), repr(url), url.scheme, url.username, url.password, url.host, url.port, url.path, url.query, url.fragment, url.query_params(), url.unicode_string(),
                 url.unicode_host(), url == Url(str(url)), copy.deepcopy(url), pickle.loads(pickle.dumps(url)), bool(url))
 
-    if chance(rng, .3):
-        return f'Url {given!r}', lambda: parts(Url(given, **({'preserve_empty_path': True} if chance(rng, .2) else {})))
     if chance(rng, .2):
         built = {'scheme': scheme, 'host': host} | options(rng, username=['u', ''], password=['p:', ''], port=[80, 0, 65536], path=['p', '/p', ''], query=['q=1', ''], fragment=['f', ''])
-        return f'Url.build {built}', lambda: parts(Url.build(**built))
-    return f'{flags} {given!r}', lambda: parts(SchemaValidator(cs.url_schema(**flags)).validate_python(given))
+        return f'Url.build {built}', lambda: parts(Url.build(**built)), lacks + foreign(host in FOREIGN and host) + ["the URL scheme 'file'"] * (scheme == 'file')
+    lacks += foreign(host in FOREIGN and (f'{host}x' if path == 'x/y' and not port else host), user == 'ü :/@' and 'ü ', not user + host + port and path == '/é/%zz' and 'é')
+    lacks += ["the URL scheme 'file'"] * f'{scheme}{start}{user}{host}{port}'.startswith('file:')
+    if chance(rng, .15):
+        given, lacks = rng.choice([' ', '', 5]), []
+    if chance(rng, .4):
+        chosen = {'preserve_empty_path': True} if chance(rng, .2) else {}
+        return f'Url {given!r} {chosen}', lambda: parts(Url(given, **chosen)), lacks
+    return f'{flags} {given!r}', lambda: parts(SchemaValidator(cs.url_schema(**flags)).validate_python(given)), lacks
 
 
 # errors and small types
@@ -768,7 +793,7 @@ def errors(rng):
         return repr(error), error.errors(**flags), text, error.title, error.error_count(), repr(copied)
 
     named = [{**line, 'type': custom if isinstance(line['type'], PydanticCustomError) else line['type']} for line in lines]
-    return f'{title} {named} {mode} {hide} {flags} {indent}', shown
+    return f'title {title!r} {named} {mode} {hide} {flags} {indent}', shown, lacking({}, {'title': title}) if title == 5 else ()
 
 
 # patterns
@@ -778,32 +803,298 @@ def patterns(rng):
     plain = ['a', 'b', '1', ' ', 'é', '\\.', '.', '\\d', '\\w', '\\s', '\\S', '\\W', '\\D', '\\b', '^', '$', '[a-c]', '[^a]', '[\\w-]', '[^\\d]', '[0-9_]', '[é-ü]', '\\n', '_']
     odd = ['K', 'ſ', '\\B', '\\A', '\\z', '\\Z', '\\x41', '\\u{e9}', '\\pL', '\\p{Lu}', '[[:alpha:]]', '[a&&b]', '[]a]', '[a-', '[\\]]', '[-a]', '[a-c--b]', '\\1', '{', '\\q', '(']
 
+    drawn = []
+
+    def rare(part, choices, others):
+        """One of the choices, or one of the others, which the pure module may refuse."""
+        if chance(rng, part):
+            drawn.append(rng.choice(others))
+            return drawn[-1]
+        return rng.choice(choices)
+
+    def repeated():
+        item = rng.choice(plain)
+        if item in ('\\b', '^', '$'):
+            drawn.append(item)
+        return item + rare(.05, ['*', '+', '?', '{2}', '{1,2}', '*?', '+?', '??', '{2,}'], ['{,2}', '{2,1}', '++', '{', '**'])
+
     def part(depth):
-        if chance(rng, .03):
-            return rng.choice(odd)
         return rng.choice([
-            lambda: rng.choice(plain), lambda: rng.choice(plain),
-            lambda: '(' + (rng.choice(['', '?:', '?:', '?i:', '?P<n>', '?s-i:', '?m:']) if chance(rng, .95) else rng.choice(['?x: ', '?=', '?<n>', '?u:', '?'])) + joined(depth - 1) + ')'
-            if depth else 'a',
-            lambda: rng.choice(plain) + (rng.choice(['*', '+', '?', '{2}', '{1,2}', '*?', '+?', '??', '{2,}']) if chance(rng, .95) else rng.choice(['{,2}', '{2,1}', '++', '{', '**']))])()
+            lambda: rare(.06, plain, odd), lambda: rare(.06, plain, odd), repeated, lambda: 'a' if depth == 0 else
+            '(' + rare(.05, ['', '?:', '?:', '?i:', '?P<n>', '?s-i:', '?m:'], ['?x: ', '?=', '?<n>', '?u:', '?']) + joined(depth - 1) + ')'])()
 
     def joined(depth):
         return '|'.join(''.join(part(depth) for _ in range(rng.randint(1, 3))) for _ in range(rng.choice([1, 1, 1, 2])))
 
-    pattern = (rng.choice(['', '^', '(?i)', '(?s)', '(?m)']) if chance(rng, .97) else rng.choice(['(?x)', '(?-u)', '(?ii)', '(?i-i)'])) + joined(2) + rng.choice(['', '', '$'])
+    pattern = rare(.03, ['', '^', '(?i)', '(?s)', '(?m)'], ['(?x)', '(?-u)', '(?ii)', '(?i-i)']) + joined(2) + rng.choice(['', '', '$'])
     texts = [''.join(rng.choice('aabbAcéÉKkſs1_ \n.-٣\u212a') for _ in range(rng.randint(0, 6))) for _ in range(4)]
 
     def run():
         validator = SchemaValidator(cs.str_schema(pattern=pattern))
         return [validator.isinstance_python(text) for text in texts]
 
-    return f'{pattern!r} {texts}', run
+    return f'{pattern!r} {texts}', run, [f'the pattern {pattern!r}'] if drawn or pattern.count('<n>') > 1 else []
 
+
+# what a caller changes later
+
+SETTINGS = {'title': ['before', 'T'], 'str_to_lower': [True, False], 'str_strip_whitespace': [True, False], 'str_max_length': [1, 9], 'strict': [True, False],
+            'loc_by_alias': [False], 'hide_input_in_errors': [True], 'allow_inf_nan': [False], 'validate_default': [True]}
+
+
+def changed_settings(rng):
+    """The caller changes a configuration after it has made the validator. The rules stay, and a function sees the change."""
+    outer, inner = (rng.choice([None, {}, options(rng, **SETTINGS), options(rng, **SETTINGS)]) for _ in range(2))
+    field = cs.with_info_after_validator_function(shown_info, rng.choice([cs.str_schema(), cs.float_schema(), cs.int_schema(), composed_schema(rng, 1, [])]))
+    schema = rng.choice([
+        lambda: cs.typed_dict_schema({'a': cs.typed_dict_field(field)}, config=inner), lambda: cs.dataclass_schema(
+            One, cs.dataclass_args_schema('One', [cs.dataclass_field('a', field)]), ['a'], config=inner),
+        lambda: cs.model_schema(type('Drawn', (Base,), {'__slots__': ()}), cs.model_fields_schema({'a': cs.model_field(field)}), config=inner)])()
+    value, early = {'a': rng.choice([' AB', 'ab', 1.5, float('inf'), '3', composed_value(rng, 1)])}, chance(rng, .3)
+    change = rng.choice([dict.clear, lambda settings: settings.update(title='new', str_to_lower=True, strict=True)])
+    shown = f'{schema} {outer} {value!r} {early} {change.__name__}'
+
+    def run():
+        validator = SchemaValidator(schema, outer)
+        if early:
+            validator.title  # the pure module reads the configuration when it is needed
+        for settings in (outer, inner):
+            if settings is not None:
+                change(settings)
+        return validator.title, validator.validate_python(value), validator.validate_python(value)
+
+    return shown, run
+
+
+def emptied(part):
+    for item in [*part.values()] if isinstance(part, dict) else [*part] if isinstance(part, (list, tuple)) else ():
+        emptied(item)
+    if isinstance(part, (dict, list)):
+        part.clear()
+
+
+def emptied_schemas(rng):
+    """The caller empties every dict and every list of a schema after it has made a validator or a serializer."""
+    if chance(rng, .5):
+        schema, value = pydantic_written.serializer_schema(rng, 2), pydantic_written.value(rng, 1)
+        shown, made, use = pydantic_written.safe(value), SchemaSerializer, lambda serializer: serializer.to_python(value, mode='json')
+    else:
+        schema, value = composed_schema(rng, 2, []), composed_value(rng, 2)
+        shown, made, use = repr(value), SchemaValidator, lambda validator: (validator.title, validator.validate_python(value))
+    shown = f'{made.__name__} {ascii(schema)} {shown}'
+
+    def run():
+        built = made(schema)
+        emptied(schema)
+        return use(built)
+
+    return shown, run
+
+
+def decimal_settings(rng):
+    """The decimal context of the caller, which has no influence on the text of a float."""
+    signals = [decimal.FloatOperation, decimal.Inexact, decimal.Rounded, decimal.Subnormal, decimal.Overflow, decimal.InvalidOperation, decimal.Clamped]
+    context = decimal.Context(prec=rng.choice([1, 3, 28]), rounding=rng.choice([decimal.ROUND_UP, decimal.ROUND_HALF_EVEN, decimal.ROUND_DOWN]), Emin=rng.choice([0, -3, -999999]),
+                              Emax=rng.choice([0, 3, 999999]), capitals=rng.choice([0, 1]), clamp=rng.choice([0, 1]), traps=some(rng, signals, 0, 3))
+    exact = rng.choice([rng.uniform(-3, 3) * 10 ** rng.randint(-20, 20), (rng.getrandbits(53) | 1) * 2.0**rng.randint(-60, 20), 2.0**rng.randint(44, 56) + rng.randint(0, 64) / 8, 5e-324, 1e22,
+                        1.7e308, .5, -0.0])
+    text = rng.choice([decimal.Decimal('1.50'), decimal.Decimal('1E+30'), decimal.Decimal('-1e-30')])
+    limited = SchemaValidator(cs.float_schema(gt=exact)), SchemaValidator(cs.float_schema(multiple_of=abs(exact) or 1.0))
+
+    def invalid(validator):
+        try:
+            return validator.validate_python(-abs(exact) * 1.5)
+        except ValidationError as error:
+            return str(error), error.errors(), error.json()
+
+    name, run = rng.choice([
+        ('errors', lambda: [invalid(validator) for validator in limited]), ('complex', lambda: to_json([complex(1, exact), complex(exact), {complex(exact): exact}])),
+        ('message', lambda: PydanticKnownError('greater_than', {'gt': exact}).message()), ('decimal', lambda: to_json([text, {text: 1}])),
+        ('input', lambda: [SchemaValidator(schema).validate_python(text) for schema in (cs.float_schema(), cs.int_schema(), cs.any_schema())])])
+
+    def within():
+        with decimal.localcontext(context):
+            return run()
+
+    return f'{name} {exact!r} {text} {context}', within
+
+
+# the frames of the stack
+
+def few_frames(rng):
+    """A case of another group when few frames of the stack are left. The pure module gives the whole answer or refuses."""
+    name = rng.choice([name for name in GROUPS if name not in ('few frames', 'deep values')])
+    shown, run, *lacks = GROUPS[name][0](rng)
+    frames = rng.randint(8, 45)
+    return f'{frames} {name} {shown}', lambda: with_frames(frames, run), [TOO_DEEP, *(text for texts in lacks for text in texts)]
+
+
+class Linked(Base):
+    __slots__ = ()
+
+
+def inside(value, handler):
+    return handler(value)
+
+
+def deep_values(rng):
+    """Values that nest deeply, through each kind of part and each method."""
+    ref = cs.definition_reference_schema('part')
+    links = {
+        'typed-dict': (lambda: cs.typed_dict_schema({'n': cs.typed_dict_field(cs.nullable_schema(ref))}), lambda value: {'n': value}),
+        'list': (lambda: cs.list_schema(cs.nullable_schema(ref)), lambda value: [value]), 'dict': (lambda: cs.dict_schema(cs.str_schema(), cs.nullable_schema(ref)), lambda value: {'k': value}),
+        'model': (lambda: cs.model_schema(Linked, cs.model_fields_schema({'n': cs.model_field(cs.nullable_schema(ref))})), lambda value: {'n': value}),
+        'tuple': (lambda: cs.tuple_schema([cs.nullable_schema(ref)]), lambda value: [value]),
+        'union': (lambda: cs.nullable_schema(cs.union_schema([cs.int_schema(), cs.list_schema(ref)])), lambda value: [value]),
+        'wrap': (lambda: cs.no_info_wrap_validator_function(inside, cs.list_schema(cs.nullable_schema(ref))), lambda value: [value]),
+        'default': (lambda: cs.with_default_schema(cs.list_schema(cs.nullable_schema(ref)), default=5, on_error='default'), lambda value: [value])}
+    kind = rng.choice([*links])
+    make, link = links[kind]
+    depth, frames, way = rng.choice([3, 20, 60, 120, 180]), rng.choice([900, 900, 400, 150]), rng.choice(['json', 'python', 'isinstance', 'written', 'text', 'any', 'schema'])
+    value = rng.choice([None, None, 'x'])
+    for _ in range(depth):
+        value = link(value)
+
+    def run():
+        if way == 'schema':
+            schema = cs.any_schema()
+            for _ in range(depth):
+                schema = {'type': 'list', 'items_schema': schema}
+            return SchemaValidator(schema).validate_python([[1]]), SchemaSerializer(schema).to_json([[1]])
+        if way == 'any':
+            return from_json(json.dumps(value)) == value, to_json(value)
+        schema = cs.definitions_schema(ref, [{**make(), 'ref': 'part'}])
+        if way in ('written', 'text'):
+            given = SchemaValidator(schema).validate_json(json.dumps(value)) if depth < 60 else value
+            serializer = SchemaSerializer(schema)
+            return [serializer.to_json(given, warnings=False) if way == 'text' else serializer.to_python(given, warnings=False) for _ in range(2)]
+        validator = SchemaValidator(schema)
+        try:
+            return [validator.validate_json(json.dumps(value)) if way == 'json' else getattr(validator, f'{way.replace("python", "validate")}_python')(value) for _ in range(2)]
+        except ValidationError as error:
+            return error.errors(), str(error)
+
+    needed = 60 + 12 * depth  # the frames that the pure module needs at most
+    return f'{kind} {depth} {frames} {way}', lambda: with_frames(frames, run), [TOO_DEEP] if needed > frames else []
+
+
+def far(answer):
+    """A function that takes eight frames of the stack to find its answer."""
+    def step(left):
+        if left:
+            return step(left - 1)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    return lambda *_: step(6)
+
+
+def having(**answers):
+    """An object with these special methods. One without a text shows its class."""
+    methods = {name: far(answer) if answer is not None else None for name, answer in answers.items()}
+    return type('Having', (), {'__repr__': lambda self: 'Having()', **methods})()
+
+
+class Open(type):
+    __instancecheck__, __repr__ = far(True), far('open')
+
+
+class Named:
+    __name__, __call__ = property(far('named')), far(5)
+
+
+class Fields:
+    __dataclass_fields__ = property(far({}))
+
+
+class Told(ValueError):
+    __str__ = far('told')
+
+
+def first(value, handler):
+    return handler(value, having(__index__=0))
+
+
+class Slow(Shelf):
+    items = far([('a', 1)])
+
+
+def reading(items):
+    for item in items:
+        yield far(item)()
+
+
+class Stopping:
+    __repr__ = lambda self: 'Stopping()'
+
+    def __iter__(self):
+        yield 1
+        raise Told
+
+
+def every_depth():
+    """Calls that take an error for an answer about a value or a schema, with each small number of free frames."""
+    number, any_, field = cs.int_schema(), cs.any_schema(), cs.typed_dict_field
+    index, real, text, broken = having(__index__=1), having(__float__=2.5), having(__str__='told', __repr__='shown'), ValueError('no')
+    failing, typed = cs.no_info_plain_validator_function(far(broken)), cs.typed_dict_schema({'a': field(number)})
+    checks = [
+        (number, index), (number, text), (cs.float_schema(gt=1.0), real), (cs.float_schema(gt=9.5), real), (cs.bool_schema(), index), (cs.bool_schema(), real), (cs.bool_schema(), type('Odd', (type(index),), {'__float__': None})()),
+        (cs.literal_schema([Letter.X, 1]), Letter.X), (cs.literal_schema([having(__eq__=True, __hash__=None)]), text), (cs.literal_schema([1]), having(__eq__=True, __hash__=1)), (cs.literal_schema([having(__eq__=True, __hash__=1)]), 5),
+        (cs.enum_schema(Letter, list(Letter), sub_type='str'), 'x'), (cs.enum_schema(Letter, list(Letter)), 5),
+        (cs.model_fields_schema({'a': cs.model_field(number)}, from_attributes=True), having(__getattr__=5)), (cs.model_fields_schema({'c': cs.model_field(number)}, from_attributes=True), Guarded()),
+        (cs.typed_dict_schema({'a': field(number, validation_alias=['b', 'c'])}), {'b': having(__getitem__=5)}), (cs.dict_schema(), Slow({})), (cs.list_schema(number), lambda: reading([1, 'x'])),
+        (cs.set_schema(number), lambda: reading([1])), (cs.list_schema(number), Stopping()), (cs.set_schema(any_), [having(__hash__=1)]), (cs.list_schema(number), lambda: having(__iter__=iter([1]))),
+        (cs.list_schema(cs.with_default_schema(typed, on_error='omit')), [{'a': 1}]), (failing, None), (cs.no_info_plain_validator_function(far(Told())), None),
+        (cs.with_default_schema(failing, default=7, on_error='default'), None), (cs.with_default_schema(typed, default=7, on_error='default'), {'a': 1}),
+        (cs.with_default_schema(typed, default={'a': 1}, validate_default=True, on_error='omit'), PydanticUndefined),
+        (cs.union_schema([typed, cs.dict_schema()]), {'a': '1'}), (cs.union_schema([cs.lax_or_strict_schema(cs.str_schema(), cs.no_info_plain_validator_function(far('strict'))), any_]), 'x'),
+        (cs.union_schema([typed, cs.dict_schema()], mode='left_to_right'), {'a': '1'}), (cs.tagged_union_schema({'x': cs.typed_dict_schema({'t': field(any_)})}, 't'), {'t': 'x'}),
+        (cs.tagged_union_schema({Letter.X: any_, 2: any_}, far(Letter.X)), 1), (cs.str_schema(pattern='^a+$'), 'aa'), (cs.dict_schema(number, number), {text: 1}),
+        (cs.model_schema(Linked, cs.model_fields_schema({'a': cs.model_field(number)})), {'a': '1'}), (cs.is_instance_schema(Open('Open', (), {})), 'x'), (cs.url_schema(), 'http://a.test/b?c#d')]
+    writes = [
+        (any_, [1.5, {'a': (1, None, Letter.X)}, 1.5j, decimal.Decimal('1.5'), datetime.timedelta(1), fractions.Fraction(1, 2)]), (any_, having(__getattr__=AttributeError('no'))), (cs.float_schema(), 1.5),
+        (cs.float_schema(), 'x'), (cs.float_schema(), real), (number, 5), (number, index), (number, text), (cs.union_schema([cs.literal_schema([1, 2]), cs.str_schema()]), index), (any_, Fields()), (any_, Open('Open', (), {})()),
+        (cs.list_schema(number, serialization=cs.wrap_serializer_function_ser_schema(first)), [[1, 2]]), (cs.enum_schema(Letter, list(Letter)), Letter.X), (cs.literal_schema([Letter.X, 1]), Letter.X),
+        (cs.dict_schema(number, cs.float_schema()), {1: 2.5}), (cs.any_schema(serialization=cs.plain_serializer_function_ser_schema(far(1))), 1),
+        (cs.int_schema(serialization=cs.wrap_serializer_function_ser_schema(inside)), 5), (cs.tuple_schema([number, number], variadic_item_index=0), (1, 2)),
+        (cs.any_schema(serialization=cs.to_string_ser_schema()), text), (cs.tagged_union_schema({'x': cs.typed_dict_schema({'t': field(any_)}), 'y': cs.typed_dict_schema({'t': field(any_)})}, far('x')), {'t': 1}),
+        (cs.union_schema([cs.model_schema(Base, cs.model_fields_schema({'a': cs.model_field(number)})), typed]), {'a': 1}),
+        (cs.union_schema([cs.any_schema(serialization=cs.plain_serializer_function_ser_schema(far(1))), number]), 5)]
+    held = having(__hash__=1)
+    calls = {
+        'title': lambda: SchemaValidator(cs.no_info_plain_validator_function(Named())).title, 'default': lambda: SchemaValidator(cs.with_default_schema(any_, default=held)).get_default_value().value is held,
+        'to_json unknown': lambda: to_json([text, {text: 1}], serialize_unknown=True), 'to_json contains': lambda: to_json({'a': 1, 'b': 2}, exclude=having(__contains__=False)),
+        'to_json index': lambda: to_json([1, 2], exclude={having(__mod__=0, __hash__=1): True}), 'from_json': lambda: from_json('{"a": [1, {"b": "\\ud83d"}]}'),
+        'gather': lambda: _schema_gather.gather_schemas_for_cleaning(cs.list_schema(cs.list_schema(cs.definition_reference_schema('a'))), {'a': cs.set_schema(ref='a')}),
+        'known text': lambda: PydanticKnownError('value_error', {'error': text}).message(), 'url': lambda: str(Url('http://a.test/b')), 'known': lambda: PydanticKnownError('too_short', {'field_type': 'L', 'min_length': index, 'actual_length': 1}).message(),
+        'custom': lambda: str(PydanticCustomError('mine', 'not {x}', {'x': text}))}
+    calls = [*calls.items()]
+    for schema, given in checks:
+        built, value = SchemaValidator(schema), given if isinstance(given, types.FunctionType) else lambda given=given: given
+        calls += [(f'validate {schema} {given!r}', lambda built=built, value=value: built.validate_python(value())), (f'ask {schema} {given!r}', lambda built=built, value=value: built.isinstance_python(value())),
+                  (f'build {schema} {given!r}', lambda schema=schema, value=value: SchemaValidator(schema).validate_python(value()))]
+        try:
+            built.validate_python(value())
+        except ValidationError as error:
+            calls += [(f'{show.__name__} {schema} {given!r}', lambda error=error, show=show: show(error)) for show in (str, ValidationError.errors, ValidationError.json)]
+    for schema, value in writes:
+        built = SchemaSerializer(schema)
+        calls += [(f'write {schema} {value!r}', lambda built=built, value=value: built.to_python(value)), (f'write json {schema} {value!r}', lambda built=built, value=value: built.to_json(value, exclude={'b'})),
+                  (f'build {schema} {value!r}', lambda schema=schema, value=value: SchemaSerializer(schema).to_json(value))]
+    for name, call in calls:
+        for frames in range(5, 34):
+            yield f'{frames} {name}', lambda: with_frames(frames, call), [TOO_DEEP]
+
+
+# The pure module knows few of the settings.
+EVERY = {'every wrong part': (every_wrong_schema, .04), 'every wrong setting': (every_wrong_setting, .4), 'every depth': (every_depth, .3)}
 
 # GROUPS: the function, how many cases it draws, and the part of them that the pure module may refuse.
 GROUPS = {
     'scalars': (scalars, 800, .02), 'lookups': (lookups, 1000, .02), 'iterators': (iterators, 1500, .02), 'wrong schemas': (wrong_schemas, 1200, .04),
     'json texts': (json_texts, 500, .08), 'composed': (composed, 1500, .05), 'classes': (classes, 1500, .05), 'urls': (urls, 1500, .3), 'errors': (errors, 1500, .05),
     'patterns': (patterns, 150, .35), 'written values': (pydantic_written.written_values, 1500, .05), 'serializers': (pydantic_written.serializers, 2000, .05),
-    'wrong serializers': (pydantic_written.wrong_serializers, 1000, .06),
+    'wrong serializers': (pydantic_written.wrong_serializers, 1000, .06), 'later calls': (pydantic_written.later_calls, 400, .7), 'changed settings': (changed_settings, 300, .02), 'emptied schemas': (emptied_schemas, 400, .02),
+    'decimal settings': (decimal_settings, 300, .02), 'few frames': (few_frames, 1500, .3), 'deep values': (deep_values, 400, .4),
 }

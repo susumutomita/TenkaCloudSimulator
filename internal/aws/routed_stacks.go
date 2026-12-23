@@ -2,11 +2,14 @@ package aws
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -23,6 +26,17 @@ type routedStacks struct {
 	plans   map[string]*routedPlan
 	// render prepares the delegated part of a template, if a policy asks for it.
 	render func(ctx context.Context, region, stack string, source []byte, input stackInput) ([]byte, error)
+	// expect gets ready for the requests that a call can cause. It is the last
+	// step before the call. See provisionChannel.
+	expect func(ctx context.Context, region string, fields url.Values, template []byte) error
+}
+
+// ready calls expect, if there is a channel, for a request with its own template.
+func (rs *routedStacks) ready(ctx context.Context, region string, fields url.Values) error {
+	if rs.expect == nil {
+		return nil
+	}
+	return rs.expect(ctx, region, fields, []byte(fields.Get("TemplateBody")))
 }
 
 type routedPlan struct {
@@ -83,11 +97,12 @@ func (rs *routedStacks) partialRead(region string, fields url.Values) bool {
 			if held.failed || held.running {
 				return true
 			}
-		case "DescribeStackResources":
-			for _, id := range held.physical {
-				if id != "" && id == fields.Get("PhysicalResourceId") {
-					return true
-				}
+		case "DescribeStackResources", "DescribeEvents":
+			// These IDs name no stack. Before this one is complete, nobody knows
+			// whether they belong to it.
+			id := cmp.Or(fields.Get("PhysicalResourceId"), fields.Get("OperationId"))
+			if id != "" && (held.created == "" || slices.Contains(slices.Collect(maps.Values(held.physical)), id)) {
+				return true
 			}
 		}
 	}
@@ -96,14 +111,13 @@ func (rs *routedStacks) partialRead(region string, fields url.Values) bool {
 
 func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *localEmulator, region string, body []byte) bool {
 	reject := func(message string) bool { cfnError(w, ssmFailure{"ValidationError", message}); return true }
-	fields, err := url.ParseQuery(string(body))
-	if err != nil || fields.Get("Version") != routeVersions["cloudformation"] || !routeAction.MatchString(fields.Get("Action")) {
-		return reject("Invalid CloudFormation query.")
+	fields, err := stackForm(body)
+	if err != nil {
+		cfnError(w, err)
+		return true
 	}
-	for _, values := range fields {
-		if len(values) != 1 {
-			return reject("Ambiguous CloudFormation query.")
-		}
+	if fields.Get("Version") != routeVersions["cloudformation"] || !routeAction.MatchString(fields.Get("Action")) {
+		return reject("Invalid CloudFormation query.")
 	}
 	action, stack, change := fields.Get("Action"), fields.Get("StackName"), fields.Get("ChangeSetName")
 	ctx, cancel := context.WithTimeout(caller, relayDeadline)
@@ -185,6 +199,12 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 		if err != nil {
 			return reject("Invalid delegated resources.")
 		}
+		// Tenka can have added a resource to the delegated part.
+		for _, leaf := range slices.Concat(leaves, edge) {
+			if _, taken := delegates[leaf.LogicalID]; taken {
+				return reject("The logical ID " + leaf.LogicalID + " is reserved. Rename the resource.")
+			}
+		}
 		p = &routedPlan{region: region, name: stack, change: change, template: template, poolMFA: pools, leaves: leaves, aclSpecs: edge, outputSpecs: outputs, delegates: delegates, physical: make(map[string]string)}
 		if direct && fields.Has("ClientRequestToken") {
 			if !poolCreateToken.MatchString(fields.Get("ClientRequestToken")) || !p.newPoolStack(ctx, e) {
@@ -247,18 +267,23 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 					return reject("Unsupported deletion option.")
 				}
 			}
-			// Fence native reads before any destructive call, including a
-			// backend-only delete whose acknowledgement might be lost.
-			p.failed, p.running = true, false
-			if err := p.cleanup(ctx, e); err != nil {
-				return reject("Unable to release owned resources.")
-			}
 		default:
 			cfnError(w, ssmFailure{"NotImplemented", "Operation not supported for stacks with resource extensions."})
 			return true
 		}
 		if stack != "" {
 			fields.Set("StackName", p.id)
+		}
+	}
+	if err := rs.ready(ctx, region, fields); err != nil {
+		return reject(err.Error())
+	}
+	if action == "DeleteStack" {
+		// Fence native reads before any destructive call, including a
+		// backend-only delete whose acknowledgement might be lost.
+		p.failed, p.running = true, false
+		if err := p.cleanup(ctx, e); err != nil {
+			return reject("Unable to release owned resources.")
 		}
 	}
 	w.Header().Set("X-Simulator-AWS-Backend", "tenka+aws-emulator")
@@ -342,6 +367,10 @@ func (rs *routedStacks) describeAll(ctx context.Context, w http.ResponseWriter, 
 			return
 		}
 		pending[plan.id] = plan
+	}
+	if err := rs.ready(ctx, region, fields); err != nil {
+		cfnError(w, ssmFailure{"ValidationError", err.Error()})
+		return
 	}
 	data, status, err := e.stackQuery(ctx, region, fields)
 	if err == nil && status == http.StatusOK {
@@ -432,6 +461,9 @@ func (p *routedPlan) verifyRead(action string, result *routedResult) error {
 			}
 		}
 	case "DescribeStacks":
+		if p.running && len(result.Stacks) == 1 && result.Stacks[0].ID == p.id && result.Stacks[0].Status == "CREATE_COMPLETE" {
+			return errStackPending
+		}
 		if len(result.Stacks) != 1 || result.Stacks[0].ID != p.id ||
 			(result.Stacks[0].Status == "CREATE_COMPLETE") != (p.created != "") {
 			return invalid
@@ -454,6 +486,9 @@ func (p *routedPlan) verifyRead(action string, result *routedResult) error {
 		for _, event := range result.Events {
 			if event.StackID != p.id {
 				return invalid
+			}
+			if p.running && event.Physical == p.id && event.Status == "CREATE_COMPLETE" {
+				return errStackPending
 			}
 		}
 	}

@@ -84,7 +84,7 @@ func TestARoleIsAskedAboutTheRequest(t *testing.T) {
 		"no simulation":              {nil, principal, "SimulatePrincipalPolicy", "cannot check the permissions"},
 		"a new role with this name":  {func(r *fakeRole) { r.id = "AROAREPORTS00002" }, principal, "", "is not the role of this session"},
 		"a role in another path":     {func(r *fakeRole) { r.arn = "arn:aws:iam::000000000000:role/reports" }, principal, "", "is not the role of this session"},
-		"a role without an ID":       {func(r *fakeRole) { r.id = "" }, rolePrincipal{arn: reportsRole, session: "nightly"}, "", "is not the role of this session"},
+		"a role without an ID":       {func(r *fakeRole) { r.id = "" }, rolePrincipal{arn: reportsRole, session: "nightly"}, "", "cannot read the role"},
 		"a user":                     {nil, rolePrincipal{arn: "arn:aws:iam::000000000000:user/reports"}, "", "is not a role"},
 	} {
 		changed := role
@@ -194,7 +194,7 @@ func TestARoleWithoutAPolicyForTheAction(t *testing.T) {
 	for _, operation := range []string{"ListRolePolicies", "ListAttachedRolePolicies"} {
 		f.more = func(w http.ResponseWriter, _ *http.Request, asked string, _ url.Values, _ []byte) bool {
 			if asked == operation {
-				_, _ = w.Write([]byte("<" + operation + "Response><" + operation + "Result><IsTruncated>true</IsTruncated></" + operation + "Result></" + operation + "Response>"))
+				_, _ = w.Write([]byte("<" + operation + "Response><" + operation + "Result><PolicyNames/><AttachedPolicies/><IsTruncated>true</IsTruncated></" + operation + "Result></" + operation + "Response>"))
 			}
 			return asked == operation
 		}
@@ -234,35 +234,111 @@ func TestAnAnswerBelongsToItsOperation(t *testing.T) {
 		}
 		return asked == "SimulatePrincipalPolicy"
 	}
-	if refused, err := emulator.refusal(t.Context(), "us-east-1", principal, "s3:GetObject", "arn:aws:s3:::b/a"); err != nil || refused == "" {
+	if refused, err := emulator.refusal(t.Context(), "us-east-1", principal, "s3:GetObject", "arn:aws:s3:::b/a"); err == nil || refused != "" {
 		t.Error("the answer for another action:", refused, err)
 	}
 }
 
-// An empty list of policies or keys counts only if the answer is complete.
-func TestAnEmptyListNeedsItsResult(t *testing.T) {
+// The emulator sends every list of an answer, also an empty one. A list, a member
+// or a name that is missing could be a policy with a condition. This also refuses
+// answers that leave out something harmless.
+func TestOnlyACompleteAnswerIsRead(t *testing.T) {
 	const extra = "arn:aws:iam::000000000000:policy/extra"
+	const resource = "<member><EvalResourceName>*</EvalResourceName><EvalResourceDecision>allowed</EvalResourceDecision></member>"
 	f := newFakeEmulator(t)
 	emulator := provisioningRoutes(t, f).emulator
 	f.roles["reports"] = fakeRole{arn: reportsRole, id: "AROAREPORTS00001", keys: []string{"aws:PrincipalArn"}, attached: []string{extra}, allowed: func(string, string, map[string]string) bool { return true }}
 	f.policies[extra] = askingFor("*", "aws:PrincipalArn")
-	for operation, empty := range map[string]string{
-		"ListRolePolicies":              "<PolicyNames></PolicyNames><IsTruncated>false</IsTruncated>",
-		"ListAttachedRolePolicies":      "<AttachedPolicies></AttachedPolicies><IsTruncated>false</IsTruncated>",
-		"GetContextKeysForCustomPolicy": "<ContextKeyNames></ContextKeyNames>",
-		"GetRolePolicy":                 "",
-		"GetPolicy":                     "",
-		"GetPolicyVersion":              "",
+	document := url.PathEscape(askingFor("*", "aws:PrincipalArn"))
+	role := func(rest string) string {
+		return "<Role><RoleId>AROAREPORTS00001</RoleId><Arn>" + reportsRole + "</Arn>" + rest + "</Role>"
+	}
+	boundary := func(inner string) string {
+		return role("<PermissionsBoundary><PermissionsBoundaryType>Policy</PermissionsBoundaryType>" + inner + "</PermissionsBoundary><Tags></Tags>")
+	}
+	simulated := func(action, resources string) string {
+		return "<EvaluationResults><member><EvalActionName>" + action + "</EvalActionName>" + resources + "</member></EvaluationResults><IsTruncated>false</IsTruncated>"
+	}
+	for operation, results := range map[string]map[string]bool{
+		"GetRole": {
+			role("<Tags></Tags>"): true,
+			role("<Tags><member><Key>stage</Key><Value></Value></member></Tags>"):      true,
+			boundary("<PermissionsBoundaryArn>" + extra + "</PermissionsBoundaryArn>"): true,
+			boundary("<PermissionsBoundaryArn></PermissionsBoundaryArn>"):              false,
+			boundary(""): false,
+			role(""):     false,
+			role("<Tags><member><Key>stage</Key></member></Tags>"):     false,
+			role("<Tags><member><Value>a</Value></member></Tags>"):     false,
+			"<Role><Arn>" + reportsRole + "</Arn><Tags></Tags></Role>": false,
+		},
+		"ListRolePolicies": {
+			"<PolicyNames></PolicyNames><IsTruncated>false</IsTruncated>":                      true,
+			"<PolicyNames><member>keys</member></PolicyNames><IsTruncated>false</IsTruncated>": true,
+			"<PolicyNames><member/></PolicyNames><IsTruncated>false</IsTruncated>":             false,
+			"<PolicyNames><entry>keys</entry></PolicyNames><IsTruncated>false</IsTruncated>":   false,
+			"<IsTruncated>false</IsTruncated>":                                                 false,
+			"<PolicyNames></PolicyNames>":                                                      false,
+			"<PolicyNames></PolicyNames><IsTruncated></IsTruncated>":                           false,
+			"<PolicyNames></PolicyNames><IsTruncated>unknown</IsTruncated>":                    false,
+			"": false,
+		},
+		"ListAttachedRolePolicies": {
+			"<AttachedPolicies></AttachedPolicies><IsTruncated>false</IsTruncated>":                                                      true,
+			"<AttachedPolicies><member><PolicyArn>" + extra + "</PolicyArn></member></AttachedPolicies><IsTruncated>false</IsTruncated>": true,
+			"<AttachedPolicies><member/></AttachedPolicies><IsTruncated>false</IsTruncated>":                                             false,
+			"<AttachedPolicies><member><PolicyName>extra</PolicyName></member></AttachedPolicies><IsTruncated>false</IsTruncated>":       false,
+			"<AttachedPolicies><PolicyArn>" + extra + "</PolicyArn></AttachedPolicies><IsTruncated>false</IsTruncated>":                  false,
+			"<IsTruncated>false</IsTruncated>":      false,
+			"<AttachedPolicies></AttachedPolicies>": false,
+			"":                                      false,
+		},
+		"GetRolePolicy": {
+			"<RoleName>reports</RoleName><PolicyName>keys</PolicyName><PolicyDocument>" + document + "</PolicyDocument>":  true,
+			"<RoleName>other</RoleName><PolicyName>keys</PolicyName><PolicyDocument>" + document + "</PolicyDocument>":    false,
+			"<RoleName>reports</RoleName><PolicyName>other</PolicyName><PolicyDocument>" + document + "</PolicyDocument>": false,
+			"<RoleName>reports</RoleName><PolicyName>keys</PolicyName>":                                                   false,
+			"": false,
+		},
+		"GetPolicy": {
+			"<Policy><Arn>" + extra + "</Arn><DefaultVersionId>v2</DefaultVersionId></Policy>":  true,
+			"<Policy><Arn>" + extra + "2</Arn><DefaultVersionId>v2</DefaultVersionId></Policy>": false,
+			"<Policy><Arn>" + extra + "</Arn><DefaultVersionId></DefaultVersionId></Policy>":    false,
+			"<Policy><Arn>" + extra + "</Arn></Policy>":                                         false,
+			"": false,
+		},
+		"GetPolicyVersion": {
+			"<PolicyVersion><Document>" + document + "</Document><VersionId>v2</VersionId></PolicyVersion>": true,
+			"<PolicyVersion><Document>" + document + "</Document><VersionId>v1</VersionId></PolicyVersion>": false,
+			"<PolicyVersion><VersionId>v2</VersionId></PolicyVersion>":                                      false,
+			"": false,
+		},
+		"GetContextKeysForCustomPolicy": {
+			"<ContextKeyNames></ContextKeyNames>":                                  true,
+			"<ContextKeyNames><member>aws:PrincipalArn</member></ContextKeyNames>": true,
+			"<ContextKeyNames><member></member></ContextKeyNames>":                 false,
+			"<ContextKeyNames><key>aws:SourceIp</key></ContextKeyNames>":           false,
+			"": false,
+		},
+		"SimulatePrincipalPolicy": {
+			simulated("books:List", "<ResourceSpecificResults>"+resource+"</ResourceSpecificResults>"):                                    true,
+			simulated("books:Read", "<ResourceSpecificResults>"+resource+"</ResourceSpecificResults>"):                                    false,
+			simulated("books:List", "<ResourceSpecificResults></ResourceSpecificResults>"):                                                false,
+			simulated("books:List", "<ResourceSpecificResults>"+strings.Replace(resource, "*", "other", 1)+"</ResourceSpecificResults>"):  false,
+			simulated("books:List", "<ResourceSpecificResults>"+strings.Replace(resource, "allowed", "", 1)+"</ResourceSpecificResults>"): false,
+			simulated("books:List", "<EvalDecision>allowed</EvalDecision>"):                                                               false,
+			"<EvaluationResults></EvaluationResults>":                                                                                     false,
+			"": false,
+		},
 	} {
-		result := func(name, inner string) string {
-			return "<" + operation + "Response><" + name + ">" + inner + "</" + name + "></" + operation + "Response>"
+		answer := func(name, inner string) string {
+			return "<" + operation + "Response><" + name + ">" + inner + "</" + name + "><ResponseMetadata/></" + operation + "Response>"
 		}
-		for body, complete := range map[string]bool{
-			"<" + operation + "Response/>":            false,
-			result("ResponseMetadata", ""):            false,
-			result("Other"+operation+"Result", empty): false,
-			result(operation+"Result", empty):         empty != "",
-		} {
+		bodies := map[string]bool{"<" + operation + "Response/>": false, answer("ResponseMetadata", ""): false}
+		for result, complete := range results {
+			bodies[answer(operation+"Result", result)] = complete
+			bodies[answer("Other"+operation+"Result", result)] = false
+		}
+		for body, complete := range bodies {
 			f.more = func(w http.ResponseWriter, _ *http.Request, asked string, _ url.Values, _ []byte) bool {
 				if asked == operation {
 					_, _ = io.WriteString(w, body)
@@ -276,7 +352,44 @@ func TestAnEmptyListNeedsItsResult(t *testing.T) {
 	}
 }
 
-// These are the keys that the AWS Emulator finds in each form of a condition.
+// A statement about other resources has no part in the decision, so its
+// condition does not matter.
+func TestOtherResourcesConditionsDoNotMatter(t *testing.T) {
+	const limits, extra = "arn:aws:iam::000000000000:policy/limits", "arn:aws:iam::000000000000:policy/extra"
+	f := newFakeEmulator(t)
+	emulator := provisioningRoutes(t, f).emulator
+	for rest, covers := range map[string]bool{
+		`"Resource":"arn:aws:s3:::other/example"`:                     false,
+		`"Resource":["arn:aws:s3:::other/*","arn:aws:s3:::src"]`:      false,
+		`"Resource":"arn:aws:s3:::SRC/*"`:                             false,
+		`"NotResource":"arn:aws:s3:::src/*"`:                          false,
+		`"NotResource":["arn:aws:s3:::src/c","arn:aws:s3:::src/a?b"]`: false,
+		`"Resource":"arn:aws:s3:::src/c"`:                             true,
+		`"Resource":["arn:aws:s3:::other/*","arn:aws:s3:::s*b"]`:      true,
+		`"Resource":"arn:aws:s3:::src/a?b"`:                           true,
+		`"Resource":"arn:aws:s3:*"`:                                   true,
+		`"NotResource":"arn:aws:s3:::src/c"`:                          true,
+		`"NotResource":"arn:aws:s3:::SRC/*"`:                          true,
+		// Nobody but IAM knows the value of a variable. This refuses a role whose
+		// variable names another place, too.
+		`"Resource":"arn:aws:s3:::other/${aws:PrincipalTag/team}"`:          true,
+		`"NotResource":["arn:aws:s3:::${aws:PrincipalTag/team}/*","arn:*"]`: true,
+	} {
+		document := `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::src/*"},{"Effect":"Deny","Action":"s3:GetObject",` + rest + `,"Condition":{"Null":{"aws:SourceIp":"true"}}}]}`
+		for place, role := range map[string]fakeRole{"inline": {inline: document}, "attached": {attached: []string{extra}}, "boundary": {boundary: limits}} {
+			role.arn, role.id = reportsRole, "AROAREPORTS00001"
+			role.allowed = func(string, string, map[string]string) bool { return true }
+			f.roles["reports"], f.policies[limits], f.policies[extra] = role, document, document
+			refused, err := emulator.refusal(t.Context(), "us-east-1", rolePrincipal{arn: reportsRole}, "s3:GetObject", "arn:aws:s3:::src/a\nb", "arn:aws:s3:::src/c")
+			if covers != (err != nil && strings.Contains(err.Error(), "depend on aws:SourceIp")) || !covers && err != nil || refused != "" {
+				t.Errorf("%s policy with %s: %q %v", place, rest, refused, err)
+			}
+		}
+	}
+}
+
+// These are the keys that the AWS Emulator finds in each form of a condition. It
+// finds them only in what it receives.
 func TestEveryFormOfAConditionNamesItsKey(t *testing.T) {
 	const extra, limits = "arn:aws:iam::000000000000:policy/extra", "arn:aws:iam::000000000000:policy/limits"
 	f := newFakeEmulator(t)
@@ -289,15 +402,36 @@ func TestEveryFormOfAConditionNamesItsKey(t *testing.T) {
 		`"Resource":"*","Condition":{"ArnLike":{"aws:PrincipalArn":"arn:aws:iam::*:role/${aws:SourceIdentity}"}}`: "aws:SourceIdentity",
 		`"Resource":"*","Condition":{"StringNotEquals":{"aws:PrincipalTag/team":"${aws:username, 'none'}"}}`:      "",
 	} {
-		for action, applies := range map[string]bool{"books:List": key != "", "films:Update": false} {
+		for action, sent := range map[string]int{"books:List": 1, "films:Update": 0} {
+			refuses := sent == 1 && key != ""
 			document := `{"Version":"2012-10-17","Statement":{"Effect":"Deny","Action":"` + action + `",` + rest + `}}`
 			for place, role := range map[string]fakeRole{"inline": {inline: document}, "attached": {attached: []string{extra}}, "boundary": {boundary: limits}} {
 				role.arn, role.id = reportsRole, "AROAREPORTS00001"
 				simulated := 0
 				role.allowed = func(string, string, map[string]string) bool { simulated++; return true }
 				f.roles["reports"], f.policies[extra], f.policies[limits] = role, document, document
+				var want any
+				if err := json.Unmarshal([]byte(document), &want); err != nil {
+					t.Fatal(err)
+				}
+				object(want)["Statement"] = []any{object(want)["Statement"]}
+				var asked []string
+				received := 0
 				f.more = func(w http.ResponseWriter, _ *http.Request, operation string, form url.Values, _ []byte) bool {
-					if operation != "GetContextKeysForCustomPolicy" || !strings.Contains(form.Get("PolicyInputList.member.1")+form.Get("PolicyInputList.member.2"), action) {
+					if operation != "GetContextKeysForCustomPolicy" {
+						return false
+					}
+					for i := 1; form.Has(fmt.Sprintf("PolicyInputList.member.%d", i)); i++ {
+						var got any
+						text := form.Get(fmt.Sprintf("PolicyInputList.member.%d", i))
+						if err := json.Unmarshal([]byte(text), &got); err != nil {
+							t.Error(err)
+						}
+						if asked = append(asked, text); reflect.DeepEqual(got, want) {
+							received++
+						}
+					}
+					if received == 0 {
 						return false
 					}
 					found := "<member>" + xmlText(cmp.Or(key, "aws:username, 'none'")) + "</member><member>aws:PrincipalArn</member>"
@@ -305,8 +439,11 @@ func TestEveryFormOfAConditionNamesItsKey(t *testing.T) {
 					return true
 				}
 				refused, err := emulator.refusal(t.Context(), "us-east-1", rolePrincipal{arn: reportsRole}, "books:List", "*")
-				if applies != (err != nil && strings.Contains(err.Error(), "depend on "+key)) || !applies && err != nil || refused != "" || (simulated == 0) != applies {
+				if refuses != (err != nil && strings.Contains(err.Error(), "depend on "+key)) || !refuses && err != nil || refused != "" || (simulated == 0) != refuses {
 					t.Errorf("%s policy for %s with %s: %q %v, simulated %d times", place, action, rest, refused, err, simulated)
+				}
+				if received != sent {
+					t.Errorf("%s policy: %s was sent %d times in %q", place, document, received, asked)
 				}
 			}
 		}

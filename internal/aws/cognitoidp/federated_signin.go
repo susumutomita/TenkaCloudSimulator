@@ -84,6 +84,7 @@ const (
 type FederatedSignIn struct {
 	owner       PoolOwner
 	origin      string
+	host        string // the host name of origin
 	key         *rsa.PrivateKey
 	certificate *x509.Certificate
 	roots       func() (*x509.CertPool, error)
@@ -127,7 +128,7 @@ func newFederatedSignIn(owner PoolOwner, origin string, roots func() (*x509.Cert
 		return nil, err
 	}
 	repairs, stop := context.WithCancel(context.Background())
-	return &FederatedSignIn{owner: owner, origin: hostedOrigin(u), key: key, certificate: certificate, roots: roots, repairs: repairs, stop: stop,
+	return &FederatedSignIn{owner: owner, origin: hostedOrigin(u), host: u.Hostname(), key: key, certificate: certificate, roots: roots, repairs: repairs, stop: stop,
 		busy: map[string]chan struct{}{}, requests: map[string]federatedRequest{}, sessions: map[string]federatedSession{}, logouts: map[string]federatedLogout{},
 		claims: map[claimedUser]map[string]suppliedClaim{}}, nil
 }
@@ -239,12 +240,13 @@ func (f *FederatedSignIn) accepts(r *http.Request) bool {
 }
 
 type poolClient struct {
-	ClientId                                                                                                                     string
+	ClientId, UserPoolId                                                                                                         string
 	CallbackURLs, LogoutURLs, AllowedOAuthFlows, AllowedOAuthScopes, SupportedIdentityProviders, ReadAttributes, WriteAttributes []string
 	AllowedOAuthFlowsUserPoolClient                                                                                              bool
 }
 
 type poolProvider struct {
+	UserPoolId                        string
 	ProviderName, ProviderType        string
 	ProviderDetails, AttributeMapping map[string]string
 }
@@ -267,12 +269,14 @@ type userPool struct {
 }
 
 func (f *FederatedSignIn) pool(ctx context.Context, domain string) (userPool, error) {
-	var found struct{ DomainDescription struct{ UserPoolId string } }
+	var found struct {
+		DomainDescription struct{ Domain, UserPoolId string }
+	}
 	if err := f.owner.Pool(ctx, "DescribeUserPoolDomain", map[string]string{"Domain": domain}, &found); err != nil {
 		return userPool{}, err
 	}
 	id := found.DomainDescription.UserPoolId
-	if _, ok := hostedPoolRegion(id); !ok {
+	if _, ok := hostedPoolRegion(id); !ok || found.DomainDescription.Domain != domain {
 		return userPool{}, refuse("No user pool has this domain.")
 	}
 	var described struct{ UserPool userPool }
@@ -293,7 +297,7 @@ func (f *FederatedSignIn) client(ctx context.Context, pool, id string) (poolClie
 	}
 	var described struct{ UserPoolClient poolClient }
 	err := f.owner.Pool(ctx, "DescribeUserPoolClient", map[string]string{"UserPoolId": pool, "ClientId": id}, &described)
-	if ownerSays(err, "ResourceNotFoundException") || err == nil && described.UserPoolClient.ClientId != id {
+	if ownerSays(err, "ResourceNotFoundException") || err == nil && (described.UserPoolClient.ClientId != id || described.UserPoolClient.UserPoolId != pool) {
 		return poolClient{}, refuse("client_id does not name a client of this user pool.")
 	}
 	return described.UserPoolClient, err
@@ -302,7 +306,7 @@ func (f *FederatedSignIn) client(ctx context.Context, pool, id string) (poolClie
 func (f *FederatedSignIn) provider(ctx context.Context, pool, name string) (poolProvider, error) {
 	var described struct{ IdentityProvider poolProvider }
 	err := f.owner.Pool(ctx, "DescribeIdentityProvider", map[string]string{"UserPoolId": pool, "ProviderName": name}, &described)
-	if ownerSays(err, "ResourceNotFoundException") || err == nil && described.IdentityProvider.ProviderName != name {
+	if ownerSays(err, "ResourceNotFoundException") || err == nil && (described.IdentityProvider.ProviderName != name || described.IdentityProvider.UserPoolId != pool) {
 		return poolProvider{}, refuse("identity_provider does not name a provider of this user pool.")
 	}
 	return described.IdentityProvider, err
@@ -314,6 +318,9 @@ func signInQuery(raw string) (url.Values, error) {
 	if err != nil || !hostedStrictFields(q, "response_type client_id redirect_uri scope state nonce code_challenge code_challenge_method identity_provider lang", 4096) {
 		return nil, refuse("The sign-in request has a repeated, oversized or unsupported parameter.")
 	}
+	if q.Has("state") && q.Get("state") == "" {
+		return nil, refuse("The state parameter is empty. The owner of the user pool would not return it.")
+	}
 	if q.Get("response_type") != "code" {
 		return nil, refuse("Only response_type=code is supported.")
 	}
@@ -323,6 +330,13 @@ func signInQuery(raw string) (url.Values, error) {
 		return nil, refuse("A sign-in with PKCE needs code_challenge_method=S256 and the code_challenge of a verifier.")
 	}
 	return q, nil
+}
+
+// bareCallback reports whether the owner can add its answer to an address. It
+// appends "?code=…" without a look at a query that is already there.
+func bareCallback(address string) bool {
+	_, err := url.Parse(address)
+	return err == nil && !strings.ContainsAny(address, "?#")
 }
 
 // signInBinding checks a request against the registrations as they are now.
@@ -339,6 +353,8 @@ func (f *FederatedSignIn) signInBinding(ctx context.Context, pool string, q url.
 	switch name := q.Get("identity_provider"); {
 	case !slices.Contains(client.CallbackURLs, q.Get("redirect_uri")):
 		return poolClient{}, poolProvider{}, refuse("redirect_uri is not a callback URL of this client.")
+	case !bareCallback(q.Get("redirect_uri")):
+		return poolClient{}, poolProvider{}, refuse("redirect_uri has a query or a fragment, to which the owner of the user pool cannot add its answer.")
 	case !client.AllowedOAuthFlowsUserPoolClient || !slices.Contains(client.AllowedOAuthFlows, "code"):
 		return poolClient{}, poolProvider{}, refuse("The client does not allow the authorization code flow.")
 	case !slices.Contains(client.SupportedIdentityProviders, name):
@@ -355,7 +371,9 @@ func (f *FederatedSignIn) signInBinding(ctx context.Context, pool string, q url.
 	}
 }
 
-// trust reads the provider's metadata from the pool or from this computer.
+// trust reads the provider's metadata from the pool or from this computer. The
+// provider's pages post their answers to this origin with a cookie that a
+// browser sends only within one site: HTTPS and the same host name.
 func (f *FederatedSignIn) trust(ctx context.Context, p poolProvider) (federationProvider, error) {
 	document := p.ProviderDetails["MetadataFile"]
 	if location := p.ProviderDetails["MetadataURL"]; location != "" {
@@ -366,8 +384,15 @@ func (f *FederatedSignIn) trust(ctx context.Context, p poolProvider) (federation
 	}
 	now := time.Now().UTC()
 	idp, err := readIdPMetadata(document, signsOut(p), now)
-	if err != nil || !printableNonSpace(idp.EntityID, maxFederationURL) || !idp.currentPin(now) || !strings.HasPrefix(idp.RedirectURL, "https://") {
+	if err != nil || !printableNonSpace(idp.EntityID, maxFederationURL) || !idp.currentPin(now) {
 		return federationProvider{}, refusal{http.StatusBadGateway, "The identity provider's metadata is not usable."}
+	}
+	_, err = hostedLocalURL(idp.RedirectURL, false, f.host)
+	if err == nil && idp.SignoutURL != "" {
+		_, err = hostedLocalURL(idp.SignoutURL, false, f.host)
+	}
+	if err != nil {
+		return federationProvider{}, refuse("The identity provider's sign-in and sign-out pages must be HTTPS addresses of " + f.host + ".")
 	}
 	return idp, nil
 }
@@ -379,7 +404,7 @@ func signsOut(p poolProvider) bool {
 func (f *FederatedSignIn) fetchMetadata(ctx context.Context, location string) (string, error) {
 	u, err := localFederationURL(location, true) // Entra ID names the application in the query
 	if err != nil || u.Scheme != "https" {
-		return "", refuse("The identity provider's MetadataURL must be an HTTPS address of 127.0.0.1.")
+		return "", refuse("The identity provider's MetadataURL must be an HTTPS address of this computer, with a numeric loopback host and a port.")
 	}
 	unreachable := refusal{http.StatusBadGateway, "The identity provider's metadata could not be read."}
 	roots, err := f.roots()
@@ -469,17 +494,25 @@ func (f *FederatedSignIn) authorize(w http.ResponseWriter, r *http.Request, doma
 	if err != nil {
 		return err
 	}
-	until := time.Now().Add(hostedPendingTTL)
-	pending := federatedRequest{id: request.ID, pool: pool.Id, trust: provider.trustedMetadata(), query: q, idp: idp, until: until}
+	pending := federatedRequest{id: request.ID, pool: pool.Id, trust: provider.trustedMetadata(), query: q, idp: idp, until: time.Now().Add(hostedPendingTTL)}
+	if err := f.await(w, "/"+domain+"/"+hostedACS, relay, pending); err != nil {
+		return err
+	}
+	http.Redirect(w, r, target.String(), http.StatusFound)
+	return nil
+}
+
+// await keeps a request for its browser. Like every holder of the lock, it
+// writes no answer: a browser that does not read would hold up everyone.
+func (f *FederatedSignIn) await(w http.ResponseWriter, path, relay string, pending federatedRequest) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	dropExpired(f.requests, func(p federatedRequest) time.Time { return p.until })
 	if len(f.requests) >= federatedLimit {
 		return refusal{http.StatusServiceUnavailable, "Too many sign-ins are waiting for an identity provider."}
 	}
-	pending.browser = f.bindBrowser(w, "/"+domain+"/"+hostedACS, relay, until)
+	pending.browser = f.bindBrowser(w, path, relay, pending.until)
 	f.requests[hostedDigest(relay)] = pending
-	http.Redirect(w, r, target.String(), http.StatusFound)
 	return nil
 }
 

@@ -51,11 +51,12 @@ type readersEmulator struct {
 	users     map[string]map[string]string
 	passwords map[string]string
 	created   int
-	waiting   map[string]string // the user of the import job
+	waiting   map[string]string // the user of the import job, until it starts
 	job       string            // its state, without a user
 	calls     []string
-	fails     map[string]bool // operations that fail, "Restore" for the one that requires MFA
-	running   func()          // sees each look at a job that has not ended
+	fails     map[string]bool   // operations that fail, "Restore" for the one that requires MFA
+	running   map[string]string // the user of the import job that has started
+	looked    func()            // runs at each look at a job that has not ended
 	provider  map[string]any
 }
 
@@ -88,7 +89,7 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 		_, _ = io.WriteString(w, body)
 		return
 	case path == "/readers/login" && r.Method == http.MethodGet:
-		_, _ = io.WriteString(w, `<form method="post"><input type="hidden" name="_csrf" value="once"><input name="username"></form>`)
+		_, _ = io.WriteString(w, loginPage("https://"+r.Host+path, `<input type="hidden" name="_csrf" value="once">`))
 		return
 	case path == "/readers/login" && form.Get("_csrf") != "once":
 		_, _ = io.WriteString(w, "This sign-in form has expired.")
@@ -118,7 +119,7 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 		return
 	case operation == "":
 		action := form.Get("Action")
-		_, _ = fmt.Fprintf(w, "<%[1]sResponse><%[1]sResult><Role><Arn>arn:aws:iam::000000000000:role/%[2]s</Arn></Role></%[1]sResult></%[1]sResponse>", action, importRole)
+		_, _ = fmt.Fprintf(w, "<%[1]sResponse><%[1]sResult><Role><RoleName>%[2]s</RoleName><Arn>arn:aws:iam::000000000000:role/%[2]s</Arn><AssumeRolePolicyDocument>%%7B%%7D</AssumeRolePolicyDocument></Role><PolicyNames/><AttachedPolicies/><IsTruncated>false</IsTruncated></%[1]sResult></%[1]sResponse>", action, importRole)
 		return
 	}
 	e.calls = append(e.calls, operation)
@@ -142,12 +143,12 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 	case "ListUserPools":
 		answer["UserPools"] = []map[string]string{{"Id": readersPool}}
 	case "DescribeUserPool":
-		answer["UserPool"] = map[string]any{"Id": readersPool, "Arn": "arn:readers", "Domain": "readers", "UserPoolTags": e.tags,
+		answer["UserPool"] = map[string]any{"Id": readersPool, "Arn": "arn:readers", "Domain": "readers", "MfaConfiguration": e.mode, "UserPoolTags": e.tags,
 			"LambdaConfig": map[string]string{"PreSignUp": "arn:aws:lambda:us-east-1:000000000000:function:guard"}}
 	case "DescribeUserPoolDomain":
-		answer["DomainDescription"] = map[string]string{"UserPoolId": readersPool}
+		answer["DomainDescription"] = map[string]string{"Domain": in.Domain, "UserPoolId": readersPool}
 	case "DescribeUserPoolClient":
-		answer["UserPoolClient"] = map[string]any{"ClientId": readersClient, "CallbackURLs": []string{readersViewer + "/back"}, "LogoutURLs": []string{readersViewer + "/bye"},
+		answer["UserPoolClient"] = map[string]any{"ClientId": readersClient, "UserPoolId": readersPool, "CallbackURLs": []string{readersViewer + "/back"}, "LogoutURLs": []string{readersViewer + "/bye"},
 			"AllowedOAuthFlows": []string{"code"}, "AllowedOAuthScopes": []string{"openid"}, "SupportedIdentityProviders": []string{"Directory"}, "AllowedOAuthFlowsUserPoolClient": true}
 	case "DescribeIdentityProvider":
 		answer["IdentityProvider"] = e.provider
@@ -160,7 +161,7 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 		for name, value := range user {
 			attributes = append(attributes, map[string]string{"Name": name, "Value": value})
 		}
-		answer["UserAttributes"], answer["Enabled"] = attributes, true
+		answer["Username"], answer["UserAttributes"], answer["Enabled"] = in.Username, attributes, true
 	case "AdminDeleteUser":
 		delete(e.users, in.Username)
 	case "AdminLinkProviderForUser":
@@ -170,16 +171,21 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 	case "AdminSetUserPassword":
 		e.passwords[in.Username] = in.Password
 	case "CreateUserImportJob":
-		answer["UserImportJob"] = map[string]string{"JobId": "import-1", "PreSignedUrl": "https://" + r.Host + "/file"}
+		answer["UserImportJob"] = map[string]string{"JobId": "import-1", "UserPoolId": readersPool, "PreSignedUrl": "https://" + r.Host + "/file"}
 	case "StartUserImportJob":
+		if e.waiting == nil {
+			refuse("PreconditionNotMetException")
+			return
+		}
 		if e.job == "" {
 			e.add(e.waiting)
 		}
+		e.running, e.waiting = e.waiting, nil
 	case "DescribeUserImportJob":
-		job := map[string]any{"Status": "Succeeded", "ImportedUsers": 1}
+		job := map[string]any{"JobId": "import-1", "UserPoolId": readersPool, "Status": "Succeeded", "ImportedUsers": 1, "SkippedUsers": 0, "FailedUsers": 0}
 		if e.job != "" {
-			job = map[string]any{"Status": e.job}
-			e.running()
+			job["Status"], job["ImportedUsers"] = e.job, 0
+			e.looked()
 		}
 		answer["UserImportJob"] = job
 	case "GetUserPoolMfaConfig":
@@ -244,7 +250,7 @@ func openReadersDesk(t *testing.T) readersDesk {
 	t.Helper()
 	_, metadata := readersDirectory()
 	e := &readersEmulator{t: t, mode: "ON", tags: map[string]string{}, users: map[string]map[string]string{}, passwords: map[string]string{}, fails: map[string]bool{},
-		provider: map[string]any{"ProviderName": "Directory", "ProviderType": "SAML", "ProviderDetails": map[string]string{"MetadataFile": metadata}}}
+		provider: map[string]any{"UserPoolId": readersPool, "ProviderName": "Directory", "ProviderType": "SAML", "ProviderDetails": map[string]string{"MetadataFile": metadata}}}
 	routes := &ServiceRoutes{external: map[string]bool{"cognito-idp": true}, browser: true, viewers: true, federation: true, emulator: signInEmulator(t, e.serve)}
 	signIn, err := routes.OpenFederatedSignIn(readersOrigin)
 	if err != nil {
@@ -423,7 +429,7 @@ func TestALateImportDoesNotBlockTheNextSignIn(t *testing.T) {
 		d := openReadersDesk(t)
 		d.job, d.fails["StopUserImportJob"] = "InProgress", true
 		ctx, leave := context.WithCancel(t.Context())
-		d.running = leave // The browser leaves while the job runs.
+		d.looked = leave // The browser leaves while the job runs.
 		if w := d.begin("ann")(ctx); w.Code == http.StatusOK || len(d.users) != 0 {
 			t.Fatalf("%s: status %d, users %v", name, w.Code, d.users)
 		}
@@ -439,7 +445,7 @@ func TestALateImportDoesNotBlockTheNextSignIn(t *testing.T) {
 		d.set(func() {
 			d.job = ""
 			if users == nil {
-				d.add(d.waiting)
+				d.add(d.running)
 			} else {
 				d.users, d.job = users, "Stopped"
 			}

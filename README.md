@@ -187,6 +187,11 @@ for supported mappings, grants and limitations.
 For read-only access to the synthetic directory member, add
 `--tenant-id UUID --user-permission User.Read.All` at registration.
 See [directory users](docs/azure-entra-graph.md#list-directory-users) for the supported queries.
+Repeat the option with `User.Invite.All` to test how an application handles a
+[refused invitation](docs/azure-entra-graph.md#invite-a-user). No invitation
+succeeds, and none creates a guest or sends mail.
+`--tenant-id UUID --organization-permission Organization.Read.All` allows
+reading the verified domain.
 Readers can list registered service principals and inspect their outgoing
 Graph role assignments. A directory-bound SAML IdP uses the explicitly
 selected Graph signing certificate. The in-process directory supports storing a
@@ -196,6 +201,10 @@ one interactive SAML issuer to that run's directory. This requires private
 operator enrollment and explicit assignment. The operator commands
 `create-saml-application` and `assign-saml-user` perform these separate Graph
 operations. Separate processes stay isolated.
+Use `--saml-applications` instead to sign in to
+[every enterprise application](docs/azure-entra-graph.md#sign-in-to-every-enterprise-application)
+that a client configures through Graph, each with its own identifier, reply
+URLs and certificate. No further command is needed after startup.
 Use [`rename-saml-application`](docs/azure-entra-graph.md#operator-commands-for-the-disposable-directory)
 to change a non-gallery application's display name after registration.
 The command checks the tenant, object, application and principal IDs from
@@ -615,5 +624,7 @@ cleanup must target only a disposable domain owned by the caller.
 AWS Cloud Map supports regional HTTP namespaces, services, instance registration, native discovery with attribute and health filters, and deregistration. The service detail shows the instances returned by the same discovery API. See [Cloud Map HTTP discovery](docs/cloud-map.md).
 
 The normal browser console is built into the standalone binary. An opt-in [embedding build](tools/console/README.md#optional-browser-embedding-build) is also available for hosts that provide their own scoped authenticated transport.
+
+The operator's console [lists the resources](docs/aws-service-routing.md#see-delegated-resources-in-the-console) that the AWS Emulator stores for delegated services.
 
 [Isolated browser endpoints](docs/aws-service-routing.md#isolated-browser-endpoints) support local service discovery, hosted sign-in navigation, and public-client PKCE code exchange in a disposable test profile. Inventoried REST and HTTP APIs can receive authenticated GET and DELETE requests, and POST, PUT and PATCH requests with JSON or without a body, from the originating viewer. The delegated services verify the code and enforce resource permissions. Tenka can also [accept SAML sign-ins](docs/aws-service-routing.md#saml-sign-in-for-emulator-pools) for user pools that the AWS Emulator owns.

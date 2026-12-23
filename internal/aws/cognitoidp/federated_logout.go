@@ -82,25 +82,36 @@ func (f *FederatedSignIn) endSession(w http.ResponseWriter, r *http.Request, dom
 }
 
 func (f *FederatedSignIn) logout(w http.ResponseWriter, r *http.Request, domain string) error {
+	destination, err := f.signOut(w, r, domain)
+	if err != nil {
+		return err
+	}
+	http.Redirect(w, r, destination.String(), http.StatusFound)
+	return nil
+}
+
+// signOut ends the browser's session and returns where the browser goes. It
+// sets cookies but writes no answer, so none is written under the lock.
+func (f *FederatedSignIn) signOut(w http.ResponseWriter, r *http.Request, domain string) (*url.URL, error) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil || len(q["client_id"]) != 1 || len(q["logout_uri"]) != 1 {
-		return refuse("A sign-out needs one client_id and one logout_uri.")
+		return nil, refuse("A sign-out needs one client_id and one logout_uri.")
 	}
 	pool, err := f.pool(r.Context(), domain)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	client, err := f.client(r.Context(), pool.Id, q.Get("client_id"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	registered := slices.Index(client.LogoutURLs, q.Get("logout_uri"))
 	if registered < 0 {
-		return refuse("logout_uri is not a sign-out URL of this client.")
+		return nil, refuse("logout_uri is not a sign-out URL of this client.")
 	}
 	target, err := url.Parse(client.LogoutURLs[registered])
 	if err != nil {
-		return err
+		return nil, err
 	}
 	session, ok := f.session(r, domain, pool.Id)
 	if ok {
@@ -109,19 +120,15 @@ func (f *FederatedSignIn) logout(w http.ResponseWriter, r *http.Request, domain 
 		provider, err := f.provider(r.Context(), pool.Id, session.provider)
 		var gone refusal
 		if err != nil && !errors.As(err, &gone) {
-			return err // The browser keeps its session and can try again.
+			return nil, err // The browser keeps its session and can try again.
 		}
 		ok = err == nil && provider.ProviderType == "SAML" && provider.trustedMetadata() == session.trust && signsOut(provider)
-	}
-	leave := func() error {
-		http.Redirect(w, r, target.String(), http.StatusFound)
-		return nil
 	}
 	if !ok || session.idp.SignoutURL == "" {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.endSession(w, r, domain)
-		return leave()
+		return target, nil
 	}
 	sp := f.serviceProvider(domain, pool.Id, &session.idp)
 	request, err := sp.MakeLogoutRequest(session.idp.SignoutURL, session.name.Value, saml.WithSessionIndex(session.index), func(request *saml.LogoutRequest) {
@@ -130,27 +137,26 @@ func (f *FederatedSignIn) logout(w http.ResponseWriter, r *http.Request, domain 
 		request.NameID.SPNameQualifier = session.name.SPNameQualifier
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	relay := hostedRandom()
 	destination, err := sp.RedirectLogoutRequestURL(request, relay)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	until := time.Now().Add(hostedLogoutTTL)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	dropExpired(f.logouts, func(l federatedLogout) time.Time { return l.until })
 	if len(f.logouts) >= federatedLimit {
-		return refusal{http.StatusServiceUnavailable, "Too many sign-outs are waiting for an identity provider."}
+		return nil, refusal{http.StatusServiceUnavailable, "Too many sign-outs are waiting for an identity provider."}
 	}
 	if !f.endSession(w, r, domain) {
-		return leave() // Another tab has just signed out.
+		return target, nil // Another tab has just signed out.
 	}
 	browser := f.bindBrowser(w, "/"+domain+"/"+hostedLogoutACS, relay, until)
 	f.logouts[hostedDigest(relay)] = federatedLogout{browser: browser, id: request.ID, pool: pool.Id, idp: session.idp, target: target, until: until}
-	http.Redirect(w, r, destination.String(), http.StatusFound)
-	return nil
+	return destination, nil
 }
 
 func (f *FederatedSignIn) finishLogout(w http.ResponseWriter, r *http.Request, domain string) error {
