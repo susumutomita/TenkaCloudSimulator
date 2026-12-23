@@ -96,7 +96,8 @@ func ec2Refusal(code, format string, args ...any) error {
 	return &fault{kind: "missing", code: code, message: fmt.Sprintf(format, args...)}
 }
 
-// ec2ARNs names resources of the caller's account and Region.
+// ec2ARNs names resources of the caller's account and Region, each given as
+// kind/ID.
 func (q *request) ec2ARNs(resources ...string) []string {
 	for i, resource := range resources {
 		resources[i] = "arn:aws:ec2:" + q.region + ":" + q.e.cfg.Account + ":" + resource

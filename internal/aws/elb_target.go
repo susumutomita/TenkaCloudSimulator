@@ -407,10 +407,6 @@ func (g *Gateway) serveELBTraffic(w http.ResponseWriter, r *http.Request) {
 		elbPlainError(w, 404, "Unsupported or mismatched local region.")
 		return
 	}
-	if !slices.Contains(elbMethods, r.Method) {
-		elbPlainError(w, 405, "Unsupported request method.")
-		return
-	}
 	path := "/"
 	if len(parts) == 4 {
 		path += parts[3]
@@ -426,6 +422,9 @@ func (g *Gateway) serveELBTraffic(w http.ResponseWriter, r *http.Request) {
 func (g *Gateway) answerELB(w http.ResponseWriter, r *http.Request, region, name string, port int, path string, answer time.Duration) (int, string) {
 	if g.ELB == nil {
 		return 503, "Elastic Load Balancing state is not configured."
+	}
+	if !slices.Contains(elbMethods, r.Method) {
+		return 405, "Unsupported request method."
 	}
 	route, err := g.ELB.resolveELBRoute(r.Context(), region, name, port)
 	if errors.Is(err, sql.ErrNoRows) {

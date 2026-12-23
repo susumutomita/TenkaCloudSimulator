@@ -36,8 +36,9 @@ As in the [AWS VPC console](https://docs.aws.amazon.com/vpc/latest/userguide/del
 **Delete VPC** first lists what will be deleted with the selected EC2-managed
 VPC and what you must delete yourself. It reads the VPC's subnets, route
 tables, internet gateways, security groups, network ACLs, virtual private
-gateways (`DescribeVpnGateways`) and transit gateway attachments
-(`DescribeTransitGatewayVpcAttachments`), and the region's load balancers.
+gateways (`DescribeVpnGateways`), transit gateway attachments
+(`DescribeTransitGatewayVpcAttachments`) and VPC endpoints
+(`DescribeVpcEndpoints`), and the region's load balancers.
 Nothing is deleted while that review is loading or has failed.
 
 | Listed for deletion, in this order | Delete yourself first |
@@ -46,15 +47,15 @@ Nothing is deleted while that review is loading or has failed.
 | Explicit subnet associations | An internet gateway attached to this VPC and managed by CloudFormation |
 | Route tables other than the main route table | An attached [virtual private gateway](aws-vpn.md): detach it |
 | The attached EC2-managed internet gateway (detached, then deleted) | An attachment to a [transit gateway](aws-transit-gateway.md) |
-| Security groups, network ACLs and subnets | |
+| Security groups, network ACLs and subnets | A [VPC endpoint](aws-privatelink.md) |
 
 The saved routes include those to a virtual private or transit gateway, which
 stay as `blackhole` after the gateway is detached. The main route table goes with
 `DeleteVpc`. While anything is in the second column, or a list could not be read,
 **Delete** stays disabled and **Check again** reads the VPC again. Without
-permission for `DescribeVpnGateways` or `DescribeTransitGatewayVpcAttachments`
-the review only warns that it could not check them: if the VPC has one, the
-deletion stops at a subnet or at the VPC, after the resources before it are deleted.
+permission for one of the three operations named above, the review only warns
+that it could not check them: if the VPC has one, the deletion stops at a security
+group, a subnet or the VPC, after the resources before it are deleted.
 After you type `delete`, the console reads the VPC again.
 If anything changed since the review, it deletes nothing and shows the new list.
 Otherwise it calls the ordinary per-resource API for each listed item, reads it

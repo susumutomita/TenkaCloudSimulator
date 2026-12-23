@@ -23,6 +23,7 @@ export const vpcAttachmentReads=Object.freeze([
   {kind:'vpn-gateway',list:'vpn-gateways',action:'DescribeVpnGateways',filter:'attachment.vpc-id',set:'vpnGatewaySet',id:'vpnGatewayId'},
   {kind:'transit-gateway-attachment',list:'transit-gateway-attachments',action:'DescribeTransitGatewayVpcAttachments',filter:'vpc-id',
     set:'transitGatewayVpcAttachments',id:'transitGatewayAttachmentId'},
+  {kind:'vpc-endpoint',list:'vpc-endpoints',action:'DescribeVpcEndpoints',filter:'vpc-id',set:'vpcEndpointSet',id:'vpcEndpointId'},
 ].map(Object.freeze));
 const attachmentPages=50;
 const attachmentID=/^[a-z]+(?:-[a-z]+)*-[0-9a-f]{17}$/;

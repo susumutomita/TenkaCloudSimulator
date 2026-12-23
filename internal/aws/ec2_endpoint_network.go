@@ -73,6 +73,9 @@ func ec2EndpointPlace(ctx context.Context, tx *sql.Tx, region, vpc string, subne
 		used[subnet.AZ], placed.Zones[id] = true, subnet.AZ
 	}
 	for _, id := range groups {
+		if _, twice := placed.Groups[id]; twice {
+			return refuse("InvalidParameter", "The request names the security group "+id+" twice.")
+		}
 		group, err := readEC2NativeSecurityGroup(ctx, tx, region, id)
 		var invalid *ec2Failure
 		if errors.As(err, &invalid) {

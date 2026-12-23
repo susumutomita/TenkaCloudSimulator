@@ -58,12 +58,12 @@ func ec2Problem(err error) error {
 	return err
 }
 
-// ec2ARNs names EC2 resources of the request's Region for the authorization of
-// an operation that uses them.
-func (q *request) ec2ARNs(kind string, ids ...string) []string {
+// ec2KindARNs names resources of one kind, for the authorization of an
+// operation that uses them: none without an ID.
+func (q *request) ec2KindARNs(kind string, ids ...string) []string {
 	arns := make([]string, 0, len(ids))
 	for _, id := range ids {
-		arns = append(arns, "arn:aws:ec2:"+q.region+":"+q.e.cfg.Account+":"+kind+"/"+id)
+		arns = append(arns, q.ec2ARNs(kind+"/"+id)...)
 	}
 	return arns
 }

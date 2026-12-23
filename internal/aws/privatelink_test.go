@@ -62,6 +62,7 @@ func TestPrivateLinkEndpointReachesTheService(t *testing.T) {
 	has(call(admin, 200, "ModifyVpcEndpointServicePermissions", "ServiceId", service, "AddAllowedPrincipals.1", "arn:aws:iam::000000000000:root"), "<principalType>Account</principalType>", "<return>true</return>")
 	has(call(admin, 200, "DescribeVpcEndpointServicePermissions", "ServiceId", service), "<principal>arn:aws:iam::000000000000:root</principal>")
 	has(call("builder", 403, "CreateVpcEndpoint", connect...), "<Code>UnauthorizedOperation</Code>")
+	has(call(admin, 400, "CreateVpcEndpoint", append([]string{"SecurityGroupId.2", h.network.group}, connect...)...), "<Code>InvalidParameter</Code>", "twice")
 	endpoint := call(admin, 200, "CreateVpcEndpoint", connect...)
 	has(endpoint, "<state>pendingAcceptance</state>", "<groupName>elb-placement</groupName>")
 	id := ec2Element(t, endpoint, "vpcEndpointId")

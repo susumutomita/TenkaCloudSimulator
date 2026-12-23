@@ -124,14 +124,14 @@ func (q *request) vaARNs() []string {
 	if q.op.Lookup != "" {
 		own = dataText(q.input[q.op.Lookup])
 	}
-	arns := q.ec2ARNs(q.resource().ec2Type(), own)
+	arns := q.ec2KindARNs(q.resource().ec2Type(), own)
 	for member, kind := range map[string]string{"VerifiedAccessInstanceId": "verified-access-instance", "VerifiedAccessGroupId": "verified-access-group"} {
 		if id := dataText(q.input[member]); id != "" && member != q.op.Lookup {
-			arns = append(arns, q.ec2ARNs(kind, id)...)
+			arns = append(arns, q.ec2KindARNs(kind, id)...)
 		}
 	}
-	arns = append(arns, q.ec2ARNs("subnet", vaStrings(q.input, "LoadBalancerOptions.SubnetIds[]")...)...)
-	return append(arns, q.ec2ARNs("security-group", vaStrings(q.input, "SecurityGroupIds[]")...)...)
+	arns = append(arns, q.ec2KindARNs("subnet", vaStrings(q.input, "LoadBalancerOptions.SubnetIds[]")...)...)
+	return append(arns, q.ec2KindARNs("security-group", vaStrings(q.input, "SecurityGroupIds[]")...)...)
 }
 
 // vaStrings reads the strings at a path of a document.
@@ -317,7 +317,7 @@ func vaDetach(_ *sql.Tx, instance, provider row) ([]any, error) {
 func (q *request) vaAttachment(change func(tx *sql.Tx, instance, provider row) ([]any, error)) (map[string]any, error) {
 	ids := map[string]string{vaInstance: dataText(q.input["VerifiedAccessInstanceId"]), vaProvider: dataText(q.input["VerifiedAccessTrustProviderId"])}
 	for kind, id := range ids {
-		if err := q.authorizeAction("ec2:"+q.op.Name, q.ec2ARNs(q.b.spec.resource(kind).ec2Type(), id)[0]); err != nil {
+		if err := q.authorizeAction("ec2:"+q.op.Name, q.ec2KindARNs(q.b.spec.resource(kind).ec2Type(), id)[0]); err != nil {
 			return nil, err
 		}
 	}

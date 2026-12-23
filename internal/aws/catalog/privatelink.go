@@ -150,7 +150,7 @@ func plConnected(tx *sql.Tx, service row) (bool, error) {
 }
 
 func (q *request) plDeleteServices() (map[string]any, error) {
-	if err := q.plAuthorize(q.ec2ARNs("vpc-endpoint-service", crStrings(q.input["ServiceIds"])...)); err != nil {
+	if err := q.plAuthorize(q.ec2KindARNs("vpc-endpoint-service", crStrings(q.input["ServiceIds"])...)); err != nil {
 		return nil, err
 	}
 	network, err := q.ec2Network()
@@ -214,7 +214,7 @@ func (q *request) plPrincipalType(principal string) (string, error) {
 func (q *request) plModifyPermissions() (map[string]any, error) {
 	add, remove := crStrings(q.input["AddAllowedPrincipals"]), crStrings(q.input["RemoveAllowedPrincipals"])
 	id := dataText(q.input["ServiceId"])
-	if err := q.plAuthorize(q.ec2ARNs("vpc-endpoint-service", id)); err != nil {
+	if err := q.plAuthorize(q.ec2KindARNs("vpc-endpoint-service", id)); err != nil {
 		return nil, err
 	}
 	if n := len(add) + len(remove); n == 0 || n > ec2EachLimit {
@@ -321,18 +321,18 @@ func plEndpointChange(input map[string]any) error {
 // plEndpointARNs are the resources that the service authorization reference
 // lists for CreateVpcEndpoint and ModifyVpcEndpoint.
 func (q *request) plEndpointARNs() []string {
-	arns := q.ec2ARNs("vpc-endpoint", "*")
+	arns := q.ec2KindARNs("vpc-endpoint", "*")
 	if id := dataText(q.input["VpcEndpointId"]); id != "" {
-		arns = q.ec2ARNs("vpc-endpoint", id)
+		arns = q.ec2KindARNs("vpc-endpoint", id)
 	}
 	if vpc := dataText(q.input["VpcId"]); vpc != "" {
-		arns = append(arns, q.ec2ARNs("vpc", vpc)...)
+		arns = append(arns, q.ec2KindARNs("vpc", vpc)...)
 	}
 	for _, member := range []string{"SubnetIds", "AddSubnetIds", "RemoveSubnetIds"} {
-		arns = append(arns, q.ec2ARNs("subnet", crStrings(q.input[member])...)...)
+		arns = append(arns, q.ec2KindARNs("subnet", crStrings(q.input[member])...)...)
 	}
 	for _, member := range []string{"SecurityGroupIds", "AddSecurityGroupIds", "RemoveSecurityGroupIds"} {
-		arns = append(arns, q.ec2ARNs("security-group", crStrings(q.input[member])...)...)
+		arns = append(arns, q.ec2KindARNs("security-group", crStrings(q.input[member])...)...)
 	}
 	return arns
 }
@@ -422,7 +422,7 @@ func (q *request) plPlace(tx *sql.Tx, r *row, service row, subnets, groups []str
 }
 
 func (q *request) plDeleteEndpoints() (map[string]any, error) {
-	if err := q.plAuthorize(q.ec2ARNs("vpc-endpoint", crStrings(q.input["VpcEndpointIds"])...)); err != nil {
+	if err := q.plAuthorize(q.ec2KindARNs("vpc-endpoint", crStrings(q.input["VpcEndpointIds"])...)); err != nil {
 		return nil, err
 	}
 	network, err := q.ec2Network()
@@ -459,7 +459,7 @@ func (q *request) plConnections() (map[string]any, error) {
 // can also reject a connection after it is available for use."
 func (q *request) plDecide(next string, from ...string) (map[string]any, error) {
 	id := dataText(q.input["ServiceId"])
-	if err := q.plAuthorize(q.ec2ARNs("vpc-endpoint-service", id)); err != nil {
+	if err := q.plAuthorize(q.ec2KindARNs("vpc-endpoint-service", id)); err != nil {
 		return nil, err
 	}
 	return q.ec2Each("VpcEndpointIds", q.b.spec.resource(plEndpoint), func(tx *sql.Tx, r row) error {
@@ -502,7 +502,7 @@ func (e *Engine) ServePrivateLink(w http.ResponseWriter, r *http.Request) {
 	}
 	port, err := strconv.Atoi(parts[2])
 	selected := r.Header.Get("X-Simulator-Region")
-	if err != nil || port < 1 || port > 65535 || selected != "" && selected != parts[0] || !slices.Contains(e.cfg.Regions, parts[0]) {
+	if err != nil || port < 1 || port > 65535 || strconv.Itoa(port) != parts[2] || selected != "" && selected != parts[0] || !slices.Contains(e.cfg.Regions, parts[0]) {
 		refuse(http.StatusNotFound, "The port is not valid, or the Region is unknown or differs from the Region of the request.")
 		return
 	}

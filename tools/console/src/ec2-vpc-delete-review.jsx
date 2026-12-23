@@ -16,13 +16,16 @@ const unreadableKinds={subnets:['subnets','サブネット'],'route-tables':['ro
   'internet-gateways':['internet gateways','インターネットゲートウェイ'],'security-groups':['security groups','セキュリティグループ'],
   'network-acls':['network ACLs','ネットワーク ACL'],'load-balancers':['load balancers','ロードバランサー'],
   'vpn-gateways':['virtual private gateways','仮想プライベートゲートウェイ'],
-  'transit-gateway-attachments':['transit gateway attachments','トランジットゲートウェイのアタッチメント']};
+  'transit-gateway-attachments':['transit gateway attachments','トランジットゲートウェイのアタッチメント'],
+  'vpc-endpoints':['VPC endpoints','VPC エンドポイント']};
 // One entry for each kind of vpcAttachmentReads: what stands before and after the ID.
 const attachedKinds={
   'vpn-gateway':[['Virtual private gateway ','仮想プライベートゲートウェイ '],
     [' is attached to this VPC. Detach it first.',' がこの VPC にアタッチされています。先にデタッチしてください。']],
   'transit-gateway-attachment':[['Transit gateway attachment ','トランジットゲートウェイのアタッチメント '],
     [' connects this VPC to a transit gateway. Delete it first.',' がこの VPC をトランジットゲートウェイに接続しています。先に削除してください。']],
+  'vpc-endpoint':[['VPC endpoint ','VPC エンドポイント '],
+    [' uses a subnet of this VPC. Delete it first.',' がこの VPC のサブネットを使っています。先に削除してください。']],
 };
 const code=value=><span className="resource-identifier">{value}</span>;
 
