@@ -921,6 +921,11 @@ func (q *request) lookup() (row, *row, error) {
 			return row{}, nil, err
 		}
 	}
+	if q.b.spec.Model == "acm" {
+		if found, err = q.acmValidate(found); err != nil {
+			return row{}, nil, err
+		}
+	}
 	return pcsEffective(found, q.now()), parent, nil
 }
 
@@ -2330,6 +2335,15 @@ func (q *request) list() (map[string]any, error) {
 		return nil, err
 	}
 	rows = q.current(res, rows)
+	if q.b.spec.Model == "acm" {
+		for i, r := range rows {
+			// A damaged DNS record keeps its own request pending; the other
+			// certificates are still listed.
+			if validated, err := q.acmValidate(r); err == nil {
+				rows[i] = validated
+			}
+		}
+	}
 	if q.isECSTaskDefinition() {
 		return q.listECSRevisions(rows, parent, inputToken, outputToken, limitKey, limit)
 	}
@@ -2533,6 +2547,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 				doc["RenewalEligibility"] = acmRenewalEligibility(doc, q.now())
 			}
 			doc["Status"] = acmStatus(doc, q.now())
+			if doc["Status"] == "VALIDATION_TIMED_OUT" {
+				doc["DomainValidationOptions"] = acmUnvalidated(doc["DomainValidationOptions"])
+			}
 		}
 		if shapeName == "CertificateSummary" {
 			acmSummarize(doc)

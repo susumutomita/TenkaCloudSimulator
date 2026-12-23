@@ -248,6 +248,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.EventQueueSend = aws.LocalEventQueueSend
 	catalogConfig.SocialEventPublish = aws.LocalSocialEventPublish
 	catalogConfig.SESDomainDNS = aws.LocalSESDomainDNS
+	catalogConfig.PublicCNAME = aws.LocalPublicCNAME
 	catalogConfig.KMSKey = aws.LocalKMSKey
 	catalogConfig.CloudTrailEventHistory = true
 	catalogConfig.ComprehendS3 = aws.LocalComprehendS3

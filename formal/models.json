@@ -52068,12 +52068,13 @@
       "id": "ACMCertificates",
       "model": "formal/ACMCertificates.tla",
       "config": "formal/ACMCertificates.cfg",
-      "bounds": "One certificate and one Private CA authority whose state changes at any time (absent, pending, active or disabled). Request with or without an authority, import whose key, validity and encryption each match or not, get, export with a valid or invalid passphrase, and delete, each with three authorization decisions and a storage outcome. Renew and revoke, each with three authorization decisions and a storage outcome, with at most two renewals.",
+      "bounds": "One certificate, one Private CA authority whose state changes at any time (absent, pending, active or disabled) and the exact CNAME records of its domains, which appear and disappear at any time. Request with an authority, or public with DNS or email validation and with or without an exportable key, validation with a storage outcome, import whose key, validity and encryption each match or not, get, export with a valid or invalid passphrase, and delete, each with three authorization decisions and a storage outcome. Renew and revoke, each with three authorization decisions and a storage outcome, with at most two renewals.",
       "properties": [
         "TypeOK",
         "KeyIffIssued",
         "PrivateNeedsActiveAuthority",
         "PublicNeverIssued",
+        "PublicNeedsRecords",
         "ImportChecked",
         "GetOnlyIssued",
         "ExportOnlyPrivate",
@@ -52084,10 +52085,11 @@
         "NoRenewAfterRevoke",
         "ExportNeverRevoked"
       ],
-      "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise.",
+      "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request holds nothing until it is validated and is issued by the local test CA only after DNS validation against existing records, never after an email request, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate, or a public one whose request opted in, is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. The records of all domains are one value: partial validation, the choice of the hosted zone and the exact record are tested natively. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise.",
       "source_scope": [
         "internal/aws/catalog/acm_certificates.go",
         "internal/aws/catalog/acm_certificates_test.go",
+        "internal/aws/catalog/acm_validation.go",
         "internal/aws/catalog/services_security.go",
         "internal/aws/catalog/services_security_test.go",
         "internal/aws/catalog/semantics.go",
@@ -52151,6 +52153,39 @@
           "expect_invariant": "PublicNeverIssued"
         },
         {
+          "id": "ValidateWithoutRecords",
+          "edits": [
+            {
+              "old": "/\\ ask.dns /\\ dns",
+              "new": "/\\ ask.dns",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublicNeedsRecords"
+        },
+        {
+          "id": "ValidateEmailRequest",
+          "edits": [
+            {
+              "old": "/\\ ask.dns /\\ dns",
+              "new": "/\\ dns",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublicNeedsRecords"
+        },
+        {
+          "id": "ExportWithoutOptIn",
+          "edits": [
+            {
+              "old": "(cert=\"public\" /\\ ask.export)\nCanExport",
+              "new": "(cert=\"public\")\nCanExport",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExportOnlyPrivate"
+        },
+        {
           "id": "ImportMismatchedKey",
           "edits": [
             {
@@ -52198,7 +52233,7 @@
           "id": "GetPendingCertificate",
           "edits": [
             {
-              "old": "CanGet == cert \\in {\"private\",\"imported\"}",
+              "old": "CanGet == cert \\in {\"private\",\"public\",\"imported\"}",
               "new": "CanGet == cert # \"none\"",
               "count": 1
             }
@@ -52209,8 +52244,8 @@
           "id": "ExportImportedCertificate",
           "edits": [
             {
-              "old": "CanExport(p) == cert=\"private\" /\\ p",
-              "new": "CanExport(p) == cert \\in {\"private\",\"imported\"} /\\ p",
+              "old": "CanExport(p) == Exportable /\\ p",
+              "new": "CanExport(p) == (Exportable \\/ cert=\"imported\") /\\ p",
               "count": 1
             }
           ],
@@ -52220,7 +52255,7 @@
           "id": "ExportPublicRequest",
           "edits": [
             {
-              "old": "CanExport(p) == cert=\"private\" /\\ p",
+              "old": "CanExport(p) == Exportable /\\ p",
               "new": "CanExport(p) == cert # \"none\" /\\ p",
               "count": 1
             }
@@ -52297,8 +52332,8 @@
           "id": "RevokeWithoutExport",
           "edits": [
             {
-              "old": "CanRevoke == cert=\"private\" /\\ exported /\\ ~revoked",
-              "new": "CanRevoke == cert=\"private\" /\\ ~revoked",
+              "old": "CanRevoke == cert \\in {\"private\",\"public\"} /\\ exported /\\ ~revoked",
+              "new": "CanRevoke == cert \\in {\"private\",\"public\"} /\\ ~revoked",
               "count": 1
             }
           ],
@@ -52330,8 +52365,8 @@
           "id": "ExportRevokedCertificate",
           "edits": [
             {
-              "old": "CanExport(p) == cert=\"private\" /\\ p /\\ ~revoked",
-              "new": "CanExport(p) == cert=\"private\" /\\ p",
+              "old": "CanExport(p) == Exportable /\\ p /\\ ~revoked",
+              "new": "CanExport(p) == Exportable /\\ p",
               "count": 1
             }
           ],

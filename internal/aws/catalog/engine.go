@@ -141,6 +141,9 @@ type Config struct {
 	Now               func() time.Time
 	// SESDomainDNS reads the local public zone and its three CNAME proofs in the identity transaction.
 	SESDomainDNS func(context.Context, *sql.Tx, string, []string) (string, bool, error)
+	// PublicCNAME returns the target of the CNAME record that the public hosted
+	// zones of the simulator hold for a name, or "" when they hold none.
+	PublicCNAME func(ctx context.Context, tx *sql.Tx, name string) (string, error)
 	// AuroraSecret reads a Secrets Manager secret for the RDS Data API.
 	AuroraSecret AuroraSecret
 	// KMSKey resolves a customer managed key by key ID or key ARN in the native
@@ -533,7 +536,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == "acm" {
-			if _, err := db.Exec(acmSchema); err != nil {
+			if _, err := db.Exec(acmSchema + acmTestAuthoritySchema); err != nil {
 				return nil, err
 			}
 		}
