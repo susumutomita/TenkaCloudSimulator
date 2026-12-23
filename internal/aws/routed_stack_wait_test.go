@@ -61,8 +61,8 @@ func (s *slowStacks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "CreateStack":
 		result = id
 	case "DescribeStacks":
-		// Every third read finds a backend that is busy.
-		if s.calls[action]%3 == 2 {
+		// Every third read finds a backend that is busy, until the stack is gone.
+		if s.calls[action]%3 == 2 && s.status != "DELETE_COMPLETE" {
 			w.WriteHeader(http.StatusBadRequest)
 			io.WriteString(w, "<ErrorResponse><Error><Code>Throttling</Code></Error></ErrorResponse>")
 			return

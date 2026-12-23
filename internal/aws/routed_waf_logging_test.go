@@ -1,17 +1,20 @@
 package aws
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const (
@@ -306,6 +309,32 @@ func TestALoggingFailureHasOneName(t *testing.T) {
 	}
 }
 
+// A change needs several calls. All of them have the time of the request for the
+// stack, and no shorter one.
+func TestALoggingChangeHasTheTimeOfItsRequest(t *testing.T) {
+	backend := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer backend.Close()
+	e := &localEmulator{host: backend.Listener.Addr().String(), transport: backend.Client().Transport.(*http.Transport), key: "LOCALTEST", secret: "test-only-synthetic-owner"}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
+	defer cancel()
+	want, _ := ctx.Deadline()
+	calls := 0
+	e.transport.Proxy = func(r *http.Request) (*url.URL, error) {
+		calls++
+		if end, _ := r.Context().Deadline(); !end.Equal(want) {
+			t.Errorf("a call ends at %v, its request at %v", end, want)
+		}
+		return nil, nil
+	}
+	_, _ = e.createRoutedWAFLog(ctx, "us-east-1", routedTestWAFConfig(), false)
+	_ = e.deleteRoutedWAFLog(ctx, "us-east-1", routedTestWAFConfig())
+	if calls != 2 {
+		t.Errorf("%d calls", calls)
+	}
+}
+
 func TestRoutedWAFLoggingConcurrentChange(t *testing.T) {
 	entered := make(chan struct{})
 	release := make(chan struct{})
@@ -383,7 +412,11 @@ func TestARegionalStackSurvivesALoggingCallWithoutAnAnswer(t *testing.T) {
 							if action == "DeleteStack" {
 								deletions++
 							}
-							_, _ = io.WriteString(w, answers[action])
+							answer := answers[action]
+							if deletions != 0 {
+								answer = strings.Replace(answer, "CREATE_COMPLETE", "DELETE_COMPLETE", 1)
+							}
+							_, _ = io.WriteString(w, answer)
 							return
 						}
 						calls++
