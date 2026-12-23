@@ -608,6 +608,74 @@ func TestAnEventThatWaitsForAContainer(t *testing.T) {
 	}
 }
 
+// The function is updated while an event of the version before waits.
+func TestAContainerIsForTheEventThatWaitsForIt(t *testing.T) {
+	cloud := newTideCloud(t)
+	c, _ := tideContainers(t, cloud)
+	look := func() hostedFunction {
+		f, err := c.lookup(t.Context(), "us-east-1", tideCaller)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	old := look()
+	cloud.change(func() { cloud.function["RevisionId"] = "two" })
+	updated := look()
+	park := func(f hostedFunction, state environmentState, waiters int) *functionEnvironment {
+		e := newFunctionEnvironment(c, f, tideCaller, imageInvocation{})
+		e.state, e.waiters, e.used = state, waiters, time.Now()
+		close(e.started)
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.environments = append(c.environments, e)
+		return e
+	}
+	take := func(f hostedFunction, limit time.Duration) *functionEnvironment {
+		ctx, cancel := context.WithTimeout(t.Context(), limit)
+		defer cancel()
+		ready, _ := c.take(ctx, f, tideCaller, imageInvocation{})
+		return ready
+	}
+	is := func(e *functionEnvironment, state environmentState, waiters int) bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return e.state == state && e.waiters == waiters
+	}
+	first, second := park(old, environmentWaiting, 1), park(old, environmentWaiting, 1)
+	for name, f := range map[string]hostedFunction{"the same version": old, "the next version": updated} {
+		if got := take(f, 50*time.Millisecond); got != nil || !is(first, environmentWaiting, 1) || !is(second, environmentWaiting, 1) {
+			t.Errorf("an event of %s took or ended a container that another event waits for", name)
+		}
+	}
+	c.mu.Lock()
+	c.environments = nil
+	c.mu.Unlock()
+
+	// The container can end before its event has it.
+	first, second = park(old, environmentStarting, 0), park(old, environmentStarting, 0)
+	got := make(chan *functionEnvironment, 1)
+	go func() { got <- take(old, 20*time.Second) }()
+	eventually(t, "an event that waits", func() bool { return is(first, environmentStarting, 1) })
+	c.mu.Lock()
+	c.retire(first)
+	c.changed()
+	c.mu.Unlock()
+	eventually(t, "an event that waits for another container", func() bool { return is(first, environmentClosing, 0) && is(second, environmentStarting, 1) })
+	c.mu.Lock()
+	second.state = environmentWaiting
+	c.changed()
+	c.mu.Unlock()
+	if e := <-got; e != second || !is(second, environmentBusy, 0) {
+		t.Errorf("the event got %+v", e)
+	}
+
+	eventually(t, "the end of the first container", func() bool { return len(environmentNames(c)) == 1 })
+	if next := park(updated, environmentWaiting, 0); take(old, 50*time.Millisecond) != next || !is(next, environmentBusy, 0) {
+		t.Error("an event from before the update ended the container of the next version")
+	}
+}
+
 func TestTheTimeOfAnEvent(t *testing.T) {
 	cloud := newTideCloud(t)
 	c, _ := tideContainers(t, cloud)
@@ -683,9 +751,12 @@ func TestTheNumberOfContainers(t *testing.T) {
 	if c.room(tide) || len(c.environments) != environmentsInAll {
 		t.Error("the limit of all functions is wrong")
 	}
-	c.environments[3].state, c.environments[5].state = environmentWaiting, environmentWaiting
+	for _, i := range []int{1, 3, 5} {
+		c.environments[i].state = environmentWaiting
+	}
+	c.environments[1].waiters = 1 // Its event comes soon.
 	c.mu.Lock()
-	if c.room(tide) || c.environments[3].state != environmentClosing || c.environments[5].state != environmentWaiting {
+	if c.room(tide) || c.environments[1].state != environmentWaiting || c.environments[3].state != environmentClosing || c.environments[5].state != environmentWaiting {
 		t.Error("not the container that waited for the longest time ends")
 	}
 	c.mu.Unlock()

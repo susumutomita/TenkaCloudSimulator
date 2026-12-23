@@ -108,6 +108,7 @@ type hostedFunction struct {
 	timeout                                   time.Duration
 	variables                                 map[string]string
 	key                                       string // changes with every update
+	read                                      time.Time
 }
 
 // NewFunctionContainers checks the options. It returns nil when no engine is
@@ -370,7 +371,7 @@ func (c *FunctionContainers) reuse(e *functionEnvironment, finished bool, deadli
 // lookup reads the function of a session from the AWS Emulator. The name of a
 // session is free, so the function must also have the role of the session.
 func (c *FunctionContainers) lookup(ctx context.Context, region string, caller roleCaller) (hostedFunction, error) {
-	none := hostedFunction{}
+	none, begun := hostedFunction{}, time.Now()
 	data, status, err := c.routes.emulator.rest(ctx, region, "lambda", http.MethodGet, "/2015-03-31/functions/"+url.PathEscape(caller.session), nil, nil)
 	if err != nil {
 		return none, err
@@ -407,7 +408,7 @@ func (c *FunctionContainers) lookup(ctx context.Context, region string, caller r
 		c.mu.Unlock()
 	}
 	return hostedFunction{region: region, account: caller.account, name: f.FunctionName, version: f.Version, arn: f.FunctionArn, role: f.Role, architecture: f.Architectures[0],
-		image: code.image, config: code.config, memory: f.MemorySize, storage: max(512, f.EphemeralStorage.Size), timeout: time.Duration(f.Timeout) * time.Second, variables: f.Environment.Variables, key: key}, nil
+		image: code.image, config: code.config, memory: f.MemorySize, storage: max(512, f.EphemeralStorage.Size), timeout: time.Duration(f.Timeout) * time.Second, variables: f.Environment.Variables, key: key, read: begun}, nil
 }
 
 // standIn reads the image from the code of a function. location is a signed
@@ -455,6 +456,7 @@ func (c *FunctionContainers) take(ctx context.Context, f hostedFunction, caller 
 	defer func() {
 		if awaited != nil {
 			awaited.waiters--
+			c.changed() // Others may use it now.
 		}
 	}()
 	for ctx.Err() == nil {
@@ -462,15 +464,21 @@ func (c *FunctionContainers) take(ctx context.Context, f hostedFunction, caller 
 			return nil, awaited
 		}
 		for _, e := range slices.Clone(c.environments) {
-			if e.state != environmentWaiting || e.function.arn != f.arn {
-				continue
+			if e.state != environmentWaiting || e.function.arn != f.arn || e.waiters != 0 && e != awaited {
+				continue // It is not ready, or another event waits for it.
 			}
-			if e.function.key != f.key || time.Since(e.created) > environmentAge || e.runtime.failed() {
+			// An event from before an update can use the new version.
+			outdated := e.function.key != f.key && !e.function.read.After(f.read)
+			if outdated || time.Since(e.created) > environmentAge || e.runtime.failed() {
 				c.retire(e)
 				continue
 			}
 			e.state = environmentBusy
 			return e, nil
+		}
+		if awaited != nil && awaited.state != environmentStarting {
+			awaited.waiters-- // It ended before this event had it.
+			awaited = nil
 		}
 		if awaited == nil {
 			if awaited = c.starting(f); awaited == nil && c.room(f) {
@@ -502,7 +510,8 @@ func (c *FunctionContainers) starting(f hostedFunction) *functionEnvironment {
 }
 
 // room reports whether one more environment may start. It ends the one that
-// was idle for the longest time if there are too many.
+// was idle for the longest time if there are too many, but not one that an event
+// waits for.
 func (c *FunctionContainers) room(f hostedFunction) bool {
 	own := 0
 	var oldest *functionEnvironment
@@ -510,7 +519,7 @@ func (c *FunctionContainers) room(f hostedFunction) bool {
 		if e.function.arn == f.arn {
 			own++
 		}
-		if e.state == environmentWaiting && (oldest == nil || e.used.Before(oldest.used)) {
+		if e.state == environmentWaiting && e.waiters == 0 && (oldest == nil || e.used.Before(oldest.used)) {
 			oldest = e
 		}
 	}
