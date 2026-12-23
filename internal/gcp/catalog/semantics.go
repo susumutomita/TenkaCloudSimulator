@@ -93,7 +93,7 @@ func (q *request) execute() (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return r.Document, nil
+		return r.Document, q.derive([]row{r})
 	case List:
 		return q.list()
 	case OperationGet:
@@ -427,6 +427,11 @@ func (q *request) create(tx *sql.Tx) (any, error) {
 	if err := q.references(tx, c, document, nil); err != nil {
 		return nil, err
 	}
+	if c.Fit != nil {
+		if err := c.Fit(q, tx, nil, document); err != nil {
+			return nil, err
+		}
+	}
 	if err := q.conflicts(tx, c, name, document); err != nil {
 		return nil, err
 	}
@@ -464,11 +469,34 @@ func (q *request) create(tx *sql.Tx) (any, error) {
 		if err := exactlyOne(tx.Exec("INSERT INTO gcp_catalog_resources VALUES(?,?,?,?,?,?,?,1)", q.b.model.Name, name, parent, c.ID, id, data, seq)); err != nil {
 			return nil, err
 		}
+		if err := q.settle(tx, c, name, document); err != nil {
+			return nil, err
+		}
 		if err := withinBudget(tx); err != nil {
 			return nil, err
 		}
 	}
 	return q.respond(document, c.message(), tx)
+}
+
+// settle runs the collection's Settle hook after a stored write.
+func (q *request) settle(tx *sql.Tx, c *Collection, name string, document map[string]any) error {
+	if c.Settle == nil {
+		return nil
+	}
+	return c.Settle(q, tx, name, document)
+}
+
+// derive runs the collection's Derive hook on every resource about to be returned.
+func (q *request) derive(rows []row) error {
+	if fill := q.collection().Derive; fill != nil {
+		for _, r := range rows {
+			if err := fill(q, q.e.store.db, r); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 type pageToken struct {
@@ -503,6 +531,9 @@ func (q *request) list() (any, error) {
 		selected, next, err = q.sequencePage(rows, parent, c.ID)
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := q.derive(selected); err != nil {
 		return nil, err
 	}
 	items := make([]any, 0, len(selected))
@@ -753,6 +784,15 @@ func (q *request) save(tx *sql.Tx, c *Collection, r row, written map[string]bool
 	if err := q.references(tx, c, r.Document, written); err != nil {
 		return nil, err
 	}
+	if c.Fit != nil {
+		previous, err := findName(tx, r.API, r.Name)
+		if err != nil {
+			return nil, err
+		}
+		if err := c.Fit(q, tx, previous.Document, r.Document); err != nil {
+			return nil, err
+		}
+	}
 	if err := q.conflicts(tx, c, r.Name, r.Document); err != nil {
 		return nil, err
 	}
@@ -762,6 +802,9 @@ func (q *request) save(tx *sql.Tx, c *Collection, r row, written map[string]bool
 	}
 	if q.params["validateOnly"] != true {
 		if err := exactlyOne(tx.Exec("UPDATE gcp_catalog_resources SET document=?, generation=generation+1 WHERE api=? AND name=? AND generation=?", data, r.API, r.Name, r.Generation)); err != nil {
+			return nil, err
+		}
+		if err := q.settle(tx, c, r.Name, r.Document); err != nil {
 			return nil, err
 		}
 		if err := withinBudget(tx); err != nil {
@@ -811,6 +854,9 @@ func (q *request) remove(tx *sql.Tx) (any, error) {
 			return nil, err
 		}
 		if err := exactlyOne(tx.Exec("DELETE FROM gcp_catalog_resources WHERE api=? AND name=? AND generation=?", r.API, r.Name, r.Generation)); err != nil {
+			return nil, err
+		}
+		if err := q.settle(tx, c, r.Name, r.Document); err != nil {
 			return nil, err
 		}
 	}

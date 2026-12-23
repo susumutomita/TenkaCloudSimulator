@@ -84,7 +84,11 @@ func findName(q querier, api, name string) (row, error) {
 }
 
 func listChildren(q querier, api, parent, collection string) ([]row, error) {
-	rows, err := q.Query("SELECT "+columns+" FROM gcp_catalog_resources WHERE api=? AND parent=? AND collection=? ORDER BY seq", api, parent, collection)
+	return scanRows(q.Query("SELECT "+columns+" FROM gcp_catalog_resources WHERE api=? AND parent=? AND collection=? ORDER BY seq", api, parent, collection))
+}
+
+// scanRows reads every resource of a query result and closes it.
+func scanRows(rows *sql.Rows, err error) ([]row, error) {
 	if err != nil {
 		return nil, err
 	}

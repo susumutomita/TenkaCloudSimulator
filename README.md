@@ -518,6 +518,9 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   checks network settings against native EC2 VPCs, subnets and security groups,
   and refuses deleting settings in use. No browser session, streaming instance
   or network interface exists. [Associations, references and IAM](docs/aws-workspaces-web.md).
+  Google Compute decides Private Service Connect connections between a service
+  attachment and the endpoints of other VPC networks in the team project. No
+  traffic is served. [Connection states and limits](docs/gcp-catalog.md#private-service-connect).
   Google Compute stores empty Cross-Site networks with a name and description.
   [Supported operations and physical limits](docs/coverage-assessment.md#cross-site-interconnect).
   Amazon MSK stores custom configurations and attaches a compatible revision

@@ -14,7 +14,7 @@ import (
 // packet, block device or Google-allocated address exists.
 
 var compute = &API{
-	Key: "compute.v1", Title: "Compute Engine", Issues: []int{371, 322, 332, 355, 351, 356, 358, 359, 350, 342, 345, 347, 349, 365, 346, 348}, Scope: "zonal",
+	Key: "compute.v1", Title: "Compute Engine", Issues: []int{371, 322, 332, 355, 351, 356, 358, 359, 350, 342, 345, 347, 349, 365, 346, 348, 366}, Scope: "zonal",
 	SelfLink: "https://www.googleapis.com/compute/v1/",
 	Collections: []*Collection{
 		{ID: "interconnectLocations", Schema: "InterconnectLocation", ShortName: true, Limit: 6, Permission: "compute.interconnectLocations"},
@@ -85,6 +85,22 @@ var compute = &API{
 				"networkTier": "PREMIUM", "ipVersion": "IPV4", "portRange": "80-80"},
 			Mutable:    []string{"networkTier"},
 			References: map[string]Reference{"target": computeUses("targetHttpProxies"), "network": computeUses("networks")}},
+		{ID: "regionBackendServices", Schema: "BackendService", IDField: "name", ShortName: true, Limit: 50, Permission: "compute.regionBackendServices",
+			Generate:   map[string]any{"fingerprint": "$fingerprint", "protocol": "TCP", "timeoutSec": 30, "sessionAffinity": "NONE"},
+			Mutable:    []string{"description", "healthChecks", "timeoutSec", "sessionAffinity", "connectionDraining"},
+			References: map[string]Reference{"healthChecks[]": computeUses("healthChecks")}},
+		{ID: "forwardingRules", Schema: "ForwardingRule", IDField: "name", ShortName: true, Limit: 100, Permission: "compute.forwardingRules",
+			Generate: map[string]any{"fingerprint": "$fingerprint", "labelFingerprint": "$fingerprint", "networkTier": "PREMIUM", "ipVersion": "IPV4"},
+			Mutable:  []string{"allowGlobalAccess", "allowPscGlobalAccess"},
+			References: map[string]Reference{"backendService": computeUses("regionBackendServices"), "network": computeUses("networks"), "subnetwork": computeUses("subnetworks"),
+				"target": computeFrom("serviceAttachments")},
+			Conflict: pscAddressConflict, Fit: pscFitRule, Settle: pscSettleRule},
+		{ID: "serviceAttachments", Schema: "ServiceAttachment", IDField: "name", ShortName: true, Limit: 20, Permission: "compute.serviceAttachments",
+			Generate: map[string]any{"fingerprint": "$fingerprint", "reconcileConnections": false, "enableProxyProtocol": false, "natIpsPerEndpoint": int64(1), "propagatedConnectionLimit": 250},
+			Mutable: []string{"description", "targetService", "natSubnets", "connectionPreference", "consumerAcceptLists", "consumerRejectLists", "reconcileConnections",
+				"enableProxyProtocol", "natIpsPerEndpoint", "propagatedConnectionLimit", "metadata"},
+			References: map[string]Reference{"targetService": computeUses("forwardingRules"), "natSubnets[]": computeUses("subnetworks")},
+			Conflict:   pscSubnetConflict, Fit: pscFitAttachment, Settle: pscSettle, Derive: pscConnected},
 		{ID: "crossSiteNetworks", Schema: "CrossSiteNetwork", IDField: "name", ShortName: true, Limit: 100, Permission: "compute.crossSiteNetworks",
 			Mutable: []string{"description"}, NameOrderedPages: true},
 		{ID: "interconnectAttachments", Schema: "InterconnectAttachment", IDField: "name", ShortName: true, Limit: 20, Permission: "compute.interconnectAttachments",
@@ -193,6 +209,29 @@ var compute = &API{
 		{Method: "globalForwardingRules.setTarget", Kind: Set, Collection: "globalForwardingRules", Check: computeNeeds("target")},
 		{Method: "globalForwardingRules.setLabels", Kind: Set, Collection: "globalForwardingRules", Fingerprint: "labelFingerprint", Check: computeNeeds("labelFingerprint")},
 		{Method: "globalForwardingRules.delete", Kind: Delete, Collection: "globalForwardingRules"},
+		{Method: "regionBackendServices.insert", Kind: Create, Collection: "regionBackendServices", Check: computeAll(computeOnly("no backend, proxy or failover exists for a regional backend service.",
+			"name", "description", "loadBalancingScheme", "protocol", "healthChecks", "timeoutSec", "sessionAffinity", "connectionDraining", "fingerprint"), pscBackendService)},
+		{Method: "regionBackendServices.get", Kind: Get, Collection: "regionBackendServices"},
+		{Method: "regionBackendServices.list", Kind: List, Collection: "regionBackendServices", Refuse: []string{"returnPartialSuccess"}},
+		{Method: "regionBackendServices.patch", Kind: Patch, Collection: "regionBackendServices", Fingerprint: "fingerprint", Check: computeNeeds("fingerprint"),
+			Transition: computeMerged(pscBackendService), Permission: "compute.regionBackendServices.get, compute.regionBackendServices.update"},
+		{Method: "regionBackendServices.delete", Kind: Delete, Collection: "regionBackendServices"},
+		{Method: "forwardingRules.insert", Kind: Create, Collection: "forwardingRules", Check: computeAll(computeOnly("only internal passthrough Network Load Balancers and Private Service Connect endpoints are simulated, without DNS or Service Directory registration.",
+			"name", "description", "IPAddress", "IPProtocol", "ipVersion", "networkTier", "loadBalancingScheme", "backendService", "target", "network", "subnetwork",
+			"ports", "allPorts", "allowGlobalAccess", "allowPscGlobalAccess", "labels", "fingerprint", "labelFingerprint"), pscRule)},
+		{Method: "forwardingRules.get", Kind: Get, Collection: "forwardingRules", Refuse: []string{"view"}},
+		{Method: "forwardingRules.list", Kind: List, Collection: "forwardingRules", Refuse: []string{"returnPartialSuccess"}},
+		{Method: "forwardingRules.patch", Kind: Patch, Collection: "forwardingRules", Fingerprint: "fingerprint", Transition: pscForeign},
+		{Method: "forwardingRules.setLabels", Kind: Set, Collection: "forwardingRules", Fingerprint: "labelFingerprint", Check: computeNeeds("labelFingerprint")},
+		{Method: "forwardingRules.delete", Kind: Delete, Collection: "forwardingRules"},
+		{Method: "serviceAttachments.insert", Kind: Create, Collection: "serviceAttachments", Check: computeAll(computeOnly("name the published forwarding rule in targetService; no DNS name is registered.",
+			"name", "description", "targetService", "natSubnets", "connectionPreference", "consumerAcceptLists", "consumerRejectLists", "reconcileConnections",
+			"enableProxyProtocol", "natIpsPerEndpoint", "propagatedConnectionLimit", "metadata", "fingerprint"), computeNeeds("targetService", "connectionPreference"))},
+		{Method: "serviceAttachments.get", Kind: Get, Collection: "serviceAttachments", Refuse: []string{"showNatIps"}},
+		{Method: "serviceAttachments.list", Kind: List, Collection: "serviceAttachments", Refuse: []string{"returnPartialSuccess"}},
+		{Method: "serviceAttachments.patch", Kind: Patch, Collection: "serviceAttachments", Fingerprint: "fingerprint", Check: computeNeeds("fingerprint"),
+			Permission: "compute.serviceAttachments.get, compute.serviceAttachments.update"},
+		{Method: "serviceAttachments.delete", Kind: Delete, Collection: "serviceAttachments"},
 		{Method: "crossSiteNetworks.insert", Kind: Create, Collection: "crossSiteNetworks", CheckQuery: computeRequestUUID},
 		{Method: "crossSiteNetworks.get", Kind: Get, Collection: "crossSiteNetworks"},
 		{Method: "crossSiteNetworks.list", Kind: List, Collection: "crossSiteNetworks", Refuse: []string{"returnPartialSuccess"}},
@@ -225,6 +264,8 @@ var compute = &API{
 		"HA VPN gateways, external VPN gateways and VPN tunnels are configuration only: shared secrets are refused and never stored, no IKE session runs, tunnels report WAITING_FOR_FULL_CONFIG, HA VPN interfaces carry no external IP address, and Classic VPN is not simulated.",
 		"Cloud Armor security policies keep the rules given at creation (a default allow rule is added when none is given) because addRule, patchRule and removeRule are not simulated, and no request is ever evaluated; Cloud Armor Enterprise enrollment is not simulated, while policy settings such as adaptiveProtectionConfig are stored.",
 		"Health checks, backend services, backend buckets, URL maps, target HTTP proxies and global forwarding rules are configuration only: no probe runs, no request is served, no address is allocated (IPAddress must be stated), backend services accept no instance groups or network endpoint groups, backend bucket names are not checked against Cloud Storage, and Cloud CDN settings are stored without any cache.",
+		"Private Service Connect decides connections only: no packet is forwarded and no NAT address or DNS name is allocated. A regional forwarding rule is the front end of an internal passthrough Network Load Balancer (loadBalancingScheme INTERNAL with a regional backend service and a subnetwork) or an endpoint whose target is a service attachment in the same region; its IPAddress must be a stated free address of a subnetwork, and setTarget is not simulated.",
+		"An endpoint connects from another VPC network of this one team project, so another project in a consumer list is NOT_FOUND. Its pscConnectionStatus is PENDING, ACCEPTED or REJECTED by the service attachment's connectionPreference, consumer lists and connection limits, is decided again when these change (for settled connections only with reconcileConnections), and becomes CLOSED for good when the attachment is deleted. NEEDS_ATTENTION, propagated connections, domainNames, producerForwardingRule, backends for Private Service Connect and Google API bundles are not simulated.",
 		"Global forwarding rules use the Premium network tier; the project default network tier (projects.setDefaultNetworkTier) cannot be changed.",
 		"Partner Interconnect VLAN attachments stay PENDING_PARTNER and OS_UNPROVISIONED without a pairing key because no partner exists; Dedicated and Cross-Cloud circuits and Cross-Site wires are not provisioned. An empty global Cross-Site network stores its name and optional description; no physical connection or reserved bandwidth is created.",
 		"Operations complete synchronously with status DONE and remain readable through zoneOperations, regionOperations and globalOperations get, list and wait.",
@@ -854,7 +895,7 @@ func computeBackendService(body map[string]any) error {
 		}
 	}
 	if computeText(body, "loadBalancingScheme") == "INTERNAL" {
-		return invalid("Field 'loadBalancingScheme' INTERNAL needs a regional backend service, which is not simulated.")
+		return invalid("Field 'loadBalancingScheme' INTERNAL needs a regional backend service: use regionBackendServices.")
 	}
 	if len(computeList(body, "healthChecks")) > 1 {
 		return invalid("Field 'healthChecks' may name at most one health check.")

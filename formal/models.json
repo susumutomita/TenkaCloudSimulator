@@ -6656,6 +6656,7 @@
         "internal/gcp/catalog/models/workloadmanager.v1.json",
         "internal/gcp/catalog/models/workstations.v1.json",
         "internal/gcp/catalog/openapi.go",
+        "internal/gcp/catalog/private_service_connect.go",
         "internal/gcp/catalog/references.go",
         "internal/gcp/catalog/selection.json",
         "internal/gcp/catalog/semantics.go",

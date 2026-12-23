@@ -550,6 +550,8 @@ Protocol/API subsetと制限は[README](../../README.md)。限定的なGoogle Cl
 
 Google Compute の空の Cross-Site network は global scope の SQLite レコードとして扱う。名前と説明を保存し、変更、完了した operation、再試行用の応答を同じトランザクションで記録する。物理接続と wire group の要求は拒否する。[対応する操作](../coverage-assessment.md#cross-site-interconnect)
 
+Google Compute の Private Service Connect は、チームの 1 プロジェクト内で接続の可否だけを決め、通信は一切中継しない。接続状態は消費者側の転送ルールにだけ保存し、サービス アタッチメントの `connectedEndpoints` は読み取り時にそこから組み立てる。承認・拒否リスト、接続上限、`reconcileConnections`、アタッチメントの削除による再判定は、変更と同じトランザクションで確定する。[状態と対象範囲](../gcp-catalog.md#private-service-connect)
+
 
 Azure Blobの通常APIは `2023-11-03` に固定する。BlobのGET/HEADでは単一の `If-Modified-Since` を扱い、通常のGETには有界の単一範囲CRC64がある。明示的にネゴシエートした `2025-01-05` のGet Blobだけで、最大4 MiBの単一セグメントを構造化CRC64として返す。共通のローカル所有者・読み取り条件を適用し、通常の範囲チェックサムヘッダーと併用しない。それ以外の同バージョン操作やSDK全体の互換性は対象外。[Azure Blobの条件付き読み取りとチェックサムの詳細](../azure-blob.md#single-range-download-subset)。
 

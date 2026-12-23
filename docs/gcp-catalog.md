@@ -63,7 +63,7 @@ flat APIs, currently Compute Engine (`projects/{project}/global/...`,
 | Network Security (`networksecurity.v1`) | #353, #354, #364, #367 | `projects.locations.{securityProfiles,securityProfileGroups,firewallEndpoints,firewallEndpointAssociations,mirroringDeploymentGroups,mirroringDeployments,mirroringEndpointGroups,mirroringEndpointGroupAssociations,interceptDeploymentGroups,interceptDeployments,interceptEndpointGroups,interceptEndpointGroupAssociations,gatewaySecurityPolicies,urlLists,tlsInspectionPolicies,addressGroups}.{create,get,list,patch,delete}`, `gatewaySecurityPolicies.rules.{create,get,list,patch,delete}`, `operations.{get,list}` | Configuration metadata. No firewall engine, mirroring, interception, TLS inspection or proxy runs. Firewall endpoints, associations and deployments are zonal. Organization-level resources are not implemented |
 | Network Services (`networkservices.v1`) | #367 | `projects.locations.gateways.{create,get,list,patch,delete}`, `operations.{get,list}` | Secure Web Proxy and mesh gateways are metadata. No proxy is deployed and no address is allocated. Media CDN, meshes and routes are not implemented |
 | Service Directory (`servicedirectory.v1`) | #368 | `projects.locations.namespaces.{create,get,list,patch,delete}`, `namespaces.services.{create,get,list,patch,delete}`, `services.endpoints.{create,get,list,patch,delete}` | Registry metadata. No DNS or resolution (`services.resolve`) exists. Endpoint addresses must be literal IP addresses. Deleting a namespace or service deletes its children, as the official API does |
-| Compute Engine (`compute.v1`): Virtual Private Cloud, Persistent Disk, instance templates, Cloud Router and Cloud NAT, Cloud VPN, Google Cloud Armor (and Enterprise policy settings), Cloud Load Balancing, Cloud CDN, Partner Interconnect, Dedicated and Cross-Cloud location discovery, empty Cross-Site networks, Network Service Tiers on forwarding rules | #371, #322, #332, #355, #351, #356, #358, #359, #350, #342, #345, #347, #346, #348, #349, #365 | `networks.{insert,get,list,patch,delete}`, `subnetworks.{insert,get,list,patch,delete,expandIpCidrRange,setPrivateIpGoogleAccess}`, `firewalls.{insert,get,list,patch,delete}`, `routes.{insert,get,list,delete}`, `disks.{insert,get,list,delete,setLabels,resize}`, `snapshots.{insert,get,list,delete,setLabels}`, `instanceTemplates.{insert,get,list,delete}`, `routers.{insert,get,list,patch,delete}`, `vpnGateways`/`externalVpnGateways`/`vpnTunnels` `.{insert,get,list,delete,setLabels}`, `securityPolicies.{insert,get,list,patch,delete,setLabels}`, `healthChecks.{insert,get,list,patch,delete}`, `backendServices.{insert,get,list,patch,delete,setSecurityPolicy}`, `backendBuckets.{insert,get,list,patch,delete}`, `urlMaps.{insert,get,list,patch,delete}`, `targetHttpProxies.{insert,get,list,patch,delete}`, `globalForwardingRules.{insert,get,list,patch,delete,setTarget,setLabels}`, `interconnectAttachments.{insert,get,list,patch,delete,setLabels}`, `crossSiteNetworks.{insert,get,list,patch,delete}`, `globalOperations`/`regionOperations`/`zoneOperations` `.{get,list,wait}` | Configuration metadata only: no packet is routed, filtered, translated or load balanced, no VM runs, no BGP or IKE session exists, no probe runs and no block storage or cache exists. Only custom mode networks; no default network or system routes. References must exist, and a referenced resource cannot be deleted. No address is allocated: forwarding rules state `IPAddress`, NAT uses `AUTO_ONLY`, HA VPN interfaces carry no IP. Customer-supplied encryption keys, VPN shared secrets, router MD5 keys and IAP client secrets are refused and never stored. Security policy rules are fixed at creation (`addRule`/`patchRule`/`removeRule` return `UNIMPLEMENTED`). Partner attachments stay `PENDING_PARTNER`. Global interconnectLocations and interconnectRemoteLocations provide get/list over dated Google location data. Instances, physical circuits, wire groups and the project default network tier are unavailable |
+| Compute Engine (`compute.v1`): Virtual Private Cloud, Persistent Disk, instance templates, Cloud Router and Cloud NAT, Cloud VPN, Google Cloud Armor (and Enterprise policy settings), Cloud Load Balancing, Cloud CDN, Partner Interconnect, Dedicated and Cross-Cloud location discovery, empty Cross-Site networks, Network Service Tiers on forwarding rules, [Private Service Connect](#private-service-connect) | #371, #322, #332, #355, #351, #356, #358, #359, #350, #342, #345, #347, #346, #348, #349, #365, #366 | `networks.{insert,get,list,patch,delete}`, `subnetworks.{insert,get,list,patch,delete,expandIpCidrRange,setPrivateIpGoogleAccess}`, `firewalls.{insert,get,list,patch,delete}`, `routes.{insert,get,list,delete}`, `disks.{insert,get,list,delete,setLabels,resize}`, `snapshots.{insert,get,list,delete,setLabels}`, `instanceTemplates.{insert,get,list,delete}`, `routers.{insert,get,list,patch,delete}`, `vpnGateways`/`externalVpnGateways`/`vpnTunnels` `.{insert,get,list,delete,setLabels}`, `securityPolicies.{insert,get,list,patch,delete,setLabels}`, `healthChecks.{insert,get,list,patch,delete}`, `backendServices.{insert,get,list,patch,delete,setSecurityPolicy}`, `backendBuckets.{insert,get,list,patch,delete}`, `urlMaps.{insert,get,list,patch,delete}`, `targetHttpProxies.{insert,get,list,patch,delete}`, `globalForwardingRules.{insert,get,list,patch,delete,setTarget,setLabels}`, `regionBackendServices.{insert,get,list,patch,delete}`, `forwardingRules.{insert,get,list,patch,delete,setLabels}`, `serviceAttachments.{insert,get,list,patch,delete}`, `interconnectAttachments.{insert,get,list,patch,delete,setLabels}`, `crossSiteNetworks.{insert,get,list,patch,delete}`, `globalOperations`/`regionOperations`/`zoneOperations` `.{get,list,wait}` | Configuration metadata only: no packet is routed, filtered, translated or load balanced, no VM runs, no BGP or IKE session exists, no probe runs and no block storage or cache exists. Only custom mode networks; no default network or system routes. References must exist, and a referenced resource cannot be deleted. No address is allocated: forwarding rules state `IPAddress`, NAT uses `AUTO_ONLY`, HA VPN interfaces carry no IP. Customer-supplied encryption keys, VPN shared secrets, router MD5 keys and IAP client secrets are refused and never stored. Security policy rules are fixed at creation (`addRule`/`patchRule`/`removeRule` return `UNIMPLEMENTED`). Partner attachments stay `PENDING_PARTNER`. Private Service Connect decides connections and carries no traffic. Global interconnectLocations and interconnectRemoteLocations provide get/list over dated Google location data. Instances, physical circuits, wire groups and the project default network tier are unavailable |
 
 `/_simulator/v1/capabilities` lists the same APIs under `gcpCatalog.apis` as
 compact summaries: name, version, title, Issues, the number of implemented
@@ -166,6 +166,10 @@ keeps the capability document under 128 KiB as APIs are added.
 - Reviewed conflict rules, such as overlapping subnetwork ranges in one
   network, are checked against every other resource of the collection on
   create and update.
+- Three reviewed hooks relate a resource to others: one checks it against the
+  resources its references name before it is stored, one brings dependent
+  resources up to date in the same transaction, and one fills output fields
+  that another resource holds when it is read, so a fact is stored once.
 - Deletion protection fields block delete with `FAILED_PRECONDITION` until a
   patch clears them. Deleting a parent with children fails with
   `FAILED_PRECONDITION` unless the API cascades: with `force=true` where the
@@ -213,6 +217,67 @@ the request body.
   `INVALID_ARGUMENT`, and deleting a resource that another one still uses is
   `FAILED_PRECONDITION` 400, as Compute Engine's
   `resourceInUseByAnotherResource`.
+
+## Private Service Connect
+
+A producer publishes an internal load balancer with a service attachment, and
+a consumer reaches it through an endpoint, a forwarding rule in another VPC
+network. The simulator serves this control plane inside one team project:
+**it decides connections and carries no traffic.** Google's guides describe the
+[producer](https://docs.cloud.google.com/vpc/docs/configure-private-service-connect-producer)
+and [consumer](https://docs.cloud.google.com/vpc/docs/configure-private-service-connect-services)
+sides.
+
+| Resource | Methods | IAM permissions under `compute.` |
+| --- | --- | --- |
+| [`regionBackendServices`](https://docs.cloud.google.com/compute/docs/reference/rest/v1/regionBackendServices) | `insert`, `get`, `list`, `delete`; `patch` | `regionBackendServices.{create,get,list,delete}`; `get` and `update` |
+| [`forwardingRules`](https://docs.cloud.google.com/compute/docs/reference/rest/v1/forwardingRules) | `insert`, `get`, `list`, `delete`, `patch`, `setLabels` | `forwardingRules.{create,get,list,delete,update,setLabels}` |
+| [`serviceAttachments`](https://docs.cloud.google.com/compute/docs/reference/rest/v1/serviceAttachments) | `insert`, `get`, `list`, `delete`; `patch` | `serviceAttachments.{create,get,list,delete}`; `get` and `update` |
+
+Only the project owner is authorized, as for every catalog API, so the
+narrower `forwardingRules.psc*` and field-level `use` permissions are not
+evaluated.
+
+1. Create a subnetwork with purpose `PRIVATE_SERVICE_CONNECT` for NAT, a
+   regional `INTERNAL` backend service, and a forwarding rule with
+   `loadBalancingScheme: INTERNAL`, the backend service, a subnetwork, a stated
+   `IPAddress`, and one to five `ports` or `allPorts`.
+2. Create a service attachment with that rule as `targetService`, `natSubnets`
+   in the same network, and a `connectionPreference`.
+3. Create an endpoint: a forwarding rule in the same region and another
+   network, with a stated `IPAddress` and the attachment as `target`.
+
+The endpoint's `pscConnectionStatus` and the attachment's `connectedEndpoints`
+are one stored fact, decided as in
+[controlling access to published services](https://docs.cloud.google.com/vpc/docs/about-controlling-access-published-services):
+
+- `ACCEPT_AUTOMATIC` accepts every endpoint and takes no consumer lists.
+- `ACCEPT_MANUAL` accepts an endpoint whose project, network or
+  `selfLinkWithId` is in `consumerAcceptLists`, oldest first up to
+  `connectionLimit`. One in `consumerRejectLists` is `REJECTED`, even when both
+  lists name it, and every other one stays `PENDING`. Both lists hold one kind
+  of consumer, and the reject list at most 64.
+- A changed list, limit or preference, or a deleted endpoint, decides the
+  `PENDING` endpoints again. `ACCEPTED` and `REJECTED` endpoints change only
+  with `reconcileConnections: true`. A lower limit never ends a connection.
+- Deleting the attachment makes its endpoints `CLOSED` for good. A new
+  attachment with the same name does not reopen them.
+
+The team has one project, so another project in a list is `NOT_FOUND`, and a
+project number is stored as the project ID. An accept list entry for a project
+or network needs a limit of at least 1. Regional backend services are for
+internal passthrough load balancers only and have no backends. The address of
+a rule must be a free, usable address of a subnetwork with purpose `PRIVATE`,
+which the rule then records. `patch` changes `allowGlobalAccess` or, on an
+endpoint, `allowPscGlobalAccess`.
+
+Not simulated: NAT addresses, and so `NEEDS_ATTENTION`, `natIps` and
+`showNatIps`; reserved `addresses`; propagated connections (the limit is
+stored); DNS names and Service Directory registration (`domainNames`,
+`serviceDirectoryRegistrations`); `producerForwardingRule`; backends for
+Private Service Connect; Google API bundles; regional proxy load balancers;
+organization policies. `setTarget`, `aggregatedList` and the IAM policy methods
+return `UNIMPLEMENTED`.
 
 ## Limits
 
@@ -299,7 +364,6 @@ single permanent application and runs Python code deployments. [App Engine guide
 | #343 | Cloud DNS | The native Cloud DNS provider serves public managed zones, change batches and record sets with the `dns.v1` paths. [Cloud DNS operations and limits](acceptance/gcp-cloud-dns.md) |
 | #352 | Cloud Network Insights | No discovery document in the pinned corpus |
 | #360 | Media CDN | The `edgeCache*` resources of `networkservices.v1` expose only IAM policy methods |
-| #366 | Private Service Connect | Endpoints are regional forwarding rules and producers use `serviceAttachments`; neither is bound (only global forwarding rules are) |
 | #369 | Spectrum Access System | `sasportal.v1alpha1` names resources under `customers/` and `nodes/`, not `projects/` |
 | #370 | Telecom Network Automation | No discovery document in the pinned corpus |
 | #373 | Error Reporting | [Dedicated native reporting and Logging readback](gcp-error-reporting.md). Reports derive groups, `groups.update` changes tracking metadata, and project-wide reset preserves source logs. |

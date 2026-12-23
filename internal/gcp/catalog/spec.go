@@ -1,6 +1,9 @@
 package catalog
 
-import "regexp"
+import (
+	"database/sql"
+	"regexp"
+)
 
 // Kind is the reviewed role of one official discovery method.
 type Kind string
@@ -115,6 +118,18 @@ type Collection struct {
 	// another resource of the same collection in this API, such as
 	// overlapping subnetwork ranges in one network.
 	Conflict func(candidate, other map[string]any) error
+	// Fit checks a resource about to be stored against the resources its
+	// resolved references name and fills the output fields that depend on
+	// them. It runs inside the writing transaction; previous is the stored
+	// document, or nil at creation.
+	Fit func(q *request, tx *sql.Tx, previous, document map[string]any) error
+	// Settle brings dependent resources up to date in the transaction that
+	// created, updated or deleted the named resource, so no reader sees one
+	// without the other. For a deletion its row is already gone.
+	Settle func(q *request, tx *sql.Tx, name string, document map[string]any) error
+	// Derive fills, on get and list, the output fields that other resources
+	// hold, so that a fact is stored once and its two views cannot differ.
+	Derive func(q *request, db querier, r row) error
 	// Protection lists stored field values, such as a deletion protection
 	// flag, that make delete fail with FAILED_PRECONDITION.
 	Protection map[string]any
