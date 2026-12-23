@@ -342,6 +342,12 @@ set(Blob.prototype, "stream", function () {
 });
 
 set(Readable, "toWeb", readable => {
+  // A source that is over has no more events. Node.js gives a cancelled stream.
+  if (!readable.readable || readable.destroyed || readable.readableEnded) {
+    const over = new ReadableStream();
+    over.cancel();
+    return over;
+  }
   let ended = false;
   let push;
   return new ReadableStream({

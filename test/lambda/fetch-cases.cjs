@@ -765,6 +765,20 @@ const streams = {
     };
     return [await make(readable => readable.destroy()), await make(readable => readable.destroy(new RangeError("broken"))), await make(readable => readable.push(null))];
   },
+  "Readable.toWeb of a source that is over": async () => {
+    const make = async (end, options) => {
+      const readable = new Readable({read() {}, ...options}).on("error", () => {}).resume();
+      end(readable);
+      await pause();
+      const reader = Readable.toWeb(readable).getReader();
+      return Promise.race([Promise.all([reader.read(), reader.closed]), pause().then(() => "waits")]);
+    };
+    const last = readable => readable.push(null);
+    const ended = Readable.from([]).resume();
+    await new Promise(resolve => ended.on("close", resolve));
+    const [unread, destroyed] = [Readable.toWeb(ended), new Readable({read() {}}).destroy()];
+    return [await make(last), await make(last, {autoDestroy: false}), await make(readable => readable.destroy()), await make(readable => readable.destroy(new RangeError("broken"))), await collect(Readable.toWeb(destroyed)), await outcome(() => new Response(unread)), String(await unread.cancel())];
+  },
   "Readable.toWeb that is read late": async () => {
     const readable = new Readable({read() {}});
     const reader = Readable.toWeb(readable).getReader();
