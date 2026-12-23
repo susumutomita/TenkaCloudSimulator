@@ -803,6 +803,10 @@
                   "TemplateBody": {
                     "type": "string"
                   },
+                  "TemplateURL": {
+                    "type": "string",
+                    "description": "CloudFormation CreateStack: send instead of TemplateBody. Accepts only the TemplateUrl that CreateCloudFormationTemplate of the local Serverless Application Repository returned, until it expires."
+                  },
                   "MaxResults": {
                     "type": "integer",
                     "description": "EC2 DescribeRouteTables: 5\u2013100 for regional pages, optionally with association.subnet-id. EC2 DescribeInternetGateways: 5\u20131000, at most 100 emitted per page. Do not combine EC2 exact IDs with pagination."

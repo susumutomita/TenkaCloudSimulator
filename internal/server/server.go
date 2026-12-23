@@ -262,6 +262,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.ResourceExplorerInventory = aws.LocalResourceExplorerInventory
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
 	catalogConfig.ServiceCatalogStacks = aws.ServiceCatalogStacks(stacks)
+	catalogConfig.StackTemplate = aws.LocalStackTemplate(options.AWSRoutes)
 	catalogConfig.EFSNetwork = aws.EFSNetwork
 	catalogConfig.WorkSpacesReferences = aws.WorkSpacesReferences
 	catalogConfig.M2Network = aws.M2Network

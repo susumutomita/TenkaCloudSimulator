@@ -52697,7 +52697,7 @@
         "UnshareRecorded",
         "NoReshare"
       ],
-      "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion (versions, sharing and unshare records), the latest-version read, UnshareApplication only by the management account of a shared organization, and that an unshared organization is never shared again. It abstracts template parsing, the derived parameter definitions, capabilities and nested applications (ListApplicationDependencies), statement-level policy editing, the Organizations ledger, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK scripts and the panel unit test exercise. It is bounded model checking, not a proof of the implementation.",
+      "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion (versions, sharing and unshare records), the latest-version read, UnshareApplication only by the management account of a shared organization, and that an unshared organization is never shared again. It abstracts template parsing, the derived parameter definitions, capabilities and nested applications (ListApplicationDependencies), the one-hour templates handed to CloudFormation, statement-level policy editing, the Organizations ledger, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK scripts and the panel unit test exercise. It is bounded model checking, not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/serverlessrepo_versions.go",
         "internal/aws/catalog/serverlessrepo_versions_test.go",
@@ -52718,6 +52718,8 @@
         "tools/console/bundle-inputs.json",
         "internal/aws/catalog/serverlessrepo_sharing.go",
         "internal/aws/catalog/serverlessrepo_sharing_test.go",
+        "internal/aws/catalog/serverlessrepo_templates.go",
+        "internal/aws/serverlessrepo_handoff_test.go",
         "test/e2e/serverlessrepo_teams.py"
       ],
       "mutants": [

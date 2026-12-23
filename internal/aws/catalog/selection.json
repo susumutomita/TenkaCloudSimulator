@@ -3817,9 +3817,11 @@
   "serverlessrepo": [
     "CreateApplication",
     "CreateApplicationVersion",
+    "CreateCloudFormationTemplate",
     "DeleteApplication",
     "GetApplication",
     "GetApplicationPolicy",
+    "GetCloudFormationTemplate",
     "ListApplicationDependencies",
     "ListApplicationVersions",
     "ListApplications",

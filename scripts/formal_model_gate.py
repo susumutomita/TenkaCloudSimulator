@@ -9236,6 +9236,8 @@ REQUIRED_SOURCE_SCOPES['ServerlessRepoVersions'] = {
     'test/e2e/serverlessrepo_versions.py',
     'internal/aws/catalog/serverlessrepo_sharing.go',
     'internal/aws/catalog/serverlessrepo_sharing_test.go',
+    'internal/aws/catalog/serverlessrepo_templates.go',
+    'internal/aws/serverlessrepo_handoff_test.go',
     'test/e2e/serverlessrepo_teams.py',
     'tools/console/src/serverlessrepo-versions.jsx',
     'tools/console/src/serverlessrepo-versions.mjs',

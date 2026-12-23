@@ -143,7 +143,7 @@ General: no native handler or catalog claim uses any of these JSON target prefix
 ### #110 AWS Serverless Application Repository — A (with caveat)
 - serverlessrepo / rest-json / signing `serverlessrepo`.
 - application (CreateApplication/GetApplication/ListApplications/UpdateApplication/DeleteApplication; ApplicationId is the ARN, name unique; ARN contains `/` in the path label), version (Parent ApplicationId, CreateApplicationVersion as Put on SemanticVersion, ListApplicationVersions), policy (PutApplicationPolicy/GetApplicationPolicy/UnshareApplication as application member). No tag API.
-- Check must derive Version members (ParameterDefinitions, ResourcesSupported, RequiredCapabilities) from TemplateBody or omit; CreateCloudFormationChangeSet and CreateCloudFormationTemplate (generate artifacts) unbound; ListApplicationDependencies unbound.
+- Check must derive Version members (ParameterDefinitions, ResourcesSupported, RequiredCapabilities) from TemplateBody or omit; CreateCloudFormationChangeSet (generates an artifact) unbound. CreateCloudFormationTemplate and ListApplicationDependencies were added later; see [the service page](aws-serverlessrepo.md).
 
 ### #116 AWS CloudHSM — B
 - cloudhsmv2 / json / target `BaldrApiService`, signing `cloudhsm`; classic cloudhsm / json / target `CloudHsmFrontendService`, signing `cloudhsm` (different JSON prefixes, no clash).

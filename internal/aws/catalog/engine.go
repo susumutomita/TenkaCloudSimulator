@@ -200,6 +200,11 @@ type Config struct {
 	// ServiceCatalogStacks creates and deletes the local CloudFormation
 	// stacks of AWS Service Catalog provisioned products. nil refuses them.
 	ServiceCatalogStacks *ServiceCatalogStacks
+	// StackTemplate reports why the local CloudFormation refuses the
+	// declarations of a template, or nil when CreateStack would go on to its
+	// parameters and properties. nil when another backend serves CloudFormation:
+	// it cannot read a TemplateUrl of the Serverless Application Repository.
+	StackTemplate func(body string) error
 	// EFSNetwork resolves the native EC2 subnet and security groups of an
 	// EFS mount target inside the caller's transaction. Refusals are
 	// *EFSNetworkProblem.
