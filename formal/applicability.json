@@ -2270,6 +2270,28 @@
       "models": []
     },
     {
+      "path": "test/e2e/managedblockchain_browser.cjs",
+      "sha256": "a15285af10bd01a5ccced36ec360285c2ca84dd4cb7dbf4508bdc9530f79bd46",
+      "disposition": "modeled",
+      "reason": "Selects the row of the network by its ID, also if the invitations answer first. The checks are unchanged.",
+      "models": [
+        {
+          "id": "ManagedBlockchainProposals",
+          "properties": [
+            "MemberLimit",
+            "NetworkHasMember",
+            "NoOrphans",
+            "VotersAreSnapshot",
+            "DecisionFollowsPolicy",
+            "InvitationNeedsApproval",
+            "FailedWriteFrame",
+            "PeerFrame"
+          ],
+          "limits": "The finite model checks the member limit, that a network always has a member and goes with its last member together with its proposal and invitation, that only members present when a proposal was created vote and each at most once, that APPROVED, REJECTED and open proposals agree with the threshold rule for both comparators, that a pending invitation comes only from an approved invitation proposal, that a refused write changes nothing and that a home Region action leaves the peer Region unchanged. It scales the documented member limits (5 Starter, 14 Standard) down to 2 and 3, allows one proposal and one invitation at a time, and abstracts identifiers, tags, descriptions, other accounts' invitations, proposal action lists, nodes (see ManagedBlockchainFabric), clocks, pagination, client request tokens, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients."
+        }
+      ]
+    },
+    {
       "path": "test/lambda/node-egress.test.mjs",
       "sha256": "5e3507922bf787067a9519cb2ca4d26306b4be62b311b07c69b2dd1fe4f71d63",
       "disposition": "test-support",
