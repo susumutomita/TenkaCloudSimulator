@@ -625,7 +625,7 @@ func TestAListOfStacksStopsWaitingAtItsDeadline(t *testing.T) {
 	select {
 	case got := <-replies:
 		routes.stacks.mu.Unlock()
-		if got.code != http.StatusServiceUnavailable || got.answer["error"] != "A stack is still changing. Try again later." {
+		if got.code != http.StatusServiceUnavailable || got.answer["error"] != "A change is still running. Try again later." {
 			t.Errorf("%d %v", got.code, got.answer)
 		}
 	case <-time.After(5 * time.Second):

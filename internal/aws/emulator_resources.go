@@ -117,7 +117,7 @@ func (r *ServiceRoutes) ServeEmulatorResources(w http.ResponseWriter, req *http.
 	items, truncated, err := r.readList(ctx, service, region, signed)
 	switch {
 	case errors.Is(err, errStacksChanging):
-		resourceError(w, http.StatusServiceUnavailable, "A stack is still changing. Try again later.")
+		resourceError(w, http.StatusServiceUnavailable, "A change is still running. Try again later.")
 	case err != nil:
 		resourceError(w, http.StatusBadGateway, resourceFailure(err))
 	default:

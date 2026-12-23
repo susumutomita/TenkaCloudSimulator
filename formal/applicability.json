@@ -18,7 +18,7 @@
     },
     {
       "path": "internal/aws/emulator_resources.go",
-      "sha256": "4b3eae137f3a4abc4085fe32b3c2897d0d91957fd6dcbee1e418f1aa83f52bb5",
+      "sha256": "4ca09e1fb32df941eab633398304ab46d12cc0445d8cad92bc5adf7cd1f4ec98",
       "disposition": "modeled",
       "reason": "Reads lists from the AWS Emulator, only for a service that the delegation gives to it, as before. A list ends with an error if an ID or ARN does not fit its resource. It waits for a changing composite stack no longer than its time limit, and answers after it has released the lock. A stack whose create has no known result is INCOMPLETE.",
       "models": [
@@ -38,7 +38,7 @@
     },
     {
       "path": "internal/aws/emulator_resources_test.go",
-      "sha256": "9bbaf2cdf83fc776045ef3f8b685c6fe87e12eedd53eb4fd79a17299d05a7a69",
+      "sha256": "89b9a61cbd2134f3d7d541dd644b4a0dc0df2a8ade8a487bb2f0e75e049ea03b",
       "disposition": "modeled",
       "reason": "Tests the identity of a resource, the limits of a list, the wait for a changing stack and a create without a known result.",
       "models": [
@@ -78,7 +78,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "4c25b8e0e18c675f9a7665680d1651bb47c1c10b894666986817bc9331a012cf",
+      "sha256": "b53bda504c1fdbecf6ba33e8268ad08cde7ea4e99ba9089f2d4273c3ff2ab8bb",
       "disposition": "modeled",
       "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -104,7 +104,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "5ddac98e5961c74977b7c4d696ce3e6884f1e4ca85b6bd1015ca8d6bb38522c4",
+      "sha256": "276533d5cf3ee6ae77777efa646e42b2e588b34236a52b45ee2d8c3b5831b669",
       "disposition": "modeled",
       "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -123,7 +123,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "65716d695ebceee3af7170e318350230c8ff42c40546ce6839c8ed7ea5fbb532",
+      "sha256": "a2192f2464e51cfc76156cc533e93d71b21cab2625901c54ebb2f3ed3b5f6361",
       "disposition": "modeled",
       "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -161,7 +161,7 @@
     },
     {
       "path": "tools/console/src/emulator-resources.jsx",
-      "sha256": "8df70c7b3231f6eef033a3b537f829ade261179a18ec7738f6bc03990f2b4a77",
+      "sha256": "a608f562bdd03cea61a2e982344602ba71eaab942aa1488fd04fb3898d5d2200",
       "disposition": "modeled",
       "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -256,7 +256,7 @@
     },
     {
       "path": "tools/console/test/emulator-resources.test.mjs",
-      "sha256": "0762ec3ee8ad0efe3a58b11a28fb78c0a3f89e0334590a18eada28d49732fad5",
+      "sha256": "1b81c7eff10f6fcb52faca5518658fa5d4a9c62cdf58f35e45fbd23cd5b29654",
       "disposition": "modeled",
       "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [

@@ -231,10 +231,10 @@ for (const [end, late] of lateEnds) test('a late ' + end + ' shows nothing after
 
 for (const [locale, words] of [
   ['en', {again: 'Try again', failed: 'Could not read the AWS Emulator', invalid: 'The simulator returned an invalid list.', refresh: 'Refresh the list', empty: 'The AWS Emulator has no resources of this kind.',
-    running: 'Check that the AWS Emulator is running', changing: 'A stack is still changing.', waits: 'The list waits for the change to finish. Try again later.',
+    running: 'Check that the AWS Emulator is running', changing: 'A change is still running.', waits: 'The list waits for the change to finish. Try again later.',
     more: 'Only the first 1 resources are shown. There can be more.'}],
   ['ja', {again: '再試行', failed: 'AWS Emulator から読み込めませんでした', invalid: 'シミュレーターが返した一覧の形式が正しくありません。', refresh: '一覧を更新', empty: 'AWS Emulator に、この種類のリソースはありません。',
-    running: 'AWS Emulator が動作していることを確認', changing: 'スタックの変更が続いています。', waits: '一覧は、変更が終わるまで待ちます。しばらくしてから、もう一度お試しください。',
+    running: 'AWS Emulator が動作していることを確認', changing: '変更が続いています。', waits: '一覧は、変更が終わるまで待ちます。しばらくしてから、もう一度お試しください。',
     more: '先頭の 1 件を表示しています。ほかにもある可能性があります。'}],
 ]) {
   test('a failed read shows its reason until another one succeeds (' + locale + ')', async () => {
@@ -253,7 +253,7 @@ for (const [locale, words] of [
   });
 
   test('a stack that still changes is not a failure of the AWS Emulator (' + locale + ')', async () => {
-    const stillChanging = {error: 'A stack is still changing. Try again later.'};
+    const stillChanging = {error: 'A change is still running. Try again later.'};
     const answers = [[503, stillChanging], [503, {error: 'Another text.'}], [502, stillChanging]];
     const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/cfn', locale, answer: path => answers.shift() ?? answerOf(path, [{name: 'desk'}], true)});
     const shown = () => opened.text(ownTable(opened).props.empty);

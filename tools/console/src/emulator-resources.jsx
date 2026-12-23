@@ -39,7 +39,7 @@ export default function EmulatorResources({view, label, region, request}) {
     .sort((a, b) => compareResources(sort.column, a, b) * (sort.descending ? -1 : 1));
   const pages = Math.max(1, Math.ceil(found.length / pageSize)), shown = Math.min(page, pages);
   const title = label + ' · ' + t(...view.title);
-  // The list answers 503 while a stack still changes. The Emulator works then.
+  // The list answers 503 while a change still runs. The Emulator works then.
   const changing = state.error?.status === 503;
   const extent = {
     all: t(' The list shows every Region.', '一覧にはすべてのリージョンのリソースが表示されます。'),
@@ -75,7 +75,7 @@ export default function EmulatorResources({view, label, region, request}) {
       ariaLabels={{paginationLabel: title, nextPageLabel: t('Next page of ', '次のページ: ') + title, previousPageLabel: t('Previous page of ', '前のページ: ') + title,
         pageLabel: n => t('Page ' + n + ' of ', 'ページ ' + n + ': ') + title}}/>}
     empty={state.error
-      ? <Alert type="error" header={changing ? t('A stack is still changing.', 'スタックの変更が続いています。') : t('Could not read the AWS Emulator', 'AWS Emulator から読み込めませんでした')}
+      ? <Alert type="error" header={changing ? t('A change is still running.', '変更が続いています。') : t('Could not read the AWS Emulator', 'AWS Emulator から読み込めませんでした')}
         action={<Button onClick={load}>{t('Try again', '再試行')}</Button>}>
         {changing ? <Box>{t('The list waits for the change to finish. Try again later.', '一覧は、変更が終わるまで待ちます。しばらくしてから、もう一度お試しください。')}</Box> : <>
           <Box>{t('Check that the AWS Emulator is running, then try again.', 'AWS Emulator が動作していることを確認してから、再試行してください。')}</Box>
