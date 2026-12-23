@@ -621,8 +621,7 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		http.Error(w, "Local AWS route denied", 403)
 		return true
 	}
-	limit := allowTime(w, s.service)
-	ctx, cancel := context.WithTimeout(r.Context(), limit)
+	ctx, cancel := routes.settings.lifetime(r, s.service, allowTime(w, s.service))
 	defer cancel()
 	operator := roleGrant{signer: signer{routes.emulator.key, routes.emulator.secret, ""}}
 	if payload := r.Header.Get("X-Amz-Content-Sha256"); s.service == "s3" && payload != "" {

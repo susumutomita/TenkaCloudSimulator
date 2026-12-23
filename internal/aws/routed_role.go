@@ -216,8 +216,7 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 		return true
 	}
 	w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
-	limit := allowTime(w, sig.service)
-	ctx, cancel := context.WithTimeout(r.Context(), limit)
+	ctx, cancel := routes.settings.lifetime(r, sig.service, allowTime(w, sig.service))
 	defer cancel()
 	interpreted := slices.Contains(interpretedServices, sig.service)
 	repeatable := routes.standIns.repeatable(r, sig, grant)
