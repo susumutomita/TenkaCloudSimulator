@@ -1299,6 +1299,20 @@ const cases = load => {
       return list;
     },
 
+    "a failed pipeline aborts the request of a stage": async () => {
+      // An answer of an HTTP client can name its request in `req`.
+      const list = [];
+      for (const own of [false, true]) {
+        const request = {setHeader() {}, abort() { list.push("abort"); last.destroy(); }}, last = follow(list, sink([]), "", ["error", "close"]);
+        if (own) Object.assign(last, request);
+        else last.req = request;
+        list.push(await failure(piped(new Readable({read() { this.destroy(fails("c")); }}), last)));
+        await wait();
+        list.push(last.destroyed);
+      }
+      return list;
+    },
+
     // ---- compose, Duplex.from and addAbortSignal
     "compose with functions": async () => {
       const one = stream.compose(async function* (input) { for await (const chunk of input) yield String(chunk).toUpperCase(); }, async function* (input) { for await (const chunk of input) yield `${chunk}.`; });
@@ -1377,6 +1391,37 @@ const cases = load => {
       const same = new PassThrough();
       return [...result, Duplex.from(same) === same, tell(Duplex.from(source("a"))), tell(Duplex.from(sink([])))];
     },
+    "Duplex.from of older streams": async () => {
+      // They have no `read`. Some close in the same step as their last chunk.
+      const old = events => {
+        const one = new stream.Stream();
+        one.readable = true;
+        setTimeout(() => { for (const [name, ...values] of events) one.emit(name, ...values); }, 1);
+        return one;
+      };
+      const chunks = [["data", "a"], ["data", Buffer.from("b")]], seen = [];
+      const ends = [[["end"]], [["end"], ["close"]], [["close"]], [["error", fails("o")]]];
+      for (const end of ends) {
+        seen.push(await failure(text(Duplex.from({readable: old([...chunks, ...end])}))));
+        seen.push(await failure(text(new Readable().wrap(old([...chunks, ...end])))));
+      }
+      return seen;
+    },
+    "a source that closes with its last chunk": async () => {
+      const closing = end => { let at = 0; return new Readable({read() {
+        this.push(at++ ? "b" : "a");
+        if (at === 2) end(this);
+      }}); };
+      const seen = [];
+      // A source that is destroyed after its end was pushed and before it was
+      // read is not here: in Node.js a slow reader loses its last chunk, and
+      // another stream waits for it forever.
+      for (const end of [one => one.push(null), one => one.destroy(), one => { one.push(null); setTimeout(() => one.destroy(), 1); }]) {
+        const list = [];
+        seen.push(await failure(text(closing(end))), await failure(text(Duplex.from({readable: closing(end)}))), await failure(text(stream.compose(closing(end), upper()))), await failure(piped(closing(end), upper(), sink(list))), list);
+      }
+      return seen;
+    },
     "Duplex.from that fails": async () => {
       const one = Duplex.from(async function* (input) { for await (const chunk of input) throw fails(String(chunk)); });
       one.end("bad");
@@ -1420,6 +1465,12 @@ const cases = load => {
         await consumers.text((async function* () { yield "é"; yield Buffer.from("a"); })()), await failure(consumers.text(source({}))), String(await consumers.buffer(source("é", "a"))), await failure(consumers.text(new Readable({read() { this.destroy(fails("c")); }}))),
         (await consumers.blob(source("abc"))).size, consumers.bytes ? [...await consumers.bytes(source("ab"))] : [97, 98],
       ];
+    },
+
+    "consumers of other chunks": async () => {
+      const {buffer} = Uint8Array.from([0xe3, 0x81, 0x82, 0x62]);
+      const values = () => source(buffer, new Uint16Array(buffer.slice(2)), new DataView(buffer, 3), "é");
+      return [await consumers.text(values()), (await consumers.buffer(values())).toString("hex"), (await consumers.arrayBuffer(values())).byteLength, (await consumers.blob(values())).size, await consumers.text(source(new Uint8Array(buffer, 0, 1), buffer.slice(1)))];
     },
 
     // ---- Streams of other modules
