@@ -33,10 +33,3 @@ func (f *runFiles) install(tmp string) error {
 	delete(f.written, tmp)
 	return nil
 }
-
-// removeStaged tries again to remove a code that never became the login code. It
-// is for the commands that remove the login code itself by its name.
-func (f *runFiles) removeStaged() error {
-	delete(f.written, signInCodeFile)
-	return f.remove()
-}

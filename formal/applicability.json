@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "b168ff6233af6946b4f2a19db1180a99b6c43f1f",
+  "base_sha": "9423831431531a7ded925635ecf1ea4dccc0b701",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -2451,7 +2451,7 @@
     },
     {
       "path": "test/ci/release_pipeline.py",
-      "sha256": "34c3db84b3834dd57dd7f7252e8a6b0cc7a0d5bc8efd926869f87c2ac20674fa",
+      "sha256": "52ac77033ba1acecc087295acccec062171f9f6049f2c6fad8ca5f94294f8cae",
       "disposition": "test-support",
       "reason": "Follows the steps of the workflow that the Lambda comparison tests extend.",
       "models": []
