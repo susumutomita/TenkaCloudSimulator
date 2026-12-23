@@ -12710,6 +12710,7 @@ BASE_INVARIANTS['FederatedPoolSignIn'] = {
     'ChoiceStays',
 }
 REQUIRED_MUTANTS['FederatedPoolSignIn'] = {
+    'AcceptEmptyStranger',
     'TakeAfterRefusal',
     'CountCodeBeforeRestore',
     'GiveUpRestore',
@@ -12771,6 +12772,9 @@ BASE_INVARIANTS['StackPreparation'] = {
     'GenuineDisplaces',
 }
 REQUIRED_MUTANTS['StackPreparation'] = {
+    'DisplaceForAnotherHost',
+    'AnswerDuringEarlierWork',
+    'AskOnlyForHidden',
     'SendWithoutQueue',
     'ForgetVerification',
     'AnswerRemovalUnconfirmed',
