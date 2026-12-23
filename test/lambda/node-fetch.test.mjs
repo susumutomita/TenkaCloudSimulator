@@ -29,7 +29,8 @@ const recorded = {
   "ReadableStream.from waits for the promises of an iterator": [1, 1, 1, "ERR RangeError", "ERR RangeError"],
   "Request copies have the usual referrer": ["about:client", ""],
   "fetch and a signal with a reason after the answer": "ERR RangeError",
-  "fetch hides an answer from another origin without CORS": [["basic", "basic", 200, "OK", true, "ORIGIN/next", true, false, true], ["opaque", "opaque", 0, "", false, "OTHER/next", true, true, false], ["opaque", "opaque", 0, "", false, "ORIGIN/next", true, true, false]],
+  "fetch hides an answer from another origin without CORS": [[true, "OWN"], [false, "OTHER"], [false, "OWN"], [true, "u:p@OWN"], [false, "u:p@OTHER"], [true, "u:p@OWN"], [false, "u:p@OWN"]]
+    .map(([shown, host]) => [...shown ? ["basic", "basic", 200, "OK", true] : ["opaque", "opaque", 0, "", false], `http://${host}/next`, true, !shown, shown, false]),
 };
 const seen = await observe();
 const expected = {...seen, ...recorded};
@@ -219,6 +220,8 @@ test("addresses are right with the emulator's URL", async () => {
       const response = await fetch(start, {redirect: ["#part", ""].includes(to) ? "manual" : "follow"});
       if (response.status === 200) assert.deepEqual([response.url, await response.text()], [new native(to, start).href, new native(to, start).href.slice(`http://${host}`.length)]);
     }
+    const {url} = await fetch(`http://${host}/dir/page?to=${encodeURIComponent(`//u:p@${host}/dir/page?to=next`)}`, {mode: "same-origin"});
+    assert.equal(url, `http://u:p@${host}/dir/next`);
     await assert.rejects(fetch(`http://${host}/dir/page?to=${encodeURIComponent("#part")}`), error => error.cause.message === "redirect count exceeded");
   } finally {
     globalThis.URL = native;

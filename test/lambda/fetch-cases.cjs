@@ -145,7 +145,7 @@ const responses = {
     return [plainJson.status, plainJson.headers.get("content-type"), await plainJson.text(), typed.headers.get("content-type"), await typed.text()];
   },
   "Response.json refuses": () => outcomes(() => Response.json(undefined), () => Response.json(1n), () => Response.json(Symbol("a")), () => Response.json({}, {status: 204}), () => Response.json({}, {status: 600})),
-  "Response.redirect": () => outcomes(...[["https://x.example/n é"], ["https://x.example/n", 303], ["https://x.example/n", 200], ["/n"], [new URL(address), 308]].map(input => () => {
+  "Response.redirect": () => outcomes(...[["https://x.example/n é"], ["https://u é:p@x.example/n"], ["https://x.example/n", 303], ["https://x.example/n", 200], ["/n"], [new URL(address), 308]].map(input => () => {
     const response = Response.redirect(...input);
     return [response.status, response.headers.get("location"), response.body, response.type];
   })),
@@ -921,13 +921,16 @@ const reason = async run => {
   }
 };
 
-// Goes to the same origin, to another one, and to another one and back.
+// Goes to the same origin, to another one, and to another one and back, also
+// with credentials in the address.
 const crossing = mode => {
   const other = origin.replace("127.0.0.1", "localhost");
-  return ["/next", `${other}/next`, redirect(302, `${origin}/next`).replace(origin, other)].map(to => reason(async () => {
+  const [own, foreign] = [origin, other].map(address => address.replace("//", "//u:p@"));
+  return ["/next", `${other}/next`, redirect(302, `${origin}/next`).replace(origin, other), `${own}/next`, `${foreign}/next`, redirect(302, "/next").replace(origin, own), redirect(302, `${own}/next`).replace(origin, other)].map(to => reason(async () => {
     const response = await fetch(redirect(302, to), {mode});
     const {type, status, statusText, ok, url, redirected, body} = response;
-    return [type, response.clone().type, status, statusText, ok, url.replace(other, "OTHER"), redirected, body === null, (await response.text()).length > 0];
+    const [clone, text] = [response.clone().type, await response.text()];
+    return [type, clone, status, statusText, ok, url.replace(other.slice(7), "OTHER").replace(origin.slice(7), "OWN"), redirected, body === null, text.length > 0, text.includes("authorization")];
   }));
 };
 

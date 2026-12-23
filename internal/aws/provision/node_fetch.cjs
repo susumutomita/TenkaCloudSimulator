@@ -21,6 +21,7 @@ const dictionary = init => {
   return init;
 };
 
+const login = ({username, password}) => username || password ? `${username}${password && `:${password}`}@` : "";
 // The address as Node.js writes it. The emulator's URL encodes nothing, changes
 // the query in `href`, and joins only paths.
 const locate = (input, base) => {
@@ -28,17 +29,17 @@ const locate = (input, base) => {
   // In front of the query, a backslash is a slash, but not in other schemes.
   if (!/^(?!https?:)[a-z][a-z\d+.-]*:/i.test(text)) text = text.replace(/^[^?#]+/, path => path.replace(/\\/g, "/"));
   if (base) {
-    const {protocol, host, pathname, search} = new URL(base);
+    const from = new URL(base), {protocol, host, pathname, search} = from;
     // With the scheme of the base and no slashes, the rest is relative too.
     const rest = text.slice(protocol.length);
     const same = text.toLowerCase().startsWith(protocol) && !rest.startsWith("//");
     if (same) text = rest;
     if (same || !/^[a-z][a-z\d+.-]*:/i.test(text)) {
       const start = {"": pathname + search, "#": pathname + search, "?": pathname, "/": ""}[text.charAt(0)] ?? pathname.replace(/[^/]*$/, "");
-      text = protocol + (text.startsWith("//") ? "" : `//${host}${start}`) + text;
+      text = protocol + (text.startsWith("//") ? "" : `//${login(from)}${host}${start}`) + text;
     }
   }
-  const {protocol, username, password, host: given, pathname, search, hash} = new URL(text);
+  const url = new URL(text), {protocol, host: given, pathname, search, hash} = url;
   if (!clients[protocol]) return {protocol, href: text.replace(/[^ -~]+/g, encodeURIComponent)};
   const host = given.toLowerCase().replace(protocol === "https:" ? /:443$/ : /:80$/, "");
   if (host === "") throw new TypeError("Invalid URL");
@@ -49,8 +50,8 @@ const locate = (input, base) => {
   }
   if (/\/\.\.?$/.test(pathname)) steps.push("");
   const encode = part => part.replace(/[^!-~]+|["<>]/g, encodeURIComponent);
-  const origin = `${protocol}//${host}`;
-  return {protocol, origin, secret: username !== "" || password !== "", href: `${origin}/${encode(steps.join("/") + search)}`, hash: encode(hash)};
+  const origin = `${protocol}//${host}`, secret = encode(login(url)), path = `/${encode(steps.join("/") + search)}`;
+  return {protocol, origin, path, secret, href: `${protocol}//${secret}${host}${path}`, hash: encode(hash)};
 };
 const parsed = input => {
   try {
@@ -467,8 +468,9 @@ complete(Request, ["method", "url", "headers", "destination", "referrer", "refer
 
 const failed = cause => new TypeError("fetch failed", {cause: typeof cause === "string" ? new Error(cause) : cause});
 
-// Sends one request with the clients that tenka-egress.cjs watches.
-const send = ({href, protocol}, {method, cache, mode, signal}, given, bytes) => new Promise((resolve, reject) => {
+// Sends one request with the clients that tenka-egress.cjs watches. Like Node.js,
+// it does not send the credentials of an address.
+const send = ({origin, path, protocol}, {method, cache, mode, signal}, given, bytes) => new Promise((resolve, reject) => {
   const headers = new Headers(given);
   const refuse = (code, message) => reject(failed(Object.assign(new Error(message), {code})));
   const sends = ["POST", "PUT", "PATCH"].includes(method);
@@ -493,7 +495,7 @@ const send = ({href, protocol}, {method, cache, mode, signal}, given, bytes) => 
     signal.removeEventListener("abort", stop);
     reject(failed(error));
   };
-  const request = clients[protocol].request(href, {method, headers: Object.fromEntries(headers)}, response => {
+  const request = clients[protocol].request(origin + path, {method, headers: Object.fromEntries(headers)}, response => {
     const chunks = [];
     response.on("data", chunk => chunks.push(chunk));
     response.on("error", fail);
@@ -600,7 +602,7 @@ const fetch = async (input, init) => {
     }
     if (!clients[next.protocol]) throw failed("URL scheme must be a HTTP(S) scheme");
     if (hops === 20) throw failed("redirect count exceeded");
-    if (next.secret) throw failed('cross origin not allowed for request mode "cors"');
+    if (next.secret && request.mode === "cors") throw failed('cross origin not allowed for request mode "cors"');
     if (status !== 303 && request.body && bytes && !request.body.kept) throw failed("");
     if (status === 303 && !["GET", "HEAD"].includes(method) || status < 303 && method === "POST") {
       [method, bytes] = ["GET", undefined];
