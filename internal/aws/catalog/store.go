@@ -167,25 +167,21 @@ func findARN(q querier, service, arn string) (row, error) {
 }
 
 func list(q querier, service, region, kind, parent string) ([]row, error) {
-	rows, err := q.Query("SELECT "+columns+" FROM aws_catalog_resources WHERE service=? AND region=? AND kind=? AND parent=? ORDER BY seq", service, region, kind, parent)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []row{}
-	for rows.Next() {
-		r, err := scanRow(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
+	return listWhere(q, "service=? AND region=? AND kind=? AND parent=?", service, region, kind, parent)
+}
+
+// listRegion lists a Region's resources of a kind, whatever their parent.
+func listRegion(q querier, service, region, kind string) ([]row, error) {
+	return listWhere(q, "service=? AND region=? AND kind=?", service, region, kind)
 }
 
 // listKind lists every resource of a kind, whatever its Region and parent.
 func listKind(q querier, service, kind string) ([]row, error) {
-	rows, err := q.Query("SELECT "+columns+" FROM aws_catalog_resources WHERE service=? AND kind=? ORDER BY seq", service, kind)
+	return listWhere(q, "service=? AND kind=?", service, kind)
+}
+
+func listWhere(q querier, where string, args ...any) ([]row, error) {
+	rows, err := q.Query("SELECT "+columns+" FROM aws_catalog_resources WHERE "+where+" ORDER BY seq", args...)
 	if err != nil {
 		return nil, err
 	}

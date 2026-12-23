@@ -69624,7 +69624,8 @@
         "tools/console/src/catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "internal/server/operator_control.go"
       ],
       "mutants": [
         {

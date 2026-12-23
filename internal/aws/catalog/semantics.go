@@ -679,7 +679,7 @@ func (q *request) formatARN(res *Resource, id, name string, parent *row) string 
 
 // parentRow resolves the parent identified by the operation's parent member.
 func (q *request) parentRow(res *Resource) (*row, error) {
-	if res.Parent == "" {
+	if res.Parent == "" || q.op.EveryParent {
 		return nil, nil
 	}
 	identifier, _ := q.input[q.op.Parent].(string)
@@ -1412,6 +1412,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if q.op.Record != nil {
+		if err := q.op.Record(q, tx, &r); err != nil {
+			return nil, err
+		}
+	}
 	if err := insertNewResource(tx, res, &r, parent); err != nil {
 		return nil, err
 	}
@@ -1879,6 +1884,11 @@ func (q *request) update() (map[string]any, error) {
 			}
 		}
 		q.curDocument(r)
+		if q.op.Record != nil {
+			if err := q.op.Record(q, tx, &r); err != nil {
+				return err
+			}
+		}
 		if err := updateRow(tx, r); err != nil {
 			return err
 		}
@@ -2064,6 +2074,11 @@ func (q *request) remove() (map[string]any, error) {
 			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_detached_reviews WHERE workload=?)", r.ARN)
 			q.waWrites.expect("NOT EXISTS(SELECT 1 FROM aws_wa_milestones WHERE workload=?)", r.ARN)
 		}
+		if q.op.Record != nil {
+			if err := q.op.Record(q, tx, &r); err != nil {
+				return err
+			}
+		}
 		return deleteRow(tx, r)
 	})
 	if err != nil {
@@ -2203,7 +2218,12 @@ func (q *request) list() (map[string]any, error) {
 	} else if err := q.authorize(listResource); err != nil {
 		return nil, err
 	}
-	rows, err := list(q.readStore(), q.b.spec.Model, q.region, res.Kind, parentID(parent))
+	var rows []row
+	if q.op.EveryParent {
+		rows, err = listRegion(q.readStore(), q.b.spec.Model, q.region, res.Kind)
+	} else {
+		rows, err = list(q.readStore(), q.b.spec.Model, q.region, res.Kind, parentID(parent))
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -1,0 +1,75 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
+)
+
+// operatorControls are the controls, by path, with which the team operator
+// supplies what AWS takes from people, devices or hardware. None is an AWS
+// API. The server admits exactly these paths, so a control exists only when it
+// is listed here, and operatorControl keeps everyone but the operator out.
+func operatorControls(engine *catalog.Engine) map[string]http.Handler {
+	return map[string]http.Handler{
+		a2iCompletionPath: a2iCompletion(engine),
+	}
+}
+
+// operatorControl serves one control to the team operator acting as the
+// administrator, and to nobody else. It takes one strict JSON object of at
+// most limit bytes; example names its members.
+func operatorControl[In, Out any](limit int64, example string, serve func(context.Context, In) (Out, error)) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if actor, trusted := provider.ActorFromContext(r.Context()); !trusted || !hostsTheSimulator(actor) || consoleScopeFromRequest(r) != nil {
+			http.Error(w, "An authenticated team operator is required.", http.StatusForbidden)
+			return
+		}
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
+			http.Error(w, "Use POST.", http.StatusMethodNotAllowed)
+			return
+		}
+		if r.URL.RawQuery != "" {
+			http.Error(w, "This control takes no query.", http.StatusBadRequest)
+			return
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+		if err != nil || int64(len(body)) > limit {
+			http.Error(w, fmt.Sprintf("The request body must be at most %d bytes.", limit), http.StatusBadRequest)
+			return
+		}
+		var input In
+		decoder := json.NewDecoder(bytes.NewReader(body))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&input) != nil {
+			http.Error(w, "Send "+example+".", http.StatusBadRequest)
+			return
+		}
+		if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+			http.Error(w, "Send exactly one JSON object.", http.StatusBadRequest)
+			return
+		}
+		output, err := serve(r.Context(), input)
+		var refused *catalog.ControlError
+		if errors.As(err, &refused) {
+			http.Error(w, refused.Message, refused.Status)
+			return
+		}
+		if err != nil {
+			http.Error(w, "The control could not be completed.", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(output)
+	})
+}

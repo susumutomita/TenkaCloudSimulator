@@ -179,7 +179,7 @@ func TestA2IHumanLoopStartsCompletesAndIsDeleted(t *testing.T) {
 
 	// The synthetic reviewer must answer for every worker of TaskCount.
 	_, err := a.engine.A2ICompleteHumanLoop(t.Context(), "us-east-1", "loop-1", []A2IAnswer{answer(`{"ok":true}`)})
-	var refused *A2IControlError
+	var refused *ControlError
 	if !errors.As(err, &refused) || refused.Status != 400 {
 		t.Fatalf("one answer for TaskCount 2: %v", err)
 	}
@@ -250,7 +250,7 @@ func TestA2IStopAndDeleteFollowTheLoopStatus(t *testing.T) {
 	}
 	expect(t, a.restIn("us-east-1", "POST", "/human-loops/stop", map[string]any{"HumanLoopName": "loop-2"}), 200, "")
 	_, err := a.engine.A2ICompleteHumanLoop(t.Context(), "us-east-1", "loop-2", []A2IAnswer{answer(`{}`)})
-	var refused *A2IControlError
+	var refused *ControlError
 	if !errors.As(err, &refused) || refused.Status != 409 || a.count("a2i_fake_objects") != 0 {
 		t.Fatalf("completing a stopped loop: %v", err)
 	}
@@ -466,7 +466,7 @@ func TestA2ICompletionRefusalsChangeNothing(t *testing.T) {
 	status := func(want int, region, name string, answers []A2IAnswer) {
 		t.Helper()
 		_, err := a.engine.A2ICompleteHumanLoop(t.Context(), region, name, answers)
-		var refused *A2IControlError
+		var refused *ControlError
 		if !errors.As(err, &refused) || refused.Status != want {
 			t.Fatalf("want %d, got %v", want, err)
 		}
@@ -503,7 +503,7 @@ func TestA2ICompletionRefusalsChangeNothing(t *testing.T) {
 	other := a.flow("other-flow", 1, nil)
 	expect(t, a.start("loop-2", other, `{}`), 200, "")
 	inject(t, a.db, "UPDATE aws_catalog_resources SET document=json_remove(document,'$.HumanLoopConfig.TaskCount') WHERE arn='"+other+"'")
-	if _, err := a.engine.A2ICompleteHumanLoop(t.Context(), "us-east-1", "loop-2", []A2IAnswer{answer(`{}`)}); err == nil || errors.As(err, new(*A2IControlError)) {
+	if _, err := a.engine.A2ICompleteHumanLoop(t.Context(), "us-east-1", "loop-2", []A2IAnswer{answer(`{}`)}); err == nil || errors.As(err, new(*ControlError)) {
 		t.Fatalf("damaged flow definition: %v", err)
 	}
 	expect(t, a.start("loop-3", other, `{}`), 500, "InternalServerException")
@@ -551,7 +551,7 @@ func TestA2IStorageFaultsAreReportedWithoutPartialState(t *testing.T) {
 		},
 		"complete": func(a *a2iHarness, flow string) error {
 			_, err := a.engine.A2ICompleteHumanLoop(context.Background(), "us-east-1", "loop-1", []A2IAnswer{answer(`{}`)})
-			if errors.As(err, new(*A2IControlError)) {
+			if errors.As(err, new(*ControlError)) {
 				a.t.Fatalf("storage fault reported as a refusal: %v", err)
 			}
 			return err

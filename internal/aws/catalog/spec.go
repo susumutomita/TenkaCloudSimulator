@@ -1,6 +1,10 @@
 package catalog
 
-import "encoding/json"
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+)
 
 // Kind is the reviewed semantic role of one implemented official operation.
 type Kind string
@@ -72,11 +76,20 @@ type Op struct {
 	// stops its children, as the service authorization reference lists both
 	// resource types for such operations.
 	AuthorizeChain bool
+	// Record runs in the transaction of a create, update or delete, after its
+	// checks and just before the row is written. It performs the effect of the
+	// change on other local state, stores service-owned rows about it (for
+	// example its operation) and may set members of the document. An error
+	// undoes all of it.
+	Record func(q *request, tx *sql.Tx, r *row) error
 	// CheckUpdate validates the authorized row's matching generation against
 	// the replacement in the update transaction and can read related rows.
 	CheckUpdate func(tx querier, previous, next row) error
 	// ListRequiresWildcard marks a list action whose IAM resource must be "*".
 	ListRequiresWildcard bool
+	// EveryParent lists the children of every parent in the Region, for an
+	// official list of child resources whose request names no parent.
+	EveryParent bool
 	// Described publishes a native List handler in the console descriptors,
 	// which otherwise leave out every operation that has a Handle. The
 	// handler must serve the official list shape and its own token member.
@@ -161,6 +174,19 @@ type Op struct {
 // for use in Check hooks. The code is used only when the operation models it.
 func Failure(code, message string) error {
 	return &fault{kind: "validation", code: code, message: message}
+}
+
+// ControlError is a refusal of an operator-only simulator control, which is
+// not an AWS API; Status is the HTTP status the control answers with.
+type ControlError struct {
+	Status  int
+	Message string
+}
+
+func (e *ControlError) Error() string { return e.Message }
+
+func controlRefusal(status int, format string, args ...any) error {
+	return &ControlError{Status: status, Message: fmt.Sprintf(format, args...)}
 }
 
 // Resource describes one resource kind owned by a service specification.

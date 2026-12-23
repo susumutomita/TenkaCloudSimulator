@@ -1124,6 +1124,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if (op.Kind == Read || op.Kind == Update || op.Kind == Delete || op.Kind == Put || op.Kind == Tag || op.Kind == Untag || op.Kind == ListTags) && op.Lookup == "" && !singleton {
 			return nil, fmt.Errorf("catalog %s operation %s needs an identifying input member", spec.Model, op.Name)
 		}
+		if op.Record != nil && (op.Handle != nil || singleton || op.Kind != Create && op.Kind != Update && op.Kind != Delete) {
+			return nil, fmt.Errorf("catalog %s operation %s records a change that the catalog does not write", spec.Model, op.Name)
+		}
 		for _, member := range op.Match {
 			if input == nil || input.Members[member].Shape == "" || op.Kind != Read && op.Kind != Update && op.Kind != Delete {
 				return nil, fmt.Errorf("catalog %s operation %s matches missing input member %s", spec.Model, op.Name, member)
@@ -1150,8 +1153,8 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if op.Failures != "" && (model.Shapes[official.Output] == nil || model.shape(official.Output).Members[op.Failures].Shape == "" || op.Names == "") {
 			return nil, fmt.Errorf("catalog %s operation %s reports failures in a missing output member", spec.Model, op.Name)
 		}
-		if res := spec.resource(op.Resource); res != nil && res.Parent != "" && op.Parent == "" {
-			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member", spec.Model, op.Name)
+		if res := spec.resource(op.Resource); res != nil && (res.Parent != "" && op.Parent == "") != op.EveryParent || op.EveryParent && op.Kind != List {
+			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member, or to list every parent", spec.Model, op.Name)
 		}
 		if op.Ancestor != "" {
 			res := spec.resource(op.Resource)
