@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -15,10 +14,10 @@ func swfWorkflowExecution(x *swfExec) map[string]any {
 	return map[string]any{"workflowId": x.workflowID, "runId": x.runID}
 }
 
-func swfExecutionInfo(x *swfExec) map[string]any {
+func swfExecutionInfo(tx *sql.Tx, x *swfExec) (map[string]any, error) {
 	info := map[string]any{
 		"execution":       swfWorkflowExecution(x),
-		"workflowType":    map[string]any{"name": x.typeName, "version": x.typeVersion},
+		"workflowType":    x.workflowType(),
 		"startTimestamp":  swfTime(x.start),
 		"executionStatus": x.status,
 		"cancelRequested": x.cancelRequested,
@@ -30,7 +29,11 @@ func swfExecutionInfo(x *swfExec) map[string]any {
 	if len(x.tags) > 0 {
 		info["tagList"] = stringsToAny(x.tags)
 	}
-	return info
+	parent, err := x.parent(tx)
+	if parent != nil {
+		info["parent"] = parent.execution()
+	}
+	return info, err
 }
 
 func stringsToAny(in []string) []any {
@@ -41,16 +44,15 @@ func stringsToAny(in []string) []any {
 	return out
 }
 
-func swfConfigOut(x *swfExec) map[string]any {
+func swfConfigOut(cfg map[string]string) map[string]any {
 	out := map[string]any{
-		"taskStartToCloseTimeout": x.cfg["taskTimeout"], "executionStartToCloseTimeout": x.cfg["executionTimeout"],
-		"taskList": map[string]any{"name": x.cfg["taskList"]}, "childPolicy": x.cfg["childPolicy"],
+		"taskStartToCloseTimeout": cfg["taskTimeout"], "executionStartToCloseTimeout": cfg["executionTimeout"],
+		"taskList": map[string]any{"name": cfg["taskList"]}, "childPolicy": cfg["childPolicy"],
 	}
-	if x.cfg["taskPriority"] != "" {
-		out["taskPriority"] = x.cfg["taskPriority"]
-	}
-	if x.cfg["lambdaRole"] != "" {
-		out["lambdaRole"] = x.cfg["lambdaRole"]
+	for _, member := range []string{"taskPriority", "lambdaRole"} {
+		if cfg[member] != "" {
+			out[member] = cfg[member]
+		}
 	}
 	return out
 }
@@ -162,7 +164,19 @@ func swfDescribe(tx *sql.Tx, x *swfExec) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	counts := map[string]any{"openActivityTasks": int64(0), "openDecisionTasks": int64(0), "openTimers": int64(0), "openChildWorkflowExecutions": int64(0)}
+	timers, err := x.timers(tx)
+	if err != nil {
+		return nil, err
+	}
+	children, err := x.children(tx)
+	if err != nil {
+		return nil, err
+	}
+	info, err := swfExecutionInfo(tx, x)
+	if err != nil {
+		return nil, err
+	}
+	counts := map[string]any{"openActivityTasks": int64(0), "openDecisionTasks": int64(0), "openTimers": int64(len(timers)), "openChildWorkflowExecutions": int64(len(children))}
 	for _, t := range tasks {
 		if t.kind == "decision" {
 			counts["openDecisionTasks"] = int64(1)
@@ -170,7 +184,7 @@ func swfDescribe(tx *sql.Tx, x *swfExec) (map[string]any, error) {
 			counts["openActivityTasks"] = counts["openActivityTasks"].(int64) + 1
 		}
 	}
-	out := map[string]any{"executionInfo": swfExecutionInfo(x), "executionConfiguration": swfConfigOut(x), "openCounts": counts}
+	out := map[string]any{"executionInfo": info, "executionConfiguration": swfConfigOut(x.cfg), "openCounts": counts}
 	if x.lastActivity != 0 {
 		out["latestActivityTaskTimestamp"] = swfTime(x.lastActivity)
 	}
@@ -192,112 +206,36 @@ func (q *request) swfStart(tx *sql.Tx, d *swfDomain, now int64) (map[string]any,
 	if t.effective(d) == "DEPRECATED" {
 		return nil, swfFault("TypeDeprecatedFault", "conflict", fmt.Sprintf("Workflow type is deprecated: name=%s, version=%s", name, version))
 	}
-	cfg := map[string]string{}
-	pick := func(key, input, def string, none bool, required string) error {
-		value := ""
-		if text, ok := q.input[input].(string); ok {
-			value = text
-		}
-		if value == "" {
-			value, _ = t.config[def].(string)
-		}
-		if value == "" {
-			if required != "" {
-				return swfFault("DefaultUndefinedFault", "validation", required)
-			}
-			return nil
-		}
-		if strings.HasSuffix(input, "Timeout") {
-			if err := swfDuration(input, value, none); err != nil {
-				return err
-			}
-		}
-		cfg[key] = value
-		return nil
-	}
-	if list, ok := q.input["taskList"].(map[string]any); ok {
-		cfg["taskList"], _ = list["name"].(string)
-	} else if def, ok := t.config["defaultTaskList"].(map[string]any); ok {
-		cfg["taskList"], _ = def["name"].(string)
-	}
-	if cfg["taskList"] == "" {
-		return nil, swfFault("DefaultUndefinedFault", "validation", "A task list must be given or defaulted by the workflow type.")
-	}
-	if err := pick("executionTimeout", "executionStartToCloseTimeout", "defaultExecutionStartToCloseTimeout", false, "An executionStartToCloseTimeout must be given or defaulted by the workflow type."); err != nil {
+	if err := swfValidateStart("", q.input, false); err != nil {
 		return nil, err
 	}
-	if err := pick("taskTimeout", "taskStartToCloseTimeout", "defaultTaskStartToCloseTimeout", true, "A taskStartToCloseTimeout must be given or defaulted by the workflow type."); err != nil {
+	cfg, missing := swfStartConfig(t, q.input)
+	if missing != "" {
+		return nil, swfFault("DefaultUndefinedFault", "validation", swfUndefined[missing])
+	}
+	runs := swfNewRuns(region, d)
+	open, err := runs.open(tx, workflowID)
+	if err != nil {
 		return nil, err
 	}
-	if err := pick("childPolicy", "childPolicy", "defaultChildPolicy", true, "A childPolicy must be given or defaulted by the workflow type."); err != nil {
-		return nil, err
-	}
-	if err := pick("taskPriority", "taskPriority", "defaultTaskPriority", true, ""); err != nil {
-		return nil, err
-	}
-	if err := swfPriority(cfg["taskPriority"]); err != nil {
-		return nil, err
-	}
-	if err := pick("lambdaRole", "lambdaRole", "defaultLambdaRole", true, ""); err != nil {
-		return nil, err
-	}
-	var open, total int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM swf_executions WHERE region=? AND domain=? AND workflow_id=? AND status='OPEN'`, region, domain, workflowID).Scan(&open); err != nil {
-		return nil, err
-	}
-	if open > 0 {
+	if open != nil {
 		return nil, swfFault("WorkflowExecutionAlreadyStartedFault", "conflict", "An open execution already exists with workflowId "+workflowID)
 	}
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM swf_executions WHERE region=? AND domain=?`, region, domain).Scan(&total); err != nil {
+	full, err := runs.full(tx, 1)
+	if err != nil {
 		return nil, err
 	}
-	if total >= swfMaxExecutions {
+	if full {
 		return nil, swfFault("LimitExceededFault", "limit", "The simulator keeps at most 5000 executions per domain.")
 	}
 	runID, err := swfRandom(32)
 	if err != nil {
 		return nil, err
 	}
-	var tags []string
-	if list, ok := q.input["tagList"].([]any); ok {
-		for _, tag := range list {
-			tags = append(tags, tag.(string))
-		}
-	}
-	x := &swfExec{region: region, domain: domain, runID: runID, workflowID: workflowID, typeName: name, typeVersion: version, status: "OPEN",
-		start: now, tags: tags, cfg: cfg, nextEvent: 1, retentionMs: d.retentionMs()}
-	rawTags, _ := json.Marshal(tags)
-	rawCfg, _ := json.Marshal(cfg)
-	if _, err := tx.Exec(`INSERT INTO swf_executions(region,domain,run_id,workflow_id,type_name,type_version,status,close_status,start_ms,close_ms,tags,config,
-		cancel_requested,last_activity_ms,context,next_event,pending,deadline_ms) VALUES(?,?,?,?,?,?,'OPEN','',?,0,?,?,0,0,'',1,0,?)`,
-		region, domain, runID, workflowID, name, version, now, string(rawTags), string(rawCfg), x.execDeadline()); err != nil {
+	if _, err := runs.start(tx, now, runID, workflowID, t, cfg, q.input, nil); err != nil {
 		return nil, err
 	}
-	started := map[string]any{"childPolicy": cfg["childPolicy"], "taskList": map[string]any{"name": cfg["taskList"]},
-		"workflowType": map[string]any{"name": name, "version": version}, "executionStartToCloseTimeout": cfg["executionTimeout"],
-		"taskStartToCloseTimeout": cfg["taskTimeout"]}
-	if input, ok := q.input["input"].(string); ok {
-		started["input"] = input
-	}
-	if len(tags) > 0 {
-		started["tagList"] = stringsToAny(tags)
-	}
-	if cfg["taskPriority"] != "" {
-		started["taskPriority"] = cfg["taskPriority"]
-	}
-	if cfg["lambdaRole"] != "" {
-		started["lambdaRole"] = cfg["lambdaRole"]
-	}
-	if _, err := x.event(tx, now, "WorkflowExecutionStarted", "workflowExecutionStartedEventAttributes", started); err != nil {
-		return nil, err
-	}
-	if err := x.scheduleDecision(tx, now); err != nil {
-		return nil, err
-	}
-	if err := x.settle(tx, now); err != nil {
-		return nil, err
-	}
-	return map[string]any{"runId": runID}, nil
+	return map[string]any{"runId": runID}, runs.settle(tx, now)
 }
 
 // swfControl serves Signal, RequestCancel and Terminate on one open execution.
@@ -312,37 +250,15 @@ func (q *request) swfControl(tx *sql.Tx, now int64) (map[string]any, error) {
 	}
 	switch q.op.Name {
 	case "SignalWorkflowExecution":
-		attrs := map[string]any{"signalName": q.input["signalName"]}
-		if input, ok := q.input["input"].(string); ok {
-			attrs["input"] = input
-		}
-		if _, err := x.event(tx, now, "WorkflowExecutionSignaled", "workflowExecutionSignaledEventAttributes", attrs); err != nil {
-			return nil, err
-		}
-		err = x.scheduleDecision(tx, now)
+		_, err = x.signal(tx, now, swfCopy(q.input, "signalName", "input"))
 	case "RequestCancelWorkflowExecution":
-		if !x.cancelRequested {
-			x.cancelRequested = true
-			if _, err := x.event(tx, now, "WorkflowExecutionCancelRequested", "workflowExecutionCancelRequestedEventAttributes", map[string]any{}); err != nil {
-				return nil, err
-			}
-			err = x.scheduleDecision(tx, now)
-		}
+		_, err = x.requestCancel(tx, now, map[string]any{})
 	default:
-		policy, _ := q.input["childPolicy"].(string)
-		if policy == "" {
-			policy = x.cfg["childPolicy"]
+		attrs := swfCopy(q.input, "reason", "details", "childPolicy")
+		if policy, _ := attrs["childPolicy"].(string); policy == "" {
+			attrs["childPolicy"] = x.cfg["childPolicy"]
 		}
-		attrs := map[string]any{"childPolicy": policy}
-		for _, member := range []string{"reason", "details"} {
-			if text, ok := q.input[member].(string); ok {
-				attrs[member] = text
-			}
-		}
-		if _, err := x.event(tx, now, "WorkflowExecutionTerminated", "workflowExecutionTerminatedEventAttributes", attrs); err != nil {
-			return nil, err
-		}
-		err = x.closeExec(tx, now, "TERMINATED")
+		err = x.finish(tx, now, "TERMINATED", attrs)
 	}
 	if err != nil {
 		return nil, err
@@ -466,7 +382,11 @@ func (q *request) swfVisibility(tx *sql.Tx, d *swfDomain, f swfFilter, page swfP
 	window, next := swfWindow(matched, sortAt, page, !page.reverse)
 	infos := make([]any, 0, len(window))
 	for _, x := range window {
-		infos = append(infos, swfExecutionInfo(x))
+		info, err := swfExecutionInfo(tx, x)
+		if err != nil {
+			return nil, err
+		}
+		infos = append(infos, info)
 	}
 	out := map[string]any{"executionInfos": infos}
 	if next != "" {

@@ -9953,6 +9953,8 @@ BASE_INVARIANTS['SimpleWorkflowExecution'] = {
     'HeldEventNeedsOpenDecision',
     'NoEventLostToClose',
     'ActivityTokenSingleUse',
+    'TerminatedLeavesNoChild',
+    'OpenParentKnowsItsChild',
 }
 REQUIRED_MUTANTS['SimpleWorkflowExecution'] = {
     'AllowSecondOpenRun',
@@ -9960,15 +9962,21 @@ REQUIRED_MUTANTS['SimpleWorkflowExecution'] = {
     'HoldEventWithoutDecisionTask',
     'CloseDespiteHeldEvent',
     'ReuseActivityToken',
+    'ContinueAsNewKeepsTheClosedRun',
+    'CloseKeepsTimer',
+    'TerminateAbandonsChild',
+    'ParentNotTold',
 }
 REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'internal/aws/catalog/swf.go',
     'internal/aws/catalog/swf_decide.go',
     'internal/aws/catalog/swf_exec.go',
+    'internal/aws/catalog/swf_links.go',
     'internal/aws/catalog/swf_state.go',
     'internal/aws/catalog/swf_tasks.go',
     'internal/aws/catalog/swf_types.go',
     'internal/aws/catalog/swf_test.go',
+    'internal/aws/catalog/swf_links_test.go',
     'internal/aws/catalog/models/swf.json',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services.go',
