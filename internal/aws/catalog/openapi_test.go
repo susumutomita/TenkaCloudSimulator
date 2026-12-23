@@ -47,7 +47,7 @@ func TestReferenceDefaultsRouteEveryRESTOperation(t *testing.T) {
 					parameter := raw.(map[string]any)
 					schema := parameter["schema"].(map[string]any)
 					value, filled := schema["default"].(string)
-					if !filled || parameter["required"] != true || parameter["example"] != value || !slices.Equal(schema["enum"].([]any), []any{value}) {
+					if !filled || parameter["required"] != true || parameter["example"] != value || fmt.Sprint(schema["enum"]) != "["+value+"]" {
 						continue
 					}
 					if parameter["in"] == "header" {
