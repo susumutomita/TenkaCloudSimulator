@@ -3,76 +3,24 @@
   "base_sha": "b29c51625a2b18d6decde3dc21d8ac764ae9dffd",
   "changes": [
     {
-      "path": "docs/azure-entra-graph.md",
-      "sha256": "20afb890b31996ac0ca5334b8acd259fa7c0b330089688aa1c1913b29245e78a",
+      "path": ".github/workflows/ci.yml",
+      "sha256": "a483eefdebb5f7820fd8e58b13048f7eeacd3d33ccdedc2d55855f16f20ae751",
+      "disposition": "formal-infrastructure",
+      "reason": "Which hosted runner executes the release checks, how often a check without a runner is repeated and how long a job may take. No simulator state or model input.",
+      "models": []
+    },
+    {
+      "path": "docs/releases.md",
+      "sha256": "9a95519a3f6ea78a68c02aab1b171b82b02d1a636a37dd78a3514ad914562e50",
       "disposition": "documentation",
-      "reason": "Describes the user fields and searches of the synthetic directory. No behaviour changes.",
+      "reason": "Which hosted runner executes the release checks, how often a check without a runner is repeated and how long a job may take. No simulator state or model input.",
       "models": []
     },
     {
-      "path": "formal/models.json",
-      "sha256": "b224788e0aa002fe082b227cbfce035722506664e282873cb3e688d4b7e592bb",
-      "disposition": "formal-infrastructure",
-      "reason": "Describes the user fields and searches of the synthetic directory. No behaviour changes.",
-      "models": []
-    },
-    {
-      "path": "internal/azure/entragraph/users.go",
-      "sha256": "bef03c6188300fb9fa2b8c3ed93de6aa91093ed5bfd1cdfcb2a8ea27c436df05",
-      "disposition": "modeled",
-      "reason": "Returns the proxy addresses of the one synthetic user when a request selects them, matches them in a filter and accepts a page size. Who can read users, the grants and the sign-in are unchanged.",
-      "models": [
-        {
-          "id": "EntraApplicationGrant",
-          "properties": [
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "DiscardAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
-          ],
-          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
-        }
-      ]
-    },
-    {
-      "path": "internal/azure/entragraph/users_test.go",
-      "sha256": "f2e71befaecea3671a810c78cbc24f5f0a7c8414f196d1fe691307b0c9736304",
-      "disposition": "modeled",
-      "reason": "Checks the new field, its filter and the limits of a page size.",
-      "models": [
-        {
-          "id": "EntraApplicationGrant",
-          "properties": [
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "DiscardAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
-          ],
-          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
-        }
-      ]
-    },
-    {
-      "path": "scripts/formal_model_gate.py",
-      "sha256": "6025a59a3432f2b5e0da5ae19c37fe2a148862ff3934194e27710d396f3b6a7f",
-      "disposition": "formal-infrastructure",
-      "reason": "Describes the user fields and searches of the synthetic directory. No behaviour changes.",
+      "path": "test/ci/release_pipeline.py",
+      "sha256": "54b51ea3eb563f6db183c26042d3210da47c12954ae2a6df3310602dfe5c8812",
+      "disposition": "test-support",
+      "reason": "Which hosted runner executes the release checks, how often a check without a runner is repeated and how long a job may take. No simulator state or model input.",
       "models": []
     }
   ]
