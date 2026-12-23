@@ -365,6 +365,9 @@ type cbSettings struct {
 	snapshot  map[string]any
 }
 
+// MaxBuildMinutes is the longest timeout of a build, from the model.
+const MaxBuildMinutes = 2160
+
 // limits reads the timeout and the concurrency limit of a build. A value it
 // cannot use is named with the reason.
 func (settings *cbSettings) limits(project, input map[string]any) (member, reason string) {
@@ -377,7 +380,7 @@ func (settings *cbSettings) limits(project, input map[string]any) (member, reaso
 	if override, sent := input["timeoutInMinutesOverride"]; sent {
 		timeout, ok = Number(override)
 	}
-	if settings.timeout = int64(timeout); !ok || float64(settings.timeout) != timeout || settings.timeout < 5 || settings.timeout > 2160 {
+	if settings.timeout = int64(timeout); !ok || float64(settings.timeout) != timeout || settings.timeout < 5 || settings.timeout > MaxBuildMinutes {
 		return "timeoutInMinutes", "is stored outside 5 to 2160 minutes; update the project with a valid timeout"
 	}
 	if limit, set := project["concurrentBuildLimit"]; set {
