@@ -91,7 +91,7 @@ var groundStation = &Service{
 		{Name: "ListGroundStations", Kind: List, Resource: "groundStation", ListRequiresWildcard: true,
 			Accept: []string{"satelliteId"}, Keep: groundStationOnboarded},
 		{Name: "ReserveContact", Kind: Create, Resource: "contact", AuthorizeResource: func(*request, string) string { return "*" },
-			Check: groundStationReservation, Apply: groundStationReserve},
+			Check: groundStationReservation, Record: groundStationReserve},
 		{Name: "DescribeContact", Kind: Read, Resource: "contact", Lookup: "contactId"},
 		// The console lists every contact: the three statuses a contact can have
 		// here, over the whole range of the timestamp type.

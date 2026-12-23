@@ -1423,11 +1423,6 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
-	if q.op.Apply != nil {
-		if err := q.op.Apply(q, tx, &r); err != nil {
-			return nil, err
-		}
-	}
 	if err := insertNewResource(tx, res, &r, parent); err != nil {
 		return nil, err
 	}
@@ -1893,11 +1888,6 @@ func (q *request) update() (map[string]any, error) {
 		}
 		if r.Service == "m2" && q.op.Name == "UpdateApplication" {
 			if err := q.m2Versioned(tx, r); err != nil {
-				return err
-			}
-		}
-		if q.op.Apply != nil {
-			if err := q.op.Apply(q, tx, &r); err != nil {
 				return err
 			}
 		}

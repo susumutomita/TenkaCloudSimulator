@@ -126,10 +126,6 @@ type Op struct {
 	Names string
 	// Check validates semantic constraints the official shape cannot express.
 	Check func(input map[string]any) error
-	// Apply performs the effect of a Create or Update on other local state,
-	// in the writing transaction, after every check and before the row is
-	// written, and records in the row what happened. An error undoes all of it.
-	Apply func(q *request, tx *sql.Tx, r *row) error
 	// Failures names the output list that reports identifiers of Names that do
 	// not exist, instead of failing the whole request; FailureItem builds
 	// each element, replacing "$name" with the missing identifier. Without
