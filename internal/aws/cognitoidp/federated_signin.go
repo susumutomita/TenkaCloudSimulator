@@ -268,11 +268,23 @@ type schemaAttribute struct {
 	Required, Mutable bool
 }
 
-func (f *FederatedSignIn) pool(ctx context.Context, domain string) (userPool, error) {
+// decide reserves the user pools for everything that one decision reads. A
+// browser is sent to an address only if its registrations were valid at the
+// same time. The reservation has ended when the browser gets its answer.
+func (f *FederatedSignIn) decide(ctx context.Context, read func(ReservedPools) error) error {
+	pools, release, err := f.owner.Reserve(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return read(pools)
+}
+
+func findPool(ctx context.Context, pools poolCaller, domain string) (userPool, error) {
 	var found struct {
 		DomainDescription struct{ Domain, UserPoolId string }
 	}
-	if err := f.owner.Pool(ctx, "DescribeUserPoolDomain", map[string]string{"Domain": domain}, &found); err != nil {
+	if err := pools.Pool(ctx, "DescribeUserPoolDomain", map[string]string{"Domain": domain}, &found); err != nil {
 		return userPool{}, err
 	}
 	id := found.DomainDescription.UserPoolId
@@ -280,7 +292,7 @@ func (f *FederatedSignIn) pool(ctx context.Context, domain string) (userPool, er
 		return userPool{}, refuse("No user pool has this domain.")
 	}
 	var described struct{ UserPool userPool }
-	if err := f.owner.Pool(ctx, "DescribeUserPool", map[string]string{"UserPoolId": id}, &described); err != nil {
+	if err := pools.Pool(ctx, "DescribeUserPool", map[string]string{"UserPoolId": id}, &described); err != nil {
 		return userPool{}, err
 	}
 	if described.UserPool.Id != id {
@@ -291,21 +303,21 @@ func (f *FederatedSignIn) pool(ctx context.Context, domain string) (userPool, er
 
 var poolClientID = regexp.MustCompile(`^[A-Za-z0-9_+]{1,128}$`)
 
-func (f *FederatedSignIn) client(ctx context.Context, pool, id string) (poolClient, error) {
+func findClient(ctx context.Context, pools poolCaller, pool, id string) (poolClient, error) {
 	if !poolClientID.MatchString(id) {
 		return poolClient{}, refuse("client_id does not name a client of this user pool.")
 	}
 	var described struct{ UserPoolClient poolClient }
-	err := f.owner.Pool(ctx, "DescribeUserPoolClient", map[string]string{"UserPoolId": pool, "ClientId": id}, &described)
+	err := pools.Pool(ctx, "DescribeUserPoolClient", map[string]string{"UserPoolId": pool, "ClientId": id}, &described)
 	if ownerSays(err, "ResourceNotFoundException") || err == nil && (described.UserPoolClient.ClientId != id || described.UserPoolClient.UserPoolId != pool) {
 		return poolClient{}, refuse("client_id does not name a client of this user pool.")
 	}
 	return described.UserPoolClient, err
 }
 
-func (f *FederatedSignIn) provider(ctx context.Context, pool, name string) (poolProvider, error) {
+func findProvider(ctx context.Context, pools poolCaller, pool, name string) (poolProvider, error) {
 	var described struct{ IdentityProvider poolProvider }
-	err := f.owner.Pool(ctx, "DescribeIdentityProvider", map[string]string{"UserPoolId": pool, "ProviderName": name}, &described)
+	err := pools.Pool(ctx, "DescribeIdentityProvider", map[string]string{"UserPoolId": pool, "ProviderName": name}, &described)
 	if ownerSays(err, "ResourceNotFoundException") || err == nil && (described.IdentityProvider.ProviderName != name || described.IdentityProvider.UserPoolId != pool) {
 		return poolProvider{}, refuse("identity_provider does not name a provider of this user pool.")
 	}
@@ -332,6 +344,16 @@ func signInQuery(raw string) (url.Values, error) {
 	return q, nil
 }
 
+// registered returns the address of a list that equals the one of a request, or
+// nothing. The browser goes only to text that the owner of the user pool has
+// stored, never to the text of the request.
+func registered(addresses []string, asked string) string {
+	if at := slices.Index(addresses, asked); at >= 0 {
+		return addresses[at]
+	}
+	return ""
+}
+
 // linkable reports whether the page that ends a sign-in or a sign-out can link
 // to an address. The owner also registers ones that open an application.
 func linkable(address string) bool {
@@ -340,8 +362,8 @@ func linkable(address string) bool {
 }
 
 // signInBinding checks a request against the registrations as they are now.
-func (f *FederatedSignIn) signInBinding(ctx context.Context, pool string, q url.Values) (poolClient, poolProvider, error) {
-	client, err := f.client(ctx, pool, q.Get("client_id"))
+func signInBinding(ctx context.Context, pools poolCaller, pool string, q url.Values) (poolClient, poolProvider, error) {
+	client, err := findClient(ctx, pools, pool, q.Get("client_id"))
 	if err != nil {
 		return poolClient{}, poolProvider{}, err
 	}
@@ -351,7 +373,7 @@ func (f *FederatedSignIn) signInBinding(ctx context.Context, pool string, q url.
 		}
 	}
 	switch name := q.Get("identity_provider"); {
-	case !slices.Contains(client.CallbackURLs, q.Get("redirect_uri")):
+	case registered(client.CallbackURLs, q.Get("redirect_uri")) == "":
 		return poolClient{}, poolProvider{}, refuse("redirect_uri is not a callback URL of this client.")
 	case !linkable(q.Get("redirect_uri")):
 		return poolClient{}, poolProvider{}, refuse("redirect_uri is not an HTTP or HTTPS address, and the page that ends the sign-in cannot open another one.")
@@ -363,7 +385,7 @@ func (f *FederatedSignIn) signInBinding(ctx context.Context, pool string, q url.
 	case !slices.Contains(client.SupportedIdentityProviders, name):
 		return poolClient{}, poolProvider{}, refuse("The client does not support this identity provider.")
 	default:
-		provider, err := f.provider(ctx, pool, name)
+		provider, err := findProvider(ctx, pools, pool, name)
 		if err != nil {
 			return poolClient{}, poolProvider{}, err
 		}
@@ -472,14 +494,14 @@ func (f *FederatedSignIn) authorize(w http.ResponseWriter, r *http.Request, doma
 	if err != nil {
 		return err
 	}
-	pool, err := f.pool(r.Context(), domain)
+	pool, err := findPool(r.Context(), f.owner, domain)
 	if err != nil {
 		return err
 	}
 	if _, err := pool.triggers(); err != nil {
 		return err
 	}
-	client, provider, err := f.signInBinding(r.Context(), pool.Id, q)
+	client, provider, err := signInBinding(r.Context(), f.owner, pool.Id, q)
 	if err != nil {
 		return err
 	}
@@ -542,12 +564,12 @@ func (f *FederatedSignIn) take(r *http.Request, relay string) (federatedRequest,
 
 // registrations reads what a waiting sign-in depends on again. It can have
 // changed whenever the browser or the sign-in had to wait.
-func (f *FederatedSignIn) registrations(ctx context.Context, domain string, pending federatedRequest) (userPool, poolClient, poolProvider, error) {
-	pool, err := f.pool(ctx, domain)
+func registrations(ctx context.Context, pools poolCaller, domain string, pending federatedRequest) (userPool, poolClient, poolProvider, error) {
+	pool, err := findPool(ctx, pools, domain)
 	if err != nil {
 		return pool, poolClient{}, poolProvider{}, err
 	}
-	client, provider, err := f.signInBinding(ctx, pool.Id, pending.query)
+	client, provider, err := signInBinding(ctx, pools, pool.Id, pending.query)
 	if err == nil && (pool.Id != pending.pool || provider.trustedMetadata() != pending.trust) {
 		err = refuse("The user pool's identity provider changed during the sign-in. Start the sign-in again.")
 	}
@@ -569,7 +591,7 @@ func (f *FederatedSignIn) consume(w http.ResponseWriter, r *http.Request, domain
 	if err != nil {
 		return refuse("The identity provider's answer is not a SAML response to this service provider.")
 	}
-	pool, client, provider, err := f.registrations(r.Context(), domain, pending)
+	pool, client, provider, err := registrations(r.Context(), f.owner, domain, pending)
 	if err != nil {
 		return err
 	}
@@ -589,18 +611,26 @@ func (f *FederatedSignIn) consume(w http.ResponseWriter, r *http.Request, domain
 	}
 	target, err := f.signIn(r.Context(), pool, domain, pending.query, federatedUser{provider: provider.ProviderName, subject: subject, attributes: attributes})
 	var denied triggerRefusal
-	if errors.As(err, &denied) {
-		// Cognito reports a trigger's refusal to the application.
-		target, err = denied.callback(pending.query)
+	refused := errors.As(err, &denied)
+	if err != nil && !refused {
+		return err
 	}
+	// The address of the request may no longer be the client's.
+	err = f.decide(r.Context(), func(pools ReservedPools) (err error) {
+		_, client, provider, err = registrations(r.Context(), pools, domain, pending)
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	if _, _, _, err := f.registrations(r.Context(), domain, pending); err != nil {
-		return err // The address of target may no longer be the client's.
-	}
-	if denied == (triggerRefusal{}) {
+	if !refused {
 		f.startSession(w, r, domain, pool.Id, pending, assertion, signsOut(provider))
+		return returnToApplication(w, "Sign-in complete", target)
+	}
+	// Cognito reports a trigger's refusal to the application.
+	target, err = denied.callback(registered(client.CallbackURLs, pending.query.Get("redirect_uri")), pending.query["state"])
+	if err != nil {
+		return err
 	}
 	return returnToApplication(w, "Sign-in complete", target)
 }

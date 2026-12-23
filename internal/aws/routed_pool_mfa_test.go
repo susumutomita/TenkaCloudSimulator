@@ -152,7 +152,7 @@ func TestRoutedPoolMFAOwnership(t *testing.T) {
 				switch step.reply {
 				case "leave":
 					leave()
-					<-r.Context().Done()
+					left(t, r)
 					return
 				case "cut":
 					w.Header().Set("Content-Length", "200")
@@ -264,7 +264,7 @@ func TestRoutedPoolMFAStack(t *testing.T) {
 					}
 					result = "<StackResources><member>" + id + "<LogicalResourceId>Survey</LogicalResourceId><ResourceType>AWS::Cognito::UserPool</ResourceType><PhysicalResourceId>" + pool + "</PhysicalResourceId><ResourceStatus>CREATE_COMPLETE</ResourceStatus></member></StackResources>"
 				case "DeleteStack":
-					deletes <- true
+					report(t, "a deletion", deletes, true)
 					if scenario == "cleanup pending" && len(deletes) == 1 {
 						w.WriteHeader(503)
 						return

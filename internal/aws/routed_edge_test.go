@@ -103,7 +103,7 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 				case "DescribeChangeSet":
 					io.WriteString(w, "<DescribeChangeSetResponse xmlns=\"http://cloudformation.amazonaws.com/doc/2010-05-15/\"><DescribeChangeSetResult>"+identity+"<Changes><member><Type>Resource</Type><ResourceChange><Action>Add</Action>"+resource+"</ResourceChange></member></Changes></DescribeChangeSetResult><ResponseMetadata><RequestId>request</RequestId></ResponseMetadata></DescribeChangeSetResponse>")
 				case "DeleteChangeSet":
-					removed <- true
+					report(t, "a removal", removed, true)
 					io.WriteString(w, "<DeleteChangeSetResponse><ResponseMetadata><RequestId>request</RequestId></ResponseMetadata></DeleteChangeSetResponse>")
 				case "ExecuteChangeSet":
 					io.WriteString(w, "<ExecuteChangeSetResponse/>")
@@ -153,7 +153,7 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 						io.WriteString(w, "<ErrorResponse/>")
 						return
 					}
-					removed <- true
+					report(t, "a removal", removed, true)
 					io.WriteString(w, "<DeleteStackResponse/>")
 				default:
 					t.Error("unexpected action")

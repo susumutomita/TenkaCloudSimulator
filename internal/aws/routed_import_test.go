@@ -41,11 +41,12 @@ type importDesk struct {
 	deskRole
 	address func(host string) string        // where the file goes; empty for the emulator itself
 	fails   string                          // operation that fails, or "gone" for a deleted pool
-	created string                          // more fields of a new job
+	created string                          // fields that differ in a new job
 	start   func(attempt int) (int, string) // the answers to the starts; status 0 is no answer
 	starts  int
-	states  []string                                 // the job's answers in order; the last one stays
+	states  []string                                 // the fields that differ in the job's answers, in order; the last ones stay
 	asked   func(operation string, seen *importDesk) // runs before an answer
+	request *http.Request                            // the one that gets the answer
 	edit    *strings.Replacer                        // changes the answers of IAM
 }
 
@@ -74,7 +75,7 @@ func openImportDesk(t *testing.T) *importDesk {
 		// A caller who leaves can ask again before the first answer is complete.
 		d.turn.Lock()
 		defer d.turn.Unlock()
-		if d.asked != nil {
+		if d.request = r; d.asked != nil {
 			d.asked(operation, d)
 		}
 		if operation == "StartUserImportJob" && d.start != nil {
@@ -140,7 +141,7 @@ func openImportDesk(t *testing.T) *importDesk {
 			if d.address != nil {
 				address = d.address(emulator.host)
 			}
-			_, _ = io.WriteString(w, `{"UserImportJob":{"JobId":"import-1","UserPoolId":"us-east-1_Archive","PreSignedUrl":"`+address+`/imports/import-1.csv?X-Amz-Signature=s"`+d.created+`}}`)
+			writeJob(t, w, map[string]any{"PreSignedUrl": address + "/imports/import-1.csv?X-Amz-Signature=s"}, d.created)
 		case "upload":
 			if r.URL.RequestURI() != "/imports/import-1.csv?X-Amz-Signature=s" || r.Header.Get("X-Amz-Server-Side-Encryption") != "aws:kms" || r.Header.Get("Authorization") != "" {
 				t.Errorf("upload %s %v", r.URL, r.Header)
@@ -154,14 +155,22 @@ func openImportDesk(t *testing.T) *importDesk {
 			if operation == "DescribeUserImportJob" && len(d.states) > 1 {
 				d.states = d.states[1:]
 			}
-			// The fields of state replace the ones before it.
-			_, _ = io.WriteString(w, `{"UserImportJob":{"JobId":"import-1","UserPoolId":"us-east-1_Archive","ImportedUsers":0,"SkippedUsers":0,"FailedUsers":0,`+state+`}}`)
+			writeJob(t, w, map[string]any{"ImportedUsers": 0, "SkippedUsers": 0, "FailedUsers": 0}, state)
 		default:
 			t.Errorf("unexpected operation %s", operation)
 		}
 	})
 	d.pools = emulatorPools{emulator}
 	return d
+}
+
+// writeJob describes the import job. The fields of differs replace others.
+func writeJob(t *testing.T, w io.Writer, job map[string]any, differs string) {
+	job["JobId"], job["UserPoolId"] = "import-1", "us-east-1_Archive"
+	if err := json.Unmarshal([]byte("{"+differs+"}"), &job); err != nil {
+		t.Errorf("fields %s: %v", differs, err)
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"UserImportJob": job})
 }
 
 func shorten(t *testing.T, wait *time.Duration, to time.Duration) {
@@ -400,7 +409,7 @@ func TestAnImportTrustsOnlyTheDescriptionOfItsJob(t *testing.T) {
 			}
 		}
 	}
-	for name, created := range map[string]string{"no job": `,"JobId":""`, "a job of another pool": `,"UserPoolId":"us-east-1_Other"`} {
+	for name, created := range map[string]string{"no job": `"JobId":""`, "a job of another pool": `"UserPoolId":"us-east-1_Other"`} {
 		d := openImportDesk(t)
 		d.created = created
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
@@ -483,13 +492,15 @@ func TestAnUnclearStartIsSettledByAnotherOne(t *testing.T) {
 func TestAnImportThatWaitsForASignInIsNotSent(t *testing.T) {
 	shorten(t, &importWait, 100*time.Millisecond)
 	d := openImportDesk(t)
-	var release func()
+	release := func() {}
 	d.asked = func(operation string, _ *importDesk) {
 		if operation == "upload" {
-			var err error
-			if _, release, err = d.pools.Reserve(t.Context()); err != nil {
+			_, done, err := d.pools.Reserve(briefly(t))
+			if err != nil {
 				t.Error(err)
+				return
 			}
+			release = done
 		}
 	}
 	added, err := d.add(t.Context())
@@ -504,15 +515,23 @@ func TestAnImportAwaitsTheAnswerToItsStart(t *testing.T) {
 	d := openImportDesk(t)
 	d.states = []string{`"Status":"Succeeded","ImportedUsers":1`}
 	ctx, leave := context.WithCancel(t.Context())
+	starts := func() int {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return count(d.calls, "StartUserImportJob")
+	}
 	d.asked = func(operation string, seen *importDesk) {
-		if operation == "StartUserImportJob" {
-			leave()
-			time.Sleep(100 * time.Millisecond)
-			seen.mu.Lock()
-			defer seen.mu.Unlock()
-			if last := seen.calls[len(seen.calls)-1]; last != operation {
-				t.Errorf("%s was sent before the start had its answer", last)
-			}
+		if operation != "StartUserImportJob" || starts() != 1 {
+			return // Another start settles the job once the first one has its answer.
+		}
+		leave()
+		select {
+		case <-seen.request.Context().Done():
+			t.Error("the start ended together with the browser")
+		case <-time.After(100 * time.Millisecond):
+		}
+		if n := starts(); n != 1 {
+			t.Errorf("%d starts before the first one had its answer", n)
 		}
 	}
 	if added, err := d.add(ctx); !added || err != nil {

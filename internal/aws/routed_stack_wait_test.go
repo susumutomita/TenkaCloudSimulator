@@ -497,7 +497,7 @@ func TestRequestsBehindACompositeStackCanBeCancelled(t *testing.T) {
 		t.Fatalf("the stack was refused: %d %s", w.Code, w.Body)
 	}
 	for name, request := range waiting {
-		if w := forward(t.Context(), request[0], request[1], request[2]); w.Code != http.StatusOK {
+		if w := forward(briefly(t), request[0], request[1], request[2]); w.Code != http.StatusOK {
 			t.Errorf("%s after the stack: %d %s", name, w.Code, w.Body)
 		}
 	}

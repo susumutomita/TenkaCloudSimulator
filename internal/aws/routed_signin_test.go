@@ -35,11 +35,35 @@ func signInEmulator(t *testing.T, answer func(w http.ResponseWriter, r *http.Req
 	return &localEmulator{host: server.Listener.Addr().String(), key: "EMULATORONLY", secret: "synthetic", transport: server.Client().Transport.(*http.Transport)}
 }
 
+// briefly bounds a call that would wait without end if a turn got lost.
+func briefly(t *testing.T) context.Context {
+	ctx, done := context.WithTimeout(t.Context(), 20*time.Second)
+	t.Cleanup(done)
+	return ctx
+}
+
+// left waits in a handler until its caller has gone.
+func left(t *testing.T, r *http.Request) {
+	select {
+	case <-r.Context().Done():
+	case <-time.After(5 * time.Second):
+		t.Errorf("%s %s: the caller has not left after five seconds", r.Method, r.URL.Path)
+	}
+}
+
+// report gives a value of a handler to the test. A handler that waited for a
+// place would keep its server from closing.
+func report[T any](t *testing.T, what string, values chan<- T, value T) {
+	select {
+	case values <- value:
+	default:
+		t.Errorf("%s: one more than expected, %v", what, value)
+	}
+}
+
 // enterPools waits for a turn at the pools, but not without end.
 func enterPools(t *testing.T, emulator *localEmulator) (release func(), err error) {
-	brief, done := context.WithTimeout(t.Context(), 20*time.Second)
-	defer done()
-	return emulator.pools.read(brief)
+	return emulator.pools.read(briefly(t))
 }
 
 func TestFederationRouteNeedsItsNeighbours(t *testing.T) {
@@ -173,7 +197,7 @@ func TestRoutedPoolCallsWaitForASignIn(t *testing.T) {
 	const key, token = "ExampleRole01", "synthetic-only-session"
 	called := make(chan string, 1)
 	emulator := signInEmulator(t, func(w http.ResponseWriter, _ *http.Request, target, _ string) {
-		called <- target
+		report(t, "a call", called, target)
 		_, _ = io.WriteString(w, `{}`)
 	})
 	roles := &emulatorRoleGrants{until: map[[32]byte]time.Time{roleGrantID(key, token): time.Now().Add(time.Hour)}}
@@ -200,7 +224,7 @@ func TestRoutedPoolCallsWaitForASignIn(t *testing.T) {
 		return routes.ForwardEmulatorRole(w, r)
 	}
 	for name, call := range map[string]func(http.ResponseWriter) bool{"operator": operator, "role": role} {
-		_, release, err := emulatorPools{emulator}.Reserve(t.Context())
+		_, release, err := emulatorPools{emulator}.Reserve(briefly(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -501,7 +525,7 @@ func TestACompositeStackWaitsForASignIn(t *testing.T) {
 			}
 		})
 		plan := &routedPlan{region: "us-east-1", name: "s", id: testStack, created: "before", poolMFA: map[string]string{"Survey": "ON"}, physical: map[string]string{"Survey": pool}, delegates: map[string]delegatedResource{"Survey": {kind: "AWS::Cognito::UserPool"}}}
-		_, release, err := emulatorPools{emulator}.Reserve(t.Context())
+		_, release, err := emulatorPools{emulator}.Reserve(briefly(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -535,13 +559,13 @@ func TestAGateLetsOneWriterIn(t *testing.T) {
 		}
 		return errors.Is(err, context.DeadlineExceeded)
 	}
-	first, err := g.read(t.Context())
+	first, err := g.read(briefly(t))
 	if err != nil || blocked(g.read) || !blocked(g.write) {
 		t.Fatalf("readers exclude each other or let a writer in: %v", err)
 	}
 	// A writer that gave up leaves no place taken.
 	first()
-	write, err := g.write(t.Context())
+	write, err := g.write(briefly(t))
 	if err != nil || !blocked(g.read) || !blocked(g.write) {
 		t.Fatalf("a writer is not alone: %v", err)
 	}

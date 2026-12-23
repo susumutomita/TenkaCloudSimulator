@@ -968,7 +968,10 @@ opens an application, but the page that ends the sign-in cannot link to it.
 The browser returns only to an address that the client still has when the
 sign-in, the refusal of a trigger or the sign-out is complete. If the address,
 the client or the domain changed in the meantime, the browser gets an error
-page without a link.
+page without a link. While Tenka reads the domain, the client and the provider
+for this decision, requests to user pools through the simulator wait, so none of
+them can change a part of it. A change that goes directly to the emulator still
+can.
 
 After a valid answer from the identity provider, Tenka does the following:
 
@@ -989,11 +992,18 @@ same name. So Tenka goes by the `sub` of the user that the sign-in found or
 created. Before each group of changes to a user, before the removal of a user
 and before step 4, Tenka reads the user again. If the `sub` is another one or
 the user is gone, Tenka changes, links and removes nobody, and the sign-in ends
-with HTTP 409. From that look to the last change of the group, requests to user
-pools through the simulator wait. Cognito has no conditional change, so a
-request that goes directly to the emulator can still replace the user in
+with HTTP 409. That also holds if Tenka finds it while it removes the user of a
+failed first sign-in. From that look to the last change of the group, requests
+to user pools through the simulator wait. Cognito has no conditional change, so
+a request that goes directly to the emulator can still replace the user in
 between. A change can also reach the emulator after Tenka stopped waiting for
 its answer, which it does after ten seconds.
+
+Somebody else can also change a returning user while `PreAuthentication` runs.
+Tenka then compares the mapped attributes with the user as they are after the
+trigger. The mapped values win, and `PostAuthentication` gets the attributes
+that the pool has after the update. If the user was disabled or lost the link to
+the identity in the meantime, the sign-in is refused.
 
 For step 4 Tenka fills in the emulator's sign-in page. The page must arrive
 completely with status 200 and have one form. That form posts to the address of
@@ -1054,9 +1064,24 @@ While it does not know what became of them, the next sign-ins of that user wait,
 and get HTTP 503 if it takes too long. A restart of the simulator ends that
 wait.
 
-A sign-out reaches the identity provider only while the pool still has the
-provider of the sign-in, with the same metadata address or document. Otherwise
-the browser only leaves the application.
+A sign-out ends the session at the identity provider if all of these are true:
+
+- The provider had `IDPSignout` at the sign-in and still has it.
+- The pool still has that provider, with the same metadata address or document,
+  and the domain still belongs to the pool.
+- The provider's answer to the sign-in had a `SessionIndex` of at most 256
+  visible ASCII characters.
+- Tenka kept fewer than 64 sessions of all users at the time of the sign-in.
+- The sign-in was at most one hour ago, and the `SessionNotOnOrAfter` of the
+  provider's answer has not passed.
+- The simulator has not restarted since the sign-in.
+- It is the latest sign-in of this browser to the domain, and no sign-out
+  followed it.
+
+Otherwise the browser only leaves the application, and the session at the
+provider stays. The next sign-in can then succeed without a password. If 64
+sign-outs already wait for a provider, the browser gets HTTP 503 and can try
+again.
 
 Differences from Cognito:
 
@@ -1070,7 +1095,10 @@ Differences from Cognito:
   which Tenka creates, and appears in `ListUserImportJobs`. The sign-in fails
   with HTTP 409 if the role has another trust policy, a permissions boundary, or
   any policy other than the one that Tenka writes. Tenka also checks a role that
-  it has just created, and does not change such a role.
+  it has just created, and does not change such a role. The role belongs to
+  Tenka: nobody else may use or change it while a simulator runs. IAM has no
+  conditional change, so Tenka can replace a policy that somebody adds to the role
+  during this check, and does not see a change after it.
 - An import does not report the `sub` of its user. It gives the user a random
   value of 43 characters in the attribute `zoneinfo`, and only a user with that
   value counts as the imported one. Tenka then puts the mapped value there, or
