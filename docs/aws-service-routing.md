@@ -963,7 +963,10 @@ opens an application, but the page that ends the sign-in cannot link to it.
 The browser returns only to an address that the client still has when the
 sign-in, the refusal of a trigger or the sign-out is complete. If the address,
 the client or the domain changed in the meantime, the browser gets an error
-page without a link.
+page without a link. While Tenka reads the domain, the client and the provider
+for this decision, requests to user pools through the simulator wait, so none of
+them can change a part of it. A change that goes directly to the emulator still
+can.
 
 After a valid answer from the identity provider, Tenka does the following:
 

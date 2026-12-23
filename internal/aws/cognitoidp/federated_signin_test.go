@@ -448,7 +448,7 @@ func (d readingDesk) repaired() {
 }
 
 // asksForCode reports whether the triggers of a sign-in have run. Its next
-// reservation is the one for the code.
+// reservation is the one for the code. One more precedes the page.
 func (d readingDesk) asksForCode() bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -910,6 +910,79 @@ func TestASignInReturnsOnlyToAnAddressThatIsStillRegistered(t *testing.T) {
 	}
 }
 
+// The pool, the client and the provider are read one after another. An address
+// that was registered only before a change does not count together with a
+// provider that is there only after it.
+func TestTheBrowserReturnsOnlyIfItsRegistrationsWereValidTogether(t *testing.T) {
+	signIn := func(answer string) func(d readingDesk, begin func()) *httptest.ResponseRecorder {
+		return func(d readingDesk, begin func()) *httptest.ResponseRecorder {
+			d.answers["PostConfirmation_ConfirmSignUp"] = answer
+			d.triggered = func(source string) {
+				if source == "PostConfirmation_ConfirmSignUp" {
+					d.provider.ProviderDetails["MetadataFile"] = "<EntityDescriptor/>"
+					begin()
+				}
+			}
+			return d.answer(d.begin(libraryQuery()), withSession)
+		}
+	}
+	restore := func(d readingDesk) {
+		d.client.CallbackURLs = nil
+		delete(d.provider.ProviderDetails, "MetadataFile")
+	}
+	for name, tc := range map[string]struct {
+		leave  func(d readingDesk, begin func()) *httptest.ResponseRecorder
+		change func(readingDesk)
+	}{
+		"a code":    {signIn("{}"), restore},
+		"a refusal": {signIn(`{"errorMessage":"not yet"}`), restore},
+		"a sign-out without the provider": {func(d readingDesk, begin func()) *httptest.ResponseRecorder {
+			session := d.session()
+			begin()
+			return d.signOut(session)
+		}, func(d readingDesk) { d.client.LogoutURLs, d.provider.ProviderName = nil, "Other" }},
+		"a sign-out at the provider": {func(d readingDesk, begin func()) *httptest.ResponseRecorder {
+			out := d.signOutAtProvider(d.session())
+			d.client.LogoutURLs = nil
+			begin()
+			return d.serve(d.confirmation(out, out.request.ID, saml.StatusSuccess, out.browser))
+		}, func(d readingDesk) {
+			d.client.LogoutURLs, d.home, d.pool["Id"] = []string{libraryHome}, "us-east-1_archive", "us-east-1_archive"
+		}},
+	} {
+		for moment := 1; ; moment++ {
+			d := openReadingDesk(t)
+			watched, seen := false, 0
+			act := func() { // The caller holds the lock.
+				if watched && !d.reserved {
+					if seen++; seen == moment {
+						tc.change(d)
+					}
+				}
+			}
+			d.asks = func() {
+				d.mu.Lock()
+				defer d.mu.Unlock()
+				act()
+			}
+			d.during = func(string) error {
+				act()
+				return nil
+			}
+			w := tc.leave(d, func() { watched = true })
+			if seen < moment {
+				if moment == 1 {
+					t.Errorf("%s: nobody else could change the pool", name)
+				}
+				break
+			}
+			if w.Code != http.StatusBadRequest || strings.Contains(w.Header().Get("Location")+w.Body.String(), "https://127.0.0.1:18447/") {
+				t.Errorf("%s, changed at moment %d: status %d to %s %s", name, moment, w.Code, w.Header().Get("Location"), w.Body)
+			}
+		}
+	}
+}
+
 func TestFederatedSignInShortensATriggersMessage(t *testing.T) {
 	d := openReadingDesk(t)
 	d.answers["PreSignUp_ExternalProvider"] = `{"errorMessage":"` + strings.Repeat("あ", 300) + `"}`
@@ -1007,12 +1080,12 @@ func TestASignInReturnsOnlyTheCompleteCallback(t *testing.T) {
 		}
 	}
 	for state, end := range map[string]string{"": "", "s 1": "&state=s+1"} {
-		query := url.Values{"redirect_uri": {callback}}
+		var states []string
 		if state != "" {
-			query.Set("state", state)
+			states = []string{state}
 		}
 		const refused = callback + "?error=invalid_request&error_description=PreSignUp+failed+with+error+no."
-		if target, err := (triggerRefusal{"PreSignUp", "no"}).callback(query); err != nil || target.String() != refused+end {
+		if target, err := (triggerRefusal{"PreSignUp", "no"}).callback(callback, states); err != nil || target.String() != refused+end {
 			t.Errorf("state %q: refused at %v %v", state, target, err)
 		}
 	}
@@ -1482,7 +1555,8 @@ func TestOnlyACompleteDescriptionOfTheUserCounts(t *testing.T) {
 func TestASignInHoldsItsUserUntilItHasTheCode(t *testing.T) {
 	d := openReadingDesk(t)
 	d.client.WriteAttributes = []string{"email"}
-	reached, held := make(chan struct{}, 2), make(chan struct{})
+	// Each sign-in reserves the pools twice after its triggers.
+	reached, held := make(chan struct{}, 4), make(chan struct{})
 	release := sync.OnceFunc(func() { close(held) })
 	t.Cleanup(release)
 	d.asks = func() {
@@ -1835,24 +1909,44 @@ func (b blockedBrowser) WriteHeader(status int) {
 	b.ResponseRecorder.WriteHeader(status)
 }
 
-// A browser that does not read its redirect holds up no other sign-in.
-func TestABlockedRedirectHoldsNoLock(t *testing.T) {
-	signedIn := func(d readingDesk) []*http.Cookie {
-		return d.answer(d.begin(libraryQuery()), withSession).Result().Cookies()
+func (b blockedBrowser) Write(page []byte) (int, error) {
+	select {
+	case <-b.writing:
+	default:
+		b.WriteHeader(http.StatusOK)
 	}
-	signOut := func(cookies []*http.Cookie) *http.Request {
-		r := visit("/library/logout?" + url.Values{"client_id": {libraryClient}, "logout_uri": {libraryHome}}.Encode())
-		for _, c := range cookies {
+	return b.ResponseRecorder.Write(page)
+}
+
+// A browser that does not read its answer holds up no other sign-in and no
+// other caller of the pools.
+func TestABlockedAnswerHoldsNoLock(t *testing.T) {
+	signOut := func(session ...*http.Cookie) *http.Request {
+		r := visit(signOutPath)
+		for _, c := range session {
 			r.AddCookie(c)
 		}
 		return r
 	}
+	provider := func(d readingDesk) *http.Request {
+		login := d.begin(libraryQuery())
+		return hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: "reader-1"}, nil))
+	}
 	for name, request := range map[string]func(d readingDesk) *http.Request{
-		"sign-in":                  func(readingDesk) *http.Request { return visit("/library/oauth2/authorize?" + libraryQuery().Encode()) },
-		"sign-out without one":     func(readingDesk) *http.Request { return signOut(nil) },
-		"sign-out at the provider": func(d readingDesk) *http.Request { return signOut(signedIn(d)) },
+		"sign-in": func(readingDesk) *http.Request { return visit("/library/oauth2/authorize?" + libraryQuery().Encode()) },
+		"code":    provider,
+		"refusal of a trigger": func(d readingDesk) *http.Request {
+			d.answers["PreSignUp_ExternalProvider"] = `{"errorMessage":"not on the list"}`
+			return provider(d)
+		},
+		"sign-out without one":     func(readingDesk) *http.Request { return signOut() },
+		"sign-out at the provider": func(d readingDesk) *http.Request { return signOut(d.session()) },
+		"end of a sign-out": func(d readingDesk) *http.Request {
+			out := d.signOutAtProvider(d.session())
+			return d.confirmation(out, out.request.ID, saml.StatusSuccess, out.browser)
+		},
 		"sign-out of a second tab": func(d readingDesk) *http.Request {
-			r := signOut(signedIn(d))
+			r := signOut(d.session())
 			d.during = func(operation string) error {
 				if operation == "DescribeIdentityProvider" {
 					d.signIn.mu.Lock()
@@ -1889,10 +1983,15 @@ func TestABlockedRedirectHoldsNoLock(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Errorf("%s: another user waits for this browser", name)
 		}
+		d.mu.Lock()
+		if d.reserved {
+			t.Errorf("%s: the pools wait for this browser", name)
+		}
+		d.mu.Unlock()
 		release()
-		soon(t, "the end of the redirect", served)
+		soon(t, "the end of the answer", served)
 		soon(t, "the other user", waited)
-		if browser.Code != http.StatusFound {
+		if want := map[string]int{http.MethodGet: http.StatusFound, http.MethodPost: http.StatusOK}[r.Method]; browser.Code != want {
 			t.Errorf("%s: status %d %s", name, browser.Code, browser.Body)
 		}
 	}
@@ -1971,20 +2070,73 @@ func TestPoolAttributesFollowsTheMapping(t *testing.T) {
 
 func withSession(a *saml.Assertion) { a.AuthnStatements[0].SessionIndex = "session-1" }
 
-func TestFederatedLogoutEndsTheProvidersSession(t *testing.T) {
-	begin := func(d readingDesk) (*http.Cookie, string) {
-		w := d.answer(d.begin(libraryQuery()), withSession)
-		returned(t, w)
-		for _, c := range w.Result().Cookies() {
-			if c.Name == federatedSessionCookie("library") {
-				return c, "/library/logout?" + url.Values{"client_id": {libraryClient}, "logout_uri": {libraryHome}}.Encode()
-			}
+var signOutPath = "/library/logout?" + url.Values{"client_id": {libraryClient}, "logout_uri": {libraryHome}}.Encode()
+
+// session signs the reader in and returns the browser's session.
+func (d readingDesk) session() *http.Cookie {
+	d.t.Helper()
+	w := d.answer(d.begin(libraryQuery()), withSession)
+	returned(d.t, w)
+	for _, c := range w.Result().Cookies() {
+		if c.Name == federatedSessionCookie("library") {
+			return c
 		}
-		t.Fatal("the sign-in started no session")
-		return nil, ""
 	}
+	d.t.Fatal("the sign-in started no session")
+	return nil
+}
+
+func (d readingDesk) signOut(session *http.Cookie) *httptest.ResponseRecorder {
+	r := visit(signOutPath)
+	r.AddCookie(session)
+	return d.serve(r)
+}
+
+// signedOut is a sign-out that waits for the answer of the provider.
+type signedOut struct {
+	request saml.LogoutRequest
+	page    string // of the provider
+	relay   string
+	browser *http.Cookie
+}
+
+func (d readingDesk) signOutAtProvider(session *http.Cookie) (out signedOut) {
+	d.t.Helper()
+	w := d.signOut(session)
+	u := decodeRedirect(d.t, w.Header().Get("Location"), "SAMLRequest", &out.request)
+	out.page, out.relay = hostedOrigin(u)+u.Path, u.Query().Get("RelayState")
+	for _, c := range w.Result().Cookies() {
+		if strings.HasPrefix(c.Name, "tcs_saml_") {
+			out.browser = c
+		}
+	}
+	return out
+}
+
+// confirmation is the provider's answer to the sign-out with this id.
+func (d readingDesk) confirmation(out signedOut, id, status string, cookie *http.Cookie) *http.Request {
+	d.t.Helper()
+	response := &saml.LogoutResponse{ID: "logout-1", Version: "2.0", InResponseTo: id, IssueInstant: time.Now().UTC(), Destination: hostedFixtureOrigin + "/library/saml2/logout",
+		Issuer: &saml.Issuer{Value: fixtureEntity}, Status: saml.Status{StatusCode: saml.StatusCode{Value: status}}}
+	signed, err := d.idp.sign.SignEnveloped(response.Element())
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	doc := etree.NewDocument()
+	doc.SetRoot(signed)
+	raw, _ := doc.WriteToBytes()
+	r := hostedFixtureRequest(http.MethodPost, hostedFixtureOrigin+"/library/saml2/logout", url.Values{"SAMLResponse": {base64.StdEncoding.EncodeToString(raw)}, "RelayState": {out.relay}})
+	r.URL.Scheme, r.URL.Host = "", ""
+	if cookie != nil {
+		r.AddCookie(cookie)
+	}
+	return r
+}
+
+func TestFederatedLogoutEndsTheProvidersSession(t *testing.T) {
+	path := signOutPath
 	d := openReadingDesk(t)
-	session, path := begin(d)
+	session := d.session()
 	for _, other := range []string{"/library/logout?client_id=" + libraryClient, path + "&client_id=" + libraryClient, strings.Replace(path, "signed-out", "elsewhere", 1), strings.Replace(path, libraryClient, "abcdefghijklmnop0123456789", 1)} {
 		r := visit(other)
 		r.AddCookie(session)
@@ -2003,36 +2155,13 @@ func TestFederatedLogoutEndsTheProvidersSession(t *testing.T) {
 	if w := d.serve(visit(path)); w.Code != http.StatusFound || w.Header().Get("Location") != libraryHome || len(d.signIn.sessions) != 1 {
 		t.Fatalf("status %d to %s", w.Code, w.Header().Get("Location"))
 	}
-	r = visit(path)
-	r.AddCookie(session)
-	w := d.serve(r)
-	var request saml.LogoutRequest
-	u := decodeRedirect(t, w.Header().Get("Location"), "SAMLRequest", &request)
-	if hostedOrigin(u)+u.Path != fixtureSignedSLO || request.NameID.Value != "reader-1" || request.SessionIndex.Value != "session-1" || len(d.signIn.sessions) != 0 {
+	out := d.signOutAtProvider(session)
+	request, pending := out.request, out.browser
+	if out.page != fixtureSignedSLO || request.NameID.Value != "reader-1" || request.SessionIndex.Value != "session-1" || len(d.signIn.sessions) != 0 {
 		t.Fatalf("the provider was asked to end %+v", request)
 	}
-	var pending *http.Cookie
-	for _, c := range w.Result().Cookies() {
-		if strings.HasPrefix(c.Name, "tcs_saml_") {
-			pending = c
-		}
-	}
 	answer := func(id, status string, cookie *http.Cookie) *httptest.ResponseRecorder {
-		response := &saml.LogoutResponse{ID: "logout-1", Version: "2.0", InResponseTo: id, IssueInstant: time.Now().UTC(), Destination: hostedFixtureOrigin + "/library/saml2/logout",
-			Issuer: &saml.Issuer{Value: fixtureEntity}, Status: saml.Status{StatusCode: saml.StatusCode{Value: status}}}
-		signed, err := d.idp.sign.SignEnveloped(response.Element())
-		if err != nil {
-			t.Fatal(err)
-		}
-		doc := etree.NewDocument()
-		doc.SetRoot(signed)
-		raw, _ := doc.WriteToBytes()
-		r := hostedFixtureRequest(http.MethodPost, hostedFixtureOrigin+"/library/saml2/logout", url.Values{"SAMLResponse": {base64.StdEncoding.EncodeToString(raw)}, "RelayState": {u.Query().Get("RelayState")}})
-		r.URL.Scheme, r.URL.Host = "", ""
-		if cookie != nil {
-			r.AddCookie(cookie)
-		}
-		return d.serve(r)
+		return d.serve(d.confirmation(out, id, status, cookie))
 	}
 	if w := answer(request.ID, saml.StatusSuccess, nil); w.Code != http.StatusBadRequest || len(d.signIn.logouts) != 1 {
 		t.Fatalf("another browser ended the sign-out: %d", w.Code)
@@ -2089,11 +2218,9 @@ func TestFederatedLogoutEndsTheProvidersSession(t *testing.T) {
 		"domain moved to another pool": func(d readingDesk) { d.home, d.pool["Id"] = "us-east-1_archive", "us-east-1_archive" },
 	} {
 		d := openReadingDesk(t)
-		session, path := begin(d)
+		session := d.session()
 		change(d)
-		r := visit(path)
-		r.AddCookie(session)
-		if w := d.serve(r); w.Header().Get("Location") != libraryHome || len(d.signIn.sessions) != 0 {
+		if w := d.signOut(session); w.Header().Get("Location") != libraryHome || len(d.signIn.sessions) != 0 {
 			t.Errorf("%s: went to %s", name, w.Header().Get("Location"))
 		}
 	}
@@ -2107,11 +2234,9 @@ func TestFederatedLogoutEndsTheProvidersSession(t *testing.T) {
 		"of another protocol": func(p *poolProvider) { p.ProviderType = "OIDC" },
 	} {
 		d := openReadingDesk(t)
-		session, path := begin(d)
+		session := d.session()
 		change(&d.provider)
-		r := visit(path)
-		r.AddCookie(session)
-		if w := d.serve(r); w.Header().Get("Location") != libraryHome || len(d.signIn.sessions) != 0 || len(d.signIn.logouts) != 0 {
+		if w := d.signOut(session); w.Header().Get("Location") != libraryHome || len(d.signIn.sessions) != 0 || len(d.signIn.logouts) != 0 {
 			t.Errorf("%s: went to %s", name, w.Header().Get("Location"))
 		}
 	}
@@ -2173,9 +2298,12 @@ func TestASignInReplacesTheBrowsersSession(t *testing.T) {
 		session func(*saml.Assertion)
 		renewed bool
 	}{
-		"another session":     {func(readingDesk) {}, withSession, true},
-		"no session":          {func(readingDesk) {}, nil, false},
-		"no sign-out":         {func(d readingDesk) { d.provider.ProviderDetails["IDPSignout"] = "false" }, withSession, false},
+		"another session": {func(readingDesk) {}, withSession, true},
+		"no session":      {func(readingDesk) {}, nil, false},
+		"no sign-out":     {func(d readingDesk) { d.provider.ProviderDetails["IDPSignout"] = "false" }, withSession, false},
+		"no sign-out since a trigger": {func(d readingDesk) {
+			d.triggered = func(string) { d.provider.ProviderDetails["IDPSignout"] = "false" }
+		}, withSession, false},
 		"no place for others": {func(d readingDesk) { d.fill(federatedLimit, later) }, withSession, false},
 		"the last place":      {func(d readingDesk) { d.fill(federatedLimit-1, later) }, withSession, true},
 	} {

@@ -64,12 +64,12 @@ type triggerRefusal struct{ trigger, message string }
 func (e triggerRefusal) Error() string { return e.trigger + " failed with error " + e.message + "." }
 
 // callback tells the application about the refusal, as Cognito does.
-func (e triggerRefusal) callback(query url.Values) (*url.URL, error) {
-	target, err := url.Parse(query.Get("redirect_uri"))
+func (e triggerRefusal) callback(address string, state []string) (*url.URL, error) {
+	target, err := url.Parse(address)
 	if err != nil {
 		return nil, err
 	}
-	target.RawQuery = url.Values{"error": {"invalid_request"}, "error_description": {e.Error()}, "state": query["state"]}.Encode()
+	target.RawQuery = url.Values{"error": {"invalid_request"}, "error_description": {e.Error()}, "state": state}.Encode()
 	return target, nil
 }
 
