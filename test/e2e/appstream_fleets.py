@@ -1,7 +1,7 @@
 """Amazon WorkSpaces Applications fleets, stacks and the user pool through the
 real binary and pinned boto3: Elastic fleet provisioning, fleet-stack and
 user-stack associations, PassRole and tag authorization of a participant, two
-teams and a restart. No streaming session is created. Run by hand: no CI step
+teams and a restart. A start fails and no streaming session is created. Run by hand: no CI step
 runs this script.
 """
 import tempfile
@@ -32,8 +32,11 @@ def main():
                 {'StackName': 'front', 'UserName': 'ana@example.com', 'AuthenticationType': 'USERPOOL'}])
             assert result['errors'] == [], result
             assert ws.describe_sessions(StackName='front', FleetName='kiosk')['Sessions'] == []
-            refused('UnknownOperationException', lambda: ws.start_fleet(Name='kiosk'), 501)
-            refused('UnknownOperationException', lambda: ws.create_streaming_url(StackName='front', FleetName='kiosk', UserId='user1'), 501)
+            ws.start_fleet(Name='kiosk')
+            failed = ws.describe_fleets(Names=['kiosk'])['Fleets'][0]
+            assert failed['State'] == 'STOPPED' and failed['FleetErrors'][0]['ErrorCode'] == 'FLEET_INSTANCE_PROVISIONING_FAILURE', failed
+            refused('ResourceNotAvailableException', lambda: ws.create_streaming_url(StackName='front', FleetName='kiosk', UserId='user1'), 400)
+            refused('ResourceNotFoundException', lambda: ws.expire_session(SessionId='s'), 400)
             refused('ResourceInUseException', lambda: ws.delete_stack(Name='front'), 400)
 
             # The other team's process, database and token see nothing.

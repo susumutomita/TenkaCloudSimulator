@@ -58,7 +58,7 @@ AWS End User Messaging Push（Amazon Pinpoint の API）は、プロジェクト
 
 Amazon ECS のタスクとサービスは、既存のクラスターとタスク定義と同じ `aws_catalog_resources` の行としてチームごとの SQLite に保存する。コンテナランタイムを持たないため、RunTask のタスクは 2 秒間 PROVISIONING の後、停止コード TaskFailedToStart で STOPPED になり、StopTask はそれ以前なら UserInitiated で停止してタグを削除する。状態は保存時刻とエンジンクロックから読み取り時に導出し、バックグラウンド処理はない。サービスはタスクを配置できないため desiredCount 0 のみを受け付け、EC2・外部インスタンス・ロードバランサー・ECS Exec などは拒否する。[タスク・サービスと制限](../aws-ecs.md)
 
-Amazon WorkSpaces Applications は、Elastic フリート、スタック、その関連付け、ユーザープールとスタックの割り当てをチームごとの SQLite にリージョン別に保存する。イメージもストリーミングインスタンスもないため、イメージを使うフリートは拒否し、フリートは常に STOPPED のまま（StartFleet と StopFleet は 501）、DescribeSessions は常に空を返す。メールを送らないため、ユーザーの作成は MessageAction SUPPRESS だけを受け付ける。[操作と制限](../aws-workspaces-applications.md)
+Amazon WorkSpaces Applications は、Elastic フリート、スタック、その関連付け、ユーザープールとスタックの割り当てをチームごとの SQLite にリージョン別に保存する。イメージもストリーミングインスタンスもないため、イメージを使うフリートは拒否し、StartFleet は失敗の理由を FleetErrors に残してフリートを STOPPED のままにする。CreateStreamingURL は ResourceNotAvailableException で拒否し、DescribeSessions は常に空を返す。メールを送らないため、ユーザーの作成は MessageAction SUPPRESS だけを受け付ける。[操作と制限](../aws-workspaces-applications.md)
 
 Amazon IVS のチャネルとストリームキーは、チームごとの SQLite の `aws_catalog_resources` に保存する。CreateChannel はチャネルとストリームキー 1 本を同じトランザクションで作成し、キーは 1 チャネル 1 本（公式クォータ）に制限する。参照中の録画設定や再生制限ポリシーの削除は ConflictException で拒否する。再生用公開鍵は P-384 の ECDSA 公開鍵だけを受け付け、指紋だけを保存する（リージョンごとに 3 個）。低遅延とリアルタイムの API は署名名とタグ操作のパスを共有するため、ARN の資源の種類でモデルを選ぶ。インジェスト・トランスコード・再生のサーバーを持たないため、ライブ配信は一度も発生しない。GetStream・StopStream・PutMetadata は ChannelNotBroadcasting を返し、インジェストエンドポイントと再生 URL は返さない。[チャネル・キーと制限](../aws-ivs.md)
 

@@ -120,11 +120,17 @@ var appStream = &Service{
 		{Name: "DescribeFleets", Kind: List, Resource: "fleet", Names: "Names"},
 		{Name: "UpdateFleet", Kind: Native, Handle: appStreamUpdateFleet},
 		{Name: "DeleteFleet", Kind: Delete, Resource: "fleet", Lookup: "Name", CheckDelete: appStreamNotAssociated},
+		// The state is never written: a start fails and leaves its reason, and a
+		// stop returns the fleet to the state it was created in.
+		{Name: "StartFleet", Kind: Update, Resource: "fleet", Lookup: "Name", By: "name", Set: map[string]any{"FleetErrors": appStreamNotProvisioned}},
+		{Name: "StopFleet", Kind: Update, Resource: "fleet", Lookup: "Name", By: "name", Set: map[string]any{"FleetErrors": []any{}}},
 		{Name: "AssociateFleet", Kind: Native, Handle: appStreamAssociation, Check: appStreamInputText},
 		{Name: "DisassociateFleet", Kind: Native, Handle: appStreamAssociation, Check: appStreamInputText},
 		{Name: "ListAssociatedStacks", Kind: Native, Handle: appStreamListAssociated},
 		{Name: "ListAssociatedFleets", Kind: Native, Handle: appStreamListAssociated},
 		{Name: "DescribeSessions", Kind: Native, Handle: appStreamDescribeSessions, Check: appStreamInputText},
+		{Name: "CreateStreamingURL", Kind: Native, Handle: appStreamStreamingURL, Check: appStreamStreamingURLInput},
+		{Name: "ExpireSession", Kind: Native, Handle: appStreamExpireSession},
 		{Name: "CreateUser", Kind: Native, Handle: appStreamUser},
 		{Name: "DescribeUsers", Kind: Native, Handle: appStreamDescribeUsers},
 		{Name: "EnableUser", Kind: Native, Handle: appStreamUser},
@@ -146,7 +152,7 @@ var appStream = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Fleets are ELASTIC only and always STOPPED: the simulator has no images, image builders or streaming instances, so ALWAYS_ON and ON_DEMAND fleets (which need an image) and any ImageName or ImageArn are refused, StartFleet and StopFleet return UnknownOperationException with HTTP 501, ComputeCapacityStatus reports 0, and DescribeSessions always returns an empty list because no streaming session ever exists. CreateStreamingURL, ExpireSession, images, image builders, app block builders, application-fleet associations, entitlements, directory configurations, themes and usage reports return HTTP 501.",
+		"Fleets are ELASTIC only and always STOPPED: the simulator has no images, image builders or streaming instances, so ALWAYS_ON and ON_DEMAND fleets (which need an image) and any ImageName or ImageArn are refused, and ComputeCapacityStatus reports 0. StartFleet answers HTTP 200 like the official operation, but the start fails: the fleet stays STOPPED with a FLEET_INSTANCE_PROVISIONING_FAILURE entry in FleetErrors and is never STARTING or RUNNING. StopFleet removes that entry (a simulator choice). CreateStreamingURL checks the request, the permissions and the fleet-stack association and then always answers ResourceNotAvailableException, because it needs a RUNNING fleet and a URL would lead nowhere. No streaming session therefore exists: DescribeSessions always returns an empty list and ExpireSession answers ResourceNotFoundException for every SessionId. Images, image builders, app block builders, application-fleet associations, entitlements, directory configurations, themes and usage reports return HTTP 501.",
 		"CreateFleet follows the documented Elastic rules: an Elastic instance type (stream.standard.small to 2xlarge), Platform WINDOWS_SERVER_2019 or AMAZON_LINUX2, MaxConcurrentSessions from 1 to the documented per-instance-type quota (10, 10, 5, 2, 2), a VpcConfig with at least two distinct subnets (their existence and Availability Zones are not looked up), no ComputeCapacity or DomainJoinInfo, and the documented duration, timeout and root volume ranges. StreamView defaults to APP and IdleDisconnectTimeoutInSeconds to 0. IamRoleArn needs iam:PassRole and tags need appstream:TagResource; SessionScriptS3Location is stored without reading Amazon S3.",
 		"UpdateFleet applies any attribute but the name to a STOPPED fleet and supports AttributesToDelete except VPC_CONFIGURATION; DeleteVpcConfig true is refused. AssociateFleet and DisassociateFleet authorize the fleet and the stack and are idempotent; DeleteFleet and DeleteStack answer ResourceInUseException while a fleet-stack association exists (simulator rule). ListAssociatedStacks and ListAssociatedFleets return every name in one page.",
 		"The user pool accepts only USERPOOL users created with MessageAction SUPPRESS, because the simulator sends no welcome email (OperationNotPermittedException otherwise, as is SendEmailNotification true). User names are case-sensitive; users are UNCONFIRMED and enabled on creation and carry no Arn. BatchAssociateUserStack and BatchDisassociateUserStack authorize every named stack, then report STACK_NOT_FOUND and USER_NAME_NOT_FOUND per item. Deleting a stack or a user removes its user-stack assignments. Quotas per Region follow the documented 10 stacks, 10 fleets and 50 users; stacks stored by an earlier release beyond 10 remain readable.",
