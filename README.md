@@ -335,6 +335,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Batch jobs that run a Python script per task in the contained interpreter](docs/gcp-batch.md),
   [Cloud SQL instance, database and user configuration without a database server](docs/gcp-cloudsql.md),
   [BigQuery datasets, tables, rows and queries in a subset of GoogleSQL SELECT](docs/gcp-bigquery.md),
+  [Bigtable tables with real rows, filters and garbage collection through REST (gRPC client libraries do not connect)](docs/gcp-bigtable.md),
   [Google Cloud console](docs/gcp-console.md),
   [saved Compute Engine global operations](docs/gcp-catalog.md#console-and-api-reference),
   [Azure console](docs/azure-console.md),

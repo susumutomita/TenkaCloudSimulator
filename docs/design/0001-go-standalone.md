@@ -564,6 +564,8 @@ Google Cloud SQL は構成済みプロジェクトの owner を確認し、MySQL
 
 Google BigQuery v2 は構成済みプロジェクトの owner を確認し、データセット、テーブル、行、クエリジョブとその結果を SQLite に保存する。クエリは GoogleSQL の SELECT の一部を自前の構文解析器と評価器で実行し、利用者の文字列を SQLite の SQL として渡さない。必要な行を短いトランザクションで読み、閉じてから、行数、結合の組、グループ、評価の手数、時間の上限の中で 1 件ずつ評価する。対象外の構文は位置を付けて invalidQuery で拒否する。totalBytesProcessed はシミュレーターが数えた論理サイズだけを返す。[対応 API と制限](../gcp-bigquery.md)
 
+Google Cloud Bigtable は構成済みプロジェクトの owner を確認し、Admin API v2 と Data API v2 の REST マッピングを既存のリスナーと認証で提供する。gRPC サーバーは持たないため、gRPC のクライアントライブラリは接続できない。インスタンス、クラスタ、アプリ プロファイルは設定だけで、ノードは動作しない。行はバイト順のセルとして SQLite に保存し、テーブルを削除すると外部キーで消える。行の変更は、読み取りと書き込みを別の短いトランザクションに分け、その間はエンジンの排他制御で同じ行を守り、フィルターや変更の計算中はトランザクションを開かない。ガベージ コレクションのルールは読み取りと書き込みのたびに適用する。[対応 API と制限](../gcp-bigtable.md)
+
 Protocol/API subsetと制限は[README](../../README.md)。限定的なGoogle Cloud Storage/Azure Blob Storageを独立providerとして接続し、認証済みActorから固定project/account所有者へ写像する。[Cloud DNS](../acceptance/gcp-cloud-dns.md) は同じproject所有者の範囲でSRVを含むRRsetの変更と参照を提供する。所有者コンソールではSRVの追加・置換・削除を変更受領証と再読で確認する。SRVの優先度・重み・ポートは保存するが、名前解決や接続先の選択は行わない。[Cloud Trace v1](../gcp-trace.md) は固定projectの所有者にスパンの一括追記、traceの取得、期間指定の一覧を提供する。同じspan IDの観測もSQLiteに順序を保って保存し、公式SDK、Scalar、Google CloudコンソールのTrace explorerが同じデータを参照する。Trace explorer では、一覧のページや期間に含まれない保存済みトレースも、既知の16進IDで同じプロジェクトの `projects.traces.get` から読み取れる。一覧へ戻る際に元のページを再取得しない。AWS IAMの権限を継承せず、owner-onlyローカル認可と公式SDKの検証範囲は[マルチクラウドストレージ](../multicloud-storage.md)に記す。旧Python world/deploy/grading protocolは復活させず、必要なSSM/CFNの知識だけGoへ移行。問題取り込み・採点はTenkaCloud/Challenge責務とする。
 
 [Cloud Storage の Configuration タブ](../gcp-console.md#bucket-configuration)は、ユーザーがタブを開いたときだけ、同じローカル認可の経路で選択バケットの既存の `buckets.get` を呼ぶ。名前とプロジェクト番号が一致する保存済みメタデータのみ表示する。画面や選択の変更後は古い応答を表示しない。設定変更や認可の追加はなく、既存の Objects タブと保存状態は変えない。

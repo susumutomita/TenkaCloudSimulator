@@ -475,6 +475,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addGCPBatchCapability(r, capabilities, cloudConfig)
 		addGCPCloudSQLCapability(r, capabilities, cloudConfig)
 		addGCPBigQueryCapability(r, capabilities, cloudConfig)
+		addGCPBigtableCapability(r, capabilities, cloudConfig)
 		addLicenseManagerCapability(r, capabilities, cloudConfig, licenses)
 		addFirebaseStorageCapability(r, capabilities, cloudConfig, firebase)
 		_, trustedSupportActor := provider.ActorFromContext(r.Context())
