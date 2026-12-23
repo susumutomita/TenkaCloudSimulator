@@ -70,15 +70,17 @@ func (g *emulatorRoleGrants) find(key, token string, now time.Time) (roleGrant, 
 	return roleGrant{}, false
 }
 
-// limits reports whether a session with this name was limited when it sent a
-// message.
+// limits reports whether a session with this name can have been limited when it
+// sent a message. The queue can stamp a message after the end of the session
+// that it accepted it from.
 func (g *emulatorRoleGrants) limits(session string, sent time.Time) bool {
 	if g == nil {
 		return false
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return sent.Before(g.narrow[session])
+	end, known := g.narrow[session]
+	return known && sent.Before(end.Add(egressPatience))
 }
 
 func roleGrantID(key, token string) [32]byte {
@@ -150,7 +152,8 @@ func (g *emulatorRoleGrants) remember(request, response []byte, limited bool, no
 		})
 	}
 	g.grants[id] = grant
-	// The last message leaves the queue after a minute, and then waits for others.
+	// The last message is stamped within the margin of limits, leaves the queue
+	// after a minute, and then waits for others.
 	maps.DeleteFunc(g.narrow, func(_ string, end time.Time) bool { return now.After(end.Add(10 * egressPatience)) })
 	if grant.limited && exp.After(g.narrow[grant.session]) {
 		if g.narrow == nil {

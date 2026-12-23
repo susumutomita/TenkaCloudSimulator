@@ -474,38 +474,40 @@ func TestFunctionEgressServesFunctionsOnly(t *testing.T) {
 		m["method"], m["url"], m["body"] = "POST", "https://codebuild.us-east-1.amazonaws.com/", base64.StdEncoding.EncodeToString([]byte(`{"projectName":"archive"}`))
 		m["headers"] = [][2]string{{"x-amz-target", buildTarget + "StartBuild"}}
 	})}
-	limit := func(name string, end time.Duration) {
+	now := time.Now()
+	limit := func(name string, end time.Time) {
 		t.Helper()
-		if !routes.roles.remember([]byte("Action=AssumeRole&Version=2011-06-15&RoleArn=r&RoleSessionName=s&Policy=x"), issuedSession("ASIA"+strings.ToUpper(name), "AROATESTROLE0001:"+name, time.Now().Add(end)), false, time.Now().Add(-time.Hour)) {
+		if !routes.roles.remember([]byte("Action=AssumeRole&Version=2011-06-15&RoleArn=r&RoleSessionName=s&Policy=x"), issuedSession("ASIA"+strings.ToUpper(name), "AROATESTROLE0001:"+name, end), false, now.Add(-time.Hour)) {
 			t.Fatal("no session")
 		}
 	}
-	limit("reports-import", time.Hour)
-	limit("tides", -10*time.Minute)
-	limit("ended", -time.Second)
+	ended := now.Add(-10 * time.Minute)
+	limit("reports-import", now.Add(time.Hour))
+	limit("tides", ended)
 	c.locked(func() {
-		c.workers["tides"], c.workers["ended"] = egressTestRole, egressTestRole
+		c.workers["tides"] = egressTestRole
 		c.workers["ledger"], c.older["ledger"] = other, []string{other, other}
 		c.workers["published"], c.older["published"] = other, []string{other, other, egressTestRole}
 	})
 	for name, test := range map[string]struct {
 		function string
-		age      time.Duration
+		sent     time.Time
 		served   bool
 	}{
-		"a function":                       {"reports-export", 0, true},
-		"a published version":              {"published", 0, true},
-		"no function":                      {"narrow", 0, false},
-		"another role":                     {"ledger", 0, false},
-		"a limited session":                {"reports-import", 0, false},
-		"a function after a limited one":   {"ended", 0, true},
-		"a late message of a limited one":  {"tides", 11 * time.Minute, false},
-		"a message without a sending time": {"ended", time.Since(time.UnixMilli(0)), false},
+		"a function":                              {"reports-export", now, true},
+		"a published version":                     {"published", now, true},
+		"no function":                             {"narrow", now, false},
+		"another role":                            {"ledger", now, false},
+		"a limited session":                       {"reports-import", now, false},
+		"a late message of a limited one":         {"tides", ended.Add(-time.Minute), false},
+		"a message stamped after a limited one":   {"tides", ended.Add(time.Millisecond), false},
+		"a function a minute after a limited one": {"tides", ended.Add(egressPatience + time.Millisecond), true},
+		"a message without a sending time":        {"tides", time.UnixMilli(0), false},
 	} {
 		sender := "AROATESTROLE0001:" + test.function
 		for _, message := range messages {
 			if test.function == "narrow" || test.function == "ledger" {
-				egress.answer("us-east-1", sender, time.Now(), []byte(message))
+				egress.answer("us-east-1", sender, test.sent, []byte(message))
 				c.locked(func() {
 					if c.queues[replyQueueName(sender, testEnvironment)] != nil {
 						t.Errorf("%s: got a queue of replies", name)
@@ -513,7 +515,7 @@ func TestFunctionEgressServesFunctionsOnly(t *testing.T) {
 				})
 				continue
 			}
-			c.deliverSent(sender, message, time.Now().Add(-test.age))
+			c.deliverSent(sender, message, test.sent)
 			if reply := c.reply(sender, testEnvironment); (reply.Status == http.StatusOK) != test.served || !test.served && (reply.Refused != "failed" || !strings.Contains(reply.Detail, "policies, tags or MFA")) {
 				t.Errorf("%s: %+v", name, reply)
 			}
