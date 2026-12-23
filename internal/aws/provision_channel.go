@@ -704,7 +704,7 @@ func (c *provisionChannel) check(request customRequest) error {
 	case !provision.Sealed(request.ResourceProperties, provision.RequestSeal(c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)):
 		return provision.NewFault(answers, "TenkaSeal", "the request does not come from a template that Tenka prepared for this stack")
 	case !slices.Contains([]string{provision.DeploymentType, provision.MFAType, provision.TagsType,
-		provision.FunctionURLType, provision.WebACLLoggingType, provision.DomainType}, request.ResourceType):
+		provision.FunctionURLType, provision.WebACLLoggingType, provision.WebACLSettingsType, provision.DomainType}, request.ResourceType):
 		return provision.NewFault(answers, "ResourceType", "unknown resource type")
 	}
 	return nil
@@ -787,6 +787,8 @@ func (c *provisionChannel) provision(ctx context.Context, region string, request
 		return c.functionURL(ctx, region, request)
 	case request.ResourceType == provision.WebACLLoggingType:
 		return c.webACLLogging(ctx, region, request)
+	case request.ResourceType == provision.WebACLSettingsType:
+		return request.PhysicalResourceId, nil, c.webACLSettings(ctx, region, request)
 	case request.ResourceType == provision.DomainType:
 		return distributionDomain(request)
 	case request.ResourceType == provision.TagsType && request.RequestType == "Delete":
