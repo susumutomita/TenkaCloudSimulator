@@ -85,7 +85,7 @@ func TestABuildReachesAPIsAndSignInDomains(t *testing.T) {
 	handler := sites.or(http.NotFoundHandler())
 	for _, test := range []struct{ method, host, path, credentials, body, want string }{
 		{"GET", console, "/index.html", "", "", "GET /_aws/cloudfront/QUAY2/index.html  "},
-		{"POST", domain, "/oauth2/token", "Basic Y3JldzpleGFtcGxl", "grant_type=client_credentials", "POST /harbour/oauth2/token Basic Y3JldzpleGFtcGxl grant_type=client_credentials"},
+		{"POST", domain, "/oauth2/token", "Basic synthetic", "grant_type=client_credentials", "POST /harbour/oauth2/token Basic synthetic grant_type=client_credentials"},
 		{"GET", api, "/boats/a%2Fb?deck=2", "Bearer synthetic", "", "GET /_aws/execute-api/deck7berth/boats/a%2Fb?deck=2 Bearer synthetic "},
 		{"GET", "closed1api" + apiZone, "/", "", "", "404 page not found\n"},
 	} {

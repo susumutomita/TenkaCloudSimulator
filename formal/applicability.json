@@ -921,7 +921,7 @@
     },
     {
       "path": "internal/aws/build_names_test.go",
-      "sha256": "31d438834fea0368d1972f33a024fa46bfc71797601ed4d64d92086d8873d977",
+      "sha256": "8295be0f51dfd55aa58ee6bc1bce7a4905c0641adea5cab04d522ffb6d80809e",
       "disposition": "modeled",
       "reason": "Exercises known, unknown and foreign names.",
       "models": [
