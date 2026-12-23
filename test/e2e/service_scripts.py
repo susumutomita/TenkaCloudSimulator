@@ -1,15 +1,18 @@
 """Run every end-to-end script that no other CI step starts.
 
-A script of this folder that can be started by itself is run unless a workflow,
-the Makefile or check.py names it, or SPECIAL says why it cannot run here. A new
-script needs no registration. Each script starts its own simulators from the
-built binary. It gets an empty home folder and none of the machine's AWS settings.
+A script of this folder is run unless another script imports it as a module, a
+workflow, `make e2e`, `make audit` or check.py starts it, or SPECIAL says why it
+cannot run here. A new script needs no registration. Each script starts its own
+simulators from the built binary. It gets an empty home folder and none of the
+machine's AWS settings.
 
     python3 test/e2e/service_scripts.py              # all scripts
     python3 test/e2e/service_scripts.py swf_workflow # only these
     python3 test/e2e/service_scripts.py --list
 """
+import ast
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import contextlib
 import hashlib
 import os
 from pathlib import Path
@@ -23,11 +26,11 @@ import time
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 WORKERS, LIMIT = 3, 300
-MAIN = re.compile(r'''^if\s*\(?\s*__name__\s*==\s*['"]__main__['"]''', re.M)
 LOOPBACK = 'a machine that has only a loopback network'
 
-# Start these by hand. The value says what the job does not have.
+# The job cannot start these by themselves. The value says what it does not have.
 SPECIAL = {
+    'apple_foundation_models': 'the Apple helper on a Mac',
     'azure_blob_structured_crc64_sdk': 'build receipts and a lock file of the SDK',
     'azure_queue_console_gui': LOOPBACK,
     'azure_queue_official': 'the packages of requirements-azure-queue-test.txt',
@@ -36,31 +39,57 @@ SPECIAL = {
     'cognito_password_console': LOOPBACK,
     'gcp_dns_console_gui': LOOPBACK,
     'gcp_license_manager': 'the google-cloud-licensemanager package',
+    'kinesis_video_fragments': 'Java and its video libraries; the kinesis_video input of a manual run starts it',
     'kinesis_video_media_console': LOOPBACK,
+    'run_kinesis_video': 'Java and its video libraries; the kinesis_video input of a manual run starts it',
     's3_multipart_paging': 'a machine that has only a loopback network; run_s3_multipart_paging.py starts it in one',
     's3_default_storage_class': 'a newer botocore than the pinned one',
     'sakura_server_console_gui': LOOPBACK,
-    'sakura_server_scalar_send': LOOPBACK,
-    'simpledb_create_domain_reference_live': 'a source revision and its binary',
     'simpledb_crosssurface': 'jsdom and a source revision',
-    'simpledb_select_sessions': 'a source revision and its binary',
     'simpledb_terraform_provider': 'Terraform and its AWS provider',
     'sns_console_subscriptions': LOOPBACK,
     'ssm_documents_sdk': 'a running simulator; ssm_documents.py starts it with one',
+    'wafv2_original_http': 'the folder of another repository in CHALLENGE_ROOT',
 }
+# Without these a script leaves its console or its SDK out.
+OPTIONS = {'gcp_error_reporting': ['--browser'], 'support_console': ['--sdk']}
+
+
+def guarded(tree):
+    """Whether the file has code for a start by itself."""
+    return any(isinstance(node, ast.Compare) and {'__name__', '__main__'} <=
+               {getattr(part, 'id', getattr(part, 'value', None)) for part in (node.left, *node.comparators)} for node in ast.walk(tree))
 
 
 def startable():
-    return {path.stem for path in HERE.glob('*.py') if MAIN.search(path.read_text())}
+    trees = {path.stem: ast.parse(path.read_text()) for path in HERE.glob('*.py')}
+    imported = set()
+    for name, tree in trees.items():
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported |= {alias.name for alias in node.names} - {name}
+            elif isinstance(node, ast.ImportFrom) and node.module != name:
+                imported.add(node.module)
+    return {name for name, tree in trees.items() if guarded(tree) or name not in imported}
 
 
-def started_elsewhere(name):
-    texts = (path.read_text() for path in (ROOT / 'Makefile', ROOT / 'test/e2e/check.py', *(ROOT / '.github/workflows').glob('*.yml')))
-    return any(re.search(r'(?<![\w-])%s\.py\b' % re.escape(name), text) for text in texts)
+def commands():
+    """The lines that start something in a full run or in a workflow, without comments and path filters."""
+    makefile = (ROOT / 'Makefile').read_text()
+    texts = [re.search(r'^%s:.*\n((?:\t.*\n?)*)' % target, makefile, re.M)[1] for target in ('e2e', 'audit')]
+    texts += [path.read_text() for path in (ROOT / '.github/workflows').glob('*.yml')]
+    return [line for text in texts for line in text.splitlines() if re.match(r'(?!\s*#).*(python3?|\$\(PYTHON\))"?\s', line)]
+
+
+def started_elsewhere():
+    check = ast.parse((HERE / 'check.py').read_text())
+    names = {node.value for node in ast.walk(check) if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+    names |= {word.strip('"\'') for line in commands() for word in line.split()}
+    return {Path(name).stem for name in names if re.fullmatch(r'(\$PWD/)?(test/e2e/)?\w+\.py', name)}
 
 
 def scripts():
-    return sorted(name for name in startable() - set(SPECIAL) if not started_elsewhere(name))
+    return sorted(startable() - set(SPECIAL) - started_elsewhere())
 
 
 def environment(home, reports):
@@ -78,8 +107,11 @@ def environment(home, reports):
     module.parent.mkdir()
     module.symlink_to(Path(playwright.__file__).parent / 'driver/package')
     env.update(NODE_PATH=str(module.parent), PLAYWRIGHT_MODULE=str(module))
+    if 'AXE_SCRIPT' in env:
+        env['AXE_CORE_JS'] = env['AXE_SCRIPT']
     env.update(HOME=str(home), CHROMIUM_PATH=env['CHROMIUM_EXECUTABLE'], SIMULATOR_REPORTS=str(reports), E2E_REPORTS=str(reports),
                SIMULATOR_BINARY=str(binary), SIMULATOR_BINARY_SHA256=hashlib.sha256(binary.read_bytes()).hexdigest(),
+               SOURCE_REVISION=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
                CONSOLE_SHA256=hashlib.sha256((ROOT / 'internal/server/web/app.js').read_bytes()).hexdigest())
     return env
 
@@ -87,19 +119,22 @@ def environment(home, reports):
 def run(name, env, reports):
     """Run one script and return its name, what went wrong ('' if nothing) and its time."""
     path, log, begun = HERE / (name + '.py'), reports / (name + '.txt'), time.monotonic()
-    command = [sys.executable, '-B', str(path)]
-    if "add_argument('--binary-sha256'" in path.read_text().replace('"', "'"):
-        command += ['--binary', env['SIMULATOR_BINARY'], '--binary-sha256', env['SIMULATOR_BINARY_SHA256']]
+    command = [sys.executable, '-B', str(path), *OPTIONS.get(name, [])]
+    for option, variable in (('--binary', 'SIMULATOR_BINARY'), ('--binary-sha256', 'SIMULATOR_BINARY_SHA256'), ('--revision', 'SOURCE_REVISION')):
+        if re.search(r'add_argument\(\s*[\'"]%s[\'"]' % option, path.read_text()):
+            command += [option, env[variable]]
     with log.open('wb') as output:
-        process = subprocess.Popen(command, cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=output,
+        # Unbuffered, so that the output of a script that is stopped can be read.
+        process = subprocess.Popen(command, cwd=ROOT, env={**env, 'PYTHONUNBUFFERED': '1'}, stdin=subprocess.DEVNULL, stdout=output,
                                    stderr=subprocess.STDOUT, start_new_session=True)
         try:
             code = process.wait(LIMIT)
             problem = '' if code == 0 else 'exit %d' % code
         except subprocess.TimeoutExpired:
             problem = 'no end after %d seconds' % LIMIT
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)  # Also what a script left behind when it ended.
+        process.wait()
     return name, problem, time.monotonic() - begun
 
 

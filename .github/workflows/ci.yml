@@ -605,9 +605,12 @@ jobs:
           python="$RUNNER_TOOL_CACHE/Python/3.12.16/x64/bin/python3.12"
           "$python" -m venv /tmp/simulator-tests
           /tmp/simulator-tests/bin/pip install -r scripts/requirements-test.txt
-      - name: Install pinned Chromium browser
+      - name: Install full Chromium system dependencies
         timeout-minutes: 12
-        run: /tmp/simulator-tests/bin/playwright install --with-deps chromium
+        run: /tmp/simulator-tests/bin/playwright install-deps chromium
+      - name: Install pinned Chromium browser
+        timeout-minutes: 5
+        run: /tmp/simulator-tests/bin/playwright install chromium
       - name: Prepare pinned axe-core for mandatory browser accessibility checks
         run: /tmp/simulator-tests/bin/python scripts/get-audit-tools.py /tmp/simulator-audit
       - name: Run every end-to-end script that no other step starts

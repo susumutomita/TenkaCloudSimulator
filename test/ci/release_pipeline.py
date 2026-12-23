@@ -602,7 +602,7 @@ concurrency:
 
     def test_release_validation_still_runs_e2e(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
-        job = workflow.split('\n  e2e:\n', 1)[1].split('\n  s3-multipart-paging-trial:\n', 1)[0]
+        job = workflow.split('\n  e2e:\n', 1)[1].split('\n  service-scripts:\n', 1)[0]
         self.assertIn("    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'\n", job)
         lines = [line.strip() for line in job.splitlines()]
         for line in (
@@ -636,32 +636,66 @@ concurrency:
                          ["    if: github.event_name == 'workflow_dispatch'", '        if: always()'])
         self.assertIn('          make build\n          AXE_SCRIPT=/tmp/simulator-audit/axe.min.js '
                       '/tmp/simulator-tests/bin/python test/e2e/service_scripts.py\n', job)
+        self.assertIn('make audit PYTHON=', workflow)
         module = self.service_scripts()
-        selected = module.scripts()
-        for name in module.startable():
-            with self.subTest(script=name):
-                places = (name in selected, module.started_elsewhere(name), name in module.SPECIAL)
-                self.assertEqual(places.count(True), 1, 'run once, started elsewhere or explained: %s' % (places,))
-        self.assertLessEqual(set(module.SPECIAL), module.startable())
+        selected, elsewhere, special = set(module.scripts()), module.started_elsewhere(), set(module.SPECIAL)
+        self.assertLessEqual(special, module.startable())
+        self.assertFalse(special & elsewhere, 'explained although another step starts it')
+        self.assertLessEqual(set(module.OPTIONS), selected)
         for path in (ROOT / 'test/e2e').glob('*.py'):
             if 'TestCase)' in path.read_text():
-                self.assertIn(path.stem, module.startable(), 'tests that nothing can start')
-        self.assertIn('swf_workflow', selected)
-        self.assertNotIn('login_paste', selected)  # check.py starts it.
-        self.assertNotIn('service_scripts', selected)  # The workflow starts it.
+                self.assertIn(path.stem, selected | elsewhere | special, 'tests that nothing starts')
+        self.assertLessEqual({'swf_workflow', 'simpledb_select_sessions'}, selected)
+        self.assertLessEqual({'login_paste', 'service_scripts', 'sakura_sdk', 'reflow_test', 'audit'}, elsewhere)
+
+    def test_every_node_script_has_a_starter(self):
+        by_hand = {'codebuild_worker_reads.mjs': 'docs/aws-codebuild.md', 'local_sso_strict_browser.cjs': 'docs/local-sso.md',
+                   'local_saml_setup_chromium.cjs': 'cmd/simulator/local_saml_setup_chromium_test.go'}
+        starters = '\n'.join(path.read_text() for path in (ROOT / 'test/e2e').glob('*.py'))
+        for path in (ROOT / 'test/e2e').glob('*.*js'):
+            text = (ROOT / by_hand[path.name]).read_text() if path.name in by_hand else starters
+            self.assertIn(path.name + ('' if path.name in by_hand else "'"), text)
+
+    def test_a_new_script_is_started_without_registration(self):
+        module = self.service_scripts()
+        with tempfile.TemporaryDirectory() as folder:
+            module.ROOT, module.HERE, module.SPECIAL = Path(folder), Path(folder) / 'test/e2e', {'by_hand': 'a reason'}
+            module.HERE.mkdir(parents=True)
+            workflows = Path(folder) / '.github/workflows'
+            workflows.mkdir(parents=True)
+            for name, text in {
+                    'check': "def test_one():\n    run('checked.py')  # commented.py\nif __name__ == '__main__': test_one()",
+                    'checked': 'print(1)', 'commented': 'print(1)', 'made': 'print(1)', 'mentioned': 'print(1)', 'optional': 'print(1)',
+                    'filtered': 'print(1)', 'worked': 'print(1)', 'by_hand': 'print(1)', 'helper': 'x = 1',
+                    'plain': 'from helper import x\nprint(x)', 'both': 'x = 1\nif "__main__" == __name__: print(x)',
+                    'user': 'import both\nif(__name__ == "__main__"): print(both.x)'}.items():
+                (module.HERE / (name + '.py')).write_text(text)
+            (Path(folder) / 'Makefile').write_text('# mentioned.py\ne2e: build\n\t$(PYTHON) test/e2e/made.py\n\t$(PYTHON) test/e2e/check.py\n\n'
+                                                   'audit:\n\ttrue\n\ne2e-optional:\n\t$(PYTHON) test/e2e/optional.py\n')
+            (workflows / 'ci.yml').write_text("on:\n  push:\n    paths:\n      - 'test/e2e/filtered.py'\njobs:\n  # python3 test/e2e/plain.py\n"
+                                              '  one:\n    run: /tmp/x/bin/python -B test/e2e/worked.py --binary x\n')
+            self.assertEqual(module.scripts(), ['both', 'commented', 'filtered', 'mentioned', 'optional', 'plain', 'user'])
+            self.assertEqual(module.started_elsewhere(), {'check', 'checked', 'made', 'worked'})
 
     def test_service_scripts_report_a_failure_and_a_script_that_does_not_end(self):
         module = self.service_scripts()
         with tempfile.TemporaryDirectory() as folder:
-            module.HERE, module.LIMIT = Path(folder), 2
-            for name, text in {'good': 'import os; print(sorted(os.environ))', 'bad': 'print("the reason"); raise SystemExit(3)',
-                               'endless': 'import time; time.sleep(60)'}.items():
+            module.HERE, module.LIMIT, module.OPTIONS = Path(folder), 2, {'good': ['--more']}
+            left = Path(folder) / 'left'
+            for name, text in {
+                    'good': 'import argparse\np = argparse.ArgumentParser()\np.add_argument("--more", action="store_true")\n'
+                            'p.add_argument(\n    "--binary", required=True)\nassert p.parse_args().binary == "/the/binary" and p.parse_args().more',
+                    'bad': 'import subprocess, sys\nchild = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])\n'
+                           'open(%r, "w").write(str(child.pid))\nprint("the reason"); raise SystemExit(3)' % str(left),
+                    'endless': 'import time; print("the last step"); time.sleep(60)'}.items():
                 (Path(folder) / (name + '.py')).write_text(text)
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
-                failed = module.run_all(['good', 'bad', 'endless'], {'PATH': os.environ['PATH']}, Path(folder))
+                failed = module.run_all(['good', 'bad', 'endless'], {'PATH': os.environ['PATH'], 'SIMULATOR_BINARY': '/the/binary'}, Path(folder))
+            state = Path('/proc/%s/stat' % left.read_text())
+            self.assertTrue(not state.exists() or state.read_text().rsplit(')', 1)[1].split()[0] == 'Z', 'a child was left behind')
         self.assertEqual(failed, ['bad', 'endless'])
-        for part in ('ok     good', 'FAILED bad', 'exit 3', 'the reason', 'FAILED endless', 'no end after 2 seconds'):
+        for part in ('ok     good', 'FAILED bad', 'exit 3', 'the reason', 'FAILED endless', 'no end after 2 seconds', 'the last step'):
             self.assertIn(part, output.getvalue())
 
     def test_release_runs_tlc_and_every_change_checks_applicability(self):
