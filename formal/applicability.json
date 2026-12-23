@@ -912,7 +912,7 @@
     },
     {
       "path": "internal/aws/support_settings.go",
-      "sha256": "4470e48e3cd665e8d3f7c2e3cdadde08f8da4a37d0e9695dff69692622a7a126",
+      "sha256": "a4d4f5c8ea1b5a1e17efc3f16f68cbdd8781d23d420cade2af1f4c7feaa3fedd",
       "disposition": "modeled",
       "reason": "Keeps settings of the operator from start to start, and gives them to the one backend that owns their service.",
       "models": [
@@ -932,7 +932,7 @@
     },
     {
       "path": "internal/aws/support_test.go",
-      "sha256": "4f4966d646d638cb3b4c7f0ad15af0150f5e4eab518d83909d1cc8a11cfce4f6",
+      "sha256": "31568cc983217489df060dd3410eff7f9ec45256c7f2972303c71e20e66a2005",
       "disposition": "modeled",
       "reason": "Exercises the settings, the images and the local Entra directory.",
       "models": [
