@@ -62,13 +62,17 @@ const ascii = label => {
   }
   return text;
 };
+// Letters that show nothing. A name loses them.
+const hidden = /[\u00ad\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b\u2060-\u2064\u206a-\u206f\ufe00-\ufe0f\ufeff]/g;
 // A host as Node.js writes it, but numbers of an address stay as they are.
 const hostOf = (host, usual) => {
   const [, name, port] = /^(.*?)(:\d*)?$/s.exec(host);
   let text = name;
   if (!name.startsWith("[")) {
     try {
-      text = decodeURIComponent(name).normalize("NFKC").replace(/\u3002/g, ".").replace(/\u00ad/g, "");
+      text = decodeURIComponent(name);
+      // Each letter alone, because the end of a word can change a small letter.
+      if (/[^\0-\x7f]/.test(text)) text = text.normalize("NFKC").replace(/\u3002/g, ".").replace(hidden, "").replace(/[^]/gu, letter => letter.toLowerCase()).normalize("NFC");
     } catch {
       text = "";
     }
