@@ -6527,6 +6527,8 @@
         "internal/aws/catalog/openapi.go",
         "internal/aws/catalog/operator_records.go",
         "internal/aws/catalog/protocol.go",
+        "internal/aws/catalog/rds_instances.go",
+        "internal/aws/catalog/rds_instances_test.go",
         "internal/aws/catalog/redshift_serverless.go",
         "internal/aws/catalog/redshift_serverless_test.go",
         "internal/aws/catalog/redshift_tags.go",

@@ -3457,11 +3457,13 @@
   ],
   "rds": [
     "AddTagsToResource",
+    "CopyDBSnapshot",
     "CreateDBCluster",
     "CreateDBClusterParameterGroup",
     "CreateDBClusterSnapshot",
     "CreateDBInstance",
     "CreateDBParameterGroup",
+    "CreateDBSnapshot",
     "CreateDBSubnetGroup",
     "CreateOptionGroup",
     "DeleteDBCluster",
@@ -3469,6 +3471,7 @@
     "DeleteDBClusterSnapshot",
     "DeleteDBInstance",
     "DeleteDBParameterGroup",
+    "DeleteDBSnapshot",
     "DeleteDBSubnetGroup",
     "DeleteOptionGroup",
     "DescribeDBClusterParameterGroups",
@@ -3476,15 +3479,20 @@
     "DescribeDBClusters",
     "DescribeDBInstances",
     "DescribeDBParameterGroups",
+    "DescribeDBSnapshots",
     "DescribeDBSubnetGroups",
     "DescribeOptionGroups",
     "ListTagsForResource",
     "ModifyDBCluster",
     "ModifyDBInstance",
     "ModifyDBSubnetGroup",
+    "RebootDBInstance",
     "RemoveTagsFromResource",
+    "RestoreDBInstanceFromDBSnapshot",
     "StartDBCluster",
-    "StopDBCluster"
+    "StartDBInstance",
+    "StopDBCluster",
+    "StopDBInstance"
   ],
   "rds-data": [
     "ExecuteStatement"

@@ -522,8 +522,11 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   applied status: the optional `ParameterApplyStatus` and option-group `Status`
   are omitted. Reading an older SQLite record does not rewrite it. An authorized
   modification drops any stale application statuses without changing unrelated
-  configuration. Instance status is still `creating` (`deleting` in a successful
-  delete response), with no database endpoint.
+  configuration. Instance status is `creating`, `stopped` or `starting`
+  (`deleting` in a successful delete response) and never `available`, with no
+  database endpoint. An instance can be stopped, started and restored from a
+  manual DB snapshot, which holds configuration only.
+  [States and DB snapshots](docs/aws-rds.md)
   These do not run workloads, provide data planes or provision real cloud resources.
   AppFlow stores S3-to-S3 flow definitions. An `OnDemand` definition
   rejects schedule settings; a `Scheduled` definition requires a nonblank
