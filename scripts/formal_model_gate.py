@@ -13550,6 +13550,7 @@ REQUIRED_SOURCE_SCOPES['OpenSearchDocumentStore'] = {
     'internal/aws/catalog/models/opensearchserverless.json',
     'internal/aws/catalog/opensearch.go',
     'internal/aws/catalog/opensearch_collection.go',
+    'internal/aws/catalog/opensearch_config.go',
     'internal/aws/catalog/opensearch_domain.go',
     'internal/aws/catalog/opensearch_serverless.go',
     'internal/aws/catalog/opensearch_serverless_test.go',

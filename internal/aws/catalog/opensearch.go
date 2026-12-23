@@ -249,20 +249,31 @@ func openSearchServable(document map[string]any) bool {
 	return openSearchVersions[text]
 }
 
-// openSearchDomainSeq returns the creation sequence of the named domain.
-func openSearchDomainSeq(db querier, region, name string) (int64, error) {
+// openSearchDomainRecord returns the creation sequence and the stored document
+// of the named domain.
+func openSearchDomainRecord(db querier, region, name string) (int64, map[string]any, error) {
 	var seq int64
 	var document string
 	err := db.QueryRow(`SELECT seq, document FROM aws_catalog_resources WHERE service='opensearch' AND region=? AND kind='domain' AND parent='' AND name=?`, region, name).Scan(&seq, &document)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, openSearchMissing("The domain %s does not exist.", name)
+		return 0, nil, openSearchMissing("The domain %s does not exist.", name)
 	}
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	var stored map[string]any
 	if err := json.Unmarshal([]byte(document), &stored); err != nil || stored == nil {
-		return 0, errors.New("catalog resource document is corrupt; preserved for explicit repair")
+		return 0, nil, errors.New("catalog resource document is corrupt; preserved for explicit repair")
+	}
+	return seq, stored, nil
+}
+
+// openSearchDomainSeq returns the creation sequence of the named domain, whose
+// engine version the simulator must serve.
+func openSearchDomainSeq(db querier, region, name string) (int64, error) {
+	seq, stored, err := openSearchDomainRecord(db, region, name)
+	if err != nil {
+		return 0, err
 	}
 	if !openSearchServable(stored) {
 		return 0, invalid("The domain %s was stored with an engine version the simulator does not serve; indexes and the endpoint are not available for it.", name)
@@ -493,6 +504,9 @@ func openSearchDeleteDomain(q *request) (map[string]any, error) {
 // openSearchDomains wraps CreateDomain and DescribeDomain: the generic code
 // owns the domain row, this adds the endpoint of the local document store.
 func openSearchDomains(q *request) (map[string]any, error) {
+	if err := q.openSearchCheckPolicy(); err != nil {
+		return nil, err
+	}
 	out, err := q.executeKind()
 	if err != nil {
 		return nil, err
