@@ -334,6 +334,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Cloud Profiler v2 profiles posted by a REST client in the agent protocol or offline, with checked pprof data](docs/gcp-profiler.md),
   [Batch jobs that run a Python script per task in the contained interpreter](docs/gcp-batch.md),
   [Cloud SQL instance, database and user configuration without a database server](docs/gcp-cloudsql.md),
+  [Managed Lustre instance configuration without a file system](docs/gcp-catalog.md#managed-lustre),
   [BigQuery datasets, tables, rows and queries in a subset of GoogleSQL SELECT](docs/gcp-bigquery.md),
   [Bigtable tables with real rows, filters and garbage collection through REST (gRPC client libraries do not connect)](docs/gcp-bigtable.md),
   [Google Cloud console](docs/gcp-console.md),

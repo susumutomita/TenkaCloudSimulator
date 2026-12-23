@@ -34,6 +34,10 @@ The project owner can open **Batch → Jobs**, select a location, create a job f
 
 The project owner can open **Cloud SQL → Instances**, create an instance, add and delete its databases and users, and read its operations. Without a database server, instances stay `PENDING_CREATE`. [Cloud SQL operations and limits](gcp-cloudsql.md)
 
+## Managed Lustre
+
+The project owner can open **Service catalog → Google Cloud Managed Lustre → instances**, select a zone and create, inspect and delete instances. Without a file system, instances stay `CREATING`, and the page says so after a create. The network must exist in Compute Engine first. [Managed Lustre operations and limits](gcp-catalog.md#managed-lustre)
+
 ## BigQuery
 
 The project owner can open **BigQuery**, run a GoogleSQL `SELECT` query in the editor, and browse datasets, table schemas and rows. [BigQuery operations and limits](gcp-bigquery.md)

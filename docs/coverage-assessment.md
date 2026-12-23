@@ -12,6 +12,8 @@ is added.
 Pinned sources:
 - AWS: botocore 1.41.6 service models.
 - Google Cloud: the discovery documents bundled with google-api-python-client 2.199.0.
+  A product that this package lacks may still have a document that Google
+  publishes on its own host, as Managed Lustre (#330) has.
 
 ## End of support
 
@@ -56,7 +58,6 @@ The official incident-reporting workflow uses an AWS Support case with `serviceC
 | #285 | VMware Cloud on AWS | No AWS API; `evs` is Amazon Elastic VMware Service, a different product. |
 | #398 | Earth Engine | No discovery document among the 598 pinned documents. |
 | #393 | Data Studio Pro | No discovery document. |
-| #330 | Cloud Managed Lustre | No `lustre` discovery document; only references from other APIs. |
 | #370 | Telecom Network Automation | No `telcoautomation` discovery document. |
 | #380 | Assured Open Source Software | No discovery document. |
 | #387 | Google Device Cloud | No discovery document. |

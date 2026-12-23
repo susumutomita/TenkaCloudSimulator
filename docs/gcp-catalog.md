@@ -1,17 +1,21 @@
 # Google Cloud service catalog
 
-The Google API catalog serves bounded configuration metadata for 40 Google
+The Google API catalog serves bounded configuration metadata for 41 Google
 Cloud APIs through each API's own REST paths, from one engine and one
 provider-owned SQLite store. Contracts come from documentation-free subsets
 of the discovery documents pinned by google-api-python-client 2.199.0
-(`googleapiclient/discovery_cache/documents`). The extraction tool is
+(`googleapiclient/discovery_cache/documents`). That package has no document for
+Managed Lustre, so its subset comes from the one that
+[Google publishes](https://lustre.googleapis.com/$discovery/rest?version=v1),
+pinned by revision and content hash. The extraction tool is
 `tools/gcpmodels/extract.py`, and the reviewed method list is
 `internal/gcp/catalog/selection.json`. The original license ships as
 [`third_party/GOOGLE-DISCOVERY-NOTICES.txt`](../third_party/GOOGLE-DISCOVERY-NOTICES.txt)
 and is served at `/_simulator/licenses/GOOGLE-DISCOVERY-NOTICES.txt`.
 
 Every listed method is implemented against provider-owned SQLite state. Every
-other official method of the same API returns HTTP 501 `UNIMPLEMENTED`.
+other official method of the same API returns HTTP 501 `UNIMPLEMENTED`, with
+a reason where one is recorded.
 Request fields that are not in the official schema are refused with
 `INVALID_ARGUMENT`; output-only fields sent by a client are dropped, as
 AIP-203 requires of servers. No database engine, network, workload or real
@@ -38,6 +42,7 @@ flat APIs, currently Compute Engine (`projects/{project}/global/...`,
 | VM Manager (`osconfig.v1`) | #326 | `projects.patchDeployments.{create,get,list,patch,delete}` | Patch deployments are configuration metadata. No patch job runs and no execution time is computed; pause, resume and patch jobs are not implemented. Exactly one schedule is required and schedules cannot be updated. OS policy assignments live in zone locations and are not served |
 | Workload Manager (`workloadmanager.v1`) | #328 | `projects.locations.evaluations.{create,get,list,patch,delete}`, `operations.{get,list}` | Evaluations are configuration metadata. No execution, scan, rule result or BigQuery export runs, scheduled or on demand |
 | Filestore (`file.v1`) | #333 | `projects.locations.instances.{create,get,list,patch,delete}`, `instances.snapshots.{create,get,list,patch,delete}`, `backups.{create,get,list,patch,delete}`, `operations.{get,list}` | Instances, snapshots and backups are metadata. No NFS server, file share, address or file data exists, and resources report `READY` immediately. A backup must name an existing `sourceInstance` but captures nothing. Restores, replication, file shares from backups and tag bindings are refused. Deletion protection blocks delete; an instance with snapshots needs `force=true` |
+| Google Cloud Managed Lustre (`lustre.v1`) | #330 | `projects.locations.{get,list}`, `projects.locations.instances.{create,get,list,patch,delete}`, `operations.{get,list}` | No file system exists. An instance stays `CREATING` without a mount point and its create operation is never done. [Managed Lustre](#managed-lustre) |
 | Google Cloud NetApp Volumes (`netapp.v1`) | #335 | `projects.locations.storagePools.{create,get,list,patch,delete}`, `volumes.{create,get,list,patch,delete}`, `volumes.snapshots.{create,get,list,patch,delete}`, `backupVaults.{create,get,list,patch,delete}`, `backupPolicies.{create,get,list,patch,delete}`, `operations.{get,list}` | Metadata only: no ONTAP system, NFS, SMB or block endpoint, capacity accounting or data. A volume must name an existing storage pool, which cannot be deleted while named; derived fields such as `serviceLevel` are not populated. Active Directory, KMS, restore, backup, replication, cache, block device and cross-region vault settings are refused |
 | Memorystore for Redis (`redis.v1`) | #339 | `projects.locations.instances.{create,get,list,patch,delete}`, `clusters.{create,get,list,patch,delete}`, `operations.{get,list}` | Metadata only: no Redis node, endpoint, AUTH string, certificate or data. Instances report `READY` and clusters `ACTIVE` immediately. Backup restores, replication, ACL policies, CA pools, maintenance triggers and tag bindings are refused. Deletion protection blocks cluster delete |
 | Memorystore for Memcached (`memcache.v1`) | #339 | `projects.locations.instances.{create,get,list,patch,delete}`, `operations.{get,list}` | Metadata only: no Memcached node, discovery endpoint or data. Only `displayName` is updatable; parameter, upgrade and maintenance methods are unimplemented |
@@ -103,7 +108,8 @@ keeps the capability document under 128 KiB as APIs are added.
   endpoints, take a zone as their location, and Compute Engine
   `zones/{zone}` paths take the same zones. Their operations are listed
   under the zone. Any other zone, and a region where a zone is expected, is
-  refused with `INVALID_ARGUMENT`.
+  refused with `INVALID_ARGUMENT`. So is a zone in which an API is not
+  offered: Managed Lustre has no `asia-northeast1-a`.
 - A collection's parent is the scope its official path names: for
   `location` APIs `projects/{project}/locations/{location}`, for `project`
   APIs `projects/{project}`, or `projects/{project}/locations/{location}`
@@ -114,7 +120,9 @@ keeps the capability document under 128 KiB as APIs are added.
 
 ## Request semantics
 
-- Methods that return `google.longrunning.Operation` complete synchronously.
+- Methods that return `google.longrunning.Operation` complete synchronously,
+  except the creation of a Managed Lustre instance, which
+  [never finishes](#managed-lustre).
   The operation is stored with `done: true` and the resource (or `Empty`) as
   its response, and remains readable through `operations.get/list`. The
   response `@type` uses the protobuf message name, which may differ from the
@@ -287,12 +295,71 @@ Private Service Connect; Google API bundles; regional proxy load balancers;
 organization policies. `setTarget`, `aggregatedList` and the IAM policy methods
 return `UNIMPLEMENTED`.
 
+## Managed Lustre
+
+[Managed Lustre](https://docs.cloud.google.com/managed-lustre/docs/overview)
+runs Lustre file systems in a VPC network. The simulator keeps the instance
+configuration and **has no file system**, so it never reports one:
+
+- An instance stays `CREATING`, with the reason in `stateReason`. It has no
+  `mountPoint` and no version.
+- The create operation stays `done: false`, with the reason in
+  `metadata.statusMessage`. A client that waits for it waits until its own
+  timeout. When the instance is deleted, the operation ends
+  with the error `ABORTED` (10).
+- An update finishes at once, and its operation says that only the stored
+  configuration changed.
+
+| Method | IAM permission |
+| --- | --- |
+| [`instances.{create,get,list,patch,delete}`](https://docs.cloud.google.com/managed-lustre/docs/reference/rest/v1/projects.locations.instances) | `lustre.instances.{create,get,list,update,delete}` |
+| [`locations.{get,list}`](https://docs.cloud.google.com/managed-lustre/docs/reference/rest/v1/projects.locations) | `lustre.locations.{get,list}` |
+| [`operations.{get,list}`](https://docs.cloud.google.com/managed-lustre/docs/reference/rest/v1/projects.locations.operations) | `lustre.operations.{get,list}` |
+
+Locations are the zones above that are among the
+[supported ones](https://docs.cloud.google.com/managed-lustre/docs/locations).
+`instances.list` accepts `-` as the location for all of them.
+
+What the documentation states is checked on create and update:
+
+- Capacity follows the
+  [performance tier](https://docs.cloud.google.com/managed-lustre/docs/performance-tiers):
+  its minimum, maximum and step sizes, for `perUnitStorageThroughput` 125, 250,
+  500 or 1000, or 0 with `dynamicTierOptions.mode: DEFAULT_CACHE`. It
+  [only grows](https://docs.cloud.google.com/managed-lustre/docs/increase-capacity),
+  not past the threshold of the smaller steps, and not in one request with new
+  access rules or a new maintenance policy.
+- `filesystem` has 1 to 8 letters and digits. `network` must be a VPC network of
+  the simulator's Compute Engine. Neither can change, nor can the tier.
+- [Root squash](https://docs.cloud.google.com/managed-lustre/docs/ip-based-access-control)
+  rules and [maintenance windows](https://docs.cloud.google.com/managed-lustre/docs/maintenance-policies)
+  are checked and stored. Nothing is squashed and no maintenance runs.
+- A project has at most
+  [20 instances](https://docs.cloud.google.com/managed-lustre/docs/quotas).
+
+Not checked: the private services access that Managed Lustre needs in the
+network, and throughput or capacity quotas. The network can be deleted while an
+instance names it. `gkeSupportEnabled` is only stored.
+
+Refused with `INVALID_ARGUMENT`: `kmsKey`, `placementPolicy` and
+`targetVersion`, because the simulator has no Cloud KMS key, resource policy or
+Lustre version to check them against, and list filters and orders. Refused with
+`UNIMPLEMENTED` and the reason: `importData`, `exportData`, `mirrors.*`,
+`directoryPolicies.*`, `rescheduleMaintenance`, the IAM policy methods and
+`operations.cancel`.
+
+The generic google-api-python-client works with a discovery document given to
+`build_from_document`. Google's own `google-cloud-lustre` client (0.4.3) does
+not: gRPC is not served, and its REST transport sends
+`$alt=json;enum-encoding=int`, which this catalog refuses.
+
 ## Limits
 
 Requests are limited to 256 KiB, stored resource documents to 64 KiB and all
 Google API catalog metadata to 32 MiB; the metadata budget is checked after
 every insert and update, inside the write. The 10,000 most recent operations
-are kept across all APIs; older ones are pruned and then return `NOT_FOUND`.
+are kept across all APIs; older ones are pruned and then return `NOT_FOUND`,
+unless they are not done.
 Each collection also has its own resource limit, such as 20 AlloyDB clusters
 per location. Pages default to 50 items and are capped at 1,000. Requests
 nest at most 24 levels and 4,096 JSON values. These are local limits, not
@@ -365,7 +432,6 @@ single permanent application and runs Python code deployments. [App Engine guide
 | #319 | Batch | The only create method, `jobs.create`, runs a workload. The dedicated v1 handler runs Python script jobs in the contained interpreter. [Operations and limits](gcp-batch.md) |
 | #323 | Google Cloud Universal Ledger | The published v1 API lists and gets existing network endpoints. [P0 scope and discovery evidence](coverage-assessment.md#google-cloud-universal-ledger) |
 | #325 | License Manager | The native v1 provider stores regional configurations, local product quotas, monthly counts and typed long-running operation receipts. [Native scope and clients](gcp-license-manager.md) |
-| #330 | Cloud Managed Lustre | No discovery document in the pinned corpus |
 | #331 | Cloud Storage | Served by the native Cloud Storage provider ([guide](gcp-storage.md)), not the catalog |
 | #334 | Cloud Storage for Firebase | A native `firebasestorage.v1beta` provider links the buckets of the native Cloud Storage provider to the registered project. [Bucket links and limits](gcp-firebase-storage.md) |
 | #337 | Bigtable | `instances.create` creates an instance and its map of clusters in one request, which the one-resource create cannot represent. A dedicated handler serves the Admin API v2 and the REST mapping of the Data API v2, with real rows and without gRPC. [Operations and limits](gcp-bigtable.md) |
@@ -412,7 +478,8 @@ The global Compute v1 methods `interconnectLocations.{get,list}` (#346) and `int
 - `go test ./internal/server` keeps the capability document under 128 KiB
   with every API registered and checks the descriptor endpoint.
 - `test/e2e/gcp_catalog_fixtures.py` drives every reviewed method through the
-  official google-api-python-client with its static discovery documents. It
+  official google-api-python-client with its static discovery documents, or
+  for Managed Lustre with the embedded subset. It
   runs against two real binaries with separate databases and token
   authorities. Another subject and another project are refused, a second team
   stays empty, state survives restart, and cleanup removes everything.

@@ -499,6 +499,17 @@
     "projects.locations.operations.get",
     "projects.locations.operations.list"
   ],
+  "lustre.v1": [
+    "projects.locations.get",
+    "projects.locations.instances.create",
+    "projects.locations.instances.delete",
+    "projects.locations.instances.get",
+    "projects.locations.instances.list",
+    "projects.locations.instances.patch",
+    "projects.locations.list",
+    "projects.locations.operations.get",
+    "projects.locations.operations.list"
+  ],
   "managedkafka.v1": [
     "projects.locations.clusters.create",
     "projects.locations.clusters.delete",

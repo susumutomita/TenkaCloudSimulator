@@ -58,6 +58,7 @@ type Descriptor struct {
 	Methods     []string               `json:"methods"`
 	Official    int                    `json:"officialMethods"`
 	Collections []CollectionDescriptor `json:"collections"`
+	Unavailable []string               `json:"unavailable,omitempty"`
 	Bounds      []string               `json:"bounds"`
 	Source      Source                 `json:"source"`
 }
@@ -67,7 +68,7 @@ func (e *Engine) Describe() []Descriptor {
 	out := make([]Descriptor, 0, len(e.order))
 	for _, b := range e.order {
 		d := Descriptor{Name: b.model.Name, Version: b.model.Version, Title: b.api.Title, Issues: b.api.Issues, Scope: b.api.Scope,
-			Endpoint: "/_simulator/providers/gcp/" + b.model.Name + "/" + b.model.ServicePath, Official: len(b.model.Routes), Bounds: b.api.Bounds, Source: b.model.Source}
+			Endpoint: "/_simulator/providers/gcp/" + b.model.Name + "/" + b.model.ServicePath, Official: len(b.model.Routes), Unavailable: b.api.Unavailable, Bounds: b.api.Bounds, Source: b.model.Source}
 		for id := range b.bindings {
 			d.Methods = append(d.Methods, id)
 		}
