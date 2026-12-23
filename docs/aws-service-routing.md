@@ -357,48 +357,48 @@ resolve:
   - Metadata whose name HTTP does not allow, or whose value is not printable ASCII
     or has a space at one of its ends. An `expires` must have the form
     `Thu, 01 Jan 2099 00:00:00 GMT`.
-- A place belongs to the bucket deployment that stored files there last. While a
-  deployment stores its files and removes others with `Prune`, no other one
-  stores or removes a file. A deployment with `RetainOnDelete` set to `false` also
-  removes the files of a place that it leaves, because it moves or ends. It
-  removes nothing there, and the log of the simulator says so, if one of these
-  shows that a deployment uses the place:
-  - The bucket has a tag of AWS CDK, `aws-cdk:cr-owned`, for the place, for a
-    folder in it or for a folder around it. The tag for the new place of a move
-    does not count once. As in the function, the tag of `website` also counts for
-    `web`. If the whole stack is deleted, its bucket still has the tag of the
-    deployment itself, so the files stay, as with the function. The role of the
-    function needs `s3:GetBucketTagging` for the bucket.
-  - An object at the place was stored after the running stack operation began, or,
-    in a rollback, after the stack sent the request to remove the files. A list
-    counts whole seconds, so the creation of a deployment with `RetainOnDelete`
-    set to `false` takes at least one second.
+- A place is a bucket and a prefix. It belongs to the bucket deployment that
+  stored files there last. While a deployment stores its files and removes others
+  with `Prune`, no other one stores or removes a file.
+- A deployment leaves a place when it moves or ends. If its `RetainOnDelete` is
+  `false`, Tenka removes all files at that place, but only if all of this is true:
+  - The creation of the deployment succeeded and stored a file at this place. The
+    physical ID of the deployment names that place, and an update does not change
+    it: the emulator does not roll a stack back by itself if a resource fails after
+    an update that returned a new ID. So a deployment that comes back to the place
+    of its creation can remove the files there again. Files at any other place
+    stay. So do the files of a creation that failed, and all files of a deployment
+    whose creation stored none or that the function created.
+  - The stack goes forward, or somebody deletes it. A stack that rolls back
+    removes no file at a place that a deployment leaves.
+  - The old and the new place of a move do not overlap. If one holds the other,
+    such as `web` and `web/new`, only `Prune` removes files, and only at the new
+    place.
+  - The bucket has no tag of AWS CDK, `aws-cdk:cr-owned`, for the place, for a
+    folder in it or for a folder around it. As in the function, the tag of
+    `website` also counts for `web`. If the whole stack is deleted, its bucket
+    still has the tag of the deployment itself, so the files stay, as with the
+    function. The role of the function needs `s3:GetBucketTagging` for the bucket.
+  - No object at the place was stored after the running stack operation began. A
+    list counts whole seconds, so the second in which it began counts too.
 
-  Neither shows another deployment that stored its files in a bucket without
-  these tags before the operation began. AWS CDK sets the tags if the bucket is
-  in the same app. Keep `RetainOnDelete` at its default if two deployments share a
-  place in any other bucket.
-- Tenka also has to know that the deployment itself wrote to the place that it
-  leaves. Its physical ID names the place where its creation stored files, and no
-  other place counts:
-  - An update from that place to another one stores the new files, reads their
-    versions and invalidates the distribution before it removes an old file. So a
-    failure of one of these steps removes none. If `DistributionPaths` covers the
-    old place, the cache can take an old file again before the removal.
-  - If the creation failed before it stored a file, its rollback removes nothing.
-  - If the creation stored no file, for example because `Exclude` left none, the
-    deployment never removes the files of a later update. Its end still
-    invalidates the distribution. Tenka does not return a
-    new physical ID from an update, because the emulator does not roll a stack
-    back by itself if a resource fails after such an update.
-  - A deployment that the function created removes nothing when it ends.
-  - The rollback of an update removes nothing at the place that it leaves, even
-    if the update had stored files there. If the update had moved the deployment,
-    its rollback also removes nothing at the place to which it returns.
-  - A deployment that has moved leaves its files behind when it moves again or
-    ends.
+  Otherwise all of these files stay, and the log of the simulator says why. It
+  names the stack and the deployment, but not the place. Remove the files that
+  stay yourself before you delete their bucket.
 
-  Remove the files that stay yourself before you delete their bucket.
+  The last two conditions do not show another deployment that stored its files in
+  a bucket without these tags before the operation began. AWS CDK sets the tags if
+  the bucket is in the same app. Keep `RetainOnDelete` at its default if two
+  deployments share a place in any other bucket.
+- A move stores the new files, reads their versions and invalidates the
+  distribution before it removes a file at the place that it leaves. So a failure
+  of one of these steps removes none there, unless `Prune` did at a new place that
+  holds the old one. If `DistributionPaths` covers the old place, the cache can
+  take an old file again before the removal.
+- If a rollback brings a deployment back to a place, `Prune` has no effect there,
+  because another deployment can have stored files at the place since.
+- A deployment whose creation succeeded without a file still invalidates the
+  distribution when it ends.
 
 The emulator sends the requests for these three to the topic and queue named
 `tenka-provision`. Keep a simulator running until the stack operation finishes.

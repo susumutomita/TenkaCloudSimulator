@@ -248,7 +248,7 @@ func TestTheWorkOnFilesEndsWithItsContext(t *testing.T) {
 		}
 	}
 	stale := func(d BucketDeployment) func(context.Context) error {
-		return func(ctx context.Context) error { _, err := d.Stale(ctx, objects, nil, BucketDeployment{}); return err }
+		return func(ctx context.Context) error { _, err := d.Stale(ctx, objects, nil); return err }
 	}
 	filtered := BucketDeployment{DestinationBucketName: "d", Extract: true, Prune: true, SourceObjectKeys: []string{"s.zip"}, Exclude: []string{"x"}}
 	for name, test := range map[string]struct {
@@ -596,7 +596,7 @@ func TestFilterFollowsTheLastMatch(t *testing.T) {
 		if _, err := d.Files(t.Context(), nil); err == nil {
 			t.Errorf("%+v: accepted", d)
 		}
-		if _, err := d.Stale(t.Context(), nil, nil, BucketDeployment{}); err == nil {
+		if _, err := d.Stale(t.Context(), nil, nil); err == nil {
 			t.Errorf("%+v: accepted", d)
 		}
 	}
@@ -610,24 +610,16 @@ func TestStale(t *testing.T) {
 		objects = append(objects, Object{Key: key, Size: size})
 	}
 	files := map[string][]byte{"index.html": nil}
-	for old, want := range map[[2]string][]string{
-		{}:                  {"web/", "web/old.js", "web/data/"},
-		{"dst", "web/data"}: {"web/", "web/old.js"},
-		{"dst", ""}:         nil,
-		{"other", ""}:       {"web/", "web/old.js", "web/data/"},
-	} {
-		got, err := d.Stale(t.Context(), objects, files, BucketDeployment{DestinationBucketName: old[0], DestinationBucketKeyPrefix: old[1]})
-		if err != nil || !slices.Equal(got, want) {
-			t.Errorf("the old place %v: %v %v", old, got, err)
-		}
+	if got, err := d.Stale(t.Context(), objects, files); err != nil || !slices.Equal(got, []string{"web/", "web/old.js", "web/data/"}) {
+		t.Errorf("%v %v", got, err)
 	}
 	for _, size := range []string{"", "-1", "+1", " 0", "x"} {
-		if got, err := d.Stale(t.Context(), []Object{{Key: "web/folder/", Size: size}}, nil, BucketDeployment{}); err == nil {
+		if got, err := d.Stale(t.Context(), []Object{{Key: "web/folder/", Size: size}}, nil); err == nil {
 			t.Errorf("the size %q: %v", size, got)
 		}
 	}
 	d.Prune = false
-	if got, err := d.Stale(t.Context(), objects, nil, BucketDeployment{}); got != nil || err != nil {
+	if got, err := d.Stale(t.Context(), objects, nil); got != nil || err != nil {
 		t.Errorf("%v %v", got, err)
 	}
 }

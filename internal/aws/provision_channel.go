@@ -776,7 +776,8 @@ func (r customResponse) refuse(err error) ([]byte, error) {
 func (c *provisionChannel) provision(ctx context.Context, region string, request customRequest) (physical string, data map[string]any, err error) {
 	switch {
 	case request.ResourceType == provision.DeploymentType && request.RequestType == "Delete" && !strings.HasPrefix(request.PhysicalResourceId, writtenPrefix):
-		// The deployment never stored a file. Its properties can be invalid.
+		// Its properties can be invalid.
+		request.keepsFiles("its creation failed")
 		return request.PhysicalResourceId, nil, nil
 	case request.ResourceType == provision.DeploymentType:
 		return c.deployBucket(ctx, region, request)
