@@ -1426,6 +1426,8 @@ func TestAPoolKeepsItsMFAThroughUpdatesThatLeaveItOut(t *testing.T) {
 		{"s", 400, failure("ChangeSetNotFound", "ChangeSet [] does not exist"), false},
 		{"s", 400, failure("Throttling", "Stack with id s does not exist"), false},
 		{"s", 400, "<ErrorResponse><Error><Code>ValidationError</Code><Message>Stack with id s does not exist</Message>", false},
+		{"s", 500, "<R><GetTemplateResult><TemplateBody>" + pool("") + "</TemplateBody></GetTemplateResult></R>", false},
+		{"s", 200, "<R><GetTemplateResult><TemplateBody>" + pool("") + "</TemplateBody>", false},
 		{"s", 200, "<R><GetTemplateResult><TemplateBody>{</TemplateBody></GetTemplateResult></R>", false},
 		{"s", 200, "<R><GetTemplateResult><TemplateBody>{}</TemplateBody></GetTemplateResult></R>", false},
 		{"s", 200, "<R/>", false},

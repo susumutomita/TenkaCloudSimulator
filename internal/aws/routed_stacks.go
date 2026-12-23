@@ -31,6 +31,14 @@ type routedStacks struct {
 	expect func(ctx context.Context, region string, fields url.Values, template []byte) error
 }
 
+// ready calls expect, if there is a channel, for a request with its own template.
+func (rs *routedStacks) ready(ctx context.Context, region string, fields url.Values) error {
+	if rs.expect == nil {
+		return nil
+	}
+	return rs.expect(ctx, region, fields, []byte(fields.Get("TemplateBody")))
+}
+
 type routedPlan struct {
 	createRequest                  *[sha256.Size]byte
 	delegates                      map[string]delegatedResource
@@ -267,10 +275,8 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 			fields.Set("StackName", p.id)
 		}
 	}
-	if rs.expect != nil {
-		if err := rs.expect(ctx, region, fields, []byte(fields.Get("TemplateBody"))); err != nil {
-			return reject(err.Error())
-		}
+	if err := rs.ready(ctx, region, fields); err != nil {
+		return reject(err.Error())
 	}
 	if action == "DeleteStack" {
 		// Fence native reads before any destructive call, including a
@@ -362,11 +368,9 @@ func (rs *routedStacks) describeAll(ctx context.Context, w http.ResponseWriter, 
 		}
 		pending[plan.id] = plan
 	}
-	if rs.expect != nil {
-		if err := rs.expect(ctx, region, fields, nil); err != nil {
-			cfnError(w, ssmFailure{"ValidationError", err.Error()})
-			return
-		}
+	if err := rs.ready(ctx, region, fields); err != nil {
+		cfnError(w, ssmFailure{"ValidationError", err.Error()})
+		return
 	}
 	data, status, err := e.stackQuery(ctx, region, fields)
 	if err == nil && status == http.StatusOK {
