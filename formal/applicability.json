@@ -513,9 +513,9 @@
     },
     {
       "path": "cmd/simulator/support_test.go",
-      "sha256": "26fd2851a9393397328cca6251db216d55755415e65e24aa2c0521c3639fb5b6",
+      "sha256": "4a9ddb9b058ce67a2f7387d30b8a8a53980d65148cf64aba244be0bd93495c9b",
       "disposition": "modeled",
-      "reason": "Expects both images for builds.",
+      "reason": "Expects both images for builds, and stops as soon as the simulator serves.",
       "models": [
         {
           "id": "AWSServiceRouting",
