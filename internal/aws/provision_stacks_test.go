@@ -619,7 +619,7 @@ func contentHash(content string) string {
 }
 
 // testAsking has a resource that asks Tenka for its work.
-var testAsking = testTemplate(`"PoolTenkaMfa":{"Type":"Custom::TenkaUserPoolMfa","Properties":{"ServiceToken":"` + testTopic + `"}}`)
+var testAsking = testTemplate(`"PoolTenkaMfa":{"Type":"Custom::TenkaUserPoolMfa","Properties":{"ServiceToken":"` + testTopic + `","TenkaSeal":"one"}}`)
 
 func createStack(template string) url.Values {
 	return url.Values{"Action": {"CreateStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}, "TemplateBody": {template}}
@@ -860,6 +860,7 @@ func TestATemplateWithATransformComesBackAsItWas(t *testing.T) {
 			"no stage, without transform": {"", sealed, "", 200, 0, source, 1},
 			"original":                    {"Original", sealed, expanded, 200, 0, source, 1},
 			"processed":                   {"Processed", sealed, expanded, 200, 0, expanded, 1},
+			"processed, no transform":     {"Processed", sealed, "", 200, 0, sealed, 1},
 			"another record":              {"", strings.Replace(sealed, "SNS", "SQS", 1), expanded, 200, 0, expanded, 2},
 			"a template of somebody else": {"", loop, "{}", 200, 0, "{}", 1},
 			"no original stage":           {"", sealed, expanded, 502, 503, "", 2},
@@ -1649,6 +1650,9 @@ func TestADeploymentKeepsItsOwnerIfItsEndDeletesFiles(t *testing.T) {
 	}
 }
 
+// deletedStack is the answer about testStack after its deletion.
+const deletedStack = "<DescribeStacksResponse><DescribeStacksResult><Stacks><member><StackId>" + testStack + "</StackId><StackName>s</StackName><StackStatus>DELETE_COMPLETE</StackStatus></member></Stacks></DescribeStacksResult></DescribeStacksResponse>"
+
 // A composite stack can refuse a request, too.
 func TestARefusedChangeOfACompositeStackReadsNoQueue(t *testing.T) {
 	for name, test := range map[string]struct {
@@ -1661,11 +1665,18 @@ func TestARefusedChangeOfACompositeStackReadsNoQueue(t *testing.T) {
 		"a deletion":                 {url.Values{"Action": {"DeleteStack"}, "StackName": {"s"}}, true},
 	} {
 		f := newFakeEmulator(t)
+		deleted := false
 		f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
-			if operation == "DeleteStack" {
+			switch {
+			case operation == "DeleteStack":
+				deleted = true
 				fmt.Fprint(w, "<DeleteStackResponse/>")
+			case operation == "DescribeStacks" && deleted:
+				fmt.Fprint(w, deletedStack)
+			default:
+				return false
 			}
-			return operation == "DeleteStack"
+			return true
 		}
 		f.template = testAsking
 		routes := compositeRoutes(t, f, nil)
@@ -1683,7 +1694,7 @@ func TestADeletionWithoutAQueueKeepsACompositeStack(t *testing.T) {
 	config := map[string]any{"ResourceArn": "arn:aws:wafv2:us-east-1:000000000000:regional/webacl/a/00000000-0000-4000-8000-000000000001", "LogDestinationConfigs": []any{"arn:aws:logs:us-east-1:000000000000:log-group:aws-waf-logs-a"}}
 	f := newFakeEmulator(t)
 	f.template = testAsking
-	subscribed := false
+	subscribed, deleted := false, false
 	f.more = func(w http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
 		switch operation {
 		case "ListSubscriptionsByTopic":
@@ -1695,7 +1706,13 @@ func TestADeletionWithoutAQueueKeepsACompositeStack(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = io.WriteString(w, `{"__type":"WAFNonexistentItemException"}`)
 		case "DeleteStack":
+			deleted = true
 			_, _ = io.WriteString(w, "<DeleteStackResponse/>")
+		case "DescribeStacks":
+			if deleted {
+				_, _ = io.WriteString(w, deletedStack)
+			}
+			return deleted
 		default:
 			return false
 		}
@@ -2021,8 +2038,10 @@ func TestAChangeIsSentOnlyIfItsRequestsArrive(t *testing.T) {
 func TestASavedTemplateIsSentOnlyIfItsRequestsArrive(t *testing.T) {
 	const object, location = "/templates/saved.json", "https://s3.us-east-1.amazonaws.com/templates/saved.json"
 	plain := testTemplate(`"T":{"Type":"AWS::SNS::Topic"}`)
+	computed := strings.Replace(testAsking, `"`+testTopic+`"`, `{"Fn::Sub":"arn:aws:sns:${AWS::Region}:000000000000:tenka-provision"}`, 1)
+	unread := "%YAML 1.2\n---\n" + testAsking
 	for _, action := range []string{"CreateStack", "UpdateStack"} {
-		for _, saved := range []string{testAsking, plain} {
+		for _, saved := range []string{testAsking, computed, unread, plain} {
 			for _, byURL := range []bool{false, true} {
 				for _, role := range []bool{false, true} {
 					for _, present := range []string{plain, ""} {
@@ -2042,8 +2061,8 @@ func TestASavedTemplateIsSentOnlyIfItsRequestsArrive(t *testing.T) {
 							}, "ExampleRole01"
 						}
 						w := send()
-						name := fmt.Sprintf("%s, asking %v, by URL %v, a role %v, present %v", action, saved == testAsking, byURL, role, present != "")
-						if opened := f.called("CreateQueue") == 1; w.Code != http.StatusOK || opened != (saved == testAsking) || f.called(action) != 1 {
+						name := fmt.Sprintf("%s of %s, by URL %v, a role %v, present %v", action, saved, byURL, role, present != "")
+						if opened := f.called("CreateQueue") == 1; w.Code != http.StatusOK || opened != (saved != plain) || f.called(action) != 1 {
 							t.Errorf("%s: %d %s, calls %v", name, w.Code, w.Body, f.calls)
 						}
 						if read := f.called(reader + " GET " + object); byURL && read == 0 || read != f.called("GET "+object) {
@@ -2058,6 +2077,37 @@ func TestASavedTemplateIsSentOnlyIfItsRequestsArrive(t *testing.T) {
 							t.Errorf("%s, without its object: %d %s, calls %v", name, w.Code, w.Body, f.calls)
 						}
 					}
+				}
+			}
+		}
+	}
+}
+
+// Somebody can replace the object at any time. Every decision about a request must
+// be about the same text.
+func TestATemplateObjectIsReadOncePerRequest(t *testing.T) {
+	f := newFakeEmulator(t)
+	if w := operatorCall(t, provisioningRoutes(t, f), createStack(testTemplate(testPool))); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	managed := f.stack.Get("TemplateBody")
+	for _, action := range []string{"CreateStack", "UpdateStack", "CreateChangeSet"} {
+		for name, types := range map[string][]string{"every type": provision.Types, "another type": {"AWS::IAM::Role"}, "no type": nil} {
+			for _, role := range []bool{false, true} {
+				f := newFakeEmulator(t)
+				f.template, f.state, f.objects["/templates/t.json"] = managed, "UPDATE_COMPLETE", testTemplate(`"Pool":{"Type":"AWS::Cognito::UserPool","Properties":{"MfaConfiguration":"OFF"}}`)
+				routes := typedRoutes(t, f, types)
+				form := url.Values{"Action": {action}, "Version": {"2010-05-15"}, "StackName": {"s"}, "TemplateURL": {"https://s3.us-east-1.amazonaws.com/templates/t.json"}}
+				if action == "CreateChangeSet" {
+					form.Set("ChangeSetName", "c")
+				}
+				send := func() *httptest.ResponseRecorder { return operatorCall(t, routes, form) }
+				if role {
+					caller := roleCaller(t, routes)
+					send = func() *httptest.ResponseRecorder { return caller(t.Context(), "cloudformation", "", form.Encode()) }
+				}
+				if w := send(); w.Code != http.StatusOK || f.called("GET /templates/t.json") != 1 {
+					t.Errorf("%s, %s, a role %v: %d %s, calls %v", action, name, role, w.Code, w.Body, f.calls)
 				}
 			}
 		}

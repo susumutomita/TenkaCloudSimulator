@@ -443,7 +443,9 @@ A simulator that starts without these statements still answers the requests of
 stacks from an earlier policy. A template that such a policy prepared can come back
 in a `CreateStack` or `UpdateStack`. So this simulator also reads the
 `TemplateURL` of these two calls, with the caller's own credentials, and refuses the
-call if it cannot read the object.
+call if it cannot read the object. Every template with the word `TenkaSeal` as a key
+or a value counts as one that Tenka prepared. So does one that Tenka cannot read, if
+it has this word or a backslash. Before such a call, Tenka prepares its queue.
 After you change the owner of a type, the next update of a stack uses the new
 owner. An update with `UsePreviousTemplate` keeps the earlier changes.
 A bucket deployment that already exists changes its owner only if
@@ -465,14 +467,19 @@ rollback, update and deletion of the stack. If the template needs none of
 these changes, the request passes through as it is. When the emulator gains a
 missing feature, delete the two statements.
 
-`GetTemplate` returns your original text of a template that Tenka changed. The
-changed template carries it, sealed with the operator's key of the emulator. A
-transform, such as `AWS::LanguageExtensions`, makes another text of the changed
-template. A question that names no `TemplateStage` then reads the stage
-`Original`, too, with the credentials of its caller, and returns your text. The
-stage `Processed` returns what the stack really has: the result of the transform
-with the extra resources of Tenka. A
-template that needed no change comes back as the emulator returns it, with a
+What `GetTemplate` returns depends on the `TemplateStage` and on the stack:
+
+| Stack | No stage, or `Original` | `Processed` |
+|---|---|---|
+| Tenka changed the template | Your original text | What the stack has: the changed template after its transforms, with the extra resources of Tenka |
+| The [resource providers](#cloudformation-resource-providers) divide the stack | Your original text | Refused |
+| Any other stack | The answer of the emulator | The answer of the emulator |
+
+The changed template carries your text, sealed with the operator's key of the
+emulator. A transform, such as `AWS::LanguageExtensions`, makes another text of the
+changed template. A question without a stage then reads the stage `Original`, too,
+with the credentials of its caller.
+A template that needed no change comes back as the emulator returns it, with a
 question mark in the place of each character outside ASCII. The requests of a
 stack have a seal of the same key. If you replace that key, `GetTemplate` returns
 the changed template, and Tenka refuses the requests of existing stacks: their
@@ -504,6 +511,9 @@ credentials, before the emulator decides whether the caller may change the
 stack. A role that can read a template can therefore cause such a copy even if
 it cannot deploy. The copies hold only Tenka's policy documents, your zip files
 and the template the role just read.
+If a template needs no change, the emulator reads your object itself, after Tenka
+has checked it. Do not replace the object of a `TemplateURL` while a request uses it:
+the stack could then get a template that Tenka has not checked.
 Deleting the stack leaves the copy, the copied policies and the layers in
 place.
 
