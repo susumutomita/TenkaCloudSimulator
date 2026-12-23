@@ -69,6 +69,8 @@ func TestListUsersConsentAndProjection(t *testing.T) {
 	check("accountEnabled eq false or (displayName eq 'A''B' and userType eq 'Member')", 0)
 	check("id eq '"+other.user+"'", 0)
 	check("accountEnabled eq true or userType eq 'Guest' and accountEnabled eq false", 1)
+	check("proxyAddresses/any(p:p eq 'SMTP:"+address+"')", 1)
+	check("proxyAddresses/any(p:p eq '"+address+"')", 0)
 	c.call(token, "GET", "/v1.0/users?$count=true", nil, 400)
 	c.call(token, "POST", "/v1.0/users", map[string]string{"displayName": "Rose"}, 403)
 	for _, q := range []string{"$select=id,id", "$select=mail&$select=userType", "$select=password", "$expand=memberOf", "$count=no", "$filter="} {
@@ -115,6 +117,7 @@ func TestUsersCanBeFoundByProxyAddress(t *testing.T) {
 	defaults := map[string]any{"id": d.user, "displayName": userName, "mail": address, "userPrincipalName": address}
 	same(get("/"+d.user+"?"+identity, 200), person)
 	same(get("/"+d.user, 200), defaults)
+	same(get("", 200), map[string]any{"value": []any{defaults}})
 	same(get("?$select=proxyAddresses", 200), map[string]any{"value": []any{map[string]any{"proxyAddresses": []any{"SMTP:" + address}}}})
 
 	for _, value := range []string{"smtp:" + address, "SMTP:" + strings.ToUpper(address)} {
@@ -122,7 +125,7 @@ func TestUsersCanBeFoundByProxyAddress(t *testing.T) {
 		same(list("mail eq 'elsewhere@example.invalid' or "+proxy(value), "&$top=1&"+identity), []any{person})
 	}
 	other, _ := New()
-	for _, value := range []string{address, "smtp:" + strings.Replace(address, d.TenantID, other.TenantID, 1), "smtp:" + strings.Replace(address, d.user, other.user, 1)} {
+	for _, value := range []string{address, "smtp:" + strings.TrimSuffix(address, "d"), "smtp:" + strings.Replace(address, d.TenantID, other.TenantID, 1), "smtp:" + strings.Replace(address, d.user, other.user, 1)} {
 		same(list(proxy(value), "&$top=1&"+identity), []any{})
 	}
 	same(list("otherMails/any(m:m eq 'SMTP:"+address+"')", ""), []any{})

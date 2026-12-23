@@ -82,8 +82,9 @@ The list also accepts `$filter`, `$count` and `$top` from 1 to 999. The bounded
 `$filter` subset accepts equality with quoted strings or booleans,
 `otherMails/any(m:m eq 'address')`, `proxyAddresses/any(p:p eq 'smtp:address')`,
 `and`, `or` and up to eight nested parentheses. A comparison of strings ignores
-case. In `any`, write the name without spaces and only with ASCII letters and
-digits. Use `$count=true` with `ConsistencyLevel: eventual`.
+case. In `any`, repeat the same variable on both sides of the colon without
+spaces. It starts with an ASCII letter and has only ASCII letters and digits.
+Use `$count=true` with `ConsistencyLevel: eventual`.
 Invalid queries return 400. A valid application token without the user
 permission returns 403. Missing, expired and foreign tokens return 401.
 Queries do not create users, grant application roles or establish a login

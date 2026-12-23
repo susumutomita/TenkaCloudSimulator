@@ -11,7 +11,7 @@
     },
     {
       "path": "docs/azure-entra-graph.md",
-      "sha256": "04ea66623474a357b8d466a531607e8e5742bb5ba89e3cfe4b8fcf3b6d91fd91",
+      "sha256": "004247912e32a85f0c9023376187ccd96d9d0250d3b3769e3eea7e4e1f5dab86",
       "disposition": "documentation",
       "reason": "Describes the user fields and searches of the synthetic directory. No behaviour changes.",
       "models": []
@@ -58,7 +58,7 @@
     },
     {
       "path": "internal/azure/entragraph/users_test.go",
-      "sha256": "77ecb81a88357b875db0a9716ec9b4cf6273632e55b9198d8ddf6bfbaf80d2d8",
+      "sha256": "9a82a21ed51a718c4a811974b12af2e5ec6299fba1020dc74c4ce10333fb579a",
       "disposition": "modeled",
       "reason": "Checks who can read users, which fields a request returns, and the limits of a filter and a page size.",
       "models": [
