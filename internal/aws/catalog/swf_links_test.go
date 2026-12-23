@@ -438,6 +438,7 @@ func TestSWFChildPolicyFollowsTerminationAndTimeout(t *testing.T) {
 		{"abandon", "ABANDON", "", "terminate", []string{"WorkflowExecutionStarted childPolicy=TERMINATE", "DecisionTaskScheduled"}, ""},
 		{"the call overrides the policy", "ABANDON", "TERMINATE", "terminate", []string{"DecisionTaskScheduled", "WorkflowExecutionTerminated cause=CHILD_POLICY_APPLIED childPolicy=TERMINATE"}, "TERMINATED"},
 		{"a completed parent leaves its child", "TERMINATE", "", "complete", []string{"WorkflowExecutionStarted childPolicy=TERMINATE", "DecisionTaskScheduled"}, ""},
+		{"a continued parent leaves its child", "TERMINATE", "", "continue", []string{"WorkflowExecutionStarted childPolicy=TERMINATE", "DecisionTaskScheduled"}, ""},
 	} {
 		for _, retention := range []string{"5", "0"} {
 			t.Run(c.name+" retention "+retention, func(t *testing.T) {
@@ -457,6 +458,8 @@ func TestSWFChildPolicyFollowsTerminationAndTimeout(t *testing.T) {
 					h.swfOK("TerminateWorkflowExecution", in)
 				case "timeout":
 					h.now = h.now.Add(1001 * time.Second)
+				case "continue":
+					h.swfTurnOn("p", swfDo("ContinueAsNewWorkflowExecution", m{}))
 				default:
 					h.swfTurnOn("p", swfDo("CompleteWorkflowExecution", m{}))
 				}
