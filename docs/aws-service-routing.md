@@ -618,7 +618,9 @@ escaping. No operation falls back to real AWS.
 
 The router passes on the object metadata that a client signs, also with an
 assumed role: `Cache-Control`, `Content-Disposition`, `Content-Language` and
-`Expires`. Other services do not receive these headers.
+`Expires`. It drops one that is not among the signed headers, so the object is
+stored without it. Some SDKs leave `Cache-Control` out of their signature. Other
+services do not receive these headers.
 
 Bucket public access block requests support GET, PUT and DELETE on the
 bucket subresource. An object path or an unrelated query is refused.

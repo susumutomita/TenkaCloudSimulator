@@ -780,13 +780,16 @@ func (e *localEmulator) invoke(ctx context.Context, region, service, method, pat
 	return e.send(ctx, sig, method, path, "", h, body)
 }
 
+// objectMetadata are the headers that Amazon S3 stores with an object.
+var objectMetadata = map[string]bool{"cache-control": true, "content-disposition": true, "content-language": true, "expires": true}
+
 // forwardedHeader reports whether the emulator receives a header of the caller.
-// Only Amazon S3 keeps metadata in headers of HTTP.
 func forwardedHeader(service, name string) bool {
 	switch name {
 	case "content-type", "content-md5", "content-encoding", "range", "if-match", "if-none-match":
 		return true
-	case "cache-control", "content-disposition", "content-language", "expires":
+	}
+	if objectMetadata[name] {
 		return service == "s3"
 	}
 	return strings.HasPrefix(name, "x-amz-")

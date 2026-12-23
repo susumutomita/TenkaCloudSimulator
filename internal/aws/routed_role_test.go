@@ -224,7 +224,7 @@ func TestAGrantThatEndsDuringAWaitSignsNothing(t *testing.T) {
 	}
 }
 
-func TestOnlyS3KeepsMetadataInHeaders(t *testing.T) {
+func TestOnlyS3KeepsSignedMetadataInHeaders(t *testing.T) {
 	const key, secret, token = "ExampleRole01", "synthetic-role-secret", "synthetic-only-session"
 	metadata := map[string]string{"Cache-Control": "no-cache", "Content-Disposition": "inline;  filename=a", "Content-Language": "en", "Expires": "Thu, 01 Jan 2099 00:00:00 GMT"}
 	var got http.Header
@@ -241,9 +241,14 @@ func TestOnlyS3KeepsMetadataInHeaders(t *testing.T) {
 	routes := &ServiceRoutes{external: map[string]bool{"s3": true, "sqs": true}, roles: &emulatorRoleGrants{until: map[[32]byte]time.Time{}},
 		emulator: &localEmulator{host: backend.Listener.Addr().String(), key: "EmulatorOperator", secret: "s", transport: backend.Client().Transport.(*http.Transport)}}
 	grantRole(t, routes, signer{key, secret, token}, time.Now().Add(time.Hour))
-	for _, test := range []struct{ service, method, path, query string }{{"s3", http.MethodPut, "/bucket/dir/key", "x-id=PutObject"}, {"sqs", http.MethodPost, "/", ""}} {
+	const metadataNames, otherNames = "cache-control;content-disposition;content-language;content-type;expires;", "host;x-amz-content-sha256;x-amz-date;x-amz-security-token"
+	for _, test := range []struct{ service, method, path, query, names string }{
+		{"s3", http.MethodPut, "/bucket/dir/key", "x-id=PutObject", metadataNames}, {"sqs", http.MethodPost, "/", "", metadataNames},
+		// Somebody on the way could have added what the client did not sign.
+		{"s3", http.MethodPut, "/bucket/dir/key", "x-id=PutObject", "content-type;"},
+	} {
 		now := time.Now().UTC()
-		s := sdkSignature{service: test.service, region: "us-east-1", date: now.Format("20060102"), headers: "cache-control;content-disposition;content-language;content-type;expires;host;x-amz-content-sha256;x-amz-date;x-amz-security-token"}
+		s := sdkSignature{service: test.service, region: "us-east-1", date: now.Format("20060102"), headers: test.names + otherNames}
 		s.scope = s.date + "/us-east-1/" + test.service + "/aws4_request"
 		r := httptest.NewRequest(test.method, "https://127.0.0.1:443"+test.path, strings.NewReader("{}"))
 		r.URL, r.TLS = &url.URL{Path: test.path, RawQuery: test.query}, &tls.ConnectionState{}
@@ -279,8 +284,8 @@ func TestOnlyS3KeepsMetadataInHeaders(t *testing.T) {
 			got = nil
 			forward()
 			for name, value := range metadata {
-				if want := map[bool]string{true: value}[test.service == "s3"]; got.Get(name) != want {
-					t.Errorf("%s as the %s: %s is %q, want %q", test.service, identity, name, got.Get(name), want)
+				if want := map[bool]string{true: value}[test.service == "s3" && test.names == metadataNames]; got.Get(name) != want {
+					t.Errorf("%s as the %s, signed %s: %s is %q, want %q", test.service, identity, test.names, name, got.Get(name), want)
 				}
 			}
 			if got.Get("Content-Type") != "application/x-amz-json-1.0" {
