@@ -1015,6 +1015,8 @@ These differ from Node.js:
   whole answer is there, so an answer that never ends gives no response. If an
   answer breaks off, `fetch` itself fails and not only the reading of the body.
 - Bytes that are not UTF-8 can give more replacement characters.
+- An IP address that is written in another form, such as `127.1` or `[0::1]`,
+  stays as it is in `url`.
 - `console.log(response)` shows no fields.
 
 ## Let functions reach selected hosts
