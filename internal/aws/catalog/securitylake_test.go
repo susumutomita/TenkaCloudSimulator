@@ -657,9 +657,7 @@ func TestSecurityLakeStateSurvivesRestartBesidePreviousRows(t *testing.T) {
 func TestSecurityLakeUnboundOperationsAnswer501(t *testing.T) {
 	h := slHarness(t)
 	for _, c := range []struct{ method, path string }{
-		{"POST", "/v1/subscribers/00000000-0000-4000-8000-000000000000/notification"},
 		{"PUT", "/v1/subscribers/00000000-0000-4000-8000-000000000000/notification"},
-		{"DELETE", "/v1/subscribers/00000000-0000-4000-8000-000000000000/notification"},
 		{"POST", "/v1/datalake/exceptions"},
 		{"POST", "/v1/datalake/organization/configuration"},
 		{"GET", "/v1/datalake/organization/configuration"},

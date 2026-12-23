@@ -279,6 +279,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DMS = aws.LocalDMS()
 	catalogConfig.A2IOutput = aws.LocalA2IOutput
 	catalogConfig.FleetWise = aws.LocalFleetWise
+	catalogConfig.SecurityLake = aws.LocalSecurityLake
 	// The gateway that runs functions is composed after the catalog.
 	var gateway *aws.Gateway
 	catalogConfig.LatticeLambda = aws.LatticeLambda(func() *aws.Gateway { return gateway })
@@ -533,6 +534,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		firehoseDone = make(chan struct{})
 		go func() { defer close(firehoseDone); catalogEngine.RunFirehoseDelivery(healthContext) }()
 	}
+	lakeDone := make(chan struct{})
+	go func() { defer close(lakeDone); catalogEngine.RunSecurityLake(healthContext) }()
 	scalingDone := make(chan struct{})
 	go func() { defer close(scalingDone); applicationScaling.Run(healthContext) }()
 	var notificationsDone chan struct{}
@@ -551,6 +554,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		if firehoseDone != nil {
 			<-firehoseDone
 		}
+		<-lakeDone
 		<-scalingDone
 		if notificationsDone != nil {
 			<-notificationsDone

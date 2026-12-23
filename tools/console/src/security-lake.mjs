@@ -1,7 +1,7 @@
 // Pure helpers for the Amazon Security Lake panel. The panel calls the same REST API as SDKs and Scalar.
 
 export const securityLakeOperations = ['CreateDataLake', 'DeleteDataLake', 'ListDataLakes', 'CreateAwsLogSource', 'DeleteAwsLogSource',
-  'DeleteCustomLogSource', 'ListLogSources', 'CreateSubscriber', 'GetSubscriber', 'DeleteSubscriber', 'ListSubscribers'];
+  'DeleteCustomLogSource', 'ListLogSources', 'GetDataLakeSources', 'CreateSubscriber', 'GetSubscriber', 'DeleteSubscriber', 'ListSubscribers'];
 
 // AWS log sources and the versions the Security Lake User Guide documents for each.
 export const awsSources = {
@@ -35,6 +35,7 @@ export function operationRequest(operation, region, input = {}) {
   case 'CreateAwsLogSource': path = '/v1/datalake/logsources/aws'; init = json(input); break;
   case 'DeleteAwsLogSource': path = '/v1/datalake/logsources/aws/delete'; init = json(input); break;
   case 'ListLogSources': path = '/v1/datalake/logsources/list'; init = json(input); break;
+  case 'GetDataLakeSources': path = '/v1/datalake/sources'; init = json(input); break;
   case 'CreateSubscriber': path = '/v1/subscribers'; init = json(input); break;
   case 'DeleteCustomLogSource':
     if (!customName.test(input.sourceName || '')) throw Error('Invalid custom source name.');
@@ -82,6 +83,11 @@ export function sourceRows(pages, region) {
     }
   }
   return rows;
+}
+
+/** The collection status of each source name, from GetDataLakeSources pages. */
+export function sourceStatuses(pages) {
+  return Object.fromEntries(pages.flatMap(page => page.dataLakeSources || []).map(item => [item.sourceName, item.sourceStatuses?.[0]?.status]));
 }
 
 /** The LogSourceResource list a subscriber is created with. */

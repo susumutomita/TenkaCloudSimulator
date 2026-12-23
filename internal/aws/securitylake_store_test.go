@@ -1,0 +1,127 @@
+package aws
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+)
+
+// The recorded CloudTrail events reach the data lake's bucket, and the role
+// that Security Lake makes for a subscriber reads its own sources and no other.
+func TestSecurityLakeSubscriberReadsOnlyItsSources(t *testing.T) {
+	state, objects := s3TestState(t)
+	db := state.Database()
+	roles, err := NewIAMRoleStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queues, err := NewSQSStore(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identities := core.NewIdentities(state)
+	cfg := catalog.Config{DefaultPrincipal: core.Administrator, Account: "000000000000", Regions: Regions, Authorize: identities.DecisionContext,
+		AuthorizeSnapshot: identities.DecisionSnapshot, EventQueueSend: LocalEventQueueSend, SecurityLake: LocalSecurityLake, CloudTrailEventHistory: true,
+		Now: func() time.Time { return time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC) }}
+	engine, err := catalog.New(db, cfg, slices.DeleteFunc(catalog.Services(), func(s *catalog.Service) bool { return s.Model != "securitylake" && s.Model != "cloudtrail" }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(principal, method, path, body string, status int) map[string]any {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential=TCSIMEXAMPLE/20261201/us-east-1/securitylake/aws4_request, SignedHeaders=host, Signature=0")
+		req.Header.Set("X-Simulator-Principal", principal)
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, req)
+		var out map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code != status {
+			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
+		}
+		return out
+	}
+	const admin = core.Administrator
+	lake := call(admin, "POST", "/v1/datalake", `{"configurations":[{"region":"us-east-1"}],"metaStoreManagerRoleArn":"arn:aws:iam::000000000000:role/meta"}`, 200)
+	bucket := lake["dataLakes"].([]any)[0].(map[string]any)["s3BucketArn"].(string)
+	call(admin, "POST", "/v1/datalake/logsources/aws", `{"sources":[{"sourceName":"CLOUD_TRAIL_MGMT","regions":["us-east-1"]}]}`, 200)
+	call(admin, "POST", "/v1/datalake/logsources/custom", `{"sourceName":"app","configuration":{"crawlerConfiguration":{"roleArn":"arn:aws:iam::000000000000:role/crawler"},"providerIdentity":{"principal":"111122223333","externalId":"provider"}}}`, 200)
+	const subscriber = `{"subscriberName":"siem","accessTypes":["S3"],"sources":[{"awsLogSource":{"sourceName":"CLOUD_TRAIL_MGMT"}}],"subscriberIdentity":{"principal":"444455556666","externalId":"siem-ext"}}`
+
+	// Making a subscriber makes a role, so securitylake:* alone is not enough.
+	policy, _ := core.ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"securitylake:*","Resource":"*"}]}`))
+	if err := identities.Set("maker", policy); err != nil {
+		t.Fatal(err)
+	}
+	call("maker", "POST", "/v1/subscribers", subscriber, 403)
+
+	made := call(admin, "POST", "/v1/subscribers", subscriber, 200)["subscriber"].(map[string]any)
+	path, roleName := "/v1/subscribers/"+made["subscriberId"].(string), strings.TrimPrefix(made["roleArn"].(string), "arn:aws:iam::000000000000:role/")
+	call(admin, "POST", path+"/notification", `{"configuration":{"httpsNotificationConfiguration":{"endpoint":"https://siem.example","targetRoleArn":"arn:aws:iam::000000000000:role/x"}}}`, 400)
+	call(admin, "POST", path+"/notification", `{"configuration":{"sqsNotificationConfiguration":{}}}`, 200)
+	engine.DeliverSecurityLake(t.Context())
+
+	messages, err := queues.Receive("us-east-1", SQSQueue{Name: roleName + "-Main-Queue"}, 10, 30)
+	var notice struct {
+		Detail struct{ Object struct{ Key string } }
+	}
+	if err != nil || len(messages) != 1 || json.Unmarshal([]byte(messages[0].Body), &notice) != nil {
+		t.Fatalf("notifications %v %v", messages, err)
+	}
+	key := notice.Detail.Object.Key
+	stored, err := objects.Get(strings.TrimPrefix(bucket, "arn:aws:s3:::"), key, "")
+	if err != nil || !strings.HasPrefix(key, "aws/CLOUD_TRAIL_MGMT/2.0/region=us-east-1/accountId=000000000000/eventDay=20261201/") {
+		t.Fatalf("object %q: %v", key, err)
+	}
+	refusedCreate := false
+	for _, line := range bytes.Split(bytes.TrimSpace(stored.Data), []byte("\n")) {
+		var event struct {
+			Class  int `json:"class_uid"`
+			Type   int `json:"type_uid"`
+			Status string
+			API    struct{ Operation string }
+			Actor  struct{ User struct{ Name string } }
+		}
+		if err := json.Unmarshal(line, &event); err != nil || event.Class != 6003 {
+			t.Fatalf("record %s: %v", line, err)
+		}
+		refusedCreate = refusedCreate || event.API.Operation == "CreateSubscriber" && event.Type == 600301 && event.Status == "Failure" && event.Actor.User.Name == "maker"
+	}
+	if !refusedCreate {
+		t.Fatalf("the refused call is not among the records: %s", stored.Data)
+	}
+
+	access := func(action, resource, want string) {
+		t.Helper()
+		if got, err := identities.Decision(roleName, action, resource); err != nil || got != want {
+			t.Fatalf("%s on %s is %s, want %s (%v)", action, resource, got, want, err)
+		}
+	}
+	access("s3:GetObject", bucket+"/"+key, "allowed")
+	access("s3:GetObject", bucket+"/ext/app/record", "implicitDeny")
+	access("s3:ListBucket", bucket, "implicitDeny")
+	role, err := roles.Get(t.Context(), roleName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caller := SDKIdentity{ARN: "arn:aws:iam::444455556666:root", Account: "444455556666"}
+	for external, want := range map[string]bool{"siem-ext": true, "": false, "other": false} {
+		if got, err := stsTrustAllows(role.AssumeRolePolicyDocument, caller, external); err != nil || got != want {
+			t.Fatalf("external ID %q: %v %v", external, got, err)
+		}
+	}
+
+	call(admin, "PUT", path, `{"sources":[{"customLogSource":{"sourceName":"app"}}]}`, 200)
+	access("s3:GetObject", bucket+"/"+key, "implicitDeny")
+	access("s3:GetObject", bucket+"/ext/app/record", "allowed")
+	call(admin, "DELETE", path, "", 200)
+	if _, err := roles.Get(t.Context(), roleName); !slMissing(err) {
+		t.Fatalf("the role of a deleted subscriber is still there: %v", err)
+	}
+}

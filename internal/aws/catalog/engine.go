@@ -217,6 +217,9 @@ type Config struct {
 	// FleetWise is the trusted local IAM and S3 composition that AWS IoT
 	// FleetWise campaigns deliver collected telemetry with.
 	FleetWise *FleetWiseDestinations
+	// SecurityLake is the trusted local S3, IAM and SQS composition that
+	// Amazon Security Lake keeps records and subscriber access in.
+	SecurityLake *SecurityLakeResources
 	// GameLiftBuildObject checks, inside the caller's transaction, that Amazon
 	// GameLift Servers can read a build zip file in the local S3 store with
 	// the build's IAM role. A refusal is a *GameLiftBuildObjectError.

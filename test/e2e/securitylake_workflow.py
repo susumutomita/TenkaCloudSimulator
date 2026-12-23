@@ -1,13 +1,18 @@
-"""Drive Amazon Security Lake configuration through the built binary and boto3.
+"""Drive Amazon Security Lake through the built binary and boto3.
 
 Data lakes in two Regions, AWS and custom log sources, subscribers, tags,
 pagination, participant IAM policies (allow, implicit deny, explicit deny),
-iam:PassRole, a restart and a second team's isolation. No security record is
-collected or queried: the simulator serves the configuration API only.
+iam:PassRole, a restart and a second team's isolation. The second team then
+collects its CloudTrail events, and a subscriber reads them with AssumeRole and
+its external ID, but not the records of a source it does not subscribe to.
 Run by hand: python3 -B test/e2e/securitylake_workflow.py (needs
 dist/tenkacloud-simulator and the pinned boto3).
 """
+import json
 import tempfile
+import time
+
+from botocore.config import Config
 
 from aws_catalog import Team, refused
 
@@ -27,6 +32,47 @@ def state(sl):
             sl.list_log_sources(regions=['us-east-1', 'ap-northeast-1'])['sources'])
 
 
+def signed(team, name, key='TCSIMOPERATOR', secret=None, token=None):
+    """A client that only its SigV4 signature identifies."""
+    return team.sdk.client(name, endpoint_url=team.endpoint, region_name='us-east-1', aws_access_key_id=key,
+                           aws_secret_access_key=secret or team.token, aws_session_token=token,
+                           config=Config(retries={'max_attempts': 0}, s3={'addressing_style': 'path'}, response_checksum_validation='when_required'))
+
+
+def records(team):
+    sl, s3 = team.client('securitylake'), team.client('s3', config=Config(s3={'addressing_style': 'path'}))
+    bucket = sl.create_data_lake(configurations=[{'region': 'us-east-1'}], metaStoreManagerRoleArn=META)['dataLakes'][0]['s3BucketArn'].split(':')[-1]
+    sl.create_aws_log_source(sources=[{'sourceName': 'CLOUD_TRAIL_MGMT', 'regions': ['us-east-1']}])
+    sl.create_custom_log_source(sourceName='firewall', configuration={
+        'crawlerConfiguration': {'roleArn': CRAWLER}, 'providerIdentity': {'principal': '111122223333', 'externalId': 'ext-1'}})
+    s3.put_object(Bucket=bucket, Key='ext/firewall/record.json', Body=b'{}')
+    # The operator's SDK key belongs to account 999999999999, another account.
+    sub = sl.create_subscriber(subscriberName='siem', accessTypes=['S3'], subscriberIdentity={'principal': '999999999999', 'externalId': 'ext-siem'},
+                               sources=[{'awsLogSource': {'sourceName': 'CLOUD_TRAIL_MGMT'}}])['subscriber']
+    queue = sl.create_subscriber_notification(subscriberId=sub['subscriberId'], configuration={'sqsNotificationConfiguration': {}})['subscriberEndpoint'].split(':')[-1]
+    role = sub['roleArn'].split('/')[-1]
+    sqs = team.client('sqs', team.control('POST', '/_simulator/v1/access', {'Principal': role})['AccessToken'])
+    url = sqs.get_queue_url(QueueName=queue)['QueueUrl']
+    deadline, messages = time.monotonic() + 40, []
+    while not messages:
+        assert time.monotonic() < deadline, 'no notification of a new object'
+        messages = sqs.receive_message(QueueUrl=url, WaitTimeSeconds=1).get('Messages', [])
+    key = json.loads(messages[0]['Body'])['detail']['object']['key']
+    sts = signed(team, 'sts')
+    refused('AccessDenied', lambda: sts.assume_role(RoleArn=sub['roleArn'], RoleSessionName='siem', ExternalId='wrong'), 403)
+    issued = sts.assume_role(RoleArn=sub['roleArn'], RoleSessionName='siem', ExternalId='ext-siem')['Credentials']
+    reader = signed(team, 's3', issued['AccessKeyId'], issued['SecretAccessKey'], issued['SessionToken'])
+    lines = [json.loads(line) for line in reader.get_object(Bucket=bucket, Key=key)['Body'].read().splitlines()]
+    assert lines and all(line['class_uid'] == 6003 and line['metadata']['version'] == '1.1.0' for line in lines)
+    refused('AccessDenied', lambda: reader.get_object(Bucket=bucket, Key='ext/firewall/record.json'), 403)
+    sl.delete_subscriber(subscriberId=sub['subscriberId'])
+    try:
+        reader.get_object(Bucket=bucket, Key=key)
+    except reader.exceptions.ClientError:
+        return
+    raise AssertionError('the credentials outlived the subscriber')
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='tcsim-sl-a-') as a_dir, tempfile.TemporaryDirectory(prefix='tcsim-sl-b-') as b_dir:
         a, b = Team(a_dir), Team(b_dir)
@@ -38,7 +84,7 @@ def main():
             lakes = sl.create_data_lake(configurations=[{'region': 'us-east-1'}, {'region': 'ap-northeast-1'}],
                                         metaStoreManagerRoleArn=META, tags=[{'key': 'team', 'value': 'blue'}])['dataLakes']
             assert [l['region'] for l in lakes] == ['us-east-1', 'ap-northeast-1']
-            assert all(l['createStatus'] == 'COMPLETED' and 's3BucketArn' not in l for l in lakes)
+            assert all(l['createStatus'] == 'COMPLETED' and l['s3BucketArn'].startswith(f"arn:aws:s3:::aws-security-data-lake-{l['region']}-") for l in lakes)
             # The aws: prefix is reserved and tag text has a documented character set.
             lake_arn = lakes[0]['dataLakeArn']
             for bad in ({'key': 'aws:x', 'value': 'v'}, {'key': 'k', 'value': 'aws:v'}, {'key': 'a*b', 'value': 'v'}):
@@ -104,6 +150,7 @@ def main():
             sl.delete_aws_log_source(sources=[{'sourceName': 'ROUTE53', 'regions': ['us-east-1', 'ap-northeast-1']}])
             sl.delete_data_lake(regions=['us-east-1', 'ap-northeast-1'])
             assert state(sl) == ([], [], [])
+            records(b)
             print('Security Lake workflow passed')
         finally:
             for team in (a, b):
