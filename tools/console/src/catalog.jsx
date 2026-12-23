@@ -402,6 +402,15 @@ export function resourceARN(service,resource,value,region){
  return resource.arnTemplate.replaceAll('{partition}','aws').replaceAll('{region}',service.global?'':region).replaceAll('{account}',service.account).replaceAll('{name}',name??id).replaceAll('{id}',id);
 }
 
+// tagTarget is the identity a tag operation takes: the resource's ARN, or the
+// ID or name that its lookup member's official pattern accepts.
+export function tagTarget(service,resource,value,region,op){
+ const values=[resourceARN(service,resource,value,region),value?.[resource.idWire],value?.[resource.nameWire]].filter(Boolean);
+ const member=(op.members||[]).find(m=>m.name===op.lookup);
+ if(member?.pattern){try{const re=new RegExp('^(?:'+member.pattern+')$');const hit=values.find(v=>re.test(String(v)));if(hit!==undefined)return hit}catch{/* An RE2-only pattern keeps the ARN. */}}
+ return values[0]||'';
+}
+
 const isScalar=v=>v===null||['string','number','boolean'].includes(typeof v);
 const display=v=>typeof v==='number'&&v>1e9&&v<1e11?new Date(v*1000).toISOString():Array.isArray(v)?v.join(', '):String(v);
 
@@ -742,10 +751,11 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  async function loadTags(epoch,value){
   // Local foundation model mappings are read-only and have no tag API.
   if(service.model==='bedrock'&&resource.kind==='foundationModel')return;
-  const arn=resourceARN(service,resource,value,region);const listTags=service.tagging?.['list-tags'];
+  const listTags=service.tagging?.['list-tags'];
   // Without a list-tags operation the description itself carries the tags.
   if(!listTags&&resource.tagsWire){if(valid(epoch))setTags(value?.[resource.tagsWire]||[]);return}
-  if(arn&&listTags){try{const tagged=await call(listTags,{[listTags.lookup]:arn});if(valid(epoch))setTags((listTags.tagsKey&&tagged[listTags.tagsKey])||tagged.Tags||tagged.tags||null)}catch{/* Tag permission is independent of read permission. */}}
+  const target=listTags&&tagTarget(service,resource,value,region,listTags);
+  if(target){try{const tagged=await call(listTags,{[listTags.lookup]:target});if(valid(epoch))setTags(tagged[listTags.tagsKey]||null)}catch{/* Tag permission is independent of read permission. */}}
  }
  // Fixed and account members are filled by call(), so the form omits them.
  const skipped=op=>new Set([op?.parent,ancestry?.member,'ClientToken','clientToken','ClientRequestToken','clientRequestToken',...Object.keys(op?.fixed||{}),...(service?.accountMembers||[])].filter(Boolean));
@@ -874,14 +884,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   const ok=await writeDetail(op,update,t('Resource updated.','リソースを更新しました。'));
   if(ok&&alive.current)setEditing(null);
  }
- // Tag operations take the resource's ARN, or the identity their lookup
- // member's official pattern accepts.
- const tagTarget=op=>{
-  const arn=resourceARN(service,resource,detail,region);const values=[arn,detail?.[resource.idWire],detail?.[resource.nameWire]].filter(Boolean);
-  const member=(op.members||[]).find(m=>m.name===op.lookup);
-  if(member?.pattern){try{const re=new RegExp('^(?:'+member.pattern+')$');const hit=values.find(v=>re.test(String(v)));if(hit!==undefined)return hit}catch{/* An RE2-only pattern keeps the ARN. */}}
-  return values[0]||'';
- };
+ const detailTarget=op=>tagTarget(service,resource,detail,region,op);
  const tagOp=service?.tagging?.tag,untagOp=service?.tagging?.untag;
  const tagsMember=tagOp?.members?.find(m=>m.shape&&tagShape(service.inputShapes,m.shape));
  const keysMember=untagOp?.members?.find(m=>m.name!==untagOp.lookup&&m.type==='list'&&m.element==='string');
@@ -889,11 +892,11 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   const key=tagForm.key.trim();
   if(!key){setFieldErrors({tagKey:t('Enter a tag key.','タグキーを入力してください。')});return}
   setFieldErrors({});
-  const ok=await writeDetail(tagOp,{[tagOp.lookup]:tagTarget(tagOp),[tagsMember.name]:tagValue(tagShape(service.inputShapes,tagsMember.shape),[[key,tagForm.value]])},t('Tag added.','タグを追加しました。'));
+  const ok=await writeDetail(tagOp,{[tagOp.lookup]:detailTarget(tagOp),[tagsMember.name]:tagValue(tagShape(service.inputShapes,tagsMember.shape),[[key,tagForm.value]])},t('Tag added.','タグを追加しました。'));
   if(ok&&alive.current)setTagForm({key:'',value:''});
  }
  async function removeTag(key){
-  await writeDetail(untagOp,{[untagOp.lookup]:tagTarget(untagOp),[keysMember.name]:[key]},t('Tag removed.','タグを削除しました。'));
+  await writeDetail(untagOp,{[untagOp.lookup]:detailTarget(untagOp),[keysMember.name]:[key]},t('Tag removed.','タグを削除しました。'));
  }
  // One form control per member: a derived label, the official member name,
  // a required or optional mark, and the problem found at that field. Values
@@ -1182,8 +1185,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     {!loading&&tags!==null&&<Table variant="container" items={pairs.map(([key,value])=>({key,value}))} trackBy="key" empty={<Box textAlign="center" color="inherit">{t('No tags','タグはありません')}</Box>}
       header={<Header variant="h2" counter={'('+pairs.length+')'} description={t('Tags are written with ','タグは次の操作で書き込みます: ')+[tagOp?.name,untagOp?.name].filter(Boolean).join(t(' and ','、'))+'.'}>{t('Tags','タグ')}</Header>}
       columnDefinitions={[{id:'key',header:t('Key','キー'),cell:tag=>tag.key},{id:'value',header:t('Value','値'),cell:tag=>tag.value||'-'},
-       ...(untagOp&&keysMember&&tagTarget(untagOp)?[{id:'remove',header:t('Actions','アクション'),cell:tag=><Button disabled={busy} ariaLabel={t('Remove tag','タグを削除')+' '+tag.key} onClick={()=>removeTag(tag.key)}>{t('Remove','削除')}</Button>}]:[])]}
-      footer={tagOp&&tagsMember&&tagTarget(tagOp)?<form onSubmit={e=>{e.preventDefault();addTag()}}><SpaceBetween size="s"><ColumnLayout columns={2}>
+       ...(untagOp&&keysMember&&detailTarget(untagOp)?[{id:'remove',header:t('Actions','アクション'),cell:tag=><Button disabled={busy} ariaLabel={t('Remove tag','タグを削除')+' '+tag.key} onClick={()=>removeTag(tag.key)}>{t('Remove','削除')}</Button>}]:[])]}
+      footer={tagOp&&tagsMember&&detailTarget(tagOp)?<form onSubmit={e=>{e.preventDefault();addTag()}}><SpaceBetween size="s"><ColumnLayout columns={2}>
        <FormField label={t('Tag key','タグキー')} controlId="catalog-tag-key" errorText={fieldErrors.tagKey}><Input value={tagForm.key} onChange={e=>{setTagForm(f=>({...f,key:e.detail.value}));setFieldErrors({})}}/></FormField>
        <FormField label={<>{t('Tag value','タグ値')}<i>{' - '+t('optional','任意')}</i></>} controlId="catalog-tag-value"><Input value={tagForm.value} onChange={e=>setTagForm(f=>({...f,value:e.detail.value}))}/></FormField>
       </ColumnLayout><Button formAction="submit" disabled={busy} loading={busy}>{t('Add tag','タグを追加')}</Button></SpaceBetween></form>:undefined}/>}

@@ -16,17 +16,22 @@ import (
 // request, never becomes ACTIVE, and leaves backups that age, come back, move
 // to another Region and restore a cluster.
 func TestCloudHSMClusterCertificateAndBackupLifecycle(t *testing.T) {
-	h := newHarness(t, cloudHSM)
+	// The Region holds two backups here, so that the last steps fill it.
+	small, vault := *cloudHSM, *cloudHSM.resource("backup")
+	vault.Limit = 2
+	small.Resources = []*Resource{cloudHSM.resource("cluster"), cloudHSM.resource("hsm"), &vault}
+	h := newHarness(t, &small)
 	net := &efsNet{subnets: map[string]EFSSubnet{
 		"us-east-1/" + subnetA: {VPCID: "vpc-1", AvailabilityZone: "us-east-1a"}, "us-east-1/" + subnetB: {VPCID: "vpc-1", AvailabilityZone: "us-east-1b"},
 		"us-east-1/" + subnetV2: {VPCID: "vpc-2", AvailabilityZone: "us-east-1c"}}}
 	h.engine.cfg.EFSNetwork = net.resolve
-	call := func(op string, input map[string]any) map[string]any {
+	in := func(region, op string, input map[string]any) map[string]any {
 		t.Helper()
-		r := h.json1(cloudHSMModel, op, input)
+		r := h.jsonIn(region, cloudHSMModel, op, input)
 		expect(t, r, 200, "")
 		return r.body
 	}
+	call := func(op string, input map[string]any) map[string]any { t.Helper(); return in("us-east-1", op, input) }
 	refused := func(op string, input map[string]any, code, text string) {
 		t.Helper()
 		r := h.json1(cloudHSMModel, op, input)
@@ -116,10 +121,6 @@ func TestCloudHSMClusterCertificateAndBackupLifecycle(t *testing.T) {
 	if tags := call("ListTags", map[string]any{"ResourceId": last}); at(tags, "TagList.0.Key") != "keep" {
 		t.Fatalf("backup tags %v", tags)
 	}
-	copied := call("CopyBackupToRegion", map[string]any{"BackupId": last, "DestinationRegion": "ap-northeast-1"})
-	if at(copied, "DestinationBackup.SourceBackup") != last || at(copied, "DestinationBackup.SourceCluster") != cluster {
-		t.Fatalf("copy %v", copied)
-	}
 	restored := call("CreateCluster", request("SourceBackupId", last))
 	if at(restored, "Cluster.State") != "INITIALIZED" || at(restored, "Cluster.Certificates.ClusterCertificate") != signed["SignedCert"] {
 		t.Fatalf("restored %v", restored)
@@ -127,4 +128,26 @@ func TestCloudHSMClusterCertificateAndBackupLifecycle(t *testing.T) {
 	if gone := call("DeleteCluster", map[string]any{"ClusterId": at(restored, "Cluster.ClusterId")}); at(gone, "Cluster.State") != "DELETE_IN_PROGRESS" {
 		t.Fatalf("deleted %v", gone)
 	}
+	refused("DescribeBackups", map[string]any{"SortAscending": true}, bad, "SortAscending")
+
+	// A copy names the cluster of its source, also back in the first Region,
+	// but is neither its newest backup nor subject to its retention policy.
+	filter := map[string]any{"Filters": map[string]any{"clusterIds": []any{cluster}}}
+	call("CopyBackupToRegion", map[string]any{"BackupId": last, "DestinationRegion": "ap-northeast-1"})
+	copied := at(in("ap-northeast-1", "DescribeBackups", filter), "Backups.0")
+	if at(copied, "SourceBackup") != last || at(copied, "SourceCluster") != cluster {
+		t.Fatalf("copy %v", copied)
+	}
+	in("ap-northeast-1", "CopyBackupToRegion", map[string]any{"BackupId": at(copied, "BackupId"), "DestinationRegion": "us-east-1"})
+	back := at(backups("sourceBackupIds", at(copied, "BackupId")), "0.BackupId")
+	h.now = h.now.Add(40 * cloudHSMDay)
+	if ready := backups("states", "READY"); len(ready) != 2 || len(backups("clusterIds", cluster)) != 2 {
+		t.Fatalf("after the retention period %v", ready)
+	}
+	// A full Region refuses a backup until one is deleted, and then replaces it.
+	remove := map[string]any{"ClusterId": cluster, "HsmId": at(described(), "Hsms.0.HsmId")}
+	refused("DeleteHsm", remove, bad, "at most 2 backup")
+	call("DeleteBackup", map[string]any{"BackupId": back})
+	call("DeleteHsm", remove)
+	refused("RestoreBackup", map[string]any{"BackupId": back}, missing, "does not exist")
 }

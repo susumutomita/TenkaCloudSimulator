@@ -127,11 +127,11 @@ type OpDescriptor struct {
 	// this operation sends with these values.
 	Fixed map[string]any `json:"fixed,omitempty"`
 	// Query protocol only: the output shape (a key of the service's
-	// XMLShapes), its result wrapper element and, for list-tags, the
-	// decoded key that holds the tags.
+	// XMLShapes) and its result wrapper element.
 	Output        string `json:"output,omitempty"`
 	ResultWrapper string `json:"resultWrapper,omitempty"`
-	TagsKey       string `json:"tagsKey,omitempty"`
+	// TagsKey is, for list-tags, the decoded output key that holds the tags.
+	TagsKey string `json:"tagsKey,omitempty"`
 	// Editable lists, for an update operation, the input members a client
 	// may change: every official member except those identifying the
 	// resource, fixed and account members, and resource members the bounded
@@ -411,11 +411,11 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 	}
 	if b.model.Metadata.Protocol == "query" {
 		od.Output, od.ResultWrapper = official.Output, official.ResultWrapper
-		if output := b.model.Shapes[official.Output]; output != nil && op.Kind == ListTags {
-			for _, name := range output.sortedMembers() {
-				if b.model.isTagShape(output.Members[name].Shape) {
-					od.TagsKey = output.Members[name].wire(name)
-				}
+	}
+	if output := b.model.Shapes[official.Output]; output != nil && op.Kind == ListTags {
+		for _, name := range output.sortedMembers() {
+			if b.model.isTagShape(output.Members[name].Shape) {
+				od.TagsKey = output.Members[name].wire(name)
 			}
 		}
 	}

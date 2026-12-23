@@ -88,13 +88,7 @@ var cloudHSM = &Service{
 				}
 				return nil
 			}, Record: cloudHSMRemove},
-		{Name: "DescribeBackups", Kind: List, Resource: "backup", ListRequiresWildcard: true, Accept: []string{"Filters", "Shared", "SortAscending"},
-			Check: func(input map[string]any) error {
-				if input["SortAscending"] == false {
-					return invalid("The simulator lists backups in the order in which the Region received them only; SortAscending false is not supported.")
-				}
-				return cloudHSMBackupFilters.check(input)
-			},
+		{Name: "DescribeBackups", Kind: List, Resource: "backup", ListRequiresWildcard: true, Accept: []string{"Filters", "Shared"}, Check: cloudHSMBackupFilters.check,
 			// No other account exists, so nobody shares a backup with this one.
 			Keep: func(input, document map[string]any) bool {
 				return input["Shared"] != true && cloudHSMBackupFilters.keep(input, document)
@@ -122,9 +116,9 @@ var cloudHSM = &Service{
 		"InitializeCluster verifies the certificates: SignedCert must carry the public key of ClusterCsr and chain, at the simulator time, to the self-signed root in TrustAnchor. TrustAnchor holds the root alone or a chain of at most four certificates in issuing order. RSA 2048, 3072 and 4096 (PKCS #1 v1.5 and PSS) and ECDSA P-256, P-384 and P-521 with SHA-256, SHA-384 or SHA-512 are accepted; SHA-224, which AWS also lists, is refused. The trust anchor is not stored.",
 		"AWS backs up an active cluster when an HSM is added or removed, and at least every 24 hours. Here a cluster stops at INITIALIZED, so removing an HSM from an initialized cluster, or adding one beside another, creates the backup. No periodic backup is made. A backup is READY at once and holds the cluster certificate only.",
 		"Backups age on the simulator clock. A READY backup older than the BackupRetentionPolicy of its cluster (7 to 379 days, 90 by default) becomes PENDING_DELETION, except the newest one of the cluster and one with NeverExpires. DeleteBackup and the policy leave seven days for RestoreBackup; then the backup is gone. The rules are applied when a CloudHSM request arrives in the Region. Copies and the backups of a deleted cluster have no retention policy.",
-		"CopyBackupToRegion copies a READY backup to another Region of the simulator at once, with the given tags or else those of the source. CreateCluster with SourceBackupId needs a READY backup of the same Region and the same Mode; the new cluster is INITIALIZED with the certificate of the backup.",
-		"DescribeClusters and DescribeBackups accept only the documented filter names. SortAscending false is refused. Shared true answers an empty list, and PutResourcePolicy, GetResourcePolicy and DeleteResourcePolicy return UnknownOperationException with HTTP 501, because a team has one account. ListTags refuses MaxResults and NextToken. HsmType of ModifyCluster is refused: it only moves hsm1.medium clusters.",
-		"Quotas of the user guide: 4 clusters and 6 HSMs per Region (CloudHsmInvalidRequestException). 200 backups per Region is a simulator bound.",
+		"CopyBackupToRegion copies a READY backup to another Region of the simulator at once, with the given tags or else those of the source. The copy keeps the ClusterId of its source. CreateCluster with SourceBackupId needs a READY backup of the same Region and the same Mode; the new cluster is INITIALIZED with the certificate of the backup.",
+		"DescribeClusters and DescribeBackups accept only the documented filter names. SortAscending is refused: backups are listed in the order in which the Region received them. Shared true answers an empty list, and PutResourcePolicy, GetResourcePolicy and DeleteResourcePolicy return UnknownOperationException with HTTP 501, because a team has one account. ListTags refuses MaxResults and NextToken. HsmType of ModifyCluster is refused: it only moves hsm1.medium clusters.",
+		"Quotas of the user guide: 4 clusters and 6 HSMs per Region (CloudHsmInvalidRequestException). 200 backups per Region is a simulator bound: in a full Region a new backup replaces the PENDING_DELETION one that is nearest to its deletion, and is refused if there is none.",
 	},
 }
 
@@ -337,7 +331,30 @@ func (q *request) cloudHSMBackup(tx *sql.Tx, cluster row) error {
 	if err != nil {
 		return err
 	}
-	return insertNewResource(tx, q.b.spec.resource("backup"), &backup, nil)
+	return cloudHSMStore(tx, q.b.spec.resource("backup"), &backup)
+}
+
+// cloudHSMStore stores a new backup. In a full Region it replaces the pending
+// backup that is nearest to its deletion, so that DeleteBackup makes room.
+func cloudHSMStore(tx *sql.Tx, res *Resource, backup *row) error {
+	stored, err := listRegion(tx, backup.Service, backup.Region, res.Kind)
+	if err != nil {
+		return err
+	}
+	if len(stored) >= res.liveLimit() {
+		oldest, due := -1, time.Time{}
+		for i, r := range stored {
+			if at, pending := eksTime(r.Document["DeleteTimestamp"]); pending && (oldest < 0 || at.Before(due)) {
+				oldest, due = i, at
+			}
+		}
+		if oldest >= 0 {
+			if err := deleteRow(tx, stored[oldest]); err != nil {
+				return err
+			}
+		}
+	}
+	return insertNewResource(tx, res, backup, nil)
 }
 
 // cloudHSMNew is a READY backup in a Region, with its identity.
@@ -372,7 +389,8 @@ func cloudHSMPurged(backup map[string]any, now time.Time) bool {
 }
 
 // cloudHSMAge does, at the start of every request, what AWS does to the backups
-// of a Region as time passes.
+// of a Region as time passes. A copy names the cluster of its source, but the
+// retention policy of that cluster does not manage it.
 func (q *request) cloudHSMAge() error { return q.commit(q.cloudHSMAgeBackups) }
 
 func (q *request) cloudHSMAgeBackups(tx *sql.Tx) error {
@@ -390,7 +408,7 @@ func (q *request) cloudHSMAgeBackups(tx *sql.Tx) error {
 		retention[cluster.ID] = time.Duration(days) * cloudHSMDay
 	}
 	for _, backup := range backups {
-		if cloudHSMReady(backup.Document) == nil {
+		if cloudHSMReady(backup.Document) == nil && backup.Document["SourceBackup"] == nil {
 			newest[backup.Document["ClusterId"]] = backup.ID
 		}
 	}
@@ -400,7 +418,7 @@ func (q *request) cloudHSMAgeBackups(tx *sql.Tx) error {
 		switch {
 		case cloudHSMPurged(backup.Document, now):
 			err = deleteRow(tx, backup)
-		case cloudHSMReady(backup.Document) == nil && dated && retention[cluster] > 0 && newest[cluster] != backup.ID &&
+		case cloudHSMReady(backup.Document) == nil && backup.Document["SourceBackup"] == nil && dated && retention[cluster] > 0 && newest[cluster] != backup.ID &&
 			backup.Document["NeverExpires"] != true && !now.Before(created.Add(retention[cluster])):
 			cloudHSMRetire(backup.Document, now)
 			err = updateRow(tx, backup)
@@ -427,8 +445,7 @@ func cloudHSMDeleteBackup(q *request) (map[string]any, error) {
 	return q.output(r, nil), nil
 }
 
-// cloudHSMCopy copies a backup to another Region. A copy belongs to no cluster
-// there, so no retention policy applies to it.
+// cloudHSMCopy copies a backup to another Region.
 func cloudHSMCopy(q *request) (map[string]any, error) {
 	source, _, err := q.lookup()
 	if err != nil {
@@ -446,10 +463,7 @@ func cloudHSMCopy(q *request) (map[string]any, error) {
 		tags = q.tagsFrom("TagList", given)
 	}
 	cluster := source.Document["ClusterId"]
-	if cluster == nil {
-		cluster = source.Document["SourceCluster"]
-	}
-	document := map[string]any{"CreateTimestamp": source.Document["CreateTimestamp"], "CopyTimestamp": eksStamp(q.now()), "HsmType": source.Document["HsmType"], "Mode": source.Document["Mode"],
+	document := map[string]any{"ClusterId": cluster, "CreateTimestamp": source.Document["CreateTimestamp"], "CopyTimestamp": eksStamp(q.now()), "HsmType": source.Document["HsmType"], "Mode": source.Document["Mode"],
 		"SourceRegion": q.region, "SourceBackup": source.ID, "SourceCluster": cluster, cloudHSMCertificate: source.Document[cloudHSMCertificate]}
 	backup, err := q.cloudHSMNew(region, tags, document)
 	if err != nil {
@@ -460,7 +474,7 @@ func cloudHSMCopy(q *request) (map[string]any, error) {
 			return nil, err
 		}
 	}
-	if err := q.commit(func(tx *sql.Tx) error { return insertNewResource(tx, q.resource(), &backup, nil) }); err != nil {
+	if err := q.commit(func(tx *sql.Tx) error { return cloudHSMStore(tx, q.resource(), &backup) }); err != nil {
 		return nil, err
 	}
 	return q.output(row{Kind: backup.Kind, Document: map[string]any{"DestinationBackup": document}}, nil), nil
