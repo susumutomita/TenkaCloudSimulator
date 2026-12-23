@@ -59,10 +59,6 @@ CREATE TABLE IF NOT EXISTS aws_arc_rule_controls(
  ordinal INTEGER NOT NULL, PRIMARY KEY(rule_arn, role, control_arn));
 CREATE INDEX IF NOT EXISTS aws_arc_rule_controls_control ON aws_arc_rule_controls(control_arn);`
 
-func (q *request) arcModel() bool {
-	return q.b.spec.Model == arcConfigModel || q.b.spec.Model == arcClusterModel
-}
-
 // Identifiers are documented only by the ARN pattern ^[A-Za-z0-9:.\\/_-]*$ and by
 // example ARNs of other lengths than the ones the simulator generates, so any
 // alphanumeric identifier is syntactically valid and is then looked up.
