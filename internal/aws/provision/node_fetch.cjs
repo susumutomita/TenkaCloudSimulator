@@ -22,6 +22,12 @@ const dictionary = init => {
 };
 
 const login = ({username, password}) => username || password ? `${username}${password && `:${password}`}@` : "";
+// Servers write addresses in UTF-8, and a header has each byte as a character.
+const readable = text => {
+  const bytes = Buffer.from(text, "latin1"), read = bytes.toString();
+  return Buffer.from(read).equals(bytes) ? read : text;
+};
+
 // The address as Node.js writes it. The emulator's URL encodes nothing, changes
 // the query in `href`, and joins only paths.
 const locate = (input, base) => {
@@ -598,7 +604,7 @@ const fetch = async (input, init) => {
     }
     let next;
     try {
-      next = locate(location, address.href);
+      next = locate(readable(location), address.href);
     } catch (error) {
       throw failed(error);
     }
