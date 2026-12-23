@@ -54,12 +54,13 @@ Three simulator limits keep one query or rule from holding the process: the text
 
 ## Rules and alerts
 
-The service evaluates rule groups [at regular intervals](https://docs.aws.amazon.com/prometheus/latest/userguide/AMP-Ruler.html). The simulator has no background task for them. Instead, every request that reads a workspace (`query`, `query_range`, `rules`, `alerts` and the [Grafana panel](aws-managed-grafana.md#metrics-panel)) first makes up for the evaluations that became due since the last such request, in time order, and stores what they gave. Each group is evaluated once at every multiple of its interval on the engine clock, starting with the first one after its namespace was last written; writing the file again, also unchanged, starts its groups and alerts anew.
+The service evaluates rule groups [at regular intervals](https://docs.aws.amazon.com/prometheus/latest/userguide/AMP-Ruler.html). The simulator has no background task for them. Instead, every request that reads a workspace (`query`, `query_range`, `rules`, `alerts` and the [Grafana panel](aws-managed-grafana.md#metrics-panel)) first makes up for the evaluations that became due since the last such request, in time order, and stores what they gave. `PutRuleGroupsNamespace` and `DeleteRuleGroupsNamespace` do the same before they change anything, so the old file is evaluated up to the change. A request that is cancelled meanwhile, or while it waits for another one's evaluations, stores none. Each group is evaluated once at every multiple of its interval on the engine clock, starting with the first one after its namespace was last written; writing the file again, also unchanged, starts its groups and alerts anew.
 
 - Within a group the rules run in the order of the file, and a rule reads what the rules before it have just recorded. A rule that stands before the one it reads from sees the value of the previous evaluation. AWS promises no order between groups; the simulator runs groups that are due at the same time in the order of their creation and of the file.
 - An evaluation reads the samples that are stored when it runs. A sample that is written later, with a timestamp before an evaluation that has been made, does not change it.
-- At most the newest 1,440 due evaluations of a group are made, so after a longer time without a request the recorded series have a gap and `activeAt` is not earlier.
+- At most the newest 1,440 due evaluations of a group are made, so after a longer time without a request the recorded series have a gap. Alerts end at a gap and start again with the next evaluation, so `activeAt` is not earlier.
 - The work of one request is bounded. The missed evaluations of all groups may take about three seconds of one core; when they need more, the rest is left out, also as a gap, and the request goes on with the newest evaluation of each group. For those it has the same time again, and a rule that does not fit reports health `err`. All searches for the series of the rules share the 5 seconds of a query.
+- When the engine clock goes back, a group pauses: it is evaluated again once the clock passes its last stored evaluation. What it has stored stays.
 
 A rule reports health `unknown` before its first evaluation, `ok`, or `err` with the reason in `lastError`: an expression outside the PromQL subset, `vector contains metrics with the same labelset after applying rule labels` (or `alert labels`), a label AWS would not ingest, or a limit. The other rules of the group go on. A failed evaluation records nothing and ends no alert. A number is one result without labels, as in Prometheus.
 
@@ -73,7 +74,7 @@ A team keeps the newest 50,000 recorded samples, for at most 150 days, in at mos
 
 ### Alerting rules
 
-An alert is `firing` once its series has stayed in the result for the rule's `for` duration, otherwise `pending`. Resolved alerts are not listed, and nothing is sent to an alert manager. The state of the rules of a team, mainly the labels of the active alerts, is at most 8 MiB; a rule over it reports health `err`. The `ALERTS` series that the service [makes for each alert](https://docs.aws.amazon.com/prometheus/latest/userguide/troubleshoot-rule-evaluations.html) are not recorded: read `alerts`.
+An alert is `firing` once its series has stayed in the result for the rule's `for` duration, otherwise `pending`. The duration counts up to the last evaluation that did not fail, so a `pending` alert does not fire while its rule reports `err`. Resolved alerts are not listed, and nothing is sent to an alert manager. The state of the rules of a team, mainly the labels of the active alerts, is at most 8 MiB; a rule over it reports health `err`. The `ALERTS` series that the service [makes for each alert](https://docs.aws.amazon.com/prometheus/latest/userguide/troubleshoot-rule-evaluations.html) are not recorded: read `alerts`.
 
 ## Console
 

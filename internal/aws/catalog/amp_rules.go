@@ -29,15 +29,17 @@ const (
 	ampMaxEvaluations = 1440
 	// ampRulesPerWorkspace is the documented quota of rules per workspace.
 	ampRulesPerWorkspace = 2000
-	// ampRuleWork bounds the work of one request twice, in the units of ampWork:
-	// for the missed evaluations of all groups, and for the newest of each.
-	ampRuleWork = 10_000_000
 	// ampSampleWork is the work of naming and storing one series a rule returns,
 	// without its labels, and what an evaluation without series counts as.
 	ampSampleWork = 32
 	// ampLiveBytes bounds the stored state of the rules of a team.
 	ampLiveBytes = 8 << 20
 )
+
+// ampRuleWork bounds the work of one request twice, in the units of ampWork: for
+// the missed evaluations of all groups, and for the newest of each. It is a
+// variable so tests can exercise it.
+var ampRuleWork = 10_000_000
 
 // Bounds of the recorded samples of a team, apart from those of written ones.
 // The oldest recorded samples make room for new ones; a rule that needs more
@@ -58,9 +60,11 @@ type ampLive struct {
 // ampRuleState is what a rule left at its last evaluation. An evaluation that
 // fails sets Error and keeps the series of the last one that did not. For an
 // alerting rule they are its active alerts; for a recording rule, the ones that
-// get a staleness marker when the rule stops returning them.
+// get a staleness marker when the rule stops returning them. At is the time of
+// that evaluation: a later one that failed does not show that an alert went on.
 type ampRuleState struct {
 	Error string             `json:"error,omitempty"`
+	At    int64              `json:"at,omitempty"`
 	Live  map[string]ampLive `json:"live,omitempty"`
 }
 
@@ -104,6 +108,27 @@ type ampGroup struct {
 
 func (g *ampGroup) done(at int64) { g.evaluated, g.next = at, at+g.interval }
 
+// skipTo leaves out the evaluations before at, and with them the alerts of the
+// group. It returns how much smaller the state of its rules is.
+func (g *ampGroup) skipTo(at int64) (freed int) {
+	g.next = at
+	for _, r := range g.rules {
+		freed += r.endAlerts()
+	}
+	return freed
+}
+
+// endAlerts ends the alerts of a rule when an evaluation is left out, because
+// nothing shows that they went on; the next evaluation starts them again. The
+// series of a recording rule stay, so that they can get a staleness marker.
+func (r *ampRun) endAlerts() (freed int) {
+	if r.Record == "" {
+		freed = r.state.size()
+		r.state.Live = nil
+	}
+	return freed
+}
+
 // ampRulesVersion names one upload of a rules file: a group starts again with
 // every upload, also of the same file.
 func ampRulesVersion(namespace row) string {
@@ -145,7 +170,7 @@ func (e *Engine) ampGroups(ctx context.Context, region, workspace string) (group
 		}
 		for _, g := range parsed {
 			group := &ampGroup{name: g.Name, file: ns.Name, namespace: ns.ARN, version: version, interval: g.Interval.Milliseconds(), evaluated: math.MinInt64}
-			group.next = (loaded + group.interval - 1) / group.interval * group.interval
+			group.next = (loaded/group.interval + 1) * group.interval
 			// A group counts as a rule even if it has none.
 			rules += max(len(g.Rules), 1)
 			group.overQuota = rules > ampRulesPerWorkspace
@@ -195,10 +220,16 @@ var errAmpRulesChanged = errors.New("a rules file changed during its evaluation"
 
 // ampEvaluate evaluates the rule groups of a workspace up to the engine clock,
 // stores the results and returns the groups. Every request that reads samples,
-// rules or alerts calls it first, so all of them see the same evaluations.
+// rules or alerts calls it first, so all of them see the same evaluations, and
+// so does one that changes or deletes a rules file. When ctx ends, so does the
+// wait for another request's evaluation or this one, and nothing is stored.
 func (e *Engine) ampEvaluate(ctx context.Context, arn, region, workspace string) ([]*ampGroup, []string, error) {
-	e.ampRuling.Lock()
-	defer e.ampRuling.Unlock()
+	select {
+	case e.ampRuling <- struct{}{}:
+		defer func() { <-e.ampRuling }()
+	case <-ctx.Done():
+		return nil, nil, ctx.Err()
+	}
 	for range 3 {
 		groups, warnings, err := e.ampGroups(ctx, region, workspace)
 		if err != nil {
@@ -209,6 +240,28 @@ func (e *Engine) ampEvaluate(ctx context.Context, arn, region, workspace string)
 		}
 	}
 	return nil, nil, &ampError{503, "unavailable", "The rules files changed while they were evaluated; repeat the request."}
+}
+
+// ampRulesDue has the due evaluations made by the rules file a request is about
+// to change or delete.
+func ampRulesDue(q *request, _ row, workspace *row) error {
+	q.ampStarted = q.now()
+	_, _, err := q.e.ampEvaluate(q.ctx, workspace.ARN, q.region, workspace.ID)
+	return err
+}
+
+// ampRulesWritten dates a new version of a rules file so that every time an
+// evaluation is due belongs to one version: up to the last evaluation of the
+// former one, also when another request made it, and from then on to this one.
+func ampRulesWritten(q *request, tx *sql.Tx, r *row) error {
+	var last int64
+	if err := tx.QueryRowContext(q.ctx, "SELECT coalesce(max(evaluated_ms),0) FROM aws_amp_rule_groups WHERE namespace=?", r.ARN).Scan(&last); err != nil {
+		return err
+	}
+	// After the clock went back, the last evaluation is in its future.
+	at := max(q.ampStarted.UnixMilli(), min(last, q.now().UnixMilli()))
+	r.Document["modifiedAt"] = time.UnixMilli(at).UTC().Format(time.RFC3339Nano)
+	return nil
 }
 
 // ampPass evaluates the due groups of one workspace in memory. No database
@@ -238,7 +291,9 @@ func (e *Engine) ampAdvance(ctx context.Context, arn, region, workspace string, 
 	first := p.now
 	for _, g := range groups {
 		g.last = p.now / g.interval * g.interval
-		g.next = max(g.next, g.last-(ampMaxEvaluations-1)*g.interval)
+		if oldest := g.last - (ampMaxEvaluations-1)*g.interval; g.next < oldest {
+			g.skipTo(oldest)
+		}
 		if !g.overQuota && g.next <= g.last {
 			p.groups = append(p.groups, g)
 			first = min(first, g.next)
@@ -348,7 +403,7 @@ func (p *ampPass) evaluate(ctx context.Context) error {
 		if g.next == g.last {
 			budget = &newest
 		} else if missed <= 0 {
-			g.next = g.last
+			p.live -= g.skipTo(g.last)
 			continue
 		}
 		*budget -= ampSampleWork
@@ -356,7 +411,7 @@ func (p *ampPass) evaluate(ctx context.Context) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if err := p.run(ctx, r, g.next, budget); err != nil {
+			if err := p.run(ctx, g, r, budget); err != nil {
 				return err
 			}
 		}
@@ -364,16 +419,22 @@ func (p *ampPass) evaluate(ctx context.Context) error {
 	}
 }
 
-// run evaluates one rule at one time and takes its work from budget. The error
-// it returns ends the request; a rule that fails has the reason in its state.
-func (p *ampPass) run(ctx context.Context, r *ampRun, at int64, budget *int) error {
+// run makes the next evaluation of a rule of g and takes its work from budget.
+// The error it returns ends the request; a rule that fails has the reason in its
+// state.
+func (p *ampPass) run(ctx context.Context, g *ampGroup, r *ampRun, budget *int) error {
+	at := g.next
 	live, fresh, err := p.result(r, at, budget)
 	if err != nil {
 		r.state.fail(err.Error())
+		if err == errAmpRuleWork && at < g.last {
+			// The rule did not fail: a missed evaluation is left out.
+			p.live -= r.endAlerts()
+		}
 		return nil
 	}
 	before := r.state.Live
-	r.state = ampRuleState{Live: live}
+	r.state = ampRuleState{At: at, Live: live}
 	if r.Record == "" {
 		return nil
 	}
@@ -635,7 +696,7 @@ func (e *Engine) ampRules(ctx context.Context, arn, region, workspace string, al
 				view["health"] = "err"
 			}
 			if r.Record == "" {
-				active, state, err := r.alerts(g.evaluated)
+				active, state, err := r.alerts()
 				if err != nil {
 					return nil, err
 				}
@@ -661,11 +722,11 @@ func (e *Engine) ampRules(ctx context.Context, arn, region, workspace string, al
 
 // alerts lists the active alerts of an alerting rule, sorted by labels, and
 // gives the state of the rule.
-func (r *ampRun) alerts(evaluated int64) (active []any, state string, err error) {
+func (r *ampRun) alerts() (active []any, state string, err error) {
 	active, state = []any{}, "inactive"
 	for _, key := range slices.Sorted(maps.Keys(r.state.Live)) {
 		alert, own := r.state.Live[key], "pending"
-		if evaluated-alert.Since >= r.For.Milliseconds() {
+		if r.state.At-alert.Since >= r.For.Milliseconds() {
 			own = "firing"
 		}
 		if state != "firing" {

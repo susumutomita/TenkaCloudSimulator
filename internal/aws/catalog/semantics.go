@@ -80,6 +80,9 @@ type request struct {
 	dryRun bool
 	// filters are the parsed Filters of an EC2 Describe request.
 	filters []ec2Filter
+	// ampStarted is when a request that writes a Prometheus rules file began to
+	// have the due rules evaluated.
+	ampStarted time.Time
 }
 
 func (q *request) execute() (map[string]any, error) {

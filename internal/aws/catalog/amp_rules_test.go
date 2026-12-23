@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -127,5 +129,171 @@ func TestManagedPrometheusRecordingRulesAndRanges(t *testing.T) {
 	expect(t, h.rest("amp", "DELETE", "/workspaces/"+id, nil), 202, "")
 	if left := ampCount(t, h, "aws_amp_recorded_series") + ampCount(t, h, "aws_amp_recorded_samples") + ampCount(t, h, "aws_amp_rule_groups"); left != 0 {
 		t.Fatal(left, "rows survived the workspace")
+	}
+}
+
+// ampRuler is a workspace, made at noon, whose rules file is called ops.
+type ampRuler struct {
+	*harness
+	base string
+}
+
+func newAmpRuler(t *testing.T, rules string) *ampRuler {
+	t.Helper()
+	r := &ampRuler{harness: newHarness(t, managedPrometheus)}
+	r.at(0)
+	r.base = "/workspaces/" + ampWorkspaceID(t, r.harness, "us-east-1")
+	expect(t, r.rest("amp", "POST", r.base+"/rulegroupsnamespaces", map[string]any{"name": "ops", "data": ampB64(rules)}), 202, "")
+	return r
+}
+
+func (r *ampRuler) at(minute int) {
+	r.now = time.Date(2026, 11, 6, 12, minute, 0, 0, time.UTC)
+}
+
+// write stores one value a minute, starting at 12:01.
+func (r *ampRuler) write(metric, instance string, values ...float64) {
+	r.t.Helper()
+	var points [][2]float64
+	for i, v := range values {
+		points = append(points, [2]float64{v, float64(time.Date(2026, 11, 6, 12, i+1, 0, 0, time.UTC).UnixMilli())})
+	}
+	expect(r.t, r.ampWrite("us-east-1", strings.TrimPrefix(r.base, "/workspaces/"), ampWriteRequest(ampTestSeries{[][2]string{{"__name__", metric}, {"instance", instance}}, points})), 200, "")
+}
+
+func (r *ampRuler) shows(path string, wants ...string) {
+	r.t.Helper()
+	got := r.ampData("us-east-1", "GET", r.base+"/api/v1/"+path, nil, nil)
+	for _, want := range wants {
+		if got.status != http.StatusOK || !strings.Contains(got.raw, want) {
+			r.t.Fatalf("want %s\n got %d %s", want, got.status, got.raw)
+		}
+	}
+}
+
+func TestManagedPrometheusRulesFileChangeKeepsDueEvaluations(t *testing.T) {
+	const file = "groups: [{name: g, rules: [{record: copy, expr: %s}]}]"
+	r := newAmpRuler(t, fmt.Sprintf(file, "load"))
+	ops := r.base + "/rulegroupsnamespaces/ops"
+	put := func(expr string) reply {
+		return r.rest("amp", "PUT", ops, map[string]any{"data": ampB64(fmt.Sprintf(file, expr))})
+	}
+	r.at(5)
+	r.write("load", "a", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+	r.at(10)
+	r.policy.deny["aps:PutRuleGroupsNamespace"] = true
+	expect(t, put("load * 2"), 403, "AccessDeniedException")
+	if n := ampCount(t, r.harness, "aws_amp_recorded_samples"); n != 0 {
+		t.Fatal("a refused request evaluated the rules:", n)
+	}
+	delete(r.policy.deny, "aps:PutRuleGroupsNamespace")
+	expect(t, put("load * 2"), 202, "")
+	r.at(12)
+	expect(t, r.rest("amp", "DELETE", ops, nil), 202, "")
+	var points []string
+	for i, v := range []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 22, 24} {
+		points = append(points, fmt.Sprintf(`[%d,"%d"]`, time.Date(2026, 11, 6, 12, i+1, 0, 0, time.UTC).Unix(), v))
+	}
+	r.shows("query_range?query=copy&start=2026-11-06T12:00:00Z&end=2026-11-06T12:12:00Z&step=60", `"values":[`+strings.Join(points, ",")+`]`)
+
+	// The clock runs during the requests, so that an evaluation comes due before,
+	// during and after the one a change starts with: each is made exactly once.
+	r = newAmpRuler(t, fmt.Sprintf(file, "0"))
+	ops = r.base + "/rulegroupsnamespaces/ops"
+	r.engine.cfg.Now = func() time.Time { r.now = r.now.Add(7 * time.Second); return r.now }
+	for i := 1; i < 9; i++ {
+		r.at(3 * i)
+		r.now = r.now.Add(-time.Duration(i) * 7 * time.Second)
+		expect(t, put(fmt.Sprint(i)), 202, "")
+		if got := r.ampData("us-east-1", "GET", r.base+"/api/v1/rules", nil, nil); strings.Contains(got.raw, "duplicate sample") {
+			t.Fatalf("change %d: both files were evaluated at one time: %s", i, got.raw)
+		}
+		r.at(3*i + 1)
+		r.shows("rules", `"health":"ok"`)
+		if n := ampCount(t, r.harness, "aws_amp_recorded_samples"); n != 3*i+1 {
+			t.Fatalf("change %d: %d samples after %d minutes", i, n, 3*i+1)
+		}
+	}
+}
+
+func TestManagedPrometheusAlertTimes(t *testing.T) {
+	r := newAmpRuler(t, `groups:
+  - name: g
+    rules:
+      - {alert: Down, expr: up == 0, for: 5m, labels: {instance: ""}}
+      - {alert: Broken, expr: door == 0, for: 1m}
+`)
+	r.at(1)
+	r.write("up", "a", 0, 0, 0, 0, 0, 0, 0, 0, 0)
+	r.write("up", "b", 1, 1, 0, 0, 0, 0, 0, 0, 1)
+	r.write("door", "a", 0, 0, 1, 0)
+	alert := func(name, instance, state, since string) string {
+		return `{"activeAt":"2026-11-06T12:` + since + `:00Z","annotations":{},"labels":{"alertname":"` + name + `"` + instance + `},"state":"` + state + `"`
+	}
+	r.at(2)
+	r.shows("alerts", alert("Down", "", "pending", "01"), alert("Broken", `,"instance":"a"`, "firing", "01"))
+	// After a break at 12:03 the alert starts again.
+	r.at(4)
+	r.shows("alerts", alert("Broken", `,"instance":"a"`, "pending", "04"))
+	// With both targets down every evaluation fails, and the alert waits.
+	r.at(8)
+	r.shows("rules", alert("Down", "", "pending", "01"), "same labelset after applying alert labels", `"lastEvaluation":"2026-11-06T12:08:00Z"`)
+	r.at(9)
+	r.shows("alerts", alert("Down", "", "firing", "01"))
+
+	// An alert does not outlast evaluations that are left out, because there are
+	// more than 1,440 or because they are too much work for one request.
+	r = newAmpRuler(t, "groups: [{name: g, rules: [{alert: Always, expr: 1}]}]")
+	r.at(1)
+	r.shows("alerts", `"activeAt":"2026-11-06T12:01:00Z"`)
+	r.at(2 * 1440)
+	r.shows("alerts", `"activeAt":"2026-11-07T12:01:00Z"`)
+	work := ampRuleWork
+	t.Cleanup(func() { ampRuleWork = work })
+	ampRuleWork = 150
+	r.at(2*1440 + 3)
+	r.shows("alerts", `"activeAt":"2026-11-08T12:03:00Z"`)
+	r.at(2*1440 + 50)
+	r.shows("alerts", `"activeAt":"2026-11-08T12:50:00Z"`)
+}
+
+// ampEnding is a context that ends once it was asked left times whether it has.
+type ampEnding struct {
+	context.Context
+	left int
+}
+
+func (c *ampEnding) Err() error {
+	if c.left--; c.left < 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+func TestManagedPrometheusCancelledEvaluationStoresNothing(t *testing.T) {
+	r := newAmpRuler(t, "groups: [{name: g, rules: [{record: one, expr: 1}, {record: two, expr: one}]}]")
+	r.at(2)
+	arn := r.rest("amp", "GET", r.base, nil).body["workspace"].(map[string]any)["arn"].(string)
+	evaluate := func(ctx context.Context) error {
+		_, _, err := r.engine.ampEvaluate(ctx, arn, "us-east-1", strings.TrimPrefix(r.base, "/workspaces/"))
+		if stored := ampCount(t, r.harness, "aws_amp_rule_groups") + ampCount(t, r.harness, "aws_amp_recorded_samples"); err != nil && stored != 0 {
+			t.Fatal(stored, "rows after", err)
+		}
+		return err
+	}
+	// Another request evaluates and does not end; this one stops waiting.
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	r.engine.ampRuling <- struct{}{}
+	if err := evaluate(ended); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	<-r.engine.ampRuling
+	checks := 0
+	for checks < 1000 && evaluate(&ampEnding{context.Background(), checks}) != nil {
+		checks++
+	}
+	if n := ampCount(t, r.harness, "aws_amp_recorded_samples"); checks < 5 || n != 4 {
+		t.Fatal(checks, "places to stop,", n, "samples")
 	}
 }

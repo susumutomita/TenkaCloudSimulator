@@ -58,7 +58,8 @@ type Op struct {
 	Patch func(previous, document map[string]any) error
 	// Guard refuses a caller IAM already authorized, by permissions another
 	// service keeps on the resource. It runs on the row a Read, Update or
-	// Delete resolved, before anything about it is disclosed or changed.
+	// Delete resolved, before anything about it is disclosed or changed and
+	// outside a transaction, so it may also store what is due until then.
 	Guard func(q *request, target row, parent *row) error
 	// Action is the documented IAM action when it differs from the
 	// operation name (for example budgets:ModifyBudget for CreateBudget).
