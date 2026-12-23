@@ -1,0 +1,317 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+import test from 'node:test';
+import {build} from 'esbuild';
+import {serviceAvailable} from '../src/console-navigation.mjs';
+import {EMULATOR_COLUMNS, InvalidList, capabilitiesForOperator, compareResources, emulatorHint, emulatorList, matchesResource, readEmulatorResources, resourceText, statusKind} from '../src/emulator-resources.mjs';
+import {mountConsole} from './mounted-console.mjs';
+
+const require = createRequire(import.meta.url);
+const {outputFiles} = await build({
+  absWorkingDir: fileURLToPath(new URL('..', import.meta.url)),
+  entryPoints: ['src/emulator-resources.jsx'], bundle: true, platform: 'node', format: 'cjs', write: false,
+  loader: {'.css': 'empty'}, external: ['react', 'react-dom', 'react/jsx-runtime'], define: {'process.env.NODE_ENV': '"production"'},
+});
+const module = {exports: {}};
+Function('require', 'module', 'exports', outputFiles[0].text)(require, module, module.exports);
+const {createElement} = require('react'), {renderToStaticMarkup} = require('react-dom/server');
+
+const delegated = {emulatorResources: {
+  cloudformation: 'all', lambda: 'all', dynamodb: 'all', 'cognito-idp': 'all', s3: 'all', iam: 'all', logs: 'all', states: 'all', codebuild: 'part',
+}};
+const operator = 'simulator-admin';
+
+test('a delegated service shows the list of the AWS Emulator on its own page', () => {
+  const pages = {cfn: 'cloudformation', lambda: 'lambda', dynamodb: 'dynamodb', 'cognito-idp': 'cognito-idp', s3: 's3', iam: 'iam', logs: 'logs'};
+  for (const [page, service] of Object.entries(pages)) {
+    const view = emulatorList(delegated, page);
+    assert.equal(view.service, service);
+    assert.equal(view.partial, false);
+    for (const column of view.columns) assert.equal(EMULATOR_COLUMNS[column].length, 2);
+  }
+  assert.equal(emulatorList(delegated, 'catalog', 'stepfunctions').service, 'states');
+  assert.equal(emulatorList(delegated, 'catalog', 'codebuild').partial, true);
+});
+
+test('every other page keeps the view of the simulator', () => {
+  for (const [capabilities, page, model] of [
+    [null, 'lambda'], [{}, 'lambda'], [{emulatorResources: {s3: 'all'}}, 'lambda'], [{emulatorResources: {lambda: true}}, 'lambda'],
+    [delegated, 'kms'], [delegated, 'catalog'], [delegated, 'catalog', 'glue'], [delegated, 'codebuild'],
+  ]) assert.equal(emulatorList(capabilities, page, model), null);
+});
+
+test('only the operator outside a session scope keeps the delegated lists', () => {
+  const scoped = {...delegated, consoleScope: {region: 'us-east-1'}};
+  assert.equal(capabilitiesForOperator(delegated, operator), delegated);
+  assert.deepEqual(capabilitiesForOperator({services: {}, ...delegated}, 'reader'), {services: {}});
+  assert.deepEqual(capabilitiesForOperator(scoped, operator), {consoleScope: scoped.consoleScope});
+  for (const other of [null, {services: {}}]) assert.equal(capabilitiesForOperator(other, 'reader'), other);
+});
+
+test('delegated user pools make the Cognito page available', () => {
+  assert.equal(serviceAvailable('cognito-idp', {services: {}}), false);
+  assert.equal(serviceAvailable('cognito-idp', {services: {}, ...delegated}), true);
+  assert.equal(serviceAvailable('cognito-idp', {services: {}, emulatorResources: {'cognito-idp': 'part'}}), false);
+});
+
+test('a list is read for one service and Region, and an answer about another one is refused', async () => {
+  const answers = body => async (path, {signal}) => {
+    assert.equal(path, '/_simulator/v1/emulator-resources/lambda?region=us-west-2');
+    assert.ok(signal);
+    return {json: async () => body};
+  };
+  const good = {Service: 'lambda', Region: 'us-west-2', Items: [{name: 'lend'}], Truncated: true};
+  const read = body => readEmulatorResources(answers(body), 'lambda', 'us-west-2', new AbortController().signal);
+  assert.deepEqual(await read(good), {items: [{name: 'lend'}], truncated: true});
+  for (const change of [{Service: 's3'}, {Region: 'us-east-1'}, {Items: null}, {Items: [{}]}, {Items: [{name: ''}]}, {Items: [{name: 7}]}, {Truncated: undefined}]) {
+    await assert.rejects(read({...good, ...change}), InvalidList);
+  }
+  await assert.rejects(read(null), InvalidList);
+});
+
+test('values read as an operator expects them', () => {
+  assert.equal(resourceText('retention', 0, 'en-US'), 'Never expire');
+  assert.deepEqual([1, 2].map(days => resourceText('retention', days, 'en-US')), ['1 day', '2 days']);
+  assert.equal(resourceText('retention', 30, 'ja-JP'), '30日');
+  assert.equal(resourceText('timeout', 30, 'en-US'), '30 s');
+  assert.equal(resourceText('memory', 256, 'en-US'), '256 MB');
+  assert.equal(resourceText('bytes', 0, 'en-US'), '0');
+  assert.equal(resourceText('items', 1234567, 'en-US'), '1,234,567');
+  for (const value of ['', null, undefined]) assert.equal(resourceText('description', value, 'en-US'), '—');
+  assert.equal(resourceText('created', '', 'en-US'), '—');
+  assert.equal(resourceText('modified', 'not a date', 'en-US'), 'not a date');
+  assert.notEqual(resourceText('created', '2026-12-01T00:00:00Z', 'en-US'), '2026-12-01T00:00:00Z');
+  for (const [status, kind] of [['CREATE_COMPLETE', 'success'], ['ACTIVE', 'success'], ['UPDATE_ROLLBACK_COMPLETE', 'error'], ['DELETE_FAILED', 'error'],
+    ['UPDATE_IN_PROGRESS', 'in-progress'], ['UPDATE_COMPLETE_CLEANUP_IN_PROGRESS', 'in-progress'], ['CREATING', 'in-progress'], ['UPDATING', 'in-progress'], ['DELETING', 'in-progress'], ['ARCHIVED', 'info'], ['INCOMPLETE', 'pending']]) {
+    assert.equal(statusKind(status), kind, status);
+  }
+});
+
+test('rows sort by number, instant and text, with missing values first', () => {
+  const sorted = (column, ...values) => values.map(value => ({[column]: value})).sort((a, b) => compareResources(column, a, b)).map(item => item[column]);
+  assert.deepEqual(sorted('items', 10, 9, null, 0), [null, 0, 9, 10]);
+  assert.deepEqual(sorted('name', 'b', 'a', 'B'), ['a', 'b', 'B']);
+  const [early, later, last] = ['2026-12-01T09:00:00.000+09:00', '2026-12-01T00:00:00.5Z', '2026-12-01T01:00:00Z'];
+  for (const column of ['created', 'modified']) assert.deepEqual(sorted(column, last, 'soon', later, '', early), ['', 'soon', early, later, last]);
+});
+
+test('search finds the text in the table and the value behind it', () => {
+  const view = emulatorList({emulatorResources: {logs: 'all', lambda: 'all'}}, 'logs'), group = {name: '/desk', retention: 0, bytes: 1234567, created: '2026-12-01T00:00:00Z'};
+  for (const [words, locale] of [['never', 'en-US'], ['失効しない', 'ja-JP'], ['1,234', 'en-US'], ['1234', 'en-US'], ['2026-12-01t00', 'ja-JP'], ['/desk', 'ja-JP']]) {
+    assert.equal(matchesResource(view, group, words, locale), true, words);
+  }
+  for (const [words, locale] of [['never', 'ja-JP'], ['30', 'en-US']]) assert.equal(matchesResource(view, group, words, locale), false, words);
+  assert.equal(matchesResource(emulatorList(delegated, 'lambda'), {name: 'lend', timeout: 30}, '30秒', 'ja-JP'), true);
+  assert.equal(matchesResource(view, {...group, arn: 'hidden'}, 'hidden', 'en-US'), false);
+});
+
+test('the service menu describes a delegated service by its list', () => {
+  assert.deepEqual(emulatorHint(delegated, 'cognito-idp'), ['User pools in the AWS Emulator (read-only)', 'AWS Emulator のユーザープール（読み取り専用）']);
+  assert.equal(emulatorHint(delegated, 'kms'), null);
+});
+
+const render = (view, label) => renderToStaticMarkup(createElement(module.exports.default, {
+  view, label, region: 'us-east-1', request: () => assert.fail('no request while rendering'),
+}));
+
+test('the page names its owner and offers no change', () => {
+  const page = render(emulatorList(delegated, 'lambda'), 'Lambda');
+  assert.match(page, /Lambda · Functions/);
+  assert.match(page, /The AWS Emulator owns this service/);
+  assert.match(page, /Loading resources/);
+  assert.doesNotMatch(page, /Create|Delete|has no resources|page below|Region/);
+  const part = render(emulatorList(delegated, 'catalog', 'codebuild'), 'CodeBuild');
+  assert.match(part, /CodeBuild · Build projects/);
+  assert.match(part, /The page below belongs to the simulator and does not show them/);
+  assert.doesNotMatch(part, /owns this service/);
+  for (const name of ['Next page of ', 'Previous page of ', '']) assert.match(part, new RegExp('aria-label="' + name + 'CodeBuild · Build projects"'));
+  assert.match(render(emulatorList(delegated, 's3'), 'S3'), /shows every Region/);
+  assert.match(render(emulatorList(delegated, 'iam'), 'IAM'), /the same in every Region/);
+});
+
+// The remaining tests open the whole console and count what it asks for.
+const lists = '/_simulator/v1/emulator-resources/';
+const answerOf = (path, items, truncated = false) => {
+  const url = new URL(path, 'http://localhost');
+  return {Service: url.pathname.slice(lists.length), Region: url.searchParams.get('region'), Items: items, Truncated: truncated};
+};
+const paths = opened => opened.requests.map(it => it.path);
+const ownTable = opened => opened.find('table', props => props.ariaLabels?.tableLabel?.includes(' · '));
+const names = opened => ownTable(opened).props.items.map(item => item.name);
+const button = (opened, label) => opened.find('button', (props, it) => opened.text(it).trim() === label || props.ariaLabel === label || props['aria-label'] === label);
+const press = async (opened, label) => { button(opened, label).props.onClick(); await opened.settle(); };
+const chooseUtility = async (opened, title, id) => {
+  opened.find('top-navigation').props.utilities.find(it => it.title === title).onItemClick({detail: {id}});
+  await opened.settle();
+};
+const held = () => { let open; const answer = new Promise(resolve => { open = resolve; }); return {answer, open}; };
+const services = {lambda: {console: true}, s3: {console: true}};
+
+for (const [end, late] of [['answer', path => answerOf(path, [{name: 'old'}])], ['failure', () => [502, {error: 'late'}]]]) test('a late ' + end + ' does not replace a newer list', async () => {
+  const slow = held(), answers = [slow.answer];
+  const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/lambda', answer: path => answers.shift() ?? answerOf(path, [{name: 'new'}])});
+  await press(opened, 'Refresh the list');
+  assert.deepEqual(names(opened), ['new']);
+  slow.open(late(paths(opened)[0]));
+  await opened.settle();
+  assert.deepEqual(names(opened), ['new']);
+  assert.deepEqual(paths(opened), Array(2).fill(lists + 'lambda?region=us-east-1'));
+  assert.deepEqual(opened.requests.map(it => it.options.signal.aborted), [true, false]);
+});
+
+test('a change of the Region or service reads one new list and drops the old answer', async () => {
+  const slow = held(), answers = [slow.answer];
+  const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/lambda', answer: path => answers.shift() ?? answerOf(path, [{name: path}])});
+  const search = () => ownTable(opened).props.filter.props;
+  search().onChange({detail: {filteringText: 'desk'}});
+  await chooseUtility(opened, 'Region', 'us-west-2');
+  assert.equal(search().filteringText, '');
+  slow.open(answerOf(paths(opened)[0], [{name: 'old'}]));
+  await opened.settle();
+  assert.deepEqual(names(opened), [lists + 'lambda?region=us-west-2']);
+  search().onChange({detail: {filteringText: 'lambda'}});
+  opened.location.hash = '#/dynamodb';
+  await opened.settle();
+  assert.equal(search().filteringText, '');
+  assert.deepEqual(names(opened), [lists + 'dynamodb?region=us-west-2']);
+  assert.deepEqual(paths(opened), ['lambda?region=us-east-1', 'lambda?region=us-west-2', 'dynamodb?region=us-west-2'].map(it => lists + it));
+  assert.deepEqual(opened.requests.map(it => it.options.signal.aborted), [true, true, false]);
+});
+
+for (const [locale, words] of [
+  ['en', {again: 'Try again', failed: 'Could not read the AWS Emulator', invalid: 'The simulator returned an invalid list.', refresh: 'Refresh the list', empty: 'The AWS Emulator has no resources of this kind.'}],
+  ['ja', {again: '再試行', failed: 'AWS Emulator から読み込めませんでした', invalid: 'シミュレーターが返した一覧の形式が正しくありません。', refresh: '一覧を更新', empty: 'AWS Emulator に、この種類のリソースはありません。'}],
+]) {
+  test('a failed read shows its reason until another one succeeds (' + locale + ')', async () => {
+    const answers = [[502, {error: 'The AWS Emulator did not answer.'}], {}, null];
+    const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/s3', locale, answer: path => answers.shift() ?? answerOf(path, [])});
+    const shown = () => opened.text(ownTable(opened).props.empty);
+    assert.ok(shown().includes('The AWS Emulator did not answer.') && opened.find('alert', props => props.header === words.failed), shown());
+    await press(opened, words.again);
+    assert.ok(shown().includes(words.invalid), shown());
+    await press(opened, words.refresh);
+    assert.equal(shown().trim(), words.empty);
+    assert.deepEqual(paths(opened), Array(3).fill(lists + 's3?region=us-east-1'));
+  });
+}
+
+test('a filter covers every page and a limited list says so', async () => {
+  const items = Array.from({length: 45}, (_, index) => ({name: 'desk-' + String(index).padStart(2, '0'), timeout: index === 7 ? 90 : 3}));
+  const answers = [items, items.slice(0, 21)];
+  const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/lambda', answer: path => answerOf(path, answers.shift(), true)});
+  const filter = () => ownTable(opened).props.filter.props;
+  assert.equal(names(opened).length, 20);
+  assert.match(opened.text(ownTable(opened).props.header), /Only the first 45 resources are shown/);
+  const pagination = ownTable(opened).props.pagination.props;
+  assert.equal(pagination.pagesCount, 3);
+  pagination.onChange({detail: {currentPageIndex: 3}});
+  assert.deepEqual(names(opened), items.slice(40).map(item => item.name));
+  ownTable(opened).props.onSortingChange({detail: {sortingColumn: {sortingField: 'timeout'}, isDescending: true}});
+  assert.equal(names(opened).length, 5);
+  filter().onChange({detail: {filteringText: '3 s'}});
+  assert.equal(filter().countText, '44 matches');
+  assert.equal(names(opened)[0], 'desk-00');
+  filter().onChange({detail: {filteringText: '90 s'}});
+  assert.equal(filter().countText, '1 match');
+  assert.deepEqual(names(opened), ['desk-07']);
+  filter().onChange({detail: {filteringText: ''}});
+  assert.equal(names(opened)[0], 'desk-07');
+  ownTable(opened).props.pagination.props.onChange({detail: {currentPageIndex: 3}});
+  await press(opened, 'Refresh the list');
+  assert.equal(names(opened).length, 1);
+  assert.equal(opened.requests.length, 2);
+});
+
+test('an exercise identity gets the pages of the simulator, and the operator the lists again', async () => {
+  const opened = await mountConsole({capabilities: {services, identitySelection: true, ...delegated}, hash: '#/cognito-idp', answer: path => path.startsWith(lists) ? answerOf(path, [{name: 'readers', id: 'us-east-1_a'}]) : [403, {message: 'denied'}]});
+  const become = async principal => {
+    await chooseUtility(opened, 'Account', 'identity');
+    opened.find('input', props => props.autoFocus).props.onChange({detail: {value: principal}});
+    opened.nodes();
+    await press(opened, 'Choose identity');
+  };
+  const link = () => opened.find('side-navigation').props.items.find(item => item.href === '#/cognito-idp')?.text;
+  const menu = async () => {
+    await press(opened, 'Services');
+    const entry = opened.nodes().find(it => it.type === 'button' && it.props['aria-label'] === 'Lambda');
+    await press(opened, 'Services');
+    return opened.text(entry);
+  };
+  assert.deepEqual(names(opened), ['readers']);
+  assert.equal(link(), 'User pools');
+  assert.match(await menu(), /Functions in the AWS Emulator \(read-only\)/);
+  await become('reader');
+  assert.equal(ownTable(opened), undefined);
+  assert.equal(opened.find('CognitoPasswordConsole'), undefined);
+  assert.equal(link(), 'Application user');
+  assert.match(await menu(), /Run functions/);
+  await become(operator);
+  assert.deepEqual(names(opened), ['readers']);
+  assert.deepEqual(paths(opened).filter(path => path.startsWith(lists)), Array(2).fill(lists + 'cognito-idp?region=us-east-1'));
+});
+
+const resource = (kind, list, items, wire) => ({kind, arnMember: 'arn', nameMember: 'name', arnWire: 'arn', nameWire: 'name', limit: 100,
+  operations: {list: {name: list, method: 'POST', uri: '/', members: [], inputToken: 'nextToken', outputToken: 'nextToken', ...wire, items}}});
+const described = (model, title, targetPrefix, resources) => ({model, title, protocol: 'json', jsonVersion: '1.1', targetPrefix, signingName: model, account: '000000000000',
+  operations: resources.map(it => it.operations.list.name), officialOperations: 9, issues: [], bounds: [], inputShapes: {}, source: {package: 'botocore', version: '1', file: '', license: ''}, resources});
+const catalog = [
+  described('glue', 'AWS Glue', 'Glue', [resource('database', 'GetDatabases', 'items')]),
+  described('stepfunctions', 'AWS Step Functions', 'AWSStepFunctions', [resource('stateMachine', 'ListStateMachines', 'items')]),
+  described('codebuild', 'AWS CodeBuild', 'CodeBuild', [resource('project', 'ListProjects', 'items'), resource('reportGroup', 'ListReportGroups', 'items')]),
+];
+const openCatalog = share => mountConsole({
+  capabilities: {services: {catalog: {descriptors: '/descriptors', services: []}}, emulatorResources: {states: 'all', codebuild: share}}, hash: '#/catalog',
+  answer: path => path === '/descriptors' ? {services: catalog} : path.startsWith(lists) ? answerOf(path, [{name: 'bind', arn: 'arn:bind'}]) : {items: [{name: 'own', arn: 'arn:own'}], nextToken: 'more'},
+});
+const calls = opened => opened.requests.map(it => new Headers(it.options.headers).get('X-Amz-Target') ?? it.path).filter(it => it !== '/descriptors');
+const select = async (opened, value) => {
+  opened.find('select', props => props.options?.some(it => it.value === value)).props.onChange({detail: {selectedOption: {value}}});
+  await opened.settle();
+};
+
+// React keeps the picker, and the focus in it, while its place stays the same.
+const pickerIsFirst = opened => {
+  const [first] = opened.find('content-layout').props.children.flatMap(it => it?.props?.children ?? []);
+  assert.equal(first.props.label, 'Catalog service');
+};
+
+test('the catalog asks only the owner of the selected service', async () => {
+  const opened = await openCatalog('all');
+  assert.deepEqual(calls(opened), ['Glue.GetDatabases']);
+  assert.equal(ownTable(opened), undefined);
+  for (const [model, own] of [['stepfunctions', 'states'], ['codebuild', 'codebuild']]) {
+    opened.requests.length = 0;
+    await select(opened, model);
+    assert.deepEqual(calls(opened), [lists + own + '?region=us-east-1']);
+    assert.deepEqual(names(opened), ['bind']);
+    assert.equal(opened.nodes().filter(it => it.type === 'table').length, 1);
+    pickerIsFirst(opened);
+    assert.equal(ownTable(opened).props.filter.props.filteringText, '');
+    ownTable(opened).props.filter.props.onChange({detail: {filteringText: 'bind'}});
+  }
+  opened.requests.length = 0;
+  await select(opened, 'glue');
+  assert.deepEqual(calls(opened), ['Glue.GetDatabases']);
+  assert.equal(ownTable(opened), undefined);
+});
+
+test('delegated build projects stay above the view of the simulator while it changes', async () => {
+  const opened = await openCatalog('part');
+  await select(opened, 'codebuild');
+  assert.deepEqual(calls(opened).slice(1).sort(), ['CodeBuild.ListProjects', lists + 'codebuild?region=us-east-1'].sort());
+  const [own, native] = opened.nodes().filter(it => it.type === 'table');
+  assert.deepEqual([own, native].map(it => it.props.items[0].name), ['bind', 'own']);
+  pickerIsFirst(opened);
+  assert.deepEqual([own, native].map(it => it.props.pagination.props.ariaLabels.paginationLabel), ['CodeBuild · Build projects', 'Projects']);
+  own.props.filter.props.onChange({detail: {filteringText: 'bin'}});
+  opened.requests.length = 0;
+  opened.find('tabs').props.onChange({detail: {activeTabId: 'reportGroup'}});
+  await opened.settle();
+  assert.deepEqual(calls(opened), ['CodeBuild.ListReportGroups']);
+  assert.equal(ownTable(opened).props.filter.props.filteringText, 'bin');
+  opened.requests.length = 0;
+  await chooseUtility(opened, 'Region', 'us-west-2');
+  assert.deepEqual(calls(opened), ['Glue.GetDatabases']);
+  assert.equal(ownTable(opened), undefined);
+});

@@ -1,0 +1,84 @@
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import Alert from '@cloudscape-design/components/alert';
+import Box from '@cloudscape-design/components/box';
+import Button from '@cloudscape-design/components/button';
+import Header from '@cloudscape-design/components/header';
+import Pagination from '@cloudscape-design/components/pagination';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import StatusIndicator from '@cloudscape-design/components/status-indicator';
+import Table from '@cloudscape-design/components/table';
+import TextFilter from '@cloudscape-design/components/text-filter';
+import {useLocale} from './i18n.jsx';
+import {EMULATOR_COLUMNS, InvalidList, compareResources, matchesResource, readEmulatorResources, resourceText, statusKind} from './emulator-resources.mjs';
+
+const pageSize = 20;
+const loading = Object.freeze({items: [], truncated: false, busy: true, error: null});
+
+// EmulatorResources shows what the AWS Emulator keeps for one delegated
+// service. It has no control that changes a resource.
+export default function EmulatorResources({view, label, region, request}) {
+  const {locale, t} = useLocale();
+  const [state, setState] = useState(loading), [filter, setFilter] = useState(''), [page, setPage] = useState(1);
+  const [sort, setSort] = useState({column: 'name', descending: false});
+  const pending = useRef(null);
+  const load = useCallback(async () => {
+    pending.current?.abort();
+    const current = pending.current = new AbortController();
+    setState(previous => ({...previous, busy: true, error: null}));
+    try {
+      const answer = await readEmulatorResources(request, view.service, region, current.signal);
+      if (!current.signal.aborted) setState({...answer, busy: false, error: null});
+    } catch (failure) {
+      if (!current.signal.aborted) setState({items: [], truncated: false, busy: false, error: failure});
+    }
+  }, [request, view.service, region]);
+  useEffect(() => { load(); return () => pending.current?.abort(); }, [load]);
+
+  const words = filter.trim().toLowerCase(), tag = locale === 'ja' ? 'ja-JP' : 'en-US';
+  const found = state.items.filter(item => matchesResource(view, item, words, tag))
+    .sort((a, b) => compareResources(sort.column, a, b) * (sort.descending ? -1 : 1));
+  const pages = Math.max(1, Math.ceil(found.length / pageSize)), shown = Math.min(page, pages);
+  const title = label + ' · ' + t(...view.title);
+  const extent = {
+    all: t(' The list shows every Region.', '一覧にはすべてのリージョンのリソースが表示されます。'),
+    global: t(' It is global, so the list is the same in every Region.', 'グローバルサービスのため、どのリージョンでも同じ一覧です。'),
+  }[view.extent] ?? '';
+  const columns = view.columns.map(column => ({
+    id: column, header: t(...EMULATOR_COLUMNS[column]), sortingField: column, isRowHeader: column === 'name',
+    // A narrow screen scrolls the table. It does not break a status in the middle.
+    minWidth: column === 'status' ? 240 : 160,
+    cell: item => column === 'status' && item.status
+      ? <StatusIndicator type={statusKind(item.status)}>{item.status}</StatusIndicator>
+      : resourceText(column, item[column], tag),
+  }));
+  return <Table variant="container" wrapLines loading={state.busy} loadingText={t('Loading resources', 'リソースを読み込み中')}
+    trackBy={item => item.id ?? item.arn ?? item.name} columnDefinitions={columns} items={found.slice((shown - 1) * pageSize, shown * pageSize)}
+    sortingColumn={{sortingField: sort.column}} sortingDescending={sort.descending}
+    onSortingChange={({detail}) => setSort({column: detail.sortingColumn.sortingField, descending: !!detail.isDescending})}
+    ariaLabels={{tableLabel: title}}
+    header={<SpaceBetween size="s">
+      <Header variant={view.label ? 'h2' : 'h1'} counter={state.busy || state.error ? undefined : '(' + state.items.length + (state.truncated ? '+' : '') + ')'}
+        description={(view.partial
+          ? t('The AWS Emulator owns these resources. The page below belongs to the simulator and does not show them.',
+            'この一覧のリソースは AWS Emulator が担当しています。下の画面はシミュレーターのもので、この一覧のリソースを表示しません。')
+          : t('The AWS Emulator owns this service.', 'このサービスは AWS Emulator が担当しています。')) + extent + t(
+          ' This list is read-only. With the AWS CLI or an SDK, you can change resources only through the operations supported for this service.',
+          '一覧は読み取り専用です。AWS CLI や SDK で変更できるのは、このサービスで対応している操作の範囲だけです。')}
+        actions={<Button iconName="refresh" ariaLabel={t('Refresh the list', '一覧を更新')} disabled={state.busy} onClick={load}/>}>{title}</Header>
+      {state.truncated && <Alert type="info">{t('Only the first ' + state.items.length + ' resources are shown.', '先頭の ' + state.items.length + ' 件だけを表示しています。')}</Alert>}
+    </SpaceBetween>}
+    filter={<TextFilter filteringText={filter} filteringPlaceholder={t('Find resources', 'リソースを検索')} filteringAriaLabel={t('Find resources', 'リソースを検索')}
+      countText={t(found.length + (found.length === 1 ? ' match' : ' matches'), found.length + ' 件一致')} onChange={({detail}) => { setFilter(detail.filteringText); setPage(1); }}/>}
+    pagination={<Pagination currentPageIndex={shown} pagesCount={pages} onChange={({detail}) => setPage(detail.currentPageIndex)}
+      ariaLabels={{paginationLabel: title, nextPageLabel: t('Next page of ', '次のページ: ') + title, previousPageLabel: t('Previous page of ', '前のページ: ') + title,
+        pageLabel: n => t('Page ' + n + ' of ', 'ページ ' + n + ': ') + title}}/>}
+    empty={state.error
+      ? <Alert type="error" header={t('Could not read the AWS Emulator', 'AWS Emulator から読み込めませんでした')}
+        action={<Button onClick={load}>{t('Try again', '再試行')}</Button>}>
+        <Box>{t('Check that the AWS Emulator is running, then try again.', 'AWS Emulator が動作していることを確認してから、再試行してください。')}</Box>
+        <Box>{state.error instanceof InvalidList ? t('The simulator returned an invalid list.', 'シミュレーターが返した一覧の形式が正しくありません。') : state.error.message}</Box></Alert>
+      : <Box textAlign="center" color="inherit" margin={{vertical: 'l'}}>{words
+        ? t('No matching resources.', '一致するリソースはありません。')
+        : view.extent ? t('The AWS Emulator has no resources of this kind.', 'AWS Emulator に、この種類のリソースはありません。')
+          : t('The AWS Emulator has no resources of this kind in ' + region + '.', 'AWS Emulator の ' + region + ' に、この種類のリソースはありません。')}</Box>}/>;
+}
