@@ -110,6 +110,24 @@ func (f *FederatedSignIn) awaited(users []listedUser, who federatedUser, name st
 	return invited
 }
 
+// stillAwaited waits until no other sign-in works on the invited user, and then
+// returns them if nobody has taken the invitation. Otherwise the identity keeps
+// its own user.
+func (f *FederatedSignIn) stillAwaited(ctx context.Context, turn *turn, call triggerCall, who federatedUser, name string) (*listedUser, error) {
+	if err := turn.take(ctx, name); err != nil {
+		return nil, err
+	}
+	users, err := listUsers(ctx, f.owner, call.pool)
+	if err != nil {
+		return nil, err
+	}
+	invited := f.awaited(users, who, call.user)
+	if invited != nil && invited.Username != name {
+		return nil, errReplaced
+	}
+	return invited, nil
+}
+
 // speaksFor reports whether the provider of an identity can vouch for its
 // address: it is the only provider of the pool, or one of its identifiers is the
 // domain of the address. Otherwise the provider of one customer could take the

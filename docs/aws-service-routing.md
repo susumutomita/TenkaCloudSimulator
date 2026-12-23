@@ -1121,7 +1121,8 @@ for which Tenka [evaluates a condition](#conditions-of-a-roles-policies).
   leaves out:
   - the names under the domains of AWS, such as `amazonaws.com`, `on.aws` and
     `cloudfront.net`, and with them those of user pools and of distributions
-  - `graph.microsoft.com` and `login.microsoftonline.com`
+  - `graph.microsoft.com` and `login.microsoftonline.com`, if a local Entra directory
+    answers for them
   - names that lead to an address of this computer, or to one that the internet does
     not route, such as those of private networks
 
@@ -1730,7 +1731,8 @@ rules apply:
   policy without the version `2012-10-17`.
 - The AWS Emulator names no resource if an action such as `PutMetricData` has none.
   Then a conditional `Deny` for anything but `*` keeps the refusal. The same applies
-  if a function hands over a refusal for `*`, because only the function says so.
+  if a function hands over a refusal for a resource that ends in `*`, because only
+  the function says so.
 - If the missing permission belongs to another service than the request, the
   called service has sent a request of its own. Tenka does not know the tags in it.
 - The answer must have the error code `AccessDenied` or `AccessDeniedException` and

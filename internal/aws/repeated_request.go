@@ -126,7 +126,8 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 		return nil, err
 	}
 	need := needs[len(needs)-1]
-	unnamed := need.resource == "" || session.told && need.resource == "*"
+	// A function can also name everything of one kind, such as all functions.
+	unnamed := need.resource == "" || session.told && strings.HasSuffix(need.resource, "*")
 	need.resource = cmp.Or(need.resource, "*")
 	var asked []roleStatement
 	tagged := false // whether the tags of the resource matter

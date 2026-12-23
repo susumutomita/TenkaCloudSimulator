@@ -175,6 +175,8 @@ func isPublic(ip netip.Addr) bool {
 		!slices.ContainsFunc(reservedNetworks, func(network netip.Prefix) bool { return network.Contains(ip) })
 }
 
+var ownAddresses = net.InterfaceAddrs // A test has others.
+
 // publicAddress refuses this computer and its networks. A function in AWS does
 // not reach them either.
 func publicAddress(_, address string, _ syscall.RawConn) error {
@@ -182,7 +184,7 @@ func publicAddress(_, address string, _ syscall.RawConn) error {
 	if err != nil || !isPublic(to.Addr()) {
 		return errors.New("the name does not lead to a public address")
 	}
-	own, err := net.InterfaceAddrs()
+	own, err := ownAddresses()
 	if err != nil {
 		return err
 	}

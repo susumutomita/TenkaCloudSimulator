@@ -200,7 +200,7 @@ type keptSettings struct {
 	lacking map[string]lack // the kept ones that the emulator does not have
 	// yields lets the operator's first PutParameter take the place of a parameter
 	// that only an earlier start has set, even without Overwrite. returned has
-	// these parameters.
+	// these parameters until something changes them.
 	yields   bool
 	returned map[string]bool
 	// The values that the emulator can have got after the copy, because nobody
@@ -492,8 +492,16 @@ func (k *keptSettings) change(ctx context.Context, s sdkSignature, target string
 	if replaces && outcome.status != http.StatusOK {
 		// If the new value has arrived although the answer is lost, the emulator
 		// refuses the old one. A client repeats such a request by itself.
-		_ = k.emulator.jsonCall(wait, old.Region, old.Service, cognitoMedia, "PutParameter", old.Parameter, nil)
-		k.returned[old.id()] = true
+		back, cancel := context.WithTimeout(context.WithoutCancel(ctx), settingCall) // The request can have taken longer than wait.
+		_ = k.emulator.jsonCall(back, old.Region, old.Service, cognitoMedia, "PutParameter", old.Parameter, nil)
+		cancel()
+	}
+	if outcome.status == http.StatusOK && !strings.Contains(target, "Tags") {
+		for _, one := range changed {
+			if !outcome.deletion || outcome.deleted(one) {
+				delete(k.returned, one.id())
+			}
+		}
 	}
 	k.follow(ctx, changed, outcome)
 	return resp, err
@@ -514,7 +522,6 @@ func (k *keptSettings) giveWay(ctx context.Context, s sdkSignature, target strin
 	if !k.returned[id] || !kept {
 		return setting{}, false
 	}
-	delete(k.returned, id)
 	return old, !input.Overwrite && k.emulator.jsonCall(ctx, s.region, "ssm", cognitoMedia, "DeleteParameter", map[string]any{"Name": input.Name}, nil) == nil
 }
 

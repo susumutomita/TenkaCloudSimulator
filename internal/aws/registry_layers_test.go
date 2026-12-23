@@ -134,8 +134,10 @@ func TestALayerAboveTheLimitOfTheEmulator(t *testing.T) {
 	expect(send("HEAD", "blobs/"+digest, nil), http.StatusNotFound)
 	expect(send("PUT", "blobs/uploads/a?digest="+fitting, nil), http.StatusBadRequest)
 	expect(send("PUT", "blobs/uploads/a?digest="+digest, nil), http.StatusCreated, "Docker-Content-Digest", digest)
-	if mark := store.blobs[digestOf(markOf(digest, int64(len(large))))]; len(mark) == 0 || len(mark) > 200 || len(store.blobs) != 1 || !bytes.Contains(mark, []byte(markKey)) {
+	if mark := store.blobs[digestOf(markOf(digest, int64(len(large))))]; len(mark) == 0 || len(mark) > 200 || len(store.blobs) != 1 || bytes.Contains(mark, []byte(markKey)) {
 		t.Fatalf("the emulator has %q", mark)
+	} else if other := digestOf(config); bytes.Equal(bytes.ReplaceAll(mark, []byte(digest), []byte(other)), markOf(other, int64(len(large)))) {
+		t.Error("a mark tells how to write that of another layer")
 	}
 	length := strconv.Itoa(len(large))
 	expect(send("HEAD", "blobs/"+digest, nil), http.StatusOK, "Content-Length", length, "Docker-Content-Digest", digest)

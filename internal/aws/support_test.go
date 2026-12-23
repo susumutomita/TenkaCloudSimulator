@@ -1259,6 +1259,18 @@ func TestAParameterOfAnEarlierStartGivesWay(t *testing.T) {
 	if status := put(call, "AROASHIP", "neap-tide"); status != http.StatusBadRequest {
 		t.Errorf("a role replaced the parameter: %d", status)
 	}
+	// A refusal leaves the parameter as it was, whichever request gets it.
+	for _, operation := range []string{"DeleteParameter", "PutParameter"} {
+		account.mu.Lock()
+		account.refuse[operation] = "ThrottlingException"
+		account.mu.Unlock()
+		if status := call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "String", "Value": "neap-tide", "Overwrite": operation == "PutParameter"}); status != http.StatusBadRequest {
+			t.Errorf("a refused %s: %d", operation, status)
+		}
+		account.mu.Lock()
+		account.refuse[operation] = ""
+		account.mu.Unlock()
+	}
 	// The answer to the first one gets lost, whether the emulator has done it or not.
 	for _, refusal := range []string{"", "ThrottlingException"} {
 		account.mu.Lock()
@@ -1276,6 +1288,24 @@ func TestAParameterOfAnEarlierStartGivesWay(t *testing.T) {
 	}
 	if status := put(call, "TCSIMOPERATOR", "low-tide"); status != http.StatusBadRequest {
 		t.Errorf("a second one: %d", status)
+	}
+	routes.Close()
+
+	// The operator has deleted the parameter in this start, so a new one is theirs.
+	account = newTideAccount(t)
+	routes, call = account.start(directory)
+	routes.settings.wait(t.Context())
+	routes.settings.yields = true
+	for n, want := range []int{http.StatusOK, http.StatusOK, http.StatusBadRequest} {
+		status := 0
+		if n == 0 {
+			status = call("TCSIMOPERATOR", "ssm", "us-east-1", "DeleteParameter", map[string]any{"Name": "/tide/key"})
+		} else {
+			status = put(call, "TCSIMOPERATOR", fmt.Sprint("tide-", n))
+		}
+		if status != want {
+			t.Errorf("request %d after a deletion: %d, want %d", n, status, want)
+		}
 	}
 }
 

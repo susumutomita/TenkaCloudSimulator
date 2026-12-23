@@ -3,9 +3,14 @@ package cognitoidp
 import (
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/crewjam/saml"
 )
 
 // invite adds the user that an administrator has created for an address.
@@ -123,6 +128,48 @@ func TestAnInvitationReplacesAnEarlierSignIn(t *testing.T) {
 	d.invite("curator", address, "test:created", "30")
 	if code := returned(t, d.answer(d.begin(libraryQuery()), nil, mailbox(address))).Get("code"); code != "code-for-curator" || links != 1 || d.users[libraryReader] != nil {
 		t.Errorf("after the invitation: %s, %d links, users %v", code, links, d.users)
+	}
+}
+
+// The one who comes second keeps their own user.
+func TestTwoIdentitiesForOneInvitation(t *testing.T) {
+	const address, late = "one@example.invalid", "OperatorDirectory_reader-2"
+	d := openReadingDesk(t)
+	links := make(chan Link, 2)
+	d.signIn.LinkInvited(func(l Link) { links <- l })
+	own := maps.Clone(d.invite(late, address, "identities", `[{"providerName":"OperatorDirectory","userId":"reader-2"}]`, "test:status", "EXTERNAL_PROVIDER", "test:created", "20"))
+	d.invite("curator", address, "test:created", "30")
+	reached, held := make(chan struct{}, 9), make(chan struct{})
+	release := sync.OnceFunc(func() { close(held) })
+	t.Cleanup(release)
+	d.asks = func() {
+		d.mu.Lock()
+		first := len(d.sources()) == 1 // PreSignUp has run, and the link comes next.
+		d.mu.Unlock()
+		if first {
+			reached <- struct{}{}
+			<-held
+		}
+	}
+	begin := func(subject string) chan *httptest.ResponseRecorder {
+		login := d.begin(libraryQuery())
+		request := hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: subject}, nil, mailbox(address)))
+		done := make(chan *httptest.ResponseRecorder, 1)
+		go func() { done <- d.serve(request) }()
+		return done
+	}
+	first := begin("reader-1")
+	soon(t, "the first sign-in", reached)
+	second := begin("reader-2")
+	time.Sleep(200 * time.Millisecond) // It reads the list of the users and waits.
+	release()
+	for name, done := range map[string]chan *httptest.ResponseRecorder{"curator": first, late: second} {
+		if code := returned(t, soon(t, name, done)).Get("code"); code != "code-for-"+name {
+			t.Errorf("%s: %s", name, code)
+		}
+	}
+	if len(links) != 1 || len(d.users) != 2 || d.users[late]["sub"] != own["sub"] {
+		t.Errorf("%d links, users %v", len(links), d.users)
 	}
 }
 

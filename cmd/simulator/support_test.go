@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -58,6 +59,11 @@ cd '`+root+`'
 		stop()
 		if err != nil || strings.Count(output.String(), "Building the container image tenkacloud-simulator/aws-") != builds {
 			t.Errorf("start %d: %v\n%s", i+1, err, output.String())
+		}
+		_, address, _ := strings.Cut(output.String(), "AWS simulation endpoint https://127.0.0.1:")
+		address, _, _ = strings.Cut(address, "\n")
+		if port, err := strconv.Atoi(address); err != nil || port < apartFrom || port >= apartTo {
+			t.Errorf("start %d has the port %q, which a function can also get", i+1, address)
 		}
 	}
 	// A start script can add owners of its own to the two routes of a companion.

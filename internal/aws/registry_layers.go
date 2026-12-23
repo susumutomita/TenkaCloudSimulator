@@ -2,6 +2,7 @@ package aws
 
 import (
 	"bytes"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -78,13 +79,16 @@ func spool(content io.Reader) (file *os.File, digest string, size int64, err err
 	return file, "sha256:" + hex.EncodeToString(sum.Sum(nil)), size, nil
 }
 
-// markKey is in every mark. Whoever stores a mark in a repository can read the
-// layer there, so nobody may be able to write one from the digest of a layer.
+// markKey signs every mark. Whoever stores a mark in a repository can read the
+// layer there, so nobody may be able to write one from the digest of a layer. The
+// registry also returns marks, so the key is in none of them.
 var markKey = rand.Text()
 
 // markOf is what the emulator stores in place of a layer.
 func markOf(digest string, size int64) []byte {
-	return fmt.Appendf(nil, `{"TenkaLayer":%q,"Size":%d,"Key":%q}`, digest, size, markKey)
+	proof := hmac.New(sha256.New, []byte(markKey))
+	fmt.Fprint(proof, digest, " ", size)
+	return fmt.Appendf(nil, `{"TenkaLayer":%q,"Size":%d,"Proof":"%x"}`, digest, size, proof.Sum(nil))
 }
 
 // keep takes over the file of a layer, unless there is one or no room.

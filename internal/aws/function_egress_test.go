@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -907,17 +908,19 @@ func TestTenkaEvaluatesTheConditionsForAFunction(t *testing.T) {
 		"a tag that a resource lacks":            {reader + `"us-east-1/cognito-idp"`, `{"Username":"reader"}`, disable, "", http.StatusOK},
 		"another resource than that of a denial": {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", readerPool + "s"}, "", http.StatusOK},
 		// A function can say this about a request for the resource of the denial.
-		"every resource beside a denial of one": {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", "*"}, "", 0},
-		"the namespace of a metric":             {metric, `{"Namespace":"Library/Loans"}`, neededPermission{publish, "*"}, "", http.StatusOK},
-		"another namespace":                     {metric, `{"Namespace":"Library/Films"}`, neededPermission{publish, "*"}, "", 0},
-		"a permission that nobody has":          {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminDeleteUser", readerPool}, "", 0},
-		"the refusal of another role":           {reader + `"us-east-1/cognito-idp"`, `{}`, disable, "arn:aws:sts::000000000000:assumed-role/other/x", 0},
-		"a Region without a simulator":          {reader + `"eu-west-9/cognito-idp"`, `{}`, disable, "", 0},
-		"no service":                            {reader + `"us-east-1"`, `{}`, disable, "", 0},
-		"a service that is no name":             {reader + `"us-east-1/a/b"`, `{}`, disable, "", 0},
-		"an API of a customer":                  {reader + `"us-east-1/execute-api"`, `{}`, disable, "", 0},
-		"Amazon S3":                             {reader + `"us-east-1/s3"`, `{}`, disable, "", 0},
-		"a host that is not of AWS":             {`"url":"https://api.example.com/","scope":"us-east-1/cognito-idp"`, `{}`, disable, "", 0},
+		"every resource beside a denial of one":  {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", "*"}, "", 0},
+		"every user pool beside a denial of one": {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", "arn:aws:cognito-idp:us-east-1:000000000000:userpool:*"}, "", 0},
+		"no resource beside a denial of one":     {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", ""}, "", 0},
+		"the namespace of a metric":              {metric, `{"Namespace":"Library/Loans"}`, neededPermission{publish, ""}, "", http.StatusOK},
+		"another namespace":                      {metric, `{"Namespace":"Library/Films"}`, neededPermission{publish, ""}, "", 0},
+		"a permission that nobody has":           {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminDeleteUser", readerPool}, "", 0},
+		"the refusal of another role":            {reader + `"us-east-1/cognito-idp"`, `{}`, disable, "arn:aws:sts::000000000000:assumed-role/other/x", 0},
+		"a Region without a simulator":           {reader + `"eu-west-9/cognito-idp"`, `{}`, disable, "", 0},
+		"no service":                             {reader + `"us-east-1"`, `{}`, disable, "", 0},
+		"a service that is no name":              {reader + `"us-east-1/a/b"`, `{}`, disable, "", 0},
+		"an API of a customer":                   {reader + `"us-east-1/execute-api"`, `{}`, disable, "", 0},
+		"Amazon S3":                              {reader + `"us-east-1/s3"`, `{}`, disable, "", 0},
+		"a host that is not of AWS":              {`"url":"https://api.example.com/","scope":"us-east-1/cognito-idp"`, `{}`, disable, "", 0},
 		"a request without a form of its own": {`"url":"https://lambda.us-east-1.amazonaws.com/2015-03-31/functions/loans/invocations","scope":"us-east-1/lambda",
 			"headers":[["X-Amz-Invocation-Type","Event"],["X-Amz-Date","20200101T000000Z"],["X-Amz-Security-Token","of the function"],["X-Other","no"]]`, `{"loan":1}`, invoke, "", http.StatusOK},
 	} {
@@ -938,7 +941,7 @@ func TestTenkaEvaluatesTheConditionsForAFunction(t *testing.T) {
 				return serve(w, r, operation, form, body)
 			}
 			resource := ""
-			if tc.need.resource != "*" {
+			if tc.need.resource != "" {
 				resource = " on resource: " + tc.need.resource
 			}
 			who := cmp.Or(tc.who, "arn:aws:sts::000000000000:assumed-role/reports/"+strings.Split(stageSession, ":")[1])
@@ -1078,6 +1081,16 @@ func TestAnyHostIsAPublicOne(t *testing.T) {
 	} {
 		if err := publicAddress("tcp", address, nil); (err == nil) != public {
 			t.Errorf("%s: %v", address, err)
+		}
+	}
+	// A server on the internet has public addresses of its own.
+	defer func(before func() ([]net.Addr, error)) { ownAddresses = before }(ownAddresses)
+	ownAddresses = func() ([]net.Addr, error) {
+		return []net.Addr{&net.IPNet{IP: net.IPv4(8, 8, 4, 4), Mask: net.CIDRMask(24, 32)}}, nil
+	}
+	for address, public := range map[string]bool{"8.8.4.4:443": false, "[::ffff:8.8.4.4]:443": false, "8.8.4.5:443": true} {
+		if err := publicAddress("tcp", address, nil); (err == nil) != public {
+			t.Errorf("%s from 8.8.4.4: %v", address, err)
 		}
 	}
 }

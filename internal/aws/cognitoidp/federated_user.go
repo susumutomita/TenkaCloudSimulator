@@ -314,7 +314,7 @@ func (f *FederatedSignIn) admit(ctx context.Context, turn *turn, pool userPool, 
 		} else if invited := f.awaited(users, who, call.user); invited != nil {
 			var speaks bool
 			if speaks, err = f.speaksFor(ctx, call.pool, who); speaks && err == nil {
-				if err = turn.take(ctx, invited.Username); err == nil {
+				if invited, err = f.stillAwaited(ctx, turn, call, who, invited.Username); invited != nil && err == nil {
 					call, user, err = f.accept(ctx, triggers, call, who, *invited, user)
 				}
 			}
