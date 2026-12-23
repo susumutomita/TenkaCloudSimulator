@@ -9976,6 +9976,7 @@ REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'internal/aws/catalog/swf_types.go',
     'internal/aws/catalog/swf_test.go',
     'internal/aws/catalog/swf_links_test.go',
+    'internal/aws/catalog/swf_settle_test.go',
     'internal/aws/catalog/models/swf.json',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services.go',
