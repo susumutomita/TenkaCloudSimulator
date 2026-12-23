@@ -1,256 +1,348 @@
 {
   "version": 1,
-  "base_sha": "bec9541962f412e034b6f677ab6c6adac00b8ffb",
+  "base_sha": "faeecea771db76a996960dd3fa53677a7182dff8",
   "changes": [
     {
-      "path": ".github/workflows/ci.yml",
-      "sha256": "8cac2ab4f2b41c7508b7cd2c2fa0dfb2e96865a918e7219af703f567f125dbca",
-      "disposition": "formal-infrastructure",
-      "reason": "Adds the new unit test of the console to the list that CI runs. No job or gate changes.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-catalog.md",
-      "sha256": "5ebf85de303b77dcf26b2e311ea46205eec386ce769079fda70e3e153a7821e9",
+      "path": "README.md",
+      "sha256": "43ccce59093e094d3a4b067cf1af62bc72a7415ca80cf0e0245e6495f79ee2fd",
       "disposition": "documentation",
-      "reason": "Says what the view holds while a write is open and how it reads a resource again after an edit. No behavior changes.",
+      "reason": "Says that connector profiles store configuration only.",
       "models": []
     },
     {
-      "path": "internal/server/web/app.js",
-      "sha256": "7e04abd337226656144de0efe194a29e3489680e7dd4f6f59c770f48d678c7c9",
-      "disposition": "modeled",
-      "reason": "Rebuilt from the changed console source.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "FailureVisible"
-          ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
-        }
-      ]
-    },
-    {
-      "path": "test/e2e/catalog_pending_console.py",
-      "sha256": "7ef7a0fb6690c23ca2e6f8c28a6b6d8f05bb2417be8a0d84ea09e5ae00e2d2b6",
-      "disposition": "test-support",
-      "reason": "New browser test of the tabs, the picker, the panels and the values after an edit, while answers are held. No simulator code changes.",
+      "path": "docs/aws-appflow.md",
+      "sha256": "07c6611ab571e570e4289e2b504f8530153eb754e643d86e130a8f62bcb6dee8",
+      "disposition": "documentation",
+      "reason": "Documents connector profiles, their refusals and authorization, and links every operation.",
       "models": []
     },
     {
-      "path": "tools/console/bundle-digests.json",
-      "sha256": "9d4248783d9657f5963bfbca1b97bb91baeb9044f604272881398833e22721d4",
+      "path": "docs/aws-catalog-services.md",
+      "sha256": "a9ad44573b2f6fbe90384ad057f070ccb7eebf9f4bfb354b5acfc755de1bdc13",
+      "disposition": "documentation",
+      "reason": "Regenerated service table with the four connector profile operations.",
+      "models": []
+    },
+    {
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "763bd470b0caf702e681276fe27542903118f10dac2be99125380975e029592f",
+      "disposition": "documentation",
+      "reason": "States the connector profile scope: configuration only, credentials discarded.",
+      "models": []
+    },
+    {
+      "path": "formal/models.json",
+      "sha256": "85dc93224ba32083f49b560b10620f9eaa81ced272edd17b329595e958a1422f",
+      "disposition": "formal-infrastructure",
+      "reason": "Adds the connector profile files to the scope of the catalog lifecycle model. No property or bound changes.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/appflow.go",
+      "sha256": "06511d94d5aa9232ec1940dc88c1c1762180b4ed0aaa0d7c5e76c2678bd99a4f",
       "disposition": "modeled",
-      "reason": "Digest of the rebuilt console.",
+      "reason": "The flow message names why connectorProfileName is refused, and the token comment covers both updates. The run is unchanged.",
       "models": [
         {
-          "id": "CatalogConsoleEpoch",
+          "id": "AppFlowRuns",
           "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "FailureVisible"
+            "RecordsBelongToLiveFlows",
+            "RecordsInOwnRegion",
+            "ReplayCreatesNoRun",
+            "RefusedRecordsNothing",
+            "HistoryBounded",
+            "NewestKept",
+            "WritesAreRecorded",
+            "TokensPointToRecords"
           ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+          "limits": "The finite model checks, over bounded Regions, flows, client tokens, run identifiers and a two-run history, that a run record exists only for a live flow in its own Region, that a replayed token and a refused run record and copy nothing, that the newest runs are kept within the bound, that a copied object comes from a recorded run, and that stored tokens name kept runs. It abstracts IAM, the HTTP wire, SQLite, object contents and the S3 transfer itself, which native tests and SDK clients exercise, and it is not a proof of the Go code. RecordsInOwnRegion and WritesAreRecorded hold because a run is one atomic step that records in the flow's own Region; they pin that design decision, and a mutant breaks each, but they do not observe the Go transaction. Client-token expiry after 8 hours and the object and byte limits are not modeled as time or sizes."
         }
       ]
     },
     {
-      "path": "tools/console/bundle-inputs.json",
-      "sha256": "772a0ac46ee514e81825b568ae52179496fca84efb879402c0cc81fe450ee49a",
+      "path": "internal/aws/catalog/appflow_profiles.go",
+      "sha256": "4f21cb90bc5d10f0f4c86cdbbefd43f6f0e0bcf0bbe675c30ab9757ff4a02cdc",
       "disposition": "modeled",
-      "reason": "Inputs of the rebuilt console.",
+      "reason": "New: checks of a connector profile, its name filter, a token digest without credentials, iam:PassRole on Redshift roles and the tag refusal.",
       "models": [
         {
-          "id": "CatalogConsoleEpoch",
+          "id": "CatalogResourceLifecycle",
           "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "FailureVisible"
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
           ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
         }
       ]
     },
     {
-      "path": "tools/console/src/apprunner-services.jsx",
-      "sha256": "834e03592120b9b8a8b04e901e0eb0a186ecc62323b411c7d10d8c2ee12ca01d",
+      "path": "internal/aws/catalog/appflow_profiles_test.go",
+      "sha256": "e153fa9245919a43d96a1cbc95174f790569d057591eed774aee3472d0ad3999",
+      "disposition": "modeled",
+      "reason": "New: lifecycle, refusals, listing, client tokens and authorization of connector profiles.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/appflow_transfer_test.go",
+      "sha256": "9b4c4c216d4e3f5a1c5acf5f959d93dcdb708e565772f5a04f9a775f3bad5fcd",
+      "disposition": "modeled",
+      "reason": "The operations that stay unavailable no longer include connector profiles.",
+      "models": [
+        {
+          "id": "AppFlowRuns",
+          "properties": [
+            "RecordsBelongToLiveFlows",
+            "RecordsInOwnRegion",
+            "ReplayCreatesNoRun",
+            "RefusedRecordsNothing",
+            "HistoryBounded",
+            "NewestKept",
+            "WritesAreRecorded",
+            "TokensPointToRecords"
+          ],
+          "limits": "The finite model checks, over bounded Regions, flows, client tokens, run identifiers and a two-run history, that a run record exists only for a live flow in its own Region, that a replayed token and a refused run record and copy nothing, that the newest runs are kept within the bound, that a copied object comes from a recorded run, and that stored tokens name kept runs. It abstracts IAM, the HTTP wire, SQLite, object contents and the S3 transfer itself, which native tests and SDK clients exercise, and it is not a proof of the Go code. RecordsInOwnRegion and WritesAreRecorded hold because a run is one atomic step that records in the flow's own Region; they pin that design decision, and a mutant breaks each, but they do not observe the Go transaction. Client-token expiry after 8 hours and the object and byte limits are not modeled as time or sizes."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/models/appflow.json",
+      "sha256": "5d77c0ae58034af65a3ae15141b5a8b5f326bc85563c1abb35893efc45fbaee3",
+      "disposition": "modeled",
+      "reason": "Adds the four official connector profile operations and their shapes from the pinned botocore.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/selection.json",
+      "sha256": "a6bbf3a58f0487d341c43cc9ce3da510aaf969dc7a5dd7593d4a6265f7962132",
+      "disposition": "modeled",
+      "reason": "Selects the four connector profile operations.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/semantics.go",
+      "sha256": "39c19e63e922f83321a11c6e21d7ae241549b1f13fbb1ba71a8a79b5f8808806",
+      "disposition": "modeled",
+      "reason": "AppFlow connector profiles use the update token of flows, the name filter of their list and iam:PassRole. Flow behaviour is unchanged.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/services_analytics2.go",
+      "sha256": "996a242741a5bf4e555961062c5ecc01abf8a625a6ddb851eee782d9ad6fb082",
+      "disposition": "modeled",
+      "reason": "Binds the connector profile resource and its four operations and states their bounds.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "AppFlowRuns",
+          "properties": [
+            "RecordsBelongToLiveFlows",
+            "RecordsInOwnRegion",
+            "ReplayCreatesNoRun",
+            "RefusedRecordsNothing",
+            "HistoryBounded",
+            "NewestKept",
+            "WritesAreRecorded",
+            "TokensPointToRecords"
+          ],
+          "limits": "The finite model checks, over bounded Regions, flows, client tokens, run identifiers and a two-run history, that a run record exists only for a live flow in its own Region, that a replayed token and a refused run record and copy nothing, that the newest runs are kept within the bound, that a copied object comes from a recorded run, and that stored tokens name kept runs. It abstracts IAM, the HTTP wire, SQLite, object contents and the S3 transfer itself, which native tests and SDK clients exercise, and it is not a proof of the Go code. RecordsInOwnRegion and WritesAreRecorded hold because a run is one atomic step that records in the flow's own Region; they pin that design decision, and a mutant breaks each, but they do not observe the Go transaction. Client-token expiry after 8 hours and the object and byte limits are not modeled as time or sizes."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/services_analytics2_test.go",
+      "sha256": "abc4b1cb69ba2cae7f9272325bb9a2305e6f0bfad73524afe8dee9ffdc32af83",
+      "disposition": "modeled",
+      "reason": "Expects the new bound text and another unavailable operation.",
+      "models": [
+        {
+          "id": "AppFlowRuns",
+          "properties": [
+            "RecordsBelongToLiveFlows",
+            "RecordsInOwnRegion",
+            "ReplayCreatesNoRun",
+            "RefusedRecordsNothing",
+            "HistoryBounded",
+            "NewestKept",
+            "WritesAreRecorded",
+            "TokensPointToRecords"
+          ],
+          "limits": "The finite model checks, over bounded Regions, flows, client tokens, run identifiers and a two-run history, that a run record exists only for a live flow in its own Region, that a replayed token and a refused run record and copy nothing, that the newest runs are kept within the bound, that a copied object comes from a recorded run, and that stored tokens name kept runs. It abstracts IAM, the HTTP wire, SQLite, object contents and the S3 transfer itself, which native tests and SDK clients exercise, and it is not a proof of the Go code. RecordsInOwnRegion and WritesAreRecorded hold because a run is one atomic step that records in the flow's own Region; they pin that design decision, and a mutant breaks each, but they do not observe the Go transaction. Client-token expiry after 8 hours and the object and byte limits are not modeled as time or sizes."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/apidocs/catalog/appflow.json",
+      "sha256": "28b84063d1183b3009f3e5b0881ee1525f12421e6203081884feca577a25ff5f",
       "disposition": "presentation",
-      "reason": "Shows the rows that the panel would not take during a request as disabled. The requests are unchanged.",
+      "reason": "Regenerated API reference with the four operations.",
       "models": []
     },
     {
-      "path": "tools/console/src/catalog-writes.mjs",
-      "sha256": "a0bb905fe1e6fff07a9c38a1c3704ed3a1336d1bec204a028e863e112307c188",
-      "disposition": "presentation",
-      "reason": "Tells a write from a read by the operation, the method and the path of a request. It only decides whether the view holds its picker; no request changes.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/catalog.jsx",
-      "sha256": "4a6e676be168d43ca8c1f5909756d60a670138d692d4703dccda29b7cdc5515c",
+      "path": "internal/server/apidocs/catalog/index.json",
+      "sha256": "0637cebc9fc64aca5950da0312b60bde27ba2b50892d1380d4e06c4dca85444c",
       "disposition": "modeled",
-      "reason": "Separates the writes of a service panel, of a form and of the list, and holds the picker while any of them is open: a panel's request is counted where it is sent. Only a write of the view holds the tabs. After an edit, a kind without its own read is read again from its list. Epochs, the single writer and the reload rule are unchanged.",
+      "reason": "Regenerated API reference index.",
       "models": [
         {
-          "id": "CatalogConsoleEpoch",
+          "id": "QuickSightSharing",
           "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "FailureVisible"
+            "GrantsAreGroups",
+            "SearchReflectsGrants",
+            "PublishedExists",
+            "DeniedChangesNothing",
+            "FailedKeepsRows",
+            "NoStaleImport"
           ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+          "limits": "The finite model checks that refused writes change nothing, grants name existing groups (also after a group is deleted), a group search answers from the stored grants, the published version is never deleted or missing, a failed ingestion keeps the row count, and an ingestion whose source changed after it was read is never recorded as completed. It abstracts the HTTP wire, SQLite, the definition validation, CSV parsing, pagination, Regions and the console, which the Go tests (quicksight_test.go, quicksight_boundaries_test.go, quicksight_faults_test.go) and the boto3 script exercise."
         }
       ]
     },
     {
-      "path": "tools/console/src/codeartifact-packages.jsx",
-      "sha256": "ad9803f78dedc874c1a3a2f9f43e05c1b6a50bc8c8a29789b65a3c997aaa8fb6",
+      "path": "test/e2e/appflow_transfer.py",
+      "sha256": "32f4a1956cc312921146f5147f787e1d5f27d6baa6e12c7c637310950ebd02d8",
       "disposition": "modeled",
-      "reason": "Reads again when the ARN of the repository changes, not on each render. The requests are unchanged.",
+      "reason": "Drives connector profiles and reads runs and profiles in the console and through the API reference.",
       "models": [
         {
-          "id": "CodeArtifactPackages",
+          "id": "AppFlowRuns",
           "properties": [
-            "ServedExactlyStored",
-            "PublishFrame",
-            "DisposedHasNoAssets",
-            "DisposedStays",
-            "UnfinishedOnlyPublishes",
-            "NeverBackToUnfinished",
-            "RevisionTracksChange"
+            "RecordsBelongToLiveFlows",
+            "RecordsInOwnRegion",
+            "ReplayCreatesNoRun",
+            "RefusedRecordsNothing",
+            "HistoryBounded",
+            "NewestKept",
+            "WritesAreRecorded",
+            "TokensPointToRecords"
           ],
-          "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the set of assets does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise."
+          "limits": "The finite model checks, over bounded Regions, flows, client tokens, run identifiers and a two-run history, that a run record exists only for a live flow in its own Region, that a replayed token and a refused run record and copy nothing, that the newest runs are kept within the bound, that a copied object comes from a recorded run, and that stored tokens name kept runs. It abstracts IAM, the HTTP wire, SQLite, object contents and the S3 transfer itself, which native tests and SDK clients exercise, and it is not a proof of the Go code. RecordsInOwnRegion and WritesAreRecorded hold because a run is one atomic step that records in the flow's own Region; they pin that design decision, and a mutant breaks each, but they do not observe the Go transaction. Client-token expiry after 8 hours and the object and byte limits are not modeled as time or sizes."
         }
       ]
     },
     {
-      "path": "tools/console/src/codebuild-builds.jsx",
-      "sha256": "23fd78906969f83943353fdbe6be226f709d317695968deb03f04a611ab2b238",
-      "disposition": "presentation",
-      "reason": "Reports a write to the catalog view and holds the project selection during it. The requests are unchanged.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/datasync-transfers.jsx",
-      "sha256": "ebcfdb6f4aa348f67edf6cf7b333d18745febad4c83d84f5af39a62b3fda9386",
+      "path": "test/e2e/catalog_fixtures/appflow.json",
+      "sha256": "3058e93e6fb17ac42c0d7b8657702da352ae032cd0ee77e799967b052c3dd889",
       "disposition": "modeled",
-      "reason": "Corrects a comment. No code changes.",
+      "reason": "Adds a connector profile lifecycle with refusals and a restart.",
       "models": [
         {
-          "id": "DataSyncExecutions",
+          "id": "AppFlowRuns",
           "properties": [
-            "OneLaunching",
-            "WritesOnlyFromSuccess",
-            "SuccessWrote",
-            "RunsAfterDelay",
-            "QueueBounded",
-            "FifoLaunch",
-            "QueueingDisabledNeverQueued"
+            "RecordsBelongToLiveFlows",
+            "RecordsInOwnRegion",
+            "ReplayCreatesNoRun",
+            "RefusedRecordsNothing",
+            "HistoryBounded",
+            "NewestKept",
+            "WritesAreRecorded",
+            "TokensPointToRecords"
           ],
-          "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code."
+          "limits": "The finite model checks, over bounded Regions, flows, client tokens, run identifiers and a two-run history, that a run record exists only for a live flow in its own Region, that a replayed token and a refused run record and copy nothing, that the newest runs are kept within the bound, that a copied object comes from a recorded run, and that stored tokens name kept runs. It abstracts IAM, the HTTP wire, SQLite, object contents and the S3 transfer itself, which native tests and SDK clients exercise, and it is not a proof of the Go code. RecordsInOwnRegion and WritesAreRecorded hold because a run is one atomic step that records in the flow's own Region; they pin that design decision, and a mutant breaks each, but they do not observe the Go transaction. Client-token expiry after 8 hours and the object and byte limits are not modeled as time or sizes."
         }
       ]
-    },
-    {
-      "path": "tools/console/src/flink-applications.jsx",
-      "sha256": "1b9654625e16cdcc63dd4131f861b0a7c1d9360319ff4d300b751ab95fff0770",
-      "disposition": "presentation",
-      "reason": "Shows the rows that the panel would not take during a request as disabled. The requests are unchanged.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/managedblockchain-invitations.jsx",
-      "sha256": "6c16a0de6db6fb45807378a14d06f86b80e4e6b037f275a55cbb7ab54d86eb7c",
-      "disposition": "modeled",
-      "reason": "Shows the rows that the panel would not take during a request as disabled. The requests are unchanged.",
-      "models": [
-        {
-          "id": "ManagedBlockchainProposals",
-          "properties": [
-            "MemberLimit",
-            "NetworkHasMember",
-            "NoOrphans",
-            "VotersAreSnapshot",
-            "DecisionFollowsPolicy",
-            "InvitationNeedsApproval",
-            "FailedWriteFrame",
-            "PeerFrame"
-          ],
-          "limits": "The finite model checks the member limit, that a network always has a member and goes with its last member together with its proposal and invitation, that only members present when a proposal was created vote and each at most once, that APPROVED, REJECTED and open proposals agree with the threshold rule for both comparators, that a pending invitation comes only from an approved invitation proposal, that a refused write changes nothing and that a home Region action leaves the peer Region unchanged. It scales the documented member limits (5 Starter, 14 Standard) down to 2 and 3, allows one proposal and one invitation at a time, and abstracts identifiers, tags, descriptions, other accounts' invitations, proposal action lists, nodes (see ManagedBlockchainFabric), clocks, pagination, client request tokens, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/service-quotas.jsx",
-      "sha256": "9c7f0ae1b10d5bf4c68f9cc6fb48e5920e1b7d05db009fad563f6219ac12aa05",
-      "disposition": "modeled",
-      "reason": "Reports the submitted increase to the catalog view. The request, its outcome rules and the retry fence are unchanged.",
-      "models": [
-        {
-          "id": "ServiceQuotaRequestConsole",
-          "properties": [
-            "SingleIntent",
-            "NoAutomaticWrite",
-            "NativeFrame",
-            "SavedExactlyOnce",
-            "Acknowledgement",
-            "FreshRecovery",
-            "ObservedOnly",
-            "SeparateIntent",
-            "RetiredRead",
-            "ScopeCleared",
-            "BlockedRetry",
-            "FreshCapacity",
-            "VisibleLookup",
-            "VisibleMount"
-          ],
-          "limits": "Finite mounted UI control and response semantics, complementing CatalogConsoleEpoch and the native request lifecycle. A valid recovery observes the first unfiltered ACCOUNT ByQuota page in the same current view. It neither supplies the lost submission ID nor retries it; only a separate user choice permits a fresh submission. A physical request/record and two result classes abstract native state. Historical pages and by-ID detail can show preexisting records without attributing their IDs to the latest write. The model does not define global idempotency across tabs, concurrent writes across new mounts, AWS policy evaluation, SQL rollback, actual DOM focus or response bytes. Current permission/prefix, account values, equality, and retained states are separately checked in native and browser fixtures."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/test/acm-certificate.test.mjs",
-      "sha256": "1280fef4174ee8ccf7554e1d99046e69b91f755b914db7879fafeda2af799111",
-      "disposition": "modeled",
-      "reason": "Follows the list input to the function it moved to. The assertion is the same.",
-      "models": [
-        {
-          "id": "ACMCertificates",
-          "properties": [
-            "KeyIffIssued",
-            "PrivateNeedsActiveAuthority",
-            "PublicNeverIssued",
-            "ImportChecked",
-            "GetOnlyIssued",
-            "ExportOnlyPrivate",
-            "DeleteRemovesKey",
-            "RefusalFrame",
-            "RenewOnlyExported",
-            "RevokeOnlyExported",
-            "NoRenewAfterRevoke",
-            "ExportNeverRevoked"
-          ],
-          "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/test/catalog-writes.test.mjs",
-      "sha256": "734389250a5b89ff90ebc9b91d379975a97b5a3b490afa0acd899303771d5774",
-      "disposition": "presentation",
-      "reason": "New unit test of that decision over every served operation.",
-      "models": []
     }
   ]
 }
