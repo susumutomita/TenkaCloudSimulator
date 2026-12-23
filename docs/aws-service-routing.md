@@ -292,11 +292,13 @@ resolve:
   value or another choice. As the native module, it keeps the schema and the configuration
   that a validator or a serializer was made with, even if the caller changes its
   dicts later. Only a validator function that reads `info.config` sees the dict
-  of the caller as it is now. Three things differ from the native module: a
+  of the caller as it is now. Five things differ from the native module: a
   wrong schema raises its `SchemaError` when it is first used, `repr` of a
-  validator or a serializer shows only its name, and a nested model follows its
-  schema even if its class got another validator or serializer later. The tests
-  compare it with the native module for the schemas and values that pydantic's
+  validator or a serializer shows only its name, a nested model follows its
+  schema even if its class got another validator or serializer later,
+  `cache_strings` does not change which equal strings of a JSON document are one
+  object, and a write to or deletion of a read-only attribute of `info` raises an
+  `AttributeError` with another text. The tests compare it with the native module for the schemas and values that pydantic's
   models, `TypeAdapter` and Powertools make. More differences can remain for
   code that calls `pydantic_core` itself, and for values whose class changes a
   special method such as `__str__` or `__index__`. It replaces version 2.50.5
