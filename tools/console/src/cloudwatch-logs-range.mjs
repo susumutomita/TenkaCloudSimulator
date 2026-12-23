@@ -12,8 +12,10 @@ export function logTimeBounds(value, now = Date.now()) {
 }
 
 export function logTimeProblem(value) {
-  if (value?.type === 'relative') return Number.isSafeInteger(value.amount) && value.amount > 0 && minutes[value.unit] ? '' : 'amount';
+  if (!value) return 'choose';
+  if (value.type === 'relative') return Number.isSafeInteger(value.amount) && value.amount > 0 && minutes[value.unit] ? '' : 'amount';
   const {startTime, endTime} = logTimeBounds(value);
-  if (!(startTime >= 0 && endTime > 0)) return 'dates';
+  if (Number.isNaN(startTime) || Number.isNaN(endTime)) return 'dates';
+  if (startTime < 0) return 'epoch';
   return startTime < endTime ? '' : 'order';
 }

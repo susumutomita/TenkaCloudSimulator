@@ -13224,7 +13224,7 @@
       ]
     },
     "src/console.css": {
-      "bytes": 13721,
+      "bytes": 13812,
       "imports": []
     },
     "node_modules/@cloudscape-design/components/app-layout/defaults.js": {
@@ -35527,12 +35527,12 @@
       "format": "esm"
     },
     "src/cloudwatch-logs-range.mjs": {
-      "bytes": 1093,
+      "bytes": 1176,
       "imports": [],
       "format": "esm"
     },
     "src/cloudwatch-logs.jsx": {
-      "bytes": 18279,
+      "bytes": 18897,
       "imports": [
         {
           "path": "src/i18n.jsx",
@@ -54531,7 +54531,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 85792,
+      "bytes": 85931,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -56919,7 +56919,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 64438
+          "bytesInOutput": 64431
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -58035,7 +58035,7 @@
           "bytesInOutput": 2355
         },
         "node_modules/@codemirror/state/dist/index.js": {
-          "bytesInOutput": 47303
+          "bytesInOutput": 47307
         },
         "node_modules/style-mod/src/style-mod.js": {
           "bytesInOutput": 2238
@@ -58374,7 +58374,7 @@
           "bytesInOutput": 3263
         },
         "src/cloudwatch-logs.jsx": {
-          "bytesInOutput": 17529
+          "bytesInOutput": 17976
         },
         "node_modules/@cloudscape-design/components/date-range-picker/index.js": {
           "bytesInOutput": 5255
@@ -58560,7 +58560,7 @@
           "bytesInOutput": 1120
         },
         "src/cloudwatch-logs-range.mjs": {
-          "bytesInOutput": 606
+          "bytesInOutput": 661
         },
         "src/cloudwatch-ai-ops.jsx": {
           "bytesInOutput": 4745
@@ -60066,7 +60066,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5126731
+      "bytes": 5127230
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
@@ -60398,7 +60398,7 @@
           "bytesInOutput": 185325
         },
         "src/console.css": {
-          "bytesInOutput": 11435
+          "bytesInOutput": 11454
         },
         "node_modules/@cloudscape-design/components/app-layout/content-wrapper/styles.scoped.css": {
           "bytesInOutput": 752
@@ -60677,7 +60677,7 @@
           "bytesInOutput": 60
         }
       },
-      "bytes": 1385491
+      "bytes": 1385510
     }
   }
 }

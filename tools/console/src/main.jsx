@@ -512,12 +512,14 @@ export function Console({ transport = standaloneTransport } = {}){
     ...(cloudWatchParent?[{text:'CloudWatch',href:cloudWatchParent}]:[]),
     ...(aiOpsCurrent?[{text:t('AI Operations configuration','AI Operations の設定'),href:cloudWatchActive.href}]:[]),
     ...(service==='logs'&&cloudWatchActive?[{text:t('Log management','ログ管理'),href:cloudWatchActive.href},
-      ...(logsLocation?.trail??[]).map((text,index)=>({text,href:'#log-location-'+(index+1)}))]:[]),
+      ...(logsLocation?.trail??[]).map((text,index)=>({text,href:logsPageHref(index+1)}))]:[]),
   ];
   // The pages of the Logs view share one route, so the view itself goes back.
+  // In a new tab the address of such a page opens the list of log groups.
+  const logsPageHref=depth=>cloudWatchActive.href+(depth?'&logs-page='+depth:'');
   function followLogs(href){
-    const depth=href===cloudWatchActive?.href?0:Number(/^#log-location-(\d)$/.exec(href)?.[1]??NaN);
-    if(service!=='logs'||!logsLocation||Number.isNaN(depth))return false;
+    const depth=service==='logs'&&cloudWatchActive?[0,1,2].find(page=>logsPageHref(page)===href):undefined;
+    if(!logsLocation||depth===undefined)return false;
     if(!saving)logsLocation.open(depth);
     return true;
   }

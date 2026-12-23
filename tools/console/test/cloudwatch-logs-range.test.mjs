@@ -18,6 +18,8 @@ test('a log range that the API refuses is not sent', () => {
   assert.equal(logTimeProblem({type: 'relative', amount: 1, unit: 'month'}), 'amount');
   assert.equal(logTimeProblem(absolute('2026-12-23T02:00:00+00:00', '2026-12-23T02:00:00+00:00')), '');
   assert.equal(logTimeProblem(absolute('2026-12-23T02:00:01+00:00', '2026-12-23T02:00:00+00:00')), 'order');
-  for (const range of [null, absolute('', ''), absolute('2026-12-23T02:00:00+00:00', ''), absolute('1969-12-31T23:59:59+00:00', '2026-12-23T02:00:00+00:00')])
-    assert.equal(logTimeProblem(range), 'dates');
+  assert.equal(logTimeProblem(null), 'choose');
+  for (const range of [absolute('', ''), absolute('2026-12-23T02:00:00+00:00', '')]) assert.equal(logTimeProblem(range), 'dates');
+  assert.equal(logTimeProblem(absolute('1970-01-01T00:00:00+00:00', '2026-12-23T02:00:00+00:00')), '');
+  assert.equal(logTimeProblem(absolute('1969-12-31T23:59:59+00:00', '2026-12-23T02:00:00+00:00')), 'epoch');
 });

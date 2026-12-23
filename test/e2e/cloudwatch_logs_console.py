@@ -37,9 +37,10 @@ def read_events(page, logs, crumbs, audit):
     shown(messages[:100])
 
     # A closed row shows one line, an open row the whole message.
-    toggle = page.get_by_role("button", name="Event details: " + utc(first), exact=True)
+    toggle = page.get_by_role("button", name="Event details: " + utc(first) + " (1)", exact=True)
     text = table.locator(".log-event-message").first
     height = text.bounding_box()["height"]
+    assert height < 30 and text.evaluate("node => getComputedStyle(node).whiteSpace") == "normal", "A closed row must run the lines of its message together"
     expect(toggle).to_have_attribute("aria-expanded", "false")
     toggle.press("Enter")
     expect(toggle).to_have_attribute("aria-expanded", "true")
@@ -59,10 +60,13 @@ def read_events(page, logs, crumbs, audit):
     find.fill("entry 150")
     expect(page.get_by_text("No event on this page has this text.", exact=True)).to_be_visible()
     assert reads == []
-    page.get_by_role("button", name="Next events", exact=True).click()
-    shown(messages[100:])
-    find.fill("entry 150")
+    # The next page keeps the text, and the button keeps the keyboard focus.
+    more = page.get_by_role("button", name="Next events", exact=True)
+    more.press("Enter")
     shown(messages[150:])
+    expect(more).to_be_focused()
+    find.fill("")
+    shown(messages[100:])
 
     # The range reads the stream again. Its bounds stay the same on the next page.
     def absolute(start, end):
@@ -73,18 +77,53 @@ def read_events(page, logs, crumbs, audit):
             day, clock = utc(moment)[:19].split("T")
             dialog.get_by_label(label + " date", exact=True).fill(day)
             dialog.get_by_label(label + " time", exact=True).fill(clock)
-        dialog.get_by_role("button", name="Apply", exact=True).click()
+        dialog.get_by_role("button", name="Apply", exact=True).press("Enter")
         return dialog
     del reads[:]
+    picker = page.get_by_role("button", name=re.compile(r"Time range \(UTC\)"))
+    expect(picker).to_contain_text("All time")
+    picker.click()
+    page.get_by_role("dialog").get_by_role("button", name="Apply", exact=True).click()
+    expect(page.get_by_role("dialog").get_by_text("Choose a time range.", exact=True).first).to_be_visible()
+    page.get_by_role("dialog").get_by_role("button", name="Cancel", exact=True).click()
     expect(absolute(first + 9000, first + 5000).get_by_text("The start must not be after the end.", exact=True).first).to_be_visible()
     assert reads == []
     audit("log-time-range")
     page.get_by_role("dialog").get_by_role("button", name="Cancel", exact=True).click()
+    # The range is shown with its events: not before the reply, and not after a failed read.
+    failed = []
+    def fail_read(route):
+        if route.request.headers.get("x-amz-target") == "Logs_20140328.GetLogEvents":
+            failed.append(route)
+            route.fulfill(status=500, content_type="application/x-amz-json-1.1", body='{"__type":"InternalFailure","message":"Injected failure"}')
+        else:
+            route.fallback()
+    page.route("**/*", fail_read)
+    absolute(first + 5000, first + 129000)
+    expect(page.get_by_text(re.compile("Injected failure"))).to_be_visible()
+    page.unroute("**/*", fail_read)
+    assert len(failed) == 1
+    expect(picker).to_contain_text("All time")
+    shown(messages[100:])
+    del reads[:]
     absolute(first + 5000, first + 129000)
     shown(messages[5:105])
+    expect(picker).to_be_focused()
+    expect(picker).not_to_contain_text("All time")
     page.get_by_role("button", name="Next events", exact=True).click()
     shown(messages[105:130])
-    assert [(read["startTime"], read["endTime"]) for read in reads] == [(first + 5000, first + 130000)] * 2, reads
+    page.get_by_role("button", name="Refresh CloudWatch Logs", exact=True).click()
+    shown(messages[5:105])
+    # The form for new events leads back to the stream and its range.
+    page.get_by_role("button", name="Add log events (simulator)", exact=True).click()
+    crumbs.get_by_role("link", name=stream, exact=True).click()
+    shown(messages[5:105])
+    page.get_by_role("button", name="Add log events (simulator)", exact=True).click()
+    page.get_by_label("Log events JSON", exact=True).fill(json.dumps([{"timestamp": first + 200000, "message": "outside the range"}]))
+    page.get_by_role("button", name="Send events", exact=True).click()
+    shown(messages[5:105])
+    messages.append("outside the range")
+    assert [(read["startTime"], read["endTime"]) for read in reads] == [(first + 5000, first + 130000)] * 5, reads
 
     page.get_by_role("button", name=re.compile(r"Time range \(UTC\)")).click()
     page.get_by_role("dialog").get_by_role("button", name="Relative mode", exact=True).click()
@@ -100,8 +139,14 @@ def read_events(page, logs, crumbs, audit):
     expect(page.locator('button[aria-expanded="true"][aria-label^="Event details: "]')).to_have_count(100)
     page.get_by_role("button", name="Collapse all", exact=True).click()
     expect(page.locator('button[aria-expanded="true"][aria-label^="Event details: "]')).to_have_count(0)
+    # The next stream starts without the range of this one.
+    page.get_by_role("button", name=re.compile(r"Time range \(UTC\)")).click()
+    page.get_by_role("radio", name="Last 1 hour", exact=True).check()
+    page.get_by_role("dialog").get_by_role("button", name="Apply", exact=True).click()
+    expect(picker).not_to_contain_text("All time")
     crumbs.get_by_role("link", name=group, exact=True).click()
     page.get_by_role("link", name="application", exact=True).click()
+    expect(picker).to_contain_text("All time")
 
 
 def run():
@@ -203,6 +248,25 @@ def run():
                                  ("Log class", "STANDARD"), ("Retention", "Never expire")):
                 expect(details.locator("dt", has_text=label).locator("xpath=following-sibling::dd[1]")).to_have_text(value)
             location("/aws/console-example")
+            # The group was made again elsewhere: its details follow with a refresh.
+            logs.delete_log_group(logGroupName="/aws/console-example")
+            time.sleep(0.01)
+            logs.create_log_group(logGroupName="/aws/console-example")
+            again = utc(logs.describe_log_groups()["logGroups"][0]["creationTime"])
+            assert again != utc(group["creationTime"])
+            page.get_by_role("button", name="Refresh CloudWatch Logs", exact=True).click()
+            expect(details.locator("dt", has_text="Creation time (UTC)").locator("xpath=following-sibling::dd[1]")).to_have_text(again)
+            # In a new tab a breadcrumb of this view opens the list of log groups.
+            address = crumbs.get_by_role("link", name="Log management", exact=True).get_attribute("href")
+            page.get_by_role("button", name="Create log stream", exact=True).click()
+            tab = context.new_page()
+            tab.route("**/*", local_only)
+            tab.goto(endpoint + "/_simulator/console/" + crumbs.get_by_role("link", name="/aws/console-example", exact=True).get_attribute("href"))
+            expect(tab.get_by_role("link", name="/aws/console-example", exact=True)).to_be_visible()
+            expect(tab.get_by_role("navigation", name="Breadcrumbs", exact=True).get_by_role("listitem")).to_have_text(["Console Home", "CloudWatch", "Log management"])
+            assert address in tab.url
+            tab.close()
+            page.get_by_role("button", name="Cancel", exact=True).click()
             page.get_by_role("button", name="Create log stream", exact=True).click()
             location("/aws/console-example", "Create log stream")
             crumbs.get_by_role("link", name="/aws/console-example", exact=True).click()
@@ -284,7 +348,13 @@ def run():
             assert box["x"]>=0 and box["x"]+box["width"]<=390, box
             page.screenshot(path=str(REPORTS / "cloudwatch-logs-events-mobile-scrolled.png"),full_page=True)
             page.set_viewport_size({"width": 1440, "height": 1000})
-            crumbs.get_by_role("link", name="/aws/console-example", exact=True).click()
+            # Leaving the view takes its location along.
+            crumbs.get_by_role("link", name="CloudWatch", exact=True).click()
+            expect(page.get_by_role("heading", name=re.compile("^Log events"))).to_have_count(0)
+            expect(crumbs.get_by_text("/aws/console-example", exact=True)).to_have_count(0)
+            open_logs()
+            location()
+            page.get_by_role("link", name="/aws/console-example", exact=True).click()
             page.get_by_role("button", name="Delete log group", exact=True).click()
             page.get_by_label("Enter the log group name to confirm", exact=True).fill("/aws/console-example")
             page.get_by_role("button", name="Delete", exact=True).click()

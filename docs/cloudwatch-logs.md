@@ -191,13 +191,15 @@ not imported. Exact paths, revisions and changes are recorded in
 The public [log group/stream console guide](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Working-with-log-groups-and-streams.html)
 was checked again on 2026-12-23 for the names and the order of the pages:
 **CloudWatch → Log management → log group → log stream → events**. The
-breadcrumbs follow this order, and each item leads back to its page.
+breadcrumbs follow this order, and each item leads back to its page. In a new
+tab, the item of a group or a stream opens the list of log groups.
 
 - **Log management** lists the log groups.
 - A **log group** page shows its ARN, creation time, class and retention,
   and lists its log streams.
 - The **events** page shows at most 100 events of a stream at a time, the oldest
-  first. Open a row to read the whole message and its ingestion time.
+  first. A closed row runs the lines of its message together on one line. Open
+  the row to read the whole message and its ingestion time.
 - **Time range** takes a relative or an absolute range in UTC, to the second.
   GetLogEvents applies it to the whole stream, also for **Next events**. A
   relative range starts from the time of the request; refresh to move it.
