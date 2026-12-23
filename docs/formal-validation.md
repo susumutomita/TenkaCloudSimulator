@@ -180,7 +180,7 @@ the pull request what a model does not cover.
 ## Required check and remaining repository configuration
 
 The intended unique GitHub Actions job/check name is **`Formal validation`**.
-It runs on every PR and main push, merge-group and manual replay without path
+It runs on every PR that is ready for review, main push, merge-group and manual replay without path
 filters or `continue-on-error`. There it places the changed files; TLC and the gate
 negative controls run only for release tags and manual runs, because a full run
 took about 45 minutes serially and about 6 minutes sharded; feature-branch push is omitted

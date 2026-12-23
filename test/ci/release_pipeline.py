@@ -208,6 +208,10 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(pins, ["go-version: '1.26.12'"] * count)
 
     FULL_RUN = "startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'"
+    # A draft runs nothing, and it must not get a skipped check of a required
+    # name, because GitHub counts that as passed.
+    REQUIRED = ("    name: ${{ github.event.pull_request.draft && '%s (draft)' || '%s' }}\n    needs: [%s]\n"
+                "    if: ${{ always() && !github.event.pull_request.draft && !(cancelled() && github.event_name == 'pull_request') }}\n")
     HEAVY_JOBS = ('console-acceptance', 'checks', 'go-test', 'platform-audit', 'ssm-documents-browser')
 
     def gate_script(self):
@@ -233,18 +237,28 @@ class WorkflowTests(unittest.TestCase):
         for name, body in jobs.items():
             conditions = [line for line in body.split('\n    steps:\n', 1)[0].splitlines() if line.startswith('    if:')]
             self.assertEqual(len(conditions), 1, name)
-            if name == 'ci':
-                self.assertEqual(conditions, ['    if: always()'])
-            else:
+            if name != 'ci':
                 self.assertRegex(conditions[0], r"github\.event_name == 'workflow_dispatch'", name)
         ci = jobs['ci']
-        self.assertIn('    needs: [' + ', '.join(self.HEAVY_JOBS) + ']\n', ci)
+        self.assertIn(self.REQUIRED % ('ci', 'ci', ', '.join(self.HEAVY_JOBS)), ci)
         self.assertIn('      FULL_RUN: ${{ ' + self.FULL_RUN + ' }}\n', ci)
         self.assertNotIn('continue-on-error', workflow)
         unconditional = [step for step in ci.split('\n    steps:\n', 1)[1].split('\n      - ') if "FULL_RUN == 'true'" not in step]
         self.assertFalse([step for step in unconditional if re.search(r'^        if:', step, re.M)])
         self.assertEqual([line for step in unconditional[1:] for line in step.splitlines() if 'run:' in line],
                          ['        run: make structure'])
+
+    def test_a_draft_pull_request_runs_nothing(self):
+        for path in sorted((ROOT / '.github/workflows').glob('*.yml')):
+            workflow = path.read_text()
+            if '\n  pull_request:' not in workflow:
+                continue
+            self.assertIn('  pull_request:\n    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]\n', workflow, path.name)
+            self.assertRegex(workflow, r"\nconcurrency:\n  group: [a-z-]+-\$\{\{ github\.event\.pull_request\.number \|\| github\.run_id \}\}\n  cancel-in-progress: true\n", path.name)
+            jobs = re.split(r'\n  ([a-z0-9-]+):\n', workflow.split('\njobs:', 1)[1])
+            for name, body in zip(jobs[1::2], jobs[2::2]):
+                self.assertRegex(body, r"\n    if: (\$\{\{ .*!github\.event\.pull_request\.draft|(startsWith\(github\.ref, 'refs/tags/'\) \|\| )?github\.event_name == 'workflow_dispatch')",
+                                 path.name + ' ' + name)
 
     def test_the_gate_accepts_only_a_whole_run(self):
         skipped = {job.replace('-', '_'): 'skipped' for job in self.HEAVY_JOBS}
@@ -583,7 +597,7 @@ concurrency:
         final = workflow[workflow.index('\n  formal:\n'):]
         self.assertIn(release_only, tlc)
         self.assertIn(release_only, gate)
-        self.assertIn('    name: Formal validation\n    needs: [gate-tests, tlc]\n    if: always()\n', final)
+        self.assertIn(self.REQUIRED % ('Formal validation', 'Formal validation', 'gate-tests, tlc'), final)
         check = final[final.index('Place every changed file'):final.index('Require the gate tests')]
         self.assertNotIn('if:', check)
         self.assertIn('run: python3 scripts/check-formal-applicability.py check\n', check)

@@ -2,7 +2,9 @@ name: Formal validation
 on:
   push:
     branches: [main]
+  # A draft runs nothing: the checks start when it is marked ready for review.
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
   merge_group:
   workflow_dispatch:
     inputs:
@@ -18,6 +20,10 @@ on:
         default: false
 permissions:
   contents: read
+# A newer push, or going back to a draft, stops the older run of the same pull request.
+concurrency:
+  group: formal-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   gate-tests:
     name: Formal gate and applicability tests
@@ -87,9 +93,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   formal:
-    name: Formal validation
+    # A draft must not have a skipped check of the required name; see ci.yml.
+    name: ${{ github.event.pull_request.draft && 'Formal validation (draft)' || 'Formal validation' }}
     needs: [gate-tests, tlc]
-    if: always()
+    if: ${{ always() && !github.event.pull_request.draft && !(cancelled() && github.event_name == 'pull_request') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
