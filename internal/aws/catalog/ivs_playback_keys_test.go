@@ -129,7 +129,7 @@ func TestIVSPlaybackKeyMaterialIsAPublicP384Key(t *testing.T) {
 	for name, material := range map[string]string{
 		"empty": "", "not PEM": "x", "bare base64": strings.Join(strings.Split(good, "\n")[1:4], ""), "P-256": ivsPublicPEM(t, &small.PublicKey), "RSA": ivsPublicPEM(t, &rsaKey.PublicKey),
 		"Ed25519": ivsPublicPEM(t, ed), "private key": secret, "EC private key": ecSecret, "two blocks": good + good, "private key after the public one": good + secret,
-		"text before": "key: " + good, "text after": good + "x", "damaged": ivsPEM(t, "PUBLIC KEY", []byte("damaged"), nil), "relabeled private key": strings.ReplaceAll(secret, "PRIVATE", "PUBLIC"),
+		"text before": "key:\n" + good, "another label": strings.ReplaceAll(good, "PUBLIC KEY", "CERTIFICATE"), "text after": good + "x", "damaged": ivsPEM(t, "PUBLIC KEY", []byte("damaged"), nil), "relabeled private key": strings.ReplaceAll(secret, "PRIVATE", "PUBLIC"),
 		"headers": strings.Replace(good, "KEY-----\n", "KEY-----\nComment: x\n\n", 1),
 	} {
 		got := h.ivsPost("ImportPlaybackKeyPair", map[string]any{"publicKeyMaterial": material})
@@ -194,6 +194,8 @@ func TestIVSTagsFollowTheResourceType(t *testing.T) {
 func ivsTagRoutes(t *testing.T, h *harness) {
 	arns := map[string]string{}
 	add := func(service, op, wrapper string, input map[string]any) {
+		input["tags"] = map[string]any{"aws:x": "y"}
+		expect(t, h.rest(service, "POST", "/"+op, input), 400, "ValidationException")
 		input["tags"] = map[string]any{"team": "a"}
 		got := h.rest(service, "POST", "/"+op, input)
 		expect(t, got, 200, "")
