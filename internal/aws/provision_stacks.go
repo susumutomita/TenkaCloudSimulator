@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/publiclayer"
 )
 
 const (
@@ -42,7 +43,8 @@ var layerVersionARN = regexp.MustCompile(`^arn:aws:lambda:[a-z0-9-]{1,32}:[0-9]{
 type stackProvisioner struct {
 	types    []string
 	emulator *localEmulator
-	layers   map[string]string // layer version ARN to archive path
+	layers   map[string]string  // layer version ARN to archive path
+	public   *publiclayer.Store // for the other layer versions, or nil
 	channel  *provisionChannel
 	builds   *buildBridge            // nil until ServeOwned connects Tenka's CodeBuild
 	hosts    map[string]functionHost // that functions may reach
@@ -100,7 +102,7 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 	if len(archives) != 0 && !slices.Contains(types, "AWS::Lambda::Function") {
 		return errors.New("--aws-lambda-layer requires a policy that lets tenka provision AWS::Lambda::Function")
 	}
-	routes.provisioner = &stackProvisioner{types: types, emulator: routes.emulator, layers: archives, channel: routes.channel, local: map[string]string{}}
+	routes.provisioner = &stackProvisioner{types: types, emulator: routes.emulator, layers: archives, public: routes.publicLayers, channel: routes.channel, local: map[string]string{}}
 	if routes.stacks != nil {
 		routes.stacks.render = func(ctx context.Context, region, stack string, source []byte, input stackInput) ([]byte, error) {
 			input.update = false // This owner accepts new stacks only.
@@ -718,21 +720,37 @@ func (s *stackProvisioner) supplyLayer(ctx context.Context, region, arn string) 
 	if digest, err := s.layerDigest(ctx, region, arn); err != nil || digest != nil {
 		return "", err
 	}
-	path := s.layers[arn]
-	if path == "" {
-		return "", fmt.Errorf("the AWS Emulator does not have the layer %s. Supply its zip file with --aws-lambda-layer", arn)
-	}
-	archive, err := readLayerArchive(path)
+	archive, err := s.layerContent(ctx, arn)
 	if err == nil {
 		archive, err = provision.PortablePydantic(archive)
 	}
 	if err == nil && len(archive) > layerArchiveLimit {
-		err = fmt.Errorf("the layer archive %s exceeds 50 MiB after its native module was replaced", path)
+		err = fmt.Errorf("the archive of the layer %s exceeds 50 MiB after its native module was replaced", arn)
 	}
 	if err != nil {
 		return "", err
 	}
 	return s.publishLayer(ctx, region, name[1], arn, archive)
+}
+
+// layerContent returns the zip file of a layer version that the AWS Emulator
+// lacks. The file that the operator names comes first.
+func (s *stackProvisioner) layerContent(ctx context.Context, arn string) ([]byte, error) {
+	if path := s.layers[arn]; path != "" {
+		return readLayerArchive(path)
+	}
+	missing := "the AWS Emulator does not have the layer " + arn
+	if s.public == nil {
+		return nil, errors.New(missing + ". Supply its zip file with --aws-lambda-layer, or let the simulator prepare public layers with --aws-support-dir")
+	}
+	archive, err := s.public.Archive(ctx, arn)
+	if errors.Is(err, publiclayer.ErrUnknown) {
+		return nil, fmt.Errorf("%s, and %w. Supply its zip file with --aws-lambda-layer", missing, err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s, and %w", missing, err)
+	}
+	return archive, nil
 }
 
 // publishLayer returns the version of a layer that holds archive, a local copy

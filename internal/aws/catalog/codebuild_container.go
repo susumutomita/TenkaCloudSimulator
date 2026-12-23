@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"iter"
 	"maps"
 	"slices"
 	"strconv"
@@ -102,6 +103,22 @@ type BuildContainers struct {
 type cbSlot struct {
 	ctx    context.Context
 	cancel context.CancelCauseFunc
+}
+
+// BuildImageOption returns the name in options that covers a CodeBuild image.
+// A name with an asterisk at its end covers every image with that beginning. The
+// exact name wins, and then the longest.
+func BuildImageOption(options iter.Seq[string], image string) (name string, ok bool) {
+	for option := range options {
+		beginning, open := strings.CutSuffix(option, "*")
+		if option == image {
+			return option, true
+		}
+		if open && strings.HasPrefix(image, beginning) && len(option) > len(name) {
+			name, ok = option, true
+		}
+	}
+	return name, ok
 }
 
 func NewBuildContainers(images []string, host func(BuildOrder) BuildHost) *BuildContainers {
@@ -296,7 +313,7 @@ func cbContainerBuild(project, input map[string]any, containers *BuildContainers
 	if environment["privilegedMode"] == true && !job.privileged {
 		job.notices = append(job.notices, "privilegedMode has no effect: the simulator was started without --build-privileged")
 	}
-	if !containers.images[job.image] {
+	if _, ok := BuildImageOption(maps.Keys(containers.images), job.image); !ok {
 		return refuse("environment.image", strconv.Quote(job.image)+" has no local image; start the simulator with --build-image "+job.image+"=<local image>")
 	}
 	for _, raw := range []any{environment["environmentVariables"], input["environmentVariablesOverride"]} {

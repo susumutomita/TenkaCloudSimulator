@@ -353,12 +353,17 @@ dist/tenkacloud-simulator \
   --build-image aws/codebuild/standard:7.0=local-build-image:1
 ```
 
+With `--aws-support-dir`, you can leave out the routes and the image. The
+simulator then uses its default policy and [builds an
+image](aws-service-routing.md#images-for-builds-and-functions) for every name
+that starts with `aws/codebuild/`.
+
 | Option | Meaning |
 | --- | --- |
 | `--build-engine <path>` | Absolute path of a Docker-compatible command. Without it no container starts and builds behave as in [the default mode](#default-no_source-build). |
-| `--build-image <name>=<image>` | The local image for one CodeBuild image name. Repeat it for each name. A project whose image has no mapping is refused. |
+| `--build-image <name>=<image>` | The local image for one CodeBuild image name. Repeat it for each name. A name that ends with `*` stands for every name with the same beginning. An exact name takes precedence, then the longest beginning. A project whose image has no mapping is refused. |
 | `--build-network <network>` | A network of the container engine. Without it the container has no network. `host` is refused. |
-| `--build-host <host name>=https://127.0.0.1:<port>,<CA file>` | Leads HTTPS requests for one host name to a service on this machine. The CA file certifies that service. Repeat it for each name. |
+| `--build-host <host name>=https://127.0.0.1:<port>,<CA file>` | Leads HTTPS requests for one host name to a service on this machine. The CA file certifies that service. Repeat it for each name. A [local Entra directory](aws-service-routing.md#a-local-entra-directory) needs only `--entra-directory`. |
 | `--build-privileged` | Runs a project in privileged mode in a [privileged container](#build-container-images). |
 
 The option needs CodeBuild builds in Tenka, and IAM, STS and role sessions in
