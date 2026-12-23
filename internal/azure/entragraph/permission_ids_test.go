@@ -2,9 +2,10 @@ package entragraph
 
 import "testing"
 
-// Real applications send these IDs. The other tests use the constants, so they
-// pass with a wrong ID. The values here are the identifiers of the application
-// permissions in https://learn.microsoft.com/en-us/graph/permissions-reference.
+// Real applications send these IDs. Some of the other tests use only the
+// constants, so they pass with a wrong ID. The values here are the identifiers of
+// the application permissions in
+// https://learn.microsoft.com/en-us/graph/permissions-reference.
 func TestPermissionIDsAreThoseOfMicrosoftGraph(t *testing.T) {
 	for name, id := range map[string]struct{ got, want string }{
 		"Application.Read.All":                      {readApplications, "9a5d68dd-52b0-4cc2-bd40-abcf44ac3a30"},
