@@ -100,6 +100,10 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
+	bigQuery, err := newGCPBigQuery(db, cfg)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
 	errorReports, err := errorreporting.New(db, errorreporting.Config{
 		Project: cfg.GCPProject, Owner: cfg.GCPOwner,
 		Subject: func(ctx context.Context) (string, bool) {
@@ -167,6 +171,8 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			batch.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), "/sqladmin/"):
 			cloudSQL.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), "/bigquery/"):
+			bigQuery.ServeHTTP(w, r)
 		case appEngine.Owns(r):
 			appEngine.ServeHTTP(w, r)
 		case errorreporting.Owns(r):

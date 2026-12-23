@@ -383,7 +383,7 @@ single permanent application and runs Python code deployments. [App Engine guide
 | #383 | Cloud Source Repositories | The pinned discovery document marks the service end of sales from June 17, 2024 |
 | #386 | Firebase Test Lab | `testMatrices.create` creates and runs a matrix of tests on devices |
 | #387 | Google Device Cloud | No discovery document in the pinned corpus |
-| #389 | BigQuery | Datasets and tables hold row data (`tabledata.insertAll`) and jobs run queries (`jobs.insert`, `jobs.query`) |
+| #389 | BigQuery | Datasets and tables hold row data (`tabledata.insertAll`) and jobs run queries (`jobs.insert`, `jobs.query`). The dedicated v2 handler stores the rows and runs a subset of GoogleSQL `SELECT`. [Operations and limits](gcp-bigquery.md) |
 | #391 | Cloud Life Sciences | The only resource method, `pipelines.run`, runs a workload, and operations exist only for runs |
 | #392 | Data Studio (formerly Looker Studio) | The API searches assets and manages their permissions for authorized organizations. [P0 scope and API reference](coverage-assessment.md#data-studio) |
 | #393 | Data Studio Pro | No discovery document in the pinned corpus |

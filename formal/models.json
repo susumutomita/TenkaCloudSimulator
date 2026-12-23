@@ -6754,7 +6754,15 @@
         "internal/aws/catalog/transit_gateway.go",
         "internal/aws/catalog/transit_gateway_routes.go",
         "internal/aws/catalog/vpn.go",
-        "internal/aws/ec2_gateway_routes.go"
+        "internal/aws/ec2_gateway_routes.go",
+        "internal/server/gcp_bigquery.go",
+        "internal/gcp/bigquery/eval.go",
+        "internal/gcp/bigquery/http.go",
+        "internal/gcp/bigquery/jobs.go",
+        "internal/gcp/bigquery/parse.go",
+        "internal/gcp/bigquery/resources.go",
+        "internal/gcp/bigquery/rows.go",
+        "internal/gcp/bigquery/value.go"
       ],
       "mutants": [
         {

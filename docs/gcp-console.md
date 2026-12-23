@@ -34,6 +34,10 @@ The project owner can open **Batch → Jobs**, select a location, create a job f
 
 The project owner can open **Cloud SQL → Instances**, create an instance, add and delete its databases and users, and read its operations. Without a database server, instances stay `PENDING_CREATE`. [Cloud SQL operations and limits](gcp-cloudsql.md)
 
+## BigQuery
+
+The project owner can open **BigQuery**, run a GoogleSQL `SELECT` query in the editor, and browse datasets, table schemas and rows. [BigQuery operations and limits](gcp-bigquery.md)
+
 ## Shell, language and integration
 
 ```jsx

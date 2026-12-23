@@ -1,0 +1,1704 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "BigQuery v2",
+    "version": "v2",
+    "description": "Google BigQuery on the local simulator: datasets, tables with columns of basic types, rows, and queries in a subset of GoogleSQL SELECT that run over these tables. The configured project owner can use it. Members and SQL outside the subset are refused by name."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp/bigquery/v2"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Datasets"
+    },
+    {
+      "name": "Tables"
+    },
+    {
+      "name": "Rows"
+    },
+    {
+      "name": "Queries"
+    },
+    {
+      "name": "Jobs"
+    }
+  ],
+  "paths": {
+    "/projects/{project}/datasets": {
+      "post": {
+        "operationId": "datasets.insert",
+        "summary": "Create a dataset",
+        "description": "Permission: bigquery.datasets.create on the project.",
+        "tags": [
+          "Datasets"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/datasets/insert"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Dataset"
+              },
+              "example": {
+                "datasetReference": {
+                  "datasetId": "shop"
+                },
+                "location": "US"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dataset"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "datasets.list",
+        "summary": "List datasets",
+        "description": "Lists datasets by ID. filter is refused.",
+        "tags": [
+          "Datasets"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/datasets/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "required": false,
+            "description": "Include datasets whose ID begins with an underscore.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "maxResults",
+            "in": "query",
+            "required": false,
+            "description": "Largest number of entries. Default 50.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "datasets": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Dataset"
+                      }
+                    },
+                    "nextPageToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/datasets/{dataset}": {
+      "get": {
+        "operationId": "datasets.get",
+        "summary": "Get a dataset",
+        "description": "Permission: bigquery.datasets.get.",
+        "tags": [
+          "Datasets"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/datasets/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/dataset"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dataset"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "datasets.patch",
+        "summary": "Change a dataset",
+        "description": "Changes friendlyName, description and labels. null removes a value. If-Match with an etag is honored.",
+        "tags": [
+          "Datasets"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/datasets/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/dataset"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Dataset"
+              },
+              "example": {
+                "description": "Orders of the shop",
+                "labels": {
+                  "team": "red"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dataset"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "datasets.delete",
+        "summary": "Delete a dataset",
+        "description": "A dataset with tables is deleted only with deleteContents=true.",
+        "tags": [
+          "Datasets"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/datasets/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/dataset"
+          },
+          {
+            "name": "deleteContents",
+            "in": "query",
+            "required": false,
+            "description": "Delete the tables as well.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The resource was deleted."
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/datasets/{dataset}/tables": {
+      "post": {
+        "operationId": "tables.insert",
+        "summary": "Create a table",
+        "description": "Creates an empty table with 1 to 100 columns. Views, partitioning, clustering and expiration are refused.",
+        "tags": [
+          "Tables"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/tables/insert"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/dataset"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Table"
+              },
+              "example": {
+                "tableReference": {
+                  "tableId": "sales"
+                },
+                "schema": {
+                  "fields": [
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "mode": "REQUIRED"
+                    },
+                    {
+                      "name": "amount",
+                      "type": "INTEGER"
+                    },
+                    {
+                      "name": "day",
+                      "type": "DATE"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Table"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "tables.list",
+        "summary": "List tables",
+        "description": "Permission: bigquery.tables.list on the dataset.",
+        "tags": [
+          "Tables"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/tables/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/dataset"
+          },
+          {
+            "name": "maxResults",
+            "in": "query",
+            "required": false,
+            "description": "Largest number of entries. Default 50.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "tables": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Table"
+                      }
+                    },
+                    "nextPageToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/datasets/{dataset}/tables/{table}": {
+      "get": {
+        "operationId": "tables.get",
+        "summary": "Get a table",
+        "description": "Returns the schema and the number of rows.",
+        "tags": [
+          "Tables"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/tables/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/dataset"
+          },
+          {
+            "$ref": "#/components/parameters/table"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Table"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "tables.patch",
+        "summary": "Change a table",
+        "description": "A new schema must keep every column. It can add NULLABLE columns and relax REQUIRED to NULLABLE.",
+        "tags": [
+          "Tables"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/tables/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/dataset"
+          },
+          {
+            "$ref": "#/components/parameters/table"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Table"
+              },
+              "example": {
+                "schema": {
+                  "fields": [
+                    {
+                      "name": "name",
+                      "type": "STRING",
+                      "mode": "REQUIRED"
+                    },
+                    {
+                      "name": "amount",
+                      "type": "INTEGER"
+                    },
+                    {
+                      "name": "day",
+                      "type": "DATE"
+                    },
+                    {
+                      "name": "note",
+                      "type": "STRING"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Table"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "tables.delete",
+        "summary": "Delete a table",
+        "description": "Deletes the table and its rows.",
+        "tags": [
+          "Tables"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/tables/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/dataset"
+          },
+          {
+            "$ref": "#/components/parameters/table"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The resource was deleted."
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/datasets/{dataset}/tables/{table}/insertAll": {
+      "post": {
+        "operationId": "tabledata.insertAll",
+        "summary": "Insert rows",
+        "description": "Stores rows, which queries read at once. A refused row is reported in insertErrors of a successful reply.",
+        "tags": [
+          "Rows"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/tabledata/insertAll"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/dataset"
+          },
+          {
+            "$ref": "#/components/parameters/table"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InsertAll"
+              },
+              "example": {
+                "rows": [
+                  {
+                    "insertId": "1",
+                    "json": {
+                      "name": "apple",
+                      "amount": 3,
+                      "day": "2026-01-31"
+                    }
+                  },
+                  {
+                    "insertId": "2",
+                    "json": {
+                      "name": "pear",
+                      "amount": 5
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "insertErrors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/datasets/{dataset}/tables/{table}/data": {
+      "get": {
+        "operationId": "tabledata.list",
+        "summary": "List rows",
+        "description": "Returns rows in the order in which they were stored. selectedFields is refused.",
+        "tags": [
+          "Rows"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/tabledata/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/dataset"
+          },
+          {
+            "$ref": "#/components/parameters/table"
+          },
+          {
+            "name": "maxResults",
+            "in": "query",
+            "required": false,
+            "description": "Largest number of rows. A page also ends after 1 MiB.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "startIndex",
+            "in": "query",
+            "required": false,
+            "description": "Zero-based index of the first row.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "pageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "formatOptions.useInt64Timestamp",
+            "in": "query",
+            "required": false,
+            "description": "Return TIMESTAMP values as microseconds since 1970.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "totalRows": {
+                      "type": "string"
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Row"
+                      }
+                    },
+                    "pageToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/queries": {
+      "post": {
+        "operationId": "jobs.query",
+        "summary": "Run a query",
+        "description": "Runs one SELECT statement and returns the first page of its result.",
+        "tags": [
+          "Queries"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/jobs/query"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryRequest"
+              },
+              "example": {
+                "query": "SELECT name, SUM(amount) AS total\nFROM shop.sales\nGROUP BY name\nORDER BY total DESC\nLIMIT 10",
+                "useLegacySql": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/queries/{job}": {
+      "get": {
+        "operationId": "jobs.getQueryResults",
+        "summary": "Get query results",
+        "description": "Returns a page of the stored result. For a failed query, returns its error.",
+        "tags": [
+          "Queries"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/jobs/getQueryResults"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          },
+          {
+            "name": "location",
+            "in": "query",
+            "required": false,
+            "description": "Location of the job. Without it, only US and EU are searched.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "maxResults",
+            "in": "query",
+            "required": false,
+            "description": "Largest number of rows. A page also ends after 1 MiB.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "startIndex",
+            "in": "query",
+            "required": false,
+            "description": "Zero-based index of the first row.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "pageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "formatOptions.useInt64Timestamp",
+            "in": "query",
+            "required": false,
+            "description": "Return TIMESTAMP values as microseconds since 1970.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/jobs": {
+      "post": {
+        "operationId": "jobs.insert",
+        "summary": "Start a query job",
+        "description": "Runs the query before the reply, so the job is DONE. A failed query has status.errorResult. Load, extract and copy jobs are refused.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/jobs/insert"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Job"
+              },
+              "example": {
+                "configuration": {
+                  "query": {
+                    "query": "SELECT name, SUM(amount) AS total\nFROM shop.sales\nGROUP BY name\nORDER BY total DESC\nLIMIT 10",
+                    "useLegacySql": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "jobs.list",
+        "summary": "List jobs",
+        "description": "Lists the newest 50 jobs, the newest first.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/jobs/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "projection",
+            "in": "query",
+            "required": false,
+            "description": "full adds configuration and status.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "minimal",
+                "full"
+              ]
+            }
+          },
+          {
+            "name": "stateFilter",
+            "in": "query",
+            "required": false,
+            "description": "Every stored job is done.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "done",
+                "pending",
+                "running"
+              ]
+            }
+          },
+          {
+            "name": "allUsers",
+            "in": "query",
+            "required": false,
+            "description": "The owner is the only user.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "maxResults",
+            "in": "query",
+            "required": false,
+            "description": "Largest number of entries. Default 50.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "jobs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Job"
+                      }
+                    },
+                    "nextPageToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/jobs/{job}": {
+      "get": {
+        "operationId": "jobs.get",
+        "summary": "Get a job",
+        "description": "Returns the configuration, status and statistics of a job.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/jobs/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          },
+          {
+            "name": "location",
+            "in": "query",
+            "required": false,
+            "description": "Location of the job. Without it, only US and EU are searched.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Configured local project ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "dataset": {
+        "name": "dataset",
+        "in": "path",
+        "required": true,
+        "description": "Dataset ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "table": {
+        "name": "table",
+        "in": "path",
+        "required": true,
+        "description": "Table ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "job": {
+        "name": "job",
+        "in": "path",
+        "required": true,
+        "description": "Job ID.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "DatasetReference": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string"
+          },
+          "datasetId": {
+            "type": "string",
+            "description": "Letters, digits and underscores."
+          }
+        },
+        "required": [
+          "datasetId"
+        ]
+      },
+      "TableReference": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string"
+          },
+          "datasetId": {
+            "type": "string"
+          },
+          "tableId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tableId"
+        ]
+      },
+      "JobReference": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string"
+          },
+          "jobId": {
+            "type": "string",
+            "description": "Generated if it is absent."
+          },
+          "location": {
+            "type": "string"
+          }
+        }
+      },
+      "Labels": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "At most 64. A null value in a patch removes the label."
+      },
+      "Dataset": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "readOnly": true
+          },
+          "id": {
+            "type": "string",
+            "readOnly": true
+          },
+          "etag": {
+            "type": "string",
+            "readOnly": true
+          },
+          "type": {
+            "type": "string",
+            "readOnly": true
+          },
+          "datasetReference": {
+            "$ref": "#/components/schemas/DatasetReference"
+          },
+          "friendlyName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "labels": {
+            "$ref": "#/components/schemas/Labels"
+          },
+          "location": {
+            "type": "string",
+            "description": "US (default), EU or a simulated region. It cannot change."
+          },
+          "creationTime": {
+            "type": "string",
+            "description": "Milliseconds since 1970.",
+            "readOnly": true
+          },
+          "lastModifiedTime": {
+            "type": "string",
+            "description": "Milliseconds since 1970.",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "datasetReference"
+        ]
+      },
+      "Field": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "A letter or underscore, then letters, digits and underscores."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "STRING",
+              "INTEGER",
+              "INT64",
+              "FLOAT",
+              "FLOAT64",
+              "BOOLEAN",
+              "BOOL",
+              "DATE",
+              "TIMESTAMP"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "NULLABLE",
+              "REQUIRED"
+            ]
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ]
+      },
+      "Schema": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Field"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "fields"
+        ]
+      },
+      "Table": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "readOnly": true
+          },
+          "id": {
+            "type": "string",
+            "readOnly": true
+          },
+          "etag": {
+            "type": "string",
+            "readOnly": true
+          },
+          "type": {
+            "type": "string",
+            "readOnly": true
+          },
+          "tableReference": {
+            "$ref": "#/components/schemas/TableReference"
+          },
+          "friendlyName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "labels": {
+            "$ref": "#/components/schemas/Labels"
+          },
+          "schema": {
+            "$ref": "#/components/schemas/Schema"
+          },
+          "location": {
+            "type": "string",
+            "readOnly": true
+          },
+          "numRows": {
+            "type": "string",
+            "readOnly": true
+          },
+          "numBytes": {
+            "type": "string",
+            "description": "Logical size of the stored values.",
+            "readOnly": true
+          },
+          "creationTime": {
+            "type": "string",
+            "readOnly": true
+          },
+          "lastModifiedTime": {
+            "type": "string",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "tableReference",
+          "schema"
+        ]
+      },
+      "Row": {
+        "type": "object",
+        "properties": {
+          "f": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "v": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "InsertAll": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "insertId": {
+                  "type": "string",
+                  "description": "A row with an insertId of the last minute is not stored again."
+                },
+                "json": {
+                  "type": "object",
+                  "description": "Values by column name."
+                }
+              },
+              "required": [
+                "json"
+              ]
+            }
+          },
+          "skipInvalidRows": {
+            "type": "boolean",
+            "description": "Store the valid rows even if others are invalid."
+          },
+          "ignoreUnknownValues": {
+            "type": "boolean",
+            "description": "Ignore values without a column."
+          }
+        },
+        "required": [
+          "rows"
+        ]
+      },
+      "QueryConfiguration": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "One SELECT statement, at most 16 KiB."
+          },
+          "useLegacySql": {
+            "type": "boolean",
+            "const": false,
+            "description": "Required as false unless the query begins with #standardSQL."
+          },
+          "defaultDataset": {
+            "$ref": "#/components/schemas/DatasetReference"
+          },
+          "useQueryCache": {
+            "type": "boolean",
+            "description": "Accepted. There is no cache."
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "INTERACTIVE"
+            ]
+          }
+        },
+        "required": [
+          "query",
+          "useLegacySql"
+        ]
+      },
+      "Job": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "readOnly": true
+          },
+          "id": {
+            "type": "string",
+            "readOnly": true
+          },
+          "jobReference": {
+            "$ref": "#/components/schemas/JobReference"
+          },
+          "configuration": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "$ref": "#/components/schemas/QueryConfiguration"
+              },
+              "labels": {
+                "$ref": "#/components/schemas/Labels"
+              },
+              "dryRun": {
+                "type": "boolean",
+                "description": "Check the query and count its bytes without a stored job."
+              }
+            },
+            "required": [
+              "query"
+            ]
+          },
+          "status": {
+            "type": "object",
+            "readOnly": true,
+            "description": "state is DONE. errorResult says why a query failed."
+          },
+          "statistics": {
+            "type": "object",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "configuration"
+        ]
+      },
+      "QueryRequest": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "One SELECT statement, at most 16 KiB."
+          },
+          "useLegacySql": {
+            "type": "boolean",
+            "const": false
+          },
+          "defaultDataset": {
+            "$ref": "#/components/schemas/DatasetReference"
+          },
+          "location": {
+            "type": "string"
+          },
+          "maxResults": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Largest number of rows in the reply."
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Check the query and count its bytes without a stored job."
+          },
+          "labels": {
+            "$ref": "#/components/schemas/Labels"
+          },
+          "formatOptions": {
+            "type": "object",
+            "properties": {
+              "useInt64Timestamp": {
+                "type": "boolean",
+                "description": "Return TIMESTAMP values as microseconds since 1970."
+              }
+            }
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Accepted. The reply waits for the query, at most 10 seconds."
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Accepted without effect."
+          },
+          "useQueryCache": {
+            "type": "boolean",
+            "description": "Accepted. There is no cache."
+          }
+        },
+        "required": [
+          "query",
+          "useLegacySql"
+        ]
+      },
+      "QueryResult": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "jobReference": {
+            "$ref": "#/components/schemas/JobReference"
+          },
+          "jobComplete": {
+            "type": "boolean"
+          },
+          "cacheHit": {
+            "type": "boolean"
+          },
+          "schema": {
+            "$ref": "#/components/schemas/Schema"
+          },
+          "totalRows": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Row"
+            }
+          },
+          "pageToken": {
+            "type": "string"
+          },
+          "totalBytesProcessed": {
+            "type": "string",
+            "description": "Logical size of the columns that the query reads."
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "domain": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "BigQuery error code, such as invalidQuery."
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
