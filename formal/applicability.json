@@ -1,7 +1,14 @@
 {
   "version": 1,
-  "base_sha": "bbbcd80abdbd7781a3005711aee63cb23739cd89",
+  "base_sha": "f1956caf7c9509c5efd16749174992fb90800be6",
   "changes": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "sha256": "3703611494abee14f05ee223b488451ed1dd05f91ce664018db322e9a2a9beba",
+      "disposition": "formal-infrastructure",
+      "reason": "Adds the existing CloudTrail navigation test file to the list of console tests a step runs. No model, state or permission changes.",
+      "models": []
+    },
     {
       "path": "README.md",
       "sha256": "ddb423078d20f44d5a10df8d9b530fd1c3b52f9d30c7200d74fd25add9650bfe",
@@ -32,9 +39,9 @@
     },
     {
       "path": "docs/console.md",
-      "sha256": "22117afb94a5c549bc25866c171bf7783ab0ac7e57801f03ad900a8cc9b4df50",
+      "sha256": "a60fa251f0c6f551d64607027c4ab0b8d1a644e6d4cad7ca8caba8a606dd9913",
       "disposition": "documentation",
-      "reason": "States that CloudTrail is also listed while the operator has selected another local identity. No code or model changes here.",
+      "reason": "States that CloudTrail is listed for every authenticated identity, a participant included. No code or model changes here.",
       "models": []
     },
     {
@@ -492,7 +499,7 @@
       "path": "internal/server/web/app.js",
       "sha256": "f00fc1ff0703e199a820ddc3aad38b7ae4cb4b0429203524af3b5922650e6907",
       "disposition": "modeled",
-      "reason": "Rebuilt from the changed CloudTrail sources with the pinned build. The text and columns of the CloudTrail pages change, and the pages are also offered while the operator has selected another local identity. The server still decides what that identity can read.",
+      "reason": "Rebuilt from the changed CloudTrail sources with the pinned build. The text and columns of the CloudTrail pages change, and the pages are offered to every authenticated identity, a participant included. The server still decides what that identity can read.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
