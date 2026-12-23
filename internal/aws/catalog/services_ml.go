@@ -51,7 +51,8 @@ var bedrock = &Service{
 		{Kind: "invocationLogging", Shape: "GetModelInvocationLoggingConfigurationResponse", Singleton: true, ID: "name",
 			ARN: "arn:{partition}:bedrock:{region}:{account}:model-invocation-logging", NameMember: "loggingConfig"},
 		{Kind: "foundationModel", Shape: "FoundationModelDetails", Summary: "FoundationModelSummary", ID: "name",
-			ARN: "arn:{partition}:bedrock:{region}::foundation-model/{id}", ARNMember: "modelArn", IDMember: "modelId", Limit: 32},
+			ARN: "arn:{partition}:bedrock:{region}::foundation-model/{id}", ARNMember: "modelArn", IDMember: "modelId", Limit: 32,
+			Unsearched: "read from the operator's runtime model mapping"},
 	},
 	Ops: []Op{
 		{Name: "ListFoundationModels", Kind: List, Resource: "foundationModel"},

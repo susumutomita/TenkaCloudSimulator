@@ -275,6 +275,15 @@ type Resource struct {
 	// start-up, or a fixed list the specification cites. The kind has no stored
 	// rows, and only reads and lists bind to it.
 	Supplied func(cfg *Config) []map[string]any
+	// Unsearched says why AWS Resource Explorer cannot return this kind although
+	// its ARN is an official resource ARN format: its records are not rows of
+	// aws_catalog_resources. Every other kind with such an ARN is searched.
+	Unsearched string
+	// Gone reports that the resource of a stored row no longer exists, for a
+	// kind whose rows outlive their resource (a deletion that finishes later
+	// than its request). Resource Explorer and the shared tag operations then
+	// treat the row as missing. It must not change the row.
+	Gone func(q *request, db querier, r row) (bool, error)
 	// Cascade deletes children with this resource; otherwise deletion with
 	// live children is refused.
 	Cascade bool

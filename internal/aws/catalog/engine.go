@@ -286,7 +286,7 @@ type Engine struct {
 	// reOnce guards the Resource Explorer inventory description derived from
 	// the bound specifications.
 	reOnce  sync.Once
-	reKinds map[[2]string]string
+	reKinds map[[2]string]reKind
 	reTypes []reTypeEntry
 	// notifications is set when AWS User Notifications is served, so actual
 	// service events are matched against its event rules.

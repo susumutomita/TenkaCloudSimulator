@@ -21,7 +21,7 @@ var auroraDSQL = &Service{
 	Resources: []*Resource{
 		{Kind: "cluster", Shape: "GetClusterOutput", Summary: "ClusterSummary", ID: "alnum:26",
 			ARN:       "arn:{partition}:dsql:{region}:{account}:cluster/{id}",
-			ARNMember: "arn", IDMember: "identifier", Limit: 20},
+			ARNMember: "arn", IDMember: "identifier", Limit: 20, Gone: dsqlGone},
 	},
 	// dsqlWorkflow serves every operation. The cluster operations keep no Handle
 	// so that the generated console still lists, reads, edits and deletes them.
@@ -593,7 +593,7 @@ var amazonMQ = &Service{
 				"LatestRevision": map[string]any{"Created": "$now", "Revision": 1}}},
 		{Kind: "broker", Shape: "DescribeBrokerResponse", Summary: "BrokerSummary", ID: "uuid",
 			ARN:       "arn:{partition}:mq:{region}:{account}:broker:{name}:{id}",
-			ARNMember: "BrokerArn", NameMember: "BrokerName", IDMember: "BrokerId", Limit: 50},
+			ARNMember: "BrokerArn", NameMember: "BrokerName", IDMember: "BrokerId", Limit: 50, Gone: mqGone},
 	},
 	Ops: []Op{
 		{Name: "CreateConfiguration", Kind: Native, Handle: mqCreateConfiguration},
@@ -614,9 +614,9 @@ var amazonMQ = &Service{
 		{Name: "ListUsers", Kind: Native, Handle: mqListUsers},
 		{Name: "UpdateUser", Kind: Native, Handle: mqUpdateUser},
 		{Name: "DeleteUser", Kind: Native, Handle: mqDeleteUser},
-		{Name: "CreateTags", Kind: Tag, Lookup: "ResourceArn", Handle: mqTags},
-		{Name: "DeleteTags", Kind: Untag, Lookup: "ResourceArn", Handle: mqTags},
-		{Name: "ListTags", Kind: ListTags, Lookup: "ResourceArn", Handle: mqTags},
+		{Name: "CreateTags", Kind: Tag, Lookup: "ResourceArn"},
+		{Name: "DeleteTags", Kind: Untag, Lookup: "ResourceArn"},
+		{Name: "ListTags", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
 		"Configurations, brokers and ActiveMQ users are stored locally. The simulator serves no broker endpoint, web console URL or message transport: brokers carry no BrokerInstances, users cannot authenticate, and no message is accepted, stored or delivered. Message delivery needs its own protocol and is not implemented.",

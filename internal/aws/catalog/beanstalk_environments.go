@@ -97,6 +97,11 @@ func beanstalkState(r row, now time.Time) (beanstalkView, error) {
 	return beanstalkView{Status: "Ready", Health: "Red"}, nil
 }
 
+func beanstalkGone(q *request, _ querier, r row) (bool, error) {
+	view, err := beanstalkState(r, q.now())
+	return view.Status == "Terminated", err
+}
+
 // beanstalkDescription is the EnvironmentDescription of a stored environment.
 func beanstalkDescription(r row, now time.Time) (map[string]any, error) {
 	view, err := beanstalkState(r, now)

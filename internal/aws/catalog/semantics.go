@@ -2691,12 +2691,10 @@ func (q *request) tagged() (row, error) {
 	if q.b.spec.Model == "ecs" && !ecsVisible(found, q.now()) {
 		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
 	}
-	if q.b.spec.Model == "apprunner" && found.Kind == "service" {
-		var gone bool
-		if err := q.e.store.db.QueryRow("SELECT "+appRunnerDeleted+" FROM aws_catalog_resources WHERE arn=?", q.appRunnerDeletedBefore(), found.ARN).Scan(&gone); err != nil {
+	if res := q.b.spec.resource(found.Kind); res != nil && res.Gone != nil {
+		if gone, err := res.Gone(q, q.e.store.db, found); err != nil {
 			return row{}, err
-		}
-		if gone {
+		} else if gone {
 			return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
 		}
 	}

@@ -9144,7 +9144,7 @@ REQUIRED_SOURCE_SCOPES['ResourceExplorerSearch'] = {
     'internal/aws/catalog/resource_explorer_test.go',
     'test/e2e/catalog_fixtures/resource-explorer-2.json',
     'test/e2e/resource_explorer_search.py',
-    'internal/aws/catalog/resource_explorer_formats.go',
+    'internal/aws/catalog/resource_arn_formats.txt',
     'tools/resource-explorer-types/generate.py',
 }
 

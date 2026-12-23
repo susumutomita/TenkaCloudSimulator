@@ -12,11 +12,14 @@ var lightsail = &Service{
 	// response: their lists authorize "*".
 	Resources: []*Resource{
 		{Kind: "disk", Shape: "Disk", ID: "uuid", ARN: "arn:{partition}:lightsail:{region}:{account}:Disk/{id}",
-			ARNMember: "arn", NameMember: "name", Unique: true, Limit: lightsailDiskLimit},
+			ARNMember: "arn", NameMember: "name", Unique: true, Limit: lightsailDiskLimit,
+			Unsearched: "kept in aws_lightsail_resources"},
 		{Kind: "staticIp", Shape: "StaticIp", ID: "uuid", ARN: "arn:{partition}:lightsail:{region}:{account}:StaticIp/{id}",
-			ARNMember: "arn", NameMember: "name", Unique: true, Limit: lightsailStaticLimit},
+			ARNMember: "arn", NameMember: "name", Unique: true, Limit: lightsailStaticLimit,
+			Unsearched: "kept in aws_lightsail_resources"},
 		{Kind: "instance", Shape: "Instance", ID: "uuid", ARN: "arn:{partition}:lightsail:{region}:{account}:Instance/{id}",
-			ARNMember: "arn", NameMember: "name", Unique: true, Limit: lightsailInstanceLimit},
+			ARNMember: "arn", NameMember: "name", Unique: true, Limit: lightsailInstanceLimit,
+			Unsearched: "kept in aws_lightsail_resources"},
 		{Kind: "blueprint", Shape: "Blueprint", ID: "name", ARN: "arn:{partition}:lightsail:{region}:{account}:Blueprint/{id}",
 			NameMember: "name", IDMember: "blueprintId", Supplied: lightsailSupplied(lightsailBlueprints)},
 		{Kind: "bundle", Shape: "Bundle", ID: "name", ARN: "arn:{partition}:lightsail:{region}:{account}:Bundle/{id}",
