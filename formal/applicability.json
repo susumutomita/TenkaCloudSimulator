@@ -1,329 +1,588 @@
 {
   "version": 1,
-  "base_sha": "07741f8f3ecfc7df55e411f3468990d32f9f6a49",
+  "base_sha": "04fee88a760fc67698687061e137e59742b30375",
   "changes": [
     {
-      "path": "cmd/simulator/entra_graph.go",
-      "sha256": "0a9b76ac82c4233fe6032c61c718545ae1fdf2cedc741aa08a72e9b1c184788a",
-      "disposition": "modeled",
-      "reason": "Moves its handling of a closed output pipe to a function that the other sign-in commands share. The behavior of this command is unchanged.",
-      "models": [
-        {
-          "id": "EntraApplicationGrant",
-          "properties": [
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "DiscardAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
-          ],
-          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
-        },
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        },
-        {
-          "id": "EntraTenantSignIn",
-          "properties": [
-            "ConfigureAuthority",
-            "AssignAuthority",
-            "IdentifierUnique",
-            "OpenRegistered",
-            "SignIdentified",
-            "SignRegistered",
-            "SignAssigned",
-            "SignSelected",
-            "OwnKey",
-            "FormConsumed",
-            "FormKept",
-            "CodeAfterOpen",
-            "RetryReason",
-            "DenyReason",
-            "CodeReplaced"
-          ],
-          "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/entra_graph_saml.go",
-      "sha256": "21c216cdb054cd60d2d20ed23236b9982bb799307c585b62c0c71564943ffdd2",
-      "disposition": "modeled",
-      "reason": "A closed output pipe no longer ends the operation by a signal. The existing removal of an application whose ID was not published now also runs in this case. Requests and authority are unchanged.",
-      "models": [
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/entra_saml.go",
-      "sha256": "0cc6f0707a460b74dba1ee3e3c6107aac69ad96f673e70c84de7e12158ace919",
-      "disposition": "modeled",
-      "reason": "A closed output pipe no longer skips the cleanup, and the run records both of its private files. Requests, addresses and enrollment are unchanged.",
-      "models": [
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "ExplicitOnly",
-            "ReadyAfterPrivateBootstrap",
-            "NoPublicCredentialValues",
-            "PinnedPromptOnly",
-            "OneShotPerFixture",
-            "IssuanceBoundToBrowserAndCode",
-            "ExactACSWitness",
-            "ACSConsumesPendingAndMarksReplay",
-            "BoundSingleExchange",
-            "AppRequiresVerifiedCallback",
-            "RetiredHasNoLiveState"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
-        },
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/local_identity_cleanup_test.go",
-      "sha256": "8edbd8a0fd4d9bf17df99138e46041bbcf6ad086e057e569b3d5d87c0333d885",
-      "disposition": "test-support",
-      "reason": "Runs each command with a closed output pipe and with replaced files.",
-      "models": []
-    },
-    {
-      "path": "cmd/simulator/local_identity_transport.go",
-      "sha256": "0eacc32ce508ae01bad3ee5696d533cb8c03cd6f1c7969a958ed818597e02581",
-      "disposition": "modeled",
-      "reason": "The cleanup of a run removes only the files that still have the contents that the run wrote, and reports any other file under one of its names. Before, it removed two names whatever their contents. Creation, permissions and the removal of an empty directory are unchanged. A shared function turns a closed output pipe into an error.",
-      "models": [
-        {
-          "id": "LocalSAMLManagedSetup",
-          "properties": [
-            "ExplicitManagedOnly",
-            "ReadyFromVerifiedSetup",
-            "PrivateDescriptor",
-            "SeparateManagementAuthority",
-            "NativeActionFrame",
-            "OriginalClientRequiresAttachment",
-            "HostedRequiresAttached",
-            "CleanupOnlyOwnedRun"
-          ],
-          "limits": "Symbolic separately opted-in launch and post-ready application setup. Includes confirmed dormant profile, withheld credential values, direct signed operator/peer/listener separation, explicit provider registration and same-client first attachment, one eligibility observation, and normal owned cleanup. Ordinary and pre-enrolled demo resources are outside this mode. The management listener used internally during bootstrap is not modeled as an observable external route before readiness. No filesystem or sockets refinement, timing/crash/cleanup race, native parsers, SigV4/IAM proof, TLS, SAML/ACS/token/browser execution, network or Go proof; the existing native and demo lifecycle models stay separate."
-        },
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "ExplicitOnly",
-            "ReadyAfterPrivateBootstrap",
-            "NoPublicCredentialValues",
-            "PinnedPromptOnly",
-            "OneShotPerFixture",
-            "IssuanceBoundToBrowserAndCode",
-            "ExactACSWitness",
-            "ACSConsumesPendingAndMarksReplay",
-            "BoundSingleExchange",
-            "AppRequiresVerifiedCallback",
-            "RetiredHasNoLiveState"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
-        },
-        {
-          "id": "EntraApplicationGrant",
-          "properties": [
-            "LocalDirectoryOnly",
-            "OperatorOnlyChanges",
-            "BoundReaderGrant",
-            "GrantBeforeToken",
-            "ClientCredentialsRequired",
-            "RemovalRevokes",
-            "ReadAuthority",
-            "TemplateAuthority",
-            "DiscardAuthority",
-            "ExactReadback",
-            "VerifiedBeforeOutput",
-            "UserReadAuthority"
-          ],
-          "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation."
-        },
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/local_saml_interactive.go",
-      "sha256": "4e902f2e92223c56ead9fd5d2b34061d6ce31e1e6de449d8fb055033a6e37ab4",
-      "disposition": "modeled",
-      "reason": "Removes the special case for the login code at the end of a run. The common list of files covers it.",
-      "models": [
-        {
-          "id": "LocalSAMLManagedSetup",
-          "properties": [
-            "ExplicitManagedOnly",
-            "ReadyFromVerifiedSetup",
-            "PrivateDescriptor",
-            "SeparateManagementAuthority",
-            "NativeActionFrame",
-            "OriginalClientRequiresAttachment",
-            "HostedRequiresAttached",
-            "CleanupOnlyOwnedRun"
-          ],
-          "limits": "Symbolic separately opted-in launch and post-ready application setup. Includes confirmed dormant profile, withheld credential values, direct signed operator/peer/listener separation, explicit provider registration and same-client first attachment, one eligibility observation, and normal owned cleanup. Ordinary and pre-enrolled demo resources are outside this mode. The management listener used internally during bootstrap is not modeled as an observable external route before readiness. No filesystem or sockets refinement, timing/crash/cleanup race, native parsers, SigV4/IAM proof, TLS, SAML/ACS/token/browser execution, network or Go proof; the existing native and demo lifecycle models stay separate."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/local_saml_interactive_test.go",
-      "sha256": "a84c09008a4dd4ab6dc2c5dd91d737a9a6cec623824c695a382feb98fa6ec6f5",
-      "disposition": "test-support",
-      "reason": "Expects an edited login code to stay and to be reported.",
-      "models": []
-    },
-    {
-      "path": "cmd/simulator/local_saml_setup.go",
-      "sha256": "98673cc0f38a83d449d1e8102a3307592d39afa77e5361bca6b357d5c1c13cbb",
-      "disposition": "modeled",
-      "reason": "A closed output pipe no longer skips the cleanup, and the run records both of its private files. It writes the CA before its listeners start instead of after. Requests, addresses and state are unchanged.",
-      "models": [
-        {
-          "id": "LocalSAMLManagedSetup",
-          "properties": [
-            "ExplicitManagedOnly",
-            "ReadyFromVerifiedSetup",
-            "PrivateDescriptor",
-            "SeparateManagementAuthority",
-            "NativeActionFrame",
-            "OriginalClientRequiresAttachment",
-            "HostedRequiresAttached",
-            "CleanupOnlyOwnedRun"
-          ],
-          "limits": "Symbolic separately opted-in launch and post-ready application setup. Includes confirmed dormant profile, withheld credential values, direct signed operator/peer/listener separation, explicit provider registration and same-client first attachment, one eligibility observation, and normal owned cleanup. Ordinary and pre-enrolled demo resources are outside this mode. The management listener used internally during bootstrap is not modeled as an observable external route before readiness. No filesystem or sockets refinement, timing/crash/cleanup race, native parsers, SigV4/IAM proof, TLS, SAML/ACS/token/browser execution, network or Go proof; the existing native and demo lifecycle models stay separate."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/local_saml_setup_test.go",
-      "sha256": "274677ae298a4dc4dbd29ae9f6df816db74f1fdf10757211d0a798dcd6954e2b",
-      "disposition": "test-support",
-      "reason": "Writes the files through the list of the run, as the commands do.",
-      "models": []
-    },
-    {
-      "path": "cmd/simulator/local_sso.go",
-      "sha256": "4f9a8bd4bd525770ad6a50472618c162ddcdf49b96ccb20f735e0e88c861ee69",
-      "disposition": "modeled",
-      "reason": "A closed output pipe no longer skips the removal of the private directory. Everything else is unchanged.",
-      "models": [
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "ExplicitOnly",
-            "ReadyAfterPrivateBootstrap",
-            "NoPublicCredentialValues",
-            "PinnedPromptOnly",
-            "OneShotPerFixture",
-            "IssuanceBoundToBrowserAndCode",
-            "ExactACSWitness",
-            "ACSConsumesPendingAndMarksReplay",
-            "BoundSingleExchange",
-            "AppRequiresVerifiedCallback",
-            "RetiredHasNoLiveState"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
-        }
-      ]
-    },
-    {
-      "path": "docs/azure-entra-local-saml.md",
-      "sha256": "06cece5f51b3c6a103c5108ae2f9d91045acc070b7dc1629873682c484e648f2",
+      "path": "README.md",
+      "sha256": "ddb423078d20f44d5a10df8d9b530fd1c3b52f9d30c7200d74fd25add9650bfe",
       "disposition": "documentation",
-      "reason": "Documents which files stay after a run.",
+      "reason": "Names the changes to Lambda code, access key status and public access settings in the CloudTrail entry.",
       "models": []
     },
     {
-      "path": "docs/local-saml-setup.md",
-      "sha256": "cd2425748e358b8e004808f53edc3996e2e4c7f6eb3f0bd96cb0d0f02473e4c1",
+      "path": "docs/aws-catalog-services.md",
+      "sha256": "eb59b24332d403c74a088ced0d95e20ce7633873e761562862a973f34f0466ca",
       "disposition": "documentation",
-      "reason": "Documents which files stay after a run.",
+      "reason": "Regenerated from the changed bounds text of the service.",
       "models": []
     },
     {
-      "path": "docs/local-sso.md",
-      "sha256": "c8e0d53b56bd0f99bb8514af044f84764dde5191be1a8a4123d9891a8e28fdde",
+      "path": "docs/aws-cloudtrail.md",
+      "sha256": "5937d2bbfe484b91273d0b121ca9bfe32612c94dd9d56800e7fb3c8c0a815b53",
       "disposition": "documentation",
-      "reason": "Documents what happens when nothing reads the output.",
+      "reason": "Describes the four native calls, their recorded values and what stays unrecorded.",
+      "models": []
+    },
+    {
+      "path": "docs/design/0001-go-standalone.md",
+      "sha256": "ed561bbee6da793b77f01350083b9c859fb3803617e3bfbe053bd97e7f033d10",
+      "disposition": "documentation",
+      "reason": "States which calls outside the catalog engine are recorded.",
+      "models": []
+    },
+    {
+      "path": "formal/models.json",
+      "sha256": "7efefcb8f70db35f0aeba88f7697850be03660959a37f7be430602543b996685",
+      "disposition": "formal-infrastructure",
+      "reason": "Adds the native recording files to the scope of the CloudTrail model and says what a request is. The model, its properties and its bounds are unchanged.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/catalog/cloudtrail_events.go",
+      "sha256": "99eef0db6e405ccf04fdc067c780425e468b7b5ac371fe2a2940170a323d2244",
+      "disposition": "modeled",
+      "reason": "Stores the listed values and resources of a native call and adds the resources column to an existing table. The recording rule, retention, bound, Region filter and paging of a catalog request are unchanged.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/cloudtrail_events_test.go",
+      "sha256": "43f41c21544ee32528ddbccf1e4d8d9eae699cd1d208499e536e730f026799fd",
+      "disposition": "modeled",
+      "reason": "Passes the new column to the insert statement whose query plan is checked.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/cloudtrail_native.go",
+      "sha256": "0160abce22958b59200a792f637889181c17c56a19edcc1cb544f3886cc8012d",
+      "disposition": "modeled",
+      "reason": "Runs a native handler, then stores one event with its final status before the held response is sent. Status 5xx and a panic store nothing, as for a catalog request.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/cloudtrail_native_test.go",
+      "sha256": "18d7803ffc15122b256cc9bc17bfabb63d6d8287f7a835aa0748a17066b2d781",
+      "disposition": "modeled",
+      "reason": "Tests order, failure, panic, request ID, Region, fields and the added column.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/engine.go",
+      "sha256": "0d9129d6ff21a419c958d65a48f2b3f4ca6827bb036afcfe80263a6c4cd63c8e",
+      "disposition": "modeled",
+      "reason": "Calls the function that creates or extends the CloudTrail table. Dispatch and authorization are unchanged.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        },
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/services_management.go",
+      "sha256": "be0f3f4db6bf4bcd14524b57f7b103eac3d14ec77f2367f788148a812ff0a652",
+      "disposition": "modeled",
+      "reason": "Bounds text of CloudTrail only.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/cloudtrail_native.go",
+      "sha256": "145a338b2611c60bb8ec4389d788abd206a1dd3fd7bf805aa22871cb602b7ff6",
+      "disposition": "modeled",
+      "reason": "Builds the fixed list of recorded values for the four calls. It reads parsed input, adds no permission check and changes no state.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/iam_access_keys.go",
+      "sha256": "9692adb22a95632f98dbd223c86d2b5d6eb655a14be9a66c929cd92a6359a279",
+      "disposition": "modeled",
+      "reason": "Runs UpdateAccessKey inside the recorder. Authorization, the ownership check and the key state are unchanged.",
+      "models": [
+        {
+          "id": "IAMAccessKeyMetadata",
+          "properties": [
+            "RefusalPreservesState",
+            "AuthorizationRequired",
+            "UpdateOwnKey",
+            "UserKeyQuota",
+            "OwnedKeyState"
+          ],
+          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/iam_query.go",
+      "sha256": "4fb8c3d3018b494820513cfa9cf7f609145720fc8f44969991bbd72cc6733248",
+      "disposition": "modeled",
+      "reason": "Sends the request ID of the body in the response header too, and passes an error code to the recorder. Ownership, authorization and state are unchanged.",
+      "models": [
+        {
+          "id": "NativeIAMOwnership",
+          "properties": [
+            "OwnershipExclusive"
+          ],
+          "limits": "Atomic name ownership abstraction only; not service trust parsing, complete IAM semantics, SQL isolation or HTTP authorization."
+        },
+        {
+          "id": "IAMManagedPolicies",
+          "properties": [
+            "FailureFrame",
+            "DeleteDependencies",
+            "VersionIDsMonotonic",
+            "FreshIncarnations",
+            "VersionCap",
+            "DefaultExists",
+            "AttachmentAuthority",
+            "ExplicitDenyWins",
+            "AggregateBudget",
+            "RoleViewsExact",
+            "PeerFrame",
+            "ImmutableVersions"
+          ],
+          "limits": "New boundedscenario scope, not bisimilar/equivalent to original4requestcandidate which remainsUNPASSED. No Go/SQL/parser/trust/crypto/HTTP/refinement/liveness or unboundedhistory proof. Fixedaction/resource; concretequotas/hostisolation testedseparately; failedrequestidentitydiagnosticnormalized. Existing29models/gates unchanged. Native Query routing/validation, caller snapshot and RoleID admission, concrete SQL rollback/quotas and server capability metadata require real-code tests. This model abstracts authorized/storage outcomes and persisted role/policy generations, not the HTTP authorization race or UI. Two-request/four-seed scope is narrower than the unsuccessful four-request exploratory candidate."
+        },
+        {
+          "id": "IAMAccessKeyMetadata",
+          "properties": [
+            "RefusalPreservesState",
+            "AuthorizationRequired",
+            "UpdateOwnKey",
+            "UserKeyQuota",
+            "OwnedKeyState"
+          ],
+          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/lambda.go",
+      "sha256": "c10c51c02edb6804c12109101208db3ac607471caf7162dd1c778be051c5fd70",
+      "disposition": "modeled",
+      "reason": "Runs UpdateFunctionCode inside the recorder and passes an error code to it. Invocation, log tail and authorization are unchanged.",
+      "models": [
+        {
+          "id": "LambdaLogTailDisclosure",
+          "properties": [
+            "ResponseOptIn",
+            "ResponseSync",
+            "ResponseAuthorized",
+            "TailBound",
+            "DisplayCurrent",
+            "DisplayHasResponse"
+          ],
+          "limits": "Finite response admission and view invalidation abstraction only. Context changes invalidate the request epoch; no extra implementation context comparison is assumed. Does not prove parsers, exact byte slicing, frame filtering, base64/UTF-8 decoding, React scheduling, authentication/IAM evaluation, WASI containment, Go/JS refinement, CloudWatch delivery or AWS equivalence. Actual native/runtime/console tests remain required. Shared app.js scope is limited to the compiled Lambda invocation/reveal view; other services retain their existing model scopes. server.go scope covers only Tail capability metadata, not native authorization correctness."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/s3.go",
+      "sha256": "47682da36127c251ec46793e8fb1034b6ce828262f1d42092300690bab32807c",
+      "disposition": "modeled",
+      "reason": "Runs the two public access changes of a bucket inside the recorder and passes an error code to it. Object routes, authorization and storage are unchanged.",
+      "models": [
+        {
+          "id": "ObjectStore",
+          "properties": [
+            "NoOrphans",
+            "NoUnauthorizedMutation",
+            "DenyWins"
+          ],
+          "limits": "Abstract authorization and atomic transitions only; not IAM parsing/ARN matching, SQL, HTTP, quotas, crashes or a Go refinement proof."
+        },
+        {
+          "id": "S3MultipartState",
+          "properties": [
+            "Budget",
+            "NoOrphans",
+            "Cleanup",
+            "RefusalAtomic"
+          ],
+          "limits": "Finite atomic transaction abstraction only; does not execute Go/SQLite/HTTP/React, prove refinement, MD5 integrity, IAM parsing, version selection, ordering/minimum sizes, timestamps, random IDs, OS isolation, or real AWS parity. Scope labels abstract bucket/key/upload binding. Actual Go fault, SDK, persistence and browser tests cover those boundaries."
+        },
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/s3_configuration.go",
+      "sha256": "fbb91029acfd0f6960fca23900c5ba4e78f94542f5d025967190b67c16a5f4ea",
+      "disposition": "modeled",
+      "reason": "Passes the four parsed public access settings to the recorder. The stored configuration is unchanged.",
+      "models": [
+        {
+          "id": "S3Versions",
+          "properties": [
+            "NoHistoryOrphans",
+            "CurrentMatchesLatest"
+          ],
+          "limits": "Enabled version history only; suspension, byte/version IDs, quotas, SQL and HTTP are independently tested."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/apidocs/catalog/cloudtrail.json",
+      "sha256": "db4b5871dba113448b6e24e4ed9953a29c2f55947a3734bc90a787c118f6ca84",
+      "disposition": "presentation",
+      "reason": "Regenerated from the changed bounds text of the service.",
+      "models": []
+    },
+    {
+      "path": "internal/server/cloudtrail_native_events_test.go",
+      "sha256": "6f15b5b3c0428b6a6e973474b0d4d79922af363c5df20bfa45817383375d15dc",
+      "disposition": "modeled",
+      "reason": "Tests the four calls over HTTP: success, refusal, Region, identity, omitted values and two teams.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/server.go",
+      "sha256": "09a85b1723da6b32aed8eccdf2963ea94b3940961c858c304ef5b76c4906b0b5",
+      "disposition": "modeled",
+      "reason": "Connects the native gateway to the recorder of the catalog engine. Routes, authentication and authority are unchanged.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        },
+        {
+          "id": "IAMManagedPolicies",
+          "properties": [
+            "FailureFrame",
+            "DeleteDependencies",
+            "VersionIDsMonotonic",
+            "FreshIncarnations",
+            "VersionCap",
+            "DefaultExists",
+            "AttachmentAuthority",
+            "ExplicitDenyWins",
+            "AggregateBudget",
+            "RoleViewsExact",
+            "PeerFrame",
+            "ImmutableVersions"
+          ],
+          "limits": "New boundedscenario scope, not bisimilar/equivalent to original4requestcandidate which remainsUNPASSED. No Go/SQL/parser/trust/crypto/HTTP/refinement/liveness or unboundedhistory proof. Fixedaction/resource; concretequotas/hostisolation testedseparately; failedrequestidentitydiagnosticnormalized. Existing29models/gates unchanged. Native Query routing/validation, caller snapshot and RoleID admission, concrete SQL rollback/quotas and server capability metadata require real-code tests. This model abstracts authorized/storage outcomes and persisted role/policy generations, not the HTTP authorization race or UI. Two-request/four-seed scope is narrower than the unsuccessful four-request exploratory candidate."
+        },
+        {
+          "id": "LambdaLogTailDisclosure",
+          "properties": [
+            "ResponseOptIn",
+            "ResponseSync",
+            "ResponseAuthorized",
+            "TailBound",
+            "DisplayCurrent",
+            "DisplayHasResponse"
+          ],
+          "limits": "Finite response admission and view invalidation abstraction only. Context changes invalidate the request epoch; no extra implementation context comparison is assumed. Does not prove parsers, exact byte slicing, frame filtering, base64/UTF-8 decoding, React scheduling, authentication/IAM evaluation, WASI containment, Go/JS refinement, CloudWatch delivery or AWS equivalence. Actual native/runtime/console tests remain required. Shared app.js scope is limited to the compiled Lambda invocation/reveal view; other services retain their existing model scopes. server.go scope covers only Tail capability metadata, not native authorization correctness."
+        },
+        {
+          "id": "S3MultipartState",
+          "properties": [
+            "Budget",
+            "NoOrphans",
+            "Cleanup",
+            "RefusalAtomic"
+          ],
+          "limits": "Finite atomic transaction abstraction only; does not execute Go/SQLite/HTTP/React, prove refinement, MD5 integrity, IAM parsing, version selection, ordering/minimum sizes, timestamps, random IDs, OS isolation, or real AWS parity. Scope labels abstract bucket/key/upload binding. Actual Go fault, SDK, persistence and browser tests cover those boundaries."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "4935d0303f006715a10f136a2a9f9cba50a0e0d5f87a35983568e256b2c755cc",
+      "disposition": "modeled",
+      "reason": "Rebuilt from the changed CloudTrail sources with the pinned build. Only the text and columns of the CloudTrail pages change. Requests, response checks and authority are unchanged.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
+    },
+    {
+      "path": "scripts/formal_model_gate.py",
+      "sha256": "0be659702fbcd4ca5fde19ee343e3123076f470421095373a67eb32c1d09ce95",
+      "disposition": "formal-infrastructure",
+      "reason": "Requires the same five files in the scope of the CloudTrail model. The gate rules are unchanged.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/check.py",
+      "sha256": "884c57aea70e67e5fea238a8432529bae8c93e9aa4e6c7902a80522fa8bb3059",
+      "disposition": "modeled",
+      "reason": "Runs the new browser and SDK test of the native events. Other cases are unchanged.",
+      "models": [
+        {
+          "id": "SSMSecureString",
+          "properties": [
+            "PrivateStartup",
+            "OriginalKey",
+            "PrivateEndpoint",
+            "SealedStorage",
+            "MaskedOverview",
+            "DefaultRead",
+            "AuthorizedPlaintext",
+            "CurrentSelection",
+            "EditablePlaintext"
+          ],
+          "limits": "Symbolic sealing, listener admission and read projections only. Excludes AEAD, key and file contents, crash cleanup, IAM parsing, concurrent requests, browser scheduling, SQLite and wire encoding. Native and browser tests cover concrete behavior."
+        }
+      ]
+    },
+    {
+      "path": "test/e2e/cloudtrail_native_events.py",
+      "sha256": "f27140a2a98e4bf4ece97120c8416dbb653925e392f3444dedbd0b720ec2d9ab",
+      "disposition": "modeled",
+      "reason": "Makes the changes with an SDK and compares the events in the SDK and the console, also after a restart and in a second team.",
+      "models": [
+        {
+          "id": "CloudTrailEventHistory",
+          "properties": [
+            "ExecutedRequestRecorded",
+            "FailedRequestFrame",
+            "RecordRegionFrame",
+            "BoundedHistory",
+            "LookupRegion",
+            "LookupWindow",
+            "LoggingRefusalFrame",
+            "LoggingRegionFrame"
+          ],
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "7d09826f01c5db33a9cdc77a405b3869749d095f92dd69b113df8a6de158d96e",
+      "disposition": "modeled",
+      "reason": "Rebuilt from the changed CloudTrail sources with the pinned build. Only the text and columns of the CloudTrail pages change.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "4331b3f86a9b61410591da516c99d65c3c5d0d734fdc2c3ae19226faffb1ac2e",
+      "disposition": "modeled",
+      "reason": "Rebuilt from the changed CloudTrail sources with the pinned build. Only the text and columns of the CloudTrail pages change.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/cloudtrail-events.jsx",
+      "sha256": "d983fecf6ff1d6b9e6dc687e463cb8aac55b0980b8141cb92256045661370787",
+      "disposition": "presentation",
+      "reason": "Shows the type and name of the resources of an event. Reads and paging are unchanged.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/cloudtrail-events.mjs",
+      "sha256": "ac886ff2999bc71a2de2643392fd922dc4f34cb726d0d93baf4825118f9604bd",
+      "disposition": "presentation",
+      "reason": "Accepts and checks the resources of an event in the response.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/cloudtrail-trails.jsx",
+      "sha256": "9b89d2d88bd91f6715024acecc665c17ed3ec35f39c16fa89a3c58b3d5dba314",
+      "disposition": "presentation",
+      "reason": "Text only: the event history does not depend on a trail.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/cloudtrail-events.test.mjs",
+      "sha256": "fabc6b3e3f4ab5515f882a4353bff20222dcfbd6f52b7c551df9d9f43375adca",
+      "disposition": "presentation",
+      "reason": "Tests the resources of an event and refuses a malformed one.",
       "models": []
     }
   ]
