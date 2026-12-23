@@ -88,6 +88,13 @@ func TestRowsLiveInTables(t *testing.T) {
 	}
 	call("POST", rows+":readRows", `{"filter":{"rowSampleFilter":0.5}}`, 400, "rowSampleFilter is not supported")
 
+	// Both ends of a row key bound the index, so no other row is scanned.
+	query, args := keySpan([]byte("b")).query(1)
+	var plan [4]string
+	if err := store.Database().QueryRow("EXPLAIN QUERY PLAN "+query, args...).Scan(&plan[0], &plan[1], &plan[2], &plan[3]); err != nil || !strings.Contains(plan[3], "key>? AND key<?") {
+		t.Fatalf("the plan is %q: %v", plan[3], err)
+	}
+
 	// A condition and a counter change one row at once.
 	check := `{"rowKey":"{b}","predicateFilter":{"valueRegexFilter":"{v3}"},"trueMutations":[{"deleteFromFamily":{"familyName":"last"}},` + set("keep", "1000", "new") + `]}`
 	call("POST", rows+":checkAndMutateRow", check, 200, `"predicateMatched":true`)

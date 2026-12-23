@@ -2,9 +2,11 @@ package bigtable
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"reflect"
 	"regexp"
@@ -31,14 +33,17 @@ const (
 
 // span is the byte strings from low to before high, or all from low.
 type span struct {
-	low, high string
+	low, high []byte
 	endless   bool
 }
 
-func (s span) holds(text string) bool { return text >= s.low && (s.endless || text < s.high) }
+// after is the string that follows another one in the order of bytes.
+func after(text []byte) []byte { return slices.Concat(text, []byte{0}) }
 
-// spanOf is the span of a range message. The string that follows another one in
-// the order of bytes is that string with a zero byte.
+// keySpan is the span of one row key.
+func keySpan(key []byte) span { return span{low: key, high: after(key)} }
+
+// spanOf is the span of a range message.
 func spanOf(what string, startClosed, startOpen, endClosed, endOpen *blob) (span, error) {
 	if startClosed != nil && startOpen != nil || endClosed != nil && endOpen != nil {
 		return span{}, jsonwire.Refusal("A " + what + " range must have at most one start and one end.")
@@ -46,17 +51,17 @@ func spanOf(what string, startClosed, startOpen, endClosed, endOpen *blob) (span
 	s := span{endless: true}
 	switch {
 	case startClosed != nil:
-		s.low = string(*startClosed)
+		s.low = *startClosed
 	case startOpen != nil:
-		s.low = string(*startOpen) + "\x00"
+		s.low = after(*startOpen)
 	}
 	switch {
 	case endClosed != nil:
-		s.high, s.endless = string(*endClosed)+"\x00", false
+		s.high, s.endless = after(*endClosed), false
 	case endOpen != nil && len(*endOpen) > 0:
-		s.high, s.endless = string(*endOpen), false
+		s.high, s.endless = *endOpen, false
 	}
-	if !s.endless && s.low > s.high {
+	if !s.endless && bytes.Compare(s.low, s.high) > 0 {
 		return span{}, jsonwire.Refusal("A " + what + " range must not end before it starts.")
 	}
 	return s, nil
@@ -87,7 +92,7 @@ func (r *rowSet) spans() ([]span, error) {
 		if err := acceptKey(string(key)); err != nil {
 			return nil, err
 		}
-		all = append(all, span{string(key), string(key) + "\x00", false})
+		all = append(all, keySpan(key))
 	}
 	for _, one := range r.RowRanges {
 		if one == nil {
@@ -99,16 +104,16 @@ func (r *rowSet) spans() ([]span, error) {
 		}
 		all = append(all, s)
 	}
-	slices.SortFunc(all, func(a, b span) int { return strings.Compare(a.low, b.low) })
+	slices.SortFunc(all, func(a, b span) int { return bytes.Compare(a.low, b.low) })
 	merged := all[:1]
 	for _, s := range all[1:] {
 		last := &merged[len(merged)-1]
 		switch {
 		case last.endless:
-		case s.low > last.high:
+		case bytes.Compare(s.low, last.high) > 0:
 			merged = append(merged, s)
-		default:
-			last.high, last.endless = max(last.high, s.high), s.endless
+		case s.endless || bytes.Compare(s.high, last.high) > 0:
+			last.high, last.endless = s.high, s.endless
 		}
 	}
 	return merged, nil
@@ -152,7 +157,7 @@ func (e *Engine) readRows(q *request, m readRows) (any, error) {
 		cells []cell
 	}
 	replies, size, now, seq := []any{}, 0, e.now(), int64(0)
-	work := &evaluation{}
+	work := &evaluation{ctx: q.ctx}
 	for len(spans) > 0 {
 		rows, read := []loaded{}, int64(0)
 		var schema resource[table]
@@ -167,7 +172,7 @@ func (e *Engine) readRows(q *request, m readRows) (any, error) {
 				ended, err := scan(q.ctx, tx, seq, spans[0], func(key string, c cell) bool {
 					if len(rows) == 0 || rows[len(rows)-1].key != key {
 						if read >= readAhead {
-							spans[0].low = key
+							spans[0].low = []byte(key)
 							return false
 						}
 						rows = append(rows, loaded{key: key})
@@ -190,8 +195,7 @@ func (e *Engine) readRows(q *request, m readRows) (any, error) {
 			return nil, err
 		}
 		for _, row := range rows {
-			work.key = row.key
-			cells, err := work.apply(m.Filter, schema.spec.live(row.cells, now))
+			cells, err := work.row(m.Filter, row.key, schema.spec.live(row.cells, now))
 			if err != nil {
 				return nil, err
 			}
@@ -199,12 +203,13 @@ func (e *Engine) readRows(q *request, m readRows) (any, error) {
 				continue
 			}
 			chunks := make([]chunk, len(cells))
+			size += len(row.key)*4/3 + 64
 			for i, c := range cells {
-				size += int(c.cost(""))*4/3 + 4
+				// The size is known before a copy of the content is made.
+				if size += int(c.cost(""))*4/3 + 4; size > maxReply {
+					return nil, exhausted("The rows to return are larger than 8 MiB. Read them in parts with rowsLimit, row ranges or a filter.")
+				}
 				chunks[i] = chunk{Family: c.family, Qualifier: encode(c.qualifier), Stamp: jsonwire.Int64(c.stamp), Value: c.value}
-			}
-			if size += len(row.key)*4/3 + 64; size > maxReply {
-				return nil, exhausted("The rows to return are larger than 8 MiB. Read them in parts with rowsLimit, row ranges or a filter.")
 			}
 			chunks[0].RowKey, chunks[len(chunks)-1].CommitRow = []byte(row.key), true
 			if replies = append(replies, map[string]any{"chunks": chunks}); int64(len(replies)) == int64(m.RowsLimit) {
@@ -422,53 +427,87 @@ func instructions(e *syntax.Regexp) int64 {
 	return min(n, math.MaxInt32)
 }
 
-// evaluation applies filters to the rows of one request and counts its work.
+// evaluation applies filters to the rows of one request. It counts the work,
+// with every byte that is read, and stops when the request ends.
 type evaluation struct {
-	key  string // of the row
+	ctx  context.Context
+	key  []byte // of the row
 	work int64
+}
+
+// placed is a cell with its position and that of its column in the row, so
+// filters compare the columns of a row only once.
+type placed struct {
+	cell
+	at, column int
+}
+
+// row returns the cells of a row that a filter passes.
+func (v *evaluation) row(f *rowFilter, key string, cells []cell) ([]cell, error) {
+	if f == nil {
+		return cells, nil
+	}
+	in := make([]placed, len(cells))
+	for i, c := range cells {
+		if in[i] = (placed{c, i, i}); i > 0 && c.sameColumn(cells[i-1]) {
+			in[i].column = in[i-1].column
+		}
+	}
+	v.key = []byte(key)
+	out, err := v.apply(f, in)
+	passed := make([]cell, len(out))
+	for i, c := range out {
+		passed[i] = c.cell
+	}
+	return passed, err
 }
 
 func (v *evaluation) spend(steps int64) error {
 	if v.work += steps; v.work > maxWork {
 		return exhausted("The filter does more work than the simulator allows in one request. Read fewer rows or use a simpler filter.")
 	}
-	return nil
+	return v.ctx.Err()
 }
 
-func (v *evaluation) matches(p *pattern, text string) (bool, error) {
+func (v *evaluation) matches(p *pattern, text []byte) (bool, error) {
 	if err := v.spend(p.cost * int64(len(text)+1)); err != nil {
 		return false, err
 	}
-	return p.expression.MatchString(latinText(text)), nil
+	matched := p.expression.MatchReader(&latinReader{v.ctx, text, 0})
+	return matched, v.ctx.Err()
 }
 
-// latinText writes the bytes of a string as Latin-1 characters.
-func latinText(text string) string {
-	for i := range len(text) {
-		if text[i] >= 0x80 {
-			runes := make([]rune, len(text))
-			for i := range len(text) {
-				runes[i] = rune(text[i])
-			}
-			return string(runes)
-		}
-	}
-	return text
+// latinReader reads bytes as Latin-1 characters without a copy. It ends early
+// when the request ends, and with it the match of a long text.
+type latinReader struct {
+	ctx  context.Context
+	text []byte
+	at   int
 }
 
-// apply returns the cells of a row that a filter passes. It never changes the
-// given cells, because an interleave and a condition use them again.
-func (v *evaluation) apply(f *rowFilter, cells []cell) ([]cell, error) {
-	if f == nil {
-		return cells, nil
+func (l *latinReader) ReadRune() (rune, int, error) {
+	if l.at == len(l.text) || l.at%4096 == 0 && l.ctx.Err() != nil {
+		return 0, 0, io.EOF
 	}
+	l.at++
+	return rune(l.text[l.at-1]), 1, nil
+}
+
+func (v *evaluation) within(s *span, text []byte) (bool, error) {
+	err := v.spend(int64(min(len(text), len(s.low)+len(s.high))))
+	return bytes.Compare(text, s.low) >= 0 && (s.endless || bytes.Compare(text, s.high) < 0), err
+}
+
+// apply returns the cells that a filter passes. It never changes the given
+// cells, because an interleave and a condition use them again.
+func (v *evaluation) apply(f *rowFilter, cells []placed) ([]placed, error) {
 	if err := v.spend(64 * int64(len(cells)+1)); err != nil {
 		return nil, err
 	}
 	var err error
 	// pass keeps the cells for which its function is true.
-	pass := func(ok func(int, cell) bool) ([]cell, error) {
-		kept := []cell{}
+	pass := func(ok func(int, placed) bool) ([]placed, error) {
+		kept := []placed{}
 		for i, c := range cells {
 			if ok(i, c) {
 				kept = append(kept, c)
@@ -479,8 +518,12 @@ func (v *evaluation) apply(f *rowFilter, cells []cell) ([]cell, error) {
 		}
 		return kept, nil
 	}
-	match := func(p *pattern, text string) (ok bool) {
+	match := func(p *pattern, text []byte) (ok bool) {
 		ok, err = v.matches(p, text)
+		return ok
+	}
+	within := func(s *span, text []byte) (ok bool) {
+		ok, err = v.within(s, text)
 		return ok
 	}
 	switch {
@@ -491,7 +534,7 @@ func (v *evaluation) apply(f *rowFilter, cells []cell) ([]cell, error) {
 			}
 		}
 	case f.Interleave != nil:
-		pooled := []cell{}
+		pooled := []placed{}
 		for i := range f.Interleave.Filters {
 			some, err := v.apply(&f.Interleave.Filters[i], cells)
 			if err != nil {
@@ -502,7 +545,7 @@ func (v *evaluation) apply(f *rowFilter, cells []cell) ([]cell, error) {
 			}
 			pooled = append(pooled, some...)
 		}
-		slices.SortStableFunc(pooled, cell.compare)
+		slices.SortStableFunc(pooled, func(a, b placed) int { return a.at - b.at })
 		return pooled, nil
 	case f.Condition != nil:
 		found, err := v.apply(f.Condition.Predicate, cells)
@@ -530,27 +573,27 @@ func (v *evaluation) apply(f *rowFilter, cells []cell) ([]cell, error) {
 			return nil, err
 		}
 	case f.Family != nil:
-		return pass(func(_ int, c cell) bool { return match(&f.Family.pattern, c.family) })
+		return pass(func(_ int, c placed) bool { return match(&f.Family.pattern, []byte(c.family)) })
 	case f.Qualifier != nil:
-		return pass(func(_ int, c cell) bool { return match(f.Qualifier, string(c.qualifier)) })
+		return pass(func(_ int, c placed) bool { return match(f.Qualifier, c.qualifier) })
 	case f.Value != nil:
-		return pass(func(_ int, c cell) bool { return match(f.Value, string(c.value)) })
+		return pass(func(_ int, c placed) bool { return match(f.Value, c.value) })
 	case f.ColumnRange != nil:
-		return pass(func(_ int, c cell) bool {
-			return c.family == f.ColumnRange.family && f.ColumnRange.qualifiers.holds(string(c.qualifier))
+		return pass(func(_ int, c placed) bool {
+			return c.family == f.ColumnRange.family && within(&f.ColumnRange.qualifiers, c.qualifier)
 		})
 	case f.ValueRange != nil:
-		return pass(func(_ int, c cell) bool { return f.ValueRange.holds(string(c.value)) })
+		return pass(func(_ int, c placed) bool { return within(&f.ValueRange.span, c.value) })
 	case f.TimestampRange != nil:
-		return pass(func(_ int, c cell) bool { return f.TimestampRange.holds(c.stamp) })
+		return pass(func(_ int, c placed) bool { return f.TimestampRange.holds(c.stamp) })
 	case f.RowOffset != nil:
-		return pass(func(i int, _ cell) bool { return i >= int(*f.RowOffset) })
+		return pass(func(i int, _ placed) bool { return i >= int(*f.RowOffset) })
 	case f.RowLimit != nil:
-		return pass(func(i int, _ cell) bool { return i < int(*f.RowLimit) })
+		return pass(func(i int, _ placed) bool { return i < int(*f.RowLimit) })
 	case f.ColumnLimit != nil:
 		newer := 0
-		return pass(func(i int, c cell) bool {
-			if newer++; i == 0 || !c.sameColumn(cells[i-1]) {
+		return pass(func(i int, c placed) bool {
+			if newer++; i == 0 || c.column != cells[i-1].column {
 				newer = 0
 			}
 			return newer < int(*f.ColumnLimit)

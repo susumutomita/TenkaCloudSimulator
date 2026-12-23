@@ -79,9 +79,14 @@ export function bigtable(request, scope) {
         profiles: await all(name, 'appProfiles', signal), tables: await all(name, 'tables', signal)};
     },
     async table(name, prefix, signal) {
-      const replies = await call(data + name + ':readRows', signal, 'POST', {rowsLimit: String(pageRows), filter: {cellsPerColumnLimitFilter: 1},
-        ...(prefix && {rows: {rowRanges: [prefixRange(prefix)]}})});
-      return {table: await call(admin + name, signal), cells: cellsOf(replies), more: replies.length === pageRows};
+      const table = await call(admin + name, signal);
+      try {
+        const replies = await call(data + name + ':readRows', signal, 'POST', {rowsLimit: String(pageRows), filter: {cellsPerColumnLimitFilter: 1},
+          ...(prefix && {rows: {rowRanges: [prefixRange(prefix)]}})});
+        return {table, cells: cellsOf(replies), more: replies.length === pageRows};
+      } catch (cause) { // Large rows can be refused. The table can still be used.
+        return {table, cells: [], refusal: cause.message};
+      }
     },
     remove: (name, signal) => call(admin + name, signal, 'DELETE'),
     createInstance: ({id, displayName, clusterId, zone}, signal) => call(admin + project + '/instances', signal, 'POST',

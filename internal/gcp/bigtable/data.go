@@ -141,7 +141,7 @@ func (e *Engine) changeRows(q *request, to target, transactional bool, keys []st
 				continue
 			}
 			r := &row{}
-			if _, err := scan(q.ctx, tx, t.seq, span{key, key + "\x00", false}, func(_ string, c cell) bool {
+			if _, err := scan(q.ctx, tx, t.seq, keySpan([]byte(key)), func(_ string, c cell) bool {
 				r.stored = append(r.stored, c)
 				loaded += int(c.cost(key))
 				return loaded <= maxLoaded
@@ -429,7 +429,7 @@ func (e *Engine) checkAndMutateRow(q *request, m checkAndMutateRow) (any, error)
 	key, matched := string(m.RowKey), false
 	err := e.changeRows(q, target{m.TableName, m.AppProfileID}, true, []string{key}, func(t *table, rows map[string]*row, now int64) error {
 		r := rows[key]
-		found, err := (&evaluation{key: key}).apply(m.Predicate, r.cells)
+		found, err := (&evaluation{ctx: q.ctx}).row(m.Predicate, key, r.cells)
 		if err != nil {
 			return err
 		}
@@ -531,11 +531,21 @@ func tree(key string, cells []cell) map[string]any {
 	return leaf{"key": encode([]byte(key)), "families": families}
 }
 
+// query selects the cells of a span of rows of a table in their order. Both
+// ends are bounds of the primary key, so no other row is read.
+func (s span) query(table int64) (string, []any) {
+	bounds, args := "key>=?", []any{table, s.low}
+	if !s.endless {
+		bounds, args = bounds+" AND key<?", append(args, s.high)
+	}
+	return "SELECT key, family, qualifier, stamp, value FROM gcp_bigtable_cells WHERE tbl=? AND " + bounds + " ORDER BY key, family, qualifier, stamp DESC", args
+}
+
 // scan gives take the cells of a span of rows in their order until it returns
 // false. It reports if it reached the end of the span.
 func scan(ctx context.Context, tx *sql.Tx, table int64, s span, take func(string, cell) bool) (bool, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT key, family, qualifier, stamp, value FROM gcp_bigtable_cells WHERE tbl=? AND key>=? AND (? OR key<?) ORDER BY key, family, qualifier, stamp DESC",
-		table, []byte(s.low), s.endless, []byte(s.high))
+	query, args := s.query(table)
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return false, err
 	}

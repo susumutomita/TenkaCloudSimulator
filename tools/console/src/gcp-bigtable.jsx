@@ -143,7 +143,8 @@ export default function GCPBigtableView({request, capability}) {
           footer={row(() => openTable(name, prefix, signal => api.setCell(name, cell, signal)), cell.key && cell.family, t('Write cell', 'セルを書き込む'), <SpaceBetween direction="horizontal" size="s" alignItems="end">
             {field(cell, setCell, 'key', t('Row key', '行キー'))}{choice(cell, setCell, 'family', t('Column family', '列ファミリー'), Object.keys(detail.table.columnFamilies ?? {}))}
             {field(cell, setCell, 'qualifier', t('Column qualifier', '列修飾子'))}{field(cell, setCell, 'value', t('Value', '値'))}</SpaceBetween>)}
-          empty={<Box textAlign="center">{t('No rows.', '行はありません。')}</Box>}/>
+          empty={detail.refusal ? <Alert type="error" header={t('The rows were not read. Try a row key prefix.', '行を読み取れませんでした。行キーの接頭辞で絞り込んでください。')}>{detail.refusal}</Alert>
+            : <Box textAlign="center">{t('No rows.', '行はありません。')}</Box>}/>
       </SpaceBetween>}
     </SpaceBetween>
   </ContentLayout>;
