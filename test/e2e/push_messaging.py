@@ -2,13 +2,16 @@
 
 Projects, the GCM (FCM) and APNs channels, SendMessages to device addresses
 and the operator's local delivery records, across a restart, two teams and
-participant policies. Run by hand: no CI step runs this script.
+participant policies, read back in the console and from the API reference.
+The service-scripts job of a manual CI run starts it.
 """
 import json
 import tempfile
 import urllib.error
 
 from aws_catalog import Team, refused
+from aws_catalog_console import expect_record
+from scalar_reference import Reference
 
 
 def records(team, app):
@@ -73,6 +76,15 @@ def main():
             assert push.get_apns_channel(ApplicationId=app)['APNSChannelResponse']['Enabled'] is False
             assert [x['Id'] for x in push.get_apps(PageSize='1')['ApplicationsResponse']['Item']] == [app]
             assert len(records(a, app)) == 3
+
+            with Reference(a) as reference:
+                gcm = reference.rest('pinpoint', 'GetGcmChannel', 'GET', '/v1/apps/{application-id}/channels/gcm', {'application-id': app})
+                assert (gcm['ApplicationId'], gcm['DefaultAuthenticationMethod'], gcm['Version']) == (app, 'TOKEN', 1) and 'Credential' not in gcm, gcm
+                with reference.console('Amazon Pinpoint') as page:
+                    page.get_by_role('row').filter(has_text=app).first.get_by_role('radio').check()
+                    expect_record(page, {'Channel': 'GCM (FCM)', 'State': 'Enabled', 'Authentication': 'TOKEN', 'Version': '1'})
+                    expect_record(page, {'Channel': 'APNs', 'State': 'Disabled', 'Authentication': 'TOKEN', 'Version': '1'})
+                    expect_record(page, {'Address': 'ios-device', 'Channel': 'APNS', 'Delivery status': 'PERMANENT_FAILURE'})
 
             a.control('DELETE', f'/_simulator/v1/push/sink/us-east-1/{app}/messages')
             assert records(a, app) == []

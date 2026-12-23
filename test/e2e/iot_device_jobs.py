@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from botocore.exceptions import ClientError
 from playwright.sync_api import expect, sync_playwright
 from aws_catalog import Team
+from scalar_reference import Reference
 
 ARN = 'arn:aws:iot:us-east-1:000000000000:'
 
@@ -74,6 +75,13 @@ def main():
             refused(lambda: device.update_job_execution(jobId='sdk-job', thingName='pump-1', status='IN_PROGRESS'), 'InvalidStateTransitionException')
             refused(lambda: iot.cancel_job_execution(jobId='sdk-job', thingName='pump-1'), 'InvalidStateTransitionException')
             assert iot.describe_job(jobId='sdk-job')['job']['status'] == 'IN_PROGRESS'
+
+            with Reference(team, pw) as reference:
+                seen = reference.rest('iot', 'DescribeJob', 'GET', '/jobs/{jobId}', {'jobId': 'sdk-job'})['job']
+                assert (seen['jobId'], seen['status'], seen['jobProcessDetails']['numberOfSucceededThings']) == ('sdk-job', 'IN_PROGRESS', 1), seen
+                seen = reference.rest('iot-jobs-data', 'DescribeJobExecution', 'GET', '/things/{thingName}/jobs/{jobId}',
+                                      {'jobId': 'sdk-job', 'thingName': 'pump-1'})['execution']
+                assert (seen['thingName'], seen['status'], seen['versionNumber']) == ('pump-1', 'SUCCEEDED', 3), seen
 
             browser, page, outside, errors = console(pw, team)
             page.get_by_role('row', name=re.compile('sdk-job')).get_by_role('radio').click()

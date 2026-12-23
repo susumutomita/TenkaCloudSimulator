@@ -1,10 +1,13 @@
 """Run an Amazon Macie classification job over local S3 objects with boto3, across a restart."""
+import re
 import tempfile
 
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from aws_catalog import Team
+from aws_catalog_console import expect_record
+from scalar_reference import Reference
 
 ROSTER = 'staff roster\nemployee id EMP-10001\ncontractor EMP-20002 and employee id EMP-10003\n'
 
@@ -66,6 +69,15 @@ def main():
                 return finding_id
 
             finding_id = check(macie)
+            with Reference(team) as reference:
+                [seen] = reference.rest('macie2', 'GetFindings', 'POST', '/findings/describe', body={'findingIds': [finding_id]})['findings']
+                assert seen['id'] == finding_id and seen['severity']['description'] == 'High', seen
+                assert seen['resourcesAffected']['s3Object']['path'] == 'macie-e2e-reports/hr/roster.txt', seen
+                with reference.console('Amazon Macie') as page:
+                    expect_record(page, {'Job ID': created['jobId'], 'Name': 'roster scan', 'Status': 'COMPLETE', 'Buckets': 'macie-e2e-reports'})
+                    expect_record(page, {'Bucket': 'macie-e2e-reports', 'Objects': '4', 'Classifiable': '2', 'Last job': created['jobId']})
+                    page.get_by_role('row', name=re.compile('roster scan')).get_by_role('radio').click()
+                    expect_record(page, {'Object': 'macie-e2e-reports/hr/roster.txt', 'Severity': 'High', 'Occurrences': '2'})
             other = peer.client('macie2')
             assert other.list_classification_jobs()['items'] == [] and other.list_findings()['findingIds'] == [] and other.describe_buckets()['buckets'] == []
             assert code(other.describe_classification_job, jobId=created['jobId']) == ('ResourceNotFoundException', 404)
