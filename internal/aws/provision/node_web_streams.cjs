@@ -382,7 +382,8 @@ set(Readable, "fromWeb", stream => {
   // other work run.
   const step = () => reader.read().then(({value, done}) => {
     if (readable.destroyed) return; // Or the emulator closes it twice.
-    if (readable.push(done ? null : ArrayBuffer.isView(value) ? Buffer.from(value) : value)) setImmediate(step);
+    const chunk = ArrayBuffer.isView(value) ? Buffer.from(value.buffer, value.byteOffset, value.byteLength) : value;
+    if (readable.push(done ? null : chunk)) setImmediate(step);
     else reading = false;
   }).catch(error => readable.destroy(error));
   readable.on("close", () => { reader.cancel().catch(nothing); });

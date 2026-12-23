@@ -728,6 +728,10 @@ const streams = {
     const failed = await new Promise(resolve => Readable.fromWeb(new ReadableStream({pull() { throw new RangeError("broken"); }})).on("error", error => resolve(failure(error))).resume());
     return [list, Buffer.isBuffer(chunk), String(chunk), failed];
   },
+  "Readable.fromWeb keeps the bytes of every view": async () => {
+    const views = [new Uint16Array([0x4443]), new DataView(Uint8Array.of(120, 97, 98, 120).buffer, 1, 2), Uint8Array.of(120, 99, 100).subarray(1)];
+    return (await collect(Readable.fromWeb(stream(views)))).join("");
+  },
   "Readable.toWeb that is cancelled": async () => {
     const readable = Readable.from([Buffer.from("a"), Buffer.from("b"), Buffer.from("c")]);
     readable.on("error", () => {});
