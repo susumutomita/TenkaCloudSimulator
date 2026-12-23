@@ -374,14 +374,14 @@ def every_wrong_schema():
     """Each case with one wrong part, for the validators and for the serializers."""
     for kind, parts in SCHEMAS.items():
         for schema in every_spoiled({'type': kind, **parts}, WRONG):
-            yield f'validator {schema}', lambda: SchemaValidator(schema).validate_python({'a': 1}), lacking(schema)
+            yield f'validator {schema}', lambda: SchemaValidator(schema).validate_python({'a': 1}), lacking(schema, ways=('validation',))
     for kind, parts in pydantic_written.SCHEMAS.items():
         for schema in every_spoiled({'type': kind, **parts}, pydantic_written.WRONG):
-            yield f'serializer {ascii(schema)}', lambda: SchemaSerializer(schema).to_json({'a': 1}), lacking(schema)
+            yield f'serializer {ascii(schema)}', lambda: SchemaSerializer(schema).to_json({'a': 1}), lacking(schema, ways=('serialization',))
     for parts in pydantic_written.SERIALIZATIONS:
         for part in every_spoiled(parts, pydantic_written.WRONG):
             schema = {'type': 'any', 'serialization': part}
-            yield f'serialization {ascii(schema)}', lambda: SchemaSerializer(schema).to_json({'a': 1}), lacking(schema)
+            yield f'serialization {ascii(schema)}', lambda: SchemaSerializer(schema).to_json({'a': 1}), lacking(schema, ways=('serialization',))
 
 
 def every_wrong_setting():
@@ -430,7 +430,7 @@ def wrong_schemas(rng):
         except SchemaError as exc:
             return title, 'SchemaError', str(exc)
 
-    return f'{schema} {config} {value!r}', run, lacking(schema, config)
+    return f'{schema} {config} {value!r}', run, lacking(schema, config, ('validation',))
 
 
 # JSON

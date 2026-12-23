@@ -63,10 +63,25 @@ test("encodes text into a buffer like Node.js", () => {
     assert.throws(() => encoder.encodeInto(source, new Uint8Array(4)), TypeError);
     assert.throws(() => native.encodeInto.call(encoder, source, new Uint8Array(4)), TypeError);
   }
-  for (const destination of [[], {}, new Uint16Array(4), new ArrayBuffer(4), undefined]) assert.throws(() => encoder.encodeInto("x", destination), TypeError);
+  for (const [source, destination] of [["x", []], ["x", {}], ["x", new Uint16Array(4)], ["x", new ArrayBuffer(4)], ["x", undefined], [1, new Uint8Array(4)]]) {
+    assert.deepEqual(outcome(() => encoder.encodeInto(source, destination)), outcome(() => native.encodeInto.call(encoder, source, destination)));
+  }
   const foreign = runInNewContext("new Uint8Array(8)");
   assert.deepEqual({...encoder.encodeInto("Hi", foreign)}, {read: 2, written: 2});
   assert.deepEqual([...foreign.subarray(0, 3)], [72, 105, 0]);
+});
+
+// The emulator, unlike Node.js, refuses `set` on such a view.
+test("writes nothing into a view without bytes like Node.js", () => {
+  const detached = new Uint8Array(3);
+  detached.buffer.transfer();
+  const buffer = new ArrayBuffer(8, {maxByteLength: 8});
+  const outside = new Uint8Array(buffer, 4, 4);
+  buffer.resize(2);
+  for (const destination of [detached, outside]) {
+    destination.set = () => { throw new TypeError("ArrayBuffer is detached or resized"); };
+    assert.deepEqual({...new TextEncoder().encodeInto("x", destination)}, {read: 0, written: 0});
+  }
 });
 
 test("aborts after a timeout", async () => {
@@ -75,10 +90,10 @@ test("aborts after a timeout", async () => {
   await sleep(60);
   assert.equal(signal.reason.name, "TimeoutError");
   assert.equal(signal.reason.message, native.timeout(0) && "The operation was aborted due to timeout");
-  for (const value of [-1, 1.5, NaN, 2 ** 32, "5", undefined, 1n]) {
-    const {name} = outcome(() => native.timeout(value));
-    assert.ok(name);
-    assert.throws(() => AbortSignal.timeout(value), {name});
+  for (const value of [-1, 1.1, 1.5, NaN, 2 ** 32, "5", undefined, 1n]) {
+    const {name, code} = outcome(() => native.timeout(value));
+    assert.ok(code);
+    assert.throws(() => AbortSignal.timeout(value), {name, code});
   }
 });
 
@@ -334,6 +349,28 @@ test("collects what nothing else refers to like Node.js", async () => {
   }
 });
 
+test("keeps no source of a signal that has aborted, like Node.js", async () => {
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc");
+  for (const any of [AbortSignal.any, native.any.bind(AbortSignal)]) {
+    for (const heard of [false, true]) {
+      const {signal, refs} = (() => {
+        const [a, b] = [new AbortController(), new AbortController()];
+        const signal = any([a.signal, b.signal]);
+        if (heard) signal.addEventListener("abort", () => {});
+        a.abort("done");
+        assert.ok(signal.aborted); // Node.js forgets an abort that nobody has read before the sources go.
+        return {signal, refs: [a.signal, b.signal].map(source => new WeakRef(source))};
+      })();
+      for (let turn = 0; turn < 8; turn++) {
+        await sleep(1);
+        gc();
+      }
+      assert.deepEqual([signal.aborted, signal.reason, ...refs.map(ref => ref.deref())], [true, "done", undefined, undefined], `${heard}`);
+    }
+  }
+});
+
 test("gives a controller without a reason the reason of Node.js", () => {
   const controller = new AbortController();
   const signal = AbortSignal.any([controller.signal]);
@@ -380,6 +417,26 @@ test("reads the items of a sequence like Node.js", () => {
   for (const items of [[1], [live, 1], [AbortSignal.abort("a"), null], [AbortSignal.abort("a")], []]) {
     assert.deepEqual(read(AbortSignal.any, items), read(native.any.bind(AbortSignal), items), String(items.length));
   }
+  for (const iterator of [1, null, undefined, {}, {next: () => 1}, {next: () => null}]) {
+    const items = {[Symbol.iterator]: () => iterator};
+    assert.deepEqual(outcome(() => AbortSignal.any(items)), outcome(() => native.any.call(AbortSignal, items)));
+  }
+  // What is read of a sequence whose item is another signal at each read, and the reason it follows.
+  const once = any => {
+    const [a, b] = [new AbortController(), new AbortController()];
+    const log = [];
+    let steps = 0;
+    const step = {
+      get done() { log.push("done"); return steps++ > 0; },
+      get value() { log.push("value"); return (log.filter(entry => entry === "value").length === 1 ? a : b).signal; },
+    };
+    const iterator = {get next() { log.push("next"); return function () { log.push(this === iterator); return step; }; }};
+    const signal = any({[Symbol.iterator]: () => iterator});
+    a.abort("first");
+    b.abort("second");
+    return [log, signal.reason];
+  };
+  assert.deepEqual(once(AbortSignal.any), once(native.any.bind(AbortSignal)));
   for (const value of ["", 7, true, {[Symbol.iterator]: 1}]) {
     assert.deepEqual(outcome(() => AbortSignal.any(value)), outcome(() => native.any.call(AbortSignal, value)), String(value));
   }

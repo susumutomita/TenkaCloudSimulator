@@ -263,7 +263,9 @@ resolve:
   already has. Only a runtime without `AbortSignal.any` also gets another
   `AbortSignal.timeout` and `AbortController.prototype.abort`, because a
   combined signal must abort before the listeners of its sources run. The layer
-  does not keep a combined signal that nobody listens to. When the runtime itself aborts
+  does not keep a combined signal that nobody listens to, and one that has
+  aborted keeps none of its sources. Its `AbortSignal.timeout` stays until the
+  time has passed, even if nothing refers to it. When the runtime itself aborts
   a source, without a controller, the listeners of the combined signal can run
   before listeners of the source that were added later. A runtime without
   `events.addAbortListener` does not call them if another listener of such a
@@ -293,7 +295,9 @@ resolve:
   host name or an iterator in the output of `model_dump`. It is written in
   Python and needs frames of the stack, so a value or a schema that nests deeper
   than the interpreter allows gets this error too, even where the native module
-  has an answer. As the native module, it keeps the schema and the configuration
+  has an answer. So does every `RecursionError` that reaches the module, also
+  one that a function of the caller raises, before it can lead to a default
+  value or another choice. As the native module, it keeps the schema and the configuration
   that a validator or a serializer was made with, even if the caller changes its
   dicts later. Only a validator function that reads `info.config` sees the dict
   of the caller as it is now. Three things differ from the native module: a

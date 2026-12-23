@@ -86,7 +86,7 @@ func TestAWSSignedServiceRoutes(t *testing.T) {
 		{func(r *http.Request) { r.Header.Set("X-Simulator-Principal", "simulator-admin") }, 400},
 		{func(r *http.Request) { r.Header.Set("Cookie", "unrelated=browser") }, 400},
 		{func(r *http.Request) { r.URL.Path = "/_simulator/v1/capabilities" }, 400},
-		{func(r *http.Request) { r.Header.Set("X-Amz-Target", "CodeBuild_20161006.ListProjects") }, 403},
+		{func(r *http.Request) { r.Header.Set("X-Amz-Target", "CodeBuild_20161006.ListProjects") }, 400},
 		{func(r *http.Request) { r.Body = io.NopCloser(strings.NewReader("{}")) }, 403},
 		{func(r *http.Request) { r.URL.Path = "/__admin/health" }, 400},
 	} {
