@@ -313,6 +313,7 @@ var reReferenceFormats = map[string]bool{
 	"states:stateMachine:*":                                       true,
 	"storagegateway:tapepool/*":                                   true,
 	"textract:/adapters/*":                                        true,
+	"thinclient:device/*":                                         true,
 	"thinclient:environment/*":                                    true,
 	"timestream:database/*":                                       true,
 	"timestream:database/*/table/*":                               true,

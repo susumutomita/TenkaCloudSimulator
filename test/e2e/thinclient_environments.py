@@ -48,8 +48,8 @@ def main():
             got = sdk.get_environment(id=first['id'])['environment']
             assert got['registeredDevicesCount'] == 0 and got['softwareSetComplianceStatus'] == 'NO_REGISTERED_DEVICES'
 
-            # Devices and software sets are not implemented.
-            refused('UnknownOperationException', lambda: sdk.list_devices(), 501)
+            # Only the operator registers a device, and software sets are not implemented.
+            assert sdk.list_devices()['devices'] == []
             refused('UnknownOperationException', lambda: sdk.list_software_sets(), 501)
 
             # The simulator's Region without a Thin Client endpoint refuses the service.

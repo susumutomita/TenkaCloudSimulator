@@ -183,27 +183,39 @@ var thinClient = &Service{
 			ARNMember: "arn", NameMember: "name", IDMember: "id", Limit: 50,
 			Generate: map[string]any{"createdAt": "$now", "updatedAt": "$now", "registeredDevicesCount": 0, "softwareSetComplianceStatus": "NO_REGISTERED_DEVICES",
 				"activationCode": "$thinClientActivationCode"}},
+		// No operation creates a device; see ThinClientRegister.
+		{Kind: "device", Shape: "Device", Summary: "DeviceSummary", ID: "alnum:24",
+			ARN:       "arn:{partition}:thinclient:{region}:{account}:device/{id}",
+			ARNMember: "arn", NameMember: "name", IDMember: "id", IdentityOnly: true, Limit: 100,
+			Generate: map[string]any{"arn": "$arn", "id": "$id", "createdAt": "$now", "updatedAt": "$now", "status": "REGISTERED", "softwareSetComplianceStatus": "NONE"}},
 	},
 	Ops: []Op{
 		// The service authorization reference lists no resource type for
 		// CreateEnvironment, so it is authorized on "*".
 		{Name: "CreateEnvironment", Kind: Create, Resource: "environment", Check: thinClientEnvironment,
 			AuthorizeResource: func(*request, string) string { return "*" }},
-		{Name: "GetEnvironment", Kind: Read, Resource: "environment", Lookup: "id", Check: thinClientInput},
+		{Name: "GetEnvironment", Kind: Read, Resource: "environment", Lookup: "id", Handle: thinClientEnvironmentRead, Described: true, Check: thinClientInput},
 		{Name: "ListEnvironments", Kind: List, Resource: "environment", Handle: thinClientList, Described: true, Check: thinClientInput, ListRequiresWildcard: true},
 		{Name: "UpdateEnvironment", Kind: Update, Resource: "environment", Lookup: "id", Touch: []string{"updatedAt"}, Check: thinClientEnvironment,
 			Fields: []string{"name", "desktopArn", "desktopType", "desktopEndpoint", "softwareSetUpdateSchedule", "maintenanceWindow",
 				"softwareSetUpdateMode", "desiredSoftwareSetId", "deviceCreationTags"}},
-		{Name: "DeleteEnvironment", Kind: Delete, Resource: "environment", Lookup: "id", Handle: thinClientDelete, Check: thinClientInput},
+		{Name: "DeleteEnvironment", Kind: Delete, Resource: "environment", Lookup: "id", Handle: thinClientDelete, CheckDelete: thinClientVacant, Check: thinClientInput},
+		{Name: "GetDevice", Kind: Read, Resource: "device", Lookup: "id"},
+		{Name: "ListDevices", Kind: List, Resource: "device", Check: thinClientInput, ListRequiresWildcard: true},
+		{Name: "UpdateDevice", Kind: Update, Resource: "device", Lookup: "id", Touch: []string{"updatedAt"}, Check: thinClientDeviceInput,
+			Fields: []string{"name", "softwareSetUpdateSchedule"}},
+		{Name: "DeregisterDevice", Kind: Update, Resource: "device", Lookup: "id", Handle: thinClientDeregister, Check: thinClientInput},
+		{Name: "DeleteDevice", Kind: Delete, Resource: "device", Lookup: "id", Handle: thinClientDelete, Described: true, CheckDelete: thinClientRetired, Check: thinClientInput},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: thinClientInput},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Check: thinClientInput},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn", Check: thinClientInput},
 	},
 	Bounds: []string{
-		"Environments are configuration metadata with a generated activationCode of the documented pattern; no device can use it, because devices register only when physical WorkSpaces Thin Client hardware is activated, which the simulator does not have. registeredDevicesCount stays 0 and softwareSetComplianceStatus stays NO_REGISTERED_DEVICES. Devices and software sets are not implemented: GetDevice, ListDevices, UpdateDevice, DeregisterDevice, DeleteDevice, GetSoftwareSet, ListSoftwareSets and UpdateSoftwareSet return UnknownOperationException with HTTP 501.",
+		"Environments are configuration metadata with a generated activationCode of the documented pattern. No device registers by itself, because the simulator has no WorkSpaces Thin Client hardware: the simulator operator registers a synthetic device with an activation code through the operator-only control POST /_simulator/v1/thinclient/devices (activationCode, serialNumber and optionally model), which is not an AWS API and which participants cannot call. The device is REGISTERED and takes the environment's deviceCreationTags as its tags. It never connects or reports software, so lastConnectedAt, lastPostureAt, lastUserId, kmsKeyArn, softwareSetUpdateStatus and the current and pending software set members are absent and softwareSetComplianceStatus is NONE.",
+		"DeregisterDevice moves a REGISTERED device to DEREGISTERING and answers ConflictException in every other status. The device stays there until the operator reports its reset with POST /_simulator/v1/thinclient/resets (deviceId), which moves it to the requested targetDeviceStatus, DEREGISTERED when omitted or ARCHIVED. DeleteDevice refuses a REGISTERED device, and DeleteEnvironment an environment that still has devices, with ConflictException. UpdateDevice changes name and softwareSetUpdateSchedule. GetEnvironment counts the REGISTERED devices in registeredDevicesCount; softwareSetComplianceStatus is NO_REGISTERED_DEVICES without one and absent otherwise, because no device reports its software. Software sets are software releases that AWS publishes and the simulator does not have: GetSoftwareSet, ListSoftwareSets and UpdateSoftwareSet return UnknownOperationException with HTTP 501.",
 		"desktopArn must be a WorkSpaces directory, WorkSpaces Applications stack or WorkSpaces Secure Browser portal ARN; desktopType is derived from it, but the desktop and its endpoint are neither looked up nor contacted. desiredSoftwareSetId and the USE_DESIRED update mode are refused with ResourceNotFoundException because no software set exists; KMS keys are stored without resolving them. CUSTOM maintenance windows require start and end hours and minutes.",
-		"Environment names and deviceCreationTags keys are checked against their official patterns, which RE2 cannot compile ([0-9\\p{IsAlphabetic}+:,.@'\" -] then also =; keys from [A-Za-z0-9 _=@:+,-./] and not starting with aws:), resource tag keys that begin with aws: (as written; the tagging guide reserves the prefix for AWS) are refused on create and TagResource, and U+0000 is refused in every string member. thinclient:TagResource, which the service authorization reference lists for CreateEnvironment and UpdateEnvironment, is checked on the environment when the request sets tags or deviceCreationTags. CreateEnvironment and DeleteEnvironment record client tokens for 24 hours: a retry with the same token and parameters answers the first result, different parameters answer ConflictException (the pinned model declares no IdempotentParameterMismatchException). A retried delete of a deleted environment succeeds; when the simulator-wide client-token budget is full, a delete with a token answers ThrottlingException and deletes nothing.",
-		"The service answers only in the Regions of its pinned botocore endpoint data (of the simulator's Regions: us-east-1, us-west-2 and eu-west-1); ap-northeast-1 permits only listing, reading and deleting legacy environments. An empty list there returns ValidationException. The limit of 50 environments per Region is a simulator choice, not a documented quota. AWS stopped accepting new WorkSpaces Thin Client customers on April 20, 2026 and ends support on March 31, 2027; the simulator does not change behaviour at either date. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official api. host prefix cannot address the loopback endpoint.",
+		"Environment names, device names (without =) and deviceCreationTags keys are checked against their official patterns, which RE2 cannot compile ([0-9\\p{IsAlphabetic}+:,.@'\" -] then also =; keys from [A-Za-z0-9 _=@:+,-./] and not starting with aws:), resource tag keys that begin with aws: (as written; the tagging guide reserves the prefix for AWS) are refused on create and TagResource, and U+0000 is refused in every string member. thinclient:TagResource, which the service authorization reference lists for CreateEnvironment and UpdateEnvironment, is checked on the environment when the request sets tags or deviceCreationTags. CreateEnvironment, DeleteEnvironment, DeregisterDevice and DeleteDevice record client tokens for 24 hours: a retry with the same token and parameters answers the first result, different parameters answer ConflictException (the pinned model declares no IdempotentParameterMismatchException). A retried delete of a deleted environment succeeds; when the simulator-wide client-token budget is full, a delete or deregistration with a token answers ThrottlingException and changes nothing.",
+		"The service answers only in the Regions of its pinned botocore endpoint data (of the simulator's Regions: us-east-1, us-west-2 and eu-west-1); ap-northeast-1 permits only listing, reading and deleting legacy environments. An empty list there returns ValidationException. The limits of 50 environments and 100 devices per Region are simulator choices, not documented quotas. AWS stopped accepting new WorkSpaces Thin Client customers on April 20, 2026 and ends support on March 31, 2027; the simulator does not change behaviour at either date. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official api. host prefix cannot address the loopback endpoint.",
 	},
 }
 
@@ -233,7 +245,7 @@ func thinClientEnvironment(input map[string]any) error {
 		input["desktopType"] = desktop[0]
 	}
 	if _, ok := input["desiredSoftwareSetId"]; ok || input["softwareSetUpdateMode"] == "USE_DESIRED" {
-		return Failure("ResourceNotFoundException", "No software set exists in the simulator.")
+		return errThinClientSoftwareSet
 	}
 	if window, ok := input["maintenanceWindow"].(map[string]any); ok && window["type"] == "CUSTOM" {
 		for _, member := range []string{"startTimeHour", "startTimeMinute", "endTimeHour", "endTimeMinute"} {

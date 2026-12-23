@@ -291,7 +291,7 @@ def sweep_record(create):
 def fixture_args(model, op, **saved):
     """The arguments of the first accepted call of the operation in the service's SDK fixture."""
     steps = json.loads((FIXTURES / (model + '.json')).read_text())['steps']
-    return substitute(next(step['args'] for step in steps if step['op'] == op and 'error' not in step), saved)
+    return substitute(next(step['args'] for step in steps if step.get('op') == op and 'error' not in step), saved)
 
 
 def wait_for(reached, what):

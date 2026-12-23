@@ -75322,7 +75322,7 @@
         "RecordedDeleteIsGone",
         "PeerRegionFrame"
       ],
-      "limits": "The finite model checks that every live environment has an activation code, that a replayed create answers the environment its token created, that refused, replayed and not-found requests change nothing, that a recorded delete token names an environment that is gone, and that a request changes only its own Region. It does not model updates, validation of names and tag keys, list pagination or the Region guard, which native Go tests cover, and it abstracts the HTTP wire, SQLite, IAM evaluation, the console and the 24-hour token lifetime (expiry is a free action). No device or software set exists in the model or in the simulator.",
+      "limits": "The finite model checks that every live environment has an activation code, that a replayed create answers the environment its token created, that refused, replayed and not-found requests change nothing, that a recorded delete token names an environment that is gone, and that a request changes only its own Region. It does not model updates, validation of names and tag keys, list pagination or the Region guard, which native Go tests cover, and it abstracts the HTTP wire, SQLite, IAM evaluation, the console and the 24-hour token lifetime (expiry is a free action). Devices, which refuse the deletion of their environment, are not in the model, and no software set exists in the simulator.",
       "source_scope": [
         "internal/aws/catalog/thinclient.go",
         "internal/aws/catalog/thinclient_test.go",

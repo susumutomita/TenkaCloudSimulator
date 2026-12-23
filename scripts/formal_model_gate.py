@@ -14237,6 +14237,7 @@ REQUIRED_SOURCE_SCOPES['A2IHumanLoops'] = {
     'internal/aws/a2i_output_test.go',
     'internal/server/a2i_completion.go',
     'internal/server/a2i_completion_test.go',
+    'internal/server/operator_control.go',
     'test/e2e/catalog_fixtures/sagemaker-a2i-runtime.json',
     'test/e2e/a2i_human_loops.py',
     'internal/aws/catalog/semantics.go',

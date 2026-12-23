@@ -4294,12 +4294,17 @@
   ],
   "workspaces-thin-client": [
     "CreateEnvironment",
+    "DeleteDevice",
     "DeleteEnvironment",
+    "DeregisterDevice",
+    "GetDevice",
     "GetEnvironment",
+    "ListDevices",
     "ListEnvironments",
     "ListTagsForResource",
     "TagResource",
     "UntagResource",
+    "UpdateDevice",
     "UpdateEnvironment"
   ],
   "workspaces-web": [

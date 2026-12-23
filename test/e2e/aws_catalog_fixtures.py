@@ -23,6 +23,9 @@ still must.
 A fixture whose service reads records that only the operator supplies carries
 them in "operator_file": the start-up flag and the synthetic content. Team A
 starts with that file and team B without it.
+
+A step with "control" instead of "op" posts its "args" to that operator-only
+simulator control, which supplies what AWS takes from people or hardware.
 """
 from datetime import datetime, timedelta, timezone
 from email import policy
@@ -88,6 +91,12 @@ def run_steps(team, fixture, steps, saved, called, token=None):
         # Official host prefixes (for example MWAA "api.") cannot address loopback.
         primary.meta.config.inject_host_prefix = False
     for step in steps:
+        if 'control' in step:
+            response = team.control('POST', step['control'], substitute(step['args'], saved))
+            saved.update({name: lookup(response, path) for name, path in step.get('save', {}).items()})
+            for path, expected in step.get('expect', {}).items():
+                assert lookup(response, path) == substitute(expected, saved), (step['control'], response)
+            continue
         name = step.get('client', fixture['client'])
         if name not in clients:
             config = None

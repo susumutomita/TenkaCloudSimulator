@@ -19,7 +19,9 @@ import (
 // is listed here, and operatorControl keeps everyone but the operator out.
 func operatorControls(engine *catalog.Engine) map[string]http.Handler {
 	return map[string]http.Handler{
-		a2iCompletionPath: a2iCompletion(engine),
+		a2iCompletionPath:                   a2iCompletion(engine),
+		"/_simulator/v1/thinclient/devices": operatorControl(4<<10, `{"activationCode", "serialNumber", "model"}`, engine.ThinClientRegister),
+		"/_simulator/v1/thinclient/resets":  operatorControl(4<<10, `{"deviceId"}`, engine.ThinClientCompleteReset),
 	}
 }
 
