@@ -29,7 +29,7 @@ import warnings
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Set, Tuple, Union
 
-from pydantic_schemas import stable, with_frames
+from pydantic_schemas import TOO_DEEP, stable, with_frames
 
 MODULE = Path(__file__).resolve().parents[2] / 'internal/aws/provision/pydantic_core.py'
 
@@ -137,6 +137,15 @@ def outcome(function):
             return [*out, type(other).__name__]
 
 
+def type_names(text):
+    """The text of an error as Python code names a type. Only what the interpreter says of a value or of the operands of
+    an operator changes, where it names a type of C code in full."""
+    name = r"'pydantic_core\._pydantic_core\.(\w+)'"
+    before = r"((?:unhashable type:|argument of type|object of type|instances of|cannot use| and) )"
+    return re.sub(rf"{before}{name}|{name}(?= object (?:is|has|cannot) | and ')",
+                  lambda found: f"{found[1] or ''}'{found[2] or found[3]}'", text)
+
+
 def record(key, function, lacks=()):
     """Runs a case. `lacks` has the refusals of the pure module that this case permits."""
     with warnings.catch_warnings(record=True) as caught:
@@ -148,7 +157,7 @@ def record(key, function, lacks=()):
                 raise
             kind = 'NotImplementedError' if isinstance(exc, NotImplementedError) else type(exc).__name__
             text = str(exc) if type(exc).__name__ != 'Speechless' else ''
-            out = ['raised', kind, re.sub(r"'pydantic_core\._pydantic_core\.(\w+)'", r"'\1'", text)]  # how C code names a type
+            out = ['raised', kind, type_names(text)]
         except BaseException as exc:
             if type(exc).__name__ != 'PanicException':  # the native module crashed, so a refusal is the only answer
                 raise
@@ -196,6 +205,22 @@ def check_comparison():
     for text in ('abc at 0x12345678>', '<a at 0x12345678>', 'x...12345678>', '"<a at 0x12345678>', "'<a at 0x12345678>", '\'""<a at 0x12345678>'):
         for shown in (repr(text), repr(text.encode()), repr([text]), json.dumps(text), text.lstrip('<')):
             assert stable(shown) == shown, shown
+
+    # a message of a function of the caller stays as it is
+    for text, other in (('<order at 0x12>', '<order at 0x34>'), ("bad 'pydantic_core._pydantic_core.Url'", "bad 'Url'")):
+        assert stable(type_names(text)) != stable(type_names(other)), text
+    for said in ("'{}' object is not subscriptable", "unsupported operand type(s) for +: '{}' and 'int'", "for +: 'int' and '{}'", "unhashable type: '{}'"):
+        assert type_names(said.format('pydantic_core._pydantic_core.Url')) == said.format('Url'), said
+
+    # a case is not refused for what it does not use
+    from pydantic_written import LACKING_FLAGS, later_calls, wrong_serializers
+
+    for index in range(500):
+        key, _, lacks = later_calls(random.Random(index))
+        assert bool(lacks) == ("'type': 'date'" in key), key
+        key, _, lacks = wrong_serializers(random.Random(index))
+        assert not any(text.startswith('validation of') for text in lacks), key
+        assert not key.startswith('function ') or set(lacks) <= LACKING_FLAGS, key
 
     # a drawn case may be refused for what it has, and for nothing else
     drawn = [urls(random.Random(index)) for index in range(500)]
@@ -1328,9 +1353,6 @@ class Endless:
     __index__ = __float__ = __str__ = __repr__ = __hash__ = lambda self: endless(self)
 
 
-DEEPER = 'a value or a schema that nests deeper than this interpreter allows'
-
-
 def full_stack_cases():
     """A RecursionError may come from the frames that the pure module needs and the native module does not. So it is
     refused before it can lead to a default value, an omitted item or another way to write. This refuses on purpose
@@ -1347,9 +1369,9 @@ def full_stack_cases():
             ('default', cs.with_default_schema(call, default=5, on_error='default'), 1, 'ok'),
             ('next choice', cs.union_schema([cs.lax_or_strict_schema(cs.int_schema(), call), cs.str_schema()]), 1, 'ok'),
             ('function alone', call, 1, 'RecursionError')):
-        refused(f'full stack {key}', lambda: SchemaValidator(schema).validate_python(value), DEEPER, native)
+        refused(f'full stack {key}', lambda: SchemaValidator(schema).validate_python(value), TOO_DEEP, native)
     written = cs.any_schema(serialization=cs.plain_serializer_function_ser_schema(full))
-    refused('full stack serializer', lambda: SchemaSerializer(written).to_json(1), DEEPER, 'PydanticSerializationError')
+    refused('full stack serializer', lambda: SchemaSerializer(written).to_json(1), TOO_DEEP, 'PydanticSerializationError')
 
 
 def endless_cases():
@@ -1374,15 +1396,15 @@ def endless_cases():
                           (cs.union_schema([call, number]), lambda: 1), (cs.union_schema([cs.lax_or_strict_schema(number, call), cs.str_schema()]), lambda: 1), (number, Endless), (cs.float_schema(), Endless),
                           (cs.bool_schema(), Endless), (cs.literal_schema([1]), Endless), (cs.list_schema(), Items), (cs.list_schema(number), Items), (cs.model_fields_schema(attribute, from_attributes=True), Reached),
                           (cs.typed_dict_schema({'a': cs.typed_dict_field(number, validation_alias=['b', 'c'])}), lambda: {'b': Reached()}), (cs.tagged_union_schema({'x': number, 'y': number}, endless), lambda: 1)):
-        record(f'endless {schema} {value.__name__}', lambda: SchemaValidator(schema).validate_python(value()), [DEEPER])
-        record(f'endless isinstance {schema} {value.__name__}', lambda: SchemaValidator(schema).isinstance_python(value()), [DEEPER])
+        record(f'endless {schema} {value.__name__}', lambda: SchemaValidator(schema).validate_python(value()), [TOO_DEEP])
+        record(f'endless isinstance {schema} {value.__name__}', lambda: SchemaValidator(schema).isinstance_python(value()), [TOO_DEEP])
     written = cs.any_schema(serialization=cs.plain_serializer_function_ser_schema(endless))
     for schema in (written, cs.union_schema([written, number]), cs.tagged_union_schema({'x': number, 'y': cs.str_schema()}, endless)):
         for name, write in (('text', lambda: SchemaSerializer(schema).to_json(1)), ('python', lambda: SchemaSerializer(schema).to_python(1)), ('json', lambda: SchemaSerializer(schema).to_python(1, mode='json'))):
-            record(f'endless {name} {schema}', write, [DEEPER])
+            record(f'endless {name} {schema}', write, [TOO_DEEP])
     for name, write in (('unknown', lambda: to_json(Endless())), ('shown', lambda: to_json(Endless(), serialize_unknown=True)), ('attribute', lambda: to_json(Reached())),
                         ('fallback', lambda: to_json(object(), fallback=endless)), ('python fallback', lambda: to_jsonable_python(object(), fallback=endless))):
-        record(f'endless {name}', write, [DEEPER])
+        record(f'endless {name}', write, [TOO_DEEP])
 
 
 class Stored(bytes):
@@ -1592,7 +1614,7 @@ def public_cases():
         {'type': 'value_error', 'input': 1, 'ctx': {'error': 'boo'}},
     ])))
     for shown in (str, repr):  # a value without a text
-        record(f'silent context {shown.__name__}', lambda: shown(core.PydanticCustomError('a', 'b {c}', {'c': Endless()})), [DEEPER])
+        record(f'silent context {shown.__name__}', lambda: shown(core.PydanticCustomError('a', 'b {c}', {'c': Endless()})), [TOO_DEEP])
     for error in (core.PydanticKnownError('too_short', {'field_type': 'L', 'min_length': 1, 'actual_length': 0}),
                   core.PydanticCustomError('a', 'b {c}', {'c': 'd'})):
         record(f'error {error}', lambda: (repr(error), str(error), error.message(), error.type, error.context))
