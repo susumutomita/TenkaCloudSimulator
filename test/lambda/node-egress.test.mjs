@@ -302,6 +302,15 @@ test("the end of the call budget is an error, not a wait", async () => {
   budget = 0;
   clock += 61_000; // The list of hosts cannot be read again, and stays.
   await assert.rejects(fetch(api), error => /at most 256/.test(error.cause.message));
+  // The last call receives a reply whose body needs one more.
+  tenka = ({id}, reply) => {
+    objects.set(`${session}/${id}/response`, "");
+    reply({status: 200, stored: true});
+  };
+  budget = 2;
+  await assert.rejects(fetch(api), error => /at most 256/.test(error.cause.message));
+  budget = 2;
+  await assert.rejects(send(api), /at most 256/);
   budget = 256;
   assert.equal((await fetch(api)).status, 200);
   assert.deepEqual(native, []);
