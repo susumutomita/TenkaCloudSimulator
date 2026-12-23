@@ -62,6 +62,55 @@ Resources:
   Worker: {Type: AWS::Lambda::Function, Properties: {Role: r}}
 `
 
+// settledFor returns the statements that a role gets for a change of a stack, as
+// "Effect resources: actions".
+func settledFor(t *testing.T, region, version, present, next string, statements []string) []string {
+	t.Helper()
+	subjects := func(template string) []provision.Subject {
+		if template == "" {
+			return nil
+		}
+		found, err := subjectsOf([]byte(template), region, "library", nil, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return found
+	}
+	read, err := roleStatements(`{"Version":"` + version + `","Statement":[` + strings.Join(statements, ",") + `]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caller := callerContext(region, rolePrincipal{arn: reportsRole, forwarded: true}, emulatorRole{Tags: &list[roleTag]{}})
+	document, err := settledStatements(read, stackViews(caller, subjects(present), subjects(next)), region, "000000000000", judgeConditions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if document == "" {
+		return nil
+	}
+	var policy struct {
+		Version   string
+		Statement []struct {
+			Effect                string
+			Action                []string
+			Resource, NotResource json.RawMessage
+		}
+	}
+	if err := json.Unmarshal([]byte(document), &policy); err != nil || policy.Version != "2012-10-17" || len(policy.Statement) == 0 {
+		t.Fatal(document, err)
+	}
+	var got []string
+	for _, s := range policy.Statement {
+		resources := "Resource " + string(s.Resource)
+		if s.Resource == nil {
+			resources = "NotResource " + string(s.NotResource)
+		}
+		got = append(got, s.Effect+" "+resources+": "+strings.Join(s.Action, " "))
+	}
+	slices.Sort(got)
+	return got
+}
+
 func TestAStackChangeSettlesTheConditionsOfItsPolicies(t *testing.T) {
 	const (
 		tagged   = `"Condition":{"Null":{"aws:RequestTag/team":"false"}}`
@@ -76,6 +125,16 @@ func TestAStackChangeSettlesTheConditionsOfItsPolicies(t *testing.T) {
 		everyPool = `"Resource":"arn:aws:cognito-idp:us-east-1:000000000000:userpool/*"`
 		onePool   = `"Resource":"arn:aws:cognito-idp:us-east-1:000000000000:userpool/us-east-1_a"`
 		parts     = `Resource "arn:aws:cognito:us-east-1:000000000000:user-pool-*"`
+	)
+	const (
+		variable = `"Resource":"arn:aws:logs:*:*:log-group:/${aws:PrincipalTag/team}/audit*"`
+		twoPools = `
+Resources:
+  Dev: {Type: AWS::Cognito::UserPool, Properties: {UserPoolTags: {env: dev}}}
+  Prod: {Type: AWS::Cognito::UserPool, Properties: {UserPoolTags: {env: prod}}}
+  DevDesk: {Type: AWS::Cognito::UserPoolClient, Properties: {UserPoolId: !Ref Dev}}
+  ProdDesk: {Type: AWS::Cognito::UserPoolClient, Properties: {UserPoolId: !Ref Prod}}
+`
 	)
 	untagged := strings.ReplaceAll(libraryTemplate, "{team: !Ref Team}", "{}")
 	untagged = strings.ReplaceAll(untagged, "{Key: team, Value: !Ref Team}", "")
@@ -211,8 +270,35 @@ func TestAStackChangeSettlesTheConditionsOfItsPolicies(t *testing.T) {
 			statement("Allow", `"cognito-idp:CreateGroup"`, everyPool), `{"Effect":"Deny","NotAction":"cognito-idp:Describe*",` + onePool + `}`},
 			[]string{`Allow ` + parts + `: cognito-idp:CreateGroup`, `Deny ` + parts + `: cognito-idp:*`}},
 		"a refusal for a pool that a variable names": {"", libraryTemplate, []string{
-			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `"cognito-idp:CreateGroup"`, `"Resource":"arn:aws:cognito-idp:${aws:RequestedRegion}:*:userpool/x"`)},
-			[]string{`Allow ` + parts + `: cognito-idp:*`, `Deny ` + parts + `: cognito-idp:CreateGroup`}},
+			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `"cognito-idp:CreateGroup"`, `"Resource":"arn:aws:cognito-idp:${aws:RequestedRegion}:*:userpool/x"`)}, nil},
+		"such a refusal for requests that do not happen": {"", libraryTemplate, []string{
+			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `"cognito-idp:UntagResource"`, `"Resource":"arn:aws:cognito-idp:${aws:RequestedRegion}:*:userpool/x"`)},
+			[]string{`Allow ` + parts + `: cognito-idp:*`, `Deny ` + parts + `: cognito-idp:UntagResource`}},
+		"a refusal for the clients of some pools": {"", twoPools, []string{
+			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `"cognito-idp:CreateUserPoolClient"`, `"Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/env":"prod"}}`)}, nil},
+		"a refusal of everything that nobody can decide": {"", twoPools, []string{
+			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `"*"`, `"Resource":"*","Condition":{"DateLessThan":{"aws:TokenIssueTime":"2026-12-23T00:00:00Z"}}`)}, nil},
+		"a refusal for resources that a variable names": {libraryTemplate, "", []string{
+			statement("Allow", `"logs:*"`, `"Resource":"*",`+existing), statement("Deny", `"logs:DeleteLogGroup"`, variable)}, nil},
+		"a refusal for all resources but those that a variable names": {libraryTemplate, "", []string{
+			statement("Allow", `"logs:*"`, `"Resource":"*",`+existing), statement("Deny", `"logs:DeleteLogGroup"`, strings.Replace(variable, "Resource", "NotResource", 1))}, nil},
+		"a refusal with a condition for resources that a variable names": {libraryTemplate, "", []string{
+			statement("Allow", `"logs:DeleteLogGroup"`, `"Resource":"*",`+existing), statement("Deny", `"logs:DeleteLogGroup"`, variable+`,`+existing)}, nil},
+		"such a refusal whose condition does not hold": {libraryTemplate, "", []string{
+			statement("Allow", `"logs:DeleteLogGroup"`, `"Resource":"*",`+existing), statement("Deny", `"logs:DeleteLogGroup"`, variable+`,"Condition":{"Null":{"aws:RequestedRegion":"true"}}`)},
+			[]string{`Allow Resource "*": logs:DeleteLogGroup`}},
+		"a refusal for a resource with an asterisk in its name": {libraryTemplate, "", []string{
+			statement("Allow", `"logs:DeleteLogGroup"`, `"Resource":"*",`+existing), statement("Deny", `"logs:DeleteLogGroup"`, `"Resource":"arn:aws:logs:*:*:log-group:${*}"`)},
+			[]string{`Allow Resource "*": logs:DeleteLogGroup`}},
+		"a refusal of roles that a variable names": {"", libraryTemplate, []string{
+			statement("Allow", `"iam:PassRole"`, `"Resource":"*",`+called), statement("Deny", `"iam:PassRole"`, `"Resource":"arn:aws:iam::*:role/${aws:PrincipalTag/team}"`)}, nil},
+		"a refusal for other services": {"", libraryTemplate, []string{
+			`{"Effect":"Deny","NotAction":["iam:*","LOGS:*"],"Resource":"*",` + address + `}`, statement("Allow", `"logs:DescribeLogGroups"`, `"Resource":"*",`+existing),
+			statement("Allow", `"iam:PassRole"`, `"Resource":"*",`+called), statement("Allow", `"cognito-idp:DescribeUserPool"`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": iam:PassRole logs:DescribeLogGroups`}},
+		"a refusal for one pool that is about other services": {"", libraryTemplate, []string{
+			statement("Allow", `"cognito-idp:*"`, everyPool), `{"Effect":"Deny","NotAction":"cognito-idp:*",` + onePool + `}`},
+			[]string{`Allow ` + parts + `: cognito-idp:*`}},
 		"refusals that are about no pool of the Region": {"", libraryTemplate, []string{
 			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `"*"`, `"Resource":["arn:aws:s3:::shelf/*","arn:aws:cognito-idp:eu-west-1:000000000000:userpool/*"]`),
 			statement("Deny", `"cognito-idp:DeleteGroup"`, `"Resource":"*"`)},
@@ -228,50 +314,39 @@ func TestAStackChangeSettlesTheConditionsOfItsPolicies(t *testing.T) {
 		"a stack without pools": {"", journal, []string{
 			statement("Allow", `"cognito-idp:*"`, `"Resource":"arn:aws:cognito-idp:us-east-1:000000000000:userpool/*"`)}, nil},
 	} {
-		subjects := func(template string) []provision.Subject {
-			if template == "" {
-				return nil
-			}
-			found, err := subjectsOf([]byte(template), "us-east-1", "library", nil, nil, nil)
-			if err != nil {
-				t.Fatal(name, err)
-			}
-			return found
-		}
-		statements, err := roleStatements(`{"Version":"2012-10-17","Statement":[` + strings.Join(test.statements, ",") + `]}`)
-		if err != nil {
-			t.Fatal(name, err)
-		}
-		caller := callerContext("us-east-1", rolePrincipal{arn: reportsRole, forwarded: true}, emulatorRole{Tags: &list[roleTag]{}})
-		document, err := settledStatements(statements, stackViews(caller, subjects(test.present), subjects(test.next)), "us-east-1", "000000000000", judgeConditions)
-		if err != nil {
-			t.Fatal(name, err)
-		}
-		var got []string
-		if document != "" {
-			var policy struct {
-				Version   string
-				Statement []struct {
-					Effect                string
-					Action                []string
-					Resource, NotResource json.RawMessage
-				}
-			}
-			if err := json.Unmarshal([]byte(document), &policy); err != nil || policy.Version != "2012-10-17" || len(policy.Statement) == 0 {
-				t.Fatal(name, document, err)
-			}
-			for _, s := range policy.Statement {
-				resources := "Resource " + string(s.Resource)
-				if s.Resource == nil {
-					resources = "NotResource " + string(s.NotResource)
-				}
-				got = append(got, s.Effect+" "+resources+": "+strings.Join(s.Action, " "))
-			}
-		}
-		slices.Sort(got)
+		got := settledFor(t, "us-east-1", "2012-10-17", test.present, test.next, test.statements)
 		slices.Sort(test.want)
 		if !slices.Equal(got, test.want) {
 			t.Errorf("%s:\ngot  %s\nwant %s", name, strings.Join(got, "\n     "), strings.Join(test.want, "\n     "))
+		}
+	}
+}
+
+// Only version 2012-10-17 has variables. In any other one their text stands for
+// itself, so the emulator would not evaluate what the policy says.
+func TestAnOldPolicyHasNoVariables(t *testing.T) {
+	const (
+		variable = `{"Effect":"Allow","Action":"logs:CreateLogGroup","Resource":"*","Condition":{"StringNotEquals":{"aws:RequestTag/team":"${aws:RequestedRegion}"}}}`
+		plain    = `{"Effect":"Allow","Action":"logs:CreateLogGroup","Resource":"*","Condition":{"Null":{"aws:RequestTag/team":"false"}}}`
+		pools    = `{"Effect":"Allow","Action":"cognito-idp:*","Resource":["arn:aws:cognito-idp:*:*:userpool/*","${aws:RequestedRegion}"]}`
+		refusal  = `{"Effect":"Deny","Action":"logs:DeleteLogGroup","Resource":"*","Condition":{"StringEquals":{"aws:RequestTag/team":"${aws:RequestedRegion}"}}}`
+		literal  = `{"Effect":"Deny","Action":"logs:DeleteLogGroup","Resource":"${*}"}`
+	)
+	create, parts := []string{`Allow Resource "*": logs:CreateLogGroup`}, []string{`Allow Resource "arn:aws:cognito:us-east-1:000000000000:user-pool-*": cognito-idp:*`}
+	for name, test := range map[string]struct {
+		statements   []string
+		current, old []string
+	}{
+		"no variable":                           {[]string{plain}, create, create},
+		"a condition with a variable":           {[]string{variable}, create, nil},
+		"resources with a variable":             {[]string{pools}, parts, nil},
+		"a refusal with a variable":             {[]string{plain, refusal}, create, nil},
+		"a refusal with the text of a variable": {[]string{plain, literal}, create, nil},
+	} {
+		for version, want := range map[string][]string{"2012-10-17": test.current, "2008-10-17": test.old, "": test.old} {
+			if got := settledFor(t, "us-east-1", version, "", libraryTemplate, test.statements); !slices.Equal(got, want) {
+				t.Errorf("%s in version %q: got %q, want %q", name, version, got, want)
+			}
 		}
 	}
 }

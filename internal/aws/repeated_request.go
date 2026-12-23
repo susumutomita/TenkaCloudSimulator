@@ -102,10 +102,10 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 	var asked []roleStatement
 	tagged := false // whether the tags of the resource matter
 	for _, statement := range caller.statements {
-		if statement.condition == nil {
+		if statement.plain() {
 			continue
 		}
-		if len(statement.actions) == 0 && statement.allow || len(statement.actions) != 0 && !namesAction(statement.actions, need.action) {
+		if len(statement.actions) == 0 && statement.allow || !applies("(?i)", statement.actions, statement.except, need.action) {
 			continue
 		}
 		asked = append(asked, statement)
@@ -119,7 +119,9 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 	view = view.withTags(resourceTag, resource)
 	allowed := false
 	for _, statement := range asked {
-		if slices.ContainsFunc(statement.keys, func(key string) bool { return !view.tells(key, need.action) }) {
+		unknown := slices.ContainsFunc(statement.keys, func(key string) bool { return !view.tells(key, need.action) }) ||
+			slices.ContainsFunc(statement.variables, func(key string) bool { return !view.names(key) })
+		if unknown || statement.literal {
 			if !statement.allow {
 				return nil, nil // It can deny the request.
 			}
@@ -154,8 +156,11 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 
 // applies asks the AWS Emulator whether a statement is about this request.
 func (e *localEmulator) applies(ctx context.Context, region string, entries map[string]contextEntry, statement roleStatement, need neededPermission) (bool, error) {
-	document, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []map[string]any{{
-		"Effect": "Allow", "Action": need.action, statement.field: json.RawMessage(statement.resources), "Condition": statement.condition}}})
+	asked := map[string]any{"Effect": "Allow", "Action": need.action, statement.field: json.RawMessage(statement.resources)}
+	if statement.condition != nil {
+		asked["Condition"] = statement.condition
+	}
+	document, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []any{asked}})
 	if err != nil {
 		return false, err
 	}

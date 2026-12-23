@@ -1302,7 +1302,11 @@ rules follow from that:
 - A conditional `Deny` applies without its condition if it holds for every
   request. If it can hold for some of them, Tenka adds no permission for that
   service. The same applies to a `Deny` whose actions Tenka cannot assign to its
-  requests.
+  requests, and to one with a policy variable in `Resource` or `NotResource`, also
+  if it has no condition.
+- Only policies with the version `2012-10-17` have policy variables. If a statement
+  of another policy contains `${`, Tenka does not evaluate it: an `Allow` adds
+  nothing, and a `Deny` counts as one that can hold.
 - Tenka does not evaluate stacks with a service role, a nested stack or a macro,
   and sessions with a session policy, tags or MFA. It also leaves out roles with a
   condition on the caller itself, such as `aws:PrincipalArn` or `aws:userid`. The
@@ -1337,15 +1341,17 @@ Three differences remain while a stack changes:
 
 A role's own requests go to the AWS Emulator first. If it answers that no
 identity-based policy allows an action on a resource, Tenka evaluates the
-statements with a condition for exactly this action and this resource. If one
-allows it and none denies it, Tenka makes a role as for a stack. This role gets
-the one permission that was missing and sends the request again. Then Tenka
-deletes the role. It repeats this for at most four permissions for each request.
-In all other cases the caller gets the first answer. These rules apply:
+statements with a condition or a policy variable for exactly this action and this
+resource. If one allows it and none denies it, Tenka makes a role as for a stack.
+This role gets the one permission that was missing and sends the request again.
+Then Tenka deletes the role. It repeats this for at most four permissions for each
+request. In all other cases the caller gets the first answer. These rules apply:
 
 - Tenka knows the caller, the Region, the time, the tags in the request and the
   tags of the resource. A statement with another condition key does not apply, and
-  a `Deny` with such a key keeps the refusal.
+  a `Deny` with such a key keeps the refusal. The same applies to a policy variable
+  in `Resource` or `NotResource` if the request has no value for it, and to `${` in
+  a policy without the version `2012-10-17`.
 - Tenka reads the tags of a request only in the member that the operation defines
   for them. It knows the operations that create, change and tag resources of
   Amazon Cognito, CloudWatch Logs, DynamoDB, EventBridge, KMS, Lambda, Secrets

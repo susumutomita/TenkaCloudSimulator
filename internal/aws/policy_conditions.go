@@ -28,17 +28,31 @@ import (
 type roleStatement struct {
 	allow     bool
 	actions   []string // none if the statement names the actions that it leaves out
+	except    []string // those actions
 	field     string   // Resource or NotResource
 	resources string   // the JSON text of that element
 	condition json.RawMessage
 	keys      []string // the condition keys, also those in variables, in lower case
+	variables []string // the keys in the variables of resources
+	// literal is true for a policy of an old version with the text of a variable,
+	// which stands for itself there. The emulator would replace it.
+	literal bool
+}
+
+// plain reports a statement that the emulator evaluates as AWS does. For any
+// other one it lacks the values of the conditions and variables.
+func (s roleStatement) plain() bool {
+	return s.condition == nil && len(s.variables) == 0 && !s.literal
 }
 
 var policyVariable = regexp.MustCompile(`\$\{([^},]+)`)
 
 // roleStatements reads the statements of a document.
 func roleStatements(document string) ([]roleStatement, error) {
-	var policy struct{ Statement json.RawMessage }
+	var policy struct {
+		Version   string
+		Statement json.RawMessage
+	}
 	if err := json.Unmarshal([]byte(document), &policy); err != nil {
 		return nil, fmt.Errorf("cannot read a policy document: %w", err)
 	}
@@ -57,17 +71,21 @@ func roleStatements(document string) ([]roleStatement, error) {
 		if err := json.Unmarshal(raw, &element); err != nil {
 			return nil, fmt.Errorf("cannot read a policy statement: %w", err)
 		}
-		s := roleStatement{allow: element.Effect == "Allow", actions: element.Action, field: "Resource", resources: string(element.Resource)}
+		s := roleStatement{allow: element.Effect == "Allow", actions: element.Action, except: element.NotAction, field: "Resource", resources: string(element.Resource)}
 		if element.Resource == nil {
 			s.field, s.resources = "NotResource", string(element.NotResource)
 		}
+		s.literal = policy.Version != "2012-10-17" && strings.Contains(string(raw), "${")
 		keys := map[string]bool{}
 		variables := func(text string) {
 			for _, match := range policyVariable.FindAllStringSubmatch(text, -1) {
-				keys[strings.ToLower(strings.TrimSpace(match[1]))] = true
+				if key := strings.ToLower(strings.TrimSpace(match[1])); !slices.Contains([]string{"*", "?", "$"}, key) {
+					keys[key] = true
+				}
 			}
 		}
 		variables(s.resources)
+		s.variables = slices.Sorted(maps.Keys(keys))
 		if len(element.Condition) != 0 {
 			for _, tests := range element.Condition {
 				for key, value := range tests {
@@ -79,9 +97,6 @@ func roleStatements(document string) ([]roleStatement, error) {
 			if s.condition, err = json.Marshal(element.Condition); err != nil {
 				return nil, err
 			}
-		}
-		for _, literal := range []string{"*", "?", "$"} {
-			delete(keys, literal)
 		}
 		s.keys = slices.Sorted(maps.Keys(keys))
 		statements[i] = s
@@ -115,6 +130,12 @@ func (v requestView) tells(key, action string) bool {
 		return true
 	}
 	return key == tagKeys || strings.HasPrefix(key, requestTag) || strings.HasPrefix(key, resourceTag) || absent(key, action)
+}
+
+// names reports whether the view has the one text that a variable stands for.
+func (v requestView) names(key string) bool {
+	values := v.entries[key].values
+	return len(values) == 1 && !strings.ContainsAny(values[0], "*?$")
 }
 
 // withTags adds the tags that a request sets or that its resource has.
@@ -230,9 +251,20 @@ func namesAction(patterns []string, action string) bool {
 // CloudFormation without its context.
 const passRole = "iam:PassRole"
 
+// leavesOut reports a statement that is about no action of a service.
+func (s roleStatement) leavesOut(service string) bool {
+	if service != passRole {
+		service += ":\x01"
+	}
+	return namesAction(s.except, service)
+}
+
 // of returns the operations of a service that a statement names, and whether
 // these are all that matter.
 func (s roleStatement) of(service string) (found []operations, complete bool) {
+	if s.leavesOut(service) {
+		return nil, true
+	}
 	if service == passRole {
 		if namesAction(s.actions, passRole) {
 			found = []operations{{passRole, []requestKind{passes}}}
@@ -428,8 +460,8 @@ func settledStatements(statements []roleStatement, services map[string]*serviceV
 	return grantedPolicy(granted)
 }
 
-// settle adds the grants for one service. It is blocked if a statement with a
-// condition can deny what another one allows.
+// settle adds the grants for one service. It is blocked if a statement that the
+// emulator cannot evaluate can deny what another one allows.
 func (s *serviceViews) settle(service string, statements []roleStatement, granted map[grant]bool, judge conditionJudge) (blocked bool, err error) {
 	action := service
 	if service != passRole {
@@ -445,7 +477,7 @@ func (s *serviceViews) settle(service string, statements []roleStatement, grante
 		var conditions []json.RawMessage
 		for i, statement := range statements {
 			named, all := statement.of(service)
-			if statement.condition != nil && (len(named) != 0 || !all) && !slices.ContainsFunc(statement.keys, func(key string) bool { return !view.tells(key, action) }) {
+			if statement.condition != nil && !statement.literal && (len(named) != 0 || !all) && !slices.ContainsFunc(statement.keys, func(key string) bool { return !view.tells(key, action) }) {
 				asked, conditions = append(asked, i), append(conditions, statement.condition)
 			}
 		}
@@ -457,13 +489,16 @@ func (s *serviceViews) settle(service string, statements []roleStatement, grante
 			return false, err
 		}
 		for k, i := range asked {
-			applies[i][j] = holds[k]
+			// Nobody knows which resources a variable in a Deny names.
+			if !holds[k] || statements[i].allow || len(statements[i].variables) == 0 {
+				applies[i][j] = holds[k]
+			}
 		}
 	}
 	// Two statements with the same resources can share the requests.
 	covered, needed := map[grant]map[int]bool{}, map[grant][]int{}
 	for i, statement := range statements {
-		if statement.condition == nil {
+		if statement.plain() {
 			continue
 		}
 		named, all := statement.of(service)
@@ -544,10 +579,10 @@ func namePoolParts(statements []roleStatement, granted map[grant]bool, region, a
 		}
 	}
 	for _, statement := range statements {
-		if statement.condition != nil {
+		if statement.condition != nil || statement.allow && statement.literal {
 			continue
 		}
-		if len(statement.actions) == 0 && !statement.allow { // It names the actions that it leaves out.
+		if len(statement.actions) == 0 && !statement.allow && !statement.leavesOut(service) {
 			add(grant{false, statement.field, statement.resources, service + ":*"})
 		}
 		for _, action := range statement.actions {

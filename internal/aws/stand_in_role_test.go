@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,7 +45,7 @@ const stageStack = "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1"
 
 const (
 	stageTemplate  = `{"Parameters":{"Team":{"Type":"String"}},"Resources":{"Journal":{"Type":"AWS::Logs::LogGroup","Properties":{"Tags":[{"Key":"team","Value":{"Ref":"Team"}}]}}}}`
-	stagePolicy    = `{"Statement":[{"Effect":"Allow","Action":"logs:*","Resource":"arn:aws:logs:*","Condition":{"StringEquals":{"aws:RequestTag/team":"${aws:PrincipalTag/team}"}}},{"Effect":"Allow","Action":"logs:Delete*","Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/team":"books"}}}]}`
+	stagePolicy    = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"logs:*","Resource":"arn:aws:logs:*","Condition":{"StringEquals":{"aws:RequestTag/team":"${aws:PrincipalTag/team}"}}},{"Effect":"Allow","Action":"logs:Delete*","Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/team":"books"}}}]}`
 	stageManaged   = "arn:aws:iam::000000000000:policy/deploy"
 	stageBoundary  = "arn:aws:iam::000000000000:policy/limits"
 	stageSession   = "AROAREPORTS00001:nightly"
@@ -219,7 +220,7 @@ func (s *standInStage) simulate(w http.ResponseWriter, form url.Values) {
 	}
 	document := form.Get("PolicyInputList.member.1")
 	for key, entry := range entries {
-		document = strings.ReplaceAll(document, "${"+strings.Replace(key, "principaltag", "PrincipalTag", 1)+"}", entry.values[0])
+		document = regexp.MustCompile(`(?i)\$\{`+regexp.QuoteMeta(key)+`\}`).ReplaceAllLiteralString(document, entry.values[0])
 	}
 	var policy struct {
 		Statement []struct {
@@ -233,6 +234,9 @@ func (s *standInStage) simulate(w http.ResponseWriter, form url.Values) {
 	}
 	fmt.Fprint(w, "<SimulateCustomPolicyResponse><SimulateCustomPolicyResult><EvaluationResults>")
 	for i, statement := range policy.Statement {
+		if statement.Condition == nil {
+			statement.Condition = json.RawMessage(`{}`)
+		}
 		holds, err := judgeConditions(entries, []json.RawMessage{statement.Condition})
 		if err != nil || form.Get("ActionNames.member."+strconv.Itoa(i+1)) != statement.Action {
 			s.t.Error(statement, err)

@@ -132,8 +132,14 @@ func TestOnlyAPermissionWhoseConditionHoldsIsGiven(t *testing.T) {
 		create   = "logs:CreateLogGroup"
 		remove   = "logs:UntagResource"
 		team     = `{"StringEquals":{"aws:RequestTag/team":"books"}}`
+		ownTeam  = `{"StringEquals":{"aws:RequestTag/team":"${aws:PrincipalTag/team}"}}`
+		bookLogs = "arn:aws:logs:us-east-1:000000000000:log-group:/books/"
+		locked   = `{"Effect":"Deny","Action":"logs:CreateLogGroup","Resource":"arn:aws:logs:*:*:log-group:/${aws:RequestTag/team}/locked"}`
 		justTeam = `{"ForAllValues:StringEquals":{"aws:TagKeys":["team"]},"Null":{"aws:TagKeys":"false"}}`
 	)
+	oldPolicy := func(statements ...string) string {
+		return strings.Replace(onePolicy(statements...), "2012", "2008", 1)
+	}
 	group, ungroup := []neededPermission{{create, journalLogs}}, []neededPermission{{remove, journalLogs}}
 	for name, tc := range map[string]struct {
 		policy, service, operation, body string
@@ -170,6 +176,16 @@ func TestOnlyAPermissionWhoseConditionHoldsIsGiven(t *testing.T) {
 		"a denial that does not apply":               {onePolicy(allowIf(create, "*", team), strings.Replace(allowIf("logs:*", "*", `{"Bool":{"aws:SecureTransport":"false"}}`), "Allow", "Deny", 1)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, true},
 		"a denial that nobody can evaluate":          {onePolicy(allowIf(create, "*", team), strings.Replace(allowIf("logs:*", "*", `{"StringEquals":{"logs:LogGeneratingResourceArns":"x"}}`), "Allow", "Deny", 1)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
 		"a denial of all actions but some":           {onePolicy(allowIf(create, "*", team), `{"Effect":"Deny","NotAction":"iam:*","Resource":"*","Condition":{"Bool":{"aws:SecureTransport":"true"}}}`), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
+		"a denial of the actions of other services":  {onePolicy(allowIf(create, "*", team), `{"Effect":"Deny","NotAction":["Logs:*","iam:*"],"Resource":"*","Condition":{"Bool":{"aws:SecureTransport":"true"}}}`), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, true},
+		"a denial for a name with a tag":             {onePolicy(allowIf(create, "*", team), locked), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, []neededPermission{{create, bookLogs + "locked"}}, false},
+		"such a denial for another name":             {onePolicy(allowIf(create, "*", team), locked), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, []neededPermission{{create, bookLogs + "open"}}, true},
+		"such a denial without the tag":              {onePolicy(allowIf(create, "*", team), strings.Replace(locked, "/team", "/office", 1)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, []neededPermission{{create, bookLogs + "open"}}, false},
+		"such a denial for a tag with a wildcard":    {onePolicy(allowIf(create, "*", team), strings.Replace(locked, "/team", "/office", 1)), "logs", "CreateLogGroup", `{"tags":{"team":"books","office":"*"}}`, []neededPermission{{create, bookLogs + "open"}}, false},
+		"a permission for a name with a tag":         {onePolicy(`{"Effect":"Allow","Action":"logs:*","Resource":"arn:aws:logs:*:*:log-group:/${aws:RequestTag/team}/*"}`), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, []neededPermission{{create, bookLogs + "open"}}, true},
+		"a variable in a condition":                  {onePolicy(allowIf(create, "*", ownTeam)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, true},
+		"its text in an old policy":                  {oldPolicy(allowIf(create, "*", ownTeam)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
+		"an old policy":                              {oldPolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, true},
+		"a denial in an old policy":                  {oldPolicy(allowIf(create, "*", team), locked), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
 		"a tag of the resource":                      {onePolicy(allowIf("logs:*", "*", teamOfResource)), "logs", "DeleteLogGroup", `{}`, []neededPermission{{"logs:DeleteLogGroup", journalLogs}}, true},
 		"a tag of the group of a stream":             {onePolicy(allowIf("logs:*", "*", teamOfResource)), "logs", "GetLogEvents", `{}`, []neededPermission{{"logs:GetLogEvents", journalLogs + ":log-stream:today"}}, true},
 		"a tag of a group with its streams":          {onePolicy(allowIf("logs:*", "*", teamOfResource)), "logs", "TagResource", `{}`, []neededPermission{{"logs:TagResource", journalLogs + ":*"}}, true},
