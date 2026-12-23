@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "49e63e3def619f764e828a66dac3fa9b6d524348",
+  "base_sha": "bbbcd80abdbd7781a3005711aee63cb23739cd89",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "dee61b1408f27e48260148fcf38f56706999e97fcc231d47b6a4a5a273291aaf",
+      "sha256": "0242f5d9f04344dd809ff8722ba4631f44dc55350a17afe8537a86f7234bd7a1",
       "disposition": "formal-infrastructure",
       "reason": "Adds a job to manual runs that starts the end-to-end scripts no other step starts. No required job changes.",
       "models": []
@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/ci.md",
-      "sha256": "bfc353ed0616f9605708d7d124ac5f8cc3e7c869c077610902ee0c5843299540",
+      "sha256": "ce2a6b1cf9747081f31196f7d3e2fc82f6eab0bfda3674f4af6a82f8b5a5197a",
       "disposition": "documentation",
       "reason": "Describes the new job of manual runs and how to run one script.",
       "models": []
@@ -68,23 +68,53 @@
     },
     {
       "path": "test/ci/release_pipeline.py",
-      "sha256": "e0fc8895b18acde5be345b251bd78e9c84556915fbbe9a51eb8a4e76647d22db",
+      "sha256": "0b5503758a53a71f02b3387ac7b7c0a7c28b27b30a0de365216837a9fc21e5cf",
       "disposition": "test-support",
-      "reason": "Checks that every end-to-end script is started by CI or explained, and that the runner reports failures and scripts that do not end.",
+      "reason": "Checks how the runner finds scripts, that explained scripts exist and are not started elsewhere, that every Node.js script has a starter, and that failures, scripts that do not end and left-over processes are handled. The check of the e2e job now ends before the new job.",
       "models": []
     },
     {
       "path": "test/e2e/application_autoscaling_console.py",
-      "sha256": "cf5560e48278ec1d74df3ecf7d1c7f6c7346279560ce44063dc6234209b6d2d5",
+      "sha256": "f5c26e25a9fa6a93f62e03d0330a7bce5d34fc988392b65122d419c024a594f4",
       "disposition": "test-support",
-      "reason": "Browser test only. It no longer removes its route while requests are in flight, which made Playwright answer one request twice.",
+      "reason": "Browser test only. It no longer removes its route while requests are in flight, which made Playwright answer one request twice. It still requires exactly one registration.",
       "models": []
     },
     {
+      "path": "test/e2e/iot_device_jobs.py",
+      "sha256": "f8fb3d563dc631166ce1876002bfc7c808b792f480e5c4ea419c92cee8713969",
+      "disposition": "modeled",
+      "reason": "Browser test only. It looks for the things of a job in the table of its executions, not in the whole page.",
+      "models": [
+        {
+          "id": "IoTJobExecutions",
+          "properties": [
+            "RefusedFrame",
+            "AuthorizedOnly",
+            "MembersLive",
+            "TargetedOnly",
+            "GroupLimit",
+            "DeviceMovesOnly",
+            "TerminalStable",
+            "ForceToCancelInProgress",
+            "VersionStep"
+          ],
+          "limits": "The finite model checks that a refused or denied membership, job creation or device update changes nothing, that memberships name only live things and a thing belongs to at most the group limit, that a SNAPSHOT job creates executions only for the things it resolved as targets when it was created, that a device changes only the execution of its thing's current incarnation and only along the documented device moves, that a terminal execution keeps its status until it is deleted, that an IN_PROGRESS execution is canceled only with force (by CancelJob or CancelJobExecution), and that every execution change increments its version by one. It abstracts job documents, targets per job, the Region, statusDetails, timestamps, pagination, the HTTP wire, SQLite and the console, and it models authorization only on membership, job creation and device actions; the Go tests, the SDK fixtures, the boto3 script and the console unit tests exercise those."
+        }
+      ]
+    },
+    {
       "path": "test/e2e/service_scripts.py",
-      "sha256": "caa2927c42c9f00eccddc7f509ae7c27eb204a6a5b2f96525264da2789b024f2",
+      "sha256": "fb56bc7ef948a1d3be4f8817270fe977072b4ced67ba493e86319b5d76cf1d5a",
       "disposition": "test-support",
       "reason": "New runner of existing end-to-end scripts. It changes no product code.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/test_azure_queue_cli.py",
+      "sha256": "345867ff591bc2c455cfc0e44c383bf2b035ca0dd15e47e8874cfa48d2013301",
+      "disposition": "test-support",
+      "reason": "Unit test only. The changed file has another size, because two writes can carry the same time stamp.",
       "models": []
     },
     {
