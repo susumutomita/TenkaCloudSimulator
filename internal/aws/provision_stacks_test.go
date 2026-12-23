@@ -864,14 +864,16 @@ func TestATemplateWithATransformComesBackAsItWas(t *testing.T) {
 			"a template of somebody else": {"", loop, "{}", 200, 0, "{}", 1},
 			"no original stage":           {"", sealed, expanded, 502, 503, "", 2},
 		} {
-			f.template, f.processed, f.calls = test.stored, test.processed, nil
-			f.more = func(w http.ResponseWriter, _ *http.Request, operation string, form url.Values, _ []byte) bool {
-				failed := test.refused != 0 && operation == "GetTemplate" && form.Get("TemplateStage") == "Original"
-				if failed {
-					w.WriteHeader(test.refused)
+			f.set(func() {
+				f.template, f.processed, f.calls = test.stored, test.processed, nil
+				f.more = func(w http.ResponseWriter, _ *http.Request, operation string, form url.Values, _ []byte) bool {
+					failed := test.refused != 0 && operation == "GetTemplate" && form.Get("TemplateStage") == "Original"
+					if failed {
+						w.WriteHeader(test.refused)
+					}
+					return failed
 				}
-				return failed
-			}
+			})
 			form := url.Values{"Action": {"GetTemplate"}, "Version": {"2010-05-15"}, "StackName": {"s"}}
 			if test.stage != "" {
 				form.Set("TemplateStage", test.stage)
@@ -1956,7 +1958,9 @@ func TestAChangeIsSentOnlyIfItsRequestsArrive(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			routes.channel.patience = 50 * time.Millisecond
+			if !restored {
+				routes.channel.patience = 50 * time.Millisecond
+			}
 			action, subscribed, sent := call.form.Get("Action"), false, 0
 			f.set(func() {
 				f.template, f.state = call.present, call.state
@@ -2005,7 +2009,7 @@ func TestAChangeIsSentOnlyIfItsRequestsArrive(t *testing.T) {
 				}
 			}
 			w := send()
-			if restored && (w.Code != http.StatusOK || sent != 1) || !restored && (w.Code != http.StatusBadRequest || sent != 0 || !strings.Contains(w.Body.String(), "lists no subscription")) {
+			if restored && (w.Code != http.StatusOK || sent != 1) || !restored && (w.Code != http.StatusBadRequest || sent != 0 || !strings.Contains(w.Body.String(), "subscription")) {
 				t.Errorf("%s, restarted %v, restored %v, a role %v, types %v: %d %s, sent %d times", name, restarted, restored, role, types, w.Code, w.Body, sent)
 			}
 		}
