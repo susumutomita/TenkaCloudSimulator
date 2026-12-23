@@ -266,8 +266,12 @@ func (c *OwnedPrivatePostgres) preflightModify(q *request, proposed row) error {
 	return tx.Commit()
 }
 
+func (c *OwnedPrivatePostgres) owns(r row) bool {
+	return c.nominated(r) && c.key.arn != "" && generationOf(r) == c.key
+}
+
 func (c *OwnedPrivatePostgres) retire(r row) error {
-	if !c.nominated(r) || c.key.arn == "" || generationOf(r) != c.key {
+	if !c.owns(r) {
 		return nil // a retained fence still rejects an unowned write at SQLite
 	}
 	return c.retireCurrent()
