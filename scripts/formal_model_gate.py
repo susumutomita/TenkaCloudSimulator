@@ -12390,6 +12390,7 @@ BASE_INVARIANTS['RoutedStackOwnership'] = {
     'FencedStackDeletion',
 }
 REQUIRED_MUTANTS['RoutedStackOwnership'] = {
+    'RollBackForForeignReply',
     'RollBackInSilence',
     'AdoptUnsentLog',
     'ForgetUnansweredPut',
@@ -12702,6 +12703,7 @@ BASE_INVARIANTS['FederatedPoolSignIn'] = {
     'ChoiceStays',
 }
 REQUIRED_MUTANTS['FederatedPoolSignIn'] = {
+    'TakeAfterRefusal',
     'CountCodeBeforeRestore',
     'GiveUpRestore',
     'UnmarkFailedRecovery',
@@ -12819,6 +12821,7 @@ BASE_INVARIANTS['RoutedPoolMFA'] = {
     'RollbackFence',
 }
 REQUIRED_MUTANTS['RoutedPoolMFA'] = {
+    'RollBackForForeignReply',
     'RollBackInSilence',
     'AllowIndirectCreate',
     'AdoptExistingPool',

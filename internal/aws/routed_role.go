@@ -108,10 +108,10 @@ func (g *emulatorRoleGrants) issued(key, token string, now time.Time) bool {
 }
 
 // ForwardEmulatorRole has no access to native handlers or resource
-// extensions. Only the copies that prepare a stack use the operator's signer.
-// The stack request itself is signed for the role. Retain the signed numeric
-// loopback host, while selecting the actual TLS peer exclusively from
-// configuration.
+// extensions. The operator signs only the reads of a stack's present templates
+// and the copies that prepare a stack. The stack request itself is signed for
+// the role. Retain the signed numeric loopback host, while selecting the actual
+// TLS peer exclusively from configuration.
 func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.Request) bool {
 	if routes == nil || routes.roles == nil || routes.emulator == nil || r.Header.Get("X-Amz-Security-Token") == "" || strings.Contains(r.Header.Get("Authorization"), "Credential=TCSIM") {
 		return false

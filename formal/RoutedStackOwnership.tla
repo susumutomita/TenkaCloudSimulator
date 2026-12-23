@@ -57,7 +57,7 @@ Confirm(reply) ==
     /\ s.phase = "executing"
     /\ IF reply.stack = s.plan.stack /\ reply.resource = s.plan.stack /\ reply.ready /\ reply.complete
        THEN s' = [s EXCEPT !.phase = "bound", !.check = reply]
-       ELSE s' = IF reply.stack = s.plan.stack THEN Rollback("refusal") ELSE Unanswered
+       ELSE s' = IF {reply.stack, reply.resource} = {s.plan.stack} THEN Rollback("refusal") ELSE Unanswered
 
 Validate(policy) ==
     /\ s.phase = "bound"
