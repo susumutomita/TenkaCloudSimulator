@@ -69,7 +69,9 @@ Each line that is not empty is one event, first standard output and then standar
 ## Console
 
 - The form for a job definition makes a Fargate definition that runs the Python program in the form, with the image `python:3.12` and an execution role. For EC2 it stores the image name, vCPUs and memory; such a job does not run.
-- The page of the job queues has a panel that shows the compute environments of a queue in their order. It moves, adds and removes them, and saves with UpdateJobQueue. It offers only environments that are `ENABLED` and `VALID`. One that the queue already names stays in the list with the reason why it takes no jobs.
+- The form for a job queue takes a name, a priority and one to three compute environments in their order. Only an environment that is `ENABLED` and `VALID` can be added; the others are shown with the reason why they take no jobs. The SDK also creates a queue without an environment, with a scheduling policy, with time limits or with service environments.
+- The page of the job queues has a panel with the same choice for a queue that exists. It saves with UpdateJobQueue. An environment that the queue already names stays in the list, also when it takes no jobs. While an order is not saved, the other actions of the page are off; another page or Region drops it.
+- To delete a queue, set its state to `DISABLED` with Edit, then use Delete.
 
 ## What is not done
 

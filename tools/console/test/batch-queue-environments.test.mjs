@@ -1,43 +1,51 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {batchQueuePanel, choices, entry, moved, readQueues, sameOrder, savedOrder, saveOrder} from '../src/batch-queue-environments.mjs';
+import {batchQueuePanel, computeQueues, inOrder, moved, newQueueInput, others, readEnvironments, sameOrder, savedOrder, saveOrder} from '../src/batch-queue-environments.mjs';
 
 const environment = (name, more = {}) => ({computeEnvironmentName: name, computeEnvironmentArn: 'arn:ce/' + name, state: 'ENABLED', status: 'VALID', ...more});
-const environments = [environment('a'), environment('b'), environment('off', {state: 'DISABLED'}), environment('ec2', {status: 'CREATING', statusReason: 'no instances'})];
+const environments = [environment('off', {state: 'DISABLED'}), environment('a'), environment('b'), environment('ec2', {status: 'CREATING', statusReason: 'no instances'})];
 const queue = {jobQueueName: 'q', jobQueueArn: 'arn:q', computeEnvironmentOrder: [{order: 5, computeEnvironment: 'b'}, {order: 2, computeEnvironment: 'arn:ce/ec2'}, {order: 9, computeEnvironment: 'gone'}]};
+const names = list => list.map(item => item.computeEnvironmentName);
 
-test('the saved order resolves names and ARNs and keeps what is not usable', () => {
+test('the saved order resolves names and ARNs and keeps what does not exist', () => {
   const order = savedOrder(queue, environments);
-  assert.deepEqual(order.map(item => [item.arn, item.name, item.usable]), [['arn:ce/ec2', 'ec2', false], ['arn:ce/b', 'b', true], ['gone', 'gone', false]]);
-  assert.deepEqual(choices(environments, order).map(item => item.computeEnvironmentName), ['a']);
-  assert.deepEqual(savedOrder(null, environments), []);
+  assert.deepEqual(order, ['arn:ce/ec2', 'arn:ce/b', 'gone']);
+  assert.deepEqual(names(inOrder(order, environments)), ['ec2', 'b', 'gone']);
+  assert.deepEqual(names(others(environments, order)), ['a', 'off']);
+  assert.deepEqual(savedOrder(undefined, environments), []);
+  assert.deepEqual(computeQueues([queue, {jobQueueType: 'SAGEMAKER_TRAINING'}, {serviceEnvironmentOrder: [{}]}]), [queue]);
 });
 
 test('an environment moves by one place and stays at the ends', () => {
-  const order = ['a', 'b'].map(name => entry(environment(name)));
-  assert.deepEqual(moved(order, 'arn:ce/b', -1).map(item => item.name), ['b', 'a']);
-  assert.equal(moved(order, 'arn:ce/a', -1), order);
-  assert.equal(moved(order, 'arn:ce/b', 1), order);
-  assert.equal(sameOrder(order, moved(order, 'arn:ce/a', 1)), false);
+  const order = ['a', 'b'];
+  assert.deepEqual(moved(order, 'b', -1), ['b', 'a']);
+  assert.equal(moved(order, 'a', -1), order);
+  assert.equal(moved(order, 'b', 1), order);
+  assert.equal(sameOrder(order, moved(order, 'a', 1)), false);
 });
 
-test('both lists are read to the end and the order is saved from 1', async () => {
+test('all environments are read and the order is saved from 1', async () => {
   const calls = [];
   const request = async (path, options) => {
     const input = JSON.parse(options.body);
     calls.push([path, input]);
-    const body = path === '/v1/describejobqueues' ? {jobQueues: [queue, {jobQueueArn: 'arn:s', jobQueueType: 'SAGEMAKER_TRAINING'}]} :
-      path === '/v1/describecomputeenvironments' ? (input.nextToken ? {computeEnvironments: environments.slice(1)} : {computeEnvironments: environments.slice(0, 1), nextToken: 'n'}) : {};
+    const body = path !== '/v1/describecomputeenvironments' ? {} : input.nextToken ? {computeEnvironments: environments.slice(1)} : {computeEnvironments: environments.slice(0, 1), nextToken: 'n'};
     return {text: async () => JSON.stringify(body)};
   };
-  const found = await readQueues(request, 'us-east-1');
-  assert.deepEqual(found, {queues: [queue], environments});
-  await saveOrder(request, 'us-east-1', queue, moved(savedOrder(queue, environments), 'arn:ce/b', -1).slice(0, 2));
+  assert.deepEqual(await readEnvironments(request, 'us-east-1'), environments);
+  await saveOrder(request, 'us-east-1', queue, ['arn:ce/b', 'arn:ce/ec2']);
   assert.deepEqual(calls.at(-1), ['/v1/updatejobqueue', {jobQueue: 'arn:q', computeEnvironmentOrder: [{order: 1, computeEnvironment: 'arn:ce/b'}, {order: 2, computeEnvironment: 'arn:ce/ec2'}]}]);
 });
 
-test('the panel belongs to job queues with all three operations', () => {
-  const service = {model: 'batch', operations: ['DescribeJobQueues', 'DescribeComputeEnvironments', 'UpdateJobQueue']};
+test('a new queue needs a name, a priority and one to three environments', () => {
+  assert.deepEqual(newQueueInput({jobQueueName: ' high ', priority: '0'}, ['arn:ce/b', 'arn:ce/a']), {invalid: [], input: {jobQueueName: 'high', priority: 0,
+    computeEnvironmentOrder: [{order: 1, computeEnvironment: 'arn:ce/b'}, {order: 2, computeEnvironment: 'arn:ce/a'}]}});
+  assert.deepEqual(newQueueInput({jobQueueName: 'a b', priority: '1.5'}, []), {invalid: ['jobQueueName', 'priority', 'computeEnvironmentOrder'], input: null});
+  assert.deepEqual(newQueueInput({jobQueueName: 'q', priority: '1'}, ['1', '2', '3', '4']).invalid, ['computeEnvironmentOrder']);
+});
+
+test('the panel belongs to job queues with all of its operations', () => {
+  const service = {model: 'batch', operations: ['CreateJobQueue', 'DescribeJobQueues', 'DescribeComputeEnvironments', 'UpdateJobQueue']};
   assert.equal(batchQueuePanel(service, {kind: 'jobQueue'}), true);
   assert.equal(batchQueuePanel(service, {kind: 'job'}), false);
   assert.equal(batchQueuePanel({...service, operations: ['DescribeJobQueues']}, {kind: 'jobQueue'}), false);

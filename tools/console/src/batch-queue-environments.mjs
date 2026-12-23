@@ -1,6 +1,9 @@
-// The compute environments of an AWS Batch job queue (rest-json). Both lists
-// come from the Describe operations, and UpdateJobQueue saves the order.
-export const batchQueueOperations = ['DescribeJobQueues', 'DescribeComputeEnvironments', 'UpdateJobQueue'];
+// The compute environments of an AWS Batch job queue (rest-json). The catalog
+// page lists the queues; the environments come from DescribeComputeEnvironments.
+// An order is a list of environment ARNs, first choice first.
+import {namePattern, quantity} from './batch-job-definitions.mjs';
+
+export const batchQueueOperations = ['CreateJobQueue', 'DescribeJobQueues', 'DescribeComputeEnvironments', 'UpdateJobQueue'];
 export const maxEnvironments = 3; // documented for a job queue
 const maxPages = 200;
 
@@ -15,60 +18,64 @@ export async function batchCall(request, region, operation, input, signal) {
   return text.trim() ? JSON.parse(text) : {};
 }
 
-async function describeAll(request, region, operation, member, signal) {
+export async function readEnvironments(request, region, signal) {
   const items = [];
   let nextToken;
   for (let page = 0; page < maxPages; page++) {
-    const output = await batchCall(request, region, operation, nextToken ? {nextToken} : {}, signal);
-    if (!Array.isArray(output[member])) throw Error('Unexpected ' + operation + ' response.');
-    items.push(...output[member]);
+    const output = await batchCall(request, region, 'DescribeComputeEnvironments', nextToken ? {nextToken} : {}, signal);
+    if (!Array.isArray(output.computeEnvironments)) throw Error('Unexpected DescribeComputeEnvironments response.');
+    items.push(...output.computeEnvironments);
     nextToken = output.nextToken;
     if (!nextToken) return items;
   }
-  throw Error(operation + ' did not finish within ' + maxPages + ' pages.');
+  throw Error('DescribeComputeEnvironments did not finish within ' + maxPages + ' pages.');
 }
 
 // A queue of service environments takes no compute environments.
-export async function readQueues(request, region, signal) {
-  const [queues, environments] = await Promise.all([
-    describeAll(request, region, 'DescribeJobQueues', 'jobQueues', signal),
-    describeAll(request, region, 'DescribeComputeEnvironments', 'computeEnvironments', signal)]);
-  return {environments, queues: queues.filter(queue => queue.jobQueueType !== 'SAGEMAKER_TRAINING' && !queue.serviceEnvironmentOrder?.length)};
-}
+export const computeQueues = queues => queues.filter(queue => queue.jobQueueType !== 'SAGEMAKER_TRAINING' && !queue.serviceEnvironmentOrder?.length);
 
 // Jobs are placed only in an environment that is ENABLED and VALID.
-export const usable = environment => environment?.state === 'ENABLED' && environment.status === 'VALID';
+export const usable = environment => environment.state === 'ENABLED' && environment.status === 'VALID';
 
-// The saved order of a queue. A reference by name or ARN that resolves to no
-// environment stays visible, so that it can be removed.
+// The saved order of a queue, which names an environment by name or ARN. A
+// reference that resolves to none stays, so that it can be seen and removed.
 export function savedOrder(queue, environments) {
-  return [...(queue?.computeEnvironmentOrder ?? [])].sort((a, b) => a.order - b.order).map(({computeEnvironment: reference}) => {
-    const environment = environments.find(item => item.computeEnvironmentArn === reference || item.computeEnvironmentName === reference);
-    return entry(environment ?? {computeEnvironmentArn: reference, computeEnvironmentName: reference});
-  });
+  return [...(queue?.computeEnvironmentOrder ?? [])].sort((a, b) => a.order - b.order).map(({computeEnvironment: reference}) =>
+    environments.find(item => item.computeEnvironmentName === reference)?.computeEnvironmentArn ?? reference);
 }
 
-export function entry(environment) {
-  return {arn: environment.computeEnvironmentArn, name: environment.computeEnvironmentName, usable: usable(environment),
-    state: environment.state, status: environment.status, reason: environment.statusReason};
+export function inOrder(order, environments) {
+  return order.map(arn => environments.find(item => item.computeEnvironmentArn === arn) ?? {computeEnvironmentArn: arn, computeEnvironmentName: arn});
 }
 
-export function choices(environments, order) {
-  return environments.filter(environment => usable(environment) && !order.some(item => item.arn === environment.computeEnvironmentArn));
+// The environments that are not in the order, those that can be added first.
+export function others(environments, order) {
+  const rest = environments.filter(item => !order.includes(item.computeEnvironmentArn));
+  return [...rest.filter(usable), ...rest.filter(item => !usable(item))];
 }
 
 // Moves one environment by one place; at the end of the list it stays.
 export function moved(order, arn, by) {
-  const from = order.findIndex(item => item.arn === arn), to = from + by;
+  const from = order.indexOf(arn), to = from + by;
   if (from < 0 || to < 0 || to >= order.length) return order;
   const next = [...order];
   [next[from], next[to]] = [next[to], next[from]];
   return next;
 }
 
-export const sameOrder = (a, b) => a.length === b.length && a.every((item, i) => item.arn === b[i].arn);
+export const sameOrder = (a, b) => a.length === b.length && a.every((arn, i) => arn === b[i]);
+
+const orderInput = order => order.map((computeEnvironment, i) => ({order: i + 1, computeEnvironment}));
 
 export function saveOrder(request, region, queue, order) {
-  return batchCall(request, region, 'UpdateJobQueue', {jobQueue: queue.jobQueueArn,
-    computeEnvironmentOrder: order.map((item, i) => ({order: i + 1, computeEnvironment: item.arn}))});
+  return batchCall(request, region, 'UpdateJobQueue', {jobQueue: queue.jobQueueArn, computeEnvironmentOrder: orderInput(order)});
+}
+
+// The CreateJobQueue input, or the fields that need a change.
+export function newQueueInput({jobQueueName, priority}, order) {
+  const name = jobQueueName.trim(), rank = priority.trim(), invalid = [];
+  if (!namePattern.test(name)) invalid.push('jobQueueName');
+  if (rank !== '0' && !quantity(rank, 1)) invalid.push('priority');
+  if (!order.length || order.length > maxEnvironments) invalid.push('computeEnvironmentOrder');
+  return {invalid, input: invalid.length ? null : {jobQueueName: name, priority: Number(rank), computeEnvironmentOrder: orderInput(order)}};
 }

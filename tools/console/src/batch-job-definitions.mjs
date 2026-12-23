@@ -1,7 +1,7 @@
 // The job definition pages of AWS Batch.
-const namePattern=/^[A-Za-z0-9_-]{1,128}$/;
+export const namePattern=/^[A-Za-z0-9_-]{1,128}$/;
 const imagePattern=/^[a-z0-9]+([._-][a-z0-9]+)*(\/[a-z0-9]+([._-][a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?$/;
-const quantity=(value,min)=>/^[1-9][0-9]{0,9}$/.test(value)&&Number(value)>=min&&Number(value)<=2147483647;
+export const quantity=(value,min)=>/^[1-9][0-9]{0,9}$/.test(value)&&Number(value)>=min&&Number(value)<=2147483647;
 
 export function isBatchJobDefinition(service,resource){
  return service?.model==='batch'&&service?.signingName==='batch'&&service?.protocol==='rest-json'&&resource?.kind==='jobDefinition';
