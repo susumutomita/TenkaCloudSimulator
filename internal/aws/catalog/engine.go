@@ -612,8 +612,8 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
-		if spec.Model == "forecast" {
-			if _, err := db.Exec(forecastImportSchema); err != nil {
+		if spec.Model == "forecast" || spec.Model == "forecastquery" {
+			if _, err := db.Exec(forecastImportSchema + ";" + forecastBaselineSchema); err != nil {
 				return nil, err
 			}
 		}

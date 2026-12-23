@@ -103,8 +103,8 @@ export default function ForecastImports({region, request, onPending}) {
   const datasetOptions = datasets.map(d => ({value: d.DatasetArn, label: d.DatasetName + ' (' + d.Domain + ', ' + d.DatasetType + ')'}));
   const groupOptions = groups.map(g => ({value: g.DatasetGroupArn, label: g.DatasetGroupName}));
   const detail = job.detail;
-  return <Container header={<Header variant="h2" description={t('Dataset imports read one CSV object from the local S3 store through a role. Predictors and forecasts are not available: training needs the service algorithms.',
-    'データセットのインポートはロール経由でローカル S3 の CSV オブジェクトを 1 つ読み込みます。予測子と予測は利用できません（学習にはサービスのアルゴリズムが必要です）。')}
+  return <Container header={<Header variant="h2" description={t('Dataset imports read one CSV object from the local S3 store through a role. Predictors and forecasts use the simulator\'s own baseline, not an Amazon Forecast algorithm.',
+    'データセットのインポートはロール経由でローカル S3 の CSV オブジェクトを 1 つ読み込みます。予測子と予測は、Amazon Forecast のアルゴリズムではなく、シミュレーター独自の基準手法で計算します。')}
     actions={<Button disabled={busy} onClick={loadLists}>{t('Refresh', '更新')}</Button>}>{t('Dataset imports and groups', 'データセットのインポートとグループ')}</Header>}>
     <SpaceBetween size="l">
       {listError && <Alert type="error">{listError}</Alert>}
