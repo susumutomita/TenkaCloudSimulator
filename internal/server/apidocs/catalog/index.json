@@ -51,7 +51,7 @@
  {
   "model": "appfabric",
   "official": 26,
-  "operations": 21,
+  "operations": 24,
   "protocol": "rest-json",
   "title": "AWS AppFabric"
  },
@@ -86,7 +86,7 @@
  {
   "model": "appstream",
   "official": 88,
-  "operations": 31,
+  "operations": 35,
   "protocol": "json",
   "title": "Amazon WorkSpaces Applications"
  },
@@ -96,6 +96,13 @@
   "operations": 31,
   "protocol": "rest-json",
   "title": "AWS AppSync"
+ },
+ {
+  "model": "arc-zonal-shift",
+  "official": 15,
+  "operations": 6,
+  "protocol": "rest-json",
+  "title": "Amazon Application Recovery Controller - Zonal Shift"
  },
  {
   "model": "artifact",
@@ -450,14 +457,14 @@
  {
   "model": "directconnect",
   "official": 63,
-  "operations": 6,
+  "operations": 17,
   "protocol": "json",
   "title": "AWS Direct Connect"
  },
  {
   "model": "discovery",
   "official": 28,
-  "operations": 5,
+  "operations": 14,
   "protocol": "json",
   "title": "AWS Application Discovery Service"
  },
@@ -597,9 +604,16 @@
  {
   "model": "forecast",
   "official": 63,
-  "operations": 16,
+  "operations": 24,
   "protocol": "json",
   "title": "Amazon Forecast"
+ },
+ {
+  "model": "forecastquery",
+  "official": 2,
+  "operations": 1,
+  "protocol": "json",
+  "title": "Amazon Forecast Query Service"
  },
  {
   "model": "frauddetector",
@@ -660,7 +674,7 @@
  {
   "model": "greengrassv2",
   "official": 29,
-  "operations": 22,
+  "operations": 24,
   "protocol": "rest-json",
   "title": "AWS IoT Greengrass"
  },
@@ -1178,7 +1192,7 @@
  {
   "model": "resiliencehub",
   "official": 63,
-  "operations": 17,
+  "operations": 22,
   "protocol": "rest-json",
   "title": "AWS Resilience Hub"
  },
@@ -1451,7 +1465,7 @@
  {
   "model": "workspaces-thin-client",
   "official": 16,
-  "operations": 8,
+  "operations": 13,
   "protocol": "rest-json",
   "title": "Amazon WorkSpaces Thin Client"
  },

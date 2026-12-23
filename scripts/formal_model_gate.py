@@ -9040,6 +9040,9 @@ REQUIRED_MUTANTS['ShieldProtectionGroups'] = {
     'CreateGroupAfterTermEnded',
 }
 REQUIRED_SOURCE_SCOPES['ShieldProtectionGroups'] = {
+    'internal/aws/catalog/shield_attacks.go',
+    'internal/aws/catalog/shield_attacks_test.go',
+    'internal/server/operator_control.go',
     'internal/aws/catalog/shield_state.go',
     'internal/aws/catalog/shield_ops.go',
     'internal/aws/catalog/shield_settings.go',
@@ -11618,6 +11621,8 @@ REQUIRED_MUTANTS['AuditManagerAssessmentReport'] = {
     'SelectUnstoredEvidence',
 }
 REQUIRED_SOURCE_SCOPES['AuditManagerAssessmentReport'] = {
+    'internal/aws/catalog/auditmanager_collect.go',
+    'internal/aws/catalog/auditmanager_collect_test.go',
     'internal/aws/catalog/auditmanager.go',
     'internal/aws/catalog/auditmanager_assessment.go',
     'internal/aws/catalog/auditmanager_evidence.go',
@@ -14819,6 +14824,10 @@ REQUIRED_MUTANTS['IoTCertificateAttachments'] = {
     'DeleteCertificateAttachedToThing',
 }
 REQUIRED_SOURCE_SCOPES['IoTCertificateAttachments'] = {
+    'internal/aws/catalog/iot_defender.go',
+    'internal/aws/catalog/iot_defender_detect.go',
+    'internal/aws/catalog/iot_defender_test.go',
+    'internal/server/operator_control.go',
     'internal/aws/catalog/iot_certificates.go',
     'internal/aws/catalog/iot_certificates_test.go',
     'internal/aws/catalog/services_edge.go',
@@ -15029,6 +15038,9 @@ REQUIRED_MUTANTS['GreengrassDeployments'] = {
     'UnknownCanceledStatus',
 }
 REQUIRED_SOURCE_SCOPES['GreengrassDeployments'] = {
+    'internal/aws/catalog/greengrass_core.go',
+    'internal/aws/catalog/greengrass_core_test.go',
+    'internal/server/operator_control.go',
     'internal/aws/catalog/greengrass.go',
     'internal/aws/catalog/greengrass_components.go',
     'internal/aws/catalog/greengrass_deployments.go',

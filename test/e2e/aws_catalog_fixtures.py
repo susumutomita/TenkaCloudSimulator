@@ -25,9 +25,6 @@ starts with that file and team B without it.
 
 A step with "control" instead of "op" posts its "args" to that operator-only
 simulator control, which supplies what AWS takes from people or hardware.
-
-A step with "control" in place of "op" posts its args to an operator-only
-simulator control. It is no AWS operation and counts for none.
 """
 from datetime import datetime, timedelta, timezone
 from email import policy

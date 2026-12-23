@@ -1,6 +1,230 @@
 {
  "components": {
   "schemas": {
+   "AssociateVirtualInterfaceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "connectionId": {
+      "type": "string"
+     },
+     "virtualInterfaceId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "virtualInterfaceId",
+     "connectionId"
+    ],
+    "type": "object"
+   },
+   "BGPPeer": {
+    "additionalProperties": false,
+    "properties": {
+     "addressFamily": {
+      "enum": [
+       "ipv4",
+       "ipv6"
+      ],
+      "type": "string"
+     },
+     "amazonAddress": {
+      "type": "string"
+     },
+     "asn": {
+      "type": "integer"
+     },
+     "asnLong": {
+      "type": "integer"
+     },
+     "authKey": {
+      "type": "string"
+     },
+     "awsDeviceV2": {
+      "type": "string"
+     },
+     "awsLogicalDeviceId": {
+      "type": "string"
+     },
+     "bgpPeerId": {
+      "type": "string"
+     },
+     "bgpPeerState": {
+      "enum": [
+       "verifying",
+       "pending",
+       "available",
+       "deleting",
+       "deleted"
+      ],
+      "type": "string"
+     },
+     "bgpStatus": {
+      "enum": [
+       "up",
+       "down",
+       "unknown"
+      ],
+      "type": "string"
+     },
+     "customerAddress": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Connection": {
+    "additionalProperties": false,
+    "properties": {
+     "awsDevice": {
+      "type": "string"
+     },
+     "awsDeviceV2": {
+      "type": "string"
+     },
+     "awsLogicalDeviceId": {
+      "type": "string"
+     },
+     "bandwidth": {
+      "type": "string"
+     },
+     "connectionId": {
+      "type": "string"
+     },
+     "connectionName": {
+      "type": "string"
+     },
+     "connectionState": {
+      "enum": [
+       "ordering",
+       "requested",
+       "pending",
+       "available",
+       "down",
+       "deleting",
+       "deleted",
+       "rejected",
+       "unknown"
+      ],
+      "type": "string"
+     },
+     "encryptionMode": {
+      "type": "string"
+     },
+     "hasLogicalRedundancy": {
+      "enum": [
+       "unknown",
+       "yes",
+       "no"
+      ],
+      "type": "string"
+     },
+     "jumboFrameCapable": {
+      "type": "boolean"
+     },
+     "lagId": {
+      "type": "string"
+     },
+     "loaIssueTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "location": {
+      "type": "string"
+     },
+     "macSecCapable": {
+      "type": "boolean"
+     },
+     "macSecKeys": {
+      "items": {
+       "$ref": "#/components/schemas/MacSecKey"
+      },
+      "type": "array"
+     },
+     "ownerAccount": {
+      "type": "string"
+     },
+     "partnerInterconnectMacSecCapable": {
+      "type": "boolean"
+     },
+     "partnerName": {
+      "type": "string"
+     },
+     "portEncryptionStatus": {
+      "type": "string"
+     },
+     "providerName": {
+      "type": "string"
+     },
+     "region": {
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "vlan": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "Connections": {
+    "additionalProperties": false,
+    "properties": {
+     "connections": {
+      "items": {
+       "$ref": "#/components/schemas/Connection"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CreateConnectionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "bandwidth": {
+      "type": "string"
+     },
+     "connectionName": {
+      "type": "string"
+     },
+     "lagId": {
+      "type": "string"
+     },
+     "location": {
+      "type": "string"
+     },
+     "providerName": {
+      "type": "string"
+     },
+     "requestMACSec": {
+      "type": "boolean"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "location",
+     "bandwidth",
+     "connectionName"
+    ],
+    "type": "object"
+   },
    "CreateDirectConnectGatewayRequest": {
     "additionalProperties": false,
     "properties": {
@@ -32,6 +256,59 @@
     },
     "type": "object"
    },
+   "CreatePrivateVirtualInterfaceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "connectionId": {
+      "type": "string"
+     },
+     "newPrivateVirtualInterface": {
+      "$ref": "#/components/schemas/NewPrivateVirtualInterface"
+     }
+    },
+    "required": [
+     "connectionId",
+     "newPrivateVirtualInterface"
+    ],
+    "type": "object"
+   },
+   "CreateTransitVirtualInterfaceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "connectionId": {
+      "type": "string"
+     },
+     "newTransitVirtualInterface": {
+      "$ref": "#/components/schemas/NewTransitVirtualInterface"
+     }
+    },
+    "required": [
+     "connectionId",
+     "newTransitVirtualInterface"
+    ],
+    "type": "object"
+   },
+   "CreateTransitVirtualInterfaceResult": {
+    "additionalProperties": false,
+    "properties": {
+     "virtualInterface": {
+      "$ref": "#/components/schemas/VirtualInterface"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteConnectionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "connectionId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "connectionId"
+    ],
+    "type": "object"
+   },
    "DeleteDirectConnectGatewayRequest": {
     "additionalProperties": false,
     "properties": {
@@ -49,6 +326,87 @@
     "properties": {
      "directConnectGateway": {
       "$ref": "#/components/schemas/DirectConnectGateway"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteVirtualInterfaceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "virtualInterfaceId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "virtualInterfaceId"
+    ],
+    "type": "object"
+   },
+   "DeleteVirtualInterfaceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "virtualInterfaceState": {
+      "enum": [
+       "confirming",
+       "verifying",
+       "pending",
+       "available",
+       "down",
+       "testing",
+       "deleting",
+       "deleted",
+       "rejected",
+       "unknown"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeConnectionsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "connectionId": {
+      "type": "string"
+     },
+     "maxResults": {
+      "type": "integer"
+     },
+     "nextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeDirectConnectGatewayAttachmentsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "directConnectGatewayId": {
+      "type": "string"
+     },
+     "maxResults": {
+      "type": "integer"
+     },
+     "nextToken": {
+      "type": "string"
+     },
+     "virtualInterfaceId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeDirectConnectGatewayAttachmentsResult": {
+    "additionalProperties": false,
+    "properties": {
+     "directConnectGatewayAttachments": {
+      "items": {
+       "$ref": "#/components/schemas/DirectConnectGatewayAttachment"
+      },
+      "type": "array"
+     },
+     "nextToken": {
+      "type": "string"
      }
     },
     "type": "object"
@@ -78,6 +436,24 @@
       "type": "array"
      },
      "nextToken": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeVirtualInterfacesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "connectionId": {
+      "type": "string"
+     },
+     "maxResults": {
+      "type": "integer"
+     },
+     "nextToken": {
+      "type": "string"
+     },
+     "virtualInterfaceId": {
       "type": "string"
      }
     },
@@ -116,6 +492,177 @@
       },
       "minItems": 1,
       "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DirectConnectGatewayAttachment": {
+    "additionalProperties": false,
+    "properties": {
+     "attachmentState": {
+      "enum": [
+       "attaching",
+       "attached",
+       "detaching",
+       "detached"
+      ],
+      "type": "string"
+     },
+     "attachmentType": {
+      "enum": [
+       "TransitVirtualInterface",
+       "PrivateVirtualInterface"
+      ],
+      "type": "string"
+     },
+     "directConnectGatewayId": {
+      "type": "string"
+     },
+     "stateChangeError": {
+      "type": "string"
+     },
+     "virtualInterfaceId": {
+      "type": "string"
+     },
+     "virtualInterfaceOwnerAccount": {
+      "type": "string"
+     },
+     "virtualInterfaceRegion": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MacSecKey": {
+    "additionalProperties": false,
+    "properties": {
+     "ckn": {
+      "type": "string"
+     },
+     "secretARN": {
+      "type": "string"
+     },
+     "startOn": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NewPrivateVirtualInterface": {
+    "additionalProperties": false,
+    "properties": {
+     "addressFamily": {
+      "enum": [
+       "ipv4",
+       "ipv6"
+      ],
+      "type": "string"
+     },
+     "amazonAddress": {
+      "type": "string"
+     },
+     "asn": {
+      "type": "integer"
+     },
+     "asnLong": {
+      "type": "integer"
+     },
+     "authKey": {
+      "type": "string"
+     },
+     "customerAddress": {
+      "type": "string"
+     },
+     "directConnectGatewayId": {
+      "type": "string"
+     },
+     "enableSiteLink": {
+      "type": "boolean"
+     },
+     "mtu": {
+      "type": "integer"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "virtualGatewayId": {
+      "type": "string"
+     },
+     "virtualInterfaceName": {
+      "type": "string"
+     },
+     "vlan": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "virtualInterfaceName",
+     "vlan"
+    ],
+    "type": "object"
+   },
+   "NewTransitVirtualInterface": {
+    "additionalProperties": false,
+    "properties": {
+     "addressFamily": {
+      "enum": [
+       "ipv4",
+       "ipv6"
+      ],
+      "type": "string"
+     },
+     "amazonAddress": {
+      "type": "string"
+     },
+     "asn": {
+      "type": "integer"
+     },
+     "asnLong": {
+      "type": "integer"
+     },
+     "authKey": {
+      "type": "string"
+     },
+     "customerAddress": {
+      "type": "string"
+     },
+     "directConnectGatewayId": {
+      "type": "string"
+     },
+     "enableSiteLink": {
+      "type": "boolean"
+     },
+     "mtu": {
+      "type": "integer"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "virtualInterfaceName": {
+      "type": "string"
+     },
+     "vlan": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "RouteFilterPrefix": {
+    "additionalProperties": false,
+    "properties": {
+     "cidr": {
+      "type": "string"
      }
     },
     "type": "object"
@@ -190,6 +737,24 @@
     "properties": {},
     "type": "object"
    },
+   "UpdateConnectionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "connectionId": {
+      "type": "string"
+     },
+     "connectionName": {
+      "type": "string"
+     },
+     "encryptionMode": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "connectionId"
+    ],
+    "type": "object"
+   },
    "UpdateDirectConnectGatewayRequest": {
     "additionalProperties": false,
     "properties": {
@@ -214,11 +779,160 @@
      }
     },
     "type": "object"
+   },
+   "UpdateVirtualInterfaceAttributesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "enableSiteLink": {
+      "type": "boolean"
+     },
+     "mtu": {
+      "type": "integer"
+     },
+     "virtualInterfaceId": {
+      "type": "string"
+     },
+     "virtualInterfaceName": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "virtualInterfaceId"
+    ],
+    "type": "object"
+   },
+   "VirtualInterface": {
+    "additionalProperties": false,
+    "properties": {
+     "addressFamily": {
+      "enum": [
+       "ipv4",
+       "ipv6"
+      ],
+      "type": "string"
+     },
+     "amazonAddress": {
+      "type": "string"
+     },
+     "amazonSideAsn": {
+      "type": "integer"
+     },
+     "asn": {
+      "type": "integer"
+     },
+     "asnLong": {
+      "type": "integer"
+     },
+     "authKey": {
+      "type": "string"
+     },
+     "awsDeviceV2": {
+      "type": "string"
+     },
+     "awsLogicalDeviceId": {
+      "type": "string"
+     },
+     "bgpPeers": {
+      "items": {
+       "$ref": "#/components/schemas/BGPPeer"
+      },
+      "type": "array"
+     },
+     "connectionId": {
+      "type": "string"
+     },
+     "customerAddress": {
+      "type": "string"
+     },
+     "customerRouterConfig": {
+      "type": "string"
+     },
+     "directConnectGatewayId": {
+      "type": "string"
+     },
+     "jumboFrameCapable": {
+      "type": "boolean"
+     },
+     "location": {
+      "type": "string"
+     },
+     "mtu": {
+      "type": "integer"
+     },
+     "ownerAccount": {
+      "type": "string"
+     },
+     "region": {
+      "type": "string"
+     },
+     "routeFilterPrefixes": {
+      "items": {
+       "$ref": "#/components/schemas/RouteFilterPrefix"
+      },
+      "type": "array"
+     },
+     "siteLinkEnabled": {
+      "type": "boolean"
+     },
+     "tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "virtualGatewayId": {
+      "type": "string"
+     },
+     "virtualInterfaceId": {
+      "type": "string"
+     },
+     "virtualInterfaceName": {
+      "type": "string"
+     },
+     "virtualInterfaceState": {
+      "enum": [
+       "confirming",
+       "verifying",
+       "pending",
+       "available",
+       "down",
+       "testing",
+       "deleting",
+       "deleted",
+       "rejected",
+       "unknown"
+      ],
+      "type": "string"
+     },
+     "virtualInterfaceType": {
+      "type": "string"
+     },
+     "vlan": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "VirtualInterfaces": {
+    "additionalProperties": false,
+    "properties": {
+     "nextToken": {
+      "type": "string"
+     },
+     "virtualInterfaces": {
+      "items": {
+       "$ref": "#/components/schemas/VirtualInterface"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Direct Connect API (2012-10-25). Every other official operation returns HTTP 501 UnknownOperationException. Direct Connect gateways are stored records that stay pending and never become available, because nothing is provisioned: no connection, interconnect, link aggregation group, virtual interface, BGP session or routing exists, and a gateway forwards no traffic. Gateways are visible from every Region, as AWS documents, and deleting one removes it at once (the delete response reports deleted). Every connection, LAG, virtual interface, hosted connection, location, letter of authorization, router configuration, test and dependent-resource API returns UnknownOperationException with HTTP 501. Gateway associations and association proposals are not bound: an association would claim that a virtual private gateway or transit gateway of another service is attached and ready to pass traffic, which this record store cannot check. DescribeTags is not bound because it addresses many ARNs in one request; tags are returned in the tags member of each gateway instead. amazonSideAsn defaults to 64512 and must be 64512 to 65534 or 4200000000 to 4294967294; it cannot be changed after creation. Gateway names are not required to be unique, as in AWS. DescribeDirectConnectGateways returns an empty list for an identifier that does not exist, and a missing gateway in other operations fails with DirectConnectClientException.",
+  "description": "Bounded simulator subset of the official AWS Direct Connect API (2012-10-25). Every other official operation returns HTTP 501 UnknownOperationException. Connections, virtual interfaces and Direct Connect gateways are stored records only; no port, cross connect, BGP session, route or traffic exists. A connection therefore stays requested, a virtual interface pending, its gateway attachment attaching and a gateway pending; none ever becomes available. Deleting one removes it at once (the response reports deleted). Connections and virtual interfaces belong to the Region of the request; gateways are visible from every Region, as AWS documents. A virtual interface can be created on a requested connection, because no connection ever leaves that state here. A connection or gateway that a virtual interface still uses cannot be deleted. CreateConnection orders a dedicated connection of 1Gbps, 10Gbps, 100Gbps or 400Gbps, at most 10 per Region. The location code and providerName are stored as given, because AWS's list of locations is not available. lagId, requestMACSec true and encryptionMode are refused, and device, MACsec, jumbo frame and redundancy members are left out of responses. Virtual interfaces are private or transit and need a Direct Connect gateway; virtualGatewayId is refused, because the simulator has no virtual private gateway. VLAN IDs (1 to 4094) and peer subnets are unique on a connection, the ASN differs from the gateway's, and the documented quotas apply: 50 private, 4 transit and 51 in total per connection, 30 per gateway; the simulator keeps at most 100 per Region. Peer addresses are returned only when the request gave them, and no address is allocated. authKey is refused and never stored or generated, and bgpPeers and customerRouterConfig are not returned. enableSiteLink and mtu are configuration without effect. DescribeDirectConnectGatewayAttachments and AssociateVirtualInterface (to another connection) are the only associations. Gateway associations and association proposals return UnknownOperationException with HTTP 501, because the simulator has no virtual private gateway or transit gateway to associate. So do public and allocated virtual interfaces, BGP peers, LAGs, interconnects, hosted connections, locations, letters of authorization, router configuration, failover tests and DescribeTags; tags are returned with each resource instead. amazonSideAsn defaults to 64512 and must be 64512 to 65534 or 4200000000 to 4294967294; it cannot be changed after creation. Names are not required to be unique, as in AWS. The describe operations return an empty list for an identifier that does not exist, and a missing resource in other operations fails with DirectConnectClientException.",
   "title": "AWS Direct Connect (simulator catalog)",
   "version": "2012-10-25"
  },
@@ -235,12 +949,23 @@
       "required": true,
       "schema": {
        "enum": [
+        "OvertureService.AssociateVirtualInterface",
+        "OvertureService.CreateConnection",
         "OvertureService.CreateDirectConnectGateway",
+        "OvertureService.CreatePrivateVirtualInterface",
+        "OvertureService.CreateTransitVirtualInterface",
+        "OvertureService.DeleteConnection",
         "OvertureService.DeleteDirectConnectGateway",
+        "OvertureService.DeleteVirtualInterface",
+        "OvertureService.DescribeConnections",
+        "OvertureService.DescribeDirectConnectGatewayAttachments",
         "OvertureService.DescribeDirectConnectGateways",
+        "OvertureService.DescribeVirtualInterfaces",
         "OvertureService.TagResource",
         "OvertureService.UntagResource",
-        "OvertureService.UpdateDirectConnectGateway"
+        "OvertureService.UpdateConnection",
+        "OvertureService.UpdateDirectConnectGateway",
+        "OvertureService.UpdateVirtualInterfaceAttributes"
        ],
        "type": "string"
       }
@@ -250,16 +975,52 @@
      "content": {
       "application/x-amz-json-1.1": {
        "examples": {
+        "AssociateVirtualInterface": {
+         "summary": "X-Amz-Target: OvertureService.AssociateVirtualInterface",
+         "value": {}
+        },
+        "CreateConnection": {
+         "summary": "X-Amz-Target: OvertureService.CreateConnection",
+         "value": {}
+        },
         "CreateDirectConnectGateway": {
          "summary": "X-Amz-Target: OvertureService.CreateDirectConnectGateway",
+         "value": {}
+        },
+        "CreatePrivateVirtualInterface": {
+         "summary": "X-Amz-Target: OvertureService.CreatePrivateVirtualInterface",
+         "value": {}
+        },
+        "CreateTransitVirtualInterface": {
+         "summary": "X-Amz-Target: OvertureService.CreateTransitVirtualInterface",
+         "value": {}
+        },
+        "DeleteConnection": {
+         "summary": "X-Amz-Target: OvertureService.DeleteConnection",
          "value": {}
         },
         "DeleteDirectConnectGateway": {
          "summary": "X-Amz-Target: OvertureService.DeleteDirectConnectGateway",
          "value": {}
         },
+        "DeleteVirtualInterface": {
+         "summary": "X-Amz-Target: OvertureService.DeleteVirtualInterface",
+         "value": {}
+        },
+        "DescribeConnections": {
+         "summary": "X-Amz-Target: OvertureService.DescribeConnections",
+         "value": {}
+        },
+        "DescribeDirectConnectGatewayAttachments": {
+         "summary": "X-Amz-Target: OvertureService.DescribeDirectConnectGatewayAttachments",
+         "value": {}
+        },
         "DescribeDirectConnectGateways": {
          "summary": "X-Amz-Target: OvertureService.DescribeDirectConnectGateways",
+         "value": {}
+        },
+        "DescribeVirtualInterfaces": {
+         "summary": "X-Amz-Target: OvertureService.DescribeVirtualInterfaces",
          "value": {}
         },
         "TagResource": {
@@ -270,8 +1031,16 @@
          "summary": "X-Amz-Target: OvertureService.UntagResource",
          "value": {}
         },
+        "UpdateConnection": {
+         "summary": "X-Amz-Target: OvertureService.UpdateConnection",
+         "value": {}
+        },
         "UpdateDirectConnectGateway": {
          "summary": "X-Amz-Target: OvertureService.UpdateDirectConnectGateway",
+         "value": {}
+        },
+        "UpdateVirtualInterfaceAttributes": {
+         "summary": "X-Amz-Target: OvertureService.UpdateVirtualInterfaceAttributes",
          "value": {}
         }
        },
@@ -318,7 +1087,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Direct Connect API (2012-10-25). Every other official operation returns HTTP 501 UnknownOperationException. Direct Connect gateways are stored records that stay pending and never become available, because nothing is provisioned: no connection, interconnect, link aggregation group, virtual interface, BGP session or routing exists, and a gateway forwards no traffic. Gateways are visible from every Region, as AWS documents, and deleting one removes it at once (the delete response reports deleted). Every connection, LAG, virtual interface, hosted connection, location, letter of authorization, router configuration, test and dependent-resource API returns UnknownOperationException with HTTP 501. Gateway associations and association proposals are not bound: an association would claim that a virtual private gateway or transit gateway of another service is attached and ready to pass traffic, which this record store cannot check. DescribeTags is not bound because it addresses many ARNs in one request; tags are returned in the tags member of each gateway instead. amazonSideAsn defaults to 64512 and must be 64512 to 65534 or 4200000000 to 4294967294; it cannot be changed after creation. Gateway names are not required to be unique, as in AWS. DescribeDirectConnectGateways returns an empty list for an identifier that does not exist, and a missing gateway in other operations fails with DirectConnectClientException.",
+   "description": "Bounded simulator subset of the official AWS Direct Connect API (2012-10-25). Every other official operation returns HTTP 501 UnknownOperationException. Connections, virtual interfaces and Direct Connect gateways are stored records only; no port, cross connect, BGP session, route or traffic exists. A connection therefore stays requested, a virtual interface pending, its gateway attachment attaching and a gateway pending; none ever becomes available. Deleting one removes it at once (the response reports deleted). Connections and virtual interfaces belong to the Region of the request; gateways are visible from every Region, as AWS documents. A virtual interface can be created on a requested connection, because no connection ever leaves that state here. A connection or gateway that a virtual interface still uses cannot be deleted. CreateConnection orders a dedicated connection of 1Gbps, 10Gbps, 100Gbps or 400Gbps, at most 10 per Region. The location code and providerName are stored as given, because AWS's list of locations is not available. lagId, requestMACSec true and encryptionMode are refused, and device, MACsec, jumbo frame and redundancy members are left out of responses. Virtual interfaces are private or transit and need a Direct Connect gateway; virtualGatewayId is refused, because the simulator has no virtual private gateway. VLAN IDs (1 to 4094) and peer subnets are unique on a connection, the ASN differs from the gateway's, and the documented quotas apply: 50 private, 4 transit and 51 in total per connection, 30 per gateway; the simulator keeps at most 100 per Region. Peer addresses are returned only when the request gave them, and no address is allocated. authKey is refused and never stored or generated, and bgpPeers and customerRouterConfig are not returned. enableSiteLink and mtu are configuration without effect. DescribeDirectConnectGatewayAttachments and AssociateVirtualInterface (to another connection) are the only associations. Gateway associations and association proposals return UnknownOperationException with HTTP 501, because the simulator has no virtual private gateway or transit gateway to associate. So do public and allocated virtual interfaces, BGP peers, LAGs, interconnects, hosted connections, locations, letters of authorization, router configuration, failover tests and DescribeTags; tags are returned with each resource instead. amazonSideAsn defaults to 64512 and must be 64512 to 65534 or 4200000000 to 4294967294; it cannot be changed after creation. Names are not required to be unique, as in AWS. The describe operations return an empty list for an identifier that does not exist, and a missing resource in other operations fails with DirectConnectClientException.",
    "name": "AWS Direct Connect"
   }
  ],
