@@ -803,6 +803,8 @@ func (q *request) lookup() (row, *row, error) {
 		if err == nil && (found.Region != q.region || found.Kind != res.Kind) {
 			err = sql.ErrNoRows
 		}
+	} else if res.Supplied != nil {
+		found, err = suppliedRow(q.current(res, nil), func(r row) bool { return r.ARN == identifier || r.ID == identifier })
 	} else if res.IdentityOnly {
 		found, err = findIdentity(q.e.store.db, q.b.spec.Model, q.region, res.Kind, parentID(parent), identifier)
 	} else if q.op.By != "" {
@@ -822,6 +824,9 @@ func (q *request) lookup() (row, *row, error) {
 			}
 		}
 		return r, parent, nil
+	}
+	if err == nil {
+		res.advance(found, q.now())
 	}
 	if err == nil && !q.matches(found) {
 		// A Match mismatch is a missing resource: answer before the stored ARN
@@ -1349,6 +1354,7 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			if err != nil {
 				return nil, &fault{kind: "conflict", message: "The resource created with this client token no longer exists."}
 			}
+			res.advance(existing, q.now())
 			if r.Service == thinClientModel && tagARN != arn {
 				// A concurrent request won the token. Release the transaction
 				// before asking IAM about the environment that actually won.
@@ -1414,6 +1420,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	if q.op.Record != nil {
 		if err := q.op.Record(q, tx, &r); err != nil {
+			return nil, err
+		}
+	}
+	if q.op.Apply != nil {
+		if err := q.op.Apply(q, tx, &r); err != nil {
 			return nil, err
 		}
 	}
@@ -1791,6 +1802,7 @@ func (q *request) update() (map[string]any, error) {
 				return err
 			}
 			if err == nil && previous.Seq == r.Seq && previous.Generation == r.Generation {
+				res.advance(previous, q.now())
 				if err := q.op.CheckUpdate(tx, previous, r); err != nil {
 					return err
 				}
@@ -1804,6 +1816,7 @@ func (q *request) update() (map[string]any, error) {
 			// A concurrent update/delete/recreation still receives the existing
 			// CAS failure from updateRow; never validate against a new generation.
 			if err == nil && previous.Seq == r.Seq && previous.Generation == r.Generation {
+				res.advance(previous, q.now())
 				if err := q.op.CheckReplacement(previous.Document, r.Document); err != nil {
 					return err
 				}
@@ -1880,6 +1893,11 @@ func (q *request) update() (map[string]any, error) {
 		}
 		if r.Service == "m2" && q.op.Name == "UpdateApplication" {
 			if err := q.m2Versioned(tx, r); err != nil {
+				return err
+			}
+		}
+		if q.op.Apply != nil {
+			if err := q.op.Apply(q, tx, &r); err != nil {
 				return err
 			}
 		}
@@ -2227,6 +2245,7 @@ func (q *request) list() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	rows = q.current(res, rows)
 	if q.isECSTaskDefinition() {
 		return q.listECSRevisions(rows, parent, inputToken, outputToken, limitKey, limit)
 	}
@@ -2240,6 +2259,9 @@ func (q *request) list() (map[string]any, error) {
 			continue
 		}
 		if appFlowProfileList && !appFlowProfileNamed(r.Name, q.input["connectorProfileNames"]) {
+			continue
+		}
+		if q.op.Keep != nil && !q.op.Keep(q.input, r.Document) {
 			continue
 		}
 		if connectFlows && !connectFlowTyped(r.Document, q.input["ContactFlowTypes"]) {

@@ -271,7 +271,6 @@ func TestGroundStationFaultsAndUnboundOperations(t *testing.T) {
 		expect(t, h.rest("groundstation", "POST", "/config", map[string]any{"name": "t", "configData": tracking}), 200, "")
 	}
 	expect(t, h.rest("groundstation", "POST", "/config", map[string]any{"name": "t", "configData": tracking}), 429, "ResourceLimitExceededException")
-	expect(t, h.rest("groundstation", "POST", "/contact", map[string]any{}), 501, "UnknownOperationException")
 	expect(t, h.rest("groundstation", "POST", "/dataflowEndpointGroup", map[string]any{}), 501, "UnknownOperationException")
 	expect(t, h.rest("groundstation", "POST", "/ephemeris", map[string]any{}), 501, "UnknownOperationException")
 }

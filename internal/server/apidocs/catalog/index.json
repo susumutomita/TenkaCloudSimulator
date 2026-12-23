@@ -667,7 +667,7 @@
  {
   "model": "groundstation",
   "official": 35,
-  "operations": 13,
+  "operations": 20,
   "protocol": "rest-json",
   "title": "AWS Ground Station"
  },

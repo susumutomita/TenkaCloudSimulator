@@ -258,7 +258,7 @@ func (b *binding) describe() Descriptor {
 		if res.Token != "" {
 			rd.TokenWire = b.resourceWire(res, res.Token)
 		}
-		if res.ARNMember == "" && len(d.Tagging) != 0 {
+		if res.ARNMember == "" && res.Supplied == nil && len(d.Tagging) != 0 {
 			rd.ARNTemplate = res.ARN
 		}
 		if d.Tagging[string(ListTags)].Name == "" {

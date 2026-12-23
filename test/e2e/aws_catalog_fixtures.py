@@ -19,6 +19,10 @@ fixture exempts DeleteSubscription, whose one-year commitment cannot complete,
 and DescribeAttack, because no attack ever happens).
 An exempt operation must not succeed in the run; every other bound operation
 still must.
+
+A fixture whose service reads records that only the operator supplies carries
+them in "operator_file": the start-up flag and the synthetic content. Team A
+starts with that file and team B without it.
 """
 from datetime import datetime, timedelta, timezone
 from email import policy
@@ -171,7 +175,8 @@ def main(selected=None):
     # ACM creates its own Private CA in the shared team before the Private CA
     # fixture verifies its cleanup. Isolate ACM when both fixtures are selected.
     acm = [f for f in fixtures if f.stem == 'acm' and any(p.stem == 'acm-pca' for p in fixtures)]
-    own = [f for f in fixtures if f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in artifact and f not in budgets and f not in guru and f not in acm]
+    supplied = [f for f in fixtures if 'operator_file' in json.loads(f.read_text())]
+    own = [f for f in fixtures if f not in supplied and f not in borrowed and f not in metered and f not in savings and f not in wizard and f not in controls and f not in health and f not in advisor and f not in optimizer and f not in artifact and f not in budgets and f not in guru and f not in acm]
     # A team can own only one organization. Keep each fixture that creates
     # one as a prerequisite (FMS, Serverless Application Repository) apart
     # from Organizations and from each other through restart and cleanup.
@@ -228,6 +233,12 @@ def main(selected=None):
         from artifact_documents import documents_flags
         with documents_flags() as flags:
             run_group(artifact, flags)
+    for fixture in supplied:
+        operator_file = json.loads(fixture.read_text())['operator_file']
+        with tempfile.TemporaryDirectory(prefix='tcsim-operator-') as directory:
+            path = Path(directory) / 'records.json'
+            path.write_text(json.dumps(operator_file['content']))
+            run_group([fixture], (operator_file['flag'], str(path)))
     bedrock = [p for p in shared if p.stem == 'bedrock']
     # Config snapshots the whole team, including resources that other
     # fixtures deliberately keep until the shared restart.
@@ -264,6 +275,10 @@ def run_group(fixtures, owner_flags=()):
                     # Timestamps inside the documented ingestion window, and one outside it.
                     now = int(time.time())
                     saved.update(now_seconds=now - 120, next_seconds=now - 60, stale_seconds=now - 8 * 24 * 3600)
+                if model == "groundstation":
+                    # A contact is reserved at most 7 days ahead of the clock.
+                    start = int(time.time()) + 24 * 3600
+                    saved.update(contact_start=start, contact_end=start + 600, contact_limit=start - 1)
                 first = fixture['steps'][0]
                 # Query services answer AccessDenied; JSON and REST services
                 # AccessDeniedException. A fixture names its code in "denied".

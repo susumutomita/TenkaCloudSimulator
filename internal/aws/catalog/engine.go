@@ -103,6 +103,8 @@ type Config struct {
 	ComputeOptimizer *ComputeOptimizerFixture
 	// Artifact holds the operator-supplied synthetic reports and customer agreements. nil means none.
 	Artifact *ArtifactCatalog
+	// GroundStation holds the operator-supplied synthetic satellites and ground stations. nil means none.
+	GroundStation *GroundStationData
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
 	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
 	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
@@ -1079,6 +1081,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if !strings.HasPrefix(res.ARN, "arn:{partition}:") || res.ARNMember == "" && res.NameMember == "" && res.IDMember == "" {
 			return nil, fmt.Errorf("catalog %s resource %s has no ARN template or identity member", spec.Model, res.Kind)
 		}
+		if res.Supplied != nil && res.IDMember == "" {
+			return nil, fmt.Errorf("catalog %s resource %s is supplied without an identifier member", spec.Model, res.Kind)
+		}
 		if _, err := newID(res.ID, "name"); err != nil {
 			return nil, fmt.Errorf("catalog %s resource %s: %w", spec.Model, res.Kind, err)
 		}
@@ -1101,6 +1106,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			// A native service-wide handler can own an operation without a catalog resource.
 			if spec.resource(op.Resource) == nil && (op.Handle == nil || op.Resource != "") {
 				return nil, fmt.Errorf("catalog %s operation %s names an unknown resource", spec.Model, op.Name)
+			}
+			if res := spec.resource(op.Resource); res != nil && res.Supplied != nil && op.Kind != Read && op.Kind != List {
+				return nil, fmt.Errorf("catalog %s operation %s would change records the operator supplies", spec.Model, op.Name)
 			}
 		case Query:
 			if op.Handle == nil || op.Resource != "" {

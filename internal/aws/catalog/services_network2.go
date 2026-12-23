@@ -7,7 +7,7 @@ import (
 // Reviewed bounded specifications for AWS Direct Connect, AWS Ground Station
 // and Amazon Kinesis Video Streams. Each binds only official operations whose
 // effect is configuration metadata: no physical connection, virtual interface,
-// satellite contact, receiver endpoint, media fragment or signaling message
+// satellite pass, receiver endpoint, media fragment or signaling message
 // exists, and nothing outside the simulator is contacted.
 
 var directConnect = &Service{
@@ -61,6 +61,16 @@ var groundStation = &Service{
 			ARNMember: "missionProfileArn", IDMember: "missionProfileId", Limit: 50,
 			Refs:     map[string]string{"trackingConfigArn": "config", "dataflowEdges[][]": "config"},
 			Generate: map[string]any{"region": "$region"}},
+		{Kind: "satellite", Shape: "GetSatelliteResponse", Summary: "SatelliteListItem", ID: "name",
+			ARN:       "arn:{partition}:groundstation:{region}:{account}:satellite/{id}",
+			ARNMember: "satelliteArn", IDMember: "satelliteId", Supplied: groundStationSatellites},
+		{Kind: "groundStation", Shape: "GroundStationData", ID: "name",
+			ARN:        "arn:{partition}:groundstation:{region}:{account}:groundstation:{id}",
+			NameMember: "groundStationName", IDMember: "groundStationId", Supplied: groundStationStations},
+		{Kind: "contact", Shape: "DescribeContactResponse", Summary: "ContactData", ID: "uuid",
+			ARN:      "arn:{partition}:groundstation:{region}:{account}:contact/{id}",
+			IDMember: "contactId", Limit: 1000, At: groundStationContactAt,
+			Generate: map[string]any{"contactStatus": "SCHEDULED", "region": "$region"}},
 	},
 	Ops: []Op{
 		{Name: "CreateConfig", Kind: Create, Resource: "config", Check: groundStationConfig},
@@ -76,12 +86,30 @@ var groundStation = &Service{
 			Fields: []string{"name", "contactPrePassDurationSeconds", "contactPostPassDurationSeconds", "minimumViableContactDurationSeconds",
 				"dataflowEdges", "trackingConfigArn", "streamsKmsKey", "streamsKmsRole"}},
 		{Name: "DeleteMissionProfile", Kind: Delete, Resource: "missionProfile", Lookup: "missionProfileId"},
+		{Name: "ListSatellites", Kind: List, Resource: "satellite", ListRequiresWildcard: true},
+		{Name: "GetSatellite", Kind: Read, Resource: "satellite", Lookup: "satelliteId"},
+		{Name: "ListGroundStations", Kind: List, Resource: "groundStation", ListRequiresWildcard: true,
+			Accept: []string{"satelliteId"}, Keep: groundStationOnboarded},
+		{Name: "ReserveContact", Kind: Create, Resource: "contact", AuthorizeResource: func(*request, string) string { return "*" },
+			Check: groundStationReservation, Apply: groundStationReserve},
+		{Name: "DescribeContact", Kind: Read, Resource: "contact", Lookup: "contactId"},
+		// The console lists every contact: the three statuses a contact can have
+		// here, over the whole range of the timestamp type.
+		{Name: "ListContacts", Kind: List, Resource: "contact", ListRequiresWildcard: true,
+			Accept: []string{"statusList", "startTime", "endTime"}, Check: groundStationContactQuery, Keep: groundStationContactListed,
+			Filters: map[string]string{"groundStation": "groundStation", "satelliteArn": "satelliteArn", "missionProfileArn": "missionProfileArn"},
+			Fixed:   map[string]any{"statusList": []string{"SCHEDULED", "CANCELLED", "AWS_FAILED"}, "startTime": 0, "endTime": 253402300799}},
+		{Name: "CancelContact", Kind: Update, Resource: "contact", Lookup: "contactId",
+			Set: map[string]any{"contactStatus": "CANCELLED"}, CheckReplacement: groundStationCancelable},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Configs and mission profiles are stored records: no antenna, contact, satellite pass, data delivery or receiver endpoint exists. ReserveContact, CancelContact, DescribeContact, ListContacts, satellites, ground stations, minute usage and the agent APIs return UnknownOperationException with HTTP 501, as do dataflow endpoint groups (their records carry receiver addresses and ports) and ephemerides (their validation and use depend on AWS-owned satellite data).",
+		"Configs, mission profiles and contacts are stored records: no antenna, satellite pass, data delivery or receiver endpoint exists. Minute usage and the agent APIs return UnknownOperationException with HTTP 501, as do dataflow endpoint groups (their records carry receiver addresses and ports) and ephemerides (their validation and use depend on AWS-owned satellite data).",
+		"Satellites and ground stations are synthetic records that the operator supplies at start-up in the file named by --ground-station-data-file. They describe no real satellite or antenna, every Region lists the same ones, and without the file there are none. No satellite reports a currentEphemeris.",
+		"ReserveContact needs a satellite that is on-boarded to the ground station and a mission profile of the Region, and stores a SCHEDULED contact. The simulator computes no trajectory: it does not check that the satellite is visible or that the time is free, a contact has no elevation, visibility times or dataflow list, and ListContacts refuses the status AVAILABLE. A contact that reaches its start time becomes AWS_FAILED with an errorMessage, because the simulator has no antenna; it never becomes PREPASS, PASS or COMPLETED. CancelContact changes a SCHEDULED contact to CANCELLED at once and refuses any other status. trackingOverrides and the ephemeris filter are refused.",
+		"The default quotas apply: a contact starts at most 7 days ahead and lasts at most 20 minutes, and a Region holds at most 100 scheduled contacts and 1,000 scheduled minutes. A Region keeps at most 1,000 contacts of any status (a local limit). ListContacts returns the contacts that lie within startTime and endTime; the API documents no rule for a contact that overlaps the range.",
 		"A config holds exactly one configData member, which sets its type; the config ARN carries that type. A GetConfig or DeleteConfig whose path configType is not the stored type fails with ResourceNotFoundException, and UpdateConfig refuses a type change. The center frequency, bandwidth and EIRP ranges documented by the API are enforced; demodulation and decode settings, S3 bucket and role ARNs, and dataflow endpoint names are stored without being resolved.",
 		"A mission profile must name an existing tracking config in trackingConfigArn, and every ARN in dataflowEdges must name an existing config; an uplink echo config must name an existing antenna-uplink config. Deleting a config that a mission profile or an uplink echo config still names fails with InvalidParameterException (the simulator's choice of the modeled exception; DependencyException is a server fault). The streamsKmsKey and streamsKmsRole are stored without resolving keys or roles.",
 	},

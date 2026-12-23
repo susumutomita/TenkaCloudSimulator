@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // Kind is the reviewed semantic role of one implemented official operation.
@@ -91,6 +92,9 @@ type Op struct {
 	// EveryParent lists the children of every parent in the Region, for an
 	// official list of child resources whose request names no parent.
 	EveryParent bool
+	// Keep reports whether a list request selects a stored document, for a
+	// filter Filters cannot express. Accept names the members it reads.
+	Keep func(input, document map[string]any) bool
 	// Described publishes a native List handler in the console descriptors,
 	// which otherwise leave out every operation that has a Handle. The
 	// handler must serve the official list shape and its own token member.
@@ -122,6 +126,10 @@ type Op struct {
 	Names string
 	// Check validates semantic constraints the official shape cannot express.
 	Check func(input map[string]any) error
+	// Apply performs the effect of a Create or Update on other local state,
+	// in the writing transaction, after every check and before the row is
+	// written, and records in the row what happened. An error undoes all of it.
+	Apply func(q *request, tx *sql.Tx, r *row) error
 	// Failures names the output list that reports identifiers of Names that do
 	// not exist, instead of failing the whole request; FailureItem builds
 	// each element, replacing "$name" with the missing identifier. Without
@@ -243,6 +251,14 @@ type Resource struct {
 	// ProjectResponse adjusts the shallow copy used to encode a resource.
 	// It must copy any nested values it changes; stored state is read-only here.
 	ProjectResponse func(document map[string]any)
+	// At derives what the passage of time has made of a stored document. Every
+	// read, list, filter and update of the resource sees the document as it is
+	// at the engine clock, so no operation can answer from an outdated state.
+	At func(document map[string]any, now time.Time)
+	// Supplied returns the documents of a resource that AWS owns and no
+	// operation creates: the records of the file the operator named at
+	// start-up. The kind has no stored rows, and only reads and lists bind to it.
+	Supplied func(cfg *Config) []map[string]any
 	// Cascade deletes children with this resource; otherwise deletion with
 	// live children is refused.
 	Cascade bool
