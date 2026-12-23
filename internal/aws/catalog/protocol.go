@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -132,6 +133,10 @@ func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, erro
 	var buffer bytes.Buffer
 	reader := http.MaxBytesReader(w, r.Body, limit)
 	if _, err := buffer.ReadFrom(reader); err != nil {
+		var tooLarge *http.MaxBytesError
+		if !errors.As(err, &tooLarge) {
+			message = "The request body did not arrive completely."
+		}
 		return nil, invalid("%s", message)
 	}
 	return buffer.Bytes(), nil
