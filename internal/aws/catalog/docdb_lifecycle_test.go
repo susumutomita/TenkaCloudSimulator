@@ -542,7 +542,7 @@ func TestDocDBWritesAreAtomicUnderStorageFaults(t *testing.T) {
 		{"instance", "CreateDBInstance", []string{"DBInstanceIdentifier", "docs-2", "DBInstanceClass", "db.r6g.large", "Engine", "docdb", "DBClusterIdentifier", "docs"}},
 		{"modify", "ModifyDBCluster", []string{"DBClusterIdentifier", "docs", "BackupRetentionPeriod", "4"}},
 		{"describe", "DescribeDBClusters", nil},
-		{"other engine", "CreateDBInstance", []string{"DBInstanceIdentifier", "neptune-1", "DBInstanceClass", "db.r6g.large", "Engine", "neptune", "DBClusterIdentifier", "elsewhere"}},
+		{"other engine", "CreateDBInstance", []string{"DBInstanceIdentifier", "maria-1", "DBInstanceClass", "db.r6g.large", "Engine", "mariadb", "DBClusterIdentifier", "elsewhere"}},
 		{"describe instance", "DescribeDBInstances", []string{"DBInstanceIdentifier", "docs-1"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

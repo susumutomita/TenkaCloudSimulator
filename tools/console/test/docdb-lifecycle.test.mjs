@@ -25,8 +25,8 @@ test('each Describe response is read with its own list, identifier, status and m
     {name: 'c2', status: 'available', Engine: 'docdb', EngineVersion: '', members: ['i1', 'i2']}]});
   assert.deepEqual(parsePage(instances, wrap(instances, '<DBInstance><DBInstanceIdentifier>i1</DBInstanceIdentifier><DBInstanceStatus>stopped</DBInstanceStatus><DBClusterIdentifier>c2</DBClusterIdentifier></DBInstance>')),
     {marker: '', rows: [{name: 'i1', status: 'stopped', Engine: '', DBClusterIdentifier: 'c2', DBInstanceClass: ''}]});
-  assert.deepEqual(parsePage(snapshots, wrap(snapshots, '<DBClusterSnapshot><DBClusterSnapshotIdentifier>s1</DBClusterSnapshotIdentifier><Status>available</Status><DBClusterIdentifier>a &amp; b</DBClusterIdentifier><SnapshotType>manual</SnapshotType></DBClusterSnapshot>')),
-    {marker: '', rows: [{name: 's1', status: 'available', DBClusterIdentifier: 'a & b', SnapshotType: 'manual', SnapshotCreateTime: ''}]});
+  assert.deepEqual(parsePage(snapshots, wrap(snapshots, '<DBClusterSnapshot><DBClusterSnapshotIdentifier>s1</DBClusterSnapshotIdentifier><Status>available</Status><Engine>neptune</Engine><DBClusterIdentifier>a &amp; b</DBClusterIdentifier><SnapshotType>manual</SnapshotType></DBClusterSnapshot>')),
+    {marker: '', rows: [{name: 's1', status: 'available', Engine: 'neptune', DBClusterIdentifier: 'a & b', SnapshotType: 'manual', SnapshotCreateTime: ''}]});
   assert.deepEqual(parsePage(snapshots, wrap(snapshots, '')), {marker: '', rows: []});
 });
 
@@ -49,9 +49,11 @@ test('statuses, identifiers and the actions a cluster accepts follow the API rul
   assert.equal(statusType(''), 'pending');
   for (const name of ['s', 'Snap-1', 'a'.repeat(63)]) assert.ok(validSnapshotName(name), name);
   for (const name of ['', '1s', 'snap-', 'sn--ap', 'sn_ap', 'a'.repeat(64), 'has space']) assert.ok(!validSnapshotName(name), name);
-  assert.deepEqual(allowedActions({Engine: 'docdb', status: 'available'}), ['StopDBCluster', 'CreateDBClusterSnapshot']);
-  assert.deepEqual(allowedActions({Engine: 'docdb', status: 'stopped'}), ['StartDBCluster']);
-  assert.deepEqual(allowedActions({Engine: 'docdb', status: 'stopping'}), []);
+  for (const Engine of ['docdb', 'neptune']) {
+    assert.deepEqual(allowedActions({Engine, status: 'available'}), ['StopDBCluster', 'CreateDBClusterSnapshot']);
+    assert.deepEqual(allowedActions({Engine, status: 'stopped'}), ['StartDBCluster']);
+    assert.deepEqual(allowedActions({Engine, status: 'stopping'}), []);
+  }
   assert.deepEqual(allowedActions({Engine: 'aurora-mysql', status: 'available'}), []);
   assert.deepEqual(allowedActions(undefined), []);
   assert.equal(actionForm('StopDBCluster', 'docs', 'x'), 'Action=StopDBCluster&Version=2014-10-31&DBClusterIdentifier=docs');

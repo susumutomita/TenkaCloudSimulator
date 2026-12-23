@@ -1,170 +1,237 @@
 {
   "version": 1,
-  "base_sha": "f1956caf7c9509c5efd16749174992fb90800be6",
+  "base_sha": "282dc6f0b7fb8fb50d3a452ee3eef2183e1e7a7f",
   "changes": [
     {
-      "path": ".github/workflows/ci.yml",
-      "sha256": "3703611494abee14f05ee223b488451ed1dd05f91ce664018db322e9a2a9beba",
-      "disposition": "formal-infrastructure",
-      "reason": "Adds the existing CloudTrail navigation test file to the list of console tests a step runs. No model, state or permission changes.",
-      "models": []
-    },
-    {
       "path": "README.md",
-      "sha256": "ddb423078d20f44d5a10df8d9b530fd1c3b52f9d30c7200d74fd25add9650bfe",
+      "sha256": "5de774c2f6928d36c319fdf8616b5c12085f10f20b5c506dd0c893fd04c5fb4d",
       "disposition": "documentation",
-      "reason": "Names the changes to Lambda code, access key status and public access settings in the CloudTrail entry.",
+      "reason": "Names the IVS playback keys and tags.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "34847711e14f309870ac4fd2385e919245474fa10df3a078dfac7be9d3ecc372",
+      "sha256": "7ec9fcfc1e4871f0ea548c93515cc56cace1c38af6408e77812e2b11370c94ac",
       "disposition": "documentation",
-      "reason": "Regenerated from the changed bounds text of the service.",
+      "reason": "Regenerated from the changed IVS operations and limits text.",
       "models": []
     },
     {
-      "path": "docs/aws-cloudtrail.md",
-      "sha256": "d48285c286ace471f782326706346a1cd347e2f9e5b407a56346bc74e3b18f1c",
+      "path": "docs/aws-ivs.md",
+      "sha256": "df8d00847879839cff90683decbf40d637e50ebd046cc30fb8cc647e5340eb52",
       "disposition": "documentation",
-      "reason": "Describes the four native calls, their recorded values and what stays unrecorded.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-console-navigation-coverage.md",
-      "sha256": "78836810671ba0841e1d41384f428b399b42a442d29beef8d6ec09e91af712b6",
-      "disposition": "documentation",
-      "reason": "States that every normal session can open the CloudTrail page and that the server checks each read.",
-      "models": []
-    },
-    {
-      "path": "docs/console.md",
-      "sha256": "a60fa251f0c6f551d64607027c4ab0b8d1a644e6d4cad7ca8caba8a606dd9913",
-      "disposition": "documentation",
-      "reason": "States that CloudTrail is listed for every authenticated identity, a participant included. No code or model changes here.",
+      "reason": "Describes the playback key pairs, the tag operations and what stays unconfirmed.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "ed561bbee6da793b77f01350083b9c859fb3803617e3bfbe053bd97e7f033d10",
+      "sha256": "1a8ff01d5cdb9fb5c1242682ed7de1de6cafb79171566d45820ea21d7e92d2c2",
       "disposition": "documentation",
-      "reason": "States which calls outside the catalog engine are recorded.",
+      "reason": "States which public keys IVS accepts and how a tag request finds its model.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "7efefcb8f70db35f0aeba88f7697850be03660959a37f7be430602543b996685",
+      "sha256": "34cee3635a763b0a9683c570bff5ab7c0d3b6ff52761e7e0bd7f1997068ed203",
       "disposition": "formal-infrastructure",
-      "reason": "Adds the native recording files to the scope of the CloudTrail model and says what a request is. The model, its properties and its bounds are unchanged.",
+      "reason": "Adds the playback key files to the scope of the IVS model and says that the model does not cover key pairs.",
       "models": []
-    },
-    {
-      "path": "internal/aws/catalog/cloudtrail_events.go",
-      "sha256": "99eef0db6e405ccf04fdc067c780425e468b7b5ac371fe2a2940170a323d2244",
-      "disposition": "modeled",
-      "reason": "Stores the listed values and resources of a native call and adds the resources column to an existing table. The recording rule, retention, bound, Region filter and paging of a catalog request are unchanged.",
-      "models": [
-        {
-          "id": "CloudTrailEventHistory",
-          "properties": [
-            "ExecutedRequestRecorded",
-            "FailedRequestFrame",
-            "RecordRegionFrame",
-            "BoundedHistory",
-            "LookupRegion",
-            "LookupWindow",
-            "LoggingRefusalFrame",
-            "LoggingRegionFrame"
-          ],
-          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/cloudtrail_events_test.go",
-      "sha256": "43f41c21544ee32528ddbccf1e4d8d9eae699cd1d208499e536e730f026799fd",
-      "disposition": "modeled",
-      "reason": "Passes the new column to the insert statement whose query plan is checked.",
-      "models": [
-        {
-          "id": "CloudTrailEventHistory",
-          "properties": [
-            "ExecutedRequestRecorded",
-            "FailedRequestFrame",
-            "RecordRegionFrame",
-            "BoundedHistory",
-            "LookupRegion",
-            "LookupWindow",
-            "LoggingRefusalFrame",
-            "LoggingRegionFrame"
-          ],
-          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/cloudtrail_native.go",
-      "sha256": "9c85e84d6f3d9dc0919063b0c9203d80b9e676b503650705dc458a760789df22",
-      "disposition": "modeled",
-      "reason": "Runs a native handler, then stores one event with its final status before the held response is sent. Status 5xx and a panic store nothing, as for a catalog request.",
-      "models": [
-        {
-          "id": "CloudTrailEventHistory",
-          "properties": [
-            "ExecutedRequestRecorded",
-            "FailedRequestFrame",
-            "RecordRegionFrame",
-            "BoundedHistory",
-            "LookupRegion",
-            "LookupWindow",
-            "LoggingRefusalFrame",
-            "LoggingRegionFrame"
-          ],
-          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/cloudtrail_native_test.go",
-      "sha256": "18d7803ffc15122b256cc9bc17bfabb63d6d8287f7a835aa0748a17066b2d781",
-      "disposition": "modeled",
-      "reason": "Tests order, failure, panic, request ID, Region, fields and the added column.",
-      "models": [
-        {
-          "id": "CloudTrailEventHistory",
-          "properties": [
-            "ExecutedRequestRecorded",
-            "FailedRequestFrame",
-            "RecordRegionFrame",
-            "BoundedHistory",
-            "LookupRegion",
-            "LookupWindow",
-            "LoggingRefusalFrame",
-            "LoggingRegionFrame"
-          ],
-          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
-        }
-      ]
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "0d9129d6ff21a419c958d65a48f2b3f4ca6827bb036afcfe80263a6c4cd63c8e",
+      "sha256": "6fae4eb92397dc10e10310cf2516fdfd0536631cec5f03b886338085fc2b8c84",
       "disposition": "modeled",
-      "reason": "Calls the function that creates or extends the CloudTrail table. Dispatch and authorization are unchanged.",
+      "reason": "Skips the tag route of the IVS model that does not own the resource type of the ARN, and corrects the resourceArn pattern of the three IVS models. Routes of other services and the generic create, read, delete and tag steps are unchanged.",
       "models": [
         {
-          "id": "CloudTrailEventHistory",
+          "id": "CatalogResourceLifecycle",
           "properties": [
-            "ExecutedRequestRecorded",
-            "FailedRequestFrame",
-            "RecordRegionFrame",
-            "BoundedHistory",
-            "LookupRegion",
-            "LookupWindow",
-            "LoggingRefusalFrame",
-            "LoggingRegionFrame"
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
           ],
-          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/ivs_channels_test.go",
+      "sha256": "c91ad0ee4478e0cf4d69b1d89de8afd94ccbd8ca0da724d4bc4eaa3f00c68e7f",
+      "disposition": "modeled",
+      "reason": "No longer expects the playback key operations to be refused.",
+      "models": [
+        {
+          "id": "IVSChannelStreamKeys",
+          "properties": [
+            "KeysBelongToChannels",
+            "OneKeyPerChannel",
+            "ReferencedRecordingExists",
+            "RefusalChangesNothing",
+            "OnlyAuthorizedKeysDeleted",
+            "NeverLive"
+          ],
+          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/ivs_playback_keys.go",
+      "sha256": "222dad485e0e6be7b752cc1d6ea529f17a2a350c0e40cd51b39a705875df6155",
+      "disposition": "modeled",
+      "reason": "Checks the public key and derives its fingerprint. The key pair itself is a generic catalog record, outside the IVS model; channels, stream keys and their references are untouched.",
+      "models": [
+        {
+          "id": "IVSChannelStreamKeys",
+          "properties": [
+            "KeysBelongToChannels",
+            "OneKeyPerChannel",
+            "ReferencedRecordingExists",
+            "RefusalChangesNothing",
+            "OnlyAuthorizedKeysDeleted",
+            "NeverLive"
+          ],
+          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/ivs_playback_keys_test.go",
+      "sha256": "dfe4ad3dfa2db50cd87be02b07297ab43edf62e429354be047786af1e23a0fcf",
+      "disposition": "modeled",
+      "reason": "Tests of the playback key pairs and of tags on every IVS resource type.",
+      "models": [
+        {
+          "id": "IVSChannelStreamKeys",
+          "properties": [
+            "KeysBelongToChannels",
+            "OneKeyPerChannel",
+            "ReferencedRecordingExists",
+            "RefusalChangesNothing",
+            "OnlyAuthorizedKeysDeleted",
+            "NeverLive"
+          ],
+          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/models/ivs-realtime.json",
+      "sha256": "4332fb765cde58674722dc42c2888df99949a948a3ef2c05205a11c2738f311f",
+      "disposition": "modeled",
+      "reason": "Regenerated with the official shapes of the three tag operations.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/models/ivs.json",
+      "sha256": "10cc17d05b50eae05a1dc6849bba774890a939a8dc1e19637cb0e36e255451f3",
+      "disposition": "modeled",
+      "reason": "Regenerated with the official shapes of the playback key and tag operations. The channel and stream key shapes are unchanged.",
+      "models": [
+        {
+          "id": "IVSChannelStreamKeys",
+          "properties": [
+            "KeysBelongToChannels",
+            "OneKeyPerChannel",
+            "ReferencedRecordingExists",
+            "RefusalChangesNothing",
+            "OnlyAuthorizedKeysDeleted",
+            "NeverLive"
+          ],
+          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/models/ivschat.json",
+      "sha256": "df820d0d72f6b75ccd6b0fe04ab12e9c39732a757905d8c90f4104b2b6c03df3",
+      "disposition": "modeled",
+      "reason": "Regenerated with the official shapes of the three tag operations.",
+      "models": [
+        {
+          "id": "CatalogResourceLifecycle",
+          "properties": [
+            "AuthorizationFirst",
+            "ReplayNoDuplicate",
+            "FailureFrame",
+            "PeerFrame",
+            "QuotaBound",
+            "UniqueNames",
+            "FreshIDs",
+            "StaleWriteRejected",
+            "GenerationAdvances",
+            "ChildGuard",
+            "TokenBinding",
+            "TokenOnce"
+          ],
+          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/selection.json",
+      "sha256": "764a75f8eeb59f32b7c9258f5ebd96b8f3cfe6d4ca723c223be3325427df1224",
+      "disposition": "modeled",
+      "reason": "Lists the added IVS operations.",
+      "models": [
+        {
+          "id": "IVSChannelStreamKeys",
+          "properties": [
+            "KeysBelongToChannels",
+            "OneKeyPerChannel",
+            "ReferencedRecordingExists",
+            "RefusalChangesNothing",
+            "OnlyAuthorizedKeysDeleted",
+            "NeverLive"
+          ],
+          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/services_media2.go",
+      "sha256": "e3a0c093e0979e3f011743c125cd75f8e2c7b7821442f796f1f549da2c3811ab",
+      "disposition": "modeled",
+      "reason": "Declares the playback key pair resource, its operations and the tag operations as generic catalog steps. The channel and stream key operations are unchanged.",
+      "models": [
+        {
+          "id": "IVSChannelStreamKeys",
+          "properties": [
+            "KeysBelongToChannels",
+            "OneKeyPerChannel",
+            "ReferencedRecordingExists",
+            "RefusalChangesNothing",
+            "OnlyAuthorizedKeysDeleted",
+            "NeverLive"
+          ],
+          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         },
         {
           "id": "CatalogResourceLifecycle",
@@ -187,319 +254,71 @@
       ]
     },
     {
-      "path": "internal/aws/catalog/services_management.go",
-      "sha256": "8dfbd58c8dbd3f78c7b8c3dfb1050d0811682ff9f8a7e173e9750b3f02708aa6",
+      "path": "internal/aws/catalog/services_media2_test.go",
+      "sha256": "594e6598cc035020b62b912e4b78f9fb4f0437f70fd876d54c696f808a29ac53",
       "disposition": "modeled",
-      "reason": "Bounds text of CloudTrail only.",
+      "reason": "No longer expects the playback key and tag operations to be refused.",
       "models": [
         {
-          "id": "CloudTrailEventHistory",
+          "id": "IVSChannelStreamKeys",
           "properties": [
-            "ExecutedRequestRecorded",
-            "FailedRequestFrame",
-            "RecordRegionFrame",
-            "BoundedHistory",
-            "LookupRegion",
-            "LookupWindow",
-            "LoggingRefusalFrame",
-            "LoggingRegionFrame"
+            "KeysBelongToChannels",
+            "OneKeyPerChannel",
+            "ReferencedRecordingExists",
+            "RefusalChangesNothing",
+            "OnlyAuthorizedKeysDeleted",
+            "NeverLive"
           ],
-          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "internal/aws/cloudtrail_native.go",
-      "sha256": "5129973a66bd1b424becd94822ee65d1929c3e447f1364bd67252a557c7a02bf",
+      "path": "internal/server/apidocs/catalog/index.json",
+      "sha256": "5ab4a3ec50a65b81feee5a2e5df668fcb466853e5906eaa2eedf5e8321c5a754",
       "disposition": "modeled",
-      "reason": "Builds the fixed list of recorded values for the four calls. It takes names only from stored rows, adds no permission check and changes no state.",
+      "reason": "Regenerated operation counts.",
       "models": [
         {
-          "id": "CloudTrailEventHistory",
+          "id": "BedrockFoundationCatalog",
           "properties": [
-            "ExecutedRequestRecorded",
-            "FailedRequestFrame",
-            "RecordRegionFrame",
-            "BoundedHistory",
-            "LookupRegion",
-            "LookupWindow",
-            "LoggingRefusalFrame",
-            "LoggingRegionFrame"
+            "AuthorityFirst",
+            "ActionResource",
+            "LocalInventory",
+            "IdentityFields",
+            "ReadOutcome",
+            "NoGeneration"
           ],
-          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+          "limits": "Checks the admitted identity projection, authorization target, rejection and absence of inference. It abstracts Go decoding, URL/ARN spelling, SQLite guardrails, IAM policy evaluation, process restart, SDK and browser rendering."
         }
       ]
     },
     {
-      "path": "internal/aws/iam_access_keys.go",
-      "sha256": "fe67e1decebb565a10e64d3a763282bc9ec5e5f8639d8dffc79dff3e68bfe1ba",
-      "disposition": "modeled",
-      "reason": "Runs UpdateAccessKey inside the recorder. Authorization, the ownership check and the key state are unchanged.",
-      "models": [
-        {
-          "id": "IAMAccessKeyMetadata",
-          "properties": [
-            "RefusalPreservesState",
-            "AuthorizationRequired",
-            "UpdateOwnKey",
-            "UserKeyQuota",
-            "OwnedKeyState"
-          ],
-          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/iam_query.go",
-      "sha256": "966258c0458ac6dc18c30d5f7b8d0d9228a069f28bd915909e9f2d2efd5946a2",
-      "disposition": "modeled",
-      "reason": "Sends the request ID of the body in the response header too, makes it random, and passes an error code to the recorder. Ownership, authorization and state are unchanged.",
-      "models": [
-        {
-          "id": "NativeIAMOwnership",
-          "properties": [
-            "OwnershipExclusive"
-          ],
-          "limits": "Atomic name ownership abstraction only; not service trust parsing, complete IAM semantics, SQL isolation or HTTP authorization."
-        },
-        {
-          "id": "IAMManagedPolicies",
-          "properties": [
-            "FailureFrame",
-            "DeleteDependencies",
-            "VersionIDsMonotonic",
-            "FreshIncarnations",
-            "VersionCap",
-            "DefaultExists",
-            "AttachmentAuthority",
-            "ExplicitDenyWins",
-            "AggregateBudget",
-            "RoleViewsExact",
-            "PeerFrame",
-            "ImmutableVersions"
-          ],
-          "limits": "New boundedscenario scope, not bisimilar/equivalent to original4requestcandidate which remainsUNPASSED. No Go/SQL/parser/trust/crypto/HTTP/refinement/liveness or unboundedhistory proof. Fixedaction/resource; concretequotas/hostisolation testedseparately; failedrequestidentitydiagnosticnormalized. Existing29models/gates unchanged. Native Query routing/validation, caller snapshot and RoleID admission, concrete SQL rollback/quotas and server capability metadata require real-code tests. This model abstracts authorized/storage outcomes and persisted role/policy generations, not the HTTP authorization race or UI. Two-request/four-seed scope is narrower than the unsuccessful four-request exploratory candidate."
-        },
-        {
-          "id": "IAMAccessKeyMetadata",
-          "properties": [
-            "RefusalPreservesState",
-            "AuthorizationRequired",
-            "UpdateOwnKey",
-            "UserKeyQuota",
-            "OwnedKeyState"
-          ],
-          "limits": "Finite ownership and status transition model only. Client and bundle are projections of API operations: browser rendering and build identity are tested separately. No real credentials, AWS compatibility claim, SQLite concurrency, wire encoding, pagination or Go refinement."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/lambda.go",
-      "sha256": "586061a715faed3011c803c926e93ceae9379f78be9383865ddfe70954782b25",
-      "disposition": "modeled",
-      "reason": "Runs UpdateFunctionCode inside the recorder and passes an error code to it. The body limit, invocation, log tail and authorization are unchanged.",
-      "models": [
-        {
-          "id": "LambdaLogTailDisclosure",
-          "properties": [
-            "ResponseOptIn",
-            "ResponseSync",
-            "ResponseAuthorized",
-            "TailBound",
-            "DisplayCurrent",
-            "DisplayHasResponse"
-          ],
-          "limits": "Finite response admission and view invalidation abstraction only. Context changes invalidate the request epoch; no extra implementation context comparison is assumed. Does not prove parsers, exact byte slicing, frame filtering, base64/UTF-8 decoding, React scheduling, authentication/IAM evaluation, WASI containment, Go/JS refinement, CloudWatch delivery or AWS equivalence. Actual native/runtime/console tests remain required. Shared app.js scope is limited to the compiled Lambda invocation/reveal view; other services retain their existing model scopes. server.go scope covers only Tail capability metadata, not native authorization correctness."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/lambda_source.go",
-      "sha256": "82fa288586225a19557dac4c5d5dec125939952ab625afbbc0ab7db1bdacc93b",
-      "disposition": "modeled",
-      "reason": "Runs a source edit inside the recorder as UpdateFunctionCode, for success and refusal. Admission, revision check and stored package are unchanged.",
-      "models": [
-        {
-          "id": "LambdaSourceEdit",
-          "properties": [
-            "AuthorizedRead",
-            "AuthorizedWrite",
-            "FreshWrite",
-            "ValidWrite",
-            "PreservedPackage"
-          ],
-          "limits": "Admission and frame-condition abstraction only. Revision identities abstract nonreused generation tokens. ZIP parsing, UTF8, compression, source text, cryptographic token generation, SQL concurrency and browser/CSP behavior require implementation regression tests; not a Go refinement proof."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/s3.go",
-      "sha256": "b9fe8ddda49153dbfd94318432d65f78de66f69303018213ec8d099686ebcbf1",
-      "disposition": "modeled",
-      "reason": "Runs the two public access changes of a bucket inside the recorder, passes an error code to it and makes request IDs random. Object routes, authorization and storage are unchanged.",
-      "models": [
-        {
-          "id": "ObjectStore",
-          "properties": [
-            "NoOrphans",
-            "NoUnauthorizedMutation",
-            "DenyWins"
-          ],
-          "limits": "Abstract authorization and atomic transitions only; not IAM parsing/ARN matching, SQL, HTTP, quotas, crashes or a Go refinement proof."
-        },
-        {
-          "id": "S3MultipartState",
-          "properties": [
-            "Budget",
-            "NoOrphans",
-            "Cleanup",
-            "RefusalAtomic"
-          ],
-          "limits": "Finite atomic transaction abstraction only; does not execute Go/SQLite/HTTP/React, prove refinement, MD5 integrity, IAM parsing, version selection, ordering/minimum sizes, timestamps, random IDs, OS isolation, or real AWS parity. Scope labels abstract bucket/key/upload binding. Actual Go fault, SDK, persistence and browser tests cover those boundaries."
-        },
-        {
-          "id": "CatalogResourceLifecycle",
-          "properties": [
-            "AuthorizationFirst",
-            "ReplayNoDuplicate",
-            "FailureFrame",
-            "PeerFrame",
-            "QuotaBound",
-            "UniqueNames",
-            "FreshIDs",
-            "StaleWriteRejected",
-            "GenerationAdvances",
-            "ChildGuard",
-            "TokenBinding",
-            "TokenOnce"
-          ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/s3_configuration.go",
-      "sha256": "1a334aeafecafe8c936a95ae8ea2bc3caaf97ef5d61471385368d81fc27c6c76",
-      "disposition": "modeled",
-      "reason": "Passes the four parsed public access settings to the recorder. The body limit and the stored configuration are unchanged.",
-      "models": [
-        {
-          "id": "S3Versions",
-          "properties": [
-            "NoHistoryOrphans",
-            "CurrentMatchesLatest"
-          ],
-          "limits": "Enabled version history only; suspension, byte/version IDs, quotas, SQL and HTTP are independently tested."
-        }
-      ]
-    },
-    {
-      "path": "internal/server/apidocs/catalog/cloudtrail.json",
-      "sha256": "631f3313d4f72bc1cc65f8c6543f529125a8e15280fb05a1077d7f861819428f",
+      "path": "internal/server/apidocs/catalog/ivs-realtime.json",
+      "sha256": "7a58c6585da023e0b3ed390406b1402262b2f1c09ed6b62340c838cc1f3dc4a5",
       "disposition": "presentation",
-      "reason": "Regenerated from the changed bounds text of the service.",
+      "reason": "Regenerated reference with the tag operations.",
       "models": []
     },
     {
-      "path": "internal/server/cloudtrail_native_events_test.go",
-      "sha256": "5a0fd6b2dfabdfe8084a6d8832dea9b636bf35f63d785cbff754b9b4b6acc7bb",
-      "disposition": "modeled",
-      "reason": "Tests the calls over HTTP: success, refusal, console edits, Region, identity, disconnects, request IDs, omitted values and two teams.",
-      "models": [
-        {
-          "id": "CloudTrailEventHistory",
-          "properties": [
-            "ExecutedRequestRecorded",
-            "FailedRequestFrame",
-            "RecordRegionFrame",
-            "BoundedHistory",
-            "LookupRegion",
-            "LookupWindow",
-            "LoggingRefusalFrame",
-            "LoggingRegionFrame"
-          ],
-          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
-        }
-      ]
-    },
-    {
-      "path": "internal/server/lambda_sdk_session_test.go",
-      "sha256": "3931e5ba3a5df6720c553ab64b220c454ad29ebd6e346fe20dc91ae03e6a35b4",
-      "disposition": "test-support",
-      "reason": "The test signer can sign a selected identity. Existing callers are unchanged.",
+      "path": "internal/server/apidocs/catalog/ivs.json",
+      "sha256": "d8dc64cd0cfc3347dae0c6f1692c282f2f88db3cd343d215176f26dd3bcea41a",
+      "disposition": "presentation",
+      "reason": "Regenerated reference with the playback key and tag operations.",
       "models": []
     },
     {
-      "path": "internal/server/server.go",
-      "sha256": "09a85b1723da6b32aed8eccdf2963ea94b3940961c858c304ef5b76c4906b0b5",
-      "disposition": "modeled",
-      "reason": "Connects the native gateway to the recorder of the catalog engine. Routes, authentication and authority are unchanged.",
-      "models": [
-        {
-          "id": "CatalogResourceLifecycle",
-          "properties": [
-            "AuthorizationFirst",
-            "ReplayNoDuplicate",
-            "FailureFrame",
-            "PeerFrame",
-            "QuotaBound",
-            "UniqueNames",
-            "FreshIDs",
-            "StaleWriteRejected",
-            "GenerationAdvances",
-            "ChildGuard",
-            "TokenBinding",
-            "TokenOnce"
-          ],
-          "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap."
-        },
-        {
-          "id": "IAMManagedPolicies",
-          "properties": [
-            "FailureFrame",
-            "DeleteDependencies",
-            "VersionIDsMonotonic",
-            "FreshIncarnations",
-            "VersionCap",
-            "DefaultExists",
-            "AttachmentAuthority",
-            "ExplicitDenyWins",
-            "AggregateBudget",
-            "RoleViewsExact",
-            "PeerFrame",
-            "ImmutableVersions"
-          ],
-          "limits": "New boundedscenario scope, not bisimilar/equivalent to original4requestcandidate which remainsUNPASSED. No Go/SQL/parser/trust/crypto/HTTP/refinement/liveness or unboundedhistory proof. Fixedaction/resource; concretequotas/hostisolation testedseparately; failedrequestidentitydiagnosticnormalized. Existing29models/gates unchanged. Native Query routing/validation, caller snapshot and RoleID admission, concrete SQL rollback/quotas and server capability metadata require real-code tests. This model abstracts authorized/storage outcomes and persisted role/policy generations, not the HTTP authorization race or UI. Two-request/four-seed scope is narrower than the unsuccessful four-request exploratory candidate."
-        },
-        {
-          "id": "LambdaLogTailDisclosure",
-          "properties": [
-            "ResponseOptIn",
-            "ResponseSync",
-            "ResponseAuthorized",
-            "TailBound",
-            "DisplayCurrent",
-            "DisplayHasResponse"
-          ],
-          "limits": "Finite response admission and view invalidation abstraction only. Context changes invalidate the request epoch; no extra implementation context comparison is assumed. Does not prove parsers, exact byte slicing, frame filtering, base64/UTF-8 decoding, React scheduling, authentication/IAM evaluation, WASI containment, Go/JS refinement, CloudWatch delivery or AWS equivalence. Actual native/runtime/console tests remain required. Shared app.js scope is limited to the compiled Lambda invocation/reveal view; other services retain their existing model scopes. server.go scope covers only Tail capability metadata, not native authorization correctness."
-        },
-        {
-          "id": "S3MultipartState",
-          "properties": [
-            "Budget",
-            "NoOrphans",
-            "Cleanup",
-            "RefusalAtomic"
-          ],
-          "limits": "Finite atomic transaction abstraction only; does not execute Go/SQLite/HTTP/React, prove refinement, MD5 integrity, IAM parsing, version selection, ordering/minimum sizes, timestamps, random IDs, OS isolation, or real AWS parity. Scope labels abstract bucket/key/upload binding. Actual Go fault, SDK, persistence and browser tests cover those boundaries."
-        }
-      ]
+      "path": "internal/server/apidocs/catalog/ivschat.json",
+      "sha256": "b90e946c73ba4c8596e04a8d3f8a40e7bd9e578fdf2376a35fec00d1ebe8efef",
+      "disposition": "presentation",
+      "reason": "Regenerated reference with the tag operations.",
+      "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "f00fc1ff0703e199a820ddc3aad38b7ae4cb4b0429203524af3b5922650e6907",
+      "sha256": "402afcd6bc5f3d579b1260e0026df1c821ca7c29e81bbdd724fa7912f041c7cc",
       "disposition": "modeled",
-      "reason": "Rebuilt from the changed CloudTrail sources with the pinned build. The text and columns of the CloudTrail pages change, and the pages are offered to every authenticated identity, a participant included. The server still decides what that identity can read.",
+      "reason": "Rebuilt from the changed console source.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -516,61 +335,70 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "0be659702fbcd4ca5fde19ee343e3123076f470421095373a67eb32c1d09ce95",
+      "sha256": "ee957fbad0c17465e9014e6720e2ecc00d941a758a9ae1afdf9453ab3c2c1f09",
       "disposition": "formal-infrastructure",
-      "reason": "Requires the same five files in the scope of the CloudTrail model. The gate rules are unchanged.",
+      "reason": "Requires the added IVS files in the scope of the IVS model.",
       "models": []
     },
     {
-      "path": "test/e2e/check.py",
-      "sha256": "884c57aea70e67e5fea238a8432529bae8c93e9aa4e6c7902a80522fa8bb3059",
+      "path": "test/e2e/catalog_fixtures/ivs-realtime.json",
+      "sha256": "4dc92eb6eff3112b978912560ec1838e12d8a2944fe9913321e3d31c1a03abf9",
+      "disposition": "test-support",
+      "reason": "Tags a stage through boto3.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/catalog_fixtures/ivs.json",
+      "sha256": "1417726e7d14cefe595115ed1135c0252c2ab425394dd06989ba87ac72b53d32",
       "disposition": "modeled",
-      "reason": "Runs the new browser and SDK test of the native events. Other cases are unchanged.",
+      "reason": "Imports, reads, lists, tags and deletes a playback key pair through boto3. The channel and stream key steps are unchanged.",
       "models": [
         {
-          "id": "SSMSecureString",
+          "id": "IVSChannelStreamKeys",
           "properties": [
-            "PrivateStartup",
-            "OriginalKey",
-            "PrivateEndpoint",
-            "SealedStorage",
-            "MaskedOverview",
-            "DefaultRead",
-            "AuthorizedPlaintext",
-            "CurrentSelection",
-            "EditablePlaintext"
+            "KeysBelongToChannels",
+            "OneKeyPerChannel",
+            "ReferencedRecordingExists",
+            "RefusalChangesNothing",
+            "OnlyAuthorizedKeysDeleted",
+            "NeverLive"
           ],
-          "limits": "Symbolic sealing, listener admission and read projections only. Excludes AEAD, key and file contents, crash cleanup, IAM parsing, concurrent requests, browser scheduling, SQLite and wire encoding. Native and browser tests cover concrete behavior."
+          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
-      "path": "test/e2e/cloudtrail_native_events.py",
-      "sha256": "6a1d5e014782e14ee459ff20801a766cc5100b0ae258f53c17134aa66afc6521",
+      "path": "test/e2e/catalog_fixtures/ivschat.json",
+      "sha256": "23a53cee82948aec7f52de7f9cb19a1ab948f4387f56c47748c3833b4dd1cac0",
+      "disposition": "test-support",
+      "reason": "Tags a room through boto3.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/ivs_channels.py",
+      "sha256": "230eb501b18c1193e8518a386f00d74061f7389ed30b7e58207d21965739978e",
       "disposition": "modeled",
-      "reason": "Makes the changes with an SDK and compares the events in the SDK and the console, also as an identity that may only look up events, after a restart and in a second team.",
+      "reason": "Adds playback keys, their limit and tags through both SDK clients to the channel workflow.",
       "models": [
         {
-          "id": "CloudTrailEventHistory",
+          "id": "IVSChannelStreamKeys",
           "properties": [
-            "ExecutedRequestRecorded",
-            "FailedRequestFrame",
-            "RecordRegionFrame",
-            "BoundedHistory",
-            "LookupRegion",
-            "LookupWindow",
-            "LoggingRefusalFrame",
-            "LoggingRegionFrame"
+            "KeysBelongToChannels",
+            "OneKeyPerChannel",
+            "ReferencedRecordingExists",
+            "RefusalChangesNothing",
+            "OnlyAuthorizedKeysDeleted",
+            "NeverLive"
           ],
-          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
+          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "3667be556475013bc32fd01f66a1649b29c127f713a2d3f1c144b41b5f4d350e",
+      "sha256": "04364c1415e1df596b8626a2d3e47dfefe93b151a369b984f2d2c97230b9ea0c",
       "disposition": "modeled",
-      "reason": "Rebuilt from the changed CloudTrail sources with the pinned build. Only the CloudTrail pages and who is offered them change.",
+      "reason": "Digest of the rebuilt console.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -587,9 +415,9 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "860fe5d21d161a375d8a3ca6aa4abfc7da3958910c40f2b5fdfb72821b808488",
+      "sha256": "c1c4cc9793a8355ca44e8739e3523b576333f10dd90443f4e0bc570f7df2d243",
       "disposition": "modeled",
-      "reason": "Rebuilt from the changed CloudTrail sources with the pinned build. Only the CloudTrail pages and who is offered them change.",
+      "reason": "Inputs of the rebuilt console.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -605,52 +433,29 @@
       ]
     },
     {
-      "path": "tools/console/src/cloudtrail-events.jsx",
-      "sha256": "d983fecf6ff1d6b9e6dc687e463cb8aac55b0980b8141cb92256045661370787",
-      "disposition": "presentation",
-      "reason": "Shows the type and name of the resources of an event. Reads and paging are unchanged.",
-      "models": []
+      "path": "tools/console/src/catalog.jsx",
+      "sha256": "10c95295e616d35a7c8b06924fd81cc8108163c7b682c608b25fe296102d9f45",
+      "disposition": "modeled",
+      "reason": "Gives text members named KeyMaterial a field of several lines. Requests, epochs and selection are unchanged.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
     },
     {
-      "path": "tools/console/src/cloudtrail-events.mjs",
-      "sha256": "ac886ff2999bc71a2de2643392fd922dc4f34cb726d0d93baf4825118f9604bd",
+      "path": "tools/console/tests/catalog-input.test.mjs",
+      "sha256": "2a8d4e3edccdc45babab2de812c6eebf2288be363c630d06d515e56b2fb9b750",
       "disposition": "presentation",
-      "reason": "Accepts and checks the resources of an event in the response.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/cloudtrail-trails.jsx",
-      "sha256": "f13854aef415280856d2e32d1606c2ab36b95fe94e53b4faba5cb35e1b90b384",
-      "disposition": "presentation",
-      "reason": "Text only: the event history does not depend on a trail, and the page is not limited to the operator.",
-      "models": []
-    },
-    {
-      "path": "tools/console/src/cloudtrail-trails.mjs",
-      "sha256": "fb1669128ac7307af443901b987bbd3672172643b078a4b2a6d88627beebbfde",
-      "disposition": "presentation",
-      "reason": "Offers the CloudTrail page to every unscoped session with its own identity, not only to the operator. The server still authorizes each read.",
-      "models": []
-    },
-    {
-      "path": "tools/console/test/aws-navigation-coverage.test.mjs",
-      "sha256": "506724bd4daa1bb66036ae547c901ae0a58d32b02b7462440195c1a75d00ac2f",
-      "disposition": "presentation",
-      "reason": "An identity that the operator selected is offered the CloudTrail page. AppConfig stays limited to the operator.",
-      "models": []
-    },
-    {
-      "path": "tools/console/test/cloudtrail-events.test.mjs",
-      "sha256": "fabc6b3e3f4ab5515f882a4353bff20222dcfbd6f52b7c551df9d9f43375adca",
-      "disposition": "presentation",
-      "reason": "Tests the resources of an event and refuses a malformed one.",
-      "models": []
-    },
-    {
-      "path": "tools/console/test/cloudtrail-trails.test.mjs",
-      "sha256": "426304565f0601aaa8189fa8b9db64933efacfe2aaf9f636f9d4ff360681a934",
-      "disposition": "presentation",
-      "reason": "Tests which sessions are offered the CloudTrail page.",
+      "reason": "Expects the field of several lines for key material.",
       "models": []
     }
   ]
