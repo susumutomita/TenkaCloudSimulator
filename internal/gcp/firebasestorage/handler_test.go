@@ -100,7 +100,7 @@ func TestLinkFollowsItsBucket(t *testing.T) {
 	}
 	want(buckets, "POST", "/upload/storage/v1/b/photos/o?uploadType=media&name=cat.txt", "meow", 200, `"generation":"1"`)
 	want(links, "GET", one, "", 404, "NOT_FOUND")
-	if code, text := send(context.WithValue(owner, actorKey{}, "guest"), links, "POST", one+":addFirebase", "{}"); code != 403 || !strings.Contains(text, private) {
+	if code, text := send(context.WithValue(owner, actorKey{}, "guest"), links, "POST", one+":addFirebase", "{}"); code != 403 || !strings.Contains(text, "firebasestorage.buckets.addFirebase") {
 		t.Fatalf("a participant who does not own the project linked a bucket: %d %s", code, text)
 	}
 	canceledAfter("INSERT", one+":addFirebase")

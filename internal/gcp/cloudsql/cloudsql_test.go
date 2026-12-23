@@ -137,7 +137,7 @@ func TestInstancesWaitForADatabaseServer(t *testing.T) {
 	call("PATCH", instance, `{"settings":{"Tier":"db-f1-micro"}}`, 400, "instance.settings.Tier is not supported")
 	call("POST", instance+"/restart", "", 501)
 	subject = "somebody"
-	call("GET", instance, "", 403, "notAuthorized")
+	call("GET", instance, "", 403, "cloudsql.instances.get")
 	call("GET", "/sqladmin/v1/flags?databaseVersion=MYSQL_8_4", "", 200, `"name":"general_log"`)
 	subject = "owner"
 

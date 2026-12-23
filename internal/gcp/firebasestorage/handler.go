@@ -198,10 +198,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) serve(w http.ResponseWriter, r *http.Request) (map[string]any, error) {
-	if actor, ok := h.cfg.Subject(r.Context()); !ok || actor != h.cfg.Owner {
-		return nil, denied("The configured project owner is required.")
-	}
 	c, err := h.route(r)
+	if actor, ok := h.cfg.Subject(r.Context()); !ok || actor != h.cfg.Owner {
+		if c.method == "" {
+			return nil, denied("The configured project owner is required.")
+		}
+		return nil, denied("Permission firebasestorage.buckets." + c.method + " denied on the project: the configured project owner is required.")
+	}
 	if err != nil {
 		return nil, err
 	}

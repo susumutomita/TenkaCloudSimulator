@@ -127,5 +127,5 @@ func TestJobsRunTheirScripts(t *testing.T) {
 	contains(call("POST", jobsPath, strings.Replace(jobBody, "/usr/bin/env python3", "/bin/sh", 1), 400), "no shell")
 	contains(call("POST", jobsPath, strings.Replace(jobBody, `"taskCount":"2"`, `"taskCount":"x"`, 1), 400), "job.taskGroups[0].taskCount must be a 64-bit integer.")
 	subject = "somebody"
-	contains(call("GET", jobsPath+"/retried", "", 403), "PERMISSION_DENIED")
+	contains(call("GET", jobsPath+"/retried", "", 403), "PERMISSION_DENIED", "batch.jobs.get")
 }

@@ -17,7 +17,7 @@ The endpoint is `/_simulator/providers/gcp/batch/v1/`. Names, members and states
 | [`projects.locations.jobs.taskGroups.tasks.list`](https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.jobs.taskGroups.tasks/list) | `batch.tasks.list` |
 | [`projects.locations.operations.get`](https://docs.cloud.google.com/batch/docs/reference/rest/v1/projects.locations.operations/get), to follow a cancellation or deletion | `batch.operations.get` |
 
-The simulator does not evaluate Google IAM. The owner of the configured project can use every method, and any other identity receives `403 PERMISSION_DENIED` before the simulator looks for the job. The locations are `us-central1`, `us-east1`, `us-west1`, `europe-west1` and `asia-northeast1`.
+The simulator does not evaluate Google IAM. The owner of the configured project can use every method, and any other identity receives `403 PERMISSION_DENIED` with the name of the permission before the simulator looks for the job. The locations are `us-central1`, `us-east1`, `us-west1`, `europe-west1` and `asia-northeast1`.
 
 ## Create and read a job
 
