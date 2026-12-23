@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"strings"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -20,39 +20,21 @@ type routedStackLeaf struct {
 // Keep the backend's syntax tree intact. Only detached leaf properties are
 // converted to the local resolver's intrinsic representation.
 func planRoutedStack(template string) (string, []routedStackLeaf, error) {
-	hint := strings.Contains(template, routedLoggingType)
-	if !hint && !strings.Contains(template, "\\") {
+	doc, err := routedStackTree(template, routedLoggingType, routedLoggingType)
+	if err != nil {
+		return "", nil, err
+	}
+	if doc == nil {
 		return template, nil, nil
-	}
-	if len(template) > stackIntrinsicStringBytes {
-		if !hint {
-			return template, nil, nil
-		}
-		return "", nil, errors.New("routed stack exceeds the template byte limit")
-	}
-	decoder := yaml.NewDecoder(strings.NewReader(template))
-	var doc, extra yaml.Node
-	if decoder.Decode(&doc) != nil || len(doc.Content) != 1 || decoder.Decode(&extra) != io.EOF {
-		if !hint {
-			return template, nil, nil
-		}
-		return "", nil, errors.New("expected one valid routed stack template")
 	}
 	root := doc.Content[0]
-	if !routedStackHasLoggingType(root) {
-		return template, nil, nil
-	}
-	nodes := 0
-	if !validRoutedStackTree(root, 1, &nodes) {
-		return "", nil, errors.New("routed stack contains invalid, duplicate, aliased or oversized nodes")
-	}
 	sections := routedStackFields(root)
 	resources := sections["Resources"]
 	entries := routedStackFields(resources)
 	removed := map[string]bool{}
 	for id, node := range entries {
 		fields := routedStackFields(node)
-		if fields == nil && routedStackHasLoggingType(node) {
+		if fields == nil && routedStackHasType(node, routedLoggingType) {
 			return "", nil, errors.New("expected a direct routed logging resource declaration")
 		}
 		kind := fields["Type"]
@@ -61,7 +43,7 @@ func planRoutedStack(template string) (string, []routedStackLeaf, error) {
 		}
 	}
 	if len(removed) == 0 {
-		if entries == nil && routedStackHasLoggingType(resources) {
+		if entries == nil && routedStackHasType(resources, routedLoggingType) {
 			return "", nil, errors.New("invalid routed logging resource declaration")
 		}
 		return template, nil, nil
@@ -117,30 +99,66 @@ func planRoutedStack(template string) (string, []routedStackLeaf, error) {
 	if routedStackReferencesLeaf(root, "", removed) {
 		return "", nil, errors.New("routed stack cannot transform or refer to a delegated logging resource")
 	}
-	remaining, err := routedStackEncode(template, &doc, removed)
+	remaining, err := routedStackEncode(template, doc, removed)
 	if err != nil || len(remaining) > stackIntrinsicStringBytes {
 		return "", nil, errors.New("could not preserve a bounded backend template")
 	}
 	return remaining, leaves, nil
 }
 
-// Quoted YAML and JSON can spell the type with escapes. Never expand
-// aliases while identifying a candidate for validation.
-func routedStackHasLoggingType(n *yaml.Node) bool {
+// routedStackTree reads a template for one resource provider, which owns resources of
+// a type with a value in them. Quoted YAML and JSON can spell both with escapes, and a
+// description can contain them, so the tree decides. Only a text that is no tree, or
+// too long for one, is judged by its letters. The result is nil if the provider has
+// nothing to do.
+func routedStackTree(template, kind, value string) (*yaml.Node, error) {
+	err := errors.New("the template is too long")
+	var doc *yaml.Node
+	if len(template) <= stackIntrinsicStringBytes {
+		doc, err = provision.Document([]byte(template))
+	}
+	if err != nil {
+		if strings.Contains(template, kind) && strings.Contains(template, value) {
+			return nil, errors.New("expected one valid routed template within the byte limit")
+		}
+		return nil, nil
+	}
+	root := doc.Content[0]
+	if !routedStackHasType(root, kind) || !routedStackAny(root, "", func(_ string, n *yaml.Node) bool { return n.Value == value }) {
+		return nil, nil
+	}
+	nodes := 0
+	if !validRoutedStackTree(root, 1, &nodes) {
+		return nil, errors.New("routed stack contains invalid, duplicate, aliased or oversized nodes")
+	}
+	return doc, nil
+}
+
+// routedStackAny reports whether a node of the tree meets a condition. key is the one
+// that the node is the value of, or empty. It never expands an alias.
+func routedStackAny(n *yaml.Node, key string, meets func(key string, n *yaml.Node) bool) bool {
 	if n == nil {
 		return false
 	}
+	if meets(key, n) {
+		return true
+	}
 	for i, child := range n.Content {
-		if n.Kind == yaml.MappingNode && i%2 == 1 && n.Content[i-1].Value == "Type" {
-			if child.Value == routedLoggingType || (child.Alias != nil && child.Alias.Value == routedLoggingType) {
-				return true
-			}
+		name := ""
+		if n.Kind == yaml.MappingNode && i%2 == 1 {
+			name = n.Content[i-1].Value
 		}
-		if routedStackHasLoggingType(child) {
+		if routedStackAny(child, name, meets) {
 			return true
 		}
 	}
 	return false
+}
+
+func routedStackHasType(n *yaml.Node, kind string) bool {
+	return routedStackAny(n, "", func(key string, n *yaml.Node) bool {
+		return key == "Type" && (n.Value == kind || n.Alias != nil && n.Alias.Value == kind)
+	})
 }
 
 func routedStackFields(n *yaml.Node) map[string]*yaml.Node {

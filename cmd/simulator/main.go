@@ -69,6 +69,11 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		delegationFile = v
 		return nil
 	})
+	var layerArchives []string
+	flags.Func("aws-lambda-layer", "Local zip file for a Lambda layer version the AWS Emulator lacks (layer version ARN=path, repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { layerArchives = append(layerArchives, v); return nil })
+	var metadataCAs []string
+	flags.Func("aws-saml-metadata-ca", "CA file that certifies the MetadataURL of a SAML provider on a numeric loopback address; it may appear after the start (repeatable; requires --aws-route cognito.federation=tenka or a policy that lets tenka expose cognito.federation)", func(v string) error { metadataCAs = append(metadataCAs, v); return nil })
+	var provisionTypes []string
 	printDelegation := flags.Bool("print-aws-delegation", false, "Print the owners resolved from --aws-delegation-policy and exit")
 	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
 	childFD := flags.Int("codebuild-child-worker-fd", 0, "Second inherited worker socket for one level of IAM-authorized child builds")
@@ -140,6 +145,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		if routeFlags, err = aws.DelegationRoutes(policy); err != nil {
 			return err
 		}
+		if provisionTypes, err = aws.DelegationTypes(policy); err != nil {
+			return err
+		}
 		if *printDelegation {
 			if err := aws.CheckServiceRoutes(routeFlags); err != nil {
 				return err
@@ -209,6 +217,15 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	if routes != nil {
 		defer routes.Close()
+	}
+	if err := routes.ConfigureProvisioning(provisionTypes, layerArchives); err != nil {
+		return err
+	}
+	if err := routes.ConfigureFederation(metadataCAs); err != nil {
+		return err
+	}
+	if err := routes.RestorePools(); err != nil {
+		return err
 	}
 	var launchWizard *catalog.LaunchWizardCatalog
 	if *launchWizardFile != "" {

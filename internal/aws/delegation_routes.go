@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/delegation"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
 // Optional routes and the owner that implements each. The names equal the
@@ -18,6 +19,7 @@ import (
 var routeFeatures = map[string]delegation.Owner{
 	"browser.endpoints":        delegation.AWS,
 	"cloudfront.viewers":       delegation.AWS,
+	"cognito.federation":       delegation.Tenka,
 	"sts.assumed-roles":        delegation.AWS,
 	"cloudformation.resources": delegation.Tenka,
 	"wafv2.cloudfront":         delegation.Tenka,
@@ -109,10 +111,11 @@ func DelegationRoutes(p *delegation.Policy) ([]string, error) {
 	var routes []string
 	for _, row := range rows {
 		switch {
-		case row.Action == delegation.Provision && row.Owner != stacks:
-			// The owner of a stack creates every resource in it. The optional
-			// routes that move single resources have their own expose rows.
-			return nil, fmt.Errorf("%s serves cloudformation and cannot leave %s to %s", stacks, row.Resource, row.Owner)
+		case row.Action == delegation.Provision && row.Owner != stacks && (row.Owner != delegation.Tenka || !slices.Contains(provision.Types, row.Resource)):
+			// The owner of a stack creates every resource in it, except the
+			// types Tenka can prepare for the AWS Emulator. The optional routes
+			// that move single resources have their own expose rows.
+			return nil, fmt.Errorf("%s serves cloudformation and cannot leave %s to %s. Tenka can provision %s", stacks, row.Resource, row.Owner, strings.Join(provision.Types, ", "))
 		case row.Action == delegation.Expose, row.Action == delegation.Serve && !strings.Contains(row.Resource, ":"):
 			routes = append(routes, row.Resource+"="+routeBackends[row.Owner])
 		}
@@ -127,6 +130,26 @@ func DelegationRoutes(p *delegation.Policy) ([]string, error) {
 		}
 	}
 	return routes, nil
+}
+
+// DelegationTypes returns the resource types Tenka provisions in stacks that
+// the AWS Emulator owns.
+func DelegationTypes(p *delegation.Policy) ([]string, error) {
+	stacks, err := p.Serve("cloudformation")
+	if err != nil || stacks == delegation.Tenka {
+		return nil, err
+	}
+	var types []string
+	for _, kind := range provision.Types {
+		owner, err := p.Provision(kind)
+		if err != nil {
+			return nil, err
+		}
+		if owner == delegation.Tenka {
+			types = append(types, kind)
+		}
+	}
+	return types, nil
 }
 
 // A group has one alternative owner: the AWS Emulator, while its service

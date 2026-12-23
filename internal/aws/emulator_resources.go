@@ -119,7 +119,7 @@ func (r *ServiceRoutes) ServeEmulatorResources(w http.ResponseWriter, req *http.
 	}
 	items, truncated, err := r.readList(ctx, service, region, signed)
 	switch {
-	case errors.Is(err, errStacksBusy):
+	case errors.Is(err, errInUse):
 		resourceError(w, http.StatusServiceUnavailable, "Another request is using these resources. Try again later.")
 	case err != nil:
 		resourceError(w, http.StatusBadGateway, resourceFailure(err))
@@ -129,12 +129,22 @@ func (r *ServiceRoutes) ServeEmulatorResources(w http.ResponseWriter, req *http.
 }
 
 // readList reads the whole list before the caller answers, so that a console
-// that reads slowly never holds the lock of the composite stacks.
+// that reads slowly never holds up a change.
 func (r *ServiceRoutes) readList(ctx context.Context, service, region, signed string) ([]resourceItem, bool, error) {
 	composite := service == "cloudformation" && r.stacks != nil
-	if composite {
-		// A call that changes a composite stack holds the lock to its end.
-		release, err := r.stacks.readForList(ctx)
+	// A call that changes a composite stack or a user pool holds its lock to its end.
+	var changes *gate
+	switch {
+	case composite:
+		changes = &r.stacks.mu
+	case service == "cognito-idp":
+		changes = &r.emulator.pools
+	}
+	if changes != nil {
+		release, err := changes.read(ctx)
+		if errors.Is(err, context.DeadlineExceeded) {
+			return nil, false, errInUse // Nothing else means that somebody has the lock.
+		}
 		if err != nil {
 			return nil, false, err
 		}
@@ -152,23 +162,6 @@ func (r *ServiceRoutes) readList(ctx context.Context, service, region, signed st
 	return items, truncated, err
 }
 
-// readForList locks the stacks against changes. It gives up when ctx ends,
-// which a plain RLock cannot do. Only a wait up to the deadline means that
-// somebody else is using the stacks.
-func (rs *routedStacks) readForList(ctx context.Context) (release func(), err error) {
-	for !rs.mu.TryRLock() {
-		select {
-		case <-ctx.Done():
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				return nil, errStacksBusy
-			}
-			return nil, ctx.Err()
-		case <-time.After(10 * time.Millisecond):
-		}
-	}
-	return rs.mu.RUnlock, nil
-}
-
 // withhold replaces the status of each stack of which Tenka still has to make
 // or remove a part. The AWS Emulator knows only its own part, and would report
 // that one as complete. A create with a lost result left no ID, so only its
@@ -177,7 +170,7 @@ func (rs *routedStacks) withhold(region string, stacks []resourceItem) {
 	for _, p := range rs.plans {
 		for _, stack := range stacks {
 			same := stack["id"] == p.id || p.id == "" && stack["name"] == p.name
-			if p.region == region && same && (p.failed || p.created == "") {
+			if p.region == region && same && !p.complete() {
 				stack["status"] = "INCOMPLETE"
 			}
 		}
@@ -354,7 +347,7 @@ func (e resourceRefusal) Error() string {
 }
 
 var (
-	errStacksBusy     = errors.New("a composite stack is changing")
+	errInUse          = errors.New("another request uses these resources")
 	errNoResourceList = errors.New("the AWS Emulator answered without a list")
 	errOtherResource  = errors.New("the AWS Emulator did not describe the resources that it listed")
 )
