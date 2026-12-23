@@ -339,3 +339,25 @@ test("a refused metric goes to Tenka, which decides about its namespace", async 
   }
   assert.equal(sent.length, 2);
 });
+
+test("a refused metric of the runtime's own AWS SDK goes to Tenka too", () => {
+  const refusal = {outcome: "answered", status: 403, body: JSON.stringify({__type: "AccessDenied", message: "User: x is not authorized to perform: cloudwatch:PutMetricData because no identity-based policy allows the cloudwatch:PutMetricData action"}), errorType: null, requestId: "r1", blobs: []};
+  objects.set("hosts.json", Buffer.from('["monitoring.us-east-1.amazonaws.com"]').toString("base64"));
+  let first = refusal, asked = 0;
+  globalThis.__lambdaRuntime = Object.freeze({awsCall(service, ...request) {
+    if (!["cloudwatch", "logs"].includes(service)) return JSON.stringify(awsCall(service, ...request));
+    asked++;
+    return JSON.stringify(first);
+  }});
+  delete require.cache[require.resolve(path)];
+  require(path);
+  const put = (service = "cloudwatch", ...rest) => JSON.parse(globalThis.__lambdaRuntime.awsCall(service, "PutMetricData", "us-east-1", '{"Namespace":"App"}', ...rest));
+  tenka = (message, reply) => reply({status: 200, body: Buffer.from("{}").toString("base64")});
+  assert.deepEqual(put(), {...refusal, status: 200, body: "{}"});
+  assert.deepEqual([asked, sent.length, sent[0].url, text(sent[0]), sent[0].headers], [1, 1, "https://monitoring.us-east-1.amazonaws.com/", '{"Namespace":"App"}', [["content-type", "application/x-amz-json-1.0"], ["x-amz-target", "GraniteServiceVersion20100801.PutMetricData"]]]);
+  tenka = (message, reply) => reply({refused: "failed", detail: "no"});
+  assert.deepEqual(put(), refusal); // The function sees the first answer.
+  for (const other of [["logs"], ["cloudwatch", "{}"], ["cloudwatch", "", "https://a.example"]]) assert.deepEqual(put(...other), refusal);
+  for (first of [{...refusal, status: 200, body: "{}"}, {...refusal, body: '{"message":"other"}'}, {outcome: "not_made", detail: "x"}]) assert.deepEqual(put(), first);
+  assert.equal(sent.length, 2);
+});

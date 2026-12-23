@@ -56,6 +56,20 @@ const refuse = detail => ({refused: "failed", detail: `TenkaCloud Simulator: ${d
 // that timers still run, and grow, so that a slow host does not use up the calls.
 const pending = new Map();
 let waiting = false, active = 0;
+// Returns false before Tenka creates the queue, which it does for the first reply.
+function receive(WaitTimeSeconds) {
+  const batch = call("sqs", "ReceiveMessage", {QueueUrl: connect().replies, MaxNumberOfMessages: 10, WaitTimeSeconds});
+  for (const {Body} of batch?.Messages ?? []) {
+    const {id, stored, ...answer} = JSON.parse(Body);
+    const request = pending.get(id);
+    if (!request) continue;
+    active = Date.now();
+    pending.delete(id);
+    const body = stored ? read(`${connect().folder}/${id}/response`) : answer.body ?? "";
+    request.settle(body === undefined ? refuse("cannot read the response body") : {...answer, body});
+  }
+  return batch !== undefined;
+}
 async function wait() {
   if (waiting) return;
   waiting = true;
@@ -69,18 +83,7 @@ async function wait() {
     }
     if (pending.size === 0) break;
     try {
-      const WaitTimeSeconds = Math.min(5, 1 + Math.floor((Date.now() - active) / 5_000));
-      const batch = call("sqs", "ReceiveMessage", {QueueUrl: connect().replies, MaxNumberOfMessages: 10, WaitTimeSeconds});
-      delay = batch ? 0 : Math.min(5_000, delay * 2 || 10); // Tenka creates the queue for the first reply.
-      for (const {Body} of batch?.Messages ?? []) {
-        const {id, stored, ...answer} = JSON.parse(Body);
-        const request = pending.get(id);
-        if (!request) continue;
-        active = Date.now();
-        pending.delete(id);
-        const body = stored ? read(`${connect().folder}/${id}/response`) : answer.body ?? "";
-        request.settle(body === undefined ? refuse("cannot read the response body") : {...answer, body});
-      }
+      delay = receive(Math.min(5, 1 + Math.floor((Date.now() - active) / 5_000))) ? 0 : Math.min(5_000, delay * 2 || 10);
     } catch (error) {
       for (const {settle} of pending.values()) settle(refuse(error.message));
       pending.clear();
@@ -97,6 +100,16 @@ async function send(url, method, headers, body, stopped) {
     if (!signature.includes(`Credential=${accessKey}/`)) return refuse("this service accepts only the credentials of the function's own role");
     headers = headers.filter(([name]) => ["content-type", "x-amz-target"].includes(name.toLowerCase()));
   }
+  const id = post(url, method, headers, body);
+  if (id.refused) return id;
+  return new Promise(settle => {
+    pending.set(id, {stopped, end: active + patience, settle});
+    wait();
+  });
+}
+
+// Hands a request to Tenka and returns its ID, or a refusal.
+function post(url, method, headers, body) {
   if (body.length > bodyLimit) return refuse("a request body can have at most 6 MiB");
   const {Bucket, folder, requests} = connect();
   const id = random();
@@ -107,17 +120,14 @@ async function send(url, method, headers, body, stopped) {
   }
   if (!call("sqs", "SendMessage", {QueueUrl: requests, MessageBody: JSON.stringify(request)})) return refuse("the request was not accepted. Its headers may be too large");
   active = Date.now();
-  return new Promise(settle => {
-    pending.set(id, {stopped, end: active + patience, settle});
-    wait();
-  });
+  return id;
 }
 
 // https.request sends synchronously when a request ends. Hold the request back
 // until its answer is here, so that timers and other requests keep running.
 // fetch sends its requests this way too.
 const answers = new Map();
-globalThis.__lambdaRuntime = {...runtime, httpSend(method, url, headers, body) {
+globalThis.__lambdaRuntime = {...runtime, awsCall: repeatCall, httpSend(method, url, headers, body) {
   const id = JSON.parse(headers).find(([name]) => name === marker)?.[1];
   if (!answers.has(id)) return runtime.httpSend(method, url, headers, body);
   const answer = answers.get(id);
@@ -134,6 +144,33 @@ async function repeat(url, method, headers, body, stopped) {
   if (![400, 403].includes(first.status) || !lacking.test(Buffer.from(first.body, "base64").toString())) return first;
   const second = await exchange(url, method, headers, body, stopped);
   return second.refused ? first : second;
+}
+
+// The clients of the runtime's own AWS SDK take their answers from awsCall, which
+// returns at once. The function therefore waits here, and its timers do too. A
+// client with its own credentials or endpoint does not act as the role.
+function repeatCall(service, operation, area, text, credentials, endpoint) {
+  const first = runtime.awsCall(service, operation, area, text, credentials, endpoint);
+  if (service !== "cloudwatch" || credentials || endpoint) return first;
+  try {
+    const refusal = JSON.parse(first), url = `https://monitoring.${area}.amazonaws.com/`;
+    if (![400, 403].includes(refusal.status) || !lacking.test(refusal.body) || !served(new URL(url))) return first;
+    const id = post(url, "POST", [["content-type", "application/x-amz-json-1.0"], ["x-amz-target", `GraniteServiceVersion20100801.${operation}`]], Buffer.from(text));
+    if (id.refused) return first;
+    let second;
+    const end = Date.now() + 10_000;
+    pending.set(id, {stopped: () => false, end, settle: answer => { second = answer; }});
+    for (let pause = 10; !second && Date.now() < end;) {
+      if (receive(1)) continue;
+      for (const until = Date.now() + pause; Date.now() < until;); // Nothing else waits without the event loop.
+      pause = Math.min(500, pause * 2);
+    }
+    pending.delete(id);
+    if (second?.status !== 200) return first;
+    return JSON.stringify({...refusal, status: 200, body: Buffer.from(second.body, "base64").toString() || "{}"});
+  } catch {
+    return first; // The function sees why the emulator refused the request.
+  }
 }
 
 const {prototype} = https.ClientRequest;
