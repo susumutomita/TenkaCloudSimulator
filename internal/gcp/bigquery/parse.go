@@ -251,7 +251,7 @@ func (p *parser) quoted(at int) {
 				digits, base, start = 3, 8, i
 			}
 			code, err := strconv.ParseUint(text[min(start, len(text)):min(start+digits, len(text))], base, 32)
-			if err != nil || start+digits > len(text) || !utf8.ValidRune(rune(code)) {
+			if err != nil || start+digits > len(text) || code > utf8.MaxRune || !utf8.ValidRune(rune(code)) {
 				p.fail(i-1, "Illegal escape sequence")
 				return
 			}
