@@ -17,6 +17,17 @@ type swfTimer struct {
 }
 
 func (x *swfExec) timers(tx *sql.Tx) ([]*swfTimer, error) {
+	a, err := x.upcoming(tx)
+	if err != nil {
+		return nil, err
+	}
+	if a != nil {
+		return a.timers, nil
+	}
+	return x.readTimers(tx)
+}
+
+func (x *swfExec) readTimers(tx *sql.Tx) ([]*swfTimer, error) {
 	rows, err := tx.Query(`SELECT timer_id, started_event, fire_ms FROM swf_timers WHERE region=? AND domain=? AND run_id=? ORDER BY fire_ms, started_event`, x.region, x.domain, x.runID)
 	if err != nil {
 		return nil, err
@@ -124,6 +135,9 @@ func (x *swfExec) finish(tx *sql.Tx, ts int64, status string, attrs map[string]a
 		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE region=? AND domain=? AND run_id=?`, x.region, x.domain, x.runID); err != nil {
 			return err
 		}
+	}
+	if x.agenda != nil {
+		x.agenda = &swfAgenda{}
 	}
 	if x.retentionMs == 0 {
 		x.gone = true

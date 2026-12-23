@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS swf_executions(
 	PRIMARY KEY(region, domain, run_id),
 	FOREIGN KEY(region, domain) REFERENCES swf_domains(region, name) ON DELETE CASCADE);
 CREATE UNIQUE INDEX IF NOT EXISTS swf_open_workflow ON swf_executions(region, domain, workflow_id) WHERE status='OPEN';
-CREATE INDEX IF NOT EXISTS swf_deadlines ON swf_executions(region, domain, deadline_ms) WHERE status='OPEN';
+DROP INDEX IF EXISTS swf_deadlines;
+CREATE INDEX IF NOT EXISTS swf_due ON swf_executions(region, domain, deadline_ms, run_id) WHERE status='OPEN';
 CREATE TABLE IF NOT EXISTS swf_events(
 	region TEXT NOT NULL, domain TEXT NOT NULL, run_id TEXT NOT NULL, event_id INTEGER NOT NULL,
 	ts_ms INTEGER NOT NULL, type TEXT NOT NULL, attr_key TEXT NOT NULL, attrs TEXT NOT NULL,
@@ -56,6 +57,8 @@ CREATE TABLE IF NOT EXISTS swf_tasks(
 	to_start TEXT NOT NULL, to_close TEXT NOT NULL, start_to_close TEXT NOT NULL, heartbeat TEXT NOT NULL,
 	FOREIGN KEY(region, domain, run_id) REFERENCES swf_executions(region, domain, run_id) ON DELETE CASCADE);
 CREATE INDEX IF NOT EXISTS swf_task_queue ON swf_tasks(region, domain, kind, task_list, started_event, priority DESC, seq);
+CREATE INDEX IF NOT EXISTS swf_task_run ON swf_tasks(region, domain, run_id, seq);
+CREATE INDEX IF NOT EXISTS swf_task_seq ON swf_tasks(seq);
 CREATE TABLE IF NOT EXISTS swf_timers(
 	region TEXT NOT NULL, domain TEXT NOT NULL, run_id TEXT NOT NULL, timer_id TEXT NOT NULL,
 	started_event INTEGER NOT NULL, fire_ms INTEGER NOT NULL,
