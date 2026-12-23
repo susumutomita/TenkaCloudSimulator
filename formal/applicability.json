@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "b29c51625a2b18d6decde3dc21d8ac764ae9dffd",
+  "base_sha": "dd6d813e4d22509d7c7e388826259b971e14c52a",
   "changes": [
     {
       "path": "internal/aws/emulator_resources_test.go",
