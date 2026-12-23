@@ -1347,6 +1347,32 @@
       ]
     },
     {
+      "path": "internal/aws/provision_deployment_test.go",
+      "sha256": "92ca81ed09a589fda1af18651a94dba13136cee1c72bb1c1fd63e325bfcb50e1",
+      "disposition": "modeled",
+      "reason": "Reads the record of the test server under its lock. The behavior under test is the same.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/provision_paths_test.go",
       "sha256": "df90bb5f71f053ff84c4c42b505cbbca11d012d0f2a95356d31828099d2caae2",
       "disposition": "modeled",
