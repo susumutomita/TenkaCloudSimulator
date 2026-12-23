@@ -1,19 +1,97 @@
 {
   "version": 1,
-  "base_sha": "636450eb5edf0aa12ad96cb1e5af00489a3afc8d",
+  "base_sha": "49e63e3def619f764e828a66dac3fa9b6d524348",
   "changes": [
     {
-      "path": "internal/server/server_poisoned_state_test.go",
-      "sha256": "5f2c8a97c5dab87f534a103fd39408e67f0d9eaf25b5464b7e518efbf0296691",
-      "disposition": "test-support",
-      "reason": "The foreign-object sweep checks its tables in parallel subtests instead of one after another. Every table, every assertion and the minimum number of refusals are unchanged.",
+      "path": ".github/workflows/ci.yml",
+      "sha256": "dee61b1408f27e48260148fcf38f56706999e97fcc231d47b6a4a5a273291aaf",
+      "disposition": "formal-infrastructure",
+      "reason": "Adds a job to manual runs that starts the end-to-end scripts no other step starts. No required job changes.",
       "models": []
     },
     {
-      "path": "test/e2e/console_language.py",
-      "sha256": "074c4583204b18700a80f3c23e5b8baf9b6bf1f14d92cd37c45d3b5527c802a6",
+      "path": ".gitignore",
+      "sha256": "a853cd6913e4d42282ce5c7dce2cddea6e15f35322d58e5227cdb074ad9c5ce4",
+      "disposition": "build-metadata",
+      "reason": "Ignores the output files of the new script runner.",
+      "models": []
+    },
+    {
+      "path": "docs/ci.md",
+      "sha256": "bfc353ed0616f9605708d7d124ac5f8cc3e7c869c077610902ee0c5843299540",
+      "disposition": "documentation",
+      "reason": "Describes the new job of manual runs and how to run one script.",
+      "models": []
+    },
+    {
+      "path": "internal/aws/aurora_data_secret_test.go",
+      "sha256": "0b1d217a25feda809ce78d138a782cda18b1acb54b9cf001a41f917e2391d97c",
+      "disposition": "modeled",
+      "reason": "Test only. The wrong secret ARN ends in a digit that a generated suffix never has; before, one suffix in 32 already ended in the letter used. No product behaviour changes.",
+      "models": [
+        {
+          "id": "AuroraClusterData",
+          "properties": [
+            "AuthorizationGate",
+            "RefusalFrame",
+            "PeerFrame",
+            "DataGate",
+            "DeleteGate",
+            "DataWithCluster",
+            "SnapshotGate",
+            "LegacyStays",
+            "InstanceBound"
+          ],
+          "limits": "The finite model checks authorization before mutation, atomic refusals, Region isolation, the Data API preconditions, deleting a cluster only without instances, SQL data removed with its cluster, snapshots of available clusters, records of an earlier release that are never promoted, and the instance bound. It abstracts the HTTP wire, SQLite, the SQL grammar, secrets and the console, which are exercised by the Go tests, the SDK fixtures and the console unit test; it is not a proof of the implementation."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/catalog/codeguruprofiler_profiles_test.go",
+      "sha256": "82a3fd8eb9a1e3d2c946348a3a42f7cc47638a9e20c7473fc18b422b00a90868",
+      "disposition": "modeled",
+      "reason": "Test only. The altered page token always differs from the real one; before, a token that ended in the letter a was altered back to itself. No product behaviour changes.",
+      "models": [
+        {
+          "id": "CodeGuruProfilerAggregates",
+          "properties": [
+            "RefusedPostFrame",
+            "TokenOnce",
+            "DeleteCascade",
+            "PeerFrame",
+            "RetainedRead",
+            "DeniedRead"
+          ],
+          "limits": "The finite model checks that refused posts change nothing, that a profile token stores a profile at most once while it is held, that deleting a group removes its aggregates and token, that a post in one Region leaves the other unchanged, and that reads sum only retained aggregates and disclose nothing when denied. It abstracts call-graph merging, the three aggregation periods, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/codeguruprofiler_profiles_test.go and the boto3 script test/e2e/codeguruprofiler_agent.py."
+        }
+      ]
+    },
+    {
+      "path": "test/ci/release_pipeline.py",
+      "sha256": "e0fc8895b18acde5be345b251bd78e9c84556915fbbe9a51eb8a4e76647d22db",
       "disposition": "test-support",
-      "reason": "Browser test only. It waits until the Services and provider buttons are enabled before it sends a key press. No assertion is removed or weakened.",
+      "reason": "Checks that every end-to-end script is started by CI or explained, and that the runner reports failures and scripts that do not end.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/application_autoscaling_console.py",
+      "sha256": "cf5560e48278ec1d74df3ecf7d1c7f6c7346279560ce44063dc6234209b6d2d5",
+      "disposition": "test-support",
+      "reason": "Browser test only. It no longer removes its route while requests are in flight, which made Playwright answer one request twice.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/service_scripts.py",
+      "sha256": "caa2927c42c9f00eccddc7f509ae7c27eb204a6a5b2f96525264da2789b024f2",
+      "disposition": "test-support",
+      "reason": "New runner of existing end-to-end scripts. It changes no product code.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/test_cloudwatch_monitoring_reference.py",
+      "sha256": "24a3dcc2a915927f09af673ffa37aae3ff3562c6b55a1dbe223435f33e105fb7",
+      "disposition": "test-support",
+      "reason": "Adds an entry point, so that these unit tests can be started. The tests are unchanged.",
       "models": []
     }
   ]
