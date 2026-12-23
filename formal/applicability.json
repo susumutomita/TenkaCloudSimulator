@@ -32,9 +32,9 @@
     },
     {
       "path": "internal/aws/emulator_resources.go",
-      "sha256": "b93564f8f555d213c688a3fad8f7b6a3ed645b882b36e56a0b5c7d065d3e0c23",
+      "sha256": "dc08d02eb0a6721f46d4e3cf73b5c3dd04072dc8cc4a338a72ced1e59664cbe9",
       "disposition": "modeled",
-      "reason": "Reads lists from the AWS Emulator, only for a service that the delegation gives to it, as before. A list ends with an error if the ID of a stack or user pool, or the ARN of a build project, state machine or log group, does not fit its resource, if two stacks have the same name, or if an XML list holds something that is no row. It waits for a composite stack that another request uses no longer than its time limit, and answers after it has released the lock. A stack whose create has no known result is INCOMPLETE.",
+      "reason": "Reads lists from the AWS Emulator, only for a service that the delegation gives to it, as before. A list ends with an error if the ID of a stack or user pool, or the ARN of a build project, state machine or log group, does not fit its resource, has a name of a form that AWS does not document, if two stacks have the same name, or if an XML list is not one document that holds only rows. It waits for a composite stack that another request uses no longer than its time limit, and answers after it has released the lock. A stack whose create has no known result is INCOMPLETE.",
       "models": [
         {
           "id": "AWSServiceRouting",
@@ -52,7 +52,7 @@
     },
     {
       "path": "internal/aws/emulator_resources_test.go",
-      "sha256": "4658b867b1ae1c21776d19ee622caaefd961f89d20f28fd7166d20053f94ecca",
+      "sha256": "04c04b3e9c69223a6afbd9e8620632332624c488c0943d04c93ebb5c852cd166",
       "disposition": "modeled",
       "reason": "Tests the identity of a resource in two Regions, the limits of a list, the wait for a stack in use, a request that has ended and a create without a known result.",
       "models": [
