@@ -46,8 +46,14 @@ function base64(text) {
   if (rest > 0) digits = digits.slice(0, -1) + (rest === 1 ? "" : digits64[digits64.indexOf(digits.at(-1)) & (rest === 2 ? 0x30 : 0x3c)]);
   return Buffer.from(digits, "base64");
 }
+// The runtime also reads lone surrogates and "ascii" in another way.
+function textBytes(text, encoding) {
+  if (/^base64(url)?$/i.test(encoding)) return base64(text);
+  if (/^ascii$/i.test(encoding)) return Buffer.from(text, "latin1");
+  return Buffer.from(typeof encoding !== "string" || /^(utf-?8|buffer)$/i.test(encoding) ? text.toWellFormed() : text, encoding === "buffer" ? "utf8" : encoding);
+}
 function binary(value, name, encoding) {
-  if (typeof value === "string") return /^base64(url)?$/i.test(encoding) ? base64(value) : Buffer.from(value, encoding === "buffer" ? "utf8" : encoding);
+  if (typeof value === "string") return textBytes(value, encoding);
   if (isArrayBuffer(value)) return Buffer.from(new Uint8Array(value));
   if (!ArrayBuffer.isView(value)) throw wrongType(name, `of type string or ${buffers}`, value);
   return bytes(value);

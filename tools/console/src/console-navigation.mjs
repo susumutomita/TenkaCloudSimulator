@@ -159,7 +159,7 @@ export function serviceAvailable(id, capabilities) {
   if (id === 'elasticloadbalancing') return elbAvailable(capabilities);
   if (id === 'autoscaling-plans') return scalingPlansAvailable(capabilities);
   if (id === 'route53') return route53ConsoleAdvertised(capabilities);
-  if (id === 'cognito-idp') return cognitoPasswordAvailable(capabilities);
+  if (id === 'cognito-idp') return cognitoPasswordAvailable(capabilities) || capabilities.emulatorResources?.[id] === 'all';
   if (id === 'support') return supportAdvertised(capabilities);
   if (id === 'cloudwatch') {
     const scope = capabilities.services?.cloudwatch;

@@ -63,7 +63,10 @@ test("encodes text into a buffer like Node.js", () => {
     assert.throws(() => encoder.encodeInto(source, new Uint8Array(4)), TypeError);
     assert.throws(() => native.encodeInto.call(encoder, source, new Uint8Array(4)), TypeError);
   }
-  for (const destination of [[], new Uint16Array(4), new ArrayBuffer(4), undefined]) assert.throws(() => encoder.encodeInto("x", destination), TypeError);
+  for (const destination of [[], {}, new Uint16Array(4), new ArrayBuffer(4), undefined]) assert.throws(() => encoder.encodeInto("x", destination), TypeError);
+  const foreign = runInNewContext("new Uint8Array(8)");
+  assert.deepEqual({...encoder.encodeInto("Hi", foreign)}, {read: 2, written: 2});
+  assert.deepEqual([...foreign.subarray(0, 3)], [72, 105, 0]);
 });
 
 test("aborts after a timeout", async () => {
@@ -260,6 +263,12 @@ test("discards an unheard combined signal of a live source", async () => {
   };
   heard("listener", (signal, listener) => signal.addEventListener("abort", listener));
   heard("onabort", (signal, listener) => { signal.onabort = listener; });
+  // A removal counts, whatever the signal in its options says.
+  heard("removed with options", (signal, listener) => {
+    signal.addEventListener("abort", listener);
+    signal.removeEventListener("abort", listener, {signal: AbortSignal.abort()});
+    dropped.push(new WeakRef(signal));
+  });
   heard("removed", (signal, listener) => {
     signal.addEventListener("abort", listener);
     signal.removeEventListener("abort", listener);
@@ -271,9 +280,58 @@ test("discards an unheard combined signal of a live source", async () => {
   }
   assert.deepEqual(dropped.map(ref => ref.deref()).filter(Boolean), []);
   assert.equal(getEventListeners(source.signal, "abort").length, 1);
+  // A source that no combined signal follows any more is not listened to.
+  const alone = new AbortController();
+  AbortSignal.any([alone.signal]);
+  for (let turn = 0; turn < 3; turn++) {
+    await sleep(1);
+    gc();
+  }
+  assert.equal(getEventListeners(alone.signal, "abort").length, 0);
   source.abort("late");
   assert.deepEqual(calls, ["listener", "onabort"]);
   assert.equal(getEventListeners(source.signal, "abort").length, 0);
+});
+
+test("collects what nothing else refers to like Node.js", async () => {
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc");
+  const collected = async refs => {
+    for (let turn = 0; turn < 8; turn++) {
+      await sleep(1);
+      gc();
+    }
+    return refs.map(ref => ref.deref() === undefined);
+  };
+  // Each case returns weak references and what stays referred to.
+  const cases = {
+    "a listened signal that is dropped with its source": any => {
+      const [source, listener] = [new AbortController().signal, () => {}];
+      const signal = any([source]);
+      signal.addEventListener("abort", listener);
+      return {refs: [signal, source, listener].map(one => new WeakRef(one))};
+    },
+    "a listener whose own signal has aborted": any => {
+      const [source, listener] = [new AbortController(), () => {}];
+      const signal = any([source.signal]);
+      signal.addEventListener("abort", listener, {signal: AbortSignal.abort()});
+      return {kept: source, refs: [signal, listener].map(one => new WeakRef(one))};
+    },
+    "a once listener of a signal that has fired": any => {
+      const [source, listener] = [new AbortController(), () => {}];
+      const signal = any([source.signal]);
+      signal.addEventListener("abort", listener, {once: true});
+      source.abort();
+      return {kept: signal, refs: [new WeakRef(listener)]};
+    },
+  };
+  for (const [name, make] of Object.entries(cases)) {
+    for (const any of [AbortSignal.any, native.any.bind(AbortSignal)]) {
+      const {kept, refs} = make(any);
+      assert.deepEqual(await collected(refs), refs.map(() => true), name);
+      assert.ok(kept !== null);
+    }
+  }
 });
 
 test("gives a controller without a reason the reason of Node.js", () => {
@@ -292,6 +350,39 @@ test("combines only signals", () => {
   }
   assert.throws(() => AbortSignal.any([{aborted: true, reason: 1}]), TypeError); // Node.js 22 accepts it.
   assert.equal(AbortSignal.any(new Set([AbortSignal.abort("set")])).reason, "set");
+});
+
+test("keeps the properties of a combined signal as Node.js has them", () => {
+  for (const any of [AbortSignal.any, native.any.bind(AbortSignal)]) {
+    const signal = any([new AbortController().signal]);
+    assert.throws(() => { signal.aborted = true; }, TypeError);
+    assert.throws(() => { signal.reason = "set"; }, TypeError);
+    assert.deepEqual([signal.aborted, signal.reason], [false, undefined]);
+    assert.equal(signal.throwIfAborted, any([]).throwIfAborted);
+    assert.throws(() => signal.throwIfAborted.call(AbortSignal.abort("other")), error => error === "other");
+    signal.throwIfAborted = () => "set";
+    assert.equal(signal.throwIfAborted(), "set");
+  }
+});
+
+test("reads the items of a sequence like Node.js", () => {
+  // The error and the number of reads of an iterator that gives these items and then throws.
+  const read = (any, items) => {
+    let [reads, closed] = [0, 0];
+    const next = () => {
+      if (reads === items.length) throw new Error(`read ${++reads}`);
+      return {value: items[reads++], done: false};
+    };
+    const result = outcome(() => any({[Symbol.iterator]: () => ({next, return: () => ({done: true, value: closed++})})}));
+    return [result, reads, closed];
+  };
+  const live = new AbortController().signal;
+  for (const items of [[1], [live, 1], [AbortSignal.abort("a"), null], [AbortSignal.abort("a")], []]) {
+    assert.deepEqual(read(AbortSignal.any, items), read(native.any.bind(AbortSignal), items), String(items.length));
+  }
+  for (const value of ["", 7, true, {[Symbol.iterator]: 1}]) {
+    assert.deepEqual(outcome(() => AbortSignal.any(value)), outcome(() => native.any.call(AbortSignal, value)), String(value));
+  }
 });
 
 test("follows a signal whose listeners stop the event", () => {

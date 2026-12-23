@@ -6791,20 +6791,28 @@
       ],
       "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model.",
       "source_scope": [
+        "internal/server/web/app.css",
         "internal/server/web/app.js",
-        "tools/console/src/catalog.jsx",
-        "tools/console/src/resource-group-members.jsx",
-        "tools/console/src/gcp-catalog.jsx",
-        "tools/console/src/main.jsx",
-        "tools/console/src/cloudwatch-metrics.jsx",
-        "tools/console/src/cloudwatch-metrics.mjs",
-        "tools/console/src/console-navigation.mjs",
-        "tools/console/src/organizations.mjs",
-        "tools/console/src/organizations.jsx",
+        "test/console/cloudwatch-metrics.test.mjs",
         "test/e2e/organizations_console.py",
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
-        "tools/console/src/conductor-group-report.jsx"
+        "tools/console/src/catalog.jsx",
+        "tools/console/src/cloudwatch-metrics.jsx",
+        "tools/console/src/cloudwatch-metrics.mjs",
+        "tools/console/src/conductor-group-report.jsx",
+        "tools/console/src/console-navigation.mjs",
+        "tools/console/src/emulator-resources.jsx",
+        "tools/console/src/emulator-resources.mjs",
+        "tools/console/src/gcp-catalog.jsx",
+        "tools/console/src/global-navigation.jsx",
+        "tools/console/src/main.jsx",
+        "tools/console/src/organizations.jsx",
+        "tools/console/src/organizations.mjs",
+        "tools/console/src/resource-group-members.jsx",
+        "tools/console/src/shield-subscription.jsx",
+        "tools/console/test/emulator-resources.test.mjs",
+        "tools/console/test/mounted-console.mjs"
       ],
       "mutants": [
         {
@@ -59882,37 +59890,40 @@
       "source_scope": [
         "cmd/simulator/main.go",
         "cmd/simulator/main_test.go",
+        "internal/aws/catalog/codebuild_builds.go",
+        "internal/aws/catalog/codebuild_logs.go",
+        "internal/aws/catalog/codebuild_node.go",
+        "internal/aws/catalog/codebuild_node_test.go",
+        "internal/aws/catalog/codebuild_project_reader.go",
+        "internal/aws/catalog/codebuild_session.go",
+        "internal/aws/catalog/codebuild_source.go",
+        "internal/aws/catalog/codebuild_source_test.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/codebuild_child.go",
+        "internal/aws/codebuild_delegated.go",
+        "internal/aws/codebuild_delegated_iam.go",
+        "internal/aws/codebuild_logs.go",
+        "internal/aws/codebuild_source.go",
+        "internal/aws/codebuild_worker.go",
+        "internal/aws/codebuild_worker_test.go",
+        "internal/aws/emulator_resources.go",
+        "internal/aws/emulator_resources_test.go",
         "internal/aws/service_routes.go",
         "internal/aws/service_routes_test.go",
         "internal/aws/sts_credentials.go",
         "internal/aws/sts_signature.go",
-        "internal/server/access.go",
-        "internal/server/access_sdk.go",
-        "internal/server/aws_routes_test.go",
-        "internal/server/sakura_provider.go",
-        "internal/server/server.go",
-        "internal/aws/catalog/codebuild_source.go",
-        "internal/aws/catalog/codebuild_source_test.go",
-        "internal/aws/codebuild_source.go",
-        "test/e2e/codebuild_service_routes.py",
-        "internal/aws/codebuild_worker.go",
-        "internal/aws/codebuild_worker_test.go",
-        "internal/aws/catalog/engine.go",
-        "internal/aws/catalog/codebuild_builds.go",
-        "internal/aws/catalog/codebuild_node.go",
-        "internal/aws/catalog/codebuild_node_test.go",
-        "tools/codebuild-node/launch.py",
-        "internal/aws/catalog/codebuild_session.go",
-        "internal/aws/catalog/codebuild_logs.go",
-        "internal/aws/catalog/codebuild_project_reader.go",
-        "internal/aws/codebuild_child.go",
-        "internal/aws/codebuild_delegated.go",
-        "internal/aws/codebuild_delegated_iam.go",
         "internal/aws/worker_dynamodb.go",
-        "internal/aws/codebuild_logs.go",
         "internal/aws/worker_s3.go",
         "internal/aws/worker_sdk.go",
         "internal/aws/worker_ssm.go",
+        "internal/server/access.go",
+        "internal/server/access_sdk.go",
+        "internal/server/aws_routes_test.go",
+        "internal/server/emulator_resources.go",
+        "internal/server/sakura_provider.go",
+        "internal/server/server.go",
+        "test/e2e/codebuild_service_routes.py",
+        "tools/codebuild-node/launch.py",
         "tools/codebuild-node/read.cjs"
       ],
       "mutants": [
@@ -60198,7 +60209,7 @@
       "id": "RoutedStackOwnership",
       "model": "formal/RoutedStackOwnership.tla",
       "config": "formal/RoutedStackOwnership.cfg",
-      "bounds": "One opted-in inline CREATE, two same-name stack and change generations, one composite delegated readiness and physical binding check, one edge policy, one external logging receipt, and four publication facets. Checks include an invalid version, name conflict, bad destination or output, later provider failure, and replacement or disappearance of a logging configuration. Snapshot membership checks both stack generations with symbolic uniqueness and readiness.",
+      "bounds": "One opted-in inline CREATE, two same-name stack and change generations, one composite delegated readiness and physical binding check, one edge policy, one external logging receipt, and four publication facets. Every read and the Put can stay without an answer, and such a Put can have stored its configuration or not. Checks include an invalid version, name conflict, bad destination or output, later provider failure, and replacement or disappearance of a logging configuration. Snapshot membership checks both stack generations with symbolic uniqueness and readiness.",
       "properties": [
         "TypeOK",
         "BoundChangeIdentity",
@@ -60209,7 +60220,9 @@
         "AtomicPublication",
         "OwnLogRemoval",
         "FencedStackDeletion",
-        "SnapshotOwnership"
+        "SnapshotOwnership",
+        "NoForgottenLog",
+        "SilenceKeepsStack"
       ],
       "limits": "A bounded safety model of serialized router decisions. Backend replies, policy validation and exact configuration matching are symbolic. It assumes a single router and distinguishes observable conflicting replacements. It does not prove parsing, HTTP or signing, provider consistency, atomicity against an independent writer between a fresh read and a mutation, indistinguishable replacements, crash recovery, progress, multiple concurrent plans or refinement of the Go implementation.",
       "source_scope": [
@@ -60221,7 +60234,9 @@
         "internal/aws/routed_waf_logging.go",
         "internal/aws/edge_waf_policy.go",
         "internal/aws/routed_edge_test.go",
-        "internal/aws/routed_stack_wait_test.go"
+        "internal/aws/routed_stack_wait_test.go",
+        "internal/aws/routed_waf_logging_test.go",
+        "internal/aws/emulator_resources.go"
       ],
       "mutants": [
         {
@@ -60284,8 +60299,8 @@
           "expect_invariant": "NoCrossAdoption",
           "edits": [
             {
-              "old": "IF s.log = None",
-              "new": "IF s.log \\in {None, \"same\"}",
+              "old": "Vacant == s.log = None",
+              "new": "Vacant == s.log \\in {None, \"same\"}",
               "count": 1
             }
           ]
@@ -60377,6 +60392,39 @@
               "count": 1
             }
           ]
+        },
+        {
+          "id": "RollBackInSilence",
+          "edits": [
+            {
+              "old": "/\\ s' = Unanswered",
+              "new": "/\\ s' = Rollback(\"silence\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SilenceKeepsStack"
+        },
+        {
+          "id": "AdoptUnsentLog",
+          "edits": [
+            {
+              "old": "IF s.wrote /\\ s.log = \"ours\"",
+              "new": "IF s.log # \"other\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VerifiedLoggingOwner"
+        },
+        {
+          "id": "ForgetUnansweredPut",
+          "edits": [
+            {
+              "old": "[s EXCEPT !.log = log, !.wrote = TRUE, !.owned = TRUE]",
+              "new": "[s EXCEPT !.log = log, !.wrote = TRUE]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoForgottenLog"
         }
       ]
     },
@@ -60400,19 +60448,23 @@
         "VerifiedBeforeOutput",
         "UserReadAuthority"
       ],
-      "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory.",
+      "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation.",
       "source_scope": [
+        "cmd/simulator/entra_graph.go",
+        "cmd/simulator/entra_graph_invitation_test.go",
+        "cmd/simulator/entra_graph_register.go",
         "cmd/simulator/local_identity_transport.go",
+        "cmd/simulator/main.go",
+        "internal/azure/entraclaims/identity.go",
         "internal/azure/entragraph/directory.go",
         "internal/azure/entragraph/graph.go",
+        "internal/azure/entragraph/invitations.go",
+        "internal/azure/entragraph/invitations_test.go",
+        "internal/azure/entragraph/organization.go",
         "internal/azure/entragraph/principals.go",
+        "internal/azure/entragraph/settings_test.go",
         "internal/azure/entragraph/templates.go",
-        "cmd/simulator/main.go",
-        "cmd/simulator/entra_graph.go",
-        "cmd/simulator/entra_graph_register.go",
-        "internal/azure/entragraph/users.go",
-        "internal/azure/entraclaims/identity.go",
-        "internal/azure/entragraph/organization.go"
+        "internal/azure/entragraph/users.go"
       ],
       "mutants": [
         {
@@ -60597,6 +60649,17 @@
             {
               "old": "ConsentFor(resource) == resource",
               "new": "ConsentFor(resource) == IF resource = \"users\" THEN \"organization\" ELSE resource",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UserReadAuthority"
+        },
+        {
+          "id": "InviteWithUserReadConsent",
+          "edits": [
+            {
+              "old": "ConsentFor(resource) == resource",
+              "new": "ConsentFor(resource) == IF resource = \"invitations\" THEN \"users\" ELSE resource",
               "count": 1
             }
           ],
@@ -60914,7 +60977,7 @@
       "id": "RoutedPoolMFA",
       "model": "formal/RoutedPoolMFA.tla",
       "config": "formal/RoutedPoolMFA.cfg",
-      "bounds": "One opted-in inline user pool CREATE, two requested MFA modes, five plan and five binding classes, three client inventory outcomes, one policy write and twelve possible readback configurations. Read failure, parent rollback and failed cleanup can occur.",
+      "bounds": "One opted-in inline user pool CREATE, two requested MFA modes, five plan and five binding classes, three client inventory outcomes, one policy write and twelve possible readback configurations. Each step after the binding can also stay without an answer and is then repeated. A deletion by the caller while the stack waits, parent rollback and failed cleanup can occur.",
       "properties": [
         "TypeOK",
         "ExplicitCreate",
@@ -60922,7 +60985,8 @@
         "EmptyInventory",
         "AcknowledgedWrite",
         "ExactReadback",
-        "RollbackFence"
+        "RollbackFence",
+        "SilenceKeepsStack"
       ],
       "limits": "Finite safety checks for a serialized creation. Plan validation, pool ownership, client inventory and provider responses are symbolic. The model excludes concurrent changes, wire encoding, IAM, actual TOTP enrollment and sign-in, cleanup progress, restart recovery and equivalence to the Go implementation.",
       "source_scope": [
@@ -60930,7 +60994,8 @@
         "internal/aws/routed_role.go",
         "internal/aws/routed_stacks.go",
         "internal/aws/routed_stack_resources.go",
-        "internal/aws/service_routes.go"
+        "internal/aws/service_routes.go",
+        "internal/aws/routed_pool_mfa_test.go"
       ],
       "mutants": [
         {
@@ -61086,6 +61151,17 @@
               "count": 1
             }
           ]
+        },
+        {
+          "id": "RollBackInSilence",
+          "edits": [
+            {
+              "old": "{Unanswered, Abort(\"refusal\")}",
+              "new": "{Abort(\"silence\")}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SilenceKeepsStack"
         }
       ]
     },
@@ -61174,7 +61250,7 @@
       "id": "LocalBrowserAdmission",
       "model": "formal/LocalBrowserAdmission.tla",
       "config": "formal/LocalBrowserAdmission.cfg",
-      "bounds": "Two eligible service providers, one deferred enrollment, fourteen classified requests and two opt-in states. One gateway host with four protocol classes, two uniqueness and two endpoint status values. Seven credential operation classes, four body classes and five Boolean admission conditions.",
+      "bounds": "Two eligible service providers, one deferred enrollment, fifteen classified requests and two opt-ins, one for the browser and one for the federated sign-in. One gateway host with four protocol classes, two uniqueness and two endpoint status values. Seven credential operation classes, four body classes and five Boolean admission conditions.",
       "properties": [
         "TypeOK",
         "OneBinding",
@@ -61380,6 +61456,17 @@
             }
           ],
           "expect_invariant": "CredentialAdmission"
+        },
+        {
+          "id": "LogoutWithoutSignIn",
+          "edits": [
+            {
+              "old": "enabled /\\ signin /\\ request'",
+              "new": "enabled /\\ request'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ScopedNavigation"
         }
       ]
     },
@@ -76141,6 +76228,17 @@
             }
           ],
           "expect_invariant": "LiftIsMarked"
+        },
+        {
+          "id": "CountCodeBeforeRestore",
+          "edits": [
+            {
+              "old": "/\\ phase' \\in {\"signed\", \"failed\"}\n  /\\ UNCHANGED <<pending, answer, deliveries, codes, pool, up>>",
+              "new": "/\\ phase' \\in {\"signed\", \"failed\"} /\\ codes' = 1\n  /\\ UNCHANGED <<pending, answer, deliveries, pool, up>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CodeAfterRestore"
         }
       ]
     },
@@ -76148,7 +76246,7 @@
       "id": "StackPreparation",
       "model": "formal/StackPreparation.tla",
       "config": "formal/StackPreparation.cfg",
-      "bounds": "One stack request from the operator or one assumed role with a valid or forged signature, inline or stored in an object the caller can or cannot read. Content that the emulator has, that Tenka can supply, or that neither has, with or without a software token pool. Then one message that creates a resource, ends one without work or removes the files of one, with the pinned or another answer host for the stack's own resource or a foreign one, whose change is confirmed or fails. A bucket that the role of a deployment's function may not change counts as foreign.",
+      "bounds": "One stack request from the operator or one assumed role with a valid or forged signature, inline or stored in an object the caller can or cannot read. Content that the emulator has, that Tenka can supply, or that neither has, with or without a software token pool, whose messages arrive through a queue that serves or not. Then one message that creates a resource, ends one without work or removes the files of one, with the pinned or another answer host for the stack's own resource or a foreign one, whose change is confirmed or fails. A bucket that the role of a deployment's function may not change counts as foreign.",
       "properties": [
         "TypeOK",
         "VerifiedFirst",
@@ -76160,7 +76258,8 @@
         "PinnedAnswer",
         "HonestAnswer",
         "AnsweredBeforeAck",
-        "OwnPoolOnly"
+        "OwnPoolOnly",
+        "ServedStack"
       ],
       "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior.",
       "source_scope": [
@@ -76324,6 +76423,28 @@
             }
           ],
           "expect_invariant": "HonestAnswer"
+        },
+        {
+          "id": "ForgetVerification",
+          "edits": [
+            {
+              "old": "verified' = SignatureAccepted",
+              "new": "verified' = FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "VerifiedFirst"
+        },
+        {
+          "id": "SendWithoutQueue",
+          "edits": [
+            {
+              "old": "MessagesArrive == ~template.pool \\/ queue = \"serving\"",
+              "new": "MessagesArrive == TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServedStack"
         }
       ]
     }

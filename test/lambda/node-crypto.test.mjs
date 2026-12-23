@@ -727,6 +727,26 @@ test("reads written text in its encoding like Node.js", () => {
   }
 });
 
+test("reads a text as Node.js does, on a runtime that reads it otherwise", () => {
+  // Like the runtime of the emulator, but with one wrong answer for all texts that it reads otherwise.
+  const otherwise = {utf8: /\p{Surrogate}/u, "utf-8": /\p{Surrogate}/u, ascii: /[^\0-\x7f]/};
+  const {from} = Buffer;
+  for (const [text, encoding] of [["a\ud800", undefined], ["a\ud800", null], ["a\udc00", "UTF-8"], ["a\ud800", "bogus"], ["\u00e9\u20ac", "ASCII"], ["\u00e9\u20ac", "latin1"], ["\u00e9\ud800", "utf16le"]]) {
+    const expected = native.createSign("sha256").update(text, encoding).sign(rsa.private);
+    const signer = ours.createSign("sha256");
+    let whole;
+    try {
+      Buffer.from = (value, name, ...rest) => otherwise[String(name ?? "utf8").toLowerCase()]?.test(value) ? from("wrong") : from(value, name, ...rest);
+      signer.update(text, encoding);
+      whole = ours.sign("sha256", text, rsa.private);
+    } finally {
+      Buffer.from = from;
+    }
+    assert.deepEqual(signer.sign(rsa.private), expected, `${encoding}`);
+    assert.deepEqual(whole, native.sign("sha256", text, rsa.private), "a whole text");
+  }
+});
+
 test("reads the arguments of a signature like Node.js", () => {
   const values = [undefined, null, 0, 1, 1.5, "", "x", "x".repeat(28), "x".repeat(29), true, {}, [], Object.create(null)];
   for (const [key, algorithm] of [[odd[0], "sha256"], [curves["P-256"], "sha256"], [edwards, null]]) {

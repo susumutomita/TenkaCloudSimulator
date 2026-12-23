@@ -2,9 +2,9 @@
 EXTENDS Naturals
 \* One stack request that the AWS Emulator owns, then one custom resource
 \* message from its CloudFormation. "gap" is content the emulator lacks.
-VARIABLES caller, template, phase, verified, reader, copied, stack, signer,
+VARIABLES caller, template, queue, phase, verified, reader, copied, stack, signer,
           readback, message, applied, answer, acknowledged
-request == <<caller, template>>
+request == <<caller, template, queue>>
 channel == <<message, applied, answer, acknowledged>>
 vars == <<request, phase, verified, reader, copied, stack, signer, readback, channel>>
 
@@ -15,6 +15,7 @@ Messages == [kind : {"apply", "delete", "remove"}, host : {"pinned", "other"}, o
 
 Init ==
   /\ caller \in Callers /\ template \in Templates /\ message \in Messages
+  /\ queue \in {"serving", "broken"}
   /\ phase = "received" /\ verified = FALSE /\ reader = "none" /\ copied = FALSE
   /\ stack = "none" /\ signer = "none" /\ readback = "none"
   /\ applied = "no" /\ answer = "none" /\ acknowledged = FALSE
@@ -42,8 +43,16 @@ Prepare ==
   /\ copied' = (Suppliable /\ template.gap = "supplied")
   /\ UNCHANGED <<request, verified, reader, stack, signer, readback, channel>>
 
+\* A stack whose custom resources nobody would answer hangs, so the queue that
+\* brings their messages must serve before the emulator gets the request.
+MessagesArrive == ~template.pool \/ queue = "serving"
+Expect ==
+  /\ phase = "prepared" /\ ~MessagesArrive
+  /\ phase' = "refused"
+  /\ UNCHANGED <<request, verified, reader, copied, stack, signer, readback, channel>>
+
 Send ==
-  /\ phase = "prepared"
+  /\ phase = "prepared" /\ MessagesArrive
   /\ phase' = "sent"
   /\ stack' = IF Changes THEN "prepared" ELSE "original"
   /\ signer' = caller.identity
@@ -77,22 +86,24 @@ Acknowledge ==
   /\ acknowledged' = TRUE
   /\ UNCHANGED <<request, phase, verified, reader, copied, stack, signer, readback, message, applied, answer>>
 
-Next == Verify \/ Read \/ Prepare \/ Send \/ ReadBack \/ Apply \/ Answer \/ Acknowledge
+Next == Verify \/ Read \/ Prepare \/ Expect \/ Send \/ ReadBack \/ Apply \/ Answer \/ Acknowledge
         \/ (phase \in {"refused", "sent"} /\ UNCHANGED vars)
 
 TypeOK ==
   /\ caller \in Callers /\ template \in Templates /\ message \in Messages
+  /\ queue \in {"serving", "broken"}
   /\ phase \in {"received", "verified", "read", "prepared", "sent", "refused"}
   /\ reader \in {"none", "operator", "role"} /\ signer \in {"none", "operator", "role"}
   /\ stack \in {"none", "original", "prepared"} /\ readback \in {"none", "original", "prepared"}
   /\ applied \in {"no", "confirmed", "failed"} /\ answer \in {"none", "success", "failed"}
   /\ {verified, copied, acknowledged} \subseteq BOOLEAN
-VerifiedFirst == reader # "none" \/ copied \/ stack # "none" => caller.signature = "valid"
+VerifiedFirst == reader # "none" \/ copied \/ stack # "none" => verified /\ caller.signature = "valid"
 CallerReads == reader # "none" => /\ reader = caller.identity
                                   /\ template.stored => caller.identity = "operator" \/ caller.mayRead
 CallerSigns == stack # "none" => signer = caller.identity
 MinimalChange == stack = "prepared" => template.gap # "none" \/ template.pool
 NoGapSent == stack # "none" => template.gap # "missing" /\ (template.gap = "supplied" => copied)
+ServedStack == stack # "none" /\ template.pool => queue = "serving"
 OriginalReadback == readback # "none" => readback = "original"
 PinnedAnswer == answer # "none" => message.host = "pinned"
 HonestAnswer == answer = "success" /\ message.kind # "delete" => applied = "confirmed"

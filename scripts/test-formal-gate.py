@@ -3313,6 +3313,20 @@ class FormalGateTests(unittest.TestCase):
         with self.assertRaisesRegex(GateError, 'existing required invariant was removed'):
             load_registry(self.root)
 
+    def test_missing_control_precedes_model_io_but_valid_inventory_still_checks_files(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_bytes()
+        registry = json.loads(original)
+        models = registry['models']
+        (self.root / models[0]['model']).unlink()
+        models[-1]['mutants'].pop()
+        path.write_text(json.dumps(registry))
+        with self.assertRaisesRegex(GateError, 'required mutation control was removed|model needs a sensitivity control'):
+            load_registry(self.root)
+        path.write_bytes(original)
+        with self.assertRaisesRegex(GateError, 'missing or empty asset'):
+            load_registry(self.root)
+
     def test_missing_model_config_checksum_each_fail(self):
         for path in ('formal/ObjectStore.tla', 'formal/ObjectStore.cfg',
                      'formal/SSMParameterState.tla', 'formal/SSMParameterState.cfg',

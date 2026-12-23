@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -77,11 +78,61 @@ func TestParseRejects(t *testing.T) {
 	}
 }
 
+// What follows a JSON object can make the text YAML, or two documents. Only a
+// text that one reader reads to its end has a meaning.
+func TestParseReadsTheWholeText(t *testing.T) {
+	const source = `{"Resources":{"R":{"Type":"T","Properties":{"A":[1,true,null,"b/c"],"D":1.5}}}}`
+	want := parse(t, source).document
+	for name, text := range map[string]string{
+		"a comment after JSON":         source + " # note\n",
+		"a comment before JSON":        "# note\n" + source,
+		"a line after JSON":            source + "\n",
+		"the end of a document":        source + "\n...\n",
+		"tabs and a comment":           strings.NewReplacer("{", "{\n\t", ":", ":\t").Replace(source) + " # note",
+		"the start of the document":    "--- " + source,
+		"a comment on the last braces": source[:len(source)-1] + " # }\n}",
+	} {
+		if got := parse(t, text).document; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	// The owner of a stack can read some of these. Tenka cannot, and says so
+	// instead of leaving the stack without what it needs.
+	for name, text := range map[string]string{
+		"two documents":                source + "\n---\nResources: {}\n",
+		"a second document unread":     source + "\n---\n}\n",
+		"two objects":                  source + " " + source,
+		"text after the object":        source + " x",
+		"another version of YAML":      "%YAML 1.2\n---\n" + source,
+		"a control character":          source + " # \a\n",
+		"an escape that only JSON has": strings.Replace(source, "b/c", `b\/c`, 1) + " # note",
+		"half of a character":          `{"Resources":{},"Description":"\ud83d\ude00"} # note`,
+		"an object without its end":    `{"Resources":`,
+		"nothing but a comment":        "# note\n",
+		"nothing":                      "",
+		"a tab in place of a column":   "Resources:\n\tR: {Type: T}\n",
+	} {
+		if template, err := Parse([]byte(text), "us-east-1"); !errors.Is(err, ErrUnsupported) {
+			t.Errorf("%s: %v %v", name, template, err)
+		}
+	}
+	// The emulator refuses these, too.
+	for text, reason := range map[string]string{
+		"text": "not an object", "5": "not an object", `"text"`: "not an object", "[]": "not an object", "- a": "not an object",
+		"null": "no Resources", `{"Outputs":{}}`: "no Resources", `{"Resources":[]}`: "no Resources",
+	} {
+		if _, err := Parse([]byte(text), "us-east-1"); err == nil || errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), reason) {
+			t.Errorf("%s: %v", text, err)
+		}
+	}
+}
+
 func TestParseReportsDuplicateKeys(t *testing.T) {
 	for source, duplicate := range map[string]bool{
 		`{"Resources":{},"Resources":{}}`:                         true,
 		`{"Resources":{"R":{"P":[1,{"a":1,"\u0061":2}]}}}`:        true,
 		"Resources:\n  R: {Type: A}\n  R: {Type: B}":              true,
+		`{"Resources":{},"Resources":{}} # note`:                  true,
 		`{"Resources":{"A":{"x":1},"B":{"x":[{"x":1},{"x":2}]}}}`: false,
 	} {
 		if _, err := Parse([]byte(source), "us-east-1"); errors.Is(err, ErrDuplicate) != duplicate || err != nil && !duplicate {
@@ -107,6 +158,110 @@ func TestExternalFindsConstantARNsOfSelectedTypes(t *testing.T) {
 	if got := template.External([]string{poolType}); len(got) != 0 {
 		t.Errorf("pools have no external ARN: %v", got)
 	}
+}
+
+// Fn::Sub names a value of its own map, or a pseudo parameter.
+func TestExternalReadsTheMapOfASub(t *testing.T) {
+	const policy, tools = "arn:aws:iam::aws:policy/", "arn:aws:lambda:us-east-1:017000801446:layer:Tools:"
+	role := func(value string) string {
+		return `{"Resources":{"R":{"Type":"AWS::IAM::Role","Properties":{"ManagedPolicyArns":[` + value + `]}}}}`
+	}
+	function := func(value string) string {
+		return `{"Resources":{"R":{"Type":"AWS::Lambda::Function","Properties":{"Layers":[` + value + `]}}}}`
+	}
+	for source, want := range map[string]string{
+		role(`{"Fn::Sub":["arn:${AWS::Partition}:iam::aws:policy/${Name}",{"Name":"A"}]}`):                                                                                             policy + "A",
+		role(`{"Fn::Sub":["arn:aws:iam::aws:policy/${A}${A}/${B}",{"A":{"Ref":"AWS::Region"},"B":{"Fn::Sub":["${C}",{"C":"c"}]}}]}`):                                                   policy + "us-east-1us-east-1/c",
+		role(`{"Fn::Sub":["arn:aws:iam::aws:policy/A",{}]}`):                                                                                                                           policy + "A",
+		role(`{"Fn::Sub":["arn:aws:iam::aws:policy/${A}",{"A":"a","B":{"Ref":"Own"}}]}`):                                                                                               policy + "a",
+		role(`{"Fn::Sub":["arn:aws:iam::aws:policy/${AWS::Region}",{"AWS::Region":"mine"}]}`):                                                                                          policy + "mine",
+		role(`{"Fn::Join":["/",["arn:aws:iam::aws:policy",{"Fn::Sub":["${A}",{"A":"a"}]}]]}`):                                                                                          policy + "a",
+		role(`{"Fn::If":["C",{"Fn::Sub":["arn:aws:iam::aws:policy/${A}",{"A":"a"}]},{"Ref":"AWS::NoValue"}]}`):                                                                         policy + "a",
+		function(`{"Fn::Sub":["arn:aws:lambda:${AWS::Region}:017000801446:layer:${N}:${V}",{"N":"Tools","V":46}]}`):                                                                    tools + "46",
+		function(`{"Fn::Join":[":",["arn:aws:lambda",{"Ref":"AWS::Region"},"017000801446:layer:Tools",46]]}`):                                                                          tools + "46",
+		"Resources:\n  R:\n    Type: AWS::Lambda::Function\n    Properties:\n      Layers:\n        - !Sub ['arn:aws:lambda:${AWS::Region}:017000801446:layer:Tools:${V}', {V: 46}]\n": tools + "46",
+		"Resources:\n  R:\n    Type: AWS::IAM::Role\n    Properties:\n      ManagedPolicyArns: [!Sub ['arn:aws:iam::aws:policy/${Name}', {Name: A}]]\n":                                policy + "A",
+		// The value is text of its own, so CloudFormation reads no name in it.
+		role(`{"Fn::Sub":["arn:aws:iam::aws:policy/${A}",{"A":"${AWS::Region}"}]}`): policy + "${AWS::Region}",
+		// These depend on the stack, or are no call that CloudFormation knows.
+		role(`{"Fn::Sub":["arn:aws:iam::aws:policy/${A}",{"A":{"Ref":"Own"}}]}`):                            "",
+		role(`{"Fn::Sub":["arn:aws:iam::aws:policy/${A}/${Own}",{"A":"a"}]}`):                               "",
+		role(`{"Fn::Sub":["arn:aws:iam::aws:policy/${A}",{"A":{"Fn::If":["C","a","b"]}}]}`):                 "",
+		role(`{"Fn::Sub":["arn:aws:iam::aws:policy/${!A}",{"A":"a"}]}`):                                     "",
+		role(`{"Fn::Sub":["arn:aws:iam::aws:policy/A","x"]}`):                                               "",
+		role(`{"Fn::Sub":["arn:aws:iam::aws:policy/A"]}`):                                                   "",
+		role(`{"Fn::Sub":[{"Ref":"Own"},{}]}`):                                                              "",
+		function(`{"Fn::Sub":["arn:aws:lambda:${AWS::Region}:017000801446:layer:Tools:${V}",{"V":46.50}]}`): "",
+	} {
+		template := parse(t, source)
+		var wanted []string
+		if want != "" {
+			wanted = []string{want}
+		}
+		if got := template.External(Types); !slices.Equal(got, wanted) {
+			t.Errorf("%s: found %q", source, got)
+		}
+		rendered, err := template.Render(Types, Replacements{want: "local"}, nil, "", "", "key")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, before := at(decoded(t, rendered), "Resources"), any(parse(t, source).resources)
+		if text, _ := json.Marshal(got); strings.Contains(string(text), `"local"`) != (want != "") || want == "" && !reflect.DeepEqual(numbers(got), numbers(before)) {
+			t.Errorf("%s: sent %s", source, text)
+		}
+	}
+}
+
+// Each level of a nested Fn::Sub can repeat the text of the next one, so a small
+// template can stand for a text without a practical end.
+func TestExternalBoundsTheTextOfACall(t *testing.T) {
+	const policy = "arn:aws:iam::aws:policy/"
+	nested := func(depth int, text string) string {
+		value := `"` + text + `"`
+		for range depth {
+			value = `{"Fn::Sub":["${A}${A}",{"A":` + value + `}]}`
+		}
+		return `{"Fn::Sub":["` + policy + `x${A}",{"A":` + value + `}]}`
+	}
+	join := func(separator string, parts int) string {
+		return `{"Fn::Join":["` + separator + `",["` + policy + `"` + strings.Repeat(`,"x"`, parts) + `]]}`
+	}
+	long := strings.Repeat("x", maxConstant-len(policy))
+	for name, test := range map[string]struct{ value, want string }{
+		"short":                          {nested(3, "y"), policy + "x" + strings.Repeat("y", 8)},
+		"twice as long at each level":    {nested(20, "y"), ""},
+		"empty at each level":            {nested(60, ""), policy + "x"},
+		"text of the greatest length":    {`{"Fn::Sub":["` + policy + `${A}",{"A":"` + long + `"}]}`, policy + long},
+		"one character more":             {`{"Fn::Sub":["` + policy + `x${A}",{"A":"` + long + `"}]}`, ""},
+		"a list of the greatest length":  {`{"Fn::Join":["",["` + policy + `","` + long + `"]]}`, policy + long},
+		"a separator at the limit":       {`{"Fn::Join":["/",["arn:aws:iam::aws:policy","` + long + `"]]}`, policy + long},
+		"a list with one character more": {`{"Fn::Join":["x",["` + policy + `","` + long + `"]]}`, ""},
+		"a separator that repeats":       {join(strings.Repeat("s", 500), 500), ""},
+	} {
+		template := parse(t, `{"Resources":{"R":{"Type":"AWS::IAM::Role","Properties":{"ManagedPolicyArns":[`+test.value+`]}}}}`)
+		found := make(chan []string, 1)
+		go func() { found <- template.External(Types) }()
+		var want []string
+		if test.want != "" {
+			want = []string{test.want}
+		}
+		select {
+		case got := <-found:
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: found %d ARNs, %.80q", name, len(got), got)
+			}
+		case <-time.After(20 * time.Second):
+			t.Errorf("%s: no end", name)
+		}
+	}
+}
+
+// numbers gives the numbers of a parsed template the form that a test decodes.
+func numbers(value any) any {
+	text, _ := json.Marshal(value)
+	var result any
+	_ = json.Unmarshal(text, &result)
+	return result
 }
 
 func TestAdaptWritesProviderDetailsAsText(t *testing.T) {
@@ -399,7 +554,11 @@ func TestSucceedKeepsWhatTheEarlierTemplateSet(t *testing.T) {
 		"a new pool":                       {prepared(resources(strings.Replace(pool(required), "Pool", "Old", 1))), resources(pool("")), Types, nil, ""},
 		"a resource of another type":       {prepared(resources(pool(required))), resources(`"Pool":{"Type":"AWS::SNS::Topic"}`), others, nil, ""},
 		"unreadable, a pool":               {"Resources: &a {}", resources(pool("")), others, nil, ""},
-		"to Tenka":                         {resources(deploy("")), resources(deploy(`,"RetainOnDelete":"True"`)), Types, nil, ""},
+		"to Tenka":                         {resources(deploy("")), resources(deploy(`,"RetainOnDelete":"true"`)), Types, nil, ""},
+		"to Tenka, with booleans":          {resources(deploy(`,"RetainOnDelete":true`)), resources(deploy(`,"RetainOnDelete":true`)), Types, nil, ""},
+		"to Tenka, the old one says True":  {resources(deploy(`,"RetainOnDelete":"True"`)), resources(deploy("")), Types, nil, moved},
+		"to Tenka, the new one says True":  {resources(deploy("")), resources(deploy(`,"RetainOnDelete":"True"`)), Types, nil, moved},
+		"to the emulator, one says True":   {prepared(resources(deploy(""))), resources(deploy(`,"RetainOnDelete":"True"`)), others, nil, moved},
 		"to Tenka, the old one deletes":    {resources(deploy(deletes)), resources(deploy("")), Types, nil, moved},
 		"to Tenka, the new one deletes":    {resources(deploy("")), resources(deploy(deletes)), Types, nil, moved},
 		"to Tenka, computed":               {resources(deploy(`,"RetainOnDelete":{"Ref":"Keep"}`)), resources(deploy("")), Types, nil, moved},
@@ -493,6 +652,38 @@ func TestSucceedKeepsWhatTheEarlierTemplateSet(t *testing.T) {
 	for source, want := range map[string]bool{resources(pool("")): true, resources(deploy("")): true, resources(pool(required)): false, resources(`"T":{"Type":"AWS::SNS::Topic"}`): false} {
 		if parse(t, source).Succeeds() != want {
 			t.Errorf("%s: wrong need for the present template", source)
+		}
+	}
+}
+
+// A refusal names what the caller has to change.
+func TestSucceedNamesWhatIsMissing(t *testing.T) {
+	prepared := func(source string) []byte {
+		template := parse(t, source)
+		custom, err := template.Custom(Types)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rendered, err := template.Render(Types, nil, custom, "topic", "s", "key")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rendered
+	}
+	pool := func(properties string) string {
+		return `{"Resources":{"Pool":{"Type":"AWS::Cognito::UserPool","Properties":{` + properties + `}}}}`
+	}
+	const none = `{"Ref":"AWS::NoValue"}`
+	const generated = `"Fn::ForEach::Sites":["N",["Site"],{"${N}":{"Type":"AWS::SNS::Topic"}}]`
+	// The ID of this deployment ends as the ID of an MFA helper does.
+	const deployment = `{"Resources":{"Fn":{"Type":"AWS::Lambda::Function"},"SiteTenkaMfa":{"Type":"Custom::CDKBucketDeployment","Properties":{"ServiceToken":{"Fn::GetAtt":["Fn","Arn"]}}}}}`
+	for name, test := range map[string]struct{ present, next, reason string }{
+		"factors that a condition can leave out": {pool(`"MfaConfiguration":"ON","EnabledMfas":["SOFTWARE_TOKEN_MFA"]`), pool(`"MfaConfiguration":"ON","EnabledMfas":{"Fn::If":["C",["SOFTWARE_TOKEN_MFA"],` + none + `]}`), "Pool: the template leaves out EnabledMfas of this user pool"},
+		"a mode that a condition can leave out":  {pool(`"MfaConfiguration":"ON","EnabledMfas":["SOFTWARE_TOKEN_MFA"]`), pool(`"MfaConfiguration":{"Fn::If":["C","ON",` + none + `]},"EnabledMfas":["SOFTWARE_TOKEN_MFA"]`), "Pool: the template leaves out MfaConfiguration of this user pool"},
+		"a deployment named like a helper":       {deployment, `{"Resources":{"Site":{"Type":"AWS::SNS::Topic"},` + generated + `}}`, "and SiteTenkaMfa could be one of them"},
+	} {
+		if err := parse(t, test.next).Succeed(prepared(test.present), Types); err == nil || !strings.Contains(err.Error(), test.reason) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
@@ -624,6 +815,18 @@ func TestAdaptOpensThePathParametersOfARoute(t *testing.T) {
 		`{"Fn::Join":["/{id}/",{"Fn::Split":["{sep}",{"Ref":"Routes"}]}]}`:                      `{"Fn::Join":["/*/",{"Fn::Split":["{sep}",{"Ref":"Routes"}]}]}`,
 		`{"Fn::Join":["/{id}/",["arn:aws:execute-api:us-east-1:1:api/*/GET/users"]]}`:           "",
 		`{"Fn::Join":["/${id}/",["a","{{resolve:ssm:ApiId}}"]]}`:                                "",
+		// A condition can also choose the whole list of a Fn::Join.
+		`{"Fn::Join":["",{"Fn::If":["{c}",["a/items/{id}"],["b/items/{other}"]]}]}`:                                             `{"Fn::Join":["",{"Fn::If":["{c}",["a/items/*"],["b/items/*"]]}]}`,
+		`{"Fn::Join":["/{s}/",{"Fn::If":["C",["a"],{"Fn::If":["D",["b"],["c","d"]]}]}]}`:                                        `{"Fn::Join":["/*/",{"Fn::If":["C",["a"],{"Fn::If":["D",["b"],["c","d"]]}]}]}`,
+		`{"Fn::Join":["/{s}/",{"Fn::If":["C",["a"],["b"]]}]}`:                                                                   "",
+		`{"Fn::Join":["/{s}/",{"Fn::If":["C",["a"],{"Fn::Split":["{sep}",{"Ref":"Routes"}]}]}]}`:                                `{"Fn::Join":["/*/",{"Fn::If":["C",["a"],{"Fn::Split":["{sep}",{"Ref":"Routes"}]}]}]}`,
+		`{"Fn::Join":["",["a/",{"Fn::Join":["/",{"Fn::If":["C",["{x}",{"Fn::If":["D","{y}","z"]}],["{{resolve:ssm:P}}"]]}]}]]}`: `{"Fn::Join":["",["a/",{"Fn::Join":["/",{"Fn::If":["C",["*",{"Fn::If":["D","*","z"]}],["{{resolve:ssm:P}}"]]}]}]]}`,
+		`{"Fn::Sub":["${A}",{"A":{"Fn::If":["C",{"Fn::Join":["",["/{x}"]]},"/{y}"]}}]}`:                                         `{"Fn::Sub":["${A}",{"A":{"Fn::If":["C",{"Fn::Join":["",["/*"]]},"/*"]}}]}`,
+		`{"Fn::Join":["/{s}/",{"Fn::If":["C",["a","b"],["c"]]}]}`:                                                               `{"Fn::Join":["/*/",{"Fn::If":["C",["a","b"],["c"]]}]}`,
+		// The emulator reports a malformed function.
+		`{"Fn::Join":["",["{a}"]],"Ref":"R"}`:            "",
+		`{"Fn::Sub":["{a}",{},"x"]}`:                     "",
+		`{"Fn::Join":["",{"Fn::Cidr":["{a}",["{b}"]]}]}`: "",
 	} {
 		template := parse(t, permission(gateway, source))
 		if template.Adapt([]string{roleType}, nil) {

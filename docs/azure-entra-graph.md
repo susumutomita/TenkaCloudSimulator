@@ -54,8 +54,9 @@ not UTF-8 have the Graph form there too. A request that the listener itself
 refuses, for example because of its `Host`, gets a 403 without JSON.
 
 Separate Graph and SAML processes do not share state. Registration
-alone establishes no browser session. Groups, group membership, B2B
-invitations and deleting the user are not supported. Programs with the fixed
+alone establishes no browser session. Groups, group membership, guest users
+and deleting the user are not supported. [Invitations](#invite-a-user) are
+refused. Programs with the fixed
 addresses of Microsoft need a [forwarder](#use-the-public-host-names).
 
 ## List directory users
@@ -80,8 +81,64 @@ booleans, `otherMails/any(m:m eq 'address')`, `and`, `or` and up to eight
 nested parentheses. Use `$count=true` with `ConsistencyLevel: eventual`.
 Invalid queries return 400. A valid application token without the user
 permission returns 403. Missing, expired and foreign tokens return 401.
-Queries do not create or invite users, grant application roles or establish
-a login session.
+Queries do not create users, grant application roles or establish a login
+session.
+
+## Invite a user
+
+Some applications
+[invite](https://learn.microsoft.com/graph/api/invitation-post?view=graph-rest-1.0)
+a person before they look them up and assign them. This directory supports the
+case where that person is already its member. Add
+`--tenant-id UUID --user-permission User.Invite.All` to the registration
+command. Repeat `--user-permission` to have `User.Read.All` too. The operator
+can also grant the
+[permission](https://learn.microsoft.com/graph/permissions-reference#userinviteall)
+(`09850681-111b-4a89-9bed-3f2cae46d706`) through the outgoing Graph
+assignment API. Obtain a new token after consent. Graph also accepts
+`User.ReadWrite.All` and `Directory.ReadWrite.All`. This directory has neither.
+
+No request succeeds, and none creates a guest, sends mail or changes the
+directory. Use this permission to test how an application handles a refusal.
+
+Send `POST /v1.0/invitations` without a query, with one `Content-Type` header,
+`application/json`, and a JSON object in UTF-8 of at most 16 KiB:
+
+| Member | Values |
+| --- | --- |
+| `invitedUserEmailAddress` | Required. At most 256 characters, with a dotted DNS name in ASCII of at most 253 characters after the `@` and the characters that Graph [permits](https://learn.microsoft.com/graph/api/resources/invitation?view=graph-rest-1.0#properties) before it. |
+| `inviteRedirectUrl` | Required. An HTTP or HTTPS address that follows the [rules for the addresses of an application](#configure-an-application). |
+| `invitedUserDisplayName` | A text of 1 to 256 characters without control characters that is not blank. |
+| `invitedUserType` | `Guest` or `Member`. |
+| `sendInvitationMessage` | `true` or `false`. |
+| `resetRedemption` | `false`. |
+| `invitedUserMessageInfo` | An object with none, one or both of `customizedMessageBody` and `messageLanguage`, each a text or `null`. A language tag is not checked. |
+
+The optional members have no effect. Every other member is refused.
+
+An expired or unknown token gets 401, and a client without the permission gets
+403. The operator credential cannot invite and gets 404, as for user lookups.
+A request that is not valid gets 400 with `Request_BadRequest`. A valid request
+of a client with the permission gets 400 with one of these answers. The address
+is compared without regard to case, by the simple case folding of Unicode.
+
+| Invited address | `error.code` | `error.message` |
+| --- | --- | --- |
+| `mail` or `userPrincipalName` of the member | `BadRequest` | `The invited user already exists in the directory as object ID: <id>. They can use that account to sign in to shared apps and resources.` |
+| Another address in the verified domain | `BadRequest` | `This user cannot be invited because the domain of the user's email address is a verified domain of this directory.` |
+| Any other address | `Request_BadRequest` | `This directory cannot create guest users or send invitation mail. No invitation was created.` |
+
+Only the first answer has an object ID. To read that user, the client also needs
+`User.Read.All`, and to assign it to an application
+`AppRoleAssignment.ReadWrite.All`.
+
+The first two answers follow Graph. Microsoft's documentation does not describe
+these errors. The status and the code are this directory's choice. The texts
+follow reports by users of Graph:
+[the existing user](https://github.com/microsoftgraph/msgraph-beta-sdk-dotnet/issues/798),
+[its spelling of "object ID"](https://learn.microsoft.com/en-us/answers/questions/863599/post-accesspackageassignmentrequests-fails-using-t)
+and [the verified domain](https://learn.microsoft.com/en-us/answers/questions/6049769/this-user-cannot-be-invited-because-the-domain-of).
+Real Graph can answer these requests differently.
 
 ## Read the organization
 
@@ -483,8 +540,32 @@ The token endpoint, Graph and the federation metadata then answer at their
 official addresses. An `@odata.id` with `https://graph.microsoft.com` works
 without a change. The metadata names the local sign-in address, because a
 browser opens it. The issuer in the metadata and in the assertions is a local
-address too. The simulator contains no such forwarder, also
-not for its CodeBuild builds and Lambda functions.
+address too.
+
+The AWS simulator is this forwarder for two of its own kinds of programs. Any
+other program needs a separate one.
+
+| Program | Option of the AWS simulator for each host name |
+| --- | --- |
+| A CodeBuild build [in a container](aws-codebuild.md#optional-container-builds) | `--build-host` |
+| A Node.js function [in the AWS Emulator](aws-service-routing.md#let-functions-reach-selected-hosts) | `--aws-lambda-host` |
+
+Start the directory first, because its address and its certificate change with
+each start. Then add these options to the command that starts the AWS simulator.
+
+```sh
+directory=$(cat "$workspace/directory/endpoint")
+ca="$workspace/directory/ca.pem"
+hosts=(--aws-lambda-host-ca "$ca")
+for name in graph.microsoft.com login.microsoftonline.com; do
+  hosts+=(--build-host "$name=$directory,$ca" --aws-lambda-host "$name=$directory")
+done
+dist/tenkacloud-simulator "${hosts[@]}" ...
+```
+
+The programs keep their code and the official addresses. A build or a function
+that needs only one of the two names gets only that one. After a restart of the
+directory, start the AWS simulator again with the new address.
 
 ## Bind SAML access in a native integration
 

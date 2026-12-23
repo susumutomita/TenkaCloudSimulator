@@ -35,6 +35,11 @@ func checkLogging(properties map[string]any) error {
 // RuleVersion is one version of a managed rule group.
 type RuleVersion struct{ Scope, Vendor, Name, Version string }
 
+// eachItem visits the items of a list, or the one item that stands for a list.
+func eachItem(value any, visit func(any)) {
+	results(value, func(item any) any { visit(item); return item })
+}
+
 // eachRuleGroup visits the managed rule groups of a web ACL.
 func eachRuleGroup(properties map[string]any, visit func(map[string]any)) {
 	eachItem(properties["Rules"], func(rule any) {

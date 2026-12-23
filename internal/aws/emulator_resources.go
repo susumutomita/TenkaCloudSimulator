@@ -1,0 +1,616 @@
+package aws
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// EmulatorResourcesPath lists what the AWS Emulator stores for the services
+// that it owns. The caller of ServeEmulatorResources authorizes the operator.
+const EmulatorResourcesPath = "/_simulator/v1/emulator-resources/"
+
+const resourceItemLimit = 500
+
+// resourceDeadline bounds all calls for one list together.
+var resourceDeadline = 25 * time.Second
+
+// resourceItem holds the few attributes that the console shows. It never
+// holds an address or a credential of the AWS Emulator. A measurement that the
+// emulator leaves out is null, because zero is a value of its own.
+type resourceItem map[string]any
+
+// homeKey holds the ID or ARN that names the Region of an item. The AWS
+// Emulator lists the user pools, log groups and build projects of every Region
+// in each one. The console does not get this attribute.
+const homeKey = "home"
+
+// resourceListing reads one page of a service's main resource. route is the
+// delegation that owns the calls. An empty next token ends the list. Where a
+// page has only names, describe turns them into items. A resource that has been
+// deleted since then has none.
+type resourceListing struct {
+	route    string
+	global   bool
+	page     func(read resourceReader, token string) (items []resourceItem, next string, err error)
+	describe func(read resourceReader, named []resourceItem) ([]resourceItem, error)
+}
+
+var resourceListings = map[string]resourceListing{
+	"cloudformation": {"cloudformation", false, listStacks, nil},
+	"codebuild":      {buildProjectGroup, false, listBuildProjects, describeBuildProjects},
+	"cognito-idp":    {"cognito-idp", false, listUserPools, nil},
+	"dynamodb":       {"dynamodb", false, listTables, describeTables},
+	"iam":            {"iam", true, listRoles, nil},
+	"lambda":         {"lambda", false, listFunctions, nil},
+	"logs":           {"logs", false, listLogGroups, nil},
+	"s3":             {"s3", true, listBuckets, nil},
+	"states":         {"states", false, listStateMachines, nil},
+}
+
+// keeps reports whether the AWS Emulator keeps the listed resources.
+func (r *ServiceRoutes) keeps(l resourceListing) bool {
+	if r == nil || r.emulator == nil {
+		return false
+	}
+	return r.delegated(l.route) || l.route == buildProjectGroup && (r.external[l.route] || r.delegated("codebuild"))
+}
+
+// EmulatorResources names the services whose resources the AWS Emulator keeps.
+// The value is "all", or "part" when Tenka still owns the rest of the service.
+func (r *ServiceRoutes) EmulatorResources() map[string]string {
+	services := map[string]string{}
+	for service, listing := range resourceListings {
+		if !r.keeps(listing) {
+			continue
+		}
+		services[service] = "all"
+		if !r.delegated(service) {
+			services[service] = "part"
+		}
+	}
+	return services
+}
+
+// ServeEmulatorResources answers with the resources of the service that the
+// path names.
+func (r *ServiceRoutes) ServeEmulatorResources(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		resourceError(w, http.StatusMethodNotAllowed, "This resource is read-only.")
+		return
+	}
+	service := strings.TrimPrefix(req.URL.Path, EmulatorResourcesPath)
+	listing, ok := resourceListings[service]
+	query, unreadable := url.ParseQuery(req.URL.RawQuery)
+	region := query.Get("region")
+	switch {
+	case !ok:
+		resourceError(w, http.StatusNotFound, "Resources of this service cannot be listed.")
+		return
+	case unreadable != nil || len(query["region"]) != 1 || !slices.Contains(Regions, region):
+		resourceError(w, http.StatusBadRequest, "Name one Region of the simulator.")
+		return
+	case !r.keeps(listing):
+		resourceError(w, http.StatusConflict, "The AWS Emulator does not own this service.")
+		return
+	}
+	ctx, cancel := context.WithTimeout(req.Context(), resourceDeadline)
+	defer cancel()
+	signed := region
+	if listing.global {
+		signed = "us-east-1"
+	}
+	if service == "cloudformation" && r.stacks != nil {
+		// A call that changes a composite stack holds the lock to its end.
+		release, err := r.stacks.mu.read(ctx)
+		if err != nil {
+			resourceError(w, http.StatusServiceUnavailable, "A stack is still changing. Try again later.")
+			return
+		}
+		defer release()
+	}
+	items, truncated, err := listing.read(region, func(call resourceCall, answer any) error {
+		return r.emulator.readResources(ctx, signed, call, answer)
+	})
+	if err != nil {
+		resourceError(w, http.StatusBadGateway, resourceFailure(err))
+		return
+	}
+	if service == "cloudformation" {
+		r.stacks.withhold(region, items)
+	}
+	resourceAnswer(w, http.StatusOK, map[string]any{"Service": service, "Region": region, "Items": items, "Truncated": truncated})
+}
+
+// withhold replaces the status of each stack of which Tenka still has to make
+// or remove a part. The AWS Emulator knows only its own part, and would report
+// that one as complete. The caller holds rs.mu.
+func (rs *routedStacks) withhold(region string, stacks []resourceItem) {
+	if rs == nil {
+		return
+	}
+	for _, p := range rs.plans {
+		for _, stack := range stacks {
+			if p.region == region && stack["id"] == p.id && (p.failed || p.created == "") {
+				stack["status"] = "INCOMPLETE"
+			}
+		}
+	}
+}
+
+func resourceAnswer(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+func resourceError(w http.ResponseWriter, status int, message string) {
+	resourceAnswer(w, status, map[string]string{"error": message})
+}
+
+var resourceErrorCode = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9.]{0,99}$`)
+
+// resourceFailure tells the operator which call failed. An error message of
+// the AWS Emulator can hold its address, so only its code is repeated.
+func resourceFailure(err error) string {
+	var failure resourceRefusal
+	if errors.As(err, &failure) && resourceErrorCode.MatchString(failure.code) {
+		return fmt.Sprintf("The AWS Emulator refused %s: %s.", failure.operation, failure.code)
+	}
+	if errors.As(err, &failure) {
+		return fmt.Sprintf("The AWS Emulator refused %s.", failure.operation)
+	}
+	return "The AWS Emulator is unavailable or gave an invalid answer."
+}
+
+// read follows the pages up to the display limit and describes no resource
+// beyond it. A page token that comes back would never end the list.
+func (l resourceListing) read(region string, read resourceReader) (items []resourceItem, truncated bool, err error) {
+	items = []resourceItem{}
+	seen := map[[sha256.Size]byte]bool{}
+	for token := ""; ; {
+		page, next, err := l.page(read, token)
+		if err != nil {
+			return nil, false, err
+		}
+		if slices.ContainsFunc(page, resourceItem.nameless) {
+			return nil, false, errors.New("the AWS Emulator listed a resource without its name")
+		}
+		digest := sha256.Sum256([]byte(next))
+		if next != "" && seen[digest] {
+			return nil, false, errors.New("the AWS Emulator repeated a page token")
+		}
+		seen[digest] = true
+		for len(page) != 0 && len(items) < resourceItemLimit {
+			part := page[:min(len(page), resourceItemLimit-len(items))]
+			page = page[len(part):]
+			if l.describe != nil {
+				if part, err = l.describe(read, part); err != nil {
+					return nil, false, err
+				}
+			}
+			for _, item := range part {
+				home, ok := item[homeKey].(string)
+				delete(item, homeKey)
+				if ok && homeRegion(home) == "" {
+					return nil, false, errors.New("the AWS Emulator listed a resource without its Region")
+				}
+				if !ok || homeRegion(home) == region {
+					items = append(items, item)
+				}
+			}
+		}
+		if len(items) == resourceItemLimit {
+			return items, len(page) != 0 || next != "", nil
+		}
+		if next == "" {
+			return items, false, nil
+		}
+		token = next
+	}
+}
+
+// homeRegion returns the Region in an ARN or in the ID of a user pool.
+func homeRegion(identity string) string {
+	if parts := strings.SplitN(identity, ":", 5); len(parts) == 5 {
+		return parts[3]
+	}
+	region, _, _ := strings.Cut(identity, "_")
+	return region
+}
+
+// nameless reports whether a part of the item's identity is empty.
+func (i resourceItem) nameless() bool {
+	return slices.ContainsFunc([]string{"name", "id", "arn"}, func(key string) bool { return i[key] == "" })
+}
+
+func epochTime(seconds float64) string {
+	if seconds <= 0 {
+		return ""
+	}
+	return time.UnixMilli(int64(math.Round(seconds * 1000))).UTC().Format(time.RFC3339Nano)
+}
+
+// resourceCall is one read of the AWS Emulator. A service of the AWS JSON
+// protocol takes the input, and another one takes the parameters. Only a REST
+// service has a path.
+type resourceCall struct {
+	service, operation, path string
+	parameters               url.Values
+	input                    map[string]any
+}
+
+type resourceReader func(call resourceCall, answer any) error
+
+// resourceRefusal is an error that the AWS Emulator reported for one call.
+type resourceRefusal struct{ operation, code string }
+
+func (e resourceRefusal) Error() string {
+	return "the AWS Emulator refused " + e.operation + ": " + e.code
+}
+
+var (
+	errNoResourceList = errors.New("the AWS Emulator answered without a list")
+	errOtherResource  = errors.New("the AWS Emulator did not describe the resources that it listed")
+)
+
+// readResources sends the call as the AWS Emulator's operator.
+func (e *localEmulator) readResources(ctx context.Context, region string, call resourceCall, answer any) error {
+	now := time.Now().UTC()
+	signature := sdkSignature{service: call.service, region: region, date: now.Format("20060102"), headers: "x-amz-date"}
+	signature.scope = signature.date + "/" + region + "/" + call.service + "/aws4_request"
+	headers := http.Header{"X-Amz-Date": {now.Format("20060102T150405Z")}}
+	method, path, query, body, decode := http.MethodPost, "/", "", []byte(nil), xml.Unmarshal
+	switch {
+	case routeTargets[call.service] != "":
+		decode = json.Unmarshal
+		headers.Set("Content-Type", "application/x-amz-json-"+awsJSONVersion(call.service))
+		headers.Set("X-Amz-Target", routeTargets[call.service]+call.operation)
+		signature.headers += ";content-type;x-amz-target"
+		var err error
+		if body, err = json.Marshal(call.input); err != nil {
+			return err
+		}
+	case routeVersions[call.service] != "":
+		headers.Set("Content-Type", "application/x-www-form-urlencoded")
+		signature.headers += ";content-type"
+		form := url.Values{"Action": {call.operation}, "Version": {routeVersions[call.service]}}
+		for name, values := range call.parameters {
+			form[name] = values
+		}
+		body = []byte(form.Encode())
+	default:
+		if call.service == "lambda" {
+			decode = json.Unmarshal
+		}
+		// A signature covers the query with %20 in place of a plus sign.
+		method, path, query = http.MethodGet, call.path, strings.ReplaceAll(call.parameters.Encode(), "+", "%20")
+	}
+	response, err := e.sendAs(ctx, signer{e.key, e.secret, ""}, signature, method, path, query, headers, body)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, routeObjectLimit+1))
+	if err != nil || len(data) > routeObjectLimit {
+		return errors.New("the AWS Emulator gave an incomplete answer")
+	}
+	if response.StatusCode == http.StatusOK {
+		return decode(data, answer)
+	}
+	var failure struct {
+		Type   string `json:"__type" xml:"-"`
+		Code   string `json:"-"`
+		Nested string `json:"-" xml:"Error>Code"`
+	}
+	_ = decode(data, &failure) // Without a code, the operation says enough.
+	code := failure.Type[strings.LastIndexByte(failure.Type, '#')+1:] + failure.Nested + failure.Code
+	if code == "" {
+		code, _, _ = strings.Cut(response.Header.Get("X-Amzn-ErrorType"), ":")
+	}
+	return resourceRefusal{call.operation, code}
+}
+
+// withToken adds a page token to the input of an AWS JSON call.
+func withToken(input map[string]any, name, token string) map[string]any {
+	if token != "" {
+		input[name] = token
+	}
+	return input
+}
+
+func pageToken(name, token string) url.Values {
+	if token == "" {
+		return nil
+	}
+	return url.Values{name: {token}}
+}
+
+func namedItems(names []string) []resourceItem {
+	items := make([]resourceItem, len(names))
+	for i, name := range names {
+		items[i] = resourceItem{"name": name}
+	}
+	return items
+}
+
+func listStacks(read resourceReader, token string) ([]resourceItem, string, error) {
+	var answer struct {
+		Result struct {
+			Stacks *struct {
+				Members []struct{ StackId, StackName, StackStatus, CreationTime, LastUpdatedTime, Description string } `xml:"member"`
+			}
+			Next string `xml:"NextToken"`
+		} `xml:"DescribeStacksResult"`
+	}
+	if err := read(resourceCall{service: "cloudformation", operation: "DescribeStacks", parameters: pageToken("NextToken", token)}, &answer); err != nil {
+		return nil, "", err
+	}
+	if answer.Result.Stacks == nil {
+		return nil, "", errNoResourceList
+	}
+	items := make([]resourceItem, len(answer.Result.Stacks.Members))
+	for i, s := range answer.Result.Stacks.Members {
+		items[i] = resourceItem{"name": s.StackName, "id": s.StackId, "status": s.StackStatus, "created": s.CreationTime, "modified": s.LastUpdatedTime, "description": s.Description}
+	}
+	return items, answer.Result.Next, nil
+}
+
+func listRoles(read resourceReader, token string) ([]resourceItem, string, error) {
+	var answer struct {
+		Result struct {
+			Roles *struct {
+				Members []struct{ RoleName, Path, CreateDate, Description string } `xml:"member"`
+			}
+			More bool   `xml:"IsTruncated"`
+			Next string `xml:"Marker"`
+		} `xml:"ListRolesResult"`
+	}
+	if err := read(resourceCall{service: "iam", operation: "ListRoles", parameters: pageToken("Marker", token)}, &answer); err != nil {
+		return nil, "", err
+	}
+	if answer.Result.Roles == nil {
+		return nil, "", errNoResourceList
+	}
+	items := make([]resourceItem, len(answer.Result.Roles.Members))
+	for i, r := range answer.Result.Roles.Members {
+		items[i] = resourceItem{"name": r.RoleName, "path": r.Path, "created": r.CreateDate, "description": r.Description}
+	}
+	if !answer.Result.More {
+		return items, "", nil
+	}
+	if answer.Result.Next == "" {
+		return nil, "", errors.New("the AWS Emulator has more roles but named no next page")
+	}
+	return items, answer.Result.Next, nil
+}
+
+func listBuckets(read resourceReader, token string) ([]resourceItem, string, error) {
+	// S3 names a bucket's Region only in an answer that has pages.
+	parameters := url.Values{"max-buckets": {strconv.Itoa(resourceItemLimit)}}
+	if token != "" {
+		parameters.Set("continuation-token", token)
+	}
+	var answer struct {
+		Buckets *struct {
+			Members []struct{ Name, CreationDate, BucketRegion string } `xml:"Bucket"`
+		}
+		Next string `xml:"ContinuationToken"`
+	}
+	if err := read(resourceCall{service: "s3", operation: "ListBuckets", path: "/", parameters: parameters}, &answer); err != nil {
+		return nil, "", err
+	}
+	if answer.Buckets == nil {
+		return nil, "", errNoResourceList
+	}
+	items := make([]resourceItem, len(answer.Buckets.Members))
+	for i, b := range answer.Buckets.Members {
+		items[i] = resourceItem{"name": b.Name, "region": b.BucketRegion, "created": b.CreationDate}
+	}
+	return items, answer.Next, nil
+}
+
+func listFunctions(read resourceReader, token string) ([]resourceItem, string, error) {
+	var answer struct {
+		Functions []struct {
+			FunctionName, Runtime, PackageType, LastModified, Description string
+			MemorySize, Timeout                                           *int
+		}
+		NextMarker string
+	}
+	if err := read(resourceCall{service: "lambda", operation: "ListFunctions", path: "/2015-03-31/functions", parameters: pageToken("Marker", token)}, &answer); err != nil {
+		return nil, "", err
+	}
+	if answer.Functions == nil {
+		return nil, "", errNoResourceList
+	}
+	items := make([]resourceItem, len(answer.Functions))
+	for i, f := range answer.Functions {
+		items[i] = resourceItem{"name": f.FunctionName, "package": f.PackageType, "runtime": f.Runtime, "memory": f.MemorySize, "timeout": f.Timeout, "modified": f.LastModified, "description": f.Description}
+	}
+	return items, answer.NextMarker, nil
+}
+
+func listTables(read resourceReader, token string) ([]resourceItem, string, error) {
+	var names struct {
+		TableNames             []string
+		LastEvaluatedTableName string
+	}
+	if err := read(resourceCall{service: "dynamodb", operation: "ListTables", input: withToken(map[string]any{}, "ExclusiveStartTableName", token)}, &names); err != nil {
+		return nil, "", err
+	}
+	if names.TableNames == nil {
+		return nil, "", errNoResourceList
+	}
+	return namedItems(names.TableNames), names.LastEvaluatedTableName, nil
+}
+
+func describeTables(read resourceReader, named []resourceItem) ([]resourceItem, error) {
+	var items []resourceItem
+	for _, table := range named {
+		var answer struct {
+			Table struct {
+				TableName, TableStatus string
+				CreationDateTime       float64
+				ItemCount              *int64
+				BillingModeSummary     struct{ BillingMode string }
+				ProvisionedThroughput  struct{ ReadCapacityUnits int64 }
+			}
+		}
+		err := read(resourceCall{service: "dynamodb", operation: "DescribeTable", input: map[string]any{"TableName": table["name"]}}, &answer)
+		var failure resourceRefusal
+		if errors.As(err, &failure) && failure.code == "ResourceNotFoundException" {
+			continue // Deleted since ListTables.
+		}
+		if err != nil {
+			return nil, err
+		}
+		if answer.Table.TableName != table["name"] {
+			return nil, errOtherResource
+		}
+		billing := answer.Table.BillingModeSummary.BillingMode
+		if billing == "" && answer.Table.ProvisionedThroughput.ReadCapacityUnits > 0 {
+			billing = "PROVISIONED"
+		}
+		items = append(items, resourceItem{"name": table["name"], "status": answer.Table.TableStatus, "items": answer.Table.ItemCount, "billing": billing, "created": epochTime(answer.Table.CreationDateTime)})
+	}
+	return items, nil
+}
+
+func listUserPools(read resourceReader, token string) ([]resourceItem, string, error) {
+	var answer struct {
+		UserPools []struct {
+			Id, Name                       string
+			CreationDate, LastModifiedDate float64
+		}
+		NextToken string
+	}
+	if err := read(resourceCall{service: "cognito-idp", operation: "ListUserPools", input: withToken(map[string]any{"MaxResults": 60}, "NextToken", token)}, &answer); err != nil {
+		return nil, "", err
+	}
+	if answer.UserPools == nil {
+		return nil, "", errNoResourceList
+	}
+	items := make([]resourceItem, len(answer.UserPools))
+	for i, p := range answer.UserPools {
+		items[i] = resourceItem{homeKey: p.Id, "name": p.Name, "id": p.Id, "created": epochTime(p.CreationDate), "modified": epochTime(p.LastModifiedDate)}
+	}
+	return items, answer.NextToken, nil
+}
+
+func listBuildProjects(read resourceReader, token string) ([]resourceItem, string, error) {
+	var names struct {
+		Projects  []string
+		NextToken string
+	}
+	if err := read(resourceCall{service: "codebuild", operation: "ListProjects", input: withToken(map[string]any{}, "nextToken", token)}, &names); err != nil {
+		return nil, "", err
+	}
+	if names.Projects == nil {
+		return nil, "", errNoResourceList
+	}
+	return namedItems(names.Projects), names.NextToken, nil
+}
+
+func describeBuildProjects(read resourceReader, named []resourceItem) ([]resourceItem, error) {
+	names := make([]any, len(named))
+	for i, project := range named {
+		names[i] = project["name"]
+	}
+	var answer struct {
+		Projects []struct {
+			Arn, Name, Description string
+			Source                 struct{ Type string }
+			Environment            struct{ Image string }
+			LastModified           float64
+		}
+		Missing []string `json:"projectsNotFound"`
+	}
+	if err := read(resourceCall{service: "codebuild", operation: "BatchGetProjects", input: map[string]any{"names": names}}, &answer); err != nil {
+		return nil, err
+	}
+	if answer.Projects == nil {
+		return nil, errNoResourceList
+	}
+	// Each name has one entry: a project, or a note that it was deleted since
+	// ListProjects.
+	if len(answer.Projects)+len(answer.Missing) != len(names) {
+		return nil, errOtherResource
+	}
+	described := map[any]resourceItem{}
+	for _, p := range answer.Projects {
+		described[p.Name] = resourceItem{homeKey: p.Arn, "name": p.Name, "source": p.Source.Type, "image": p.Environment.Image, "modified": epochTime(p.LastModified), "description": p.Description}
+	}
+	for _, name := range answer.Missing {
+		described[name] = nil
+	}
+	var items []resourceItem
+	for _, name := range names {
+		project, ok := described[name]
+		if !ok {
+			return nil, errOtherResource
+		}
+		delete(described, name)
+		if project != nil {
+			items = append(items, project)
+		}
+	}
+	return items, nil
+}
+
+func listStateMachines(read resourceReader, token string) ([]resourceItem, string, error) {
+	var answer struct {
+		StateMachines []struct {
+			Name, Type, StateMachineArn string
+			CreationDate                float64
+		}
+		NextToken string
+	}
+	if err := read(resourceCall{service: "states", operation: "ListStateMachines", input: withToken(map[string]any{}, "nextToken", token)}, &answer); err != nil {
+		return nil, "", err
+	}
+	if answer.StateMachines == nil {
+		return nil, "", errNoResourceList
+	}
+	items := make([]resourceItem, len(answer.StateMachines))
+	for i, m := range answer.StateMachines {
+		items[i] = resourceItem{"name": m.Name, "type": m.Type, "created": epochTime(m.CreationDate), "arn": m.StateMachineArn}
+	}
+	return items, answer.NextToken, nil
+}
+
+func listLogGroups(read resourceReader, token string) ([]resourceItem, string, error) {
+	var answer struct {
+		LogGroups []struct {
+			Arn, LogGroupName string
+			RetentionInDays   int // CloudWatch Logs leaves it out if the events never expire.
+			StoredBytes       *int64
+			CreationTime      int64
+		}
+		NextToken string
+	}
+	if err := read(resourceCall{service: "logs", operation: "DescribeLogGroups", input: withToken(map[string]any{}, "nextToken", token)}, &answer); err != nil {
+		return nil, "", err
+	}
+	if answer.LogGroups == nil {
+		return nil, "", errNoResourceList
+	}
+	items := make([]resourceItem, len(answer.LogGroups))
+	for i, g := range answer.LogGroups {
+		items[i] = resourceItem{homeKey: g.Arn, "name": g.LogGroupName, "retention": g.RetentionInDays, "bytes": g.StoredBytes, "created": epochTime(float64(g.CreationTime) / 1000)}
+	}
+	return items, answer.NextToken, nil
+}

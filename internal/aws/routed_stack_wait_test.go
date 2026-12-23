@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"fmt"
@@ -22,6 +23,7 @@ type slowStacks struct {
 	calls         map[string]int
 	during        func(operation string) // runs before each answer
 	failing       map[string]int         // operation to the number of calls that still fail
+	cut           bool                   // a call that fails gets the start of a successful answer
 }
 
 func (s *slowStacks) set(status string) { s.mu.Lock(); defer s.mu.Unlock(); s.status = status }
@@ -43,6 +45,11 @@ func (s *slowStacks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	s.calls[action]++
 	if s.failing[action]--; s.failing[action] >= 0 {
+		if s.cut {
+			w.Header().Set("Content-Length", "200")
+			io.WriteString(w, map[bool]string{true: "{", false: "<" + action + "Response>"}[target != ""])
+			return
+		}
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
@@ -133,10 +140,12 @@ func TestCompositeStacksOutlastTheirCaller(t *testing.T) {
 					t.Errorf("%s of a stack in progress: %d %s", action, code, body)
 				}
 			}
-			for code, body := 0, ""; code != http.StatusOK; { // The backend can be busy.
-				if code, body = call(t.Context(), "DescribeStacks"); code == http.StatusOK && !strings.Contains(body, "CREATE_IN_PROGRESS") {
-					t.Errorf("wrong status: %s", body)
-				}
+			code, body := call(t.Context(), "DescribeStacks")
+			if strings.Contains(body, "<Code>Throttling</Code>") { // The backend is busy for one call.
+				code, body = call(t.Context(), "DescribeStacks")
+			}
+			if code != http.StatusOK || !strings.Contains(body, "CREATE_IN_PROGRESS") {
+				t.Fatalf("a stack in progress: %d %s", code, body)
 			}
 			if strings.Contains(webACLs(), "perimeter") || backend.called("ExecuteChangeSet") != 1 || backend.called("DeleteStack") != 0 {
 				t.Errorf("web ACLs %s, calls %v", webACLs(), backend.calls)
@@ -193,60 +202,205 @@ func TestACompositeStackSurvivesACallWithoutAnAnswer(t *testing.T) {
 	for operation, template := range map[string]string{
 		"DescribeStackResources": edgeTemplate, "DescribeStackResources of pools": totpPoolStack, "ListUserPoolClients": totpPoolStack, "SetUserPoolMfaConfig": totpPoolStack, "GetUserPoolMfaConfig": totpPoolStack,
 	} {
-		t.Run(operation, func(t *testing.T) {
-			backend, emulator := slowEmulator(t)
-			rs := &routedStacks{edge: template == edgeTemplate, poolMFA: template == totpPoolStack, plans: map[string]*routedPlan{}}
-			call := func(form url.Values) (int, string) {
-				t.Helper()
-				w := httptest.NewRecorder()
-				if !rs.serve(t.Context(), w, emulator, "us-east-1", []byte(form.Encode())) {
-					t.Fatalf("%s was not handled", form.Get("Action"))
-				}
-				return w.Code, w.Body.String()
+		for _, cut := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, cut %v", operation, cut), func(t *testing.T) { surviveCallsWithoutAnAnswer(t, operation, template, cut) })
+		}
+	}
+}
+
+func surviveCallsWithoutAnAnswer(t *testing.T, operation, template string, cut bool) {
+	backend, emulator := slowEmulator(t)
+	backend.cut = cut
+	rs := &routedStacks{edge: template == edgeTemplate, poolMFA: template == totpPoolStack, plans: map[string]*routedPlan{}}
+	call := func(form url.Values) (int, string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		if !rs.serve(t.Context(), w, emulator, "us-east-1", []byte(form.Encode())) {
+			t.Fatalf("%s was not handled", form.Get("Action"))
+		}
+		return w.Code, w.Body.String()
+	}
+	backend.set("CREATE_COMPLETE")
+	failing, _, _ := strings.Cut(operation, " ")
+	backend.failing[failing] = 3
+	create := cfnFields("CreateStack", "Survey")
+	create.Set("TemplateBody", template)
+	if template == edgeTemplate {
+		create.Set("Action", "CreateChangeSet")
+		create.Set("ChangeSetType", "CREATE")
+		create.Set("ChangeSetName", "Provision")
+	}
+	if code, body := call(create); code != http.StatusOK {
+		t.Fatalf("%d %s", code, body)
+	}
+	if template == edgeTemplate {
+		execute := cfnFields("ExecuteChangeSet", "Survey")
+		execute.Set("ChangeSetName", "Provision")
+		if code, body := call(execute); code != http.StatusOK {
+			t.Fatalf("%d %s", code, body)
+		}
+	}
+	pending := 0
+	for polls := 0; ; polls++ {
+		if polls == 20 {
+			t.Fatalf("the stack is never complete, calls %v", backend.calls)
+		}
+		code, body := call(cfnFields([]string{"DescribeStackEvents", "DescribeStacks"}[polls%2], "Survey"))
+		if code == http.StatusOK {
+			if !strings.Contains(body, "CREATE_COMPLETE") || backend.called(failing) < 4 || rs.plans[backend.stack].created == "" {
+				t.Errorf("published too early: %s, calls %v", body, backend.calls)
 			}
-			backend.set("CREATE_COMPLETE")
-			failing, _, _ := strings.Cut(operation, " ")
-			backend.failing[failing] = 3
-			create := cfnFields("CreateStack", "Survey")
-			create.Set("TemplateBody", template)
-			if template == edgeTemplate {
-				create.Set("Action", "CreateChangeSet")
-				create.Set("ChangeSetType", "CREATE")
-				create.Set("ChangeSetName", "Provision")
-			}
-			if code, body := call(create); code != http.StatusOK {
-				t.Fatalf("%d %s", code, body)
-			}
-			if template == edgeTemplate {
-				execute := cfnFields("ExecuteChangeSet", "Survey")
-				execute.Set("ChangeSetName", "Provision")
-				if code, body := call(execute); code != http.StatusOK {
-					t.Fatalf("%d %s", code, body)
+			break
+		}
+		if !strings.Contains(body, "<Code>Throttling</Code>") {
+			t.Errorf("%d %s", code, body)
+		}
+		if strings.Contains(body, "Tenka has not finished") {
+			pending++
+		}
+	}
+	if pending == 0 || backend.called("DeleteStack") != 0 {
+		t.Errorf("%d answers without a decision, calls %v", pending, backend.calls)
+	}
+}
+
+// The ID of a resource or of an operation names no stack. While a composite stack
+// is not complete, a question with one could show a part of it.
+func TestAnIDShowsNoUnfinishedStack(t *testing.T) {
+	backend, emulator := slowEmulator(t)
+	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true}, emulator: emulator, stacks: &routedStacks{edge: true, plans: map[string]*routedPlan{}}}
+	asRole := roleSender(t, routes)
+	operator := func(form url.Values) *httptest.ResponseRecorder { return operatorCall(t, routes, form) }
+	callers := map[string]func(url.Values) *httptest.ResponseRecorder{"the operator": operator, "a role": func(form url.Values) *httptest.ResponseRecorder {
+		return asRole(t.Context(), "cloudformation", "", form.Encode())
+	}}
+	question := func(id string) url.Values {
+		return url.Values{"Action": {"DescribeStackResources"}, "Version": {"2010-05-15"}, "PhysicalResourceId": {id}}
+	}
+	events := url.Values{"Action": {"DescribeEvents"}, "Version": {"2010-05-15"}, "OperationId": {"one"}}
+	change := url.Values{"Action": {"CreateChangeSet"}, "Version": {"2010-05-15"}, "StackName": {"Survey"}, "ChangeSetName": {"Provision"}, "ChangeSetType": {"CREATE"}, "TemplateBody": {edgeTemplate}}
+	withheld := func(when string) {
+		t.Helper()
+		for name, ask := range callers {
+			for _, id := range []string{"aws-waf-logs-training", "another"} {
+				if w := ask(question(id)); w.Code < 400 || backend.called("DescribeStackResources") != 0 {
+					t.Errorf("%s, %s asked for %s: %d %s", when, name, id, w.Code, w.Body)
 				}
 			}
-			pending := 0
-			for polls := 0; ; polls++ {
-				if polls == 20 {
-					t.Fatalf("the stack is never complete, calls %v", backend.calls)
-				}
-				code, body := call(cfnFields([]string{"DescribeStackEvents", "DescribeStacks"}[polls%2], "Survey"))
-				if code == http.StatusOK {
-					if !strings.Contains(body, "CREATE_COMPLETE") || backend.called(failing) < 4 || rs.plans[backend.stack].created == "" {
-						t.Errorf("published too early: %s, calls %v", body, backend.calls)
-					}
-					break
-				}
-				if !strings.Contains(body, "<Code>Throttling</Code>") {
-					t.Errorf("%d %s", code, body)
-				}
-				if strings.Contains(body, "Tenka has not finished") {
-					pending++
-				}
+			if w := ask(events); w.Code < 400 || backend.called("DescribeEvents") != 0 {
+				t.Errorf("%s, %s asked for an operation: %d %s", when, name, w.Code, w.Body)
 			}
-			if pending == 0 || backend.called("DeleteStack") != 0 {
-				t.Errorf("%d answers without a decision, calls %v", pending, backend.calls)
+		}
+	}
+	if w := operator(change); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	withheld("before the change set")
+	execute := cfnFields("ExecuteChangeSet", "Survey")
+	execute.Set("ChangeSetName", "Provision")
+	short, stop := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer stop()
+	routes.Forward(httptest.NewRecorder(), operatorRequest(short, "cloudformation", "", execute.Encode()))
+	withheld("in progress")
+	backend.set("CREATE_COMPLETE")
+	for range 2 { // The backend can be busy for one call.
+		operator(cfnFields("DescribeStacks", "Survey"))
+	}
+	for name, ask := range callers {
+		inventory := backend.called("DescribeStackResources")
+		if w := ask(question("aws-waf-logs-training")); w.Code < 400 || backend.called("DescribeStackResources") != inventory {
+			t.Errorf("%s asked for a resource of the stack: %d %s", name, w.Code, w.Body)
+		}
+		for _, form := range []url.Values{question("another"), events} {
+			if w := ask(form); w.Code != http.StatusOK {
+				t.Errorf("%s asked for %v: %d %s", name, form, w.Code, w.Body)
 			}
-		})
+		}
+	}
+}
+
+// blockedClient does not read its answer until free is closed.
+type blockedClient struct {
+	*httptest.ResponseRecorder
+	writing chan struct{} // gets a value when the answer begins
+	free    chan struct{}
+}
+
+func (c blockedClient) WriteHeader(status int) {
+	c.writing <- struct{}{}
+	<-c.free
+	c.ResponseRecorder.WriteHeader(status)
+}
+
+func (c blockedClient) Write(data []byte) (int, error) {
+	if c.Code == 0 {
+		c.WriteHeader(http.StatusOK)
+	}
+	return c.ResponseRecorder.Write(data)
+}
+
+func TestASlowClientHoldsNobodyUp(t *testing.T) {
+	for name, test := range map[string]struct {
+		role                     bool
+		service, operation, body string
+		status                   int
+	}{
+		"a pool":                        {false, "cognito-idp", "GetUserPoolMfaConfig", `{"UserPoolId":"us-east-1_Other"}`, 200},
+		"a pool for a role":             {true, "cognito-idp", "GetUserPoolMfaConfig", `{"UserPoolId":"us-east-1_Other"}`, 200},
+		"a pool of an unfinished stack": {false, "cognito-idp", "CreateUserPoolClient", `{"UserPoolId":"us-east-1_Fenced"}`, 409},
+		"a composite stack":             {false, "cloudformation", "", cfnFields("DescribeStacks", "Survey").Encode(), 200},
+		"every stack":                   {false, "cloudformation", "", "Action=DescribeStacks&Version=2010-05-15", 400},
+		"a refused change":              {false, "cloudformation", "", cfnFields("UpdateStack", "Survey").Encode(), 501},
+		"a web ACL":                     {false, "wafv2", "ListWebACLs", `{"Scope":"CLOUDFRONT"}`, 200},
+	} {
+		backend, emulator := slowEmulator(t)
+		backend.set("CREATE_COMPLETE")
+		survey := &routedPlan{region: "us-east-1", name: "Survey", id: backend.stack, created: "2026-01-01T00:00:00Z"}
+		fenced := &routedPlan{region: "us-east-1", name: "Fenced", id: "fenced", failed: true, poolMFA: map[string]string{"Pool": "ON"}, physical: map[string]string{"Pool": "us-east-1_Fenced"}}
+		routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true, "cognito-idp": true, "wafv2": true}, emulator: emulator, roles: &emulatorRoleGrants{},
+			stacks: &routedStacks{edge: true, waf: true, poolMFA: true, plans: map[string]*routedPlan{backend.stack: survey, "fenced": fenced}}}
+		as := signer{"ExampleRole01", "synthetic-role-secret", "synthetic-only-session"}
+		grantRole(t, routes, as, time.Now().Add(time.Hour))
+		client := blockedClient{&httptest.ResponseRecorder{Body: &bytes.Buffer{}}, make(chan struct{}, 1), make(chan struct{})}
+		release := sync.OnceFunc(func() { close(client.free) })
+		t.Cleanup(release)
+		served := make(chan bool, 1)
+		go func() {
+			if test.role {
+				served <- routes.ForwardEmulatorRole(client, roleRequest(t.Context(), as, test.service, test.operation, test.body, time.Now()))
+			} else {
+				served <- routes.Forward(client, operatorRequest(t.Context(), test.service, test.operation, test.body))
+			}
+		}()
+		soon(t, name+": the answer", client.writing)
+		short, stop := context.WithTimeout(t.Context(), 2*time.Second)
+		defer stop()
+		if _, unlock, err := (emulatorPools{emulator}).Reserve(short); err != nil {
+			t.Errorf("%s: a sign-in waits for the client: %v", name, err)
+		} else {
+			unlock()
+		}
+		other := httptest.NewRecorder()
+		if routes.Forward(other, operatorRequest(short, "cloudformation", "", cfnFields("DescribeStackEvents", "Survey").Encode())); other.Code != http.StatusOK {
+			t.Errorf("%s: another request waits for the client: %d %s", name, other.Code, other.Body)
+		}
+		release()
+		if !soon(t, name+": the end", served) || client.Code != test.status || client.Body.Len() == 0 {
+			t.Errorf("%s: HTTP %d %s", name, client.Code, client.Body)
+		}
+	}
+}
+
+// The router and then the simulator itself see each request. The one that serves
+// it also sends the only status.
+func TestARequestForTheSimulatorGetsNoAnswerFromTheRouter(t *testing.T) {
+	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true}, emulator: &localEmulator{}}
+	w := httptest.NewRecorder()
+	if routes.Forward(w, operatorRequest(t.Context(), "dynamodb", "ListTables", "{}")) {
+		t.Error("the router took the request")
+	}
+	if w.WriteHeader(http.StatusTeapot); w.Code != http.StatusTeapot {
+		t.Errorf("the router answered with HTTP %d", w.Code)
 	}
 }
 
@@ -279,10 +433,12 @@ func TestAPoolStackInProgressTakesNoClient(t *testing.T) {
 func TestRequestsBehindACompositeStackCanBeCancelled(t *testing.T) {
 	backend, emulator := slowEmulator(t)
 	backend.set("CREATE_COMPLETE")
-	entered, finish := make(chan struct{}), make(chan struct{})
+	entered, finish := make(chan struct{}, 1), make(chan struct{})
+	release := sync.OnceFunc(func() { close(finish) })
+	t.Cleanup(release)
 	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true, "cognito-idp": true, "wafv2": true}, emulator: emulator}
 	routes.stacks = &routedStacks{edge: true, waf: true, poolMFA: true, plans: map[string]*routedPlan{}, render: func(context.Context, string, string, []byte, stackInput) ([]byte, error) {
-		close(entered)
+		entered <- struct{}{}
 		<-finish
 		return nil, nil
 	}}
@@ -294,9 +450,15 @@ func TestRequestsBehindACompositeStackCanBeCancelled(t *testing.T) {
 		return w
 	}
 	change := url.Values{"Action": {"CreateChangeSet"}, "Version": {"2010-05-15"}, "StackName": {"Survey"}, "ChangeSetName": {"Provision"}, "ChangeSetType": {"CREATE"}, "TemplateBody": {edgeTemplate}}
-	created := make(chan int, 1)
-	go func() { created <- forward(t.Context(), "cloudformation", "", change.Encode()).Code }()
-	<-entered
+	created := make(chan *httptest.ResponseRecorder, 1)
+	go func() { created <- forward(t.Context(), "cloudformation", "", change.Encode()) }()
+	select {
+	case <-entered:
+	case w := <-created:
+		t.Fatalf("the stack was refused before Tenka prepared it: %d %s", w.Code, w.Body)
+	case <-time.After(5 * time.Second):
+		t.Fatal("Tenka does not prepare the stack")
+	}
 	waiting := map[string][3]string{
 		"a stack": {"cloudformation", "", cfnFields("DescribeStacks", "Other").Encode()}, "a pool": {"cognito-idp", "CreateUserPoolClient", `{"UserPoolId":"us-east-1_Other"}`}, "a web ACL": {"wafv2", "ListWebACLs", `{"Scope":"CLOUDFRONT"}`},
 	}
@@ -322,9 +484,9 @@ func TestRequestsBehindACompositeStackCanBeCancelled(t *testing.T) {
 	if backend.called("DescribeStacks")+backend.called("CreateUserPoolClient") != 0 {
 		t.Errorf("a cancelled request was sent: %v", backend.calls)
 	}
-	close(finish)
-	if code := <-created; code != http.StatusOK {
-		t.Fatalf("the stack was refused: %d", code)
+	release()
+	if w := soon(t, "the stack", created); w.Code != http.StatusOK {
+		t.Fatalf("the stack was refused: %d %s", w.Code, w.Body)
 	}
 	for name, request := range waiting {
 		if w := forward(t.Context(), request[0], request[1], request[2]); w.Code != http.StatusOK {
