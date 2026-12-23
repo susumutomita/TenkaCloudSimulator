@@ -1231,6 +1231,11 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		}
 		b.ops[op.Name] = op
 	}
+	for _, question := range spec.Questions {
+		if b.ops[question.Op] == nil {
+			return nil, fmt.Errorf("catalog %s question %s names an unbound operation", spec.Model, question.Path)
+		}
+	}
 	for name := range model.Operations {
 		if b.ops[name] == nil {
 			return nil, fmt.Errorf("catalog %s embeds operation %s without a reviewed binding", spec.Model, name)
@@ -1271,7 +1276,11 @@ func (e *Engine) Owns(r *http.Request) bool {
 	}
 	service := restService(r)
 	_, owned := e.bySigning[service]
-	return owned || e.byQuery[service] != nil || e.gaRouteBinding(r) != nil
+	if owned || e.byQuery[service] != nil {
+		return true
+	}
+	b, _ := e.question(r)
+	return b != nil
 }
 
 // restService names the REST service of a request: the SigV4 credential
@@ -1303,7 +1312,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveGlobalAcceleratorRoute(w, r) || e.serveMediaTailorPlayback(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {

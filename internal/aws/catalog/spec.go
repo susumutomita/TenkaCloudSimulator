@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"time"
 )
 
@@ -370,11 +371,27 @@ type Service struct {
 	Global    bool
 	Resources []*Resource
 	Ops       []Op
+	// Questions are local paths that answer what the service would do.
+	Questions []Question
 	// AccountMembers are input members that name the owning account (for
 	// example registryId or CatalogId); when supplied they must equal it.
 	AccountMembers []string
 	// Bounds documents explicit differences and unsupported behavior.
 	Bounds []string
+}
+
+// Question is a GET path of this simulator that computes, from stored
+// configuration, what the service would do with traffic it never sees. AWS has
+// no such operation, so the answer says that nothing was moved.
+type Question struct {
+	// Path is outside every AWS API, such as /_globalaccelerator/route.
+	Path string
+	// Op is the bound operation whose permission and errors the question uses.
+	// Answer authorizes every further operation whose data it discloses.
+	Op string
+	// Required and Optional name the query parameters. Each has one value.
+	Required, Optional []string
+	Answer             func(*request, url.Values) (any, error)
 }
 
 func (s *Service) resource(kind string) *Resource {

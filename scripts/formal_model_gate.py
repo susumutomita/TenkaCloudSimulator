@@ -10237,6 +10237,7 @@ REQUIRED_SOURCE_SCOPES['GlobalAcceleratorListeners'] = {
     'internal/aws/catalog/globalaccelerator.go',
     'internal/aws/catalog/globalaccelerator_route.go',
     'internal/aws/catalog/globalaccelerator_test.go',
+    'internal/aws/catalog/local_question.go',
     'internal/aws/catalog/services_network.go',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/openapi.go',
@@ -14647,6 +14648,9 @@ REQUIRED_MUTANTS['NetworkFirewallFirewalls'] = {
 }
 REQUIRED_SOURCE_SCOPES['NetworkFirewallFirewalls'] = {
     'internal/aws/catalog/network_firewall.go',
+    'internal/aws/catalog/network_firewall_evaluate.go',
+    'internal/aws/catalog/network_firewall_evaluate_test.go',
+    'internal/aws/catalog/network_firewall_rules.go',
     'internal/aws/catalog/network_firewall_test.go',
     'internal/aws/catalog/services_engine2.go',
     'internal/aws/catalog/services_engine2_test.go',

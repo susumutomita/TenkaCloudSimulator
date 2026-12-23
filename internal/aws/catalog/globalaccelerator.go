@@ -1011,7 +1011,7 @@ func (q *request) gaDescribeGroup() (map[string]any, error) {
 		return nil, err
 	}
 	var out map[string]any
-	err = q.gaRead(func(tx *sql.Tx) error {
+	err = q.readTogether(func(tx *sql.Tx) error {
 		g, l, err := gaReadGroup(tx, arn)
 		if err != nil {
 			return err
@@ -1020,17 +1020,6 @@ func (q *request) gaDescribeGroup() (map[string]any, error) {
 		return err
 	})
 	return out, err
-}
-
-// gaRead runs the reads of one answer in one transaction, so a concurrent
-// write cannot fall between them.
-func (q *request) gaRead(read func(*sql.Tx) error) error {
-	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	return read(tx)
 }
 
 func (q *request) gaListGroups() (map[string]any, error) {
@@ -1043,7 +1032,7 @@ func (q *request) gaListGroups() (map[string]any, error) {
 		return nil, err
 	}
 	out := map[string]any{}
-	err = q.gaRead(func(tx *sql.Tx) error {
+	err = q.readTogether(func(tx *sql.Tx) error {
 		l, err := gaReadListener(tx, arn)
 		if err != nil {
 			return err
