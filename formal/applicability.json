@@ -1517,7 +1517,7 @@
     },
     {
       "path": "internal/aws/provision_deployment.go",
-      "sha256": "8d90995d950dbb44db19b09ce57bd923bfabdc432d1f77e0aa91cff8ac8b8708",
+      "sha256": "3ef0ed63a078b746b216dd5729ca3d60c56b9e80a0e449a7627c1910a9b74582",
       "disposition": "modeled",
       "reason": "Performs a confirmed bucket deployment within the permissions of its function's role, and tags a confirmed scalable target.",
       "models": [
@@ -1543,7 +1543,7 @@
     },
     {
       "path": "internal/aws/provision_deployment_test.go",
-      "sha256": "05904d600ad43f571daa69a77617efd45f9778f9f73e4c2f9b0d89dd84a785bc",
+      "sha256": "eb5cb270a3c2865ca19ef463929c3c2bd49f0afb1e48ea86592a6247fe4cbdf9",
       "disposition": "modeled",
       "reason": "Exercises deployments, refusals and tags against a fake emulator.",
       "models": [
@@ -1883,7 +1883,7 @@
     },
     {
       "path": "internal/aws/routed_role.go",
-      "sha256": "d4592f8769b133e32f1061680020b334ab3c987eb1b5b13c23e8df9f1e8c6f13",
+      "sha256": "61a4f042e05c665a2101dc8888bdd32e2c4bd09edb8e3fcdc6777a140811b182",
       "disposition": "modeled",
       "reason": "Keeps a role's signing key while CloudFormation belongs to the AWS Emulator, also without a type for Tenka, verifies each stack request with it, and signs a changed request as the same role. Role requests wait while a sign-in has changed a pool. Metadata headers of an object go on only if the role has signed them.",
       "models": [
@@ -2189,7 +2189,7 @@
     },
     {
       "path": "internal/aws/routed_stack_wait_test.go",
-      "sha256": "eef9cbcd7508dc3cb87c3d3186e83e5f89b51d930638edbdf9b737632a2a38f1",
+      "sha256": "4193969fe233fdf1991a564f87cd5c7dd9e90d9da6427a231a073787a2adca29",
       "disposition": "modeled",
       "reason": "Exercises stacks that outlast their caller, and requests that wait behind them.",
       "models": [
@@ -2217,7 +2217,7 @@
     },
     {
       "path": "internal/aws/routed_stacks.go",
-      "sha256": "ceb858fc7a99da5c0aa49c7735feb5a70bc9785b22364a01e81b6521e6f26b2d",
+      "sha256": "72422cd9027f35af8fe0834ffa6ea47f701eb90fc6102d31c7afed3464ee99a1",
       "disposition": "modeled",
       "reason": "Prepares the delegated part of a composite stack before the emulator creates it. A creation or an execution without an answer keeps the plan: the next request sends the same creation again, or looks at the stack before it repeats the execution. Every deletion first makes sure that the requests of the stack arrive. Waiting requests end with their caller.",
       "models": [
@@ -2346,7 +2346,7 @@
     },
     {
       "path": "internal/aws/service_routes.go",
-      "sha256": "388e21efbb2d29163255f9375935ce5f7701d1998ab51d80579e2b77bf85a85a",
+      "sha256": "cc732f942ef09f47953454c1302657658a62f1ec800a1450d5c5d135d619eb62",
       "disposition": "modeled",
       "reason": "Checks the optional sign-in route at startup, holds user pool requests back while a sign-in has changed a pool, prepares stack requests before they are sent and shows the original of a sealed template. It also gives a stack operation the time that its preparation needs, with the usual limit for the call to the emulator after it, and forwards metadata headers to Amazon S3 only. The choice of the backend, which AWSDelegationPolicy describes, is unchanged. No model covers the deadlines and the headers; Go tests do.",
       "models": [

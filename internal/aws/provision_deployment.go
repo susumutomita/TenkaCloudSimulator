@@ -705,9 +705,11 @@ func (d deployment) s3(ctx context.Context, method, bucket, key string, query ur
 	return d.emulator.signedWith(ctx, signer{d.emulator.key, d.emulator.secret, ""}, d.region, "s3", method, "/"+bucket+"/"+key, query, headers, body)
 }
 
-// parallel runs work for each index and returns the first error.
+// parallel runs work for each index and returns the first error. After it, no
+// work starts, but a request that is under way gets its answer: the emulator can
+// still carry it out when somebody else uses the place.
 func parallel(ctx context.Context, count int, work func(ctx context.Context, i int) error) error {
-	ctx, cancel := context.WithCancelCause(ctx)
+	group, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	next := make(chan int)
 	var workers sync.WaitGroup
@@ -722,15 +724,15 @@ func parallel(ctx context.Context, count int, work func(ctx context.Context, i i
 			}
 		}()
 	}
-	for i := 0; i < count && ctx.Err() == nil; i++ {
+	for i := 0; i < count && group.Err() == nil; i++ {
 		select {
 		case next <- i:
-		case <-ctx.Done():
+		case <-group.Done():
 		}
 	}
 	close(next)
 	workers.Wait()
-	return context.Cause(ctx)
+	return context.Cause(group)
 }
 
 type targetTags struct {

@@ -193,12 +193,13 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	defer cancel()
 	if sig.service == "cloudformation" && routes.stacks != nil {
 		// A composite stack can have begun since the look above.
-		release, err := routes.stacks.admit(ctx, sig.region, stack)
+		call, release, err := routes.stacks.admitCall(r.Context(), sig.region, stack)
 		if err != nil {
 			cfnError(w, err)
 			return true
 		}
 		defer release()
+		ctx = call
 	}
 	if !bytes.Equal(prepared, body) {
 		resp, err := routes.emulator.signed(ctx, caller, sig.region, sig.service, http.MethodPost, "/", nil, prepared)

@@ -600,3 +600,32 @@ func TestRequestsBehindACompositeStackCanBeCancelled(t *testing.T) {
 		}
 	}
 }
+
+// The wait for another stack takes nothing from the time of the call itself.
+func TestAnAdmittedCallHasItsWholeTime(t *testing.T) {
+	rs := &routedStacks{plans: map[string]*routedPlan{}}
+	finish, err := rs.mu.write(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const held = 50 * time.Millisecond
+	time.AfterFunc(held, finish)
+	start := time.Now()
+	call, release, err := rs.admitCall(t.Context(), "us-east-1", cfnFields("CreateStack", "Other"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if end, limited := call.Deadline(); !limited || end.Sub(start) < relayDeadline+held {
+		t.Errorf("the call has only %v", end.Sub(start))
+	}
+	short, stop := context.WithTimeout(t.Context(), held)
+	defer stop()
+	if _, err := rs.mu.write(short); err == nil {
+		t.Error("another stack begins during the call")
+	}
+	release()
+	if finish, err = rs.mu.write(briefly(t)); err != nil || call.Err() == nil {
+		t.Fatalf("after the call: %v, %v", err, call.Err())
+	}
+	finish()
+}

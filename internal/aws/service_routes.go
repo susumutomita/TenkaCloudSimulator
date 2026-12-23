@@ -648,12 +648,13 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	}
 	if s.service == "cloudformation" && routes.stacks != nil {
 		// A composite stack can have begun since the look above.
-		release, err := routes.stacks.admit(ctx, s.region, stack)
+		call, release, err := routes.stacks.admitCall(r.Context(), s.region, stack)
 		if err != nil {
 			cfnError(w, err)
 			return true
 		}
 		defer release()
+		ctx = call
 	}
 	resp, err := routes.emulator.send(ctx, s, r.Method, r.URL.Path, q, r.Header, body)
 	if err != nil {
