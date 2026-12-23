@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -686,10 +687,32 @@ func (e *localEmulator) identity(ctx context.Context, region string, as signer) 
 	return out.User, nil
 }
 
+// imageFunctions finds the functions of a template with a container image, and
+// the images that they have in the present one. The emulator takes the value
+// that a parameter has now, if an update does not state another one.
+func (s *stackProvisioner) imageFunctions(ctx context.Context, region, account, stack string, template *provision.Template, present []byte, input stackInput) ([]provision.ImageFunction, error) {
+	if present == nil {
+		return template.ImageFunctions(s.types, template.Values(input.given, input.kept).In(account))
+	}
+	values, unknown, err := s.parameters(ctx, region, stack)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(values, input.given)
+	unknown = slices.DeleteFunc(append(unknown, input.kept...), func(name string) bool { _, known := values[name]; return known })
+	functions, err := template.ImageFunctions(s.types, template.Values(values, unknown).In(account))
+	if old, unread := provision.Parse(present, region); unread == nil {
+		for i := range functions {
+			functions[i].Keep(old)
+		}
+	}
+	return functions, err
+}
+
 // prepareImages gives every function with a container image a stand-in, which
 // keeps the digest of the image. The request still fails early if an image is
 // missing, as it does in AWS.
-func (s *stackProvisioner) prepareImages(ctx context.Context, region string, functions []provision.ImageFunction) (bool, error) {
+func (s *stackProvisioner) prepareImages(ctx context.Context, region, account string, functions []provision.ImageFunction) (bool, error) {
 	changed := false
 	for _, f := range functions {
 		if f.URI != "" && f.Architecture != "" {
@@ -697,10 +720,10 @@ func (s *stackProvisioner) prepareImages(ctx context.Context, region string, fun
 			if f.Pin.Name == name {
 				name = f.Pin.Image
 			}
-			image, err := s.emulator.findImage(ctx, name, "", f.Architecture)
+			image, err := s.emulator.findImage(ctx, name, account, f.Architecture)
 			if err != nil && name != f.URI {
 				// The registry lost it, or the function has another architecture now.
-				image, err = s.emulator.findImage(ctx, f.URI, "", f.Architecture)
+				image, err = s.emulator.findImage(ctx, f.URI, account, f.Architecture)
 			}
 			if err != nil && f.Certain {
 				return false, fmt.Errorf("the source image %s is not usable: %w", f.URI, err)

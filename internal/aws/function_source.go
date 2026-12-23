@@ -58,7 +58,7 @@ type functionImage struct {
 // Lambda service does with its own permission for the repository.
 func (e *localEmulator) findImage(ctx context.Context, uri, account, architecture string) (*functionImage, error) {
 	parts := imageURI.FindStringSubmatch(uri)
-	if parts == nil || account != "" && parts[1] != account {
+	if parts == nil || parts[1] != account {
 		return nil, errors.New("it is not in an Amazon ECR repository of this account")
 	}
 	reference := parts[4] + parts[5]

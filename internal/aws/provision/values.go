@@ -35,6 +35,12 @@ func (t *Template) Values(given map[string]string, kept []string) Values {
 	return Values{template: t, parameters: parameters}
 }
 
+// In adds the account of the stack.
+func (v Values) In(account string) Values {
+	v.parameters["AWS::AccountId"] = account
+	return v
+}
+
 // scalar returns the text of a constant as CloudFormation compares it.
 func scalar(value any) (string, bool) {
 	switch v := value.(type) {

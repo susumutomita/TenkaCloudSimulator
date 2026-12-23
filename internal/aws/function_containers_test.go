@@ -142,6 +142,8 @@ type tideCloud struct {
 	location string         // where it is, if elsewhere
 	pulls    int            // of manifests by tag
 	reads    int            // of the code
+
+	parameters map[string]string // of the stack
 }
 
 func newTideCloud(t *testing.T) *tideCloud {
@@ -856,6 +858,14 @@ func newTideStackCloud(t *testing.T) (*tideCloud, *egressCloud) {
 			_, _ = fmt.Fprintf(w, "<ListRolesResponse><ListRolesResult><Roles><member><RoleId>AROATIDEROLE0001</RoleId><Arn>%s</Arn></member></Roles></ListRolesResult></ListRolesResponse>", tideRole)
 			return true
 		}
+		if operation == "DescribeStacks" {
+			_, _ = io.WriteString(w, "<R><DescribeStacksResult><Stacks><member><StackStatus>UPDATE_COMPLETE</StackStatus><Parameters>")
+			for name, value := range cloud.parameters {
+				_, _ = fmt.Fprintf(w, "<member><ParameterKey>%s</ParameterKey><ParameterValue>%s</ParameterValue></member>", name, value)
+			}
+			_, _ = io.WriteString(w, "</Parameters></member></Stacks></DescribeStacksResult></R>")
+			return true
+		}
 		return (operation != "GetCallerIdentity" || strings.Contains(r.Header.Get("Authorization"), "Credential=EMULATORTIDE/")) && tide(w, r, operation, form, body) || egress.serve(w, r, operation, form, body)
 	}
 	return cloud, egress
@@ -867,7 +877,8 @@ func TestAStackWithAContainerImage(t *testing.T) {
 	routes := c.routes
 	repository := tideRegistry + ":45489/tides"
 	routes.ServeOwned(http.NotFoundHandler(), "secret")
-	for name, want := range map[string]string{repository + "x": "the registry does not have it", "docker.io/tides": "not in an Amazon ECR repository of this account"} {
+	const foreign = "not in an Amazon ECR repository of this account"
+	for name, want := range map[string]string{repository + "x": "the registry does not have it", "docker.io/tides": foreign, strings.Replace(repository, "000000000000", "999999999999", 1): foreign} {
 		if w := operatorCall(t, routes, tideStack(name)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "the source image "+name+":low is not usable") || !strings.Contains(w.Body.String(), want) {
 			t.Errorf("%s: %d %s", name, w.Code, w.Body)
 		}
@@ -905,6 +916,7 @@ func TestAStackWithAContainerImage(t *testing.T) {
 		t.Errorf("%+v %s", reply, reply.Body)
 	}
 	// Events of images do not take the places of other requests, and have a limit.
+	eventually(t, "the end of the first event", func() bool { return len(c.slots) == 0 })
 	for cap(c.slots) > len(c.slots) {
 		c.slots <- struct{}{}
 	}
@@ -944,6 +956,7 @@ func TestAFunctionKeepsTheImageOfATagThatMoved(t *testing.T) {
 		code := object(object(object(cloud.sent()["High"])["Properties"])["Code"])
 		parts := object(code["ZipFile"])["Fn::Join"].([]any)[1].([]any)
 		cloud.change(func() {
+			cloud.parameters = map[string]string{"Repository": tideRegistry + ":45489/tides"}
 			cloud.template = cloud.stack.Get("TemplateBody")
 			cloud.code = parts[0].(string) + tideURI + parts[2].(string)
 		})
@@ -1004,6 +1017,60 @@ func TestAFunctionKeepsTheImageOfATagThatMoved(t *testing.T) {
 	deploy(update("arm64", "x86_64"))
 	if got := runs(); got != newTideImage("amd64").digest {
 		t.Errorf("with another architecture, the function runs %s", got)
+	}
+}
+
+func TestAnUpdateOfAContainerImageUsesThePresentParameters(t *testing.T) {
+	cloud, _ := newTideStackCloud(t)
+	c, _ := tideContainers(t, cloud)
+	c.routes.ServeOwned(http.NotFoundHandler(), "secret")
+	const template = `{"Parameters":{"Task":{"Type":"String","Default":"web"},"Tag":{"Type":"String","Default":"none"}},"Resources":{"High":{"Type":"AWS::Lambda::Function","Properties":{"Role":"role","PackageType":"Image","Architectures":["arm64"],
+		"Code":{"ImageUri":{"Fn::Sub":"${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/tides:${Tag}"}},"ImageConfig":{"Command":[{"Ref":"Task"}]}}}}}`
+	name := "000000000000.dkr.ecr.us-east-1.amazonaws.com/tides"
+	const refused = "the Command in ImageConfig depends on the stack"
+	for _, test := range []struct {
+		title, present string
+		form           []string // names of members, and their values
+		want           string
+	}{
+		{"left out", "worker", nil, "worker"},
+		{"the previous value", "worker", []string{"ParameterKey", "Task", "UsePreviousValue", "true"}, "worker"},
+		{"another value", "worker", []string{"ParameterKey", "Task", "ParameterValue", "cron"}, "cron"},
+		{"a parameter that the stack does not have", "", nil, "web"},
+		{"the previous value of such a parameter", "", []string{"ParameterKey", "Task", "UsePreviousValue", "true"}, refused},
+		{"a secret", "****", nil, refused},
+		{"another value of a secret", "****", []string{"ParameterKey", "Task", "ParameterValue", "cron"}, "cron"},
+	} {
+		cloud.change(func() {
+			cloud.stack, cloud.template, cloud.parameters = nil, `{"Resources":{}}`, map[string]string{"Tag": "low", "Task": test.present}
+			if test.present == "" {
+				delete(cloud.parameters, "Task")
+			}
+		})
+		form := updateStack(template)
+		for i := 0; i < len(test.form); i += 2 {
+			form.Set("Parameters.member.1."+test.form[i], test.form[i+1])
+		}
+		w := operatorCall(t, c.routes, form)
+		if test.want == refused {
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), refused) || cloud.stack != nil {
+				t.Errorf("%s: %d %s", test.title, w.Code, w.Body)
+			}
+			continue
+		}
+		if w.Code != http.StatusOK {
+			t.Errorf("%s: %d %s", test.title, w.Code, w.Body)
+			continue
+		}
+		code := object(object(object(cloud.sent()["High"])["Properties"])["Code"])
+		text := object(code["ZipFile"])["Fn::Join"].([]any)[1].([]any)[0].(string) + name + ":low"
+		if image, config, ok := provision.ParseStandIn(text); !ok || image != name+"@"+cloud.image.digest || !slices.Equal(config.Command, []string{test.want}) {
+			t.Errorf("%s: %s %+v", test.title, image, config)
+		}
+	}
+	cloud.change(func() { cloud.status["DescribeStacks"] = http.StatusServiceUnavailable })
+	if w := operatorCall(t, c.routes, updateStack(template)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "cannot read the parameters of the stack s") {
+		t.Errorf("without the parameters: %d %s", w.Code, w.Body)
 	}
 }
 

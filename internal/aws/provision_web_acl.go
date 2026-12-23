@@ -37,6 +37,29 @@ var wafKinds = map[string]string{stackWebACL: "webacl", "AWS::WAFv2::IPSet": "ip
 // wafScopes are the scopes of the WAF API, by their part of an ARN.
 var wafScopes = map[string]string{"global": "CLOUDFRONT", "regional": "REGIONAL"}
 
+// parameters returns the values that the parameters of a stack have now, and the
+// names of those with NoEcho, whose value nobody can read.
+func (s *stackProvisioner) parameters(ctx context.Context, region, stack string) (values map[string]string, hidden []string, err error) {
+	var answer struct {
+		Parameters []struct {
+			Name  string `xml:"ParameterKey"`
+			Value string `xml:"ParameterValue"`
+		} `xml:"DescribeStacksResult>Stacks>member>Parameters>member"`
+	}
+	if s.channel.describe(ctx, region, "DescribeStacks", stack, &answer) != nil {
+		return nil, nil, fmt.Errorf("cannot read the parameters of the stack %s", stack)
+	}
+	values = map[string]string{}
+	for _, parameter := range answer.Parameters {
+		if parameter.Value == "****" {
+			hidden = append(hidden, parameter.Name)
+		} else {
+			values[parameter.Name] = parameter.Value
+		}
+	}
+	return values, hidden, nil
+}
+
 // keepWebACLs returns the web ACLs whose settings the update changes. The
 // emulator takes the value that a parameter has now, if the request does not
 // state another one.
@@ -45,21 +68,9 @@ func (s *stackProvisioner) keepWebACLs(ctx context.Context, region, stack string
 	if err != nil {
 		return nil, nil // Render did not write it, and the emulator owns the error.
 	}
-	var answer struct {
-		Parameters []struct {
-			Name  string `xml:"ParameterKey"`
-			Value string `xml:"ParameterValue"`
-		} `xml:"DescribeStacksResult>Stacks>member>Parameters>member"`
-	}
-	if s.channel.describe(ctx, region, "DescribeStacks", stack, &answer) != nil {
-		return nil, fmt.Errorf("cannot read the parameters of the stack %s", stack)
-	}
-	values, hidden := map[string]string{}, []string{}
-	for _, parameter := range answer.Parameters {
-		values[parameter.Name] = parameter.Value
-		if parameter.Value == "****" {
-			hidden = append(hidden, parameter.Name) // With NoEcho, nobody can compare it.
-		}
+	values, hidden, err := s.parameters(ctx, region, stack)
+	if err != nil {
+		return nil, err
 	}
 	was := old.Values(values, hidden)
 	maps.Copy(values, input.given)

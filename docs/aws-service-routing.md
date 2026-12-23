@@ -778,8 +778,9 @@ with such a function then goes to the emulator without a change for the image.
   reaches the simulator and nothing else. `--aws-lambda-host` has no effect on
   these functions.
 
-The image must be in an Amazon ECR repository of the same AWS Emulator, for
-example from [a privileged build](aws-codebuild.md) that ran `docker push`. A stack with an image that does not exist fails before the
+The image must be in an Amazon ECR repository of the same account in the AWS
+Emulator, for example from [a privileged build](aws-codebuild.md) that ran
+`docker push`. A stack with an image that does not exist fails before the
 emulator creates anything.
 
 In the stack, a small Node.js function takes the place of the image. It keeps

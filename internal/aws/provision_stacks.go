@@ -415,18 +415,17 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		}
 	}
 	var functions []provision.ImageFunction
+	account := ""
 	if images {
-		if functions, err = template.ImageFunctions(s.types, template.Values(input.given, input.kept)); err != nil {
+		if account, err = s.emulator.account(ctx, region); err != nil {
 			return nil, err
 		}
-		if old, err := provision.Parse(present, region); err == nil {
-			for i := range functions {
-				functions[i].Keep(old)
-			}
+		if functions, err = s.imageFunctions(ctx, region, account, stack, template, present, input); err != nil {
+			return nil, err
 		}
 	}
 	adapted := template.Adapt(s.types, layers)
-	replaced, err := s.prepareImages(ctx, region, functions)
+	replaced, err := s.prepareImages(ctx, region, account, functions)
 	if err != nil {
 		return nil, err
 	}
