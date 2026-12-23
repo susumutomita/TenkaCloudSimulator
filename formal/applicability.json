@@ -1,38 +1,38 @@
 {
   "version": 1,
-  "base_sha": "bbbcd80abdbd7781a3005711aee63cb23739cd89",
+  "base_sha": "9d3922551f1269dce99e4a2413b8c5e4c4ff891e",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "56cef6cd4ecd38f44f5acd5fcc3b936bc46c2a0ff7bf4dcf728b268d5070c4a7",
+      "sha256": "0f0796bbfd285646da22be9cfd812030a75c8a82f767ca4056f7f298987a5d8d",
       "disposition": "documentation",
       "reason": "Names the voice list next to the lexicons.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "45252dfd96d9cc44d0df55b7834654f3aa00b211221569b71362db05d57905ff",
+      "sha256": "8211fc68a8f2f00a9fb80a6c63214002b5fcd567819cc016d21acd5a2ef23796",
       "disposition": "documentation",
       "reason": "Regenerated from the changed Polly limits text.",
       "models": []
     },
     {
       "path": "docs/aws-polly.md",
-      "sha256": "c979e8ff1b6faf8c51a566a7e6c33a1f4a3400eaf8a88717fa29b4ac8243e6e3",
+      "sha256": "e9630bc29ed18e574c9785605cd924fb80a7880767d417cde95f30e68638a7c6",
       "disposition": "documentation",
       "reason": "Describes the voice list, its sources, its Region rules and what was not verified.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "ae0ea36a535111fb8d1222bc92b8e595ac491251f6196c0cf6a186a62e26bf7f",
+      "sha256": "204dca8b3f16ceb777aeea9f6eac89caf7782bd7414f88c8a523bd5a7b76d87b",
       "disposition": "documentation",
       "reason": "States that DescribeVoices is reference data and that synthesis stays refused.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "12cd52665a9b247f79d01d853f3abc01d1b2c6d84c930ba3258b8e73ddf50c50",
+      "sha256": "57347d8ac1029e61806698995949247c66d22cd243b0ee9f356769df69a8db81",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new Polly file to the source scope of the Polly model. The model and its properties are unchanged.",
       "models": []
@@ -72,7 +72,7 @@
     },
     {
       "path": "internal/aws/catalog/polly_voices.go",
-      "sha256": "de88c0aa1fcad7c48149340d4674df8d922e517a7f6eb779b79ff3b133b6b5dd",
+      "sha256": "e73ee9ee7a45d565fe3d805439e0911d6c1c13fcd113734e4a262a695108a825",
       "disposition": "modeled",
       "reason": "New read-only operation over a constant table. It reads and writes no stored state, so no modeled transition changes.",
       "models": [
@@ -93,7 +93,7 @@
     },
     {
       "path": "internal/aws/catalog/polly_voices_test.go",
-      "sha256": "cc9ffa84c942526657379fdcd7a3c38811590b73a3e78df90de140e74cac5f4a",
+      "sha256": "c40bc9063a0c028e78502f67d51cc2e30e8ac77fcbfa5012aa78d5e2692b817b",
       "disposition": "test-support",
       "reason": "New tests of the voice attributes, filters, Regions and permission.",
       "models": []
@@ -1186,7 +1186,7 @@
             "LoggingRefusalFrame",
             "LoggingRegionFrame"
           ],
-          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. It abstracts the HTTP wire, the event record, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and a boto3 script. It is not a proof of the Go code."
+          "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
         },
         {
           "id": "ServiceCatalogProvisioning",
@@ -2150,7 +2150,7 @@
     },
     {
       "path": "internal/aws/catalog/services_ml.go",
-      "sha256": "b2ce6b9881c24d02c35ea9d8b53c0bdd3c2eb4214cd26dc46573b609e014928e",
+      "sha256": "7a53f13ec4f5560f6f941b5a978d284c3448625d10de99324b4afdaa5e0d397c",
       "disposition": "modeled",
       "reason": "Binds DescribeVoices and updates the Polly limits text. No other service in the file changes.",
       "models": [
@@ -2570,14 +2570,14 @@
     },
     {
       "path": "internal/server/apidocs/catalog/polly.json",
-      "sha256": "14577339542a07593564a5ab53432d72ba8ceb7959920d98bfec477830051e25",
+      "sha256": "66f584c6c43527bfd7b07c2abb288bd96d70304353f9e26a6f6b6e281baf0758",
       "disposition": "presentation",
       "reason": "Regenerated reference with DescribeVoices.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "656dfd2eac2b1679a58ef93ddbd64f264a646cfe8cd012499274f714fa3c5931",
+      "sha256": "7056f5fb4eae9a52b4d7be1f35b2338feec112b3dca34a127959413a218bdb4c",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle.",
       "models": [
@@ -4744,14 +4744,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "742b607e832060f80ee785515347776580e52639162676f851d470001b5b2fee",
+      "sha256": "72ddcd69abb8a2d0cbbe2ea3955a7cbd92e719800cf4378ab436462fb8a20fa8",
       "disposition": "formal-infrastructure",
       "reason": "Requires the new Polly file in the source scope of the Polly model.",
       "models": []
     },
     {
       "path": "test/e2e/aws_catalog_console.py",
-      "sha256": "5d1d592cbb96e7038f63b977ad39f3ccb1647a19708e27d5c7e66a414eb77e20",
+      "sha256": "a8bc449a994e7494ce7d796b2a8b67fe23231a02e26c49331cfb1916f6c74866",
       "disposition": "test-support",
       "reason": "Checks the voice table in the browser sweep.",
       "models": []
@@ -4765,14 +4765,14 @@
     },
     {
       "path": "test/e2e/polly_lexicons.py",
-      "sha256": "6e06960284bac865ed088992a680bb303c9dbd4602b146fa3a82609917637342",
+      "sha256": "164293423bb25c3a3dc816cd5e18908231de906305c40b652af1c725d3421f6e",
       "disposition": "test-support",
       "reason": "Reads the voices through boto3.",
       "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "3a36b4468029ff9cbaa55ddf6a5a5377a93387c9ade95573c350158259be43bc",
+      "sha256": "934f649e0326b1a9246b69674fd2d33c09bb63c1e1a93c645ac3b331bbfda970",
       "disposition": "modeled",
       "reason": "Digest of the rebuilt bundle.",
       "models": [
@@ -6245,7 +6245,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "27070eef182822163248386d606422995a983fcb8e4e75cd846cf7fe9a401b98",
+      "sha256": "b04c051d834df274c17e9efc69e326a2d6e882c8b6b49e53870d76ebba563488",
       "disposition": "modeled",
       "reason": "Inputs of the rebuilt bundle.",
       "models": [
@@ -7718,9 +7718,9 @@
     },
     {
       "path": "tools/console/src/polly-lexicons.jsx",
-      "sha256": "55605eb0239b0bb79c10e5688ec9ddcc5d666cab6fbc5f08d78c9bbaf034b40f",
+      "sha256": "c9a40ae12935316e843f5fffa0610276f2b89fd12c5c7bbc9ac1f12b43240320",
       "disposition": "modeled",
-      "reason": "Adds the voice table and names the lexicon radio buttons. Lexicon requests are unchanged.",
+      "reason": "Adds the voice table with its own error box, names the lexicon radio buttons and keeps the saved and deleted notices visible after the list is read again. Lexicon requests are unchanged.",
       "models": [
         {
           "id": "PollyLexicons",
@@ -7739,7 +7739,7 @@
     },
     {
       "path": "tools/console/src/polly-lexicons.mjs",
-      "sha256": "09b4af29a3248d6bb558de5953abb74eef61b2920bf04ec8540a4532cfe64a22",
+      "sha256": "0097bc8bea7d16a77b52207617e7456ec936c6d13aa081dad4f93b78ac3ae694",
       "disposition": "modeled",
       "reason": "Pure helpers that map and filter voices.",
       "models": [
@@ -7760,7 +7760,7 @@
     },
     {
       "path": "tools/console/test/polly-lexicons.test.mjs",
-      "sha256": "2c61c6ad4a8d410c4033f0c1b0a465f5b92a60dea61ab9a44b6dbebe4937c455",
+      "sha256": "72d22ade536ddccdd94795ca424ec327326643446acdd05340eed458edab0db3",
       "disposition": "presentation",
       "reason": "Tests of the two helpers.",
       "models": []
