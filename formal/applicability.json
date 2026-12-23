@@ -1,26 +1,13 @@
 {
   "version": 1,
-  "base_sha": "119a3052c8035cb9fb5a5778bb582ec474dcc035",
+  "base_sha": "b168ff6233af6946b4f2a19db1180a99b6c43f1f",
   "changes": [
     {
-      "path": "internal/aws/emulator_resources_test.go",
-      "sha256": "a49c7ee596ae5d4e0ae9901f507972660ca206acff5b1ec713e5f72bee3a7293",
-      "disposition": "modeled",
-      "reason": "The test server counts its requests in an atomic variable, because the test reads the count while the server can still answer. The deadline, the responses and the assertion are unchanged.",
-      "models": [
-        {
-          "id": "AWSServiceRouting",
-          "properties": [
-            "Authenticated",
-            "OperatorDelegation",
-            "AuthorizedSource",
-            "SelectedOnce",
-            "WorkerAdmitted",
-            "OnlyWorkerSuccess"
-          ],
-          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
-        }
-      ]
+      "path": "test/ci/release_pipeline.py",
+      "sha256": "973b809b0780ae5b752e13157ec72e48855ef977accaf28b64f2228bcbaeadeb",
+      "disposition": "test-support",
+      "reason": "The release test compares the verification parts of release.yml with a fixed text and refuses 23 broken variants of the workflow. The workflow itself is unchanged.",
+      "models": []
     }
   ]
 }
