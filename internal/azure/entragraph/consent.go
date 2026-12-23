@@ -1,9 +1,6 @@
 package entragraph
 
-import (
-	"bytes"
-	"net/http"
-)
+import "net/http"
 
 // ConsentTo lets an application use a permission that its registration did not
 // ask for. A real tenant answers 403 until an administrator consents. Here the
@@ -37,7 +34,7 @@ var furtherPermissions = []struct {
 // repeated. No request needs more than two permissions.
 func (d *Directory) withConsent(w http.ResponseWriter, r *http.Request, path, media string, body []byte, g grant) {
 	serve := func(w http.ResponseWriter, g grant) { d.operate(w, r, path, media, body, g, false) }
-	first := &heldAnswer{header: w.Header()}
+	first := &answer{header: http.Header{}}
 	serve(first, g)
 	app := d.apps[g.client]
 	if first.status != http.StatusForbidden || app == nil {
@@ -53,8 +50,8 @@ func (d *Directory) withConsent(w http.ResponseWriter, r *http.Request, path, me
 				trial := g
 				one.give(&trial)
 				other.give(&trial)
-				answer := &heldAnswer{header: http.Header{}}
-				if serve(answer, trial); answer.status == http.StatusForbidden {
+				second := &answer{header: http.Header{}}
+				if serve(second, trial); second.status == http.StatusForbidden {
 					continue
 				}
 				one.record(app)
@@ -70,41 +67,10 @@ func (d *Directory) withConsent(w http.ResponseWriter, r *http.Request, path, me
 						d.grants[key] = held
 					}
 				}
-				clear(w.Header())
-				for name, values := range answer.header {
-					w.Header()[name] = values
-				}
-				answer.send(w)
+				second.send(w)
 				return
 			}
 		}
 	}
 	first.send(w)
-}
-
-// heldAnswer keeps an answer until it is certain.
-type heldAnswer struct {
-	header http.Header
-	status int
-	body   bytes.Buffer
-}
-
-func (h *heldAnswer) Header() http.Header { return h.header }
-
-func (h *heldAnswer) WriteHeader(status int) {
-	if h.status == 0 {
-		h.status = status
-	}
-}
-
-func (h *heldAnswer) Write(data []byte) (int, error) {
-	h.WriteHeader(http.StatusOK)
-	return h.body.Write(data)
-}
-
-func (h *heldAnswer) send(w http.ResponseWriter) {
-	if h.status != 0 {
-		w.WriteHeader(h.status)
-	}
-	_, _ = w.Write(h.body.Bytes())
 }

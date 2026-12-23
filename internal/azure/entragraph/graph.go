@@ -109,11 +109,7 @@ func (d *Directory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	response := &answer{header: http.Header{}}
 	d.answer(response, r, body)
-	if response.body.Len() == 0 {
-		w.WriteHeader(response.status)
-		return
-	}
-	respond(w, response.status, json.RawMessage(response.body.Bytes()))
+	response.send(w)
 }
 
 // An answer is complete before it is sent. A client that reads slowly must not
@@ -127,6 +123,14 @@ type answer struct {
 func (a *answer) Header() http.Header         { return a.header }
 func (a *answer) WriteHeader(status int)      { a.status = status }
 func (a *answer) Write(p []byte) (int, error) { return a.body.Write(p) }
+
+func (a *answer) send(w http.ResponseWriter) {
+	if a.body.Len() == 0 {
+		w.WriteHeader(a.status)
+		return
+	}
+	respond(w, a.status, json.RawMessage(a.body.Bytes()))
+}
 
 // The form of a Content-Type header. No space is allowed around the "=" of a
 // parameter, and a parameter can be missing between two semicolons.

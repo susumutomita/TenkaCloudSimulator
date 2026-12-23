@@ -3,10 +3,8 @@ package aws
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -924,8 +922,7 @@ func (e *localEmulator) sendAs(ctx context.Context, as signer, s sdkSignature, m
 			req.Header[http.CanonicalHeaderKey(k)] = headers.Values(k)
 		}
 	}
-	payload := sha256.Sum256(body)
-	hash := hex.EncodeToString(payload[:])
+	hash := payloadHash(body)
 	req.Header.Set("X-Amz-Content-Sha256", hash)
 	names := []string{"host"}
 	for name := range req.Header {
