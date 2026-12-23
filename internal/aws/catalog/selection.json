@@ -2950,6 +2950,8 @@
     "UpdateRouterNetworkInterface"
   ],
   "mediaconvert": [
+    "CancelJob",
+    "CreateJob",
     "CreateJobTemplate",
     "CreatePreset",
     "CreateQueue",
@@ -2957,14 +2959,17 @@
     "DeletePolicy",
     "DeletePreset",
     "DeleteQueue",
+    "GetJob",
     "GetJobTemplate",
     "GetPolicy",
     "GetPreset",
     "GetQueue",
     "ListJobTemplates",
+    "ListJobs",
     "ListPresets",
     "ListQueues",
     "PutPolicy",
+    "SearchJobs",
     "UpdateJobTemplate",
     "UpdatePreset",
     "UpdateQueue"

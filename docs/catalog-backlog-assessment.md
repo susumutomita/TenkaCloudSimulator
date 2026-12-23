@@ -251,7 +251,8 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 ### #221 AWS Elemental MediaConvert — A
 - mediaconvert / REST-JSON / signing `mediaconvert`, paths /2017-08-29/...
 - queue (name): CreateQueue (output wraps `Queue`; Check refuses PricingPlan RESERVED / ReservationPlanSettings; the Default queue exists in AWS, decide to seed or not), GetQueue, ListQueues, UpdateQueue, DeleteQueue. jobTemplate: Create/Get/List/Update/DeleteJobTemplate. preset: Create/Get/List/Update/DeletePreset (system presets are AWS-owned, omit). policy singleton: PutPolicy/GetPolicy/DeletePolicy. Tags: TagResource (Arn in body), UntagResource, ListTagsForResource returns ResourceTags{Arn,Tags} (verify tag shape).
-- Unbound: CreateJob/CancelJob/GetJob/ListJobs/SearchJobs/StartJobsQuery (transcoding), DescribeEndpoints (AWS-owned), Probe (reads media), AssociateCertificate (ACM), CreateResourceShare, ListVersions.
+- CreateJob, GetJob, ListJobs, SearchJobs and CancelJob and the Default queue were added later: a job converts PCM WAV audio ([MediaConvert jobs](aws-mediaconvert.md)).
+- Unbound: StartJobsQuery, DescribeEndpoints (AWS-owned), Probe (reads media), AssociateCertificate (ACM), CreateResourceShare, ListVersions.
 
 ### #222 AWS Elemental MediaLive — A (selected kinds)
 - medialive / REST-JSON / signing `medialive`, paths /prod/...

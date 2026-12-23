@@ -293,6 +293,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.AppSyncLambda = aws.AppSyncLambda(func() *aws.Gateway { return gateway })
 	catalogConfig.Scheduler = aws.SchedulerTargets(func() *aws.Gateway { return gateway })
 	catalogConfig.DLMRole = aws.LocalDLMRole
+	catalogConfig.MediaConvert = aws.LocalMediaConvert()
 	catalogConfig.Pipes = aws.LocalPipes(func() *aws.Gateway { return gateway })
 	catalogConfig.RTBResponder = aws.RTBResponder(func() *aws.Gateway { return gateway })
 	catalogConfig.EC2 = aws.EC2Network(func() *aws.Gateway { return gateway })
@@ -570,6 +571,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(lifecycleDone); catalogEngine.RunLifecyclePolicies(healthContext) }()
 	sageMakerDone := make(chan struct{})
 	go func() { defer close(sageMakerDone); catalogEngine.RunSageMaker(healthContext) }()
+	mediaConvertDone := make(chan struct{})
+	go func() { defer close(mediaConvertDone); catalogEngine.RunMediaConvert(healthContext) }()
 	pipesDone := make(chan struct{})
 	go func() {
 		defer close(pipesDone)
@@ -601,6 +604,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-smsEventsDone
 		<-lifecycleDone
 		<-sageMakerDone
+		<-mediaConvertDone
 		<-pipesDone
 		<-scalingDone
 		<-batchDone

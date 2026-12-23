@@ -92,6 +92,9 @@ type Config struct {
 	// DLMRole returns what the execution role of a lifecycle policy allows. A
 	// role that cannot be used is a *DLMRefusal. nil runs no policy.
 	DLMRole func(ctx context.Context, tx *sql.Tx, roleARN string) (func(action, resource string) bool, error)
+	// MediaConvert lets transcoding jobs use local roles and objects. Without
+	// it a job is never started and stays SUBMITTED.
+	MediaConvert MediaConvertIO
 	// SocialEventPublish publishes one AWS End User Messaging Social event on a
 	// Standard SNS topic whose policy allows the service to publish, inside the
 	// caller's transaction, and returns the SNS message ID. A topic that cannot
@@ -441,6 +444,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == sageMakerModel {
 			if _, err := db.Exec(sageMakerSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec == mediaConvert {
+			if _, err := db.Exec(mediaConvertSchema); err != nil {
 				return nil, err
 			}
 		}

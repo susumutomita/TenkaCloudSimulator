@@ -2411,12 +2411,15 @@ func (q *request) list() (map[string]any, error) {
 	}
 	descending := q.op.Order == "Descending"
 	if q.op.Order != "" {
-		consumed["SortBy"], consumed["SortOrder"] = true, true
+		consumed["SortBy"] = true
 		if by, ok := q.input["SortBy"]; ok && by != "CreationTime" {
 			return nil, invalid("SortBy %v is not supported by the simulator: the list is sorted by CreationTime.", by)
 		}
-		if order, ok := q.input["SortOrder"]; ok {
-			descending = order == "Descending"
+		for _, member := range []string{"SortOrder", "Order"} {
+			consumed[member] = true
+			if order, ok := q.input[member].(string); ok {
+				descending = strings.EqualFold(order, "Descending")
+			}
 		}
 	}
 	if err := q.rejectUnconsumed(consumed); err != nil {
@@ -2716,6 +2719,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == cloudHSMModel && res.Kind == "cluster" {
 		q.cloudHSMView(r, doc)
+	}
+	if q.b.spec.Model == "mediaconvert" && res.Kind == "queue" {
+		q.mediaConvertCounts(r.ARN, doc)
 	}
 	if q.b.spec.Model == dfModel && res.Kind == "upload" {
 		doc["url"] = q.localURL(dfUploadPath + r.Parent + "/" + r.ID)

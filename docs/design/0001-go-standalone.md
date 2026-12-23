@@ -809,6 +809,10 @@ Amazon FSx のファイルシステム、ボリューム、バックアップは
 
 AWS Elemental MediaConnect のフロー、ソース、出力は、AWS カタログの共有テーブルの行として保存する。ソースと出力はフローの ID を親に持ち、DeleteFlow はフローと子をひとつのトランザクションで削除する。フローは STANDBY で作られる。メディアを運ぶ実装はないため、保存する状態は STANDBY と ERROR だけで、ACTIVE にはしない。StartFlow は、公式の例のとおり開始時点の状態 STARTING を応答し、フローを ERROR にする。DescribeFlow は ERROR のフローの Messages.Errors に理由を返す。StopFlow は STOPPING を応答して STANDBY に戻す。DeleteFlow は、公式の説明のとおり STANDBY のフローだけを削除する。受信アドレス、送信アドレス、リスナーアドレス、接続相手のアドレスは割り当てず、ソースの健全性を示すメトリクスやイベントも出さない。暗号化、エンタイトルメント、メディアストリーム、VPC インターフェイス、NDI、ルーター連携の値は BadRequestException で拒否する。認可はサービス認可リファレンスの依存アクション（CreateFlow の AddFlowSources、AddFlowOutputs、TagResource、DeleteFlow の RemoveFlowSource、RemoveFlowOutput）を含めて書き込みの前に評価する。
 
+### MediaConvert の音声ジョブ
+
+AWS Elemental MediaConvert のジョブは、AWS カタログの共有テーブルの行として保存する。終わっていないジョブは `aws_mediaconvert_work` にも行を持つ。この行は、作成時に検査した設定から作った計画（入力、出力の場所、形式、ロール）を持つので、後からプリセットやテンプレートを変えてもジョブは変わらない。常駐ループは、PAUSED でないキューのジョブを優先度と投入順で 1 件ずつ実行する。入力の読み取り、変換、出力の書き込みを分け、変換中はトランザクションを持たない。出力オブジェクト、ジョブの終了、作業行の削除はひとつのトランザクションで確定する。そのため、停止で中断したジョブは何も書かずに再起動後にやり直し（3 回まで）、実行中に取り消したジョブも何も書かない。S3 の読み書きはジョブの Role の権限だけで行い、実行のたびに判定する。変換は Go の標準ライブラリだけで行う PCM WAV から WAV への変換に限る。ビット深度の削減とモノラル化は 1 回だけ最近接の偶数に丸め、ディザは加えない。それ以外のコーデック、コンテナ、設定は CreateJob が名前を挙げて拒否し、入力に原因がある失敗は公式の ErrorCode を付けて ERROR で終える。詳細は [AWS Elemental MediaConvert](../aws-mediaconvert.md) を参照。
+
 ### HealthImaging の DICOM インポート
 
 AWS HealthImaging は、データストアとイメージセットを汎用カタログの行に、インポートジョブを `aws_mi_jobs`、イメージセットの各バージョンのメタデータを `aws_mi_versions` に保存する。`StartDICOMImportJob` はデータストアに対する認可と `dataAccessRoleArn` への `iam:PassRole` を評価し、ACTIVE のデータストアでのみリクエストの中でジョブを最後まで実行する。ロールは medical-imaging.amazonaws.com を信頼するローカル IAM ロールでなければならず、そのポリシーで s3:ListBucket、s3:GetObject、s3:PutObject を評価する。ジョブはローカル S3 の DICOM P10 ファイル（暗黙的または明示的 VR リトルエンディアン、最大 200 件）を有界なパーサーで読み、決まった要素だけをメタデータに残し、結果ファイルとともに 1 つのセーブポイントでコミットする。失敗したジョブはイメージセットも結果ファイルも残さない。ピクセルデータは読まず保存もしないため、ImageFrames は返さず、`GetImageFrame` と `CopyImageSet` は HTTP 501 とする。更新は最新バージョン ID を要求し、非プライマリのイメージセットの保護属性は force がある場合のみ変更する。有限モデル `formal/HealthImagingImports.tla` は実装の証明ではない。詳細は [AWS HealthImaging](../aws-healthimaging.md) に記す。

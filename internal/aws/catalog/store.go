@@ -30,6 +30,8 @@ func tokenLifetime(service, operation string) int64 {
 		return 8 * 3600
 	case service == "m2" && operation == "CreateEnvironment":
 		return m2EnvironmentTokenLife
+	case service == "mediaconvert":
+		return 60 // documented: a token used again within one minute returns the first job
 	}
 	return idempotencyLifetime
 }

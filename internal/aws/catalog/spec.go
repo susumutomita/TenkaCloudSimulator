@@ -113,8 +113,8 @@ type Op struct {
 	Keep func(input, document map[string]any) bool
 	// Order is the order of creation in which a List answers by default, as the
 	// reference documents it: Ascending or Descending. Without it a list
-	// ascends. The members SortBy, as CreationTime only, and SortOrder, where
-	// the operation has them, need it.
+	// ascends. The members SortBy, as CreationTime only, and SortOrder or Order,
+	// where the operation has them, need it.
 	Order string
 	// Element is the official list element of a List that describes its
 	// resource in a shape other than the Shape and Summary of the resource.
