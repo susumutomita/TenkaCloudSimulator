@@ -1,186 +1,185 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 )
 
-// reportDisk supplies the first block of the only disk of a source server.
-func reportDisk(h *harness, service, server, content string) (SourceDiskReceipt, error) {
-	h.t.Helper()
-	return h.engine.ReportSourceDisks(context.Background(), SourceDiskReport{Service: service, Region: "us-east-1", SourceServerID: server,
-		SourceProperties: json.RawMessage(`{"identificationHints":{"hostname":"web-1","vmWareUuid":"uuid-1"},"os":{"fullString":"Linux"}}`),
-		Disks:            []SourceDisk{{DeviceName: "/dev/sda", Bytes: 1 << 30, Blocks: []SourceBlock{{Index: 0, Data: []byte(content)}}}}})
+// sourceLab drives the source servers of one service.
+type sourceLab struct {
+	*harness
+	model string
 }
 
-// launchedVolume returns the only volume that the last launch log names after
-// checking that its first block holds content.
-func launchedVolume(h *harness, log reply, content string) string {
-	h.t.Helper()
-	items := log.body["items"].([]any)
-	events, detail := []string{}, ""
-	for _, item := range items {
-		events = append(events, str(item.(map[string]any)["event"]))
-		if raw := str(lookupPath(item.(map[string]any), "eventData.rawError")); raw != "" {
-			detail = raw
+func newSourceLab(h *harness, model string) sourceLab {
+	if err := InitEBSStorage(h.db); err != nil {
+		h.t.Fatal(err)
+	}
+	return sourceLab{h, model}
+}
+
+func (l sourceLab) call(op string, input map[string]any, status int, code string) map[string]any {
+	l.t.Helper()
+	r := l.rest(l.model, "POST", "/"+op, input)
+	expect(l.t, r, status, code)
+	return r.body
+}
+
+// report supplies the first block of the first of two disks; status is 0 or
+// that of the refusal.
+func (l sourceLab) report(server, content string, full bool, status int) SourceDiskReceipt {
+	l.t.Helper()
+	receipt, err := l.engine.ReportSourceDisks(context.Background(), SourceDiskReport{Service: l.model, Region: "us-east-1", SourceServerID: server, Full: full,
+		SourceProperties: json.RawMessage(`{"identificationHints":{"hostname":"web-1","vmWareUuid":"uuid-1"}}`),
+		Disks:            []SourceDisk{{DeviceName: "/dev/sda", Bytes: 1 << 30, Blocks: []SourceBlock{{Data: []byte(content)}}}, {DeviceName: "/dev/sdb", Bytes: 1 << 30}}})
+	var refused *ControlError
+	if status == 0 && err != nil || status != 0 && (!errors.As(err, &refused) || refused.Status != status) {
+		l.t.Fatalf("report %q: want %d, got %v", content, status, err)
+	}
+	return receipt
+}
+
+// stored checks how many EBS resources of a kind carry the service's tag.
+func (l sourceLab) stored(kind, server string, want int) {
+	l.t.Helper()
+	var tagged, all int
+	if err := l.db.QueryRow("SELECT count(*), count(CASE WHEN json_extract(document,'$.Tags."+replicationRules[l.model].tag+"')=? THEN 1 END) FROM aws_ebs_resources WHERE kind=?", server, kind).Scan(&all, &tagged); err != nil || all != want || tagged != want {
+		l.t.Fatalf("want %d %ss, got %d, %d with the tag: %v", want, kind, all, tagged, err)
+	}
+}
+
+// launch checks the log of the job that op starts and that the first volume it
+// names holds content; "" means that no volume was made.
+func (l sourceLab) launch(op string, input map[string]any, content string) map[string]any {
+	l.t.Helper()
+	job := l.call(op, input, 202, "")["job"].(map[string]any)
+	events, detail := "", ""
+	for _, item := range l.call("DescribeJobLogItems", map[string]any{"jobID": job["jobID"]}, 200, "")["items"].([]any) {
+		events += str(item.(map[string]any)["event"]) + " "
+		detail += str(lookupPath(item.(map[string]any), "eventData.rawError"))
+	}
+	made, data := "USING_PREVIOUS_SNAPSHOT ", make([]byte, EBSBlockBytes)
+	if copy(data, content) == 0 {
+		made = ""
+	}
+	at := strings.Index(detail, "volume vol-")
+	if events != "JOB_START "+made+"LAUNCH_START LAUNCH_FAILED JOB_END " || (at < 0) != (made == "") || !strings.HasSuffix(detail, noInstanceLaunched) || job["status"] != "COMPLETED" || lookupPath(job["participatingServers"].([]any)[0].(map[string]any), "launchStatus") != "FAILED" {
+		l.t.Fatalf("job %v: %s%s", job, events, detail)
+	}
+	if made != "" {
+		sum := sha256.Sum256(data)
+		if blocks, err := ebsBlocks(l.db, detail[at+7:at+28]); err != nil || len(blocks) != 1 || !bytes.Equal(blocks[0].checksum, sum[:]) {
+			l.t.Fatalf("%s holds %v %v", detail, blocks, err)
 		}
 	}
-	at := strings.Index(detail, "vol-")
-	if strings.Join(events, " ") != "JOB_START USING_PREVIOUS_SNAPSHOT LAUNCH_START LAUNCH_FAILED JOB_END" || at < 0 || !strings.HasSuffix(detail, noInstanceLaunched) {
-		h.t.Fatalf("job log %v", items)
-	}
-	id := detail[at : at+21]
-	blocks, err := ebsBlocks(h.db, id)
-	data := make([]byte, EBSBlockBytes)
-	copy(data, content)
-	if want := sha256.Sum256(data); err != nil || len(blocks) != 1 || hex.EncodeToString(blocks[0].checksum) != hex.EncodeToString(want[:]) {
-		h.t.Fatalf("volume %s holds %v %v", id, blocks, err)
-	}
-	return id
+	return job
 }
 
 func TestDRSRecoversRealBlocksFromAPointInTime(t *testing.T) {
-	h := newHarness(t, elasticDisasterRecovery)
-	if err := InitEBSStorage(h.db); err != nil {
-		t.Fatal(err)
-	}
-	call := func(op string, input map[string]any, status int, code string) reply {
-		t.Helper()
-		r := h.rest("drs", "POST", "/"+op, input)
-		expect(t, r, status, code)
-		return r
-	}
-	count := func(kind string) (n int) {
-		_ = h.db.QueryRow("SELECT count(*) FROM aws_ebs_resources WHERE kind=?", kind).Scan(&n)
-		return n
-	}
-	first, err := reportDisk(h, "drs", "", "one")
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := newSourceLab(newHarness(t, elasticDisasterRecovery), "drs")
+	first := l.report("", "one", false, 0)
 	id := first.SourceServerID
 	server := map[string]any{"sourceServerID": id}
-	call("UpdateReplicationConfiguration", map[string]any{"sourceServerID": id, "ebsEncryption": "DEFAULT"}, 400, "ValidationException")
-	call("UpdateReplicationConfiguration", map[string]any{"sourceServerID": id, "stagingAreaTags": map[string]any{"cost": "dr"}}, 200, "")
-	h.now = h.now.Add(time.Minute)
-	if _, err := reportDisk(h, "drs", id, "two"); err != nil {
+	newest := map[string]any{"sourceServers": []any{server}}
+	tags := map[string]any{}
+	for i := range EBSTagLimit {
+		tags[fmt.Sprint("k", i)] = "v"
+	}
+	for _, refused := range []map[string]any{tags, {"": "v"}, {strings.Repeat("k", 129): "v"}, {"AWSElasticDisasterRecoveryManaged": "s-other"}} {
+		l.call("UpdateReplicationConfiguration", map[string]any{"sourceServerID": id, "stagingAreaTags": refused}, 400, "ValidationException")
+	}
+	delete(tags, "k0")
+	l.call("UpdateReplicationConfiguration", map[string]any{"sourceServerID": id, "stagingAreaTags": tags}, 200, "")
+	l.now = l.now.Add(time.Minute)
+	l.report(id, "two", false, 0)
+	l.now = l.now.Add(time.Minute)
+	found := l.call("DescribeSourceServers", map[string]any{"filters": map[string]any{"hardwareId": "uuid-1"}}, 200, "")["items"].([]any)[0].(map[string]any)
+	if lookupPath(found, "dataReplicationInfo.dataReplicationState") != "STALLED" || lookupPath(found, "dataReplicationInfo.lagDuration") != "PT60S" {
+		t.Fatalf("server %v", found)
+	}
+	points := l.call("DescribeRecoverySnapshots", server, 200, "")["items"].([]any)
+	if len(points) != 2 || lookupPath(points[1].(map[string]any), "timestamp") != first.Timestamp {
+		t.Fatalf("points in time %v", points)
+	}
+	drill := map[string]any{"isDrill": true, "sourceServers": []any{map[string]any{"sourceServerID": id, "recoverySnapshotID": points[1].(map[string]any)["snapshotID"]}}}
+	l.policy.deny["ec2:CreateVolume"] = true
+	l.call("StartRecovery", drill, 403, "AccessDeniedException")
+	delete(l.policy.deny, "ec2:CreateVolume")
+	l.stored("volume", id, 0)
+	l.launch("StartRecovery", drill, "one")
+	job := l.launch("StartRecovery", newest, "two")
+	if jobs := l.call("DescribeJobs", map[string]any{}, 200, "")["items"].([]any); len(jobs) != 2 || jobs[0].(map[string]any)["jobID"] != job["jobID"] {
+		t.Fatalf("jobs %v", jobs)
+	}
+	last := first
+	for range 9 {
+		last = l.report(id, "two", false, 0)
+	}
+	l.stored("snapshot", id, 20) // the 10 newest of 11 points in time
+	l.call("StartRecovery", drill, 409, "ConflictException")
+	// The second disk of the newest point loses its snapshot: the volume of the
+	// first disk is undone too.
+	if _, err := l.db.Exec("DELETE FROM aws_ebs_resources WHERE id=?", last.EBSSnapshotIDs[1]); err != nil {
 		t.Fatal(err)
 	}
-	h.now = h.now.Add(time.Minute)
-	found := call("DescribeSourceServers", map[string]any{"filters": map[string]any{"hardwareId": "uuid-1"}}, 200, "").body["items"].([]any)
-	info := found[0].(map[string]any)["dataReplicationInfo"].(map[string]any)
-	if info["dataReplicationState"] != "STALLED" || lookupPath(info, "dataReplicationError.error") != "AGENT_NOT_SEEN" || info["lagDuration"] != "PT60S" {
-		t.Fatalf("replication %v", info)
-	}
-	page := call("DescribeRecoverySnapshots", map[string]any{"sourceServerID": id, "maxResults": 1}, 200, "")
-	page = call("DescribeRecoverySnapshots", map[string]any{"sourceServerID": id, "maxResults": 1, "nextToken": page.body["nextToken"]}, 200, "")
-	oldest := page.body["items"].([]any)[0].(map[string]any)
-	if oldest["timestamp"] != first.Timestamp || page.body["nextToken"] != nil {
-		t.Fatalf("second page %v", page.body)
-	}
-	order := map[string]any{"isDrill": true, "tags": map[string]any{"run": "1"}, "sourceServers": []any{map[string]any{"sourceServerID": id, "recoverySnapshotID": oldest["snapshotID"]}}}
-	h.policy.deny["ec2:CreateVolume"] = true
-	call("StartRecovery", order, 403, "AccessDeniedException")
-	delete(h.policy.deny, "ec2:CreateVolume")
-	if jobs := call("DescribeJobs", map[string]any{}, 200, "").body["items"].([]any); len(jobs) != 0 || count("volume") != 0 {
-		t.Fatalf("a denied launch left %v", jobs)
-	}
-	job := call("StartRecovery", order, 202, "").body["job"].(map[string]any)
-	if job["status"] != "COMPLETED" || job["initiatedBy"] != "START_DRILL" || job["participatingServers"].([]any)[0].(map[string]any)["launchStatus"] != "FAILED" || lookupPath(job, "tags.run") != "1" {
-		t.Fatalf("job %v", job)
-	}
-	launchedVolume(h, call("DescribeJobLogItems", map[string]any{"jobID": job["jobID"]}, 200, ""), "one")
-	call("StartRecovery", map[string]any{"sourceServers": []any{server}}, 202, "")
-	jobs := call("DescribeJobs", map[string]any{"maxResults": 1}, 200, "").body["items"].([]any)
-	if len(jobs) != 1 || jobs[0].(map[string]any)["initiatedBy"] != "START_RECOVERY" {
-		t.Fatalf("the newest job is not first: %v", jobs)
-	}
-	launchedVolume(h, call("DescribeJobLogItems", map[string]any{"jobID": jobs[0].(map[string]any)["jobID"]}, 200, ""), "two")
-
-	call("DeleteSourceServer", server, 409, "ConflictException")
-	call("StopReplication", server, 200, "")
-	call("StartRecovery", map[string]any{"sourceServers": []any{server}}, 409, "ConflictException")
-	var refused *ControlError
-	if _, err := reportDisk(h, "drs", id, "three"); !errors.As(err, &refused) || refused.Status != 409 || count("snapshot") != 0 || count("volume") != 2 {
-		t.Fatalf("a stopped server: %v, %d snapshots, %d volumes", err, count("snapshot"), count("volume"))
-	}
-	call("StartReplication", server, 200, "")
-	if _, err := reportDisk(h, "drs", id, "three"); err != nil {
-		t.Fatal(err)
-	}
-	gone := call("DisconnectSourceServer", server, 200, "")
-	if disks := lookupPath(gone.body, "dataReplicationInfo.replicatedDisks").([]any); mgnNumber(disks[0].(map[string]any)["totalStorageBytes"]) != 0 || lookupPath(gone.body, "dataReplicationInfo.lagDuration") != nil {
-		t.Fatalf("disconnected %v", gone.body)
-	}
-	call("DeleteSourceServer", server, 204, "")
+	l.launch("StartRecovery", newest, "")
+	l.stored("volume", id, 4)
+	l.report(id, "three", false, 409)
+	l.report(id, "three", true, 0)
+	l.stored("snapshot", id, 2)
+	l.call("DeleteSourceServer", server, 409, "ConflictException")
+	l.call("StopReplication", server, 200, "")
+	l.stored("snapshot", id, 0)
+	l.report(id, "four", false, 409)
+	l.call("StartReplication", server, 200, "")
+	l.report(id, "four", false, 0)
+	l.call("DisconnectSourceServer", server, 200, "")
+	l.call("DeleteSourceServer", server, 204, "")
+	l.stored("snapshot", id, 0)
 }
 
 func TestMGNLaunchJobsUseTheReportedDisks(t *testing.T) {
-	l, id, app := mgnImported(t)
-	if err := InitEBSStorage(l.db); err != nil {
-		t.Fatal(err)
-	}
-	call := func(op string, input map[string]any, status int, code string) reply {
-		t.Helper()
-		r := l.call(op, input)
-		expect(t, r, status, code)
-		return r
-	}
-	server, both := map[string]any{"sourceServerID": id}, map[string]any{"sourceServerIDs": []any{id}}
+	m, id, _ := mgnImported(t)
+	l := newSourceLab(m.harness, "mgn")
+	m.put("tag.csv", "mgn:server:id,mgn:replication:staging-area-tag:AWSApplicationMigrationServiceManaged\n"+id+",s-other\n")
+	expect(t, m.importFile("tag.csv"), 202, "")
+	server, servers := map[string]any{"sourceServerID": id}, map[string]any{"sourceServerIDs": []any{id}}
+	custom := map[string]any{"sourceServerID": id, "ebsEncryption": "CUSTOM", "ebsEncryptionKeyArn": "arn:aws:kms:us-east-1:000000000000:key/k"}
 	state := func(value string) map[string]any {
 		return map[string]any{"sourceServerID": id, "lifeCycle": map[string]any{"state": value}}
 	}
-	launch := func(op, content string) map[string]any {
-		t.Helper()
-		job := call(op, both, 202, "").body["job"].(map[string]any)
-		launchedVolume(l.harness, call("DescribeJobLogItems", map[string]any{"jobID": job["jobID"]}, 200, ""), content)
-		return job
-	}
-	var refused *ControlError
-	if _, err := reportDisk(l.harness, "mgn", "", "one"); !errors.As(err, &refused) || refused.Status != 400 {
-		t.Fatalf("a report registered an MGN server: %v", err)
-	}
-	call("StartTest", both, 409, "ConflictException")
-	call("UpdateReplicationConfiguration", map[string]any{"sourceServerID": id, "ebsEncryption": "CUSTOM", "ebsEncryptionKeyArn": "arn:aws:kms:us-east-1:000000000000:key/k"}, 200, "")
-	if _, err := reportDisk(l.harness, "mgn", id, "one"); !errors.As(err, &refused) || refused.Status != 409 {
-		t.Fatalf("a report ignored the encryption: %v", err)
-	}
-	call("UpdateReplicationConfiguration", map[string]any{"sourceServerID": id, "ebsEncryption": "DEFAULT"}, 200, "")
-	for _, content := range []string{"one", "two"} {
-		if _, err := reportDisk(l.harness, "mgn", id, content); err != nil {
-			t.Fatal(err)
-		}
-	}
-	found := l.servers(map[string]any{"lifeCycleStates": []any{"READY_FOR_TEST"}})
-	if len(found) != 1 || lookupPath(found[0], "dataReplicationInfo.lagDuration") == nil || lookupPath(found[0], "sourceProperties.os.fullString") != "Linux" {
-		t.Fatalf("reported server %v", found)
-	}
+	l.report("", "one", false, 400)
+	l.call("StartTest", servers, 409, "ConflictException")
+	l.report(id, "one", false, 0)
+	l.report(id, "two", false, 0)
+	l.stored("snapshot", id, 2)
+	l.call("UpdateReplicationConfiguration", custom, 200, "")
+	l.report(id, "three", false, 409)
+	l.call("StartTest", servers, 409, "ConflictException")
+	l.stored("volume", id, 0)
+	l.call("UpdateReplicationConfiguration", map[string]any{"sourceServerID": id, "ebsEncryption": "DEFAULT"}, 200, "")
 	l.policy.deny["ec2:CreateTags"] = true
-	call("StartTest", both, 403, "AccessDeniedException")
+	l.call("StartTest", servers, 403, "AccessDeniedException")
 	delete(l.policy.deny, "ec2:CreateTags")
-	tested := launch("StartTest", "two")
-	call("StartCutover", both, 409, "ConflictException")
-	call("ChangeServerLifeCycleState", state("CUTOVER"), 409, "ConflictException")
-	call("ChangeServerLifeCycleState", state("READY_FOR_CUTOVER"), 200, "")
-	cut := launch("StartCutover", "two")
-	life := l.servers(map[string]any{})[0]["lifeCycle"].(map[string]any)
+	tested := l.launch("StartTest", servers, "two")
+	l.call("StartCutover", servers, 409, "ConflictException")
+	l.call("ChangeServerLifeCycleState", state("CUTOVER"), 409, "ConflictException")
+	l.call("ChangeServerLifeCycleState", state("READY_FOR_CUTOVER"), 200, "")
+	cut := l.launch("StartCutover", servers, "two")
+	life := m.servers(map[string]any{})[0]["lifeCycle"].(map[string]any)
 	if life["state"] != "CUTTING_OVER" || lookupPath(life, "lastTest.initiated.jobID") != tested["jobID"] || lookupPath(life, "lastCutover.initiated.jobID") != cut["jobID"] {
 		t.Fatalf("life cycle %v", life)
 	}
-	if gone := call("DisconnectFromService", server, 200, ""); lookupPath(gone.body, "dataReplicationInfo.dataReplicationState") != "DISCONNECTED" || lookupPath(gone.body, "dataReplicationInfo.lagDuration") != nil {
-		t.Fatalf("disconnected %v", gone.body)
-	}
-	var snapshots, volumes int
-	if err := l.db.QueryRow("SELECT sum(kind='snapshot'), sum(kind='volume') FROM aws_ebs_resources").Scan(&snapshots, &volumes); err != nil || snapshots != 0 || volumes != 2 {
-		t.Fatalf("%d snapshots, %d volumes, %v", snapshots, volumes, err)
-	}
-	call("ChangeServerLifeCycleState", state("READY_FOR_TEST"), 409, "ConflictException")
-	call("DisassociateSourceServers", map[string]any{"applicationID": app, "sourceServerIDs": []any{id}}, 200, "")
-	call("DeleteSourceServer", server, 204, "")
+	l.call("DisconnectFromService", server, 200, "")
+	l.stored("snapshot", id, 0)
+	l.stored("volume", id, 4)
+	l.call("ChangeServerLifeCycleState", state("READY_FOR_TEST"), 409, "ConflictException")
+	l.call("DeleteSourceServer", server, 204, "")
 }

@@ -3,9 +3,9 @@
    Two server slots, two applications, two user-provided IDs and a quota of
    one server per application. An import row is refused when the caller may
    not read the object or when any of its steps fails, and then changes
-   nothing; servers never replicate, so they stay PENDING_INSTALLATION until
-   they are disconnected, archived or deleted. This is a bounded model, not a
-   proof of the implementation. *)
+   nothing; without a disk report servers never replicate, so they stay
+   PENDING_INSTALLATION until they are disconnected, archived or deleted. This
+   is a bounded model, not a proof of the implementation. *)
 EXTENDS FiniteSets, Naturals
 
 Servers == {"s1", "s2"}

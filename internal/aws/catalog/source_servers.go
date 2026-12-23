@@ -230,6 +230,16 @@ func (s serverSettings) update(q *request) (map[string]any, error) {
 	if err := reservedTags(q.input["stagingAreaTags"]); err != nil {
 		return nil, err
 	}
+	if staging, sent := q.input["stagingAreaTags"].(map[string]any); sent {
+		tag := replicationRules[q.b.spec.Model].tag
+		if _, taken := staging[tag]; taken {
+			return nil, invalid("The service sets the tag %s itself.", tag)
+		}
+		var refused *EBSFailure
+		if _, err := stagedTags(tag, dataText(q.input["sourceServerID"]), staging); errors.As(err, &refused) {
+			return nil, invalid("stagingAreaTags and the tag %s of the service are the tags of an EBS snapshot. %s", tag, refused.Message)
+		}
+	}
 	return serverAction(func(q *request, tx *sql.Tx, r *row) error {
 		if archived, _ := r.Document["isArchived"].(bool); archived {
 			return serverConflict("The source server %s is archived.", r.ID)
@@ -468,12 +478,9 @@ func (q *request) stagePoint(tx *sql.Tx, server *row, report SourceDiskReport, s
 	if before != nil && !slices.EqualFunc(before, report.Disks, func(a stagedDisk, b SourceDisk) bool { return a.Device == b.DeviceName && a.Bytes == b.Bytes }) {
 		return point, controlRefusal(http.StatusConflict, "The disks differ from those of the previous report. Send their whole content with full.")
 	}
-	tags := map[string]string{tag: server.ID}
 	staging, _ := lookupPath(server.Document, "replicationConfiguration.stagingAreaTags").(map[string]any)
-	for key, value := range staging {
-		tags[key] = dataText(value)
-	}
-	if err := CheckEBSTags(tags); err != nil {
+	tags, err := stagedTags(tag, server.ID, staging)
+	if err != nil {
 		return point, err
 	}
 	for i, disk := range report.Disks {
@@ -503,6 +510,17 @@ func (q *request) stagePoint(tx *sql.Tx, server *row, report SourceDiskReport, s
 	}
 	server.Document["recoveryPoints"] = points
 	return point, nil
+}
+
+// stagedTags are the tags of the EBS snapshots of a server. The tag of the
+// service is written last: an import can store any staging tag, also this one.
+func stagedTags(tag, server string, staging map[string]any) (map[string]string, error) {
+	tags := make(map[string]string, len(staging)+1)
+	for key, value := range staging {
+		tags[key] = dataText(value)
+	}
+	tags[tag] = server
+	return tags, CheckEBSTags(tags)
 }
 
 // blockChecksums maps the written blocks of a volume or snapshot.
@@ -780,7 +798,7 @@ func (l serverLaunch) target(q *request, order launchOrder) (launchTarget, error
 	return target, nil
 }
 
-// restore creates the volumes of a server and compares their blocks with the
+// restore creates the volumes of a server and compares their block maps with the
 // checksums recorded when the operator supplied them. A refusal of the volume
 // store leaves no volume of this server, and detail says why.
 func (t launchTarget) restore(q *request, tx *sql.Tx, tag string) (created bool, detail string, err error) {
@@ -802,7 +820,7 @@ func (t launchTarget) restore(q *request, tx *sql.Tx, tag string) (created bool,
 	case err != nil:
 		return false, "", err
 	default:
-		created, detail = true, "Created from the point in time "+t.point.Time+": "+strings.Join(made, "; ")+". The blocks of every volume match the checksums recorded when they were supplied."
+		created, detail = true, "Created from the point in time "+t.point.Time+": "+strings.Join(made, "; ")+". The block map of every volume matches the checksum recorded when the blocks were supplied."
 	}
 	_, err = tx.ExecContext(q.ctx, undo+"RELEASE launch_server")
 	return created, detail, err
@@ -818,7 +836,7 @@ func (t launchTarget) volume(q *request, tx *sql.Tx, tag string, disk stagedDisk
 		return err
 	}
 	if blockDigest(blocks) != disk.Digest {
-		return ebsRefuse("IncorrectState", "The blocks of the snapshot %s do not match the checksums recorded for %s.", disk.Snapshot, disk.Device)
+		return ebsRefuse("IncorrectState", "The block map of the snapshot %s does not match the checksum recorded for %s.", disk.Snapshot, disk.Device)
 	}
 	return nil
 }

@@ -55,7 +55,7 @@ Further row rules: names and user-provided IDs are matched against the current v
 | `DeleteSourceServer` | Deletes any stored server with its configurations, application membership and staged EBS snapshots. HTTP 204. |
 | `ChangeServerLifeCycleState` | The API reference allows it only for launchable servers (`dataReplicationInfo.lagDuration` set). A server with a disk report can move to `READY_FOR_TEST` or `READY_FOR_CUTOVER`. `CUTOVER` is a `ConflictException`, because no cutover instance exists. A server without staged data answers every valid request with `ConflictException`. |
 | `Get/UpdateLaunchConfiguration` | Stored members: `bootMode`, `copyPrivateIp`, `copyTags`, `enableMapAutoTagging`, `launchDisposition`, `licensing`, `mapAutoTaggingMpeID`, `name`, `targetInstanceTypeRightSizingMethod`. Members never set are absent and `ec2LaunchTemplateID` is never reported. `postLaunchActions` is refused. |
-| `Get/UpdateReplicationConfiguration` | Stored members: the fourteen members of the model except `replicatedDisks`, which is refused when non-empty because no staging disk exists. Only `stagingAreaTags` has an effect, on the EBS snapshots of later disk reports. `ebsEncryption` `CUSTOM` needs `ebsEncryptionKeyArn`; `DEFAULT` removes it and refuses a new one. `stagingAreaTags` keys starting with `aws:` are refused. |
+| `Get/UpdateReplicationConfiguration` | Stored members: the fourteen members of the model except `replicatedDisks`, which is refused when non-empty because no staging disk exists. Only `stagingAreaTags` has an effect, on the EBS snapshots of later disk reports. An update therefore accepts at most 49 tags with keys of 1 to 128 bytes, and not the key `AWSApplicationMigrationServiceManaged`, which the service sets. An import does not check this: the service still sets its own tag, and a report that breaks another of these rules answers HTTP 409. `ebsEncryption` `CUSTOM` needs `ebsEncryptionKeyArn`; `DEFAULT` removes it and refuses a new one. `stagingAreaTags` keys starting with `aws:` are refused. |
 
 Changing an archived server (`UpdateSourceServer` with a `connectorAction`, `Update*Configuration`, `DisconnectFromService`, an import row) is a `ConflictException`, or a failed row for an import. Every source server operation authorizes `arn:aws:mgn:<region>:<account>:source-server/<id>` before the server is read, so a denied caller learns nothing about its existence. A server of another Region is not found.
 
@@ -67,7 +67,7 @@ The team operator supplies the blocks with `POST /_simulator/v1/source-servers/d
 
 - Only the newest report is kept, as one EBS snapshot per disk. MGN has no points in time to choose from.
 - The snapshots and volumes have the tag `AWSApplicationMigrationServiceManaged` with the source server ID.
-- A disconnected or archived server, and a server with `ebsEncryption` `CUSTOM`, takes no report (HTTP 409). The EBS snapshots are never encrypted, also not with `DEFAULT`.
+- A disconnected or archived server takes no report (HTTP 409). A server with `ebsEncryption` `CUSTOM` takes no report and no launch job (`ConflictException`), because the EBS snapshots and volumes are never encrypted. `DEFAULT` does not encrypt them either.
 
 `dataReplicationState` is `STALLED` with the error `AGENT_NOT_SEEN` after a report, because nothing replicates between two reports, and `DISCONNECTED` after `DisconnectFromService`. `lagDuration` is the age of the newest report.
 

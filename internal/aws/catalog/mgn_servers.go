@@ -159,14 +159,24 @@ func mgnStrings(value any) []string {
 	return out
 }
 
+// mgnOwnKey refuses a server that asks for encryption with its own key: neither
+// its EBS snapshots nor the volumes of a launch would have it.
+func mgnOwnKey(server row) error {
+	if dataText(lookupPath(server.Document, mgnReplicationSettings.key+".ebsEncryption")) == "CUSTOM" {
+		return serverConflict("The source server %s asks for encryption with its own key, and the EBS snapshots and volumes of the simulator are not encrypted.", server.ID)
+	}
+	return nil
+}
+
 // mgnReported runs before the disks that the team operator supplies are
 // stored. The first ones make an imported server ready for a test.
 func mgnReported(server row) error {
+	if err := mgnOwnKey(server); err != nil {
+		return controlRefusal(http.StatusConflict, "%s", err.Error())
+	}
 	switch state := mgnState(server); {
 	case mgnArchived(server) || state == "DISCONNECTED":
 		return controlRefusal(http.StatusConflict, "The source server %s is %s and takes no more data.", server.ID, state)
-	case dataText(lookupPath(server.Document, mgnReplicationSettings.key+".ebsEncryption")) == "CUSTOM":
-		return controlRefusal(http.StatusConflict, "The source server %s asks for encryption with its own key, and the EBS snapshots of the simulator are not encrypted.", server.ID)
 	case state == "PENDING_INSTALLATION":
 		mgnSetState(server, "READY_FOR_TEST")
 	}
@@ -183,7 +193,7 @@ func mgnStart(initiatedBy, ready, during, phase string) func(*request) (map[stri
 				if state := mgnState(server); state != ready && state != during {
 					return serverConflict("The source server %s is %s. This launch needs %s or %s.", server.ID, state, ready, during)
 				}
-				return nil
+				return mgnOwnKey(server)
 			},
 			record: func(server row, started map[string]any) {
 				mgnSetState(server, during)
