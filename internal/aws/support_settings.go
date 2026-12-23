@@ -493,7 +493,9 @@ func (k *keptSettings) change(ctx context.Context, s sdkSignature, target string
 		// If the new value has arrived although the answer is lost, the emulator
 		// refuses the old one. A client repeats such a request by itself.
 		back, cancel := context.WithTimeout(context.WithoutCancel(ctx), settingCall) // The request can have taken longer than wait.
-		_ = k.emulator.jsonCall(back, old.Region, old.Service, cognitoMedia, "PutParameter", old.Parameter, nil)
+		if err := k.emulator.jsonCall(back, old.Region, old.Service, cognitoMedia, "PutParameter", old.Parameter, nil); err != nil {
+			log.Printf("%v did not come back after a request to replace it: %v", old, publicFailure(err))
+		}
 		cancel()
 	}
 	if outcome.status == http.StatusOK && !strings.Contains(target, "Tags") {

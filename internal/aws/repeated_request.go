@@ -147,6 +147,8 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 		if parts[4] != "" {
 			entries[ownerKey] = oneValue("string", parts[4])
 		}
+	} else if session.told {
+		delete(entries, ownerKey)
 	}
 	sent := requestTags(r, sig.service, body)
 	if service, _, _ := strings.Cut(need.action, ":"); service != sig.service {
@@ -172,6 +174,9 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 		}
 		if !statement.allow && unnamed && (statement.field != "Resource" || statement.resources != `"*"`) {
 			return nil, nil // The refusal does not show that this denial is about another resource.
+		}
+		if session.told && unnamed && (statement.field != "Resource" || strings.Contains(statement.resources, "?")) {
+			continue // Nor does it show that this permission is about the resource of the request.
 		}
 		applies, err := s.emulator.applies(ctx, sig.region, view.entries, statement, need)
 		if err != nil {
@@ -227,15 +232,18 @@ func (e *localEmulator) applies(ctx context.Context, region string, entries map[
 // resourceTags reads the tags of a resource. They are unknown if the AWS
 // Emulator does not list it, because that says nothing about its tags.
 func (e *localEmulator) resourceTags(ctx context.Context, region, arn string) provision.Tags {
+	if strings.HasPrefix(arn, "arn:aws:logs:") { // A request can name the streams of a group.
+		arn, _, _ = strings.Cut(strings.TrimSuffix(arn, ":*"), ":log-stream:")
+	}
+	if strings.HasSuffix(arn, "*") {
+		return provision.Tags{} // It names several resources.
+	}
 	if strings.HasPrefix(arn, "arn:aws:cognito-idp:") {
 		var answer struct{ Tags map[string]string }
 		if e.jsonCall(ctx, region, "cognito-idp", cognitoMedia, "ListTagsForResource", map[string]any{"ResourceArn": arn}, &answer) != nil {
 			return provision.Tags{}
 		}
 		return provision.Tags{Complete: true, Values: answer.Tags}
-	}
-	if strings.HasPrefix(arn, "arn:aws:logs:") { // A request can name the streams of a group.
-		arn, _, _ = strings.Cut(strings.TrimSuffix(arn, ":*"), ":log-stream:")
 	}
 	var answer struct {
 		ResourceTagMappingList []struct {

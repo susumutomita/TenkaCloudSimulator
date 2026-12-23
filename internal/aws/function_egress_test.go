@@ -895,7 +895,9 @@ func TestTenkaEvaluatesTheConditionsForAFunction(t *testing.T) {
 	const secure = `{"Bool":{"aws:SecureTransport":"true"}}`
 	policy := onePolicy(allowIf("cognito-idp:AdminDisableUser", "*", `{"Null":{"aws:ResourceTag/shelf":"true"}}`),
 		allowIf("cognito-idp:AdminEnableUser", "*", secure), strings.Replace(allowIf("cognito-idp:AdminEnableUser", readerPool, secure), "Allow", "Deny", 1),
-		allowIf(publish, "*", `{"StringEquals":{"cloudwatch:namespace":"Library/Loans"}}`), allowIf("lambda:InvokeFunction", "*", secure))
+		allowIf(publish, "*", `{"StringEquals":{"cloudwatch:namespace":"Library/Loans"}}`), allowIf("lambda:InvokeFunction", "*", secure),
+		strings.Replace(allowIf("cognito-idp:AdminGetUser", readerPool, secure), `"Resource"`, `"NotResource"`, 1),
+		allowIf("cognito-idp:ListGroups", "arn:aws:cognito-idp:us-east-1:000000000000:userpool:?", secure), allowIf("cognito-idp:AdminUserGlobalSignOut", "*", `{"StringEquals":{"aws:ResourceAccount":"000000000000"}}`))
 	disable, invoke := neededPermission{"cognito-idp:AdminDisableUser", readerPool}, neededPermission{"lambda:InvokeFunction", "arn:aws:lambda:us-east-1:000000000000:function:loans"}
 	metric := `"url":"https://monitoring.us-east-1.amazonaws.com/","scope":"us-east-1/monitoring","headers":[["x-amz-target","PutMetricData"]]`
 	reader := `"url":"https://cognito-idp.us-east-1.amazonaws.com/","headers":[["content-type","application/x-amz-json-1.1"],["x-amz-target","AWSCognitoIdentityProviderService.AdminDisableUser"]],"scope":`
@@ -908,19 +910,27 @@ func TestTenkaEvaluatesTheConditionsForAFunction(t *testing.T) {
 		"a tag that a resource lacks":            {reader + `"us-east-1/cognito-idp"`, `{"Username":"reader"}`, disable, "", http.StatusOK},
 		"another resource than that of a denial": {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", readerPool + "s"}, "", http.StatusOK},
 		// A function can say this about a request for the resource of the denial.
-		"every resource beside a denial of one":  {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", "*"}, "", 0},
-		"every user pool beside a denial of one": {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", "arn:aws:cognito-idp:us-east-1:000000000000:userpool:*"}, "", 0},
-		"no resource beside a denial of one":     {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", ""}, "", 0},
-		"the namespace of a metric":              {metric, `{"Namespace":"Library/Loans"}`, neededPermission{publish, ""}, "", http.StatusOK},
-		"another namespace":                      {metric, `{"Namespace":"Library/Films"}`, neededPermission{publish, ""}, "", 0},
-		"a permission that nobody has":           {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminDeleteUser", readerPool}, "", 0},
-		"the refusal of another role":            {reader + `"us-east-1/cognito-idp"`, `{}`, disable, "arn:aws:sts::000000000000:assumed-role/other/x", 0},
-		"a Region without a simulator":           {reader + `"eu-west-9/cognito-idp"`, `{}`, disable, "", 0},
-		"no service":                             {reader + `"us-east-1"`, `{}`, disable, "", 0},
-		"a service that is no name":              {reader + `"us-east-1/a/b"`, `{}`, disable, "", 0},
-		"an API of a customer":                   {reader + `"us-east-1/execute-api"`, `{}`, disable, "", 0},
-		"Amazon S3":                              {reader + `"us-east-1/s3"`, `{}`, disable, "", 0},
-		"a host that is not of AWS":              {`"url":"https://api.example.com/","scope":"us-east-1/cognito-idp"`, `{}`, disable, "", 0},
+		"every resource beside a denial of one":             {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", "*"}, "", 0},
+		"every user pool beside a denial of one":            {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", "arn:aws:cognito-idp:us-east-1:000000000000:userpool:*"}, "", 0},
+		"no resource beside a denial of one":                {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", ""}, "", 0},
+		"everything, for a permission that leaves one out":  {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminGetUser", "*"}, "", 0},
+		"another one, for a permission that leaves one out": {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminGetUser", readerPool + "s"}, "", http.StatusOK},
+		"a pattern that takes one more character":           {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:ListGroups", "arn:aws:cognito-idp:us-east-1:000000000000:userpool:*"}, "", 0},
+		"everything, for a permission in one account":       {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminUserGlobalSignOut", "*"}, "", 0},
+		"nothing, for a permission in one account":          {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminUserGlobalSignOut", ""}, "", 0},
+		"one, for a permission in one account":              {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminUserGlobalSignOut", readerPool}, "", http.StatusOK},
+		"one of another account":                            {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminUserGlobalSignOut", strings.Replace(readerPool, "000000000000", "111111111111", 1)}, "", 0},
+		"every user pool, for a tag that some lack":         {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminDisableUser", "arn:aws:cognito-idp:us-east-1:000000000000:userpool:*"}, "", 0},
+		"the namespace of a metric":                         {metric, `{"Namespace":"Library/Loans"}`, neededPermission{publish, ""}, "", http.StatusOK},
+		"another namespace":                                 {metric, `{"Namespace":"Library/Films"}`, neededPermission{publish, ""}, "", 0},
+		"a permission that nobody has":                      {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminDeleteUser", readerPool}, "", 0},
+		"the refusal of another role":                       {reader + `"us-east-1/cognito-idp"`, `{}`, disable, "arn:aws:sts::000000000000:assumed-role/other/x", 0},
+		"a Region without a simulator":                      {reader + `"eu-west-9/cognito-idp"`, `{}`, disable, "", 0},
+		"no service":                                        {reader + `"us-east-1"`, `{}`, disable, "", 0},
+		"a service that is no name":                         {reader + `"us-east-1/a/b"`, `{}`, disable, "", 0},
+		"an API of a customer":                              {reader + `"us-east-1/execute-api"`, `{}`, disable, "", 0},
+		"Amazon S3":                                         {reader + `"us-east-1/s3"`, `{}`, disable, "", 0},
+		"a host that is not of AWS":                         {`"url":"https://api.example.com/","scope":"us-east-1/cognito-idp"`, `{}`, disable, "", 0},
 		"a request without a form of its own": {`"url":"https://lambda.us-east-1.amazonaws.com/2015-03-31/functions/loans/invocations","scope":"us-east-1/lambda",
 			"headers":[["X-Amz-Invocation-Type","Event"],["X-Amz-Date","20200101T000000Z"],["X-Amz-Security-Token","of the function"],["X-Other","no"]]`, `{"loan":1}`, invoke, "", http.StatusOK},
 	} {

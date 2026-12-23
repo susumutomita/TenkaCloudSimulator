@@ -1732,7 +1732,9 @@ rules apply:
 - The AWS Emulator names no resource if an action such as `PutMetricData` has none.
   Then a conditional `Deny` for anything but `*` keeps the refusal. The same applies
   if a function hands over a refusal for a resource that ends in `*`, because only
-  the function says so.
+  the function says so. Then a conditional `Allow` with `NotResource`, with `?` in
+  `Resource` or, for a refusal without an ARN, with `aws:ResourceAccount` does not
+  apply, either.
 - If the missing permission belongs to another service than the request, the
   called service has sent a request of its own. Tenka does not know the tags in it.
 - The answer must have the error code `AccessDenied` or `AccessDeniedException` and
