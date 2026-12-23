@@ -363,7 +363,201 @@
    "op": "create_game_session",
    "args": {
     "FleetId": "${fleet}",
-    "MaximumPlayerSessionCount": 2
+    "Location": "custom-home-lab",
+    "MaximumPlayerSessionCount": 2,
+    "Name": "duel",
+    "IdempotencyToken": "match-1",
+    "GameProperties": [
+     {
+      "Key": "map",
+      "Value": "desert"
+     }
+    ]
+   },
+   "error": "FleetCapacityExceededException"
+  },
+  {
+   "control": "/_simulator/v1/gamelift/server-reports",
+   "args": {
+    "region": "us-east-1",
+    "fleetId": "${fleet}",
+    "computeName": "box-1",
+    "processId": "PID1",
+    "action": "ProcessReady",
+    "port": 7777
+   },
+   "expect": {
+    "location": "custom-home-lab"
+   }
+  },
+  {
+   "op": "create_game_session",
+   "args": {
+    "FleetId": "${fleet}",
+    "Location": "custom-home-lab",
+    "MaximumPlayerSessionCount": 2,
+    "Name": "duel",
+    "IdempotencyToken": "match-1",
+    "GameProperties": [
+     {
+      "Key": "map",
+      "Value": "desert"
+     }
+    ]
+   },
+   "save": {
+    "session": "GameSession.GameSessionId"
+   },
+   "expect": {
+    "GameSession.Status": "ACTIVATING",
+    "GameSession.CurrentPlayerSessionCount": 0
+   }
+  },
+  {
+   "op": "create_player_session",
+   "args": {
+    "GameSessionId": "${session}",
+    "PlayerId": "ann"
+   },
+   "error": "InvalidGameSessionStatusException"
+  },
+  {
+   "control": "/_simulator/v1/gamelift/server-reports",
+   "args": {
+    "region": "us-east-1",
+    "fleetId": "${fleet}",
+    "computeName": "box-1",
+    "processId": "PID1",
+    "action": "ActivateGameSession"
+   },
+   "expect": {
+    "gameSessionId": "${session}",
+    "gameSessionStatus": "ACTIVE"
+   }
+  },
+  {
+   "op": "describe_game_sessions",
+   "args": {
+    "GameSessionId": "${session}"
+   },
+   "expect": {
+    "GameSessions[0].Status": "ACTIVE",
+    "GameSessions[0].IpAddress": "192.0.2.10",
+    "GameSessions[0].Port": 7777
+   }
+  },
+  {
+   "op": "update_game_session",
+   "args": {
+    "GameSessionId": "${session}",
+    "GameProperties": [
+     {
+      "Key": "mode",
+      "Value": "ranked"
+     }
+    ]
+   },
+   "expect": {
+    "GameSession.GameProperties#count": 2
+   }
+  },
+  {
+   "op": "describe_game_session_details",
+   "args": {
+    "FleetId": "${fleet}",
+    "StatusFilter": "ACTIVE"
+   },
+   "expect": {
+    "GameSessionDetails#count": 1,
+    "GameSessionDetails[0].ProtectionPolicy": "NoProtection"
+   }
+  },
+  {
+   "op": "create_player_session",
+   "args": {
+    "GameSessionId": "${session}",
+    "PlayerId": "ann"
+   },
+   "save": {
+    "player": "PlayerSession.PlayerSessionId"
+   },
+   "expect": {
+    "PlayerSession.Status": "RESERVED"
+   }
+  },
+  {
+   "control": "/_simulator/v1/gamelift/server-reports",
+   "args": {
+    "region": "us-east-1",
+    "fleetId": "${fleet}",
+    "computeName": "box-1",
+    "processId": "PID1",
+    "action": "AcceptPlayerSession",
+    "playerSessionId": "${player}"
+   },
+   "expect": {
+    "playerSessionStatus": "ACTIVE"
+   }
+  },
+  {
+   "op": "search_game_sessions",
+   "args": {
+    "FleetId": "${fleet}",
+    "FilterExpression": "gameSessionProperties.mode = 'ranked' AND hasAvailablePlayerSessions=true",
+    "SortExpression": "creationTimeMillis ASC"
+   },
+   "expect": {
+    "GameSessions#count": 1,
+    "GameSessions[0].CurrentPlayerSessionCount": 1
+   }
+  },
+  {
+   "op": "create_player_sessions",
+   "args": {
+    "GameSessionId": "${session}",
+    "PlayerIds": [
+     "bob",
+     "cat"
+    ]
+   },
+   "error": "GameSessionFullException"
+  },
+  {
+   "op": "create_player_sessions",
+   "args": {
+    "GameSessionId": "${session}",
+    "PlayerIds": [
+     "bob"
+    ],
+    "PlayerDataMap": {
+     "bob": "blue"
+    }
+   },
+   "expect": {
+    "PlayerSessions#count": 1,
+    "PlayerSessions[0].PlayerData": "blue"
+   }
+  },
+  {
+   "op": "describe_player_sessions",
+   "args": {
+    "GameSessionId": "${session}",
+    "PlayerSessionStatusFilter": "ACTIVE"
+   },
+   "expect": {
+    "PlayerSessions#count": 1,
+    "PlayerSessions[0].PlayerId": "ann"
+   }
+  },
+  {
+   "op": "start_matchmaking",
+   "args": {
+    "ConfigurationName": "duel",
+    "Players": [
+     {
+      "PlayerId": "ann"
+     }
+    ]
    },
    "error": "UnknownOperationException",
    "status": 501
@@ -403,6 +597,15 @@
    "args": {},
    "expect": {
     "FleetIds#count": 0
+   }
+  },
+  {
+   "op": "describe_player_sessions",
+   "args": {
+    "PlayerId": "ann"
+   },
+   "expect": {
+    "PlayerSessions#count": 0
    }
   }
  ],
@@ -444,6 +647,38 @@
    },
    "expect": {
     "Build.Version": "1.1"
+   }
+  },
+  {
+   "op": "terminate_game_session",
+   "args": {
+    "GameSessionId": "${session}",
+    "TerminationMode": "TRIGGER_ON_PROCESS_TERMINATE"
+   },
+   "expect": {
+    "GameSession.Status": "TERMINATING"
+   }
+  },
+  {
+   "control": "/_simulator/v1/gamelift/server-reports",
+   "args": {
+    "region": "us-east-1",
+    "fleetId": "${fleet}",
+    "computeName": "box-1",
+    "processId": "PID1",
+    "action": "ProcessEnding"
+   },
+   "expect": {
+    "gameSessionStatus": "TERMINATED"
+   }
+  },
+  {
+   "op": "describe_player_sessions",
+   "args": {
+    "PlayerSessionId": "${player}"
+   },
+   "expect": {
+    "PlayerSessions[0].Status": "COMPLETED"
    }
   }
  ],

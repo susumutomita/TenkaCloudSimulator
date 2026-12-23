@@ -14,8 +14,8 @@ import (
 
 // Health and life-science data stores and workspaces served as stored
 // configuration: AWS HealthImaging, AWS HealthLake, AWS HealthOmics, Amazon
-// Keyspaces and Amazon Managed Grafana. Nothing that imports, exports,
-// queries, runs or stores data is bound.
+// Keyspaces and Amazon Managed Grafana. HealthImaging imports run in
+// medicalimaging*.go and the FHIR data plane of HealthLake in healthlake_*.go.
 
 // healthImaging serves HealthImaging data stores, DICOM import jobs and the
 // image sets they create (medicalimaging*.go).
@@ -62,30 +62,51 @@ var healthImaging = &Service{
 	},
 }
 
-// healthLake serves HealthLake FHIR data stores as configuration records.
+// healthLake serves HealthLake FHIR data stores and their import and export
+// jobs. The resources of a data store are served at its FHIR endpoint
+// (healthlake_fhir.go). A job is authorized on its data store; its own ARN is
+// internal and cannot be tagged.
 var healthLake = &Service{
-	Model: "healthlake", Title: "Amazon HealthLake", IAMPrefix: "healthlake", Issues: []int{172},
+	Model: healthLakeModel, Title: "Amazon HealthLake", IAMPrefix: "healthlake", Issues: []int{172},
 	Resources: []*Resource{
 		{Kind: "datastore", Shape: "DatastoreProperties", ID: "alnum:32",
 			ARN:       "arn:{partition}:healthlake:{region}:{account}:datastore/fhir/{id}",
-			ARNMember: "DatastoreArn", IDMember: "DatastoreId", NameMember: "DatastoreName", Limit: 10,
+			ARNMember: "DatastoreArn", IDMember: "DatastoreId", NameMember: "DatastoreName", Limit: 10, At: healthLakeAt, Cascade: true,
 			Generate: map[string]any{"DatastoreStatus": "CREATING", "CreatedAt": "$now",
 				"SseConfiguration": map[string]any{"KmsEncryptionConfig": map[string]any{"CmkType": "AWS_OWNED_KMS_KEY"}}}},
+		{Kind: "importJob", Shape: "ImportJobProperties", ID: "hex:32", Parent: "datastore", ParentMember: "DatastoreId",
+			ARN: "arn:{partition}:healthlake:{region}:{account}:importjob/{parent}/{id}", IDMember: "JobId", NameMember: "JobName", Limit: healthLakeJobs,
+			Generate: map[string]any{"DatastoreId": "$parentId", "SubmitTime": "$now"}},
+		{Kind: "exportJob", Shape: "ExportJobProperties", ID: "hex:32", Parent: "datastore", ParentMember: "DatastoreId",
+			ARN: "arn:{partition}:healthlake:{region}:{account}:exportjob/{parent}/{id}", IDMember: "JobId", NameMember: "JobName", Limit: healthLakeJobs,
+			Generate: map[string]any{"DatastoreId": "$parentId", "SubmitTime": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreateFHIRDatastore", Kind: Create, Resource: "datastore", Check: healthLakeCreate},
-		{Name: "DescribeFHIRDatastore", Kind: Read, Resource: "datastore", Lookup: "DatastoreId"},
+		{Name: "CreateFHIRDatastore", Kind: Create, Resource: "datastore", Check: healthLakeCreate, Handle: healthLakeDatastores, Described: true},
+		{Name: "DescribeFHIRDatastore", Kind: Read, Resource: "datastore", Lookup: "DatastoreId", Handle: healthLakeDatastores, Described: true},
 		{Name: "ListFHIRDatastores", Kind: List, Resource: "datastore", Check: healthLakeList,
-			Filters: map[string]string{"DatastoreName": "DatastoreName", "DatastoreStatus": "DatastoreStatus"}},
-		{Name: "DeleteFHIRDatastore", Kind: Delete, Resource: "datastore", Lookup: "DatastoreId", Set: map[string]any{"DatastoreStatus": "DELETING"}},
+			Filters: map[string]string{"DatastoreName": "DatastoreName", "DatastoreStatus": "DatastoreStatus"}, Handle: healthLakeDatastores, Described: true},
+		{Name: "DeleteFHIRDatastore", Kind: Delete, Resource: "datastore", Lookup: "DatastoreId", Set: map[string]any{"DatastoreStatus": "DELETING"},
+			Handle: healthLakeDatastores, Described: true},
+		{Name: "StartFHIRImportJob", Kind: Create, Resource: "importJob", Parent: "DatastoreId", AuthorizeParent: true, PassRoles: []string{"DataAccessRoleArn"},
+			Check: healthLakeJobInput, Record: healthLakeJob("JobOutputDataConfig", "-FHIR_IMPORT-", healthLakeImport)},
+		{Name: "DescribeFHIRImportJob", Kind: Read, Resource: "importJob", Parent: "DatastoreId", AuthorizeParent: true, Lookup: "JobId", By: "id"},
+		{Name: "ListFHIRImportJobs", Kind: List, Resource: "importJob", Parent: "DatastoreId", AuthorizeParent: true, Filters: map[string]string{"JobName": "JobName", "JobStatus": "JobStatus"},
+			Accept: []string{"SubmittedBefore", "SubmittedAfter"}, Keep: healthLakeSubmitted},
+		{Name: "StartFHIRExportJob", Kind: Create, Resource: "exportJob", Parent: "DatastoreId", AuthorizeParent: true, PassRoles: []string{"DataAccessRoleArn"},
+			Check: healthLakeJobInput, Record: healthLakeJob("OutputDataConfig", "-FHIR_EXPORT-", healthLakeExport)},
+		{Name: "DescribeFHIRExportJob", Kind: Read, Resource: "exportJob", Parent: "DatastoreId", AuthorizeParent: true, Lookup: "JobId", By: "id"},
+		{Name: "ListFHIRExportJobs", Kind: List, Resource: "exportJob", Parent: "DatastoreId", AuthorizeParent: true, Filters: map[string]string{"JobName": "JobName", "JobStatus": "JobStatus"},
+			Accept: []string{"SubmittedBefore", "SubmittedAfter"}, Keep: healthLakeSubmitted},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceARN"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceARN"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
 	},
 	Bounds: []string{
-		"FHIR data stores are stored configuration records that stay CREATING: no FHIR store, endpoint or data plane exists, DatastoreEndpoint is never returned, and StartFHIRImportJob, DescribeFHIRImportJob, ListFHIRImportJobs, StartFHIRExportJob, DescribeFHIRExportJob and ListFHIRExportJobs return UnknownOperationException with HTTP 501. No import, export or FHIR request is ever processed.",
-		"PreloadDataConfig is refused because the Synthea sample data it loads is AWS-owned data the simulator does not hold. Without SseConfiguration the record reports the AWS_OWNED_KMS_KEY type; a customer managed key needs its KmsKeyId, which is stored without contacting KMS and is refused with the AWS owned type. IdentityProviderConfiguration is stored but never consulted: AWS_AUTH takes no metadata, Lambda function or fine-grained flag, SMART_ON_FHIR strategies accept Metadata only as a JSON object whose grant_types_supported lists authorization_code or client_credentials and whose code_challenge_methods_supported includes S256, and IdpLambdaArn is not invoked.",
-		"ListFHIRDatastores accepts the Filter members DatastoreName and DatastoreStatus as equality filters on the stored values and refuses CreatedBefore and CreatedAfter. Data store names need not be unique and are optional. DeleteFHIRDatastore returns the identifier, ARN and status DELETING and removes the record, even though AWS refuses to delete a data store that is not ACTIVE. Quota failures use the operation's ValidationException because the official operations model no quota exception; resource counts per Region (10 data stores) are local limits.",
+		"For synthetic records only. A data store answers CREATING and reads ACTIVE one second later on the engine clock (a simulator choice; rows stored as CREATING by earlier versions read ACTIVE the same way). DatastoreEndpoint is http://127.0.0.1:PORT/datastore/ID/r4/ from the loopback socket that accepted the request. An ACTIVE data store with the AWS_AUTH strategy serves FHIR R4 create, read, update, delete and search (GET and POST _search) of Condition, Encounter, Observation and Patient there, signed for healthlake and authorized as healthlake:CreateResource, ReadResource, UpdateResource, DeleteResource, SearchWithGet and SearchWithPost on the data store. This is not full FHIR validation: element names, JSON types, required elements and the code lists of plain code elements are checked, while profiles, invariants, terminology and the content of backbone elements, extensions and narratives are not. Every other resource type and interaction (history, version reads, patch, Bundle, conditional interactions, metadata, $operations) is refused with HTTP 501, and so is every FHIR request to a SMART_ON_FHIR data store, because no token is validated.",
+		"StartFHIRImportJob and StartFHIRExportJob check iam:PassRole on DataAccessRoleArn and run the job inside the request, so the answer carries the final status: COMPLETED, COMPLETED_WITH_ERRORS (an import line was refused) or FAILED with a Message and no effect. The role must be a local role that trusts healthlake.amazonaws.com without conditions and allows s3:ListBucket and s3:GetObject on the input, s3:PutObject on the output, and kms:DescribeKey and kms:GenerateDataKey on KmsKeyId, an enabled KMS key of the Region; the key is checked, but the objects are not encrypted with it. An import stores each NDJSON line under its own id and writes manifest.json, SUCCESS/ and FAILURE/ under <output>/<datastoreId>-FHIR_IMPORT-<jobId>/; an export writes <output>/<datastoreId>-FHIR_EXPORT-<jobId>/<Type>/<Type>-N.ndjson. ValidationLevel is refused. Simulator limits: 1000 resource ids per data store (deleted ones included), 32 KiB per resource, 100 objects and 1000 resources per import, and 100 import and 100 export jobs per data store.",
+		"PreloadDataConfig is refused because the Synthea sample data it loads is AWS-owned data the simulator does not hold. Without SseConfiguration the record reports the AWS_OWNED_KMS_KEY type; a customer managed key needs its KmsKeyId, which is stored without contacting KMS and is refused with the AWS owned type. IdentityProviderConfiguration is stored; only its AuthorizationStrategy has an effect: AWS_AUTH takes no metadata, Lambda function or fine-grained flag, SMART_ON_FHIR strategies accept Metadata only as a JSON object whose grant_types_supported lists authorization_code or client_credentials and whose code_challenge_methods_supported includes S256, and IdpLambdaArn is not invoked.",
+		"ListFHIRDatastores accepts the Filter members DatastoreName and DatastoreStatus as equality filters and refuses CreatedBefore and CreatedAfter. Data store names need not be unique and are optional. DeleteFHIRDatastore returns the identifier, ARN and status DELETING and removes the record with its resources and jobs, even though AWS refuses to delete a data store that is not ACTIVE; job output in S3 stays. Quota failures use the operation's ValidationException because the official operations model no quota exception; resource counts per Region (10 data stores) are local limits.",
 	},
 }
 
@@ -638,9 +659,10 @@ var grafana = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Workspaces are stored configuration records that are ACTIVE at once: no Grafana server, workspace URL, dashboard, panel, query, data source connection, notification channel or license exists, endpoint is never returned, and nothing is visualized. The Grafana HTTP API of a workspace is not an operation of the Amazon Managed Grafana model and is not served. No VPC endpoint, network interface or IAM role is created or checked.",
+		"Workspaces are stored configuration records that are ACTIVE at once: no Grafana server, workspace URL, dashboard, data source object, notification channel or license exists, and endpoint is never returned. The Grafana HTTP API of a workspace is not an operation of the Amazon Managed Grafana model and is not served. No VPC endpoint, network interface or IAM role is created, and none is checked when the workspace is stored.",
+		"One local path draws a panel from stored samples; it belongs to this simulator, not to AWS or Grafana: GET /_grafana/panel with workspaceId, userId, prometheusWorkspaceId, query, start, end and step, sent with X-Simulator-Service: grafana or dummy SigV4 credentials for grafana. It evaluates the PromQL subset of the local Amazon Managed Service for Prometheus at each step, for at most 300 points and 8 series and a bounded amount of evaluation work after one search for the series under the limits of an instant query, and stores nothing. The named SSO_USER needs a role of its own in the workspace (any role may query, as the user guide says; a role held through a group is not known), workspaceDataSources must list PROMETHEUS, and the workspace role must exist, trust grafana.amazonaws.com without a condition and allow aps:QueryMetrics on the Prometheus workspace. The user is named and not authenticated, so the caller itself also needs grafana:DescribeWorkspace, grafana:ListPermissions and aps:QueryMetrics. No other data source can be queried.",
 		"Not implemented, HTTP 501 UnknownOperationException: DescribeWorkspaceAuthentication, UpdateWorkspaceAuthentication, AssociateLicense, DisassociateLicense, CreateWorkspaceApiKey, DeleteWorkspaceApiKey, CreateWorkspaceServiceAccount, DeleteWorkspaceServiceAccount, ListWorkspaceServiceAccounts, CreateWorkspaceServiceAccountToken, DeleteWorkspaceServiceAccountToken and ListWorkspaceServiceAccountTokens. API keys and service account tokens are secrets that only a Grafana server accepts, so none is generated, stored or returned.",
-		"CreateWorkspace stores authenticationProviders as the authentication summary, with samlConfigurationStatus NOT_CONFIGURED when SAML is listed because SAML cannot be configured. Only CUSTOMER_MANAGED permissions are accepted, as the documentation prescribes for the API, and they need a workspaceRoleArn (an IAM role ARN stored without checking that the role exists); ORGANIZATION account access needs workspaceOrganizationalUnits. A workspace is found by its ID only. 5 workspaces per Region is the documented default quota (ServiceQuotaExceededException, HTTP 402); workspaces stored by an earlier release beyond it stay usable.",
+		"CreateWorkspace stores authenticationProviders as the authentication summary, with samlConfigurationStatus NOT_CONFIGURED when SAML is listed because SAML cannot be configured. Only CUSTOMER_MANAGED permissions are accepted, as the documentation prescribes for the API, and they need a workspaceRoleArn (an IAM role ARN that is stored without checking that the role exists; the panel path checks the role at each request); ORGANIZATION account access needs workspaceOrganizationalUnits. A workspace is found by its ID only. 5 workspaces per Region is the documented default quota (ServiceQuotaExceededException, HTTP 402); workspaces stored by an earlier release beyond it stay usable.",
 		"IAM follows the service authorization reference: CreateWorkspace is evaluated on *, with iam:PassRole on workspaceRoleArn and, when the request carries tags, grafana:TagResource on the new workspace; UpdateWorkspace evaluates iam:PassRole on a workspaceRoleArn it supplies; ListVersions with a workspace evaluates grafana:DescribeWorkspace and grafana:ListVersions on that workspace, and grafana:ListVersions on * without one; every other operation evaluates its own action on the workspace ARN before the workspace is looked up. The iam:PassedToService condition and tag condition keys are not evaluated.",
 		"Grafana versions: ListVersions serves 9.4, 10.4 and 12.4, the version strings the official pages state. Version 8.4 is refused because AWS no longer supports Grafana version 8 (documentation removed 2026-10-01), and version 13, which AWS supports, is refused because no page that was read states its version string. CreateWorkspace accepts a listed version and defaults to 12.4, the latest listed. UpdateWorkspaceConfiguration upgrades to any later listed version at once, never downgrades (ValidationException), and accepts the stored version unchanged; ListVersions with workspace-id lists the later versions. The status never passes through UPGRADING or VERSION_UPDATING. A version stored by an earlier release is returned as stored and compared numerically.",
 		"DescribeWorkspaceConfiguration returns the configuration string exactly as it was last sent, or {} (a simulator choice) when none was. The string must be one JSON object without duplicate keys that holds only the documented options plugins.pluginAdminEnabled and unifiedAlerting.enabled with boolean values; anything else is refused with ValidationException, a simulator choice because AWS's handling of other keys was not verified. The options are stored and have no effect, since no Grafana server exists; the documented removal of the alerting toggle in version 12 is not enforced.",

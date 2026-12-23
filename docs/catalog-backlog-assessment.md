@@ -143,7 +143,7 @@ General: no native handler or catalog claim uses any of these JSON target prefix
 ### #110 AWS Serverless Application Repository — A (with caveat)
 - serverlessrepo / rest-json / signing `serverlessrepo`.
 - application (CreateApplication/GetApplication/ListApplications/UpdateApplication/DeleteApplication; ApplicationId is the ARN, name unique; ARN contains `/` in the path label), version (Parent ApplicationId, CreateApplicationVersion as Put on SemanticVersion, ListApplicationVersions), policy (PutApplicationPolicy/GetApplicationPolicy/UnshareApplication as application member). No tag API.
-- Check must derive Version members (ParameterDefinitions, ResourcesSupported, RequiredCapabilities) from TemplateBody or omit; CreateCloudFormationChangeSet and CreateCloudFormationTemplate (generate artifacts) unbound; ListApplicationDependencies unbound.
+- Check must derive Version members (ParameterDefinitions, ResourcesSupported, RequiredCapabilities) from TemplateBody or omit; CreateCloudFormationChangeSet (generates an artifact) unbound. CreateCloudFormationTemplate and ListApplicationDependencies were added later; see [the service page](aws-serverlessrepo.md).
 
 ### #116 AWS CloudHSM — B
 - cloudhsmv2 / json / target `BaldrApiService`, signing `cloudhsm`; classic cloudhsm / json / target `CloudHsmFrontendService`, signing `cloudhsm` (different JSON prefixes, no clash).
@@ -204,8 +204,8 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 
 ### #172 AWS HealthLake — A (thin, datastore container only)
 - healthlake / JSON 1.0 / signing `healthlake`, target `HealthLake`.
-- datastore: CreateFHIRDatastore, DescribeFHIRDatastore, ListFHIRDatastores, DeleteFHIRDatastore, Tag/Untag/ListTags. No update. Refuse PreloadDataConfig (Synthea data is AWS-owned), do not report DatastoreEndpoint. Skeptic note: a FHIR store is a provisioned service; justified only by the dsql/timestream precedent.
-- Unbound: Start/Describe/List FHIR import and export jobs (real data movement).
+- datastore: CreateFHIRDatastore, DescribeFHIRDatastore, ListFHIRDatastores, DeleteFHIRDatastore, Tag/Untag/ListTags. No update. Refuse PreloadDataConfig (Synthea data is AWS-owned). Skeptic note: a FHIR store is a provisioned service; justified only by the dsql/timestream precedent.
+- Added later: a bounded FHIR R4 endpoint per data store, and import and export jobs over the local S3 ([AWS HealthLake](aws-healthlake.md)).
 
 ### #173 AWS HealthOmics — A
 - omics / REST-JSON / signing `omics` (several hostPrefix values; irrelevant locally). Requests carry required requestId.
@@ -244,7 +244,8 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 - mediaconnect / REST-JSON / signing `mediaconnect`.
 - flow (ARN contains generated id and name; lookup FlowArn): CreateFlow (output wraps `Flow`, status STANDBY), DescribeFlow, ListFlows, UpdateFlow, DeleteFlow; gateway: CreateGateway, DescribeGateway, ListGateways, DeleteGateway; bridge: CreateBridge, DescribeBridge, ListBridges, UpdateBridge, DeleteBridge; routerInput/routerOutput/routerNetworkInterface: Create/Get/List/Update/Delete (+BatchGet*). Tags: TagResource/ListTagsForResource on /tags/{ResourceArn}, and global variants TagGlobalResource/UntagGlobalResource/ListTagsForGlobalResource for router resources (two tag routes).
 - B: AddFlowSources/Outputs/VpcInterfaces/MediaStreams and Remove*, GrantFlowEntitlements/RevokeFlowEntitlement, AddBridgeOutputs/Sources (child creation as parent-verb operations with lists, not Create on a child kind).
-- Unbound: Start/StopFlow, router Start/Stop/Take/Restart, thumbnails/source metadata, offerings and reservations (purchases), gateway instances (registered by on-prem software).
+- StartFlow and StopFlow were added later: a started flow is in ERROR with the reason, because no media transport exists ([MediaConnect flows](aws-mediaconnect.md)).
+- Unbound: router Start/Stop/Take/Restart, thumbnails/source metadata, offerings and reservations (purchases), gateway instances (registered by on-prem software).
 
 ### #221 AWS Elemental MediaConvert — A
 - mediaconvert / REST-JSON / signing `mediaconvert`, paths /2017-08-29/...

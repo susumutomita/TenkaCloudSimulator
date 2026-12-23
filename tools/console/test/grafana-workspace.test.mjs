@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {configurationText, createPermissionView, createSequencer, grafanaPageSize, grafanaWorkspace, grafanaWorkspaceOperations, listPermissionPage, listUpgrades,
-  parseConfiguration, readConfiguration, saveConfiguration, updatePermission, userProblem} from '../src/grafana-workspace.mjs';
+import {configurationText, createPermissionView, createSequencer, emptyPanelText, grafanaPageSize, grafanaWorkspace, grafanaWorkspaceOperations, listPermissionPage, listUpgrades,
+  parseConfiguration, readConfiguration, readPanel, saveConfiguration, updatePermission, userProblem} from '../src/grafana-workspace.mjs';
 
 const region = 'us-east-1', id = 'g-0123456789';
 const service = {model: 'grafana', operations: [...grafanaWorkspaceOperations, 'DescribeWorkspace']};
@@ -199,6 +199,15 @@ test('a slow answer for an earlier load never replaces a newer one, and nothing 
   again.waiting[0].fail(Error('network down'));
   await slow; await settle();
   assert.deepEqual([seen.at(-1).error, seen.at(-1).loading], ['', false]);
+});
+
+test('an empty chart says that the query returned nothing, not that no sample exists', async () => {
+  const panel = {user: user(1), prometheus: 'ws-1', query: 'up == 0', range: {minutes: 15, step: 15}};
+  const read = series => readPanel(async () => new Response(JSON.stringify({series, role: 'VIEWER'})), region, id, panel, 0);
+  const english = text => text;
+  assert.equal(emptyPanelText((await read([])).series, english), 'The query returned no series in this time range');
+  const infinite = await read([{labels: {job: 'a'}, points: [[0, '+Inf']]}]);
+  assert.match(emptyPanelText(infinite.series, english), /all are NaN or infinite/);
 });
 
 test('the sequencer reports the latest task only', async () => {

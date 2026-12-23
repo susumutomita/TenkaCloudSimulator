@@ -356,6 +356,12 @@ export function formMembers(op,skip){
  return (op?.members||[]).filter(m=>!skip.has(m.name)&&(SCALARS.includes(m.type)||m.type==='list'&&m.element==='string'||!!m.shape));
 }
 
+// offeredMembers are the members that decide what the deletion of this item
+// does (for example whether it takes a final backup), as its operation offers.
+export function offeredMembers(op,item){
+ return (op?.members||[]).filter(m=>op.offer?.includes(m.name)&&item?.[m.name]);
+}
+
 // control names how a member is edited.
 export function control(service,member){
  if(member.shape)return tagShape(service?.inputShapes,member.shape)?'tags':'json';
@@ -796,10 +802,14 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    t('Deregistration was accepted, but the revision status could not be confirmed. Refresh the revision.','登録解除は受理されましたが、状態を確認できませんでした。リビジョンを更新してください。'):e.message)}
   finally{endCatalogWrite(owner);if(valid(epoch))setLoading(false);if(alive.current)setBusy(false)}
  }
+ const offered=item=>offeredMembers(resource?.operations.delete,item);
+ function askRemove(item){setForm({});setFieldErrors({});setConfirm(item)}
  async function remove(item){
+  const {input,problems}=readFields(offered(item),form);
+  setFieldErrors(problems);if(Object.keys(problems).length)return;
   const op=resource.operations.delete;setConfirm(null);fresh();setBusy(true);onSaving(true);setError('');setNotice('');
   let removed=false;
-  try{await call(op,{...parentInput(op),[op.lookup]:lookupValue(item,op)});removed=true}
+  try{await call(op,{...parentInput(op),...input,[op.lookup]:lookupValue(item,op)});removed=true}
   catch(e){if(alive.current)setError(e.message)}finally{if(alive.current){setBusy(false);settle()}}
   if(removed&&alive.current){await load();if(alive.current)setNotice(t('Resource deleted.','リソースを削除しました。'))}
  }
@@ -969,6 +979,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  const confirmModal=!batchDefinition&&<Modal visible={!!confirm} onDismiss={()=>setConfirm(null)} header={t('Delete ','削除: ')+phrase(singular)}
    footer={<Box float="right"><SpaceBetween direction="horizontal" size="xs"><Button onClick={()=>setConfirm(null)}>{t('Cancel','キャンセル')}</Button><Button variant="primary" onClick={()=>remove(confirm)}>{t('Delete','削除')}</Button></SpaceBetween></Box>}>
    {t('Delete','削除')} <strong>{identity(confirm||{})}</strong>? {t('This sends ','次の操作を送信します: ')}<code>{resource?.operations.delete?.name}</code>.
+   {offered(confirm).map(member=>field(member,form,values=>setForm(values)))}
   </Modal>;
  if(page==='create'&&createOp&&appBlock){
   return <ContentLayout header={<SpaceBetween size="s">{crumbs(createLabel)}<Header variant="h1">{createLabel}</Header></SpaceBetween>}>
@@ -1034,7 +1045,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
      {canEdit&&<Button disabled={busy||loading||!detail} onClick={()=>updateOp.token?editFromList(selected):startEdit()}>{t('Edit','編集')}</Button>}
      {batchDefinition&&batchOperations.describe&&<Button iconName="refresh" ariaLabel={t('Refresh revision','リビジョンを更新')} disabled={busy||loading||!batchARN(selected)} onClick={()=>inspect(selected)}/>}
      {deregisterButton(detail)}
-     {!batchDefinition&&resource.operations.delete&&<Button disabled={busy||loading} onClick={()=>setConfirm(selected)}>{t('Delete','削除')}</Button>}</SpaceBetween>}>{name}</Header></SpaceBetween>}>
+     {!batchDefinition&&resource.operations.delete&&<Button disabled={busy||loading} onClick={()=>askRemove(selected)}>{t('Delete','削除')}</Button>}</SpaceBetween>}>{name}</Header></SpaceBetween>}>
    <SpaceBetween size="l">
     {alerts}
     <Container header={<Header variant="h2">{t('Details','詳細')}</Header>}>
@@ -1375,7 +1386,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
       <Button disabled={!pick||busy||batchDefinition&&(!batchOperations.describe||!batchARN(pick))} onClick={()=>inspect(pick)}>{t('View details','詳細を表示')}</Button>
       {canEdit&&<Button disabled={!pick||busy} onClick={()=>editFromList(pick)}>{t('Edit','編集')}</Button>}
       {deregisterButton(pick)}
-      {!batchDefinition&&resource.operations.delete&&<Button disabled={!pick||busy} onClick={()=>setConfirm(pick)}>{t('Delete','削除')}</Button>}
+      {!batchDefinition&&resource.operations.delete&&<Button disabled={!pick||busy} onClick={()=>askRemove(pick)}>{t('Delete','削除')}</Button>}
       {createButton}</SpaceBetween>}>{many}</Header>}
     filter={<TextFilter filteringText={filter} filteringPlaceholder={t('Find ','検索: ')+phrase(many)} filteringAriaLabel={t('Filter loaded ','読み込んだ項目を絞り込む: ')+phrase(many)}
      countText={filter&&counted?shown.length+t(shown.length===1?' match':' matches',' 件一致'):''} onChange={e=>setFilter(e.detail.filteringText)}/>}

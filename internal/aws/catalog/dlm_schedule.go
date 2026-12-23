@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
@@ -38,9 +37,7 @@ var dlmIntervals = []int64{1, 2, 3, 4, 6, 8, 12, 24}
 
 var (
 	dlmPolicyID = regexp.MustCompile(`^policy-[0-9a-f]{17}$`)
-	dlmDigits   = regexp.MustCompile(`^[0-9]+$`)
 	dlmClock    = regexp.MustCompile(`^([01][0-9]|2[0-3]):([0-5][0-9])$`)
-	dlmCronForm = regexp.MustCompile(`^cron\(([^\n]{11,100})\)$`)
 )
 
 func dlmInt(v any) (int64, bool) {
@@ -231,164 +228,29 @@ func dlmInterval(create map[string]any) (dlmClockTimes, error) {
 	return out, nil
 }
 
-// dlmCron is a parsed EventBridge six-field cron expression.
-type dlmCron struct {
-	minute              int
-	hours, doms, months [32]bool
-	dows                [8]bool
-	years               func(int) bool
-	domAny, dowAny      bool
-}
-
-var (
-	dlmMonthNames = []string{"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"}
-	dlmDayNames   = []string{"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"}
-)
-
-// dlmField expands one cron field to the set of values it matches. The
-// supported syntax is a comma list of *, a, a-b, */n, a/n and a-b/n; names are
-// accepted for months and weekdays. L, W and # are refused.
-func dlmField(text string, low, high int, names []string, nameBase int) ([]int, error) {
-	value := func(s string) (int, error) {
-		if dlmDigits.MatchString(s) {
-			n, err := strconv.Atoi(s)
-			return n, err
-		}
-		if i := slices.Index(names, strings.ToUpper(s)); i >= 0 {
-			return i + nameBase, nil
-		}
-		return 0, fmt.Errorf("value %q is not supported", s)
-	}
-	var out []int
-	for _, part := range strings.Split(text, ",") {
-		step := 1
-		body := part
-		head, tail, stepped := strings.Cut(part, "/")
-		if stepped {
-			n, err := strconv.Atoi(tail)
-			if !dlmDigits.MatchString(tail) || err != nil || n < 1 || n > high-low {
-				return nil, fmt.Errorf("step %q is invalid", tail)
-			}
-			step, body = n, head
-		}
-		first, last := low, high
-		switch {
-		case body == "*":
-		case strings.Contains(body, "-"):
-			a, b, _ := strings.Cut(body, "-")
-			var err error
-			if first, err = value(a); err != nil {
-				return nil, err
-			}
-			if last, err = value(b); err != nil {
-				return nil, err
-			}
-		default:
-			var err error
-			if first, err = value(body); err != nil {
-				return nil, err
-			}
-			last = first
-			if stepped {
-				last = high
-			}
-		}
-		if first < low || last > high || first > last {
-			return nil, fmt.Errorf("range %q is outside %d-%d or reversed", part, low, high)
-		}
-		for v := first; v <= last; v += step {
-			out = append(out, v)
-		}
-	}
-	return out, nil
-}
-
 // dlmParseCron checks the expression the way the simulator evaluates it. The
 // schedule interval of an official expression must be between one hour and one
 // year; two matching minutes in one hour would be closer than that, so exactly
 // one minute is accepted. The one-year upper bound is not enforced.
-func dlmParseCron(expression string) (*dlmCron, error) {
-	m := dlmCronForm.FindStringSubmatch(expression)
-	if m == nil {
-		return nil, dlmRefuse("CronExpression must have the form cron(minutes hours day-of-month month day-of-week year).")
-	}
-	fields := strings.Fields(m[1])
-	if len(fields) != 6 {
-		return nil, dlmRefuse("CronExpression needs six fields: minutes hours day-of-month month day-of-week year.")
-	}
-	c := &dlmCron{}
-	bad := func(name string, err error) error { return dlmRefuse("CronExpression %s: %v.", name, err) }
-	minutes, err := dlmField(fields[0], 0, 59, nil, 0)
+func dlmParseCron(expression string) (*cronSchedule, error) {
+	c, err := parseCron(expression)
 	if err != nil {
-		return nil, bad("minutes", err)
+		return nil, dlmRefuse("CronExpression: %v.", err)
 	}
-	if len(slices.Compact(slices.Sorted(slices.Values(minutes)))) != 1 {
+	if c.special {
+		return nil, dlmRefuse("CronExpression: L, W and # are not supported.")
+	}
+	if len(c.minutes) != 1 {
 		return nil, dlmRefuse("CronExpression must match exactly one minute: the schedule interval must be at least one hour.")
 	}
-	c.minute = minutes[0]
-	hours, err := dlmField(fields[1], 0, 23, nil, 0)
-	if err != nil {
-		return nil, bad("hours", err)
-	}
-	for _, h := range hours {
-		c.hours[h] = true
-	}
-	c.domAny, c.dowAny = fields[2] == "?", fields[4] == "?"
-	if c.domAny == c.dowAny {
-		return nil, dlmRefuse("CronExpression needs ? in exactly one of day-of-month and day-of-week.")
-	}
-	if !c.domAny {
-		doms, err := dlmField(fields[2], 1, 31, nil, 0)
-		if err != nil {
-			return nil, bad("day-of-month", err)
-		}
-		for _, d := range doms {
-			c.doms[d] = true
-		}
-	}
-	months, err := dlmField(fields[3], 1, 12, dlmMonthNames, 1)
-	if err != nil {
-		return nil, bad("month", err)
-	}
-	for _, mo := range months {
-		c.months[mo] = true
-	}
-	if !c.dowAny {
-		dows, err := dlmField(fields[4], 1, 7, dlmDayNames, 1)
-		if err != nil {
-			return nil, bad("day-of-week", err)
-		}
-		for _, d := range dows {
-			c.dows[d] = true
-		}
-	}
-	years, err := dlmField(fields[5], 1970, 2199, nil, 0)
-	if err != nil {
-		return nil, bad("year", err)
-	}
-	set := map[int]bool{}
-	for _, y := range years {
-		set[y] = true
-	}
-	c.years = func(y int) bool { return set[y] }
 	return c, nil
-}
-
-func (c *dlmCron) matchesDay(day time.Time) bool {
-	if !c.years(day.Year()) || !c.months[int(day.Month())] {
-		return false
-	}
-	if c.domAny {
-		return c.dows[int(day.Weekday())+1]
-	}
-	return c.doms[day.Day()]
 }
 
 // dlmSchedule is one evaluated schedule.
 type dlmSchedule struct {
 	kind  string
 	daily dlmClockTimes
-	cron  *dlmCron
+	cron  *cronSchedule
 }
 
 func dlmParseSchedule(schedule map[string]any) (dlmSchedule, error) {
@@ -423,11 +285,7 @@ func (s dlmSchedule) after(now time.Time, count int) []time.Time {
 			if !s.cron.matchesDay(day) {
 				continue
 			}
-			for h := 0; h < 24; h++ {
-				if s.cron.hours[h] {
-					minutes = append(minutes, h*60+s.cron.minute)
-				}
-			}
+			minutes = s.cron.clock()
 		}
 		for _, m := range minutes {
 			if at := day.Add(time.Duration(m) * time.Minute); at.After(now) && len(out) < count {

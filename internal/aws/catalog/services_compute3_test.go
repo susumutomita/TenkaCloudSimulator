@@ -574,8 +574,7 @@ func TestServerlessRepositoryApplicationsAndPolicies(t *testing.T) {
 	expect(t, h.rest("serverlessrepo", "DELETE", path, nil), 404, "NotFoundException")
 	expect(t, h.rest("serverlessrepo", "GET", policyPath, nil), 404, "NotFoundException")
 
-	// The CloudFormation hand-off stays unbound and answers 501.
-	expect(t, h.rest("serverlessrepo", "POST", path+"/templates", map[string]any{}), 501, "UnknownOperationException")
+	// The simulator's CloudFormation has no change sets, so none is created.
 	expect(t, h.rest("serverlessrepo", "POST", path+"/changesets", map[string]any{"stackName": "s"}), 501, "UnknownOperationException")
 }
 

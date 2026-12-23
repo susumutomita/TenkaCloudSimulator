@@ -958,8 +958,6 @@ func TestAppSyncUnboundOperationsAnswer501(t *testing.T) {
 		{"GET", base + "/types/Query?format=SDL", nil},
 		{"POST", base + "/types/Query", map[string]any{"format": "SDL"}},
 		{"DELETE", base + "/types/Query", nil},
-		{"POST", base + "/apikeys", map[string]any{}},
-		{"GET", base + "/apikeys", nil},
 		{"POST", base + "/ApiCaches", map[string]any{"ttl": 60, "apiCachingBehavior": "FULL_REQUEST_CACHING", "type": "SMALL"}},
 		{"DELETE", base + "/FlushCache", nil},
 		{"GET", base + "/environmentVariables", nil},

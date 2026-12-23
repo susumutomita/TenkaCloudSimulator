@@ -220,7 +220,7 @@ func TestAppSyncApisCascadeAndServeNoEndpoints(t *testing.T) {
 	expect(t, h.rest("appsync", "GET", "/v1/apis?owner=CURRENT_ACCOUNT", nil), 400, "BadRequestException")
 	expect(t, h.rest("appsync", "DELETE", "/v1/apis/"+id, nil), 200, "")
 	expect(t, h.rest("appsync", "GET", "/v1/apis/"+id+"/datasources/none", nil), 404, "NotFoundException")
-	expect(t, h.rest("appsync", "POST", "/v1/apis/"+id+"/apikeys", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, h.rest("appsync", "POST", "/v1/apis/"+id+"/apikeys", map[string]any{}), 404, "NotFoundException")
 }
 
 // Map data sources are derived from the style; unsupported updates and
@@ -241,5 +241,5 @@ func TestLocationAndDeviceFarmBounds(t *testing.T) {
 		t.Fatalf("project %v", p)
 	}
 	expect(t, df(h, "ListTestGridProjects", map[string]any{"maxResult": 5}), 400, "")
-	expect(t, df(h, "ScheduleRun", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, df(h, "ListDevices", map[string]any{}), 501, "UnknownOperationException")
 }

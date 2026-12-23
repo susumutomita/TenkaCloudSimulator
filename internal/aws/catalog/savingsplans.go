@@ -62,7 +62,7 @@ var savingsPlans = &Service{
 	// service panel does.
 	Resources: []*Resource{
 		{Kind: "savingsPlan", Shape: "SavingsPlan", ID: "uuid", ARN: "arn:{partition}:savingsplans::{account}:savingsplan/{id}",
-			IDMember: "savingsPlanId", ARNMember: "savingsPlanArn", Limit: spMaxPlans},
+			IDMember: "savingsPlanId", ARNMember: "savingsPlanArn", Limit: spMaxPlans, Unsearched: "kept in aws_sp_plans"},
 	},
 	Ops: []Op{
 		{Name: "CreateSavingsPlan", Kind: Native, Handle: spHandle},

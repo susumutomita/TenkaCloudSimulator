@@ -10,10 +10,10 @@ import (
 
 // A bounded reader of the GraphQL schema definition language for AWS AppSync
 // schemas. It checks the type-system grammar of the GraphQL specification and
-// the rules listed in appSyncSchemaRules; it runs no query and applies no
-// directive. The result names every type with its kind and, for object,
-// interface and input types, its fields, which is what attaching a resolver
-// to a field needs.
+// the rules that the service's Bounds list. The result holds every type with
+// its fields, arguments and directive names, which is what attaching a
+// resolver to a field and answering a query (appsync_query.go) need. The lexer
+// and the value, directive and type reference parsers also read queries.
 
 const sdlBOM = "\xef\xbb\xbf"
 
@@ -41,6 +41,7 @@ type sdlToken struct {
 	kind byte // 'n' name, 'i' integer, 'f' float, 's' string, 'p' punctuator, 0 end
 	text string
 	line int
+	pos  int // byte offset in the document
 }
 
 type sdlError struct {
@@ -93,21 +94,21 @@ func sdlLex(src string) []sdlToken {
 			for i < len(src) && (sdlNameStart(src[i]) || sdlDigit(src[i])) {
 				i++
 			}
-			out = append(out, sdlToken{'n', src[start:i], line})
+			out = append(out, sdlToken{'n', src[start:i], line, start})
 		case c == '-' || sdlDigit(c):
 			kind, end := sdlNumber(src, i, line)
-			out = append(out, sdlToken{kind, src[i:end], line})
+			out = append(out, sdlToken{kind, src[i:end], line, i})
 			i = end
 		case c == '"':
 			end, lines := sdlString(src, i, line)
-			out = append(out, sdlToken{'s', src[i:end], line})
+			out = append(out, sdlToken{'s', src[i:end], line, i})
 			line += lines
 			i = end
 		case strings.HasPrefix(src[i:], "..."):
-			out = append(out, sdlToken{'p', "...", line})
+			out = append(out, sdlToken{'p', "...", line, i})
 			i += 3
 		case strings.IndexByte("!$&():=@[]{|}", c) >= 0:
-			out = append(out, sdlToken{'p', string(c), line})
+			out = append(out, sdlToken{'p', string(c), line, i})
 			i++
 		default:
 			r, _ := utf8.DecodeRuneInString(src[i:])
@@ -117,7 +118,7 @@ func sdlLex(src string) []sdlToken {
 			sdlFail(line, "the document has more than %d tokens, the simulator's bound", sdlMaxTokens)
 		}
 	}
-	return append(out, sdlToken{0, "end of document", line})
+	return append(out, sdlToken{0, "end of document", line, len(src)})
 }
 
 func sdlNumber(src string, i, line int) (byte, int) {
@@ -220,13 +221,95 @@ func sdlHex(text string) bool {
 	return true
 }
 
-// sdlType is one defined type: its kind and the names of its fields.
+// sdlType is one defined type.
 type sdlType struct {
 	kind       string // object, interface, union, enum, input
 	line       int
-	fields     map[string]bool
+	fields     map[string]*sdlField
+	values     map[string]bool // of an enum
 	implements []string
 	members    []string
+	directives []sdlDirective
+}
+
+// sdlField is a field of an object, interface or input type, or an argument.
+type sdlField struct {
+	typ        *sdlTypeRef
+	args       map[string]*sdlField
+	def        *sdlValue // the default of an argument or input field
+	directives []sdlDirective
+}
+
+// sdlTypeRef is a named type or, when of is set, a list of another type.
+type sdlTypeRef struct {
+	name    string
+	of      *sdlTypeRef
+	nonNull bool
+}
+
+// base is the named type inside every list.
+func (t *sdlTypeRef) base() string {
+	for t.of != nil {
+		t = t.of
+	}
+	return t.name
+}
+
+func (t *sdlTypeRef) String() string {
+	text := t.name
+	if t.of != nil {
+		text = "[" + t.of.String() + "]"
+	}
+	if t.nonNull {
+		text += "!"
+	}
+	return text
+}
+
+// sdlValue is one literal: a token kind of a scalar or an enum value, '[' a
+// list, '{' an object and, in a query only, '$' a variable.
+type sdlValue struct {
+	kind   byte
+	text   string
+	items  []sdlValue
+	fields []sdlArgument
+}
+
+type sdlArgument struct {
+	name  string
+	value sdlValue
+	pos   int
+}
+
+type sdlDirective struct {
+	name string
+	args []sdlArgument
+	pos  int
+}
+
+func sdlArguments(args []sdlArgument) string {
+	parts := make([]string, len(args))
+	for i, arg := range args {
+		parts[i] = arg.name + ": " + arg.value.String()
+	}
+	return strings.Join(parts, ", ")
+}
+
+// String is the literal in the notation of the specification.
+func (v sdlValue) String() string {
+	switch v.kind {
+	case '[':
+		parts := make([]string, len(v.items))
+		for i, item := range v.items {
+			parts[i] = item.String()
+		}
+		return "[" + strings.Join(parts, ", ") + "]"
+	case '{':
+		return "{" + sdlArguments(v.fields) + "}"
+	case '$':
+		return "$" + v.text
+	}
+	return v.text
 }
 
 type sdlRef struct {
@@ -247,6 +330,7 @@ type sdlParser struct {
 	refs       []sdlRef
 	schemaLine int
 	directives map[string]bool
+	variables  bool // a value may be a variable
 }
 
 func (p *sdlParser) peek() sdlToken { return p.toks[p.pos] }
@@ -300,111 +384,129 @@ func (p *sdlParser) description() {
 	}
 }
 
-// value reads one constant value; a variable is not a constant.
-func (p *sdlParser) value(depth int) {
+// value reads one value, which is a constant unless variables are allowed.
+func (p *sdlParser) value(depth int) sdlValue {
 	t := p.next()
 	if depth > sdlMaxDepth {
 		sdlFail(t.line, "values nest deeper than %d, the simulator's bound", sdlMaxDepth)
 	}
+	v := sdlValue{kind: t.kind, text: t.text}
 	switch {
 	case t.kind == 'i' || t.kind == 'f' || t.kind == 's' || t.kind == 'n':
+	case t.kind == 'p' && t.text == "$" && p.variables:
+		v.kind, v.text = '$', p.name("a variable name").text
 	case t.kind == 'p' && t.text == "[":
+		v.kind = '['
 		for !p.skip("]") {
-			p.value(depth + 1)
+			v.items = append(v.items, p.value(depth+1))
 		}
 	case t.kind == 'p' && t.text == "{":
+		v.kind = '{'
 		seen := map[string]bool{}
 		for !p.skip("}") {
-			field := p.name("an object field name")
-			if seen[field.text] {
-				sdlFail(field.line, "the object value repeats the field %s", field.text)
-			}
-			seen[field.text] = true
-			p.expect(":")
-			p.value(depth + 1)
+			v.fields = append(v.fields, p.argument(seen, "the object value", "field", depth+1))
 		}
 	default:
 		sdlFail(t.line, "expected a constant value but found %q", t.text)
 	}
+	return v
 }
 
-func (p *sdlParser) directiveUses() {
-	for p.skip("@") {
-		p.name("a directive name")
-		if p.skip("(") {
-			seen := map[string]bool{}
-			for {
-				arg := p.name("an argument name")
-				if seen[arg.text] {
-					sdlFail(arg.line, "the directive repeats the argument %s", arg.text)
-				}
-				seen[arg.text] = true
-				p.expect(":")
-				p.value(0)
-				if p.skip(")") {
-					break
-				}
+// argument reads "name: value", whose name must differ from those seen.
+func (p *sdlParser) argument(seen map[string]bool, owner, what string, depth int) sdlArgument {
+	name := p.name("a name")
+	if seen[name.text] {
+		sdlFail(name.line, "%s repeats the %s %s", owner, what, name.text)
+	}
+	seen[name.text] = true
+	p.expect(":")
+	return sdlArgument{name.text, p.value(depth), name.pos}
+}
+
+// arguments reads an optional list of arguments in parentheses.
+func (p *sdlParser) arguments(owner string) []sdlArgument {
+	var args []sdlArgument
+	if p.skip("(") {
+		seen := map[string]bool{}
+		for {
+			args = append(args, p.argument(seen, owner, "argument", 0))
+			if p.skip(")") {
+				break
 			}
 		}
 	}
+	return args
+}
+
+func (p *sdlParser) directiveUses() []sdlDirective {
+	var uses []sdlDirective
+	for p.skip("@") {
+		name := p.name("a directive name")
+		uses = append(uses, sdlDirective{name.text, p.arguments("the directive"), name.pos})
+	}
+	return uses
 }
 
 // typeRef reads a type reference and records the named type it ends in.
-func (p *sdlParser) typeRef(input bool, depth int) {
+func (p *sdlParser) typeRef(input bool, depth int) *sdlTypeRef {
+	ref := &sdlTypeRef{}
 	t := p.peek()
 	if depth > sdlMaxDepth {
 		sdlFail(t.line, "list types nest deeper than %d, the simulator's bound", sdlMaxDepth)
 	}
 	if p.skip("[") {
-		p.typeRef(input, depth+1)
+		ref.of = p.typeRef(input, depth+1)
 		p.expect("]")
 	} else {
 		named := p.name("a type name")
 		p.refs = append(p.refs, sdlRef{named.text, input, named.line})
+		ref.name = named.text
 	}
-	p.skip("!")
+	ref.nonNull = p.skip("!")
+	return ref
 }
 
-func (p *sdlParser) inputValues(open, shut, owner string) map[string]bool {
-	seen := map[string]bool{}
+func (p *sdlParser) inputValues(open, shut, owner string) map[string]*sdlField {
+	seen := map[string]*sdlField{}
 	if !p.skip(open) {
 		return seen
 	}
 	for {
 		p.description()
 		field := p.declared("a name")
-		if seen[field.text] {
+		if seen[field.text] != nil {
 			sdlFail(field.line, "%s repeats %s", owner, field.text)
 		}
-		seen[field.text] = true
 		p.expect(":")
-		p.typeRef(true, 0)
+		value := &sdlField{typ: p.typeRef(true, 0)}
 		if p.skip("=") {
-			p.value(0)
+			def := p.value(0)
+			value.def = &def
 		}
-		p.directiveUses()
+		value.directives = p.directiveUses()
+		seen[field.text] = value
 		if p.skip(shut) {
 			return seen
 		}
 	}
 }
 
-func (p *sdlParser) fields(owner string) map[string]bool {
-	seen := map[string]bool{}
+func (p *sdlParser) fields(owner string) map[string]*sdlField {
+	seen := map[string]*sdlField{}
 	if !p.skip("{") {
 		return seen
 	}
 	for {
 		p.description()
 		field := p.declared("a field name")
-		if seen[field.text] {
+		if seen[field.text] != nil {
 			sdlFail(field.line, "type %s repeats the field %s", owner, field.text)
 		}
-		seen[field.text] = true
-		p.inputValues("(", ")", "field "+owner+"."+field.text)
+		value := &sdlField{args: p.inputValues("(", ")", "field "+owner+"."+field.text)}
 		p.expect(":")
-		p.typeRef(false, 0)
-		p.directiveUses()
+		value.typ = p.typeRef(false, 0)
+		value.directives = p.directiveUses()
+		seen[field.text] = value
 		if p.skip("}") {
 			return seen
 		}
@@ -471,7 +573,7 @@ func (p *sdlParser) definition() {
 				}
 			}
 		}
-		p.directiveUses()
+		t.directives = p.directiveUses()
 		t.fields = p.fields(name.text)
 		if len(t.fields) == 0 {
 			sdlFail(name.line, "type %s must define one or more fields", name.text)
@@ -512,7 +614,7 @@ func (p *sdlParser) definition() {
 				break
 			}
 		}
-		p.define(name, &sdlType{kind: "enum"})
+		p.define(name, &sdlType{kind: "enum", values: seen})
 	case "input":
 		name := p.declared("an input type name")
 		p.directiveUses()
@@ -612,20 +714,27 @@ func (p *sdlParser) check() {
 	}
 }
 
+// sdlRecover turns the refusal a parser raised into the error of its caller.
+func sdlRecover(err *error) {
+	switch failure := recover().(type) {
+	case nil:
+	case *sdlError:
+		*err = failure
+	case *gqlError:
+		*err = failure
+	case *appSyncRefusal:
+		*err = failure
+	default:
+		panic(failure)
+	}
+}
+
 // parseSDL reads and checks one schema document. A refusal names the line.
 func parseSDL(src []byte) (schema *sdlSchema, err error) {
 	if !utf8.Valid(src) {
 		return nil, &sdlError{line: 1, msg: "the document is not valid UTF-8"}
 	}
-	defer func() {
-		if r := recover(); r != nil {
-			failure, ok := r.(*sdlError)
-			if !ok {
-				panic(r)
-			}
-			schema, err = nil, failure
-		}
-	}()
+	defer sdlRecover(&err)
 	p := &sdlParser{toks: sdlLex(string(src)), schema: &sdlSchema{types: map[string]*sdlType{}, roots: map[string]string{}}, directives: map[string]bool{}}
 	if p.peek().kind == 0 {
 		sdlFail(1, "the document holds no type system definition")
@@ -637,11 +746,73 @@ func parseSDL(src []byte) (schema *sdlSchema, err error) {
 	return p.schema, nil
 }
 
+// checkDefaults refuses an input field whose default value contains that
+// default again, as the validation of input objects in the GraphQL
+// specification does. An upload calls it. A schema that was stored without it
+// still opens; the query bounds stop its defaults (gqlPlan.coerce).
+func (s *sdlSchema) checkDefaults() (err error) {
+	defer sdlRecover(&err)
+	defaults := map[string][]string{} // the fields still to visit
+	for name, t := range s.types {
+		for _, field := range slices.Sorted(maps.Keys(t.fields)) {
+			if f := t.fields[field]; t.kind == "input" && f.def != nil && !appSyncScalars[f.typ.base()] {
+				defaults[name] = append(defaults[name], field)
+			}
+		}
+	}
+	const open, done = 1, 2
+	state := map[*sdlField]int{}
+	var literal func(typeName string, v sdlValue)
+	visit := func(typeName, name string) {
+		t := s.types[typeName]
+		f := t.fields[name]
+		switch state[f] {
+		case open:
+			sdlFail(t.line, "the default value of the input field %s.%s contains itself", typeName, name)
+		case done:
+			return
+		}
+		state[f] = open
+		literal(f.typ.base(), *f.def)
+		state[f] = done
+	}
+	// literal follows a value of an input type, or a list of such values.
+	literal = func(typeName string, v sdlValue) {
+		for _, item := range v.items {
+			literal(typeName, item)
+		}
+		if v.kind != '{' {
+			return
+		}
+		given := map[string]bool{}
+		for _, field := range v.fields {
+			given[field.name] = true
+			if f := s.types[typeName].fields[field.name]; f != nil && !appSyncScalars[f.typ.base()] {
+				literal(f.typ.base(), field.value)
+			}
+		}
+		for _, name := range defaults[typeName] {
+			if !given[name] {
+				visit(typeName, name)
+			}
+		}
+		defaults[typeName] = slices.DeleteFunc(slices.Clone(defaults[typeName]), func(name string) bool {
+			return state[s.types[typeName].fields[name]] == done
+		})
+	}
+	for _, typeName := range slices.Sorted(maps.Keys(defaults)) {
+		for _, name := range defaults[typeName] {
+			visit(typeName, name)
+		}
+	}
+	return nil
+}
+
 // hasField reports whether an object type of the schema defines the field.
 func (s *sdlSchema) hasField(typeName, fieldName string) (typeFound, fieldFound bool) {
 	t := s.types[typeName]
 	if t == nil || t.kind != "object" {
 		return false, false
 	}
-	return true, t.fields[fieldName]
+	return true, t.fields[fieldName] != nil
 }

@@ -29,7 +29,7 @@ func TestSQSDeleteMessageBatchCapabilitiesAndProviderRoute(t *testing.T) {
 	if !reflect.DeepEqual(capability.Operations, want) || capability.DeleteMessageBatchEntries != 10 || capability.DeleteMessageBatchIAMAction != "sqs:DeleteMessage" {
 		t.Fatalf("incorrect batch capability: %+v", capability)
 	}
-	unsupported := []string{"FIFO queues", "Query protocol", "dead-letter redrive policies", "SSE/KMS settings", "SendMessageBatch", "ChangeMessageVisibilityBatch"}
+	unsupported := []string{"FIFO queues", "Query protocol", "RedriveAllowPolicy and message move tasks", "SSE/KMS settings", "SendMessageBatch", "ChangeMessageVisibilityBatch"}
 	if !reflect.DeepEqual(capability.Unsupported, unsupported) {
 		t.Fatalf("unsupported operations changed: %v", capability.Unsupported)
 	}

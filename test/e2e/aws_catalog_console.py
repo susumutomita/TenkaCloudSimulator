@@ -267,7 +267,8 @@ DEDICATED = {
     'efs': ('fileSystem accessPoint accountPreferences', 'Elastic File System', 'No file systems', 'GET /2015-02-01/file-systems'),
     'eks': ('cluster nodegroup accessEntry', 'Clusters', 'None', 'GET /clusters'),
     'launch-wizard': ('deployment', 'Deployments', 'No deployments', 'POST /listDeployments'),
-    'lightsail': ('disk staticIp', 'Lightsail disks and static IPs', 'No disks in this Region', 'Lightsail_20161128.GetDisks', 'Lightsail_20161128.GetStaticIps'),
+    'lightsail': ('disk staticIp instance blueprint bundle', 'Lightsail instances, disks and static IPs', 'No disks in this Region', 'Lightsail_20161128.GetInstances',
+                  'Lightsail_20161128.GetDisks', 'Lightsail_20161128.GetStaticIps'),
     'mq': ('configuration broker', 'Amazon MQ brokers', 'No brokers in this Region', 'GET /v1/brokers'),
     'notifications': ('notificationConfiguration', 'Notification configurations (1)', 'No notification configuration.', 'GET /notification-configurations'),
     'organizations': ('organization', 'Organization', 'No organization', 'AWSOrganizationsV20161128.DescribeOrganization'),
@@ -354,10 +355,13 @@ def record_launch_wizard(team):
 def record_lightsail(team):
     client = team.client('lightsail')
     client.create_disk(diskName='sweep-disk', availabilityZone='us-east-1a', sizeInGb=8)
+    client.create_instances(instanceNames=['sweep-vm'], availabilityZone='us-east-1a', blueprintId='nodejs', bundleId='nano_3_0')
     client.allocate_static_ip(staticIpName='sweep-ip')
     address = client.get_static_ip(staticIpName='sweep-ip')['staticIp']['ipAddress']
     yield [{'Name': 'sweep-disk', 'Size (GB)': '8', 'Availability Zone': 'us-east-1a', 'State': 'available'},
-           {'Name': 'sweep-ip', 'IP address': address}]
+           {'Name': 'sweep-ip', 'IP address': address},
+           {'Name': 'sweep-vm', 'State': 'pending', 'Blueprint': 'Node.js', 'Bundle': 'nano_3_0'}]
+    client.delete_instance(instanceName='sweep-vm')
     client.release_static_ip(staticIpName='sweep-ip')
     client.delete_disk(diskName='sweep-disk')
 
@@ -676,7 +680,8 @@ def check_dedicated_panel(page, team, descriptor, option):
     model = descriptor['model']
     kinds, title, empty, *reads = DEDICATED[model]
     assert [r['kind'] for r in descriptor['resources']] == kinds.split()
-    assert all(not r['operations'].get(key) for r in descriptor['resources'] for key in ('list', 'create'))
+    # Lightsail blueprints and bundles have a generic list, which feeds the form of the panel.
+    assert all(not r['operations'].get('create') and (r['kind'] in ('blueprint', 'bundle') or not r['operations'].get('list')) for r in descriptor['resources'])
 
     def matches(response, expected):
         request = response.request

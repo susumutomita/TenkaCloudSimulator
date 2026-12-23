@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"database/sql"
+	_ "embed"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -10,21 +11,36 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 )
 
 var rePlaceholder = regexp.MustCompile(`\{[^}]*\}`)
+
+//go:embed resource_arn_formats.txt
+var reReferenceText string
+
+// reReferenceFormats holds every resource ARN format of the AWS service
+// authorization reference (service:resource part, each placeholder as *),
+// whether the simulator implements the resource or not, so no new kind of a
+// specification ever needs an entry here.
+var reReferenceFormats = sync.OnceValue(func() map[string]bool {
+	formats := map[string]bool{}
+	for line := range strings.Lines(reReferenceText) {
+		formats[strings.TrimSuffix(line, "\n")] = true
+	}
+	return formats
+})
 
 // Resource Explorer search reads the inventory of this team's simulator at
 // request time. There is no indexer: a row exists in the answer exactly when
 // it exists in aws_catalog_resources, or in a native store that
 // Config.ResourceExplorerInventory reads, inside the request's read
 // transaction.
-// The inventory is an allowlist: a stored resource of a catalog service bound
-// in this engine is indexed only when its ARN shape (the ARN service and
-// resource part, each placeholder as *) is in reReferenceFormats, the
-// resource ARN formats of the AWS service authorization reference. A kind
-// whose ARN carries the account right after the type (type/{account}/...)
-// is excluded even when its shape is listed. Native services outside the
+// Which kinds it returns follows from the specifications (reType): a kind whose
+// ARN template is a resource ARN format of the AWS service authorization
+// reference (reReferenceFormats) is searched unless its specification says that
+// its records live elsewhere (Resource.Unsearched), and a row whose resource no
+// longer exists (Resource.Gone) is left out. Native services outside the
 // catalog (S3, DynamoDB, IAM, EC2, Lambda and others) keep their own stores;
 // the server reads them through Config.ResourceExplorerInventory, which may
 // report only the types in ResourceExplorerNativeTypes.
@@ -46,13 +62,6 @@ var ResourceExplorerNativeTypes = []string{
 	"iam:instance-profile", "iam:policy", "iam:role", "kms:key", "lambda:function", "logs:log-group", "route53:hostedzone", "s3:bucket",
 	"secretsmanager:secret", "sns:topic", "sqs:queue", "ssm:document", "ssm:parameter", "wafv2:webacl",
 }
-
-// reUnstoredKinds are kinds whose ARN shape is a reference format but whose
-// records the catalog serves from configuration and never stores, so no
-// search can return one and ListSupportedResourceTypes does not offer the
-// type. Bedrock foundation models come from the runtime model mapping
-// (bedrock_foundation_models.go).
-var reUnstoredKinds = map[[2]string]bool{{"bedrock", "foundationModel"}: true}
 
 const (
 	reModel          = "resource-explorer-2"
@@ -95,37 +104,53 @@ func (a reARN) typeSegment() string {
 
 type reTypeEntry struct{ service, resourceType string }
 
-// reInventory derives, once, which stored kinds the search can report and the
-// resource type each one has. A kind is indexed only when its ARN shape is a
-// resource ARN format of the service in the AWS service authorization
-// reference (reReferenceFormats), so settings and objects without an official
-// ARN are never listed. Not indexed: a kind whose ARN template has a
-// placeholder in the service or type position, a kind whose ARN carries the
-// account right after the type, a Singleton kind (an account or Region
-// setting, not a resource), a kind in reUnstoredKinds, and a child kind whose
-// first ARN segment equals its parent's, because the type would then be
-// ambiguous.
-func (e *Engine) reInventory() (map[[2]string]string, []reTypeEntry) {
+// reKind is what the search needs to know about a kind it can return.
+type reKind struct {
+	resourceType string
+	gone         func(*request, querier, row) (bool, error)
+}
+
+// reType is the resource type the search reports for a kind, or "" for a kind
+// it never returns: an account or Region setting (Singleton), records that are
+// not rows of the catalog table (Supplied, Unsearched), an object whose ARN is
+// not a resource ARN format of its own service in the AWS service authorization
+// reference (a zonal shift is known by its load balancer's ARN), a kind whose
+// ARN carries the account right after the type, and a child kind whose first
+// ARN segment equals its parent's, because the type would then be ambiguous.
+func reType(spec *Service, res *Resource) string {
+	arn, ok := parseREARN(res.ARN)
+	segment := arn.typeSegment()
+	if !ok || arn.service != spec.IAMPrefix || res.Singleton || res.Supplied != nil || res.Unsearched != "" ||
+		!reReferenceFormats()[arn.service+":"+rePlaceholder.ReplaceAllString(arn.resource, "*")] ||
+		segment == "" || strings.Contains(segment, "{") ||
+		strings.HasPrefix(strings.TrimPrefix(arn.resource, "/"), segment+"/{account}/") {
+		return ""
+	}
+	if parent := spec.resource(res.Parent); parent != nil {
+		if parentARN, ok := parseREARN(parent.ARN); ok && parentARN.typeSegment() == segment {
+			return ""
+		}
+	}
+	return arn.service + ":" + segment
+}
+
+// reInventory derives, once, the kinds the search can report with their
+// resource types, and the sorted list of all types.
+func (e *Engine) reInventory() (map[[2]string]reKind, []reTypeEntry) {
 	e.reOnce.Do(func() {
-		e.reKinds = map[[2]string]string{}
+		e.reKinds = map[[2]string]reKind{}
 		seen := map[string]bool{}
 		for _, b := range e.bindings {
 			for _, res := range b.spec.Resources {
-				arn, ok := parseREARN(res.ARN)
-				if !ok || res.Singleton || reUnstoredKinds[[2]string{b.spec.Model, res.Kind}] || !reReferenceFormats[arn.service+":"+rePlaceholder.ReplaceAllString(arn.resource, "*")] ||
-					strings.HasPrefix(strings.TrimPrefix(arn.resource, "/"), arn.typeSegment()+"/{account}/") || strings.Contains(arn.service, "{") || strings.Contains(arn.typeSegment(), "{") || arn.typeSegment() == "" {
+				id := reType(b.spec, res)
+				if id == "" {
 					continue
 				}
-				if parent := b.spec.resource(res.Parent); res.Parent != "" && parent != nil {
-					if parentARN, ok := parseREARN(parent.ARN); ok && parentARN.typeSegment() == arn.typeSegment() {
-						continue
-					}
-				}
-				id := arn.service + ":" + arn.typeSegment()
-				e.reKinds[[2]string{b.spec.Model, res.Kind}] = id
+				e.reKinds[[2]string{b.spec.Model, res.Kind}] = reKind{id, res.Gone}
 				if !seen[id] {
 					seen[id] = true
-					e.reTypes = append(e.reTypes, reTypeEntry{arn.service, id})
+					service, _, _ := strings.Cut(id, ":")
+					e.reTypes = append(e.reTypes, reTypeEntry{service, id})
 				}
 			}
 		}
@@ -377,10 +402,11 @@ func (q *request) reDisassociateDefaultView() (map[string]any, error) {
 
 // reMatch is one inventory resource that passed the query.
 // Catalog rows come first in creation order (seq > 0); native resources
-// follow in ARN order (seq 0).
+// follow in ARN order (seq 0) and have no catalog service and kind.
 type reMatch struct {
 	resource reResource
 	seq      int64
+	kind     [2]string
 }
 
 // reNativeMatches reads the native stores in the caller's read transaction and
@@ -464,9 +490,9 @@ func (q *request) reInventoryRows(tx *sql.Tx, regions map[string]bool, query reQ
 		if err := rows.Scan(&service, &kind, &arn, &tagText, &seq); err != nil {
 			return nil, err
 		}
-		id, indexed := kinds[[2]string{service, kind}]
+		id := kinds[[2]string{service, kind}].resourceType
 		parsed, valid := parseREARN(arn)
-		if !indexed || !valid || parsed.service+":"+parsed.typeSegment() != id {
+		if id == "" || !valid || parsed.service+":"+parsed.typeSegment() != id {
 			continue
 		}
 		seen[arn] = true
@@ -488,12 +514,28 @@ func (q *request) reInventoryRows(tx *sql.Tx, regions map[string]bool, query reQ
 		if !query.matches(resource) {
 			continue
 		}
-		matches = append(matches, reMatch{resource, seq})
+		matches = append(matches, reMatch{resource, seq, [2]string{service, kind}})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	rows.Close()
+	live := matches[:0]
+	for _, m := range matches {
+		if gone := kinds[m.kind].gone; gone != nil {
+			stored, err := findARN(tx, m.kind[0], m.resource.arn)
+			if err != nil {
+				return nil, err
+			}
+			if ended, err := gone(q, tx, stored); err != nil {
+				return nil, err
+			} else if ended {
+				continue
+			}
+		}
+		live = append(live, m)
+	}
+	matches = live
 	native, err := q.reNativeMatches(tx, regions, query, seen)
 	if err != nil {
 		return nil, err

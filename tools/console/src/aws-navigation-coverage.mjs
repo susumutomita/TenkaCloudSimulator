@@ -62,7 +62,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   // https://docs.aws.amazon.com/iot/latest/developerguide/jobs-http-device-api.html
   product('iot-device-management', 'AWS IoT Device Management', 'iot', model('iot-jobs-data', 'GetPendingJobExecutions')),
 
-  product('eventbridge', 'Amazon EventBridge', 'integration', model('events', 'ListEventBuses')),
+  product('eventbridge', 'Amazon EventBridge', 'integration', model('events', 'ListEventBuses'), model('scheduler', 'ListScheduleGroups'), model('schemas', 'ListRegistries'), model('pipes', 'ListPipes')),
   product('sns', 'Amazon SNS', 'integration', route('sns')),
   product('sqs', 'Amazon SQS', 'integration', route('sqs')),
   product('stepfunctions', 'AWS Step Functions', 'integration', model('stepfunctions', 'ListStateMachines')),
@@ -109,6 +109,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
     model('timestream-query', 'Query', 'catalog-bridge')),
 
   product('codebuild', 'AWS CodeBuild', 'developer-tools', model('codebuild', 'ListProjects')),
+  product('codeguru-reviewer', 'Amazon CodeGuru Reviewer', 'developer-tools', model('codeguru-reviewer', 'ListRepositoryAssociations')),
   product('codepipeline', 'AWS CodePipeline', 'developer-tools', model('codepipeline', 'ListPipelines')),
   product('xray', 'AWS X-Ray', 'developer-tools', model('xray', 'GetGroups')),
 

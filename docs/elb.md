@@ -126,7 +126,9 @@ are exercise limits, not AWS quotas.
 `/_elb/{region}/{load-balancer-name}/{port}/{path}` (also under
 `/_simulator/providers/aws/`) sends a request to the listener on that port.
 Host token authentication precedes it and no IAM action applies, as for a real
-listener. GET, HEAD, POST, PUT, PATCH, DELETE and OPTIONS are accepted.
+listener. GET, HEAD, POST, PUT, PATCH, DELETE and OPTIONS are accepted. A
+bid request of [AWS RTB Fabric](aws-rtb-fabric.md) reaches the same listeners
+through the load balancer's `DNSName`, with 1.5 seconds to answer.
 
 A fixed-response listener returns its status and body. A forward listener
 invokes the registered function with the documented Lambda-target event

@@ -25,10 +25,13 @@ starts with that file and team B without it.
 
 A step with "control" instead of "op" posts its "args" to that operator-only
 simulator control, which supplies what AWS takes from people or hardware.
+A step with "put_zip" sends a ZIP archive of its "entries" by HTTP PUT to a
+local upload URL that an earlier step saved.
 """
 from datetime import datetime, timedelta, timezone
 from email import policy
 from email.parser import Parser
+import io
 import json
 import os
 from pathlib import Path
@@ -37,6 +40,8 @@ import secrets
 import sys
 import tempfile
 import time
+import urllib.request
+import zipfile
 
 from botocore.config import Config
 from botocore.exceptions import ClientError
@@ -95,6 +100,16 @@ def run_steps(team, fixture, steps, saved, called, token=None):
             saved.update({name: lookup(response, path) for name, path in step.get('save', {}).items()})
             for path, expected in step.get('expect', {}).items():
                 assert lookup(response, path) == substitute(expected, saved), (step['control'], response)
+            continue
+        if 'put_zip' in step:
+            url, archive = substitute(step['put_zip'], saved), io.BytesIO()
+            assert url.startswith(team.endpoint + '/'), url
+            with zipfile.ZipFile(archive, 'w') as entries:
+                for entry, text in step['entries'].items():
+                    entries.writestr(entry, text)
+            put = urllib.request.Request(url, data=archive.getvalue(), method='PUT', headers={'X-Simulator-Token': token or team.token})
+            with urllib.request.urlopen(put, timeout=5) as response:
+                assert response.status == 200, response.status
             continue
         name = step.get('client', fixture['client'])
         if name not in clients:
@@ -298,6 +313,9 @@ def run_group(fixtures, owner_flags=()):
                     # A contact is reserved at most 7 days ahead of the clock.
                     start = int(time.time()) + 24 * 3600
                     saved.update(contact_start=start, contact_end=start + 600, contact_limit=start - 1)
+                if model == "detective":
+                    # The scope of an investigation is at least 3 hours.
+                    saved["scope_start"] = int(time.time()) - 4 * 3600
                 if model == "iot":
                     now = int(time.time())
                     saved.update(audit_start=now - 3600, audit_end=now + 24 * 3600)
@@ -394,6 +412,11 @@ def run_group(fixtures, owner_flags=()):
                     # A target group registers a native Lambda function.
                     from vpc_lattice_request import make_function
                     saved['function'] = make_function(a)
+                if model == 'inspector2':
+                    # Lambda standard scanning reads the package metadata in a native function's ZIP.
+                    from vpc_lattice_request import make_function
+                    saved['function'] = make_function(a, 'inspected', 'inspected-role', {
+                        'requirements.txt': 'flask==2.2.0\n', 'demo-1.4.dist-info/METADATA': 'Metadata-Version: 2.1\nName: demo\nVersion: 1.4\n'})
                 run_steps(a, fixture, fixture['steps'], saved, called)
                 if model == 'application-autoscaling':
                     observe_target_tracking(a, saved['table'], saved['table_id'], saved['metric_namespace'], saved['metric_name'])

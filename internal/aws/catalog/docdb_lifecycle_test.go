@@ -476,7 +476,7 @@ func TestDocDBConcurrentWritesNeverFailInternally(t *testing.T) {
 
 func TestDocDBUnboundOperationsStayUnimplemented(t *testing.T) {
 	h := newDocDBHarness(t)
-	for _, action := range []string{"CopyDBClusterSnapshot", "RestoreDBClusterFromSnapshot", "RestoreDBClusterToPointInTime", "FailoverDBCluster", "RebootDBInstance",
+	for _, action := range []string{"CopyDBClusterSnapshot", "RestoreDBClusterFromSnapshot", "RestoreDBClusterToPointInTime", "FailoverDBCluster",
 		"ModifyDBClusterSnapshotAttribute", "DescribeDBClusterSnapshotAttributes", "DescribeDBEngineVersions", "DescribeOrderableDBInstanceOptions",
 		"CreateGlobalCluster", "CreateEventSubscription", "DescribePendingMaintenanceActions", "DescribeCertificates"} {
 		expectFault(t, h.docdb(action, "DBClusterIdentifier", "x"), 501, "UnknownOperationException")

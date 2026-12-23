@@ -8,7 +8,7 @@ func Services() []*Service {
 		// Analytics.
 		athena, dataExchange, entityResolution, glue, kinesis, managedFlink, openSearch,
 		// Application integration and messaging.
-		appFabric, eventBridge, managedBlockchain, mwaa, pinpoint, sesV2, smsVoice, socialMessaging,
+		appFabric, eventBridge, eventBridgePipes, eventBridgeScheduler, eventBridgeSchemas, managedBlockchain, mwaa, pinpoint, sesV2, smsVoice, socialMessaging,
 		// Compute, containers and developer tools.
 		appRunner, applicationScaling, autoScaling, codeArtifact, codeBuild, codeCommit, codeDeploy, codePipeline, ecs, eks, elasticBeanstalk, imageBuilder,
 		// Management and governance.
@@ -30,7 +30,7 @@ func Services() []*Service {
 		awsOrganizations, accountManagement, controlTower, controlCatalog, billingConductor, budgets, chatbot, health, cloud9, costUsageReports, faultInjection, incidentManager, licenseManager,
 		proton, resilienceHub, resourceExplorer, savingsPlans, computeOptimizer, telcoNetworkBuilder, trustedAdvisor, userNotifications, wellArchitected, xray,
 		// Further services from the per-service backlog.
-		directConnect, groundStation, kinesisVideo, forecast, forecastQuery, fraudDetector, personalize, personalizeRuntime, codeGuruProfiler,
+		directConnect, groundStation, kinesisVideo, forecast, forecastQuery, fraudDetector, personalize, personalizeRuntime, codeGuruProfiler, codeGuruReviewer,
 		mainframeModernization, migrationHub, discoveryImport, transferFamily, applicationMigration, elasticDisasterRecovery,
 		mediaConvert, mediaPackage, mediaPackageV2, mediaPackageVOD, mediaTailor,
 		mediaConnect, mediaLive, ivs, ivsChat, ivsRealtime,

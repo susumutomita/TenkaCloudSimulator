@@ -15,6 +15,7 @@ import (
 	"io"
 	"io/fs"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -52,7 +53,28 @@ type Invocation struct {
 	Event       json.RawMessage
 	Environment map[string]string
 	Context     map[string]string
-	Timeout     time.Duration
+	// Timeout bounds the whole run, the start of the interpreter included.
+	Timeout time.Duration
+	// Answer, when positive, bounds the function alone: it runs from the
+	// moment the started interpreter takes the event, and a run it ends fails
+	// with ErrAnswer. It is for a caller with a latency limit shorter than the
+	// interpreter's own start can be.
+	Answer time.Duration
+}
+
+// ErrAnswer reports that a function did not finish within Invocation.Answer.
+var ErrAnswer = errors.New("the function did not answer within the limit of its caller")
+
+// eventInput starts the Answer limit when the guest first reads its input.
+type eventInput struct {
+	io.Reader
+	once  sync.Once
+	begin func()
+}
+
+func (in *eventInput) Read(p []byte) (int, error) {
+	in.once.Do(in.begin)
+	return in.Reader.Read(p)
 }
 
 type Result struct {
@@ -63,6 +85,15 @@ type Result struct {
 	// chronological interleaving. It can begin inside a UTF-8 character. Reserved
 	// protocol frames are excluded; unflushed guest buffers cannot be recovered.
 	LogTail []byte
+}
+
+// PackageMetadata reports whether a ZIP path is inert metadata of a Python
+// package: a pip requirements file, or a file of the *.dist-info directory that
+// pip writes beside an installed package. The runtime never loads such a file.
+func PackageMetadata(name string) bool {
+	parts := strings.Split(name, "/")
+	return parts[len(parts)-1] == "requirements.txt" ||
+		slices.ContainsFunc(parts[:len(parts)-1], func(directory string) bool { return strings.HasSuffix(directory, ".dist-info") })
 }
 
 func ValidateCode(code []byte, handler string) (*zip.Reader, error) {
@@ -78,8 +109,8 @@ func ValidateCode(code []byte, handler string) (*zip.Reader, error) {
 	for _, file := range z.File {
 		name := strings.TrimSuffix(file.Name, "/")
 		_, duplicate := seen[name]
-		if name == "." || !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") || duplicate || file.Mode()&fs.ModeSymlink != 0 || !file.FileInfo().IsDir() && (!file.Mode().IsRegular() || !strings.HasSuffix(name, ".py")) {
-			return nil, errors.New("ZIP may contain only regular Python sources and directories with safe unique paths")
+		if name == "." || !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") || duplicate || file.Mode()&fs.ModeSymlink != 0 || !file.FileInfo().IsDir() && (!file.Mode().IsRegular() || !strings.HasSuffix(name, ".py") && !PackageMetadata(name)) {
+			return nil, errors.New("ZIP may contain only regular Python sources, requirements.txt, *.dist-info package metadata and directories with safe unique paths")
 		}
 		seen[name] = !file.FileInfo().IsDir()
 		if len(seen) > 64 || file.UncompressedSize64 > MaxExpandedBytes-expanded {
@@ -193,6 +224,8 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, in.Timeout)
 	defer cancel()
+	ctx, expire := context.WithCancelCause(ctx)
+	defer expire(nil)
 	stop := context.AfterFunc(r.lifetime, cancel)
 	defer stop()
 	select {
@@ -220,6 +253,9 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 			fsConfig = fsConfig.WithFSMount(in.Modules, "/simulator/modules")
 		}
 	}
+	if in.Answer > 0 {
+		input = &eventInput{Reader: input, begin: func() { time.AfterFunc(in.Answer, func() { expire(ErrAnswer) }) }}
+	}
 	config := wazero.NewModuleConfig().WithName("").WithArgs("python", "-I", "-B", "-c", string(bootstrap)).WithStdin(input).WithStdout(stdout).WithStderr(&stderr).WithRandSource(rand.Reader).WithSysWalltime().WithSysNanotime().WithNanosleep(func(ns int64) {
 		timer := time.NewTimer(time.Duration(ns))
 		defer timer.Stop()
@@ -242,8 +278,11 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 		pending = exchange.pending[:min(len(exchange.pending), MaxOutputBytes-output.Len())]
 	}
 	tail := capturedLogTail(output.Bytes(), pending, stderr.Bytes())
-	if ctx.Err() != nil {
-		return Result{Logs: output.String()[:min(output.Len(), 64<<10)], LogTail: tail}, ctx.Err()
+	if ended := ctx.Err(); ended != nil {
+		if context.Cause(ctx) == ErrAnswer {
+			ended = ErrAnswer
+		}
+		return Result{Logs: output.String()[:min(output.Len(), 64<<10)], LogTail: tail}, ended
 	}
 	if exchange != nil {
 		if e := exchange.finish(); e != nil {

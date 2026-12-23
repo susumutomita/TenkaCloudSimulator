@@ -1,0 +1,38 @@
+{
+ "client": "codeguru-reviewer",
+ "steps": [
+  {"client": "codecommit", "op": "create_repository", "args": {"repositoryName": "fixture-review"}, "save": {"repo": "repositoryMetadata.Arn"}},
+  {"client": "codecommit", "op": "put_file", "args": {"repositoryName": "fixture-review", "branchName": "main", "filePath": "src/app.py", "fileContent": "# eval(x)\nimport subprocess\nsubprocess.run('ls', shell=True)\n"}},
+  {"control": "/_simulator/v1/codeguru-reviewer/associations", "args": {"region": "us-east-1", "repositoryName": "fixture-review"}, "save": {"association": "associationArn"}},
+  {"client": "codecommit", "op": "list_tags_for_resource", "args": {"resourceArn": "${repo}"}, "expect": {"tags": {"codeguru-reviewer": "enabled"}}},
+  {"op": "associate_repository", "args": {"Repository": {"CodeCommit": {"Name": "fixture-review"}}}, "error": "UnknownOperationException", "status": 501},
+  {"op": "describe_repository_association", "args": {"AssociationArn": "${association}"}, "expect": {"RepositoryAssociation.Name": "fixture-review", "RepositoryAssociation.State": "Associated", "RepositoryAssociation.ProviderType": "CodeCommit"}},
+  {"op": "list_repository_associations", "args": {"Names": ["fixture-review"], "States": ["Associated"]}, "expect": {"RepositoryAssociationSummaries#count": 1, "RepositoryAssociationSummaries[0].AssociationArn": "${association}"}},
+  {"op": "list_repository_associations", "args": {"ProviderTypes": ["GitHub"]}, "expect": {"RepositoryAssociationSummaries#count": 0}},
+  {"op": "tag_resource", "args": {"resourceArn": "${association}", "Tags": {"team": "a", "k": "v"}}},
+  {"op": "untag_resource", "args": {"resourceArn": "${association}", "TagKeys": ["k"]}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${association}"}, "expect": {"Tags": {"team": "a"}}},
+  {"op": "create_code_review", "args": {"Name": "fixture-first", "RepositoryAssociationArn": "${association}", "Type": {"RepositoryAnalysis": {"RepositoryHead": {"BranchName": "main"}}}}, "save": {"review": "CodeReview.CodeReviewArn"}, "expect": {"CodeReview.State": "Completed", "CodeReview.Type": "RepositoryAnalysis", "CodeReview.SourceCodeType.RepositoryHead.BranchName": "main", "CodeReview.Metrics": {"MeteredLinesOfCodeCount": 2, "SuppressedLinesOfCodeCount": 0, "FindingsCount": 1}}},
+  {"op": "create_code_review", "args": {"Name": "fixture-first", "RepositoryAssociationArn": "${association}", "Type": {"RepositoryAnalysis": {"RepositoryHead": {"BranchName": "main"}}}}, "error": "ConflictException"},
+  {"op": "create_code_review", "args": {"Name": "fixture-diff", "RepositoryAssociationArn": "${association}", "Type": {"RepositoryAnalysis": {"SourceCodeType": {"BranchDiff": {"SourceBranchName": "main", "DestinationBranchName": "other"}}}}}, "error": "ValidationException"},
+  {"op": "create_code_review", "args": {"Name": "fixture-absent", "RepositoryAssociationArn": "${association}", "Type": {"RepositoryAnalysis": {"RepositoryHead": {"BranchName": "absent"}}}}, "expect": {"CodeReview.State": "Failed"}},
+  {"op": "describe_code_review", "args": {"CodeReviewArn": "${review}"}, "expect": {"CodeReview.Name": "fixture-first", "CodeReview.RepositoryName": "fixture-review", "CodeReview.AssociationArn": "${association}", "CodeReview.ConfigFileState": "Absent"}},
+  {"op": "list_code_reviews", "args": {"Type": "RepositoryAnalysis", "RepositoryNames": ["fixture-review"], "States": ["Completed"]}, "expect": {"CodeReviewSummaries#count": 1, "CodeReviewSummaries[0].MetricsSummary.FindingsCount": 1}},
+  {"op": "list_code_reviews", "args": {"Type": "PullRequest"}, "expect": {"CodeReviewSummaries#count": 0}},
+  {"op": "list_recommendations", "args": {"CodeReviewArn": "${review}"}, "expect": {"RecommendationSummaries#count": 1, "RecommendationSummaries[0].FilePath": "src/app.py", "RecommendationSummaries[0].StartLine": 3, "RecommendationSummaries[0].Severity": "High", "RecommendationSummaries[0].RuleMetadata.RuleId": "tenkacloud-simulator/python-shell-true@v1.0"}},
+  {"op": "list_recommendation_feedback", "args": {"CodeReviewArn": "${review}"}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [
+  {"op": "list_repository_associations", "args": {}, "expect": {"RepositoryAssociationSummaries#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "list_recommendations", "args": {"CodeReviewArn": "${review}"}, "expect": {"RecommendationSummaries#count": 1}}
+ ],
+ "cleanup": [
+  {"op": "disassociate_repository", "args": {"AssociationArn": "${association}"}, "expect": {"RepositoryAssociation.State": "Disassociating"}},
+  {"op": "describe_repository_association", "args": {"AssociationArn": "${association}"}, "error": "NotFoundException"},
+  {"op": "describe_code_review", "args": {"CodeReviewArn": "${review}"}, "expect": {"CodeReview.State": "Completed"}},
+  {"client": "codecommit", "op": "list_tags_for_resource", "args": {"resourceArn": "${repo}"}, "expect": {"tags": {}}},
+  {"client": "codecommit", "op": "delete_repository", "args": {"repositoryName": "fixture-review"}}
+ ]
+}

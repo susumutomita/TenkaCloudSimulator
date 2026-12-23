@@ -52,15 +52,18 @@ Aurora, Neptune and DocumentDB are managed through the RDS API, and the boto3
 and records: DB subnet groups, DB cluster parameter groups, DB parameter groups
 (Aurora and Neptune; DocumentDB has none), DB instances, DB clusters and manual
 DB cluster snapshots, tags and, for the `rds` client, option groups for
-non-Aurora engines. Aurora ([limits](aws-catalog-services.md)), DocumentDB
+non-Aurora engines and manual DB snapshots. Aurora
+([limits](aws-catalog-services.md)), DocumentDB
 ([lifecycle](aws-documentdb.md)) and Neptune ([lifecycle](aws-neptune.md))
-clusters and instances become available on the simulator clock; records of the
-other engines stay in the `creating` state. No database, endpoint, address or
+clusters and instances become available on the simulator clock; an instance of
+another engine is `creating`, `stopped` or `starting` and never available
+([states and DB snapshots](aws-rds.md)). No database, endpoint, address or
 port exists, and no password is ever stored (a password, secret or port member
-is refused with `InvalidParameterValue`). The `neptune` client can use 26 of the
-29 bound operations and the `docdb` client 23, since neither model has option
-groups and DocumentDB has no DB parameter groups. Reboot, failover, restore,
-replica, backtrack, switchover and data plane operations return 501
+is refused with `InvalidParameterValue`). The `neptune` client can use 27 of the
+37 bound operations and the `docdb` client 24, since neither model has option
+groups, DB snapshots, StopDBInstance or StartDBInstance and DocumentDB has no DB
+parameter groups. Failover, cluster restore, replica, backtrack, switchover and
+data plane operations return 501
 `UnknownOperationException`, the RDS refusals apply (a non-empty `Filters`,
 subnet group names that do not start with a letter), and parameter group
 families such as `aurora-mysql8.0`, `neptune1.3` and `docdb5.0` are stored

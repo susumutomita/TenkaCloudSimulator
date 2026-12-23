@@ -55,7 +55,7 @@ func TestDataCheckHooksApplyDocumentedRules(t *testing.T) {
 		{"fsx final backup", fsxDeleteFileSystem, map[string]any{"LustreConfiguration": map[string]any{"SkipFinalBackup": false}}, "BadRequest"},
 		{"fsx final backup tags", fsxDeleteFileSystem, map[string]any{"LustreConfiguration": map[string]any{"FinalBackupTags": []any{}}}, "BadRequest"},
 		{"fsx cache without configuration", fsxFileCache, map[string]any{"SubnetIds": []any{"subnet-0a1b2c3d"}}, "MissingFileCacheConfiguration"},
-		{"fsx security groups", fsxFileCache, map[string]any{"SubnetIds": []any{"subnet-0a1b2c3d"}, "SecurityGroupIds": []any{"sg-0a1b2c3d"}, "LustreConfiguration": map[string]any{}}, "BadRequest"},
+		{"fsx security groups", fsxFileCache, fileCacheInput(map[string]any{"SecurityGroupIds": []any{"sg-0a1b2c3d"}}), "BadRequest"},
 		{"fsx cache", fsxFileCache, fileCacheInput(nil), ""},
 		{"efs long IDs", efsPreferences, map[string]any{"ResourceIdType": "LONG_ID"}, ""},
 		{"efs short IDs", efsPreferences, map[string]any{"ResourceIdType": "SHORT_ID"}, "BadRequest"},

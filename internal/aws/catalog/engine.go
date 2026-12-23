@@ -80,15 +80,23 @@ type Config struct {
 	GameLiftStreamsContent GameLiftStreamsContent
 	// MedicalImagingS3 is the trusted local S3 and IAM bridge for HealthImaging import jobs.
 	MedicalImagingS3 *MedicalImagingObjects
+	// HealthLakeS3 is the same bridge for HealthLake import and export jobs.
+	HealthLakeS3 *MedicalImagingObjects
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
 	EventQueueSend func(ctx context.Context, tx *sql.Tx, region, queue, body string) (string, error)
+	// Scheduler lets EventBridge Scheduler assume execution roles and invoke
+	// the native targets. nil refuses creating and updating schedules.
+	Scheduler *SchedulerTargets
 	// SocialEventPublish publishes one AWS End User Messaging Social event on a
 	// Standard SNS topic whose policy allows the service to publish, inside the
 	// caller's transaction, and returns the SNS message ID. A topic that cannot
 	// take the event is an *EventDeliveryFailure.
 	SocialEventPublish func(ctx context.Context, tx *sql.Tx, topicARN, event string) (string, error)
+	// Pipes connects EventBridge Pipes to the native queues, topics, functions
+	// and roles. nil refuses every pipe.
+	Pipes              *PipesServices
 	ApplicationScaling func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 	// Cloud9SessionUserID resolves only an issued same-team session for a live
 	// local IAM role generation in the environment transaction.
@@ -122,6 +130,11 @@ type Config struct {
 	Artifact *ArtifactCatalog
 	// GroundStation holds the operator-supplied synthetic satellites and ground stations. nil means none.
 	GroundStation *GroundStationData
+	// InspectorVulnerabilities holds the operator-supplied vulnerability file. nil finds nothing.
+	InspectorVulnerabilities *InspectorVulnerabilities
+	// InspectorFunctions reads, inside the caller's transaction, the functions
+	// of one Region of the native Lambda store.
+	InspectorFunctions func(ctx context.Context, tx *sql.Tx, region string) ([]InspectorFunction, error)
 	// ChatbotWorkspaces holds the operator-declared synthetic Slack workspaces and Microsoft Teams teams.
 	ChatbotWorkspaces ChatbotWorkspaces
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
@@ -141,6 +154,9 @@ type Config struct {
 	Now               func() time.Time
 	// SESDomainDNS reads the local public zone and its three CNAME proofs in the identity transaction.
 	SESDomainDNS func(context.Context, *sql.Tx, string, []string) (string, bool, error)
+	// PublicCNAME returns the target of the CNAME record that the public hosted
+	// zones of the simulator hold for a name, or "" when they hold none.
+	PublicCNAME func(ctx context.Context, tx *sql.Tx, name string) (string, error)
 	// AuroraSecret reads a Secrets Manager secret for the RDS Data API.
 	AuroraSecret AuroraSecret
 	// KMSKey resolves a customer managed key by key ID or key ARN in the native
@@ -194,6 +210,11 @@ type Config struct {
 	// ServiceCatalogStacks creates and deletes the local CloudFormation
 	// stacks of AWS Service Catalog provisioned products. nil refuses them.
 	ServiceCatalogStacks *ServiceCatalogStacks
+	// StackTemplate reports why the local CloudFormation refuses the
+	// declarations of a template, or nil when CreateStack would go on to its
+	// parameters and properties. nil when another backend serves CloudFormation:
+	// it cannot read a TemplateUrl of the Serverless Application Repository.
+	StackTemplate func(body string) error
 	// EFSNetwork resolves the native EC2 subnet and security groups of an
 	// EFS mount target inside the caller's transaction. Refusals are
 	// *EFSNetworkProblem.
@@ -217,6 +238,9 @@ type Config struct {
 	// FleetWise is the trusted local IAM and S3 composition that AWS IoT
 	// FleetWise campaigns deliver collected telemetry with.
 	FleetWise *FleetWiseDestinations
+	// GrafanaRole returns what the IAM role of an Amazon Managed Grafana
+	// workspace allows, inside the caller's transaction. nil draws no panel.
+	GrafanaRole func(ctx context.Context, tx *sql.Tx, roleARN string) (func(action, resource string) bool, error)
 	// GameLiftBuildObject checks, inside the caller's transaction, that Amazon
 	// GameLift Servers can read a build zip file in the local S3 store with
 	// the build's IAM role. A refusal is a *GameLiftBuildObjectError.
@@ -238,6 +262,14 @@ type Config struct {
 	// LatticeLambda is the trusted native Lambda composition of VPC Lattice
 	// LAMBDA target groups. nil refuses to register a target.
 	LatticeLambda *LatticeLambda
+	// AppSyncLambda is the trusted native Lambda composition of AWS AppSync
+	// direct Lambda resolvers. nil refuses a query of an API with resolvers.
+	AppSyncLambda *AppSyncLambda
+	// RTBResponder delivers one RTB Fabric bid request to the endpoint of a
+	// responder gateway and writes its answer. When it wrote nothing it returns
+	// the status and the reason: 408 when the responder missed the limit and 503
+	// when the request could not be delivered. nil delivers none.
+	RTBResponder func(w http.ResponseWriter, r *http.Request, f RTBForward) (int, string)
 }
 
 // binding joins one reviewed specification with its official model.
@@ -283,7 +315,7 @@ type Engine struct {
 	// reOnce guards the Resource Explorer inventory description derived from
 	// the bound specifications.
 	reOnce  sync.Once
-	reKinds map[[2]string]string
+	reKinds map[[2]string]reKind
 	reTypes []reTypeEntry
 	// notifications is set when AWS User Notifications is served, so actual
 	// service events are matched against its event rules.
@@ -369,6 +401,16 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == "events" {
 			if _, err := db.Exec(eventsSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == pipesModel {
+			if _, err := db.Exec(pipesSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "scheduler" {
+			if _, err := db.Exec(schedulerSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -459,6 +501,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == dfModel {
+			if _, err := db.Exec(deviceFarmUploadSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == dlModel {
 			if _, err := db.Exec(dlSchema); err != nil {
 				return nil, err
@@ -533,7 +580,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == "acm" {
-			if _, err := db.Exec(acmSchema); err != nil {
+			if _, err := db.Exec(acmSchema + acmTestAuthoritySchema); err != nil {
 				return nil, err
 			}
 		}
@@ -808,7 +855,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == glModel {
-			if _, err := db.Exec(gameLiftComputeSchema); err != nil {
+			if _, err := db.Exec(gameLiftComputeSchema + gameLiftSessionSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -862,6 +909,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == healthLakeModel {
+			if _, err := db.Exec(healthLakeSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "bedrock-agentcore-control" {
 			if _, err := db.Exec(agcSchema); err != nil {
 				return nil, err
@@ -888,7 +940,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == efsModel {
-			if _, err := db.Exec(efsSchema); err != nil {
+			if _, err := db.Exec(efsSchema + efsFileSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -1088,6 +1140,9 @@ func bind(spec *Service) (*binding, error) {
 	if err == nil && (spec.Model == "ivs" || spec.Model == "ivs-realtime" || spec.Model == "ivschat") {
 		relaxIVSResourceARN(model)
 	}
+	if err == nil && spec == codeGuruReviewer {
+		relaxCodeGuruReviewARN(model)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1113,7 +1168,7 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 				return nil, fmt.Errorf("catalog %s resource %s references unknown kind %s", spec.Model, res.Kind, ref.kind)
 			}
 		}
-		if res.Parent != "" && spec.resource(res.Parent) == nil {
+		if res.Parent != "" && spec.resource(res.Parent) == nil || res.AlsoParent != "" && (res.Parent == "" || spec.resource(res.AlsoParent) == nil) {
 			return nil, fmt.Errorf("catalog %s resource %s has an unknown parent", spec.Model, res.Kind)
 		}
 		if !strings.HasPrefix(res.ARN, "arn:{partition}:") || res.ARNMember == "" && res.NameMember == "" && res.IDMember == "" {
@@ -1161,7 +1216,7 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			return nil, fmt.Errorf("catalog %s operation %s has an unknown kind", spec.Model, op.Name)
 		}
 		input := model.Shapes[official.Input]
-		for _, member := range append([]string{strings.Split(op.Lookup, ".")[0], op.Parent, op.Ancestor}, op.LookupAlt...) {
+		for _, member := range append([]string{strings.Split(op.Lookup, ".")[0], strings.Split(op.Through, ".")[0], op.Parent, op.Ancestor}, op.LookupAlt...) {
 			if member != "" && (input == nil || input.Members[member].Shape == "") {
 				return nil, fmt.Errorf("catalog %s operation %s names missing input member %s", spec.Model, op.Name, member)
 			}
@@ -1210,8 +1265,25 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if op.Failures != "" && (model.Shapes[official.Output] == nil || model.shape(official.Output).Members[op.Failures].Shape == "" || op.Names == "") {
 			return nil, fmt.Errorf("catalog %s operation %s reports failures in a missing output member", spec.Model, op.Name)
 		}
-		if res := spec.resource(op.Resource); res != nil && (res.Parent != "" && op.Parent == "") != op.EveryParent || op.EveryParent && op.Kind != List {
-			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member, or to list every parent", spec.Model, op.Name)
+		res := spec.resource(op.Resource)
+		child := res != nil && res.Parent != ""
+		switch {
+		case child && op.Parent == "" && op.Through == "" && !op.EveryParent,
+			!child && (op.Through != "" || op.EveryParent),
+			op.Through != "" && (op.Parent != "" || op.EveryParent),
+			op.EveryParent && (op.Kind == Create || op.Kind == Put || op.Kind != List && op.Parent != ""):
+			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member, a member that leads to the parent, or to reach every parent", spec.Model, op.Name)
+		}
+		if op.Element != "" && (op.Kind != List || model.Shapes[op.Element] == nil) {
+			return nil, fmt.Errorf("catalog %s operation %s lists a missing element shape", spec.Model, op.Name)
+		}
+		for _, member := range op.Offer {
+			if op.Kind != Delete || !slices.Contains(op.Accept, member) || res == nil {
+				return nil, fmt.Errorf("catalog %s operation %s offers %s, which is not an accepted member of a deletion", spec.Model, op.Name, member)
+			}
+			if own := model.shape(res.Shape).Members[member]; own.Shape == "" || own.wire(member) != member {
+				return nil, fmt.Errorf("catalog %s operation %s offers %s, which its resource does not report by that name", spec.Model, op.Name, member)
+			}
 		}
 		if err := bindChildren(spec, model, op, input); err != nil {
 			return nil, err
@@ -1224,12 +1296,17 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		}
 		if op.AuthorizeParent {
 			res := spec.resource(op.Resource)
-			if (op.Kind != Read && op.Kind != Put && op.Kind != Create && op.Kind != Update && op.Kind != List) || res == nil || op.Parent == "" ||
+			if (op.Kind != Read && op.Kind != Put && op.Kind != Create && op.Kind != Update && op.Kind != Delete && op.Kind != List) || res == nil || op.Parent == "" ||
 				res.Parent == "" || spec.resource(res.Parent) == nil {
 				return nil, fmt.Errorf("catalog %s operation %s needs a modeled parent for parent-ARN authorization", spec.Model, op.Name)
 			}
 		}
 		b.ops[op.Name] = op
+	}
+	for _, question := range spec.Questions {
+		if b.ops[question.Op] == nil {
+			return nil, fmt.Errorf("catalog %s question %s names an unbound operation", spec.Model, question.Path)
+		}
 	}
 	for name := range model.Operations {
 		if b.ops[name] == nil {
@@ -1271,7 +1348,11 @@ func (e *Engine) Owns(r *http.Request) bool {
 	}
 	service := restService(r)
 	_, owned := e.bySigning[service]
-	return owned || e.byQuery[service] != nil || e.gaRouteBinding(r) != nil
+	if owned || e.byQuery[service] != nil || e.healthLakeFHIR(r) != nil || e.dfUploadBinding(r) != nil {
+		return true
+	}
+	b, _ := e.question(r)
+	return b != nil
 }
 
 // restService names the REST service of a request: the SigV4 credential
@@ -1303,7 +1384,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveGlobalAcceleratorRoute(w, r) || e.serveMediaTailorPlayback(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) || e.serveDeviceFarmUpload(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {
@@ -1599,10 +1680,10 @@ func (b *binding) denial(op *Op) (string, int) {
 	if b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden
 	}
-	// The ECS API reference gives AccessDeniedException HTTP 400 on the
-	// operations that list it (RunTask, CreateService, UpdateService); the
-	// others answer the common error, HTTP 403.
-	if b.spec.Model == "ecs" && code == "AccessDeniedException" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "AccessDeniedException") {
+	// The ECS and HealthLake API references give AccessDeniedException HTTP 400
+	// on the operations that list it (ECS RunTask, CreateService, UpdateService);
+	// the others answer the common error, HTTP 403.
+	if (b.spec.Model == "ecs" || b.spec.Model == healthLakeModel) && code == "AccessDeniedException" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "AccessDeniedException") {
 		status = http.StatusBadRequest
 	}
 	if b.liveAnalyticsBadRequest(name) {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"time"
 )
 
@@ -68,7 +69,7 @@ type Op struct {
 	Filters   map[string]string
 	ListValue string
 
-	// AuthorizeParent binds a child Read, Put, Create, Update or List to its
+	// AuthorizeParent binds a child Read, Put, Create, Update, Delete or List to its
 	// resolved parent's ARN. The child ARN remains an internal storage
 	// identity, not an IAM target.
 	AuthorizeParent bool
@@ -94,15 +95,26 @@ type Op struct {
 	CheckUpdate func(tx querier, previous, next row) error
 	// ListRequiresWildcard marks a list action whose IAM resource must be "*".
 	ListRequiresWildcard bool
-	// EveryParent lists the children of every parent in the Region, for an
-	// official list of child resources whose request names no parent.
+	// EveryParent reaches the children of every parent in the Region, for an
+	// official operation on child resources whose request names no parent: a
+	// List answers with all of them, or names a parent only as a filter
+	// (Parent), and a Read, Update or Delete identifies one by its ARN alone.
 	EveryParent bool
+	// Through names, as a dotted path, the input member that identifies a
+	// resource of the operation's own kind whose parent is also the parent of
+	// the operation, for an official operation on a child resource that names no
+	// parent: the resource itself (DeleteVolume VolumeId) or, for a create, one
+	// beside the new resource (the parent volume of CreateVolume).
+	Through string
 	// Keep reports whether a list request selects a stored document, for a
 	// filter Filters cannot express. Accept names the members it reads.
 	Keep func(input, document map[string]any) bool
+	// Element is the official list element of a List that describes its
+	// resource in a shape other than the Shape and Summary of the resource.
+	Element string
 	// Children creates child resources from a list member of a create request.
 	Children *Children
-	// Described publishes a native List handler in the console descriptors,
+	// Described publishes a native Read or List handler in the console descriptors,
 	// which otherwise leave out every operation that has a Handle. The
 	// handler must serve the official list shape and its own token member.
 	Described bool
@@ -133,6 +145,10 @@ type Op struct {
 	// Accept lists input members whose official effect is already implied by
 	// the bounded model (for example force on a resource without children).
 	Accept []string
+	// Offer lists the accepted input members that decide what a deletion does
+	// (for example whether it takes a final backup). The console asks for them
+	// when it deletes a resource that has a member of the same name.
+	Offer []string
 	// Fixed names input members a client must always send with these values,
 	// because the bounded model serves only that selection (for example
 	// Bedrock ListInferenceProfiles typeEquals APPLICATION). Descriptors
@@ -253,6 +269,11 @@ type Resource struct {
 	// member holding the parent's identifier.
 	Parent       string
 	ParentMember string
+	// AlsoParent names a second kind whose resources can be the parent, for
+	// children that one operation set serves under both (the links of
+	// requester and responder gateways). The identifiers of the two kinds must
+	// not collide.
+	AlsoParent string
 	// Generate assigns stored members at creation. Values starting with $
 	// are generators: $arn, $id, $name, $now, $account, $region, $parentArn,
 	// $parentId, $parentName. Other values are stored literally.
@@ -271,8 +292,22 @@ type Resource struct {
 	At func(document map[string]any, now time.Time)
 	// Supplied returns the documents of a resource that AWS owns and no
 	// operation creates: the records of the file the operator named at
-	// start-up. The kind has no stored rows, and only reads and lists bind to it.
+	// start-up, or a fixed list the specification cites. The kind has no stored
+	// rows, and only reads and lists bind to it.
 	Supplied func(cfg *Config) []map[string]any
+	// Unsearched says why AWS Resource Explorer cannot return this kind although
+	// its ARN is an official resource ARN format: its records are not rows of
+	// aws_catalog_resources. Every other kind with such an ARN is searched.
+	Unsearched string
+	// Gone reports that the resource of a stored row no longer exists, for a
+	// kind whose rows outlive their resource (a deletion that finishes later
+	// than its request). Resource Explorer and the shared tag operations then
+	// treat the row as missing. It must not change the row.
+	Gone func(q *request, db querier, r row) (bool, error)
+	// BuiltIn names the resources of this kind that every Region has without a
+	// create, such as the default schedule group. They are stored like any
+	// other; the kind has no parent and its operations must not delete them.
+	BuiltIn []string
 	// Cascade deletes children with this resource; otherwise deletion with
 	// live children is refused.
 	Cascade bool
@@ -369,11 +404,27 @@ type Service struct {
 	Global    bool
 	Resources []*Resource
 	Ops       []Op
+	// Questions are local paths that answer what the service would do.
+	Questions []Question
 	// AccountMembers are input members that name the owning account (for
 	// example registryId or CatalogId); when supplied they must equal it.
 	AccountMembers []string
 	// Bounds documents explicit differences and unsupported behavior.
 	Bounds []string
+}
+
+// Question is a GET path of this simulator that computes, from stored
+// configuration, what the service would do with traffic it never sees. AWS has
+// no such operation, so the answer says that nothing was moved.
+type Question struct {
+	// Path is outside every AWS API, such as /_globalaccelerator/route.
+	Path string
+	// Op is the bound operation whose permission and errors the question uses.
+	// Answer authorizes every further operation whose data it discloses.
+	Op string
+	// Required and Optional name the query parameters. Each has one value.
+	Required, Optional []string
+	Answer             func(*request, url.Values) (any, error)
 }
 
 func (s *Service) resource(kind string) *Resource {

@@ -66,7 +66,7 @@ var launchWizard = &Service{
 	// operation is native, so the service panel lists and changes deployments.
 	Resources: []*Resource{
 		{Kind: "deployment", Shape: "DeploymentData", ID: "uuid", ARN: "arn:{partition}:launchwizard:{region}:{account}:deployment/{id}",
-			IDMember: "id", ARNMember: "deploymentArn", Limit: lwActiveDeployments},
+			IDMember: "id", ARNMember: "deploymentArn", Limit: lwActiveDeployments, Unsearched: "kept in aws_lw_deployments"},
 	},
 	Ops: []Op{
 		{Name: "CreateDeployment", Kind: Native, Handle: lwHandle},

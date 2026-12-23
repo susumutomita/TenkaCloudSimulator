@@ -8783,6 +8783,7 @@ REQUIRED_MUTANTS['DlmScheduleEvaluation'] = {
     'CollapseUnitStep',
 }
 REQUIRED_SOURCE_SCOPES['DlmScheduleEvaluation'] = {
+    'internal/aws/catalog/cron.go',
     'internal/aws/catalog/dlm_schedule.go',
     'internal/aws/catalog/services_management.go',
     'internal/server/dlm_schedule.go',
@@ -9046,6 +9047,7 @@ BASE_INVARIANTS['ACMCertificates'] = {
     'KeyIffIssued',
     'PrivateNeedsActiveAuthority',
     'PublicNeverIssued',
+    'PublicNeedsRecords',
     'ImportChecked',
     'GetOnlyIssued',
     'ExportOnlyPrivate',
@@ -9061,6 +9063,8 @@ REQUIRED_MUTANTS['ACMCertificates'] = {
     'IssueFromPendingAuthority',
     'PublicRequestHoldsKey',
     'PublicRequestIsSigned',
+    'ValidateWithoutRecords',
+    'ValidateEmailRequest',
     'ImportMismatchedKey',
     'ImportInvalidCertificate',
     'ImportEncryptedKey',
@@ -9068,6 +9072,7 @@ REQUIRED_MUTANTS['ACMCertificates'] = {
     'GetPendingCertificate',
     'ExportImportedCertificate',
     'ExportPublicRequest',
+    'ExportWithoutOptIn',
     'ExportWithoutEncryption',
     'KeepKeyAfterDelete',
     'RequestAfterExplicitDeny',
@@ -9082,6 +9087,7 @@ REQUIRED_MUTANTS['ACMCertificates'] = {
 REQUIRED_SOURCE_SCOPES['ACMCertificates'] = {
     'internal/aws/catalog/acm_certificates.go',
     'internal/aws/catalog/acm_certificates_test.go',
+    'internal/aws/catalog/acm_validation.go',
     'internal/aws/catalog/services_security.go',
     'internal/aws/catalog/services_security_test.go',
     'internal/aws/catalog/semantics.go',
@@ -9139,7 +9145,7 @@ REQUIRED_SOURCE_SCOPES['ResourceExplorerSearch'] = {
     'internal/aws/catalog/resource_explorer_test.go',
     'test/e2e/catalog_fixtures/resource-explorer-2.json',
     'test/e2e/resource_explorer_search.py',
-    'internal/aws/catalog/resource_explorer_formats.go',
+    'internal/aws/catalog/resource_arn_formats.txt',
     'tools/resource-explorer-types/generate.py',
 }
 
@@ -9230,6 +9236,8 @@ REQUIRED_SOURCE_SCOPES['ServerlessRepoVersions'] = {
     'test/e2e/serverlessrepo_versions.py',
     'internal/aws/catalog/serverlessrepo_sharing.go',
     'internal/aws/catalog/serverlessrepo_sharing_test.go',
+    'internal/aws/catalog/serverlessrepo_templates.go',
+    'internal/aws/serverlessrepo_handoff_test.go',
     'test/e2e/serverlessrepo_teams.py',
     'tools/console/src/serverlessrepo-versions.jsx',
     'tools/console/src/serverlessrepo-versions.mjs',
@@ -9981,6 +9989,8 @@ REQUIRED_SOURCE_SCOPES['LightsailRecords'] = {
     'formal/LightsailRecords.tla',
     'formal/LightsailRecords.cfg',
     'internal/aws/catalog/lightsail.go',
+    'internal/aws/catalog/lightsail_instances.go',
+    'internal/aws/catalog/lightsail_instances_test.go',
     'internal/aws/catalog/lightsail_test.go',
     'internal/aws/catalog/services_lightsail.go',
     'internal/aws/catalog/models/lightsail.json',
@@ -10235,6 +10245,7 @@ REQUIRED_SOURCE_SCOPES['GlobalAcceleratorListeners'] = {
     'internal/aws/catalog/globalaccelerator.go',
     'internal/aws/catalog/globalaccelerator_route.go',
     'internal/aws/catalog/globalaccelerator_test.go',
+    'internal/aws/catalog/local_question.go',
     'internal/aws/catalog/services_network.go',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/openapi.go',
@@ -11325,6 +11336,8 @@ REQUIRED_MUTANTS['GrafanaWorkspacePermissions'] = {
     'AddWithoutWorkspace',
 }
 REQUIRED_SOURCE_SCOPES['GrafanaWorkspacePermissions'] = {
+    'internal/aws/catalog/grafana_panel.go',
+    'internal/aws/catalog/grafana_panel_test.go',
     'internal/aws/catalog/grafana_workspace.go',
     'internal/aws/catalog/grafana_workspace_test.go',
     'internal/aws/catalog/services_health.go',
@@ -11333,6 +11346,7 @@ REQUIRED_SOURCE_SCOPES['GrafanaWorkspacePermissions'] = {
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/semantics.go',
     'internal/aws/catalog/engine.go',
+    'internal/aws/grafana_role.go',
     'test/e2e/catalog_fixtures/grafana.json',
     'test/e2e/grafana_workspace.py',
 }
@@ -11935,10 +11949,15 @@ REQUIRED_MUTANTS['AppSyncResolverPath'] = {
     'DeleteEveryApi',
 }
 REQUIRED_SOURCE_SCOPES['AppSyncResolverPath'] = {
+    'internal/aws/appsync_target.go',
+    'internal/aws/appsync_target_test.go',
+    'internal/aws/catalog/appsync_execute.go',
+    'internal/aws/catalog/appsync_query.go',
     'internal/aws/catalog/appsync_resolver.go',
     'internal/aws/catalog/appsync_schema.go',
     'internal/aws/catalog/appsync_sdl.go',
     'internal/aws/catalog/appsync_test.go',
+    'internal/aws/catalog/appsync_traffic.go',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/models/appsync.json',
     'internal/aws/catalog/selection.json',
@@ -12254,6 +12273,9 @@ REQUIRED_MUTANTS['EFSMountTargets'] = {
 }
 REQUIRED_SOURCE_SCOPES['EFSMountTargets'] = {
     'internal/aws/catalog/efs_faults_test.go',
+    'internal/aws/catalog/efs_files.go',
+    'internal/aws/catalog/efs_files_test.go',
+    'internal/aws/catalog/efs_policy.go',
     'formal/EFSMountTargets.cfg',
     'formal/EFSMountTargets.tla',
     'internal/aws/catalog/efs.go',
@@ -14165,6 +14187,9 @@ REQUIRED_MUTANTS['DeviceFarmDevicePools'] = {
 REQUIRED_SOURCE_SCOPES['DeviceFarmDevicePools'] = {
     'internal/aws/catalog/devicefarm_pool.go',
     'internal/aws/catalog/devicefarm_pool_test.go',
+    'internal/aws/catalog/devicefarm_runs.go',
+    'internal/aws/catalog/devicefarm_runs_test.go',
+    'internal/aws/catalog/devicefarm_uploads.go',
     'internal/aws/catalog/models/devicefarm.json',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services_network.go',
@@ -14356,7 +14381,11 @@ REQUIRED_MUTANTS['GameLiftAnywhereHosting'] = {
 REQUIRED_SOURCE_SCOPES['GameLiftAnywhereHosting'] = {
     'internal/aws/catalog/gamelift_hosting.go',
     'internal/aws/catalog/gamelift_fleets.go',
+    'internal/aws/catalog/gamelift_sessions.go',
+    'internal/aws/catalog/gamelift_search.go',
+    'internal/aws/catalog/gamelift_processes.go',
     'internal/aws/catalog/gamelift_hosting_test.go',
+    'internal/aws/catalog/gamelift_sessions_test.go',
     'internal/aws/catalog/services_edge.go',
     'internal/aws/catalog/models/gamelift.json',
     'internal/aws/catalog/selection.json',
@@ -14645,6 +14674,9 @@ REQUIRED_MUTANTS['NetworkFirewallFirewalls'] = {
 }
 REQUIRED_SOURCE_SCOPES['NetworkFirewallFirewalls'] = {
     'internal/aws/catalog/network_firewall.go',
+    'internal/aws/catalog/network_firewall_evaluate.go',
+    'internal/aws/catalog/network_firewall_evaluate_test.go',
+    'internal/aws/catalog/network_firewall_rules.go',
     'internal/aws/catalog/network_firewall_test.go',
     'internal/aws/catalog/services_engine2.go',
     'internal/aws/catalog/services_engine2_test.go',
@@ -15087,6 +15119,8 @@ BASE_INVARIANTS['MediaConnectFlows'] = {
     'TypeOK',
     'RefusedChangesNothing',
     'NeverStarted',
+    'NeverActive',
+    'OnlyStoppedFlowsAreDeleted',
     'ChildrenHaveLiveFlow',
     'SourceBounds',
     'OutputLimit',
@@ -15100,7 +15134,9 @@ REQUIRED_MUTANTS['MediaConnectFlows'] = {
     'GrantExplicitDeny',
     'CreateFlowSkipsDependentActions',
     'DeleteFlowSkipsDependentActions',
-    'StartFlowServed',
+    'StartFlowClaimsActive',
+    'DeleteStartedFlow',
+    'StopFlowKeepsError',
     'DeleteFlowKeepsChildren',
     'RemoveLastSource',
     'SkipSourceQuota',

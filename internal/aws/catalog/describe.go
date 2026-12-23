@@ -140,6 +140,9 @@ type OpDescriptor struct {
 	// Token is the input member that must carry the resource's current
 	// concurrency token (ResourceDescriptor.TokenWire).
 	Token string `json:"token,omitempty"`
+	// Offer lists, for a deletion, the input members a client asks for when
+	// the resource has a member of the same name.
+	Offer []string `json:"offer,omitempty"`
 }
 
 // ResourceDescriptor describes one reviewed resource kind. The *Member
@@ -301,7 +304,7 @@ func (b *binding) describe() Descriptor {
 			}
 			if op.Resource == res.Kind && (op.Handle == nil || op.Described) {
 				od := b.describeOp(op, res, inputs)
-				if op.EveryParent {
+				if op.EveryParent && op.Kind == List {
 					// Clients list this kind without choosing a parent first.
 					rd.Parent = ""
 				}
@@ -331,7 +334,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 	if b.model.Metadata.Protocol == "json" {
 		method, uri = "POST", "/"
 	}
-	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed, Token: op.Token}
+	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed, Token: op.Token, Offer: op.Offer}
 	if input := b.model.Shapes[official.Input]; input != nil {
 		for _, name := range input.sortedMembers() {
 			member := input.Members[name]
@@ -343,7 +346,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 			if shape.Type == "list" {
 				md.Element = b.model.shape(shape.Member.Shape).Type
 			}
-			if complexInput(op.Kind) && (shape.Type == "structure" || shape.Type == "map" || shape.Type == "list" && b.model.shape(shape.Member.Shape).Type != "string") {
+			if (complexInput(op.Kind) || slices.Contains(op.Offer, name)) && (shape.Type == "structure" || shape.Type == "map" || shape.Type == "list" && b.model.shape(shape.Member.Shape).Type != "string") {
 				md.Shape = member.Shape
 				b.inputShape(member.Shape, inputs)
 			}
@@ -372,7 +375,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 			if shape := b.model.shape(member.Shape); shape.Type == "list" && (shape.Member.Shape == res.Shape || shape.Member.Shape == res.Summary) {
 				od.Items = member.wire(name)
 				item := b.model.shape(shape.Member.Shape)
-				od.ItemName, od.ItemARN, od.ItemID = itemKey(item, res, res.NameMember, "$name"), itemKey(item, res, res.ARNMember, "$arn"), itemKey(item, res, res.IDMember, "$id")
+				od.itemKeys(item, res)
 			}
 		}
 	}
@@ -385,7 +388,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 			if shape := b.model.shape(member.Shape); shape.Type == "list" && (shape.Member.Shape == res.Shape || shape.Member.Shape == res.Summary) {
 				od.Items = member.wire(name)
 				item := b.model.shape(shape.Member.Shape)
-				od.ItemName, od.ItemARN, od.ItemID = itemKey(item, res, res.NameMember, "$name"), itemKey(item, res, res.ARNMember, "$arn"), itemKey(item, res, res.IDMember, "$id")
+				od.itemKeys(item, res)
 			}
 		}
 	}
@@ -456,6 +459,15 @@ func listRank(spec *Service, od OpDescriptor) int {
 		return 1
 	}
 	return 0
+}
+
+// itemKeys names the identity members of a listed resource. A resource that
+// only its ARN identifies is offered by that ARN, never by its name.
+func (od *OpDescriptor) itemKeys(item *Shape, res *Resource) {
+	od.ItemName, od.ItemARN, od.ItemID = itemKey(item, res, res.NameMember, "$name"), itemKey(item, res, res.ARNMember, "$arn"), itemKey(item, res, res.IDMember, "$id")
+	if res.IdentityOnly && od.ItemID == "" {
+		od.ItemID = od.ItemARN
+	}
 }
 
 // itemKey is the serialized key of a resource identity member within a list

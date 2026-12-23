@@ -37,7 +37,8 @@
   {"op": "start_db_cluster", "args": {"DBClusterIdentifier": "fixture-nep"}, "expect": {"DBCluster.Status": "starting"}},
   {"op": "describe_db_clusters", "args": {"DBClusterIdentifier": "fixture-nep"}, "until": {"DBClusters[0].Status": "available"}},
   {"op": "failover_db_cluster", "args": {"DBClusterIdentifier": "fixture-nep"}, "error": "UnknownOperationException", "status": 501},
-  {"op": "reboot_db_instance", "args": {"DBInstanceIdentifier": "fixture-nep-1"}, "error": "UnknownOperationException", "status": 501}
+  {"op": "reboot_db_instance", "args": {"DBInstanceIdentifier": "fixture-nep-1"}, "expect": {"DBInstance.DBInstanceStatus": "rebooting"}},
+  {"op": "describe_db_instances", "args": {"DBInstanceIdentifier": "fixture-nep-1"}, "until": {"DBInstances[0].DBInstanceStatus": "available"}}
  ],
  "isolation": [
   {"op": "describe_db_subnet_groups", "args": {}, "expect": {"DBSubnetGroups#count": 0}},

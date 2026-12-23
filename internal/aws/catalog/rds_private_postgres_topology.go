@@ -55,7 +55,7 @@ func (q *request) retireOwnedPrivateRDS(r row) error {
 func (q *request) checkRDSPrivatePostgresTopology(tx *sql.Tx, r row) error {
 	validate := q.e.cfg.ValidateRDSPrivatePostgres
 	if validate == nil || !privatePostgresShape(r) ||
-		(q.op.Name != "CreateDBInstance" && q.op.Name != "ModifyDBInstance") {
+		!slices.Contains([]string{"CreateDBInstance", "ModifyDBInstance", "RestoreDBInstanceFromDBSnapshot"}, q.op.Name) {
 		return nil
 	}
 	return validatePrivatePostgresRefs(q.ctx, tx, r, validate)

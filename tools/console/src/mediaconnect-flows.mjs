@@ -1,10 +1,10 @@
 // Requests and response checks of the AWS Elemental MediaConnect flow panel.
 // The panel sends the same rest-json requests an SDK sends and shows only
-// what they return. Flows carry no media: StartFlow is not served, so every
-// flow stays in STANDBY.
+// what they return. Flows carry no media: a started flow is in ERROR and
+// DescribeFlow states the reason in messages.
 
 export const mcPageLimit = 50;
-export const mcFlowOperations = ['CreateFlow', 'DescribeFlow', 'ListFlows', 'DeleteFlow', 'AddFlowOutputs', 'UpdateFlowOutput', 'RemoveFlowOutput'];
+export const mcFlowOperations = ['CreateFlow', 'DescribeFlow', 'ListFlows', 'StartFlow', 'StopFlow', 'DeleteFlow', 'AddFlowOutputs', 'UpdateFlowOutput', 'RemoveFlowOutput'];
 export const mcProtocols = ['rtp', 'rtp-fec', 'rist', 'srt-listener', 'srt-caller', 'zixi-push', 'zixi-pull', 'udp'];
 
 const flowARN = /^arn:aws:mediaconnect:[a-z0-9-]+:[0-9]{12}:flow:[^:]+:.+$/;
@@ -29,6 +29,10 @@ export function mcRequest(operation, region, input = {}) {
       return {path: '/v1/flows', method: 'POST', ...json({name: input.name, source: input.source})};
     case 'DescribeFlow':
       return {path: flow, method: 'GET', headers};
+    case 'StartFlow':
+      return {path: '/v1/flows/start/' + enc(input.flowArn), method: 'POST', headers};
+    case 'StopFlow':
+      return {path: '/v1/flows/stop/' + enc(input.flowArn), method: 'POST', headers};
     case 'DeleteFlow':
       return {path: flow, method: 'DELETE', headers};
     case 'AddFlowOutputs':
@@ -88,7 +92,8 @@ export function flowDetail(output) {
   });
   const m = f.maintenance;
   return {arn: f.flowArn, name: f.name, status: f.status, zone: f.availabilityZone || '-', size: f.flowSize || '-',
-    maintenance: m?.maintenanceDay ? m.maintenanceDay + ' ' + (m.maintenanceStartHour || '') : '-', sources, outputs};
+    maintenance: m?.maintenanceDay ? m.maintenanceDay + ' ' + (m.maintenanceStartHour || '') : '-', sources, outputs,
+    errors: (output.messages?.errors || []).map(String)};
 }
 
 // The OutputStatus an update toggles an output to.
