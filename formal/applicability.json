@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "b168ff6233af6946b4f2a19db1180a99b6c43f1f",
+  "base_sha": "07741f8f3ecfc7df55e411f3468990d32f9f6a49",
   "changes": [
     {
       "path": "cmd/simulator/entra_graph.go",

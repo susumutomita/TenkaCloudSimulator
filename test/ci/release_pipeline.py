@@ -444,6 +444,162 @@ class WorkflowTests(unittest.TestCase):
         for target in verify.TARGETS:
             self.assertIn('target: ' + target, workflow)
 
+    # Between building a binary and publishing it, nothing but these parts of
+    # release.yml checks it. They must match in full, so that a removed command,
+    # an added `if:` or a changed runner is a change to this file too.
+    RELEASE_HEAD = """\
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+"""
+    RELEASE_SMOKE = """\
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux_amd64
+          - runner: ubuntu-24.04-arm
+            target: linux_arm64
+          - runner: macos-15-intel
+            target: darwin_amd64
+          - runner: macos-15
+            target: darwin_arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: N
+    steps:
+      - uses: actions/checkout@V
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@V
+        with:
+          name: simulator-release-${{ github.event.pull_request.head.sha || github.sha }}
+          path: release
+      - name: Verify every checksum and execute the native artifact
+        env:
+          SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          python3 scripts/verify-release.py release --commit "$SOURCE_COMMIT"
+          python3 test/ci/release_smoke.py "release/tenkacloud-simulator_$TARGET"
+"""
+    RELEASE_PUBLISH = r"""
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [validate, formal, build, smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: N
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@V
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@V
+        with:
+          name: simulator-release-${{ github.sha }}
+          path: release
+      - name: Verify and publish tagged assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/verify-release.py release --commit "$GITHUB_SHA" --version "$RELEASE_TAG"
+          python3 scripts/verify-release-tag.py --repository "$GH_REPO" --tag "$RELEASE_TAG" --commit "$GITHUB_SHA"
+          cd release
+          flags=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" --verify-tag --target "$GITHUB_SHA" --draft \
+            --title "$RELEASE_TAG" --notes "Standalone simulator from source $GITHUB_SHA. See BUILDINFO.json and SHA256SUMS for provenance and integrity. Darwin binaries are not signed or notarized. Windows is not a release target." \
+            "${flags[@]}" tenkacloud-simulator_* BUILDINFO.json SHA256SUMS
+          gh release view "$RELEASE_TAG" --json assets > "$RUNNER_TEMP/release-assets.json"
+          python3 - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          expected = {p.name: p.stat().st_size for p in Path('.').iterdir()}
+          assets = json.load(open(os.environ['RUNNER_TEMP'] + '/release-assets.json'))['assets']
+          assert len(assets) == len(expected)
+          assert {a['name']: a['size'] for a in assets} == expected
+          assert all(a['state'] == 'uploaded' for a in assets)
+          PYTHON
+          python3 ../scripts/verify-release-tag.py --repository "$GH_REPO" --tag "$RELEASE_TAG" --commit "$GITHUB_SHA"
+          gh release edit "$RELEASE_TAG" --draft=false
+"""[1:]
+
+    def check_release_verification(self, workflow):
+        """Refuse a release workflow that could publish a binary nobody checked."""
+        lines = [line for line in workflow.splitlines() if not line.lstrip().startswith('#')]
+        # A newer action or another time limit does not change what is checked.
+        text = re.sub(r'(?m)^( +timeout-minutes: )\d+$', r'\1N', '\n'.join(lines) + '\n')
+        text = re.sub(r'(?m)^( +(?:- )?uses: actions/[\w-]+@)v\d+(?:\.\d+)*$', r'\1V', text)
+        self.assertEqual([line for line in lines if re.match(r'\S', line)],
+                         ['name: Release standalone simulator', 'on:', 'permissions:', 'concurrency:', 'jobs:'])
+        head, jobs = text.split('\njobs:\n')
+        self.assertEqual(head[head.index('\npermissions:\n') + 1:] + '\n', self.RELEASE_HEAD)
+        parts = re.split(r'(?m)^  (\S.*)\n', jobs)
+        self.assertEqual(parts[0], '')
+        self.assertEqual(parts[1::2], ['validate:', 'formal:', 'build:', 'smoke:', 'publish:'])
+        job = {name[:-1]: body for name, body in zip(parts[1::2], parts[2::2])}
+        self.assertEqual(job['smoke'], self.RELEASE_SMOKE)
+        self.assertEqual(job['publish'], self.RELEASE_PUBLISH)
+        # No other job may take more than the read permission of the head, or
+        # go on after a failed command.
+        self.assertEqual(text.count('permissions'), 2)
+        self.assertNotIn('defaults', text)
+        self.assertNotIn('continue-on-error', text)
+
+    def test_release_checks_every_binary_before_publication(self):
+        workflow = (ROOT / '.github/workflows/release.yml').read_text()
+        self.check_release_verification(workflow)
+        verify_run = '          python3 scripts/verify-release.py release --commit "$SOURCE_COMMIT"\n'
+        smoke_run = '          python3 test/ci/release_smoke.py "release/tenkacloud-simulator_$TARGET"\n'
+        smoke_step = '      - name: Verify every checksum and execute the native artifact\n'
+        enter_release = '          cd release\n'
+        compare_upload = "          assert {a['name']: a['size'] for a in assets} == expected\n"
+        publish_needs = '    needs: [validate, formal, build, smoke]\n'
+        publish_if = "    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')\n"
+        for name, before, after in [
+                ('binary not run', smoke_run, ''),
+                ('failed run ignored', smoke_run, smoke_run[:-1] + ' || true\n'),
+                ('checksums not compared', verify_run, ''),
+                ('binary run before the comparison', verify_run + smoke_run, smoke_run + verify_run),
+                ('failed step ignored', smoke_step, smoke_step + '        continue-on-error: true\n'),
+                ('step switched off', smoke_step, smoke_step + '        if: false\n'),
+                ('failed job ignored', '  smoke:\n', '  smoke:\n    continue-on-error: true\n'),
+                ('build not awaited', '    needs: build\n', ''),
+                ('other operating system', '- runner: macos-15\n', '- runner: ubuntu-24.04\n'),
+                ('other processor', '- runner: ubuntu-24.04-arm\n', '- runner: ubuntu-24.04\n'),
+                ('target left out', '          - runner: macos-15-intel\n            target: darwin_amd64\n', ''),
+                ('write by default', 'permissions:\n  contents: read\n', 'permissions:\n  contents: write\n'),
+                ('all permissions', 'permissions:\n  contents: read\n', 'permissions: write-all\n'),
+                ('write in the build', '  build:\n', '  build:\n    permissions:\n      contents: write\n'),
+                ('write in the build, quoted', '  build:\n', '  build:\n    "permissions":\n      contents: write\n'),
+                ('build that goes on after a failure', '  build:\n',
+                 '  build:\n    defaults:\n      run:\n        shell: bash {0}\n'),
+                ('one more job', '  smoke:\n', '  other: # helper\n    uses: ./.github/workflows/ci.yml\n  smoke:\n'),
+                ('one more job on one line', '  smoke:\n', '  other: {uses: ./.github/workflows/ci.yml}\n  smoke:\n'),
+                ('shell that goes on after a failure', 'jobs:\n',
+                 'defaults:\n  run:\n    shell: bash {0}\njobs:\n'),
+                ('binary replaced after the check', enter_release, enter_release + '          rm SHA256SUMS\n'),
+                ('uploaded files not compared', compare_upload, ''),
+                ('publication without the smoke job', publish_needs, '    needs: [validate, formal, build]\n'),
+                ('publication after a failure', publish_if, publish_if[:-1] + ' && !cancelled()\n')]:
+            with self.subTest(name):
+                self.assertEqual(workflow.count(before), 1)
+                with self.assertRaises(AssertionError):
+                    self.check_release_verification(workflow.replace(before, after))
+        # Updating an action or a time limit needs no change here.
+        updated = re.sub(r'timeout-minutes: \d+', 'timeout-minutes: 45', workflow)
+        updated = re.sub(r'(actions/[\w-]+)@v[\d.]+', r'\1@v99.1', updated)
+        self.assertNotEqual(updated, workflow)
+        self.check_release_verification(updated)
+
     def test_release_validation_still_runs_e2e(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
         job = workflow.split('\n  e2e:\n', 1)[1].split('\n  s3-multipart-paging-trial:\n', 1)[0]
