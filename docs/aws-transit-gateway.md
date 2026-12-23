@@ -1,0 +1,65 @@
+# AWS Transit Gateway
+
+[Transit gateways](https://docs.aws.amazon.com/vpc/latest/tgw/what-is-transit-gateway.html), their VPC attachments and their route tables belong to the EC2 Query API (`2016-11-15`, signing name `ec2`). They are configuration in the team's SQLite database, by Region, and they survive a restart.
+
+**No packet moves.** The simulator stores the configuration, derives the propagated routes from it and answers [where an address would be sent](#where-an-address-is-sent). A change is complete at once, so a new resource is `available`, an association is `associated`, and a deleted resource answers `deleted` and is gone.
+
+## Operations
+
+| Operation | Local behavior | IAM action and resource |
+| --- | --- | --- |
+| [CreateTransitGateway](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateTransitGateway.html) | Makes the default route table too, unless both `DefaultRouteTableAssociation` and `DefaultRouteTablePropagation` are `disable`. | `ec2:CreateTransitGateway` on the transit gateway |
+| [DeleteTransitGateway](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteTransitGateway.html) | Refused with `IncorrectState` while it has an attachment. Its route tables go with it. | `ec2:DeleteTransitGateway` on the transit gateway |
+| [CreateTransitGatewayVpcAttachment](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateTransitGatewayVpcAttachment.html) | A VPC and one of its subnets in each Availability Zone to cover. The default route tables of the transit gateway get the association and the propagation. | `ec2:CreateTransitGatewayVpcAttachment` on the attachment, the transit gateway, the VPC and each subnet |
+| [ModifyTransitGatewayVpcAttachment](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_ModifyTransitGatewayVpcAttachment.html) | Adds and removes subnets and changes options. | `ec2:ModifyTransitGatewayVpcAttachment` on the attachment and each subnet |
+| [DeleteTransitGatewayVpcAttachment](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteTransitGatewayVpcAttachment.html) | Static routes to it stay and become `blackhole`. | `ec2:DeleteTransitGatewayVpcAttachment` on the attachment |
+| [CreateTransitGatewayRouteTable](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateTransitGatewayRouteTable.html) | An empty route table. | `ec2:CreateTransitGatewayRouteTable` on the route table and the transit gateway |
+| [DeleteTransitGatewayRouteTable](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteTransitGatewayRouteTable.html) | Refused with `IncorrectState` for a default route table and while an attachment is associated. | `ec2:DeleteTransitGatewayRouteTable` on the route table |
+| [AssociateTransitGatewayRouteTable](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_AssociateTransitGatewayRouteTable.html), [DisassociateTransitGatewayRouteTable](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DisassociateTransitGatewayRouteTable.html) | One route table for an attachment: it decides about what arrives from that attachment. | The action of the same name on the attachment and the route table |
+| [EnableTransitGatewayRouteTablePropagation](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_EnableTransitGatewayRouteTablePropagation.html), [DisableTransitGatewayRouteTablePropagation](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DisableTransitGatewayRouteTablePropagation.html) | The CIDR block of the attached VPC appears in, or leaves, the route table. | The action of the same name on the attachment and the route table |
+| [CreateTransitGatewayRoute](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateTransitGatewayRoute.html), [ReplaceTransitGatewayRoute](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_ReplaceTransitGatewayRoute.html) | A static IPv4 route to an attachment, or `Blackhole=true`. `ReplaceTransitGatewayRoute` needs a static route to the block. | The action of the same name on the route table, and on the attachment if one is sent |
+| [DeleteTransitGatewayRoute](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteTransitGatewayRoute.html) | Static routes only. | `ec2:DeleteTransitGatewayRoute` on the route table |
+| [SearchTransitGatewayRoutes](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_SearchTransitGatewayRoutes.html) | Filters `type`, `state`, `attachment.*` and the four `route-search.*` filters, but not `prefix-list-id`. | `ec2:SearchTransitGatewayRoutes` on the route table |
+| [GetTransitGatewayRouteTableAssociations](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_GetTransitGatewayRouteTableAssociations.html), [GetTransitGatewayRouteTablePropagations](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_GetTransitGatewayRouteTablePropagations.html), [GetTransitGatewayAttachmentPropagations](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_GetTransitGatewayAttachmentPropagations.html) | Read the associations and propagations. | The action of the same name on `*` |
+| [DescribeTransitGateways](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeTransitGateways.html), [DescribeTransitGatewayAttachments](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeTransitGatewayAttachments.html), [DescribeTransitGatewayVpcAttachments](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeTransitGatewayVpcAttachments.html), [DescribeTransitGatewayRouteTables](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeTransitGatewayRouteTables.html) | IDs and the documented filters that a stored member answers, `tag:<key>` and `tag-key`. An unknown filter is refused. | The action of the same name on `*` |
+| [CreateTags](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateTags.html), [DeleteTags](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteTags.html) | One tag of one resource per request, as for the other EC2 resources of the simulator. | `ec2:CreateTags`, `ec2:DeleteTags` on the resource |
+
+Actions follow the [service authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonec2.html). Tags in a create request also need `ec2:CreateTags` on the new resource. `DryRun=true` makes every check and answers `DryRunOperation`. The API reference lists no error codes for these operations; `DuplicateTransitGatewayAttachment`, `DuplicateSubnetsInSameZone`, `Resource.AlreadyAssociated` and the `TransitGatewayRouteTablePropagation` codes are the ones that clients of AWS report.
+
+## Routes
+
+A transit gateway route table shows its static routes and the [propagated routes](https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html#tgw-route-propagation-overview). Propagated routes are derived on every read, never stored. Of [VPCs with overlapping CIDR blocks](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpc-attachments.html) that propagate to one route table, only the one attached first appears. A static route wins over a propagated one to the same block, and among different blocks the [longest prefix](https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html#tgw-route-evaluation-overview) wins.
+
+In a VPC route table, [CreateRoute](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateRoute.html) accepts `TransitGatewayId`, with the same permission as before: `ec2:CreateRoute` on the route table. The VPC must have an attachment to the transit gateway (`InvalidTransitGatewayID.NotFound`). The other rules are those of a [route to a virtual private gateway](aws-vpn.md#routes-in-a-vpc-route-table); the route is `blackhole` once the attachment is deleted. Creating an attachment adds no route to a VPC route table, as on AWS. While an attachment uses them, a subnet and a VPC cannot be deleted (`DependencyViolation`).
+
+## Where an address is sent
+
+`GET /_ec2/route?subnet=<subnet ID>&destination=<IPv4 address>` with the header `X-Simulator-Service: ec2` follows the stored route tables. It is a rule of this simulator, not an AWS API, and it changes nothing.
+
+1. The route table of the subnet, or the main one, selects the longest prefix. Every VPC route table has the `local` route.
+2. A route to a transit gateway needs an attachment of the VPC with a subnet in the [Availability Zone](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpc-attachments.html) of the source subnet.
+3. The route table associated with that attachment selects the next attachment, and step 1 repeats in its VPC, up to 8 times.
+
+The answer has the chosen routes in `steps`, a `reason` and one `result`:
+
+| `result` | Meaning |
+| --- | --- |
+| `REACHED` | The address is in a subnet of the simulator, `destinationSubnet`. |
+| `LEAVES` | The route goes to an internet gateway. Nothing behind it is evaluated. |
+| `NONE` | No route, a blackhole, or a virtual private gateway, whose tunnels are always `DOWN`. |
+| `UNKNOWN` | No route table is recorded, which can be so in a VPC of a CloudFormation stack. |
+
+Only the way to the destination is followed: ask again with a subnet of the destination to check the way back. Security groups, network ACLs and firewalls are not evaluated. The caller needs `ec2:DescribeSubnets`, `ec2:DescribeRouteTables` and `ec2:DescribeTransitGatewayAttachments` on `*`, and `ec2:SearchTransitGatewayRoutes` on each transit gateway route table in the answer.
+
+## Limits
+
+5 transit gateways in a Region, 20 route tables of one transit gateway and 5 transit gateways for one VPC, as the [quotas](https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-quotas.html) of AWS. Limits of the simulator are 100 attachments and 100 route tables in a Region, 100 static routes in a route table and 20 subnets in a request.
+
+## Not available
+
+- VPN, Direct Connect, Connect and peering attachments, multicast domains, prefix list references, policy tables, route table announcements, flow logs, IPv6 routes and `TransitGatewayCidrBlocks`. `ModifyTransitGateway` and `ExportTransitGatewayRoutes` return `UnsupportedOperation`.
+- Sharing with other accounts, so no attachment waits for acceptance. `AutoAcceptSharedAttachments`, `DnsSupport`, `VpnEcmpSupport`, `SecurityGroupReferencingSupport`, `ApplianceModeSupport` and `Ipv6Support` are stored and change nothing here.
+- VPCs and route tables of a CloudFormation stack, and the `AWS::EC2::TransitGateway` family of resource types: the stack would meet a dependency that it does not know.
+- Registration in [AWS Network Manager](aws-cloud-wan.md), and firewalls attached to a transit gateway.
+
+The catalog page of the console lists the resources, and the route table pages show the routes to a transit gateway; only the API changes those.

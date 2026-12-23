@@ -124,6 +124,9 @@ type Config struct {
 	// security groups and buckets that the evaluated Trusted Advisor checks
 	// cover. nil serves no evaluated check.
 	TrustedAdvisorFacts func(context.Context, *sql.Tx) (TrustedAdvisorFacts, error)
+	// EC2RouteTables reads, inside the caller's transaction, the route tables of
+	// a VPC, which the native EC2 store holds. nil answers no route question.
+	EC2RouteTables func(ctx context.Context, tx *sql.Tx, region, vpc string) ([]EC2RouteTable, error)
 	// ComputeOptimizer holds the operator-supplied synthetic recommendations. nil means none.
 	ComputeOptimizer *ComputeOptimizerFixture
 	// AppFabric holds the operator-supplied synthetic application tenants and
@@ -1291,8 +1294,8 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 				return nil, fmt.Errorf("catalog %s operation %s matches missing input member %s", spec.Model, op.Name, member)
 			}
 		}
-		if op.Answer != nil && (op.Handle != nil || op.Kind != Update) {
-			return nil, fmt.Errorf("catalog %s operation %s answers an update that the catalog does not make", spec.Model, op.Name)
+		if op.Answer != nil && (op.Handle != nil || op.Kind != Update) && (op.Element == "" || op.Kind != List) {
+			return nil, fmt.Errorf("catalog %s operation %s answers an update or a list that the catalog does not make", spec.Model, op.Name)
 		}
 		if op.Guard != nil && (op.Handle != nil || singleton || op.Kind != Read && op.Kind != Update && op.Kind != Delete) {
 			return nil, fmt.Errorf("catalog %s operation %s guards a resource it does not look up", spec.Model, op.Name)

@@ -1,11 +1,14 @@
 package aws
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"net/http"
 	"net/netip"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
@@ -18,7 +21,10 @@ import (
 // ec2NativeRouteTableRowLimit bounds the other members of the tables.
 const ec2GatewayRouteLimit = 1000
 
-var ec2CatalogGatewayID = regexp.MustCompile(`^vgw-[0-9a-f]{17}$`)
+var (
+	ec2CatalogGatewayID = regexp.MustCompile(`^(vgw|tgw)-[0-9a-f]{17}$`)
+	ec2TransitGatewayID = regexp.MustCompile(`^tgw-[0-9a-f]{17}$`)
+)
 
 type ec2PropagatingVGW struct {
 	Gateway string `xml:"gatewayId"`
@@ -75,6 +81,9 @@ func changeGatewayRoute(ctx context.Context, tx *sql.Tx, region string, table EC
 	if err != nil {
 		return false, err
 	}
+	if !found && ec2TransitGatewayID.MatchString(q.gateway) {
+		return false, ec2Invalid("InvalidTransitGatewayID.NotFound", "The transit gateway '"+q.gateway+"' does not exist, or has no attachment to the VPC of the route table.")
+	}
 	if !found {
 		return false, ec2Invalid("InvalidGatewayID.NotFound", "The gateway ID '"+q.gateway+"' does not exist.")
 	}
@@ -105,6 +114,9 @@ func addGatewayRoutes(tx *sql.Tx, region string, byTable map[string][]ec2RouteRe
 			}
 		}
 		read := ec2RouteRead{CIDR: route.Destination, Gateway: route.Gateway, Origin: "CreateRoute", State: states[target]}
+		if ec2TransitGatewayID.MatchString(route.Gateway) {
+			read.Gateway, read.TransitGateway = "", route.Gateway
+		}
 		byTable[route.RouteTable] = append(byTable[route.RouteTable], read)
 	}
 	return nil
@@ -122,6 +134,61 @@ func releaseVPCGateways(tx *sql.Tx, vpc EC2NetworkResource) error {
 		return ec2Invalid("DependencyViolation", "The vpc '"+vpc.ID+"' has dependencies and cannot be deleted: "+gateway+" is attached to it.")
 	}
 	return catalog.ForgetEC2RouteTable(tx, vpc.Region, vpc.MainRouteTableID)
+}
+
+// keepAttachedSubnet refuses to delete a subnet that a transit gateway
+// attachment uses.
+func keepAttachedSubnet(tx *sql.Tx, region, subnet string) error {
+	attachment, err := catalog.EC2SubnetAttachment(tx, region, subnet)
+	if err == nil && attachment != "" {
+		err = ec2Invalid("DependencyViolation", "The subnet '"+subnet+"' has dependencies and cannot be deleted: "+attachment+" uses it.")
+	}
+	return err
+}
+
+// LocalEC2RouteTables reads the route tables of a VPC in the catalog's
+// transaction, for its answer about where an address is sent.
+func LocalEC2RouteTables(ctx context.Context, tx *sql.Tx, region, vpc string) ([]catalog.EC2RouteTable, error) {
+	stored, err := describeEC2RouteTablesInSnapshot(ctx, tx, region)
+	if err != nil {
+		return nil, err
+	}
+	var tables []catalog.EC2RouteTable
+	for _, item := range stored {
+		if item.VPC != vpc {
+			continue
+		}
+		table := catalog.EC2RouteTable{ID: item.ID}
+		for _, association := range item.Associations {
+			table.Main = table.Main || association.Main
+			if association.Subnet != "" {
+				table.Subnets = append(table.Subnets, association.Subnet)
+			}
+		}
+		for _, route := range item.Routes {
+			destination, err := netip.ParsePrefix(route.CIDR)
+			if err != nil {
+				return nil, err
+			}
+			table.Routes = append(table.Routes, catalog.EC2Route{Destination: destination, Target: cmp.Or(route.TransitGateway, route.Gateway), State: route.State})
+		}
+		tables = append(tables, table)
+	}
+	return tables, nil
+}
+
+// serveEC2Question answers a local question about EC2 state, which is a GET
+// outside the EC2 API. It reports whether the request is one.
+func (g *Gateway) serveEC2Question(w http.ResponseWriter, r *http.Request) bool {
+	if !strings.HasPrefix(r.URL.Path, "/_") || g.CatalogOwns == nil || !g.CatalogOwns(r) {
+		return false
+	}
+	if _, scoped := r.Context().Value(consoleInstanceBoundaryKey{}).(consoleInstanceBoundary); scoped {
+		ec2Error(w, "UnauthorizedOperation", "This console session is limited to its own instance.", http.StatusForbidden)
+		return true
+	}
+	g.Catalog.ServeHTTP(w, r)
+	return true
 }
 
 func sortEC2Routes(routes []ec2RouteRead) {

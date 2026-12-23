@@ -40,7 +40,7 @@ AWS makes two pre-shared keys for a connection and returns them in `CustomerGate
 ## Not available
 
 - Tunnels, their options, status and replacement, BGP sessions and learned routes, logs, certificates, accelerated, IPv6 and private-address connections. Changing a connection (`ModifyVpnConnection` and the other `Modify` operations) and `GetVpnConnectionDeviceSampleConfiguration` return `UnsupportedOperation`.
-- A connection without a virtual private gateway, also one to a transit gateway.
+- A connection without a virtual private gateway, also one to a [transit gateway](aws-transit-gateway.md).
 - VPCs and route tables of a CloudFormation stack, and the `AWS::EC2::VPNGateway` family of resource types: the stack would meet a dependency that it does not know.
 - The state `deleted`. AWS lists a deleted connection for a while; here it is gone at once, so a waiter for the deletion must accept `InvalidVpnConnectionID.NotFound`.
 - [AWS Client VPN](https://docs.aws.amazon.com/vpn/latest/clientvpn-admin/what-is.html), and a link to [AWS Direct Connect](aws-direct-connect.md).

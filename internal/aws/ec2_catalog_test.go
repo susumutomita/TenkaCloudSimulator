@@ -31,7 +31,7 @@ func ec2CatalogGateway(t *testing.T, policy string) (*Gateway, func(principal st
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine, err := catalog.New(db.Database(), catalog.Config{Regions: Regions, Account: "000000000000", DefaultPrincipal: core.Administrator, Authorize: identities.DecisionContext},
+	engine, err := catalog.New(db.Database(), catalog.Config{Regions: Regions, Account: "000000000000", DefaultPrincipal: core.Administrator, Authorize: identities.DecisionContext, EC2RouteTables: LocalEC2RouteTables},
 		slices.DeleteFunc(catalog.Services(), func(s *catalog.Service) bool { return s.Model != "ec2" }))
 	if err != nil {
 		t.Fatal(err)

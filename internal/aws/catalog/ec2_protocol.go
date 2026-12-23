@@ -178,7 +178,7 @@ func (q *request) ec2Execute() (map[string]any, error) {
 		}
 	}
 	if filters, sent := q.input["Filters"].([]any); sent && len(q.op.Filters) > 0 {
-		if err := q.ec2ParseFilters(filters); err != nil {
+		if err := q.ec2ParseFilters(filters, q.op.Filters); err != nil {
 			return nil, err
 		}
 	}
@@ -236,15 +236,16 @@ func ec2Tag(key, value string) error {
 // ec2Filter is one Filter of a Describe request: a resource is selected when
 // any of its values matches any pattern.
 type ec2Filter struct {
-	name     string
-	patterns []*regexp.Regexp
+	name, path string
+	patterns   []*regexp.Regexp
 }
 
-// ec2ParseFilters checks the filters of a list request. An EC2 operation
-// declares in Op.Filters the filter names it evaluates and the stored member
-// that each one reads; tag:<key> and tag-key read the tags.
+// ec2ParseFilters checks the filters of a list request against the filter names
+// that the operation evaluates, each with the stored member that it reads. A
+// Describe operation declares them in Op.Filters; tag:<key> and tag-key read
+// the tags.
 // https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/Using_Filtering.html
-func (q *request) ec2ParseFilters(filters []any) error {
+func (q *request) ec2ParseFilters(filters []any, paths map[string]string) error {
 	if len(filters) > ec2FilterLimit {
 		return &fault{kind: "limit", code: "FilterLimitExceeded", message: fmt.Sprintf("At most %d filters are supported.", ec2FilterLimit)}
 	}
@@ -252,13 +253,14 @@ func (q *request) ec2ParseFilters(filters []any) error {
 		filter, _ := item.(map[string]any)
 		name, _ := filter["Name"].(string)
 		values, _ := filter["Values"].([]any)
-		if _, known := q.op.Filters[name]; !known && name != "tag-key" && (!strings.HasPrefix(name, "tag:") || name == "tag:") {
-			return invalid("The filter '%s' is invalid or is not evaluated by the simulator; use %s, tag-key or tag:<key>.", clip(name), strings.Join(slices.Sorted(maps.Keys(q.op.Filters)), ", "))
+		path, known := paths[name]
+		if !known && name != "tag-key" && (!strings.HasPrefix(name, "tag:") || name == "tag:") {
+			return invalid("The filter '%s' is invalid or is not evaluated by the simulator; use %s, tag-key or tag:<key>.", clip(name), strings.Join(slices.Sorted(maps.Keys(paths)), ", "))
 		}
 		if len(values) == 0 || len(values) > ec2FilterLimit {
 			return invalid("The filter '%s' needs 1 to %d values.", clip(name), ec2FilterLimit)
 		}
-		parsed := ec2Filter{name: name}
+		parsed := ec2Filter{name: name, path: path}
 		for _, value := range values {
 			text, _ := value.(string)
 			if strings.Contains(text, `\`) {
@@ -286,7 +288,7 @@ func (q *request) ec2Selects(r row) bool {
 		} else if filter.name == "tag-key" {
 			facts = slices.Collect(maps.Keys(r.Tags))
 		} else {
-			for _, value := range refItems(r.Document, q.op.Filters[filter.name]) {
+			for _, value := range refItems(r.Document, filter.path) {
 				facts = append(facts, fmt.Sprint(value))
 			}
 		}

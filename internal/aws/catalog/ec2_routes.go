@@ -3,6 +3,7 @@ package catalog
 import (
 	"database/sql"
 	"errors"
+	"strings"
 )
 
 // Routes of native VPC route tables whose target is a gateway of this catalog,
@@ -84,8 +85,13 @@ func ForgetEC2RouteTable(tx *sql.Tx, region, routeTable string) error {
 }
 
 // EC2GatewayServes reports whether a gateway exists and is attached to the VPC,
-// as a route to it needs.
+// as a route to it needs. For a VPC, a transit gateway exists only through its
+// attachment, as in the errors of AWS.
 func EC2GatewayServes(db querier, region, gateway, vpc string) (exists, attached bool, err error) {
+	if strings.HasPrefix(gateway, "tgw-") {
+		_, attached, err = transitVPCAttachment(db, region, gateway, vpc)
+		return attached, attached, err
+	}
 	found, err := findBy(db, ec2Model, region, vpnGatewayKind, "", gateway, "id")
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, false, nil
@@ -93,8 +99,14 @@ func EC2GatewayServes(db querier, region, gateway, vpc string) (exists, attached
 	return err == nil, err == nil && vpnGatewayVPC(found) == vpc, err
 }
 
-// EC2GatewayUses names the gateway that is attached to a VPC, or "". The native
-// EC2 store refuses to delete a VPC that has one.
+// EC2GatewayUses names the virtual private gateway or the transit gateway
+// attachment of a VPC, or "". The native EC2 store refuses to delete a VPC that
+// has one.
 func EC2GatewayUses(db querier, region, vpc string) (string, error) {
-	return attachedVPNGateway(db, region, vpc)
+	gateway, err := attachedVPNGateway(db, region, vpc)
+	if err != nil || gateway != "" {
+		return gateway, err
+	}
+	attachment, _, err := transitVPCAttachment(db, region, "", vpc)
+	return attachment.ID, err
 }

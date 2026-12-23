@@ -6751,6 +6751,8 @@
         "internal/aws/catalog/verified_access.go",
         "internal/aws/ec2_catalog.go",
         "internal/aws/catalog/ec2_routes.go",
+        "internal/aws/catalog/transit_gateway.go",
+        "internal/aws/catalog/transit_gateway_routes.go",
         "internal/aws/catalog/vpn.go",
         "internal/aws/ec2_gateway_routes.go"
       ],

@@ -303,6 +303,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.HealthEvents = options.HealthEvents
 	catalogConfig.TrustedAdvisor = options.TrustedAdvisor
 	catalogConfig.TrustedAdvisorFacts = aws.LocalTrustedAdvisorFacts
+	catalogConfig.EC2RouteTables = aws.LocalEC2RouteTables
 	catalogConfig.ComputeOptimizer = options.ComputeOptimizer
 	catalogConfig.Artifact = options.Artifact
 	catalogConfig.GroundStation = options.GroundStation

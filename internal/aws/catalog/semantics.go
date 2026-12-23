@@ -2626,7 +2626,11 @@ func (q *request) listOutput(page []row, parent *row, outputToken, next string) 
 		switch {
 		case element == res.Shape || element == res.Summary || element == q.op.Element:
 			for _, r := range page {
-				if value, ok := enc.project(element, q.responseDocument(res, r, element), 0); ok {
+				document := q.responseDocument(res, r, element)
+				if q.op.Answer != nil {
+					document = q.op.Answer(q, r)
+				}
+				if value, ok := enc.project(element, document, 0); ok {
 					items = append(items, value)
 				}
 			}

@@ -158,7 +158,7 @@ function routePageMembers(node,name,max) {
 }
 
 const whole=(pattern,text)=>pattern.exec(text)?.[0]===text;
-const vpnGatewayId=/^vgw-[0-9a-f]{17}$/;
+const vpnGatewayId=/^vgw-[0-9a-f]{17}$/,transitGatewayId=/^tgw-[0-9a-f]{17}$/;
 function distinct(set,id) {
   if (set.has(id)) invalid();
   set.add(id);
@@ -173,13 +173,16 @@ export function parseEC2RouteTableWireRow(item) {
   let previous=null, gatewayForTable='', localRoute=null;
   const routes=[],gatewayRoutes=[];
   for (const route of routePageMembers(item,'routeSet',nativeIPv4RouteLimit+1)) {
-    routePageFields(route,['destinationCidrBlock','gatewayId','origin','state']);
-    const cidr=routePageValue(route,'destinationCidrBlock',true),gateway=routePageValue(route,'gatewayId',true);
+    routePageFields(route,['destinationCidrBlock','gatewayId','transitGatewayId','origin','state']);
+    const transit=!!one(route,'transitGatewayId',false);
+    const cidr=routePageValue(route,'destinationCidrBlock',true),gateway=routePageValue(route,transit?'transitGatewayId':'gatewayId',true);
+    if (transit&&(one(route,'gatewayId',false)||!whole(transitGatewayId,gateway))) invalid();
     const prefix=ec2IPv4Prefix(cidr),origin=routePageValue(route,'origin',true),state=routePageValue(route,'state',true);
     if (!prefix||prefix.masked!==cidr||previous&&compareIPv4RoutePrefixes(previous,prefix)>=0) invalid();
     previous=prefix;
-    // A route to a virtual private gateway is shown, but only the API changes it.
-    if (whole(vpnGatewayId,gateway)) {
+    // A route to a virtual private or transit gateway is shown, but only the API
+    // changes it.
+    if (transit||whole(vpnGatewayId,gateway)) {
       if (origin!=='CreateRoute'||state!=='active'&&state!=='blackhole') invalid();
       gatewayRoutes.push({cidr,gateway,state});
       continue;

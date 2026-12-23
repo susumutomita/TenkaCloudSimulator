@@ -42,10 +42,11 @@ type ec2RouteTableRead struct {
 	Propagating  []ec2PropagatingVGW       `xml:"propagatingVgwSet>item"`
 }
 type ec2RouteRead struct {
-	CIDR    string `xml:"destinationCidrBlock"`
-	Gateway string `xml:"gatewayId"`
-	Origin  string `xml:"origin"`
-	State   string `xml:"state"`
+	CIDR           string `xml:"destinationCidrBlock"`
+	Gateway        string `xml:"gatewayId,omitempty"`
+	TransitGateway string `xml:"transitGatewayId,omitempty"`
+	Origin         string `xml:"origin"`
+	State          string `xml:"state"`
 }
 type ec2RouteAssociationRead struct {
 	ID     string                           `xml:"routeTableAssociationId"`

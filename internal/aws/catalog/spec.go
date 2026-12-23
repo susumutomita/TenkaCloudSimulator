@@ -217,8 +217,9 @@ type Op struct {
 	// Type sent beside the name).
 	Match []string
 	// Answer returns the output members of an update that reports the change
-	// instead of the resource (the attachment that EC2 AttachVpnGateway makes).
-	// It gets the row as stored; the engine projects the members.
+	// instead of the resource (the attachment that EC2 AttachVpnGateway makes),
+	// or the members of one Element of a list. It gets the row as stored; the
+	// engine projects the members.
 	Answer func(q *request, r row) map[string]any
 	// BodyLimit replaces the catalog request bound, in bytes, for an operation
 	// whose official input payload is a streaming blob (for example an

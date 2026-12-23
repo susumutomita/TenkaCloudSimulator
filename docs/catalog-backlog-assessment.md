@@ -437,6 +437,7 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 - AWS-owned or real work, unbound: Get* cost and usage, forecasts, recommendations, anomalies, cost allocation tags, commitment and Savings Plans analyses.
 
 ### #291 AWS Transit Gateway — B
+- VPC attachments, route tables and routes are served since this assessment: see [AWS Transit Gateway](aws-transit-gateway.md).
 - Model ec2 (protocol ec2, signing ec2). Native ec2 handlers do not serve any TGW action.
 - Config surface: TransitGateway, TransitGatewayRouteTable, TransitGatewayVpcAttachment, PeeringAttachment, PrefixListReference, static routes (CreateTransitGatewayRoute, ReplaceTransitGatewayRoute), association/propagation, multicast domains, policy tables and metering policies. No packet forwarding is implied.
 - Missing features: the EC2 protocol, per-Action claiming next to native handlers, references to VPCs and subnets owned by the native network actor, and attachment and propagation as edges between resources (Associate/Enable/Disable...). AcceptTransitGateway*/Reject* depend on cross-account state. SearchTransitGatewayRoutes and ExportTransitGatewayRoutes need a route evaluation.

@@ -56,6 +56,9 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if r.Header.Get("X-Amz-Security-Token") == "" && g.serveEC2Question(w, r) {
+		return
+	}
 	if r.Method != "POST" || r.URL.Path != "/" || r.URL.RawQuery != "" || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") || r.Header.Get("X-Amz-Target") != "" {
 		fail("InvalidRequest", "Use POST Query/XML on /.", 400)
 		return
