@@ -402,7 +402,8 @@ func (e *functionEgress) serve(region, queue string) {
 				continue
 			}
 			// A container image may call other functions. Its own function would
-			// hold a slot that they need, so events of images have their own.
+			// hold a slot that they need, so events of images have their own. There
+			// are more than events, so the ones that run can ask for their answers.
 			slot, taken := slots, false
 			if target, err := url.Parse(request.URL); err == nil && e.images != nil && target.Hostname() == provision.ImageHost {
 				select {
@@ -611,7 +612,7 @@ func (e *functionEgress) send(ctx context.Context, region string, caller roleCal
 	}
 	if e.images != nil && target.Hostname() == provision.ImageHost {
 		if request.crowded {
-			return refusedReply("failed", "%d events of container images wait already", cap(e.images.slots))
+			return refusedReply("failed", "%d requests for container images wait already", cap(e.images.slots))
 		}
 		return e.images.serve(ctx, region, caller, request, target.Path)
 	}

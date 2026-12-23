@@ -1,7 +1,7 @@
 """AWS Payment Cryptography through the real binary and boto3: keys, aliases,
 cryptographic requests, a participant policy, a restart and cleanup.
 
-Run by hand; no CI step runs it:
+The service-scripts job of a manual CI run starts it. By hand:
     SIMULATOR_BINARY=dist/tenkacloud-simulator python -B test/e2e/payment_cryptography_keys.py
 No AWS account, credentials or network.
 """
@@ -9,6 +9,7 @@ import tempfile
 
 from botocore.exceptions import ClientError
 from aws_catalog import Team
+from scalar_reference import Reference
 
 SYMMETRIC = {'Encrypt': True, 'Decrypt': True, 'Wrap': True, 'Unwrap': True}
 BLOCK_1, BLOCK_2 = '00112233445566778899AABBCCDDEEFF', '0F1E2D3C4B5A69788796A5B4C3D2E1F0'
@@ -81,6 +82,14 @@ def main():
             failed = refused('VerificationFailedException', 400, data.verify_card_validation_data, **card,
                              VerificationAttributes={'CardVerificationValue2': {'CardExpiryDate': '0127'}}, ValidationData=wrong)
             assert failed['Reason'] == 'INVALID_VALIDATION_DATA', failed
+
+            # The API reference reads the same key and encrypts to the same text.
+            with Reference(team) as reference:
+                seen = reference.target('payment-cryptography', 'GetKey', {'KeyIdentifier': 'alias/e2e-dek'})['Key']
+                assert (seen['KeyArn'], seen['KeyCheckValue'], seen['KeyState']) == (dek['KeyArn'], dek['KeyCheckValue'], 'CREATE_COMPLETE'), seen
+                sent = reference.rest('payment-cryptography-data', 'EncryptData', 'POST', '/keys/{KeyIdentifier}/encrypt', {'KeyIdentifier': dek['KeyArn']},
+                                      {'PlainText': BLOCK_1, 'EncryptionAttributes': {'Symmetric': {'Mode': 'ECB'}}})
+                assert sent['CipherText'] == first, sent
 
             # A participant allowed to encrypt through the alias and its key only.
             team.control('PUT', '/_simulator/v1/iam/principals/pc-clerk/policy', {'Version': '2012-10-17', 'Statement': [

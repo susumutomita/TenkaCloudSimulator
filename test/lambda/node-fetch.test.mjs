@@ -173,6 +173,29 @@ test("fetch stops when its signal aborts as an answer ends", async () => {
   }
 });
 
+// Node.js sends while it reads. If it has a connection, it reads on after the
+// abort. The layer connects after the last byte, so it can stop.
+test("fetch reads no more of a request body once its signal has aborted", async () => {
+  const controller = new AbortController();
+  let pulls = 0, cancelled = false;
+  const body = new ReadableStream({
+    async pull(stream) {
+      if (++pulls === 3) controller.abort(new RangeError("why"));
+      await new Promise(resolve => setTimeout(resolve, 1));
+      if (pulls < 50) stream.enqueue(new Uint8Array(1)); else stream.close();
+    },
+    cancel() { cancelled = true; },
+  }, {highWaterMark: 0});
+  await assert.rejects(fetch("http://127.0.0.1:1", {method: "POST", body, duplex: "half", signal: controller.signal}), {name: "RangeError", message: "why"});
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual([pulls, cancelled], [3, false]);
+  // A source that fails to cancel changes nothing.
+  const broken = new ReadableStream({cancel() { cancelled = true; throw new Error("broken"); }});
+  await assert.rejects(fetch("http://127.0.0.1:1", {method: "POST", body: broken, duplex: "half", signal: controller.signal}), {name: "RangeError", message: "why"});
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(cancelled, true);
+});
+
 test("fetch sends no request after its signal has aborted, and tells the length of an empty body", async () => {
   const seen = [];
   const server = http.createServer((request, response) => response.end("x"));

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "fc5d2768c3c19071ef5d9b8fffb3320f7198b954",
+  "base_sha": "fbb4ae47ee03201ef69a3391608cfb6992888699",
   "changes": [
     {
       "path": "README.md",
@@ -103,7 +103,7 @@
     },
     {
       "path": "docs/aws-codebuild.md",
-      "sha256": "8f83e63a513fdf132c0b0adc118895a251c76b87b2c768eb47996cedcfacc56d",
+      "sha256": "73f160c7b948702a810488680f4efb7596cd5ed38210e0015788eaae2be64153",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -384,7 +384,7 @@
     },
     {
       "path": "internal/aws/function_containers.go",
-      "sha256": "9b327911aa39894eb5f0ac1618e24129acfba8c4178e5d07a494940199c41064",
+      "sha256": "e6f2fcf557fad9edca8331fdaaedea6545beb904595b9e87b94c3d91d7e2c609",
       "disposition": "modeled",
       "reason": "Takes a prepared agent image if the operator names none.",
       "models": [
@@ -410,7 +410,7 @@
     },
     {
       "path": "internal/aws/function_containers_test.go",
-      "sha256": "ab9537d7927ecb4c56e0d0f54429601e4ded18a5e2b5c0abc183d3313b7c8488",
+      "sha256": "7f77054841436b0f6d9710cb4a14a0dccfc0f26368a6887384e40559985a66c5",
       "disposition": "modeled",
       "reason": "Exercises a container with a network and a local Entra directory, and waits for the end of an event before it takes every place.",
       "models": [
@@ -436,7 +436,7 @@
     },
     {
       "path": "internal/aws/function_egress.go",
-      "sha256": "eb2ab0d6ea889e857f8bd117307101a00d67d11caa5029676a4fabc97a3c5c67",
+      "sha256": "7c9ccaee7e966b348ebcac2d21b5dd1aab9af3222a67fe27862ac29ea316d01b",
       "disposition": "modeled",
       "reason": "Accepts the local Entra directory as the destination of a selected host.",
       "models": [

@@ -1,7 +1,7 @@
 """Drive the cluster lifecycle of Amazon DocumentDB and Amazon Neptune Database through
 the boto3 docdb and neptune clients. Both send the same RDS actions.
 
-Run by hand (no CI step runs it): catalog_fixtures/docdb.json, rds.json and neptune.json are the
+The service-scripts job of a manual CI run starts it. catalog_fixtures/docdb.json, rds.json and neptune.json are the
 fixture lifecycles. This script adds two teams with separate processes,
 databases and tokens, a participant whose identity policy is evaluated before
 any change, a restart while a cluster is stopping, instance membership, a
@@ -14,6 +14,8 @@ import urllib.error
 import urllib.request
 
 from aws_catalog import Team, refused
+from aws_catalog_console import expect_record
+from scalar_reference import Reference
 
 
 def wait_for(read, path, want):
@@ -58,6 +60,13 @@ def lifecycle(engine):
             cluster_status(rds, 'orders', 'available')
             members = rds.describe_db_clusters(DBClusterIdentifier='orders')['DBClusters'][0]['DBClusterMembers']
             assert [(m['DBInstanceIdentifier'], m['IsClusterWriter']) for m in members] == [('orders-1', True), ('orders-2', False)], members
+
+            # The API reference and the console read the same cluster.
+            with Reference(a) as reference:
+                [seen] = reference.query('rds', 'DescribeDBClusters', '2014-10-31').findall('DescribeDBClustersResult/DBClusters/DBCluster')
+                assert (seen.findtext('DBClusterIdentifier'), seen.findtext('Engine'), seen.findtext('Status')) == ('orders', engine, 'available'), seen
+                with reference.console('Amazon Relational Database Service') as page:
+                    expect_record(page, {'Identifier': 'orders', 'Status': 'available', 'Instances': 'orders-1, orders-2'})
 
             # Team B has its own process, database and token authority.
             other = b.client(engine)
