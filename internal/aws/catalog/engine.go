@@ -1140,6 +1140,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 				return nil, fmt.Errorf("catalog %s operation %s matches missing input member %s", spec.Model, op.Name, member)
 			}
 		}
+		if op.Guard != nil && (op.Handle != nil || singleton || op.Kind != Read && op.Kind != Update && op.Kind != Delete) {
+			return nil, fmt.Errorf("catalog %s operation %s guards a resource it does not look up", spec.Model, op.Name)
+		}
 		if err := bindToken(spec, op, input); err != nil {
 			return nil, fmt.Errorf("catalog %s operation %s: %w", spec.Model, op.Name, err)
 		}

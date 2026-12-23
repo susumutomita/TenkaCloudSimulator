@@ -856,6 +856,11 @@ func (q *request) lookup() (row, *row, error) {
 	if err := q.authorizeTarget(target, parent); err != nil {
 		return row{}, nil, err
 	}
+	if q.op.Guard != nil {
+		if err := q.op.Guard(q, found, parent); err != nil {
+			return row{}, nil, err
+		}
+	}
 	return pcsEffective(found, q.now()), parent, nil
 }
 
@@ -1392,6 +1397,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		return nil, err
 	}
 	if err := q.auroraCreating(tx, r); err != nil {
+		return nil, err
+	}
+	if err := q.lakeFormationCreating(tx, r, parent); err != nil {
 		return nil, err
 	}
 	if r.Service == sbModel && r.Kind == "networkSettings" {

@@ -52,6 +52,10 @@ type Op struct {
 	// a copy of the document as it was stored and the new document, and merges
 	// nested members the request did not mention back into the new one.
 	Patch func(previous, document map[string]any) error
+	// Guard refuses a caller IAM already authorized, by permissions another
+	// service keeps on the resource. It runs on the row a Read, Update or
+	// Delete resolved, before anything about it is disclosed or changed.
+	Guard func(q *request, target row, parent *row) error
 	// Action is the documented IAM action when it differs from the
 	// operation name (for example budgets:ModifyBudget for CreateBudget).
 	Action    string

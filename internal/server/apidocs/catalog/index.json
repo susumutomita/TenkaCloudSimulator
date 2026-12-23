@@ -814,7 +814,7 @@
  {
   "model": "lakeformation",
   "official": 60,
-  "operations": 16,
+  "operations": 19,
   "protocol": "rest-json",
   "title": "AWS Lake Formation"
  },
