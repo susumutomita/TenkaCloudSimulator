@@ -32,7 +32,8 @@ var (
 // fsxVolumeName is a name that a VolumePath can hold.
 var fsxVolumeName = regexp.MustCompile(`^[A-Za-z0-9_.:-]*[A-Za-z0-9_:-][A-Za-z0-9_.:-]*$`)
 
-// fsxGeneration holds the documented bounds of a Single-AZ generation.
+// fsxGeneration holds the documented bounds of a Single-AZ generation: the
+// throughput capacities and the most SSD IOPS of a file system.
 type fsxGeneration struct {
 	throughput []float64
 	iops       float64
@@ -84,11 +85,11 @@ func fsxOpenZFS(input map[string]any) error {
 		return Failure("BadRequest", fmt.Sprintf("ThroughputCapacity of this deployment type must be one of %v.", generation.throughput))
 	case (disk["Mode"] == "USER_PROVISIONED") != provisioned:
 		return Failure("BadRequest", "DiskIopsConfiguration needs Iops with Mode USER_PROVISIONED, and only then.")
-	case provisioned && (iops < 3*capacity || iops > generation.iops):
-		return Failure("BadRequest", fmt.Sprintf("Iops must be from 3 per GiB of StorageCapacity to %.0f.", generation.iops))
+	case provisioned && (iops < 3*capacity || iops > min(1000*capacity, generation.iops)):
+		return Failure("BadRequest", fmt.Sprintf("Iops must be from 3 to 1000 per GiB of StorageCapacity, and at most %.0f.", generation.iops))
 	}
 	if !provisioned {
-		zfs["DiskIopsConfiguration"] = map[string]any{"Mode": "AUTOMATIC", "Iops": int64(3 * capacity)}
+		zfs["DiskIopsConfiguration"] = map[string]any{"Mode": "AUTOMATIC", "Iops": int64(min(3*capacity, generation.iops))}
 	}
 	fsxDefaults(input, map[string]any{"NetworkType": "IPV4"})
 	fsxDefaults(zfs, map[string]any{"AutomaticBackupRetentionDays": int64(30), "CopyTagsToBackups": false, "CopyTagsToVolumes": false,
@@ -200,7 +201,7 @@ func fsxNewVolume(q *request, tx *sql.Tx, r *row) error {
 
 // fsxPlaceVolume puts a new or changed volume below its parent volume. It
 // refuses a name that a volume beside it has and sizes that do not fit in the
-// parent volume or around the child volumes, and derives the path, also of the
+// file system with those of the other volumes, and derives the path, also of the
 // volumes below a renamed one.
 func fsxPlaceVolume(_ *request, tx *sql.Tx, r *row) error {
 	zfs := r.Document["OpenZFSConfiguration"].(map[string]any)
@@ -226,32 +227,29 @@ func fsxPlaceVolume(_ *request, tx *sql.Tx, r *row) error {
 	if err != nil {
 		return err
 	}
-	var parent map[string]any
-	beside, below := []map[string]any{zfs}, []map[string]any{}
+	var parent *row
+	below := map[any][]row{above: {*r}}
 	for _, volume := range volumes {
-		settings := volume.Document["OpenZFSConfiguration"].(map[string]any)
-		switch {
-		case volume.ID == above:
-			parent = settings
-		case settings["ParentVolumeId"] == r.ID:
-			below = append(below, settings)
-		case volume.ID != r.ID && settings["ParentVolumeId"] == above:
-			if volume.Document["Name"] == name {
-				return Failure("BadRequest", "The parent volume already has a volume with this name.")
-			}
-			beside = append(beside, settings)
+		if volume.ID == r.ID {
+			continue
 		}
+		if volume.ID == above {
+			parent = &volume
+		}
+		over := lookupPath(volume.Document, "OpenZFSConfiguration.ParentVolumeId")
+		if over == above && volume.Document["Name"] == name {
+			return Failure("BadRequest", "The parent volume already has a volume with this name.")
+		}
+		below[over] = append(below[over], volume)
 	}
 	if parent == nil {
 		return &fault{kind: "missing", code: "VolumeNotFound", message: fmt.Sprintf("The volume %v does not exist.", above)}
 	}
-	if err := fsxFit(system, parent, beside); err != nil {
+	// Only the root volume has no parent volume.
+	if _, err := fsxTaken(below[nil], below, system.Document["StorageCapacity"]); err != nil {
 		return err
 	}
-	if err := fsxFit(system, zfs, below); err != nil {
-		return err
-	}
-	before, path := zfs["VolumePath"], fmt.Sprint(parent["VolumePath"], "/", name)
+	before, path := zfs["VolumePath"], fsxPath(*parent)+"/"+name
 	longest := len(path)
 	zfs["VolumePath"] = path
 	for _, volume := range volumes {
@@ -271,25 +269,30 @@ func fsxPlaceVolume(_ *request, tx *sql.Tx, r *row) error {
 	return nil
 }
 
-// fsxFit checks the sizes of all child volumes of one volume against it.
-func fsxFit(system row, parent map[string]any, children []map[string]any) error {
-	available, _ := Number(system.Document["StorageCapacity"])
-	limit, limited := Number(parent["StorageCapacityQuotaGiB"])
-	if limited {
-		available = min(available, limit)
-	}
-	for _, child := range children {
-		quota, _ := Number(child["StorageCapacityQuotaGiB"])
-		reservation, _ := Number(child["StorageCapacityReservationGiB"])
-		available -= reservation
-		if limited && quota > limit {
-			return Failure("BadRequest", "StorageCapacityQuotaGiB cannot be larger than the quota of the parent volume.")
+// fsxTaken returns the storage that volumes take together from what is above
+// them, a volume with the given quota or the file system. A volume takes its
+// reservation or, if that is more, what the volumes below it take: a
+// reservation of OpenZFS includes the descendants. So every quota on the way up
+// and the file system hold all reservations below them.
+func fsxTaken(volumes []row, below map[any][]row, quota any) (float64, error) {
+	limit, limited := Number(quota)
+	taken := 0.0
+	for _, volume := range volumes {
+		own := lookupPath(volume.Document, "OpenZFSConfiguration.StorageCapacityQuotaGiB")
+		if size, _ := Number(own); limited && size > limit {
+			return 0, Failure("BadRequest", "StorageCapacityQuotaGiB cannot be larger than the quota of the parent volume.")
 		}
+		under, err := fsxTaken(below[volume.ID], below, own)
+		if err != nil {
+			return 0, err
+		}
+		reservation, _ := Number(lookupPath(volume.Document, "OpenZFSConfiguration.StorageCapacityReservationGiB"))
+		taken += max(reservation, under)
 	}
-	if available < 0 {
-		return Failure("BadRequest", "StorageCapacityReservationGiB exceeds the storage that the parent volume has left to reserve.")
+	if limited && taken > limit {
+		return 0, Failure("BadRequest", "StorageCapacityReservationGiB exceeds the storage that the file system or a quota above the volume has left to reserve.")
 	}
-	return nil
+	return taken, nil
 }
 
 func fsxPath(volume row) string {

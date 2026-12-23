@@ -59,6 +59,7 @@ func TestFSxRecordsOpenZFSVolumesAndFailedBackups(t *testing.T) {
 	}
 	refused("CreateVolume", volume("outer", root, nil), 400, "BadRequest")
 	refused("CreateVolume", volume("large", root, map[string]any{"StorageCapacityReservationGiB": 35}), 400, "BadRequest")
+	refused("CreateVolume", volume("deep", str(inner["VolumeId"]), map[string]any{"StorageCapacityReservationGiB": 41}), 400, "BadRequest")
 	refused("CreateVolume", volume("lost", "fsvol-0123456789abcdef0", nil), 400, "VolumeNotFound")
 	refused("CreateVolume", map[string]any{"Name": "v", "VolumeType": "ONTAP", "OntapConfiguration": map[string]any{"StorageVirtualMachineId": "svm-0123456789abcdef0"}}, 400, "UnsupportedOperation")
 	resize := func(quota int) map[string]any {
@@ -122,4 +123,27 @@ func TestFSxRecordsOpenZFSVolumesAndFailedBackups(t *testing.T) {
 		t.Fatalf("deleted backup %v", gone)
 	}
 	refused("DescribeBackups", map[string]any{"BackupIds": []any{backup["BackupId"]}}, 400, "BackupNotFound")
+
+	// SSD IOPS stop at the maximum of the deployment type and at 1000 per GiB.
+	for _, c := range [][3]int{{524288, 0, 160000}, {64, 64001, 0}, {64, 160000, 0}, {64, 64000, 64000}} {
+		input := system(nil)
+		input["StorageCapacity"] = c[0]
+		if c[1] > 0 {
+			input["OpenZFSConfiguration"].(map[string]any)["DiskIopsConfiguration"] = map[string]any{"Mode": "USER_PROVISIONED", "Iops": c[1]}
+		}
+		answer := h.json1("fsx", "CreateFileSystem", input)
+		if iops := lookupPath(answer.body, "FileSystem.OpenZFSConfiguration.DiskIopsConfiguration.Iops"); (answer.status == 200) != (c[2] > 0) || c[2] > 0 && num(iops) != num(c[2]) {
+			t.Fatalf("SSD IOPS %v: %v", c, answer.body)
+		}
+		root = str(lookupPath(answer.body, "FileSystem.OpenZFSConfiguration.RootVolumeId"))
+	}
+
+	// Reservations in different branches share the 64 GiB of the last one.
+	reserved := map[string]any{"StorageCapacityReservationGiB": 64}
+	a := lookupPath(call("CreateVolume", volume("a", root, nil)), "Volume.VolumeId")
+	b := lookupPath(call("CreateVolume", volume("b", root, reserved)), "Volume.VolumeId")
+	refused("CreateVolume", volume("a1", str(a), reserved), 400, "BadRequest")
+	call("UpdateVolume", map[string]any{"VolumeId": b, "OpenZFSConfiguration": map[string]any{"StorageCapacityReservationGiB": -1}})
+	call("CreateVolume", volume("a1", str(a), reserved))
+	refused("UpdateVolume", map[string]any{"VolumeId": b, "OpenZFSConfiguration": map[string]any{"StorageCapacityReservationGiB": 1}}, 400, "BadRequest")
 }
