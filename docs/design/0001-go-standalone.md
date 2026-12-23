@@ -268,7 +268,7 @@ AWS Deadline Cloud は、ファーム、キュー、フリートを汎用カタ�
 
 Amazon Chime SDK は、meetings の会議と参加者、identity の AppInstanceUser、messaging のチャネルとメンバーシップをチームごとの SQLite の専用テーブルに保存する。メディアサーバーを持たないため、会議には MediaPlacement を返さず、参加者の JoinToken はランダムな値として保存するだけで受け付けるものはない。会議は DeleteMeeting でだけ終了し、参加者と JoinToken も同時に削除する。文字起こし、メッセージ、モデレーター、チャネルフローなどは HTTP 501 のままにする。参加者数は MeetingFeatures の MaxCount（既定 250、FHD/UHD では 25）、同時会議数は 250、チャネルのメンバーシップは 10,000、AppInstanceUser は 100,000 という公式の上限で拒否する。messaging の操作は x-amz-chime-bearer が同じアプリインスタンスの AppInstanceUser であることを要求し、IAM は bearer とチャネルの ARN に対して状態を読む前に評価する。RESTRICTED チャネルにメンバーを追加できるのはモデレーターだけという公式の規則を守り、作成者を唯一のモデレーターとする扱いはシミュレーターの選択として明記する。[仕様](../aws-chime-sdk.md)
 
-Amazon Polly は発音レキシコン（PutLexicon、GetLexicon、ListLexicons、DeleteLexicon）だけを、チームごとの SQLite の専用テーブルに保存する。PLS 文書は検証し、Alphabet、LanguageCode、LexemesCount、Size を保存時に導出する。音声エンジンを持たないため、SynthesizeSpeech、音声合成タスク、DescribeVoices は HTTP 501 で拒否し、音声の生成、S3 への書き込み、完了済みタスクの報告は行わない。[仕様](../aws-polly.md)
+Amazon Polly は発音レキシコン（PutLexicon、GetLexicon、ListLexicons、DeleteLexicon）を、チームごとの SQLite の専用テーブルに保存する。PLS 文書は検証し、Alphabet、LanguageCode、LexemesCount、Size を保存時に導出する。DescribeVoices は、固定したモデルが知る 100 の音声について、公式ガイドの表にある言語、性別、エンジンを参照データとして返す。エンジンはリージョンごとの提供範囲に従う。音声エンジンを持たないため、一覧の音声は発話できず、SynthesizeSpeech と音声合成タスクは HTTP 501 で拒否し、音声の生成、S3 への書き込み、完了済みタスクの報告は行わない。[仕様](../aws-polly.md)
 
 [AWS Security Hub](../aws-security-hub.md) は、Security Hub CSPM のハブ、3 つの標準とそのコントロールの有効・無効、メンバー記録、既定 product ARN のカスタム finding を Region ごとにチームの SQLite に保存する。BatchImportFindings は公式の ASFF 形状と文書化された規則で検証し、UpdatedAt が新しい場合だけ更新し、顧客が BatchUpdateFindings で変更した属性を上書きしない。finding は ACTIVE で 90 日、ARCHIVED で 30 日後に読み取り時の時計で失効する。セキュリティチェックの実行、他アカウントへの招待、EventBridge への送信、V2 操作は行わず、未対応の操作は 501 を返す。
 

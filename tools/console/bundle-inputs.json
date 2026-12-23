@@ -47115,12 +47115,12 @@
       "format": "esm"
     },
     "src/polly-lexicons.mjs": {
-      "bytes": 1798,
+      "bytes": 2841,
       "imports": [],
       "format": "esm"
     },
     "src/polly-lexicons.jsx": {
-      "bytes": 6313,
+      "bytes": 10491,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -47163,6 +47163,11 @@
           "original": "@cloudscape-design/components/input"
         },
         {
+          "path": "node_modules/@cloudscape-design/components/pagination/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/pagination"
+        },
+        {
           "path": "node_modules/@cloudscape-design/components/space-between/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/space-between"
@@ -47171,6 +47176,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/text-filter/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/text-filter"
         },
         {
           "path": "node_modules/@cloudscape-design/components/textarea/index.js",
@@ -59550,10 +59560,10 @@
           "bytesInOutput": 1453
         },
         "src/polly-lexicons.jsx": {
-          "bytesInOutput": 4633
+          "bytesInOutput": 8320
         },
         "src/polly-lexicons.mjs": {
-          "bytesInOutput": 833
+          "bytesInOutput": 1436
         },
         "src/guardduty-findings.jsx": {
           "bytesInOutput": 9489
@@ -60066,7 +60076,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5127916
+      "bytes": 5132206
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
