@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "07741f8f3ecfc7df55e411f3468990d32f9f6a49",
+  "base_sha": "04fee88a760fc67698687061e137e59742b30375",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "docs/cloudwatch-logs.md",
-      "sha256": "2ba80f939477ca5ec25b30343144527334003d86a5524977b6e8da95f58c5701",
+      "sha256": "9c01bdd520fafc5f930f68b9c58d8f8a88d3c2a077aede790bed4803f5e1d5ca",
       "disposition": "documentation",
       "reason": "Describes the pages, the time range and the text filter of the Logs view, and what is still missing.",
       "models": []
@@ -25,9 +25,9 @@
     },
     {
       "path": "internal/server/web/app.css",
-      "sha256": "d56db4aa2a71c995fe4e4f15447eb9e6fa126ab956e9270c54e99cbffdf70147",
+      "sha256": "c7e43059652c724544908ccd426d900d4113d15f0b5d9d0cab142fea4f31baeb",
       "disposition": "modeled",
-      "reason": "Rebuilt from the changed sources with the pinned build. The new Cloudscape date range picker adds its parts and styles. No other view changes.",
+      "reason": "Rebuilt from the changed sources with the pinned build. The new Cloudscape date range picker adds its parts and styles. The CloudWatch menu gets a Logs section with the item Log management. No other view changes.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -44,9 +44,9 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "3a37c18a3eb707e4c4bf1c31ebe975edabb14fcac049aeda266c25a19788920e",
+      "sha256": "1fba65cc53fb21f59354770fa01a85db31b6b37ce6648aa4a666237b89ca1e93",
       "disposition": "modeled",
-      "reason": "Rebuilt from the changed sources with the pinned build. The new Cloudscape date range picker adds its parts and styles. No other view changes. Requests, response checks and authority of the other views are unchanged.",
+      "reason": "Rebuilt from the changed sources with the pinned build. The new Cloudscape date range picker adds its parts and styles. The CloudWatch menu gets a Logs section with the item Log management. No other view changes. Requests, response checks and authority of the other views are unchanged.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -78,7 +78,7 @@
       "path": "test/console/cloudwatch-metrics.test.mjs",
       "sha256": "f4aabe268922d1f3245169bf22248381636849515216a4848cecf1972ca74b91",
       "disposition": "modeled",
-      "reason": "Expects the CloudWatch menu to offer a click to the Logs view before it changes the route.",
+      "reason": "Expects the breadcrumbs and the menu to offer a click to the Logs view before they change the route.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -95,9 +95,9 @@
     },
     {
       "path": "test/e2e/cloudwatch_logs_console.py",
-      "sha256": "0dda2e21b0b86076897c62468e54caa1cb7c728aa7d56c60f2d33c2a69d50c84",
+      "sha256": "2af859c7466bb69dd71d551503840beb890d033bb0d7be816bcca7495a52995f",
       "disposition": "test-support",
-      "reason": "Browser test only. Checks the breadcrumbs, also while a change is being saved, the group details, an open event, the text filter, and the bounds that a range sends on each page.",
+      "reason": "Browser test only. Checks the breadcrumbs, also in a new tab and while a change is being saved, the group details, an open event, the text filter, the keyboard focus, and the range: its bounds on each page, after a refresh, after new events and after a failed read.",
       "models": []
     },
     {
@@ -130,9 +130,9 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "fc6bd92c1acbbfbd4fa88f954fd0b4cd017fd4d9e29b09980c6ab4da43166aff",
+      "sha256": "61e554d99a5a4b54a1cf045cfe6efa0a15aac36e03d67d36cf7b5e60180bcc93",
       "disposition": "modeled",
-      "reason": "Rebuilt from the changed sources with the pinned build. The new Cloudscape date range picker adds its parts and styles. No other view changes.",
+      "reason": "Rebuilt from the changed sources with the pinned build. The new Cloudscape date range picker adds its parts and styles. The CloudWatch menu gets a Logs section with the item Log management. No other view changes.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -149,9 +149,9 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "74724bd426408fa0a2db8e694c5d30f518a0b564df7d0df953a5fbf94d2ea71a",
+      "sha256": "749f67f090f6f5840fd42b507c00970200b688ff54a9d4ccb18562140f0f16ef",
       "disposition": "modeled",
-      "reason": "Rebuilt from the changed sources with the pinned build. The new Cloudscape date range picker adds its parts and styles. No other view changes.",
+      "reason": "Rebuilt from the changed sources with the pinned build. The new Cloudscape date range picker adds its parts and styles. The CloudWatch menu gets a Logs section with the item Log management. No other view changes.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -168,16 +168,16 @@
     },
     {
       "path": "tools/console/src/cloudwatch-logs-range.mjs",
-      "sha256": "17fd0b3443a9f57c089116fc1e34712f98ae323f131b34c8e2c30c516ddd8bca",
+      "sha256": "3581d4dec7df3606cf01cf18202c59ed8ee55843eaac66bf88896793ab5d9d70",
       "disposition": "presentation",
       "reason": "Pure functions that turn a selected range into the startTime and endTime of GetLogEvents and refuse an invalid one.",
       "models": []
     },
     {
       "path": "tools/console/src/cloudwatch-logs.jsx",
-      "sha256": "a0e3eefc706b27a27a6ee64db2aee5889d1c75e0b5a2765dfe4d132ebd4b6573",
+      "sha256": "30db38251eefe61cf8276aae30cd46f90b26e384f371c375a21d086517b9833f",
       "disposition": "modeled",
-      "reason": "Reports its location to the shell and adds the group details, open rows, a text filter and a time range. Each read still takes a new epoch and drops a late reply. The bounds of a range are kept only when its reply is accepted, and the next page uses them. Writes and the read-only mode are unchanged.",
+      "reason": "Reports its location to the shell and adds the group details, open rows, a text filter and a time range. Each read still takes a new epoch and drops a late reply. The bounds of a range are kept only when its reply is accepted, and the next page uses them. A shown group is read again with its streams. Writes and the read-only mode are unchanged.",
       "models": [
         {
           "id": "CloudWatchLogsViewEpoch",
@@ -191,14 +191,14 @@
     },
     {
       "path": "tools/console/src/console.css",
-      "sha256": "904a29977293dd6d49706725e5009cef38ce6c43a31210a8e80a35bb7c4ac0ad",
+      "sha256": "789293cf921cab080d02e9904681b3aeb6e99489c9431216fe97988a4c498bae",
       "disposition": "presentation",
       "reason": "Styles an event message, on one line when its row is closed.",
       "models": []
     },
     {
       "path": "tools/console/src/main.jsx",
-      "sha256": "55dc6b4793b4d9d11201d61986cf292ec07ea87db032772d37d62e18d83b68a1",
+      "sha256": "08a66c5cc98435db603a577f588faa43c1b06430584a117967859515ce97cad6",
       "disposition": "modeled",
       "reason": "Shows the location of the Logs view in the breadcrumbs and hands a click on it back to the view, but not while a change is being saved. Other views, sessions and requests are unchanged.",
       "models": [
@@ -238,7 +238,7 @@
     },
     {
       "path": "tools/console/test/cloudwatch-logs-range.test.mjs",
-      "sha256": "e705ae78f45ec346ec1dbd46f15f2246ae6873ac0d41aca12781f40a11d8a772",
+      "sha256": "245b895025a697ab301920303bda63b0eb4df57d4346d8ac84f8ebfc62fd2ef1",
       "disposition": "presentation",
       "reason": "Tests the bounds of relative and absolute ranges and each refusal.",
       "models": []
