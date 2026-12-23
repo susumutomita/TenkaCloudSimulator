@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "bbbcd80abdbd7781a3005711aee63cb23739cd89",
+  "base_sha": "f1956caf7c9509c5efd16749174992fb90800be6",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "621160da3c88596597cadfa325962faa444265016ef0a24fc0a145994d408e96",
+      "sha256": "751e9e0929e65f780104ec053889be1ec9d86d2dc2717c7e8a010d086d409037",
       "disposition": "formal-infrastructure",
       "reason": "Runs three more checks: the Node.js, pkgutil and pydantic_core replacements for the AWS Emulator against the originals. No gate is removed or weakened.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "d811a8c4c2e4f4147f6a48e5e2eec5f006a6e0e0453af9f963288779baf7dc83",
+      "sha256": "225dddabbfb88dce2d8d104775b91b1cc2bb38f8e380f732b555af59915181ee",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -205,14 +205,14 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "faada5e0614767bf4f1c228e7eeb6b546f899781c2a86c84c5968c5ff41eded5",
+      "sha256": "1c902b89815982900842c5d5ed69933700e4795e33a533cc24ff88759cdb3f0c",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "eb5fd3de2551019ec62bfbe8fcf4f7373485c12797e7304b17825f42574f73b0",
+      "sha256": "ae718b4bec907f480c4348f719acb1c57f8431fed83dc3882df9405550a1b1c7",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -1067,7 +1067,7 @@
     },
     {
       "path": "internal/aws/emulator_resources.go",
-      "sha256": "bb4acd667b15b7fa7856cfdec9a27a626fa6efee103a5b2303340fff61c02aaa",
+      "sha256": "31230a280b8ae254d3e6fad42d33bcf5abdb6d5ecd5c8c4d47305757807cf504",
       "disposition": "modeled",
       "reason": "The lists of stacks and of user pools read under the lock that a change holds, for no longer than the time of a list, and answer after they have released it. A stack without both parts, or whose creation has no answer, is INCOMPLETE. A list ends with an error if an ID or ARN does not fit its resource.",
       "models": [
@@ -1107,7 +1107,7 @@
     },
     {
       "path": "internal/aws/emulator_resources_test.go",
-      "sha256": "91a1a8191831f2945eee1bea045f3096f370a21b444a6edd66cd75d614d7e05e",
+      "sha256": "2ff8f0ec977cc47c26577d9ea7030d7818bbd49655e7ca8dbc37726ffabc2122",
       "disposition": "modeled",
       "reason": "Tests that the lists of stacks and of user pools wait for a change, answer without its lock and end at their deadline, and that a stack with a missing part is never complete.",
       "models": [
@@ -2398,7 +2398,7 @@
     },
     {
       "path": "internal/server/aws_routes_test.go",
-      "sha256": "39b06f7db640d75d940dc7a9a95fa34defc193003317918d146a3fac0a23c628",
+      "sha256": "4d02cf9075a1bf877811514769d40359139cf52772ef6af6415b2fb68a411db1",
       "disposition": "modeled",
       "reason": "Tests through one configured server who sees the delegated services and who can read their lists, and that a refused caller causes no call of the emulator.",
       "models": [
@@ -2418,9 +2418,9 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "f910f714eb7e7d58504c3f1881f06c21a9a6104ca3185d6b446be118d620fc40",
+      "sha256": "261dfeb82342c00d7072b04e39dbda4210b6228cdc472593c68a995bdf141303",
       "disposition": "modeled",
-      "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
+      "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -2431,7 +2431,7 @@
             "ReloadOnlyAfterAck",
             "FailureVisible"
           ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. Nor is the choice of another service in the picker during a write that a panel reports only as saving. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test the former."
         }
       ]
     },
@@ -2451,7 +2451,7 @@
     },
     {
       "path": "test/ci/release_pipeline.py",
-      "sha256": "52ac77033ba1acecc087295acccec062171f9f6049f2c6fad8ca5f94294f8cae",
+      "sha256": "0a8c1f166c68b64f1a4581fa99ddd706c3955128c2210278f311bdc77cd4c631",
       "disposition": "test-support",
       "reason": "Follows the steps of the workflow that the Lambda comparison tests extend.",
       "models": []
@@ -2507,9 +2507,9 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "49f1e8d1327f4302fb905791ca53a07b0acf1f7150a8820bc94ad98562cd2aaf",
+      "sha256": "a1438e84c1766d35fd7a91f295909dfffc3c0f61ca8a5a8397a98f73d89d64fb",
       "disposition": "modeled",
-      "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
+      "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -2520,15 +2520,15 @@
             "ReloadOnlyAfterAck",
             "FailureVisible"
           ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. Nor is the choice of another service in the picker during a write that a panel reports only as saving. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test the former."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "9193966737115ee03ad1f996b957ff9baa141f0e23fadaf16701d9cf679cbbb0",
+      "sha256": "65e2c357f2d6e5dbeaa04b8923211e8744e1da5fccc342217b5a807b821c3fba",
       "disposition": "modeled",
-      "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
+      "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -2539,15 +2539,15 @@
             "ReloadOnlyAfterAck",
             "FailureVisible"
           ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. Nor is the choice of another service in the picker during a write that a panel reports only as saving. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test the former."
         }
       ]
     },
     {
       "path": "tools/console/src/catalog.jsx",
-      "sha256": "00c9be2d7ad6dd79b75544ed06b70fba2bfebd4da283a0e747becb334fcf16e7",
+      "sha256": "99a3edc6e85f25044416911e36e853572e3bad78fe52c178f28e6c5d26d55710",
       "disposition": "modeled",
-      "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
+      "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -2558,15 +2558,15 @@
             "ReloadOnlyAfterAck",
             "FailureVisible"
           ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. Nor is the choice of another service in the picker during a write that a panel reports only as saving. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test the former."
         }
       ]
     },
     {
       "path": "tools/console/src/emulator-resources.jsx",
-      "sha256": "a608f562bdd03cea61a2e982344602ba71eaab942aa1488fd04fb3898d5d2200",
+      "sha256": "d83589b5bcdbc1b9cf9ccb438eaa27d5e9c98655677cedf4476fcafca7d97638",
       "disposition": "modeled",
-      "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
+      "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -2577,7 +2577,7 @@
             "ReloadOnlyAfterAck",
             "FailureVisible"
           ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. Nor is the choice of another service in the picker during a write that a panel reports only as saving. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test the former."
         }
       ]
     },
@@ -2585,7 +2585,7 @@
       "path": "tools/console/src/emulator-resources.mjs",
       "sha256": "8c9d8ef0f24f869b5e6d6775e853aed132f6fca86683f9c38ed8697e301cddf7",
       "disposition": "modeled",
-      "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
+      "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -2596,7 +2596,7 @@
             "ReloadOnlyAfterAck",
             "FailureVisible"
           ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. Nor is the choice of another service in the picker during a write that a panel reports only as saving. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test the former."
         }
       ]
     },
@@ -2604,7 +2604,71 @@
       "path": "tools/console/src/global-navigation.jsx",
       "sha256": "0c1890e3cc3dc65182ca6df2b48362d9510f00286df6f21a7f820f031d30e757",
       "disposition": "modeled",
-      "reason": "Describes a delegated service in the menu by its list, also to assistive technology. No request or state changes.",
+      "reason": "The menu chooses no other service while a write is saved, which is the condition WriterIdle of the step Switch. That guard is unchanged. The menu describes a delegated service by its list, and the hint of a service follows its destination and is bound to it as an accessible description.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. The text of the menu, how assistive technology reads it and its focus are not in this model. tools/console/test/emulator-resources.test.mjs tests the text."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/main.jsx",
+      "sha256": "38f8eb962d8a3d43542fb42132d848b828de4f1026431271508729fdd55a3d91",
+      "disposition": "modeled",
+      "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. Nor is the choice of another service in the picker during a write that a panel reports only as saving. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test the former."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/request-failure.mjs",
+      "sha256": "5cecc0bc06e6c213f16b2d155bc27845caed039887e25bfe4908254a80feb4cc",
+      "disposition": "presentation",
+      "reason": "Adds the HTTP status to the error of a request, so that a page can tell a stack that another request uses from an emulator that does not answer. The message and the code are unchanged.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/emulator-resources.test.mjs",
+      "sha256": "decdd0db5b8bdf2283c2446ce5cd2abcadb0372e283dacfb8fbc313c42d902bf",
+      "disposition": "modeled",
+      "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. Nor is the choice of another service in the picker during a write that a panel reports only as saving. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test the former."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/test/mounted-console.mjs",
+      "sha256": "666ffac826feea678e5b1f8ced9b003c5b27bf836480ea9f76fbeaca5ae2a254",
+      "disposition": "modeled",
+      "reason": "Runs the console's own components in Node.js for the tests of the lists. Its press does nothing on a disabled control. One test calls the handler of a disabled control directly, after it has checked that the control is disabled. A test can delay an answer about the capabilities.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -2616,63 +2680,6 @@
             "FailureVisible"
           ],
           "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/main.jsx",
-      "sha256": "815c558351d82b965c0ca7d209260bf513cd2b29f523e204123498c305b09bcd",
-      "disposition": "modeled",
-      "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "FailureVisible"
-          ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/request-failure.mjs",
-      "sha256": "5cecc0bc06e6c213f16b2d155bc27845caed039887e25bfe4908254a80feb4cc",
-      "disposition": "modeled",
-      "reason": "Adds the HTTP status to the error of a request, so that a page can tell a stack that still changes from an emulator that does not answer. The message and the code are unchanged.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "FailureVisible"
-          ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/test/emulator-resources.test.mjs",
-      "sha256": "7ef781aa84ff7a47ac666cf0af3b2f11e8e1ff9fd7873d96701a822fc9738888",
-      "disposition": "modeled",
-      "reason": "Repairs the console's lists of delegated resources: a change of the identity drops what was selected before, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a changing stack get a text of their own. Only the reply of the current view is shown, as before.",
-      "models": [
-        {
-          "id": "CatalogConsoleEpoch",
-          "properties": [
-            "NoUnmountedAcceptance",
-            "OnlyCurrentReplies",
-            "SingleWriter",
-            "ReloadOnlyAfterAck",
-            "FailureVisible"
-          ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
         }
       ]
     }

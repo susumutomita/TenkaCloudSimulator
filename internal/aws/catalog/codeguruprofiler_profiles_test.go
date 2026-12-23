@@ -542,12 +542,11 @@ func TestCodeGuruProfilerListProfileTimesPagesWithSignedTokens(t *testing.T) {
 	next := first.body["nextToken"].(string)
 	// A token answers only the request it was issued for.
 	expect(t, h.cgpTimes("us-east-1", "svc", strings.Replace(window, "Ascending", "Descending", 1)+"&maxResults=2&nextToken="+next), 400, "ValidationException")
-	tampered := []byte(next)
-	tampered[len(tampered)-1] ^= 1
-	if tampered[len(tampered)-1] == '`' {
-		tampered[len(tampered)-1] = 'a'
+	last := "A"
+	if strings.HasSuffix(next, last) {
+		last = "B" // The token must not end as it did.
 	}
-	expect(t, h.cgpTimes("us-east-1", "svc", window+"&maxResults=2&nextToken="+string(tampered)), 400, "ValidationException")
+	expect(t, h.cgpTimes("us-east-1", "svc", window+"&maxResults=2&nextToken="+next[:len(next)-1]+last), 400, "ValidationException")
 	expect(t, h.cgpTimes("us-east-1", "svc", window+"&maxResults=2&nextToken=AAAA"), 400, "ValidationException")
 	other := h.cgpCall("us-east-1", "GET", "/profilingGroups/svc/profileTimes?"+window+"&maxResults=2&nextToken="+next, map[string]string{"X-Simulator-Principal": "someone-else"}, nil)
 	expect(t, other, 400, "ValidationException")

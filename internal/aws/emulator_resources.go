@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -48,12 +49,14 @@ type resourceListing struct {
 	global bool
 	// The AWS Emulator lists these resources of every Region in each one.
 	everyRegion bool
-	page        func(read resourceReader, token string) (items []resourceItem, next string, err error)
-	describe    func(read resourceReader, named []resourceItem) ([]resourceItem, error)
+	// Two of these resources in one Region never have the same name.
+	uniqueName bool
+	page       func(read resourceReader, token string) (items []resourceItem, next string, err error)
+	describe   func(read resourceReader, named []resourceItem) ([]resourceItem, error)
 }
 
 var resourceListings = map[string]resourceListing{
-	"cloudformation": {route: "cloudformation", page: listStacks},
+	"cloudformation": {route: "cloudformation", uniqueName: true, page: listStacks},
 	"codebuild":      {route: buildProjectGroup, everyRegion: true, page: listBuildProjects, describe: describeBuildProjects},
 	"cognito-idp":    {route: "cognito-idp", everyRegion: true, page: listUserPools},
 	"dynamodb":       {route: "dynamodb", page: listTables, describe: describeTables},
@@ -116,8 +119,8 @@ func (r *ServiceRoutes) ServeEmulatorResources(w http.ResponseWriter, req *http.
 	}
 	items, truncated, err := r.readList(ctx, service, region, signed)
 	switch {
-	case errors.Is(err, errChangeRunning):
-		resourceError(w, http.StatusServiceUnavailable, "A change is still running. Try again later.")
+	case errors.Is(err, errInUse):
+		resourceError(w, http.StatusServiceUnavailable, "Another request is using these resources. Try again later.")
 	case err != nil:
 		resourceError(w, http.StatusBadGateway, resourceFailure(err))
 	default:
@@ -139,8 +142,11 @@ func (r *ServiceRoutes) readList(ctx context.Context, service, region, signed st
 	}
 	if changes != nil {
 		release, err := changes.read(ctx)
+		if errors.Is(err, context.DeadlineExceeded) {
+			return nil, false, errInUse // Nothing else means that somebody has the lock.
+		}
 		if err != nil {
-			return nil, false, errChangeRunning
+			return nil, false, err
 		}
 		defer release()
 	}
@@ -149,6 +155,9 @@ func (r *ServiceRoutes) readList(ctx context.Context, service, region, signed st
 	})
 	if err == nil && composite {
 		r.stacks.withhold(region, items)
+	}
+	if err == nil {
+		err = ctx.Err() // The last answer can take longer to read than to arrive.
 	}
 	return items, truncated, err
 }
@@ -198,7 +207,7 @@ func resourceFailure(err error) string {
 // unread. A page token that comes back would never end the list.
 func (l resourceListing) read(region string, read resourceReader) (items []resourceItem, truncated bool, err error) {
 	items = []resourceItem{}
-	seen := map[[sha256.Size]byte]bool{}
+	seen, names := map[[sha256.Size]byte]bool{}, map[any]bool{}
 	for token := ""; ; {
 		page, next, err := l.page(read, token)
 		if err != nil {
@@ -231,6 +240,10 @@ func (l resourceListing) read(region string, read resourceReader) (items []resou
 				if identified && (home == "" || home != region && !l.everyRegion) {
 					return nil, false, errors.New("the AWS Emulator listed a resource with the identity of another one")
 				}
+				if l.uniqueName && names[item["name"]] {
+					return nil, false, errors.New("the AWS Emulator listed two resources with the same name")
+				}
+				names[item["name"]] = true
 				if !identified || home == region {
 					items = append(items, item)
 				}
@@ -248,9 +261,32 @@ func (l resourceListing) read(region string, read resourceReader) (items []resou
 }
 
 var (
-	regionName = regexp.MustCompile(`^[a-z]+(-[a-z]+)+-[0-9]+$`)
-	userPoolID = regexp.MustCompile(`^([a-z]+(?:-[a-z]+)+-[0-9]+)_[A-Za-z0-9]+$`)
+	regionName  = regexp.MustCompile(`^[a-z]+(-[a-z]+)+-[0-9]+$`)
+	userPoolID  = regexp.MustCompile(`^([a-z]+(?:-[a-z]+)+-[0-9]+)_[A-Za-z0-9]+$`)
+	stackUnique = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+
+	// The names that AWS documents for each kind of resource in an ARN. With
+	// any other name, the ARN could be the one of a version or a part.
+	arnNames = map[string]*regexp.Regexp{
+		"stack/":        stackCreateName,
+		"project/":      regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`),
+		"stateMachine:": regexp.MustCompile("^[^\\s\\x00-\\x1f\\x7f-\\x{9f}\\x{fffe}\\x{ffff}\\x{10ffff}<>{}\\[\\]?*\"#%\\\\^|~`$&,;:/]+$"),
+		"log-group:":    regexp.MustCompile(`^[A-Za-z0-9._/#-]+$`),
+	}
 )
+
+// partitionOf returns the partition of a Region.
+func partitionOf(region string) string {
+	for _, partition := range [][2]string{
+		{"cn-", "aws-cn"}, {"us-gov-", "aws-us-gov"}, {"eusc-", "aws-eusc"},
+		{"us-iso-", "aws-iso"}, {"us-isob-", "aws-iso-b"}, {"eu-isoe-", "aws-iso-e"}, {"us-isof-", "aws-iso-f"},
+	} {
+		if strings.HasPrefix(region, partition[0]) {
+			return partition[1]
+		}
+	}
+	return "aws"
+}
 
 // poolRegion returns the Region that the ID of a user pool begins with.
 func poolRegion(id string) string {
@@ -261,13 +297,23 @@ func poolRegion(id string) string {
 }
 
 // arnRegion returns the Region of the ARN of the named resource of a service.
-func arnRegion(arn, service, resource string) string {
+func arnRegion(arn, service, kind, name string) string {
 	parts := strings.SplitN(arn, ":", 6)
-	if len(parts) != 6 || parts[0] != "arn" || parts[1] == "" || parts[2] != service ||
-		!regionName.MatchString(parts[3]) || !stsAccount.MatchString(parts[4]) || parts[5] != resource {
+	if len(parts) != 6 || parts[0] != "arn" || parts[1] != partitionOf(parts[3]) || parts[2] != service ||
+		!regionName.MatchString(parts[3]) || !stsAccount.MatchString(parts[4]) || parts[5] != kind+name || !arnNames[kind].MatchString(name) {
 		return ""
 	}
 	return parts[3]
+}
+
+// stackRegion returns the Region of the ID of the named stack. The ID ends with
+// a part that only CloudFormation knows.
+func stackRegion(id, name string) string {
+	cut := strings.LastIndexByte(id, '/')
+	if cut < 0 || !stackUnique.MatchString(id[cut+1:]) {
+		return ""
+	}
+	return arnRegion(id[:cut], "cloudformation", "stack/", name)
 }
 
 // nameless reports whether a part of the item's identity is empty.
@@ -301,7 +347,7 @@ func (e resourceRefusal) Error() string {
 }
 
 var (
-	errChangeRunning  = errors.New("a change is still running")
+	errInUse          = errors.New("another request uses these resources")
 	errNoResourceList = errors.New("the AWS Emulator answered without a list")
 	errOtherResource  = errors.New("the AWS Emulator did not describe the resources that it listed")
 )
@@ -312,7 +358,7 @@ func (e *localEmulator) readResources(ctx context.Context, region string, call r
 	signature := sdkSignature{service: call.service, region: region, date: now.Format("20060102"), headers: "x-amz-date"}
 	signature.scope = signature.date + "/" + region + "/" + call.service + "/aws4_request"
 	headers := http.Header{"X-Amz-Date": {now.Format("20060102T150405Z")}}
-	method, path, query, body, decode := http.MethodPost, "/", "", []byte(nil), xml.Unmarshal
+	method, path, query, body, decode := http.MethodPost, "/", "", []byte(nil), decodeXML
 	switch {
 	case routeTargets[call.service] != "":
 		decode = json.Unmarshal
@@ -363,6 +409,48 @@ func (e *localEmulator) readResources(ctx context.Context, region string, call r
 	return resourceRefusal{call.operation, code}
 }
 
+// decodeXML reads one whole document. xml.Unmarshal alone ignores what follows
+// the root, and a declaration in it.
+func decodeXML(data []byte, answer any) error {
+	decoder := xml.NewDecoder(bytes.NewReader(data))
+	for depth, roots := 0, 0; ; {
+		token, err := decoder.Token()
+		if errors.Is(err, io.EOF) {
+			return xml.Unmarshal(data, answer)
+		}
+		if err != nil {
+			return err
+		}
+		switch token := token.(type) {
+		case xml.StartElement:
+			if depth == 0 {
+				roots++
+			}
+			depth++
+		case xml.EndElement:
+			depth--
+		case xml.CharData:
+			if depth == 0 && len(bytes.TrimSpace(token)) != 0 {
+				return errNoResourceList
+			}
+		case xml.Directive:
+			return errNoResourceList
+		}
+		if roots > 1 {
+			return errNoResourceList
+		}
+	}
+}
+
+// strangers collects what is no row of an XML list. Without it, the decoder
+// would leave out a row with an unknown name.
+type strangers struct {
+	Elements []struct{} `xml:",any"`
+	Text     string     `xml:",chardata"`
+}
+
+func (s strangers) found() bool { return len(s.Elements) != 0 || strings.TrimSpace(s.Text) != "" }
+
 // withToken adds a page token to the input of an AWS JSON call.
 func withToken(input map[string]any, name, token string) map[string]any {
 	if token != "" {
@@ -390,6 +478,7 @@ func listStacks(read resourceReader, token string) ([]resourceItem, string, erro
 	var answer struct {
 		Result struct {
 			Stacks *struct {
+				strangers
 				Members []struct{ StackId, StackName, StackStatus, CreationTime, LastUpdatedTime, Description string } `xml:"member"`
 			}
 			Next string `xml:"NextToken"`
@@ -398,12 +487,13 @@ func listStacks(read resourceReader, token string) ([]resourceItem, string, erro
 	if err := read(resourceCall{service: "cloudformation", operation: "DescribeStacks", parameters: pageToken("NextToken", token)}, &answer); err != nil {
 		return nil, "", err
 	}
-	if answer.Result.Stacks == nil {
+	if answer.Result.Stacks == nil || answer.Result.Stacks.found() {
 		return nil, "", errNoResourceList
 	}
 	items := make([]resourceItem, len(answer.Result.Stacks.Members))
 	for i, s := range answer.Result.Stacks.Members {
-		items[i] = resourceItem{"name": s.StackName, "id": s.StackId, "status": s.StackStatus, "created": s.CreationTime, "modified": s.LastUpdatedTime, "description": s.Description}
+		items[i] = resourceItem{"name": s.StackName, "id": s.StackId, "status": s.StackStatus, "created": s.CreationTime, "modified": s.LastUpdatedTime, "description": s.Description,
+			homeKey: stackRegion(s.StackId, s.StackName)}
 	}
 	return items, answer.Result.Next, nil
 }
@@ -412,6 +502,7 @@ func listRoles(read resourceReader, token string) ([]resourceItem, string, error
 	var answer struct {
 		Result struct {
 			Roles *struct {
+				strangers
 				Members []struct{ RoleName, Path, CreateDate, Description string } `xml:"member"`
 			}
 			More bool   `xml:"IsTruncated"`
@@ -421,7 +512,7 @@ func listRoles(read resourceReader, token string) ([]resourceItem, string, error
 	if err := read(resourceCall{service: "iam", operation: "ListRoles", parameters: pageToken("Marker", token)}, &answer); err != nil {
 		return nil, "", err
 	}
-	if answer.Result.Roles == nil {
+	if answer.Result.Roles == nil || answer.Result.Roles.found() {
 		return nil, "", errNoResourceList
 	}
 	items := make([]resourceItem, len(answer.Result.Roles.Members))
@@ -445,6 +536,7 @@ func listBuckets(read resourceReader, token string) ([]resourceItem, string, err
 	}
 	var answer struct {
 		Buckets *struct {
+			strangers
 			Members []struct{ Name, CreationDate, BucketRegion string } `xml:"Bucket"`
 		}
 		Next string `xml:"ContinuationToken"`
@@ -452,7 +544,7 @@ func listBuckets(read resourceReader, token string) ([]resourceItem, string, err
 	if err := read(resourceCall{service: "s3", operation: "ListBuckets", path: "/", parameters: parameters}, &answer); err != nil {
 		return nil, "", err
 	}
-	if answer.Buckets == nil {
+	if answer.Buckets == nil || answer.Buckets.found() {
 		return nil, "", errNoResourceList
 	}
 	items := make([]resourceItem, len(answer.Buckets.Members))
@@ -591,7 +683,7 @@ func describeBuildProjects(read resourceReader, named []resourceItem) ([]resourc
 	}
 	described := map[any]resourceItem{}
 	for _, p := range answer.Projects {
-		described[p.Name] = resourceItem{homeKey: arnRegion(p.Arn, "codebuild", "project/"+p.Name), "name": p.Name, "source": p.Source.Type, "image": p.Environment.Image, "modified": epochTime(p.LastModified), "description": p.Description}
+		described[p.Name] = resourceItem{homeKey: arnRegion(p.Arn, "codebuild", "project/", p.Name), "name": p.Name, "source": p.Source.Type, "image": p.Environment.Image, "modified": epochTime(p.LastModified), "description": p.Description}
 	}
 	for _, name := range answer.Missing {
 		described[name] = nil
@@ -626,7 +718,7 @@ func listStateMachines(read resourceReader, token string) ([]resourceItem, strin
 	}
 	items := make([]resourceItem, len(answer.StateMachines))
 	for i, m := range answer.StateMachines {
-		items[i] = resourceItem{homeKey: arnRegion(m.StateMachineArn, "states", "stateMachine:"+m.Name), "name": m.Name, "type": m.Type, "created": epochTime(m.CreationDate), "arn": m.StateMachineArn}
+		items[i] = resourceItem{homeKey: arnRegion(m.StateMachineArn, "states", "stateMachine:", m.Name), "name": m.Name, "type": m.Type, "created": epochTime(m.CreationDate), "arn": m.StateMachineArn}
 	}
 	return items, answer.NextToken, nil
 }
@@ -634,10 +726,10 @@ func listStateMachines(read resourceReader, token string) ([]resourceItem, strin
 func listLogGroups(read resourceReader, token string) ([]resourceItem, string, error) {
 	var answer struct {
 		LogGroups []struct {
-			Arn, LogGroupName string
-			RetentionInDays   int // CloudWatch Logs leaves it out if the events never expire.
-			StoredBytes       *int64
-			CreationTime      int64
+			Arn, LogGroupArn, LogGroupName string
+			RetentionInDays                int // CloudWatch Logs leaves it out if the events never expire.
+			StoredBytes                    *int64
+			CreationTime                   int64
 		}
 		NextToken string
 	}
@@ -649,7 +741,12 @@ func listLogGroups(read resourceReader, token string) ([]resourceItem, string, e
 	}
 	items := make([]resourceItem, len(answer.LogGroups))
 	for i, g := range answer.LogGroups {
-		items[i] = resourceItem{homeKey: arnRegion(strings.TrimSuffix(g.Arn, ":*"), "logs", "log-group:"+g.LogGroupName), "name": g.LogGroupName, "retention": g.RetentionInDays, "bytes": g.StoredBytes, "created": epochTime(float64(g.CreationTime) / 1000)}
+		// The second ARN is the first one without the last part, or absent.
+		arn, home := strings.TrimSuffix(g.Arn, ":*"), ""
+		if g.LogGroupArn == "" || g.LogGroupArn == arn {
+			home = arnRegion(arn, "logs", "log-group:", g.LogGroupName)
+		}
+		items[i] = resourceItem{homeKey: home, "name": g.LogGroupName, "retention": g.RetentionInDays, "bytes": g.StoredBytes, "created": epochTime(float64(g.CreationTime) / 1000)}
 	}
 	return items, answer.NextToken, nil
 }
