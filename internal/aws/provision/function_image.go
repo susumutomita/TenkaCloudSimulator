@@ -63,11 +63,14 @@ type ImageFunction struct {
 func (t *Template) HasImages(selected []string) bool {
 	found := false
 	_ = t.each(selected, func(_, kind string, _, properties map[string]any) error {
-		eachBranch(properties["Code"], func(code any) {
-			found = found || kind == functionType && fields(code)["ImageUri"] != nil
-		})
+		found = found || kind == functionType && choosesImage(properties["Code"])
 		return nil
 	})
+	return found
+}
+
+func choosesImage(code any) (found bool) {
+	eachBranch(code, func(code any) { found = found || fields(code)["ImageUri"] != nil })
 	return found
 }
 
@@ -89,6 +92,11 @@ func (t *Template) ImageFunctions(selected []string, values Values) ([]ImageFunc
 		}
 		code := properties["Code"]
 		if branches := conditional(fields(code)); branches != nil {
+			for _, branch := range branches[1:] {
+				if conditional(fields(branch)) != nil && choosesImage(branch) {
+					return errors.New("the Code has an image under a condition within another condition. Combine both into one condition")
+				}
+			}
 			f.condition, _ = branches[0].(string)
 			first, second := fields(branches[1])["ImageUri"], fields(branches[2])["ImageUri"]
 			f.otherwise = first == nil

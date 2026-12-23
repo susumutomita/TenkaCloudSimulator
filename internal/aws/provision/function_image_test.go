@@ -334,6 +334,8 @@ func TestImageFunctionsThatCannotBeReplaced(t *testing.T) {
 	const image = `"Code":{"ImageUri":"a"}`
 	for want, properties := range map[string]string{
 		"both kinds of code":        `{"Code":{"Fn::If":["Image",{"ImageUri":"a"},{"ImageUri":"b"}]}}`,
+		"condition within another":  `{"Code":{"Fn::If":["Image",{"Fn::If":["Image",{"ImageUri":"a"},{"ZipFile":"b"}]},{"ZipFile":"c"}]}}`,
+		"Combine both into one":     `{"Code":{"Fn::If":["Image",{"ImageUri":"a"},{"Fn::If":["Image",{"ZipFile":"b"},{"ImageUri":"c"}]}]}}`,
 		"list as its Command":       `{` + image + `,"ImageConfig":{"Command":"a"}}`,
 		"list as its EntryPoint":    `{` + image + `,"ImageConfig":{"EntryPoint":"a"}}`,
 		"Command in ImageConfig":    `{` + image + `,"ImageConfig":{"Command":[{"Ref":"Bucket"}]}}`,
@@ -344,9 +346,11 @@ func TestImageFunctionsThatCannotBeReplaced(t *testing.T) {
 			t.Errorf("%s: %v", properties, err)
 		}
 	}
-	template := parseTemplate(t, functionTemplate(`{"Code":{"ZipFile":"a"},"Tags":{"Fn::If":["Image",[],[]]}}`))
-	if found, err := template.ImageFunctions(Types, template.Values(nil, nil)); err != nil || len(found) != 0 {
-		t.Errorf("a function without an image: %v, %v", found, err)
+	for _, properties := range []string{`{"Code":{"ZipFile":"a"},"Tags":{"Fn::If":["Image",[],[]]}}`, `{"Code":{"Fn::If":["Image",{"Fn::If":["Image",{"ZipFile":"a"},{"ZipFile":"b"}]},{"ZipFile":"c"}]}}`} {
+		template := parseTemplate(t, functionTemplate(properties))
+		if found, err := template.ImageFunctions(Types, template.Values(nil, nil)); err != nil || len(found) != 0 {
+			t.Errorf("a function without an image: %v, %v", found, err)
+		}
 	}
 	for code, want := range map[string]string{
 		imageMark + "e30= a:1\ncode": "a:1", imageMark + "e30= a:1": "a:1", "e30= a:1\n": "", "": "", "\n" + imageMark + "e30= a:1": "", imageMark + "e30= \n": "", imageMark + "e30=\n": "",

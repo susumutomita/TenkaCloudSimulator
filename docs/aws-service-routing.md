@@ -789,10 +789,11 @@ of your function. For each event it asks Tenka, which starts the image and
 returns its answer, its error and its log. The first line of its code names the
 image and the `ImageConfig`. The function, or only its `Code`, `PackageType` and
 `ImageConfig`, can depend on a condition of the template. Tenka evaluates the
-condition, or leaves it to the emulator if it depends on the stack. A condition
-within `ImageConfig` must not depend on the stack. An image that
-the condition turns off need not exist and gets no Node.js function. To turn it
-on, send the template again instead of `UsePreviousTemplate`.
+condition, or leaves it to the emulator if it depends on the stack. The `Code`
+must not choose an image under a condition within another condition. A condition
+within `ImageConfig` must not depend on the stack. An image that the condition
+turns off need not exist and gets no Node.js function. To turn it on, send the
+template again instead of `UsePreviousTemplate`.
 
 As in Lambda, the function keeps the image that its tag named at the deployment.
 An update with the same `ImageUri` does not notice that the tag moved, as in
