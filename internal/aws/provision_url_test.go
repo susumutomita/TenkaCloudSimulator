@@ -128,9 +128,15 @@ func TestAFunctionURLFollowsItsStack(t *testing.T) {
 	cors := map[string]any{"AllowCredentials": "true", "AllowHeaders": []string{"x"}, "AllowMethods": []string{"GET"}, "AllowOrigins": []string{"*"}, "ExposeHeaders": []string{"y"}, "MaxAge": "300"}
 	step("change the settings", "Update", "UPDATE_IN_PROGRESS", tide, map[string]any{"TargetFunctionArn": "tide", "AuthType": "NONE", "Cors": cors},
 		tide, `PUT {"AuthType":"NONE","InvokeMode":"BUFFERED","Cors":{"AllowCredentials":true,"AllowHeaders":["x"],"AllowMethods":["GET"],"AllowOrigins":["*"],"ExposeHeaders":["y"],"MaxAge":300}}`)
+	c.created = "2026-12-22T10:00:05.9Z" // when the update began
 	step("change the function", "Update", "UPDATE_IN_PROGRESS", tide, map[string]any{"TargetFunctionArn": wind, "AuthType": "NONE", "Cors": map[string]any{"MaxAge": 5, "AllowCredentials": false}},
 		wind, `POST {"AuthType":"NONE","InvokeMode":"BUFFERED","Cors":{"AllowCredentials":false,"MaxAge":5}}`)
+	// A second delivery of the request finds the URL that the first one made. The
+	// answer of the first one can be lost.
+	step("ask again", "Update", "UPDATE_IN_PROGRESS", tide, map[string]any{"TargetFunctionArn": wind, "AuthType": "NONE", "Cors": map[string]any{"MaxAge": 5, "AllowCredentials": false}},
+		wind, `POST {"AuthType":"NONE","InvokeMode":"BUFFERED","Cors":{"AllowCredentials":false,"MaxAge":5}}`)
 	// A later update does not take a URL that is there. Only a rollback does.
+	c.created = "2026-12-22T10:00:05.8Z"
 	for _, properties := range []map[string]any{{"TargetFunctionArn": tide, "AuthType": "AWS_IAM"}, {"TargetFunctionArn": tide, "AuthType": "NONE", "Cors": cors}} {
 		before := c.urls[tide]
 		if got := c.ask(t, channel, "Update", "UPDATE_IN_PROGRESS", wind, properties); got.Status != "FAILED" || got.PhysicalResourceId != wind || !strings.Contains(got.Reason, "the function already has a function URL") || c.urls[tide] != before {

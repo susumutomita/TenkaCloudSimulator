@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -89,7 +90,7 @@ func (c *provisionChannel) functionURL(ctx context.Context, region string, reque
 	if request.RequestType == "Delete" {
 		return "", nil, c.deleteFunctionURL(ctx, region, request)
 	}
-	status, _, err := c.asks(ctx, region, request)
+	status, start, err := c.asks(ctx, region, request)
 	if err != nil {
 		return "", nil, about(createsURL, "StackId", err)
 	}
@@ -122,7 +123,10 @@ func (c *provisionChannel) functionURL(ctx context.Context, region string, reque
 			return "", nil, err
 		}
 		if present.FunctionArn != "" && request.PhysicalResourceId != arn && status != "UPDATE_ROLLBACK_IN_PROGRESS" {
-			return "", nil, usedURL(createsURL) // The stack did not make it.
+			// An earlier delivery of this request can have made it.
+			if made, err := present.madeSince(start); err != nil || !made {
+				return "", nil, cmp.Or(err, usedURL(createsURL))
+			}
 		}
 		if present.FunctionArn == arn && present.text() == wanted.text() {
 			return arn, present.attributes(), nil // The rollback of a refused change needs no permission.
@@ -165,6 +169,15 @@ type presentURL struct {
 
 func (u presentURL) attributes() map[string]any {
 	return map[string]any{"FunctionUrl": u.FunctionUrl, "FunctionArn": u.FunctionArn}
+}
+
+// madeSince reports whether the URL is not older than a change of its stack.
+func (u presentURL) madeSince(start time.Time) (bool, error) {
+	created, err := time.Parse(time.RFC3339Nano, u.CreationTime)
+	if err != nil {
+		return false, provision.NewFault(readsURL, "CreationTime", incomplete)
+	}
+	return !created.Before(start), nil
 }
 
 // presentURL returns nothing if the function has no such URL.
@@ -302,12 +315,8 @@ func (c *provisionChannel) recentURL(ctx context.Context, region string, request
 	if err != nil {
 		return "", err
 	}
-	created, err := time.Parse(time.RFC3339Nano, present.CreationTime)
-	if err != nil {
-		return "", provision.NewFault(readsURL, "CreationTime", incomplete)
-	}
-	if created.Before(last.start()) {
-		return "", nil
+	if made, err := present.madeSince(last.start()); err != nil || !made {
+		return "", err
 	}
 	return arn, nil
 }
