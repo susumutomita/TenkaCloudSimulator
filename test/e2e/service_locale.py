@@ -139,7 +139,7 @@ def run():
                 # mount and issue native calls until that response is accepted.
                 for service_id, list_target, heading in (
                         ('sqs', 'AmazonSQS.ListQueues', 'Queues'),
-                        ('logs', 'Logs_20140328.DescribeLogGroups', 'Log groups'),
+                        ('logs', 'Logs_20140328.DescribeLogGroups', 'Log management'),
                         ('secretsmanager', 'secretsmanager.ListSecrets', 'Secrets')):
                     probe = context.new_page()
                     probe.set_default_timeout(10000)
@@ -318,7 +318,7 @@ def run():
             expect(page.get_by_role('menuitem', name='CloudWatch Logs', exact=True)).to_have_count(0)
             page.get_by_role('menuitem', name='CloudWatch', exact=True).click()
             expect(page).to_have_url(re.compile(r'#/cloudwatch(?:/logs)?\?'))
-            log_groups = page.get_by_role('link', name='ロググループ', exact=True)
+            log_groups = page.get_by_role('link', name='ログ管理', exact=True)
             open_navigation = page.get_by_role('button', name='サービスナビゲーションを切り替え', exact=True)
             if open_navigation.is_visible():
                 open_navigation.click()

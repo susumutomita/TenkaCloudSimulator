@@ -1,175 +1,246 @@
 {
   "version": 1,
-  "base_sha": "49e63e3def619f764e828a66dac3fa9b6d524348",
+  "base_sha": "7b20a45b0ff9362d4b7d1e19d79c765e52b86b4f",
   "changes": [
     {
-      "path": "cmd/simulator/computeoptimizer_flag_test.go",
-      "sha256": "3e14d92c7cada9eaf5b34e779b5143ac3db560fa936b7edf2101b4c1d59edaa2",
-      "disposition": "modeled",
-      "reason": "Reads the Compute Optimizer line from the same write as the endpoint.",
-      "models": [
-        {
-          "id": "ComputeOptimizerEnrollment",
-          "properties": [
-            "RecommendationsNeedOptIn",
-            "ServedFromOwnRegionOnly",
-            "RefusedChangesNothing",
-            "DeniedLearnsNothing",
-            "RegionsAreIsolated",
-            "RepeatKeepsTimestamp",
-            "NeverOptedInHasNoTimestamp"
-          ],
-          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/local_identity_cleanup_test.go",
-      "sha256": "1dfd21c539959803ced9332df3eb9c597f8d801208fceece951e57b59a3c60bf",
-      "disposition": "test-support",
-      "reason": "The child process of the test exits without printing a test result to the closed pipe.",
+      "path": ".github/workflows/ci.yml",
+      "sha256": "bfdfa889f5c7c9264f0acc6d0de4c98f8a9823b732f232f131381be4b67e09c4",
+      "disposition": "formal-infrastructure",
+      "reason": "Runs the CloudWatch navigation tests and the new time range tests. No step ran the existing ones before. Other steps, permissions and gates are unchanged.",
       "models": []
     },
     {
-      "path": "cmd/simulator/local_identity_transport.go",
-      "sha256": "dc0adf323c4122ec304ca8e89a7514743a6f4a36075433467880632fba4bdb7d",
-      "disposition": "modeled",
-      "reason": "Changes only the comment of the function that turns a closed pipe into an error. The server now uses it too.",
-      "models": [
-        {
-          "id": "LocalSSOSyntheticLifecycle",
-          "properties": [
-            "ExplicitOnly",
-            "ReadyAfterPrivateBootstrap",
-            "NoPublicCredentialValues",
-            "PinnedPromptOnly",
-            "OneShotPerFixture",
-            "IssuanceBoundToBrowserAndCode",
-            "ExactACSWitness",
-            "ACSConsumesPendingAndMarksReplay",
-            "BoundSingleExchange",
-            "AppRequiresVerifiedCallback",
-            "RetiredHasNoLiveState"
-          ],
-          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/local_sdk_test.go",
-      "sha256": "de24c877b63eac238808395dd70ff81854557540fb37d7ffc081d36c40e841b2",
-      "disposition": "modeled",
-      "reason": "Starts the server with a closed output pipe, and closes both pipes of a running server. The SDK profile must go in both cases.",
-      "models": [
-        {
-          "id": "SSMSecureString",
-          "properties": [
-            "PrivateStartup",
-            "OriginalKey",
-            "PrivateEndpoint",
-            "SealedStorage",
-            "MaskedOverview",
-            "DefaultRead",
-            "AuthorizedPlaintext",
-            "CurrentSelection",
-            "EditablePlaintext"
-          ],
-          "limits": "Symbolic sealing, listener admission and read projections only. Excludes AEAD, key and file contents, crash cleanup, IAM parsing, concurrent requests, browser scheduling, SQLite and wire encoding. Native and browser tests cover concrete behavior."
-        },
-        {
-          "id": "CloudFrontViewerRouting",
-          "properties": [
-            "ExplicitOptIn",
-            "CurrentInventory",
-            "ReadOnly",
-            "ExactDistribution",
-            "NoViewerCredentials"
-          ],
-          "limits": "Checks observed inventory, local opt-in and forwarding at discrete reconciliation boundaries. Assumes parsed inputs and classified requests. Excludes XML, TLS, socket scheduling, concurrent in-flight requests, polling delay and origin authorization."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/main.go",
-      "sha256": "2ff69b64b803ca4329d528fde97fd728d541c78217e19b28cf990567038745d7",
-      "disposition": "modeled",
-      "reason": "Prints the start lines with one write before it serves. If that write fails, the start fails and the existing cleanup runs. A closed output or log pipe no longer ends the process by a signal. The shutdown limit is eight seconds instead of five, so that a connection without a request does not make a clean stop fail. The Compute Optimizer line is one of the start lines now. The other lines, the token display rule, routes and authority are unchanged.",
-      "models": [
-        {
-          "id": "StartupTokenVisibility",
-          "properties": [
-            "FileIdentityFrozen",
-            "CreatedFilePrivate",
-            "HistoryVisibility",
-            "InvalidFileNeverEmits"
-          ],
-          "limits": "Finite safety only; abstract validated file state and terminal context, not OS permissions/syscalls/randomness/crash-write atomicity, build freshness, process shutdown, liveness or Go refinement. One fixed file path; manual deletion/path changes/rotation are outside the model. Darwin/Windows helpers are not claimed executed by Linux PTY tests."
-        },
-        {
-          "id": "AWSServiceRouting",
-          "properties": [
-            "Authenticated",
-            "OperatorDelegation",
-            "AuthorizedSource",
-            "SelectedOnce",
-            "WorkerAdmitted",
-            "OnlyWorkerSuccess"
-          ],
-          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
-        },
-        {
-          "id": "SSMSecureString",
-          "properties": [
-            "PrivateStartup",
-            "OriginalKey",
-            "PrivateEndpoint",
-            "SealedStorage",
-            "MaskedOverview",
-            "DefaultRead",
-            "AuthorizedPlaintext",
-            "CurrentSelection",
-            "EditablePlaintext"
-          ],
-          "limits": "Symbolic sealing, listener admission and read projections only. Excludes AEAD, key and file contents, crash cleanup, IAM parsing, concurrent requests, browser scheduling, SQLite and wire encoding. Native and browser tests cover concrete behavior."
-        },
-        {
-          "id": "CloudFrontViewerRouting",
-          "properties": [
-            "ExplicitOptIn",
-            "CurrentInventory",
-            "ReadOnly",
-            "ExactDistribution",
-            "NoViewerCredentials"
-          ],
-          "limits": "Checks observed inventory, local opt-in and forwarding at discrete reconciliation boundaries. Assumes parsed inputs and classified requests. Excludes XML, TLS, socket scheduling, concurrent in-flight requests, polling delay and origin authorization."
-        }
-      ]
-    },
-    {
-      "path": "cmd/simulator/main_test.go",
-      "sha256": "0ec18b9d26bbca36df3f87d08497b7c44d09c053415f73fd17052ed16e6ee8c9",
-      "disposition": "modeled",
-      "reason": "Stops a server that has a connection without a request, and one with a request that does not end.",
-      "models": [
-        {
-          "id": "AWSServiceRouting",
-          "properties": [
-            "Authenticated",
-            "OperatorDelegation",
-            "AuthorizedSource",
-            "SelectedOnce",
-            "WorkerAdmitted",
-            "OnlyWorkerSuccess"
-          ],
-          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
-        }
-      ]
-    },
-    {
-      "path": "docs/aws-service-routing.md",
-      "sha256": "ded46a50a981927dac4261dbeb953575c30156fb6c32e334a5717960acb73a63",
+      "path": "docs/cloudwatch-logs.md",
+      "sha256": "9c01bdd520fafc5f930f68b9c58d8f8a88d3c2a077aede790bed4803f5e1d5ca",
       "disposition": "documentation",
-      "reason": "Says that a start without a reader of its output removes the profile, and when a stop leaves it.",
+      "reason": "Describes the pages, the time range and the text filter of the Logs view, and what is still missing.",
+      "models": []
+    },
+    {
+      "path": "internal/legal/assets/CONSOLE-NOTICES.txt",
+      "sha256": "75f3b3d81257dbcca8dc6d59390955cb492ef2b88839aafb8d0d57f5a3f693a7",
+      "disposition": "documentation",
+      "reason": "Adds the MIT notices of the two packages that the date range picker brings in.",
+      "models": []
+    },
+    {
+      "path": "internal/server/web/app.css",
+      "sha256": "c7e43059652c724544908ccd426d900d4113d15f0b5d9d0cab142fea4f31baeb",
+      "disposition": "modeled",
+      "reason": "Rebuilt from the changed sources with the pinned build. The new Cloudscape date range picker adds its parts and styles. The CloudWatch menu gets a Logs section with the item Log management. No other view changes.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
+    },
+    {
+      "path": "internal/server/web/app.js",
+      "sha256": "1fba65cc53fb21f59354770fa01a85db31b6b37ce6648aa4a666237b89ca1e93",
+      "disposition": "modeled",
+      "reason": "Rebuilt from the changed sources with the pinned build. The new Cloudscape date range picker adds its parts and styles. The CloudWatch menu gets a Logs section with the item Log management. No other view changes. Requests, response checks and authority of the other views are unchanged.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        },
+        {
+          "id": "LoginInputIntent",
+          "properties": [
+            "NoEmptyPOST",
+            "NoPOSTWhileBlocked",
+            "StaleFileCompletionFrame",
+            "SubmissionSelectionExact",
+            "AdoptedValueExact",
+            "IntentInvalidatesAsync",
+            "LocaleIntentFrame"
+          ],
+          "limits": "Scoped local 15-case checking at source 7bd15bf exhausted 83 distinct baseline states (101 generated, empty queue) and observed all 14 declared noninitial counterexamples. KeyDownSkipsNativeAdoption first violated AdoptedValueExact at state 5. Historical scoped 14-case checking at model source 5b270e9 exhausted 77 distinct states and observed its 13 controls, including FocusSkipsNativeAdoption. This is scoped evidence, not full current 482-case acceptance or JavaScript/React/1Password proof. Historical 13-case checking at 28d37d1 exhausted 73 states; Combined UnmountedFileCompletionPublishes first failed the file-edit scenario and establishes StaleFileCompletionFrame sensitivity, not an isolated unmount witness. Bounded committed-state input/intent safety correspondence only; not JavaScript/React/Cloudscape/DOM/OS/event scheduling refinement, actual1Password/Dia/Safari, arbitrary focused/unfocused rerenders, clipboard/undo/IME/selection bytes, file UTF8/MIME/size/parser, authentication/HTTP/cookie/crypto/server/browser sessions, liveness or arbitrary event sequences/revision horizons. Pending explicit paste has precedence over current connected DOM. Locale protects adopted control/intent state only; unfocused unadopted DOM may reset. Independent before-state oracles observe actual token/refs/POST records; no server accepts every nonempty label. Mutation sensitivity requires real noninitial named TLC counterexamples, not static anchor counts. Generated app.js scope is ONLY the compiled login-input intent projection. The local offline rebuild of source bd135b55c79b14239130dba8b4f6ca246367b5c5 produced asset commit 5219eb1349e597306b2ef125ebf41e76188908d9 with 1353 resolved inputs and retained original notices for 22 packages; exact asset digests and input metadata are committed under tools/console. Default hosted-CI build equivalence remains to be checked. Compiler/minifier correctness, React/DOM/native input APIs and backend behavior are not refinement-proved; this binding does not prove the rest of the bundle. The focus scenario explicitly assumes a possible controlled render after focus capture resets DOM from adopted controlled state. This explores a suspected ordering hazard, not an established explanation of the actual CI response timeout. The full current 482-case gate and real Dia/1Password acceptance remain unverified. The keyboard-capture extension adds one focused already-flushed-paste/native-clear/keydown/submit scenario. It explicitly assumes a possible controlled render after key capture resets DOM from the adopted token, without establishing the actual browser failure cause. Current-key pending-paste ordering is not covered by this additional scenario. The eight invariants protect bounded token/intent/POST safety; they do not establish empty-error DOM visibility. The unchanged empty-error and no-POST browser assertions remain separate required acceptance checks. Scoped 15-case success does not replace the pending current 482-case combined gate or the unchanged actual native-clear/Enter browser assertions. Integration with main catalog models requires a new immutable 53-model/429-control/482-case gate; historical scoped Login results do not establish that combined gate. On old-base head 8149cac, both complete 62-case browser suites passed the native-clear/Enter empty-error and no-POST checks. That historical success is not acceptance of this combined main-catalog tree, whose 65-case E2E and 482-case formal gates still require fresh immutable-HEAD verification."
+        }
+      ]
+    },
+    {
+      "path": "test/console/cloudwatch-metrics.test.mjs",
+      "sha256": "f4aabe268922d1f3245169bf22248381636849515216a4848cecf1972ca74b91",
+      "disposition": "modeled",
+      "reason": "Expects the breadcrumbs to offer a click to the Logs view before they change the route.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
+    },
+    {
+      "path": "test/e2e/cloudwatch_logs_console.py",
+      "sha256": "2af859c7466bb69dd71d551503840beb890d033bb0d7be816bcca7495a52995f",
+      "disposition": "test-support",
+      "reason": "Browser test only. Checks the breadcrumbs, also in a new tab and while a change is being saved, the group details, an open event, the text filter, the keyboard focus, and the range: its bounds on each page, after a refresh, after new events and after a failed read.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/cloudwatch_observability_console.py",
+      "sha256": "7d2914685c478e50c9bf74c86d29d8c15c190e8e4be3388c1e4fa4376d7b4025",
+      "disposition": "test-support",
+      "reason": "Browser test only. Uses the new name of the menu item.",
+      "models": []
+    },
+    {
+      "path": "test/e2e/service_locale.py",
+      "sha256": "17271726df06b10d4ac99386bbe1ad4b11177e5c4782491c39e8ab5d1bf3175d",
+      "disposition": "test-support",
+      "reason": "Browser test only. Uses the new name of the menu item and page.",
+      "models": []
+    },
+    {
+      "path": "third_party/CONSOLE-NOTICES.txt",
+      "sha256": "75f3b3d81257dbcca8dc6d59390955cb492ef2b88839aafb8d0d57f5a3f693a7",
+      "disposition": "documentation",
+      "reason": "Adds the MIT notices of the two packages that the date range picker brings in.",
+      "models": []
+    },
+    {
+      "path": "third_party/console-packages.json",
+      "sha256": "3fa73bab7bb8c099d206923390d939d6ea786285d4e56ceec1008fd2c2dd4a66",
+      "disposition": "documentation",
+      "reason": "Records the two packages that the date range picker brings in.",
+      "models": []
+    },
+    {
+      "path": "tools/console/bundle-digests.json",
+      "sha256": "61e554d99a5a4b54a1cf045cfe6efa0a15aac36e03d67d36cf7b5e60180bcc93",
+      "disposition": "modeled",
+      "reason": "Rebuilt from the changed sources with the pinned build. The new Cloudscape date range picker adds its parts and styles. The CloudWatch menu gets a Logs section with the item Log management. No other view changes.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/bundle-inputs.json",
+      "sha256": "749f67f090f6f5840fd42b507c00970200b688ff54a9d4ccb18562140f0f16ef",
+      "disposition": "modeled",
+      "reason": "Rebuilt from the changed sources with the pinned build. The new Cloudscape date range picker adds its parts and styles. The CloudWatch menu gets a Logs section with the item Log management. No other view changes.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/cloudwatch-logs-range.mjs",
+      "sha256": "3581d4dec7df3606cf01cf18202c59ed8ee55843eaac66bf88896793ab5d9d70",
+      "disposition": "presentation",
+      "reason": "Pure functions that turn a selected range into the startTime and endTime of GetLogEvents and refuse an invalid one.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/cloudwatch-logs.jsx",
+      "sha256": "30db38251eefe61cf8276aae30cd46f90b26e384f371c375a21d086517b9833f",
+      "disposition": "modeled",
+      "reason": "Reports its location to the shell and adds the group details, open rows, a text filter and a time range. Each read still takes a new epoch and drops a late reply. The bounds of a range are kept only when its reply is accepted, and the next page uses them. A shown group is read again with its streams. Writes and the read-only mode are unchanged.",
+      "models": [
+        {
+          "id": "CloudWatchLogsViewEpoch",
+          "properties": [
+            "FreshResults",
+            "NoUnmountedResults"
+          ],
+          "limits": "Finite async-display acceptance model, not React/AbortController/DOM execution or implementation refinement. Context abstracts a group/stream/page query; parent region/principal changes unmount the component. IAM, team authentication, page tokens, SQL state and mutation atomicity are separate backend obligations. Form input, busy indicators and navigation layout are not modeled; actual stale-reply and browser tests remain required. Shared main.jsx scope covers the added Logs identity/region/navigation remount only, not all other service views or browser authentication."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/console.css",
+      "sha256": "789293cf921cab080d02e9904681b3aeb6e99489c9431216fe97988a4c498bae",
+      "disposition": "presentation",
+      "reason": "Styles an event message, on one line when its row is closed.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/main.jsx",
+      "sha256": "08a66c5cc98435db603a577f588faa43c1b06430584a117967859515ce97cad6",
+      "disposition": "modeled",
+      "reason": "Shows the location of the Logs view in the breadcrumbs and hands a click on it back to the view, but not while a change is being saved. Other views, sessions and requests are unchanged.",
+      "models": [
+        {
+          "id": "CloudWatchLogsViewEpoch",
+          "properties": [
+            "FreshResults",
+            "NoUnmountedResults"
+          ],
+          "limits": "Finite async-display acceptance model, not React/AbortController/DOM execution or implementation refinement. Context abstracts a group/stream/page query; parent region/principal changes unmount the component. IAM, team authentication, page tokens, SQL state and mutation atomicity are separate backend obligations. Form input, busy indicators and navigation layout are not modeled; actual stale-reply and browser tests remain required. Shared main.jsx scope covers the added Logs identity/region/navigation remount only, not all other service views or browser authentication."
+        },
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        },
+        {
+          "id": "BrowserSessions",
+          "properties": [
+            "RevokedCookiesDenied",
+            "AcceptedOnlyLiveParent",
+            "SDKAuthorityPreserved",
+            "UnrelatedSessionsPreserved",
+            "NoRawSDKCookie",
+            "NoBrowserSDKAuthority",
+            "ParentLifetimeBound"
+          ],
+          "limits": "One Access authority; opaque disjoint fresh tokens abstract hash storage/randomness. Clock0..3/browserTTL2/participantTTL1 and login cutoff bound exploration, not API limits. No Go/cryptographic/locking/HTTP-Origin/TLS/cookie/UI/accessibility/cross-team refinement or liveness proof. UI and named tests are caller/correspondence seams, not code executed or proven by TLC; actual native/browser assertions independently check them."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/test/cloudwatch-logs-range.test.mjs",
+      "sha256": "245b895025a697ab301920303bda63b0eb4df57d4346d8ac84f8ebfc62fd2ef1",
+      "disposition": "presentation",
+      "reason": "Tests the bounds of relative and absolute ranges and each refusal.",
       "models": []
     }
   ]
