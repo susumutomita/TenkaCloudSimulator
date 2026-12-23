@@ -1,19 +1,12 @@
 {
   "version": 1,
-  "base_sha": "636450eb5edf0aa12ad96cb1e5af00489a3afc8d",
+  "base_sha": "04fee88a760fc67698687061e137e59742b30375",
   "changes": [
     {
-      "path": "internal/server/server_poisoned_state_test.go",
-      "sha256": "5f2c8a97c5dab87f534a103fd39408e67f0d9eaf25b5464b7e518efbf0296691",
+      "path": "test/e2e/aws_catalog_console.py",
+      "sha256": "d24e4f5178851b3ac16a88cb4a3e92bdf4762d20585d6af28e55c44f6e83bbd8",
       "disposition": "test-support",
-      "reason": "The foreign-object sweep checks its tables in parallel subtests instead of one after another. Every table, every assertion and the minimum number of refusals are unchanged.",
-      "models": []
-    },
-    {
-      "path": "test/e2e/console_language.py",
-      "sha256": "074c4583204b18700a80f3c23e5b8baf9b6bf1f14d92cd37c45d3b5527c802a6",
-      "disposition": "test-support",
-      "reason": "Browser test only. It waits until the Services and provider buttons are enabled before it sends a key press. No assertion is removed or weakened.",
+      "reason": "Browser test only. The catalog sweep creates synthetic state through the API for 31 services, uses the operator's file for Health, and compares it with the columns of the native panels and tables. It fails on any refused read that is not listed, and checks the service that the picker selected and the values of the scaling view. It waits until the page accepts a tab before it clicks one.",
       "models": []
     }
   ]
