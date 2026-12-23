@@ -22,10 +22,13 @@ type Subject struct {
 	// PassedTo is the service that gets a role from this resource. It is
 	// UnknownService if Tenka does not know the service, and empty without a role.
 	PassedTo string
-	// Reads is the service that CloudFormation asks for the value of a resource,
-	// which can belong to anybody. Only a subject that is no resource of the
-	// template has it.
+	// Reads is a service that gets requests to read a resource that can belong to
+	// anybody, such as the value of a secret or a key for encryption. Only a
+	// subject that is no resource of the template has it.
 	Reads string `json:",omitempty"`
+	// Asks are the services that get requests from the service of this resource, in
+	// the name of the role, about resources that the template does not show.
+	Asks []string `json:",omitempty"`
 }
 
 // UnknownService stands for a service that Tenka cannot name.
@@ -119,7 +122,7 @@ func (t *Template) Subjects(values Values, stack string, tags map[string]string)
 		}
 		kind, _ := resource["Type"].(string)
 		properties := fields(resource["Properties"])
-		subject := Subject{ID: id, Type: kind, PassedTo: passedTo(kind, properties)}
+		subject := Subject{ID: id, Type: kind, PassedTo: passedTo(kind, properties), Asks: asks(kind, properties)}
 		if name := tagProperties[kind]; name != "" {
 			subject.Tags = values.tags(properties[name])
 		} else if slices.Contains(taggedTypes, kind) {
@@ -187,9 +190,31 @@ func (v Values) cuts() (first string, known bool) {
 	return first, known
 }
 
+// keyProperty recognizes a property with a key of AWS KMS.
+var keyProperty = regexp.MustCompile(`(?i)^[^:]*(kms|cmk|encryption\w*key|managedkey|keymanagement)[^:]*$`)
+
+// foreignKey reports a property with a key of AWS KMS that is none of the stack,
+// as far as the template tells. Its service then asks AWS KMS about that key.
+func (v Values) foreignKey(value any) bool {
+	switch value := value.(type) {
+	case []any:
+		return slices.ContainsFunc(value, v.foreignKey)
+	case map[string]any:
+		for name, item := range value {
+			settled, stated, known := v.settle(item)
+			_, text := settled.(string)
+			if key := keyProperty.MatchString(name) && (!known || stated && (text || computed(fields(settled)))); key && v.resources(item, "AWS::KMS::Key") == nil || !key && v.foreignKey(item) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // reads returns the services that CloudFormation asks for the values of dynamic
-// references and of parameters in AWS Systems Manager. A text that nobody can
-// read here can be a reference to both.
+// references and of parameters in AWS Systems Manager, and AWS KMS if a resource
+// uses a foreign key. A text that nobody can read here can be a reference to
+// both of the first.
 func (v Values) reads(tags map[string]string) []string {
 	services := map[string]bool{}
 	unread := func() { services["ssm"], services["secretsmanager"] = true, true }
@@ -242,6 +267,9 @@ func (v Values) reads(tags map[string]string) []string {
 		look(name)
 		look(value)
 	}
+	services["kms"] = slices.ContainsFunc(slices.Collect(maps.Values(v.template.resources)), func(resource any) bool {
+		return v.foreignKey(fields(resource)["Properties"])
+	})
 	maps.DeleteFunc(services, func(_ string, asked bool) bool { return !asked })
 	return slices.Sorted(maps.Keys(services))
 }

@@ -352,7 +352,7 @@ func TestTheOtherRoleHasThePoliciesOfTheCaller(t *testing.T) {
 	}
 	s.send(stageRequest("CreateStack", teamParameter...))
 	name, _ := s.role()
-	const settled = `{"Statement":[{"Action":["logs:AddTags*","logs:Allocate*","logs:Create*","logs:Import*","logs:Register*","logs:Request*","logs:Run*","logs:Tag*"],"Effect":"Allow","Resource":"arn:aws:logs:*"},{"Action":["logs:Delete*"],"Effect":"Allow","Resource":"*"}],"Version":"2012-10-17"}`
+	const settled = `{"Statement":[{"Action":["logs:CreateLogGroup","logs:TagLogGroup","logs:TagResource"],"Effect":"Allow","Resource":"arn:aws:logs:*"},{"Action":["logs:DeleteDataProtectionPolicy","logs:DeleteLogGroup","logs:DeleteRetentionPolicy"],"Effect":"Allow","Resource":"*"}],"Version":"2012-10-17"}`
 	if len(given) != 3 || given["keys"] != stagePolicy || given[name] != settled {
 		t.Errorf("policies: %v", given)
 	}
@@ -392,7 +392,10 @@ func TestTheOtherRoleStaysWhileItsStackChanges(t *testing.T) {
 func TestEachStackChangeKnowsItsResources(t *testing.T) {
 	const pool = `{"Resources":{"Readers":{"Type":"AWS::Cognito::UserPool"}}}`
 	const refused = "refused before the first request"
-	const both = "logs:AddTags* logs:Allocate* logs:Create* logs:Import* logs:Register* logs:Request* logs:Run* logs:Tag* logs:Delete*"
+	const (
+		removal = "logs:DeleteDataProtectionPolicy logs:DeleteLogGroup logs:DeleteRetentionPolicy"
+		both    = "logs:CreateLogGroup logs:TagLogGroup logs:TagResource " + removal
+	)
 	for name, test := range map[string]struct {
 		request        url.Values
 		present, state string
@@ -406,7 +409,7 @@ func TestEachStackChangeKnowsItsResources(t *testing.T) {
 		"update with a kept parameter":      {stageRequest("UpdateStack", "TemplateBody", stageTemplate, "Parameters.member.1.ParameterKey", "Team", "Parameters.member.1.UsePreviousValue", "true"), pool, "CREATE_COMPLETE", nil, both},
 		"update with the same template":     {stageRequest("UpdateStack", "UsePreviousTemplate", "true", "Parameters.member.1.ParameterKey", "Team", "Parameters.member.1.UsePreviousValue", "true"), stageTemplate, "CREATE_COMPLETE", nil, both},
 		"update that keeps the tags":        {stageRequest("UpdateStack", "TemplateBody", `{"Resources":{"Journal":{"Type":"AWS::Logs::LogGroup"}}}`), pool, "CREATE_COMPLETE", func(s *standInStage) { s.tags = "<member><Key>team</Key><Value>books</Value></member>" }, both},
-		"deletion":                          {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", nil, "logs:Delete*"},
+		"deletion":                          {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", nil, removal},
 		"deletion of a stack without one":   {stageRequest("DeleteStack"), "", "", nil, ""},
 		"a change set":                      {stageRequest("ExecuteChangeSet", "ChangeSetName", "c"), "", "REVIEW_IN_PROGRESS", nil, both},
 		"a change set by its ID":            {url.Values{"Action": {"ExecuteChangeSet"}, "ChangeSetName": {"c"}}, "", "REVIEW_IN_PROGRESS", nil, both},
@@ -434,7 +437,7 @@ func TestEachStackChangeKnowsItsResources(t *testing.T) {
 		}, ""},
 		"a change set that does not exist":           {stageRequest("ExecuteChangeSet", "ChangeSetName", "gone"), stageTemplate, "CREATE_COMPLETE", nil, ""},
 		"the ID of a change set that does not exist": {url.Values{"Action": {"ExecuteChangeSet"}, "ChangeSetName": {"gone"}}, stageTemplate, "CREATE_COMPLETE", nil, ""},
-		"a stack after a rollback":                   {stageRequest("DeleteStack"), stageTemplate, "UPDATE_ROLLBACK_COMPLETE", nil, "logs:Delete*"},
+		"a stack after a rollback":                   {stageRequest("DeleteStack"), stageTemplate, "UPDATE_ROLLBACK_COMPLETE", nil, removal},
 		"a stack after a failed rollback":            {stageRequest("DeleteStack"), stageTemplate, "UPDATE_ROLLBACK_FAILED", nil, ""},
 		"a stack that still changes":                 {stageRequest("DeleteStack"), stageTemplate, "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", nil, ""},
 		"a rollback":                                 {stageRequest("RollbackStack"), stageTemplate, "CREATE_COMPLETE", nil, ""},
@@ -444,7 +447,7 @@ func TestEachStackChangeKnowsItsResources(t *testing.T) {
 		}, ""},
 		"a boundary that refuses": {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", func(s *standInStage) {
 			s.policies[stageBoundary] = `{"Statement":[{"Effect":"Allow","Action":"*","Resource":"*"},{"Effect":"Deny","Action":"logs:DeleteLogStream","Resource":"*","Condition":{"Null":{"aws:ResourceTag/team":"false"}}}]}`
-		}, "logs:Delete* logs:DeleteLogStream"},
+		}, removal + " logs:DeleteLogStream"},
 		"a boundary that can refuse": {stageRequest("DeleteStack"), stageTemplate, "CREATE_COMPLETE", func(s *standInStage) {
 			s.policies[stageBoundary] = `{"Statement":[{"Effect":"Allow","Action":"*","Resource":"*"},{"Effect":"Deny","Action":"logs:DeleteLogStream","Resource":"*","Condition":{"Null":{"aws:SourceIp":"false"}}}]}`
 		}, ""},

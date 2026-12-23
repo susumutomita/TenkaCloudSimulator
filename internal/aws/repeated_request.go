@@ -142,7 +142,13 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 			entries[ownerKey] = oneValue("string", parts[4])
 		}
 	}
-	view := requestTags(r, sig.service, body).in(requestView{entries: entries})
+	sent := requestTags(r, sig.service, body)
+	if service, _, _ := strings.Cut(need.action, ":"); service != sig.service {
+		// The service has sent another request for the caller, with tags of its own.
+		sent = sentTags{}
+		delete(entries, "aws:viaawsservice")
+	}
+	view := sent.in(requestView{entries: entries})
 	var resource provision.Tags
 	if tagged {
 		resource = s.emulator.resourceTags(ctx, sig.region, need.resource)

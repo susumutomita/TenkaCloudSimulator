@@ -1286,7 +1286,7 @@ takes these steps:
 2. It asks IAM's `SimulateCustomPolicy` which conditions hold for each request.
 3. It creates a role under the path `/tenka/stand-in/`. This role has the
    policies, the permissions boundary and the tags of the caller's role. It also
-   has the statements that apply, without their conditions. Only the operator can
+   has the permissions whose conditions hold, without these conditions. Only the operator can
    assume it.
 4. It signs the request with that role. When the stack is at rest, Tenka deletes
    the role. If Tenka stops earlier, it deletes the role after its next start, also
@@ -1302,6 +1302,24 @@ rules follow from that:
   The time is another one, because the role stays until the stack is at rest.
 - Tenka takes the tags of the stack's resources from the template. It does not see
   tags that somebody changed outside of the stack.
+- An action such as `kms:Create*` names more operations than those that
+  CloudFormation uses for the resources of the stack. Tenka gives the whole
+  pattern only if the condition holds whatever the operation is, for example with
+  a condition on the Region. Otherwise, it gives the operations of the stack's
+  resource types that it knows, one by one. So with a condition on
+  `aws:RequestTag`, `kms:Create*` becomes `kms:CreateKey`, without
+  `kms:CreateGrant`. The list follows the resource types of AWS CloudFormation and
+  the Service Authorization Reference.
+- Some operations show a policy no tags, for example `logs:DescribeLogGroups` and
+  `kms:ListKeys`. A condition that needs a tag does not hold for them.
+- Another service can send requests in the name of the role, too. A DB instance
+  with `ManageMasterUserPassword` creates a secret, and a scalable target creates
+  alarms. If a stack has such a resource, no condition on the tags, the account or
+  `aws:CalledViaLast` holds for requests to the service that gets them. The same
+  applies to requests that read from KMS if a resource uses a key that is not in
+  the template.
+- A global table of DynamoDB and a replica key of KMS send requests to several
+  Regions. If a stack has one, no condition on the Region holds for that service.
 - A dynamic reference to Secrets Manager or Systems Manager, or a parameter with a
   type of Systems Manager, can name a resource of anybody. If a stack has one, no
   condition on the tags or the account of a resource holds for requests that read
@@ -1374,6 +1392,8 @@ rules apply:
   does not apply, and a `Deny` with such a key keeps the refusal. The same applies
   to a policy variable in `Resource` or `NotResource` if the request has no value
   for it, and to `${` in a policy without the version `2012-10-17`.
+- If the missing permission belongs to another service than the request, the
+  called service has sent a request of its own. Tenka does not know the tags in it.
 - The answer must have the error code `AccessDenied` or `AccessDeniedException` and
   name the session that sent the request. A function that the request started can
   miss a permission, too. Tenka does not send such a request again, so nothing runs

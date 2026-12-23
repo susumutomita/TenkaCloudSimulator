@@ -131,6 +131,7 @@ func TestATemplateTellsWhichServicesItAsksForValues(t *testing.T) {
 	beside := func(kind, value string) string {
 		return strings.Replace(template(value, ``), `"Resources":{`, `"Resources":{"B":{"Type":"`+kind+`"},`, 1)
 	}
+	keyed := func(key string) string { return `{"Rules":[{"KmsSettings":{"KMSMasterKeyID":` + key + `}}]}` }
 	for name, test := range map[string]struct {
 		template, value string
 		tags            map[string]string
@@ -168,6 +169,12 @@ func TestATemplateTellsWhichServicesItAsksForValues(t *testing.T) {
 		"the output of a product":            {beside("AWS::ServiceCatalog::CloudFormationProvisionedProduct", `{"Fn::GetAtt":"B.Outputs.Text"}`), "", nil, both},
 		"an answer that nobody reads":        {beside("Custom::Text", `"a"`), "", nil, ""},
 		"an attribute of a resource":         {beside("AWS::SQS::Queue", `{"Fn::GetAtt":["B","Arn"]}`), "", nil, ""},
+		"a foreign key":                      {beside("AWS::KMS::Key", keyed(`"alias/films"`)), "", nil, "kms"},
+		"a key of the stack":                 {beside("AWS::KMS::Key", keyed(`{"Fn::GetAtt":["B","Arn"]}`)), "", nil, ""},
+		"no key":                             {beside("AWS::KMS::Key", keyed(`{"Ref":"AWS::NoValue"}`)), "", nil, ""},
+		"a key in the request":               {template(keyed(`{"Ref":"Key"}`), ``), "films", nil, "kms"},
+		"one of two keys":                    {beside("AWS::KMS::Key", keyed(`{"Fn::If":["Own",{"Ref":"B"},"films"]}`)), "", nil, "kms"},
+		"a policy about a key":               {template(`{"Condition":{"StringEquals":{"kms:ViaService":"films"}},"KmsEnabled":true,"KmsSettings":{"a":["b"]}}`, ``), "", nil, ""},
 		"the name of a resource":             {beside("AWS::SQS::Queue", `{"Fn::Sub":["${B}-${AWS::StackName}-${x}",{"x":{"Fn::Select":[0,{"Fn::GetAZs":""}]}}]}`), "", nil, ""},
 	} {
 		parsed, err := Parse([]byte(strings.Replace(test.template, `"Type":"String","Type"`, `"Type"`, 1)), "us-east-1")

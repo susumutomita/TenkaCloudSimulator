@@ -191,8 +191,12 @@ const (
 	untags  requestKind = "untag"
 	uses    requestKind = "use"    // of a resource that has its tags
 	updates requestKind = "update" // of such a resource, with its new tags
-	reads   requestKind = "read"   // of a resource that a dynamic reference names
+	reads   requestKind = "read"   // of a resource that can belong to anybody
 	passes  requestKind = "pass"
+	// tagless requests have no tags, and others are those that Tenka does not
+	// know, for example because another service sends them for the role.
+	tagless requestKind = "tagless"
+	others  requestKind = "other"
 )
 
 // requestVerbs tells the kind of an operation from the start of its name.
@@ -346,12 +350,39 @@ type serviceViews struct {
 	views []requestView
 	kinds map[requestKind][]int // also "create UserPool" for the resources of one type
 	known map[string]int
+	// described are the actions whose requests are all in views.
+	described map[string][]requestKind
+}
+
+// describes reports whether views has each request for an action. A pattern can
+// name further ones.
+func (s *serviceViews) describes(one operations) bool {
+	return slices.ContainsFunc(slices.Collect(maps.Keys(s.described)), func(action string) bool { return strings.EqualFold(action, one.pattern) })
+}
+
+// describe adds the operations of a list.
+func (s *serviceViews) describe(service, names string, kinds ...requestKind) {
+	for _, name := range strings.Fields(names) {
+		s.described[service+":"+name] = kinds
+		if len(kinds) == 0 {
+			verb, _ := operationsOf(name)
+			s.described[service+":"+name] = verb[0].kinds
+		}
+	}
 }
 
 // of returns the requests that an action pattern names.
 func (s *serviceViews) of(one operations) []int {
+	var views []int
+	for action, kinds := range s.described {
+		if strings.EqualFold(action, one.pattern) {
+			one.kinds = kinds
+		} else if kinds[0] == tagless && namesAction([]string{one.pattern}, action) {
+			views = s.kinds[tagless]
+		}
+	}
 	_, name, _ := strings.Cut(one.pattern, ":")
-	if len(name) > len(creates) && startsWith(name, string(creates)) {
+	if len(name) > len(creates) && startsWith(name, string(creates)) && slices.Contains(one.kinds, creates) {
 		// CreateUserPool creates no client of a pool.
 		for kind, views := range s.kinds {
 			if strings.EqualFold(string(kind), string(creates)+" "+name[len(creates):]) {
@@ -359,9 +390,8 @@ func (s *serviceViews) of(one operations) []int {
 			}
 		}
 	}
-	var views []int
 	for _, kind := range one.kinds {
-		views = append(views, s.kinds[kind]...)
+		views = slices.Concat(views, s.kinds[kind])
 	}
 	return views
 }
@@ -378,6 +408,12 @@ func (s *serviceViews) add(kind requestKind, view requestView) {
 	}
 }
 
+// sameCreation names the type with the same operation to create a resource.
+var sameCreation = map[string]string{"AWS::DynamoDB::GlobalTable": "Table", "AWS::ECR::RepositoryCreationTemplate": "Repository", "AWS::KMS::ReplicaKey": "Key"}
+
+// severalRegions are types whose requests go to more than one Region.
+var severalRegions = []string{"AWS::DynamoDB::GlobalTable", "AWS::KMS::ReplicaKey"}
+
 // stackViews lists the requests for a stack that has the resources of present
 // and shall have those of next. caller holds what every request tells, apart
 // from the time: the role stays until the stack is at rest.
@@ -386,17 +422,36 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 	caller = maps.Clone(caller)
 	delete(caller, "aws:currenttime")
 	delete(caller, "aws:epochtime")
+	senders, distributed, asked := []string{cloudFormationService}, map[string]bool{}, map[string]bool{}
+	for _, subject := range slices.Concat(present, next) {
+		name := serviceOfType(subject.Type)
+		if sender := name + ".amazonaws.com"; name != "" && !slices.Contains(senders, sender) {
+			senders = append(senders, sender)
+		}
+		distributed[name] = distributed[name] || slices.Contains(severalRegions, subject.Type)
+	}
 	about := func(service string) requestView {
-		view := requestView{entries: caller}
+		view := requestView{entries: maps.Clone(caller)}
 		if region := globalServices[service]; region != "" {
-			view.entries = maps.Clone(caller)
 			view.entries["aws:requestedregion"] = oneValue("string", region)
+		}
+		if distributed[service] {
+			delete(view.entries, "aws:requestedregion")
 		}
 		return view
 	}
+	// forwarded returns what a request tells that comes from CloudFormation or
+	// from another service that CloudFormation has called.
+	forwarded := func(service string, unknown ...string) []requestView {
+		direct, last := about(service), about(service)
+		direct.unknown = append(unknown, "aws:calledvialast")
+		last.unknown = direct.unknown
+		last.entries["aws:calledvia"] = contextEntry{"stringList", senders}
+		return []requestView{direct, last}
+	}
 	service := func(name string) *serviceViews {
 		if services[name] == nil {
-			services[name] = &serviceViews{kinds: map[requestKind][]int{}, known: map[string]int{}}
+			services[name] = &serviceViews{kinds: map[requestKind][]int{}, known: map[string]int{}, described: map[string][]requestKind{}}
 		}
 		return services[name]
 	}
@@ -425,7 +480,16 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 	}
 	for _, subject := range slices.Concat(present, next) {
 		if subject.Reads != "" {
-			service(subject.Reads).add(reads, requestView{caller, []string{resourceTag, ownerKey}})
+			for _, view := range forwarded(subject.Reads, resourceTag, ownerKey) {
+				service(subject.Reads).add(reads, view)
+			}
+		}
+		for _, name := range subject.Asks {
+			service(name)
+			asked[name] = true
+		}
+		if name := serviceOfType(subject.Type); name != "" && !slices.Contains(informedServices, name) {
+			service(name).describe(name, describedOperations[subject.Type])
 		}
 	}
 	for _, subject := range next {
@@ -437,6 +501,7 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 				view.entries["iam:passedtoservice"] = oneValue("string", subject.PassedTo)
 			}
 			service(passRole).add(passes, view)
+			service(passRole).describe("iam", "PassRole", passes)
 		}
 		name := serviceOfType(subject.Type)
 		if name == "" || slices.Contains(informedServices, name) {
@@ -445,8 +510,8 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 		s, base := service(name), about(name)
 		request := base.withTags(requestTag, subject.Tags)
 		kind := strings.Split(subject.Type, "::")[2]
-		if subject.Type == "AWS::DynamoDB::GlobalTable" {
-			kind = "Table" // CreateTable creates it, too.
+		if other := sameCreation[subject.Type]; other != "" {
+			kind = other
 		}
 		create := func(view requestView) {
 			s.add(creates, view)
@@ -496,6 +561,24 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 			}
 		}
 	}
+	for name, s := range services {
+		if name == passRole {
+			continue
+		}
+		s.describe(name, untaggedOperations[name], tagless)
+		kinds := []requestKind{others}
+		if asked[name] {
+			kinds = append(slices.Collect(maps.Keys(s.kinds)), others, creates, tags, untags, uses, updates, reads)
+		}
+		for _, view := range forwarded(name) {
+			s.add(tagless, view)
+		}
+		for _, view := range forwarded(name, requestTag, tagKeys, resourceTag, ownerKey) {
+			for _, kind := range kinds {
+				s.add(kind, view)
+			}
+		}
+	}
 	return services
 }
 
@@ -527,7 +610,10 @@ func settledStatements(statements []roleStatement, services map[string]*serviceV
 }
 
 // settle adds the grants for one service. It is blocked if a statement that the
-// emulator cannot evaluate can deny what another one allows.
+// emulator cannot evaluate can deny what another one allows. A pattern is
+// granted only if that is right for each request that it names, also for those
+// that Tenka does not know. If not, only the operations are granted whose
+// requests are all known.
 func (s *serviceViews) settle(service string, statements []roleStatement, granted map[grant]bool, judge conditionJudge) (blocked bool, err error) {
 	action := service
 	if service != passRole {
@@ -561,6 +647,18 @@ func (s *serviceViews) settle(service string, statements []roleStatement, grante
 			}
 		}
 	}
+	// every reports whether a statement is known to have this effect on all views.
+	every := func(i int, views []int, effect bool) bool {
+		return !slices.ContainsFunc(views, func(j int) bool { holds, known := applies[i][j]; return !known || holds != effect })
+	}
+	foreign := s.kinds[others]
+	var familiar []int // the requests for the operations that Tenka knows
+	for kind, views := range s.kinds {
+		if kind != others {
+			familiar = append(familiar, views...)
+		}
+	}
+	refused := false // whether a Deny can hold for one of the other requests
 	// Two statements with the same resources can share the requests.
 	covered, needed := map[grant]map[int]bool{}, map[grant][]int{}
 	for i, statement := range statements {
@@ -568,9 +666,16 @@ func (s *serviceViews) settle(service string, statements []roleStatement, grante
 			continue
 		}
 		named, all := statement.of(service)
-		if !statement.allow && !all { // Nobody knows which requests it is about.
-			never := len(applies[i]) == len(s.views) && !slices.Contains(slices.Collect(maps.Values(applies[i])), true)
-			blocked = blocked || !never
+		if statement.allow {
+			named = slices.DeleteFunc(named, s.describes)
+			for action, kinds := range s.described {
+				if namesAction(statement.actions, action) {
+					named = append(named, operations{action, kinds})
+				}
+			}
+		} else if !all { // Nobody knows which requests it is about.
+			blocked = blocked || !every(i, familiar, false)
+			refused = refused || !every(i, foreign, false)
 		}
 		for _, one := range named {
 			views := s.of(one)
@@ -578,28 +683,29 @@ func (s *serviceViews) settle(service string, statements []roleStatement, grante
 				continue // CloudFormation sends no such request for this change.
 			}
 			key := grant{statement.allow, statement.field, statement.resources, one.pattern}
-			yes, no := 0, 0
-			for _, j := range views {
-				if holds, known := applies[i][j]; known && holds {
-					yes++
-					if covered[key] == nil {
-						covered[key] = map[int]bool{}
-					}
-					covered[key][j] = true
-				} else if known {
-					no++
+			switch {
+			case statement.allow:
+				if !s.describes(one) {
+					views = slices.Concat(views, foreign)
 				}
-			}
-			needed[key] = views
-			if !statement.allow && yes == len(views) {
+				needed[key] = views
+				if covered[key] == nil {
+					covered[key] = map[int]bool{}
+				}
+				for _, j := range views {
+					covered[key][j] = covered[key][j] || applies[i][j]
+				}
+			case every(i, views, true):
 				granted[key] = true
-			} else if !statement.allow && no != len(views) {
+			case !every(i, views, false):
 				blocked = true
+			default:
+				refused = refused || !s.describes(one) && !every(i, foreign, false)
 			}
 		}
 	}
 	for key, views := range needed {
-		if key.allow && !blocked && !slices.ContainsFunc(views, func(j int) bool { return !covered[key][j] }) {
+		if !blocked && (!refused || s.describes(operations{pattern: key.pattern})) && !slices.ContainsFunc(views, func(j int) bool { return !covered[key][j] }) {
 			granted[key] = true
 		}
 	}
@@ -696,7 +802,13 @@ func grantedPolicy(granted map[grant]bool) (string, error) {
 		actions[key] = append(actions[key], pattern)
 	}
 	var statements []map[string]any
-	for key, patterns := range actions {
+	for key, all := range actions {
+		// One pattern can say the same as several others.
+		patterns := slices.DeleteFunc(slices.Clone(all), func(pattern string) bool {
+			return slices.ContainsFunc(all, func(other string) bool {
+				return !strings.EqualFold(other, pattern) && namesAction([]string{other}, pattern)
+			})
+		})
 		slices.Sort(patterns)
 		effect := "Deny"
 		if key.allow {

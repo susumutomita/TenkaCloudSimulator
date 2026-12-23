@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -127,12 +128,17 @@ func TestAStackChangeSettlesTheConditionsOfItsPolicies(t *testing.T) {
 		parts     = `Resource "arn:aws:cognito:us-east-1:000000000000:user-pool-*"`
 	)
 	const (
-		here     = `"Condition":{"StringEquals":{"aws:ResourceAccount":"000000000000"}}`
-		prod     = `"Condition":{"StringEquals":{"aws:RequestTag/env":"prod"}}`
-		vault    = "Resources:\n  Own: {Type: AWS::SecretsManager::Secret, Properties: {Tags: [{Key: team, Value: books}]}}\n"
-		copied   = "  Copy: {Type: AWS::SSM::Parameter, Properties: {Type: String, Value: '{{resolve:secretsmanager:films/db}}'}}\n"
-		variable = `"Resource":"arn:aws:logs:*:*:log-group:/${aws:PrincipalTag/team}/audit*"`
-		twoPools = `
+		here    = `"Condition":{"StringEquals":{"aws:ResourceAccount":"000000000000"}}`
+		prod    = `"Condition":{"StringEquals":{"aws:RequestTag/env":"prod"}}`
+		vault   = "Resources:\n  Own: {Type: AWS::SecretsManager::Secret, Properties: {Tags: [{Key: team, Value: books}]}}\n"
+		copied  = "  Copy: {Type: AWS::SSM::Parameter, Properties: {Type: String, Value: '{{resolve:secretsmanager:films/db}}'}}\n"
+		books   = "Resources:\n  Late: {Type: AWS::CloudWatch::Alarm, Properties: {Tags: [{Key: team, Value: books}]}}\n"
+		key     = "Resources:\n  Key: {Type: AWS::KMS::Key, Properties: {Tags: [{Key: team, Value: books}]}}\n"
+		shelves = "  Books: {Type: AWS::DynamoDB::Table, Properties: {Tags: [{Key: team, Value: books}]}}\n" +
+			"  Journal: {Type: AWS::Logs::LogGroup, Properties: {Tags: [{Key: team, Value: books}]}}\n  Bus: {Type: AWS::Events::EventBus, Properties: {Tags: [{Key: team, Value: books}]}}\n"
+		forwarded = `"Condition":{"Bool":{"aws:ViaAWSService":"true"}}`
+		variable  = `"Resource":"arn:aws:logs:*:*:log-group:/${aws:PrincipalTag/team}/audit*"`
+		twoPools  = `
 Resources:
   Dev: {Type: AWS::Cognito::UserPool, Properties: {UserPoolTags: {env: dev}}}
   Prod: {Type: AWS::Cognito::UserPool, Properties: {UserPoolTags: {env: prod}}}
@@ -168,7 +174,7 @@ Resources:
 			statement("Allow", `["logs:CreateLogGroup","logs:TagResource"]`, logs+`,`+tagged)}, nil},
 		"use of the resources": {"", libraryTemplate, []string{
 			statement("Allow", `["logs:DeleteLogGroup","LOGS:describeLogGroups"]`, logs+`,`+foreign)},
-			[]string{`Allow Resource "arn:aws:logs:us-east-1:000000000000:log-group:*": logs:DeleteLogGroup logs:describeLogGroups`}},
+			[]string{`Allow Resource "arn:aws:logs:us-east-1:000000000000:log-group:*": logs:DeleteLogGroup logs:DescribeLogGroups`}},
 		"use of a resource that the condition leaves out": {"", strings.ReplaceAll(libraryTemplate, "books", "console"), []string{
 			statement("Allow", `"logs:DeleteLogGroup"`, logs+`,`+foreign)}, nil},
 		"tags of a new resource": {"", libraryTemplate, []string{
@@ -192,10 +198,11 @@ Resources:
 			[]string{`Allow Resource "arn:aws:logs:us-east-1:000000000000:log-group:*": logs:DeleteLogGroup`}},
 		"the tags of the pool decide about its client": {"", libraryTemplate, []string{
 			statement("Allow", `["cognito-idp:CreateUserPoolClient","cognito-idp:Describe*"]`, `"Resource":"arn:aws:cognito-idp:us-east-1:000000000000:userpool/*",`+existing)},
-			[]string{`Allow Resource "arn:aws:cognito-idp:us-east-1:000000000000:userpool/*": cognito-idp:CreateUserPoolClient cognito-idp:Describe*`,
-				`Allow Resource "arn:aws:cognito:us-east-1:000000000000:user-pool-*": cognito-idp:CreateUserPoolClient cognito-idp:Describe*`}},
+			[]string{`Allow Resource "arn:aws:cognito-idp:us-east-1:000000000000:userpool/*": cognito-idp:CreateUserPoolClient cognito-idp:DescribeUserPool cognito-idp:DescribeUserPoolClient`,
+				`Allow Resource "arn:aws:cognito:us-east-1:000000000000:user-pool-*": cognito-idp:CreateUserPoolClient cognito-idp:DescribeUserPool cognito-idp:DescribeUserPoolClient`}},
 		"creation of any type": {"", libraryTemplate, []string{
-			statement("Allow", `["cognito-idp:CreateUserPool*","cognito-idp:CreateGroup"]`, `"Resource":"*",`+tagged)}, nil},
+			statement("Allow", `["cognito-idp:CreateUserPool*","cognito-idp:CreateGroup"]`, `"Resource":"*",`+tagged)},
+			[]string{`Allow Resource "*": cognito-idp:CreateUserPool`}},
 		"a pool outside of the stack": {"", "Resources: {Desk: {Type: AWS::Cognito::UserPoolClient, Properties: {UserPoolId: us-east-1_x}}}", []string{
 			statement("Allow", `"cognito-idp:CreateUserPoolClient"`, `"Resource":"*",`+existing)}, nil},
 		"a client alone": {libraryTemplate, libraryTemplate, []string{
@@ -204,13 +211,13 @@ Resources:
 				`Allow Resource ["arn:aws:cognito-idp:*:*:userpool/*"]: cognito-idp:UpdateUserPoolClient`}},
 		"all actions of a service": {"", libraryTemplate, []string{
 			statement("Allow", `"logs:*"`, logs+`,`+fresh)},
-			[]string{`Allow Resource "arn:aws:logs:us-east-1:000000000000:log-group:*": logs:AddTags* logs:Allocate* logs:Create* logs:Import* logs:Register* logs:Request* logs:Run* logs:Tag*`}},
+			[]string{`Allow Resource "arn:aws:logs:us-east-1:000000000000:log-group:*": logs:CreateLogGroup logs:TagLogGroup logs:TagResource`}},
 		"part of a verb": {"", libraryTemplate, []string{
 			statement("Allow", `["logs:De*","logs:Crea*","logs:Add*","logs:*Group","logs:Filter*","logs:Put*"]`, logs+`,`+existing)},
-			[]string{`Allow Resource "arn:aws:logs:us-east-1:000000000000:log-group:*": logs:Delete* logs:Deregister* logs:Describe* logs:Detach*`}},
+			[]string{`Allow Resource "arn:aws:logs:us-east-1:000000000000:log-group:*": logs:DeleteDataProtectionPolicy logs:DeleteLogGroup logs:DeleteRetentionPolicy logs:ListTagsLogGroup`}},
 		"every action": {"", journal, []string{
 			statement("Allow", `"*"`, `"Resource":"*","Condition":{"Bool":{"aws:ViaAWSService":"true"},"Null":{"aws:RequestTag/team":"false","aws:ResourceTag/team":"true","cognito-idp:Key":"true"}}`)},
-			[]string{`Allow Resource "*": logs:AddTags* logs:Allocate* logs:Create* logs:Import* logs:Register* logs:Request* logs:Run* logs:Tag*`}},
+			[]string{`Allow Resource "*": logs:CreateLogGroup logs:TagLogGroup logs:TagResource`}},
 		"every action with a key that the service can state": {"", journal, []string{
 			statement("Allow", `"*"`, `"Resource":"*","Condition":{"Null":{"logs:Key":"true"}}`)}, nil},
 		"a role for a function": {"", libraryTemplate, []string{
@@ -227,17 +234,17 @@ Resources:
 		"services that see the whole request": {"", libraryTemplate, []string{
 			statement("Allow", `["lambda:CreateFunction","s3:GetObject","sqs:CreateQueue"]`, `"Resource":"*",`+called)}, nil},
 		"a refusal for every resource": {"", libraryTemplate, []string{
-			statement("Deny", `"logs:DeleteLogGroup"`, `"NotResource":"a",`+existing), statement("Allow", `"logs:DescribeLogGroups"`, `"Resource":"*",`+existing)},
-			[]string{`Allow Resource "*": logs:DescribeLogGroups`, `Deny NotResource "a": logs:DeleteLogGroup`}},
+			statement("Deny", `"logs:DeleteLogGroup"`, `"NotResource":"a",`+existing), statement("Allow", `"logs:ListTagsForResource"`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": logs:ListTagsForResource`, `Deny NotResource "a": logs:DeleteLogGroup`}},
 		"a refusal that never applies": {"", libraryTemplate, []string{
-			statement("Deny", `"logs:*"`, `"Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/team":"console"}}`), statement("Allow", `"logs:DescribeLogGroups"`, `"Resource":"*",`+existing)},
-			[]string{`Allow Resource "*": logs:DescribeLogGroups`}},
+			statement("Deny", `"logs:*"`, `"Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/team":"console"}}`), statement("Allow", `"logs:ListTagsForResource"`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": logs:ListTagsForResource`}},
 		"a refusal for some resources": {"", more, []string{
-			statement("Deny", `"logs:DeleteLogGroup"`, `"Resource":"*",`+existing), statement("Allow", `"logs:DescribeLogGroups"`, `"Resource":"*","Condition":{"Bool":{"aws:ViaAWSService":"true"}}`),
+			statement("Deny", `"logs:DeleteLogGroup"`, `"Resource":"*",`+existing), statement("Allow", `"logs:ListTagsForResource"`, `"Resource":"*","Condition":{"Bool":{"aws:ViaAWSService":"true"}}`),
 			statement("Allow", `"cognito-idp:DescribeUserPool"`, `"Resource":"*",`+existing)},
 			[]string{`Allow Resource "*": cognito-idp:DescribeUserPool`}},
 		"a refusal that nobody can decide": {"", libraryTemplate, []string{
-			statement("Deny", `"logs:DeleteLogGroup"`, `"Resource":"*",`+address), statement("Allow", `"logs:DescribeLogGroups"`, `"Resource":"*",`+existing)}, nil},
+			statement("Deny", `"logs:DeleteLogGroup"`, `"Resource":"*",`+address), statement("Allow", `"logs:ListTagsForResource"`, `"Resource":"*",`+existing)}, nil},
 		"a refusal for any verb": {"", libraryTemplate, []string{
 			statement("Deny", `"logs:*Group"`, `"Resource":"*",`+existing), statement("Allow", `"logs:CreateLogGroup"`, `"Resource":"*",`+fresh)}, nil},
 		"a refusal for any verb that never applies": {"", libraryTemplate, []string{
@@ -254,15 +261,15 @@ Resources:
 			statement("Deny", `"logs:UntagResource"`, `"Resource":"*",`+address), statement("Allow", `"logs:CreateLogGroup"`, `"Resource":"*",`+fresh)},
 			[]string{`Allow Resource "*": logs:CreateLogGroup`}},
 		"a refusal for all other actions": {"", libraryTemplate, []string{
-			`{"Effect":"Deny","NotAction":"logs:DescribeLogGroups","Resource":"*",` + existing + `}`, statement("Allow", `"logs:DescribeLogGroups"`, `"Resource":"*",`+existing)}, nil},
+			`{"Effect":"Deny","NotAction":"logs:ListTagsForResource","Resource":"*",` + existing + `}`, statement("Allow", `"logs:ListTagsForResource"`, `"Resource":"*",`+existing)}, nil},
 		"such a refusal that never applies": {"", libraryTemplate, []string{
-			`{"Effect":"Deny","NotAction":"logs:DescribeLogGroups","Resource":"*","Condition":{"Null":{"aws:PrincipalArn":"true"}}}`, statement("Allow", `"logs:DescribeLogGroups"`, `"Resource":"*",`+existing)},
-			[]string{`Allow Resource "*": logs:DescribeLogGroups`}},
+			`{"Effect":"Deny","NotAction":"logs:ListTagsForResource","Resource":"*","Condition":{"Null":{"aws:PrincipalArn":"true"}}}`, statement("Allow", `"logs:ListTagsForResource"`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": logs:ListTagsForResource`}},
 		"such a refusal that nobody can decide": {"", libraryTemplate, []string{
-			`{"Effect":"Deny","NotAction":"logs:DescribeLogGroups","Resource":"*",` + address + `}`, statement("Allow", `"logs:DescribeLogGroups"`, `"Resource":"*",`+existing)}, nil},
+			`{"Effect":"Deny","NotAction":"logs:ListTagsForResource","Resource":"*",` + address + `}`, statement("Allow", `"logs:ListTagsForResource"`, `"Resource":"*",`+existing)}, nil},
 		"a permission for all other actions": {"", libraryTemplate, []string{
-			`{"Effect":"Allow","NotAction":"iam:*","Resource":"*",` + address + `}`, statement("Allow", `"logs:DescribeLogGroups"`, `"Resource":"*",`+existing)},
-			[]string{`Allow Resource "*": logs:DescribeLogGroups`}},
+			`{"Effect":"Allow","NotAction":"iam:*","Resource":"*",` + address + `}`, statement("Allow", `"logs:ListTagsForResource"`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": logs:ListTagsForResource`}},
 		"an unconditional permission in every pool": {"", libraryTemplate, []string{
 			statement("Allow", `["cognito-idp:*","logs:*"]`, `"Resource":"arn:aws:cognito-idp:us-east-1:000000000000:userpool/*"`), statement("Deny", `"*"`, `"Resource":["a","arn:aws:cognito-idp:us-east-1:*"]`)},
 			[]string{`Allow Resource "arn:aws:cognito:us-east-1:000000000000:user-pool-*": cognito-idp:*`, `Deny Resource "arn:aws:cognito:us-east-1:000000000000:user-pool-*": *`}},
@@ -303,9 +310,9 @@ Resources:
 		"a refusal of roles that a variable names": {"", libraryTemplate, []string{
 			statement("Allow", `"iam:PassRole"`, `"Resource":"*",`+called), statement("Deny", `"iam:PassRole"`, `"Resource":"arn:aws:iam::*:role/${aws:PrincipalTag/team}"`)}, nil},
 		"a refusal for other services": {"", libraryTemplate, []string{
-			`{"Effect":"Deny","NotAction":["iam:*","LOGS:*"],"Resource":"*",` + address + `}`, statement("Allow", `"logs:DescribeLogGroups"`, `"Resource":"*",`+existing),
+			`{"Effect":"Deny","NotAction":["iam:*","LOGS:*"],"Resource":"*",` + address + `}`, statement("Allow", `"logs:ListTagsForResource"`, `"Resource":"*",`+existing),
 			statement("Allow", `"iam:PassRole"`, `"Resource":"*",`+called), statement("Allow", `"cognito-idp:DescribeUserPool"`, `"Resource":"*",`+existing)},
-			[]string{`Allow Resource "*": iam:PassRole logs:DescribeLogGroups`}},
+			[]string{`Allow Resource "*": iam:PassRole logs:ListTagsForResource`}},
 		"a refusal for one pool that is about other services": {"", libraryTemplate, []string{
 			statement("Allow", `"cognito-idp:*"`, everyPool), `{"Effect":"Deny","NotAction":"cognito-idp:*",` + onePool + `}`},
 			[]string{`Allow ` + parts + `: cognito-idp:*`}},
@@ -363,12 +370,71 @@ Resources:
 `, []string{statement("Allow", `"dynamodb:CreateTable"`, `"Resource":"*",`+tagged)}, nil},
 		"a time": {"", libraryTemplate, []string{
 			statement("Allow", `"logs:CreateLogGroup"`, `"Resource":"*","Condition":{"Null":{"aws:CurrentTime":"false"}}`),
-			statement("Allow", `"logs:DescribeLogGroups"`, `"Resource":"*","Condition":{"Null":{"aws:EpochTime":"false"}}`)}, nil},
+			statement("Allow", `"logs:ListTagsForResource"`, `"Resource":"*","Condition":{"Null":{"aws:EpochTime":"false"}}`)}, nil},
 		"a topic of the stack": {"", "Resources: {News: {Type: AWS::SNS::Topic}, Reader: {Type: AWS::SNS::Subscription, Properties: {TopicArn: !Ref News}}}", []string{
 			statement("Allow", `"sns:Subscribe"`, `"Resource":"*",`+here)},
 			[]string{`Allow Resource "*": sns:Subscribe`}},
 		"a topic that can be in another account": {"", "Resources: {News: {Type: AWS::SNS::Topic}, Reader: {Type: AWS::SNS::Subscription, Properties: {TopicArn: 'arn:aws:sns:us-east-1:111111111111:news'}}}", []string{
 			statement("Allow", `"sns:Subscribe"`, `"Resource":"*",`+here)}, nil},
+		"a pattern with an operation that has no tags in its request": {"", key, []string{
+			statement("Allow", `["kms:Create*","kms:TagResource"]`, `"Resource":"*",`+tagged)},
+			[]string{`Allow Resource "*": kms:CreateKey kms:TagResource`}},
+		"such an operation": {"", key + shelves, []string{
+			statement("Allow", `["kms:CreateGrant","logs:CreateLogDelivery","dynamodb:CreateBackup","dynamodb:CreateTableReplica","events:CreateConnection"]`, `"Resource":"*",`+tagged)}, nil},
+		"operations on the whole service": {"Resources:\n" + shelves, "", []string{
+			statement("Allow", `["logs:De*","events:Remove*","dynamodb:ListTables"]`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": logs:DeleteDataProtectionPolicy logs:DeleteLogGroup logs:DeleteRetentionPolicy`}},
+		"operations on the whole service without a tag": {"Resources:\n" + shelves, "", []string{
+			statement("Allow", `["logs:DescribeL*","events:Remove*","dynamodb:ListTables"]`, `"Resource":"*",`+foreign)},
+			[]string{`Allow Resource "*": dynamodb:ListTables events:RemovePermission logs:DescribeLogGroups`}},
+		"a zone whose tags no request tells": {"", "Resources: {Zone: {Type: AWS::Route53::HostedZone, Properties: {HostedZoneTags: [{Key: team, Value: books}]}}}", []string{
+			statement("Allow", `"route53:*"`, `"Resource":"*",`+tagged)}, nil},
+		"a pattern whose condition does not depend on the operation": {"", key, []string{
+			statement("Allow", `["kms:Create*","kms:DescribeKey","kms:Generate*"]`, `"Resource":"*","Condition":{"ForAnyValue:StringEquals":{"aws:CalledVia":"cloudformation.amazonaws.com"},"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`)},
+			[]string{`Allow Resource "*": kms:Create* kms:DescribeKey`}},
+		"a pattern for requests from CloudFormation alone": {"", key + shelves, []string{
+			statement("Allow", `"kms:Create*"`, `"Resource":"*","Condition":{"ForAllValues:StringEquals":{"aws:CalledVia":["cloudformation.amazonaws.com"]}}`),
+			statement("Allow", `"logs:Create*"`, `"Resource":"*","Condition":{"StringEquals":{"aws:CalledViaLast":"cloudformation.amazonaws.com"}}`)},
+			[]string{`Allow Resource "*": kms:CreateKey logs:CreateLogGroup`}},
+		"a refusal that can hold for another operation": {"", key, []string{
+			statement("Allow", `"kms:Create*"`, `"Resource":"*",`+forwarded), statement("Deny", `"kms:Create*"`, `"Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/env":"prod"}}`)},
+			[]string{`Allow Resource "*": kms:CreateKey`}},
+		"a refusal for all other actions that can hold for another operation": {"", key, []string{
+			statement("Allow", `"kms:Create*"`, `"Resource":"*",`+forwarded), `{"Effect":"Deny","NotAction":"kms:List*","Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/env":"prod"}}}`},
+			[]string{`Allow Resource "*": kms:CreateKey`}},
+		"a refusal for the whole service that can hold": {"", key, []string{
+			statement("Allow", `"kms:ListKeys"`, `"Resource":"*",`+forwarded), statement("Deny", `"kms:List*"`, `"Resource":"*",`+strings.Replace(foreign, "console", "books", 1))}, nil},
+		"a refusal for one operation of the stack alone": {"", key, []string{
+			statement("Allow", `"kms:Create*"`, `"Resource":"*",`+forwarded), statement("Deny", `"kms:CreateKey"`, `"Resource":"*","Condition":{"StringEquals":{"aws:RequestTag/env":"prod"}}`)},
+			[]string{`Allow Resource "*": kms:Create*`}},
+		"an alarm that another service can create": {"", books + "  Reads: {Type: AWS::ApplicationAutoScaling::ScalableTarget}\n", []string{
+			statement("Allow", `"cloudwatch:PutMetricAlarm"`, `"Resource":"*","Condition":{"Bool":{"aws:ViaAWSService":"true"}}`), statement("Allow", `["cloudwatch:DeleteAlarms","cloudwatch:DescribeAlarms"]`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": cloudwatch:PutMetricAlarm`}},
+		"a refusal for all other actions that can hold for such an alarm": {"", books + "  Reads: {Type: AWS::ApplicationAutoScaling::ScalableTarget}\n", []string{
+			statement("Allow", `"cloudwatch:PutMetricAlarm"`, `"Resource":"*",`+forwarded), `{"Effect":"Deny","NotAction":"cloudwatch:List*","Resource":"*","Condition":{"StringEquals":{"aws:RequestTag/env":"prod"}}}`}, nil},
+		"the same refusal without such an alarm": {"", books, []string{
+			statement("Allow", `"cloudwatch:PutMetricAlarm"`, `"Resource":"*",`+forwarded), `{"Effect":"Deny","NotAction":"cloudwatch:List*","Resource":"*","Condition":{"StringEquals":{"aws:RequestTag/env":"prod"}}}`},
+			[]string{`Allow Resource "*": cloudwatch:PutMetricAlarm`}},
+		"an alarm of the stack alone": {"", books, []string{
+			statement("Allow", `["cloudwatch:DeleteAlarms","cloudwatch:DescribeAlarms"]`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": cloudwatch:DeleteAlarms cloudwatch:DescribeAlarms`}},
+		"a secret for a database": {"", vault + "  Shelf: {Type: AWS::RDS::DBInstance, Properties: {ManageMasterUserPassword: true}}\n", []string{
+			statement("Allow", `["secretsmanager:CreateSecret","secretsmanager:TagResource"]`, `"Resource":"*",`+tagged), statement("Allow", `"secretsmanager:DescribeSecret"`, `"Resource":"*",`+forwarded)},
+			[]string{`Allow Resource "*": secretsmanager:DescribeSecret`}},
+		"a database without a secret": {"", vault + "  Shelf: {Type: AWS::RDS::DBInstance}\n", []string{
+			statement("Allow", `["secretsmanager:CreateSecret","secretsmanager:TagResource"]`, `"Resource":"*",`+tagged)},
+			[]string{`Allow Resource "*": secretsmanager:CreateSecret secretsmanager:TagResource`}},
+		"a foreign key next to one of the stack": {"", key + "  News: {Type: AWS::SNS::Topic, Properties: {KmsMasterKeyId: alias/films}}\n", []string{
+			statement("Allow", `["kms:DescribeKey","kms:EnableKeyRotation"]`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": kms:EnableKeyRotation`}},
+		"a key of the stack alone": {"", key + "  News: {Type: AWS::SNS::Topic, Properties: {KmsMasterKeyId: !Ref Key}}\n", []string{
+			statement("Allow", `["kms:DescribeKey","kms:EnableKeyRotation"]`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": kms:DescribeKey kms:EnableKeyRotation`}},
+		"a copy of a key": {"", key + "  Copy: {Type: AWS::KMS::ReplicaKey}\n", []string{
+			statement("Allow", `"kms:CreateKey"`, `"Resource":"*",`+tagged)}, nil},
+		"a table in several Regions": {"", "Resources: {Films: {Type: AWS::DynamoDB::GlobalTable}, Journal: {Type: AWS::Logs::LogGroup}}", []string{
+			statement("Allow", `["dynamodb:CreateTable","logs:CreateLogGroup"]`, `"Resource":"*","Condition":{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`)},
+			[]string{`Allow Resource "*": logs:CreateLogGroup`}},
 		"a stack without pools": {"", journal, []string{
 			statement("Allow", `"cognito-idp:*"`, `"Resource":"arn:aws:cognito-idp:us-east-1:000000000000:userpool/*"`)}, nil},
 	} {
@@ -425,6 +491,22 @@ func TestAnOldPolicyHasNoVariables(t *testing.T) {
 			if got := settledFor(t, "us-east-1", version, "", libraryTemplate, test.statements); !slices.Equal(got, want) {
 				t.Errorf("%s in version %q: got %q, want %q", name, version, got, want)
 			}
+		}
+	}
+}
+
+// An operation without a kind of requests would never be granted.
+func TestEachDescribedOperationHasRequests(t *testing.T) {
+	for kind, names := range describedOperations {
+		for _, name := range strings.Fields(names) {
+			if found, complete := operationsOf(name); len(found) != 1 || !complete {
+				t.Errorf("%s: %s", kind, name)
+			}
+		}
+	}
+	for service := range untaggedOperations {
+		if !slices.ContainsFunc(slices.Collect(maps.Keys(describedOperations)), func(kind string) bool { return serviceOfType(kind) == service }) && service != "route53" {
+			t.Errorf("%s has no type", service)
 		}
 	}
 }
