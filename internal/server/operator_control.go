@@ -24,6 +24,7 @@ func operatorControls(engine *catalog.Engine) map[string]http.Handler {
 		"/_simulator/v1/thinclient/resets":  operatorControl(4<<10, `{"deviceId"}`, engine.ThinClientCompleteReset),
 		// Decoded samples of a vehicle, which AWS receives from its Edge Agent over MQTT.
 		"/_simulator/v1/iotfleetwise/telemetry": operatorControl(1<<20, `{"region", "vehicleName", "samples": [{"signal", "timeMs", "value"}]}`, engine.FleetWiseIngest),
+		"/_simulator/v1/shield/attacks":         operatorControl(1<<20, `{"attacks": [AttackDetail, ...]}`, engine.ShieldSetAttacks),
 	}
 }
 

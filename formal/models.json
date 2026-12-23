@@ -51929,6 +51929,8 @@
       "source_scope": [
         "internal/aws/catalog/shield_state.go",
         "internal/aws/catalog/shield_ops.go",
+        "internal/aws/catalog/shield_attacks.go",
+        "internal/aws/catalog/shield_attacks_test.go",
         "internal/aws/catalog/shield_settings.go",
         "internal/aws/catalog/shield_test.go",
         "internal/aws/catalog/services_security.go",
@@ -51939,6 +51941,7 @@
         "internal/aws/shield_resource.go",
         "internal/aws/shield_resource_test.go",
         "internal/server/server.go",
+        "internal/server/operator_control.go",
         "internal/server/apidocs/catalog/shield.json",
         "internal/server/apidocs/catalog/index.json",
         "test/e2e/shield_subscription.py",

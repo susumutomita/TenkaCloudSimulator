@@ -15,8 +15,7 @@ separate pair of binaries so they cannot disturb the model's own fixture.
 
 A fixture may also list in "not_exercised" single bound operations that can
 never succeed in a real-time run, each with a non-empty reason (the Shield
-fixture exempts DeleteSubscription, whose one-year commitment cannot complete,
-and DescribeAttack, because no attack ever happens).
+fixture exempts DeleteSubscription, whose one-year commitment cannot complete).
 An exempt operation must not succeed in the run; every other bound operation
 still must.
 
@@ -26,6 +25,9 @@ starts with that file and team B without it.
 
 A step with "control" instead of "op" posts its "args" to that operator-only
 simulator control, which supplies what AWS takes from people or hardware.
+
+A step with "control" (an HTTP method), "path" and "args" sends an operator
+control of the simulator with the administrator token instead of an SDK call.
 """
 from datetime import datetime, timedelta, timezone
 from email import policy
@@ -96,6 +98,10 @@ def run_steps(team, fixture, steps, saved, called, token=None):
             saved.update({name: lookup(response, path) for name, path in step.get('save', {}).items()})
             for path, expected in step.get('expect', {}).items():
                 assert lookup(response, path) == substitute(expected, saved), (step['control'], response)
+            continue
+        if 'control' in step:
+            # An operator control of the simulator, not an SDK operation.
+            team.control(step['control'], step['path'], substitute(step['args'], saved))
             continue
         name = step.get('client', fixture['client'])
         if name not in clients:

@@ -3,7 +3,6 @@ package catalog
 import (
 	"database/sql"
 	"slices"
-	"time"
 )
 
 // The response team access, proactive engagement and emergency contact
@@ -156,45 +155,4 @@ func shieldDescribeAccess(q *request) (map[string]any, error) {
 		out["RoleArn"] = s.role
 	}
 	return out, nil
-}
-
-// shieldListAttacks lists no attack: none ever happens in the simulator.
-func shieldListAttacks(q *request) (map[string]any, error) {
-	if err := q.shieldAuthorize(); err != nil {
-		return nil, err
-	}
-	if _, sent := q.input["NextToken"]; sent {
-		return nil, Failure("InvalidParameterException", "No attack listing was ever continued by this simulator, so the NextToken is not valid.")
-	}
-	for _, member := range []string{"StartTime", "EndTime"} {
-		window, _ := q.input[member].(map[string]any)
-		from, hasFrom := window["FromInclusive"].(time.Time)
-		to, hasTo := window["ToExclusive"].(time.Time)
-		if hasFrom && hasTo && !from.Before(to) {
-			return nil, Failure("InvalidParameterException", member+" must have FromInclusive before ToExclusive.")
-		}
-	}
-	return map[string]any{"AttackSummaries": []any{}}, nil
-}
-
-// shieldDescribeAttack answers every attack ID with the documented error for
-// an attack that does not exist.
-func shieldDescribeAttack(q *request) (map[string]any, error) {
-	if err := q.shieldAuthorize(); err != nil {
-		return nil, err
-	}
-	return nil, Failure("AccessDeniedException", "The attack does not exist, or you do not have permission to access it.")
-}
-
-// shieldAttackStatistics reports zero attacks for the documented range: from
-// midnight UTC one year ago to midnight UTC today.
-func shieldAttackStatistics(q *request) (map[string]any, error) {
-	if err := q.shieldAuthorize(); err != nil {
-		return nil, err
-	}
-	today := q.now().Truncate(24 * time.Hour)
-	return map[string]any{
-		"TimeRange": map[string]any{"FromInclusive": today.AddDate(-1, 0, 0), "ToExclusive": today},
-		"DataItems": []any{map[string]any{"AttackCount": int64(0)}},
-	}, nil
 }
