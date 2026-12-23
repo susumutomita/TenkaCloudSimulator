@@ -3,6 +3,7 @@ package catalog
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -187,6 +188,20 @@ func (e *ControlError) Error() string { return e.Message }
 
 func controlRefusal(status int, format string, args ...any) error {
 	return &ControlError{Status: status, Message: fmt.Sprintf(format, args...)}
+}
+
+// dryRunAnswer is the documented answer to a dry run whose checks returned
+// err: UnauthorizedOperation for a denied caller, any other refusal as it is,
+// and DryRunOperation when the request would have been accepted.
+func dryRunAnswer(err error) error {
+	var refusal *fault
+	if errors.As(err, &refusal) && refusal.kind == "denied" {
+		return &fault{kind: "missing", code: "UnauthorizedOperation", message: "The caller lacks permission for this dry run."}
+	}
+	if err != nil {
+		return err
+	}
+	return &fault{kind: "missing", code: "DryRunOperation", message: "The request would have been accepted; nothing was changed."}
 }
 
 // Resource describes one resource kind owned by a service specification.
