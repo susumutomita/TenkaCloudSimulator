@@ -104,7 +104,7 @@ Amazon Elastic VMware Service は、環境の作成リクエストを公式モ�
 
 Amazon WorkSpaces Core Managed Instances は WorkSpaces Instances API（workspaces-instances）として実装し、WorkSpace インスタンスとボリュームの記録をチームごとの SQLite にリージョン別に保存する。インスタンスは作成後 3 秒間 ALLOCATING の後 ALLOCATED になり、削除すると DEALLOCATING を経て DEALLOCATED になる（状態はエンジンの時計で読み取り時に評価し、時間はシミュレーターの選択）。公式のクォータ（リージョンあたり 1,000 インスタンス、ALLOCATING は同時に 700）を書き込みトランザクション内で数え、ボリュームは ALLOCATED のインスタンスにだけ空きデバイス名で関連付ける。EC2 インスタンスと EBS ボリュームは作らないため、ManagedInstance の起動設定とボリュームのサイズや種類などは ValidationException で拒否し、対応する一覧のない ListInstanceTypes は HTTP 501 で拒否する。ディレクトリ連携は WorkSpaces API（#142）の範囲であり、この API にはない。[操作と制限](../aws-workspaces-instances.md)
 
-AWS End User Messaging Social は、Meta の埋め込みサインアップの代わりにローカルのサインアップ用フィクスチャ（予約トークン tcsim-local-whatsapp-signup-NN と架空用の 555-01NN 番号）で WhatsApp Business Account と電話番号を連携し、イベント送信先とタグとともにチームごとの SQLite にリージョン別に保存する。Meta が返す名前や品質評価は作らず空文字にする。連携数は公式の既定クォータであるリージョンあたり 25 件に制限する。Meta、SNS、Connect へは一切接続せず、メッセージ送受信、メディア、テンプレートは HTTP 501 で拒否する。[操作と制限](../aws-socialmessaging.md)
+AWS End User Messaging Social は、Meta の埋め込みサインアップの代わりにローカルのサインアップ用フィクスチャ（予約トークン tcsim-local-whatsapp-signup-NN と架空用の 555-01NN 番号）で WhatsApp Business Account と電話番号を連携し、イベント送信先とタグとともにチームごとの SQLite にリージョン別に保存する。Meta が返す名前や品質評価は作らず空文字にする。連携数は公式の既定クォータであるリージョンあたり 25 件に制限する。SendWhatsAppMessage のテキストメッセージは Meta へ渡さず、チームの管理者が読み取り・消去するローカルの記録先に保存する。管理者が与えた顧客からのメッセージは、トピックポリシーが許す場合だけ、公式の形式のイベントとしてアカウントの SNS トピックへ記録と同じトランザクションで発行する。Meta と Connect へは一切接続せず、メディアとテンプレートは HTTP 501 で拒否する。[操作と制限](../aws-socialmessaging.md)
 
 AWS CodePipeline は、パイプライン宣言とその過去バージョン、実行、ステージへの進入、アクション実行をチームごとの SQLite にリージョン別に保存する。StartPipelineExecution が実行するのは、Amazon S3 ソース、Extract を false にした Amazon S3 デプロイ、手動承認だけで構成された SUPERSEDED または QUEUED モードの宣言に限り、それ以外は ValidationException で拒否して何も記録しない。S3 アクションはリクエストのトランザクション内で、パイプラインのロール（ローカル IAM に存在し codepipeline.amazonaws.com を信頼するもの）のポリシーを評価したうえで、ローカル S3 のオブジェクトをアーティファクトバケット経由でデプロイ先へコピーする。バックグラウンド処理は持たず、承認のタイムアウト（既定 7 日）はそのパイプラインへの次のリクエストがエンジンの時計と比較して確定する。ステージ遷移の無効化、リトライ、ロールバック、ジョブワーカー、Webhook、カスタムアクションは HTTP 501 のままである。詳細は docs/aws-codepipeline.md。
 
@@ -331,7 +331,7 @@ SSM の [ドキュメント履歴](../ssm-documents.md) はリージョンとド
 
 [カスタムインベントリ](../ssm-custom-inventory.md) は、実行中の管理対象インスタンスと元のスタックに結び付けて保存する。専用のコンソールセッションは元のロールとインスタンスの世代を毎回確認し、SDK と同じスナップショットを読み書きする。 スタック削除時のデータ消去は、所有権を再検証した削除トランザクションの確定と同時に行う。物理停止後に削除が拒否された場合はデータを保持するが、管理対象インスタンスを利用可能とはしない。
 
-SNS の `SetTopicAttributes` は Standard トピックに CodeStar Notifications 専用の発行ポリシーを保存する。取得時はトピックとポリシー、購読数を同じ SQLite スナップショットから読み取る。ポリシーの物理識別子は同じトピックの更新では保持し、削除後に同名で作り直すと新しくなる。[SNS ポリシー](../sns.md#codestar-notifications-topic-policies)。
+SNS の `SetTopicAttributes` は Standard トピックに、CodeStar Notifications と End User Messaging Social の発行だけを許可・拒否できるポリシーを保存する。取得時はトピックとポリシー、購読数を同じ SQLite スナップショットから読み取る。ポリシーの物理識別子は同じトピックの更新では保持し、削除後に同名で作り直すと新しくなる。[SNS ポリシー](../sns.md#codestar-notifications-topic-policies)。
 
 SNS の HTTP/HTTPS コンソールは native Query を呼び出し、通知先 URL をローカル SQLite に記録するだけで外部に接続しない。購読属性を読む際は ARN から親トピックを特定して IAM を先に評価し、購読と親の存在およびリージョンの一致を同じ読み取りで確認する。専用 Scalar は us-east-1 固定で通常のログインセッションを使い、コンソールの演習用 ID 選択を引き継がない。[対応範囲](../sns.md)。
 

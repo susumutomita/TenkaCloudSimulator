@@ -58346,6 +58346,7 @@
       "limits": "The finite model checks that a signup token links at most once and only in its own Region, that a fixture number is linked once per Region, that the WABA quota and the pending-signup limit hold, and that a refused finalization or disassociation changes nothing. The quota of 25 and the pending limit of 25 are scaled down to two. It abstracts the HTTP wire, SQLite, tags, event destinations, pagination and the IAM evaluation itself, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/socialmessaging.go",
+        "internal/aws/catalog/socialmessaging_sink.go",
         "internal/aws/catalog/socialmessaging_test.go",
         "internal/aws/catalog/models/socialmessaging.json",
         "internal/aws/catalog/selection.json",

@@ -3932,6 +3932,7 @@
     "ListLinkedWhatsAppBusinessAccounts",
     "ListTagsForResource",
     "PutWhatsAppBusinessAccountEventDestinations",
+    "SendWhatsAppMessage",
     "TagResource",
     "UntagResource"
   ],

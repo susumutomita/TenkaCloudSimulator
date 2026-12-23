@@ -1325,7 +1325,7 @@
  {
   "model": "socialmessaging",
   "official": 21,
-  "operations": 9,
+  "operations": 10,
   "protocol": "rest-json",
   "title": "AWS End User Messaging Social"
  },

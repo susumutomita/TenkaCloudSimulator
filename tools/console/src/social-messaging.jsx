@@ -69,8 +69,8 @@ export default function SocialMessaging({region, request}) {
   }, [loadList]);
   const phones = phoneRows(detail);
   return <SpaceBetween size="m">
-    <Alert type="info">{t('The simulator never contacts Meta. Link a WhatsApp Business Account with the SDK and the local signup fixture token tcsim-local-whatsapp-signup-NN. Messages, media and templates are not available.',
-      'シミュレーターは Meta に接続しません。WhatsApp Business Account は SDK とローカルのサインアップ用フィクスチャトークン tcsim-local-whatsapp-signup-NN で連携します。メッセージ、メディア、テンプレートは利用できません。')}</Alert>
+    <Alert type="info">{t('The simulator never contacts Meta. Link a WhatsApp Business Account with the SDK and the local signup fixture token tcsim-local-whatsapp-signup-NN. Text messages stay in the local sink, which the team operator reads. Media and templates are not available.',
+      'シミュレーターは Meta に接続しません。WhatsApp Business Account は SDK とローカルのサインアップ用フィクスチャトークン tcsim-local-whatsapp-signup-NN で連携します。テキストメッセージはローカルの記録先に保存され、チームの管理者が読み取れます。メディアとテンプレートは利用できません。')}</Alert>
     <Container header={<Header variant="h2" counter={'(' + accounts.length + ')'}
       actions={<Button iconName="refresh" disabled={listLoading} onClick={loadList}>{t('Refresh', '更新')}</Button>}>{t('Linked WhatsApp Business Accounts', '連携済み WhatsApp Business Account')}</Header>}>
       <SpaceBetween size="s">

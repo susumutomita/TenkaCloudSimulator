@@ -83,7 +83,12 @@ type Config struct {
 	// EventQueueSend writes one EventBridge delivery into a Standard SQS queue
 	// of the simulator account inside the caller's transaction and returns the
 	// message ID. A queue that cannot take the message is an *EventDeliveryFailure.
-	EventQueueSend     func(ctx context.Context, tx *sql.Tx, region, queue, body string) (string, error)
+	EventQueueSend func(ctx context.Context, tx *sql.Tx, region, queue, body string) (string, error)
+	// SocialEventPublish publishes one AWS End User Messaging Social event on a
+	// Standard SNS topic whose policy allows the service to publish, inside the
+	// caller's transaction, and returns the SNS message ID. A topic that cannot
+	// take the event is an *EventDeliveryFailure.
+	SocialEventPublish func(ctx context.Context, tx *sql.Tx, topicARN, event string) (string, error)
 	ApplicationScaling func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 	// Cloud9SessionUserID resolves only an issued same-team session for a live
 	// local IAM role generation in the environment transaction.

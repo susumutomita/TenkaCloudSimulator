@@ -25,7 +25,7 @@ import (
 // reserved access token names one fictional phone number in the North
 // American 555-0100 to 555-0199 range, and every value Meta would supply
 // (names, display name, quality rating) is left empty. Nothing is sent to
-// WhatsApp, Meta, Amazon SNS or Amazon Connect.
+// WhatsApp, Meta or Amazon Connect; messages stay in the local sink.
 
 const smSchema = `
 CREATE TABLE IF NOT EXISTS aws_social_signups(
@@ -72,7 +72,7 @@ var (
 var socialMessagingOperations = []string{
 	"AssociateWhatsAppBusinessAccount", "DisassociateWhatsAppBusinessAccount", "GetLinkedWhatsAppBusinessAccount",
 	"GetLinkedWhatsAppBusinessAccountPhoneNumber", "ListLinkedWhatsAppBusinessAccounts", "ListTagsForResource",
-	"PutWhatsAppBusinessAccountEventDestinations", "TagResource", "UntagResource",
+	"PutWhatsAppBusinessAccountEventDestinations", "SendWhatsAppMessage", "TagResource", "UntagResource",
 }
 
 func socialMessagingOps() []Op {
@@ -90,17 +90,19 @@ var socialMessaging = &Service{
 		"Every WhatsApp Business Account (WABA) and phone number of the official API comes from Meta's embedded signup. The simulator never contacts Meta: AssociateWhatsAppBusinessAccount accepts only the local signup fixture, a signupCallback whose accessToken is tcsim-local-whatsapp-signup-NN (NN is 00 to 99) and no callbackUrl. It names one fictional phone number, +1206555 01NN, from the North American 555-0100 to 555-0199 range reserved for fictional use. Any other access token answers InvalidParametersException. Values that Meta supplies are not invented: accountName, wabaName, displayPhoneNumberName and qualityRating are empty strings, displayPhoneNumber is the fixture number written as +1 206-555-01NN, and the Meta WABA and phone number ids are local ids that start with local-.",
 		"A signup callback returns signupCallbackResult with an associateInProgressToken, a new waba-<32 hex> id and one unregistered phone-number-id-<32 hex>, with registrationStatus INCOMPLETE. A second call with setupFinalization, that token, waba.id equal to the returned id (or no waba) and exactly the returned phone number id links the WABA with registrationStatus COMPLETE and answers statusCode 200. Sending both signupCallback and setupFinalization, or neither, and phoneNumberParent (adding a number to an existing WABA) are refused with InvalidParametersException. A token is used once and expires after one hour; at most 25 unexpired signups are kept per Region (simulator choices). A phone number already linked in the Region cannot be linked again. The two-step verification PIN is required by the model, checked against its length and never stored.",
 		"At most 25 WABAs are linked per Region, the documented default quota; the next finalization answers LimitExceededException. ListLinkedWhatsAppBusinessAccounts returns linked WABAs in link order, 100 per page unless maxResults says otherwise (the API reference states no default; this is the simulator's choice). Its nextToken is bound to the Region, signed with a per-process key and refused after a restart. State is kept per Region in the team's SQLite database and survives a restart.",
-		"PutWhatsAppBusinessAccountEventDestinations stores at most one destination, an Amazon SNS standard topic ARN or an Amazon Connect instance ARN (the destination types the user guide names; FIFO topics are refused because the user guide says they are not supported), with an optional IAM role ARN; an empty list clears it. Destinations are stored only: no WhatsApp event is ever published to SNS or Connect. DisassociateWhatsAppBusinessAccount removes the WABA, its phone numbers and their tags at once.",
+		"PutWhatsAppBusinessAccountEventDestinations stores at most one destination, an Amazon SNS standard topic ARN or an Amazon Connect instance ARN (the destination types the user guide names; FIFO topics are refused because the user guide says they are not supported), with an optional IAM role ARN; an empty list clears it. An SNS topic of the same Region receives the event of every customer message the operator supplies; nothing is ever sent to Connect, and the roleArn is stored but not used, because AWS documents it for Connect and the topic policy for SNS. DisassociateWhatsAppBusinessAccount removes the WABA, its phone numbers, their tags and their messages at once.",
 		"TagResource, UntagResource and ListTagsForResource work on the ARNs of linked WABAs (arn:aws:social-messaging:REGION:ACCOUNT:waba/ID) and phone numbers (.../phone-number-id/ID) of the request's Region; any other ARN answers InvalidParametersException because these operations model no not-found error. Tag keys starting with aws: (any case) are refused with ValidationException because AWS reserves that prefix. At most 50 tags are kept per resource (a simulator choice; no tag quota is documented).",
 		"Authorization uses the service authorization reference: social-messaging:<Operation> on the waba or phone-number-id ARN, and on * for AssociateWhatsAppBusinessAccount and ListLinkedWhatsAppBusinessAccounts. A finalization that sets tags also requires social-messaging:TagResource on each tagged new ARN, and an event destination with a roleArn requires iam:PassRole on that role, both before anything is stored. Authorization precedes any lookup, and a refused call changes nothing. IAM condition keys are not evaluated.",
-		"SendWhatsAppMessage, message media, message templates and the template library are not implemented and answer UnknownOperationException with HTTP 501: they deliver to or read from Meta. No inbound message is ever received.",
+		"SendWhatsAppMessage stores the message in the local sink of its phone number and never hands it to WhatsApp: the returned messageId means stored, not sent. It takes a text message (messaging_product whatsapp, to, type text, text.body of 1 to 4096 characters, optional recipient_type individual, text.preview_url, context.message_id and biz_opaque_callback_data) of at most 64 KiB and a metaApiVersion of v20.0 or later, the versions the General Reference lists; templates, media, reactions, read receipts and any other member are refused with InvalidParametersException. WhatsApp's 24-hour customer service window is not enforced and no status event (accepted, sent, delivered, read, failed or handover) is produced, because nothing is handed over. The team operator reads the newest 100 messages of a phone number with GET, and clears them with DELETE, at /_simulator/v1/social/sink/REGION/PHONE-NUMBER-ID/messages.",
+		"A customer message comes from the team operator, not from Meta: POST {region, phoneNumberId, from, text, profileName} at /_simulator/v1/social/inbound publishes the event of a received text message, in the documented format, on the WABA's SNS topic and returns its messageId and snsMessageId. The topic policy must allow social-messaging.amazonaws.com to publish (SNS:Publish); without that permission, a local topic of the Region or an SNS destination the request answers HTTP 409 and nothing is stored. Subscribed SQS queues receive the notification. The WhatsApp message id starts with wamid.local-. Participants can use neither path.",
+		"Message media, message templates and the template library are not implemented and answer UnknownOperationException with HTTP 501: they deliver to or read from Meta.",
 	},
 }
 
 func (e *Engine) initSocialMessaging(db *sql.DB) error {
 	// crypto/rand.Read never returns an error (Go 1.24 and later).
 	_, _ = rand.Read(e.smPageKey[:])
-	_, err := db.Exec(smSchema)
+	_, err := db.Exec(smSchema + smSinkSchema)
 	return err
 }
 
@@ -138,6 +140,8 @@ func socialMessagingDispatch(q *request) (map[string]any, error) {
 		out, err = q.smDisassociate()
 	case "PutWhatsAppBusinessAccountEventDestinations":
 		out, err = q.smPutDestinations()
+	case "SendWhatsAppMessage":
+		out, err = q.smSend()
 	default:
 		out, err = q.smTags()
 	}
