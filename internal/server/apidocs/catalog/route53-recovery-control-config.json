@@ -439,10 +439,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -510,10 +512,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -596,10 +600,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -672,10 +678,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -723,10 +731,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -780,10 +790,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -865,10 +877,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -939,10 +953,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -990,10 +1006,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -1047,10 +1065,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -1128,10 +1148,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -1209,10 +1231,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -1289,10 +1313,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -1371,10 +1397,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -1445,10 +1473,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -1496,10 +1526,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -1553,10 +1585,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -1633,10 +1667,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -1702,10 +1738,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -1753,10 +1791,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -1813,10 +1853,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -1874,10 +1916,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],
@@ -1934,10 +1978,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "route53-recovery-control-config",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "route53-recovery-control-config",
        "enum": [
         "route53-recovery-control-config"
        ],

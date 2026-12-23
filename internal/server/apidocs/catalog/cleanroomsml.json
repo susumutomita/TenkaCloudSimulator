@@ -288,10 +288,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "cleanrooms-ml",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "cleanrooms-ml",
        "enum": [
         "cleanrooms-ml"
        ],
@@ -361,10 +363,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "cleanrooms-ml",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "cleanrooms-ml",
        "enum": [
         "cleanrooms-ml"
        ],
@@ -463,10 +467,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "cleanrooms-ml",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "cleanrooms-ml",
        "enum": [
         "cleanrooms-ml"
        ],
@@ -508,10 +514,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "cleanrooms-ml",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "cleanrooms-ml",
        "enum": [
         "cleanrooms-ml"
        ],
@@ -619,10 +627,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "cleanrooms-ml",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "cleanrooms-ml",
        "enum": [
         "cleanrooms-ml"
        ],
@@ -686,10 +696,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "cleanrooms-ml",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "cleanrooms-ml",
        "enum": [
         "cleanrooms-ml"
        ],
@@ -750,10 +762,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "cleanrooms-ml",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "cleanrooms-ml",
        "enum": [
         "cleanrooms-ml"
        ],
@@ -829,10 +843,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "cleanrooms-ml",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "cleanrooms-ml",
        "enum": [
         "cleanrooms-ml"
        ],
@@ -902,10 +918,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "cleanrooms-ml",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "cleanrooms-ml",
        "enum": [
         "cleanrooms-ml"
        ],
@@ -1002,10 +1020,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "cleanrooms-ml",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "cleanrooms-ml",
        "enum": [
         "cleanrooms-ml"
        ],
@@ -1047,10 +1067,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "cleanrooms-ml",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "cleanrooms-ml",
        "enum": [
         "cleanrooms-ml"
        ],
