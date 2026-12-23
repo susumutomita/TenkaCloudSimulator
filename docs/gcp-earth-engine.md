@@ -38,7 +38,7 @@ ee.Initialize(google.auth.credentials.AnonymousCredentials(), project="PROJECT",
 
 A function of the client that needs an algorithm outside the list below stops in the client.
 
-`test/e2e/gcp_earth_engine_sdk.py` runs version 1.7.57 of this client against the binary: an import, a restart, statistics and pixels compared with the file, two refusals and the cleanup. It is not part of `make e2e` or CI, because this client asks for a newer `google-api-python-client` than the pinned one.
+`test/e2e/gcp_earth_engine_sdk.py` runs version 1.7.57 of this client against the binary: an import, a restart, statistics and pixels compared with the file, two refusals and the cleanup. It is not part of `make e2e` or CI, because this client asks for a newer `google-api-python-client` than the pinned one. The [check with a browser and two teams](gcp-console.md#check-eleven-services-in-two-teams) uses the pinned client with the description above.
 
 ## Assets
 

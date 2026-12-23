@@ -86,11 +86,12 @@ execution, image storage, hosting, OAuth or all-service AWS compatibility.
 `GCPServiceOperations` adds what the Google Cloud services with their own store
 share beyond those resource rules: a change and its operation are written
 together or not at all, an operation that waits ends when its resource is
-deleted, and accepted work survives a stop and stores its result with its final
-state at most once. It has one database, two generations of one name, four
-requests, three runs and two stops, with twelve controls. Batch, Dataflow, Cloud
-SQL, Bigtable, Media CDN, BigQuery and Managed Lustre are in its source scope.
-It does not prove their Go code, SQL or HTTP, and it says nothing about Google Cloud.
+deleted, a failed import leaves its operation and nothing else, and accepted work
+survives a stop and stores its result with its final state at most once. It has
+one database, two generations of one name, four requests, three runs and two
+stops, with sixteen controls. Batch, Dataflow, Cloud SQL, Bigtable, Media CDN,
+BigQuery, Managed Lustre and Earth Engine are in its source scope. It does not
+prove their Go code, SQL or HTTP, and it says nothing about Google Cloud.
 
 ## Landing admission and selection
 

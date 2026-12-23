@@ -490,8 +490,8 @@ The global Compute v1 methods `interconnectLocations.{get,list}` (#346) and `int
   Compute Engine networks, and the read-only notes for Firestore indexes and
   Spanner instances, and confirms that the discovery client sees the same
   state.
-- `test/e2e/gcp_services_browser.py` is an [optional check](gcp-console.md#check-ten-services-in-two-teams)
-  of Managed Lustre, Private Service Connect and eight other services.
+- `test/e2e/gcp_services_browser.py` is a [check with a browser and two teams](gcp-console.md#check-eleven-services-in-two-teams)
+  of Managed Lustre, Private Service Connect and nine other services.
 - The formal `CatalogResourceLifecycle` and `CatalogConsoleEpoch` models
   declare these sources in scope. They cover only the store and view
   projections described in [formal validation](formal-validation.md).

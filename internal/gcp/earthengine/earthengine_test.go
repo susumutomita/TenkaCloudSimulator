@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/storage"
@@ -61,8 +62,10 @@ func TestExpressionsRunOverImportedPixels(t *testing.T) {
 		t.Fatal(err)
 	}
 	subject, project := "owner", "demo-project" // of the next request
+	during := func() {}                         // what another request does while the simulator reads a clock
 	open := func(project string) *Engine {
-		e, err := New(db.Database(), Config{Environment: "local", Project: project, Owner: "owner", Endpoint: "/gcp/earthengine", Subject: func(context.Context) (string, bool) { return subject, true }})
+		e, err := New(db.Database(), Config{Environment: "local", Project: project, Owner: "owner", Endpoint: "/gcp/earthengine", Subject: func(context.Context) (string, bool) { return subject, true },
+			Now: func() time.Time { during(); return time.Now() }})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -101,6 +104,13 @@ func TestExpressionsRunOverImportedPixels(t *testing.T) {
 	}
 	says(send(200, "POST", "/image:import", source("missing.tif")), `"state":"FAILED"`, "gs://scenes/missing.tif does not exist")
 	send(404, "GET", "/assets/field/scene", "")
+	// The name is taken after the first check of the import. Then the import has no operation, so its requestId stays free.
+	during = func() {
+		during = func() {}
+		send(200, "POST", "/assets?assetId=field/scene", `{"type":"FOLDER"}`)
+	}
+	says(send(409, "POST", "/image:import", source("a.tif")), "ALREADY_EXISTS")
+	send(200, "DELETE", "/assets/field/scene", "")
 	says(send(200, "POST", "/image:import", source("a.tif")), `"state":"SUCCEEDED"`, "4 by 2 pixels")
 	says(send(409, "POST", "/image:import", source("a.tif")), "ALREADY_EXISTS")
 	says(send(200, "GET", "/assets/field/scene", ""), `"crsCode":"EPSG:32654"`, `"missingData":{"values":[0]}`, `"range":{"max":65535,"min":0}`)

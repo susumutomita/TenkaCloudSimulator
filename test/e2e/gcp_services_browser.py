@@ -1,19 +1,20 @@
-"""Ten Google Cloud services in a real browser and through the official client.
+"""Eleven Google Cloud services in a real browser and through the official client.
 
 Two teams are two processes with their own database, access token and Google
 Cloud project. For each service one team creates a resource with
 google-api-python-client (plain HTTP where the pinned client lacks the
-method), is refused in every documented way without a change of the state, uses
-the resource, and finds it in the console at 1440 px and 390 px with the
-keyboard alone. The other team never sees it. Everything is still there after a
-restart, and the deletion leaves no row that the other database lacks.
+method), uses it, is refused in every documented way without a change of the
+state, and finds it in the console at 1440 px and 390 px with the keyboard
+alone. A second location and the other team never see it. Everything is still
+there after a restart, a job that had not ended at the stop ends after it, and
+the deletion leaves no row that the other database lacks.
 
     CHROMIUM_EXECUTABLE=... AXE_SCRIPT=... python test/e2e/gcp_services_browser.py [service ...]
 
-This check is optional and not a part of CI. Without AXE_SCRIPT it skips the
-accessibility rules and says so. It uses no Google account or network, and it
-does not compare the pages with an authenticated screen of the Google Cloud
-console.
+A manual run of CI starts it with service_scripts.py; a pull request does not.
+Without AXE_SCRIPT it skips the accessibility rules and says so. It uses no
+Google account or network, and it does not compare the pages with an
+authenticated screen of the Google Cloud console.
 """
 import base64
 import gzip
@@ -27,18 +28,21 @@ import tempfile
 import time
 from urllib.parse import quote, urlsplit
 
+from googleapiclient.discovery import build_from_document
 from googleapiclient.errors import HttpError
 from googleapiclient.http import HttpRequest
 from playwright.sync_api import expect, sync_playwright
 
 from aws_catalog import Team
 from gcp_catalog_fixtures import TokenHttp, client
+from geotiff import NIR, NODATA, RED, geotiff
 from reflow import assert_reflow
 from scalar_reference import Reference
 
 ROOT = '/_simulator/providers/gcp/'
 PATHS = {'bigquery.v2': 'bigquery/v2/', 'compute.v1': 'compute/compute/v1/'}
 REGION, ZONE = 'us-central1', 'us-central1-a'
+OTHER_REGION, OTHER_ZONE = 'europe-west1', 'us-central1-b'
 AXE = Path(os.environ['AXE_SCRIPT']).read_text() if os.environ.get('AXE_SCRIPT') else ''
 
 
@@ -49,7 +53,10 @@ class Identity:
         self.team, self.project, self.token, self.built = team, project, token, {}
 
     def google(self, api):
-        if api not in self.built:
+        if api == 'earthengine.v1' and api not in self.built:  # The pinned client has no document of it. The simulator serves one to the owner.
+            text = Identity(self.team, self.project, self.team.token).plain('GET', 'earthengine/$discovery/rest', decode=bytes.decode).execute()
+            self.built[api] = build_from_document(text, http=TokenHttp(self.team, self.token))
+        elif api not in self.built:
             self.built[api] = client(self.team, {'api': api, 'endpoint': ROOT + PATHS.get(api, api.split('.')[0] + '/')}, self.token)
         self.built[api].close()  # The simulator may have closed a connection that waited for the browser.
         return self.built[api]
@@ -97,6 +104,12 @@ def refused(request, status, *words):
     raise AssertionError(f'{request.method} {request.uri} was accepted: {answer}')
 
 
+def waits(team, table, column, name):
+    """Whether the database of a stopped team has a job that did not end."""
+    with sqlite3.connect(f'file:{team.database}?mode=ro', uri=True) as database:
+        return database.execute(f'SELECT ended FROM {table} WHERE {column}=?', [name]).fetchall() == [('',)]
+
+
 def every(answer, member):
     return {item.get('name') or item.get('id'): item for item in answer.get(member, [])}
 
@@ -124,6 +137,25 @@ class Keys:
         self.page.keyboard.press('Control+A')
         self.page.keyboard.type(value)
 
+    def choose(self, label, option):
+        """An entry of a list, with the arrow keys."""
+        field = self.page.get_by_label(label, exact=True)
+        self.reach(field)
+        native = field.evaluate('field => field.matches("select")')
+        entries = field.locator('option') if native else self.page.locator('[role=listbox] [role=option]')
+        if not native:  # A list of the design system opens first, at the chosen entry.
+            self.page.keyboard.press('Enter')
+            expect(entries.first).to_be_visible()
+        steps = entries.evaluate_all("""(entries, text) => {
+            const at = entries.findIndex(entry => entry.text === text || !('text' in entry) && entry.innerText.includes(text));
+            return at - entries.findIndex(entry => entry.selected ?? entry.ariaSelected === 'true');
+        }""", option)
+        for _ in range(abs(steps)):
+            self.page.keyboard.press('ArrowDown' if steps > 0 else 'ArrowUp')
+        if not native:
+            self.page.keyboard.press('Enter')
+        expect(field.locator('option:checked') if native else field).to_have_text(option)
+
     def sees(self, text, exact=True):
         expect(self.page.locator('main').get_by_text(text, exact=exact).first).to_be_visible(timeout=15000)
 
@@ -135,9 +167,11 @@ class Service:
 
     def prepare(self, me): pass
     def use(self, me): pass
-    def accept(self, me): """Work that is accepted right before the stop."""
+    def elsewhere(self, me): """A second location does not have the resource, and the same name is free there."""
+    def accept(self, me): """Work that is accepted right before the stop and cannot end before it."""
+    def stopped(self, me): """The proof of that, from the database of the stopped process."""
     def settled(self, me): """The end of that work after the start."""
-    def select(self, page): pass
+    def select(self, keys): pass
     def open(self, keys): """The main action of the page, twice repeatable."""
     def spoil(self, me): """A change by the API that the open page does not know."""
     def fail(self, keys): """A request of the page that is refused, and a part of the message that it then shows."""
@@ -148,13 +182,14 @@ class Batch(Service):
     issue, route, permission, shown, nothing = 319, 'gcp-batch', 'batch.jobs.create', 'nightly', 'No jobs in this location.'
 
     def jobs(self, me): return me.google('batch.v1').projects().locations().jobs()
-    def parent(self, me): return f'projects/{me.project}/locations/{REGION}'
+    def parent(self, me, where=REGION): return f'projects/{me.project}/locations/{where}'
 
-    def create(self, me, name='nightly', script='import os\nassert os.environ["BATCH_TASK_COUNT"] == "2"\n', **more):
-        task = {'runnables': [{'script': {'text': '#!/usr/bin/env python3\n' + script}}], 'maxRunDuration': '20s', **more}
-        return self.jobs(me).create(parent=self.parent(me), jobId=name, body={'taskGroups': [{'taskCount': '2', 'taskSpec': task}]})
+    def create(self, me, name='nightly', script='import os\nassert os.environ["BATCH_TASK_COUNT"] == "2"\n', where=REGION, **more):
+        task = {'runnables': [{'script': {'text': '#!/usr/bin/env python3\n' + script}}], 'maxRunDuration': '30s', **more}
+        return self.jobs(me).create(parent=self.parent(me, where), jobId=name, body={'taskGroups': [{'taskCount': '2', 'taskSpec': task}]})
 
-    def read(self, me, name='nightly'): return self.jobs(me).get(name=self.parent(me) + '/jobs/' + name)
+    def read(self, me, name='nightly', where=REGION): return self.jobs(me).get(name=self.parent(me, where) + '/jobs/' + name)
+    def tasks(self, me, name): return self.jobs(me).taskGroups().tasks().list(parent=f'{self.parent(me)}/jobs/{name}/taskGroups/group0').execute()['tasks']
 
     def refusals(self, me):
         yield self.create(me, 'other', maxRunDuration='soon'), 400, 'INVALID_ARGUMENT'
@@ -165,15 +200,35 @@ class Batch(Service):
 
     def ended(self, me, name):
         until(self.read(me, name).execute, lambda job: job['status']['state'] == 'SUCCEEDED')
-        tasks = self.jobs(me).taskGroups().tasks().list(parent=f'{self.parent(me)}/jobs/{name}/taskGroups/group0').execute()['tasks']
-        assert [task['status']['state'] for task in tasks] == ['SUCCEEDED'] * 2, tasks
+        assert [task['status']['state'] for task in self.tasks(me, name)] == ['SUCCEEDED'] * 2
 
     def use(self, me): self.ended(me, 'nightly')
-    def accept(self, me): self.create(me, 'survivor', 'import time\ntime.sleep(1)\n', maxRetryCount=2).execute()
-    def settled(self, me): self.ended(me, 'survivor')
-    def state(self, me): return every(self.jobs(me).list(parent=self.parent(me)).execute(), 'jobs')
+
+    def elsewhere(self, me):
+        refused(self.read(me, where=OTHER_REGION), 404, 'NOT_FOUND')
+        assert self.state(me, OTHER_REGION) == {}
+        self.create(me, where=OTHER_REGION).execute()
+        assert self.read(me, where=OTHER_REGION).execute()['uid'] != self.read(me).execute()['uid']
+        self.jobs(me).delete(name=self.parent(me, OTHER_REGION) + '/jobs/nightly').execute()
+        until(lambda: self.state(me, OTHER_REGION), lambda state: not state)
+
+    def accept(self, me):
+        # The first attempt of the first task never ends by itself, so only the stop and the retry after it can end the job.
+        self.create(me, 'survivor', 'import os, time\nwhile os.environ["BATCH_TASK_INDEX"] == os.environ["BATCH_TASK_RETRY_ATTEMPT"] == "0":\n    time.sleep(0.1)\n', maxRetryCount=1).execute()
+        until(lambda: self.tasks(me, 'survivor')[0], lambda task: task['status']['state'] == 'RUNNING')
+
+    def stopped(self, me): assert waits(me.team, 'gcp_batch_jobs', 'id', 'survivor')
+
+    def settled(self, me):
+        self.ended(me, 'survivor')
+        assert any('the simulator' in event['description'] and 'stopped' in event['description'] for event in self.tasks(me, 'survivor')[0]['status']['statusEvents'])
+
+    def state(self, me, where=REGION): return every(self.jobs(me).list(parent=self.parent(me, where)).execute(), 'jobs')
 
     def open(self, keys):
+        keys.choose('Location', OTHER_REGION)
+        keys.sees(self.nothing)
+        keys.choose('Location', REGION)
         keys.press('nightly')
         keys.sees('SUCCEEDED')
         keys.sees('Exit code of the last failure')
@@ -197,14 +252,14 @@ class Lustre(Service):
     issue, route, permission, shown, nothing = 330, 'gcp-catalog', 'lustre.instances.create', 'scratch', 'No resources'
 
     def instances(self, me): return me.google('lustre.v1').projects().locations().instances()
-    def parent(self, me): return f'projects/{me.project}/locations/{ZONE}'
+    def parent(self, me, where=ZONE): return f'projects/{me.project}/locations/{where}'
     def prepare(self, me): me.google('compute.v1').networks().insert(project=me.project, body={'name': 'lustre', 'autoCreateSubnetworks': False}).execute()
 
-    def create(self, me, name='scratch', capacity='9000'):
-        return self.instances(me).create(parent=self.parent(me), instanceId=name, body={
+    def create(self, me, name='scratch', capacity='9000', where=ZONE):
+        return self.instances(me).create(parent=self.parent(me, where), instanceId=name, body={
             'filesystem': 'testfs', 'capacityGib': capacity, 'perUnitStorageThroughput': '1000', 'network': f'projects/{me.project}/global/networks/lustre'})
 
-    def read(self, me, name='scratch'): return self.instances(me).get(name=self.parent(me) + '/instances/' + name)
+    def read(self, me, name='scratch', where=ZONE): return self.instances(me).get(name=self.parent(me, where) + '/instances/' + name)
 
     def refusals(self, me):
         yield self.create(me, 'other', '10000'), 400, 'INVALID_ARGUMENT'
@@ -223,15 +278,25 @@ class Lustre(Service):
         self.instances(me).patch(name=self.parent(me) + '/instances/scratch', updateMask='capacityGib', body={'capacityGib': '18000'}).execute()
         assert self.read(me).execute()['capacityGib'] == '18000' and self.read(me).execute()['state'] == 'CREATING'
 
-    def settled(self, me): assert self.operation(me)['done'] is False
-    def state(self, me): return every(self.instances(me).list(parent=self.parent(me)).execute(), 'instances')
+    def elsewhere(self, me):
+        refused(self.read(me, where=OTHER_ZONE), 404, 'NOT_FOUND')
+        self.create(me, where=OTHER_ZONE).execute()
+        assert [self.read(me, where=zone).execute()['capacityGib'] for zone in (ZONE, OTHER_ZONE)] == ['18000', '9000']
+        self.instances(me).delete(name=self.parent(me, OTHER_ZONE) + '/instances/scratch').execute()
+        assert self.state(me, OTHER_ZONE) == {}
 
-    def select(self, page):
-        page.get_by_label('API', exact=True).select_option('lustre')
-        page.get_by_label('Resource type', exact=True).select_option('instances')
-        page.get_by_label('Zone', exact=True).select_option(ZONE)
+    def settled(self, me): assert self.operation(me)['done'] is False
+    def state(self, me, where=ZONE): return every(self.instances(me).list(parent=self.parent(me, where)).execute(), 'instances')
+
+    def select(self, keys):
+        keys.choose('API', 'Google Cloud Managed Lustre')
+        keys.choose('Resource type', 'instances')
+        keys.choose('Zone', ZONE)
 
     def open(self, keys):
+        keys.choose('Zone', OTHER_ZONE)
+        keys.sees(self.nothing)
+        keys.choose('Zone', ZONE)
         keys.press('scratch')
         keys.sees('"state": "CREATING"', exact=False)
 
@@ -259,14 +324,15 @@ class Firebase(Service):
     def read(self, me, name='photos'): return self.buckets(me).get(name=f'projects/{me.project}/buckets/{name}')
 
     def refusals(self, me):
-        # A repeated link is not a conflict: the simulator keeps the link.
         yield self.create(me, body={'name': 'x'}), 400, 'INVALID_ARGUMENT'
         yield self.create(me, 'missing'), 404, 'NOT_FOUND'
         yield self.buckets(me).removeFirebase(bucket=f'projects/{me.project}/buckets/missing', body={}), 404, 'NOT_FOUND'
         yield me.google('firebasestorage.v1beta').projects().getDefaultBucket(name=f'projects/{me.project}/defaultBucket'), 501, 'UNIMPLEMENTED'
 
     def use(self, me):
-        assert self.create(me).execute() == self.read(me).execute()
+        # The API has no conflict: a second link of the same bucket keeps the first.
+        held = self.state(me)
+        assert self.create(me).execute() == self.read(me).execute() and self.state(me) == held
         me.put_object('photos', 'cat.txt', b'meow')
         me.make_bucket('albums')
 
@@ -295,7 +361,6 @@ class Bigtable(Service):
     issue, route, permission, shown, nothing = 337, 'gcp-bigtable', 'bigtable.instances.create', 'metrics', 'No instances.'
 
     def instances(self, me): return me.google('bigtableadmin.v2').projects().instances()
-    def table(self, me): return f'projects/{me.project}/instances/metrics/tables/daily'
 
     def create(self, me, name='metrics', nodes=1):
         return self.instances(me).create(parent='projects/' + me.project, body={'instanceId': name, 'instance': {'displayName': 'Metrics of the shop'},
@@ -303,7 +368,7 @@ class Bigtable(Service):
 
     def read(self, me, name='metrics'): return self.instances(me).get(name=f'projects/{me.project}/instances/{name}')
 
-    def row(self, me, action, **body): return me.plain('POST', f'bigtable/v2/{self.table(me)}:{action}', body)
+    def row(self, me, action, table='daily', **body): return me.plain('POST', f'bigtable/v2/projects/{me.project}/instances/metrics/tables/{table}:{action}', body)
 
     def write(self, me, value, family='data'):
         encoded = {key: base64.b64encode(text.encode()).decode() for key, text in (('row', 'day#1'), ('column', 'sales'), ('value', value))}
@@ -317,14 +382,14 @@ class Bigtable(Service):
         yield self.create(me, 'other', 0), 400, 'INVALID_ARGUMENT'
         yield self.create(me), 409, 'ALREADY_EXISTS'
         yield self.read(me, 'missing'), 404, 'NOT_FOUND'
-        yield self.row(me, 'readRows'), 404, 'NOT_FOUND'
+        yield self.row(me, 'readRows', 'absent'), 404, 'NOT_FOUND'
+        yield self.write(me, '0', 'absent'), 404
         yield self.instances(me).delete(name=f'projects/{me.project}/instances/missing'), 404, 'NOT_FOUND'
         yield me.plain('POST', f'bigtableadmin/v2/projects/{me.project}/instances/metrics/clusters/metrics-1/backups?backupId=b', {}), 501, 'UNIMPLEMENTED'
 
     def use(self, me):
         self.instances(me).tables().create(parent=f'projects/{me.project}/instances/metrics', body={'tableId': 'daily', 'table': {'columnFamilies': {'data': {}}}}).execute()
         self.write(me, '41').execute()
-        refused(self.write(me, '0', 'absent'), 404)
         assert self.cells(me) == ['41']
 
     def state(self, me):
@@ -446,6 +511,7 @@ class MediaCDN(Service):
         yield self.create(me), 409, 'ALREADY_EXISTS'
         yield self.read(me, 'missing'), 404, 'NOT_FOUND'
         yield me.plain('DELETE', self.at(me, 'edgeCacheOrigins', '/films')), 400, 'FAILED_PRECONDITION'
+        yield me.plain('GET', self.at(me, 'edgeCacheServices', '/cinema:getIamPolicy')), 501, 'UNIMPLEMENTED'
 
     def use(self, me):
         def send(path):
@@ -505,7 +571,7 @@ class PrivateServiceConnect(Service):
         return self.collection(me, 'serviceAttachments').insert(project=me.project, region=REGION, body={
             'name': name, 'targetService': f'regions/{REGION}/forwardingRules/balancer', 'natSubnets': [f'regions/{REGION}/subnetworks/{subnet}'], 'connectionPreference': 'ACCEPT_MANUAL'})
 
-    def read(self, me, name='published'): return self.collection(me, 'serviceAttachments').get(project=me.project, region=REGION, serviceAttachment=name)
+    def read(self, me, name='published', where=REGION): return self.collection(me, 'serviceAttachments').get(project=me.project, region=where, serviceAttachment=name)
 
     def refusals(self, me):
         yield self.create(me, 'other', 'app'), 400
@@ -524,21 +590,28 @@ class PrivateServiceConnect(Service):
             'consumerAcceptLists': [{'projectIdOrNum': me.project, 'connectionLimit': 1}], 'fingerprint': self.read(me).execute()['fingerprint']}).execute()
         assert self.endpoint(me)['pscConnectionStatus'] == 'ACCEPTED'
 
-    def state(self, me):
-        return {name + '/' + key: item for name in ('serviceAttachments', 'forwardingRules')
-                for key, item in every(self.collection(me, name).list(project=me.project, region=REGION).execute(), 'items').items()}
+    def elsewhere(self, me):
+        refused(self.read(me, where=OTHER_REGION), 404, 'NOT_FOUND')
+        assert self.state(me, OTHER_REGION) == {}
 
-    def select(self, page):
-        page.get_by_label('API', exact=True).select_option('compute')
-        page.get_by_label('Resource type', exact=True).select_option('serviceAttachments')
-        page.get_by_label('Region', exact=True).select_option(REGION)
+    def state(self, me, where=REGION):
+        return {name + '/' + key: item for name in ('serviceAttachments', 'forwardingRules')
+                for key, item in every(self.collection(me, name).list(project=me.project, region=where).execute(), 'items').items()}
+
+    def select(self, keys):
+        keys.choose('API', 'Compute Engine')
+        keys.choose('Resource type', 'serviceAttachments')
+        keys.choose('Region', REGION)
 
     def open(self, keys):
+        keys.choose('Region', OTHER_REGION)
+        keys.sees(self.nothing)
+        keys.choose('Region', REGION)
         keys.press('published')
         keys.sees('"status": "ACCEPTED"', exact=False)
 
     def fail(self, keys):
-        keys.page.get_by_label('Resource type', exact=True).select_option('forwardingRules')
+        keys.choose('Resource type', 'forwardingRules')
         keys.press('Delete balancer')
         keys.press('Confirm delete balancer')
         return 'serviceAttachments/published'
@@ -572,8 +645,9 @@ class Profiler(Service):
         yield self.create(me, location=2), 400, 'INVALID_ARGUMENT'
         yield self.create(me, kind='COFFEE'), 400, 'INVALID_ARGUMENT'
         yield self.profiles(me).patch(name=f'projects/{me.project}/profiles/missing', updateMask='labels', body={'labels': {'a': 'b'}}), 404, 'NOT_FOUND'
-        offline = next(iter(self.state(me)))
+        offline = next(name for name, profile in self.state(me).items() if profile['deployment']['target'] == 'checkout')
         yield self.profiles(me).patch(name=offline, updateMask='labels', body={'labels': {'a': 'b'}}), 400, 'FAILED_PRECONDITION'
+        yield me.plain('DELETE', 'cloudprofiler/v2/' + offline), 501, 'UNIMPLEMENTED'
 
     def use(self, me):
         """The online mode of an agent: a session is granted once, and its profile arrives with patch."""
@@ -591,6 +665,14 @@ class Profiler(Service):
         keys.press('Refresh profiles')
         keys.sees('checkout')
         keys.sees('agent')
+
+    def fail(self, keys):
+        # The page only reads, and the simulator refuses no list of the owner. So the browser loses its connection.
+        keys.page.context.set_offline(True)
+        keys.press('Refresh profiles')
+        keys.sees('No profiles loaded.')
+        keys.page.context.set_offline(False)
+        return 'Could not load profiles'
 
     def finish(self, me, keys):
         """Neither the API nor the page deletes a profile; it ends after 30 days."""
@@ -664,11 +746,13 @@ class Dataflow(Service):
     def prepare(self, me):
         me.make_bucket('texts')
         me.put_object('texts', 'in/a.txt', b'the cat and the dog\n\nthe end\n')
+        for part in range(16):  # The most that a job reads.
+            me.put_object('texts', f'long/{part}.txt', b'a ' * (1 << 19))
 
-    def create(self, me, name='count-words', output='counts', template='latest/Word_Count'):
+    def create(self, me, name='count-words', output='counts', template='latest/Word_Count', where=REGION, texts='in'):
         return me.google('dataflow.v1b3').projects().locations().templates().launch(
-            projectId=me.project, location=REGION, gcsPath='gs://dataflow-templates/' + template,
-            body={'jobName': name, 'parameters': {'inputFile': 'gs://texts/in/*.txt', 'output': 'gs://texts/' + output}})
+            projectId=me.project, location=where, gcsPath='gs://dataflow-templates/' + template,
+            body={'jobName': name, 'parameters': {'inputFile': f'gs://texts/{texts}/*.txt', 'output': 'gs://texts/' + output}})
 
     def read(self, me): return None  # A job has a generated ID, so no name is common to two teams.
     def named(self, me, name): return next((job for job in self.state(me).values() if job['name'] == name), None)
@@ -677,7 +761,6 @@ class Dataflow(Service):
         yield self.create(me, 'Not A Name'), 400, 'INVALID_ARGUMENT'
         yield self.create(me, 'other', template='latest/PubSub_to_BigQuery'), 400
         yield self.jobs(me).get(projectId=me.project, location=REGION, jobId='missing'), 404, 'NOT_FOUND'
-        until(lambda: self.named(me, 'count-words'), lambda job: job['currentState'] == 'JOB_STATE_DONE')
         yield self.jobs(me).update(projectId=me.project, location=REGION, jobId=self.named(me, 'count-words')['id'],
                                    body={'requestedState': 'JOB_STATE_CANCELLED'}), 400, 'FAILED_PRECONDITION'
         yield self.jobs(me).create(projectId=me.project, location=REGION, body={'name': 'other'}), 501, 'UNIMPLEMENTED'
@@ -688,13 +771,34 @@ class Dataflow(Service):
 
     def use(self, me): self.ended(me, 'count-words', 'counts')
 
-    def accept(self, me):
-        self.create(me, 'survivor', 'later').execute()
+    def elsewhere(self, me):
+        assert self.state(me, OTHER_REGION) == {}
+        self.create(me, 'far-words', 'far', where=OTHER_REGION).execute()
+        found, = self.state(me, OTHER_REGION)
+        refused(self.jobs(me).get(projectId=me.project, location=REGION, jobId=found), 404, 'NOT_FOUND')
 
-    def settled(self, me): self.ended(me, 'survivor', 'later')
-    def state(self, me): return {job['id']: job for job in self.jobs(me).list(projectId=me.project, location=REGION).execute().get('jobs', [])}
+    def accept(self, me):
+        # One job runs at a time, the oldest first. The survivor waits behind long jobs of the other location.
+        for number in range(4):
+            self.create(me, f'long-{number}', 'long', where=OTHER_REGION, texts='long').execute()
+        self.create(me, 'survivor', 'later').execute()
+        held = self.state(me)
+        refused(self.create(me, 'survivor', 'later'), 409, 'ALREADY_EXISTS')
+        assert self.state(me) == held, 'a conflict changed the state'
+
+    def stopped(self, me): assert waits(me.team, 'gcp_dataflow_jobs', 'name', 'survivor')
+
+    def settled(self, me):
+        self.ended(me, 'survivor', 'later')
+        assert {job['currentState'] for job in self.state(me, OTHER_REGION).values()} == {'JOB_STATE_DONE'}
+
+    def state(self, me, where=REGION): return {job['id']: job for job in self.jobs(me).list(projectId=me.project, location=where).execute().get('jobs', [])}
 
     def open(self, keys):
+        keys.choose('Regional endpoint', OTHER_REGION)
+        keys.sees('far-words')
+        expect(keys.page.get_by_text('count-words', exact=True)).to_have_count(0)
+        keys.choose('Regional endpoint', REGION)
         keys.press('count-words')
         keys.sees('DONE')
         keys.sees('emptyLines', exact=False)
@@ -712,13 +816,109 @@ class Dataflow(Service):
         keys.fill('Input files in Cloud Storage', 'gs://texts/in/*.txt')
         keys.fill('Output prefix in Cloud Storage', 'gs://texts/page')
         keys.press('Run job')
+        keys.sees('Job messages')
         self.ended(me, 'from-the-page', 'page')
         keys.press('Refresh')
         keys.sees('DONE')
         me.drop_bucket('texts')
 
 
-SERVICES = {kind.__name__.lower(): kind for kind in (Batch, Lustre, Firebase, Bigtable, CloudSQL, MediaCDN, PrivateServiceConnect, Profiler, BigQuery, Dataflow)}
+class EarthEngine(Service):
+    issue, route, permission, shown, nothing = 398, 'gcp-earth-engine', 'earthengine.imports.create', 'field', 'This folder has no assets.'
+
+    def api(self, me): return me.google('earthengine.v1').projects()
+    def name(self, me, path=''): return f'projects/{me.project}/assets/{path}'
+
+    def prepare(self, me):
+        me.make_bucket('scenes')
+        me.put_object('scenes', 'field.tif', geotiff())
+        me.put_object('scenes', 'notes.tif', b'not an image')
+
+    def create(self, me, path='field', source='field.tif'):
+        return self.api(me).image().import_(project='projects/' + me.project, body={'imageManifest': {
+            'name': self.name(me, path), 'tilesets': [{'id': 't', 'sources': [{'uris': ['gs://scenes/' + source]}]}],
+            'bands': [{'id': band, 'tilesetId': 't', 'tilesetBandIndex': index} for index, band in enumerate(('NIR', 'RED'))]}})
+
+    def read(self, me, path='field'): return self.api(me).assets().get(name=self.name(me, path))
+
+    def compute(self, me, function, **arguments):
+        call = lambda name, **given: {'functionInvocationValue': {'functionName': name, 'arguments': given}}  # noqa: E731
+        image = call('Image.load', id={'constantValue': self.name(me, 'field')})
+        return self.api(me).value().compute(project='projects/' + me.project, body={'expression': {'result': 'r', 'values': {'r': call(
+            'Image.reduceRegion', image=call(function, input=image, **{key: {'constantValue': value} for key, value in arguments.items()}), reducer=call('Reducer.mean'))}}})
+
+    def operations(self, me): return self.api(me).operations().list(name='projects/' + me.project).execute()['operations']
+
+    def refusals(self, me):
+        held = self.operations(me)
+        yield self.create(me, 'not a name'), 400, 'INVALID_ARGUMENT'
+        yield self.create(me), 409, 'ALREADY_EXISTS'
+        yield self.create(me, 'missing/field'), 404, 'NOT_FOUND'
+        yield self.read(me, 'missing'), 404, 'NOT_FOUND'
+        yield self.api(me).assets().delete(name=self.name(me, 'missing')), 404, 'NOT_FOUND'
+        yield self.api(me).assets().delete(name=self.name(me, 'farm')), 400, 'FAILED_PRECONDITION'
+        yield self.compute(me, 'Image.focal_mean'), 501, 'Image.focal_mean'
+        yield me.plain('POST', f'earthengine/v1/projects/{me.project}/image:export', {}), 501, 'UNIMPLEMENTED'
+        assert self.operations(me) == held, 'a refused import left an operation'
+
+    def use(self, me):
+        self.api(me).assets().create(parent='projects/' + me.project, assetId='farm', body={'type': 'FOLDER'}).execute()
+        self.create(me, 'farm/plot').execute()
+        # A file that cannot be read makes the operation fail, and no asset is stored.
+        held, failed = self.state(me), self.create(me, 'farm/broken', 'notes.tif').execute()
+        assert failed['metadata']['state'] == 'FAILED' and 'notes.tif' in failed['error']['message'], failed
+        assert self.state(me) == held
+        assert [item['metadata']['state'] for item in self.operations(me)] == ['FAILED', 'SUCCEEDED', 'SUCCEEDED']
+        assert self.operations(me)[0] == failed
+        index = [(nir - red) / (nir + red) for nir, red in zip(NIR, RED) if nir != NODATA]
+        assert abs(held['mean'] - sum(index) / len(index)) < 1e-6, held['mean']
+
+    def state(self, me):
+        found = {}
+        for item in self.api(me).assets().listAssets(parent=self.name(me)).execute()['assets']:
+            found[item['name']] = self.api(me).assets().get(name=item['name']).execute()
+            if item['type'] == 'FOLDER':
+                found.update(every(self.api(me).assets().listAssets(parent=item['name']).execute(), 'assets'))
+        if self.name(me, 'field') in found:
+            found['mean'] = self.compute(me, 'Image.normalizedDifference', bandNames=['NIR', 'RED']).execute()['result']['nd']
+        return found
+
+    def open(self, keys):
+        keys.press('field')
+        keys.sees('EPSG:32654')
+        keys.choose('Band', 'RED')
+        keys.press('Read band')
+        keys.sees(str(sum(RED)))
+        keys.press('Compute normalized difference')
+        keys.sees('(NIR − RED) / (NIR + RED)')
+
+    def load(self, keys, name, source):
+        for label, value in (('Name', name), ('GeoTIFF object in Cloud Storage', 'gs://scenes/' + source), ('Band names (optional)', 'NIR, RED')):
+            keys.fill(label, value)
+        keys.press('Import image')
+
+    def fail(self, keys):
+        keys.press('Import image')
+        self.load(keys, 'broken', 'notes.tif')
+        keys.sees('cannot read gs://scenes/notes.tif', exact=False)
+        self.load(keys, 'field', 'field.tif')
+        return 'already exists'
+
+    def finish(self, me, keys):
+        keys.press('farm')
+        keys.press('Import image')
+        self.load(keys, 'from-the-page', 'field.tif')
+        keys.sees('EPSG:32654')
+        made, model = (self.read(me, path).execute() for path in ('farm/from-the-page', 'field'))
+        assert made['bands'] == model['bands']
+        image = 'Delete image', 'Confirm deletion'
+        for name in (*image, 'plot', *image, 'Delete folder', 'Confirm deletion', 'field', *image):
+            keys.press(name)
+        keys.sees(self.nothing)
+        me.drop_bucket('scenes')
+
+
+SERVICES = {kind.__name__.lower(): kind for kind in (Batch, Lustre, Firebase, Bigtable, CloudSQL, MediaCDN, PrivateServiceConnect, Profiler, BigQuery, Dataflow, EarthEngine)}
 # What a deletion keeps by design: finished operations, jobs and profiles.
 RECORDS = ('_operations', 'gcp_bigquery_jobs', 'gcp_dataflow_jobs', 'gcp_profiler_profiles')
 
@@ -740,7 +940,7 @@ def pages(reference, team, outside, errors):
         page.set_viewport_size({'width': width, 'height': 960})
         page.goto(f'{team.endpoint}/_simulator/console/#/{service.route}')
         expect(page.get_by_text(team.flags[1], exact=True).first).to_be_visible(timeout=15000)
-        service.select(page)
+        service.select(Keys(page))
         return page
     return visit
 
@@ -786,16 +986,17 @@ def main(selected):
                 service.create(owner).execute(num_retries=0)
                 created = service.state(owner)
                 assert len(created) > len(empty)
-                for request, *expected in service.refusals(owner):
-                    held = service.state(owner)
-                    refused(request, *expected)
-                    assert service.state(owner) == held, (request.uri, 'a refused request changed the state')
-                service.use(owner)
+                service.use(owner)  # It waits for the end of the work, so the state no longer changes by itself.
                 before[service] = service.state(owner)
+                for request, *expected in service.refusals(owner):
+                    refused(request, *expected)
+                    assert service.state(owner) == before[service], (request.uri, 'a refused request changed the state')
+                service.elsewhere(owner)
+                assert service.state(owner) == before[service], 'a second location changed the state of the first'
                 assert service.state(peer) == {}, 'the other team sees the resource'
                 if request := service.read(peer):
                     refused(request, 404)
-                refused(service.create(stranger), 403)
+                refused(service.create(stranger), 403, service.permission)
                 assert service.state(peer) == {}
 
             def console(service, mine, other):
@@ -849,6 +1050,9 @@ def main(selected):
                 service.accept(owner)
             for team in (a, b):
                 team.stop()
+            for service in services:
+                service.stopped(owner)
+            for team in (a, b):
                 team.start(team.flags)
             with Reference(a, playwright) as first:
                 each(restarted, pages(first, a, outside, errors))

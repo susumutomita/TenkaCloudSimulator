@@ -77002,18 +77002,20 @@
       "id": "GCPServiceOperations",
       "model": "formal/GCPServiceOperations.tla",
       "config": "formal/GCPServiceOperations.cfg",
-      "bounds": "One team database with two generations of one name, each of one of three kinds: its create operation ends at once, waits for something that the simulator does not have, or is work for the one worker. Four requests, three runs and two stops at any point. A transaction has two writes and at most one is open. The worker may miss that the commit of a finished run succeeded.",
+      "bounds": "One team database with two generations of one name, each of one of four kinds: its create operation ends at once, waits for something that the simulator does not have, is work for the one worker, or is an import that reads a file between two checks of the name and may fail. Four requests, three runs and two stops at any point. A transaction has two writes and at most one is open. The worker may miss that the commit of a finished run succeeded.",
       "properties": [
         "TypeOK",
+        "OneResource",
         "RefusedUnchanged",
         "OperationWithState",
         "AcceptedWorkKept",
         "WaitingEndsWithTarget",
         "NoFalseSuccess",
+        "FailedImportStoresNothing",
         "ResultWithFinalState",
         "ResultOnce"
       ],
-      "limits": "Abstract states only. Permission before existence, the frame of a refusal and two separate databases are in CatalogResourceLifecycle. Not covered: names, quotas, queue order, priorities, several tasks of a Batch job, the number of retries, the four runs of a Dataflow job, the removal of old operations, progress (no liveness), the isolation of the guest, SQL, HTTP and refinement to Go. A BigQuery query and a change that ends at once are the kind stored; the writes of a transaction beyond two are not distinguished. The tests in source_scope and the optional browser check exercise the same rules on the real code.",
+      "limits": "Abstract states only. Permission before existence, the frame of a refusal and two separate databases are in CatalogResourceLifecycle. Not covered: names, quotas, queue order, priorities, several tasks of a Batch job, the number of retries, the four runs of a Dataflow job, the removal of old operations, progress (no liveness), an import that replaces an image, two imports at once, the isolation of the guest, SQL, HTTP and refinement to Go. A BigQuery query and a change that ends at once are the kind stored; the writes of a transaction beyond two are not distinguished. The tests in source_scope and the browser check exercise the same rules on the real code.",
       "source_scope": [
         "internal/gcp/batch/batch_test.go",
         "internal/gcp/batch/http.go",
@@ -77037,6 +77039,9 @@
         "internal/gcp/dataflow/dataflow_test.go",
         "internal/gcp/dataflow/jobs.go",
         "internal/gcp/dataflow/worker.go",
+        "internal/gcp/earthengine/assets.go",
+        "internal/gcp/earthengine/earthengine_test.go",
+        "internal/gcp/earthengine/imports.go",
         "internal/gcp/mediacdn/mediacdn_test.go",
         "internal/gcp/mediacdn/store.go",
         "test/e2e/gcp_services_browser.py"
@@ -77129,6 +77134,50 @@
             }
           ],
           "expect_invariant": "NoFalseSuccess"
+        },
+        {
+          "id": "ImportChecksOnce",
+          "edits": [
+            {
+              "old": "IF Free (* checked again *)",
+              "new": "IF TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneResource"
+        },
+        {
+          "id": "ImportWithoutOperation",
+          "edits": [
+            {
+              "old": "[d EXCEPT !.create[id] = \"done\"] (* with the resource *)",
+              "new": "d",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OperationWithState"
+        },
+        {
+          "id": "FailedImportStoresResource",
+          "edits": [
+            {
+              "old": "!.row[id] = \"failed\"] (* no resource *)",
+              "new": "!.row[id] = \"live\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedImportStoresNothing"
+        },
+        {
+          "id": "FailedImportIsDone",
+          "edits": [
+            {
+              "old": "!.create[id] = \"failed\"]",
+              "new": "!.create[id] = \"done\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedImportStoresNothing"
         },
         {
           "id": "RunWritesResult",
