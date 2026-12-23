@@ -449,8 +449,8 @@ func mediaConvertSubmit(q *request, tx *sql.Tx, job *row) error {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM aws_catalog_resources WHERE arn IN (SELECT arn FROM aws_catalog_resources
-		WHERE service='mediaconvert' AND region=? AND kind='job' AND arn NOT IN (SELECT job FROM aws_mediaconvert_work)
-		ORDER BY seq DESC LIMIT -1 OFFSET ?)`, q.region, mjMaxKept); err != nil {
+		WHERE service='mediaconvert' AND region=? AND kind='job' AND json_valid(document) AND arn NOT IN (SELECT job FROM aws_mediaconvert_work)
+		ORDER BY json_extract(document, '$.Timing.FinishTime') DESC, seq DESC LIMIT -1 OFFSET ?)`, q.region, mjMaxKept); err != nil {
 		return err
 	}
 	_, err = tx.Exec("INSERT INTO aws_mediaconvert_work(job, region, queue, priority, plan) VALUES(?,?,?,?,?)",
