@@ -222,21 +222,26 @@ func cbSourceTree(data []byte, buildspec string) ([]BuildFile, string, error) {
 // request, then the project, then the buildspec.
 func (r *cbContainerRun) variables(ctx context.Context) (map[string]string, error) {
 	spec := r.job.spec
-	var all []cbVariable
+	effective := map[string]cbVariable{}
 	for _, group := range []struct {
 		kind   string
 		values map[string]string
 	}{{"PLAINTEXT", spec.variables}, {"PARAMETER_STORE", spec.parameters}, {"SECRETS_MANAGER", spec.secrets}} {
 		for name, value := range group.values {
-			all = append(all, cbVariable{name, value, group.kind})
+			effective[name] = cbVariable{name, value, group.kind}
 		}
+	}
+	for _, v := range r.job.variables {
+		effective[v.name] = v
 	}
 	env := maps.Clone(r.env)
 	if env == nil {
 		env = map[string]string{}
 	}
 	secret := map[string]bool{}
-	for _, v := range append(all, r.job.variables...) {
+	// A value that another one overrides is not read, so it cannot fail.
+	for _, name := range slices.Sorted(maps.Keys(effective)) {
+		v := effective[name]
 		value, err := v.value, error(nil)
 		switch v.kind {
 		case "", "PLAINTEXT":
@@ -245,15 +250,15 @@ func (r *cbContainerRun) variables(ctx context.Context) (map[string]string, erro
 		case "SECRETS_MANAGER":
 			value, err = r.secret(ctx, v.value)
 		default:
-			err = &BuildFailure{"CLIENT_ERROR", "the variable " + v.name + " has the unknown type " + v.kind}
+			err = &BuildFailure{"CLIENT_ERROR", "the variable " + name + " has the unknown type " + v.kind}
 		}
 		if err != nil {
 			return nil, err
 		}
-		if secret[v.name] = v.kind == "PARAMETER_STORE" || v.kind == "SECRETS_MANAGER"; secret[v.name] {
+		if secret[name] = v.kind == "PARAMETER_STORE" || v.kind == "SECRETS_MANAGER"; secret[name] {
 			r.host.Hide(value)
 		}
-		env[v.name] = value
+		env[name] = value
 	}
 	for _, name := range spec.exported {
 		if secret[name] {

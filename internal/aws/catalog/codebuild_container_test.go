@@ -300,6 +300,35 @@ phases:
 	}
 }
 
+func TestContainerBuildReadsOnlyTheVariablesThatCount(t *testing.T) {
+	c, h := containerTest(t)
+	h.secrets = map[string]string{"/ledger/unused": "overridden", "/ledger/key": "parameter-value"}
+	expect(t, c.call("CreateProject", cbProject("ledger", `version: 0.2
+env:
+  parameter-store: {REGION_NAME: /ledger/missing, KEY: /ledger/missing}
+  secrets-manager: {PIN: "missing:pin", MODE: "missing:mode"}
+phases:
+  build:
+    commands:
+      - test "$REGION_NAME $KEY $PIN $MODE" = "north parameter-value 7 fast"
+`, func(p map[string]any) {
+		p["environment"].(map[string]any)["environmentVariables"] = []any{
+			map[string]any{"name": "REGION_NAME", "value": "/ledger/missing", "type": "PARAMETER_STORE"},
+			map[string]any{"name": "KEY", "value": "/ledger/key", "type": "PARAMETER_STORE"},
+			map[string]any{"name": "PIN", "value": "/ledger/unused", "type": "PARAMETER_STORE"},
+			map[string]any{"name": "MODE", "value": "fast"},
+		}
+	})), 200, "")
+	override := map[string]any{"environmentVariablesOverride": []any{map[string]any{"name": "REGION_NAME", "value": "north"}, map[string]any{"name": "PIN", "value": "7", "type": "PLAINTEXT"}}}
+	if build := c.run("ledger", override); build["buildStatus"] != "SUCCEEDED" || !slices.Equal(h.hidden, []string{"parameter-value"}) {
+		t.Errorf("%s, hidden %q\n%s", statuses(build), h.hidden, strings.Join(h.lines, "\n"))
+	}
+	// Without the request, the project's reference counts and cannot be read.
+	if got := statuses(c.run("ledger", nil)); got != "FAILED: "+cbBefore+"DOWNLOAD_SOURCE=FAILED COMPLETED=" {
+		t.Error(got)
+	}
+}
+
 func TestContainerBuildSourceAndArtifacts(t *testing.T) {
 	c, h := containerTest(t)
 	h.objects["inbox/source.zip"] = sourceArchive(t, "ci/build.yml", `version: 0.2
