@@ -32,6 +32,17 @@ def wait_for(sdk, arn, status):
         time.sleep(0.25)
 
 
+def cancel_unfinished(sdk, arn, token):
+    """The build follows the clock, so it may finish between the read and the cancellation."""
+    if sdk.get_image(imageBuildVersionArn=arn)['image']['state']['status'] == 'AVAILABLE':
+        return
+    try:
+        sdk.cancel_image_creation(imageBuildVersionArn=arn, clientToken=token)
+    except ClientError as error:
+        assert error.response['Error']['Code'] == 'InvalidRequestException', error
+        assert sdk.get_image(imageBuildVersionArn=arn)['image']['state']['status'] == 'AVAILABLE', error
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
         team = Team(directory)
@@ -59,7 +70,7 @@ def main():
             wait_for(sdk, image, 'AVAILABLE')
             finished = sdk.get_image(imageBuildVersionArn=image)['image']
             assert 'outputResources' not in finished and 'no image was built' in finished['state']['reason']
-            sdk.cancel_image_creation(imageBuildVersionArn=second, clientToken='e2e-cancel') if sdk.get_image(imageBuildVersionArn=second)['image']['state']['status'] != 'AVAILABLE' else None
+            cancel_unfinished(sdk, second, 'e2e-cancel')
             with pw.chromium.launch(chromium_sandbox=True, executable_path=os.environ.get('CHROMIUM_EXECUTABLE')) as browser:
                 ctx = browser.new_context(service_workers='block', viewport={'width': 1440, 'height': 960})
                 outside, errors = [], []
@@ -94,7 +105,7 @@ def main():
             for summary in latest:
                 arn = summary['arn']
                 if summary['state']['status'] not in ('AVAILABLE', 'CANCELLED', 'FAILED'):
-                    sdk.cancel_image_creation(imageBuildVersionArn=arn, clientToken='e2e-' + arn[-1])
+                    cancel_unfinished(sdk, arn, 'e2e-' + arn[-1])
                 sdk.delete_image(imageBuildVersionArn=arn)
             sdk.delete_image_pipeline(imagePipelineArn=pipeline)
             sdk.delete_image_recipe(imageRecipeArn=recipe)
