@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "6541134994fd0f3290dbb443b6a5f2fd4a69c645",
+  "base_sha": "701c22565387b3127fb0bd399dcb2076d9d55ebf",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "10a634596596a7db73425c1dd6861888c7242b2e468918b6ac8a3e8c56e7d8e5",
+      "sha256": "25302a591de4310056407f465ce71c530f27a7a54af57bc89d7a6e30b8bc0f10",
       "disposition": "formal-infrastructure",
       "reason": "Runs the test of the new console lists with the other catalog panels. No gate is removed or weakened.",
       "models": []
