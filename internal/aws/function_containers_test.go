@@ -380,6 +380,24 @@ func TestAContainerHandlesTheEventsOfAFunction(t *testing.T) {
 	}
 }
 
+// The answer about a function names the place of its code. Another server could
+// otherwise say which image runs.
+func TestTheCodeOfAStandInComesFromTheEmulator(t *testing.T) {
+	cloud := newTideCloud(t)
+	emulator := provisioningRoutes(t, cloud.fakeEmulator).emulator
+	other := httptest.NewTLSServer(cloud.server.Config.Handler)
+	defer other.Close()
+	_, digest := cloud.archive()
+	for server, want := range map[string]string{cloud.server.URL: tideURI, other.URL: ""} {
+		if code, err := emulator.standIn(t.Context(), server+"/code/high-tide?signature=tide", digest); code.image != want || (err == nil) != (want != "") {
+			t.Errorf("%s: %+v, %v", server, code, err)
+		}
+	}
+	if cloud.reads != 1 {
+		t.Errorf("the code was read %d times", cloud.reads)
+	}
+}
+
 func TestAnImageThatDoesNotStart(t *testing.T) {
 	for want, test := range map[string]struct {
 		change func(*tideCloud, *FunctionContainers, string)
@@ -982,6 +1000,12 @@ func TestAStackWithAContainerImage(t *testing.T) {
 	}
 	if cloud.stack != nil {
 		t.Fatal("the emulator got a stack that cannot work")
+	}
+	// Nobody knows before the stack whether this function will exist.
+	later := tideStack(repository + "x")
+	later.Set("TemplateBody", strings.NewReplacer(`"Resources":`, `"Conditions":{"Later":{"Fn::Equals":[{"Fn::Select":[0,["a"]]},"b"]}},"Resources":`, `"Type":"AWS::Lambda::Function"`, `"Type":"AWS::Lambda::Function","Condition":"Later"`).Replace(later.Get("TemplateBody")))
+	if w := operatorCall(t, routes, later); w.Code != http.StatusOK || object(cloud.sent()["High"])["Condition"] != "Later" {
+		t.Errorf("a missing image that may not be needed: %d %s", w.Code, w.Body)
 	}
 	if w := operatorCall(t, routes, tideStack(repository)); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)

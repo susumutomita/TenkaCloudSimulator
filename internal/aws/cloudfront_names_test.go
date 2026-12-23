@@ -171,6 +171,7 @@ func TestAnswersOfCloudFrontHaveTheNameOfTheDistribution(t *testing.T) {
 		"a list":               {strings.ReplaceAll(pierList, "</Items></DistributionList>", "<DistributionSummary><Id>QUAY2</Id>"+address+"</DistributionSummary></Items></DistributionList>"), strings.ReplaceAll(strings.Replace(pierList, "127.0.0.1:43210", pierName, 1), "</Items></DistributionList>", "<DistributionSummary><Id>QUAY2</Id><DomainName>quay2.cloudfront.net</DomainName></DistributionSummary></Items></DistributionList>")},
 		"a name already":       {one("PIER1", `<DomainName>d1.cloudfront.net</DomainName>`), one("PIER1", `<DomainName>d1.cloudfront.net</DomainName>`)},
 		"an unusual ID":        {one("pier/1", address), one("pier/1", address)},
+		"another machine":      {one("PIER1", `<DomainName>192.0.2.1:443</DomainName>`), one("PIER1", `<DomainName>192.0.2.1:443</DomainName>`)},
 		"another kind of data": {`<Origin><Id>PIER1</Id>` + address + `</Origin>`, `<Origin><Id>PIER1</Id>` + address + `</Origin>`},
 		"no XML":               {"{}", "{}"},
 		"an unfinished answer": {`<Distribution><Id>PIER1</Id>` + address, `<Distribution><Id>PIER1</Id>` + address},

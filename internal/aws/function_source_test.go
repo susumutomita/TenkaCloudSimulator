@@ -84,7 +84,7 @@ func TestTheImageOfAFunction(t *testing.T) {
 			files["manifests/low"] = []byte(strings.Replace(manifest, old, new, 1))
 		})
 	}
-	good := cloud.image
+	good, other := cloud.image, newTideImage("arm64", "none")
 	for _, test := range []struct {
 		want, uri, architecture string
 		change                  func()
@@ -100,6 +100,10 @@ func TestTheImageOfAFunction(t *testing.T) {
 		{errNoImage.Error(), tideRegistry + "/tides:other", "arm64", nil},
 		{errNoImage.Error(), tideRegistry + "/tides@sha256:" + strings.Repeat("0", 64), "arm64", nil},
 		{"manifest is damaged", tideRegistry + "/tides@" + good.digest, "arm64", broken(func(files map[string][]byte) { files["manifests/"+good.digest] = []byte("{}") })},
+		{"manifest is damaged", tideRegistry + "/tides@" + good.digest, "arm64", broken(func(files map[string][]byte) {
+			maps.Copy(files, other.files)
+			files["manifests/"+good.digest] = other.files["manifests/low"]
+		})},
 		{"manifest is damaged", tideURI, "arm64", broken(func(files map[string][]byte) { files["manifests/low"] = []byte("{") })},
 		{"manifest is damaged", tideURI, "arm64", replace(good.layers[0], "sha256:../../other")},
 		{"manifest is damaged", tideURI, "arm64", replace(`"size":11`, `"size":-1`)},
