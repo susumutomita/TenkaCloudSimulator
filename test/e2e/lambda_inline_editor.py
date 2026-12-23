@@ -81,7 +81,8 @@ with running(authenticated=True) as (endpoint, operator), sync_playwright() as p
     page.get_by_role('tab',name='Test',exact=True).click()
     page.get_by_role('checkbox',name='Include log tail for this test',exact=True).check()
     page.get_by_role('button',name='Test',exact=True).click()
-    expect(page.get_by_label('Response',exact=True)).to_have_value('{\n  \"answer\": 42\n}')
+    # The first invocation of a process also compiles the Python runtime.
+    expect(page.get_by_label('Response',exact=True)).to_have_value('{\n  \"answer\": 42\n}',timeout=30000)
     expect(page.get_by_label('Log output (last 4 KiB)',exact=True)).to_have_value('editor-output\n\n')
     assert not page.evaluate('window.cspViolations'),page.evaluate('window.cspViolations')
     page.reload()
