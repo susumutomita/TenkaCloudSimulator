@@ -567,6 +567,7 @@ const fetch = async (input, init) => {
   if (!["about:client", ""].includes(request.referrer)) throw unsupported("the option referrer of fetch");
   let address = locate(request.url);
   if (address.protocol === "data:") return dataOf(address.href);
+  if (address.protocol === "blob:") throw unsupported("a blob: address in fetch");
   if (!clients[address.protocol]) throw failed("unknown scheme");
   let {method} = request;
   let bytes = request.body && await new Promise((resolve, reject) => {

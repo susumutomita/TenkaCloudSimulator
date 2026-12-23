@@ -828,8 +828,8 @@ These raise an error that names them:
 
 - `pipeThrough`, `pipeTo`, `"byob"` readers and `autoAllocateChunkSize` of a
   stream.
-- The options `integrity` and `referrer` of `fetch`, and an answer in the encoding
-  `zstd`.
+- The options `integrity` and `referrer` of `fetch`, an address that starts with
+  `blob:`, and an answer in the encoding `zstd`.
 
 These differ from Node.js:
 

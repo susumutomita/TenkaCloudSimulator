@@ -60,6 +60,7 @@ test("what the layer lacks is refused by name", async () => {
     "ReadableStream.pipeTo": () => body().pipeTo({}),
     'a "byob" reader of a ReadableStream': async () => body().getReader({mode: "byob"}),
     "autoAllocateChunkSize of a ReadableStream": async () => new ReadableStream({type: "bytes", autoAllocateChunkSize: 8}),
+    "a blob: address in fetch": () => fetch(URL.createObjectURL(new Blob(["a"]))),
     "the option integrity of fetch": () => fetch(address, {integrity: "sha256-x"}),
     "the option referrer of fetch": () => fetch(address, {referrer: address}),
     "the content encoding zstd": async () => (await pack("zstd")).text().catch(error => { throw error.cause; }),
