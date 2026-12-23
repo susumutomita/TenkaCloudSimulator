@@ -144,6 +144,9 @@ func expectQuery(t *testing.T, r queryReply, status int, code string) {
 
 func (h *harness) send(req *http.Request) queryReply {
 	h.t.Helper()
+	if h.ctx != nil {
+		req = req.WithContext(h.ctx)
+	}
 	recorder := httptest.NewRecorder()
 	h.engine.ServeHTTP(recorder, req)
 	out := queryReply{status: recorder.Code, header: recorder.Header(), raw: recorder.Body.String()}

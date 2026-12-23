@@ -6,9 +6,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
@@ -238,6 +242,85 @@ func TestPrivatePostgresFenceAcquisitionAndRelease(t *testing.T) {
 				t.Fatal("wrong lifecycle owner")
 			}
 		})
+	}
+}
+
+// leavingCaller is a caller who disconnects while its database is stopped.
+type leavingCaller struct {
+	*OwnedPrivatePostgres
+	leave context.CancelFunc
+	stops int
+}
+
+func (c *leavingCaller) retire(r row) error {
+	c.stops++
+	defer c.leave()
+	return c.OwnedPrivatePostgres.retire(r)
+}
+
+func TestPrivatePostgresCallerThatLeaves(t *testing.T) {
+	for _, op := range []string{"ModifyDBInstance", "DeleteDBInstance", "AddTagsToResource"} {
+		for _, early := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s before the stop %v", op, early), func(t *testing.T) {
+				db, cfg := guardDB(t), guardConfig()
+				valid := cfg.ValidateRDSPrivatePostgres
+				// Like the native validator, this refuses a request that has ended.
+				cfg.ValidateRDSPrivatePostgres = func(ctx context.Context, tx *sql.Tx, refs RDSPrivatePostgresRefs) error {
+					if ctx.Err() != nil {
+						return Failure("InvalidVPCNetworkStateFault", "the request has ended")
+					}
+					return valid(ctx, tx, refs)
+				}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				cfg.Authorize = func(context.Context, string, string, string) (string, error) {
+					if early {
+						cancel()
+					}
+					return "allowed", nil
+				}
+				e, owner, err := NewWithOwnedPrivatePostgres(db, cfg, guardOptions(t))
+				if err != nil {
+					t.Fatal(err)
+				}
+				r := reserveGuardRows(t, db, owner)
+				owner.key = generationOf(r)
+				caller := &leavingCaller{OwnedPrivatePostgres: owner, leave: cancel}
+				e.ownedPrivateRDS = caller
+				form := url.Values{"Action": {op}, "Version": {"2014-10-31"}}
+				if op == "AddTagsToResource" {
+					form.Set("ResourceName", r.ARN)
+					form.Set("Tags.Tag.1.Key", "k")
+					form.Set("Tags.Tag.1.Value", "v")
+				} else {
+					form.Set("DBInstanceIdentifier", r.ID)
+				}
+				switch op {
+				case "ModifyDBInstance":
+					form.Set("BackupRetentionPeriod", "7")
+				case "DeleteDBInstance":
+					form.Set("SkipFinalSnapshot", "true")
+				}
+				req := httptest.NewRequest("POST", "/", strings.NewReader(form.Encode())).WithContext(ctx)
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				sign(req, "rds", guardRegion)
+				w := httptest.NewRecorder()
+				e.ServeHTTP(w, req)
+				if ctx.Err() == nil {
+					t.Fatalf("the caller never left: %d %s", w.Code, w.Body)
+				}
+				var fences, unchanged int
+				if err := db.QueryRow("SELECT (SELECT count(*) FROM aws_catalog_owned_postgres),(SELECT count(*) FROM aws_catalog_resources WHERE arn=? AND generation=1)", r.ARN).Scan(&fences, &unchanged); err != nil {
+					t.Fatal(err)
+				}
+				if early && (w.Code/100 == 2 || caller.stops != 0 || fences != 1 || unchanged != 1) {
+					t.Fatalf("a caller who had left stopped the database: %d, %d stops, %d fences, %d unchanged: %s", w.Code, caller.stops, fences, unchanged, w.Body)
+				}
+				if !early && (w.Code != 200 || caller.stops != 1 || fences != 0 || unchanged != 0) {
+					t.Fatalf("the write after the stop was lost: %d, %d stops, %d fences, %d unchanged: %s", w.Code, caller.stops, fences, unchanged, w.Body)
+				}
+			})
+		}
 	}
 }
 

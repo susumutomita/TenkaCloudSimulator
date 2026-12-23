@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "747ff92ac7eed4c01e42182acc78be2d09ac88ab",
+  "base_sha": "fc5d2768c3c19071ef5d9b8fffb3320f7198b954",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "387101ae7d6b4ec286c4a7c1dd2bcd6a502ad7a1a4cae552683596014947d9f3",
+      "sha256": "79470708fbb78d3b1d2e4173bafac8b1a9da191c1e2bb86c2225d6634ddf6a1f",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -131,7 +131,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "5a4f35302b5a967d87d89e31d774d2da921eda3ba5d931b573583566942be76a",
+      "sha256": "8b4eee9ed0efc867f2c7b8d9e9be709b0c22cd3be838d76687630a48a038876b",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -145,7 +145,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "1a0ef5d1ee70c39d604e5ddc865cff3c3e68f375769fb53bb20d748c5f514784",
+      "sha256": "d52f05649f4176065f0f86c0b6a62fab8b3cc07bffabb2e881a34e2e0b448087",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scope of their models.",
       "models": []
