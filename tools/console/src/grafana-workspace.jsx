@@ -11,7 +11,7 @@ import LineChart from '@cloudscape-design/components/line-chart';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
-import {configurationText, createPermissionView, createSequencer, grafanaPanelRanges, grafanaRoles, grafanaUserTypes, listUpgrades, readConfiguration, readPanel, saveConfiguration, updatePermission, userProblem} from './grafana-workspace.mjs';
+import {configurationText, createPermissionView, createSequencer, emptyPanelText, grafanaPanelRanges, grafanaRoles, grafanaUserTypes, listUpgrades, readConfiguration, readPanel, saveConfiguration, updatePermission, userProblem} from './grafana-workspace.mjs';
 
 // Stored configuration and Grafana version of one workspace. Nothing runs:
 // the options are kept and an upgrade is applied at once.
@@ -191,9 +191,7 @@ function MetricsPanel({request, region, id, busy, t}) {
         xScaleType="time" xDomain={panel.domain} height={240} hideFilter hideLegend={panel.series.length < 2}
         xTitle={t('Time (UTC)', '時刻 (UTC)')} xTickFormatter={value => value.toISOString().slice(11, 16)}
         ariaLabel={t('Values of the query over time', 'クエリの値の推移')}
-        empty={<Box textAlign="center">{panel.series.length
-          ? t('The query has values in this time range, but all are NaN or infinite and cannot be drawn', 'この時間範囲に値はありますが、すべて NaN または無限大のため描画できません')
-          : t('No samples in this time range', 'この時間範囲にサンプルはありません')}</Box>}
+        empty={<Box textAlign="center">{emptyPanelText(panel.series, t)}</Box>}
         i18nStrings={{legendAriaLabel: t('Legend', '凡例'), detailPopoverDismissAriaLabel: t('Close', '閉じる'), chartAriaRoleDescription: t('line chart', '折れ線グラフ'),
           xAxisAriaRoleDescription: t('x axis', 'X 軸'), yAxisAriaRoleDescription: t('y axis', 'Y 軸')}}/>}
       {panel && <Table items={panel.series} trackBy="title" variant="embedded" empty={<Box>{t('No series', '系列はありません')}</Box>}

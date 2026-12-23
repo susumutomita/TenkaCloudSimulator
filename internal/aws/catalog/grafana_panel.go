@@ -184,7 +184,11 @@ func (q *request) grafanaSamples(panel *grafanaPanel, workspace, prometheus stri
 // grafanaEvaluate runs the instant query of the Prometheus workspace at every
 // step of the range and joins the results that share a label set.
 func grafanaEvaluate(ctx context.Context, expr ampExpr, samples []ampStored, start, end, step int64) ([]grafanaSeries, error) {
-	if work, _, _ := ampWork(expr, samples); work > grafanaPanelWork/int((end-start)/step+1) {
+	selected, err := ampSelect(ctx, expr, samples)
+	if err != nil {
+		return nil, err
+	}
+	if work, _, _ := ampWork(expr, selected); work > grafanaPanelWork/int((end-start)/step+1) {
 		return nil, invalid("query: evaluating it over this many series and points is more work than the simulator does for one panel; use fewer points or operators, or narrower matchers.")
 	}
 	series, index := []grafanaSeries{}, map[string]int{}
@@ -192,7 +196,7 @@ func grafanaEvaluate(ctx context.Context, expr ampExpr, samples []ampStored, sta
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		value, err := ampEval(expr, samples, at)
+		value, err := ampEval(expr, selected, at)
 		if err != nil {
 			return nil, err
 		}

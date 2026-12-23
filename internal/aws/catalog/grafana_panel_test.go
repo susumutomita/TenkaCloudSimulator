@@ -58,6 +58,7 @@ func TestGrafanaPanelShowsStoredPrometheusSamples(t *testing.T) {
 	}
 	shows(panel(), fmt.Sprintf(`[{"labels":{"__name__":"orders","shop":"a"},"points":[[%d,"3"],[%d,"5"],[%d,"4"]]},{"labels":{"__name__":"orders","shop":"b"},"points":[[%d,"7.5"]]}]`, at-120, at-60, at, at))
 	shows(panel("query", "sum(orders)", "start", fmt.Sprint(at)), fmt.Sprintf(`[{"labels":{},"points":[[%d,"11.5"]]}]`, at))
+	shows(panel("query", "orders == 100"), "[]") // samples exist, and none is 100
 
 	g.refused("a user without a role", before, panel("userId", stranger), 403, "AccessDeniedException")
 	g.refused("a workspace without the data source", before, panel("workspaceId", bare), 400, "ValidationException")
@@ -66,7 +67,8 @@ func TestGrafanaPanelShowsStoredPrometheusSamples(t *testing.T) {
 	for i := range many {
 		many[i].labels = []ampLabel{{"__name__", "up"}, {"instance", fmt.Sprint(i)}}
 	}
-	for query, allowed := range map[string]bool{"sum(up)": true, `sum({__name__!=""}` + strings.Repeat("+1", 100) + ")": false} {
+	for query, allowed := range map[string]bool{"sum(up)": true, `sum(up{` + strings.Repeat(`instance!~"b",`, 280) + `})`: true,
+		`sum({__name__!=""}` + strings.Repeat("+1", 100) + ")": false, `sum(up{instance=~"` + strings.Repeat(".{0,1000}", 450) + `"})`: false} {
 		expr, err := ampParse(query)
 		if err == nil {
 			_, err = grafanaEvaluate(t.Context(), expr, many, 0, (grafanaPanelPoints-1)*1000, 1000)

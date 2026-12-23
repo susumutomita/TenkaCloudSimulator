@@ -1,9 +1,12 @@
 package catalog
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
+	"regexp/syntax"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,6 +24,12 @@ const ampLookback = 5 * time.Minute
 const (
 	ampMaxQueryBytes = 4096
 	ampMaxQueryDepth = 64
+	// ampMaxProgram bounds the instructions the regular expressions of a query
+	// compile to: matching a value takes up to their number times its length.
+	// Only counted repetition such as .{0,1000} gets there in so short a query.
+	ampMaxProgram = 10_000
+	// ampMatchTime bounds the search for the series a query selects.
+	ampMatchTime = 5 * time.Second
 )
 
 type ampExpr interface{}
@@ -30,9 +39,6 @@ type ampNumber struct{ value float64 }
 type ampMatcher struct {
 	name, op, value string
 	re              *regexp.Regexp
-	// known keeps the answer of re for each value: an expression asks for the
-	// same labels again at every instant it is evaluated at.
-	known map[string]bool
 }
 
 type ampSelector struct{ matchers []ampMatcher }
@@ -58,9 +64,10 @@ type ampToken struct {
 }
 
 type ampParser struct {
-	tokens []ampToken
-	pos    int
-	depth  int
+	tokens  []ampToken
+	pos     int
+	depth   int
+	program int // instructions of the regular expressions read so far
 }
 
 func ampUnsupported(format string, args ...any) error {
@@ -393,11 +400,10 @@ func (p *ampParser) selector(name string) (ampExpr, error) {
 		}
 		m := ampMatcher{name: t.text, op: op.text, value: value.text}
 		if op.text == "=~" || op.text == "!~" {
-			re, err := regexp.Compile("^(?:" + value.text + ")$")
-			if err != nil {
-				return nil, ampBadQuery("invalid regular expression %q", value.text)
+			var err error
+			if m.re, err = p.regexp(value.text); err != nil {
+				return nil, err
 			}
-			m.re, m.known = re, map[string]bool{}
 		}
 		sel.matchers = append(sel.matchers, m)
 		if n := p.next(); n.text == "}" {
@@ -418,6 +424,47 @@ func (p *ampParser) selector(name string) (ampExpr, error) {
 	return sel, nil
 }
 
+// regexp compiles the anchored expression of a matcher, unless the query would
+// then have too many instructions.
+func (p *ampParser) regexp(text string) (*regexp.Regexp, error) {
+	anchored := "^(?:" + text + ")$"
+	tree, err := syntax.Parse(anchored, syntax.Perl)
+	if err != nil {
+		return nil, ampBadQuery("invalid regular expression %q", text)
+	}
+	if p.program += ampProgram(tree); p.program > ampMaxProgram {
+		return nil, ampBadQuery("the regular expressions of the query need more than the simulator's bound of %d instructions; use smaller repetition counts", ampMaxProgram)
+	}
+	re, err := regexp.Compile(anchored)
+	if err != nil {
+		return nil, ampBadQuery("invalid regular expression %q", text)
+	}
+	return re, nil
+}
+
+// ampProgram counts the instructions a regular expression compiles to, before
+// anything spells out its repetitions.
+func ampProgram(re *syntax.Regexp) int {
+	size := 0
+	for _, sub := range re.Sub {
+		size += ampProgram(sub)
+	}
+	switch re.Op {
+	case syntax.OpLiteral:
+		size = len(re.Rune)
+	case syntax.OpCapture, syntax.OpStar:
+		size += 2
+	case syntax.OpPlus, syntax.OpQuest:
+		size++
+	case syntax.OpAlternate:
+		size += len(re.Sub) - 1
+	case syntax.OpRepeat:
+		// x{2,} is xx+ and x{2,4} is xx(?:x(?:x)?)?.
+		size = max(re.Min, re.Max, 1)*size + max(re.Max-re.Min, 2)
+	}
+	return max(size, 1)
+}
+
 func (m ampMatcher) matches(value string) bool {
 	switch m.op {
 	case "=":
@@ -425,22 +472,7 @@ func (m ampMatcher) matches(value string) bool {
 	case "!=":
 		return value != m.value
 	}
-	found, asked := m.known[value]
-	if !asked {
-		found = m.re.MatchString(value)
-		m.known[value] = found
-	}
-	return found == (m.op == "=~")
-}
-
-// accepts reports whether every matcher holds for the labels of a series.
-func (e *ampSelector) accepts(labels []ampLabel) bool {
-	for _, m := range e.matchers {
-		if !m.matches(ampLabelValue(labels, m.name)) {
-			return false
-		}
-	}
-	return true
+	return m.re.MatchString(value) == (m.op == "=~")
 }
 
 // ampStored is one stored series with its samples in time order.
@@ -470,24 +502,70 @@ func ampLabelValue(labels []ampLabel, name string) string {
 	return ""
 }
 
-// ampWork estimates the work of evaluating expr once over series, in units
-// that took about 0.3 µs when measured: 1 for every series a matcher or an
+// ampSelected holds the series the selector of one expression matches. They
+// are the same at every instant, so the matchers run once for all of them.
+type ampSelected []ampStored
+
+// ampSelect runs the matchers of expr over series. It stops between two values
+// when ctx ends or the search has taken ampMatchTime.
+func ampSelect(ctx context.Context, expr ampExpr, series []ampStored) (ampSelected, error) {
+	selectors := ampSelectors(expr, nil)
+	if len(selectors) == 0 {
+		return nil, nil
+	}
+	if len(selectors) > 1 {
+		// Each selector gives a vector, and only an operator joins two.
+		return nil, ampUnsupported("operators between two instant vectors")
+	}
+	ctx, cancel := context.WithTimeout(ctx, ampMatchTime)
+	defer cancel()
+	var selected ampSelected
+search:
+	for _, s := range series {
+		for _, m := range selectors[0].matchers {
+			if err := ctx.Err(); errors.Is(err, context.DeadlineExceeded) {
+				return nil, &ampError{503, "timeout", fmt.Sprintf("matching the stored series took longer than the simulator's bound of %s; use fewer or simpler matchers", ampMatchTime)}
+			} else if err != nil {
+				return nil, err
+			}
+			if !m.matches(ampLabelValue(s.labels, m.name)) {
+				continue search
+			}
+		}
+		selected = append(selected, s)
+	}
+	return selected, nil
+}
+
+func ampSelectors(expr ampExpr, found []*ampSelector) []*ampSelector {
+	switch e := expr.(type) {
+	case *ampSelector:
+		return append(found, e)
+	case *ampNegate:
+		return ampSelectors(e.expr, found)
+	case *ampAggregate:
+		return ampSelectors(e.expr, found)
+	case *ampBinary:
+		return ampSelectors(e.rhs, ampSelectors(e.lhs, found))
+	}
+	return found
+}
+
+// ampWork estimates the work of evaluating expr once over its series, in units
+// that took about 0.3 µs when measured: 1 for every series the selector or an
 // operator visits, and 4 for every label an operator writes into a key, where
 // 128 bytes of a label count as another label. count and labels describe the
 // vector the expression passes on.
-func ampWork(expr ampExpr, series []ampStored) (work, count, labels int) {
+func ampWork(expr ampExpr, series ampSelected) (work, count, labels int) {
 	keyed := true
 	switch e := expr.(type) {
 	case *ampSelector:
 		for _, s := range series {
-			if e.accepts(s.labels) {
-				count++
-				for _, l := range s.labels {
-					labels += 1 + (len(l.Name)+len(l.Value))/128
-				}
+			for _, l := range s.labels {
+				labels += 1 + (len(l.Name)+len(l.Value))/128
 			}
 		}
-		return len(series) * len(e.matchers), count, labels
+		return len(series), len(series), labels
 	case *ampNegate:
 		work, count, labels = ampWork(e.expr, series)
 	case *ampAggregate:
@@ -505,8 +583,8 @@ func ampWork(expr ampExpr, series []ampStored) (work, count, labels int) {
 }
 
 // ampEval evaluates an expression at instant t (milliseconds) over the
-// given series.
-func ampEval(expr ampExpr, series []ampStored, t int64) (ampValue, error) {
+// series ampSelect found for it.
+func ampEval(expr ampExpr, series ampSelected, t int64) (ampValue, error) {
 	switch e := expr.(type) {
 	case *ampNumber:
 		return ampValue{scalar: true, number: e.value}, nil
@@ -526,9 +604,6 @@ func ampEval(expr ampExpr, series []ampStored, t int64) (ampValue, error) {
 	case *ampSelector:
 		var out []ampSample
 		for _, s := range series {
-			if !e.accepts(s.labels) {
-				continue
-			}
 			// The latest sample in the lookback window (t-5m, t].
 			i := sort.Search(len(s.samples), func(i int) bool { return s.samples[i].ts > t }) - 1
 			if i < 0 || s.samples[i].ts <= t-ampLookback.Milliseconds() || s.samples[i].bits == ampStaleBits {

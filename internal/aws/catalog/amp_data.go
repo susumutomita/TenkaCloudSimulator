@@ -228,7 +228,11 @@ func (e *Engine) ampQuery(w http.ResponseWriter, r *http.Request, arn string) (a
 	if err != nil {
 		return nil, err
 	}
-	value, err := ampEval(expr, series, at)
+	selected, err := ampSelect(r.Context(), expr, series)
+	if err != nil {
+		return nil, err
+	}
+	value, err := ampEval(expr, selected, at)
 	if err != nil {
 		return nil, err
 	}
@@ -322,10 +326,14 @@ type ampAlert struct {
 
 // ampEvaluateAlert replays an alerting rule at each evaluation time and
 // returns the alerts active at the last one.
-func ampEvaluateAlert(expr ampExpr, rule ampRule, series []ampStored, times []int64) ([]ampAlert, error) {
+func ampEvaluateAlert(ctx context.Context, expr ampExpr, rule ampRule, series []ampStored, times []int64) ([]ampAlert, error) {
+	selected, err := ampSelect(ctx, expr, series)
+	if err != nil {
+		return nil, err
+	}
 	active := map[string]*ampAlert{}
 	for _, t := range times {
-		value, err := ampEval(expr, series, t)
+		value, err := ampEval(expr, selected, t)
 		if err != nil {
 			return nil, err
 		}
@@ -451,7 +459,7 @@ func (e *Engine) ampRules(ctx context.Context, arn, region, id string, alertsOnl
 				expr, err := ampParse(rule.Expr)
 				var active []ampAlert
 				if err == nil {
-					active, err = ampEvaluateAlert(expr, rule, series, times)
+					active, err = ampEvaluateAlert(ctx, expr, rule, series, times)
 				}
 				if err != nil {
 					var f *ampError

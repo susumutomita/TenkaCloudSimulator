@@ -124,6 +124,14 @@ export async function readPanel(request, region, id, {user, prometheus, query, r
   return {series, role: output.role, domain: [new Date(start * 1000), new Date(end * 1000)]};
 }
 
+// What an empty chart says. No series does not mean no samples: a filter such
+// as up == 0 drops every one of them while all targets are healthy.
+export function emptyPanelText(series, t) {
+  return series.length
+    ? t('The query has values in this time range, but all are NaN or infinite and cannot be drawn', 'この時間範囲に値はありますが、すべて NaN または無限大のため描画できません')
+    : t('The query returned no series in this time range', 'この時間範囲でクエリが返した系列はありません');
+}
+
 // Runs one task at a time: starting another aborts the previous one, and a
 // result that arrives after a newer start or a cancel is reported as stale.
 export function createSequencer() {
