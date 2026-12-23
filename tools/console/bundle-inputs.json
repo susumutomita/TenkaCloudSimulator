@@ -43529,12 +43529,12 @@
       "format": "esm"
     },
     "src/security-lake.mjs": {
-      "bytes": 6830,
+      "bytes": 7208,
       "imports": [],
       "format": "esm"
     },
     "src/security-lake.jsx": {
-      "bytes": 19262,
+      "bytes": 20670,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -59594,10 +59594,10 @@
           "bytesInOutput": 3059
         },
         "src/security-lake.jsx": {
-          "bytesInOutput": 16007
+          "bytesInOutput": 17440
         },
         "src/security-lake.mjs": {
-          "bytesInOutput": 3621
+          "bytesInOutput": 3837
         },
         "src/dms-replication.jsx": {
           "bytesInOutput": 8875
@@ -60413,7 +60413,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5140291
+      "bytes": 5141940
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
