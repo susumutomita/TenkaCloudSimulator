@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "04fee88a760fc67698687061e137e59742b30375",
+  "base_sha": "49e63e3def619f764e828a66dac3fa9b6d524348",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -78,7 +78,7 @@
       "path": "test/console/cloudwatch-metrics.test.mjs",
       "sha256": "f4aabe268922d1f3245169bf22248381636849515216a4848cecf1972ca74b91",
       "disposition": "modeled",
-      "reason": "Expects the breadcrumbs and the menu to offer a click to the Logs view before they change the route.",
+      "reason": "Expects the breadcrumbs to offer a click to the Logs view before they change the route.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
