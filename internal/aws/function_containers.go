@@ -238,7 +238,7 @@ func containerFault(format string, values ...any) *functionFault {
 
 // serve answers a stand-in. SQS has named the caller, so a function reaches
 // only its own image and its own events. An event may take 15 minutes, which is
-// longer than one request may wait.
+// longer than one request may wait: ctx says how long.
 func (c *FunctionContainers) serve(ctx context.Context, region string, caller roleCaller, request functionRequest, path string) functionReply {
 	var in imageInvocation
 	if request.Method != http.MethodPost || path != "/invoke" && path != "/wait" || json.Unmarshal(request.Body, &in) != nil || in.ID == "" {
@@ -280,14 +280,15 @@ func (c *FunctionContainers) serve(ctx context.Context, region string, caller ro
 		return refusedReply("failed", "unknown event of a container image")
 	}
 	answer := imageAnswer{Running: true}
-	wait := time.NewTimer(imageAnswerTime)
-	defer wait.Stop()
+	select {
+	case <-call.done:
+	case <-ctx.Done():
+	}
 	select {
 	case <-call.done:
 		answer = call.answer
 		c.dismiss(key, call)
-	case <-wait.C:
-	case <-ctx.Done():
+	default:
 	}
 	data, err := json.Marshal(answer)
 	if err != nil {

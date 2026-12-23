@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "b46acc1e24543a0bbc423f918cea260942dda1f0",
+  "base_sha": "47f30d590be8a38abb63481c9f8c1d9564a327ee",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -282,7 +282,7 @@
     },
     {
       "path": "test/lambda/node-egress.test.mjs",
-      "sha256": "2dbc83b383660803a188d08f4df4f9b48a0679fa659c784429e73f7021838f83",
+      "sha256": "2feca7997a7b32276f5556a2e8cfbe205240fcde8cab499adeeedda35ca93a98",
       "disposition": "test-support",
       "reason": "Compares requests through the layer with those of Node.js.",
       "models": []
