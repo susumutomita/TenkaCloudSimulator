@@ -1468,6 +1468,9 @@ def run_console(flags):
                     expect(tabs).to_have_count(len(described['resources']))
                     for index, kind in enumerate(described['resources']):
                         tab = tabs.nth(index)
+                        # The page ignores a tab while a panel reads or saves,
+                        # and disables the service selector for that time.
+                        expect(selector).to_be_enabled()
                         if (described['model'], kind['kind']) == ('wellarchitected', 'customLens'):
                             with page.expect_response(lambda r: urlsplit(r.url).path == '/lenses' and r.request.method == 'GET') as lenses:
                                 tab.click()
