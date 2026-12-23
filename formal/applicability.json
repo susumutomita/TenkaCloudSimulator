@@ -122,7 +122,7 @@
     },
     {
       "path": "internal/aws/catalog/neptune_lifecycle_test.go",
-      "sha256": "b982e8d8d23d1629d1899e2db5619c1c37ea2517d10a430ea029fd69eebe2100",
+      "sha256": "df3c2f065a721b741ec17f45f3aa915e1565fb1f44b56cf19021d4d085a5b98d",
       "disposition": "modeled",
       "reason": "New tests of the shared lifecycle with the neptune engine.",
       "models": [
