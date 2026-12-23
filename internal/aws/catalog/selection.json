@@ -1258,12 +1258,17 @@
     "CreateMembers",
     "DeleteGraph",
     "DeleteMembers",
+    "GetInvestigation",
     "GetMembers",
     "ListGraphs",
+    "ListIndicators",
+    "ListInvestigations",
     "ListMembers",
     "ListTagsForResource",
+    "StartInvestigation",
     "TagResource",
-    "UntagResource"
+    "UntagResource",
+    "UpdateInvestigationState"
   ],
   "devicefarm": [
     "CreateDevicePool",

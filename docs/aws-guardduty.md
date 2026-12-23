@@ -2,7 +2,7 @@
 
 The simulator serves GuardDuty detectors, filters, findings and member accounts through the official REST JSON API (`guardduty`, API version 2017-11-28, botocore 1.41.6). State is stored in the team's SQLite database, survives restarts, and is separate per Region. The console page **Service catalog → Amazon GuardDuty** lists, generates and archives findings and adds and deletes member accounts against the same API.
 
-A finding is either a sample created by `CreateSampleFindings` or the result of a [simulator rule](#findings-from-recorded-events) over the CloudTrail management events that the simulator records. GuardDuty has no API that accepts events, and the simulator reads no VPC Flow Logs, DNS, EKS, runtime, S3 data event or malware data. Nothing is published to EventBridge, Security Hub, Detective or S3, and no service-linked role is created.
+A finding is either a sample created by `CreateSampleFindings` or the result of a [simulator rule](#findings-from-recorded-events) over the CloudTrail management events that the simulator records. GuardDuty has no API that accepts events, and the simulator reads no VPC Flow Logs, DNS, EKS, runtime, S3 data event or malware data. Nothing is published to EventBridge, Security Hub or S3, and no service-linked role is created. A Detective [investigation](aws-detective.md#investigations) reads the findings made from events.
 
 ## Operations
 

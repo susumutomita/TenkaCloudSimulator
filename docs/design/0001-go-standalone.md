@@ -130,7 +130,7 @@ AWS Outposts は、サイトと Outpost を SQLite の保存レコードとし�
 
 Amazon WorkMail は、組織、ユーザー、メールボックスのメタデータを SQLite に保存する。新しい組織は作成時点で Active となり、テスト用メールドメイン <alias>.awsapps.com を持つ。ユーザーの作成、有効化（RegisterToWorkMail）、無効化、削除、メールボックスのクォータ変更は組織の ARN で認可し、組織が存在して Active であることを確かめてから行う。メールの受信・保存・送信は行わず、メールボックスのサイズは常に 0 MB である。旧版が保存した Creating の組織はそのまま読み取れるが、そのユーザーは管理できない。[ユーザーとメールボックスの仕様](../aws-workmail.md)
 
-Amazon Detective は、リージョンごとに 1 つの動作グラフと、管理者アカウントが招待したメンバーアカウントを SQLite に保存する。招待は同じチームのローカル AWS Organizations アカウント台帳と照合し、ID とメールアドレスが一致すれば INVITED、一致しなければ VERIFICATION_FAILED とする。メールは送信せず、データの取り込み、メンバー側の応答、データソースパッケージ、調査は行わない（HTTP 501）。[保存と認可の仕様](../aws-detective.md)
+Amazon Detective は、リージョンごとに 1 つの動作グラフと、管理者アカウントが招待したメンバーアカウントを SQLite に保存する。招待は同じチームのローカル AWS Organizations アカウント台帳と照合し、ID とメールアドレスが一致すれば INVITED、一致しなければ VERIFICATION_FAILED とする。メールは送信せず、メンバー側の応答とデータソースパッケージは扱わない（HTTP 501）。調査は、動作グラフの作成後に記録された CloudTrail イベントと、そこから作られた GuardDuty の検出結果だけを読み、シミュレーター独自の規則で指標を示す。AWS が公開していない重大度は返さない。[保存と認可の仕様](../aws-detective.md)
 
 Amazon Keyspaces (for Apache Cassandra) は、キースペース、テーブルのスキーマと設定、ユーザー定義型、タグをチームごとの SQLite にリージョン別に保存する。型の参照は同じキースペース内で解決し、使用中の型は削除できない。公式のクォータと IAM アクション（読み取りは system キースペースへの Select）を適用する。CQL エンドポイントは持たず、行の読み書きは行わない。[操作と制限](../aws-keyspaces.md)
 

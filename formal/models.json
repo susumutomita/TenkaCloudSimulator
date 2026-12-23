@@ -6340,6 +6340,8 @@
         "internal/aws/catalog/chatbot_channels.go",
         "internal/aws/catalog/chatbot_channels_test.go",
         "internal/aws/catalog/describe.go",
+        "internal/aws/catalog/detective_investigations.go",
+        "internal/aws/catalog/detective_investigations_test.go",
         "internal/aws/catalog/directconnect.go",
         "internal/aws/catalog/directconnect_test.go",
         "internal/aws/catalog/engine.go",

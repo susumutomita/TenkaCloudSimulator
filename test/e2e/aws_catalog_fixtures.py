@@ -298,6 +298,9 @@ def run_group(fixtures, owner_flags=()):
                     # A contact is reserved at most 7 days ahead of the clock.
                     start = int(time.time()) + 24 * 3600
                     saved.update(contact_start=start, contact_end=start + 600, contact_limit=start - 1)
+                if model == "detective":
+                    # The scope of an investigation is at least 3 hours.
+                    saved["scope_start"] = int(time.time()) - 4 * 3600
                 if model == "iot":
                     now = int(time.time())
                     saved.update(audit_start=now - 3600, audit_end=now + 24 * 3600)
