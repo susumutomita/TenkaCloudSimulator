@@ -159,6 +159,30 @@ func (b *advancingSDKBody) Read(p []byte) (int, error) {
 }
 func (b *advancingSDKBody) Close() error { return nil }
 
+func TestALocalRoleSessionStaysWithTheServicesOfTenka(t *testing.T) {
+	a := NewSTSAuthority(strings.Repeat("a", 32))
+	credentials, err := a.Issue(STSSessionRequest{Principal: "reader", RoleARN: "arn:aws:iam::000000000000:role/reader", RoleID: "AROA-generation", SessionName: "native-sdk", Duration: 15 * time.Minute, Snapshot: func(context.Context) (core.Policy, error) { return core.Policy{}, nil }, Validate: func(context.Context) error { return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		routes  *ServiceRoutes
+		allowed bool
+	}{
+		"Tenka serves Lambda":            {&ServiceRoutes{external: map[string]bool{"lambda": false}}, true},
+		"the emulator serves Lambda":     {&ServiceRoutes{external: map[string]bool{"lambda": true}}, false},
+		"the emulator serves everything": {&ServiceRoutes{others: true}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := signedLambdaRequest(credentials.AccessKeyID, credentials.SecretAccessKey, credentials.SessionToken, "GET", "/2015-03-31/functions", "", nil, time.Now())
+			r.URL.Scheme, r.URL.Host, r.RequestURI = "", "", "/2015-03-31/functions"
+			if _, _, err := a.AuthenticateRouted(r, tc.routes); (err == nil) != tc.allowed {
+				t.Fatalf("answered %v", err)
+			}
+		})
+	}
+}
+
 func TestSTSSlowBodyExpiryAndHeaderPreservation(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	a := NewSTSAuthority(strings.Repeat("x", 32))

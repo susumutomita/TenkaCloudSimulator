@@ -68,10 +68,13 @@ ReadBack ==
   /\ UNCHANGED <<request, phase, verified, reader, copied, stack, signer, channel>>
 
 \* A new message ends the work for an earlier one of the same resource. One that
-\* does not come from a prepared template ends nothing and changes nothing.
+\* does not come from a prepared template, or whose answer would go to another
+\* host, ends nothing and changes nothing.
 Genuine == message.sealed
+Destination == message.host = "pinned"
+Displaces == Genuine /\ Destination
 Displace ==
-  /\ phase = "sent" /\ template.pool /\ Genuine /\ earlier = "working"
+  /\ phase = "sent" /\ template.pool /\ Displaces /\ earlier = "working"
   /\ earlier' = "ended"
   /\ UNCHANGED <<request, phase, verified, reader, copied, stack, signer, readback, message, applied, answer, acknowledged>>
 
@@ -84,10 +87,9 @@ Apply ==
   /\ applied' \in IF PoolOwned THEN {"confirmed", "failed"} ELSE {"failed"}
   /\ UNCHANGED <<request, phase, verified, reader, copied, stack, signer, readback, message, earlier, answer, acknowledged>>
 
-Destination == message.host = "pinned"
 Verdict == IF ~Genuine THEN "failed" ELSE
            IF message.kind = "delete" \/ applied = "confirmed" THEN "success" ELSE "failed"
-Ready == ~Genuine \/ message.kind = "delete" \/ applied # "no"
+Ready == ~Genuine \/ (earlier = "ended" /\ (message.kind = "delete" \/ applied # "no"))
 Answer ==
   /\ phase = "sent" /\ template.pool /\ answer = "none" /\ Destination /\ Ready
   /\ answer' = Verdict
@@ -116,11 +118,11 @@ CallerReads == reader # "none" => /\ reader = caller.identity
 CallerSigns == stack # "none" => signer = caller.identity
 MinimalChange == stack = "prepared" => template.gap # "none" \/ template.pool
 NoGapSent == stack # "none" => template.gap # "missing" /\ (template.gap = "supplied" => copied)
-ServedStack == stack # "none" /\ (template.pool \/ present.pool \/ present.hidden) => queue = "serving"
-GenuineDisplaces == earlier = "ended" => message.sealed
+ServedStack == stack # "none" /\ (template.pool \/ present.pool \/ ~present.rest) => queue = "serving"
+GenuineDisplaces == earlier = "ended" => message.sealed /\ message.host = "pinned"
 OriginalReadback == readback # "none" => readback = "original"
 PinnedAnswer == answer # "none" => message.host = "pinned"
-HonestAnswer == answer = "success" => message.sealed /\ (message.kind # "delete" => applied = "confirmed")
+HonestAnswer == answer = "success" => message.sealed /\ earlier = "ended" /\ (message.kind # "delete" => applied = "confirmed")
 OwnPoolOnly == applied = "confirmed" => message.own
 AnsweredBeforeAck == acknowledged /\ message.host = "pinned" => answer # "none"
 ======================================================================

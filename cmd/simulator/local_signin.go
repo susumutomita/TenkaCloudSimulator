@@ -47,7 +47,10 @@ func startFederatedSignIn(dir string, routes *aws.ServiceRoutes, key *ecdsa.Priv
 		_ = l.Close()
 		return nil, nil, err
 	}
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certs.Certificate[0]}), serveSignIn(l, handler, certs), nil
+	end := serveSignIn(l, handler, certs)
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certs.Certificate[0]}), func() error {
+		return errors.Join(end(), removeFiles(dir, signInFile))
+	}, nil
 }
 
 // serveSignIn returns a function that stops the listener. Every wait then ends
