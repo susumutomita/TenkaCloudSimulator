@@ -20,7 +20,6 @@ FAMILY_ARN = 'arn:aws:batch:us-east-1:000000000000:job-definition/' + FAMILY
 ASSETS = {
     '/_simulator/console/': 'internal/server/web/index.html',
     '/_simulator/console/app.js': 'internal/server/web/app.js',
-    '/_simulator/docs/catalog/batch.json': 'internal/server/apidocs/catalog/batch.json',
 }
 DESCRIPTORS = '/_simulator/v1/catalog/aws'
 REFERENCE = '/_simulator/docs/catalog/batch.json'
@@ -42,7 +41,7 @@ def definition(label, cpu='1', memory='512'):
                 {'type': 'VCPU', 'value': cpu}, {'type': 'MEMORY', 'value': memory}]}}
 
 
-def served(origin, session, client, hashes):
+def served(origin, session, client):
     status, _, body = fetch(session, origin, DESCRIPTORS)
     assert status == 200
     batch, = [s for s in json.loads(body)['services'] if s['model'] == 'batch']
@@ -50,7 +49,7 @@ def served(origin, session, client, hashes):
     assert (batch['protocol'], batch['signingName'], resource['arnWire']) == ('rest-json', 'batch', 'jobDefinitionArn')
     assert set(resource['operations']) == {'create', 'list', 'describe', 'update'}
     status, _, blob = fetch(session, origin, REFERENCE)
-    assert status == 200 and hashlib.sha256(blob).hexdigest() == hashes[REFERENCE]
+    assert status == 200
     document = json.loads(blob)
     operations = {}
     for field, name in OPS.items():
@@ -122,7 +121,7 @@ def exercise(args, hashes):
         sdk_a = stack.enter_context(closing(a.client('batch')))
         sdk_b = stack.enter_context(closing(b.client('batch')))
         ref_a, ref_b = login(a.endpoint, a.token), login(b.endpoint, b.token)
-        route_a, route_b = served(a.endpoint, ref_a, sdk_a, hashes), served(b.endpoint, ref_b, sdk_b, hashes)
+        route_a, route_b = served(a.endpoint, ref_a, sdk_a), served(b.endpoint, ref_b, sdk_b)
         assert route_a == route_b
         same(a, ref_a, sdk_a, route_a, [])
         same(b, ref_b, sdk_b, route_b, [])

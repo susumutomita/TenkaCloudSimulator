@@ -127,8 +127,8 @@ Authorization comes before any lookup, so a denied caller cannot learn whether a
 
 The catalog page of the service shows a panel with sender IDs, pools and their members, a send form and the local sink (operator only), in English and Japanese.
 
-- `internal/aws/catalog/sms_voice_test.go` and `internal/server/sms_sink_test.go` run in `make before-commit`.
-- `tools/console/test/sms-messaging.test.mjs` runs in the pull request CI step "Check native catalog service panels".
+- `internal/aws/catalog/sms_voice_test.go` and `internal/server/sms_sink_test.go` run in `make test`.
+- `tools/console/test/sms-messaging.test.mjs` runs in the CI step "Check native catalog service panels" of a full run.
 - `test/e2e/catalog_fixtures/pinpoint-sms-voice-v2.json` runs with `test/e2e/aws_catalog_fixtures.py` (`make e2e`).
 - `test/e2e/sms_messaging.py` drives the workflow with boto3 against the built binary, with a second team, a participant and a restart. No CI step runs it; it is run by hand.
 - `formal/SMSLocalSink.tla` is a finite model of refused writes, pool membership, the sink and the feedback hour. It is not a proof of the Go code.

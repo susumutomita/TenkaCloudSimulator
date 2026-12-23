@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
 import {changesState} from '../src/catalog-writes.mjs';
 
-// Every operation of the embedded API reference, with the request it is sent as.
-const reference = new URL('../../../internal/server/apidocs/catalog/', import.meta.url);
-const served = readdirSync(reference).filter(name => name !== 'index.json').flatMap(name => {
-  const service = name.replace(/\.json$/, ''), document = JSON.parse(readFileSync(new URL(name, reference)));
-  return Object.entries(document.paths).flatMap(([path, methods]) => Object.entries(methods).filter(([, operation]) => operation.operationId).map(([method, operation]) => ({
-    service, method: method.toUpperCase(), path, name: operation.operationId.slice(operation.operationId.startsWith(service) ? service.length : 0),
-  })));
+// Every implemented operation, by its embedded official model, with the request it is sent as.
+const models = new URL('../../../internal/aws/catalog/models/', import.meta.url);
+const served = readdirSync(models).flatMap(file => {
+  const service = file.replace(/\.json$/, ''), {metadata: {protocol}, operations} = JSON.parse(readFileSync(new URL(file, models)));
+  return Object.entries(operations).map(([name, {http}]) => {
+    if (protocol !== 'rest-json') return {service, name, method: 'POST', path: '/#' + (protocol === 'query' ? 'Action=' : '') + name};
+    return {service, name, method: http.method, path: http.requestUri.replaceAll('+}', '}').replace('?', '#')};
+  });
 });
 const sent = ({method, path, name}) => {
   const [route, action] = path.split('#');
@@ -18,7 +19,7 @@ const sent = ({method, path, name}) => {
   // A name that the user chose may itself begin like a read.
   return [route.replace(/\{[^}]+\}/g, 'get-value'), {method, headers: {'Content-Type': 'application/json'}, body: '{}'}];
 };
-const reads = /^(Batch)?(Get|List|Describe|Search|Query|Validate|Verify)([A-Z]|$)/;
+const reads = /^(Batch)?(Get|List|Describe|Search|Lookup|Scan|Query|Validate|Verify)([A-Z]|$)/;
 
 test('no served write is taken for a read', () => {
   assert.ok(served.length > 2000, String(served.length));

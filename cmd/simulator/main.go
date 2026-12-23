@@ -78,6 +78,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	flags.Func("aws-saml-metadata-ca", "CA file that certifies the MetadataURL of a SAML provider on a numeric loopback address; it may appear after the start (repeatable; requires --aws-route cognito.federation=tenka or a policy that lets tenka expose cognito.federation)", func(v string) error { metadataCAs = append(metadataCAs, v); return nil })
 	var provisionTypes []string
 	printDelegation := flags.Bool("print-aws-delegation", false, "Print the owners resolved from --aws-delegation-policy and exit")
+	printServices := flags.Bool("print-aws-catalog-services", false, "Print docs/aws-catalog-services.md, the table of the AWS catalog services and their implemented operations, and exit")
 	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
 	childFD := flags.Int("codebuild-child-worker-fd", 0, "Second inherited worker socket for one level of IAM-authorized child builds")
 	workerFD := flags.Int("codebuild-worker-fd", 0, "Inherited local stream socket for an isolated Node.js 24 worker on the native CodeBuild route")
@@ -134,6 +135,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected positional arguments")
+	}
+	if *printServices {
+		return catalog.WriteServiceTable(output)
 	}
 	if *printDelegation && delegationFile == "" {
 		return errors.New("--print-aws-delegation requires --aws-delegation-policy")
