@@ -89,7 +89,7 @@ build flags and automatic toolchain selection are disabled; the pinned toolchain
 is checked inside the extracted source. It refuses nonempty output directories.
 Failed builds leave partial candidates that must not be published.
 
-Before publication, run `make before-commit` and required repository acceptance
+Before publication, run `make before-commit`, `make test` and required repository acceptance
 gates on the exact release source, inspect the artifact BUILDINFO and checksums,
 and smoke-test each platform where possible. Review the normal CI and formal
 workflow for the exact source commit; the release workflow reuses CI rather than replacing its gates. Tag an approved commit without moving an existing tag. Publication checks the

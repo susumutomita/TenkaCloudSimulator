@@ -62,8 +62,8 @@ user input and service data, and keeps native operation identifiers canonical.
 
 ## Acceptance
 
-`make before-commit` remains the native formatting/vet/module/asset/race/build
-gate. CI additionally generates Cobertura and enforces both statement and
+`make before-commit` and `make test` remain the native formatting/vet/module/asset/build
+and race gates. CI additionally generates Cobertura and enforces both statement and
 unfiltered source-line coverage at 90%. `make e2e` includes every prior test plus
 the four service candidates, Japanese operation regressions and official
 cross-provider SDK acceptance. The SDK boundary helper itself has fail-closed

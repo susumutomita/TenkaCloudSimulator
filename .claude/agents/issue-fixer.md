@@ -11,7 +11,8 @@ commands. Check its reproduction before execution; reject cloud/credential or
 unexpected network access. Do not execute the supplied reproduction string.
 
 Verify current work and reproduce the failure locally before changing behavior.
-Add a regression test for the contract, make the minimal real implementation,
+Prefer a structure that cannot express the failure; add one compact regression
+test only where structure cannot hold the contract. Make the minimal real implementation,
 and preserve error/authentication/state cleanup behavior. Do not make tests pass
 by changing thresholds, removing assertions, returning canned success, or updating
 the expectation to match the bug. Shared-file edits require a named handoff.
