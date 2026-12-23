@@ -47,6 +47,7 @@ func discoveryArchive(account string, configs []discoveryConfig) ([]byte, error)
 	servers := [][]string{{"server.configurationId", "server.hostName"}}
 	applications := [][]string{{"application.configurationId", "application.name", "application.serverCount"}}
 	members := [][]string{{"application.configurationId", "server.configurationId"}}
+	interfaces := [][]string{{"server.configurationId", "server.networkInterfaceInfo.ipAddress"}}
 	for _, c := range configs {
 		if c.kind == "APPLICATION" {
 			applications = append(applications, []string{c.id, c.name, strconv.Itoa(c.serverCount)})
@@ -56,13 +57,19 @@ func discoveryArchive(account string, configs []discoveryConfig) ([]byte, error)
 		for _, app := range c.applications {
 			members = append(members, []string{app["applicationId"], c.id})
 		}
+		for _, network := range c.interfaces {
+			interfaces = append(interfaces, []string{c.id, network["ipAddress"]})
+		}
 	}
 	var out bytes.Buffer
 	archive := zip.NewWriter(&out)
 	for _, file := range []struct {
 		name string
 		rows [][]string
-	}{{"Server", servers}, {"Application", applications}, {"ApplicationResourceAssociation", members}} {
+	}{{"Server", servers}, {"Application", applications}, {"ApplicationResourceAssociation", members}, {"NetworkInterface", interfaces}} {
+		if file.name == "NetworkInterface" && len(file.rows) == 1 {
+			continue // Only the exercise collector learns addresses.
+		}
 		entry, err := archive.Create(account + "_" + file.name + ".csv")
 		if err != nil {
 			return nil, err
@@ -80,7 +87,7 @@ func discoveryArchive(account string, configs []discoveryConfig) ([]byte, error)
 func startDiscoveryExport(q *request, tx *sql.Tx) (map[string]any, error) {
 	for _, member := range []string{"filters", "startTime", "endTime", "preferences"} {
 		if _, sent := q.input[member]; sent {
-			return nil, invalid("%s selects collected agent data or EC2 recommendations, which the simulator does not have.", member)
+			return nil, invalid("%s selects detailed agent data (processes, connections and performance) or EC2 recommendations, which the simulator does not have.", member)
 		}
 	}
 	configs, err := importConfigurations(q, tx)
@@ -117,7 +124,7 @@ func (q *request) localURL(path string) string {
 
 func describeDiscoveryExports(q *request, tx *sql.Tx) (map[string]any, error) {
 	if _, sent := q.input["filters"]; sent {
-		return nil, invalid("filters selects exports of agent data, which the simulator does not have.")
+		return nil, invalid("filters selects exports of detailed agent data, which the simulator does not have.")
 	}
 	ids := migrationValues(q.input["exportIds"])
 	if err := distinctIDs(ids, 0, 100, "export"); err != nil {
@@ -230,7 +237,7 @@ func describeDiscoveryDeletion(q *request, tx *sql.Tx) (map[string]any, error) {
 
 // discoverySummary counts the stored inventory and agents. Every counter of
 // the official shape starts at zero, which is the true count of the connectors,
-// collectors, tags and collecting agents that cannot exist here.
+// AWS collectors and tags that cannot exist here.
 func discoverySummary(q *request, tx *sql.Tx) (map[string]any, error) {
 	out := map[string]any{"serversMappedtoTags": 0}
 	for name, member := range q.b.model.shape(q.official.Output).Members {

@@ -26,6 +26,9 @@ starts with that file and team B without it.
 A fixture with "own_team" runs in its own pair of binaries, because another
 fixture counts resources of the kind it keeps.
 
+A fixture whose service follows a resource that the operator names at the start
+creates it in its steps and names it in "restart_flags" for the restart.
+
 A step with "control" instead of "op" posts its "args" to that operator-only
 simulator control, which supplies what AWS takes from people or hardware.
 A step with "put_zip" sends a ZIP archive of its "entries" by HTTP PUT to a
@@ -86,6 +89,10 @@ def lookup(value, path):
         else:
             value = value[part]
     return value
+
+
+def measure(response, path):
+    return len(lookup(response, path[:-6])) if path.endswith('#count') else lookup(response, path)
 
 
 def check_rendered_email(rendered, expected):
@@ -200,7 +207,7 @@ def run_steps(team, fixture, steps, saved, called, token=None):
         if 'until' in step:
             # Bounded asynchronous state: repeat the same read until it settles.
             expires = time.monotonic() + 30
-            while any(lookup(response, path) != substitute(value, saved) for path, value in step['until'].items()):
+            while any(measure(response, path) != substitute(value, saved) for path, value in step['until'].items()):
                 assert time.monotonic() < expires, f"{name}.{step['op']} did not reach {step['until']}"
                 time.sleep(0.25)
                 response = getattr(client, step['op'])(**args)
@@ -216,7 +223,7 @@ def run_steps(team, fixture, steps, saved, called, token=None):
         for name, path in step.get('save', {}).items():
             saved[name] = lookup(response, path)
         for path, expected in step.get('expect', {}).items():
-            actual = len(lookup(response, path[:-6])) if path.endswith('#count') else lookup(response, path)
+            actual = measure(response, path)
             expected = team.endpoint if expected == '${team_endpoint}' else substitute(expected, saved)
             assert actual == expected, (step['op'], path, actual, expected)
         for path, expected in step.get('expect_contains', {}).items():
@@ -508,7 +515,7 @@ def run_group(fixtures, owner_flags=()):
                 run_steps(b, fixture, fixture.get('isolation', []), {}, set())
                 states[path.stem] = (fixture, saved, called)
             a.stop()
-            a.start(owner_flags)
+            a.start([*owner_flags, *(flag for fixture, saved, _ in states.values() for flag in substitute(fixture.get('restart_flags', []), saved))])
             for name, (fixture, saved, called) in states.items():
                 run_steps(a, fixture, fixture.get('after_restart', []), saved, called)
                 run_steps(a, fixture, fixture.get('cleanup', []), saved, called)

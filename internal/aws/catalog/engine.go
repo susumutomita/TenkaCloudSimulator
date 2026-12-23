@@ -30,6 +30,10 @@ type Config struct {
 	CodeBuildLogs   BuildLogWriter
 	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.
 	DiscoveryImportObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
+	// DiscoveryCloudMapService is the ID of the existing Cloud Map HTTP service
+	// that the exercise collector of Application Discovery Service watches. Empty
+	// runs no collector.
+	DiscoveryCloudMapService string
 
 	// MediaTailorOrigin reads a complete same-Region object of at most max
 	// bytes from the local S3 store for the MediaTailor playback data plane,
@@ -1079,6 +1083,9 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	}
 	if seen["mgh"] || seen["discovery"] {
 		if _, err := db.Exec(migrationInventorySchema); err != nil {
+			return nil, err
+		}
+		if err := e.initDiscoveryCollector(db); err != nil {
 			return nil, err
 		}
 	}

@@ -6738,6 +6738,8 @@
         "internal/aws/catalog/fsx_openzfs.go",
         "internal/aws/catalog/fsx_openzfs_test.go",
         "internal/aws/catalog/discovery_agents.go",
+        "internal/aws/catalog/discovery_collector.go",
+        "internal/aws/catalog/discovery_collector_test.go",
         "internal/aws/catalog/discovery_tasks.go",
         "internal/aws/catalog/lattice_targets.go",
         "internal/aws/catalog/dlm_runs.go",

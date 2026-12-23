@@ -132,7 +132,7 @@ export default function MigrationHub({request,region,discovery,write,t}) {
         <ColumnLayout columns={2}>{pick(t('Task status','タスクの状態'),options(taskStatuses),taskStatus,setTaskStatus,locked||!task)}
           <FormField label={t('Progress percent','進捗率')}><Input value={percent} disabled={locked||!task} type="number" onChange={e=>setPercent(e.detail.value)}/></FormField></ColumnLayout>
         <Button disabled={locked||!task||!validPercent} onClick={()=>mutate(call=>call('mgh','NotifyMigrationTaskState',{...parent,Task:{Status:taskStatus,ProgressPercent:Number(percent)},UpdateDateTime:Date.now()/1000,NextUpdateSeconds:60}))}>{t('Report task progress','タスクの進捗を報告')}</Button>
-        {pick(t('Imported server','取込済みサーバー'),(rows?.servers||[]).map(row=>({value:row['server.configurationId'],label:row['server.hostName'],description:row['server.configurationId']})),serverID,setServerID,locked||!task,t('Select a server','サーバーを選択'))}
+        {pick(t('Discovered server','検出済みサーバー'),(rows?.servers||[]).map(row=>({value:row['server.configurationId'],label:row['server.hostName'],description:row['server.configurationId']})),serverID,setServerID,locked||!task,t('Select a server','サーバーを選択'))}
         <Button disabled={locked||!task||!server||!details.rows} onClick={()=>mutate(call=>linked?call('mgh','DisassociateDiscoveredResource',{...parent,ConfigurationId:serverID}):call('mgh','AssociateDiscoveredResource',{...parent,DiscoveredResource:{ConfigurationId:serverID}}))}>
           {linked?t('Remove server association','サーバーの関連付けを解除'):t('Associate server','サーバーを関連付ける')}</Button>
         {task&&<Table loading={details.loading} items={details.rows?.updates||[]} trackBy="UpdateDateTime"

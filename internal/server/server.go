@@ -319,6 +319,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.InspectorFunctions = aws.LocalInspectorFunctions
 	catalogConfig.ChatbotWorkspaces = options.ChatbotWorkspaces
 	catalogConfig.AppFabric = options.AppFabric
+	catalogConfig.DiscoveryCloudMapService = options.DiscoveryCloudMapService
 	catalogConfig.AppFabricS3 = aws.LocalB2BIObjects()
 	if options.RDSPrivatePostgresTopology {
 		catalogConfig.ValidateRDSPrivatePostgres = aws.ValidateRDSPrivatePostgresTopology
@@ -589,6 +590,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(lifecycleDone); catalogEngine.RunLifecyclePolicies(healthContext) }()
 	sageMakerDone := make(chan struct{})
 	go func() { defer close(sageMakerDone); catalogEngine.RunSageMaker(healthContext) }()
+	discoveryDone := make(chan struct{})
+	go func() { defer close(discoveryDone); catalogEngine.RunDiscoveryCollector(healthContext) }()
 	mediaConvertDone := make(chan struct{})
 	go func() { defer close(mediaConvertDone); catalogEngine.RunMediaConvert(healthContext) }()
 	pipesDone := make(chan struct{})
@@ -626,6 +629,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-ecsTasksDone
 		<-lifecycleDone
 		<-sageMakerDone
+		<-discoveryDone
 		<-mediaConvertDone
 		<-pipesDone
 		<-scalingDone
