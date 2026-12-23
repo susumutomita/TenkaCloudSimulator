@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "base_sha": "b29c51625a2b18d6decde3dc21d8ac764ae9dffd",
+  "base_sha": "dd6d813e4d22509d7c7e388826259b971e14c52a",
   "changes": [
     {
       "path": "internal/aws/catalog/appconfig_schema_test.go",
-      "sha256": "94a86622db35a1cb2948ee8aeab6127a5506919259e05d540c8294ec6aa3bc55",
+      "sha256": "e76a486873822545118d6732f86ec801c14ea5838f29487c427359653089e52f",
       "disposition": "modeled",
-      "reason": "Replaces tight time limits with one that only finds a validation without an end. The check of the step cap is unchanged.",
+      "reason": "Replaces tight time limits with one that only finds a validation without an end. The test now requires that nothing is recorded after the step cap, which finds a validation that goes on after it without a clock.",
       "models": [
         {
           "id": "AppConfigDeployments",
@@ -28,7 +28,7 @@
     },
     {
       "path": "internal/azure/entragraph/permission_ids_test.go",
-      "sha256": "34fa0dd846ad1dccda79b3cf1d7d654666f7f65ab19da2b63d421c4bf28bf7f5",
+      "sha256": "dc57b707e7af846848e2385d50b4722b939261c9a3db358d85ead26492482176",
       "disposition": "test-support",
       "reason": "Compares the permission IDs with the values that Microsoft documents.",
       "models": []
