@@ -291,6 +291,10 @@ type Config struct {
 	// QuickSightObject reads one bounded object of the native S3 store in the
 	// caller's transaction for a Quick Sight SPICE ingestion.
 	QuickSightObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
+	// RekognitionObject reads one bounded object of the native S3 store for an
+	// Amazon Rekognition request, whose caller the engine has authorized. A
+	// missing object or one in another Region is sql.ErrNoRows.
+	RekognitionObject func(ctx context.Context, tx *sql.Tx, region, bucket, key string, max int) ([]byte, error)
 	// LatticeLambda is the trusted native Lambda composition of VPC Lattice
 	// LAMBDA target groups. nil refuses to register a target.
 	LatticeLambda *LatticeLambda
@@ -374,6 +378,9 @@ type Engine struct {
 	// omicsJobs has a place for each HealthOmics read set job that may hold
 	// files in memory at once.
 	omicsJobs chan struct{}
+	// rekDecoding has the one place for an Amazon Rekognition image whose pixels
+	// are in memory.
+	rekDecoding chan struct{}
 }
 
 // New validates every reviewed specification against its embedded official
@@ -397,7 +404,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
-	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1)}
+	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1)}
 	seen := map[string]bool{}
 	for _, spec := range services {
 		if spec != nil && spec.Model == "cloudtrail" {
@@ -540,6 +547,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "lexv2-models" || spec.Model == "lexv2-runtime" {
 			if _, err := db.Exec(lexSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == rekModel {
+			if _, err := db.Exec(rekognitionSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -1338,7 +1350,7 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			if input != nil {
 				payload = input.Members[input.Payload].Shape
 			}
-			if op.BodyLimit < 0 || payload == "" || model.shape(payload).Type != "blob" || !model.shape(payload).Streaming {
+			if op.BodyLimit < 0 || !carriesBlob(model, input) && (payload == "" || model.shape(payload).Type != "blob" || !model.shape(payload).Streaming) {
 				return nil, fmt.Errorf("catalog %s operation %s bounds a body that is not a streaming blob payload", spec.Model, op.Name)
 			}
 		}
@@ -1912,7 +1924,7 @@ var errorFamilies = map[string][]string{
 	"denied":        {"AccessDeniedException"},
 	"internal":      {"InternalServerException", "InternalFailure", "InternalServiceError", "InternalServerError", "ServiceException", "ServerException"},
 	"serialization": {"SerializationException"},
-	"token":         {"InvalidNextTokenException", "InvalidNextToken", "InvalidToken", "InvalidPaginationToken", "ValidationException", "InvalidParameterException", "InvalidParameterValueException", "InvalidInputException", "InvalidRequestException", "BadRequestException"},
+	"token":         {"InvalidNextTokenException", "InvalidNextToken", "InvalidToken", "InvalidPaginationToken", "InvalidPaginationTokenException", "ValidationException", "InvalidParameterException", "InvalidParameterValueException", "InvalidInputException", "InvalidRequestException", "BadRequestException"},
 }
 
 // genericFamilies are tried only after every specific candidate failed.
@@ -2044,10 +2056,27 @@ func (b *binding) status(code, kind string) int {
 // its denial status from status too, so the two cannot differ.
 func accessDeniedIsBadRequest(model string) bool {
 	switch model {
-	// The IAM Identity Center API reference documents AccessDeniedException
-	// as HTTP 400 in the Errors section of every operation.
-	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, odbModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel:
+	// The IAM Identity Center and Amazon Rekognition API references document
+	// AccessDeniedException as HTTP 400 in the Errors section of every operation.
+	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, odbModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel, rekModel:
 		return true
+	}
+	return false
+}
+
+// carriesBlob reports whether a JSON protocol request holds a blob in one of
+// its structures (the image of an Amazon Rekognition request), so that its
+// whole body can need more than the catalog bound.
+func carriesBlob(model *Model, input *Shape) bool {
+	if model.Metadata.Protocol != "json" || input == nil {
+		return false
+	}
+	for _, member := range input.Members {
+		for _, nested := range model.shape(member.Shape).Members {
+			if model.shape(nested.Shape).Type == "blob" {
+				return true
+			}
+		}
 	}
 	return false
 }

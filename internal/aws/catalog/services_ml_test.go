@@ -221,7 +221,7 @@ func lexicon(alphabet, language, lexemes string) string {
 	return `<?xml version="1.0" encoding="UTF-8"?><lexicon version="1.0" xmlns="http://www.w3.org/2005/01/pronunciation-lexicon" alphabet="` + alphabet + `" xml:lang="` + language + `">` + lexemes + `</lexicon>`
 }
 
-// Collections stay empty and AutoUpdate applies only to content moderation.
+// Collections are listed with their model version, and AutoUpdate applies only to content moderation.
 func TestRekognitionCollectionsAndProjects(t *testing.T) {
 	h := newHarness(t, rekognition)
 	created := h.json1("rekognition", "CreateCollection", map[string]any{"CollectionId": "faces", "Tags": map[string]any{"team": "a"}})
@@ -244,7 +244,9 @@ func TestRekognitionCollectionsAndProjects(t *testing.T) {
 	if deleted := h.json1("rekognition", "DeleteProject", map[string]any{"ProjectArn": project.body["ProjectArn"]}); deleted.body["Status"] != "DELETING" {
 		t.Fatalf("deleted project %v", deleted.body)
 	}
-	expect(t, h.json1("rekognition", "ListCollections", map[string]any{}), 501, "UnknownOperationException")
+	if listed := h.json1("rekognition", "ListCollections", map[string]any{}).body; len(listed["CollectionIds"].([]any)) != 1 || listed["FaceModelVersions"].([]any)[0] != "7.0" {
+		t.Fatalf("collections %v", listed)
+	}
 }
 
 // Vocabularies and filters take inline entries only.

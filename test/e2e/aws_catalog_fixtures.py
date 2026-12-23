@@ -47,11 +47,13 @@ import os
 from pathlib import Path
 import re
 import secrets
+import struct
 import sys
 import tempfile
 import time
 import urllib.request
 import zipfile
+import zlib
 
 from botocore.config import Config
 from botocore.exceptions import ClientError
@@ -129,6 +131,14 @@ def zip_archive(entries):
         for entry, text in entries.items():
             files.writestr(entry, text)
     return archive.getvalue()
+
+
+def png(color, side=80):
+    """A square PNG image of one color."""
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    rows = (b'\0' + bytes(color) * side) * side
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', side, side, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b'')
 
 
 def run_steps(team, fixture, steps, saved, called, token=None):
@@ -451,6 +461,10 @@ def run_group(fixtures, owner_flags=()):
                         digest = hashlib.sha256(block).digest()
                         saved.update({f'block_{name}': block, f'sum_{name}': base64.b64encode(digest).decode(),
                                       f'linear_{name}': base64.b64encode(hashlib.sha256(digest).digest()).decode()})
+                if model == 'rekognition':
+                    # Plain generated colors and bytes stand for the images and the video; no picture is kept here.
+                    for name, content in (('team', png((255, 0, 0))), ('visitor', png((0, 0, 255))), ('clip', b'synthetic video')):
+                        saved.update({name: content, f'sum_{name}': hashlib.sha256(content).hexdigest()})
                 if model == 'tnb':
                     # CSAR archives built per run; see tnb_packages.py.
                     from tnb_packages import fixture_values
