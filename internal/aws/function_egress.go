@@ -368,14 +368,9 @@ func (e *functionEgress) serve(region, queue string) {
 	slots := make(chan struct{}, egressParallel)
 	for e.ctx.Err() == nil {
 		e.retire(region)
-		var batch struct {
-			Messages []struct {
-				Body, ReceiptHandle string
-				Attributes          struct{ SenderId string }
-			}
-		}
+		var batch struct{ Messages []queuedMessage }
 		call, cancel := context.WithTimeout(e.ctx, 20*time.Second)
-		err := e.sqs(call, region, "ReceiveMessage", map[string]any{"QueueUrl": queue, "MaxNumberOfMessages": 10, "WaitTimeSeconds": 5, "MessageSystemAttributeNames": []string{"SenderId"}}, &batch)
+		err := e.sqs(call, region, "ReceiveMessage", map[string]any{"QueueUrl": queue, "MaxNumberOfMessages": 10, "WaitTimeSeconds": 5, "MessageSystemAttributeNames": []string{"SenderId", "SentTimestamp"}}, &batch)
 		cancel()
 		if err != nil {
 			select {
@@ -396,7 +391,7 @@ func (e *functionEgress) serve(region, queue string) {
 			case slots <- struct{}{}:
 			}
 			e.workers.Go(func() {
-				stored := e.answer(region, message.Attributes.SenderId, []byte(message.Body))
+				stored := e.answer(region, message.Attributes.SenderId, message.sent(), []byte(message.Body))
 				<-slots
 				if stored != "" {
 					e.forget(region, stored)
@@ -451,7 +446,7 @@ func refusedReply(kind, format string, values ...any) functionReply {
 }
 
 // answer returns the key of the response body if it is in the bucket.
-func (e *functionEgress) answer(region, sender string, message []byte) (stored string) {
+func (e *functionEgress) answer(region, sender string, sent time.Time, message []byte) (stored string) {
 	var request functionRequest
 	if !egressSender.MatchString(sender) || json.Unmarshal(message, &request) != nil || !egressID.MatchString(request.ID) || !egressID.MatchString(request.Environment) {
 		return ""
@@ -474,7 +469,7 @@ func (e *functionEgress) answer(region, sender string, message []byte) (stored s
 		err = errors.Join(err, gone)
 	}
 	reply := refusedReply("failed", "cannot read the request body")
-	if e.roles.limits(sender, time.Now()) {
+	if e.roles.limits(sender, sent) {
 		reply = refusedReply("failed", "a session with the name of this function has policies, tags or MFA that cannot be evaluated. Assume the role with another session name")
 	} else if err == nil {
 		reply = e.send(ctx, caller, request)

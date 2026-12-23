@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -61,6 +62,7 @@ func (c *egressCloud) serve(w http.ResponseWriter, r *http.Request, operation st
 	var input struct {
 		QueueName, QueueUrl, MessageBody, QueueNamePrefix string
 		Attributes                                        map[string]string
+		MessageSystemAttributeNames                       []string
 	}
 	_ = json.Unmarshal(body, &input)
 	answer := func(value any) bool { return json.NewEncoder(w).Encode(value) == nil }
@@ -109,6 +111,11 @@ func (c *egressCloud) serve(w http.ResponseWriter, r *http.Request, operation st
 			c.mu.Unlock()
 			time.Sleep(2 * time.Millisecond)
 			c.mu.Lock()
+		}
+		for _, message := range batch {
+			if attributes, ok := message["Attributes"].(map[string]string); ok {
+				maps.DeleteFunc(attributes, func(name, _ string) bool { return !slices.Contains(input.MessageSystemAttributeNames, name) })
+			}
 		}
 		return answer(map[string]any{"Messages": batch})
 	case strings.HasPrefix(operation, "GET /2015-03-31/functions/"):
@@ -196,8 +203,12 @@ func testMessage(change func(map[string]any)) string {
 
 // deliver puts a message of a sender in the queue, as SQS records it.
 func (c *egressCloud) deliver(sender, message string) {
+	c.deliverSent(sender, message, time.Now())
+}
+
+func (c *egressCloud) deliverSent(sender, message string, sent time.Time) {
 	c.locked(func() {
-		c.waiting[egressName] = append(c.waiting[egressName], map[string]any{"Body": message, "ReceiptHandle": "h", "Attributes": map[string]string{"SenderId": sender}})
+		c.waiting[egressName] = append(c.waiting[egressName], map[string]any{"Body": message, "ReceiptHandle": "h", "Attributes": map[string]string{"SenderId": sender, "SentTimestamp": strconv.FormatInt(sent.UnixMilli(), 10)}})
 	})
 }
 
@@ -392,7 +403,7 @@ func TestFunctionEgressRefuses(t *testing.T) {
 		"no environment":   {func(m map[string]any) { m["environment"] = "" }, ""},
 	} {
 		if test.refused == "" {
-			if stored := egress.answer("us-east-1", egressTestSender, []byte(testMessage(test.change))); stored != "" {
+			if stored := egress.answer("us-east-1", egressTestSender, time.Now(), []byte(testMessage(test.change))); stored != "" {
 				t.Errorf("%s: answered", name)
 			}
 			continue
@@ -403,10 +414,10 @@ func TestFunctionEgressRefuses(t *testing.T) {
 		}
 	}
 	for _, sender := range []string{"", "AIDATESTUSER0001", "AROATESTROLE0001", "AROATESTROLE0001:a/b", "AROATESTROLE0001:" + egressTestSender} {
-		egress.answer("us-east-1", sender, []byte(testMessage(nil)))
+		egress.answer("us-east-1", sender, time.Now(), []byte(testMessage(nil)))
 	}
 	pages := c.called("ListRoles")
-	egress.answer("us-east-1", "AROAUNKNOWNROLE1:x", []byte(testMessage(nil)))
+	egress.answer("us-east-1", "AROAUNKNOWNROLE1:x", time.Now(), []byte(testMessage(nil)))
 	if pages = c.called("ListRoles") - pages; pages != 2 {
 		t.Errorf("an unknown role took %d pages", pages)
 	}
@@ -431,7 +442,7 @@ func TestFunctionEgressRefuses(t *testing.T) {
 func TestFunctionEgressServesFunctionsOnly(t *testing.T) {
 	c, routes, owner, _ := roleFront(t)
 	c.allowed["codebuild:StartBuild arn:aws:codebuild:us-east-1:000000000000:project/archive"] = true
-	c.workers["ledger"] = "arn:aws:iam::000000000000:role/other"
+	const other = "arn:aws:iam::000000000000:role/other"
 	var calls atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
 	defer server.Close()
@@ -451,43 +462,57 @@ func TestFunctionEgressServesFunctionsOnly(t *testing.T) {
 		m["method"], m["url"], m["body"] = "POST", "https://codebuild.us-east-1.amazonaws.com/", base64.StdEncoding.EncodeToString([]byte(`{"projectName":"archive"}`))
 		m["headers"] = [][2]string{{"x-amz-target", buildTarget + "StartBuild"}}
 	})}
-	for _, message := range messages {
-		egress.answer("us-east-1", egressTestSender, []byte(message))
-		if reply := c.reply(egressTestSender, testEnvironment); reply.Status != http.StatusOK {
-			t.Errorf("a function: %+v", reply)
-		}
-	}
-	if <-owner.calls; calls.Swap(0) != 1 {
-		t.Error("the host did not get one request")
-	}
-	for name, test := range map[string]struct {
-		sender string
-		end    time.Duration
-	}{
-		"no function":       {"AROATESTROLE0001:narrow", 0},
-		"another role":      {"AROATESTROLE0001:ledger", 0},
-		"a limited session": {"AROATESTROLE0001:reports-import", time.Hour},
-		// Its message can be in the queue at the end of the session.
-		"a session that ended": {egressTestSender, -time.Second},
-	} {
-		if test.end != 0 && !routes.roles.remember([]byte("Action=AssumeRole&Version=2011-06-15&RoleArn=r&RoleSessionName=s&Policy=x"), issuedSession("ASIA"+strings.ToUpper(name), test.sender, time.Now().Add(test.end)), false, time.Now().Add(-time.Hour)) {
+	limit := func(name string, end time.Duration) {
+		t.Helper()
+		if !routes.roles.remember([]byte("Action=AssumeRole&Version=2011-06-15&RoleArn=r&RoleSessionName=s&Policy=x"), issuedSession("ASIA"+strings.ToUpper(name), "AROATESTROLE0001:"+name, time.Now().Add(end)), false, time.Now().Add(-time.Hour)) {
 			t.Fatal("no session")
 		}
+	}
+	limit("reports-import", time.Hour)
+	limit("tides", -10*time.Minute)
+	limit("ended", -time.Second)
+	c.locked(func() {
+		c.workers["tides"], c.workers["ended"] = egressTestRole, egressTestRole
+		c.workers["ledger"] = other
+	})
+	for name, test := range map[string]struct {
+		function string
+		age      time.Duration
+		served   bool
+	}{
+		"a function":                       {"reports-export", 0, true},
+		"no function":                      {"narrow", 0, false},
+		"another role":                     {"ledger", 0, false},
+		"a limited session":                {"reports-import", 0, false},
+		"a function after a limited one":   {"ended", 0, true},
+		"a late message of a limited one":  {"tides", 11 * time.Minute, false},
+		"a message without a sending time": {"ended", time.Since(time.UnixMilli(0)), false},
+	} {
+		sender := "AROATESTROLE0001:" + test.function
 		for _, message := range messages {
-			egress.answer("us-east-1", test.sender, []byte(message))
-			if test.end != 0 {
-				if reply := c.reply(test.sender, testEnvironment); reply.Refused != "failed" || !strings.Contains(reply.Detail, "policies, tags or MFA") {
-					t.Errorf("%s: %+v", name, reply)
-				}
+			if test.function == "narrow" || test.function == "ledger" {
+				egress.answer("us-east-1", sender, time.Now(), []byte(message))
+				c.locked(func() {
+					if c.queues[replyQueueName(sender, testEnvironment)] != nil {
+						t.Errorf("%s: got a queue of replies", name)
+					}
+				})
+				continue
 			}
-			c.locked(func() {
-				if test.end == 0 && c.queues[replyQueueName(test.sender, testEnvironment)] != nil {
-					t.Errorf("%s: got a queue of replies", name)
-				}
-			})
+			c.deliverSent(sender, message, time.Now().Add(-test.age))
+			if reply := c.reply(sender, testEnvironment); (reply.Status == http.StatusOK) != test.served || !test.served && (reply.Refused != "failed" || !strings.Contains(reply.Detail, "policies, tags or MFA")) {
+				t.Errorf("%s: %+v", name, reply)
+			}
 		}
-		if len(owner.calls) != 0 || calls.Load() != 0 {
-			t.Errorf("%s: the owner got %d requests, and the host %d", name, len(owner.calls), calls.Load())
+		want := 0
+		if test.served {
+			want = 1
+		}
+		if got := calls.Swap(0); len(owner.calls) != want || got != int32(want) {
+			t.Errorf("%s: the owner got %d requests, and the host %d", name, len(owner.calls), got)
+		}
+		for len(owner.calls) != 0 {
+			<-owner.calls
 		}
 	}
 }
@@ -508,7 +533,7 @@ func TestFunctionEgressSendsAtMostOnce(t *testing.T) {
 		delete(c.status, "DeleteMessage")
 		c.status["CreateQueue"] = http.StatusInternalServerError
 	})
-	egress.answer("us-east-1", egressTestSender, []byte(testMessage(nil)))
+	egress.answer("us-east-1", egressTestSender, time.Now(), []byte(testMessage(nil)))
 	c.locked(func() { delete(c.status, "CreateQueue") })
 	c.deliver(egressTestSender, testMessage(func(m map[string]any) { m["id"] = strings.Repeat("b", 32) }))
 	if reply := c.reply(egressTestSender, testEnvironment); reply.ID != strings.Repeat("b", 32) || calls.Load() != 1 {

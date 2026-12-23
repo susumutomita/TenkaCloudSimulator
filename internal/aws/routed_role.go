@@ -31,8 +31,8 @@ type emulatorRoleGrants struct {
 	mu     sync.Mutex
 	keep   bool
 	grants map[[32]byte]roleGrant
-	// narrow holds the names of limited sessions. A message that such a session
-	// sent to Tenka can outlive its grant.
+	// narrow holds the ends of limited sessions by their names. A message that
+	// such a session sent to Tenka can outlive its grant.
 	narrow map[string]time.Time
 }
 
@@ -70,15 +70,15 @@ func (g *emulatorRoleGrants) find(key, token string, now time.Time) (roleGrant, 
 	return roleGrant{}, false
 }
 
-// limits reports whether a session with this name is limited, or was when it
-// sent a message that has not expired yet.
-func (g *emulatorRoleGrants) limits(session string, now time.Time) bool {
+// limits reports whether a session with this name was limited when it sent a
+// message.
+func (g *emulatorRoleGrants) limits(session string, sent time.Time) bool {
 	if g == nil {
 		return false
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return now.Before(g.narrow[session])
+	return sent.Before(g.narrow[session])
 }
 
 func roleGrantID(key, token string) [32]byte {
@@ -150,12 +150,13 @@ func (g *emulatorRoleGrants) remember(request, response []byte, limited bool, no
 		})
 	}
 	g.grants[id] = grant
-	maps.DeleteFunc(g.narrow, func(_ string, until time.Time) bool { return !now.Before(until) })
-	if until := exp.Add(egressPatience); grant.limited && until.After(g.narrow[grant.session]) {
+	// The last message leaves the queue after a minute, and then waits for others.
+	maps.DeleteFunc(g.narrow, func(_ string, end time.Time) bool { return now.After(end.Add(10 * egressPatience)) })
+	if grant.limited && exp.After(g.narrow[grant.session]) {
 		if g.narrow == nil {
 			g.narrow = map[string]time.Time{}
 		}
-		g.narrow[grant.session] = until
+		g.narrow[grant.session] = exp
 	}
 	return true
 }
