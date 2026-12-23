@@ -23,9 +23,11 @@ const (
 	userDefaults = "id,displayName,mail,userPrincipalName"
 )
 
+// The primary proxy address of a user is the one of mail.
+// https://learn.microsoft.com/graph/api/resources/user#mail-and-proxyaddresses-properties
 func (d *Directory) member() (map[string]any, bool) {
 	address, err := entraclaims.SyntheticEmail(d.TenantID, d.user)
-	return map[string]any{"id": d.user, "displayName": userName, "mail": address, "userPrincipalName": address, "otherMails": []string{}, "userType": "Member", "accountEnabled": true}, err == nil
+	return map[string]any{"id": d.user, "displayName": userName, "mail": address, "userPrincipalName": address, "otherMails": []string{}, "proxyAddresses": []string{"SMTP:" + address}, "userType": "Member", "accountEnabled": true}, err == nil
 }
 
 // pick projects one object. An unknown or repeated field is refused.
@@ -57,7 +59,7 @@ func (d *Directory) listUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for k, v := range q {
-		if (k != "$count" && k != "$select" && k != "$filter") || len(v) != 1 || v[0] == "" || !utf8.ValidString(v[0]) || strings.IndexFunc(v[0], unicode.IsControl) >= 0 {
+		if (k != "$count" && k != "$select" && k != "$filter" && k != "$top") || len(v) != 1 || v[0] == "" || !utf8.ValidString(v[0]) || strings.IndexFunc(v[0], unicode.IsControl) >= 0 {
 			refuse(w, 400)
 			return
 		}
@@ -69,7 +71,7 @@ func (d *Directory) listUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projection, ok := pick(user, q, userDefaults)
-	if !ok {
+	if !ok || q.Has("$top") && !pageSize.MatchString(q.Get("$top")) {
 		refuse(w, 400)
 		return
 	}
@@ -132,8 +134,11 @@ func (f *userFilter) expression(depth int) (bool, bool) {
 	}
 }
 
+// The directory has one user, so every permitted page has room for all.
+var pageSize = regexp.MustCompile(`^0*[1-9][0-9]{0,2}$`)
+
 var userEquality = regexp.MustCompile(`^([A-Za-z]+) eq ('(?:[^']|'')*'|true|false)`)
-var userAny = regexp.MustCompile(`^otherMails/any\(([A-Za-z][A-Za-z0-9]*):([A-Za-z][A-Za-z0-9]*) eq '((?:[^']|'')*)'\)`)
+var userAny = regexp.MustCompile(`^(otherMails|proxyAddresses)/any\(([A-Za-z][A-Za-z0-9]*):([A-Za-z][A-Za-z0-9]*) eq '((?:[^']|'')*)'\)`)
 
 func (f *userFilter) atom(depth int) (bool, bool) {
 	if f.take("(") {
@@ -141,12 +146,12 @@ func (f *userFilter) atom(depth int) (bool, bool) {
 		return value, ok && f.take(")")
 	}
 	if anyMatch := userAny.FindStringSubmatch(f.rest); anyMatch != nil {
-		if anyMatch[1] != anyMatch[2] {
+		if anyMatch[2] != anyMatch[3] {
 			return false, false
 		}
 		f.take(anyMatch[0])
-		for _, mail := range f.user["otherMails"].([]string) {
-			if strings.EqualFold(mail, strings.ReplaceAll(anyMatch[3], "''", "'")) {
+		for _, address := range f.user[anyMatch[1]].([]string) {
+			if strings.EqualFold(address, strings.ReplaceAll(anyMatch[4], "''", "'")) {
 				return true, true
 			}
 		}
