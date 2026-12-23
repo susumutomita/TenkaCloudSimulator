@@ -342,13 +342,25 @@ func (c *FunctionContainers) run(call *imageCall, region string, caller roleCall
 	default:
 		call.answer.Payload = event.payload
 	}
+	c.workers.Go(func() { c.reuse(e, finished, time.UnixMilli(in.Deadline)) })
+}
+
+// reuse offers an environment to the next event once its runtime and all of its
+// extensions ask for one. The answer does not wait for that. As in Lambda, the
+// timeout of the function includes the work of the extensions.
+func (c *FunctionContainers) reuse(e *functionEnvironment, finished bool, deadline time.Time) {
+	if finished {
+		ctx, cancel := context.WithDeadline(c.ctx, deadline)
+		defer cancel()
+		_, finished = e.runtime.ready(ctx)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if e.state != environmentBusy {
 		return // Close was faster.
 	}
 	// Lambda, too, starts again after a timeout.
-	if e.state, e.used = environmentWaiting, time.Now(); !finished || e.runtime.failed() {
+	if e.state, e.used = environmentWaiting, time.Now(); !finished {
 		c.retire(e)
 	}
 	c.changed()

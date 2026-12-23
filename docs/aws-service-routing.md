@@ -800,11 +800,13 @@ The container has what Lambda gives an image:
 - A user without privileges, a read-only file system, and `/tmp` with the size
   from `EphemeralStorage`.
 
-A container handles one event at a time and stays for the next one. It ends
-after a timeout, an update of the function, 10 minutes without an event, or one
-hour. A function has up to two containers, and all functions together up to
-eight. Further events wait. The containers end with the simulator, also when it
-is killed.
+A container handles one event at a time and stays for the next one. It takes that
+one when its runtime and all of its extensions ask for it. The answer does not wait
+for the extensions, but their work counts for the timeout of the function. A
+container ends after a timeout, an update of the function, 10 minutes without an
+event, or one hour. A function has up to two containers, and all functions together
+up to eight. Further events wait. The containers end with the simulator, also when
+it is killed.
 
 ### Limits of container images
 

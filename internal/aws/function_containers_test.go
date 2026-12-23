@@ -126,7 +126,10 @@ const base = "http://" + process.env.AWS_LAMBDA_RUNTIME_API + "/2020-01-01/exten
   const answer = await fetch(base + "register", {method: "POST", headers: {"Lambda-Extension-Name": "gauge"}, body: JSON.stringify({events: ["INVOKE"]})});
   const headers = {"Lambda-Extension-Identifier": answer.headers.get("lambda-extension-identifier")};
   console.log("gauge of", (await answer.json()).functionName);
-  for (;;) console.log("gauge", (await (await fetch(base + "event/next", {headers})).json()).eventType);
+  for (;;) {
+    console.log("gauge", (await (await fetch(base + "event/next", {headers})).json()).eventType);
+    while (process.env.TIDE_GATE && !require("fs").existsSync(process.env.TIDE_GATE)) await new Promise(done => setTimeout(done, 10));
+  }
 })();
 `
 
@@ -501,6 +504,50 @@ func testExtension(t *testing.T, tool string) {
 	if names := environmentNames(c); len(names) != 0 {
 		t.Errorf("%v runs without its extension", names)
 	}
+}
+
+func TestAContainerThatWaitsForItsExtension(t *testing.T) {
+	cloud := newTideCloud(t)
+	c, dir := tideContainers(t, cloud)
+	gate := filepath.Join(dir, "gate") // Until it exists, the extension works on its event.
+	cloud.function["Environment"] = map[string]any{"Variables": map[string]string{"TIDE_NAME": "spring", "TIDE_GATE": gate}}
+	if err := errors.Join(os.Mkdir(filepath.Join(dir, "extensions"), 0o700), os.WriteFile(filepath.Join(dir, "extensions", "gauge"), nil, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	count := func(answer imageAnswer) (count int) {
+		t.Helper()
+		var payload struct{ Count int }
+		if answer.Error != nil || json.Unmarshal(answer.Payload, &payload) != nil {
+			t.Fatalf("%+v, %v", answer, answer.Error)
+		}
+		return payload.Count
+	}
+	waiting := func() (names []string) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		for _, e := range c.environments {
+			if e.state == environmentWaiting {
+				names = append(names, e.name)
+			}
+		}
+		return names
+	}
+	// The answers come while the extension works, and each event has a container.
+	if first, second := count(ask(t, c, 20*time.Second, `{}`)), count(ask(t, c, 20*time.Second, `{}`)); first != 1 || second != 1 || len(waiting()) != 0 {
+		t.Errorf("events %d and %d of their containers, and %v wait", first, second, waiting())
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the end of the work of both extensions", func() bool { return len(waiting()) == 2 })
+	if err := os.Remove(gate); err != nil {
+		t.Fatal(err)
+	}
+	// The time of the function ends the work of its extension.
+	if third := count(ask(t, c, 2*time.Second, `{}`)); third != 2 {
+		t.Errorf("event %d of a container that waited", third)
+	}
+	eventually(t, "the end of the container", func() bool { return len(environmentNames(c)) == 1 })
 }
 
 func TestAnEventThatWaitsForAContainer(t *testing.T) {
