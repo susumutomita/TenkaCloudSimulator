@@ -221,10 +221,10 @@ func (e *Engine) ampQuery(w http.ResponseWriter, r *http.Request, arn string) (a
 	if err != nil {
 		return nil, err
 	}
-	if _, err := ampWorkspaceRead(r.Context(), e.store.db, arn); err != nil {
+	if _, err := ampWorkspaceRead(mskReader{r.Context(), e.store.db}, arn); err != nil {
 		return nil, err
 	}
-	series, err := ampLoad(r.Context(), e.store.db, arn, at-ampLookback.Milliseconds(), at, now)
+	series, err := ampLoad(mskReader{r.Context(), e.store.db}, arn, at-ampLookback.Milliseconds(), at, now)
 	if err != nil {
 		return nil, err
 	}
@@ -251,8 +251,8 @@ func ampLabelMap(labels []ampLabel) map[string]string {
 	return out
 }
 
-func ampWorkspaceRead(ctx context.Context, db *sql.DB, arn string) (row, error) {
-	r, err := findARN(mskReader{ctx, db}, "amp", arn)
+func ampWorkspaceRead(db querier, arn string) (row, error) {
+	r, err := findARN(db, "amp", arn)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && r.Kind != "workspace" {
 		return row{}, &ampError{http.StatusNotFound, "not_found", "The workspace does not exist."}
 	}
@@ -261,9 +261,9 @@ func ampWorkspaceRead(ctx context.Context, db *sql.DB, arn string) (row, error) 
 
 // ampLoad reads the samples of a workspace in (from, to], skipping samples
 // older than the retention period at the engine clock.
-func ampLoad(ctx context.Context, db *sql.DB, workspace string, from, to, now int64) ([]ampStored, error) {
+func ampLoad(db querier, workspace string, from, to, now int64) ([]ampStored, error) {
 	from = max(from, now-ampRetention.Milliseconds()-1)
-	rows, err := db.QueryContext(ctx, `SELECT s.id, s.labels, p.ts_ms, p.bits FROM aws_amp_series s JOIN aws_amp_samples p ON p.series=s.id
+	rows, err := db.Query(`SELECT s.id, s.labels, p.ts_ms, p.bits FROM aws_amp_series s JOIN aws_amp_samples p ON p.series=s.id
 		WHERE s.workspace=? AND p.ts_ms>? AND p.ts_ms<=? ORDER BY s.id, p.ts_ms`, workspace, from, to)
 	if err != nil {
 		return nil, err
@@ -387,7 +387,7 @@ func ampStringMap(m map[string]string) map[string]string {
 // ampRules evaluates every rule group of the workspace on read, against the
 // engine clock, and answers the rules or alerts view.
 func (e *Engine) ampRules(ctx context.Context, arn, region, id string, alertsOnly bool) (any, error) {
-	if _, err := ampWorkspaceRead(ctx, e.store.db, arn); err != nil {
+	if _, err := ampWorkspaceRead(mskReader{ctx, e.store.db}, arn); err != nil {
 		return nil, err
 	}
 	namespaces, err := list(mskReader{ctx, e.store.db}, "amp", region, "ruleGroupsNamespace", id)
@@ -423,7 +423,7 @@ func (e *Engine) ampRules(ctx context.Context, arn, region, id string, alertsOnl
 			}
 			var series []ampStored
 			if len(times) > 0 {
-				if series, err = ampLoad(ctx, e.store.db, arn, times[0]-ampLookback.Milliseconds(), last, now); err != nil {
+				if series, err = ampLoad(mskReader{ctx, e.store.db}, arn, times[0]-ampLookback.Milliseconds(), last, now); err != nil {
 					return nil, err
 				}
 			}

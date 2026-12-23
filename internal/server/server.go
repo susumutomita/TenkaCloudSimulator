@@ -281,6 +281,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DMS = aws.LocalDMS()
 	catalogConfig.A2IOutput = aws.LocalA2IOutput
 	catalogConfig.FleetWise = aws.LocalFleetWise
+	catalogConfig.GrafanaRole = aws.LocalGrafanaRole
 	// The gateway that runs functions is composed after the catalog.
 	var gateway *aws.Gateway
 	catalogConfig.LatticeLambda = aws.LatticeLambda(func() *aws.Gateway { return gateway })

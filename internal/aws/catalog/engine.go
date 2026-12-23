@@ -236,6 +236,9 @@ type Config struct {
 	// FleetWise is the trusted local IAM and S3 composition that AWS IoT
 	// FleetWise campaigns deliver collected telemetry with.
 	FleetWise *FleetWiseDestinations
+	// GrafanaRole returns what the IAM role of an Amazon Managed Grafana
+	// workspace allows, inside the caller's transaction. nil draws no panel.
+	GrafanaRole func(ctx context.Context, tx *sql.Tx, roleARN string) (func(action, resource string) bool, error)
 	// GameLiftBuildObject checks, inside the caller's transaction, that Amazon
 	// GameLift Servers can read a build zip file in the local S3 store with
 	// the build's IAM role. A refusal is a *GameLiftBuildObjectError.
@@ -1342,7 +1345,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveEFSFiles(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {

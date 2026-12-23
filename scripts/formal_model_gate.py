@@ -11336,6 +11336,8 @@ REQUIRED_MUTANTS['GrafanaWorkspacePermissions'] = {
     'AddWithoutWorkspace',
 }
 REQUIRED_SOURCE_SCOPES['GrafanaWorkspacePermissions'] = {
+    'internal/aws/catalog/grafana_panel.go',
+    'internal/aws/catalog/grafana_panel_test.go',
     'internal/aws/catalog/grafana_workspace.go',
     'internal/aws/catalog/grafana_workspace_test.go',
     'internal/aws/catalog/services_health.go',
@@ -11344,6 +11346,7 @@ REQUIRED_SOURCE_SCOPES['GrafanaWorkspacePermissions'] = {
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/semantics.go',
     'internal/aws/catalog/engine.go',
+    'internal/aws/grafana_role.go',
     'test/e2e/catalog_fixtures/grafana.json',
     'test/e2e/grafana_workspace.py',
 }

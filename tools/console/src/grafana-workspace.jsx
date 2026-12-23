@@ -7,10 +7,11 @@ import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
+import LineChart from '@cloudscape-design/components/line-chart';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
-import {configurationText, createPermissionView, createSequencer, grafanaRoles, grafanaUserTypes, listUpgrades, readConfiguration, saveConfiguration, updatePermission, userProblem} from './grafana-workspace.mjs';
+import {configurationText, createPermissionView, createSequencer, grafanaPanelRanges, grafanaRoles, grafanaUserTypes, listUpgrades, readConfiguration, readPanel, saveConfiguration, updatePermission, userProblem} from './grafana-workspace.mjs';
 
 // Stored configuration and Grafana version of one workspace. Nothing runs:
 // the options are kept and an upgrade is applied at once.
@@ -50,7 +51,7 @@ function Configuration({request, region, id, busy, write, t}) {
       pending.current = null; release();
     }
   }
-  return <Container header={<Header variant="h2" description={t('Stored only: no Grafana server runs, so these options have no effect and nothing is visualized.', '保存のみです。Grafana サーバーは動作しないため、これらのオプションに効果はなく、可視化も行われません。')}>
+  return <Container header={<Header variant="h2" description={t('Stored only: no Grafana server runs, so these options have no effect.', '保存のみです。Grafana サーバーは動作しないため、これらのオプションに効果はありません。')}>
     {t('Workspace configuration', 'ワークスペース設定')}</Header>}>
     <form onSubmit={event => {event.preventDefault(); save();}}>
       <SpaceBetween size="m">
@@ -142,8 +143,71 @@ function Permissions({request, region, id, busy, write, t}) {
   </SpaceBetween>;
 }
 
+// One chart of a PromQL query over the samples a local Prometheus workspace
+// stores, evaluated by the simulator for a user with a role in this workspace.
+function MetricsPanel({request, region, id, busy, t}) {
+  const [user, setUser] = useState('');
+  const [prometheus, setPrometheus] = useState('');
+  const [query, setQuery] = useState('up');
+  const [range, setRange] = useState(grafanaPanelRanges[1]);
+  const [panel, setPanel] = useState(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const reads = useMemo(() => createSequencer(), []);
+  useEffect(() => () => reads.cancel(), [reads]);
+  const ready = !busy && !loading && !userProblem(user) && !!prometheus.trim() && !!query.trim();
+  const rangeOption = value => ({value: String(value.minutes), label: value.minutes < 60 ? t('Last ' + value.minutes + ' minutes', '直近 ' + value.minutes + ' 分') : t('Last ' + value.minutes / 60 + (value.minutes > 60 ? ' hours' : ' hour'), '直近 ' + value.minutes / 60 + ' 時間')});
+  function show() {
+    if (!ready) return;
+    setLoading(true); setError('');
+    reads.run(signal => readPanel(request, region, id, {user, prometheus, query, range}, Date.now(), signal)).then(result => {
+      if (result.stale) return;
+      setLoading(false); setPanel(result.error ? null : result.value); setError(result.error ? result.error.message : '');
+    });
+  }
+  return <Container header={<Header variant="h2" description={t('Drawn by this console from the samples of a local Amazon Managed Service for Prometheus workspace. No Grafana server takes part and no dashboard is stored.', 'ローカルの Amazon Managed Service for Prometheus ワークスペースのサンプルから、このコンソールが描画します。Grafana サーバーは関与せず、ダッシュボードも保存されません。')}>
+    {t('Metrics panel', 'メトリクスパネル')}</Header>}>
+    <SpaceBetween size="m">
+      <form onSubmit={event => {event.preventDefault(); show();}}>
+        <SpaceBetween size="s">
+          <FormField label={t('User ID', 'ユーザー ID')} constraintText={t('An SSO_USER with a role in this workspace. The user is named, not signed in.', 'このワークスペースでロールを持つ SSO_USER。ID を指定するだけで、サインインは行われません。')}>
+            <Input value={user} onChange={event => setUser(event.detail.value)}/>
+          </FormField>
+          <FormField label={t('Prometheus workspace ID', 'Prometheus ワークスペース ID')} constraintText={t('A workspace in this Region. The Grafana workspace needs the PROMETHEUS data source and a role that allows aps:QueryMetrics.', 'このリージョンのワークスペース。Grafana ワークスペースには PROMETHEUS データソースと、aps:QueryMetrics を許可するロールが必要です。')}>
+            <Input value={prometheus} placeholder="ws-" onChange={event => setPrometheus(event.detail.value)}/>
+          </FormField>
+          <FormField label={t('Query (PromQL subset)', 'クエリ (PromQL のサブセット)')}>
+            <Input value={query} onChange={event => setQuery(event.detail.value)}/>
+          </FormField>
+          <FormField label={t('Time range', '時間範囲')}>
+            <Select selectedOption={rangeOption(range)} options={grafanaPanelRanges.map(rangeOption)}
+              onChange={event => setRange(grafanaPanelRanges.find(value => String(value.minutes) === event.detail.selectedOption.value))}/>
+          </FormField>
+          <Button formAction="submit" loading={loading} disabled={!ready}>{t('Show panel', 'パネルを表示')}</Button>
+        </SpaceBetween>
+      </form>
+      {error && <Alert type="error" header={t('The panel could not be drawn', 'パネルを描画できませんでした')}>{error}</Alert>}
+      {panel && <LineChart series={panel.series.filter(line => line.data.length).map(({title, data}) => ({type: 'line', title, data}))}
+        xScaleType="time" xDomain={panel.domain} height={240} hideFilter hideLegend={panel.series.length < 2}
+        xTitle={t('Time (UTC)', '時刻 (UTC)')} xTickFormatter={value => value.toISOString().slice(11, 16)}
+        ariaLabel={t('Values of the query over time', 'クエリの値の推移')}
+        empty={<Box textAlign="center">{t('No samples in this time range', 'この時間範囲にサンプルはありません')}</Box>}
+        i18nStrings={{legendAriaLabel: t('Legend', '凡例'), detailPopoverDismissAriaLabel: t('Close', '閉じる'), chartAriaRoleDescription: t('line chart', '折れ線グラフ'),
+          xAxisAriaRoleDescription: t('x axis', 'X 軸'), yAxisAriaRoleDescription: t('y axis', 'Y 軸')}}/>}
+      {panel && <Table items={panel.series} trackBy="title" variant="embedded" empty={<Box>{t('No series', '系列はありません')}</Box>}
+        header={<Header variant="h3" description={t('The line joins neighbouring points, also across steps without a sample.', '線は隣り合う点を結びます。サンプルのない区間もつながって見えます。')}>{t('Latest values', '最新の値')}</Header>}
+        columnDefinitions={[
+          {id: 'series', header: t('Series', '系列'), minWidth: 240, cell: line => line.title},
+          {id: 'latest', header: t('Value', '値'), minWidth: 100, cell: line => line.latest},
+          {id: 'at', header: t('Time', '時刻'), minWidth: 200, cell: line => line.at},
+        ]}/>}
+    </SpaceBetween>
+  </Container>;
+}
+
 export default function GrafanaWorkspace(props) {
   return <SpaceBetween size="l">
+    <MetricsPanel {...props}/>
     <Configuration {...props}/>
     <Permissions {...props}/>
   </SpaceBetween>;
