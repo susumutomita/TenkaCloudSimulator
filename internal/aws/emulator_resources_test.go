@@ -318,6 +318,7 @@ func TestEmulatorResourcesNeedACompleteAnswer(t *testing.T) {
 			{askStacks: `<R><DescribeStacksResult><Stacks><Stack><StackName>desk</StackName></Stack></Stacks></DescribeStacksResult></R>`},
 			{askStacks: `<R><DescribeStacksResult><Stacks>invalid</Stacks></DescribeStacksResult></R>`},
 			{askStacks: `<R><DescribeStacksResult><Stacks/></DescribeStacksResult></R><cut`},
+			{askStacks: `<R><DescribeStacksResult><Stacks><!bad <member/>></Stacks></DescribeStacksResult></R>`},
 			{askStacks: `<R><DescribeStacksResult><Stacks><member><StackId>arn:aws:cloudformation:us-east-1:000000000000:stack/x/1</StackId></member></Stacks></DescribeStacksResult></R>`},
 			{askStacks: `<R><DescribeStacksResult><Stacks><member><StackName>x</StackName></member></Stacks></DescribeStacksResult></R>`}},
 		"iam": {{askRoles: fmt.Sprintf(roles, `<Roles><Role><RoleName>desk</RoleName></Role></Roles>`)}, {askRoles: fmt.Sprintf(roles, `<Roles>invalid</Roles>`)},
@@ -355,6 +356,9 @@ func TestEmulatorResourcesNeedACompleteAnswer(t *testing.T) {
 func TestEmulatorResourcesNeedTheIdentityOfTheResource(t *testing.T) {
 	pool := func(id string) map[string]string {
 		return map[string]string{askPools: `{"UserPools":[{"Id":"` + id + `","Name":"readers"}]}`}
+	}
+	named := func(name, arn, second string) map[string]string {
+		return map[string]string{askLogGroups: `{"logGroups":[{"arn":"` + arn + `","logGroupArn":"` + second + `","logGroupName":"` + name + `"}]}`}
 	}
 	group := func(arn string) map[string]string {
 		return map[string]string{askLogGroups: `{"logGroups":[{"arn":"` + arn + `","logGroupName":"/desk"}]}`}
@@ -394,6 +398,9 @@ func TestEmulatorResourcesNeedTheIdentityOfTheResource(t *testing.T) {
 			group("arn:aws:logs:cn-north-1" + account + "log-group:/desk"),
 			group("arn:aws-cn:logs:us-gov-west-1" + account + "log-group:/desk"),
 			group("arn:aws-cn:logs:us-east-2" + account + "log-group:/desk"),
+			named("/desk:log-stream:run", "arn:aws:logs:us-east-1"+account+"log-group:/desk:log-stream:run", ""),
+			named("/desk", "arn:aws:logs:us-east-1"+account+"log-group:/desk:*", "arn:aws:logs:us-west-2"+account+"log-group:/desk"),
+			named("/desk", "arn:aws:logs:us-east-1"+account+"log-group:/desk:*", "arn:aws:logs:us-east-1"+account+"log-group:/shelf"),
 			group("arn:aws-:logs:cn-north-1" + account + "log-group:/desk"),
 			group("urn:aws:logs:us-east-1" + account + "log-group:/desk"),
 			group("arn:aws:s3:us-east-1" + account + "log-group:/desk"),
@@ -406,7 +413,8 @@ func TestEmulatorResourcesNeedTheIdentityOfTheResource(t *testing.T) {
 		"states": {machine("arn:aws:states:us-east-1" + account + "stateMachine:other"),
 			machine("arn:aws:states:us-west-2" + account + "stateMachine:lending"),
 			machine("arn:aws-cn:states:us-east-1" + account + "stateMachine:lending"),
-			machine("arn:aws:states:us-east-1" + account + "activity:lending")},
+			machine("arn:aws:states:us-east-1" + account + "activity:lending"),
+			{askMachines: `{"stateMachines":[{"name":"lending:1","stateMachineArn":"arn:aws:states:us-east-1:000000000000:stateMachine:lending:1"}]}`}},
 	} {
 		for _, pages := range answers {
 			status, answer := askResources(delegatedToEmulator(resourceEmulator(t, pages)), http.MethodGet, EmulatorResourcesPath+service+"?region=us-east-1")
@@ -421,13 +429,15 @@ func TestEmulatorResourcesNeedTheIdentityOfTheResource(t *testing.T) {
 		pages map[string]string
 		rows  int
 	}{
-		"a pool elsewhere":    {pool("us-gov-west-1_AbCdEf123"), 0},
-		"a project elsewhere": {project("arn:aws-cn:codebuild:cn-north-1" + account + "project/bind"), 0},
-		"a group in Ohio":     {group("arn:aws:logs:us-east-2" + account + "log-group:/desk"), 0},
-		"a group elsewhere":   {group("arn:aws-us-gov:logs:us-gov-west-1" + account + "log-group:/desk"), 0},
-		"a group without :*":  {group("arn:aws:logs:us-east-1" + account + "log-group:/desk"), 1},
+		"a pool elsewhere":      {pool("us-gov-west-1_AbCdEf123"), 0},
+		"a project elsewhere":   {project("arn:aws-cn:codebuild:cn-north-1" + account + "project/bind"), 0},
+		"a group with two ARNs": {named("/desk", "arn:aws:logs:us-east-1"+account+"log-group:/desk:*", "arn:aws:logs:us-east-1"+account+"log-group:/desk"), 1},
+		"a machine of a team":   {map[string]string{askMachines: `{"stateMachines":[{"name":"貸出.v2+a","stateMachineArn":"arn:aws:states:us-east-1:000000000000:stateMachine:貸出.v2+a"}]}`}, 1},
+		"a group in Ohio":       {group("arn:aws:logs:us-east-2" + account + "log-group:/desk"), 0},
+		"a group elsewhere":     {group("arn:aws-us-gov:logs:us-gov-west-1" + account + "log-group:/desk"), 0},
+		"a group without :*":    {group("arn:aws:logs:us-east-1" + account + "log-group:/desk"), 1},
 	} {
-		name := map[string]string{"a pool elsewhere": "cognito-idp", "a project elsewhere": "codebuild", "a group in Ohio": "logs", "a group elsewhere": "logs", "a group without :*": "logs"}[service]
+		name := map[string]string{"a pool elsewhere": "cognito-idp", "a project elsewhere": "codebuild", "a group in Ohio": "logs", "a group with two ARNs": "logs", "a machine of a team": "states", "a group elsewhere": "logs", "a group without :*": "logs"}[service]
 		status, answer := askResources(delegatedToEmulator(resourceEmulator(t, tc.pages)), http.MethodGet, EmulatorResourcesPath+name+"?region=us-east-1")
 		if items, ok := answer["Items"].([]any); status != http.StatusOK || !ok || len(items) != tc.rows {
 			t.Errorf("%s: %d %v", service, status, answer)

@@ -271,6 +271,15 @@ var (
 	regionName  = regexp.MustCompile(`^[a-z]+(-[a-z]+)+-[0-9]+$`)
 	userPoolID  = regexp.MustCompile(`^([a-z]+(?:-[a-z]+)+-[0-9]+)_[A-Za-z0-9]+$`)
 	stackUnique = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+
+	// The names that AWS documents for each kind of resource in an ARN. With
+	// any other name, the ARN could be the one of a version or a part.
+	arnNames = map[string]*regexp.Regexp{
+		"stack/":        stackCreateName,
+		"project/":      regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`),
+		"stateMachine:": regexp.MustCompile("^[^\\s\\pC<>{}\\[\\]?*\"#%\\\\^|~`$&,;:/]+$"),
+		"log-group:":    regexp.MustCompile(`^[A-Za-z0-9._/#-]+$`),
+	}
 )
 
 // partitionOf returns the partition of a Region.
@@ -295,10 +304,10 @@ func poolRegion(id string) string {
 }
 
 // arnRegion returns the Region of the ARN of the named resource of a service.
-func arnRegion(arn, service, resource string) string {
+func arnRegion(arn, service, kind, name string) string {
 	parts := strings.SplitN(arn, ":", 6)
 	if len(parts) != 6 || parts[0] != "arn" || parts[1] != partitionOf(parts[3]) || parts[2] != service ||
-		!regionName.MatchString(parts[3]) || !stsAccount.MatchString(parts[4]) || parts[5] != resource {
+		!regionName.MatchString(parts[3]) || !stsAccount.MatchString(parts[4]) || parts[5] != kind+name || !arnNames[kind].MatchString(name) {
 		return ""
 	}
 	return parts[3]
@@ -307,11 +316,11 @@ func arnRegion(arn, service, resource string) string {
 // stackRegion returns the Region of the ID of the named stack. The ID ends with
 // a part that only CloudFormation knows.
 func stackRegion(id, name string) string {
-	unique := id[strings.LastIndexByte(id, '/')+1:]
-	if !stackCreateName.MatchString(name) || !stackUnique.MatchString(unique) {
+	cut := strings.LastIndexByte(id, '/')
+	if cut < 0 || !stackUnique.MatchString(id[cut+1:]) {
 		return ""
 	}
-	return arnRegion(id, "cloudformation", "stack/"+name+"/"+unique)
+	return arnRegion(id[:cut], "cloudformation", "stack/", name)
 }
 
 // nameless reports whether a part of the item's identity is empty.
@@ -407,24 +416,34 @@ func (e *localEmulator) readResources(ctx context.Context, region string, call r
 	return resourceRefusal{call.operation, code}
 }
 
-// decodeXML reads a whole document. xml.Unmarshal ignores what follows the root.
+// decodeXML reads one whole document. xml.Unmarshal alone ignores what follows
+// the root, and a declaration in it.
 func decodeXML(data []byte, answer any) error {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
-	if err := decoder.Decode(answer); err != nil {
-		return err
-	}
-	for {
-		switch token, err := decoder.Token(); token := token.(type) {
-		case nil:
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
+	for depth, roots := 0, 0; ; {
+		token, err := decoder.Token()
+		if errors.Is(err, io.EOF) {
+			return xml.Unmarshal(data, answer)
+		}
+		if err != nil {
 			return err
+		}
+		switch token := token.(type) {
+		case xml.StartElement:
+			if depth == 0 {
+				roots++
+			}
+			depth++
+		case xml.EndElement:
+			depth--
 		case xml.CharData:
-			if len(bytes.TrimSpace(token)) != 0 {
+			if depth == 0 && len(bytes.TrimSpace(token)) != 0 {
 				return errNoResourceList
 			}
-		case xml.StartElement:
+		case xml.Directive:
+			return errNoResourceList
+		}
+		if roots > 1 {
 			return errNoResourceList
 		}
 	}
@@ -671,7 +690,7 @@ func describeBuildProjects(read resourceReader, named []resourceItem) ([]resourc
 	}
 	described := map[any]resourceItem{}
 	for _, p := range answer.Projects {
-		described[p.Name] = resourceItem{homeKey: arnRegion(p.Arn, "codebuild", "project/"+p.Name), "name": p.Name, "source": p.Source.Type, "image": p.Environment.Image, "modified": epochTime(p.LastModified), "description": p.Description}
+		described[p.Name] = resourceItem{homeKey: arnRegion(p.Arn, "codebuild", "project/", p.Name), "name": p.Name, "source": p.Source.Type, "image": p.Environment.Image, "modified": epochTime(p.LastModified), "description": p.Description}
 	}
 	for _, name := range answer.Missing {
 		described[name] = nil
@@ -706,7 +725,7 @@ func listStateMachines(read resourceReader, token string) ([]resourceItem, strin
 	}
 	items := make([]resourceItem, len(answer.StateMachines))
 	for i, m := range answer.StateMachines {
-		items[i] = resourceItem{homeKey: arnRegion(m.StateMachineArn, "states", "stateMachine:"+m.Name), "name": m.Name, "type": m.Type, "created": epochTime(m.CreationDate), "arn": m.StateMachineArn}
+		items[i] = resourceItem{homeKey: arnRegion(m.StateMachineArn, "states", "stateMachine:", m.Name), "name": m.Name, "type": m.Type, "created": epochTime(m.CreationDate), "arn": m.StateMachineArn}
 	}
 	return items, answer.NextToken, nil
 }
@@ -714,10 +733,10 @@ func listStateMachines(read resourceReader, token string) ([]resourceItem, strin
 func listLogGroups(read resourceReader, token string) ([]resourceItem, string, error) {
 	var answer struct {
 		LogGroups []struct {
-			Arn, LogGroupName string
-			RetentionInDays   int // CloudWatch Logs leaves it out if the events never expire.
-			StoredBytes       *int64
-			CreationTime      int64
+			Arn, LogGroupArn, LogGroupName string
+			RetentionInDays                int // CloudWatch Logs leaves it out if the events never expire.
+			StoredBytes                    *int64
+			CreationTime                   int64
 		}
 		NextToken string
 	}
@@ -729,7 +748,12 @@ func listLogGroups(read resourceReader, token string) ([]resourceItem, string, e
 	}
 	items := make([]resourceItem, len(answer.LogGroups))
 	for i, g := range answer.LogGroups {
-		items[i] = resourceItem{homeKey: arnRegion(strings.TrimSuffix(g.Arn, ":*"), "logs", "log-group:"+g.LogGroupName), "name": g.LogGroupName, "retention": g.RetentionInDays, "bytes": g.StoredBytes, "created": epochTime(float64(g.CreationTime) / 1000)}
+		// The second ARN is the first one without the last part, or absent.
+		arn, home := strings.TrimSuffix(g.Arn, ":*"), ""
+		if g.LogGroupArn == "" || g.LogGroupArn == arn {
+			home = arnRegion(arn, "logs", "log-group:", g.LogGroupName)
+		}
+		items[i] = resourceItem{homeKey: home, "name": g.LogGroupName, "retention": g.RetentionInDays, "bytes": g.StoredBytes, "created": epochTime(float64(g.CreationTime) / 1000)}
 	}
 	return items, answer.NextToken, nil
 }
