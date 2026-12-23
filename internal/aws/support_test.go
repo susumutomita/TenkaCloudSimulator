@@ -458,6 +458,39 @@ func TestACopyIsNeitherLostNorStale(t *testing.T) {
 	}
 }
 
+func TestADeletedSettingIsNotRestored(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "support")
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	for _, parameter := range []string{"/tide/key", "/tide/old"} {
+		call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": parameter, "Type": "String", "Value": "spring-tide"})
+	}
+	routes.Close()
+	next := newTideAccount(t)
+	next.refuse["PutParameter"] = "InternalErrorException" // The restoration takes long.
+	routes, _ = next.start(directory)
+	eventually(t, "a first attempt", func() bool { return next.count("PutParameter") != 0 })
+	impatient, stop := context.WithCancel(t.Context())
+	stop()
+	body := []byte(`{"Name":"/tide/old"}`)
+	resp, err := routes.settings.through(impatient, sdkSignature{key: "TCSIMOPERATOR", service: "ssm", region: "us-east-1"}, routeTargets["ssm"]+"DeleteParameter", body, func() (*http.Response, error) {
+		return routes.emulator.invoke(t.Context(), "us-east-1", "ssm", http.MethodPost, "/", cognitoMedia, routeTargets["ssm"]+"DeleteParameter", body)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	next.mu.Lock()
+	delete(next.refuse, "PutParameter")
+	next.mu.Unlock()
+	routes.settings.wait(t.Context())
+	next.mu.Lock()
+	defer next.mu.Unlock()
+	if len(next.parameters) != 1 || next.parameters["us-east-1/tide/key"] == nil {
+		t.Errorf("parameters: %v", next.parameters)
+	}
+}
+
 func TestARefusedEndKeepsNoSubscriptionOfARole(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "support")
 	account := newTideAccount(t)

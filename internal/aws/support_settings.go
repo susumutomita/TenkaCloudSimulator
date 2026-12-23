@@ -258,8 +258,15 @@ func (k *keptSettings) restore(ctx context.Context, pending []setting) {
 }
 
 // add creates one setting unless the emulator already has it. What is there is
-// newer than the copy: only the simulator has started again.
+// newer than the copy: only the simulator has started again. A request can have
+// changed or deleted the setting since the start.
 func (k *keptSettings) add(ctx context.Context, s setting) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	s, kept := k.kept[s.id()]
+	if !kept {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, settingCall)
 	defer cancel()
 	operation, input := shieldTarget+"CreateSubscription", map[string]any{}
@@ -271,8 +278,6 @@ func (k *keptSettings) add(ctx context.Context, s setting) error {
 	if !errors.As(err, &refused) || refused.code != "ParameterAlreadyExists" && refused.code != "ResourceAlreadyExistsException" {
 		return err
 	}
-	k.mu.Lock()
-	defer k.mu.Unlock()
 	k.update(ctx, s, false)
 	return nil
 }
@@ -312,20 +317,38 @@ func (k *keptSettings) changedBy(service, target string) bool {
 	return k != nil && slices.Contains(settingChanges[service], target)
 }
 
+// through sends a request once the emulator has the settings of earlier starts.
+// One that changes a setting has the settings for itself until its copy is
+// right, so neither a restoration nor another change comes in between.
+func (k *keptSettings) through(ctx context.Context, s sdkSignature, target string, body []byte, send func() (*http.Response, error)) (*http.Response, error) {
+	k.wait(ctx)
+	if !k.changedBy(s.service, target) {
+		return send()
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	resp, err := send()
+	status := 0
+	if err == nil {
+		status = resp.StatusCode
+	}
+	k.follow(ctx, s, target, status, body)
+	return resp, err
+}
+
 // follow keeps what a request has changed in the emulator, and only the settings
 // that it names: the emulator can lack another one that nobody has deleted. The
 // operator adds settings. A role only changes or removes the ones that are
 // already kept: its own parameters come back with the stack or the program that
 // makes them. The status is 0 if the answer is lost, because the change can have
 // happened. The operator can also delete a setting that the emulator does not
-// take any more, and gets the answer that it does not exist.
+// take any more, and gets the answer that it does not exist. The caller holds the
+// lock.
 func (k *keptSettings) follow(ctx context.Context, s sdkSignature, target string, status int, body []byte) {
 	operator, deleted := s.key == "TCSIMOPERATOR", strings.Contains(target, ".Delete")
-	if !k.changedBy(s.service, target) || status != http.StatusOK && status != 0 && !(operator && deleted) {
+	if status != http.StatusOK && status != 0 && !(operator && deleted) {
 		return
 	}
-	k.mu.Lock()
-	defer k.mu.Unlock()
 	var input struct {
 		Name, ResourceId, ResourceType string
 		Names                          []string

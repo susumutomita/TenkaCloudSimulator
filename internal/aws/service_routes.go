@@ -820,18 +820,12 @@ func (h *heldResponse) send() {
 // finish sends a request of the caller to the AWS Emulator and returns its
 // answer. The operator is a caller without limits.
 func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sdkSignature, caller roleGrant, body []byte, send func() (*http.Response, error)) bool {
-	routes.settings.wait(r.Context())
-	resp, err := send()
-	status := 0
-	if err == nil {
-		defer resp.Body.Close()
-		status = resp.StatusCode
-	}
-	routes.settings.follow(r.Context(), s, r.Header.Get("X-Amz-Target"), status, body)
+	resp, err := routes.settings.through(r.Context(), s, r.Header.Get("X-Amz-Target"), body, send)
 	if err != nil {
 		http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
 		return true
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.Header.Get("Location") != "" {
 		http.Error(w, "Local AWS Emulator redirect refused", http.StatusBadGateway)
 		return true
