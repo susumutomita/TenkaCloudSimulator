@@ -68,6 +68,10 @@ test('a list is read for one service and Region, and an answer about another one
     await assert.rejects(read({...good, ...change}), InvalidList);
   }
   await assert.rejects(read(null), InvalidList);
+  const unreadable = failure => readEmulatorResources(async () => ({json: async () => { throw failure; }}), 'lambda', 'us-west-2', new AbortController().signal);
+  await assert.rejects(unreadable(new SyntaxError('not JSON')), InvalidList);
+  const cancelled = new DOMException('The operation was aborted.', 'AbortError');
+  await assert.rejects(unreadable(cancelled), failure => failure === cancelled);
 });
 
 test('values read as an operator expects them', () => {
@@ -226,19 +230,46 @@ for (const [end, late] of lateEnds) test('a late ' + end + ' shows nothing after
 });
 
 for (const [locale, words] of [
-  ['en', {again: 'Try again', failed: 'Could not read the AWS Emulator', invalid: 'The simulator returned an invalid list.', refresh: 'Refresh the list', empty: 'The AWS Emulator has no resources of this kind.'}],
-  ['ja', {again: '再試行', failed: 'AWS Emulator から読み込めませんでした', invalid: 'シミュレーターが返した一覧の形式が正しくありません。', refresh: '一覧を更新', empty: 'AWS Emulator に、この種類のリソースはありません。'}],
+  ['en', {again: 'Try again', failed: 'Could not read the AWS Emulator', invalid: 'The simulator returned an invalid list.', refresh: 'Refresh the list', empty: 'The AWS Emulator has no resources of this kind.',
+    running: 'Check that the AWS Emulator is running', changing: 'A stack is still changing.', waits: 'The list waits for the change to finish. Try again later.',
+    more: 'Only the first 1 resources are shown. There can be more.'}],
+  ['ja', {again: '再試行', failed: 'AWS Emulator から読み込めませんでした', invalid: 'シミュレーターが返した一覧の形式が正しくありません。', refresh: '一覧を更新', empty: 'AWS Emulator に、この種類のリソースはありません。',
+    running: 'AWS Emulator が動作していることを確認', changing: 'スタックの変更が続いています。', waits: '一覧は、変更が終わるまで待ちます。しばらくしてから、もう一度お試しください。',
+    more: '先頭の 1 件を表示しています。ほかにもある可能性があります。'}],
 ]) {
   test('a failed read shows its reason until another one succeeds (' + locale + ')', async () => {
-    const answers = [[502, {error: 'The AWS Emulator did not answer.'}], {}, null];
+    const answers = [[502, {error: 'The AWS Emulator did not answer.'}], {}, '<html>incomplete', null];
     const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/s3', locale, answer: path => answers.shift() ?? answerOf(path, [])});
     const shown = () => opened.text(ownTable(opened).props.empty);
     assert.ok(shown().includes('The AWS Emulator did not answer.') && opened.find('alert', props => props.header === words.failed), shown());
     await press(opened, words.again);
     assert.ok(shown().includes(words.invalid), shown());
     await press(opened, words.refresh);
+    assert.ok(shown().includes(words.invalid), shown());
+    assert.equal(shown().includes('incomplete'), false, shown());
+    await press(opened, words.refresh);
     assert.equal(shown().trim(), words.empty);
-    assert.deepEqual(paths(opened), Array(3).fill(lists + 's3?region=us-east-1'));
+    assert.deepEqual(paths(opened), Array(4).fill(lists + 's3?region=us-east-1'));
+  });
+
+  test('a stack that still changes is not a failure of the AWS Emulator (' + locale + ')', async () => {
+    const stillChanging = {error: 'A stack is still changing. Try again later.'};
+    const answers = [[503, stillChanging], [503, {error: 'Another text.'}], [502, stillChanging]];
+    const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/cfn', locale, answer: path => answers.shift() ?? answerOf(path, [{name: 'desk'}], true)});
+    const shown = () => opened.text(ownTable(opened).props.empty);
+    const headed = header => !!opened.find('alert', props => props.header === header);
+    for (let turn = 0; turn < 2; turn++) {
+      assert.equal(headed(words.changing), true);
+      assert.ok(shown().includes(words.waits), shown());
+      assert.equal(shown().includes(words.running), false, shown());
+      await press(opened, words.again);
+    }
+    // Only the status tells, so the same text with another status is a failed read.
+    assert.equal(headed(words.failed), true);
+    assert.ok(shown().includes(words.running), shown());
+    await press(opened, words.again);
+    assert.deepEqual(names(opened), ['desk']);
+    assert.ok(opened.text(ownTable(opened).props.header).includes(words.more));
   });
 }
 
@@ -248,7 +279,7 @@ test('a filter covers every page and a limited list says so', async () => {
   const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/lambda', answer: path => answerOf(path, answers.shift(), true)});
   const filter = () => ownTable(opened).props.filter.props;
   assert.equal(names(opened).length, 20);
-  assert.match(opened.text(ownTable(opened).props.header), /Only the first 45 resources are shown/);
+  assert.match(opened.text(ownTable(opened).props.header), /Only the first 45 resources are shown\. There can be more\./);
   const pagination = ownTable(opened).props.pagination.props;
   assert.equal(pagination.pagesCount, 3);
   pagination.onChange({detail: {currentPageIndex: 3}});
