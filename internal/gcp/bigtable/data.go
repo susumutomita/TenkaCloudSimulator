@@ -480,7 +480,8 @@ func (e *Engine) readModifyWriteRow(q *request, m readModifyWriteRow) (any, erro
 			// The latest cell is the first of its column.
 			at, _ := slices.BinarySearchFunc(cells, cell{family: rule.Family, qualifier: rule.Qualifier, stamp: 1<<63 - 1}, cell.compare)
 			var latest []byte
-			if at < len(cells) && cells[at].sameColumn(next) {
+			found := at < len(cells) && cells[at].sameColumn(next)
+			if found {
 				latest, next.stamp = cells[at].value, max(now, cells[at].stamp)
 			}
 			if rule.Append != nil {
@@ -489,11 +490,11 @@ func (e *Engine) readModifyWriteRow(q *request, m readModifyWriteRow) (any, erro
 				}
 				next.value = slices.Concat(latest, *rule.Append)
 			} else {
-				if len(latest) != 0 && len(latest) != 8 {
-					return failedPrecondition("incrementAmount needs a value of 8 bytes, a big-endian signed integer.")
-				}
 				sum := uint64(*rule.Increment)
-				if len(latest) == 8 {
+				if found {
+					if len(latest) != 8 {
+						return failedPrecondition("incrementAmount needs a value of 8 bytes, a big-endian signed integer.")
+					}
 					sum += binary.BigEndian.Uint64(latest)
 				}
 				next.value = binary.BigEndian.AppendUint64(nil, sum)

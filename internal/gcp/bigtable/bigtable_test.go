@@ -100,6 +100,8 @@ func TestRowsLiveInTables(t *testing.T) {
 	call("POST", rows+":checkAndMutateRow", check, 200, `"predicateMatched":true`)
 	call("POST", rows+":checkAndMutateRow", check, 200, `"predicateMatched":false`)
 	count := `{"rowKey":"{b}","rules":[{"familyName":"last","columnQualifier":"","incrementAmount":"5"},{"familyName":"last","columnQualifier":"","incrementAmount":"-2"}]}`
+	// An empty value is a value, and no counter.
+	call("POST", rows+":readModifyWriteRow", `{"rowKey":"{b}","rules":[{"familyName":"last","columnQualifier":"","appendValue":""},{"familyName":"last","columnQualifier":"","incrementAmount":"1"}]}`, 400, "FAILED_PRECONDITION")
 	call("POST", rows+":readModifyWriteRow", count, 200, `"timestampMicros":"1800000000000000"`, "\"value\":\"{\x00\x00\x00\x00\x00\x00\x00\x03}\"")
 
 	// The rows are there after a restart, until their rule or a caller ends them.

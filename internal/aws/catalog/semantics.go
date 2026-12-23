@@ -56,6 +56,8 @@ type request struct {
 	ancestorRow *row
 	// passed holds the roles of NotePassRoles the caller may pass.
 	passed map[string]bool
+	// tokenDigest is the fingerprint of a request that Preflight completed.
+	tokenDigest string
 	// owner is the parent resolved before parentRow runs: the new parent of the
 	// child that childRows prepares, whose row is not stored yet, or the parent
 	// that a Preflight read from another service (Resource.ParentService).
@@ -1466,6 +1468,8 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	request := fingerprint(q.input, tokenMember)
 	if r.Service == "appflow" {
 		request = appFlowTokenDigest(q.input)
+	} else if q.tokenDigest != "" {
+		request = q.tokenDigest
 	}
 	var macieJobPlan *maciePlan
 	if r.Service == "macie2" && r.Kind == "classificationJob" {

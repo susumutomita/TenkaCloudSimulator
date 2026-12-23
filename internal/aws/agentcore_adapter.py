@@ -146,6 +146,9 @@ def _install():
         module = types.ModuleType("bedrock_agentcore" + name)
         module.__dict__.update(names)
         sys.modules[module.__name__] = module
+        parent, _, child = module.__name__.rpartition(".")
+        if parent:
+            setattr(sys.modules[parent], child, module)
 
 
 def handle(payload, context):

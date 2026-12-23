@@ -134,6 +134,23 @@ func TestMediaConvertRunsJobs(t *testing.T) {
 	if again != id || w.next(ctx) || status(id, "status") != "SUBMITTED" {
 		t.Fatal("a repeated token made another job, or a paused queue started one")
 	}
+	// A retry gets the first job even when its template has changed or is gone.
+	call("POST", "/queues", map[string]any{"name": "idle", "status": "PAUSED"}, 201, "")
+	call("POST", "/jobTemplates", map[string]any{"name": "t", "queue": "arn:aws:mediaconvert:us-east-1:000000000000:queues/idle", "priority": 1, "settings": map[string]any{}}, 201, "")
+	templated := json.RawMessage(strings.Replace(string(request("t", "WAV").(json.RawMessage)), `"queue":"held"`, `"jobTemplate":"t"`, 1))
+	first := call("POST", "/jobs", templated, 201, "")
+	for _, change := range []func(){
+		func() { call("PUT", "/jobTemplates/t", map[string]any{"priority": 2}, 200, "") },
+		func() { expect(t, h.rest("mediaconvert", "DELETE", base+"/jobTemplates/t", nil), 202, "") },
+	} {
+		change()
+		if retried := call("POST", "/jobs", templated, 201, ""); retried["id"] != first["id"] || retried["priority"] != json.Number("1") {
+			t.Fatalf("the retry gave %v", retried)
+		}
+	}
+	h.policy.deny["mediaconvert:CreateJob arn:aws:mediaconvert:us-east-1:000000000000:jobTemplates/t"] = true
+	call("POST", "/jobs", templated, 403, "AccessDeniedException")
+	clear(h.policy.deny)
 	call("PUT", "/queues/held", map[string]any{"status": "ACTIVE"}, 200, "")
 	// The first start is interrupted; the job runs again and says so.
 	if job, err := w.start(ctx); err != nil || job == nil || status(id, "status") != "PROGRESSING" {

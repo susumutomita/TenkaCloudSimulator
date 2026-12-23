@@ -333,8 +333,34 @@ func mediaConvertPrepare(q *request) error {
 	if q.op.Name != "CreateJob" {
 		return nil
 	}
-	if len(dataText(q.input["ClientRequestToken"])) > 64 {
+	token := dataText(q.input["ClientRequestToken"])
+	if len(token) > 64 {
 		return invalid("ClientRequestToken can have at most 64 characters.")
+	}
+	// A retry is compared as it was sent: its template may have changed since.
+	q.tokenDigest = fingerprint(q.input, "ClientRequestToken")
+	if token != "" {
+		var arn string
+		err := q.e.store.db.QueryRowContext(q.ctx, "SELECT arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND fingerprint=? AND created>?",
+			q.b.spec.Model, q.region, q.op.Name, token, q.tokenDigest, q.now().Unix()-tokenLifetime(q.b.spec.Model, q.op.Name)).Scan(&arn)
+		if err == nil {
+			job, err := findARN(q.e.store.db, q.b.spec.Model, arn)
+			if err == nil {
+				// The caller needs the permissions of the first request again.
+				if name := dataText(q.input["JobTemplate"]); name != "" {
+					if err := q.authorizeAction("mediaconvert:CreateJob", q.mediaConvertARN("jobTemplate", name)); err != nil {
+						return err
+					}
+				}
+				q.input["Queue"], q.input["Settings"] = job.Document["Queue"], job.Document["Settings"]
+				return nil
+			}
+			if !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 	}
 	if name := dataText(q.input["JobTemplate"]); name != "" {
 		if err := q.authorizeAction("mediaconvert:CreateJob", q.mediaConvertARN("jobTemplate", name)); err != nil {
