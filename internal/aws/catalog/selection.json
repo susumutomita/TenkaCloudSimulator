@@ -1294,12 +1294,23 @@
     "UpdateResourceCollection"
   ],
   "directconnect": [
+    "AssociateVirtualInterface",
+    "CreateConnection",
     "CreateDirectConnectGateway",
+    "CreatePrivateVirtualInterface",
+    "CreateTransitVirtualInterface",
+    "DeleteConnection",
     "DeleteDirectConnectGateway",
+    "DeleteVirtualInterface",
+    "DescribeConnections",
+    "DescribeDirectConnectGatewayAttachments",
     "DescribeDirectConnectGateways",
+    "DescribeVirtualInterfaces",
     "TagResource",
     "UntagResource",
-    "UpdateDirectConnectGateway"
+    "UpdateConnection",
+    "UpdateDirectConnectGateway",
+    "UpdateVirtualInterfaceAttributes"
   ],
   "discovery": [
     "BatchDeleteImportData",

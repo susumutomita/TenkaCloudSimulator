@@ -117,6 +117,13 @@ type Op struct {
 	// Resource.Refs, that hold role ARNs the caller hands to the service. The
 	// caller must be allowed iam:PassRole on each of them.
 	PassRoles []string
+	// AuthorizeEach returns, in place of AuthorizeResource, every ARN the
+	// request must be allowed on, for an operation whose reference entry
+	// lists more than one resource type.
+	AuthorizeEach func(q *request) []string
+	// EveryRegion makes a List answer with the resources of every Region, for
+	// a relation of a Global kind that reaches regional resources.
+	EveryRegion bool
 	// Touch lists stored members set to the current time by this operation.
 	Touch []string
 	// Set assigns fixed values to stored members after a successful mutation,
@@ -278,10 +285,15 @@ type Resource struct {
 	// for each element of a list (Policy.RuleGroupReferences[].ResourceArn,
 	// DatasetArns[]).
 	Refs map[string]string
+	// RefIDs is Refs for members that hold the target's identifier instead of
+	// its ARN. The target lives in the Region of the request, or in the
+	// partition-wide scope when its kind is Global.
+	RefIDs map[string]string
 	// CheckRef checks service-specific compatibility with the resolved reference
 	// before a write and again in the transaction that commits the reference.
+	// It may copy fixed members of the target into the document.
 	CheckRef func(region, account string, document map[string]any, target row) error
-	// InUse refuses deleting this resource while a Refs member of another
+	// InUse refuses deleting this resource while a Refs or RefIDs member of another
 	// live resource of the service names it; the value is the official
 	// exception code reported (the dependents family when the operation
 	// does not model it).
@@ -289,6 +301,10 @@ type Resource struct {
 	// InUseMessage optionally supplies a static public refusal instead of
 	// including the names of related resources in the dependency error.
 	InUseMessage string
+	// Global marks a partition-wide kind of a service whose other kinds are
+	// regional (Direct Connect gateways): every Region reads and changes the
+	// same resources, and their ARNs omit the region.
+	Global bool
 	// Singleton resources have exactly one instance per region (account
 	// settings). Reads without a stored instance return the Generate
 	// defaults; Put and Update store it.
@@ -322,6 +338,17 @@ type Resource struct {
 	// FirewallPolicyResponse metadata); an output returns one in its
 	// top-level member of the same name.
 	Beside []string
+}
+
+// globalScope is the storage region of Global services and Global kinds.
+const globalScope = "aws-global"
+
+// scope is the storage region of a kind for a request resolved to region.
+func (s *Service) scope(kind, region string) string {
+	if res := s.resource(kind); res != nil && res.Global {
+		return globalScope
+	}
+	return region
 }
 
 func (r *Resource) liveLimit() int {

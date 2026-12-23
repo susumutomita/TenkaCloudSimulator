@@ -6338,6 +6338,8 @@
         "internal/aws/catalog/chatbot_channels.go",
         "internal/aws/catalog/chatbot_channels_test.go",
         "internal/aws/catalog/describe.go",
+        "internal/aws/catalog/directconnect.go",
+        "internal/aws/catalog/directconnect_test.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/groundstation_contacts.go",
         "internal/aws/catalog/groundstation_contacts_test.go",

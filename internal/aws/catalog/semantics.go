@@ -468,17 +468,17 @@ func (q *request) checkRefsIn(db querier, res *Resource, document map[string]any
 	if err := q.checkPCSQueueReferences(db, res, document); err != nil {
 		return err
 	}
-	paths := make([]string, 0, len(res.Refs))
-	for path := range res.Refs {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
-	for _, path := range paths {
-		kind := res.Refs[path]
-		for _, arn := range refValues(document, path) {
-			found, err := findARN(db, q.b.spec.Model, arn)
-			if errors.Is(err, sql.ErrNoRows) || err == nil && found.Kind != kind {
-				return &fault{kind: "notfound", message: fmt.Sprintf("The referenced %s %s does not exist.", kind, arn)}
+	for _, ref := range res.references() {
+		for _, value := range refValues(document, ref.path) {
+			var found row
+			var err error
+			if ref.byID {
+				found, err = findBy(db, q.b.spec.Model, q.b.spec.scope(ref.kind, q.region), ref.kind, "", value, "id")
+			} else {
+				found, err = findARN(db, q.b.spec.Model, value)
+			}
+			if errors.Is(err, sql.ErrNoRows) || err == nil && found.Kind != ref.kind {
+				return &fault{kind: "notfound", message: fmt.Sprintf("The referenced %s %s does not exist.", ref.kind, value)}
 			}
 			if err != nil {
 				return err
@@ -491,6 +491,33 @@ func (q *request) checkRefsIn(db querier, res *Resource, document map[string]any
 		}
 	}
 	return nil
+}
+
+// reference is one declared Refs or RefIDs member of a resource.
+type reference struct {
+	path, kind string
+	byID       bool
+}
+
+// names is the identity of the target that the reference holds.
+func (r reference) names(target row) string {
+	if r.byID {
+		return target.ID
+	}
+	return target.ARN
+}
+
+// references lists the declared references of a kind, ordered by path.
+func (res *Resource) references() []reference {
+	out := make([]reference, 0, len(res.Refs)+len(res.RefIDs))
+	for path, kind := range res.Refs {
+		out = append(out, reference{path: path, kind: kind})
+	}
+	for path, kind := range res.RefIDs {
+		out = append(out, reference{path: path, kind: kind, byID: true})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
+	return out
 }
 
 // refValues returns the strings a reference path names in a document: a
@@ -536,13 +563,13 @@ func (q *request) referenced(tx *sql.Tx, res *Resource, r row) error {
 		return nil
 	}
 	for _, other := range q.b.spec.Resources {
-		var paths []string
-		for path, kind := range other.Refs {
-			if kind == res.Kind {
-				paths = append(paths, path)
+		var refs []reference
+		for _, ref := range other.references() {
+			if ref.kind == res.Kind {
+				refs = append(refs, ref)
 			}
 		}
-		if len(paths) == 0 {
+		if len(refs) == 0 {
 			continue
 		}
 		rows, err := listKind(tx, r.Service, other.Kind)
@@ -550,8 +577,8 @@ func (q *request) referenced(tx *sql.Tx, res *Resource, r row) error {
 			return err
 		}
 		for _, candidate := range rows {
-			for _, path := range paths {
-				if slices.Contains(refValues(candidate.Document, path), r.ARN) {
+			for _, ref := range refs {
+				if slices.Contains(refValues(candidate.Document, ref.path), ref.names(r)) {
 					message := res.InUseMessage
 					if message == "" {
 						message = fmt.Sprintf("The %s %s is still referenced by the %s %s.", res.Kind, r.Name, other.Kind, candidate.Name)
@@ -575,6 +602,14 @@ func (q *request) authorize(resource string) error {
 		if err := q.fisAuthorizeActions(); err != nil {
 			return err
 		}
+	}
+	if q.op.AuthorizeEach != nil {
+		for _, arn := range q.op.AuthorizeEach(q) {
+			if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), arn); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	if q.op.AuthorizeResource != nil {
 		resource = q.op.AuthorizeResource(q, resource)
@@ -669,7 +704,7 @@ func (op *Op) action() string {
 }
 
 func (q *request) arnRegion() string {
-	if q.b.spec.Global {
+	if q.region == globalScope {
 		return ""
 	}
 	return q.region
@@ -1118,7 +1153,13 @@ func (q *request) prepareCreate(ecsRevision int) (row, *row, error) {
 	if err != nil {
 		return row{}, nil, err
 	}
+	// Creation tags are a member of the request, or of the structure From names.
+	tagsShape := inputShape
 	tagsMember := q.tagMember(q.official.Input)
+	if tagsMember == "" && q.op.From != "" {
+		from := inputShape.Members[q.op.From].Shape
+		tagsShape, tagsMember = q.b.model.shape(from), q.tagMember(from)
+	}
 	tokenMember := idempotencyMember(inputShape)
 	name := ""
 	document := map[string]any{}
@@ -1157,8 +1198,8 @@ func (q *request) prepareCreate(ecsRevision int) (row, *row, error) {
 	}
 	tags := map[string]string{}
 	if tagsMember != "" {
-		if value, ok := q.input[tagsMember]; ok {
-			tags = q.tagsFrom(inputShape.Members[tagsMember].Shape, value)
+		if value, ok := members[tagsMember]; ok {
+			tags = q.tagsFrom(tagsShape.Members[tagsMember].Shape, value)
 		}
 	}
 	if len(tags) > q.tagLimit() {
@@ -2277,7 +2318,9 @@ func (q *request) list() (map[string]any, error) {
 		return nil, err
 	}
 	var rows []row
-	if q.op.EveryParent {
+	if q.op.EveryRegion {
+		rows, err = listKind(q.readStore(), q.b.spec.Model, res.Kind)
+	} else if q.op.EveryParent {
 		rows, err = listRegion(q.readStore(), q.b.spec.Model, q.region, res.Kind)
 	} else {
 		rows, err = list(q.readStore(), q.b.spec.Model, q.region, res.Kind, parentID(parent))
@@ -2611,7 +2654,7 @@ func (q *request) tagged() (row, error) {
 	if err := q.authorize(found.ARN); err != nil {
 		return row{}, err
 	}
-	if found.Region != q.region {
+	if found.Region != q.b.spec.scope(found.Kind, q.region) {
 		// Tagging stays inside the request's regional scope, like reads.
 		return row{}, &fault{kind: "notfound", message: "The resource " + arn + " does not exist."}
 	}

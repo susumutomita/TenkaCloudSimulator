@@ -1096,9 +1096,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if res.Summary != "" && model.Shapes[res.Summary] == nil {
 			return nil, fmt.Errorf("catalog %s resource %s summary shape is missing", spec.Model, res.Kind)
 		}
-		for _, kind := range res.Refs {
-			if spec.resource(kind) == nil {
-				return nil, fmt.Errorf("catalog %s resource %s references unknown kind %s", spec.Model, res.Kind, kind)
+		for _, ref := range res.references() {
+			if spec.resource(ref.kind) == nil {
+				return nil, fmt.Errorf("catalog %s resource %s references unknown kind %s", spec.Model, res.Kind, ref.kind)
 			}
 		}
 		if res.Parent != "" && spec.resource(res.Parent) == nil {
@@ -1162,6 +1162,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		singleton := spec.resource(op.Resource) != nil && spec.resource(op.Resource).Singleton
 		if (op.Kind == Read || op.Kind == Update || op.Kind == Delete || op.Kind == Put || op.Kind == Tag || op.Kind == Untag || op.Kind == ListTags) && op.Lookup == "" && !singleton {
 			return nil, fmt.Errorf("catalog %s operation %s needs an identifying input member", spec.Model, op.Name)
+		}
+		if op.EveryRegion && op.Kind != List || op.AuthorizeEach != nil && op.AuthorizeResource != nil {
+			return nil, fmt.Errorf("catalog %s operation %s declares options that exclude each other", spec.Model, op.Name)
 		}
 		if op.Record != nil && (op.Handle != nil || singleton || op.Kind != Create && op.Kind != Update && op.Kind != Delete) {
 			return nil, fmt.Errorf("catalog %s operation %s records a change that the catalog does not write", spec.Model, op.Name)
@@ -1361,6 +1364,7 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 	}
 	w, audited := e.audited(w, r, b, op, region, principal)
 	defer audited()
+	region = b.spec.scope(op.Resource, region)
 	if b.spec.Model == "service-quotas" {
 		if err := validateQuotaJSON(raw); err != nil {
 			e.fail(w, b, op, err)
@@ -1507,7 +1511,7 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 				if op := b.ops[name]; b.spec.Model == "ce" && op != nil && op.Kind == Query && region != "us-east-1" {
 					return "", invalid("The Cost Explorer query endpoint is in us-east-1.")
 				}
-				return "aws-global", nil
+				return globalScope, nil
 			}
 			if b.spec.Model == mpcModel && region != mpcRegion {
 				return "", invalid("The AWS Marketplace Catalog API endpoint is in us-east-1.")
@@ -1846,9 +1850,9 @@ func accessDeniedIsBadRequest(model string) bool {
 // the official resource shape.
 func bindStorage(model *Model, res *Resource) error {
 	shape := model.shape(res.Shape)
-	for path := range res.Refs {
-		if !res.storable(shape, strings.TrimRight(strings.Split(path, ".")[0], "[]")) {
-			return fmt.Errorf("reference %s is not a stored member", path)
+	for _, ref := range res.references() {
+		if !res.storable(shape, strings.TrimRight(strings.Split(ref.path, ".")[0], "[]")) {
+			return fmt.Errorf("reference %s is not a stored member", ref.path)
 		}
 	}
 	for _, member := range res.Beside {

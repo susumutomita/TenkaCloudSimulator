@@ -105,6 +105,8 @@ var reReferenceFormats = map[string]bool{
 	"devicefarm:testgrid-project:*":                               true,
 	"devicefarm:vpceconfiguration:*":                              true,
 	"directconnect:dx-gateway/*":                                  true,
+	"directconnect:dxcon/*":                                       true,
+	"directconnect:dxvif/*":                                       true,
 	"dlm:policy/*":                                                true,
 	"dms:data-provider:*":                                         true,
 	"dms:es:*":                                                    true,

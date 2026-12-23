@@ -166,7 +166,7 @@ func TestDirectConnectFaultsAndUnboundOperations(t *testing.T) {
 		expect(t, h.json1("directconnect", "CreateDirectConnectGateway", map[string]any{"directConnectGatewayName": "g"}), 200, "")
 	}
 	expect(t, h.json1("directconnect", "CreateDirectConnectGateway", map[string]any{"directConnectGatewayName": "g"}), 400, "DirectConnectClientException")
-	for _, op := range []string{"DescribeTags", "CreateDirectConnectGatewayAssociation", "DescribeConnections", "CreateConnection", "CreatePublicVirtualInterface"} {
+	for _, op := range []string{"DescribeTags", "CreateDirectConnectGatewayAssociation", "DescribeLocations", "CreateLag", "CreatePublicVirtualInterface"} {
 		expect(t, h.json1("directconnect", op, map[string]any{}), 501, "UnknownOperationException")
 	}
 }
