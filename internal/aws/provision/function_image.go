@@ -19,10 +19,11 @@ const imageMark = "// tenka-image "
 //go:embed function_image.cjs
 var functionImage string
 
-// ImageConfig overrides parts of an image. A nil list keeps those of the image.
+// ImageConfig overrides parts of an image. A nil list keeps those of the image,
+// and an empty one removes them.
 type ImageConfig struct {
-	EntryPoint       []string `json:",omitempty"`
-	Command          []string `json:",omitempty"`
+	EntryPoint       []string `json:",omitzero"`
+	Command          []string `json:",omitzero"`
 	WorkingDirectory string   `json:",omitempty"`
 }
 
@@ -121,12 +122,15 @@ func (f ImageFunction) imageConfig(values Values) (string, error) {
 	source := f.pick(f.properties["ImageConfig"])
 	var config ImageConfig
 	list := func(name string) ([]string, error) {
-		var texts []string
 		value := fields(source)[name]
+		if value == nil {
+			return nil, nil
+		}
 		items, ok := value.([]any)
-		if value != nil && !ok {
+		if !ok {
 			return nil, fmt.Errorf("the ImageConfig needs a list as its %s", name)
 		}
+		texts := []string{}
 		for _, item := range items {
 			text, known := values.text(item)
 			if !known {

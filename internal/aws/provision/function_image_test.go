@@ -98,6 +98,26 @@ func TestAnImageFunctionGetsAStandIn(t *testing.T) {
 	}
 }
 
+func TestAnEmptyListRemovesAPartOfTheImage(t *testing.T) {
+	for source, want := range map[string]ImageConfig{
+		`{"EntryPoint":[],"Command":["app"]}`: {EntryPoint: []string{}, Command: []string{"app"}},
+		`{"Command":[]}`:                      {Command: []string{}},
+		`{"WorkingDirectory":"/srv"}`:         {WorkingDirectory: "/srv"},
+	} {
+		template := parseTemplate(t, functionTemplate(`{"Code":{"ImageUri":"a:1"},"ImageConfig":`+source+`}`))
+		found, err := template.ImageFunctions(Types, template.Values(nil, nil))
+		if err != nil || len(found) != 1 {
+			t.Fatalf("%s: %+v, %v", source, found, err)
+		}
+		found[0].StandIn("layer:1")
+		code, _ := standInCode(t, fields(fields(template.resources["Tides"])["Properties"]), "a:1")
+		// A nil list is not the same as an empty one.
+		if _, config, ok := ParseStandIn(code); !ok || !reflect.DeepEqual(config, want) {
+			t.Errorf("%s: %#v, want %#v", source, config, want)
+		}
+	}
+}
+
 // standInCode returns the code of a stand-in for an image, and the value in the
 // template that becomes the name of the image.
 func standInCode(t *testing.T, properties map[string]any, image string) (code string, uri any) {

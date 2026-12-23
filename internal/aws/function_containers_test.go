@@ -729,7 +729,8 @@ func TestVariablesForTheEngine(t *testing.T) {
 		}
 	}
 	image := &functionImage{entrypoint: []string{"start"}, command: []string{"image"}}
-	for want, config := range map[string]provision.ImageConfig{"start image": {}, "other image": {EntryPoint: []string{"other"}}, "start own": {Command: []string{"own"}}, "a b": {EntryPoint: []string{"a"}, Command: []string{"b"}}} {
+	for want, config := range map[string]provision.ImageConfig{"start image": {}, "other image": {EntryPoint: []string{"other"}}, "start own": {Command: []string{"own"}}, "a b": {EntryPoint: []string{"a"}, Command: []string{"b"}},
+		"own": {EntryPoint: []string{}, Command: []string{"own"}}, "start": {Command: []string{}}} {
 		if line, err := commandLine(hostedFunction{config: config}, image); strings.Join(line, " ") != want || err != nil {
 			t.Errorf("%+v: %q, %v", config, line, err)
 		}
