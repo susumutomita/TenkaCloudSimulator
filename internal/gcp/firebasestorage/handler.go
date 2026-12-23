@@ -109,43 +109,47 @@ func invalid(message string) error { return &fault{400, "INVALID_ARGUMENT", mess
 func denied(message string) error  { return &fault{403, "PERMISSION_DENIED", message} }
 func missing(message string) error { return &fault{404, "NOT_FOUND", message} }
 
-// call is one request for a served method.
-type call struct{ method, bucket string }
+// call is one request. Its method is empty when the simulator serves none.
+type call struct {
+	method, bucket string
+	foreign        bool // it names another project than the configured one
+}
 
-func (h *Handler) route(r *http.Request) (call, error) {
+func (h *Handler) route(r *http.Request) (c call, err error) {
 	path := r.URL.EscapedPath()
 	if err := refusal(path); err != nil {
-		return call{}, err
+		return c, err
 	}
 	unknown := missing("The Firebase Storage API v1beta has no such method.")
 	rest, ok := strings.CutPrefix(path, prefix)
 	parts := strings.Split(rest, "/")
 	if !ok || len(parts) < 3 || len(parts) > 4 || parts[0] != "projects" {
-		return call{}, unknown
+		return c, unknown
 	}
-	if parts[1] != h.cfg.Project && parts[1] != h.cfg.Number {
-		return call{}, denied("The request names another project than the configured one.")
-	}
+	c.foreign = parts[1] != h.cfg.Project && parts[1] != h.cfg.Number
 	if parts[2] == "defaultBucket" && len(parts) == 3 {
-		return call{}, &fault{http.StatusNotImplemented, "UNIMPLEMENTED", "The default bucket is not served. Create a bucket with the Cloud Storage JSON API and link it with projects.buckets.addFirebase."}
+		return c, &fault{http.StatusNotImplemented, "UNIMPLEMENTED", "The default bucket is not served. Create a bucket with the Cloud Storage JSON API and link it with projects.buckets.addFirebase."}
 	}
 	if parts[2] != "buckets" {
-		return call{}, unknown
+		return c, unknown
 	}
 	if len(parts) == 3 {
 		if r.Method != http.MethodGet {
-			return call{}, unknown
+			return c, unknown
 		}
-		return call{method: "list"}, nil
+		c.method = "list"
+		return c, nil
 	}
 	bucket, action, custom := strings.Cut(parts[3], ":")
 	switch {
 	case !custom && r.Method == http.MethodGet:
-		return call{"get", bucket}, nil
+		c.method, c.bucket = "get", bucket
 	case r.Method == http.MethodPost && (action == "addFirebase" || action == "removeFirebase"):
-		return call{action, bucket}, nil
+		c.method, c.bucket = action, bucket
+	default:
+		return c, unknown
 	}
-	return call{}, unknown
+	return c, nil
 }
 
 // options refuses every query parameter that the method does not define.
@@ -199,11 +203,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) serve(w http.ResponseWriter, r *http.Request) (map[string]any, error) {
 	c, err := h.route(r)
-	if actor, ok := h.cfg.Subject(r.Context()); !ok || actor != h.cfg.Owner {
-		if c.method == "" {
-			return nil, denied("The configured project owner is required.")
+	if actor, ok := h.cfg.Subject(r.Context()); c.foreign || !ok || actor != h.cfg.Owner {
+		message := "Only the owner of the configured project has access, and only to that project."
+		if c.method != "" {
+			message = "Permission firebasestorage.buckets." + c.method + " denied on the project: " + message
 		}
-		return nil, denied("Permission firebasestorage.buckets." + c.method + " denied on the project: the configured project owner is required.")
+		return nil, denied(message)
 	}
 	if err != nil {
 		return nil, err

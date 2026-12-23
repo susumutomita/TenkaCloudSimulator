@@ -15,7 +15,7 @@ The REST base is `/_simulator/providers/gcp/firebasestorage/v1beta`. The project
 | [`projects.buckets.list`](https://firebase.google.com/docs/reference/rest/storage/rest/v1beta/projects.buckets/list) | Linked buckets by name: 50 per page without `pageSize`, at most 100. A `pageToken` needs the same `pageSize`. | `firebasestorage.buckets.list` |
 | [`projects.buckets.removeFirebase`](https://firebase.google.com/docs/reference/rest/storage/rest/v1beta/projects.buckets/removeFirebase) | Removes the link and returns `{}`. The bucket and its objects are unchanged. 404 without a link. | `firebasestorage.buckets.removeFirebase` |
 
-The permissions are those of Google's [role reference](https://docs.cloud.google.com/iam/docs/roles-permissions/firebasestorage). The simulator does not evaluate Google IAM: the configured project owner may call all four methods, everyone else gets 403 with the name of the permission.
+The permissions are those of Google's [role reference](https://docs.cloud.google.com/iam/docs/roles-permissions/firebasestorage). The simulator does not evaluate Google IAM: the configured project owner may call all four methods in that project. Everyone else, and a request that names another project, gets 403 with the name of the permission.
 
 A returned bucket has the name `projects/{project_number}/buckets/{bucket_id}`. Deleting a bucket in Cloud Storage deletes its link. A new bucket of the same name is not linked until you link it.
 

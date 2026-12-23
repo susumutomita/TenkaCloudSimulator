@@ -84,11 +84,10 @@ func TestLinkFollowsItsBucket(t *testing.T) {
 		}
 	}
 	const (
-		all     = "/firebasestorage/v1beta/projects/team-one/buckets"
-		one     = all + "/photos"
-		linked  = `{"name":"projects/100000000001/buckets/photos"}`
-		object  = "/storage/v1/b/photos/o/cat.txt"
-		private = "PERMISSION_DENIED"
+		all    = "/firebasestorage/v1beta/projects/team-one/buckets"
+		one    = all + "/photos"
+		linked = `{"name":"projects/100000000001/buckets/photos"}`
+		object = "/storage/v1/b/photos/o/cat.txt"
 	)
 	closeStore := start(false)
 	want(links, "POST", one+":addFirebase", "{}", 403, "--enable-firebase-storage")
@@ -118,7 +117,7 @@ func TestLinkFollowsItsBucket(t *testing.T) {
 	want(links, "GET", all+"?pageToken="+next, "", 200, `{"buckets":[`+linked+`]}`)
 	want(links, "GET", all+"?pageSize=2&pageToken="+next, "", 400, "INVALID_ARGUMENT")
 	want(links, "POST", one+":addFirebase", `{"location":"US"}`, 400, "INVALID_ARGUMENT")
-	want(links, "GET", "/firebasestorage/v1beta/projects/team-two/buckets", "", 403, private)
+	want(links, "GET", "/firebasestorage/v1beta/projects/team-two/buckets", "", 403, "Permission firebasestorage.buckets.list denied")
 	want(links, "POST", "/firebasestorage/v1beta/projects/team-one/defaultBucket", "{}", 501, "default bucket")
 	want(links, "GET", "/firebasestorage/v0/b/photos/o/cat.txt", "", 501, "Security Rules")
 
