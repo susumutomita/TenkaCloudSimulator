@@ -70,7 +70,7 @@ export default function EmulatorResources({view, label, region, request}) {
       {state.truncated && <Alert type="info">{t('Only the first ' + state.items.length + ' resources are shown. There can be more.', '先頭の ' + state.items.length + ' 件を表示しています。ほかにもある可能性があります。')}</Alert>}
     </SpaceBetween>}
     filter={<TextFilter filteringText={filter} filteringPlaceholder={t('Find resources', 'リソースを検索')} filteringAriaLabel={t('Find resources', 'リソースを検索')}
-      countText={t(found.length + (found.length === 1 ? ' match' : ' matches'), found.length + ' 件一致')} onChange={({detail}) => { setFilter(detail.filteringText); setPage(1); }}/>}
+      countText={state.busy || state.error ? '' : t(found.length + (found.length === 1 ? ' match' : ' matches'), found.length + ' 件一致')} onChange={({detail}) => { setFilter(detail.filteringText); setPage(1); }}/>}
     pagination={<Pagination currentPageIndex={shown} pagesCount={pages} onChange={({detail}) => setPage(detail.currentPageIndex)}
       ariaLabels={{paginationLabel: title, nextPageLabel: t('Next page of ', '次のページ: ') + title, previousPageLabel: t('Previous page of ', '前のページ: ') + title,
         pageLabel: n => t('Page ' + n + ' of ', 'ページ ' + n + ': ') + title}}/>}
