@@ -230,6 +230,11 @@ func nextSeq(tx *sql.Tx) (int64, error) {
 	return next, nil
 }
 
+// errNotOneRow reports a write that did not change exactly one row, because
+// what the request read has changed since. request.commit answers it with a
+// conflict; it is told apart by identity, never by text a caller can supply.
+var errNotOneRow = errors.New("catalog write did not affect exactly one resource")
+
 func exactlyOne(result sql.Result, err error) error {
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
@@ -242,7 +247,7 @@ func exactlyOne(result sql.Result, err error) error {
 		return err
 	}
 	if n != 1 {
-		return errors.New("catalog write did not affect exactly one resource")
+		return errNotOneRow
 	}
 	return nil
 }

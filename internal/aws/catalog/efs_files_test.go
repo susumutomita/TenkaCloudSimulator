@@ -50,6 +50,7 @@ func TestEFSFilesThroughAnAccessPoint(t *testing.T) {
 	size("6144")
 	want(call("GET", app, "/a.txt", ""), 404, "ENOENT")
 	size("6144") // the refused request left no directory
+	want(call("GET", app, "/exactly%20one", ""), 404, "ENOENT")
 	want(call("PUT", app, "/a.txt", "hello"), 201, "")
 	want(call("PUT", app, "/sub/", ""), 201, "")
 	want(call("PUT", app, "/sub/empty", ""), 201, "")
@@ -78,10 +79,18 @@ func TestEFSFilesThroughAnAccessPoint(t *testing.T) {
 	// nobody is root.
 	policyPath := "/2015-02-01/file-systems/" + id + "/policy"
 	put := func(text string) reply { return efsDo(h, "PUT", policyPath, map[string]any{"Policy": text}) }
+	policy := func(effect, principal, resource string) string {
+		return `{"Statement":{"Effect":"` + effect + `","Principal":{"AWS":"` + principal + `"},"Action":"elasticfilesystem:ClientMount","Resource":"` + resource + `"}}`
+	}
+	denied := func(principal, resource string) string { return policy("Deny", principal, resource) }
 	expect(t, efsDo(h, "GET", policyPath, nil), 404, "PolicyNotFound")
 	for _, refused := range []string{
 		`{"Statement":[{"Effect":"Deny","Principal":"*","Action":"*"}]}`,
 		`{"Statement":[{"Effect":"Allow","Principal":"*","Action":"elasticfilesystem:Client*","Condition":{"IpAddress":{"aws:SourceIp":"10.0.0.0/8"}}}]}`,
+		denied("*", arn+"0"),
+		denied("arn:aws:iam::"+efsAccount+":rol/worker", arn),
+		denied("arn:aws:iam::111122223333:role/worker", arn),
+		denied("arn:aws:sts::"+efsAccount+":assumed-role/worker/one", arn),
 	} {
 		expect(t, put(refused), 400, "InvalidPolicyException")
 	}
@@ -101,6 +110,21 @@ func TestEFSFilesThroughAnAccessPoint(t *testing.T) {
 	want(call("GET", admin, "/app/data/a.txt", ""), 200, "again")
 	identity = "explicitDeny"
 	want(call("GET", app, "/a.txt", ""), 403, "ClientMount")
+	// Allowing the account is no grant to its roles; denying it is a denial.
+	for _, account := range []string{efsAccount, "arn:aws:iam::" + efsAccount + ":root"} {
+		for _, c := range []struct {
+			effect, principal, identity string
+			status                      int
+		}{
+			{"Allow", account, "implicitDeny", 403}, {"Allow", account, "allowed", 200}, {"Deny", account, "allowed", 403},
+			{"Allow", "arn:aws:iam::" + efsAccount + ":role/worker", "implicitDeny", 200},
+		} {
+			identity = "allowed"
+			expect(t, put(policy(c.effect, c.principal, arn)), 200, "")
+			identity = c.identity
+			want(call("GET", app, "/a.txt", ""), c.status, "")
+		}
+	}
 	h.engine.cfg.Authorize = allowAll
 
 	expect(t, efsDo(h, "DELETE", policyPath, nil), 200, "")

@@ -304,8 +304,9 @@ type efsVolume struct {
 
 // decide evaluates a client action on the file system as the EFS guide
 // describes: an explicit deny in the caller's identity policy or in the file
-// system policy wins, and an allow in either one is enough. The default file
-// system policy allows every client everything.
+// system policy wins, and an allow in either one is enough. An allow for the
+// whole account is none, see efsPolicyStatements. The default file system
+// policy allows every client everything.
 func (v *efsVolume) decide(action string) (string, error) {
 	action = v.q.b.spec.IAMPrefix + ":" + action
 	identity, err := v.identity(action, v.fs.FileSystemArn)

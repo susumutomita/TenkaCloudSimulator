@@ -2117,7 +2117,7 @@ func (q *request) commit(change func(*sql.Tx) error) error {
 		if errors.As(err, &f) {
 			return err
 		}
-		if strings.Contains(err.Error(), "exactly one") {
+		if errors.Is(err, errNotOneRow) {
 			lost := &fault{kind: "conflict", message: "The resource changed concurrently; read it again before retrying."}
 			// AppSync (HTTP 409) and WorkSpaces Applications model
 			// ConcurrentModificationException on their writes.
