@@ -221,7 +221,7 @@
     },
     {
       "path": "internal/aws/provision/node_web_streams.cjs",
-      "sha256": "914db85d05187d6d21188dc22e45b717556d9f2948a11afe0e6122411d6bd312",
+      "sha256": "5b307809bce1af30dd031913da069f879a07124849c2bc3180ea275743992719",
       "disposition": "modeled",
       "reason": "Adds web streams. It runs inside the emulator's functions and holds no simulator state.",
       "models": [
@@ -289,7 +289,7 @@
     },
     {
       "path": "test/lambda/node-fetch.test.mjs",
-      "sha256": "167345e75f233f576e628ce9ec76567b652f76cfdf3f6ca704771ba745e79cc8",
+      "sha256": "0dfd7247138cefff37d69f368f727792633fb27317e1093d6848434be309cc36",
       "disposition": "test-support",
       "reason": "Compares the Fetch API with that of Node.js.",
       "models": []
