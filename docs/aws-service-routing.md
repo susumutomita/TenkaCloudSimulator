@@ -1059,9 +1059,24 @@ While it does not know what became of them, the next sign-ins of that user wait,
 and get HTTP 503 if it takes too long. A restart of the simulator ends that
 wait.
 
-A sign-out reaches the identity provider only while the pool still has the
-provider of the sign-in, with the same metadata address or document. Otherwise
-the browser only leaves the application.
+A sign-out ends the session at the identity provider if all of these are true:
+
+- The provider had `IDPSignout` at the sign-in and still has it.
+- The pool still has that provider, with the same metadata address or document,
+  and the domain still belongs to the pool.
+- The provider's answer to the sign-in had a `SessionIndex` of at most 256
+  visible ASCII characters.
+- Tenka kept fewer than 64 sessions of all users at the time of the sign-in.
+- The sign-in was at most one hour ago, and the `SessionNotOnOrAfter` of the
+  provider's answer has not passed.
+- The simulator has not restarted since the sign-in.
+- It is the latest sign-in of this browser to the domain, and no sign-out
+  followed it.
+
+Otherwise the browser only leaves the application, and the session at the
+provider stays. The next sign-in can then succeed without a password. If 64
+sign-outs already wait for a provider, the browser gets HTTP 503 and can try
+again.
 
 Differences from Cognito:
 
@@ -1075,7 +1090,10 @@ Differences from Cognito:
   which Tenka creates, and appears in `ListUserImportJobs`. The sign-in fails
   with HTTP 409 if the role has another trust policy, a permissions boundary, or
   any policy other than the one that Tenka writes. Tenka also checks a role that
-  it has just created, and does not change such a role.
+  it has just created, and does not change such a role. The role belongs to
+  Tenka: nobody else may use or change it while a simulator runs. IAM has no
+  conditional change, so Tenka can replace a policy that somebody adds to the role
+  during this check, and does not see a change after it.
 - An import does not report the `sub` of its user. It gives the user a random
   value of 43 characters in the attribute `zoneinfo`, and only a user with that
   value counts as the imported one. Tenka then puts the mapped value there, or
