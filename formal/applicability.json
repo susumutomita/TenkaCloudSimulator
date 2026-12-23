@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/ci.md",
-      "sha256": "ce2a6b1cf9747081f31196f7d3e2fc82f6eab0bfda3674f4af6a82f8b5a5197a",
+      "sha256": "8be57beb6571f03c6d2cfd40a8a1ba1cf580b7a8f65f53d61110a48548c1ff24",
       "disposition": "documentation",
       "reason": "Describes the new job of manual runs and how to run one script.",
       "models": []
@@ -68,7 +68,7 @@
     },
     {
       "path": "test/ci/release_pipeline.py",
-      "sha256": "0b5503758a53a71f02b3387ac7b7c0a7c28b27b30a0de365216837a9fc21e5cf",
+      "sha256": "d428cdc76892a1998dc2af338be66e7c4a452e4d05f151abe5e87dbb5d7abc8c",
       "disposition": "test-support",
       "reason": "Checks how the runner finds scripts, that explained scripts exist and are not started elsewhere, that every Node.js script has a starter, and that failures, scripts that do not end and left-over processes are handled. The check of the e2e job now ends before the new job.",
       "models": []
@@ -105,14 +105,14 @@
     },
     {
       "path": "test/e2e/service_scripts.py",
-      "sha256": "fb56bc7ef948a1d3be4f8817270fe977072b4ced67ba493e86319b5d76cf1d5a",
+      "sha256": "05ebdc81e3a9bd2db37c1b738acfbfd85743e2f8b752cd95da614f10afcfcefa",
       "disposition": "test-support",
       "reason": "New runner of existing end-to-end scripts. It changes no product code.",
       "models": []
     },
     {
       "path": "test/e2e/test_azure_queue_cli.py",
-      "sha256": "345867ff591bc2c455cfc0e44c383bf2b035ca0dd15e47e8874cfa48d2013301",
+      "sha256": "36cbe8e7bdd0444cf704349017f7c852646f5ab53baacdfc569a62362059c829",
       "disposition": "test-support",
       "reason": "Unit test only. The changed file has another size, because two writes can carry the same time stamp.",
       "models": []
