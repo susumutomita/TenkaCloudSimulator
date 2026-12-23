@@ -72,15 +72,15 @@ export default function LocationTracking({region, request, onPending}) {
   }
 
   const loadLists = () => run(async signal => {
+    // Its own section, read first: places and geofences each stay usable when the other is denied.
+    await list('/places/v0/list-indexes', 'Entries', {}, signal).then(items => {
+      setIndexes(items); setPlaces(state => items.some(x => x.IndexName === state.name) ? state : selectResource(''));
+    }, error => { if (error.name === 'AbortError') throw error; setIndexes([]); setPlaces({...selectResource(''), error: error.message}); });
     const [c, k] = [await list('/geofencing/v0/list-collections', 'Entries', {}, signal), await list('/tracking/v0/list-trackers', 'Entries', {}, signal)];
     setListError(null); setCollections(c); setTrackers(k);
     setFences(state => c.some(x => x.CollectionName === state.name) ? state : selectResource(''));
     setPositions(state => k.some(x => x.TrackerName === state.name) ? state : selectResource(''));
     setConsumers(state => k.some(x => x.TrackerName === state.name) ? state : selectResource(''));
-    // Its own section: without geo:ListPlaceIndexes the geofences and trackers stay usable.
-    await list('/places/v0/list-indexes', 'Entries', {}, signal).then(items => {
-      setIndexes(items); setPlaces(state => items.some(x => x.IndexName === state.name) ? state : selectResource(''));
-    }, error => { if (error.name === 'AbortError') throw error; setIndexes([]); setPlaces({...selectResource(''), error: error.message}); });
   }, message => { setListError(message); setCollections([]); setTrackers([]); });
   useEffect(() => { loadLists(); }, [region]);
 
