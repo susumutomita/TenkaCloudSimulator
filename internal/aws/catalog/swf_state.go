@@ -103,7 +103,7 @@ func (r *swfRuns) settle(tx *sql.Tx, now int64) error {
 			return err
 		}
 		var run string
-		err := tx.QueryRow(`SELECT run_id FROM swf_executions WHERE region=? AND domain=? AND status='OPEN' AND deadline_ms<=? ORDER BY deadline_ms, run_id LIMIT 1`, r.region, r.domain, now).Scan(&run)
+		err := tx.QueryRow(swfDueExecution, r.region, r.domain, now).Scan(&run)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -292,6 +292,13 @@ func (t *swfTask) plan() {
 const swfTaskColumns = `token, kind, task_list, priority, seq, activity_id, activity_name, activity_version, input, scheduled_event, started_event,
 	scheduled_ms, started_ms, heartbeat_ms, heartbeat_details, to_start, to_close, start_to_close, heartbeat`
 
+// The queries that settle repeats. Each one finds its rows through an index.
+const (
+	swfDueExecution = `SELECT run_id FROM swf_executions WHERE region=? AND domain=? AND status='OPEN' AND deadline_ms<=? ORDER BY deadline_ms, run_id LIMIT 1`
+	swfRunTasks     = `SELECT ` + swfTaskColumns + ` FROM swf_tasks WHERE region=? AND domain=? AND run_id=? ORDER BY seq`
+	swfNextTaskSeq  = `SELECT COALESCE(MAX(seq),0)+1 FROM swf_tasks`
+)
+
 func swfScanTask(row interface{ Scan(...any) error }) (*swfTask, error) {
 	t := &swfTask{}
 	err := row.Scan(&t.token, &t.kind, &t.taskList, &t.priority, &t.seq, &t.activityID, &t.activityName, &t.activityVersion, &t.input,
@@ -329,7 +336,7 @@ func (x *swfExec) tasks(tx *sql.Tx) ([]*swfTask, error) {
 }
 
 func (x *swfExec) readTasks(tx *sql.Tx) ([]*swfTask, error) {
-	rows, err := tx.Query(`SELECT `+swfTaskColumns+` FROM swf_tasks WHERE region=? AND domain=? AND run_id=? ORDER BY seq`, x.region, x.domain, x.runID)
+	rows, err := tx.Query(swfRunTasks, x.region, x.domain, x.runID)
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +358,7 @@ func (x *swfExec) insertTask(tx *sql.Tx, t *swfTask) error {
 		return err
 	}
 	t.token = token
-	if err := tx.QueryRow(`SELECT COALESCE(MAX(seq),0)+1 FROM swf_tasks`).Scan(&t.seq); err != nil {
+	if err := tx.QueryRow(swfNextTaskSeq).Scan(&t.seq); err != nil {
 		return err
 	}
 	_, err = tx.Exec(`INSERT INTO swf_tasks(token,region,domain,run_id,kind,task_list,priority,seq,activity_id,activity_name,activity_version,input,
