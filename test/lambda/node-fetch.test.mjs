@@ -131,6 +131,12 @@ test("fetch leaves no listener on a signal when it has failed or its body is rea
     await answers[0].text();
     await answers[1].body.cancel();
     assert.deepEqual(count(), [0, 0, 0]);
+    signals.length = 0;
+    const send = (body, more) => fetch(origin, {method: "POST", body, duplex: "half", ...more});
+    await (await send("a")).text();
+    await assert.rejects(send(new ReadableStream({pull(controller) { controller.error(new RangeError("broken")); }})), {message: "fetch failed"});
+    await assert.rejects(send(new ReadableStream(), {signal: AbortSignal.timeout(5)}), {name: "TimeoutError"});
+    assert.deepEqual(count(), [0, 0, 0]);
   } finally {
     AbortSignal.any = any;
     server.close();

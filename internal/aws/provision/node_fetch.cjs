@@ -554,8 +554,9 @@ const fetch = async (input, init) => {
   if (!clients[address.protocol]) throw failed("unknown scheme");
   let {method} = request;
   let bytes = request.body && await new Promise((resolve, reject) => {
-    signal.addEventListener("abort", () => reject(signal.reason));
-    readAll(request.body.stream).then(resolve, error => reject(failed(error)));
+    const stop = () => reject(signal.reason);
+    signal.addEventListener("abort", stop, {once: true});
+    readAll(request.body.stream).then(resolve, error => reject(failed(error))).finally(() => signal.removeEventListener("abort", stop));
   });
   const headers = new Headers(request.headers);
   for (let hops = 0; ; hops++) {
