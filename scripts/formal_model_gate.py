@@ -7369,9 +7369,7 @@ REQUIRED_SOURCE_SCOPES['OrganizationsSCP'] = {
 
 
 REQUIRED_SOURCE_SCOPES['CatalogConsoleEpoch'] = {
-    'internal/server/web/app.css',
     'internal/server/web/app.js',
-    'test/console/cloudwatch-metrics.test.mjs',
     'test/e2e/organizations_console.py',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
@@ -7387,8 +7385,8 @@ REQUIRED_SOURCE_SCOPES['CatalogConsoleEpoch'] = {
     'tools/console/src/main.jsx',
     'tools/console/src/organizations.jsx',
     'tools/console/src/organizations.mjs',
+    'tools/console/src/request-failure.mjs',
     'tools/console/src/resource-group-members.jsx',
-    'tools/console/src/shield-subscription.jsx',
     'tools/console/test/emulator-resources.test.mjs',
     'tools/console/test/mounted-console.mjs',
 }
@@ -9954,6 +9952,8 @@ BASE_INVARIANTS['SimpleWorkflowExecution'] = {
     'HeldEventNeedsOpenDecision',
     'NoEventLostToClose',
     'ActivityTokenSingleUse',
+    'TerminatedLeavesNoChild',
+    'OpenParentKnowsItsChild',
 }
 REQUIRED_MUTANTS['SimpleWorkflowExecution'] = {
     'AllowSecondOpenRun',
@@ -9961,15 +9961,21 @@ REQUIRED_MUTANTS['SimpleWorkflowExecution'] = {
     'HoldEventWithoutDecisionTask',
     'CloseDespiteHeldEvent',
     'ReuseActivityToken',
+    'ContinueAsNewKeepsTheClosedRun',
+    'CloseKeepsTimer',
+    'TerminateAbandonsChild',
+    'ParentNotTold',
 }
 REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'internal/aws/catalog/swf.go',
     'internal/aws/catalog/swf_decide.go',
     'internal/aws/catalog/swf_exec.go',
+    'internal/aws/catalog/swf_links.go',
     'internal/aws/catalog/swf_state.go',
     'internal/aws/catalog/swf_tasks.go',
     'internal/aws/catalog/swf_types.go',
     'internal/aws/catalog/swf_test.go',
+    'internal/aws/catalog/swf_links_test.go',
     'internal/aws/catalog/models/swf.json',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services.go',
@@ -12382,6 +12388,8 @@ REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
 
 BASE_MODELS.add('RoutedStackOwnership')
 BASE_INVARIANTS['RoutedStackOwnership'] = {
+    'NoForgottenLog',
+    'SilenceKeepsStack',
     'SnapshotOwnership',
     'TypeOK',
     'BoundChangeIdentity',
@@ -12392,8 +12400,15 @@ BASE_INVARIANTS['RoutedStackOwnership'] = {
     'AtomicPublication',
     'OwnLogRemoval',
     'FencedStackDeletion',
+    'ExecutedOnce',
+    'NoForgottenStack',
+    'DeliveredDeletion',
 }
 REQUIRED_MUTANTS['RoutedStackOwnership'] = {
+    'RollBackForForeignReply',
+    'RollBackInSilence',
+    'AdoptUnsentLog',
+    'ForgetUnansweredPut',
     'PublishForeignMember',
     'PublishAmbiguousMember',
     'PublishStaleMember',
@@ -12408,6 +12423,10 @@ REQUIRED_MUTANTS['RoutedStackOwnership'] = {
     'RemoveReplacedLog',
     'DeleteForeignStack',
     'DeleteWithLiveReceipt',
+    'ForgetUnprovenStack',
+    'ExecuteAgainBlindly',
+    'TrustReviewedStack',
+    'DeleteBeforeDelivery',
 }
 REQUIRED_SOURCE_SCOPES['RoutedStackOwnership'] = {
     'internal/aws/routed_stack_plan.go',
@@ -12417,6 +12436,11 @@ REQUIRED_SOURCE_SCOPES['RoutedStackOwnership'] = {
     'internal/aws/routed_edge_plan.go',
     'internal/aws/routed_waf_logging.go',
     'internal/aws/edge_waf_policy.go',
+    'internal/aws/routed_edge_test.go',
+    'internal/aws/routed_stack_wait_test.go',
+    'internal/aws/routed_waf_logging_test.go',
+    'internal/aws/emulator_resources.go',
+    'internal/aws/routed_stack_life_test.go',
 }
 
 
@@ -12642,6 +12666,8 @@ REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'] = {
     'internal/aws/service_routes.go',
     'internal/aws/sts_signature.go',
     'internal/server/access_sdk.go',
+    'internal/aws/routed_role_wait_test.go',
+    'internal/aws/routed_role_test.go',
 }
 
 
@@ -12667,6 +12693,7 @@ REQUIRED_MUTANTS['AWSDelegationPolicy'] = {
 }
 REQUIRED_SOURCE_SCOPES['AWSDelegationPolicy'] = {
     'cmd/simulator/main.go',
+    'cmd/simulator/main_test.go',
     'cmd/simulator/delegation_test.go',
     'go.mod',
     'go.sum',
@@ -12679,12 +12706,142 @@ REQUIRED_SOURCE_SCOPES['AWSDelegationPolicy'] = {
     'internal/aws/delegation_file_unix_test.go',
     'internal/aws/delegation_routes.go',
     'internal/aws/delegation_routes_test.go',
+    'internal/aws/provision/template.go',
+    'internal/aws/service_routes.go',
+}
+
+
+BASE_MODELS.add('FederatedPoolSignIn')
+BASE_INVARIANTS['FederatedPoolSignIn'] = {
+    'RefusedAfterRestore',
+    'TypeOK',
+    'ValidAnswerOnly',
+    'OwnBrowserOnly',
+    'TriggerObeyed',
+    'OneUse',
+    'LiftIsMarked',
+    'CodeAfterRestore',
+    'ChoiceStays',
+}
+REQUIRED_MUTANTS['FederatedPoolSignIn'] = {
+    'AcceptEmptyStranger',
+    'TakeAfterRefusal',
+    'CountCodeBeforeRestore',
+    'GiveUpRestore',
+    'UnmarkFailedRecovery',
+    'AcceptInvalidAnswer',
+    'AcceptAnyBrowser',
+    'IgnoreTrigger',
+    'KeepUsedRequest',
+    'LiftWithoutMark',
+    'ReturnCodeBeforeRestore',
+    'OverwriteOperatorChoice',
+}
+REQUIRED_SOURCE_SCOPES['FederatedPoolSignIn'] = {
+    'cmd/simulator/local_browser.go',
+    'cmd/simulator/local_browser_test.go',
+    'cmd/simulator/local_signin.go',
+    'cmd/simulator/main.go',
+    'internal/aws/browser_endpoints.go',
+    'internal/aws/browserroute/handler.go',
+    'internal/aws/cognitoidp/federated_import.go',
+    'internal/aws/cognitoidp/federated_import_test.go',
+    'internal/aws/cognitoidp/federated_logout.go',
+    'internal/aws/cognitoidp/federated_signin.go',
+    'internal/aws/cognitoidp/federated_signin_test.go',
+    'internal/aws/cognitoidp/federated_user.go',
+    'internal/aws/cognitoidp/federation_metadata.go',
+    'internal/aws/cognitoidp/hosted_browser.go',
+    'internal/aws/cognitoidp/hosted_completion.go',
+    'internal/aws/cognitoidp/hosted_logout.go',
+    'internal/aws/cognitoidp/hosted_saml.go',
+    'internal/aws/delegation_routes.go',
+    'internal/aws/provision_channel.go',
+    'internal/aws/routed_federation_test.go',
+    'internal/aws/routed_import_test.go',
+    'internal/aws/routed_pool_mfa.go',
+    'internal/aws/routed_role.go',
+    'internal/aws/routed_signin.go',
+    'internal/aws/routed_signin_test.go',
+    'internal/aws/routed_signin_unix_test.go',
+    'internal/aws/routed_stacks.go',
+    'internal/aws/service_routes.go',
+}
+
+
+BASE_MODELS.add('StackPreparation')
+BASE_INVARIANTS['StackPreparation'] = {
+    'ServedStack',
+    'TypeOK',
+    'VerifiedFirst',
+    'CallerReads',
+    'CallerSigns',
+    'MinimalChange',
+    'NoGapSent',
+    'OriginalReadback',
+    'PinnedAnswer',
+    'HonestAnswer',
+    'AnsweredBeforeAck',
+    'OwnPoolOnly',
+    'GenuineDisplaces',
+}
+REQUIRED_MUTANTS['StackPreparation'] = {
+    'DisplaceForAnotherHost',
+    'AnswerDuringEarlierWork',
+    'AskOnlyForHidden',
+    'SendWithoutQueue',
+    'ForgetVerification',
+    'AnswerRemovalUnconfirmed',
+    'SkipVerification',
+    'ReadAsOperator',
+    'RecordOperatorRead',
+    'SignAsOperator',
+    'RewriteEveryTemplate',
+    'SendWithGap',
+    'ReturnPreparedTemplate',
+    'AnswerAnyHost',
+    'ReportFailureAsSuccess',
+    'AcknowledgeFirst',
+    'ApplyToForeignPool',
+    'ForgetPresentTemplate',
+    'TrustUnfinishedStack',
+    'DisplaceByForgery',
+    'AnswerForgery',
+}
+REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
+    'cmd/simulator/main.go',
+    'internal/aws/provision/bucket_deployment.go',
+    'internal/aws/provision/bucket_deployment_test.go',
+    'internal/aws/provision/content_types.txt',
+    'internal/aws/provision/fault.go',
+    'internal/aws/provision/node.go',
+    'internal/aws/provision/node_compat.cjs',
+    'internal/aws/provision/node_test.go',
+    'internal/aws/provision/pydantic_core.py',
+    'internal/aws/provision/python.go',
+    'internal/aws/provision/python_pkgutil.py',
+    'internal/aws/provision/python_test.go',
+    'internal/aws/provision/template.go',
+    'internal/aws/provision/template_test.go',
+    'internal/aws/provision_channel.go',
+    'internal/aws/provision_deployment.go',
+    'internal/aws/provision_deployment_test.go',
+    'internal/aws/provision_requests_test.go',
+    'internal/aws/provision_stacks.go',
+    'internal/aws/provision_stacks_test.go',
+    'internal/aws/role_policies.go',
+    'internal/aws/role_policies_test.go',
+    'internal/aws/routed_role.go',
+    'internal/aws/routed_role_test.go',
+    'internal/aws/routed_role_wait_test.go',
+    'internal/aws/routed_stacks.go',
     'internal/aws/service_routes.go',
 }
 
 
 BASE_MODELS.add('RoutedPoolMFA')
 BASE_INVARIANTS['RoutedPoolMFA'] = {
+    'SilenceKeepsStack',
     'TypeOK',
     'ExplicitCreate',
     'NewPoolOnly',
@@ -12694,6 +12851,8 @@ BASE_INVARIANTS['RoutedPoolMFA'] = {
     'RollbackFence',
 }
 REQUIRED_MUTANTS['RoutedPoolMFA'] = {
+    'RollBackForForeignReply',
+    'RollBackInSilence',
     'AllowIndirectCreate',
     'AdoptExistingPool',
     'AcceptForeignStack',
@@ -12708,6 +12867,7 @@ REQUIRED_MUTANTS['RoutedPoolMFA'] = {
     'AcceptExtraFactor',
     'DeleteAnotherStack',
     'ForgetFailedCleanup',
+    'AbortUnnamedStack',
 }
 REQUIRED_SOURCE_SCOPES['RoutedPoolMFA'] = {
     'internal/aws/routed_pool_mfa.go',
@@ -12715,6 +12875,8 @@ REQUIRED_SOURCE_SCOPES['RoutedPoolMFA'] = {
     'internal/aws/routed_stacks.go',
     'internal/aws/routed_stack_resources.go',
     'internal/aws/service_routes.go',
+    'internal/aws/routed_pool_mfa_test.go',
+    'internal/aws/routed_stack_life_test.go',
 }
 
 BASE_MODELS.add('LocalBrowserAdmission')
@@ -12727,6 +12889,11 @@ BASE_INVARIANTS['LocalBrowserAdmission'] = {
     'EnrolledSigner',
 }
 REQUIRED_MUTANTS['LocalBrowserAdmission'] = {
+    'LogoutWithoutSignIn',
+    'DropDelete',
+    'DropPatch',
+    'RequireBody',
+    'AcceptAnyBody',
     'IgnoreViewerBinding',
     'AllowUnissuedBearer',
     'AllowExpiredBearer',

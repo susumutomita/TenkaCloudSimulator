@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -51,8 +52,10 @@ Outputs:
 
 func TestRoutedEdgeLifecycle(t *testing.T) {
 	for _, name := range []string{
-		"commit", "rollback", "cancel", "retry-delete", "missing-resources",
-		"wrong-stack", "rolled-back", "masked-parameter", "missing-parameter", "bad-resources",
+		"commit", "wrong-resource", "cancel", "retry-delete", "gone", "rolled-back", "masked-parameter", "missing-parameter",
+		// The first answer says nothing about this stack, although some of these
+		// are complete. The stack stays until there is a better one.
+		"unread-resources", "refused-resources", "no-resources", "resources-of-another", "half-the-resources", "wrong-stack", "no-stack", "half-a-stack",
 	} {
 		t.Run(name, func(t *testing.T) {
 			const stack = "arn:aws:cloudformation:us-east-1:123456789012:stack/ArchiveStack/abc"
@@ -63,7 +66,14 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 			const identity = "<StackId>" + stack + "</StackId><ChangeSetId>" + change + "</ChangeSetId>"
 			const desc = "<DescribeStacksResponse><DescribeStacksResult><Stacks><member><StackId>" + stack + "</StackId><StackStatus>CREATE_COMPLETE</StackStatus><Parameters><member><ParameterKey>Network</ParameterKey><ParameterValue>train</ParameterValue></member></Parameters></member></Stacks></DescribeStacksResult></DescribeStacksResponse>"
 			removed := make(chan bool, 1)
-			retry := make(chan bool, 1)
+			retry, unread := make(chan bool, 1), make(chan bool, 1)
+			first := func(names ...string) bool {
+				if !slices.Contains(names, name) || len(unread) != 0 {
+					return false
+				}
+				unread <- true
+				return true
+			}
 			backend := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if err := r.ParseForm(); err != nil || !strings.Contains(r.Header.Get("Authorization"), "/cloudformation/") {
 					t.Error("invalid delegated request")
@@ -93,15 +103,24 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 				case "DescribeChangeSet":
 					io.WriteString(w, "<DescribeChangeSetResponse xmlns=\"http://cloudformation.amazonaws.com/doc/2010-05-15/\"><DescribeChangeSetResult>"+identity+"<Changes><member><Type>Resource</Type><ResourceChange><Action>Add</Action>"+resource+"</ResourceChange></member></Changes></DescribeChangeSetResult><ResponseMetadata><RequestId>request</RequestId></ResponseMetadata></DescribeChangeSetResponse>")
 				case "DeleteChangeSet":
-					removed <- true
+					report(t, "a removal", removed, true)
 					io.WriteString(w, "<DeleteChangeSetResponse><ResponseMetadata><RequestId>request</RequestId></ResponseMetadata></DeleteChangeSetResponse>")
 				case "ExecuteChangeSet":
 					io.WriteString(w, "<ExecuteChangeSetResponse/>")
 				case "DescribeStacks":
+					if len(removed) != 0 {
+						io.WriteString(w, strings.Replace(desc, "CREATE_COMPLETE", "DELETE_COMPLETE", 1))
+						return
+					}
 					response := desc
+					if first("wrong-stack", "no-stack", "half-a-stack") {
+						response = map[string]string{"wrong-stack": strings.NewReplacer(stack, stack+"-other", "CREATE_COMPLETE", "ROLLBACK_COMPLETE").Replace(desc), "half-a-stack": strings.TrimSuffix(desc, "</DescribeStacksResponse>"),
+							"no-stack": "<DescribeStacksResponse><DescribeStacksResult><Stacks/></DescribeStacksResult></DescribeStacksResponse>"}[name]
+					}
 					switch name {
-					case "wrong-stack":
-						response = strings.Replace(desc, stack, stack+"-other", 1)
+					case "gone":
+						w.WriteHeader(http.StatusBadRequest)
+						response = "<ErrorResponse><Error><Code>ValidationError</Code><Message>Stack with id " + stack + " does not exist</Message></Error></ErrorResponse>"
 					case "rolled-back":
 						response = strings.Replace(desc, "CREATE_COMPLETE", "ROLLBACK_COMPLETE", 1)
 					case "masked-parameter":
@@ -111,19 +130,23 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 					}
 					io.WriteString(w, response)
 				case "DescribeStackResources":
-					if name == "bad-resources" {
+					row, end := "<member><StackId>"+stack+"</StackId>"+physical+"</member>", "</DescribeStackResourcesResponse>"
+					switch {
+					case first("unread-resources"):
 						w.WriteHeader(http.StatusServiceUnavailable)
-						return
-					}
-					owner := stack
-					if name == "rollback" {
-						owner += "-different"
-					}
-					row := "<member><StackId>" + owner + "</StackId>" + physical + "</member>"
-					if name == "missing-resources" {
+					case first("refused-resources"):
+						w.WriteHeader(http.StatusForbidden)
+						row = strings.Replace(row, "Logs::LogGroup", "S3::Bucket", 1)
+					case first("no-resources"):
 						row = ""
+					case first("resources-of-another"):
+						row += strings.Replace(row, stack, stack+"-different", 1)
+					case first("half-the-resources"):
+						end = ""
+					case name == "wrong-resource":
+						row = strings.Replace(row, "Logs::LogGroup", "S3::Bucket", 1)
 					}
-					io.WriteString(w, "<DescribeStackResourcesResponse><DescribeStackResourcesResult><StackResources>"+row+"</StackResources></DescribeStackResourcesResult></DescribeStackResourcesResponse>")
+					io.WriteString(w, "<DescribeStackResourcesResponse><DescribeStackResourcesResult><StackResources>"+row+"</StackResources></DescribeStackResourcesResult>"+end)
 				case "ListStackResources":
 					io.WriteString(w, "<ListStackResourcesResponse><ListStackResourcesResult><StackResourceSummaries><member>"+physical+"</member></StackResourceSummaries></ListStackResourcesResult></ListStackResourcesResponse>")
 				case "DescribeStackEvents":
@@ -134,7 +157,7 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 						io.WriteString(w, "<ErrorResponse/>")
 						return
 					}
-					removed <- true
+					report(t, "a removal", removed, true)
 					io.WriteString(w, "<DeleteStackResponse/>")
 				default:
 					t.Error("unexpected action")
@@ -157,11 +180,7 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 				}
 				if op == "CreateChangeSet" {
 					f.Set("ChangeSetType", "CREATE")
-					template := edgeTemplate
-					if name == "missing-resources" {
-						template = template[:strings.Index(template, "  Record:")] + template[strings.Index(template, "Outputs:"):]
-					}
-					f.Set("TemplateBody", template)
+					f.Set("TemplateBody", edgeTemplate)
 				}
 				w := httptest.NewRecorder()
 				if !s.serve(context.Background(), w, emulator, region, []byte(f.Encode())) || w.Code != status {
@@ -170,7 +189,7 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 				return w.Body.String()
 			}
 			call("CreateChangeSet", 200)
-			if raw := call("DescribeChangeSet", 200); !strings.Contains(raw, resource) || name != "missing-resources" && !strings.Contains(raw, routedLoggingType) || !strings.Contains(raw, stackWebACL) {
+			if raw := call("DescribeChangeSet", 200); !strings.Contains(raw, resource) || !strings.Contains(raw, routedLoggingType) || !strings.Contains(raw, stackWebACL) {
 				t.Fatal("missing additions")
 			}
 			if !strings.Contains(call("GetTemplate", 200), "!GetAtt Filter.Arn") {
@@ -179,7 +198,7 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 			switch name {
 			case "cancel":
 				call("DeleteChangeSet", 200)
-			case "rollback", "missing-resources", "wrong-stack", "rolled-back", "masked-parameter", "missing-parameter", "bad-resources":
+			case "wrong-resource", "gone", "rolled-back", "masked-parameter", "missing-parameter":
 				if !strings.Contains(call("ExecuteChangeSet", 400), "Stack rollback requested") {
 					t.Fatal("expected rollback of the original stack")
 				}
@@ -205,7 +224,7 @@ func TestRoutedEdgeLifecycle(t *testing.T) {
 					t.Helper()
 					w := httptest.NewRecorder()
 					data, _ := json.Marshal(params)
-					if !s.serveEdge(w, region, op, data) || w.Code != status {
+					if !s.serveEdge(t.Context(), w, region, op, data) || w.Code != status {
 						t.Fatalf("%s returned %d", op, w.Code)
 					}
 					return w.Body.Bytes()
@@ -252,6 +271,18 @@ func TestRoutedStackOwnership(t *testing.T) {
 	if got, err := s.lookup("us-east-2", "Alpha", "first"); got != nil || err != nil {
 		t.Fatal("cross region lookup")
 	}
+	const first, second = "arn:aws:cloudformation:us-east-1:123456789012:changeSet/New/first", "arn:aws:cloudformation:us-east-1:123456789012:changeSet/New/second"
+	s.plans["one"].changeID = first
+	s.plans["unproven"] = &routedPlan{region: "us-east-1", name: "Beta", change: "New"}
+	for request, want := range map[[2]string]*routedPlan{
+		{"", first}: s.plans["one"], {"one", first}: s.plans["one"], {"Alpha", "New"}: s.plans["one"], {"one", ""}: s.plans["one"],
+		{"", second}: s.plans["unproven"], {"Beta", "New"}: s.plans["unproven"], {"Beta", ""}: s.plans["unproven"], {"Gamma", "New"}: nil,
+	} {
+		if got, err := s.lookup("us-east-1", request[0], request[1]); got != want || err != nil {
+			t.Errorf("%v: %+v, %v", request, got, err)
+		}
+	}
+	delete(s.plans, "unproven")
 	w := httptest.NewRecorder()
 	bad := url.Values{"Action": {"DeleteStack", "DescribeStacks"}, "StackName": {"Alpha"}, "Version": {"2010-05-15"}}
 	if !s.serve(t.Context(), w, nil, "us-east-1", []byte(bad.Encode())) || w.Code != 400 {
@@ -266,14 +297,17 @@ func TestRoutedStackOwnership(t *testing.T) {
 		}
 	}
 	s.plans["one"].physical = map[string]string{"Bucket": "tracked"}
-	for _, id := range []string{"tracked", "other"} {
-		f := cfnFields("DescribeStackResources", "")
-		f.Del("StackName")
-		f.Set("PhysicalResourceId", id)
-		w := httptest.NewRecorder()
-		handled := s.serve(t.Context(), w, nil, "us-east-1", []byte(f.Encode()))
-		if handled != (id == "tracked") || handled && w.Code != 400 {
-			t.Errorf("incorrect physical ID routing for %q", id)
+	for _, created := range []string{"", "2026-01-01T00:00:00Z"} {
+		s.plans["one"].created = created
+		for _, id := range []string{"tracked", "other"} {
+			f := cfnFields("DescribeStackResources", "")
+			f.Del("StackName")
+			f.Set("PhysicalResourceId", id)
+			w := httptest.NewRecorder()
+			handled := s.serve(t.Context(), w, nil, "us-east-1", []byte(f.Encode()))
+			if handled != (id == "tracked" || created == "") || handled && w.Code != 400 {
+				t.Errorf("incorrect physical ID routing for %q, created %q", id, created)
+			}
 		}
 	}
 }
@@ -294,7 +328,7 @@ func TestRoutedEdgeDispatch(t *testing.T) {
 	for _, scope := range []string{"regional", "global"} {
 		arn := "arn:aws:wafv2:us-east-1:123456789012:" + scope + "/webacl/test/one"
 		w := httptest.NewRecorder()
-		handled := s.serveEdge(w, "us-east-1", "ListResourcesForWebACL", []byte(`{"WebACLArn":"`+arn+`"}`))
+		handled := s.serveEdge(t.Context(), w, "us-east-1", "ListResourcesForWebACL", []byte(`{"WebACLArn":"`+arn+`"}`))
 		if handled != (scope == "global") || handled && w.Code != 501 {
 			t.Fatalf("incorrect %s WAF routing", scope)
 		}
@@ -416,7 +450,7 @@ func TestRoutedEdgeRefusesUnsupportedReads(t *testing.T) {
 		{"us-east-1", "GetLoggingConfiguration", `{"Scope":"CLOUDFRONT"}`},
 	} {
 		w := httptest.NewRecorder()
-		if !s.serveEdge(w, tc.region, tc.operation, []byte(tc.body)) || w.Code != 400 {
+		if !s.serveEdge(t.Context(), w, tc.region, tc.operation, []byte(tc.body)) || w.Code != 400 {
 			t.Errorf("%s in %s was not refused by the edge owner", tc.operation, tc.region)
 		}
 	}

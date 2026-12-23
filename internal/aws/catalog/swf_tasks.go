@@ -29,11 +29,11 @@ func (q *request) swfStartTask(tx *sql.Tx, domain string, t *swfTask, now int64)
 	if identity != "" {
 		attrs["identity"] = identity
 	}
-	typ, key := "DecisionTaskStarted", "decisionTaskStartedEventAttributes"
+	typ := "DecisionTaskStarted"
 	if t.kind == "activity" {
-		typ, key = "ActivityTaskStarted", "activityTaskStartedEventAttributes"
+		typ = "ActivityTaskStarted"
 	}
-	id, err := x.event(tx, now, typ, key, attrs)
+	id, err := x.event(tx, now, typ, attrs)
 	if err != nil {
 		return nil, err
 	}
@@ -109,10 +109,9 @@ func (q *request) swfPollDecision(tx *sql.Tx, page swfPage, scope string, now in
 	out := q.swfHistory(events, page, scope, prefix, page.reverse)
 	out["taskToken"], out["startedEventId"] = t.token, t.startedEvent
 	out["workflowExecution"] = swfWorkflowExecution(x)
-	out["workflowType"] = map[string]any{"name": x.typeName, "version": x.typeVersion}
-	if previous > 0 {
-		out["previousStartedEventId"] = previous
-	}
+	out["workflowType"] = x.workflowType()
+	// The official example answers 0 for the first decision task.
+	out["previousStartedEventId"] = previous
 	return out, nil
 }
 
@@ -175,7 +174,7 @@ func (q *request) swfRespond() (map[string]any, error) {
 			return nil, err
 		}
 		for _, decision := range decisions {
-			verdict, err := q.swfEvaluate(view, "swf:"+decision["type"].(string), resource)
+			verdict, err := q.swfEvaluate(view, "swf:"+decision.typ, resource)
 			if err != nil {
 				return nil, err
 			}
@@ -218,22 +217,34 @@ func (q *request) swfRespond() (map[string]any, error) {
 			if _, err := tx.Exec(`UPDATE swf_tasks SET heartbeat_ms=?, heartbeat_details=? WHERE token=?`, now, details, token); err != nil {
 				return nil, err
 			}
-			return map[string]any{"cancelRequested": false}, x.settle(tx, now)
+			requested, err := swfCancelRequested(tx, token)
+			if err != nil {
+				return nil, err
+			}
+			x.changed = true
+			return map[string]any{"cancelRequested": requested > 0}, x.settle(tx, now)
 		}
 		attrs := map[string]any{"scheduledEventId": t.scheduledEvent, "startedEventId": t.startedEvent}
-		typ, key, members := "ActivityTaskCompleted", "activityTaskCompletedEventAttributes", []string{"result"}
+		typ, members := "ActivityTaskCompleted", []string{"result"}
 		switch q.op.Name {
 		case "RespondActivityTaskFailed":
-			typ, key, members = "ActivityTaskFailed", "activityTaskFailedEventAttributes", []string{"reason", "details"}
+			typ, members = "ActivityTaskFailed", []string{"reason", "details"}
 		case "RespondActivityTaskCanceled":
-			typ, key, members = "ActivityTaskCanceled", "activityTaskCanceledEventAttributes", []string{"details"}
+			typ, members = "ActivityTaskCanceled", []string{"details"}
+			requested, err := swfCancelRequested(tx, token)
+			if err != nil {
+				return nil, err
+			}
+			if requested > 0 {
+				attrs["latestCancelRequestedEventId"] = requested
+			}
 		}
 		for _, m := range members {
 			if text, ok := q.input[m].(string); ok {
 				attrs[m] = text
 			}
 		}
-		if _, err := x.event(tx, now, typ, key, attrs); err != nil {
+		if _, err := x.event(tx, now, typ, attrs); err != nil {
 			return nil, err
 		}
 		if err := swfDeleteTask(tx, token); err != nil {

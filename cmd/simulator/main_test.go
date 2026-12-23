@@ -243,15 +243,16 @@ func TestCodeBuildWorkerCLIContract(t *testing.T) {
 	}
 }
 
-func TestCodeBuildProjectRoutingWithoutWorker(t *testing.T) {
+// fakeEmulatorDir writes the files a local AWS Emulator leaves for its port.
+func fakeEmulatorDir(t *testing.T) string {
+	t.Helper()
 	backend := httptest.NewTLSServer(http.NotFoundHandler())
-	defer backend.Close()
-	root := t.TempDir()
+	t.Cleanup(backend.Close)
 	_, port, err := net.SplitHostPort(backend.Listener.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(root, port)
+	dir := filepath.Join(t.TempDir(), port)
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -263,6 +264,11 @@ func TestCodeBuildProjectRoutingWithoutWorker(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "emulator_credentials"), []byte(profile), 0600); err != nil {
 		t.Fatal(err)
 	}
+	return dir
+}
+
+func TestCodeBuildProjectRoutingWithoutWorker(t *testing.T) {
+	root, dir := t.TempDir(), fakeEmulatorDir(t)
 
 	policy := writePolicy(t, `permit (principal == Emulator::"aws", action in [Action::"serve", Action::"provision"], resource);
 forbid (principal == Emulator::"aws", action, resource == Service::"codebuild");

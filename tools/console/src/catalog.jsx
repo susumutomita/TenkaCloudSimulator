@@ -450,6 +450,8 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
  const delegated=emulatorList(capabilities,'catalog',model),delegatedWhole=!!delegated&&!delegated.partial;
  const [parents,setParents]=useState([]),[parent,setParent]=useState(''),[items,setItems]=useState([]),[next,setNext]=useState('');
  const [grandparents,setGrandparents]=useState([]),[grandparent,setGrandparent]=useState('');
+ // Until the first load of a selection ends, there is no count to show.
+ const [counted,setCounted]=useState(false);
  // page is the view: list, create, detail or edit (as an AWS console's
  // resource list, create page and resource page).
  const [page,setPage]=useState('list'),[detail,setDetail]=useState(null),[tags,setTags]=useState(null),[form,setForm]=useState({});
@@ -566,18 +568,28 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
  const rowId=(res,r)=>{const k=rowKeys(res);return r?.[k.id]||r?.[k.name]||r?.[k.arn]||''};
  async function loadParents(epoch,preferred,above){
   const list=parentResource?.operations.list;if(!list)return {owner:''};
-  let ancestor='';
+  let ancestor='',moved=false;
   if(ancestry){
    const top=ancestry.resource.operations.list,page=await call(top,{});if(!valid(epoch))return {owner:''};
    const rows=listRows(top,page);setGrandparents(rows);
    ancestor=rows.some(r=>rowId(ancestry.resource,r)===above)?above:rowId(ancestry.resource,rows[0]);setGrandparent(ancestor);
+   // A selection that disappeared was replaced. Say so before the next read.
+   moved=ancestor!==above;if(moved)forgetList();
    if(!ancestor){setParents([]);setParent('');return {owner:''}}
   }
   const page=await call(list,ancestry?{[ancestry.member]:ancestor}:{});if(!valid(epoch))return {owner:''};
   const rows=listRows(list,page);setParents(rows);
   const keep=rows.some(r=>rowId(parentResource,r)===preferred)?preferred:rowId(parentResource,rows[0]);
-  setParent(keep);return {owner:keep,ancestor};
+  setParent(keep);if(keep!==preferred){moved=true;forgetList()}
+  return {owner:keep,ancestor,moved};
  }
+ // No row, count or next page is known until a list answers.
+ const noRows=()=>{setItems([]);setNext('');setCounted(false)};
+ // The rows and the page tokens belong to one selection.
+ const forgetList=()=>{noRows();setPager({tokens:[''],index:0})};
+ // Every change of the selection starts here. A running read of the earlier
+ // selection must not continue, even when no list follows.
+ const newSelection=()=>{fresh();setLoading(false);setLoadError('');forgetList()};
  // A selection passes its parent explicitly: the state update is not yet
  // visible to this render's closure. The first page resets the token trail.
  async function load(token='',preferred=parent,values=scope,above=grandparent){
@@ -585,10 +597,12 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
   pipelineList.current=null;
   if(!token)setPager({tokens:[''],index:0});
   try{
-   let owner=preferred,ancestor=above;if(parentResource){({owner,ancestor}=await loadParents(epoch,preferred,above));if(!valid(epoch))return;if(!owner){setItems([]);setNext('');return}}
-   const list=resource.operations.list;if(!list){setItems([]);return}
+   let owner=preferred,ancestor=above,moved=false;if(parentResource){({owner,ancestor,moved}=await loadParents(epoch,preferred,above));if(!valid(epoch))return;if(!owner){noRows();return}}
+   // A token of the earlier parent does not page the new one.
+   if(moved)token='';
+   const list=resource.operations.list;if(!list){noRows();return}
    const selection={};
-   for(const member of scopeMembers){const value=values[member.name];if(value===undefined||value===''){setItems([]);setNext('');return}selection[member.name]=['integer','long'].includes(member.type)?Number(value):value}
+   for(const member of scopeMembers){const value=values[member.name];if(value===undefined||value===''){noRows();return}selection[member.name]=['integer','long'].includes(member.type)?Number(value):value}
    const page=await call(list,{...acmListInput(service,list),...(list.parent&&owner?{...ancestorInput(ancestry,list,ancestor),[list.parent]:owner}:{}),...selection,...(token&&list.inputToken?{[list.inputToken]:token}:{})});
    if(valid(epoch)){
     const rows=listRows(list,page);
@@ -599,12 +613,13 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
     }
     setItems(rows);
     const continuation=list.moreResults&&page[list.moreResults] ? page[list.valueItems]?.at(-1) : page[list.outputToken];
-    setNext(continuation||'');
+    setNext(continuation||'');setCounted(true);
    }
-  }catch(e){if(valid(epoch)){setItems([]);setNext('');setLoadError(e.message)}}finally{if(valid(epoch))setLoading(false)}
+  }catch(e){if(valid(epoch)){noRows();setLoadError(e.message)}}finally{if(valid(epoch))setLoading(false)}
  }
  useEffect(()=>{const values=scopeDefaults();setScope(values);setFilter('');setError('');setNotice('');setDeregisterTarget(null);
-  if(delegatedWhole||!namedReady||(legacyAIOpsSelected&&!legacyAIOpsReady)){fresh();setLoading(false);return}
+  newSelection();
+  if(delegatedWhole||!namedReady||(legacyAIOpsSelected&&!legacyAIOpsReady))return;
   load('',parent,values)},[model,kind,region,namedReady,legacyAIOpsReady]);
  // Service tokens page forward; earlier pages are reached by their tokens.
  function turnPage(index){
@@ -847,14 +862,6 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
  if(legacyAIOpsSelected&&!legacyAIOpsReady)return <Alert type="info">{t('The legacy AI Operations catalog view is unavailable.','従来の AI オペレーションのカタログビューは利用できません。')}</Alert>;
  if(!namedReady||namedTable&&!resource)return <Alert type="info">{t('The regional Timestream view is unavailable.','リージョンの Timestream ビューは利用できません。')}</Alert>;
  if(!services.length)return <Alert type="info">{t('No catalog services are enabled.','有効なカタログサービスはありません。')}</Alert>;
- if(service?.model==='application-autoscaling')return <SpaceBetween size="l">
-  <FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service.title}} filteringType="auto" disabled={busy} onChange={({detail})=>{if(writer.current)return;setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
-  {applicationScalingOperations.every(op=>service.operations.includes(op))?<ApplicationAutoScaling key={region} request={request} region={region} beginWrite={()=>{
-    if(busy||writer.current)return null;
-    const owner=beginCatalogWrite();setBusy(true);
-    return ()=>{if(writer.current!==owner)return;endCatalogWrite(owner);if(alive.current)setBusy(false)};
-  }}/>:<Alert type="info">{t('Application Auto Scaling operations are unavailable.','Application Auto Scaling の操作は利用できません。')}</Alert>}
- </SpaceBetween>;
  const namedCatalogNav=()=> {
   const blockWriting=e=>{if(busy||writer.current!==null)e.preventDefault()};
   const databases=timestreamCatalogLandingHref(capabilities,region);
@@ -867,27 +874,31 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
  };
  const catalogHeader=<Header variant="h1" description={delegatedWhole?undefined:t('Bounded configuration metadata through each service\'s native API. Unlisted official operations return HTTP 501.','各サービスのネイティブ API で扱う、範囲を限定した設定メタデータです。一覧にない公式操作は HTTP 501 を返します。')}
    actions={<Link external href="/_simulator/docs/catalog.html">{t('API reference','API リファレンス')}</Link>}>{named&&model===initialTimestreamModel?service.title:t('AWS service catalog','AWS サービスカタログ')}</Header>;
- const picker=named?namedCatalogNav():<FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service?.title}} filteringType="auto" disabled={busy} onChange={e=>{setModel(e.detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>;
+ const picker=named?namedCatalogNav():<FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service?.title}} filteringType="auto" disabled={busy} onChange={e=>{if(writer.current)return;setModel(e.detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>;
  const resources=delegated&&<EmulatorResources key={delegated.service} view={delegated} label={delegated.label} region={region} request={request}/>;
- // Both pages have the same frame, so that the picker keeps the focus.
- if(delegatedWhole)return <ContentLayout header={catalogHeader}><SpaceBetween size="l">{picker}{resources}</SpaceBetween></ContentLayout>;
+ // Every view that offers the picker has the same frame, so that the picker
+ // keeps the focus when the selection moves between them.
+ const frame=(body,header)=><ContentLayout header={header} disableOverlap={!header}><SpaceBetween size="l">{picker}{body}</SpaceBetween></ContentLayout>;
+ if(delegatedWhole)return frame(resources,catalogHeader);
+ if(service?.model==='application-autoscaling')return frame(
+  applicationScalingOperations.every(op=>service.operations.includes(op))?<ApplicationAutoScaling key={region} request={request} region={region} beginWrite={()=>{
+    if(busy||writer.current)return null;
+    const owner=beginCatalogWrite();setBusy(true);
+    return ()=>{if(writer.current!==owner)return;endCatalogWrite(owner);if(alive.current)setBusy(false)};
+  }}/>:<Alert type="info">{t('Application Auto Scaling operations are unavailable.','Application Auto Scaling の操作は利用できません。')}</Alert>);
  if(service?.model==='timestream-query'){
   const href=timestreamCatalogTableHref({capabilities,descriptors:services,region,writing:busy||writer.current!==null});
-  return <SpaceBetween size="l">
-  {named?namedCatalogNav():<FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>}
-  {href?<Button href={href} onClick={e=>{if(writer.current!==null)e.preventDefault()}}>{t('Choose a table to query','問い合わせるテーブルを選択')}</Button>:
-    <Alert type="info">{t('The regional Timestream table view is unavailable.','リージョンの Timestream テーブルビューは利用できません。')}</Alert>}
- </SpaceBetween>;
+  return frame(
+  href?<Button href={href} onClick={e=>{if(writer.current!==null)e.preventDefault()}}>{t('Choose a table to query','問い合わせるテーブルを選択')}</Button>:
+    <Alert type="info">{t('The regional Timestream table view is unavailable.','リージョンの Timestream テーブルビューは利用できません。')}</Alert>);
  }
- if(['service-quotas','cloudcontrol','organizations'].includes(service?.model))return <SpaceBetween size="l">
-  <FormField label={t('Catalog service','カタログサービス')}><Select disabled={busy} selectedOption={{value:model,label:service.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
-  {service.model==='cloudcontrol' ? (cloudControlAvailable(service) ?
+ if(['service-quotas','cloudcontrol','organizations'].includes(service?.model))return frame(
+  service.model==='cloudcontrol' ? (cloudControlAvailable(service) ?
    <CloudControl key={region} request={request} region={region} t={t} beginWrite={()=>{
     if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
     return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)};
    }}/> : <Alert type="info">{t('Cloud Control operations are unavailable.','Cloud Control の操作は利用できません。')}</Alert>) :
-   service.model==='organizations'?<Organizations key={region} request={request} region={region} onSaving={onSaving}/>:quotaConsoleAvailable(service)?<ServiceQuotas key={region} request={request} region={region} account={service.account}/>:<Alert type="info">{t('Service Quotas discovery and request operations are unavailable.','Service Quotas の検出とリクエスト操作は利用できません。')}</Alert>}
- </SpaceBetween>;
+   service.model==='organizations'?<Organizations key={region} request={request} region={region} onSaving={onSaving}/>:quotaConsoleAvailable(service)?<ServiceQuotas key={region} request={request} region={region} account={service.account}/>:<Alert type="info">{t('Service Quotas discovery and request operations are unavailable.','Service Quotas の検出とリクエスト操作は利用できません。')}</Alert>);
  const singular=kindName(resource),many=appBlock?t('App blocks','App Block'):plural(singular);
  const createLabel=appBlock?t('Create app block','App Block を作成'):t('Create ','作成: ')+phrase(singular);
  const pick=chosen[0];
@@ -1294,12 +1305,12 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
    {appBlock&&crumbs()}
    {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!busy){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r))}))}/>}
    {ancestry&&<FormField label={humanize(ancestry.resource.kind)}><Select selectedOption={grandparent?{value:grandparent,label:grandparent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!grandparents.length}
-     onChange={e=>{const value=e.detail.selectedOption.value;setGrandparent(value);setParent('');load('','',scope,value)}} options={grandparents.map(p=>{const v=rowId(ancestry.resource,p);return {value:v,label:p[rowKeys(ancestry.resource).name]||v}})}/></FormField>}
+     onChange={e=>{const value=e.detail.selectedOption.value;setGrandparent(value);setParent('');newSelection();load('','',scope,value)}} options={grandparents.map(p=>{const v=rowId(ancestry.resource,p);return {value:v,label:p[rowKeys(ancestry.resource).name]||v}})}/></FormField>}
    {parentResource&&!(service.model==='elasticbeanstalk'&&(resource.kind==='environment'||resource.kind==='configurationTemplate'))&&<FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}
-     onChange={e=>{const value=e.detail.selectedOption.value;setParent(value);load('',value)}} options={parents.map(p=>{const pk=rowKeys(parentResource);const v=p[pk.id]||p[pk.name]||p[pk.arn];return {value:v,label:p[pk.name]||v}})}/></FormField>}
+     onChange={e=>{const value=e.detail.selectedOption.value;setParent(value);newSelection();load('',value)}} options={parents.map(p=>{const pk=rowKeys(parentResource);const v=p[pk.id]||p[pk.name]||p[pk.arn];return {value:v,label:p[pk.name]||v}})}/></FormField>}
    {scopeMembers.some(m=>m.enum||!['integer','long'].includes(m.type))&&<ColumnLayout columns={3}>{scopeMembers.filter(m=>m.enum||!['integer','long'].includes(m.type)).map(m=>m.enum
-     ?<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)}><Select selectedOption={{value:scope[m.name],label:scope[m.name]}} disabled={busy||loading} onChange={e=>{const values={...scope,[m.name]:e.detail.selectedOption.value};setScope(values);load('',parent,values)}} options={m.enum.map(v=>({value:v,label:v}))}/></FormField>
-     :<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)} secondaryControl={<Button disabled={busy||loading||!scope[m.name]} onClick={()=>load('',parent,scope)}>{t('List','一覧表示')}</Button>}><Input value={scope[m.name]??''} onChange={e=>setScope(v=>({...v,[m.name]:e.detail.value}))}/></FormField>)}</ColumnLayout>}
+     ?<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)}><Select selectedOption={{value:scope[m.name],label:scope[m.name]}} disabled={busy||loading} onChange={e=>{const values={...scope,[m.name]:e.detail.selectedOption.value};setScope(values);newSelection();load('',parent,values)}} options={m.enum.map(v=>({value:v,label:v}))}/></FormField>
+     :<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)} secondaryControl={<Button disabled={busy||loading||!scope[m.name]} onClick={()=>{newSelection();load('',parent,scope)}}>{t('List','一覧表示')}</Button>}><Input value={scope[m.name]??''} onChange={e=>setScope(v=>({...v,[m.name]:e.detail.value}))}/></FormField>)}</ColumnLayout>}
    {service.model==='resource-explorer-2'&&service.operations.includes('Search')&&<ResourceSearch key={region} request={request} region={region}/>}
    {service.model==='chatbot'&&<ChatbotNotifications request={request}/>}
    {service.model==='mediapackage'&&service.operations.includes('ListOriginEndpoints')&&<MediaPackageOrigins key={'mp'+region} kind="endpoints" region={region} request={request}/>}
@@ -1310,7 +1321,7 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
     write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>:<Table loading={loading} loadingText={t('Loading ','読み込み中: ')+phrase(many)} items={shown} columnDefinitions={columns} trackBy={item=>identity(item)}
     selectionType={resource.operations.delete||updateOp?'single':undefined} selectedItems={chosen} onSelectionChange={e=>setChosen(e.detail.selectedItems)}
     ariaLabels={{selectionGroupLabel:t('Select','選択'),itemSelectionLabel:(_,item)=>identity(item),allItemsSelectionLabel:()=>t('Select all','すべて選択')}}
-    header={<Header counter={'('+items.length+(next?'+':'')+')'} description={<span className="catalog-key">{resource.operations.list?.name}</span>}
+    header={<Header counter={counted?'('+items.length+(next?'+':'')+')':undefined} description={<span className="catalog-key">{resource.operations.list?.name}</span>}
      actions={<SpaceBetween direction="horizontal" size="xs">
       <Button iconName="refresh" ariaLabel={t('Refresh','更新')} disabled={busy||loading} onClick={()=>load(pager.tokens[pager.index])}/>
       <Button disabled={!pick||busy||batchDefinition&&(!batchOperations.describe||!batchARN(pick))} onClick={()=>inspect(pick)}>{t('View details','詳細を表示')}</Button>
@@ -1319,10 +1330,10 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
       {!batchDefinition&&resource.operations.delete&&<Button disabled={!pick||busy} onClick={()=>setConfirm(pick)}>{t('Delete','削除')}</Button>}
       {createButton}</SpaceBetween>}>{many}</Header>}
     filter={<TextFilter filteringText={filter} filteringPlaceholder={t('Find ','検索: ')+phrase(many)} filteringAriaLabel={t('Filter loaded ','読み込んだ項目を絞り込む: ')+phrase(many)}
-     countText={filter?shown.length+t(shown.length===1?' match':' matches',' 件一致'):''} onChange={e=>setFilter(e.detail.filteringText)}/>}
+     countText={filter&&counted?shown.length+t(shown.length===1?' match':' matches',' 件一致'):''} onChange={e=>setFilter(e.detail.filteringText)}/>}
     pagination={resource.operations.list?.outputToken||resource.operations.list?.moreResults?<Pagination currentPageIndex={pager.index+1} pagesCount={pager.tokens.length} openEnd={!!next} disabled={loading||busy}
      ariaLabels={{paginationLabel:many,nextPageLabel:t('Next page','次のページ'),previousPageLabel:t('Previous page','前のページ'),pageLabel:n=>t('Page ','ページ ')+n}}
-     onChange={e=>turnPage(e.detail.currentPageIndex-1)} onNextPageClick={e=>{if(!e.detail.requestedPageAvailable)turnPage(pager.index+1)}}/>:undefined}
+     onChange={e=>turnPage(e.detail.currentPageIndex-1)}/>:undefined}
     empty={scopeMembers.some(m=>!scope[m.name])?<Box textAlign="center" color="inherit">{(names=>t('Enter '+names+' to list '+phrase(many)+'.','一覧表示するには次を入力してください: '+names))(scopeMembers.filter(m=>!scope[m.name]).map(m=>humanize(m.name)).join(', '))}</Box>:loadError?<Box textAlign="center" color="inherit"><SpaceBetween size="xs"><StatusIndicator type="error">{loadError}</StatusIndicator><Button onClick={()=>load(pager.tokens[pager.index])}>{t('Retry','再試行')}</Button></SpaceBetween></Box>
      :<Box textAlign="center" color="inherit"><SpaceBetween size="xs"><b>{t('No ','')+phrase(many)+t('','はありません')}</b>{createOp&&<Button disabled={busy||!!parentResource&&!parent} onClick={openCreate}>{createLabel}</Button>}</SpaceBetween></Box>}
     noMatch={<Box textAlign="center" color="inherit"><SpaceBetween size="xs"><b>{t('No matches','一致する項目はありません')}</b><Button onClick={()=>setFilter('')}>{t('Clear filter','絞り込みを解除')}</Button></SpaceBetween></Box>}/>}

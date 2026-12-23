@@ -309,33 +309,10 @@ type hostedAssertion struct {
 // issuance transaction after comparing the original revision and pending row.
 func (b *hostedBrowser) verifyAssertion(id string, provider federationProvider, p hostedPending, raw []byte) (hostedAssertion, error) {
 	unsafe := map[string]bool{}
-	if xmlGuard(raw, unsafe) != nil {
-		return hostedAssertion{}, errInvalid
-	}
 	sp := b.serviceProvider(id, &provider)
-	a, err := sp.ParseXMLResponse(raw, []string{p.RequestID}, sp.AcsURL)
+	a, err := verifySAMLResponse(sp, provider.EntityID, p.RequestID, raw, unsafe)
 	if err != nil {
-		return hostedAssertion{}, errInvalid
-	}
-	now := time.Now().UTC()
-	if a.Issuer.Value != provider.EntityID || !printableNonSpace(a.ID, 1024) || a.Subject == nil ||
-		a.Subject.NameID == nil ||
-		a.Conditions == nil || len(a.AuthnStatements) != 1 || len(a.Subject.SubjectConfirmations) != 1 ||
-		a.Conditions.NotBefore.IsZero() || a.Conditions.NotOnOrAfter.IsZero() || now.Before(a.Conditions.NotBefore) ||
-		!now.Before(a.Conditions.NotOnOrAfter) || a.Conditions.NotOnOrAfter.After(now.Add(5*time.Minute)) ||
-		a.IssueInstant.IsZero() || now.Before(a.IssueInstant) || now.Sub(a.IssueInstant) > 5*time.Minute ||
-		a.Conditions.ProxyRestriction != nil {
-		return hostedAssertion{}, errInvalid
-	}
-	sc := a.Subject.SubjectConfirmations[0]
-	if sc.Method != "urn:oasis:names:tc:SAML:2.0:cm:bearer" || sc.NameID != nil || sc.SubjectConfirmationData == nil ||
-		now.Before(sc.SubjectConfirmationData.NotBefore) || sc.SubjectConfirmationData.InResponseTo != p.RequestID ||
-		sc.SubjectConfirmationData.Recipient != sp.AcsURL.String() || !now.Before(sc.SubjectConfirmationData.NotOnOrAfter) {
-		return hostedAssertion{}, errInvalid
-	}
-	authTime := a.AuthnStatements[0].AuthnInstant
-	if authTime.IsZero() || now.Before(authTime) {
-		return hostedAssertion{}, errInvalid
+		return hostedAssertion{}, err
 	}
 	principal, err := hostedPrincipal(a, provider, sp.EntityID, unsafe)
 	if err != nil {
@@ -353,4 +330,38 @@ func (b *hostedBrowser) verifyAssertion(id string, provider federationProvider, 
 		return hostedAssertion{}, err
 	}
 	return hostedAssertion{assertion: a, principal: principal, attributes: attrs}, nil
+}
+
+// verifySAMLResponse accepts one signed assertion that answers requestID at
+// this service provider. unsafe receives the attributes whose XML is not a
+// plain value.
+func verifySAMLResponse(sp *saml.ServiceProvider, issuer, requestID string, raw []byte, unsafe map[string]bool) (*saml.Assertion, error) {
+	if xmlGuard(raw, unsafe) != nil {
+		return nil, errInvalid
+	}
+	a, err := sp.ParseXMLResponse(raw, []string{requestID}, sp.AcsURL)
+	if err != nil {
+		return nil, errInvalid
+	}
+	now := time.Now().UTC()
+	if a.Issuer.Value != issuer || !printableNonSpace(a.ID, 1024) || a.Subject == nil ||
+		a.Subject.NameID == nil ||
+		a.Conditions == nil || len(a.AuthnStatements) != 1 || len(a.Subject.SubjectConfirmations) != 1 ||
+		a.Conditions.NotBefore.IsZero() || a.Conditions.NotOnOrAfter.IsZero() || now.Before(a.Conditions.NotBefore) ||
+		!now.Before(a.Conditions.NotOnOrAfter) || a.Conditions.NotOnOrAfter.After(now.Add(5*time.Minute)) ||
+		a.IssueInstant.IsZero() || now.Before(a.IssueInstant) || now.Sub(a.IssueInstant) > 5*time.Minute ||
+		a.Conditions.ProxyRestriction != nil {
+		return nil, errInvalid
+	}
+	sc := a.Subject.SubjectConfirmations[0]
+	if sc.Method != "urn:oasis:names:tc:SAML:2.0:cm:bearer" || sc.NameID != nil || sc.SubjectConfirmationData == nil ||
+		now.Before(sc.SubjectConfirmationData.NotBefore) || sc.SubjectConfirmationData.InResponseTo != requestID ||
+		sc.SubjectConfirmationData.Recipient != sp.AcsURL.String() || !now.Before(sc.SubjectConfirmationData.NotOnOrAfter) {
+		return nil, errInvalid
+	}
+	authTime := a.AuthnStatements[0].AuthnInstant
+	if authTime.IsZero() || now.Before(authTime) {
+		return nil, errInvalid
+	}
+	return a, nil
 }
