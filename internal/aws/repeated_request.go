@@ -153,10 +153,11 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 	sent := requestTags(r, sig.service, body)
 	if service, _, _ := strings.Cut(need.action, ":"); service != sig.service {
 		// The service has sent another request for the caller, with tags of its own.
-		// It can have sent it to another Region.
+		// It can have sent it to another Region. Whether the caller may pass a role
+		// is a question of the first request.
 		sent = sentTags{}
 		delete(entries, "aws:viaawsservice")
-		if parts := strings.SplitN(need.resource, ":", 6); len(parts) != 6 || parts[3] != sig.region {
+		if parts := strings.SplitN(need.resource, ":", 6); need.action != "iam:PassRole" && (len(parts) != 6 || parts[3] != sig.region) {
 			delete(entries, "aws:requestedregion")
 		}
 	}
@@ -345,7 +346,9 @@ func (v requestView) withMember(r *http.Request, service string, body []byte) re
 				members[name] = ""
 			}
 		}
-	} else if fields, err := onlyMembers(body); err == nil && !hidesForm(body, func(name string) bool { return name == "Action" }) {
+	} else if fields, err := onlyMembers(body); err == nil && !hidesForm(body, func(name string) bool {
+		return name == "Action" || strings.EqualFold(name, memberKeys[operation].member)
+	}) {
 		for name, value := range fields {
 			members[name], _ = tagText(value)
 		}
@@ -372,12 +375,18 @@ func onlyForm(body []byte) bool {
 
 // hidesForm reports whether a service that reads forms could find such a
 // parameter in the text of JSON. Then nobody knows which one of the two counts.
-// Before the first separator, there is only the start of the JSON.
+// Before the first separator, there is only the start of the JSON. A reader can
+// also take what is no correct form.
 func hidesForm(body []byte, such func(name string) bool) bool {
 	_, rest, _ := strings.Cut(strings.ReplaceAll(string(body), ";", "&"), "&")
-	form, err := url.ParseQuery(rest)
-	return err != nil && len(form) != 0 || slices.ContainsFunc(slices.Collect(maps.Keys(form)), such)
+	return slices.ContainsFunc(strings.Split(rest, "&"), func(pair string) bool {
+		name, err := url.QueryUnescape(formName.FindString(pair))
+		return err != nil || such(name)
+	})
 }
+
+// formName is the start of a pair that can be the name of a parameter.
+var formName = regexp.MustCompile(`^(?:[\w.-]|%[0-9a-fA-F]{2})*`)
 
 // requestOperation names a request as tagForms does.
 func requestOperation(r *http.Request, service string) string {
