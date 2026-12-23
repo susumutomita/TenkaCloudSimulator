@@ -394,6 +394,8 @@ type Engine struct {
 	// pruning; a Region without an entry has stored none in this process.
 	cloudTrailMu     sync.Mutex
 	cloudTrailStored map[string]int
+	// ampRuling lets one request at a time evaluate Prometheus rule groups.
+	ampRuling sync.Mutex
 	// omicsJobs has a place for each HealthOmics read set job that may hold
 	// files in memory at once.
 	omicsJobs chan struct{}

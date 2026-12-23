@@ -56819,14 +56819,16 @@
         "SampleWindow",
         "DefinitionExclusive"
       ],
-      "limits": "The finite model checks that refused calls change nothing, only authorized calls change state, samples respect the age bound and the out-of-order window, a definition is created only once and replaced or deleted only when it exists, and workspace deletion leaves no definition or samples. It abstracts the snappy and protobuf wire, label validation, the PromQL subset, rule replay, SQLite and the console, which are exercised by native Go tests and the boto3 script.",
+      "limits": "The finite model checks that refused calls change nothing, only authorized calls change state, samples respect the age bound and the out-of-order window, a definition is created only once and replaced or deleted only when it exists, and workspace deletion leaves no definition or samples. It abstracts the snappy and protobuf wire, label validation, the PromQL subset, rule evaluation and recorded samples, SQLite and the console, which are exercised by native Go tests and the boto3 script.",
       "source_scope": [
         "internal/aws/catalog/amp.go",
         "internal/aws/catalog/amp_data.go",
         "internal/aws/catalog/amp_promql.go",
+        "internal/aws/catalog/amp_rules.go",
         "internal/aws/catalog/amp_write.go",
         "internal/aws/catalog/amp_test.go",
         "internal/aws/catalog/amp_promql_test.go",
+        "internal/aws/catalog/amp_rules_test.go",
         "internal/aws/catalog/models/amp.json",
         "test/e2e/catalog_fixtures/amp.json",
         "test/e2e/amp_workspace.py",
