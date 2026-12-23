@@ -609,8 +609,8 @@ func TestAnAdmittedCallHasItsWholeTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	const held = 50 * time.Millisecond
-	time.AfterFunc(held, finish)
 	start := time.Now()
+	time.AfterFunc(held, finish)
 	call, release, err := rs.admitCall(t.Context(), "us-east-1", cfnFields("CreateStack", "Other"))
 	if err != nil {
 		t.Fatal(err)

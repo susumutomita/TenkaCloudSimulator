@@ -1517,7 +1517,7 @@
     },
     {
       "path": "internal/aws/provision_deployment.go",
-      "sha256": "3ef0ed63a078b746b216dd5729ca3d60c56b9e80a0e449a7627c1910a9b74582",
+      "sha256": "e6b3896eac088051b96ed68926ccddb470bee25fa99c8f3ded1e5328a61bcb8e",
       "disposition": "modeled",
       "reason": "Performs a confirmed bucket deployment within the permissions of its function's role, and tags a confirmed scalable target.",
       "models": [
@@ -2189,7 +2189,7 @@
     },
     {
       "path": "internal/aws/routed_stack_wait_test.go",
-      "sha256": "4193969fe233fdf1991a564f87cd5c7dd9e90d9da6427a231a073787a2adca29",
+      "sha256": "97c96fd87eb135a4c826307518b3ca263b019dad8235dc443d8e13ecd06f6f61",
       "disposition": "modeled",
       "reason": "Exercises stacks that outlast their caller, and requests that wait behind them.",
       "models": [

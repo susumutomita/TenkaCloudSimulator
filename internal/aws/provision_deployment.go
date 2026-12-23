@@ -705,9 +705,9 @@ func (d deployment) s3(ctx context.Context, method, bucket, key string, query ur
 	return d.emulator.signedWith(ctx, signer{d.emulator.key, d.emulator.secret, ""}, d.region, "s3", method, "/"+bucket+"/"+key, query, headers, body)
 }
 
-// parallel runs work for each index and returns the first error. After it, no
-// work starts, but a request that is under way gets its answer: the emulator can
-// still carry it out when somebody else uses the place.
+// parallel runs work for each index and returns the first error. It then hands out
+// no further work, but a request that is under way gets its answer: the emulator
+// can still carry it out when somebody else uses the place.
 func parallel(ctx context.Context, count int, work func(ctx context.Context, i int) error) error {
 	group, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
