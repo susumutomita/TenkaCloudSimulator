@@ -202,6 +202,14 @@ func TestDirectConnectGatewayAssociationsForwardNothing(t *testing.T) {
 		t.Fatalf("accepted %v", joined)
 	}
 	refuse("accepted", accept, answer)
+	call("DeleteDirectConnectGatewayAssociation", map[string]any{"associationId": joined["associationId"]})
+
+	// A proposal may leave the prefixes to the acceptance, which must send some.
+	delete(asked, "addAllowedPrefixesToDirectConnectGateway")
+	answer["proposalId"] = call(propose, asked)["proposalId"]
+	refuse("at least one allowed prefix", accept, answer)
+	answer["overrideAllowedPrefixesToDirectConnectGateway"] = prefix("10.0.0.0/8")
+	joined = call(accept, answer)
 	refuse("delete the association", "DeleteDirectConnectGatewayAssociationProposal", map[string]any{"proposalId": answer["proposalId"]})
 	refuse("overlaps", create, pair(dx, ec2(200, "CreateTransitGateway", "transitGatewayId"), "10.9.0.0/16"))
 	connection := call("CreateConnection", map[string]any{"location": "EqDC2", "bandwidth": "1Gbps", "connectionName": "c"})["connectionId"]

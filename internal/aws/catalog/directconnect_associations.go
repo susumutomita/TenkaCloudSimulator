@@ -34,7 +34,7 @@ const (
 
 	// Quotas of "Direct Connect quotas" in the user guide.
 	transitDirectConnects = 20  // Direct Connect gateways per transit gateway
-	directConnectPrefixes = 200 // prefixes from a transit gateway to on premises
+	directConnectPrefixes = 200 // prefixes from a transit gateway to on premises; applied to a virtual private gateway too
 
 	// How long the user guide keeps a proposal: until it expires, and once it is
 	// accepted. The stored member visibleUntil holds the end.
@@ -229,18 +229,16 @@ func directConnectBlocks(in map[string]any, member string) ([]string, error) {
 	return blocks, nil
 }
 
-// directConnectList changes a list of allowed prefixes. A transit gateway has
-// no other source of prefixes, so its list is never empty.
-func directConnectList(target row, current, add, remove []string) ([]any, error) {
+// directConnectList changes a list of allowed prefixes. It can become empty: a
+// proposal may leave the prefixes to the acceptance, and directConnectAdmit
+// refuses an association that needs some.
+func directConnectList(current, add, remove []string) ([]any, error) {
 	if len(add) > directConnectPrefixes || len(remove) > directConnectPrefixes || len(current)+len(add)-len(remove) > directConnectPrefixes {
 		return nil, &fault{kind: "limit", message: fmt.Sprintf("An association allows at most %d prefixes.", directConnectPrefixes)}
 	}
 	blocks, err := listedChange("allowed prefix", current, add, remove)
 	if err != nil {
 		return nil, err
-	}
-	if len(blocks) == 0 && target.Kind == transitGatewayKind {
-		return nil, directConnectRefusal("The association with a transit gateway needs at least one allowed prefix.")
 	}
 	list := make([]any, len(blocks))
 	for i, block := range blocks {
@@ -273,7 +271,7 @@ func (q *request) directConnectRequested(tx querier, target row, association *ro
 			add = []string{block.String()}
 		}
 	}
-	return directConnectList(target, current, add, remove)
+	return directConnectList(current, add, remove)
 }
 
 // directConnectAdmit checks an association against the documented rules and
@@ -316,6 +314,10 @@ func directConnectAdmit(tx querier, r, target row) error {
 	}
 	if target.Kind == vpnGatewayKind {
 		return directConnectVPCsApart(tx, target, beside)
+	}
+	// A transit gateway has no other source of prefixes.
+	if len(refItems(r.Document, directConnectAllowed+"[]")) == 0 {
+		return directConnectRefusal("The association with a transit gateway needs at least one allowed prefix.")
 	}
 	asn, _ := Number(lookupPath(target.Document, "Options.AmazonSideAsn"))
 	if own, _ := Number(gateway.Document["amazonSideAsn"]); own == asn {
@@ -494,7 +496,7 @@ func directConnectAccept(q *request) (map[string]any, error) {
 			if err != nil {
 				return err
 			}
-			if allowed, err = directConnectList(target, nil, blocks, nil); err != nil {
+			if allowed, err = directConnectList(nil, blocks, nil); err != nil {
 				return err
 			}
 		}
