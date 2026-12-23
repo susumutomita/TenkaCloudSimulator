@@ -135,7 +135,7 @@ func (f *userFilter) expression(depth int) (bool, bool) {
 }
 
 // The directory has one user, so every permitted page has room for all.
-var pageSize = regexp.MustCompile(`^[1-9][0-9]{0,2}$`)
+var pageSize = regexp.MustCompile(`^0*[1-9][0-9]{0,2}$`)
 
 var userEquality = regexp.MustCompile(`^([A-Za-z]+) eq ('(?:[^']|'')*'|true|false)`)
 var userAny = regexp.MustCompile(`^(otherMails|proxyAddresses)/any\(([A-Za-z][A-Za-z0-9]*):([A-Za-z][A-Za-z0-9]*) eq '((?:[^']|'')*)'\)`)

@@ -73,15 +73,17 @@ Send `GET /v1.0/users` to the same local listener. The default fields are
 `id`, `displayName`, `mail` and `userPrincipalName`. Use `$select` to choose
 fields, including `userType`, `accountEnabled`, `otherMails` and
 `proxyAddresses`. The directory has one enabled Member with no aliases, so
-`proxyAddresses` has one entry, `SMTP:` and the address of `mail`. Its object ID and email match
-the account of the same directory's SAML issuer, regardless of assignment.
+`proxyAddresses` has one entry, `SMTP:` and the address of `mail`. The object
+ID and email of the member match the account of the same directory's SAML
+issuer, regardless of assignment.
 `GET /v1.0/users/{id}` accepts the object ID or the user principal name.
 
-The bounded `$filter` subset accepts equality with quoted strings or
-booleans, `otherMails/any(m:m eq 'address')`,
-`proxyAddresses/any(p:p eq 'smtp:address')`, `and`, `or` and up to eight
-nested parentheses. Use `$count=true` with `ConsistencyLevel: eventual`.
-`$top` accepts 1 to 999.
+The list also accepts `$filter`, `$count` and `$top` from 1 to 999. The bounded
+`$filter` subset accepts equality with quoted strings or booleans,
+`otherMails/any(m:m eq 'address')`, `proxyAddresses/any(p:p eq 'smtp:address')`,
+`and`, `or` and up to eight nested parentheses. A comparison of strings ignores
+case. In `any`, write the name without spaces and only with ASCII letters and
+digits. Use `$count=true` with `ConsistencyLevel: eventual`.
 Invalid queries return 400. A valid application token without the user
 permission returns 403. Missing, expired and foreign tokens return 401.
 Queries do not create users, grant application roles or establish a login

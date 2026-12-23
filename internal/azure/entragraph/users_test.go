@@ -69,32 +69,13 @@ func TestListUsersConsentAndProjection(t *testing.T) {
 	check("accountEnabled eq false or (displayName eq 'A''B' and userType eq 'Member')", 0)
 	check("id eq '"+other.user+"'", 0)
 	check("accountEnabled eq true or userType eq 'Guest' and accountEnabled eq false", 1)
-	check("proxyAddresses/any(p:p eq 'smtp:"+address+"')", 1)
-	check("mail eq 'elsewhere@example.invalid' or proxyAddresses/any(p:p eq 'SMTP:"+address+"')", 1)
-	check("proxyAddresses/any(p:p eq '"+address+"')", 0)
-	check("otherMails/any(m:m eq 'SMTP:"+address+"')", 0)
 	c.call(token, "GET", "/v1.0/users?$count=true", nil, 400)
 	c.call(token, "POST", "/v1.0/users", map[string]string{"displayName": "Rose"}, 403)
-	for _, q := range []string{"$select=id,id", "$select=mail&$select=userType", "$select=password", "$expand=memberOf", "$count=no", "$filter=", "$top=0", "$top=1000", "$top=-1", "$top=", "$top=1&$top=1"} {
+	for _, q := range []string{"$select=id,id", "$select=mail&$select=userType", "$select=password", "$expand=memberOf", "$count=no", "$filter="} {
 		c.call(token, "GET", "/v1.0/users?"+q, nil, 400)
 	}
-	for _, f := range []string{"unknown eq 'a'", "mail ne 'b'", "accountEnabled eq 'true'", "mail eq true", "accountEnabled eq true or unsupported", "(accountEnabled eq true", "mail eq 'x' more", "otherMails/any(a:b eq 'x')", "proxyAddresses/any(a:b eq 'x')", "proxyAddresses eq 'x'", "mail/any(m:m eq 'x')", strings.Repeat("(", 20) + "accountEnabled eq true" + strings.Repeat(")", 20)} {
+	for _, f := range []string{"unknown eq 'a'", "mail ne 'b'", "accountEnabled eq 'true'", "mail eq true", "accountEnabled eq true or unsupported", "(accountEnabled eq true", "mail eq 'x' more", "otherMails/any(a:b eq 'x')", strings.Repeat("(", 20) + "accountEnabled eq true" + strings.Repeat(")", 20)} {
 		c.call(token, "GET", "/v1.0/users?$filter="+url.QueryEscape(f), nil, 400)
-	}
-	// An application confirms with these fields whom an invitation names.
-	const identity = "$select=id,mail,userPrincipalName,otherMails,proxyAddresses"
-	named := c.call(token, "GET", "/v1.0/users/"+d.user+"?"+identity, nil, 200)
-	for _, top := range []string{"1", "100", "999"} {
-		rows = c.call(token, "GET", "/v1.0/users?$top="+top+"&"+identity, nil, 200)["value"].([]any)
-		if len(rows) != 1 || !reflect.DeepEqual(rows[0].(map[string]any)["proxyAddresses"], []any{"SMTP:" + address}) {
-			t.Fatalf("$top=%s: %v", top, rows)
-		}
-	}
-	if !reflect.DeepEqual(named["proxyAddresses"], []any{"SMTP:" + address}) || named["mail"] != address {
-		t.Fatal(named)
-	}
-	if _, shown := c.call(token, "GET", "/v1.0/users/"+d.user, nil, 200)["proxyAddresses"]; shown {
-		t.Error("proxyAddresses is returned without $select")
 	}
 	for _, app := range d.apps {
 		if app.principal == sp {
@@ -102,4 +83,59 @@ func TestListUsersConsentAndProjection(t *testing.T) {
 		}
 	}
 	c.call(token, "GET", "/v1.0/users", nil, 401)
+}
+
+// An application that gets the refusal of an invitation looks the person up by
+// every address before it assigns a role to them.
+func TestUsersCanBeFoundByProxyAddress(t *testing.T) {
+	d, admin := New()
+	c := operator{t, d, admin}
+	sp, issue := c.newClient(readApplications)
+	c.consent(sp, UserReadAll, 201)
+	token := issue()
+	get := func(path string, status int) map[string]any {
+		t.Helper()
+		return c.call(token, "GET", "/v1.0/users"+path, nil, status)
+	}
+	list := func(filter, options string) []any {
+		t.Helper()
+		return get("?$filter="+url.QueryEscape(filter)+options, 200)["value"].([]any)
+	}
+	address := "user-" + d.user + "@tenant-" + d.TenantID + ".entra.invalid"
+	proxy := func(value string) string { return "proxyAddresses/any(p:p eq '" + value + "')" }
+	same := func(got, want any) {
+		t.Helper()
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	}
+
+	const identity = "$select=id,mail,userPrincipalName,otherMails,proxyAddresses"
+	person := map[string]any{"id": d.user, "mail": address, "userPrincipalName": address, "otherMails": []any{}, "proxyAddresses": []any{"SMTP:" + address}}
+	defaults := map[string]any{"id": d.user, "displayName": userName, "mail": address, "userPrincipalName": address}
+	same(get("/"+d.user+"?"+identity, 200), person)
+	same(get("/"+d.user, 200), defaults)
+	same(get("?$select=proxyAddresses", 200), map[string]any{"value": []any{map[string]any{"proxyAddresses": []any{"SMTP:" + address}}}})
+
+	for _, value := range []string{"smtp:" + address, "SMTP:" + strings.ToUpper(address)} {
+		same(list(proxy(value), ""), []any{defaults})
+		same(list("mail eq 'elsewhere@example.invalid' or "+proxy(value), "&$top=1&"+identity), []any{person})
+	}
+	other, _ := New()
+	for _, value := range []string{address, "smtp:" + strings.Replace(address, d.TenantID, other.TenantID, 1), "smtp:" + strings.Replace(address, d.user, other.user, 1)} {
+		same(list(proxy(value), "&$top=1&"+identity), []any{})
+	}
+	same(list("otherMails/any(m:m eq 'SMTP:"+address+"')", ""), []any{})
+
+	for _, size := range []string{"1", "01", "10", "0999", "999"} {
+		same(get("?$top="+size, 200)["value"], []any{defaults})
+	}
+	refused := map[string]any{"error": map[string]any{"code": "Request_BadRequest", "message": "Directory request refused."}}
+	for _, size := range []string{"", "0", "00", "-1", "1x", "1000", "01000", "1&$top=1"} {
+		same(get("?$top="+size, 400), refused)
+	}
+	for _, filter := range []string{"proxyAddresses/any(a:b eq 'x')", "proxyAddresses eq 'x'", "mail/any(m:m eq 'x')"} {
+		same(get("?$filter="+url.QueryEscape(filter), 400), refused)
+	}
+	same(get("/"+d.user+"?$top=1", 400), refused)
 }
