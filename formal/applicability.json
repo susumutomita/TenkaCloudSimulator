@@ -80,6 +80,13 @@
       "models": []
     },
     {
+      "path": "docs/aws-ivs.md",
+      "sha256": "4f1c6372ff3b2f29c75fa3224079cf70e460bde9d087e245486061655e92d990",
+      "disposition": "documentation",
+      "reason": "Links the official page of every operation and says how CI starts the script. No behavior changes.",
+      "models": []
+    },
+    {
       "path": "docs/aws-license-manager.md",
       "sha256": "6fa7c063a1c057e1167cfd5042da6947662dad8cce7ac2eddf817bbc65beb3de",
       "disposition": "documentation",
@@ -342,6 +349,26 @@
             "VersionStep"
           ],
           "limits": "The finite model checks that a refused or denied membership, job creation or device update changes nothing, that memberships name only live things and a thing belongs to at most the group limit, that a SNAPSHOT job creates executions only for the things it resolved as targets when it was created, that a device changes only the execution of its thing's current incarnation and only along the documented device moves, that a terminal execution keeps its status until it is deleted, that an IN_PROGRESS execution is canceled only with force (by CancelJob or CancelJobExecution), and that every execution change increments its version by one. It abstracts job documents, targets per job, the Region, statusDetails, timestamps, pagination, the HTTP wire, SQLite and the console, and it models authorization only on membership, job creation and device actions; the Go tests, the SDK fixtures, the boto3 script and the console unit tests exercise those."
+        }
+      ]
+    },
+    {
+      "path": "test/e2e/ivs_channels.py",
+      "sha256": "e0ad59236bd68221e4cc3692ce505ecb108e566e867cf14f0f899695af5e6479",
+      "disposition": "modeled",
+      "reason": "The service script also reads the channel, its stream state and a playback key pair in the console and through the API reference. No simulator code changes.",
+      "models": [
+        {
+          "id": "IVSChannelStreamKeys",
+          "properties": [
+            "KeysBelongToChannels",
+            "OneKeyPerChannel",
+            "ReferencedRecordingExists",
+            "RefusalChangesNothing",
+            "OnlyAuthorizedKeysDeleted",
+            "NeverLive"
+          ],
+          "limits": "The finite model checks that keys belong to live channels, at most one key per channel, that a referenced recording configuration exists and cannot be deleted, that refused requests change nothing, that DeleteChannel deletes only the keys it authorized and that no stream is ever live. It abstracts Regions, tags, playback key pairs, playback restriction policies, channel settings validation, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation."
         }
       ]
     },
