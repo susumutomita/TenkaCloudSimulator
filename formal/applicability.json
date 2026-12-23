@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "f1956caf7c9509c5efd16749174992fb90800be6",
+  "base_sha": "9d3922551f1269dce99e4a2413b8c5e4c4ff891e",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "751e9e0929e65f780104ec053889be1ec9d86d2dc2717c7e8a010d086d409037",
+      "sha256": "de6b7cd775db6aa6df889fa0bf70375c7abcfca26a189fb1491579e96ee1848e",
       "disposition": "formal-infrastructure",
       "reason": "Runs three more checks: the Node.js, pkgutil and pydantic_core replacements for the AWS Emulator against the originals. No gate is removed or weakened.",
       "models": []
     },
     {
       "path": "README.md",
-      "sha256": "225dddabbfb88dce2d8d104775b91b1cc2bb38f8e380f732b555af59915181ee",
+      "sha256": "2fe695b3f89c45e1adfaa3ee787c8dc2ccce26fd15946be98fe348f80bdf4c43",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -212,7 +212,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "ae718b4bec907f480c4348f719acb1c57f8431fed83dc3882df9405550a1b1c7",
+      "sha256": "2249b3d9a088835296f78e993ee0f46eb416306ccbb367b8c8b05446d4b15f88",
       "disposition": "documentation",
       "reason": "Documents or validates the delegation policy without changing runtime behavior.",
       "models": []
@@ -452,7 +452,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "37c4d4cc76a9c7ba71cf633c0d165fc630e290b3c289ce9bb10f08decbd31e30",
+      "sha256": "6af98942e9aff38a45cfa62630e0905feeafee7b11fd000fc8f001d2f1544839",
       "disposition": "formal-infrastructure",
       "reason": "Registers the policy admission, stack preparation and federated sign-in models. The models of composite stacks gain calls without an answer, and stack preparation gains the queue that must serve first.",
       "models": []
@@ -2418,7 +2418,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "261dfeb82342c00d7072b04e39dbda4210b6228cdc472593c68a995bdf141303",
+      "sha256": "558703b1a196eef14544584a5bdde09d79208675489d92154dee5af5fa9e597f",
       "disposition": "modeled",
       "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -2437,7 +2437,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "50229aea2d1da49c0dbf666b6fa0c4af1e46f9e9243cf2a165dd99b93fcc54ff",
+      "sha256": "cabe42449939e08f7fa60a1e010b6d1ea2c37eeecb7f9d1b845a9b8167cb38bc",
       "disposition": "formal-infrastructure",
       "reason": "Requires the three models, their invariants and their negative controls.",
       "models": []
@@ -2455,6 +2455,25 @@
       "disposition": "test-support",
       "reason": "Follows the steps of the workflow that the Lambda comparison tests extend.",
       "models": []
+    },
+    {
+      "path": "test/e2e/aws_catalog_console.py",
+      "sha256": "084c6d703176674efe75a4e8d2067d608445f013ea934922204f124fe9129fae",
+      "disposition": "modeled",
+      "reason": "The browser sweep of the catalog expects a count where a list has answered, and only the name of a page that has asked for none. Everything else that it checks is unchanged.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+        }
+      ]
     },
     {
       "path": "test/lambda/node-compat.test.mjs",
@@ -2507,7 +2526,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "a1438e84c1766d35fd7a91f295909dfffc3c0f61ca8a5a8397a98f73d89d64fb",
+      "sha256": "fa0d17b22bb81a29e86ea51a1e624d9f4ad4f4921e0d24e3c79c30dc02010349",
       "disposition": "modeled",
       "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -2526,7 +2545,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "65e2c357f2d6e5dbeaa04b8923211e8744e1da5fccc342217b5a807b821c3fba",
+      "sha256": "9abe39e64788b728c48841b0af477dd43c4762f7f8685f101afc17c6d1bf820b",
       "disposition": "modeled",
       "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -2641,9 +2660,21 @@
     {
       "path": "tools/console/src/request-failure.mjs",
       "sha256": "5cecc0bc06e6c213f16b2d155bc27845caed039887e25bfe4908254a80feb4cc",
-      "disposition": "presentation",
-      "reason": "Adds the HTTP status to the error of a request, so that a page can tell a stack that another request uses from an emulator that does not answer. The message and the code are unchanged.",
-      "models": []
+      "disposition": "modeled",
+      "reason": "Adds the HTTP status to the error of a request, so that a page can tell a stack that still changes from an emulator that does not answer. The message and the code are unchanged.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test them."
+        }
+      ]
     },
     {
       "path": "tools/console/test/emulator-resources.test.mjs",
