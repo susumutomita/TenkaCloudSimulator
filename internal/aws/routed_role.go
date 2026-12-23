@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/xml"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -179,26 +180,35 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			return deny()
 		}
 	}
+	prepared := body
 	if prepares {
 		prepare, done := context.WithTimeout(r.Context(), provisionDeadline)
 		defer done()
-		prepared, err := routes.prepareStack(prepare, caller, sig.region, stack, body)
-		if err != nil {
+		if prepared, err = routes.prepareStack(prepare, caller, sig.region, stack, body); err != nil {
 			cfnError(w, err)
 			return true
-		}
-		if !bytes.Equal(prepared, body) {
-			resp, err := routes.emulator.signed(prepare, caller, sig.region, sig.service, http.MethodPost, "/", nil, prepared)
-			if err != nil {
-				http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
-				return true
-			}
-			w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
-			return routes.relayResponse(w, r, resp, sig, caller, prepared)
 		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), relayDeadline)
 	defer cancel()
+	if sig.service == "cloudformation" && routes.stacks != nil {
+		// A composite stack can have begun since the look above.
+		release, err := routes.stacks.admit(ctx, sig.region, stack)
+		if err != nil {
+			cfnError(w, err)
+			return true
+		}
+		defer release()
+	}
+	if !bytes.Equal(prepared, body) {
+		resp, err := routes.emulator.signed(ctx, caller, sig.region, sig.service, http.MethodPost, "/", nil, prepared)
+		if err != nil {
+			http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
+			return true
+		}
+		w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
+		return routes.relayResponse(w, r, resp, sig, caller, prepared)
+	}
 	ep := url.URL{Scheme: "https", Host: routes.emulator.host, Path: r.URL.Path, RawQuery: r.URL.RawQuery}
 	request, err := http.NewRequestWithContext(ctx, r.Method, ep.String(), bytes.NewReader(body))
 	if err != nil {
@@ -252,13 +262,14 @@ func (rs *routedStacks) reserved(ctx context.Context, service, region string, bo
 		if err != nil {
 			return true, nil
 		}
-		release, err := rs.mu.read(ctx)
+		release, err := rs.admit(ctx, region, fields)
+		if errors.Is(err, errStackReserved) {
+			return true, nil
+		}
 		if err != nil {
 			return false, err
 		}
-		defer release()
-		p, err := rs.lookup(region, fields.Get("StackName"), fields.Get("ChangeSetName"))
-		return err != nil || p != nil || rs.partialRead(region, fields), nil
+		release()
 	case "wafv2":
 		return rs.edge, nil
 	}

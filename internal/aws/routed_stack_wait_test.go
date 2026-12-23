@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
 // slowStacks is a backend whose stack stays in progress until a test sets its
@@ -327,6 +329,100 @@ func TestAnIDShowsNoUnfinishedStack(t *testing.T) {
 	withheld("after a failed deletion")
 }
 
+// The router looks at a request, and the backend answers it later. A composite stack
+// that begins in between would be in the answer, without the part of Tenka.
+func TestNoCompositeStackBeginsDuringAnEarlierQuestion(t *testing.T) {
+	for _, role := range []bool{false, true} {
+		backend, emulator := slowEmulator(t)
+		routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true}, emulator: emulator, stacks: &routedStacks{edge: true, plans: map[string]*routedPlan{}}}
+		asRole := roleCaller(t, routes)
+		arrived, free, answers := make(chan string, 8), make(chan struct{}), make(chan *httptest.ResponseRecorder, 2)
+		release := sync.OnceFunc(func() { close(free) })
+		t.Cleanup(release)
+		backend.during = func(operation string) {
+			arrived <- operation
+			if operation == "DescribeStacks" {
+				<-free
+			}
+		}
+		operator := func(body string) {
+			w := httptest.NewRecorder()
+			routes.Forward(w, operatorRequest(t.Context(), "cloudformation", "", body))
+			answers <- w
+		}
+		const every = "Action=DescribeStacks&Version=2010-05-15"
+		if role {
+			go func() { answers <- asRole(t.Context(), "cloudformation", "", every) }()
+		} else {
+			go operator(every)
+		}
+		if got := soon(t, "the question", arrived); got != "DescribeStacks" {
+			t.Fatal(got)
+		}
+		change := url.Values{"Action": {"CreateChangeSet"}, "Version": {"2010-05-15"}, "StackName": {"Survey"}, "ChangeSetName": {"Provision"}, "ChangeSetType": {"CREATE"}, "TemplateBody": {edgeTemplate}}
+		go operator(change.Encode())
+		select {
+		case operation := <-arrived:
+			t.Errorf("a role %v: %s reached the backend during an earlier question", role, operation)
+		case <-time.After(50 * time.Millisecond):
+		}
+		release()
+		for range 2 {
+			if w := soon(t, "an answer", answers); w.Code != http.StatusOK {
+				t.Errorf("a role %v: %d %s", role, w.Code, w.Body)
+			}
+		}
+		if backend.called("CreateChangeSet") != 1 || len(routes.stacks.plans) != 1 {
+			t.Errorf("a role %v: calls %v", role, backend.calls)
+		}
+	}
+}
+
+// Tenka reads the template of a request before it sends the request. If a composite
+// stack with the same name begins meanwhile, the request does not reach its part in
+// the backend.
+func TestARequestForAStackThatBeganDuringItsPreparationIsNotSent(t *testing.T) {
+	for _, begins := range []bool{false, true} {
+		for _, types := range [][]string{nil, provision.Types} {
+			for _, role := range []bool{false, true} {
+				f := newFakeEmulator(t)
+				f.template, f.state = testTemplate(testPool), "UPDATE_COMPLETE"
+				f.objects["/templates/t.json"] = testTemplate(testPool)
+				routes := compositeRoutes(t, f, types)
+				gate := func() func() {
+					short, stop := context.WithTimeout(t.Context(), 5*time.Second)
+					defer stop()
+					release, err := routes.stacks.mu.write(short)
+					if err != nil {
+						t.Errorf("a role %v, types %v: the request keeps its place: %v", role, types, err)
+						return func() {}
+					}
+					return release
+				}
+				f.more = func(_ http.ResponseWriter, _ *http.Request, operation string, _ url.Values, _ []byte) bool {
+					if begins && operation == "GET /templates/t.json" {
+						release := gate()
+						routes.stacks.plans["new"] = &routedPlan{region: "us-east-1", name: "s", id: "new"}
+						release()
+					}
+					return false
+				}
+				form := url.Values{"Action": {"UpdateStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}, "TemplateURL": {"https://s3.us-east-1.amazonaws.com/templates/t.json"}}
+				var w *httptest.ResponseRecorder
+				if role {
+					w = roleCaller(t, routes)(t.Context(), "cloudformation", "", form.Encode())
+				} else {
+					w = operatorCall(t, routes, form)
+				}
+				if sent := f.called("UpdateStack") != 0; sent == begins || (w.Code == http.StatusOK) == begins || begins && !strings.Contains(w.Body.String(), "<Code>Throttling</Code>") {
+					t.Errorf("begins %v, a role %v, types %v: %d %s, calls %v", begins, role, types, w.Code, w.Body, f.calls)
+				}
+				gate()()
+			}
+		}
+	}
+}
+
 // blockedClient does not read its answer until free is closed.
 type blockedClient struct {
 	*httptest.ResponseRecorder
@@ -356,6 +452,8 @@ func TestASlowClientHoldsNobodyUp(t *testing.T) {
 		"a pool":                        {false, "cognito-idp", "GetUserPoolMfaConfig", `{"UserPoolId":"us-east-1_Other"}`, 200},
 		"a pool for a role":             {true, "cognito-idp", "GetUserPoolMfaConfig", `{"UserPoolId":"us-east-1_Other"}`, 200},
 		"a pool of an unfinished stack": {false, "cognito-idp", "CreateUserPoolClient", `{"UserPoolId":"us-east-1_Fenced"}`, 409},
+		"another stack for a role":      {true, "cloudformation", "", cfnFields("DescribeStacks", "Other").Encode(), 200},
+		"another stack":                 {false, "cloudformation", "", cfnFields("DescribeStackEvents", "Other").Encode(), 200},
 		"a composite stack":             {false, "cloudformation", "", cfnFields("DescribeStacks", "Survey").Encode(), 200},
 		"every stack":                   {false, "cloudformation", "", "Action=DescribeStacks&Version=2010-05-15", 400},
 		"a refused change":              {false, "cloudformation", "", cfnFields("UpdateStack", "Survey").Encode(), 501},

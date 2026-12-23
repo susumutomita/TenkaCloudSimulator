@@ -141,6 +141,26 @@ func (rs *routedStacks) partialRead(region string, fields url.Values) bool {
 	return false
 }
 
+// errStackReserved is the answer to a request for a composite stack from somebody who
+// may not send it to the backend as it is.
+var errStackReserved = ssmFailure{"Throttling", "Tenka makes a part of this stack, or of one in this list. Retry later."}
+
+// admit lets a request that is about no composite stack go to the backend as it is. No
+// such stack can begin before release: the backend could already show it, without the
+// part of Tenka. So the caller releases only after it has read the whole answer.
+func (rs *routedStacks) admit(ctx context.Context, region string, fields url.Values) (release func(), err error) {
+	release, err = rs.mu.read(ctx)
+	if err != nil {
+		return nil, ssmFailure{"Throttling", "A change of a composite stack did not finish in time. Retry later."}
+	}
+	p, err := rs.lookup(region, fields.Get("StackName"), fields.Get("ChangeSetName"))
+	if err != nil || p != nil || rs.partialRead(region, fields) {
+		release()
+		return nil, errStackReserved
+	}
+	return release, nil
+}
+
 func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *localEmulator, region string, body []byte) bool {
 	reject := func(message string) bool { cfnError(w, ssmFailure{"ValidationError", message}); return true }
 	fields, err := stackForm(body)
