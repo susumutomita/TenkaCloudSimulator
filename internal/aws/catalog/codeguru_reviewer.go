@@ -440,7 +440,7 @@ var cgrRules = []cgrRule{
 	{"python-mutable-default", "Mutable default argument", ".py", "CodeQuality", "PythonBestPractices", "Medium",
 		"All calls share this default list or dictionary. Use None and create the value inside the function.",
 		// The default must end its parameter, inside the parentheses of the parameter list.
-		regexp.MustCompile(`^\s*(?:async\s+)?def\s+\w+\s*\((?:[^()]|\([^()]*\))*(?:[^()=!<>:]|\([^()]*\))=\s*(?:\[\s*\]|\{\s*\})\s*(?:[,)]|$)`)},
+		regexp.MustCompile(`^\s*(?:async\s+)?def\s+\w+\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*(?:[^()=!<>:]|\((?:[^()]|\([^()]*\))*\))=\s*(?:\[\s*\]|\{\s*\})\s*(?:[,)]|$)`)},
 	{"java-runtime-exec", "Command run by Runtime.exec", ".java", "Security", "SecurityIssues", "High",
 		"Runtime.exec starts an operating system command. Use ProcessBuilder with a fixed program and separate arguments.",
 		regexp.MustCompile(`\bgetRuntime\s*\(\s*\)\s*\.\s*exec\s*\(`)},

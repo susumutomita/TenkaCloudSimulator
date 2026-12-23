@@ -6,7 +6,7 @@ Names, members, errors and states come from the botocore 1.41.6 model that the c
 
 | Operation | IAM action, resource | Local behaviour |
 | --- | --- | --- |
-| Create, Get, List, Update and Delete RequesterGateway(s) and ResponderGateway(s) | the action of the same name, the gateway | Configuration, ACTIVE at once. Get counts the links of the gateway when it is read. A gateway that still has links cannot be deleted (`ValidationException`; the operations model no conflict error). |
+| Create, Get, List, Update and Delete RequesterGateway(s) and ResponderGateway(s) | the action of the same name, the gateway | Configuration, ACTIVE at once. Get counts the links of the gateway when it is read. A gateway that still has links cannot be deleted (`ValidationException`; the pinned botocore model has no conflict error for these operations, while the current AWS reference lists `ConflictException`). |
 | [CreateLink](https://docs.aws.amazon.com/rtb-fabric/latest/api/API_CreateLink.html) | `rtbfabric:CreateLink`, `*` | A requester gateway requests a link to a responder gateway: `REQUESTED` on both sides. |
 | [AcceptLink](https://docs.aws.amazon.com/rtb-fabric/latest/api/API_AcceptLink.html) | `rtbfabric:AcceptLink`, the link | Only for the responder gateway and a `REQUESTED` link: `ACTIVE` on both sides at once. |
 | [RejectLink](https://docs.aws.amazon.com/rtb-fabric/latest/api/API_RejectLink.html) | `rtbfabric:RejectLink`, the link | As AcceptLink: `REJECTED` on both sides. |
@@ -32,11 +32,11 @@ curl -i -X POST -H "X-Simulator-Token: $TOKEN" -H "X-Simulator-Service: rtbfabri
   http://127.0.0.1:$PORT/_rtbfabric/us-east-1/<requester gateway ID>/link/<link ID>/openrtb
 ```
 
-This stands for the URL `https://{gateway ID}.{account}.gateway.rtbfabric.{Region}.amazonaws.com/link/{link ID}`, which exists only inside the VPC of the requester gateway. What follows the link ID, and the query, go to the responder. The local access token is required; no IAM action is evaluated, because the authorization reference has none for bid requests.
+This stands for the URL `https://{gateway ID}.{account}.gateway.rtbfabric.{Region}.amazonaws.com/link/{link ID}`, which exists only inside the VPC of the requester gateway. What follows the link ID, and the query, go to the responder. For another Region than `us-east-1`, also send it as `X-Simulator-Region`; a Region that differs from the path answers 404. The local access token is required; no IAM action is evaluated, because the authorization reference has none for bid requests.
 
 **Which responder is called.** The API lets a responder gateway name a domain name and port, an Auto Scaling group or EKS endpoints. It has no Lambda target. The simulator can call one of these: a `domainName` that is the DNS name of a local [Application Load Balancer](elb.md) (`<name>-<number>.<Region>.elb.simulator.invalid`) of the same Region, with `protocol` HTTP and the `port` of one of its listeners. The load balancer answers with its fixed response or with its registered Lambda function. The link must have been created with `httpResponderAllowed: true`, which defaults to false here.
 
-**Latency limit.** "RTB Fabric waits up to 1.5 seconds for a responder to answer a forwarded request." The simulator stops the responder's Lambda function 1,500 ms after it received the event and answers 408; a request body that takes longer than 1,500 ms to arrive also gets 408. The start of the Python interpreter, which the simulator repeats for every call and which can take most of a second, is its own overhead and is not counted: a whole request can therefore take longer than the limit. `X-Simulator-RTB-Latency-Limit-Ms` states the limit. The limit is not adjustable: the pinned API version has no `timeoutInMillis`.
+**Latency limit.** "RTB Fabric waits up to 1.5 seconds for a responder to answer a forwarded request." The simulator stops the responder's Lambda function 1,500 ms after it received the event and answers 408; a request body that takes longer than 1,500 ms to arrive also gets 408. The start of the Python interpreter, which the simulator repeats for every call and which can take most of a second, is its own overhead and is not counted, nor is the wait for one of the two local function slots: a whole request can therefore take longer than the limit. `X-Simulator-RTB-Latency-Limit-Ms` states the limit. The limit is not adjustable: the pinned API version has no `timeoutInMillis`.
 
 | Answer | `x-amz-response-source` | When |
 | --- | --- | --- |

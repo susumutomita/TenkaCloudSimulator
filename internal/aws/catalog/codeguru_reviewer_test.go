@@ -137,6 +137,7 @@ func TestCodeGuruReviewerReviewsABranchOfAnAssociatedRepository(t *testing.T) {
 
 	for _, line := range []struct{ language, text, want string }{
 		{".py", "def reset(self): self.items = []", ""},
+		{".py", "def f(a=Depends(get(x)), b={}):", "python-mutable-default"},
 		{".py", "def same(a): return a == []", ""},
 		{".py", "def same(a, b=c == []): pass", ""},
 		{".py", "def add(x: Dict[str, int], at=(1, 2), seen = { }): pass", "python-mutable-default"},
