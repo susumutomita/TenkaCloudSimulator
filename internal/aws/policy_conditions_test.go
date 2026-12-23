@@ -136,6 +136,7 @@ func TestAStackChangeSettlesTheConditionsOfItsPolicies(t *testing.T) {
 		key     = "Resources:\n  Key: {Type: AWS::KMS::Key, Properties: {Tags: [{Key: team, Value: books}]}}\n"
 		shelves = "  Books: {Type: AWS::DynamoDB::Table, Properties: {Tags: [{Key: team, Value: books}]}}\n" +
 			"  Journal: {Type: AWS::Logs::LogGroup, Properties: {Tags: [{Key: team, Value: books}]}}\n  Bus: {Type: AWS::Events::EventBus, Properties: {Tags: [{Key: team, Value: books}]}}\n"
+		home      = `"Condition":{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`
 		forwarded = `"Condition":{"Bool":{"aws:ViaAWSService":"true"}}`
 		variable  = `"Resource":"arn:aws:logs:*:*:log-group:/${aws:PrincipalTag/team}/audit*"`
 		twoPools  = `
@@ -214,7 +215,7 @@ Resources:
 			[]string{`Allow Resource "arn:aws:logs:us-east-1:000000000000:log-group:*": logs:CreateLogGroup logs:TagLogGroup logs:TagResource`}},
 		"part of a verb": {"", libraryTemplate, []string{
 			statement("Allow", `["logs:De*","logs:Crea*","logs:Add*","logs:*Group","logs:Filter*","logs:Put*"]`, logs+`,`+existing)},
-			[]string{`Allow Resource "arn:aws:logs:us-east-1:000000000000:log-group:*": logs:DeleteDataProtectionPolicy logs:DeleteLogGroup logs:DeleteRetentionPolicy logs:ListTagsLogGroup`}},
+			[]string{`Allow Resource "arn:aws:logs:us-east-1:000000000000:log-group:*": logs:DeleteDataProtectionPolicy logs:DeleteLogGroup logs:DeleteRetentionPolicy logs:ListTagsLogGroup logs:PutBearerTokenAuthentication logs:PutDataProtectionPolicy logs:PutLogGroupDeletionProtection logs:PutRetentionPolicy`}},
 		"every action": {"", journal, []string{
 			statement("Allow", `"*"`, `"Resource":"*","Condition":{"Bool":{"aws:ViaAWSService":"true"},"Null":{"aws:RequestTag/team":"false","aws:ResourceTag/team":"true","cognito-idp:Key":"true"}}`)},
 			[]string{`Allow Resource "*": logs:CreateLogGroup logs:TagLogGroup logs:TagResource`}},
@@ -435,6 +436,69 @@ Resources:
 		"a table in several Regions": {"", "Resources: {Films: {Type: AWS::DynamoDB::GlobalTable}, Journal: {Type: AWS::Logs::LogGroup}}", []string{
 			statement("Allow", `["dynamodb:CreateTable","logs:CreateLogGroup"]`, `"Resource":"*","Condition":{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`)},
 			[]string{`Allow Resource "*": logs:CreateLogGroup`}},
+		"a permission for all resources but those that a variable names": {"Resources:\n" + shelves, "", []string{
+			statement("Allow", `"logs:DeleteLogGroup"`, `"NotResource":"arn:aws:logs:*:*:log-group:/${aws:ResourceTag/team}/*",`+existing)}, nil},
+		"a permission for the resources that a variable names": {"Resources:\n" + shelves, "", []string{
+			statement("Allow", `"logs:DeleteLogGroup"`, `"Resource":"arn:aws:logs:*:*:log-group:/${aws:ResourceTag/team}/*",`+existing)},
+			[]string{`Allow Resource "arn:aws:logs:*:*:log-group:/${aws:ResourceTag/team}/*": logs:DeleteLogGroup`}},
+		"a subscription in another Region": {"", "Resources: {Reader: {Type: AWS::SNS::Subscription, Properties: {Region: eu-west-1}}, Journal: {Type: AWS::Logs::LogGroup}}", []string{
+			statement("Allow", `["sns:Subscribe","logs:CreateLogGroup"]`, `"Resource":"*",`+home)},
+			[]string{`Allow Resource "*": logs:CreateLogGroup`}},
+		"a subscription in this Region": {"", "Resources: {Reader: {Type: AWS::SNS::Subscription, Properties: {Region: !Ref AWS::Region}}}", []string{
+			statement("Allow", `"sns:Subscribe"`, `"Resource":"*",`+home)},
+			[]string{`Allow Resource "*": sns:Subscribe`}},
+		"a peer in another Region": {"", "Resources: {Bridge: {Type: AWS::EC2::VPCPeeringConnection, Properties: {PeerRegion: eu-west-1}}}", []string{
+			statement("Allow", `"ec2:*"`, `"Resource":"*",`+home)}, nil},
+		"backups and their secret in another Region": {"", vault + "  Shelf: {Type: AWS::RDS::DBInstance, Properties: {ManageMasterUserPassword: true, AutomaticBackupReplicationRegion: eu-west-1}}\n", []string{
+			statement("Allow", `["rds:*","secretsmanager:CreateSecret"]`, `"Resource":"*",`+home)}, nil},
+		"a key in another Region": {"", key + "  Safe: {Type: AWS::SecretsManager::Secret, Properties: {ReplicaRegions: [{Region: eu-west-1, KmsKeyId: alias/films}]}}\n", []string{
+			statement("Allow", `"kms:DescribeKey"`, `"Resource":"*",`+home)}, nil},
+		"a copy without a key in another Region": {"", key + "  Safe: {Type: AWS::SecretsManager::Secret, Properties: {ReplicaRegions: [{Region: eu-west-1}]}}\n", []string{
+			statement("Allow", `["kms:DescribeKey","secretsmanager:CreateSecret"]`, `"Resource":"*",`+home)},
+			[]string{`Allow Resource "*": kms:DescribeKey`}},
+		"a function that names another Region": {"", key + "  News: {Type: AWS::SNS::Topic, Properties: {KmsMasterKeyId: alias/films}}\n  Print: {Type: AWS::Lambda::Function, Properties: {Environment: {Variables: {REGION: eu-west-1}}}}\n  Own: {Type: 'Custom::Text', Properties: {Region: eu-west-1}}\n", []string{
+			statement("Allow", `"kms:DescribeKey"`, `"Resource":"*",`+home)},
+			[]string{`Allow Resource "*": kms:DescribeKey`}},
+		"a record for viewers in another Region": {"", "Resources: {Sign: {Type: AWS::Route53::RecordSet, Properties: {Region: eu-west-1}}}", []string{
+			statement("Allow", `"route53:ChangeResourceRecordSets"`, `"Resource":"*",`+home)},
+			[]string{`Allow Resource "*": route53:ChangeResourceRecordSets`}},
+		"an access point of a foreign file system": {"", "Resources: {Door: {Type: AWS::S3Files::AccessPoint, Properties: {FileSystemId: films, Tags: [{Key: team, Value: books}]}}}", []string{
+			statement("Allow", `["s3files:CreateAccessPoint","s3files:DeleteAccessPoint"]`, `"Resource":"*","Condition":{"Null":{"aws:ResourceTag/locked":"true"}}`)},
+			[]string{`Allow Resource "*": s3files:DeleteAccessPoint`}},
+		"log events for a foreign destination": {"", "Resources:\n" + shelves + "  Copy: {Type: AWS::Logs::SubscriptionFilter, Properties: {LogGroupName: !Ref Journal, DestinationArn: 'arn:aws:logs:us-east-1:111111111111:destination:films'}}\n", []string{
+			statement("Allow", `["logs:PutSubscriptionFilter","logs:DeleteSubscriptionFilter"]`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": logs:DeleteSubscriptionFilter`}},
+		"such a destination in the present template": {"Resources:\n" + shelves + "  Copy: {Type: AWS::Logs::SubscriptionFilter, Properties: {LogGroupName: !Ref Journal, DestinationArn: 'arn:aws:logs:us-east-1:111111111111:destination:films'}}\n",
+			"Resources:\n" + shelves + "  Copy: {Type: AWS::Logs::SubscriptionFilter, Properties: {LogGroupName: !Ref Journal, DestinationArn: 'arn:aws:lambda:us-east-1:000000000000:function:films'}}\n", []string{
+				statement("Allow", `"logs:PutSubscriptionFilter"`, `"Resource":"*",`+existing)}, nil},
+		"log events for a function": {"", "Resources:\n" + shelves + "  Print: {Type: AWS::Lambda::Function}\n  Copy: {Type: AWS::Logs::SubscriptionFilter, Properties: {LogGroupName: !Ref Journal, DestinationArn: !GetAtt Print.Arn}}\n", []string{
+			statement("Allow", `"logs:PutSubscriptionFilter"`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": logs:PutSubscriptionFilter`}},
+		"settings of a new log group": {"", "Resources:\n" + shelves, []string{
+			statement("Allow", `"logs:CreateLogGroup"`, `"Resource":"*",`+tagged), statement("Allow", `["logs:PutRetentionPolicy","kms:PutKeyPolicy"]`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": logs:CreateLogGroup logs:PutRetentionPolicy`}},
+		"settings by the tags of the request": {"", "Resources:\n" + shelves, []string{
+			statement("Allow", `"logs:PutRetentionPolicy"`, `"Resource":"*",`+tagged)}, nil},
+		"a new alarm with a tag": {"", books, []string{
+			statement("Allow", `"cloudwatch:PutMetricAlarm"`, `"Resource":"*",`+tagged)},
+			[]string{`Allow Resource "*": cloudwatch:PutMetricAlarm`}},
+		"a change of an alarm with a tag": {books, books, []string{
+			statement("Allow", `"cloudwatch:PutMetricAlarm"`, `"Resource":"*",`+tagged)}, nil},
+		"a change of an alarm that can replace it": {books, books, []string{
+			statement("Allow", `"cloudwatch:PutMetricAlarm"`, `"Resource":"*",`+existing)}, nil},
+		"a change of an alarm by both tags": {books, books, []string{
+			statement("Allow", `"cloudwatch:PutMetricAlarm"`, `"Resource":"*",`+tagged), statement("Allow", `"cloudwatch:PutMetricAlarm"`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": cloudwatch:PutMetricAlarm`}},
+		"a key of a foreign cluster": {"", key + "  Room: {Type: AWS::EKS::Cluster, Properties: {EncryptionConfig: [{Provider: {KeyArn: alias/films}}]}}\n", []string{
+			statement("Allow", `["kms:DescribeKey","kms:EnableKeyRotation"]`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": kms:EnableKeyRotation`}},
+		"an image that a parameter names": {"", "Resources: {Safe: {Type: AWS::SSM::Parameter, Properties: {Tags: {team: books}}}, Desk: {Type: AWS::EC2::Instance, Properties: {ImageId: 'resolve:ssm:/films/image'}}}", []string{
+			statement("Allow", `["ssm:GetParameters","ssm:DeleteParameter"]`, `"Resource":"*",`+existing)},
+			[]string{`Allow Resource "*": ssm:DeleteParameter`}},
+		"a parameter that another service reads": {"", "Resources: {Safe: {Type: AWS::SSM::Parameter, Properties: {Tags: {team: books}}}, Press: {Type: AWS::ImageBuilder::DistributionConfiguration}}", []string{
+			statement("Allow", `"ssm:GetParameter"`, `"Resource":"*",`+existing)}, nil},
+		"a role in a list of options": {"", "Resources: {Print: {Type: AWS::Lambda::Function, Properties: {Role: r}}, Room: {Type: AWS::ElasticBeanstalk::Environment, Properties: {OptionSettings: [{OptionName: IamInstanceProfile, Value: films}]}}}", []string{
+			statement("Allow", `"iam:PassRole"`, `"Resource":"*","Condition":{"StringEquals":{"iam:PassedToService":"lambda.amazonaws.com"}}`)}, nil},
 		"a stack without pools": {"", journal, []string{
 			statement("Allow", `"cognito-idp:*"`, `"Resource":"arn:aws:cognito-idp:us-east-1:000000000000:userpool/*"`)}, nil},
 	} {

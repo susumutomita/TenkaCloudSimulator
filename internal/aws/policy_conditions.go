@@ -190,6 +190,7 @@ const (
 	tags    requestKind = "tag"    // of a new resource, or of one that exists
 	untags  requestKind = "untag"
 	uses    requestKind = "use"    // of a resource that has its tags
+	changes requestKind = "change" // the same, but not of a new resource
 	updates requestKind = "update" // of such a resource, with its new tags
 	reads   requestKind = "read"   // of a resource that can belong to anybody
 	passes  requestKind = "pass"
@@ -360,14 +361,25 @@ func (s *serviceViews) describes(one operations) bool {
 	return slices.ContainsFunc(slices.Collect(maps.Keys(s.described)), func(action string) bool { return strings.EqualFold(action, one.pattern) })
 }
 
+// taggingPuts are the operations with this verb that create a resource with
+// tags. Any other one needs a resource that exists and has no tags in its request.
+var taggingPuts = []string{"PutCompositeAlarm", "PutMetricAlarm", "PutParameter"}
+
 // describe adds the operations of a list.
 func (s *serviceViews) describe(service, names string, kinds ...requestKind) {
 	for _, name := range strings.Fields(names) {
-		s.described[service+":"+name] = kinds
-		if len(kinds) == 0 {
+		found := kinds
+		switch {
+		case len(kinds) != 0:
+		case slices.Contains(taggingPuts, name):
+			found = []requestKind{creates, updates, changes}
+		case startsWith(name, "Put"):
+			found = []requestKind{uses}
+		default:
 			verb, _ := operationsOf(name)
-			s.described[service+":"+name] = verb[0].kinds
+			found = verb[0].kinds
 		}
+		s.described[service+":"+name] = found
 	}
 }
 
@@ -411,7 +423,8 @@ func (s *serviceViews) add(kind requestKind, view requestView) {
 // sameCreation names the type with the same operation to create a resource.
 var sameCreation = map[string]string{"AWS::DynamoDB::GlobalTable": "Table", "AWS::ECR::RepositoryCreationTemplate": "Repository", "AWS::KMS::ReplicaKey": "Key"}
 
-// severalRegions are types whose requests go to more than one Region.
+// severalRegions are types whose requests go to more than one Region even if no
+// property names another one.
 var severalRegions = []string{"AWS::DynamoDB::GlobalTable", "AWS::KMS::ReplicaKey"}
 
 // stackViews lists the requests for a stack that has the resources of present
@@ -423,13 +436,22 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 	delete(caller, "aws:currenttime")
 	delete(caller, "aws:epochtime")
 	senders, distributed, asked := []string{cloudFormationService}, map[string]bool{}, map[string]bool{}
+	abroad, foreignKey := false, false
 	for _, subject := range slices.Concat(present, next) {
 		name := serviceOfType(subject.Type)
 		if sender := name + ".amazonaws.com"; name != "" && !slices.Contains(senders, sender) {
 			senders = append(senders, sender)
 		}
-		distributed[name] = distributed[name] || slices.Contains(severalRegions, subject.Type)
+		regional := name != "" && globalServices[name] == "" && !slices.Contains(informedServices, name)
+		if regional && (subject.Elsewhere || slices.Contains(severalRegions, subject.Type)) {
+			abroad = true
+			for _, service := range slices.Concat(subject.Asks, []string{name}) {
+				distributed[service] = true
+			}
+		}
+		foreignKey = foreignKey || subject.Reads == "kms"
 	}
+	distributed["kms"] = distributed["kms"] || abroad && foreignKey // The key can be in the other Region.
 	about := func(service string) requestView {
 		view := requestView{entries: maps.Clone(caller)}
 		if region := globalServices[service]; region != "" {
@@ -492,6 +514,12 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 			service(name).describe(name, describedOperations[subject.Type])
 		}
 	}
+	for _, subject := range slices.Concat(present, next) {
+		for _, operation := range subject.Further {
+			name := serviceOfType(subject.Type)
+			delete(service(name).described, name+":"+operation)
+		}
+	}
 	for _, subject := range next {
 		if subject.PassedTo != "" {
 			view := requestView{maps.Clone(caller), []string{resourceTag}}
@@ -541,6 +569,7 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 		}
 		for _, view := range owned(base, present, subject) {
 			s.add(uses, view)
+			s.add(changes, view)
 			untag(view)
 		}
 		later, stays := find(next, subject.ID)
@@ -555,8 +584,9 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 				s.add(tags, view)
 			}
 		}
-		if !later.Tags.Equal(subject.Tags) {
-			for _, view := range owned(base, next, later) {
+		for _, view := range owned(base, next, later) {
+			s.add(changes, view)
+			if !later.Tags.Equal(subject.Tags) {
 				untag(view)
 			}
 		}
@@ -568,7 +598,7 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 		s.describe(name, untaggedOperations[name], tagless)
 		kinds := []requestKind{others}
 		if asked[name] {
-			kinds = append(slices.Collect(maps.Keys(s.kinds)), others, creates, tags, untags, uses, updates, reads)
+			kinds = append(slices.Collect(maps.Keys(s.kinds)), others, creates, tags, untags, uses, changes, updates, reads)
 		}
 		for _, view := range forwarded(name) {
 			s.add(tagless, view)
@@ -641,8 +671,9 @@ func (s *serviceViews) settle(service string, statements []roleStatement, grante
 			return false, err
 		}
 		for k, i := range asked {
-			// Nobody knows which resources a variable in a Deny names.
-			if !holds[k] || statements[i].allow || len(statements[i].variables) == 0 {
+			// Nobody knows which resources a variable names. Without its value, the
+			// emulator finds none. Only for an Allow with Resource, that gives less.
+			if !holds[k] || len(statements[i].variables) == 0 || statements[i].allow && statements[i].field == "Resource" {
 				applies[i][j] = holds[k]
 			}
 		}

@@ -3,6 +3,7 @@ package provision
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -52,6 +53,9 @@ Resources:
   Visitor: {Type: AWS::EC2::Instance, Properties: {IamInstanceProfile: p}}
   Guests: {Type: AWS::EC2::LaunchTemplate, Properties: {LaunchTemplateData: {IamInstanceProfile: {Arn: p}}}}
   Gate: {Type: AWS::ApiGateway::Method, Properties: {Integration: {Credentials: r}}}
+  Room: {Type: AWS::ElasticBeanstalk::Environment}
+  Remote: {Type: AWS::ApiGateway::RestApi, Properties: {BodyS3Location: {Bucket: b}}}
+  Local: {Type: AWS::ApiGateway::RestApi}
   Own: {Type: 'Custom::Thing', Properties: {Role: r}}
   Other: {Type: AWS::CloudFormation::CustomResource, Properties: {Role: r}}
 `
@@ -105,6 +109,9 @@ Resources:
 		"Visitor":   `"AWS::EC2::Instance","Tags":` + none + `,"Parents":null,"PassedTo":"ec2.amazonaws.com"`,
 		"Guests":    `"AWS::EC2::LaunchTemplate","Tags":` + none + `,"Parents":null,"PassedTo":"unknown"`,
 		"Gate":      `"AWS::ApiGateway::Method","Tags":` + none + `,"Parents":null,"PassedTo":"unknown"`,
+		"Room":      `"AWS::ElasticBeanstalk::Environment","Tags":` + none + `,"Parents":null,"PassedTo":"unknown"`,
+		"Remote":    `"AWS::ApiGateway::RestApi","Tags":` + none + `,"Parents":null,"PassedTo":"unknown"`,
+		"Local":     `"AWS::ApiGateway::RestApi","Tags":` + none + `,"Parents":null,"PassedTo":""`,
 		"Own":       `"Custom::Thing","Tags":` + none + `,"Parents":null,"PassedTo":""`,
 		"Other":     `"AWS::CloudFormation::CustomResource","Tags":` + none + `,"Parents":null,"PassedTo":""`,
 	}
@@ -174,6 +181,17 @@ func TestATemplateTellsWhichServicesItAsksForValues(t *testing.T) {
 		"no key":                             {beside("AWS::KMS::Key", keyed(`{"Ref":"AWS::NoValue"}`)), "", nil, ""},
 		"a key in the request":               {template(keyed(`{"Ref":"Key"}`), ``), "films", nil, "kms"},
 		"one of two keys":                    {beside("AWS::KMS::Key", keyed(`{"Fn::If":["Own",{"Ref":"B"},"films"]}`)), "", nil, "kms"},
+		"a key by its ARN":                   {beside("AWS::KMS::Key", `{"Provider":{"KeyArn":"films"}}`), "", nil, "kms"},
+		"a key by its ID":                    {beside("AWS::KMS::Key", `{"EncryptionConfig":{"KeyId":"films"}}`), "", nil, "kms"},
+		"a key for a usage plan":             {strings.Replace(template(`"a"`, ``), `"AWS::Logs::LogGroup","Properties":{`, `"AWS::ApiGateway::UsagePlanKey","Properties":{"KeyId":"films",`, 1), "", nil, ""},
+		"a key that no property names":       {beside("AWS::Route53::DNSSEC", `"a"`), "", nil, "kms"},
+		"the domain of a foreign pool":       {beside("AWS::Cognito::UserPoolDomain", `"a"`), "", nil, "kms"},
+		"the domain of a pool of the stack":  {strings.Replace(beside("AWS::Cognito::UserPool", `"a"`), `"AWS::Logs::LogGroup","Properties":{`, `"AWS::Cognito::UserPoolDomain","Properties":{"UserPoolId":{"Ref":"B"},`, 1), "", nil, ""},
+		"an image":                           {template(`"resolve:ssm:/films/image:1"`, ``), "", nil, "ssm"},
+		"an image in the request":            {template(`{"Ref":"Key"}`, ``), "resolve:ssm:/films/image", nil, "ssm"},
+		"an image in parts":                  {template(`{"Fn::Join":["",["reso","lve:ssm:/films"]]}`, ``), "", nil, "ssm"},
+		"an image that a function names":     {template(`{"Fn::Join":["",["resolve:",{"Fn::GetAtt":["A","Arn"]}]]}`, ``), "", nil, both},
+		"a text about an image":              {template(`"cannot resolve: ssm"`, ``), "", nil, ""},
 		"a policy about a key":               {template(`{"Condition":{"StringEquals":{"kms:ViaService":"films"}},"KmsEnabled":true,"KmsSettings":{"a":["b"]}}`, ``), "", nil, ""},
 		"the name of a resource":             {beside("AWS::SQS::Queue", `{"Fn::Sub":["${B}-${AWS::StackName}-${x}",{"x":{"Fn::Select":[0,{"Fn::GetAZs":""}]}}]}`), "", nil, ""},
 	} {
@@ -197,6 +215,92 @@ func TestATemplateTellsWhichServicesItAsksForValues(t *testing.T) {
 		}
 		if strings.Join(got, " ") != test.want {
 			t.Errorf("%s: got %q, want %q", name, got, test.want)
+		}
+	}
+}
+
+func TestATemplateTellsWhichServicesAskOthers(t *testing.T) {
+	for resource, want := range map[string]string{
+		`"AWS::DataZone::ProjectProfile"`:                   "ssm",
+		`"AWS::DevOpsGuru::LogAnomalyDetectionIntegration"`: "logs",
+		`"AWS::ImageBuilder::DistributionConfiguration"`:    "ecr ssm",
+		`"AWS::RUM::AppMonitor"`:                            "cognito-identity dynamodb logs",
+		`"AWS::RDS::DBInstance"`:                            "",
+		`"AWS::RDS::DBInstance","Properties":{"Rules":[{"ManageMasterUserPassword":true}]}`: "secretsmanager",
+	} {
+		parsed, err := Parse([]byte(`{"Resources":{"A":{"Type":`+resource+`}}}`), "us-east-1")
+		if err != nil {
+			t.Fatal(resource, err)
+		}
+		subjects, err := parsed.Subjects(parsed.Values(nil, nil), "s", nil)
+		if err != nil {
+			t.Fatal(resource, err)
+		}
+		if got := strings.Join(subjects[0].Asks, " "); got != want {
+			t.Errorf("%s: got %q, want %q", resource, got, want)
+		}
+	}
+}
+
+func TestATemplateTellsWhichRequestsLeaveItsRegion(t *testing.T) {
+	for name, test := range map[string]struct {
+		properties string
+		want       bool
+	}{
+		"no Region":                  {`"a"`, false},
+		"another one":                {`{"PeerRegion":"eu-west-1"}`, true},
+		"one in a list":              {`[{"Regions":["us-east-1","us-gov-west-1"]}]`, true},
+		"the own one":                {`{"Region":{"Ref":"AWS::Region"},"Regions":["us-east-1"]}`, false},
+		"one in the request":         {`{"Region":{"Ref":"Key"}}`, true},
+		"one that nobody knows":      {`{"Region":{"Ref":"Secret"}}`, true},
+		"one of a reference":         {`{"Region":"{{resolve:ssm:a}}"}`, true},
+		"one of another resource":    {`{"Region":{"Fn::GetAtt":["A","Region"]}}`, true},
+		"one of a condition":         {`{"Region":{"Fn::If":["Hidden","us-east-1","eu-west-1"]}}`, true},
+		"a condition around one":     {`{"Fn::If":["Hidden",{"Region":"eu-west-1"},"a"]}`, true},
+		"none after a condition":     {`{"Region":{"Fn::If":["Live",{"Ref":"AWS::NoValue"},"eu-west-1"]}}`, false},
+		"no name of a Region":        {`{"MultiRegion":true,"RfRegion":"EU868","Name":"eu-west-1"}`, false},
+		"the condition of a policy":  {`{"Condition":{"StringEquals":{"aws:RequestedRegion":"eu-west-1"}}}`, false},
+		"no value for such a name":   {`{"Region":{"Ref":"AWS::NoValue"}}`, false},
+		"an object with such a name": {`{"RegionSettings":{"Name":"eu-west-1"}}`, false},
+	} {
+		parsed, err := Parse([]byte(`{"Parameters":{"Key":{"Type":"String"},"Secret":{"Type":"String"}},"Conditions":{"Live":{"Fn::Equals":["a","a"]},"Hidden":{"Fn::Equals":[{"Ref":"Secret"},"a"]}},
+			"Resources":{"A":{"Type":"AWS::SNS::Subscription","Properties":{"Rules":`+test.properties+`}}}}`), "us-east-1")
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		subjects, err := parsed.Subjects(parsed.Values(map[string]string{"Key": "eu-west-1"}, []string{"Secret"}), "s", nil)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if i := slices.IndexFunc(subjects, func(s Subject) bool { return s.ID == "A" }); subjects[i].Elsewhere != test.want {
+			t.Errorf("%s: got %t", name, !test.want)
+		}
+	}
+}
+
+func TestATemplateTellsWhereLogEventsCanGo(t *testing.T) {
+	for value, want := range map[string]bool{
+		`"arn:aws:logs:us-east-1:111111111111:destination:films"`: true,
+		`"arn:aws:kinesis:us-east-1:111111111111:stream/films"`:   false,
+		`{"Fn::GetAtt":["Tape","Arn"]}`:                           false,
+		`{"Fn::Sub":"${Tape.Arn}"}`:                               false,
+		`{"Fn::GetAtt":["Far","Arn"]}`:                            true,
+		`{"Ref":"Secret"}`:                                        true,
+		`"{{resolve:ssm:films}}"`:                                 true,
+		`{"Fn::ImportValue":"films"}`:                             true,
+		`{"Fn::Sub":"arn:aws:logs:${AWS::Region}:${AWS::AccountId}:destination:films"}`: true,
+	} {
+		parsed, err := Parse([]byte(`{"Parameters":{"Secret":{"Type":"String"}},"Resources":{"Tape":{"Type":"AWS::Kinesis::Stream"},"Far":{"Type":"AWS::Logs::Destination"},
+			"A":{"Type":"AWS::Logs::SubscriptionFilter","Properties":{"DestinationArn":`+value+`}}}}`), "us-east-1")
+		if err != nil {
+			t.Fatal(value, err)
+		}
+		subjects, err := parsed.Subjects(parsed.Values(nil, []string{"Secret"}), "s", nil)
+		if err != nil {
+			t.Fatal(value, err)
+		}
+		if i := slices.IndexFunc(subjects, func(s Subject) bool { return s.ID == "A" }); slices.Contains(subjects[i].Further, "PutSubscriptionFilter") != want {
+			t.Errorf("%s: got %t", value, !want)
 		}
 	}
 }

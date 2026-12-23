@@ -1,7 +1,16 @@
 package aws
 
-// This file holds what the Service Authorization Reference and the resource
-// types of AWS CloudFormation say about single operations (as of 2026-12-23).
+// This file holds what is known about single operations. The sources are the
+// permissions of the handlers in the schemas of AWS CloudFormation
+// (CloudformationSchema.zip for us-east-1, of 2026-12-23) and the condition keys
+// and resource types in the Service Authorization Reference (as in
+// policy_sentry 0.17.0). Nothing notices when AWS changes them.
+//
+// An operation that is missing here fails closed: Tenka does not give it for a
+// condition on tags. An operation that is here by mistake fails open. That is one
+// whose request is about another resource than those that the views of its type
+// hold, or has other tags in its request, and in untaggedOperations one that
+// shows a policy some tags.
 
 // describedOperations are those that CloudFormation uses for a resource of a
 // type and whose requests show a policy what the views of the type hold. Another
@@ -37,7 +46,7 @@ var describedOperations = map[string]string{
 	"AWS::Logs::LogStream":          `CreateLogStream DeleteLogStream DescribeLogStreams`,
 	"AWS::Logs::MetricFilter":       `DeleteMetricFilter DescribeMetricFilters PutMetricFilter`,
 	"AWS::Logs::SubscriptionFilter": `DeleteSubscriptionFilter DescribeSubscriptionFilters PutSubscriptionFilter`,
-	"AWS::S3Files::AccessPoint":     `CreateAccessPoint DeleteAccessPoint GetAccessPoint ListTagsForResource TagResource UntagResource`,
+	"AWS::S3Files::AccessPoint":     `DeleteAccessPoint GetAccessPoint ListTagsForResource TagResource UntagResource`,
 	"AWS::S3Files::FileSystem": `CreateFileSystem DeleteFileSystem GetFileSystem GetSynchronizationConfiguration ListTagsForResource
 		PutSynchronizationConfiguration TagResource UntagResource`,
 	"AWS::SNS::Subscription": `GetSubscriptionAttributes SetSubscriptionAttributes Subscribe Unsubscribe`,
