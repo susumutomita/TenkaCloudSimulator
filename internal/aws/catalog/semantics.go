@@ -1424,9 +1424,6 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	if err := q.auroraCreating(tx, r); err != nil {
 		return nil, err
 	}
-	if err := q.lakeFormationCreating(tx, r, parent); err != nil {
-		return nil, err
-	}
 	if r.Service == sbModel && r.Kind == "networkSettings" {
 		if err := q.sbNetworkReferences(tx, r.Document); err != nil {
 			return nil, err

@@ -164,13 +164,11 @@ func (q *request) lakeFormationStored(r row) []any {
 	return q.lakeFormationDefaults(r, lakeFormationIAMOnly)
 }
 
-// lakeFormationCreating gives a new database or table its first grants: the
-// default permissions in force, and ALL with the grant option for its creator.
-// A table follows the defaults its database took from the settings.
-func (q *request) lakeFormationCreating(tx querier, r row, parent *row) error {
-	if r.Service != "glue" || r.Kind != "database" && r.Kind != "table" {
-		return nil
-	}
+// lakeFormationCreating is the Record of the Glue operations that create a
+// database or table. It gives the object its first grants: the default
+// permissions in force, and ALL with the grant option for its creator. A table
+// follows the defaults its database took from the settings.
+func lakeFormationCreating(q *request, tx *sql.Tx, r *row) error {
 	var defaults any = lakeFormationIAMOnly
 	if r.Kind == "database" {
 		settings, err := lakeFormationSettingsOf(tx, r.Region)
@@ -179,11 +177,20 @@ func (q *request) lakeFormationCreating(tx querier, r row, parent *row) error {
 		}
 		defaults = settings["CreateDatabaseDefaultPermissions"]
 		r.Document["CreateTableDefaultPermissions"] = append([]any{}, anyList(settings["CreateTableDefaultPermissions"])...)
-	} else if kept, ok := parent.Document["CreateTableDefaultPermissions"]; ok {
-		defaults = kept
+	} else {
+		database, err := find(tx, "glue", r.Region, "database", "", r.Parent)
+		if errors.Is(err, sql.ErrNoRows) {
+			return lakeFormationMissing(lakeFormationObject{"Database", r.Parent, ""})
+		}
+		if err != nil {
+			return err
+		}
+		if kept, ok := database.Document["CreateTableDefaultPermissions"]; ok {
+			defaults = kept
+		}
 	}
-	r.Document[lakeFormationGrants] = append(q.lakeFormationDefaults(r, defaults),
-		q.lakeFormationGrant(q.cpCaller(), lakeFormationObjectOf(r), []any{"ALL"}, []any{"ALL"}))
+	r.Document[lakeFormationGrants] = append(q.lakeFormationDefaults(*r, defaults),
+		q.lakeFormationGrant(q.cpCaller(), lakeFormationObjectOf(*r), []any{"ALL"}, []any{"ALL"}))
 	return nil
 }
 
