@@ -45,6 +45,7 @@ func (s *Support) BuildImages(ctx context.Context, progress io.Writer) ImageBuil
 		ctx, cancel := context.WithTimeout(ctx, supportImageTime)
 		defer cancel()
 		command := exec.CommandContext(ctx, engine, "build", "--target", target, "--tag", tag, "-")
+		command.WaitDelay = 5 * time.Second // for a program that the engine started
 		var reason tailWriter
 		command.Stdin, command.Stdout, command.Stderr = bytes.NewReader(supportImages), &reason, &reason
 		if err := command.Run(); err != nil {

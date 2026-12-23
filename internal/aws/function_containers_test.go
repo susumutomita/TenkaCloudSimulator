@@ -883,3 +883,16 @@ func TestParametersOfAStackRequest(t *testing.T) {
 		t.Errorf("%+v", input)
 	}
 }
+
+func TestAnImageDoesNotReachTheRealEntra(t *testing.T) {
+	cloud := newTideCloud(t)
+	c, dir := tideContainers(t, cloud)
+	c.routes.entra = "/entra"
+	if answer := ask(t, c, 20*time.Second, `{}`); answer.Error != nil {
+		t.Fatal(answer.Error)
+	}
+	run := strings.Join(strings.Split(strings.TrimSpace(fileText(t, dir, environmentNames(c)[0], "run")), "\n"), " ")
+	if want := "--volume /codebuild --add-host graph.microsoft.com:127.0.0.1 --add-host login.microsoftonline.com:127.0.0.1 --entrypoint node"; !strings.Contains(run, want) {
+		t.Errorf("the agent: %s", run)
+	}
+}

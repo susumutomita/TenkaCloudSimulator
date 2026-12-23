@@ -29,7 +29,10 @@ func (r *ServiceRoutes) UseEntraDirectory(directory string, builds bool) error {
 	if !filepath.IsAbs(directory) {
 		return errors.New("--entra-directory must be an absolute path")
 	}
-	functions := r != nil && r.provisioner.provisions("AWS::Lambda::Function")
+	if r == nil {
+		return errors.New("--entra-directory requires --aws-emulator-dir")
+	}
+	functions := r.provisioner.provisions("AWS::Lambda::Function")
 	if !functions && !builds {
 		return errors.New("--entra-directory requires container builds or a policy that lets tenka provision AWS::Lambda::Function")
 	}

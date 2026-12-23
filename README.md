@@ -146,8 +146,8 @@ emulator's directory with `--aws-emulator-dir`. A default policy names the owner
 of each service. With `--aws-support-dir`, the simulator also makes public Lambda layers
 and container images from public packages, and keeps the parameters and the
 Shield Advanced subscription that you set for the next start. With `--entra-directory`,
-functions and builds reach a local Entra directory by its official host names.
-Only `--aws-support-dir` downloads anything.
+Node.js functions and container builds reach a local Entra directory by its official
+host names. The simulator itself downloads something only for `--aws-support-dir`.
 
 [Select services at startup](docs/aws-service-routing.md) with `--aws-route`.
 For example, `--aws-route '*=aws-emulator' --aws-route ssm=tenka` keeps SSM

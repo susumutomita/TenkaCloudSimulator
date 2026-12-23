@@ -39,11 +39,11 @@ builds none for them, and a project with another image is refused.
 
 `--aws-support-dir` is a private directory that the simulator creates and that
 stays from start to start. Simulators that run at the same time need one each.
-This option is the only one that downloads something: packages from PyPI for a layer, and what
-the container engine needs to build an image. Without it nothing leaves this
-machine. No request contains your data. You can delete the directory while the
-simulator is stopped. It then prepares everything again, but
-the settings are gone.
+This option is the only one for which the simulator itself downloads something:
+packages from PyPI for a layer, and what the container engine needs to build an
+image. These downloads contain none of your data. You can delete the directory
+while the simulator is stopped. It then prepares everything again, but the
+settings are gone.
 
 ### Public Lambda layers
 
@@ -90,9 +90,15 @@ Node.js functions and container builds then reach the directory as
 certificate. If the policy exposes `cognito.federation`, user pools can also
 read its federation metadata.
 
+Functions with a container image, and Python functions, do not reach the
+directory. If you give image functions a network, both names lead nowhere in
+their containers. A container that a build starts itself, with `docker run` or
+a `RUN` instruction, does not know the directory either. If the
+build has a network, such a container reaches the real hosts.
+
 You can start the two programs in any order, and restart either one. The
 simulator reads the address and the CA for each connection. While the directory
-does not run, these requests fail. They never go to the real hosts. A host that
+does not run, these requests fail. They do not go to the real hosts. A host that
 you name with `--build-host` or `--aws-lambda-host` keeps your address.
 
 ### Settings that you make once
@@ -116,8 +122,12 @@ for any. A program that reads a parameter that nobody has set gets
 - Only the operator adds a setting. A parameter that a stack, a function or a
   build creates comes back when that program runs again. If a role changes or
   deletes a parameter that is kept, the kept copy follows.
-- At the start, requests to the AWS Emulator wait up to 20 seconds until it has
-  the settings.
+- The simulator gives the settings to the AWS Emulator at its own start, and
+  requests wait up to 20 seconds for that. If only the AWS Emulator starts again,
+  start the simulator again as well.
+- If you overwrite a parameter that a stack has created, the change is not kept,
+  and the log says so. The stack could not create its parameter again if it
+  were already there. Set the value again after the stack.
 - A restored parameter starts again at version 1. Its history and its labels are
   not kept.
 - A parameter with its own KMS key is not kept, because the key ends with the
@@ -1399,7 +1409,7 @@ so. Tenka handles each request in three steps:
   If that statement can apply to the operation, Tenka refuses the request and
   names the key. The same check protects bucket deployments and the builds of
   state machines.
-- Any other service that Tenka owns, such as `ssm` in the sample policy, still
+- Any other service that Tenka owns, such as `ssm` if your policy says so, still
   refuses requests that a role signs.
 
 ### Conditions of a role's policies

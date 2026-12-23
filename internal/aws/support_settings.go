@@ -10,10 +10,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -29,7 +31,7 @@ const (
 	settingWait       = 20 * time.Second // for the settings at the start
 	settingCall       = 10 * time.Second
 	settingRetry      = time.Second
-	settingRounds     = 5 // for an emulator that answers with its own fault
+	settingRounds     = 5 // for an emulator that answers with a fault of its own
 	shieldTarget      = "AWSShield_20160616."
 	shieldRegion      = "us-east-1" // Shield is a global service.
 	defaultSSMKeyName = "alias/aws/ssm"
@@ -178,7 +180,11 @@ type keptSettings struct {
 	files    *settingFiles
 	stop     context.CancelFunc
 	restored chan struct{} // closed when the emulator has the settings
+	hurry    chan struct{} // asks for the next round now
 	workers  sync.WaitGroup
+
+	gate sync.Mutex
+	away chan struct{} // closed after a round that did not reach the emulator
 
 	mu   sync.Mutex // held while a setting is read and written
 	kept map[string]setting
@@ -192,7 +198,7 @@ func (r *ServiceRoutes) keepSettings(support *Support) error {
 		return err
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	s := &keptSettings{emulator: r.emulator, files: support.settings, stop: stop, restored: make(chan struct{}), kept: kept}
+	s := &keptSettings{emulator: r.emulator, files: support.settings, stop: stop, restored: make(chan struct{}), hurry: make(chan struct{}, 1), away: make(chan struct{}), kept: kept}
 	r.settings = s
 	// A policy can have given a service to Tenka since the last start.
 	pending := slices.SortedFunc(func(yield func(setting) bool) {
@@ -216,21 +222,36 @@ func (k *keptSettings) close() {
 func (k *keptSettings) restore(ctx context.Context, pending []setting) {
 	defer close(k.restored)
 	for round := 1; ; round++ {
+		reached := true
 		pending = slices.DeleteFunc(pending, func(s setting) bool {
+			if !reached {
+				return false
+			}
 			err := k.add(ctx, s)
 			var refused emulatorFailure
-			if errors.As(err, &refused) && (refused.code != "InternalServerError" || round == settingRounds) {
+			if errors.As(err, &refused) && (refused.status < http.StatusInternalServerError || round >= settingRounds) {
 				log.Printf("the AWS Emulator does not take %v of an earlier start: %v", s, publicFailure(err))
 				return true
 			}
+			reached = err == nil || refused.status != 0
 			return err == nil
 		})
 		if len(pending) == 0 {
 			return
 		}
+		var hurry <-chan struct{}
+		if !reached {
+			round-- // An emulator that starts later still gets every round.
+			hurry = k.hurry
+			k.gate.Lock()
+			close(k.away)
+			k.away = make(chan struct{})
+			k.gate.Unlock()
+		}
 		select {
 		case <-ctx.Done():
 			return
+		case <-hurry:
 		case <-time.After(settingRetry):
 		}
 	}
@@ -256,16 +277,26 @@ func (k *keptSettings) add(ctx context.Context, s setting) error {
 	return nil
 }
 
-// wait gives a request the settings of earlier starts. If the emulator does not
-// answer, the request itself tells it.
+// wait gives a request the settings of earlier starts. If the emulator cannot be
+// reached, the request goes on at once and tells so itself.
 func (k *keptSettings) wait(ctx context.Context) {
 	if k == nil {
 		return
+	}
+	k.gate.Lock()
+	away := k.away
+	k.gate.Unlock()
+	select {
+	case <-k.restored:
+		return
+	case k.hurry <- struct{}{}:
+	default:
 	}
 	limit := time.NewTimer(settingWait)
 	defer limit.Stop()
 	select {
 	case <-k.restored:
+	case <-away:
 	case <-limit.C:
 	case <-ctx.Done():
 	}
@@ -276,7 +307,8 @@ var settingChanges = map[string][]string{
 	"shield": {shieldTarget + "CreateSubscription", shieldTarget + "DeleteSubscription"},
 }
 
-// follow keeps what a request has changed in the emulator. The operator adds
+// follow keeps what a request has changed in the emulator. The body is empty if
+// the simulator has passed it on unread, and the request can then mean any setting. The operator adds
 // settings. A role only changes or removes the ones that are already kept: its
 // own parameters come back with the stack or the program that makes them.
 func (k *keptSettings) follow(ctx context.Context, s sdkSignature, target string, status int, body []byte) {
@@ -289,12 +321,12 @@ func (k *keptSettings) follow(ctx context.Context, s sdkSignature, target string
 		Name, ResourceId string
 		Names            []string
 	}
-	if json.Unmarshal(body, &input) != nil {
+	if len(body) != 0 && json.Unmarshal(body, &input) != nil {
 		return
 	}
 	var changed []setting
 	for _, one := range k.kept {
-		if one.Service == s.service && (s.service == "shield" || one.Region == s.region && slices.ContainsFunc(append(input.Names, input.Name, input.ResourceId), one.named)) {
+		if one.Service == s.service && (s.service == "shield" || one.Region == s.region && (len(body) == 0 || slices.ContainsFunc(append(input.Names, input.Name, input.ResourceId), one.named))) {
 			changed = append(changed, one)
 		}
 	}
@@ -330,6 +362,12 @@ func (k *keptSettings) readBack(ctx context.Context, s setting) error {
 		present = state.SubscriptionState == "ACTIVE"
 	} else {
 		s, present, err = k.emulator.keptParameter(ctx, s)
+		if _, known := k.kept[s.id()]; err == nil && present && !known {
+			if stack := k.emulator.stackOfParameter(ctx, s); stack != "" {
+				log.Printf("the next start will not have the change to %v: the stack %q creates it again", s, stack)
+				return nil
+			}
+		}
 	}
 	if err != nil {
 		return err
@@ -413,4 +451,22 @@ func (e *localEmulator) keptParameter(ctx context.Context, s setting) (_ setting
 		s.Parameter["Tags"] = tags.TagList
 	}
 	return s, true, nil
+}
+
+// stackOfParameter names the stack that has created a parameter. That stack could
+// not create it at the next start if it were there already.
+func (e *localEmulator) stackOfParameter(ctx context.Context, s setting) string {
+	data, status, err := e.query(ctx, s.Region, "cloudformation", url.Values{"Action": {"DescribeStackResources"}, "Version": {"2010-05-15"}, "PhysicalResourceId": {s.Name}})
+	var answer struct {
+		Resources []struct{ StackName, PhysicalResourceId, ResourceType string } `xml:"DescribeStackResourcesResult>StackResources>member"`
+	}
+	if err != nil || status != http.StatusOK || xml.Unmarshal(data, &answer) != nil {
+		return "" // No stack has it.
+	}
+	for _, resource := range answer.Resources {
+		if resource.PhysicalResourceId == s.Name && resource.ResourceType == "AWS::SSM::Parameter" {
+			return resource.StackName
+		}
+	}
+	return ""
 }

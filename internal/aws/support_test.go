@@ -2,11 +2,15 @@ package aws
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
+	"fmt"
 	"io"
 	"log"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -27,6 +31,7 @@ type tideAccount struct {
 	subscribed bool
 	calls      []string
 	refuse     map[string]string // operation to error code
+	stack      string            // the parameter that a stack has created
 }
 
 func newTideAccount(t *testing.T) *tideAccount {
@@ -43,8 +48,19 @@ func (a *tideAccount) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, scope, _ := strings.Cut(r.Header.Get("Authorization"), "Credential=")
 	region := strings.Split(scope, "/")[2]
 	a.calls = append(a.calls, operation)
+	if operation == "" { // a question about a stack
+		if _ = r.ParseForm(); r.Form.Get("Action") != "DescribeStackResources" {
+			a.t.Errorf("unexpected question %v", r.Form)
+		}
+		if a.stack == "" || r.Form.Get("PhysicalResourceId") != a.stack {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `<DescribeStackResourcesResponse><DescribeStackResourcesResult><StackResources><member><StackName>harbor</StackName><PhysicalResourceId>%s</PhysicalResourceId><ResourceType>AWS::SSM::Parameter</ResourceType></member></StackResources></DescribeStackResourcesResult></DescribeStackResourcesResponse>`, a.stack)
+		return
+	}
 	fail := func(code string) {
-		w.WriteHeader(http.StatusBadRequest)
+		w.WriteHeader(map[bool]int{true: http.StatusInternalServerError, false: http.StatusBadRequest}[strings.HasPrefix(code, "Internal")])
 		// A service can repeat the input.
 		_ = json.NewEncoder(w).Encode(map[string]string{"__type": "com.amazonaws#" + code, "message": "refused spring-tide"})
 	}
@@ -297,7 +313,7 @@ func TestSettingsWaitForTheEmulator(t *testing.T) {
 	call("TCSIMOPERATOR", "shield", "us-east-1", "CreateSubscription", nil)
 	routes.Close()
 	account.subscribed = false
-	account.refuse["CreateSubscription"] = "InternalServerError"
+	account.refuse["CreateSubscription"] = "InternalErrorException"
 	routes, _ = account.start(directory)
 	for deadline := time.Now().Add(5 * time.Second); account.count("CreateSubscription") < 2 && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 	}
@@ -306,6 +322,92 @@ func TestSettingsWaitForTheEmulator(t *testing.T) {
 	account.mu.Unlock()
 	if routes.settings.wait(t.Context()); !account.subscribed {
 		t.Error("the subscription is missing after the emulator recovered")
+	}
+}
+
+func TestARoleChangesAKeptSetting(t *testing.T) {
+	for name, limited := range map[string]bool{"a session": false, "a session that may do less": true} {
+		directory := filepath.Join(t.TempDir(), "support")
+		account := newTideAccount(t)
+		routes, call := account.start(directory)
+		for _, parameter := range []string{"/tide/key", "/tide/old"} {
+			call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": parameter, "Type": "SecureString", "Value": "spring-tide"})
+		}
+		routes.roles = &emulatorRoleGrants{}
+		if !routes.roles.remember(nil, issuedSession("ASIACALLER01", stageSession, time.Now().Add(time.Hour)), limited, time.Now()) {
+			t.Fatal("grant refused")
+		}
+		for operation, body := range map[string]string{
+			"PutParameter":    `{"Name":"/tide/key","Value":"ebb-tide","Overwrite":true}`,
+			"DeleteParameter": `{"Name":"/tide/old"}`,
+		} {
+			w := httptest.NewRecorder()
+			if !routes.ForwardEmulatorRole(w, roleRequest(t.Context(), signer{"ASIACALLER01", rolesSecret, rolesToken}, "ssm", operation, body, time.Now())) || w.Code != http.StatusOK {
+				t.Fatalf("%s: %s: %d %s", name, operation, w.Code, w.Body)
+			}
+		}
+		routes.Close()
+		next := newTideAccount(t)
+		routes, _ = next.start(directory)
+		routes.settings.wait(t.Context())
+		if len(next.parameters) != 1 || next.parameters["us-east-1/tide/key"]["Value"] != "ebb-tide" {
+			t.Errorf("%s: %v", name, next.parameters)
+		}
+	}
+}
+
+func TestAStackCreatesItsParameterAgain(t *testing.T) {
+	output := captureLog(t)
+	directory := filepath.Join(t.TempDir(), "support")
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	account.stack = "/tide/key"
+	account.parameters["us-east-1/tide/key"] = map[string]any{"Name": "/tide/key", "Type": "String", "Value": "later"}
+	for _, parameter := range []string{"/tide/key", "/tide/other"} {
+		call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": parameter, "Type": "String", "Value": "spring-tide", "Overwrite": true})
+	}
+	routes.Close()
+	next := newTideAccount(t)
+	routes, _ = next.start(directory)
+	routes.settings.wait(t.Context())
+	if len(next.parameters) != 1 || next.parameters["us-east-1/tide/other"] == nil {
+		t.Errorf("parameters: %v", next.parameters)
+	}
+	if text := output.String(); strings.Count(text, "\n") != 1 || !strings.Contains(text, `the change to the parameter "/tide/key" in us-east-1: the stack "harbor" creates it again`) {
+		t.Errorf("log: %s", text)
+	}
+}
+
+func TestRequestsDoNotWaitForAnEmulatorThatIsAway(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "support")
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "String", "Value": "spring-tide"})
+	routes.Close()
+	next := newTideAccount(t)
+	address := next.server.Listener.Addr().String()
+	next.server.Close()
+	_, call = next.start(directory)
+	began := time.Now()
+	for range 5 {
+		if code := call("TCSIMOPERATOR", "ssm", "us-east-1", "GetParameter", map[string]any{"Name": "/tide/key"}); code != http.StatusBadGateway {
+			t.Errorf("HTTP %d without an emulator", code)
+		}
+	}
+	if took := time.Since(began); took > settingWait/2 {
+		t.Errorf("five requests took %s", took)
+	}
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(next)
+	_ = server.Listener.Close()
+	server.Listener = listener
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	if code := call("TCSIMOPERATOR", "ssm", "us-east-1", "GetParameter", map[string]any{"Name": "/tide/key"}); code != http.StatusOK {
+		t.Errorf("HTTP %d after the emulator has started", code)
 	}
 }
 
@@ -366,6 +468,21 @@ func TestSupportDirectoryIsPrivateAndReadable(t *testing.T) {
 	var none *ServiceRoutes
 	if err := none.UseSupport(support); err == nil || !strings.Contains(err.Error(), "--aws-emulator-dir") {
 		t.Error(err)
+	}
+}
+
+func TestAnImageBuildEndsWithTheSimulator(t *testing.T) {
+	engine := filepath.Join(t.TempDir(), "engine")
+	// The program that the engine starts keeps the output open.
+	if err := os.WriteFile(engine, []byte("#!/bin/sh\n[ \"$1\" = build ] || exit 1\nsleep 60 &\nwait\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer stop()
+	began := time.Now()
+	_, err := (&Support{}).BuildImages(ctx, io.Discard)(engine, buildImageTarget)
+	if took := time.Since(began); !errors.Is(err, context.DeadlineExceeded) || took > 30*time.Second {
+		t.Errorf("%v after %s", err, took)
 	}
 }
 
@@ -506,7 +623,12 @@ func TestEntraDirectoryOptions(t *testing.T) {
 		t.Error(err)
 	}
 	var none *ServiceRoutes
-	if err := none.UseEntraDirectory("/entra", false); err == nil || !strings.Contains(err.Error(), "requires container builds or a policy") {
+	for _, builds := range []bool{false, true} {
+		if err := none.UseEntraDirectory("/entra", builds); err == nil || !strings.Contains(err.Error(), "requires --aws-emulator-dir") {
+			t.Error(err)
+		}
+	}
+	if err := (&ServiceRoutes{}).UseEntraDirectory("/entra", false); err == nil || !strings.Contains(err.Error(), "requires container builds or a policy") {
 		t.Error(err)
 	}
 	engine, _ := fakeEngine(t, "exit 1")
