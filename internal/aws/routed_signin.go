@@ -110,7 +110,7 @@ func (p reservedPools) SignIn(ctx context.Context, domain string, query, form ur
 	if err != nil {
 		return nil, err
 	}
-	filled, err := loginFields(page, address)
+	filled, err := loginFields(page, address, query)
 	if err != nil {
 		return nil, err
 	}
@@ -150,11 +150,14 @@ func startsMarkup(c byte) bool {
 	return c == '/' || c == '!' || c == '?' || 'a' <= c|0x20 && c|0x20 <= 'z'
 }
 
-// loginFields returns the hidden fields of a sign-in page. The page has one
-// form, which posts to address and has each of the loginControls once. Every
-// other control is hidden and has a name of its own. Any other page is refused,
-// also one that a browser could send: a guess could send other fields.
-func loginFields(page []byte, address string) (url.Values, error) {
+// loginFields returns what a browser sends from a sign-in page besides the user
+// name and the password. The page has one form, which posts to address and has
+// each of the loginControls once. Its address names no parameter that the query
+// lacks or has with another value. It can name fewer: the emulator leaves out
+// lang and nonce. Every other control is hidden and has a name of its own. Any
+// other page is refused, also one that a browser could send: a guess could send
+// other fields.
+func loginFields(page []byte, address string, query url.Values) (url.Values, error) {
 	text := strings.ReplaceAll(strings.ReplaceAll(string(page), "\r\n", "\n"), "\r", "\n")
 	unread := func(what string) (url.Values, error) {
 		return nil, fmt.Errorf("the AWS Emulator's sign-in page has %s, which Tenka does not read", what)
@@ -224,8 +227,10 @@ func loginFields(page []byte, address string) (url.Values, error) {
 			}
 			text = text[end[0]:]
 		case "form":
-			action, _, _ := strings.Cut(attributes["action"], "?")
-			if forms++; forms > 1 || action != address || !strings.EqualFold(attributes["method"], "post") {
+			action, named, _ := strings.Cut(attributes["action"], "?")
+			others, err := url.ParseQuery(named)
+			maps.DeleteFunc(others, func(name string, values []string) bool { return slices.Equal(values, query[name]) })
+			if forms++; forms > 1 || action != address || err != nil || len(others) != 0 || !strings.EqualFold(attributes["method"], "post") {
 				return unread("a form other than its login form")
 			}
 			open = true
@@ -234,12 +239,12 @@ func loginFields(page []byte, address string) (url.Values, error) {
 			if !open || control == "" || controls[control] || !strings.EqualFold(attributes["type"], cmp.Or(loginControls[control], "hidden")) {
 				return unread("a control that no user fills in")
 			}
-			if controls[control] = true; loginControls[control] == "" {
+			if controls[control] = true; control != "username" && control != "password" {
 				fields.Set(control, attributes["value"])
 			}
 		}
 	}
-	if open || len(controls)-len(fields) != len(loginControls) {
+	if open || !controls["username"] || !controls["password"] || !controls["signInSubmitButton"] {
 		return nil, errors.New("the AWS Emulator's sign-in page has no complete login form")
 	}
 	return fields, nil
@@ -386,10 +391,10 @@ func (p emulatorPools) upload(ctx context.Context, address string, file []byte) 
 	return nil
 }
 
-// importRole returns the role that Tenka creates. A role with this name that
-// already exists is used only if it has exactly the trust and the rights that
-// Tenka gives it. It is changed only if Tenka has created it and stopped before
-// it wrote the rights: then it has Tenka's description and no rights at all.
+// importRole returns the role that Tenka creates. The role is used only if it
+// has exactly the trust and the rights that Tenka gives it, also right after
+// its creation: somebody else can have changed it. It gets the rights only
+// while it has Tenka's description and no rights at all.
 func (p emulatorPools) importRole(ctx context.Context) (string, error) {
 	create := iamForm("CreateRole", "RoleName", importRole, "AssumeRolePolicyDocument", importTrust, "Description", importPurpose)
 	data, status, err := p.emulator.query(ctx, browserRegion, "iam", create)
@@ -399,8 +404,7 @@ func (p emulatorPools) importRole(ctx context.Context) (string, error) {
 	var failure struct {
 		Code string `xml:"Error>Code"`
 	}
-	exists := status != http.StatusOK && xml.Unmarshal(data, &failure) == nil && failure.Code == "EntityAlreadyExists"
-	if status != http.StatusOK && !exists {
+	if status != http.StatusOK && (xml.Unmarshal(data, &failure) != nil || failure.Code != "EntityAlreadyExists") {
 		return "", fmt.Errorf("the AWS Emulator did not create the role %s (HTTP %d)", importRole, status)
 	}
 	var role struct {
@@ -416,50 +420,48 @@ func (p emulatorPools) importRole(ctx context.Context) (string, error) {
 	if role.Name != importRole || role.ARN == "" || role.Trust == "" {
 		return "", fmt.Errorf("the AWS Emulator did not describe the role %s completely", importRole)
 	}
-	if exists {
-		foreign := cognitoidp.Conflict("The role " + importRole + " is not as Tenka creates it, so Tenka does not use or change it. The first sign-in to a user pool with a PreSignUp trigger needs a role with this name. Find out who uses the present one.")
-		// A list or a part of it that is missing does not say that there is no
-		// policy.
-		ask := func(answer any, operation string, pairs ...string) error {
-			if err := p.emulator.ask(ctx, browserRegion, iamForm(operation, append([]string{"RoleName", importRole}, pairs...)...), answer); err != nil {
-				return fmt.Errorf("cannot read the policies of the role %s: %w", importRole, err)
-			}
-			return nil
+	foreign := cognitoidp.Conflict("The role " + importRole + " is not as Tenka creates it, so Tenka does not use or change it. The first sign-in to a user pool with a PreSignUp trigger needs a role with this name. Find out who uses the present one.")
+	// A list or a part of it that is missing does not say that there is no
+	// policy.
+	ask := func(answer any, operation string, pairs ...string) error {
+		if err := p.emulator.ask(ctx, browserRegion, iamForm(operation, append([]string{"RoleName", importRole}, pairs...)...), answer); err != nil {
+			return fmt.Errorf("cannot read the policies of the role %s: %w", importRole, err)
 		}
-		var inline struct {
-			Names *list[string] `xml:"ListRolePoliciesResult>PolicyNames"`
-			More  string        `xml:"ListRolePoliciesResult>IsTruncated"`
+		return nil
+	}
+	var inline struct {
+		Names *list[string] `xml:"ListRolePoliciesResult>PolicyNames"`
+		More  string        `xml:"ListRolePoliciesResult>IsTruncated"`
+	}
+	var attached struct {
+		Policies *list[struct {
+			ARN string `xml:"PolicyArn"`
+		}] `xml:"ListAttachedRolePoliciesResult>AttachedPolicies"`
+		More string `xml:"ListAttachedRolePoliciesResult>IsTruncated"`
+	}
+	if err := errors.Join(ask(&inline, "ListRolePolicies"), ask(&attached, "ListAttachedRolePolicies")); err != nil {
+		return "", err
+	}
+	trust, err := url.PathUnescape(role.Trust)
+	if err != nil || !sameJSON(trust, importTrust) || role.Boundary != nil || len(attached.Policies.Members) != 0 || attached.More != "false" || inline.More != "false" {
+		return "", foreign
+	}
+	switch names := inline.Names.Members; {
+	case len(names) == 1 && names[0] == importRights:
+		var policy struct {
+			Role     string `xml:"GetRolePolicyResult>RoleName" asks:"RoleName"`
+			Name     string `xml:"GetRolePolicyResult>PolicyName" asks:"PolicyName"`
+			Document string `xml:"GetRolePolicyResult>PolicyDocument"`
 		}
-		var attached struct {
-			Policies *list[struct {
-				ARN string `xml:"PolicyArn"`
-			}] `xml:"ListAttachedRolePoliciesResult>AttachedPolicies"`
-			More string `xml:"ListAttachedRolePoliciesResult>IsTruncated"`
-		}
-		if err := errors.Join(ask(&inline, "ListRolePolicies"), ask(&attached, "ListAttachedRolePolicies")); err != nil {
+		if err := ask(&policy, "GetRolePolicy", "PolicyName", importRights); err != nil {
 			return "", err
 		}
-		trust, err := url.PathUnescape(role.Trust)
-		if err != nil || !sameJSON(trust, importTrust) || role.Boundary != nil || len(attached.Policies.Members) != 0 || attached.More != "false" || inline.More != "false" {
+		if document, err := url.PathUnescape(policy.Document); err != nil || !sameJSON(document, importPolicy) {
 			return "", foreign
 		}
-		switch names := inline.Names.Members; {
-		case len(names) == 1 && names[0] == importRights:
-			var policy struct {
-				Role     string `xml:"GetRolePolicyResult>RoleName" asks:"RoleName"`
-				Name     string `xml:"GetRolePolicyResult>PolicyName" asks:"PolicyName"`
-				Document string `xml:"GetRolePolicyResult>PolicyDocument"`
-			}
-			if err := ask(&policy, "GetRolePolicy", "PolicyName", importRights); err != nil {
-				return "", err
-			}
-			if document, err := url.PathUnescape(policy.Document); err != nil || !sameJSON(document, importPolicy) {
-				return "", foreign
-			}
-			return role.ARN, nil
-		case len(names) != 0 || role.Purpose != importPurpose:
-			return "", foreign
-		}
+		return role.ARN, nil
+	case len(names) != 0 || role.Purpose != importPurpose:
+		return "", foreign
 	}
 	rights := iamForm("PutRolePolicy", "RoleName", importRole, "PolicyName", importRights, "PolicyDocument", importPolicy)
 	return role.ARN, p.emulator.iam(ctx, browserRegion, rights, &struct{}{})
@@ -471,7 +473,7 @@ func (r *ServiceRoutes) ConfigureFederation(authorities []string) error {
 		return nil
 	}
 	if !r.FederationEnabled() {
-		return errors.New("--aws-saml-metadata-ca requires a policy that lets tenka expose cognito.federation")
+		return errors.New("--aws-saml-metadata-ca requires --aws-route cognito.federation=tenka or a policy that lets tenka expose cognito.federation")
 	}
 	r.metadataCAs = authorities
 	return nil

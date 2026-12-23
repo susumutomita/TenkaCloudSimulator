@@ -141,7 +141,7 @@ func (rs *routedStacks) serveEdge(ctx context.Context, w http.ResponseWriter, re
 	defer release()
 	available := map[string]*stackEdgeACL{}
 	for _, p := range rs.plans {
-		if p.created != "" && !p.failed {
+		if p.complete() {
 			maps.Copy(available, p.acls)
 		}
 	}

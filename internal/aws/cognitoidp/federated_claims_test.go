@@ -122,6 +122,19 @@ func TestARecreatedUserHasNoClaimsOfTheFormerOne(t *testing.T) {
 	}
 }
 
+// Somebody can replace a user between two sign-ins, also by one with the same
+// identity.
+func TestAReplacedUserHasNoClaimsOfTheFormerOne(t *testing.T) {
+	d := openReadingDesk(t)
+	d.grantsClaims(`{"claimsToAddOrOverride":{"custom:branch":"north"}}`)
+	d.signedIn()
+	d.users[libraryReader]["sub"] = "other"
+	d.grantsClaims(`null`)
+	if d.signedIn(); d.users[libraryReader]["custom:branch"] != "north" {
+		t.Fatal("the new user lost an attribute of their own")
+	}
+}
+
 func TestAnAnswerThatAttributesCannotCarryIsRefused(t *testing.T) {
 	const failed = "PreTokenGeneration failed with error "
 	for name, tc := range map[string]struct {

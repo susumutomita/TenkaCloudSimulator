@@ -1,6 +1,7 @@
 package cognitoidp
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -22,10 +23,9 @@ type federatedSession struct {
 
 // federatedLogout is one LogoutRequest that waits for its only answer.
 type federatedLogout struct {
-	browser, id, pool string
-	idp               federationProvider
-	target            *url.URL
-	until             time.Time
+	browser, id, pool, client, address string
+	idp                                federationProvider
+	until                              time.Time
 }
 
 func federatedSessionCookie(domain string) string { return "tcs_session_" + domain }
@@ -90,6 +90,20 @@ func (f *FederatedSignIn) logout(w http.ResponseWriter, r *http.Request, domain 
 	return nil
 }
 
+// signOutAddress returns the address to which a client's sign-out leads now.
+func (f *FederatedSignIn) signOutAddress(ctx context.Context, pool, id, address string) (*url.URL, error) {
+	client, err := f.client(ctx, pool, id)
+	switch {
+	case err != nil:
+		return nil, err
+	case !slices.Contains(client.LogoutURLs, address):
+		return nil, refuse("logout_uri is not a sign-out URL of this client.")
+	case !linkable(address):
+		return nil, refuse("logout_uri is not an HTTP or HTTPS address, and the page that ends the sign-out cannot open another one.")
+	}
+	return url.Parse(address)
+}
+
 // signOut ends the browser's session and returns where the browser goes. It
 // sets cookies but writes no answer, so none is written under the lock.
 func (f *FederatedSignIn) signOut(w http.ResponseWriter, r *http.Request, domain string) (*url.URL, error) {
@@ -101,15 +115,7 @@ func (f *FederatedSignIn) signOut(w http.ResponseWriter, r *http.Request, domain
 	if err != nil {
 		return nil, err
 	}
-	client, err := f.client(r.Context(), pool.Id, q.Get("client_id"))
-	if err != nil {
-		return nil, err
-	}
-	registered := slices.Index(client.LogoutURLs, q.Get("logout_uri"))
-	if registered < 0 {
-		return nil, refuse("logout_uri is not a sign-out URL of this client.")
-	}
-	target, err := url.Parse(client.LogoutURLs[registered])
+	target, err := f.signOutAddress(r.Context(), pool.Id, q.Get("client_id"), q.Get("logout_uri"))
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +161,7 @@ func (f *FederatedSignIn) signOut(w http.ResponseWriter, r *http.Request, domain
 		return target, nil // Another tab has just signed out.
 	}
 	browser := f.bindBrowser(w, "/"+domain+"/"+hostedLogoutACS, relay, until)
-	f.logouts[hostedDigest(relay)] = federatedLogout{browser: browser, id: request.ID, pool: pool.Id, idp: session.idp, target: target, until: until}
+	f.logouts[hostedDigest(relay)] = federatedLogout{browser: browser, id: request.ID, pool: pool.Id, client: q.Get("client_id"), address: q.Get("logout_uri"), idp: session.idp, until: until}
 	return destination, nil
 }
 
@@ -179,5 +185,17 @@ func (f *FederatedSignIn) finishLogout(w http.ResponseWriter, r *http.Request, d
 	if verifyLogoutResponse(f.serviceProvider(domain, pending.pool, &pending.idp), pending.idp.EntityID, pending.id, r, form) != nil {
 		return refuse("The identity provider did not confirm the sign-out.")
 	}
-	return returnToApplication(w, "Sign-out complete", pending.target)
+	// The client can have lost the address while the browser was away.
+	pool, err := f.pool(r.Context(), domain)
+	if err != nil {
+		return err
+	}
+	if pool.Id != pending.pool {
+		return refuse("The domain moved to another user pool during the sign-out.")
+	}
+	target, err := f.signOutAddress(r.Context(), pool.Id, pending.client, pending.address)
+	if err != nil {
+		return err
+	}
+	return returnToApplication(w, "Sign-out complete", target)
 }

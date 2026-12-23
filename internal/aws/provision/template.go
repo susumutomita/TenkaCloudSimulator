@@ -75,10 +75,10 @@ type Template struct {
 // ErrDuplicate reports a key that two parsers could read differently.
 var ErrDuplicate = errors.New("duplicate key in template")
 
-// ErrUnsupported reports YAML that has no exact JSON form or that this package
-// cannot read. Its owner may read some of it, such as a %YAML 1.2 directive, and
-// would then miss what Tenka does for the stack.
-var ErrUnsupported = errors.New("unsupported YAML in a template that Tenka may prepare")
+// ErrUnsupported reports a template that has no exact JSON form or that this
+// package cannot read. Its owner may read some of it, such as a %YAML 1.2
+// directive, and would then miss what Tenka does for the stack.
+var ErrUnsupported = errors.New("unsupported JSON or YAML in a template that Tenka may prepare")
 
 // Replacements maps an ARN the emulator lacks to a local equivalent.
 type Replacements map[string]string
@@ -99,10 +99,74 @@ func Parse(source []byte, region string) (*Template, error) {
 	return &Template{source, document, resources, region}, nil
 }
 
-// decode reads the whole text with one reader. A JSON object with a comment or
-// another document after it is not JSON.
+// wholeCharacters matches a valid JSON text in which each \u escape for one half
+// of a character, such as \ud83d, stands before or after the other half.
+var wholeCharacters = regexp.MustCompile(`^(?:[^\\]|\\[^u]|\\u(?:[^dD]|[dD][0-7])|\\u[dD][89abAB]..\\u[dD][c-fC-F]..)*$`)
+
+// isJSON reports whether the JSON reader has to read a text. A JSON object with a
+// comment or another document after it is YAML. The reader would replace bytes
+// that are not UTF-8, and half of a character, by another character.
+func isJSON(source []byte) (bool, error) {
+	if !json.Valid(source) {
+		return false, nil
+	}
+	if !utf8.Valid(source) || !wholeCharacters.Match(source) {
+		return true, fmt.Errorf("%w: a text with bytes that are not UTF-8, or with half of a surrogate pair", ErrUnsupported)
+	}
+	return true, nil
+}
+
+// Document reads the whole text as the tree of one document. The YAML reader
+// lacks some escapes of JSON, such as \/ and the pair \ud83d\ude80.
+func Document(source []byte) (*yaml.Node, error) {
+	if valid, err := isJSON(source); err != nil {
+		return nil, err
+	} else if valid {
+		decoder := json.NewDecoder(bytes.NewReader(source))
+		decoder.UseNumber()
+		return &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{jsonNode(decoder)}}, nil
+	}
+	var root yaml.Node
+	decoder := yaml.NewDecoder(bytes.NewReader(source))
+	if err := decoder.Decode(&root); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnsupported, err)
+	}
+	if err := decoder.Decode(new(yaml.Node)); err != io.EOF {
+		return nil, fmt.Errorf("%w: more than one document", ErrUnsupported)
+	}
+	return &root, nil
+}
+
+// jsonNode reads one valid JSON value. Its nodes have the tags that the YAML
+// reader gives to the same text.
+func jsonNode(decoder *json.Decoder) *yaml.Node {
+	token, _ := decoder.Token()
+	node := &yaml.Node{Kind: yaml.ScalarNode, Value: fmt.Sprint(token)}
+	switch token {
+	case json.Delim('{'), json.Delim('['):
+		node = &yaml.Node{Kind: yaml.MappingNode, Style: yaml.FlowStyle}
+		if token == json.Delim('[') {
+			node.Kind = yaml.SequenceNode
+		}
+		for decoder.More() { // A key and its value follow each other.
+			node.Content = append(node.Content, jsonNode(decoder))
+		}
+		_, _ = decoder.Token()
+	case nil:
+		node.Value = "null"
+	}
+	if _, text := token.(string); text {
+		node.Style = yaml.DoubleQuotedStyle
+	}
+	node.Tag = node.ShortTag()
+	return node
+}
+
+// decode reads the whole text with one reader.
 func decode(source []byte) (map[string]any, error) {
-	if json.Valid(source) {
+	if valid, err := isJSON(source); err != nil {
+		return nil, err
+	} else if valid {
 		decoder := json.NewDecoder(bytes.NewReader(source))
 		decoder.UseNumber()
 		var document map[string]any
@@ -114,13 +178,9 @@ func decode(source []byte) (map[string]any, error) {
 		}
 		return document, nil
 	}
-	var root yaml.Node
-	decoder := yaml.NewDecoder(bytes.NewReader(source))
-	if err := decoder.Decode(&root); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnsupported, err)
-	}
-	if err := decoder.Decode(new(yaml.Node)); err != io.EOF {
-		return nil, fmt.Errorf("%w: more than one document", ErrUnsupported)
+	root, err := Document(source)
+	if err != nil {
+		return nil, err
 	}
 	value, err := fromYAML(root.Content[0])
 	if err != nil {
@@ -273,10 +333,18 @@ func (t *Template) each(selected []string, visit func(id, kind string, resource,
 	return nil
 }
 
-// Untagged reports a scalable target of the template without tags.
+// Untagged reports a scalable target of the template without tags. Render moves
+// them to a helper.
 func (t *Template) Untagged(id string) bool {
-	resource := fields(t.resources[id])
-	return resource["Type"] == targetType && fields(resource["Properties"])["Tags"] == nil
+	resource, helper := fields(t.resources[id]), fields(t.resources[id+TagsSuffix])
+	return resource["Type"] == targetType && fields(resource["Properties"])["Tags"] == nil && helper["Type"] != TagsType
+}
+
+// Prepared reports whether a text says that Render wrote it. Only Original shows
+// whether that is true.
+func Prepared(text []byte) bool {
+	document, err := decode(text)
+	return err == nil && fields(document["Metadata"])[metadataKey] != nil
 }
 
 // CheckMetadata refuses metadata that Render would replace.

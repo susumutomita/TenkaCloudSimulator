@@ -75,7 +75,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	flags.Func("aws-lambda-host", "Host that Lambda functions in the AWS Emulator may reach over HTTPS (host name=direct sends requests to the real host, host name=https://127.0.0.1:<port> to a local one; repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { functionHosts = append(functionHosts, v); return nil })
 	functionHostCA := flags.String("aws-lambda-host-ca", "", "PEM file with the CA certificates of the local addresses in --aws-lambda-host")
 	var metadataCAs []string
-	flags.Func("aws-saml-metadata-ca", "CA file that certifies the MetadataURL of a SAML provider on 127.0.0.1; it may appear after the start (repeatable; requires a policy that lets tenka expose cognito.federation)", func(v string) error { metadataCAs = append(metadataCAs, v); return nil })
+	flags.Func("aws-saml-metadata-ca", "CA file that certifies the MetadataURL of a SAML provider on a numeric loopback address; it may appear after the start (repeatable; requires --aws-route cognito.federation=tenka or a policy that lets tenka expose cognito.federation)", func(v string) error { metadataCAs = append(metadataCAs, v); return nil })
 	var provisionTypes []string
 	printDelegation := flags.Bool("print-aws-delegation", false, "Print the owners resolved from --aws-delegation-policy and exit")
 	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")

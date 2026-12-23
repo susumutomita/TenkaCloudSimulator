@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -234,5 +235,62 @@ func TestAGrantThatEndsDuringAWaitSignsNothing(t *testing.T) {
 	routes := provisioningRoutes(t, newFakeEmulator(t))
 	if err := routes.channel.expect(ended, "us-east-1", url.Values{"Action": {"DescribeStacks"}}, nil); !errors.Is(err, context.Canceled) || routes.channel.reads() {
 		t.Errorf("a look for the queue after the end: %v", err)
+	}
+}
+
+func TestOnlyS3KeepsSignedMetadataInHeaders(t *testing.T) {
+	role := signer{"ExampleRole01", "synthetic-role-secret", "synthetic-only-session"}
+	metadata := map[string]string{"Cache-Control": "no-cache", "Content-Disposition": "inline;  filename=a", "Content-Language": "en", "Expires": "Thu, 01 Jan 2099 00:00:00 GMT"}
+	front, routes, secret, seen := relayFront(t, []string{"s3", "sqs"}, nil)
+	grantRole(t, routes, role, time.Now().Add(time.Hour))
+	body := []byte("{}")
+	for _, test := range []struct {
+		service, method, path, query string
+		signed                       bool
+	}{
+		{"s3", http.MethodPut, "/bucket/dir/key", "x-id=PutObject", true}, {"sqs", http.MethodPost, "/", "", true},
+		// Somebody on the way could have added what the client did not sign.
+		{"s3", http.MethodPut, "/bucket/dir/key", "x-id=PutObject", false},
+	} {
+		for identity, as := range map[string]struct{ caller, sender signer }{
+			"role":     {role, role},
+			"operator": {signer{key: "TCSIMOPERATOR", secret: secret}, signer{key: routes.emulator.key, secret: routes.emulator.secret}},
+		} {
+			headers := map[string]string{"Content-Type": "application/x-amz-json-1.0", "X-Amz-Content-Sha256": payloadHash(body)}
+			if as.caller.token != "" {
+				headers["X-Amz-Security-Token"] = as.caller.token
+			}
+			if test.service == "sqs" {
+				headers["X-Amz-Target"] = "AmazonSQS.ListQueues"
+			}
+			if test.signed {
+				maps.Copy(headers, metadata)
+			}
+			r := signedAs(as.caller.key, as.caller.secret, test.service, test.method, test.path+"?"+test.query, test.path, test.query, headers, body)
+			for name, value := range metadata {
+				r.Header.Set(name, value)
+			}
+			if status, _, answer := deliver(t, front, r); status != http.StatusOK {
+				t.Fatalf("%s as the %s: HTTP %d %s", test.service, identity, status, answer)
+			}
+			got := seen()[len(seen())-1]
+			for name, value := range metadata {
+				if want := map[bool]string{true: value}[test.service == "s3" && test.signed]; got.header.Get(name) != want {
+					t.Errorf("%s as the %s, signed %v: %s is %q, want %q", test.service, identity, test.signed, name, got.header.Get(name), want)
+				}
+			}
+			if got.header.Get("Content-Type") != "application/x-amz-json-1.0" {
+				t.Errorf("%s as the %s lost its content type", test.service, identity)
+			}
+			received := httptest.NewRequest(got.method, got.uri, nil)
+			received.Host, received.Header = got.host, got.header
+			if !strings.Contains(got.header.Get("Authorization"), "Credential="+as.sender.key+"/") {
+				t.Errorf("%s as the %s: another signer: %s", test.service, identity, got.header.Get("Authorization"))
+			}
+			// No SDK signs these headers for the other service.
+			if err := checkSignature(received, body, as.sender.secret); test.service == "s3" && err != nil {
+				t.Errorf("%s as the %s, signed %v: %v", test.service, identity, test.signed, err)
+			}
+		}
 	}
 }

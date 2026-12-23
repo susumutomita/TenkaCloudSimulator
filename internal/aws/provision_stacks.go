@@ -875,24 +875,38 @@ func (c signer) verify(r *http.Request, sig sdkSignature, body []byte, now time.
 	return err == nil && hmac.Equal(provided, expected)
 }
 
-// restoreTemplate returns a GetTemplate response with the caller's own text if
-// the operator's key sealed the prepared one.
-func restoreTemplate(response []byte, key string) []byte {
-	const open, end = "<TemplateBody>", "</TemplateBody>"
-	start := bytes.Index(response, []byte(open))
-	stop := bytes.LastIndex(response, []byte(end))
-	if start < 0 || stop < start+len(open) {
-		return response
+// restoreTemplate returns the response to a GetTemplate question with the
+// caller's own text if the operator's key sealed the prepared one. A transform
+// changes the prepared text, so its seal fits only the one of the original
+// stage. The caller asks for that one, too, unless the question names a stage.
+func (e *localEmulator) restoreTemplate(ctx context.Context, caller signer, region string, question url.Values, response []byte) ([]byte, error) {
+	text, start, stop := templateBody(response)
+	source, sealed := provision.Original(text, e.secret)
+	if !sealed && !question.Has("TemplateStage") && provision.Prepared(text) {
+		question.Set("TemplateStage", "Original")
+		answer, status, err := readEmulator(e.signed(ctx, caller, region, "cloudformation", http.MethodPost, "/", nil, []byte(question.Encode())))
+		if err != nil || status != http.StatusOK {
+			return nil, fmt.Errorf("cannot read the original template: HTTP %d, %v", status, err)
+		}
+		text, _, _ = templateBody(answer)
+		source, sealed = provision.Original(text, e.secret)
 	}
+	if !sealed {
+		return response, nil
+	}
+	return slices.Concat(response[:start], []byte(xmlText(string(source))), response[stop:]), nil
+}
+
+// templateBody returns the template in a GetTemplate response, if there is one,
+// and where its text starts and stops.
+func templateBody(response []byte) (text []byte, start, stop int) {
+	const open, end = "<TemplateBody>", "</TemplateBody>"
+	start, stop = bytes.Index(response, []byte(open)), bytes.LastIndex(response, []byte(end))
 	var body struct {
 		Text string `xml:",chardata"`
 	}
-	if xml.Unmarshal(response[start:stop+len(end)], &body) != nil {
-		return response
+	if start < 0 || stop < start+len(open) || xml.Unmarshal(response[start:stop+len(end)], &body) != nil {
+		return nil, 0, 0
 	}
-	source, ok := provision.Original([]byte(body.Text), key)
-	if !ok {
-		return response
-	}
-	return slices.Concat(response[:start+len(open)], []byte(xmlText(string(source))), response[stop:])
+	return []byte(body.Text), start + len(open), stop
 }
