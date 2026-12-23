@@ -316,6 +316,11 @@ func (r *functionRuntime) register(w http.ResponseWriter, request *http.Request,
 	}
 	token := randomID()
 	r.mu.Lock()
+	if len(r.extensions) >= maxExtensions {
+		r.mu.Unlock()
+		runtimeRefusal(w, http.StatusForbidden, "TooManyExtensions", "An execution environment can have at most "+strconv.Itoa(maxExtensions)+" extensions")
+		return
+	}
 	r.extensions[token] = &runtimeExtension{name: name, invokes: slices.Contains(input.Events, "INVOKE")}
 	r.changed()
 	r.mu.Unlock()

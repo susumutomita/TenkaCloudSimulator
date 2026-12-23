@@ -17,7 +17,7 @@ import (
 
 // functionTarget reads the name and the alias in what CloudFormation accepts as
 // TargetFunctionArn: a name, an ARN or a part of an ARN.
-var functionTarget = regexp.MustCompile(`^(?:(?:arn:aws:lambda:([a-z0-9-]+):)?(?:[0-9]{12}:)?function:)?([a-zA-Z0-9_-]{1,64})(?::([a-zA-Z0-9_-]{1,128}))?$`)
+var functionTarget = regexp.MustCompile(`^(?:(?:arn:aws:lambda:([a-z0-9-]+):)?(?:([0-9]{12}):)?function:)?([a-zA-Z0-9_-]{1,64})(?::([a-zA-Z0-9_-]{1,128}))?$`)
 
 // The operations of the Lambda API, and the property that names the function.
 const (
@@ -28,15 +28,22 @@ const (
 	urlTarget  = "TargetFunctionArn"
 )
 
-// functionURLAddress names one function URL.
-type functionURLAddress struct{ name, qualifier string }
+// functionURLAddress names one function URL. The account is empty if the target
+// does not name one.
+type functionURLAddress struct{ account, name, qualifier string }
+
+// elsewhere reports whether the target means a function of another account than
+// the one that was found by its name.
+func (a functionURLAddress) elsewhere(arn string) bool {
+	return a.account != "" && !strings.Contains(arn, ":"+a.account+":function:")
+}
 
 func parseFunctionTarget(region, target, qualifier string) (functionURLAddress, error) {
 	parts := functionTarget.FindStringSubmatch(target)
-	if parts == nil || parts[1] != "" && parts[1] != region || parts[3] != "" && qualifier != "" && parts[3] != qualifier {
+	if parts == nil || parts[1] != "" && parts[1] != region || parts[4] != "" && qualifier != "" && parts[4] != qualifier {
 		return functionURLAddress{}, provision.NewFault(readsURL, urlTarget, "invalid TargetFunctionArn or Qualifier")
 	}
-	return functionURLAddress{parts[2], parts[3] + strings.TrimPrefix(qualifier, parts[3])}, nil
+	return functionURLAddress{parts[2], parts[3], parts[4] + strings.TrimPrefix(qualifier, parts[4])}, nil
 }
 
 // functionURLConfig is the body of the Lambda API. CloudFormation gives a
@@ -108,8 +115,11 @@ func (c *provisionChannel) functionURL(ctx context.Context, region string, reque
 	if err != nil {
 		return "", nil, err
 	}
-	if arn == "" {
+	switch {
+	case arn == "":
 		return "", nil, provision.NewFault(createsURL, urlTarget, "the function does not exist")
+	case address.elsewhere(arn):
+		return "", nil, provision.NewFault(createsURL, urlTarget, "the function belongs to another account")
 	}
 	method, operation := http.MethodPost, provision.Word(createsURL)
 	if request.RequestType == "Update" {
@@ -305,7 +315,7 @@ func (c *provisionChannel) recentURL(ctx context.Context, region string, request
 		return "", nil
 	}
 	address, arn, err := c.urlOfStack(ctx, region, request.StackId, wanted.TargetFunctionArn, wanted.Qualifier)
-	if err != nil || arn == "" {
+	if err != nil || arn == "" || address.elsewhere(arn) {
 		return "", err
 	}
 	present, err := c.presentURL(ctx, region, address)

@@ -123,6 +123,21 @@ func TestARuntimeIsReadyWithItsExtensions(t *testing.T) {
 				t.Errorf("%q: %d", name, w.Code)
 			}
 		}
+		for i := 2; i <= maxExtensions; i++ {
+			if w := register("many", "{}"); (w.Code == 200) != (i < maxExtensions) || i == maxExtensions && (w.Code != 403 || !strings.Contains(w.Body.String(), "at most 10 extensions")) {
+				t.Errorf("extension %d: %d %s", i+1, w.Code, w.Body)
+			}
+		}
+		r.mu.Lock()
+		if len(r.extensions) != maxExtensions {
+			t.Errorf("%d extensions", len(r.extensions))
+		}
+		for token, extension := range r.extensions {
+			if extension.name == "many" {
+				delete(r.extensions, token)
+			}
+		}
+		r.mu.Unlock()
 		waits("the extensions asked")
 		const next = "/2020-01-01/extension/event/next"
 		go ask(next, "Lambda-Extension-Identifier", gauge.Header().Get("Lambda-Extension-Identifier"))

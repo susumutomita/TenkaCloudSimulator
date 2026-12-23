@@ -692,7 +692,7 @@
     },
     {
       "path": "internal/aws/function_containers.go",
-      "sha256": "725b1d23c5f87a75728ed752d8b3e4fbfb07df7a074be28ce4a99768f9258489",
+      "sha256": "a4c0b23223ea64044092dca94883fc5491d01a5fe22a2eacf188177e300f34e8",
       "disposition": "modeled",
       "reason": "Runs the image of a prepared function in a local container with the session of its role, within limits, and removes it.",
       "models": [
@@ -718,7 +718,7 @@
     },
     {
       "path": "internal/aws/function_containers_test.go",
-      "sha256": "670475d4e443067f3f88145aa4567c329b228bea7ab663573de7f66e462413b4",
+      "sha256": "cbb719249fa56480fdb661fb9d533a60b5393fd136f718e482c1a5f0edaf26ef",
       "disposition": "modeled",
       "reason": "Exercises the containers, limits, timeouts and removal of image functions with a fake engine.",
       "models": [
@@ -846,7 +846,7 @@
     },
     {
       "path": "internal/aws/function_runtime.go",
-      "sha256": "3d647a916eb74cee5993e49ede867eeec2505c722908237a09977f9f4c4a30ab",
+      "sha256": "288fe20602f8e962f3aad4001205afeb1cbc50f591baffa4a4b01c7d871e2840",
       "disposition": "modeled",
       "reason": "Serves the Runtime API and the Extensions API to one container.",
       "models": [
@@ -872,7 +872,7 @@
     },
     {
       "path": "internal/aws/function_runtime_test.go",
-      "sha256": "a85d5cd6b068ebcd535f3a698da48e267ced6ab17c863fefed67a14e09db32fc",
+      "sha256": "113db61527240bfe19d29b3ae85c3ae2b6513d9eb01b2aa36238c7f3f0b6e5be",
       "disposition": "modeled",
       "reason": "Exercises the order of events, answers and extensions of one container.",
       "models": [
@@ -1157,6 +1157,32 @@
       "sha256": "22cd095c69d0edc96bef1c488aa5393f0047b4c7b95ec0bc5626fdfcd5f30f10",
       "disposition": "modeled",
       "reason": "Lists the headers of a request from a table. It holds no simulator state.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/node_egress.cjs",
+      "sha256": "1e5a22233003d0a43e4e97ea5f1192ceb036cb9504e9c304e06d8993911c3223",
+      "disposition": "modeled",
+      "reason": "Gives the stand-in for a container image longer polls and room for the context of its event. It runs inside the emulator's functions and holds no simulator state.",
       "models": [
         {
           "id": "StackPreparation",
@@ -1504,7 +1530,7 @@
     },
     {
       "path": "internal/aws/provision_url.go",
-      "sha256": "756138d27872ce61af94cb0bab5cc4f9c1613dd293df11319cf5b7b992952dc2",
+      "sha256": "4e8fb9004cfc97eb3ca125dcfd6b7ae8d47ab2d96fde4d3c8a3b7313888c0aea",
       "disposition": "modeled",
       "reason": "Creates, changes and deletes the function URL of a stack that is changing it, with the permission of that stack.",
       "models": [
@@ -1530,7 +1556,7 @@
     },
     {
       "path": "internal/aws/provision_url_test.go",
-      "sha256": "49200b9d04a5b4183196576f6468bb3dcdf2803fb630c2e799c610ce660334e0",
+      "sha256": "99a9981dbba9916421f578dcdc4583daff76774ee7417fe4eb8359bcf0828db9",
       "disposition": "modeled",
       "reason": "Exercises function URLs, their rollback, their permissions and refusals.",
       "models": [
@@ -1955,6 +1981,13 @@
       "sha256": "b5ef35a9857b7e86640a8b83e764c090a8e26220212c0a6140e791691e56f844",
       "disposition": "test-support",
       "reason": "Compares the list of request headers with the original.",
+      "models": []
+    },
+    {
+      "path": "test/lambda/node-egress.test.mjs",
+      "sha256": "ef73937580cfef94756318ac860f216be768ef4cd19c0a65214fd2953a29c6cd",
+      "disposition": "test-support",
+      "reason": "Runs the stand-in for a container image for 15 minutes and with the largest event.",
       "models": []
     }
   ]
