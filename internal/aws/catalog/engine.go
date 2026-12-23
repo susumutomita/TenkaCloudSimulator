@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -92,6 +93,9 @@ type Config struct {
 	// DLMRole returns what the execution role of a lifecycle policy allows. A
 	// role that cannot be used is a *DLMRefusal. nil runs no policy.
 	DLMRole func(ctx context.Context, tx *sql.Tx, roleARN string) (func(action, resource string) bool, error)
+	// MediaConvert lets transcoding jobs use local roles and objects. Without
+	// it a job is never started and stays SUBMITTED.
+	MediaConvert MediaConvertIO
 	// SocialEventPublish publishes one AWS End User Messaging Social event on a
 	// Standard SNS topic whose policy allows the service to publish, inside the
 	// caller's transaction, and returns the SNS message ID. A topic that cannot
@@ -100,6 +104,13 @@ type Config struct {
 	// SMSEvents connects the event destinations of AWS End User Messaging SMS
 	// to the native topics and log groups.
 	SMSEvents SMSEventTargets
+	// BatchPython is the interpreter that runs AWS Batch jobs; without it
+	// submitted jobs wait.
+	BatchPython func(context.Context) (BatchRunner, error)
+	// BatchLog performs a step in the log stream of an AWS Batch job attempt in
+	// the caller's transaction. A refusal is an *EventDeliveryFailure. nil gives
+	// jobs no log stream.
+	BatchLog func(context.Context, *sql.Tx, BatchLog) error
 	// Pipes connects EventBridge Pipes to the native queues, topics, functions
 	// and roles. nil refuses every pipe.
 	Pipes              *PipesServices
@@ -284,6 +295,9 @@ type Config struct {
 	// AppSyncLambda is the trusted native Lambda composition of AWS AppSync
 	// direct Lambda resolvers. nil refuses a query of an API with resolvers.
 	AppSyncLambda *AppSyncLambda
+	// AgentCore is the trusted native composition that runs the agent code of
+	// Amazon Bedrock AgentCore. nil deploys no code and refuses invocations.
+	AgentCore *AgentCoreRunner
 	// RTBResponder delivers one RTB Fabric bid request to the endpoint of a
 	// responder gateway and writes its answer. When it wrote nothing it returns
 	// the status and the reason: 408 when the responder missed the limit and 503
@@ -332,6 +346,7 @@ type Engine struct {
 	taData           *TrustedAdvisorData
 	taDigest         string
 	artifact         *ArtifactCatalog
+	agcRuns          sync.Map            // the *agcRun of every agent request running now
 	acHook           func(stage string)  // test seam: runs between an AppConfig read and its write transaction
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
 	// reOnce guards the Resource Explorer inventory description derived from
@@ -339,6 +354,8 @@ type Engine struct {
 	reOnce  sync.Once
 	reKinds map[[2]string]reKind
 	reTypes []reTypeEntry
+	// batchGuest is the AWS Batch job whose program runs now, or nil.
+	batchGuest atomic.Pointer[batchGuest]
 	// notifications is set when AWS User Notifications is served, so actual
 	// service events are matched against its event rules.
 	notifications bool
@@ -441,6 +458,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == sageMakerModel {
 			if _, err := db.Exec(sageMakerSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec == mediaConvert {
+			if _, err := db.Exec(mediaConvertSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -964,7 +986,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
-		if spec.Model == "bedrock-agentcore-control" {
+		if spec.Model == "bedrock-agentcore-control" || spec.Model == agcDataModel {
 			if _, err := db.Exec(agcSchema); err != nil {
 				return nil, err
 			}

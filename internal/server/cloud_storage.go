@@ -12,6 +12,7 @@ import (
 	azurequeue "github.com/susumutomita/TenkaCloudSimulator/internal/azure/queue"
 	gcpappengine "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/appengine"
 	gcpbatch "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/batch"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/bigtable"
 	gcpcatalog "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/catalog"
 	gcpdns "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/dns"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/errorreporting"
@@ -74,6 +75,10 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			actor, ok := provider.ActorFromContext(ctx)
 			return actor.ExerciseIdentity, ok
 		}})
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	tables, err := newGCPBigtable(db, cfg)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -174,6 +179,8 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			cloudSQL.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), "/bigquery/"):
 			bigQuery.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), bigtable.AdminPrefix) || strings.HasPrefix(r.URL.EscapedPath(), bigtable.DataPrefix):
+			tables.ServeHTTP(w, r)
 		case appEngine.Owns(r):
 			appEngine.ServeHTTP(w, r)
 		case errorreporting.Owns(r):

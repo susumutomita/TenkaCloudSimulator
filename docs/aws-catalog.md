@@ -26,8 +26,8 @@ model source hash and the bounds.
 [AWS CodeStar Notifications](aws-codestar-notifications.md) uses a dedicated REST JSON implementation backed by the native CodeCommit, SNS and SQS stores.
 
 AWS Batch stores configuration such as compute environments, job queues,
-scheduling policies and job definition revisions. Job submission, scheduling
-and execution are outside its scope. [AWS Batch scope (#105)](https://github.com/susumutomita/TenkaCloudSimulator/issues/105).
+scheduling policies and job definition revisions, and runs the jobs whose
+container is a Python command. [Which jobs run](aws-batch.md)
 
 AWS Organizations manages the team’s local organization tree and member identities, with scoped SCP evaluation for enrolled participants. [Organizations operations and constraints](aws-organizations.md)
 

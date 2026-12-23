@@ -100,7 +100,7 @@ func TestMediaConvertQueuesTemplatesPresetsAndPolicy(t *testing.T) {
 	if got := h.rest("mediaconvert", "GET", base+"/queues/batch", nil).body["queue"].(map[string]any); got["name"] != "batch" {
 		t.Fatalf("get %v", got)
 	}
-	if got := h.rest("mediaconvert", "GET", base+"/queues", nil).body["queues"].([]any); len(got) != 1 {
+	if got := h.rest("mediaconvert", "GET", base+"/queues", nil).body["queues"].([]any); len(got) != 2 || got[0].(map[string]any)["type"] != "SYSTEM" {
 		t.Fatalf("list %v", got)
 	}
 	updated := h.rest("mediaconvert", "PUT", base+"/queues/batch", map[string]any{"status": "PAUSED", "concurrentJobs": 4})
@@ -176,8 +176,8 @@ func TestMediaConvertQueuesTemplatesPresetsAndPolicy(t *testing.T) {
 	expect(t, h.rest("mediaconvert", "DELETE", base+"/queues/batch", nil), 202, "")
 	expect(t, h.rest("mediaconvert", "DELETE", base+"/queues/batch", nil), 404, "NotFoundException")
 
-	// Transcoding, endpoints and tags stay unbound.
-	for _, call := range [][3]string{{"POST", "/jobs", ""}, {"GET", "/jobs/1", ""}, {"POST", "/endpoints", ""}, {"POST", "/tags", ""},
+	// Job queries, endpoints and tags stay unbound.
+	for _, call := range [][3]string{{"POST", "/jobsQueries", ""}, {"POST", "/endpoints", ""}, {"POST", "/tags", ""},
 		{"GET", "/tags/" + url.PathEscape(arn), ""}, {"GET", "/versions", ""}} {
 		expect(t, h.rest("mediaconvert", call[0], base+call[1], nil), 501, "UnknownOperationException")
 	}

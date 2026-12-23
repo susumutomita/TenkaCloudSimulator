@@ -56,6 +56,8 @@ type request struct {
 	ancestorRow *row
 	// passed holds the roles of NotePassRoles the caller may pass.
 	passed map[string]bool
+	// tokenDigest is the fingerprint of a request that Preflight completed.
+	tokenDigest string
 	// owner is the parent resolved before parentRow runs: the new parent of the
 	// child that childRows prepares, whose row is not stored yet, or the parent
 	// that a Preflight read from another service (Resource.ParentService).
@@ -1466,6 +1468,8 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	request := fingerprint(q.input, tokenMember)
 	if r.Service == "appflow" {
 		request = appFlowTokenDigest(q.input)
+	} else if q.tokenDigest != "" {
+		request = q.tokenDigest
 	}
 	var macieJobPlan *maciePlan
 	if r.Service == "macie2" && r.Kind == "classificationJob" {
@@ -2411,12 +2415,15 @@ func (q *request) list() (map[string]any, error) {
 	}
 	descending := q.op.Order == "Descending"
 	if q.op.Order != "" {
-		consumed["SortBy"], consumed["SortOrder"] = true, true
+		consumed["SortBy"] = true
 		if by, ok := q.input["SortBy"]; ok && by != "CreationTime" {
 			return nil, invalid("SortBy %v is not supported by the simulator: the list is sorted by CreationTime.", by)
 		}
-		if order, ok := q.input["SortOrder"]; ok {
-			descending = order == "Descending"
+		for _, member := range []string{"SortOrder", "Order"} {
+			consumed[member] = true
+			if order, ok := q.input[member].(string); ok {
+				descending = strings.EqualFold(order, "Descending")
+			}
 		}
 	}
 	if err := q.rejectUnconsumed(consumed); err != nil {
@@ -2716,6 +2723,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == cloudHSMModel && res.Kind == "cluster" {
 		q.cloudHSMView(r, doc)
+	}
+	if q.b.spec.Model == "mediaconvert" && res.Kind == "queue" {
+		q.mediaConvertCounts(r.ARN, doc)
 	}
 	if q.b.spec.Model == dfModel && res.Kind == "upload" {
 		doc["url"] = q.localURL(dfUploadPath + r.Parent + "/" + r.ID)

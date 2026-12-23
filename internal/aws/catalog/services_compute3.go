@@ -7,9 +7,10 @@ import (
 )
 
 // Reviewed bounded specifications for AWS Batch, AWS Outposts, AWS Parallel
-// Computing Service and AWS Serverless Application Repository. Each binds only
-// official operations whose effect is configuration metadata: no job runs, no
-// cluster, node or Outpost hardware exists, and no hardware is ordered.
+// Computing Service and AWS Serverless Application Repository. Apart from the
+// jobs of AWS Batch (batch_jobs.go), each binds only official operations whose
+// effect is configuration metadata: no cluster, node or Outpost hardware
+// exists, and no hardware is ordered.
 
 // batchNamePattern is the documented "up to 128 letters ... uppercase and
 // lowercase letters, numbers, hyphens (-), and underscores (_)" of Batch names.
@@ -28,13 +29,16 @@ var batch = &Service{
 			Generate: map[string]any{"resourceType": "REPLENISHABLE", "totalQuantity": 0, "inUseQuantity": 0}},
 		{Kind: "computeEnvironment", Shape: "ComputeEnvironmentDetail", ID: "name",
 			ARN:       "arn:{partition}:batch:{region}:{account}:compute-environment/{name}",
-			ARNMember: "computeEnvironmentArn", NameMember: "computeEnvironmentName", Unique: true, Limit: 50,
+			ARNMember: "computeEnvironmentArn", NameMember: "computeEnvironmentName", Unique: true, Limit: 50, At: batchEnvironmentAt,
 			Generate: map[string]any{"state": "ENABLED", "status": "CREATING", "uuid": "$uuid"}},
 		{Kind: "jobQueue", Shape: "JobQueueDetail", ID: "name",
 			ARN:       "arn:{partition}:batch:{region}:{account}:job-queue/{name}",
-			ARNMember: "jobQueueArn", NameMember: "jobQueueName", Unique: true, Limit: 50,
+			ARNMember: "jobQueueArn", NameMember: "jobQueueName", Unique: true, Limit: 50, Cascade: true,
 			Refs:     map[string]string{"schedulingPolicyArn": "schedulingPolicy"},
 			Generate: map[string]any{"state": "ENABLED", "status": "VALID", "computeEnvironmentOrder": []any{}}},
+		{Kind: "job", Shape: "JobDetail", Summary: "JobSummary", ID: "uuid", Parent: "jobQueue",
+			ARN: "arn:{partition}:batch:{region}:{account}:job/{id}", ARNMember: "jobArn", NameMember: "jobName", IDMember: "jobId",
+			Limit: batchJobsPerQueue, IdentityOnly: true},
 		// The descriptor uses the ARN as the row identity so two revisions
 		// of the same jobDefinitionName do not become the same Console row.
 		{Kind: "jobDefinition", Shape: "JobDefinition", ID: "name",
@@ -65,8 +69,15 @@ var batch = &Service{
 		{Name: "UpdateJobQueue", Kind: Update, Resource: "jobQueue", Lookup: "jobQueue",
 			Fields: []string{"state", "schedulingPolicyArn", "priority", "computeEnvironmentOrder", "serviceEnvironmentOrder", "jobStateTimeLimitActions"},
 			Check:  batchJobQueue, Merged: batchUpdateJobQueue, CheckReplacement: batchPreserveJobQueuePolicyMode},
-		{Name: "DeleteJobQueue", Kind: Delete, Resource: "jobQueue", Lookup: "jobQueue", CheckDelete: batchRequireDisabledJobQueue},
-		{Name: "RegisterJobDefinition", Kind: Create, Resource: "jobDefinition", Check: batchRegisterDefinition},
+		{Name: "DeleteJobQueue", Kind: Delete, Resource: "jobQueue", Lookup: "jobQueue", CheckDelete: batchRequireDisabledJobQueue, Record: batchQueueDeleting},
+		{Name: "SubmitJob", Kind: Create, Resource: "job", Parent: "jobQueue", Check: batchCheckSubmit, Handle: batchSubmitJob, Described: true},
+		{Name: "DescribeJobs", Kind: List, Resource: "job", Through: "jobs", Names: "jobs", Handle: batchDescribeJobs, Described: true},
+		{Name: "ListJobs", Kind: List, Resource: "job", Parent: "jobQueue", Handle: batchListJobs, Described: true,
+			// Without a filter only RUNNING jobs are listed.
+			Fixed: map[string]any{"filters": []any{map[string]any{"name": "AFTER_CREATED_AT", "values": []any{"0"}}}}},
+		{Name: "CancelJob", Kind: Native, Handle: batchCancelJob},
+		{Name: "TerminateJob", Kind: Native, Handle: batchCancelJob},
+		{Name: "RegisterJobDefinition", Kind: Create, Resource: "jobDefinition", Check: batchRegisterDefinition, PassRoles: []string{"containerProperties.executionRoleArn"}},
 		{Name: "DescribeJobDefinitions", Kind: List, Resource: "jobDefinition", Names: "jobDefinitions"},
 		{Name: "DeregisterJobDefinition", Kind: Update, Resource: "jobDefinition", Lookup: "jobDefinition",
 			Check: batchDeregisterDefinition, Set: map[string]any{"status": "INACTIVE"}, CheckReplacement: batchRequireActiveDefinition},
@@ -80,11 +91,12 @@ var batch = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Scheduling policies, consumable resources, compute environments, job queues and service environments are stored configuration records: no job is submitted, scheduled, run, listed, described or terminated, no instance, ECS or EKS cluster, Fargate task or SageMaker training job exists, and a compute environment stays CREATING with no ecsClusterArn. SubmitJob, SubmitServiceJob, CancelJob, TerminateJob, TerminateServiceJob, DescribeJobs, ListJobs, ListServiceJobs, DescribeServiceJob, ListJobsByConsumableResource, GetJobQueueSnapshot and every other official operation not bound here return UnknownOperationException with HTTP 501.",
-		"Job definitions are configuration records only. RegisterJobDefinition accepts an EC2 single-container definition with an inert image name (optional tag, no port or digest) and exactly one integer VCPU and MEMORY resource requirement; all other fields, including commands, roles, volumes, environment, and registration tags, are refused. It assigns successive name:revision ARNs starting at 1. DescribeJobDefinitions returns stored active and inactive revisions, filters by name or status, and supports pages of 1 to 100 or an exclusive list of exact revision identifiers. DeregisterJobDefinition marks an existing active revision INACTIVE; inactive revisions remain readable and count toward the 50-revision local per-region limit, with no timed purge or runtime. Existing tag operations use the exact stored revision ARN, including inactive revisions.",
-		"UpdateConsumableResource is not implemented: its SET, ADD and SUBTRACT quantity operations need the in-use accounting of running jobs, so total quantities are fixed at creation and availableQuantity always equals totalQuantity.",
+		"SubmitJob, DescribeJobs, ListJobs, CancelJob and TerminateJob serve single-container jobs that run in the simulator's own Python 3.12.16, one at a time. A job runs only when its definition has the platform capability FARGATE, its image is the official python:3.12 image and its command is python3 -c with the source, and when its queue has an ENABLED and VALID compute environment with enough maxvCpus. A job with another image or command ends FAILED without an attempt, and a job without such an environment stays RUNNABLE; statusReason says why. One attempt has at most 30 seconds and 256 KiB of output. The output, at most 500 lines, goes to the CloudWatch Logs group /aws/batch/job with the execution role of the job; the newest 100 attempts keep their log stream. Array and multi-node jobs, share identifiers, secrets, job roles, volumes, network and log configuration are refused by name. Each queue keeps its newest 100 jobs, and deleting a queue deletes them.",
+		"A MANAGED compute environment of type FARGATE or FARGATE_SPOT with subnets and security groups, which are not looked up, is VALID; a member that does not apply to Fargate resources makes it INVALID. EC2, SPOT, EKS and UNMANAGED environments stay CREATING, because no instance, cluster or node exists. statusReason says why. Scheduling policies, consumable resources and service environments are stored configuration. SubmitServiceJob, TerminateServiceJob, ListServiceJobs, DescribeServiceJob, ListJobsByConsumableResource, GetJobQueueSnapshot and every other official operation not bound here return UnknownOperationException with HTTP 501.",
+		"RegisterJobDefinition accepts a single-container definition for EC2 or FARGATE with an image name (optional tag, no port or digest), command, environment, executionRoleArn, exactly one VCPU and one MEMORY resource requirement, parameters, retryStrategy and timeout; every other member, including roles of the job, volumes, secrets and registration tags, is refused. It assigns successive name:revision ARNs starting at 1. DescribeJobDefinitions returns stored active and inactive revisions, filters by name or status, and supports pages of 1 to 100 or an exclusive list of exact revision identifiers. DeregisterJobDefinition marks an existing active revision INACTIVE; inactive revisions remain readable and count toward the 50-revision local per-region limit, with no timed purge. Existing tag operations use the exact stored revision ARN, including inactive revisions.",
+		"UpdateConsumableResource is not implemented: its SET, ADD and SUBTRACT quantity operations need the in-use accounting of jobs that consume them, which the simulator does not run, so total quantities are fixed at creation and availableQuantity always equals totalQuantity.",
 		"Describe operations fail with ClientException (HTTP 400) when a named compute environment, job queue, service environment or scheduling policy does not exist, where AWS omits it from the result; Describe by name accepts a name or an ARN. ListConsumableResources filters are refused, and createdAt of a consumable resource is not reported because the stored clock is not epoch milliseconds.",
-		"References are stored without being resolved: the compute environments and service environments of a job queue order, subnets, security groups, launch templates, instance roles, service roles, EKS clusters and Spot fleet roles are not checked, a queue is VALID at once even if its compute environments are not, and UpdateComputeEnvironment changes only state, unmanagedvCpus, serviceRole, updatePolicy and context (computeResources updates are refused). A schedulingPolicyArn must name a stored scheduling policy. A FIFO job queue cannot acquire a fair-share scheduling policy on update; a fair-share queue may replace its policy but not remove it. Deleting a scheduling policy still referenced by any job queue returns ClientException (HTTP 400) and leaves both records unchanged. Deleting a job queue requires DISABLED state; an ENABLED queue returns ClientException (HTTP 400) and is unchanged. Deleting a compute environment requires DISABLED state and removal from every local job queue in its Region. A refusal returns ClientException (HTTP 400) and preserves the configuration. A service environment can still be deleted while referenced.",
+		"References are stored without being resolved: the compute environments and service environments of a job queue order, subnets, security groups, launch templates, instance roles, service roles, EKS clusters and Spot fleet roles are not checked, a queue is VALID at once even if its compute environments are not (its jobs then wait), and UpdateComputeEnvironment changes only state, unmanagedvCpus, serviceRole, updatePolicy and context (computeResources updates are refused). A schedulingPolicyArn must name a stored scheduling policy. A FIFO job queue cannot acquire a fair-share scheduling policy on update; a fair-share queue may replace its policy but not remove it. Deleting a scheduling policy still referenced by any job queue returns ClientException (HTTP 400) and leaves both records unchanged. Deleting a job queue requires DISABLED state; an ENABLED queue returns ClientException (HTTP 400) and is unchanged. Deleting a compute environment requires DISABLED state and removal from every local job queue in its Region. A refusal returns ClientException (HTTP 400) and preserves the configuration. A service environment can still be deleted while referenced.",
 		"Job queue time-limit actions are configuration only: each timeout must be 600 to 86400 seconds. For a nonempty action list, the queue type or its environment order must identify one family: container queues accept CANCEL and SageMaker Training queues accept TERMINATE. No action is executed.",
 		"Names are 1 to 128 letters, digits, hyphens or underscores. A compute environment's containerOrchestrationType is ECS, or EKS when eksConfiguration is given; MANAGED compute environments require computeResources, UNMANAGED creation requires a nonblank serviceRole reference, unmanagedvCpus applies only to UNMANAGED ones, and Fargate compute resources refuse ec2KeyPair and instanceRole. A job queue holds at most three compute environments and cannot use both order families. On update, an empty order can clear the old family while setting the other in the same request. Fair-share policies accept computeReservation 0 to 99 and shareDecaySeconds 0 to 604800. Each Region holds at most 50 resources of each kind (local limit). Tags apply to every kind by ARN.",
 	},

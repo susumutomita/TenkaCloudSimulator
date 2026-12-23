@@ -249,6 +249,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.EventQueueSend = aws.LocalEventQueueSend
 	catalogConfig.SocialEventPublish = aws.LocalSocialEventPublish
 	catalogConfig.SMSEvents = aws.LocalSMSEvents(options.AWSRoutes, cloudWatchLogs)
+	catalogConfig.BatchLog = aws.LocalBatchLog(options.AWSRoutes, cloudWatchLogs)
+	catalogConfig.BatchPython = func(ctx context.Context) (catalog.BatchRunner, error) { return lambdas.Python(ctx) }
 	catalogConfig.SESDomainDNS = aws.LocalSESDomainDNS
 	catalogConfig.PublicCNAME = aws.LocalPublicCNAME
 	catalogConfig.KMSKey = aws.LocalKMSKey
@@ -291,8 +293,10 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	var gateway *aws.Gateway
 	catalogConfig.LatticeLambda = aws.LatticeLambda(func() *aws.Gateway { return gateway })
 	catalogConfig.AppSyncLambda = aws.AppSyncLambda(func() *aws.Gateway { return gateway })
+	catalogConfig.AgentCore = aws.AgentCoreRunner(func() *aws.Gateway { return gateway })
 	catalogConfig.Scheduler = aws.SchedulerTargets(func() *aws.Gateway { return gateway })
 	catalogConfig.DLMRole = aws.LocalDLMRole
+	catalogConfig.MediaConvert = aws.LocalMediaConvert()
 	catalogConfig.Pipes = aws.LocalPipes(func() *aws.Gateway { return gateway })
 	catalogConfig.RTBResponder = aws.RTBResponder(func() *aws.Gateway { return gateway })
 	catalogConfig.EC2 = aws.EC2Network(func() *aws.Gateway { return gateway })
@@ -475,6 +479,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addGCPBatchCapability(r, capabilities, cloudConfig)
 		addGCPCloudSQLCapability(r, capabilities, cloudConfig)
 		addGCPBigQueryCapability(r, capabilities, cloudConfig)
+		addGCPBigtableCapability(r, capabilities, cloudConfig)
 		addLicenseManagerCapability(r, capabilities, cloudConfig, licenses)
 		addFirebaseStorageCapability(r, capabilities, cloudConfig, firebase)
 		_, trustedSupportActor := provider.ActorFromContext(r.Context())
@@ -565,10 +570,14 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(schedulesDone); catalogEngine.RunSchedules(healthContext) }()
 	smsEventsDone := make(chan struct{})
 	go func() { defer close(smsEventsDone); catalogEngine.RunSMSEvents(healthContext) }()
+	awsBatchDone := make(chan struct{})
+	go func() { defer close(awsBatchDone); catalogEngine.RunBatchJobs(healthContext) }()
 	lifecycleDone := make(chan struct{})
 	go func() { defer close(lifecycleDone); catalogEngine.RunLifecyclePolicies(healthContext) }()
 	sageMakerDone := make(chan struct{})
 	go func() { defer close(sageMakerDone); catalogEngine.RunSageMaker(healthContext) }()
+	mediaConvertDone := make(chan struct{})
+	go func() { defer close(mediaConvertDone); catalogEngine.RunMediaConvert(healthContext) }()
 	pipesDone := make(chan struct{})
 	go func() {
 		defer close(pipesDone)
@@ -598,8 +607,10 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		}
 		<-schedulesDone
 		<-smsEventsDone
+		<-awsBatchDone
 		<-lifecycleDone
 		<-sageMakerDone
+		<-mediaConvertDone
 		<-pipesDone
 		<-scalingDone
 		<-batchDone

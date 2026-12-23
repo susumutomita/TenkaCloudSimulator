@@ -170,6 +170,9 @@ func (b *binding) errorMembers(code string, f *fault) map[string]any {
 	if b.spec.Model == ebsModel && shape != nil {
 		return ebsErrorMembers(code, f)
 	}
+	if b.spec.Model == agcDataModel && shape != nil {
+		return agcErrorMembers(shape, f)
+	}
 	if b.spec.Model == efsModel && shape != nil {
 		return efsErrorMembers(shape, code, f)
 	}

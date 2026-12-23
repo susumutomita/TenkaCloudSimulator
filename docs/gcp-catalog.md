@@ -368,7 +368,7 @@ single permanent application and runs Python code deployments. [App Engine guide
 | #330 | Cloud Managed Lustre | No discovery document in the pinned corpus |
 | #331 | Cloud Storage | Served by the native Cloud Storage provider ([guide](gcp-storage.md)), not the catalog |
 | #334 | Cloud Storage for Firebase | A native `firebasestorage.v1beta` provider links the buckets of the native Cloud Storage provider to the registered project. [Bucket links and limits](gcp-firebase-storage.md) |
-| #337 | Bigtable | `instances.create` creates an instance and its map of clusters in one request, which the one-resource create cannot represent |
+| #337 | Bigtable | `instances.create` creates an instance and its map of clusters in one request, which the one-resource create cannot represent. A dedicated handler serves the Admin API v2 and the REST mapping of the Data API v2, with real rows and without gRPC. [Operations and limits](gcp-bigtable.md) |
 | #341 | Cloud SQL | `sqladmin.v1` flat paths have no `global`, `regions` or `zones` scope, which the flat conventions require, and many instance methods are lifecycle actions (`restart`, `failover`, `clone`, `import`, `executeSql`). The dedicated v1 handler keeps instances, databases and users without a database server. [Operations and limits](gcp-cloudsql.md) |
 | #343 | Cloud DNS | The native Cloud DNS provider serves public managed zones, change batches and record sets with the `dns.v1` paths. [Cloud DNS operations and limits](acceptance/gcp-cloud-dns.md) |
 | #352 | Cloud Network Insights | No discovery document in the pinned corpus |

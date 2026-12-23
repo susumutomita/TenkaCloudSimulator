@@ -463,6 +463,7 @@
     "UpdateReportPlan"
   ],
   "batch": [
+    "CancelJob",
     "CreateComputeEnvironment",
     "CreateConsumableResource",
     "CreateJobQueue",
@@ -478,13 +479,17 @@
     "DescribeConsumableResource",
     "DescribeJobDefinitions",
     "DescribeJobQueues",
+    "DescribeJobs",
     "DescribeSchedulingPolicies",
     "DescribeServiceEnvironments",
     "ListConsumableResources",
+    "ListJobs",
     "ListSchedulingPolicies",
     "ListTagsForResource",
     "RegisterJobDefinition",
+    "SubmitJob",
     "TagResource",
+    "TerminateJob",
     "UntagResource",
     "UpdateComputeEnvironment",
     "UpdateJobQueue",
@@ -519,6 +524,10 @@
     "TagResource",
     "UntagResource",
     "UpdateGuardrail"
+  ],
+  "bedrock-agentcore": [
+    "InvokeAgentRuntime",
+    "StopRuntimeSession"
   ],
   "bedrock-agentcore-control": [
     "CreateAgentRuntime",
@@ -2950,6 +2959,8 @@
     "UpdateRouterNetworkInterface"
   ],
   "mediaconvert": [
+    "CancelJob",
+    "CreateJob",
     "CreateJobTemplate",
     "CreatePreset",
     "CreateQueue",
@@ -2957,14 +2968,17 @@
     "DeletePolicy",
     "DeletePreset",
     "DeleteQueue",
+    "GetJob",
     "GetJobTemplate",
     "GetPolicy",
     "GetPreset",
     "GetQueue",
     "ListJobTemplates",
+    "ListJobs",
     "ListPresets",
     "ListQueues",
     "PutPolicy",
+    "SearchJobs",
     "UpdateJobTemplate",
     "UpdatePreset",
     "UpdateQueue"

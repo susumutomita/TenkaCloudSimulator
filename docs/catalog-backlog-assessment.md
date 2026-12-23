@@ -126,8 +126,8 @@ General: no native handler or catalog claim uses any of these JSON target prefix
 ### #105 AWS Batch — A (partial; job definitions B)
 - batch / rest-json (POST /v1/...) / signing `batch`.
 - schedulingPolicy (Create/Describe by arns list (Names)/List/Update/Delete), consumableResource, jobQueue (computeEnvironmentOrder is a list of structures containing ARNs; Refs may not reach nested members, so check or skip refs), computeEnvironment (record that stays CREATING per eks/kafka precedent; managed vs unmanaged stored), tags by ARN.
-- B feature for job definitions: RegisterJobDefinition/DeregisterJobDefinition (no create, automatic name:revision numbering, INACTIVE instead of delete). SubmitJob, ListJobs, Terminate/Cancel, service jobs, snapshots unbound.
-- docs/aws-catalog.md lists Batch as unimplemented; revisit once job definitions are scoped out.
+- B feature for job definitions: RegisterJobDefinition/DeregisterJobDefinition (no create, automatic name:revision numbering, INACTIVE instead of delete). Service jobs, snapshots unbound.
+- Since this assessment: SubmitJob, DescribeJobs, ListJobs, CancelJob and TerminateJob run Python jobs ([AWS Batch](aws-batch.md)).
 
 ### #108 AWS Outposts — A
 - outposts / rest-json / signing `outposts`.
@@ -251,7 +251,8 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 ### #221 AWS Elemental MediaConvert — A
 - mediaconvert / REST-JSON / signing `mediaconvert`, paths /2017-08-29/...
 - queue (name): CreateQueue (output wraps `Queue`; Check refuses PricingPlan RESERVED / ReservationPlanSettings; the Default queue exists in AWS, decide to seed or not), GetQueue, ListQueues, UpdateQueue, DeleteQueue. jobTemplate: Create/Get/List/Update/DeleteJobTemplate. preset: Create/Get/List/Update/DeletePreset (system presets are AWS-owned, omit). policy singleton: PutPolicy/GetPolicy/DeletePolicy. Tags: TagResource (Arn in body), UntagResource, ListTagsForResource returns ResourceTags{Arn,Tags} (verify tag shape).
-- Unbound: CreateJob/CancelJob/GetJob/ListJobs/SearchJobs/StartJobsQuery (transcoding), DescribeEndpoints (AWS-owned), Probe (reads media), AssociateCertificate (ACM), CreateResourceShare, ListVersions.
+- CreateJob, GetJob, ListJobs, SearchJobs and CancelJob and the Default queue were added later: a job converts PCM WAV audio ([MediaConvert jobs](aws-mediaconvert.md)).
+- Unbound: StartJobsQuery, DescribeEndpoints (AWS-owned), Probe (reads media), AssociateCertificate (ACM), CreateResourceShare, ListVersions.
 
 ### #222 AWS Elemental MediaLive — A (selected kinds)
 - medialive / REST-JSON / signing `medialive`, paths /prod/...

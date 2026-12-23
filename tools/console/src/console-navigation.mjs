@@ -16,6 +16,7 @@ import {route53ConsoleAdvertised} from './route53-console.mjs';
 import {batchScope} from './gcp-batch.mjs';
 import {cloudSQLScope} from './gcp-cloudsql.mjs';
 import {bigQueryScope} from './gcp-bigquery.mjs';
+import {bigtableScope} from './gcp-bigtable.mjs';
 import {licenseScope} from './gcp-license-manager.mjs';
 import {errorReportingScope} from './gcp-error-reporting.mjs';
 import {profilerScope} from './gcp-profiler.mjs';
@@ -64,6 +65,7 @@ export const SERVICES = Object.freeze([
   {id: 'gcp-batch', provider: 'gcp', label: 'Batch', route: '/gcp-batch', keywords: 'google cloud batch job task script python ジョブ タスク バッチ スクリプト'},
   {id: 'gcp-cloudsql', provider: 'gcp', label: 'Cloud SQL', route: '/gcp-cloudsql', keywords: 'google cloud sql database instance mysql postgresql user データベース インスタンス ユーザー'},
   {id: 'gcp-bigquery', provider: 'gcp', label: 'BigQuery', route: '/gcp-bigquery', keywords: 'google cloud bigquery sql query dataset table analytics data warehouse クエリ データセット テーブル 分析 データウェアハウス'},
+  {id: 'gcp-bigtable', provider: 'gcp', label: 'Bigtable', route: '/gcp-bigtable', keywords: 'google cloud bigtable instance cluster table row nosql wide column インスタンス クラスタ テーブル 行 列ファミリー'},
   {id: 'gcp-dns', provider: 'gcp', label: 'Cloud DNS', route: '/gcp-dns', keywords: 'google cloud dns managed zones records ゾーン レコード'},
   {id: 'gcp-firebase-storage', provider: 'gcp', label: 'Cloud Storage for Firebase', route: '/gcp-firebase-storage', keywords: 'google firebase bucket link リンク バケット ストレージ'},
   {id: 'gcp-license-manager', provider: 'gcp', label: 'License Manager', route: '/gcp-license-manager', keywords: 'google cloud regional license configuration ライセンス マネージャー'},
@@ -132,7 +134,7 @@ export function queueCapabilitiesForPrincipal(session, epoch, principal, discove
 export function traceCapabilitiesForPrincipal(session, epoch, principal, discovered) {
   if (!session || epoch === 0) return session;
   const current = discovered?.epoch === epoch && discovered.principal === principal ? discovered : undefined;
-  return {...session, gcpTrace: current?.trace, gcpErrorReporting: current?.errorReporting, gcpProfiler: current?.profiler, gcpFirebaseStorage: current?.firebaseStorage, gcpBatch: current?.batch, gcpCloudSQL: current?.cloudSQL, gcpBigQuery: current?.bigQuery};
+  return {...session, gcpTrace: current?.trace, gcpErrorReporting: current?.errorReporting, gcpProfiler: current?.profiler, gcpFirebaseStorage: current?.firebaseStorage, gcpBatch: current?.batch, gcpCloudSQL: current?.cloudSQL, gcpBigQuery: current?.bigQuery, gcpBigtable: current?.bigtable};
 }
 export function sakuraServerConfiguration(capabilities) {
   const scope = capabilities?.sakuraServer;
@@ -202,6 +204,7 @@ export function serviceAvailable(id, capabilities) {
   if (service.id === 'gcp-batch') return batchScope(capabilities.gcpBatch) !== null;
   if (service.id === 'gcp-cloudsql') return cloudSQLScope(capabilities.gcpCloudSQL) !== null;
   if (service.id === 'gcp-bigquery') return bigQueryScope(capabilities.gcpBigQuery) !== null;
+  if (service.id === 'gcp-bigtable') return bigtableScope(capabilities.gcpBigtable) !== null;
   if (service.id === 'gcp-license-manager') return licenseScope(capabilities.gcpLicenseManager) !== null;
   if (service.id === 'gcp-firebase-storage') return firebaseStorageScope(capabilities.gcpFirebaseStorage) !== null;
   if (service.id === 'gcp-error-reporting') return errorReportingScope(capabilities.gcpErrorReporting) !== null;

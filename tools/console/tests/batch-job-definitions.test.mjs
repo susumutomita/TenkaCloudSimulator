@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {batchDefinitionARN,batchDefinitionInput,batchDefinitionOperations,isBatchJobDefinition} from '../src/batch-job-definitions.mjs';
+import {batchDefinitionARN,batchDefinitionInput,batchDefinitionOperations,fargateSizes,isBatchJobDefinition,newDefinition} from '../src/batch-job-definitions.mjs';
 
 const service={model:'batch',signingName:'batch',protocol:'rest-json',account:'000000000000'};
 const operation=(name,uri,members,fields={})=>({name,uri,method:'POST',members:members.map(([name,type])=>({name,type})),...fields});
@@ -12,7 +12,7 @@ const update=operation('DeregisterJobDefinition','/v1/deregisterjobdefinition',[
 const resource={kind:'jobDefinition',arnWire:'jobDefinitionArn',operations:{create,describe,update}};
 const arn='arn:aws:batch:us-east-1:000000000000:job-definition/unchanged_name:7';
 const item={jobDefinitionArn:arn,jobDefinitionName:'unchanged_name',revision:7,status:'INACTIVE'};
-const values={jobDefinitionName:'unchanged_name',image:'example.invalid/metadata:demo',vcpus:'2',memoryMiB:'1024'};
+const values={platform:'EC2',jobDefinitionName:'unchanged_name',image:'example.invalid/metadata:demo',vcpus:'2',memoryMiB:'1024'};
 
 test('Batch-only console consumes these exact advertised native operations',()=>{
  assert.equal(isBatchJobDefinition(service,resource),true);
@@ -44,11 +44,11 @@ test('exact saved regional revision ARNs allow inactive reading but never fall b
  assert.equal(batchDefinitionARN(service,resource,item,undefined),'');
 });
 
-test('four values project to inert EC2 metadata without a command or other runtime fields',()=>{
+test('an EC2 definition has no command or other runtime fields',()=>{
  assert.deepEqual(batchDefinitionInput({...values,image:' '+values.image+' ',command:['unused'],tags:{unused:'no'}}),{
   invalid:[],input:{jobDefinitionName:values.jobDefinitionName,type:'container',platformCapabilities:['EC2'],
    containerProperties:{image:values.image,resourceRequirements:[{type:'VCPU',value:'2'},{type:'MEMORY',value:'1024'}]}}});
- assert.deepEqual(batchDefinitionInput({}),{invalid:['jobDefinitionName','image','vcpus','memoryMiB'],input:null});
+ assert.deepEqual(batchDefinitionInput({platform:'EC2'}),{invalid:['jobDefinitionName','image','vcpus','memoryMiB'],input:null});
  for(const [key,bad] of [
   ['jobDefinitionName','<not-a-name>'],['jobDefinitionName','a'.repeat(129)],
   ['image','https://example.invalid/metadata'],['image','example.invalid:21/metadata'],['image','image@sha256:abcd'],
@@ -57,4 +57,14 @@ test('four values project to inert EC2 metadata without a command or other runti
  ])assert.deepEqual(batchDefinitionInput({...values,[key]:bad}),{invalid:[key],input:null});
  for(const [vcpus,memoryMiB] of [['1','4'],['2147483647','2147483647']])
   assert.ok(batchDefinitionInput({...values,vcpus,memoryMiB}).input);
+});
+
+test('a new definition runs its program unchanged on Fargate',()=>{
+ const role='arn:aws:iam::000000000000:role/batch-execution',program='\nprint("a")\n',run={...newDefinition,jobDefinitionName:'run',program,executionRoleArn:role+' '};
+ assert.deepEqual(batchDefinitionInput(run),{invalid:[],input:{jobDefinitionName:'run',type:'container',platformCapabilities:['FARGATE'],
+  containerProperties:{image:'python:3.12',command:['python3','-c',program],executionRoleArn:role,
+   resourceRequirements:[{type:'VCPU',value:'0.25'},{type:'MEMORY',value:'512'}]}}});
+ assert.deepEqual(batchDefinitionInput({...run,program:' \n',executionRoleArn:'batch-execution',fargateVcpus:'4'}),
+  {invalid:['program','executionRoleArn','fargateMemory'],input:null});
+ assert.deepEqual([fargateSizes['8'][0],fargateSizes['8'].at(-1),fargateSizes['16'].length],['16384','61440',12]);
 });

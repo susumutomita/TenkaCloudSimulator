@@ -201,6 +201,8 @@ import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
 import BudgetUsage from './budget-usage.jsx';
 import BatchJobDefinitionForm from './batch-job-definition-form.jsx';
+import BatchQueueEnvironments,{BatchQueueForm} from './batch-queue-environments.jsx';
+import {batchQueuePanel} from './batch-queue-environments.mjs';
 import {batchDefinitionARN,batchDefinitionOperations,isBatchJobDefinition} from './batch-job-definitions.mjs';
 import CodeCommitContent from './codecommit-content.jsx';
 import CodePipelineStages from './codepipeline-stages.jsx';
@@ -493,6 +495,9 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  const [selected,setSelected]=useState(null),[editing,setEditing]=useState(null),[fieldErrors,setFieldErrors]=useState({}),[tagForm,setTagForm]=useState({key:'',value:''});
  const [chosen,setChosen]=useState([]),[filter,setFilter]=useState(''),[pager,setPager]=useState({tokens:[''],index:0}),[scope,setScope]=useState({});
  const [deregisterTarget,setDeregisterTarget]=useState(null);
+ // The queue that the form created last, and whether the panel of the queues
+ // holds an order that is not saved. Leaving the panel would drop it.
+ const [createdQueue,setCreatedQueue]=useState(''),[queueDraft,setQueueDraft]=useState(false);
  const [pipelineRead,setPipelineRead]=useState(null),pipelineList=useRef(null),pipelineScopeRef=useRef(null);
  const revision=useRef(0),currentNamedAuthority=useRef(null);
  // The work of the service's own panel, a read or a write, keeps the picker and
@@ -500,7 +505,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  // resource tab moves, so only a write of this view holds the tabs. A service
  // with two panels shares one flag, which the panel that ends first clears; a
  // write of the other one is still held.
- const busy=writing||panelPending||held;
+ const busy=writing||panelPending||held||queueDraft;
  const onPanelPending=useCallback(value=>{panelBusy.current=value;if(alive.current)setPanelPending(value);settle()},[settle]);
  const service=namedReady?(services||[]).find(s=>s.model===model):undefined;
  const namedTable=initialTimestreamTable==='table'&&model===initialTimestreamModel&&kind==='table';
@@ -520,7 +525,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   const owner=beginCatalogWrite();setBusy(true);
   return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)};
  }
- const appBlock=isAppStreamAppBlock(service,resource),batchDefinition=isBatchJobDefinition(service,resource);
+ const appBlock=isAppStreamAppBlock(service,resource),batchDefinition=isBatchJobDefinition(service,resource),batchQueue=batchQueuePanel(service,resource);
  const batchOperations=batchDefinitionOperations(service,resource);
  const batchARN=item=>batchDefinitionARN(service,resource,item,region);
  const deregisterARN=item=>batchOperations.deregister&&batchOperations.describe&&item?.status==='ACTIVE'?batchARN(item):'';
@@ -998,6 +1003,11 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     <BatchJobDefinitionForm busy={busy} error={error} onCancel={()=>{setError('');setPage('list')}} onCreate={create} t={t}/>
    </ContentLayout>;
  }
+ if(page==='create'&&createOp&&batchQueue){
+  return <ContentLayout header={<SpaceBetween size="s">{crumbs(createLabel)}<Header variant="h1">{createLabel}</Header></SpaceBetween>}>
+    <BatchQueueForm region={region} request={request} busy={busy} error={error} onCancel={()=>{setError('');setPage('list')}} onCreate={input=>{setCreatedQueue(input.jobQueueName);create(input)}} t={t}/>
+   </ContentLayout>;
+ }
  if(page==='create'&&createOp){
   return <ContentLayout header={<SpaceBetween size="s">{crumbs(t('Create','作成'))}<Header variant="h1" description={<>{t('Sends ','送信する操作: ')}<code>{createOp.name}</code>{t(' to the simulator. Unlisted official members are available through SDKs.','。一覧にない公式メンバーは SDK から利用できます。')}</>}>{createLabel}</Header></SpaceBetween>}>
    <form onSubmit={e=>{e.preventDefault();create()}}><Form errorText={error||undefined} errorIconAriaLabel={t('Error','エラー')}
@@ -1206,7 +1216,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    <StatusIndicator type={item.status==='ACTIVE'?'success':'stopped'}>{item.status}</StatusIndicator>:'-'},
   {id:'arn',header:'ARN',cell:item=>batchARN(item)||'-'},
  ]:[// The page of a resource replaces the panel, which would drop the answer to its write.
-  {id:'name',header:t('Name','名前'),cell:item=>held||writing?identity(item)||'-':<Link onFollow={e=>{e.preventDefault();inspect(item)}} href="#">{identity(item)||'-'}</Link>,isRowHeader:true},
+  {id:'name',header:t('Name','名前'),cell:item=>held||writing||queueDraft?identity(item)||'-':<Link onFollow={e=>{e.preventDefault();inspect(item)}} href="#">{identity(item)||'-'}</Link>,isRowHeader:true},
   ...columnKeys.map(k=>({id:'c-'+k,header:humanize(k),cell:item=>item[k]===undefined||item[k]===null||item[k]===''?'-':display(item[k])})),
   ...(keys.arn&&keys.arn!==keys.name?[{id:'arn',header:'ARN',cell:item=>item[keys.arn]||'-'}]:[])];
  const createButton=createOp&&<Button variant="primary" disabled={busy||!!parentResource&&!parent} onClick={openCreate}>{createLabel}</Button>;
@@ -1369,7 +1379,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     <WorkspacesInstances key={region} region={region} request={request} t={t}/> : evsPanel(service) ?
     <EVSEnvironments key={region} region={region} request={request} t={t}/> : service.model==='eks' ? null : service.model!=='discovery'&&resource&&<>
    {appBlock&&crumbs()}
-   {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!writing&&!writer.current){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r)),disabled:writing&&r.kind!==resource.kind}))}/>}
+   {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!writing&&!queueDraft&&!writer.current){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r)),disabled:(writing||queueDraft)&&r.kind!==resource.kind}))}/>}
    {ancestry&&<FormField label={humanize(ancestry.resource.kind)}><Select selectedOption={grandparent?{value:grandparent,label:grandparent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!grandparents.length}
      onChange={e=>{const value=e.detail.selectedOption.value;setGrandparent(value);setParent('');newSelection();load('','',scope,value)}} options={grandparents.map(p=>{const v=rowId(ancestry.resource,p);return {value:v,label:p[rowKeys(ancestry.resource).name]||v}})}/></FormField>}
    {parentResource&&!(service.model==='elasticbeanstalk'&&(resource.kind==='environment'||resource.kind==='configurationTemplate'))&&<FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}
@@ -1379,6 +1389,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
      :<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)} secondaryControl={<Button disabled={busy||loading||!scope[m.name]} onClick={()=>{newSelection();load('',parent,scope)}}>{t('List','一覧表示')}</Button>}><Input value={scope[m.name]??''} onChange={e=>setScope(v=>({...v,[m.name]:e.detail.value}))}/></FormField>)}</ColumnLayout>}
    {service.model==='resource-explorer-2'&&service.operations.includes('Search')&&<ResourceSearch key={region} request={request} region={region}/>}
    {service.model==='chatbot'&&<ChatbotNotifications request={request}/>}
+   {batchQueue&&<BatchQueueEnvironments key={region} region={region} request={request} t={t} queues={counted?items:null} listError={loadError} listing={loading} initial={createdQueue} onDraft={setQueueDraft} onReload={load}/>}
    {service.model==='mediapackage'&&service.operations.includes('ListOriginEndpoints')&&<MediaPackageOrigins key={'mp'+region} kind="endpoints" region={region} request={request}/>}
    {service.model==='mediapackage-vod'&&service.operations.includes('ListPackagingConfigurations')&&<MediaPackageOrigins key={'vod'+region} kind="configurations" region={region} request={request}/>}
    {service.model==='gamelift'&&['ListBuilds','DescribeFleetAttributes','ListCompute'].every(op=>service.operations.includes(op))&&<GameLiftHosting key={region} region={region} request={request}/>}

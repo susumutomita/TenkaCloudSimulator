@@ -31,6 +31,7 @@ var assets embed.FS
 const MaxCodeBytes = 256 << 10
 const MaxExpandedBytes = 1 << 20
 const MaxOutputBytes = 256 << 10
+const MaxLogBytes = 64 << 10
 const MaxLogTailBytes = 4 << 10
 
 var compilationCache = wazero.NewCompilationCache()
@@ -107,7 +108,9 @@ func (in *eventInput) Read(p []byte) (int, error) {
 type Result struct {
 	Payload       json.RawMessage
 	FunctionError bool
-	Logs          string
+	// Logs is the start of the captured output, at most MaxLogBytes, stdout followed
+	// by stderr. A run that ended without a result has it too.
+	Logs string
 	// LogTail contains the last captured bytes, stdout followed by stderr, not
 	// chronological interleaving. It can begin inside a UTF-8 character. Reserved
 	// protocol frames are excluded; unflushed guest buffers cannot be recovered.
@@ -162,6 +165,37 @@ func ValidateCode(code []byte, handler string) (*zip.Reader, error) {
 		return nil, errors.New("Handler module is missing from the ZIP")
 	}
 	return z, nil
+}
+
+// WithModule returns the ZIP of guest code with one more file: a trusted
+// provider's module that holds handler, the function to run. Guest code cannot
+// take the module's place, because ValidateCode refuses a repeated name.
+func WithModule(code []byte, file string, source []byte, handler string) ([]byte, error) {
+	z, err := zip.NewReader(bytes.NewReader(code), int64(len(code)))
+	if err != nil {
+		return nil, errors.New("Invalid function ZIP")
+	}
+	var bundle bytes.Buffer
+	w := zip.NewWriter(&bundle)
+	for _, entry := range z.File {
+		if err := w.Copy(entry); err != nil {
+			return nil, err
+		}
+	}
+	f, err := w.CreateHeader(&zip.FileHeader{Name: file, Method: zip.Deflate})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := f.Write(source); err != nil {
+		return nil, err
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
+	if _, err := ValidateCode(bundle.Bytes(), handler); err != nil {
+		return nil, err
+	}
+	return bundle.Bytes(), nil
 }
 
 func New(ctx context.Context) (*Runtime, error) {
@@ -323,11 +357,15 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 		pending = exchange.pending[:min(len(exchange.pending), MaxOutputBytes-output.Len())]
 	}
 	tail := capturedLogTail(output.Bytes(), pending, stderr.Bytes())
+	logs := func(stdout []byte) string {
+		all := string(stdout) + stderr.String()
+		return all[:min(len(all), MaxLogBytes)]
+	}
 	if ended := ctx.Err(); ended != nil {
 		if context.Cause(ctx) == ErrAnswer {
 			ended = ErrAnswer
 		}
-		return Result{Logs: output.String()[:min(output.Len(), 64<<10)], LogTail: tail}, ended
+		return Result{Logs: logs(output.Bytes()), LogTail: tail}, ended
 	}
 	if exchange != nil {
 		if e := exchange.finish(); e != nil {
@@ -335,15 +373,15 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 		}
 	}
 	if output.exceeded || stderr.exceeded {
-		return Result{LogTail: tail}, errors.New("Function output exceeded 256 KiB")
+		return Result{Logs: logs(output.Bytes()), LogTail: tail}, errors.New("Function output exceeded 256 KiB")
 	}
 	if err != nil {
-		return Result{LogTail: tail}, fmt.Errorf("Python sandbox exited before returning: %w", err)
+		return Result{Logs: logs(output.Bytes()), LogTail: tail}, fmt.Errorf("Python sandbox exited before returning: %w", err)
 	}
 	marker := []byte("\x1eTCSIM_RESULT ")
 	index := bytes.LastIndex(output.Bytes(), marker)
 	if index < 0 {
-		return Result{LogTail: tail}, errNoResult
+		return Result{Logs: logs(output.Bytes()), LogTail: tail}, errNoResult
 	}
 	var response struct {
 		Payload json.RawMessage `json:"payload"`
@@ -352,11 +390,7 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 	if json.Unmarshal(output.Bytes()[index+len(marker):], &response) != nil || response.Payload == nil {
 		return Result{LogTail: tail}, errors.New("Python sandbox returned an invalid result")
 	}
-	logs := string(output.Bytes()[:index]) + stderr.String()
-	if len(logs) > 64<<10 {
-		logs = logs[:64<<10]
-	}
-	return Result{Payload: response.Payload, FunctionError: response.Error, Logs: logs, LogTail: tail}, nil
+	return Result{Payload: response.Payload, FunctionError: response.Error, Logs: logs(output.Bytes()[:index]), LogTail: tail}, nil
 }
 
 // capturedLogTail uses the full bounded capture, never the legacy Logs prefix.
