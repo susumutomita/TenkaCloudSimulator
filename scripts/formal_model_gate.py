@@ -12270,6 +12270,9 @@ REQUIRED_MUTANTS['EFSMountTargets'] = {
 }
 REQUIRED_SOURCE_SCOPES['EFSMountTargets'] = {
     'internal/aws/catalog/efs_faults_test.go',
+    'internal/aws/catalog/efs_files.go',
+    'internal/aws/catalog/efs_files_test.go',
+    'internal/aws/catalog/efs_policy.go',
     'formal/EFSMountTargets.cfg',
     'formal/EFSMountTargets.tla',
     'internal/aws/catalog/efs.go',

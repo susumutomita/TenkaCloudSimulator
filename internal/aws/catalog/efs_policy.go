@@ -1,0 +1,84 @@
+package catalog
+
+import (
+	"database/sql"
+	"slices"
+	"strings"
+)
+
+// efsClientActions are the actions a file system policy decides here: the
+// permissions of a client of the file system.
+var efsClientActions = []string{"elasticfilesystem:clientmount", "elasticfilesystem:clientwrite", "elasticfilesystem:clientrootaccess", "elasticfilesystem:client*"}
+
+// efsConditionKeys are the documented condition keys for EFS clients that a
+// request to the local file path has a value for, with their operators.
+var efsConditionKeys = map[string]string{
+	"aws:securetransport":                           "Bool",
+	"elasticfilesystem:accesspointarn":              "StringEquals",
+	"elasticfilesystem:accessedviamounttarget":      "Bool",
+	"elasticfilesystem:accessedviaregionalendpoint": "Bool",
+}
+
+// efsPolicyStatements reads a file system policy. A statement may name only
+// the client actions: the simulator does not apply the policy to operations
+// of the EFS API, so a policy that would govern them is refused, and no policy
+// can lock its author out of PutFileSystemPolicy.
+func efsPolicyStatements(text, arn string) ([]latticeStatement, error) {
+	refuse := func(reason string) error {
+		return Failure("InvalidPolicyException", "The file system policy is not valid: "+reason)
+	}
+	if strings.Contains(text, "${") {
+		return nil, refuse("the simulator evaluates no policy variables.")
+	}
+	statements, err := resourcePolicyStatements(text, arn, efsConditionKeys)
+	if err != nil {
+		return nil, refuse(err.Error())
+	}
+	for _, statement := range statements {
+		for _, action := range statement.actions {
+			if !slices.Contains(efsClientActions, strings.ToLower(action)) {
+				return nil, refuse("the simulator evaluates it for file access only, so every Action must be elasticfilesystem:ClientMount, ClientWrite, ClientRootAccess or Client*, not " + action + ".")
+			}
+		}
+	}
+	return statements, nil
+}
+
+// efsFileSystemPolicy implements PutFileSystemPolicy, DescribeFileSystemPolicy
+// and DeleteFileSystemPolicy on the row of the file system, so the policy is
+// deleted with it.
+func efsFileSystemPolicy(q *request) (map[string]any, error) {
+	authorized, fs, err := q.efsTarget("FileSystemId")
+	if err != nil {
+		return nil, err
+	}
+	policy := fs.Policy
+	if q.op.Name == "DescribeFileSystemPolicy" {
+		if policy == "" {
+			return nil, &fault{kind: "notfound", code: "PolicyNotFound", message: "The default file system policy is in effect for " + authorized.ID + "."}
+		}
+	} else {
+		policy, _ = q.input["Policy"].(string) // DeleteFileSystemPolicy has none
+		if q.op.Name == "PutFileSystemPolicy" {
+			if _, err := efsPolicyStatements(policy, authorized.ARN); err != nil {
+				return nil, err
+			}
+		}
+		err := q.commit(func(tx *sql.Tx) error {
+			r, err := q.efsSame(tx, authorized, "FileSystemNotFound", "File system")
+			if err != nil {
+				return err
+			}
+			if fs, err = efsDecodeFS(r); err != nil {
+				return err
+			}
+			fs.Policy = policy
+			r.Document, _ = encodeDoc(fs)
+			return updateRow(tx, r)
+		})
+		if err != nil || q.op.Name == "DeleteFileSystemPolicy" {
+			return map[string]any{}, err
+		}
+	}
+	return q.efsProject(q.official.Output, map[string]any{"FileSystemId": authorized.ID, "Policy": policy})
+}

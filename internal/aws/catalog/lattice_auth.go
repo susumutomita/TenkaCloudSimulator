@@ -3,6 +3,9 @@ package catalog
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -11,13 +14,16 @@ import (
 // latticePolicyBytes is the documented quota "Auth policy size": 10 kilobytes.
 const latticePolicyBytes = 10 * 1024
 
-// latticeStatement is one statement of an auth policy in the subset the
-// simulator evaluates: Effect, Principal, Action and Resource.
+// latticeStatement is one statement of an auth policy, or of an Amazon EFS
+// file system policy, in the subset the simulator evaluates: Effect,
+// Principal, Action, Resource and the Condition keys the service allows.
 type latticeStatement struct {
 	deny       bool
 	principals []string
 	actions    []string
 	resources  []string
+	// conditions maps a lower-case condition key to the values that meet it.
+	conditions map[string][]string
 }
 
 func latticePolicyInvalid(message string) error {
@@ -55,21 +61,34 @@ func latticeParsePolicy(text string) ([]latticeStatement, error) {
 	if strings.IndexFunc(text, unicode.IsControl) >= 0 {
 		return nil, latticePolicyInvalid("it contains control characters.")
 	}
+	statements, err := resourcePolicyStatements(text, "", nil)
+	if err != nil {
+		return nil, latticePolicyInvalid(err.Error())
+	}
+	return statements, nil
+}
+
+// resourcePolicyStatements reads the statements of a resource policy and
+// refuses every element the simulator does not evaluate. resource stands for
+// a missing Resource element, which is required when it is empty. keys maps
+// each lower-case condition key that is evaluated to its one operator, Bool
+// or StringEquals.
+func resourcePolicyStatements(text, resource string, keys map[string]string) ([]latticeStatement, error) {
 	var document map[string]any
 	if !uniqueGroupJSON([]byte(text)) || json.Unmarshal([]byte(text), &document) != nil || document == nil {
-		return nil, latticePolicyInvalid("it must be one JSON object without duplicate keys.")
+		return nil, errors.New("it must be one JSON object without duplicate keys.")
 	}
 	for key := range document {
 		if key != "Version" && key != "Id" && key != "Statement" {
-			return nil, latticePolicyInvalid("the element " + key + " is not a policy element.")
+			return nil, errors.New("the element " + key + " is not a policy element.")
 		}
 	}
 	if version, sent := document["Version"]; sent && version != "2012-10-17" && version != "2008-10-17" {
-		return nil, latticePolicyInvalid("Version must be 2012-10-17 or 2008-10-17.")
+		return nil, errors.New("Version must be 2012-10-17 or 2008-10-17.")
 	}
 	if id, sent := document["Id"]; sent {
 		if _, ok := id.(string); !ok {
-			return nil, latticePolicyInvalid("Id must be a string.")
+			return nil, errors.New("Id must be a string.")
 		}
 	}
 	items, ok := document["Statement"].([]any)
@@ -77,49 +96,101 @@ func latticeParsePolicy(text string) ([]latticeStatement, error) {
 		items, ok = []any{one}, true
 	}
 	if !ok || len(items) == 0 {
-		return nil, latticePolicyInvalid("it needs at least one statement.")
+		return nil, errors.New("it needs at least one statement.")
 	}
 	statements := []latticeStatement{}
 	for _, item := range items {
 		raw, ok := item.(map[string]any)
 		if !ok {
-			return nil, latticePolicyInvalid("every statement must be an object.")
+			return nil, errors.New("every statement must be an object.")
 		}
 		for key := range raw {
 			switch key {
 			case "Sid", "Effect", "Principal", "Action", "Resource":
 			case "Condition", "NotPrincipal", "NotAction", "NotResource":
-				return nil, latticePolicyInvalid("the simulator does not evaluate " + key + " and refuses a policy that uses it.")
+				if key != "Condition" || keys == nil {
+					return nil, errors.New("the simulator does not evaluate " + key + " and refuses a policy that uses it.")
+				}
 			default:
-				return nil, latticePolicyInvalid("the element " + key + " is not a statement element.")
+				return nil, errors.New("the element " + key + " is not a statement element.")
 			}
 		}
 		if sid, sent := raw["Sid"]; sent {
 			if _, ok := sid.(string); !ok {
-				return nil, latticePolicyInvalid("Sid must be a string.")
+				return nil, errors.New("Sid must be a string.")
 			}
 		}
 		statement := latticeStatement{deny: raw["Effect"] == "Deny"}
 		if raw["Effect"] != "Allow" && raw["Effect"] != "Deny" {
-			return nil, latticePolicyInvalid("Effect must be Allow or Deny.")
+			return nil, errors.New("Effect must be Allow or Deny.")
 		}
 		if raw["Principal"] == "*" {
 			statement.principals = []string{"*"}
 		} else {
 			named, _ := raw["Principal"].(map[string]any)
 			if statement.principals, ok = latticeStrings(named["AWS"]); !ok || len(named) != 1 {
-				return nil, latticePolicyInvalid("Principal must be \"*\" or an object with only AWS principals; the simulator evaluates no service or federated principal.")
+				return nil, errors.New("Principal must be \"*\" or an object with only AWS principals; the simulator evaluates no service or federated principal.")
+			}
+		}
+		if _, sent := raw["Resource"]; !sent && resource != "" {
+			raw["Resource"] = resource
+		}
+		if condition, sent := raw["Condition"]; sent {
+			if statement.conditions, ok = resourcePolicyConditions(condition, keys); !ok {
+				return nil, errors.New("a Condition may use only these keys, each with its operator and plain values: " + resourcePolicyKeys(keys) + ".")
 			}
 		}
 		var hasActions, hasResources bool
 		statement.actions, hasActions = latticeStrings(raw["Action"])
 		statement.resources, hasResources = latticeStrings(raw["Resource"])
 		if !hasActions || !hasResources {
-			return nil, latticePolicyInvalid("every statement needs Action and Resource as a string or a list of strings.")
+			return nil, errors.New("every statement needs Action and Resource as a string or a list of strings.")
 		}
 		statements = append(statements, statement)
 	}
 	return statements, nil
+}
+
+// resourcePolicyConditions reads a Condition element: every key must be one
+// of keys, under its operator, with plain values. It is all or nothing, so no
+// condition is ever dropped.
+func resourcePolicyConditions(condition any, keys map[string]string) (map[string][]string, bool) {
+	operators, ok := condition.(map[string]any)
+	out := map[string][]string{}
+	for operator, terms := range operators {
+		named, _ := terms.(map[string]any)
+		ok = ok && len(named) > 0
+		for key, value := range named {
+			key = strings.ToLower(key)
+			if flag, isBool := value.(bool); isBool {
+				value = strconv.FormatBool(flag)
+			}
+			values, plain := latticeStrings(value)
+			if _, repeated := out[key]; !plain || repeated || keys[key] == "" || keys[key] != operator {
+				return nil, false
+			}
+			for i := range values {
+				if operator == "Bool" {
+					values[i] = strings.ToLower(values[i])
+					if values[i] != "true" && values[i] != "false" {
+						return nil, false
+					}
+				}
+			}
+			out[key] = values
+		}
+	}
+	return out, ok && len(out) > 0
+}
+
+// resourcePolicyKeys names the supported condition keys for a refusal.
+func resourcePolicyKeys(keys map[string]string) string {
+	out := []string{}
+	for key, operator := range keys {
+		out = append(out, operator+" "+key)
+	}
+	slices.Sort(out)
+	return strings.Join(out, ", ")
 }
 
 // latticeGlob matches an IAM pattern, where * is any run of characters and ?
@@ -155,9 +226,10 @@ func latticeCallerIs(principal, account, name string) bool {
 		strings.HasPrefix(principal, "arn:aws:sts::"+account+":assumed-role/"+name+"/")
 }
 
-// latticeDecide evaluates an auth policy for vpc-lattice-svcs:Invoke on one
-// request resource: an explicit Deny wins, then an Allow, else nothing allows.
-func latticeDecide(statements []latticeStatement, account, name, resource string) string {
+// latticeDecide evaluates a resource policy for one action on one resource:
+// an explicit Deny wins, then an Allow, else nothing allows. values holds the
+// request's value of every condition key a statement can use.
+func latticeDecide(statements []latticeStatement, account, name, action, resource string, values map[string]string) string {
 	decision := "implicitDeny"
 	for _, statement := range statements {
 		matches := func(patterns []string, value string, fold bool) bool {
@@ -175,7 +247,10 @@ func latticeDecide(statements []latticeStatement, account, name, resource string
 		for _, principal := range statement.principals {
 			caller = caller || latticeCallerIs(principal, account, name)
 		}
-		if !caller || !matches(statement.actions, "vpc-lattice-svcs:invoke", true) || !matches(statement.resources, resource, false) {
+		for key, accepted := range statement.conditions {
+			caller = caller && slices.Contains(accepted, values[key])
+		}
+		if !caller || !matches(statement.actions, strings.ToLower(action), true) || !matches(statement.resources, resource, false) {
 			continue
 		}
 		if statement.deny {
