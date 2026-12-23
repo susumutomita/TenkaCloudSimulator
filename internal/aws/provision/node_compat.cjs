@@ -357,7 +357,8 @@ const noDomain = ({status, body}) => {
 };
 // The runtime refuses a request to a function URL that names another site, as if a
 // browser sent it. It reads only the first value, and the function gets all.
-const functionURL = /^https:\/\/[a-z0-9]+\.lambda-url\.[a-z0-9-]+\.(?:on\.aws|localhost)(?::[0-9]+)?(?:[/?]|$)/;
+// Newer versions give each function URL a port of 127.0.0.1, with or without a path.
+const functionURL = /^https:\/\/(?:[a-z0-9]+\.lambda-url\.[a-z0-9-]+\.(?:on\.aws|localhost)(?::[0-9]+)?|(?:127\.0\.0\.1|localhost):[0-9]+)(?:[/?]|$)/;
 const named = headers => {
   const list = JSON.parse(headers), own = name => list.filter(([key]) => key.toLowerCase() === name);
   const stated = own("sec-fetch-site"), sites = stated.flatMap(([, value]) => value.split(",").map(site => site.trim()));
