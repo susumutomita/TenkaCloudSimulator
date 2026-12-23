@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 type s3DefaultStorageClassConfiguration struct {
@@ -103,7 +105,7 @@ func (g *Gateway) bucketConfiguration(w http.ResponseWriter, r *http.Request, bu
 	// slow configuration client must not hold the sole state connection hostage.
 	status, publicJSON, defaultClass := "", "", ""
 	if r.Method == "PUT" {
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+		body, err := io.ReadAll(catalog.MaxBytesReader(w, r.Body, 4096))
 		if err != nil {
 			fail(w, r, "MalformedXML", "Configuration exceeds 4 KiB.")
 			return
@@ -160,6 +162,11 @@ func (g *Gateway) bucketConfiguration(w http.ResponseWriter, r *http.Request, bu
 				}
 				values[k] = value == "true"
 			}
+			settings := map[string]any{}
+			for k := range allowed {
+				settings[k] = values[k]
+			}
+			catalog.NoteParameter(w, "PublicAccessBlockConfiguration", settings)
 			raw, _ := json.Marshal(publicAccessBlock{BlockPublicAcls: values["BlockPublicAcls"], IgnorePublicAcls: values["IgnorePublicAcls"], BlockPublicPolicy: values["BlockPublicPolicy"], RestrictPublicBuckets: values["RestrictPublicBuckets"]})
 			publicJSON = string(raw)
 		}
