@@ -36,15 +36,14 @@ const schedulerSchema = `CREATE TABLE IF NOT EXISTS aws_scheduler_invocations(
  runner INTEGER NOT NULL DEFAULT 0)`
 
 const (
-	schedulerPrecision    = time.Minute // documented precision: an invocation may start 60 seconds late
-	schedulerMaxBackoff   = 10 * time.Minute
-	schedulerBatch        = 100  // attempts of one tick
-	schedulerRetryShare   = 10   // attempts of one tick kept for retries
-	schedulerHistory      = 1000 // kept attempt records per Region
-	schedulerListMax      = 100
-	schedulerEvents       = 1000          // accepted Lambda events whose run has not ended
-	schedulerEventAge     = 6 * time.Hour // documented default age at which Lambda discards an event
-	schedulerFunctionRuns = 1             // a pipe may hold the other of the two slots of the local Lambda runtime
+	schedulerPrecision  = time.Minute // documented precision: an invocation may start 60 seconds late
+	schedulerMaxBackoff = 10 * time.Minute
+	schedulerBatch      = 100  // attempts of one tick
+	schedulerRetryShare = 10   // attempts of one tick kept for retries
+	schedulerHistory    = 1000 // kept attempt records per Region
+	schedulerListMax    = 100
+	schedulerEvents     = 1000          // accepted Lambda events whose run has not ended
+	schedulerEventAge   = 6 * time.Hour // documented default age at which Lambda discards an event
 )
 
 // SchedulerTargets lets EventBridge Scheduler use the native IAM, SQS, SNS and
@@ -202,14 +201,12 @@ func everyTick(ctx context.Context, interval time.Duration, work func()) {
 func (e *Engine) RunSchedules(ctx context.Context) {
 	runner := 1 + rand.Int64N(1<<62)
 	var running sync.WaitGroup
-	for range schedulerFunctionRuns {
-		running.Go(func() {
-			everyTick(ctx, time.Second, func() {
-				for e.runAcceptedEvent(ctx, runner) {
-				}
-			})
+	running.Go(func() {
+		everyTick(ctx, time.Second, func() {
+			for e.runAcceptedEvent(ctx, runner) {
+			}
 		})
-	}
+	})
 	worker := &scheduleWorker{e: e}
 	everyTick(ctx, time.Second, func() { worker.invokeDue(ctx) })
 	running.Wait()

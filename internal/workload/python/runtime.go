@@ -41,6 +41,7 @@ type Runtime struct {
 	module   wazero.CompiledModule
 	stdlib   fs.FS
 	slots    chan struct{}
+	turn     chan struct{} // of background runs, taken before a slot
 	lifetime context.Context
 	cancel   context.CancelFunc
 	active   sync.RWMutex
@@ -61,9 +62,12 @@ type Invocation struct {
 	// with ErrAnswer. It is for a caller with a latency limit shorter than the
 	// interpreter's own start can be.
 	Answer time.Duration
+	// Background marks a run that no client waits for. Background runs together
+	// hold at most one sandbox, which leaves one to the requests of clients, and
+	// they take turns. The wait for the sandbox is not part of Timeout.
+	Background bool
 	// Begin, when set, is called when the run has its sandbox and before any
-	// guest code. Timeout starts after it, so the wait for a free sandbox is not
-	// part of it. An error of Begin ends the run before it starts.
+	// guest code. An error of Begin ends the run before it starts.
 	Begin func() error
 }
 
@@ -193,7 +197,7 @@ func New(ctx context.Context) (*Runtime, error) {
 		return fail(err)
 	}
 	lifetime, cancel := context.WithCancel(context.Background())
-	return &Runtime{runtime: rt, module: module, stdlib: stdlib, slots: make(chan struct{}, 2), lifetime: lifetime, cancel: cancel}, nil
+	return &Runtime{runtime: rt, module: module, stdlib: stdlib, slots: make(chan struct{}, 2), turn: make(chan struct{}, 1), lifetime: lifetime, cancel: cancel}, nil
 }
 
 func (r *Runtime) Close(ctx context.Context) error {
@@ -249,16 +253,21 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 	defer expire(nil)
 	stop := context.AfterFunc(r.lifetime, func() { expire(nil) })
 	defer stop()
-	if in.Begin == nil {
+	queues := []chan struct{}{r.slots}
+	if in.Background {
+		queues = []chan struct{}{r.turn, r.slots}
+	} else {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, in.Timeout)
 		defer cancel()
 	}
-	select {
-	case r.slots <- struct{}{}:
-		defer func() { <-r.slots }()
-	case <-ctx.Done():
-		return Result{}, ctx.Err()
+	for _, queue := range queues {
+		select {
+		case queue <- struct{}{}:
+			defer func() { <-queue }()
+		case <-ctx.Done():
+			return Result{}, ctx.Err()
+		}
 	}
 	if err = ctx.Err(); err != nil {
 		return Result{}, err
@@ -267,6 +276,8 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 		if err = in.Begin(); err != nil {
 			return Result{}, err
 		}
+	}
+	if in.Background {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, in.Timeout)
 		defer cancel()

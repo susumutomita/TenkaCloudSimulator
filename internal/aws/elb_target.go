@@ -244,7 +244,7 @@ func (g *Gateway) invokeLambdaTarget(ctx context.Context, region, principal, tar
 	if err != nil {
 		return nil, errELBTargetFailed
 	}
-	result, err := g.runLambda(ctx, region, name, event, limit, answer, func(tx *sql.Tx) error {
+	result, err := g.runLambda(ctx, region, name, event, lambdaBounds{limit: limit, answer: answer}, func(tx *sql.Tx) error {
 		policy, _, err := lambdaPolicyRead(ctx, tx, region, name)
 		if err == nil && !lambdaPolicyAllows(policy, region, name, principal, targetGroup) {
 			err = errELBTargetFailed
@@ -263,14 +263,19 @@ func (g *Gateway) invokeLambdaTarget(ctx context.Context, region, principal, tar
 	return result.Payload, nil
 }
 
+// lambdaBounds says how the calling service waits for a function.
+type lambdaBounds struct {
+	limit      time.Duration // shortens the function's own timeout
+	answer     time.Duration // bounds only the function once its interpreter has started
+	background bool          // no client waits: see Invocation.Background
+}
+
 // runLambda runs one saved function for a trusted local service. permit
 // decides, before anything about the function is told, whether that service may
 // invoke it. The decision, the function and its execution role are captured in
 // one read transaction, which closes before guest code runs and may call the
-// same database. A positive limit
-// shortens the function's own timeout; a positive answer bounds only the
-// function once its interpreter has started.
-func (g *Gateway) runLambda(ctx context.Context, region, name string, event []byte, limit, answer time.Duration, permit func(*sql.Tx) error) (pythonruntime.Result, error) {
+// same database.
+func (g *Gateway) runLambda(ctx context.Context, region, name string, event []byte, bounds lambdaBounds, permit func(*sql.Tx) error) (pythonruntime.Result, error) {
 	var none pythonruntime.Result
 	if g.Lambdas == nil {
 		return none, errELBInternal
@@ -297,9 +302,9 @@ func (g *Gateway) runLambda(ctx context.Context, region, name string, event []by
 		return none, err
 	}
 	timeout := time.Duration(saved.Timeout) * time.Second
-	bounded := limit > 0 && limit <= timeout
+	bounded := bounds.limit > 0 && bounds.limit <= timeout
 	if bounded {
-		timeout = limit
+		timeout = bounds.limit
 	}
 	guest, cancel := elbGuestContext(ctx)
 	defer cancel()
@@ -309,7 +314,7 @@ func (g *Gateway) runLambda(ctx context.Context, region, name string, event []by
 		return none, errELBInternal
 	}
 	run := g.savedInvocation(saved, event, timeout)
-	run.Answer = answer
+	run.Answer, run.Background = bounds.answer, bounds.background
 	result, err := runner.Run(guest, run)
 	if errors.Is(err, pythonruntime.ErrAnswer) || err != nil && bounded && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 		return none, errELBTargetTimeout // The caller's limit, not the function's own timeout.

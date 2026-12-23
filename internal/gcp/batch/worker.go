@@ -40,9 +40,8 @@ type currentRun struct {
 
 var errWithdrawn = errors.New("the job was cancelled or deleted before its task began")
 
-// Run runs the tasks of accepted jobs, one at a time, until ctx ends. It waits
-// for a sandbox in line with the Lambda functions of the process and holds at
-// most one of the two, so neither can keep the other out.
+// Run runs the tasks of accepted jobs, one at a time, until ctx ends. A task
+// takes turns with the other background runs of the process.
 func (e *Engine) Run(ctx context.Context) {
 	for ctx.Err() == nil {
 		worked, err := e.runNext(ctx)
@@ -82,7 +81,7 @@ func (e *Engine) runNext(ctx context.Context) (bool, error) {
 	defer e.current.Store(nil)
 	began := false
 	_, err = interpreter.Run(run, pythonruntime.Invocation{Code: bundle, Handler: "run_script.run", Event: []byte("null"),
-		Environment: a.environment(), Timeout: runLimit, Answer: a.spec.limit(),
+		Environment: a.environment(), Timeout: runLimit, Answer: a.spec.limit(), Background: true,
 		Begin: func() error {
 			refused := e.begin(run, a)
 			began = refused == nil
