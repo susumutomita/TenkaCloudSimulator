@@ -69,6 +69,7 @@ func TestTheStarterOfAnOperation(t *testing.T) {
 		"a call of another kind":          {[]trailEvent{{5, trailCall("CreateChangeSet", "x", named("s"))}}, ""},
 		"no record":                       {nil, ""},
 		"no valid record":                 {[]trailEvent{{5, "{"}}, ""},
+		"an invalid record before":        {[]trailEvent{{6, "{"}, {5, trailCall("UpdateStack", "a", present)}}, ""},
 	} {
 		f := newFakeEmulator(t)
 		f.trail, f.changeSets = test.trail, map[string]string{"arn:mine": testStack, "arn:other": other}
