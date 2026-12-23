@@ -17,16 +17,19 @@ func LocalEventQueueSend(_ context.Context, tx *sql.Tx, region, queue, body stri
 	return message.ID, deliveryRefusal(err)
 }
 
-// deliveryRefusal turns the answer a native queue or topic gives its user into
+// deliveryRefusal turns the answer a native queue, topic or log group gives its user into
 // a delivery failure; storage errors stay as they are.
 func deliveryRefusal(err error) error {
 	var queue sqsFailure
 	var topic ssmFailure
+	var logs logsFailure
 	switch {
 	case errors.As(err, &queue):
 		return &catalog.EventDeliveryFailure{Reason: queue.code + ": " + queue.message}
 	case errors.As(err, &topic):
 		return &catalog.EventDeliveryFailure{Reason: topic.code + ": " + topic.message}
+	case errors.As(err, &logs):
+		return &catalog.EventDeliveryFailure{Reason: logs.code + ": " + logs.message}
 	}
 	return err
 }

@@ -11897,8 +11897,11 @@ REQUIRED_MUTANTS['SMSLocalSink'] = {
 }
 REQUIRED_SOURCE_SCOPES['SMSLocalSink'] = {
     'internal/aws/catalog/sms_voice.go',
+    'internal/aws/catalog/sms_voice_events.go',
     'internal/aws/catalog/sms_voice_send.go',
     'internal/aws/catalog/sms_voice_test.go',
+    'internal/aws/sms_events.go',
+    'internal/aws/sms_events_test.go',
     'internal/aws/catalog/services_integration.go',
     'internal/aws/catalog/services_integration_test.go',
     'internal/aws/catalog/engine.go',

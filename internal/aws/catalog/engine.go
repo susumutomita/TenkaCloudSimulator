@@ -94,6 +94,9 @@ type Config struct {
 	// caller's transaction, and returns the SNS message ID. A topic that cannot
 	// take the event is an *EventDeliveryFailure.
 	SocialEventPublish func(ctx context.Context, tx *sql.Tx, topicARN, event string) (string, error)
+	// SMSEvents connects the event destinations of AWS End User Messaging SMS
+	// to the native topics and log groups.
+	SMSEvents SMSEventTargets
 	// Pipes connects EventBridge Pipes to the native queues, topics, functions
 	// and roles. nil refuses every pipe.
 	Pipes              *PipesServices
@@ -453,7 +456,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec != nil && spec.Model == smsModel {
-			if _, err := db.Exec(smsVoiceSchema); err != nil {
+			if _, err := db.Exec(smsVoiceSchema + smsEventsSchema); err != nil {
 				return nil, err
 			}
 		}

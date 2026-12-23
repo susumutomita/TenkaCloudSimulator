@@ -148,7 +148,7 @@ Amazon Lightsail は、インスタンス、ブロックストレージのディ
 
 Amazon ElastiCache は、キャッシュクラスター、レプリケーショングループ、スナップショットの設定とライフサイクルだけをチームごとの SQLite に保存する。状態（creating、modifying、snapshotting、available）は保存せず、読み取り時のエンジン時計から評価する。スナップショットは取得時点の設定の記録でありデータは持たず、削除時の最終スナップショットは削除と同じトランザクションで保存する。キャッシュエンジン、エンドポイント、キャッシュプロトコルは提供せず、コピー、エクスポート、リストアは未対応として拒否する。[仕様](../aws-elasticache.md)
 
-AWS End User Messaging SMS は、送信者 ID、送信者 ID のプール、設定セット、オプトアウトリストをチームごとの SQLite に保存する。SendTextMessage は AWS が公開している宛先シミュレーター電話番号だけを受け付け、メッセージをリージョンごとのローカルシンクに保存して、その番号について文書化された Success または Failure を結果として記録する。通信事業者には何も送信せず、TEXT_* イベントも生成しない。メッセージフィードバックを有効にした送信は PutMessageFeedback で RECEIVED か FAILED になり、1 時間設定されなければ読み取り時の評価で FAILED になる。メッセージを返す公式操作は存在しないため、記録はチームのオペレーターだけが `/_simulator/v1/sms/sink/<region>/messages` で参照・削除する。電話番号、音声、MMS、登録、イベント送信先、オプトアウト番号など他の操作は HTTP 501 を返す。AccessDeniedException は API リファレンスどおり HTTP 400 とする。リージョンごとに分離され、起動時に行は書き込まない。[AWS End User Messaging SMS](../aws-end-user-messaging-sms.md)
+AWS End User Messaging SMS は、送信者 ID、送信者 ID のプール、設定セット、オプトアウトリストをチームごとの SQLite に保存する。SendTextMessage は AWS が公開している宛先シミュレーター電話番号だけを受け付け、メッセージをリージョンごとのローカルシンクに保存して、受付時の TEXT_QUEUED、1 秒後の TEXT_PENDING、2 秒後のその番号について文書化された結果（Success は TEXT_SUCCESSFUL、Failure は TEXT_UNKNOWN）へと状態を進める。状態は受付時刻とエンジンの時計から導き、保存しない。間隔と TEXT_UNKNOWN はシミュレーターの選択である。設定セットのイベント送信先（ローカルの SNS トピックか、IAM ロールで書き込む CloudWatch Logs のロググループ、最大 5 件）には各状態を 1 回だけ送り、結果を記録に残す。次に送るイベントは受付と同じトランザクションで保存するため、停止しても失われない。通信事業者には何も送信せず、記録とイベントの両方がそのことを示す。メッセージフィードバックを有効にした送信は PutMessageFeedback で RECEIVED か FAILED になり、1 時間設定されなければ読み取り時の評価で FAILED になる。メッセージを返す公式操作は存在しないため、記録はチームのオペレーターだけが `/_simulator/v1/sms/sink/<region>/messages` で参照・削除する。Firehose と EventBridge のデフォルトバスへの送信は行わない。電話番号、音声、MMS、登録、オプトアウト番号など他の操作は HTTP 501 を返す。AccessDeniedException は API リファレンスどおり HTTP 400 とする。リージョンごとに分離され、起動時に行は書き込まない。[AWS End User Messaging SMS](../aws-end-user-messaging-sms.md)
 
 AWS Fault Injection Service は、実験テンプレートから実験を開始・停止する。実行できるアクションは `aws:fis:wait` と `aws:kinesis:stream-provisioned-throughput-exception` の 2 つだけで、後者は解決したローカルの Kinesis データストリームに対する GetRecords・GetShardIterator・PutRecord・PutRecords を、アクションの終了か StopExperiment まで ProvisionedThroughputExceededException にする。実験の状態はバックグラウンド処理を持たず、開始時に保存したスケジュールとエンジンの時計から読み取りのたびに導出する。対象は ARN 指定のストリームのみで、存在しない ARN の実験は InvalidTarget で失敗する。ロールは引き受けず、他のアクション、CloudWatch アラームの停止条件、ログ、レポート、マルチアカウント、セーフティレバーは拒否する。公式クォータ（リージョンあたり実行中 5、テンプレート 500、保持 120 日など）を適用する。[操作と制限](../aws-fis.md)
 
@@ -347,7 +347,7 @@ SSM の [ドキュメント履歴](../ssm-documents.md) はリージョンとド
 
 [カスタムインベントリ](../ssm-custom-inventory.md) は、実行中の管理対象インスタンスと元のスタックに結び付けて保存する。専用のコンソールセッションは元のロールとインスタンスの世代を毎回確認し、SDK と同じスナップショットを読み書きする。 スタック削除時のデータ消去は、所有権を再検証した削除トランザクションの確定と同時に行う。物理停止後に削除が拒否された場合はデータを保持するが、管理対象インスタンスを利用可能とはしない。
 
-SNS の `SetTopicAttributes` は Standard トピックに、CodeStar Notifications と End User Messaging Social の発行だけを許可・拒否できるポリシーを保存する。取得時はトピックとポリシー、購読数を同じ SQLite スナップショットから読み取る。ポリシーの物理識別子は同じトピックの更新では保持し、削除後に同名で作り直すと新しくなる。[SNS ポリシー](../sns.md#codestar-notifications-topic-policies)。
+SNS の `SetTopicAttributes` は Standard トピックに、CodeStar Notifications、End User Messaging Social、End User Messaging SMS の発行だけを許可・拒否できるポリシーを保存する。取得時はトピックとポリシー、購読数を同じ SQLite スナップショットから読み取る。ポリシーの物理識別子は同じトピックの更新では保持し、削除後に同名で作り直すと新しくなる。[SNS ポリシー](../sns.md#codestar-notifications-topic-policies)。
 
 SNS の HTTP/HTTPS コンソールは native Query を呼び出し、通知先 URL をローカル SQLite に記録するだけで外部に接続しない。購読属性を読む際は ARN から親トピックを特定して IAM を先に評価し、購読と親の存在およびリージョンの一致を同じ読み取りで確認する。専用 Scalar は us-east-1 固定で通常のログインセッションを使い、コンソールの演習用 ID 選択を引き継がない。[対応範囲](../sns.md)。
 

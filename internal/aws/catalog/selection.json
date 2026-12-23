@@ -3406,9 +3406,11 @@
   "pinpoint-sms-voice-v2": [
     "AssociateOriginationIdentity",
     "CreateConfigurationSet",
+    "CreateEventDestination",
     "CreateOptOutList",
     "CreatePool",
     "DeleteConfigurationSet",
+    "DeleteEventDestination",
     "DeleteOptOutList",
     "DeletePool",
     "DescribeConfigurationSets",
@@ -3423,7 +3425,8 @@
     "RequestSenderId",
     "SendTextMessage",
     "TagResource",
-    "UntagResource"
+    "UntagResource",
+    "UpdateEventDestination"
   ],
   "pipes": [
     "CreatePipe",

@@ -63817,8 +63817,11 @@
       "limits": "The finite model checks that refused, denied and failed writes change nothing, that pool members are existing sender IDs and a pool is never empty, that the sink holds only documented simulator destinations with their documented outcome and a sender ID of the destination's country within its bound, and that a feedback record fails exactly at the hour unless a status was put. It abstracts the HTTP wire, SQLite, client tokens, tags, pagination, quotas other than the sink bound, Region isolation and the console, which are exercised by native tests and SDK clients. It is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/sms_voice.go",
+        "internal/aws/catalog/sms_voice_events.go",
         "internal/aws/catalog/sms_voice_send.go",
         "internal/aws/catalog/sms_voice_test.go",
+        "internal/aws/sms_events.go",
+        "internal/aws/sms_events_test.go",
         "internal/aws/catalog/services_integration.go",
         "internal/aws/catalog/services_integration_test.go",
         "internal/aws/catalog/engine.go",
