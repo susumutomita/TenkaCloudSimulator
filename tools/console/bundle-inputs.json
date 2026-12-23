@@ -12251,7 +12251,7 @@
       "format": "esm"
     },
     "src/emulator-resources.jsx": {
-      "bytes": 7031,
+      "bytes": 7053,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -50679,7 +50679,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 126598,
+      "bytes": 126268,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -55431,7 +55431,7 @@
           "bytesInOutput": 6749
         },
         "src/emulator-resources.jsx": {
-          "bytesInOutput": 5758
+          "bytesInOutput": 5771
         },
         "node_modules/@cloudscape-design/components/pagination/index.js": {
           "bytesInOutput": 470
@@ -57168,7 +57168,7 @@
           "bytesInOutput": 3262
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 80935
+          "bytesInOutput": 80413
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10354
@@ -58332,7 +58332,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5033699
+      "bytes": 5033190
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

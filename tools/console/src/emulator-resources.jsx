@@ -57,7 +57,7 @@ export default function EmulatorResources({view, label, region, request}) {
     onSortingChange={({detail}) => setSort({column: detail.sortingColumn.sortingField, descending: !!detail.isDescending})}
     ariaLabels={{tableLabel: title}}
     header={<SpaceBetween size="s">
-      <Header variant="h1" counter={state.busy || state.error ? undefined : '(' + state.items.length + (state.truncated ? '+' : '') + ')'}
+      <Header variant={view.label ? 'h2' : 'h1'} counter={state.busy || state.error ? undefined : '(' + state.items.length + (state.truncated ? '+' : '') + ')'}
         description={(view.partial
           ? t('The AWS Emulator owns these resources. The page below belongs to the simulator and does not show them.',
             'この一覧のリソースは AWS Emulator が担当しています。下の画面はシミュレーターのもので、この一覧のリソースを表示しません。')

@@ -840,12 +840,6 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
  const kindName=res=>humanize(res?.kind||'');
  const columnKeys=useMemo(()=>pickColumns(items,[keys.name,keys.id,keys.arn].filter(Boolean)),[items,keys.name,keys.id,keys.arn]);
  const shown=useMemo(()=>items.filter(row=>matches(row,filter)),[items,filter]);
- const resources=delegated&&<EmulatorResources key={delegated.service} view={delegated} label={delegated.label} region={region} request={request}/>;
- if(delegatedWhole)return <SpaceBetween size="l">
-  <FormField label={t('Catalog service','カタログサービス')}><Select disabled={busy} selectedOption={{value:model,label:service?.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
-  {resources}</SpaceBetween>;
- return <>{resources&&<Box margin={{bottom:'l'}}>{resources}</Box>}{nativeView()}</>;
- function nativeView(){
  if(descriptorError)return <Alert type="error">{descriptorError}</Alert>;
  if(services===null)return <Box>{t('Loading','読み込み中')}</Box>;
  if(legacyAIOpsSelected&&!legacyAIOpsReady)return <Alert type="info">{t('The legacy AI Operations catalog view is unavailable.','従来の AI オペレーションのカタログビューは利用できません。')}</Alert>;
@@ -869,6 +863,12 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
     {tables&&model==='timestream-write'&&<Button href={tables} disabled={busy||kind==='table'} onClick={blockWriting}>{t('Tables','テーブル')}</Button>}
   </SpaceBetween>;
  };
+ const catalogHeader=<Header variant="h1" description={delegatedWhole?undefined:t('Bounded configuration metadata through each service\'s native API. Unlisted official operations return HTTP 501.','各サービスのネイティブ API で扱う、範囲を限定した設定メタデータです。一覧にない公式操作は HTTP 501 を返します。')}
+   actions={<Link external href="/_simulator/docs/catalog.html">{t('API reference','API リファレンス')}</Link>}>{named&&model===initialTimestreamModel?service.title:t('AWS service catalog','AWS サービスカタログ')}</Header>;
+ const picker=named?namedCatalogNav():<FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service?.title}} filteringType="auto" disabled={busy} onChange={e=>{setModel(e.detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>;
+ const resources=delegated&&<EmulatorResources key={delegated.service} view={delegated} label={delegated.label} region={region} request={request}/>;
+ // Both pages have the same frame, so that the picker keeps the focus.
+ if(delegatedWhole)return <ContentLayout header={catalogHeader}><SpaceBetween size="l">{picker}{resources}</SpaceBetween></ContentLayout>;
  if(service?.model==='timestream-query'){
   const href=timestreamCatalogTableHref({capabilities,descriptors:services,region,writing:busy||writer.current!==null});
   return <SpaceBetween size="l">
@@ -1131,10 +1131,10 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
   ...columnKeys.map(k=>({id:'c-'+k,header:humanize(k),cell:item=>item[k]===undefined||item[k]===null||item[k]===''?'-':display(item[k])})),
   ...(keys.arn&&keys.arn!==keys.name?[{id:'arn',header:'ARN',cell:item=>item[keys.arn]||'-'}]:[])];
  const createButton=createOp&&<Button variant="primary" disabled={busy||!!parentResource&&!parent} onClick={openCreate}>{createLabel}</Button>;
- return <ContentLayout header={<Header variant="h1" description={t('Bounded configuration metadata through each service\'s native API. Unlisted official operations return HTTP 501.','各サービスのネイティブ API で扱う、範囲を限定した設定メタデータです。一覧にない公式操作は HTTP 501 を返します。')}
-   actions={<Link external href="/_simulator/docs/catalog.html">{t('API reference','API リファレンス')}</Link>}>{named&&model===initialTimestreamModel?service.title:t('AWS service catalog','AWS サービスカタログ')}</Header>}>
+ return <ContentLayout header={catalogHeader}>
   <SpaceBetween size="l">
-   {named?namedCatalogNav():<FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service?.title}} filteringType="auto" disabled={busy} onChange={e=>{setModel(e.detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>}
+   {picker}
+   {resources}
    {service.model==='ce' && service.queries?.GetCostAndUsage && <CostExplorer key={region} call={call} queries={service.queries} t={t}/>}
    {['mgh','discovery'].includes(service.model)&&<MigrationHub key={region+'|'+service.model} request={request} region={region} discovery={service.model==='discovery'} t={t}
      write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);
@@ -1328,5 +1328,4 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
    </>}
   </SpaceBetween>
  </ContentLayout>;
- }
 }

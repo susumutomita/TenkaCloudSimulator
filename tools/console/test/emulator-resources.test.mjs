@@ -270,6 +270,12 @@ const select = async (opened, value) => {
   await opened.settle();
 };
 
+// React keeps the picker, and the focus in it, while its place stays the same.
+const pickerIsFirst = opened => {
+  const [first] = opened.find('content-layout').props.children.flatMap(it => it?.props?.children ?? []);
+  assert.equal(first.props.label, 'Catalog service');
+};
+
 test('the catalog asks only the owner of the selected service', async () => {
   const opened = await openCatalog('all');
   assert.deepEqual(calls(opened), ['Glue.GetDatabases']);
@@ -280,6 +286,7 @@ test('the catalog asks only the owner of the selected service', async () => {
     assert.deepEqual(calls(opened), [lists + own + '?region=us-east-1']);
     assert.deepEqual(names(opened), ['bind']);
     assert.equal(opened.nodes().filter(it => it.type === 'table').length, 1);
+    pickerIsFirst(opened);
     assert.equal(ownTable(opened).props.filter.props.filteringText, '');
     ownTable(opened).props.filter.props.onChange({detail: {filteringText: 'bind'}});
   }
@@ -295,6 +302,7 @@ test('delegated build projects stay above the view of the simulator while it cha
   assert.deepEqual(calls(opened).slice(1).sort(), ['CodeBuild.ListProjects', lists + 'codebuild?region=us-east-1'].sort());
   const [own, native] = opened.nodes().filter(it => it.type === 'table');
   assert.deepEqual([own, native].map(it => it.props.items[0].name), ['bind', 'own']);
+  pickerIsFirst(opened);
   assert.deepEqual([own, native].map(it => it.props.pagination.props.ariaLabels.paginationLabel), ['CodeBuild · Build projects', 'Projects']);
   own.props.filter.props.onChange({detail: {filteringText: 'bin'}});
   opened.requests.length = 0;
