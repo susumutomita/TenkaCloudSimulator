@@ -174,6 +174,7 @@ func TestTheSettingsOfAWebACLFollowItsStack(t *testing.T) {
 	first := jsonText(c.acl)
 	slower := strings.Replace(strings.Replace(gateSettings, "5000", "4000", 1), "{", `{"Description":"slower",`, 1)
 	slowest := strings.Replace(gateSettings, "5000", "3000", 1)
+	plain := strings.Replace(gateSettings, "5000", "4000", 1)
 	step := func(name, kind, status, settings, other, limit, description string, asked ...string) {
 		t.Helper()
 		got := c.change(t, channel, kind, status, settings, other)
@@ -193,8 +194,11 @@ func TestTheSettingsOfAWebACLFollowItsStack(t *testing.T) {
 	step("the same settings", "Update", update, slower, slower, "4000", "slower")
 	step("a second change", "Update", update, slowest, slower, "3000", "", "update")
 	step("the rollback of the second change", "Update", rollback, slower, slowest, "4000", "slower", "update")
-	step("the end of the web ACL", "Delete", "DELETE_IN_PROGRESS", slower, gateSettings, "4000", "slower")
-	step("the replacement of the web ACL", "Delete", update, slower, gateSettings, "4000", "slower")
+	step("the end of a setting", "Update", update, plain, slower, "4000", "", "update")
+	step("the rollback of its end", "Update", rollback, slower, plain, "4000", "slower", "update")
+	// The web ACL ends with the helper, so nothing changes it any more.
+	step("the end of the web ACL", "Delete", "DELETE_IN_PROGRESS", slowest, gateSettings, "4000", "slower")
+	step("the replacement of the web ACL", "Delete", update, slowest, gateSettings, "4000", "slower")
 	step("the rollback of the first change", "Delete", rollback, slower, gateSettings, "5000", "", "update")
 	if got := jsonText(c.acl); got != first {
 		t.Errorf("the web ACL has %s in place of %s", got, first)
@@ -212,7 +216,7 @@ func TestTheSettingsOfATemplateTakeTheFormOfTheWAFAPI(t *testing.T) {
 		"every boolean":                 {`{"CloudWatchMetricsEnabled":"true","EnableMachineLearning":"True","EnableRegexInPath":"false","ExcludeRateBasedDetails":"FALSE","ExcludeRuleMatchDetails":true,"SampledRequestsEnabled":"true"}`, `{"CloudWatchMetricsEnabled":true,"EnableMachineLearning":true,"EnableRegexInPath":false,"ExcludeRateBasedDetails":false,"ExcludeRuleMatchDetails":true,"SampledRequestsEnabled":true}`},
 		"another boolean as text":       {`{"ExcludeRuleMatchDetails":"true"}`, `{"ExcludeRuleMatchDetails":true}`},
 		"a text that is no boolean":     {`{"SampledRequestsEnabled":"yes"}`, `{"SampledRequestsEnabled":"yes"}`},
-		"a search text":                 {`{"SearchString":"héllo"}`, `{"SearchString":"aMOpbGxv"}`},
+		"a search text":                 {`{"SearchString":"héllo>>>???"}`, `{"SearchString":"aMOpbGxvPj4+Pz8/"}`},
 		"a search text in base64":       {`{"SearchStringBase64":"aGVsbG8="}`, `{"SearchString":"aGVsbG8="}`},
 		"both search texts":             {`{"SearchString":"a","SearchStringBase64":"Yg=="}`, `{"SearchString":"YQ==","SearchStringBase64":"Yg=="}`},
 		"the ARN of a set":              {`{"IPSetReferenceStatement":{"Arn":"arn:aws:wafv2:a"}}`, `{"IPSetReferenceStatement":{"ARN":"arn:aws:wafv2:a"}}`},
@@ -361,9 +365,9 @@ func aclRow(id, kind, physical string) string {
 func TestAnUpdateOfAWebACLGoesToItsHelper(t *testing.T) {
 	c := newACLCloud(t)
 	routes := provisioningRoutes(t, c.fakeEmulator)
-	c.rows = aclRow("Acl", stackWebACL, gateID) + aclRow("Ips", "AWS::WAFv2::IPSet", "ips|1|CLOUDFRONT") + aclRow("Paths", "AWS::WAFv2::RegexPatternSet", "paths|2|REGIONAL") + aclRow("Topic", "AWS::SNS::Topic", "topic")
-	const blocked = `,{"Name":"blocked","Priority":3,"Statement":{"IPSetReferenceStatement":{"Arn":{"Fn::GetAtt":["Ips","Arn"]}}}},{"Name":"paths","Priority":4,"Statement":{"RegexPatternSetReferenceStatement":{"Arn":{"Fn::GetAtt":["Paths","Arn"]}}}}`
-	const sets = `,"Ips":{"Type":"AWS::WAFv2::IPSet"},"Paths":{"Type":"AWS::WAFv2::RegexPatternSet"}`
+	c.rows = aclRow("Acl", stackWebACL, gateID) + aclRow("Ips", "AWS::WAFv2::IPSet", "ips|1|CLOUDFRONT") + aclRow("Paths", "AWS::WAFv2::RegexPatternSet", "paths|2|REGIONAL") + aclRow("Group", "AWS::WAFv2::RuleGroup", "group|3|REGIONAL") + aclRow("Topic", "AWS::SNS::Topic", "topic")
+	const blocked = `,{"Name":"blocked","Priority":3,"Statement":{"IPSetReferenceStatement":{"Arn":{"Fn::GetAtt":["Ips","Arn"]}}}},{"Name":"paths","Priority":4,"Statement":{"RegexPatternSetReferenceStatement":{"Arn":{"Fn::GetAtt":["Paths","Arn"]}}}},{"Name":"group","Priority":5,"Statement":{"RuleGroupReferenceStatement":{"Arn":{"Fn::GetAtt":["Group","Arn"]}}}}`
+	const sets = `,"Ips":{"Type":"AWS::WAFv2::IPSet"},"Paths":{"Type":"AWS::WAFv2::RegexPatternSet"},"Group":{"Type":"AWS::WAFv2::RuleGroup"}`
 	template := func(limit, rules, more, resources string) string {
 		return `{"Resources":{"Acl":{"Type":"AWS::WAFv2::WebACL","Properties":{"Scope":"CLOUDFRONT"` + more + `,"Rules":[{"Name":"rate","Priority":1,"Statement":{"RateBasedStatement":{"Limit":` + limit + `}}},` +
 			`{"Name":"known","Priority":2,"Statement":{"ManagedRuleGroupStatement":{"VendorName":"AWS","Name":"AWSManagedRulesKnownBadInputsRuleSet","Version":"Version_1.26"}}}` + rules + `]}}` + resources + `}}`
@@ -387,8 +391,11 @@ func TestAnUpdateOfAWebACLGoesToItsHelper(t *testing.T) {
 	if again, _ := send(routes, updateStack(template("5000", blocked, "", sets))); !reflect.DeepEqual(again, created) || c.called("ListStackResources") != 0 {
 		t.Errorf("an update without a change sends %v", again)
 	}
+	if other, _ := send(typedRoutes(t, c.fakeEmulator, []string{"AWS::IAM::Role"}), updateStack(template("4000", blocked, "", sets))); other == nil || other[gateHelper] != nil || !strings.Contains(jsonText(other), `"Limit":4000`) || c.called("ListStackResources") != 0 {
+		t.Errorf("a policy without the type sends %v", other)
+	}
 	// The sets end in the same update as the rules that use them.
-	native := strings.NewReplacer(`{"Fn::GetAtt":["Ips","Arn"]}`, `"arn:aws:wafv2:us-east-1:000000000000:global/ipset/ips/1"`, `{"Fn::GetAtt":["Paths","Arn"]}`, `"arn:aws:wafv2:us-east-1:000000000000:regional/regexpatternset/paths/2"`).Replace(jsonText(object(created["Acl"])["Properties"]))
+	native := strings.NewReplacer(`{"Fn::GetAtt":["Ips","Arn"]}`, `"arn:aws:wafv2:us-east-1:000000000000:global/ipset/ips/1"`, `{"Fn::GetAtt":["Paths","Arn"]}`, `"arn:aws:wafv2:us-east-1:000000000000:regional/regexpatternset/paths/2"`, `{"Fn::GetAtt":["Group","Arn"]}`, `"arn:aws:wafv2:us-east-1:000000000000:regional/rulegroup/group/3"`).Replace(jsonText(object(created["Acl"])["Properties"]))
 	settings := func(limit string) string {
 		return `{"Rules":[{"Name":"rate","Priority":1,"Statement":{"RateBasedStatement":{"Limit":` + limit + `}}},{"Name":"known","Priority":2,"Statement":{"ManagedRuleGroupStatement":{"Name":"AWSManagedRulesKnownBadInputsRuleSet","RuleActionOverrides":[{"ActionToUse":{"Count":{}},"Name":"Host_localhost_HEADER"}],"VendorName":"AWS"}}}]}`
 	}
