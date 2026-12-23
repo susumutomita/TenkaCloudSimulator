@@ -225,12 +225,12 @@ func TestATemplateTellsWhichServicesItAsksForValues(t *testing.T) {
 
 func TestATemplateTellsWhichServicesAskOthers(t *testing.T) {
 	for resource, want := range map[string]string{
-		`"AWS::DataZone::ProjectProfile"`:                   "ssm",
-		`"AWS::DevOpsGuru::LogAnomalyDetectionIntegration"`: "logs",
-		`"AWS::ImageBuilder::DistributionConfiguration"`:    "ecr ssm",
-		`"AWS::RUM::AppMonitor"`:                            "cognito-identity dynamodb logs",
-		`"AWS::RDS::DBInstance"`:                            "",
-		`"AWS::Route53::HealthCheck"`:                       "",
+		`"AWS::DataZone::ProjectProfile"`:                                                   "ssm",
+		`"AWS::DevOpsGuru::LogAnomalyDetectionIntegration"`:                                 "logs",
+		`"AWS::ImageBuilder::DistributionConfiguration"`:                                    "ecr ssm",
+		`"AWS::RUM::AppMonitor"`:                                                            "cognito-identity dynamodb logs",
+		`"AWS::RDS::DBInstance"`:                                                            "",
+		`"AWS::Route53::HealthCheck"`:                                                       "",
 		`"AWS::RDS::DBInstance","Properties":{"Rules":[{"ManageMasterUserPassword":true}]}`: "secretsmanager",
 	} {
 		parsed, err := Parse([]byte(`{"Resources":{"A":{"Type":`+resource+`}}}`), "us-east-1")
@@ -288,14 +288,14 @@ func TestATemplateTellsWhichRequestsLeaveItsRegion(t *testing.T) {
 
 func TestATemplateTellsWhereLogEventsCanGo(t *testing.T) {
 	for value, want := range map[string]bool{
-		`"arn:aws:logs:us-east-1:111111111111:destination:films"`: true,
-		`"arn:aws:kinesis:us-east-1:111111111111:stream/films"`:   false,
-		`{"Fn::GetAtt":["Tape","Arn"]}`:                           false,
-		`{"Fn::Sub":"${Tape.Arn}"}`:                               false,
-		`{"Fn::GetAtt":["Far","Arn"]}`:                            true,
-		`{"Ref":"Secret"}`:                                        true,
-		`"{{resolve:ssm:films}}"`:                                 true,
-		`{"Fn::ImportValue":"films"}`:                             true,
+		`"arn:aws:logs:us-east-1:111111111111:destination:films"`:                       true,
+		`"arn:aws:kinesis:us-east-1:111111111111:stream/films"`:                         false,
+		`{"Fn::GetAtt":["Tape","Arn"]}`:                                                 false,
+		`{"Fn::Sub":"${Tape.Arn}"}`:                                                     false,
+		`{"Fn::GetAtt":["Far","Arn"]}`:                                                  true,
+		`{"Ref":"Secret"}`:                                                              true,
+		`"{{resolve:ssm:films}}"`:                                                       true,
+		`{"Fn::ImportValue":"films"}`:                                                   true,
 		`{"Fn::Sub":"arn:aws:logs:${AWS::Region}:${AWS::AccountId}:destination:films"}`: true,
 	} {
 		parsed, err := Parse([]byte(`{"Parameters":{"Secret":{"Type":"String"}},"Resources":{"Tape":{"Type":"AWS::Kinesis::Stream"},"Far":{"Type":"AWS::Logs::Destination"},
