@@ -8,14 +8,17 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
-// AWS Resource Access Manager principal associations and invitations. The
-// simulator has one account and no AWS Organizations: every resource share is
-// owned by that account, a principal is a 12-digit account ID, and an
-// invitation is addressed to its principal account. The account can answer
-// only the invitations addressed to itself.
+// AWS Resource Access Manager associations and invitations. The simulator has
+// one account and no AWS Organizations: every resource share is owned by that
+// account, a principal is a 12-digit account ID, and an invitation is addressed
+// to its principal account. The account can answer only the invitations
+// addressed to itself. A resource association is a record: no request comes from
+// another account that could use the resource. The database removes it together
+// with the resource, so it never names a resource that is gone.
 const ramSchema = `
 CREATE TABLE IF NOT EXISTS aws_ram_associations(
  seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -28,6 +31,13 @@ CREATE TABLE IF NOT EXISTS aws_ram_invitations(
  receiver TEXT NOT NULL, sent_ms INTEGER NOT NULL,
  status TEXT NOT NULL CHECK(status IN ('PENDING','ACCEPTED','REJECTED')),
  UNIQUE(share, receiver));
+CREATE TABLE IF NOT EXISTS aws_ram_resources(
+ seq INTEGER PRIMARY KEY AUTOINCREMENT,
+ share TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
+ resource TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
+ created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL,
+ UNIQUE(share, resource));
+CREATE INDEX IF NOT EXISTS aws_ram_resources_resource ON aws_ram_resources(resource);
 CREATE TABLE IF NOT EXISTS aws_ram_tokens(
  region TEXT NOT NULL, operation TEXT NOT NULL, token TEXT NOT NULL,
  fingerprint TEXT NOT NULL, result TEXT NOT NULL, created INTEGER NOT NULL,
@@ -35,17 +45,41 @@ CREATE TABLE IF NOT EXISTS aws_ram_tokens(
 `
 
 const (
-	// Service quotas page: principals per resource share (not adjustable) and
-	// pending invitations per Region (default).
-	ramMaxPrincipals         = 5000
+	// Service quotas page, the same numbers for principals and for resources:
+	// associations per resource share (not adjustable) and per Region.
+	ramMaxShareAssociations  = 5000
+	ramMaxRegionAssociations = 25000
+	// Service quotas page: pending invitations per Region (default).
 	ramMaxPendingInvitations = 250
-	// Service quotas page: principal associations per Region.
-	ramMaxRegionAssociations  = 25000
-	ramDefaultPage            = 500
-	ramShareKind              = "resourceShare"
-	ramInvitationARNFormat    = "arn:aws:ram:%s:%s:resource-share-invitation/%s"
-	ramUnsupportedAssociation = "The simulator cannot verify that a resource exists, belongs to the account and is shareable, so resourceArns are not accepted; only account principals can be associated."
+	// ResourceShareLimitExceededException in the API reference: "You can
+	// associate up to 100 resources per call."
+	ramMaxResourcesPerCall = 100
+	ramDefaultPage         = 500
+	ramShareKind           = "resourceShare"
+	ramInvitationARNFormat = "arn:aws:ram:%s:%s:resource-share-invitation/%s"
+	// ramNoConsumer is the statusMessage of a shared resource.
+	ramNoConsumer = "Recorded only. The simulator serves one account, which owns the resource, so no principal of another account can use it."
 )
+
+// ramSide is one side of a resource share: the principals it is shared with, or
+// the resources it holds. Both follow the same rules and quotas.
+type ramSide struct {
+	// kind is the associationType, and member the member of a write request.
+	kind, member  string
+	table, column string
+	// join prepares a transaction that adds to the share. The function it
+	// returns refuses an entity that may not join, and stores what comes with it.
+	join func(q *request, tx *sql.Tx, share row) (func(entity string) error, error)
+}
+
+var (
+	ramPrincipalSide = &ramSide{kind: "PRINCIPAL", member: "principals", table: "aws_ram_associations", column: "principal", join: (*request).ramInvite}
+	ramResourceSide  = &ramSide{kind: "RESOURCE", member: "resourceArns", table: "aws_ram_resources", column: "resource", join: (*request).ramHold}
+	ramSides         = []*ramSide{ramPrincipalSide, ramResourceSide}
+)
+
+// noun names an entity of the side in a refusal.
+func (s *ramSide) noun() string { return strings.ToLower(s.kind) }
 
 var (
 	ramAccountID    = regexp.MustCompile(`^[0-9]{12}$`)
@@ -82,12 +116,78 @@ func ramCheckPrincipals(input map[string]any) error {
 	return nil
 }
 
-// ramCheckNoResources refuses the ListPrincipals filters that name resources.
-func ramCheckNoResources(input map[string]any) error {
-	for _, member := range []string{"resourceArn", "resourceType"} {
-		if text, _ := input[member].(string); text != "" {
-			return ramFault("validation", "InvalidParameterException", "%s is not supported: no resource can be associated with a resource share.", member)
+// ramType is a resource type that a resource share can hold: a kind of a
+// catalog service whose specification names a Shareable type. prefix is the ARN
+// of its resources in the Region and account of the request, without the ID.
+type ramType struct{ code, service, kind, prefix string }
+
+// ramTypes lists the shareable types of the services this engine has, by code.
+func (q *request) ramTypes() []ramType {
+	types := []ramType{}
+	for _, b := range q.e.bindings {
+		for _, res := range b.spec.Resources {
+			if res.Shareable != "" {
+				types = append(types, ramType{res.Shareable, b.spec.Model, res.Kind, q.formatARN(res, "", "", nil)})
+			}
 		}
+	}
+	slices.SortFunc(types, func(a, b ramType) int { return strings.Compare(a.code, b.code) })
+	return types
+}
+
+// ramTypeOf is the type of what arn names. An ARN of another type, Region or
+// account has none.
+func ramTypeOf(types []ramType, arn string) (ramType, bool) {
+	for _, t := range types {
+		if id, ok := strings.CutPrefix(arn, t.prefix); ok && id != "" && !strings.ContainsAny(id, "/:") {
+			return t, true
+		}
+	}
+	return ramType{}, false
+}
+
+// ramTypeFilter is the code of the resourceType filter, which is
+// case-insensitive, or "" without one. A type that ListResourceTypes does not
+// return is refused with the exception that the operation models.
+func ramTypeFilter(types []ramType, input map[string]any, exception string) (string, error) {
+	code, _ := input["resourceType"].(string)
+	if code == "" {
+		return "", nil
+	}
+	at := slices.IndexFunc(types, func(t ramType) bool { return strings.EqualFold(t.code, code) })
+	if at < 0 {
+		return "", ramFault("validation", exception, "The resource type %q is not one that ListResourceTypes returns.", clip(code))
+	}
+	return types[at].code, nil
+}
+
+// ramCheckResources refuses the resourceArns that no share can hold. Whether
+// the resources exist is read in the transaction that changes the share.
+func (q *request) ramCheckResources() error {
+	sent := ramSent(q.input, ramResourceSide.member)
+	if len(sent) > ramMaxResourcesPerCall {
+		return ramFault("limit", "ResourceShareLimitExceededException", "A request names at most %d resources.", ramMaxResourcesPerCall)
+	}
+	types := q.ramTypes()
+	for _, value := range sent {
+		arn, _ := value.(string)
+		if err := ramCheckARN("resourceArns", arn); err != nil {
+			return err
+		}
+		if _, ok := ramTypeOf(types, arn); !ok {
+			codes := make([]string, len(types))
+			for i, t := range types {
+				codes[i] = t.code
+			}
+			return ramFault("validation", "InvalidParameterException", "The resource %s cannot be shared. The simulator shares only resources that the account %s owns in %s, of the types: %s.", clip(arn), q.e.cfg.Account, q.region, strings.Join(codes, ", "))
+		}
+	}
+	return nil
+}
+
+func ramCheckARN(member, arn string) error {
+	if _, ok := parseREARN(arn); !ok {
+		return ramMalformed(member, clip(arn))
 	}
 	return nil
 }
@@ -95,21 +195,19 @@ func ramCheckNoResources(input map[string]any) error {
 // ramRefuseUnsupported refuses members the simulator would otherwise ignore.
 // It runs after authorization so a denied caller learns nothing from it.
 func (q *request) ramRefuseUnsupported() error {
-	if len(ramSent(q.input, "resourceArns")) > 0 {
-		return ramFault("validation", "InvalidParameterException", "%s", ramUnsupportedAssociation)
-	}
 	for _, member := range []string{"permissionArns", "sources"} {
 		if len(ramSent(q.input, member)) > 0 {
 			return ramFault("validation", "InvalidParameterException", "%s is not supported: managed permissions and service-principal sources are not simulated.", member)
 		}
 	}
-	return nil
+	return q.ramCheckResources()
 }
 
-func ramPrincipals(input map[string]any) []string {
+// ramNamed is the distinct values of a list member, in request order.
+func ramNamed(input map[string]any, member string) []string {
 	seen := map[string]bool{}
 	out := []string{}
-	for _, value := range ramSent(input, "principals") {
+	for _, value := range ramSent(input, member) {
 		text, _ := value.(string)
 		if !seen[text] {
 			seen[text] = true
@@ -225,13 +323,18 @@ func (q *request) ramShareName(r row) string {
 	return name
 }
 
-func (q *request) ramAssociationView(share row, principal string, created, updated int64, status string) map[string]any {
-	return map[string]any{
-		"resourceShareArn": share.ARN, "resourceShareName": q.ramShareName(share), "associatedEntity": principal,
-		"associationType": "PRINCIPAL", "status": status, "creationTime": ramTime(created), "lastUpdatedTime": ramTime(updated),
-		// The simulator account belongs to no organization, so no principal shares one with it.
-		"external": true,
+func (q *request) ramAssociationView(share row, side *ramSide, entity string, created, updated int64, status string) map[string]any {
+	view := map[string]any{
+		"resourceShareArn": share.ARN, "resourceShareName": q.ramShareName(share), "associatedEntity": entity,
+		"associationType": side.kind, "status": status, "creationTime": ramTime(created), "lastUpdatedTime": ramTime(updated),
+		// The simulator account belongs to no organization, so no principal
+		// shares one with it. AWS reports false for a resource.
+		"external": side == ramPrincipalSide,
 	}
+	if side == ramResourceSide && status == "ASSOCIATED" {
+		view["statusMessage"] = ramNoConsumer
+	}
+	return view
 }
 
 func (q *request) ramCreate() (map[string]any, error) {
@@ -262,7 +365,6 @@ func (q *request) ramCreate() (map[string]any, error) {
 	if err := q.ramRefuseUnsupported(); err != nil {
 		return nil, err
 	}
-	principals := ramPrincipals(q.input)
 	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
 	if err != nil {
 		return nil, err
@@ -275,7 +377,7 @@ func (q *request) ramCreate() (map[string]any, error) {
 	if err := insertNewResource(tx, q.resource(), &r, parent); err != nil {
 		return nil, err
 	}
-	if _, err := q.ramAdd(tx, r, principals); err != nil {
+	if _, err := q.ramEach(tx, r, q.ramAdd); err != nil {
 		return nil, err
 	}
 	out := q.output(r, parent)
@@ -288,54 +390,97 @@ func (q *request) ramCreate() (map[string]any, error) {
 	return out, q.commitMutation(tx)
 }
 
-// ramAdd associates each account that is not yet associated and sends it an
-// invitation, and returns the association of every requested principal.
-func (q *request) ramAdd(tx *sql.Tx, share row, principals []string) ([]any, error) {
+// ramEach changes both sides of a share by what the request names, and returns
+// the association of every named entity.
+func (q *request) ramEach(tx *sql.Tx, share row, change func(*sql.Tx, row, *ramSide, []string) ([]any, error)) ([]any, error) {
+	views := []any{}
+	for _, side := range ramSides {
+		entities := ramNamed(q.input, side.member)
+		if len(entities) == 0 {
+			continue
+		}
+		changed, err := change(tx, share, side, entities)
+		if err != nil {
+			return nil, err
+		}
+		views = append(views, changed...)
+	}
+	return views, nil
+}
+
+// ramAdd associates each entity that is not yet associated, and returns the
+// association of every requested one.
+func (q *request) ramAdd(tx *sql.Tx, share row, side *ramSide, entities []string) ([]any, error) {
 	now := q.now().UnixMilli()
 	views := []any{}
-	var count, pending int
-	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_ram_associations WHERE share=?", share.ARN).Scan(&count); err != nil {
+	var count, regional int
+	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM "+side.table+" WHERE share=?", share.ARN).Scan(&count); err != nil {
 		return nil, err
 	}
-	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_ram_invitations i JOIN aws_catalog_resources s ON s.arn=i.share WHERE s.service='ram' AND s.region=? AND i.status='PENDING'", share.Region).Scan(&pending); err != nil {
+	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM "+side.table+" a JOIN aws_catalog_resources s ON s.arn=a.share WHERE s.service='ram' AND s.region=?", share.Region).Scan(&regional); err != nil {
 		return nil, err
 	}
-	var regional int
-	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_ram_associations a JOIN aws_catalog_resources s ON s.arn=a.share WHERE s.service='ram' AND s.region=?", share.Region).Scan(&regional); err != nil {
+	join, err := side.join(q, tx, share)
+	if err != nil {
 		return nil, err
 	}
-	for _, principal := range principals {
+	for _, entity := range entities {
 		var created, updated int64
-		err := tx.QueryRowContext(q.ctx, "SELECT created_ms,updated_ms FROM aws_ram_associations WHERE share=? AND principal=?", share.ARN, principal).Scan(&created, &updated)
+		err := tx.QueryRowContext(q.ctx, "SELECT created_ms,updated_ms FROM "+side.table+" WHERE share=? AND "+side.column+"=?", share.ARN, entity).Scan(&created, &updated)
 		if err == nil {
-			views = append(views, q.ramAssociationView(share, principal, created, updated, "ASSOCIATED"))
+			views = append(views, q.ramAssociationView(share, side, entity, created, updated, "ASSOCIATED"))
 			continue
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
-		if count++; count > ramMaxPrincipals {
-			return nil, ramFault("limit", "ResourceShareLimitExceededException", "A resource share holds at most %d principals.", ramMaxPrincipals)
+		if count++; count > ramMaxShareAssociations {
+			return nil, ramFault("limit", "ResourceShareLimitExceededException", "A resource share holds at most %d %ss.", ramMaxShareAssociations, side.noun())
 		}
 		if regional++; regional > ramMaxRegionAssociations {
-			return nil, ramFault("limit", "ResourceShareLimitExceededException", "A Region holds at most %d principal associations.", ramMaxRegionAssociations)
+			return nil, ramFault("limit", "ResourceShareLimitExceededException", "A Region holds at most %d %s associations.", ramMaxRegionAssociations, side.noun())
 		}
+		if err := join(entity); err != nil {
+			return nil, err
+		}
+		if err := exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO "+side.table+"(share,"+side.column+",created_ms,updated_ms) VALUES(?,?,?,?)", share.ARN, entity, now, now)); err != nil {
+			return nil, err
+		}
+		views = append(views, q.ramAssociationView(share, side, entity, now, now, "ASSOCIATED"))
+	}
+	return views, nil
+}
+
+// ramInvite sends each account that joins the share an invitation.
+func (q *request) ramInvite(tx *sql.Tx, share row) (func(string) error, error) {
+	var pending int
+	if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_ram_invitations i JOIN aws_catalog_resources s ON s.arn=i.share WHERE s.service='ram' AND s.region=? AND i.status='PENDING'", share.Region).Scan(&pending); err != nil {
+		return nil, err
+	}
+	return func(principal string) error {
 		if pending++; pending > ramMaxPendingInvitations {
-			return nil, ramFault("limit", "ResourceShareLimitExceededException", "A Region holds at most %d pending invitations.", ramMaxPendingInvitations)
+			return ramFault("limit", "ResourceShareLimitExceededException", "A Region holds at most %d pending invitations.", ramMaxPendingInvitations)
 		}
 		id, err := newID("uuid", "")
 		if err != nil {
-			return nil, err
+			return err
 		}
-		if err := exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_ram_associations(share,principal,created_ms,updated_ms) VALUES(?,?,?,?)", share.ARN, principal, now, now)); err != nil {
-			return nil, err
+		return exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_ram_invitations(id,share,receiver,sent_ms,status) VALUES(?,?,?,?,'PENDING')", id, share.ARN, principal, q.now().UnixMilli()))
+	}, nil
+}
+
+// ramHold refuses a resource that does not exist. ramCheckResources found that
+// its ARN is one of this account and Region, and so is every stored resource.
+func (q *request) ramHold(tx *sql.Tx, _ row) (func(string) error, error) {
+	types := q.ramTypes()
+	return func(arn string) error {
+		t, _ := ramTypeOf(types, arn)
+		found, err := findARN(tx, t.service, arn)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && found.Kind != t.kind {
+			return ramFault("notfound", "UnknownResourceException", "The resource %s does not exist.", clip(arn))
 		}
-		if err := exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_ram_invitations(id,share,receiver,sent_ms,status) VALUES(?,?,?,?,'PENDING')", id, share.ARN, principal, now)); err != nil {
-			return nil, err
-		}
-		views = append(views, q.ramAssociationView(share, principal, now, now, "ASSOCIATED"))
-	}
-	return views, nil
+		return err
+	}, nil
 }
 
 // ramShareIn finds a resource share of this Region inside a transaction.
@@ -358,9 +503,9 @@ func (q *request) ramAssociation() (map[string]any, error) {
 	if err := q.ramRefuseUnsupported(); err != nil {
 		return nil, err
 	}
-	principals := ramPrincipals(q.input)
-	if len(principals) == 0 {
-		return nil, ramFault("validation", "InvalidParameterException", "At least one principal is required.")
+	external := len(ramSent(q.input, ramPrincipalSide.member)) > 0
+	if !external && len(ramSent(q.input, ramResourceSide.member)) == 0 {
+		return nil, ramFault("validation", "InvalidParameterException", "At least one principal or resource is required.")
 	}
 	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
 	if err != nil {
@@ -375,15 +520,15 @@ func (q *request) ramAssociation() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var views []any
+	change := q.ramRemove
 	if q.op.Name == "AssociateResourceShare" {
-		if allow, _ := share.Document["allowExternalPrincipals"].(bool); !allow {
+		if allow, _ := share.Document["allowExternalPrincipals"].(bool); external && !allow {
 			return nil, ramFault("validation", "InvalidParameterException", "The resource share does not allow external principals and the simulator account is not a member of an organization.")
 		}
-		if views, err = q.ramAdd(tx, share, principals); err != nil {
-			return nil, err
-		}
-	} else if views, err = q.ramRemove(tx, share, principals); err != nil {
+		change = q.ramAdd
+	}
+	views, err := q.ramEach(tx, share, change)
+	if err != nil {
 		return nil, err
 	}
 	out := map[string]any{"resourceShareAssociations": views}
@@ -396,27 +541,29 @@ func (q *request) ramAssociation() (map[string]any, error) {
 	return out, q.commitMutation(tx)
 }
 
-// ramRemove deletes the associations and their invitations. A disassociated
-// principal is not kept: it is reported once, as DISASSOCIATED.
-func (q *request) ramRemove(tx *sql.Tx, share row, principals []string) ([]any, error) {
+// ramRemove deletes associations, and the invitation of a principal. What is
+// disassociated is not kept: it is reported once, as DISASSOCIATED.
+func (q *request) ramRemove(tx *sql.Tx, share row, side *ramSide, entities []string) ([]any, error) {
 	now := q.now().UnixMilli()
 	views := []any{}
-	for _, principal := range principals {
+	for _, entity := range entities {
 		var created int64
-		err := tx.QueryRowContext(q.ctx, "SELECT created_ms FROM aws_ram_associations WHERE share=? AND principal=?", share.ARN, principal).Scan(&created)
+		err := tx.QueryRowContext(q.ctx, "SELECT created_ms FROM "+side.table+" WHERE share=? AND "+side.column+"=?", share.ARN, entity).Scan(&created)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ramFault("notfound", "UnknownResourceException", "The principal %s is not associated with the resource share.", principal)
+			return nil, ramFault("notfound", "UnknownResourceException", "The %s %s is not associated with the resource share.", side.noun(), clip(entity))
 		}
 		if err != nil {
 			return nil, err
 		}
-		if err := exactlyOne(tx.ExecContext(q.ctx, "DELETE FROM aws_ram_associations WHERE share=? AND principal=?", share.ARN, principal)); err != nil {
+		if err := exactlyOne(tx.ExecContext(q.ctx, "DELETE FROM "+side.table+" WHERE share=? AND "+side.column+"=?", share.ARN, entity)); err != nil {
 			return nil, err
 		}
-		if _, err := tx.ExecContext(q.ctx, "DELETE FROM aws_ram_invitations WHERE share=? AND receiver=?", share.ARN, principal); err != nil {
-			return nil, err
+		if side == ramPrincipalSide {
+			if _, err := tx.ExecContext(q.ctx, "DELETE FROM aws_ram_invitations WHERE share=? AND receiver=?", share.ARN, entity); err != nil {
+				return nil, err
+			}
 		}
-		views = append(views, q.ramAssociationView(share, principal, created, now, "DISASSOCIATED"))
+		views = append(views, q.ramAssociationView(share, side, entity, created, now, "DISASSOCIATED"))
 	}
 	return views, nil
 }
@@ -585,6 +732,10 @@ func (q *request) ramRead() (map[string]any, error) {
 		return q.ramReadInvitations(shares)
 	case "GetResourceShareAssociations":
 		return q.ramReadAssociations(shares)
+	case "ListResources":
+		return q.ramReadResources(shares)
+	case "ListResourceTypes":
+		return q.ramReadTypes()
 	}
 	return q.ramReadPrincipals(shares)
 }
@@ -592,14 +743,19 @@ func (q *request) ramRead() (map[string]any, error) {
 type ramEdge struct {
 	seq              int64
 	share, shareName string
-	principal        string
+	entity           string
 	created, updated int64
 }
 
-// ramEdges lists the associations of this Region that match the filters.
-func (q *request) ramEdges(shares []string, principals []string) ([]ramEdge, error) {
-	rows, err := q.e.store.db.QueryContext(q.ctx, `SELECT a.seq,a.share,s.document,a.principal,a.created_ms,a.updated_ms
-		FROM aws_ram_associations a JOIN aws_catalog_resources s ON s.arn=a.share
+// ramAny reports whether a list filter selects value; an empty one selects all.
+func ramAny(filter []string, value string) bool {
+	return len(filter) == 0 || slices.Contains(filter, value)
+}
+
+// ramEdges lists the associations of one side in this Region that keep selects.
+func (q *request) ramEdges(side *ramSide, keep func(ramEdge) bool) ([]ramEdge, error) {
+	rows, err := q.e.store.db.QueryContext(q.ctx, `SELECT a.seq,a.share,s.document,a.`+side.column+`,a.created_ms,a.updated_ms
+		FROM `+side.table+` a JOIN aws_catalog_resources s ON s.arn=a.share
 		WHERE s.service='ram' AND s.region=? ORDER BY a.seq`, q.region)
 	if err != nil {
 		return nil, err
@@ -609,10 +765,10 @@ func (q *request) ramEdges(shares []string, principals []string) ([]ramEdge, err
 	for rows.Next() {
 		var e ramEdge
 		var document string
-		if err := rows.Scan(&e.seq, &e.share, &document, &e.principal, &e.created, &e.updated); err != nil {
+		if err := rows.Scan(&e.seq, &e.share, &document, &e.entity, &e.created, &e.updated); err != nil {
 			return nil, err
 		}
-		if len(shares) > 0 && !slices.Contains(shares, e.share) || len(principals) > 0 && !slices.Contains(principals, e.principal) {
+		if !keep(e) {
 			continue
 		}
 		var doc map[string]any
@@ -623,6 +779,37 @@ func (q *request) ramEdges(shares []string, principals []string) ([]ramEdge, err
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// ramSharesWith is the filter for the shares that hold an association keep
+// selects. A request that does not filter selects every share.
+func (q *request) ramSharesWith(filters bool, side *ramSide, keep func(ramEdge) bool) (func(share string) bool, error) {
+	if !filters {
+		return func(string) bool { return true }, nil
+	}
+	edges, err := q.ramEdges(side, keep)
+	shares := map[string]bool{}
+	for _, e := range edges {
+		shares[e.share] = true
+	}
+	return func(share string) bool { return shares[share] }, err
+}
+
+// ramList answers one page of edges in the list member of the output.
+func (q *request) ramList(member string, edges []ramEdge, view func(ramEdge) map[string]any) (map[string]any, error) {
+	from, to, next, err := q.ramPage(len(edges), func(i int) int64 { return edges[i].seq })
+	if err != nil {
+		return nil, err
+	}
+	views := []any{}
+	for _, e := range edges[from:to] {
+		views = append(views, view(e))
+	}
+	out := map[string]any{member: views}
+	if next != "" {
+		out["nextToken"] = next
+	}
+	return out, nil
 }
 
 func (q *request) ramReadAssociations(shares []string) (map[string]any, error) {
@@ -636,56 +823,107 @@ func (q *request) ramReadAssociations(shares []string) (map[string]any, error) {
 	if kind == "RESOURCE" && principal != "" {
 		return nil, ramFault("validation", "InvalidParameterException", "principal cannot be specified when associationType is RESOURCE.")
 	}
-	edges := []ramEdge{}
-	// A resource share holds no resource association, and a principal
-	// association is always ASSOCIATED: the other filters select nothing.
-	if kind == "PRINCIPAL" && (status == "" || status == "ASSOCIATED") {
-		var filter []string
-		if principal != "" {
-			filter = []string{principal}
-		}
-		var err error
-		if edges, err = q.ramEdges(shares, filter); err != nil {
+	if resource != "" {
+		if err := ramCheckARN("resourceArn", resource); err != nil {
 			return nil, err
 		}
 	}
-	from, to, next, err := q.ramPage(len(edges), func(i int) int64 { return edges[i].seq })
-	if err != nil {
-		return nil, err
+	edges := []ramEdge{}
+	at := slices.IndexFunc(ramSides, func(side *ramSide) bool { return side.kind == kind })
+	// No share has a SOURCE association, and a stored association is always
+	// ASSOCIATED: another status selects nothing.
+	if at >= 0 && (status == "" || status == "ASSOCIATED") {
+		var err error
+		if edges, err = q.ramEdges(ramSides[at], func(e ramEdge) bool {
+			return ramAny(shares, e.share) && (principal+resource == "" || principal+resource == e.entity)
+		}); err != nil {
+			return nil, err
+		}
 	}
-	views := []any{}
-	for _, e := range edges[from:to] {
-		views = append(views, q.ramAssociationView(row{ARN: e.share, Document: map[string]any{"name": e.shareName}}, e.principal, e.created, e.updated, "ASSOCIATED"))
-	}
-	out := map[string]any{"resourceShareAssociations": views}
-	if next != "" {
-		out["nextToken"] = next
-	}
-	return out, nil
+	return q.ramList("resourceShareAssociations", edges, func(e ramEdge) map[string]any {
+		return q.ramAssociationView(row{ARN: e.share, Document: map[string]any{"name": e.shareName}}, ramSides[at], e.entity, e.created, e.updated, "ASSOCIATED")
+	})
 }
 
 func (q *request) ramReadPrincipals(shares []string) (map[string]any, error) {
-	edges := []ramEdge{}
-	// Shares owned by other accounts do not exist, so OTHER-ACCOUNTS lists nothing.
-	if q.input["resourceOwner"] == "SELF" {
-		var err error
-		if edges, err = q.ramEdges(shares, ramPrincipals(q.input)); err != nil {
+	resource, _ := q.input["resourceArn"].(string)
+	if resource != "" {
+		if err := ramCheckARN("resourceArn", resource); err != nil {
 			return nil, err
 		}
 	}
-	from, to, next, err := q.ramPage(len(edges), func(i int) int64 { return edges[i].seq })
+	types := q.ramTypes()
+	code, err := ramTypeFilter(types, q.input, "InvalidParameterException")
 	if err != nil {
 		return nil, err
 	}
-	views := []any{}
-	for _, e := range edges[from:to] {
-		views = append(views, map[string]any{"id": e.principal, "resourceShareArn": e.share, "creationTime": ramTime(e.created), "lastUpdatedTime": ramTime(e.updated), "external": true})
+	edges := []ramEdge{}
+	// Shares owned by other accounts do not exist, so OTHER-ACCOUNTS lists nothing.
+	if q.input["resourceOwner"] == "SELF" {
+		holds, err := q.ramSharesWith(resource+code != "", ramResourceSide, func(e ramEdge) bool {
+			t, _ := ramTypeOf(types, e.entity)
+			return (resource == "" || resource == e.entity) && (code == "" || code == t.code)
+		})
+		if err != nil {
+			return nil, err
+		}
+		principals := ramNamed(q.input, "principals")
+		if edges, err = q.ramEdges(ramPrincipalSide, func(e ramEdge) bool {
+			return ramAny(shares, e.share) && ramAny(principals, e.entity) && holds(e.share)
+		}); err != nil {
+			return nil, err
+		}
 	}
-	out := map[string]any{"principals": views}
-	if next != "" {
-		out["nextToken"] = next
+	return q.ramList("principals", edges, func(e ramEdge) map[string]any {
+		return map[string]any{"id": e.entity, "resourceShareArn": e.share, "creationTime": ramTime(e.created), "lastUpdatedTime": ramTime(e.updated), "external": true}
+	})
+}
+
+func (q *request) ramReadResources(shares []string) (map[string]any, error) {
+	principal, _ := q.input["principal"].(string)
+	resources := ramNamed(q.input, "resourceArns")
+	for _, arn := range resources {
+		if err := ramCheckARN("resourceArns", arn); err != nil {
+			return nil, err
+		}
 	}
-	return out, nil
+	types := q.ramTypes()
+	code, err := ramTypeFilter(types, q.input, "InvalidResourceTypeException")
+	if err != nil {
+		return nil, err
+	}
+	edges := []ramEdge{}
+	// Every shareable kind is regional, and no other account shares anything.
+	if q.input["resourceOwner"] == "SELF" && q.input["resourceRegionScope"] != "GLOBAL" {
+		reaches, err := q.ramSharesWith(principal != "", ramPrincipalSide, func(e ramEdge) bool { return e.entity == principal })
+		if err != nil {
+			return nil, err
+		}
+		if edges, err = q.ramEdges(ramResourceSide, func(e ramEdge) bool {
+			t, _ := ramTypeOf(types, e.entity)
+			return ramAny(shares, e.share) && ramAny(resources, e.entity) && (code == "" || code == t.code) && reaches(e.share)
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return q.ramList("resources", edges, func(e ramEdge) map[string]any {
+		t, _ := ramTypeOf(types, e.entity)
+		return map[string]any{"arn": e.entity, "type": t.code, "resourceShareArn": e.share, "resourceRegionScope": "REGIONAL",
+			"status": "UNAVAILABLE", "statusMessage": ramNoConsumer, "creationTime": ramTime(e.created), "lastUpdatedTime": ramTime(e.updated)}
+	})
+}
+
+func (q *request) ramReadTypes() (map[string]any, error) {
+	edges := []ramEdge{}
+	if q.input["resourceRegionScope"] != "GLOBAL" {
+		for i, t := range q.ramTypes() {
+			edges = append(edges, ramEdge{seq: int64(i) + 1, entity: t.code})
+		}
+	}
+	return q.ramList("resourceTypes", edges, func(e ramEdge) map[string]any {
+		service, _, _ := strings.Cut(e.entity, ":")
+		return map[string]any{"resourceType": e.entity, "serviceName": service, "resourceRegionScope": "REGIONAL"}
+	})
 }
 
 func (q *request) ramReadInvitations(shares []string) (map[string]any, error) {

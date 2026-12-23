@@ -328,6 +328,11 @@ type Resource struct {
 	// its ARN is an official resource ARN format: its records are not rows of
 	// aws_catalog_resources. Every other kind with such an ARN is searched.
 	Unsearched string
+	// Shareable is the type, such as ec2:TransitGateway, under which AWS RAM
+	// shares resources of this kind with any account, from the list of shareable
+	// resources in the AWS RAM user guide. A resource share holds only kinds that
+	// name one; the kind is regional and its ARN ends in the ID.
+	Shareable string
 	// Gone reports that the resource of a stored row no longer exists, for a
 	// kind whose rows outlive their resource (a deletion that finishes later
 	// than its request). Resource Explorer and the shared tag operations then

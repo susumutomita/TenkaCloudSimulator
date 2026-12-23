@@ -3732,6 +3732,8 @@
     "GetResourceShareInvitations",
     "GetResourceShares",
     "ListPrincipals",
+    "ListResourceTypes",
+    "ListResources",
     "RejectResourceShareInvitation",
     "TagResource",
     "UntagResource",

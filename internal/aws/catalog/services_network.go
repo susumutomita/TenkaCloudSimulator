@@ -326,11 +326,11 @@ var vpcLattice = &Service{
 	Resources: []*Resource{
 		{Kind: "serviceNetwork", Shape: "GetServiceNetworkResponse", Summary: "ServiceNetworkSummary", ID: "alnum:17:sn-",
 			ARN: "arn:{partition}:vpc-lattice:{region}:{account}:servicenetwork/{id}", ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: 50,
-			IdentityOnly: true, TagOnCreate: "TagResource",
+			IdentityOnly: true, TagOnCreate: "TagResource", Shareable: "vpc-lattice:ServiceNetwork",
 			Generate: latticeTimes(map[string]any{"authType": "NONE", "numberOfAssociatedVPCs": 0, "numberOfAssociatedServices": 0, "numberOfAssociatedResourceConfigurations": 0})},
 		{Kind: "service", Shape: "GetServiceResponse", Summary: "ServiceSummary", ID: "alnum:17:svc-",
 			ARN: "arn:{partition}:vpc-lattice:{region}:{account}:service/{id}", ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: 2000,
-			IdentityOnly: true, TagOnCreate: "TagResource",
+			IdentityOnly: true, TagOnCreate: "TagResource", Shareable: "vpc-lattice:Service",
 			Cascade: true, Generate: latticeTimes(map[string]any{"authType": "NONE", "status": "ACTIVE"})},
 		{Kind: "listener", Shape: "GetListenerResponse", Summary: "ListenerSummary", Parent: "service", ParentMember: "serviceId", ID: "alnum:17:listener-",
 			ARN: "arn:{partition}:vpc-lattice:{region}:{account}:service/{parent}/listener/{id}", ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: 2,

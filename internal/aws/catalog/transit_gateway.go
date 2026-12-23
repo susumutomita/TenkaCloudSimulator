@@ -47,7 +47,7 @@ var (
 
 var transitGatewayResources = []*Resource{
 	{Kind: transitGatewayKind, Shape: "TransitGateway", ID: "hex:17:tgw-", IDMember: "TransitGatewayId", ARNMember: "TransitGatewayArn",
-		ARN: "arn:{partition}:ec2:{region}:{account}:transit-gateway/{id}", Missing: "InvalidTransitGatewayID.NotFound",
+		ARN: "arn:{partition}:ec2:{region}:{account}:transit-gateway/{id}", Missing: "InvalidTransitGatewayID.NotFound", Shareable: "ec2:TransitGateway",
 		Limit: 5, TagOnCreate: "CreateTags",
 		Generate: map[string]any{"State": "available", "OwnerId": "$account", "CreationTime": "$now"}, InitDocument: ec2Options(transitGatewayOptions)},
 	{Kind: transitTableKind, Shape: "TransitGatewayRouteTable", ID: "hex:17:tgw-rtb-", IDMember: "TransitGatewayRouteTableId",
@@ -127,7 +127,7 @@ var transitDeleted = map[string]any{"State": "deleted"}
 // transitGatewayBounds states what the operations above leave out.
 var transitGatewayBounds = []string{
 	"Transit gateways, VPC attachments and transit gateway route tables are configuration: they are available at once and no packet moves. GET " + ec2RoutePath + " answers where the stored route tables send an address; it is a rule of the simulator, not an AWS API.",
-	"Attachments are to VPCs that EC2 created. An association in AWS Direct Connect makes and deletes the attachment of a Direct Connect gateway: it stays pending, can be associated with a route table and propagate to it, and brings no route. VPN, Connect and peering attachments, multicast, prefix lists, policy tables, IPv6 and sharing with other accounts are refused. Options other than the default route table association and propagation are stored and change nothing here.",
+	"Attachments are to VPCs that EC2 created. An association in AWS Direct Connect makes and deletes the attachment of a Direct Connect gateway: it stays pending, can be associated with a route table and propagate to it, and brings no route. VPN, Connect and peering attachments, multicast, prefix lists, policy tables and IPv6 are refused. An AWS RAM resource share can hold a transit gateway as a record, but no other account can use it. Options other than the default route table association and propagation are stored and change nothing here.",
 	"A route table keeps at most 100 static IPv4 routes. Propagated routes are derived from the attached VPCs on every read; of overlapping VPCs that propagate to one table only the one attached first appears, and a static route wins over a propagated one to the same block.",
 }
 
