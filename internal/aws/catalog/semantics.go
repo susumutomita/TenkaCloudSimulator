@@ -53,8 +53,11 @@ type request struct {
 	useErr error
 	// ancestorRow is the row an operation's Ancestor member resolved to.
 	ancestorRow *row
-	// owner is the new parent of the child that childRows prepares; its row is
-	// not stored yet.
+	// passed holds the roles of NotePassRoles the caller may pass.
+	passed map[string]bool
+	// owner is the parent resolved before parentRow runs: the new parent of the
+	// child that childRows prepares, whose row is not stored yet, or the parent
+	// that a Preflight read from another service (Resource.ParentService).
 	owner *row
 	// cacheErr records an ElastiCache row whose lifecycle could not be evaluated.
 	cacheErr error
@@ -128,8 +131,8 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
-	if q.b.spec.Model == "appsync" {
-		if err := q.appSyncPreflight(); err != nil {
+	if q.b.spec.Preflight != nil {
+		if err := q.b.spec.Preflight(q); err != nil {
 			return nil, err
 		}
 	}
@@ -169,6 +172,18 @@ func (q *request) execute() (map[string]any, error) {
 			if err := q.authorizeAction("iam:PassRole", role); err != nil {
 				return nil, err
 			}
+		}
+	}
+	for _, path := range q.op.NotePassRoles {
+		for _, role := range refValues(q.input, path) {
+			decision, err := q.e.cfg.Authorize(q.ctx, q.principal, "iam:PassRole", role)
+			if err != nil {
+				return nil, err
+			}
+			if q.passed == nil {
+				q.passed = map[string]bool{}
+			}
+			q.passed[role] = decision == "allowed"
 		}
 	}
 	if q.b.spec.Model == "appflow" {
@@ -1011,15 +1026,18 @@ func newID(generator, name string) (string, error) {
 			b[i] = '0' + b[i]%10
 		}
 		return string(b), nil
-	case "alnum", "hex":
+	case "alnum", "hex", "base32":
 		sizeText, prefix, _ := strings.Cut(rest, ":")
 		size, err := strconv.Atoi(sizeText)
 		if err != nil || size < 4 || size > 64 {
 			return "", errors.New("identifier generator needs a 4-64 character size")
 		}
 		alphabet := "0123456789abcdefghijklmnopqrstuvwxyz"
-		if kind == "hex" {
+		switch kind {
+		case "hex":
 			alphabet = "0123456789abcdef"
+		case "base32":
+			alphabet = "abcdefghijklmnopqrstuvwxyz234567"
 		}
 		var b = make([]byte, size)
 		if _, err := rand.Read(b); err != nil {
@@ -1450,17 +1468,7 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	defer tx.Rollback()
 	if token != "" {
 		var previous, arn string
-		lifetime := int64(idempotencyLifetime)
-		if r.Service == "appflow" {
-			// The AppFlow API reference states 8 hours for a clientToken, and
-			// appFlowUpdateToken drops AppFlow token rows at that age.
-			lifetime = int64(appFlowTokenLife / time.Second)
-		}
-		if r.Service == "m2" && q.op.Name == "CreateEnvironment" {
-			// The CreateEnvironment clientToken expires after one hour.
-			lifetime = m2EnvironmentTokenLife
-		}
-		err := tx.QueryRow("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-lifetime).Scan(&previous, &arn)
+		err := tx.QueryRow("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-tokenLifetime(r.Service, q.op.Name)).Scan(&previous, &arn)
 		if err == nil {
 			if previous != request {
 				if r.Service == "billingconductor" {
@@ -1476,8 +1484,10 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 				}
 				return nil, &fault{kind: "mismatch", message: "The client token was already used with different parameters."}
 			}
+			// An ARN made of a name can meanwhile belong to another kind: a
+			// Directory Service Data group can take a deleted user's name.
 			existing, err := findARN(tx, r.Service, arn)
-			if err != nil {
+			if err != nil || existing.Kind != r.Kind {
 				return nil, &fault{kind: "conflict", message: "The resource created with this client token no longer exists."}
 			}
 			res.advance(existing, q.now())
@@ -1646,10 +1656,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		}
 	}
 	if token != "" {
-		// AppFlow forgets a token after 8 hours, so its rows leave at that age;
-		// a row left until 24 hours would collide with the insert below.
-		// AWS Mainframe Modernization CreateEnvironment tokens leave after one hour.
-		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE (service!='efs' OR operation!='CreateFileSystem') AND created<=? OR service='appflow' AND created<=? OR service='m2' AND operation='CreateEnvironment' AND created<=?", q.now().Unix()-idempotencyLifetime, q.now().Unix()-int64(appFlowTokenLife/time.Second), q.now().Unix()-m2EnvironmentTokenLife); err != nil {
+		// The operation's own tokens leave at its tokenLifetime: a row left
+		// until 24 hours would collide with the insert below.
+		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE (service!='efs' OR operation!='CreateFileSystem') AND (created<=? OR service=? AND operation=? AND created<=?)", q.now().Unix()-idempotencyLifetime, r.Service, q.op.Name, q.now().Unix()-tokenLifetime(r.Service, q.op.Name)); err != nil {
 			return nil, err
 		}
 		var rows int
@@ -2646,6 +2655,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if q.b.spec.Model == "codeguruprofiler" && res.Kind == "profilingGroup" {
 		q.cgpDecorate(r.ARN, doc)
 	}
+	if q.b.spec.Model == cloudHSMModel && res.Kind == "cluster" {
+		q.cloudHSMView(r, doc)
+	}
 	if q.b.spec.Model == dfModel && res.Kind == "upload" {
 		doc["url"] = q.localURL(dfUploadPath + r.Parent + "/" + r.ID)
 	}
@@ -2730,8 +2742,23 @@ func (m *Model) isTagShape(name string) bool {
 	return kind != ""
 }
 
+// identifiedARN is the ARN of the resource with an identifier whose prefix
+// tells the kind (cluster-, backup-). Another identifier stays as it is and
+// matches no resource.
+func (q *request) identifiedARN(id string) string {
+	for _, res := range q.b.spec.Resources {
+		if parts := strings.SplitN(res.ID, ":", 3); len(parts) == 3 && res.Parent == "" && strings.HasPrefix(id, parts[2]) {
+			return q.formatARN(res, id, id, nil)
+		}
+	}
+	return id
+}
+
 func (q *request) tagged() (row, error) {
 	arn, _ := q.input[q.op.Lookup].(string)
+	if q.op.By == "id" {
+		arn = q.identifiedARN(arn)
+	}
 	if q.b.spec.Model == "pcs" {
 		return q.pcsTagged(arn)
 	}

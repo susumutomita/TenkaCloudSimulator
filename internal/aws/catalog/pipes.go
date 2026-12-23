@@ -582,26 +582,6 @@ func (p *pipe) assume() error {
 	return nil
 }
 
-// attempt runs a step that a refusal undoes completely; the refusal is
-// returned as its reason, and only another error ends the transaction.
-func (p *pipe) attempt(step func() error) (string, error) {
-	if _, err := p.tx.ExecContext(p.q.ctx, "SAVEPOINT pipe_step"); err != nil {
-		return "", err
-	}
-	reason := ""
-	var refused *EventDeliveryFailure
-	if err := step(); errors.As(err, &refused) {
-		reason = refused.Reason
-		if _, err := p.tx.ExecContext(p.q.ctx, "ROLLBACK TO pipe_step"); err != nil {
-			return "", err
-		}
-	} else if err != nil {
-		return "", err
-	}
-	_, err := p.tx.ExecContext(p.q.ctx, "RELEASE pipe_step")
-	return reason, err
-}
-
 // pipeStep runs one transaction of a pipe. read is the pipe a batch was read
 // with, or nil to read the next batch of a RUNNING pipe.
 func (e *Engine) pipeStep(ctx context.Context, arn string, read *pipe, step func(*pipe) error) error {
@@ -622,7 +602,7 @@ func (e *Engine) pipeStep(ctx context.Context, arn string, read *pipe, step func
 		r = read.row
 	}
 	p := &pipe{q: &request{e: e, region: r.Region, ctx: ctx}, tx: tx, row: r, live: live}
-	reason, err := p.attempt(func() error {
+	reason, err := attemptDelivery(p.q.ctx, p.tx, func() error {
 		if live {
 			if err := p.assume(); err != nil {
 				return err
@@ -893,7 +873,7 @@ func (p *pipe) settle(shard *pipesShard, units []pipesUnit, last bool) (goOn boo
 	for _, unit := range units {
 		failure := unit.failure
 		if failure == "" && (p.live || len(unit.items) == 0) {
-			if failure, err = p.attempt(func() error {
+			if failure, err = attemptDelivery(p.q.ctx, p.tx, func() error {
 				if err := p.deliverAll(unit.items); err != nil {
 					return err
 				}

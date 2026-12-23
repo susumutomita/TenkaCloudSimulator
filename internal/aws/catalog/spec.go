@@ -126,6 +126,10 @@ type Op struct {
 	// Resource.Refs, that hold role ARNs the caller hands to the service. The
 	// caller must be allowed iam:PassRole on each of them.
 	PassRoles []string
+	// NotePassRoles is PassRoles for an operation that existed before its
+	// service used the role: the request needs no new permission, and
+	// request.passed tells Record which roles the caller may pass.
+	NotePassRoles []string
 	// AuthorizeEach returns, in place of AuthorizeResource, every ARN the
 	// request must be allowed on, for an operation whose reference entry
 	// lists more than one resource type.
@@ -193,7 +197,9 @@ type Op struct {
 	// published edit form does not offer them; Check still refuses them.
 	Hide []string
 	// By restricts the lookup to the stored "name" or "id" only, for an
-	// operation whose official lookup member is exactly that one value.
+	// operation whose official lookup member is exactly that one value. A tag
+	// operation with "id" takes a resource identifier instead of an ARN; the
+	// prefix of the identifier generator tells the kind.
 	By string
 	// DefaultPage is the page size of a list request that sends no limit
 	// member, for an operation whose official documentation states a default
@@ -259,7 +265,8 @@ type Resource struct {
 	ARNMember  string
 	NameMember string
 	IDMember   string
-	// ID selects the identifier generator: uuid, name or alnum:<n>[:<prefix>].
+	// ID selects the identifier generator: uuid, name, digits:<n>, or
+	// alnum, hex or base32 (a-z and 2-7) as alnum:<n>[:<prefix>].
 	ID string
 	// Unique enforces name uniqueness within the region (and parent).
 	Unique bool
@@ -269,6 +276,12 @@ type Resource struct {
 	// member holding the parent's identifier.
 	Parent       string
 	ParentMember string
+	// ParentService names the service that declares Parent, when that is not
+	// the resource's own: a user of AWS Directory Service Data belongs to a
+	// directory of AWS Directory Service. The Preflight of the resource's
+	// service authorizes and resolves such a parent into request.owner, and
+	// the descriptors publish the name so that clients list the parents there.
+	ParentService string
 	// AlsoParent names a second kind whose resources can be the parent, for
 	// children that one operation set serves under both (the links of
 	// requester and responder gateways). The identifiers of the two kinds must
@@ -404,6 +417,10 @@ type Service struct {
 	Global    bool
 	Resources []*Resource
 	Ops       []Op
+	// Preflight runs before every operation of the service, after the
+	// operation's Check and before anything is stored. A step that reads what
+	// the caller may not know authorizes the operation first.
+	Preflight func(*request) error
 	// Questions are local paths that answer what the service would do.
 	Questions []Question
 	// AccountMembers are input members that name the owning account (for

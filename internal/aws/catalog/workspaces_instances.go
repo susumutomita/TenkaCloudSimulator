@@ -182,14 +182,14 @@ func wsiCheckCreateInstance(input map[string]any) error {
 }
 
 // wsiCheckCreateVolume refuses every volume setting except the Availability
-// Zone: the simulator creates no EBS volume.
+// Zone: the simulator creates no EBS volume for it.
 func wsiCheckCreateVolume(input map[string]any) error {
 	if err := wsiText("ClientToken", input["ClientToken"]); err != nil {
 		return err
 	}
 	for _, name := range []string{"Encrypted", "Iops", "KmsKeyId", "SizeInGB", "SnapshotId", "TagSpecifications", "Throughput", "VolumeType"} {
 		if _, ok := input[name]; ok {
-			return wsiValidation("%s is not supported: the simulator creates no EBS volume, so a volume has only an Availability Zone.", name)
+			return wsiValidation("%s is not supported: this service creates no EBS volume, so its volume has only an Availability Zone.", name)
 		}
 	}
 	return nil

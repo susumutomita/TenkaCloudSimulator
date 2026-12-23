@@ -14,11 +14,21 @@ only, with no copied upstream service code or new dependencies.
 
 An enrolled project exposes **License Manager** to its configured owner. Select a location to create a configuration or edit the current and next month’s license counts. The console confirms each operation against the native API. [Supported regional configuration workflow](gcp-license-manager.md)
 
+## Cloud Storage for Firebase
+
+A project registered with `--enable-firebase-storage` exposes **Cloud Storage for Firebase** to its owner. Choose an existing bucket and select **Link bucket**, or select **Unlink** on a linked one. The page reads the links and the buckets again after every change. [Bucket links and limits](gcp-firebase-storage.md)
+
 ## Trace explorer
 
 The **Trace** service opens the project owner’s Trace explorer. Set a time range to list saved traces, open a trace ID to inspect its span observations, and use the page controls for longer results. [Cloud Trace v1 operations and limits](gcp-trace.md)
 
+The **Profiler** service lists the project owner’s collected profiles, newest start time first, with their type, service, start time and size. It draws no flame graph. [Cloud Profiler v2 methods and limits](gcp-profiler.md)
+
 The project owner can open **Error Reporting → Error groups**, select a reporting period and inspect the individual events in each group. Saving a resolution status updates the native API record. [Reporting and source logs](gcp-error-reporting.md)
+
+## Batch
+
+The project owner can open **Batch → Jobs**, select a location, create a job from a Python script and read its tasks, exit codes and events. Jobs can be cancelled and deleted. [Batch operations and limits](gcp-batch.md)
 
 ## Shell, language and integration
 

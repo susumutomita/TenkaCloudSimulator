@@ -37,7 +37,7 @@ func (g *Gateway) invokeAppSync(ctx context.Context, call catalog.AppSyncCall) (
 		return nil, &catalog.AppSyncFailure{Type: "ValidationException", Message: "The data source must name the unqualified ARN of a Lambda function of this Region and account."}
 	}
 	denied := &catalog.AppSyncFailure{Type: "AccessDeniedException", Message: "The service role of the data source is missing, does not trust appsync.amazonaws.com or does not allow lambda:InvokeFunction on the function."}
-	result, err := g.runLambda(ctx, call.Region, name, call.Event, 0, 0, func(tx *sql.Tx) error {
+	result, err := g.runLambda(ctx, call.Region, name, call.Event, lambdaBounds{}, func(tx *sql.Tx) error {
 		allows, err := serviceRoleDecision(ctx, tx, call.Role, appSyncServicePrincipal, denied)
 		if err == nil && !allows("lambda:InvokeFunction", lambdaARN(call.Region, name)) {
 			err = denied

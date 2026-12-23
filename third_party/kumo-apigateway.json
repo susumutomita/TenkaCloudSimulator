@@ -45,8 +45,8 @@
     "currentKumoCode": false,
     "status": "accepted",
     "reviewedReplacementIdentity": {
-      "sourceCommit": "ed3f46190f2cfd618c6a1add65d69709bb01435c",
-      "receiptSha256": "f686f91014a111e3aef53a7091e180066eb5ac1fb481e746d8c873632a567caf"
+      "sourceCommit": "3aaa12789b1f5b98ce4b57b80a2570127d659ebd",
+      "receiptSha256": "25308ecede347f181f3e79232516330b95b05e4e31a88ecc3d09a25b77f41101"
     },
     "paths": [
       "internal/aws/apigateway_store.go",

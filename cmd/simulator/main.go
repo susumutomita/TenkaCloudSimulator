@@ -106,7 +106,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	devOpsGuruFile := flags.String("devopsguru-insights-file", "", "Operator-supplied JSON file of synthetic Amazon DevOps Guru insights, recommendations and events (not DevOps Guru analysis); without it the simulator has no insights")
 	healthEventsFile := flags.String("health-events-file", "", "Operator-supplied JSON file of synthetic AWS Health events, event types and affected entities (not AWS events); without it the simulator has no events")
 	trustedAdvisorFile := flags.String("trustedadvisor-data-file", "", "Operator-supplied JSON file of synthetic Trusted Advisor checks, recommendations and resources (not AWS findings), served beside the checks the simulator evaluates over its own resources")
-	savingsPlansFile := flags.String("savingsplans-offerings-file", "", "Operator-supplied JSON file of synthetic Savings Plans offerings and rates (not AWS prices); without it the simulator has no offerings")
+	savingsPlansFile := flags.String("savingsplans-offerings-file", "", "Operator-supplied JSON file of synthetic Savings Plans offerings, rates and hourly usage (not AWS prices or bills); without it the simulator has no offerings and no utilization")
 	launchWizardFile := flags.String("launchwizard-workloads-file", "", "Operator-supplied JSON file of local Launch Wizard workload definitions (not AWS content); without it the simulator has no workloads")
 	controlCatalogFile := flags.String("controlcatalog-controls-file", "", "Operator-supplied JSON file of synthetic AWS Control Catalog controls (not AWS control definitions); without it the simulator has no controls")
 	computeOptimizerFile := flags.String("compute-optimizer-recommendations-file", "", "Operator-supplied JSON file of synthetic Compute Optimizer EC2 instance recommendations and utilization samples (not AWS findings); without it the simulator has no recommendations")
@@ -121,6 +121,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	lmEnable := flags.Bool("enable-license-manager", false, "Persistently enroll this local project in License Manager")
 	var lmProducts []string
 	flags.Func("license-manager-product", "Enroll an additional local product ID with --enable-license-manager", func(id string) error { lmProducts = append(lmProducts, id); return nil })
+	firebaseStorage := flags.Bool("enable-firebase-storage", false, "Persistently register this local project for Cloud Storage for Firebase, so that its owner can link existing Cloud Storage buckets")
 	cloudOwner := flags.String("cloud-storage-owner", "simulator-admin", "Trusted exercise owner of the local GCP project and Azure account (not an AWS IAM grant)")
 	sakuraOptions, err := registerSakuraFlags(flags)
 	if err != nil {
@@ -174,6 +175,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	cloudConfig.GCPProjectNumber = *gcpNumber
 	cloudConfig.EnableLicenseManager = *lmEnable
 	cloudConfig.LicenseProducts = lmProducts
+	cloudConfig.EnableFirebaseStorage = *firebaseStorage
 	cloudConfig.GCPOwner = *cloudOwner
 	cloudConfig.AzureOwner = *cloudOwner
 	sakuraScope, err := validateSakuraFlags(*sakuraOptions, *unsafe)

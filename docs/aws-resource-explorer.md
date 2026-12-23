@@ -18,6 +18,7 @@ Services that keep their own stores in the simulator are read by `LocalResourceE
 | DynamoDB tables | `dynamodb:table` | the table's Region | no tag store |
 | IAM roles, customer managed policies, instance profiles | `iam:role`, `iam:policy`, `iam:instance-profile` | `global` | no tag store (AWS also does not search IAM tags) |
 | EC2 VPCs, subnets, security groups, internet gateways, route tables, network ACLs | `ec2:vpc`, `ec2:subnet`, `ec2:security-group`, `ec2:internet-gateway`, `ec2:route-table`, `ec2:network-acl` | the resource's Region | yes |
+| EBS volumes and snapshots | `ec2:volume`, `ec2:snapshot` | the resource's Region | yes |
 | Lambda functions | `lambda:function` | the function's Region | yes |
 | SQS queues, SNS topics, KMS keys, Secrets Manager secrets | `sqs:queue`, `sns:topic`, `kms:key`, `secretsmanager:secret` | the resource's Region | no tag store |
 | CloudWatch Logs log groups, CloudWatch alarms | `logs:log-group`, `cloudwatch:alarm` | the resource's Region | no tag store |

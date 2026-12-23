@@ -27,10 +27,14 @@ A step with "control" instead of "op" posts its "args" to that operator-only
 simulator control, which supplies what AWS takes from people or hardware.
 A step with "put_zip" sends a ZIP archive of its "entries" by HTTP PUT to a
 local upload URL that an earlier step saved.
+A step with "sign_csr" signs a certificate signing request that an earlier step
+saved with a fresh synthetic authority, as the owner of a CloudHSM cluster does.
 """
 from datetime import datetime, timedelta, timezone
 from email import policy
 from email.parser import Parser
+import base64
+import hashlib
 import io
 import json
 import os
@@ -88,6 +92,23 @@ def check_rendered_email(rendered, expected):
     assert received == [tuple(part) for part in expected['parts']]
 
 
+def sign_request(text):
+    """A certificate for a PEM request and the new self-signed root that issued it."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    key, request = ec.generate_private_key(ec.SECP256R1()), x509.load_pem_x509_csr(text.encode())
+    name, now = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'fixture root')]), datetime.now(timezone.utc)
+
+    def issue(subject, public, authority):
+        certificate = x509.CertificateBuilder().subject_name(subject).issuer_name(name).public_key(public) \
+            .serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(days=1)).not_valid_after(now + timedelta(days=30)) \
+            .add_extension(x509.BasicConstraints(ca=authority, path_length=None), critical=True).sign(key, hashes.SHA256())
+        return certificate.public_bytes(serialization.Encoding.PEM).decode()
+    return {'certificate': issue(request.subject, request.public_key(), False), 'trustAnchor': issue(name, key.public_key(), True)}
+
+
 def run_steps(team, fixture, steps, saved, called, token=None):
     primary = team.client(fixture['client'], token)
     clients = {fixture['client']: primary}
@@ -100,6 +121,10 @@ def run_steps(team, fixture, steps, saved, called, token=None):
             saved.update({name: lookup(response, path) for name, path in step.get('save', {}).items()})
             for path, expected in step.get('expect', {}).items():
                 assert lookup(response, path) == substitute(expected, saved), (step['control'], response)
+            continue
+        if 'sign_csr' in step:
+            signed = sign_request(substitute(step['sign_csr'], saved))
+            saved.update({name: signed[path] for name, path in step['save'].items()})
             continue
         if 'put_zip' in step:
             url, archive = substitute(step['put_zip'], saved), io.BytesIO()
@@ -389,10 +414,19 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'rds-data':
                     # The Data API secret is generated per run; no password sits in the fixture.
                     saved['secret_string'] = json.dumps({'username': 'admin', 'password': secrets.token_urlsafe(16)})
+                if model == 'ebs':
+                    # Two blocks of the only size the direct APIs take, with their checksums.
+                    for name, block in (('a', b'a' * 524288), ('b', b'b' * 524288)):
+                        digest = hashlib.sha256(block).digest()
+                        saved.update({f'block_{name}': block, f'sum_{name}': base64.b64encode(digest).decode(),
+                                      f'linear_{name}': base64.b64encode(hashlib.sha256(digest).digest()).decode()})
                 if model == 'tnb':
                     # CSAR archives built per run; see tnb_packages.py.
                     from tnb_packages import fixture_values
                     saved.update(fixture_values())
+                if model in ('ds', 'ds-data'):
+                    # Directory and trust passwords are generated for each run, never kept in the repository.
+                    saved.update(directory_password='Aa1' + secrets.token_hex(8), trust_password=secrets.token_hex(12))
                 if model == 'managedblockchain':
                     # Generated per run so no literal password sits in the fixture.
                     saved['admin_password'] = 'Aa1' + secrets.token_hex(6)

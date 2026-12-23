@@ -820,7 +820,8 @@
       }
      ],
      "lookup": "resourceArn",
-     "lookupKey": "arn"
+     "lookupKey": "arn",
+     "tagsKey": "tags"
     },
     "tag": {
      "name": "TagResource",
@@ -1908,7 +1909,8 @@
       }
      ],
      "lookup": "resourceArn",
-     "lookupKey": "arn"
+     "lookupKey": "arn",
+     "tagsKey": "tags"
     },
     "tag": {
      "name": "TagResource",
@@ -2456,7 +2458,8 @@
       }
      ],
      "lookup": "resourceArn",
-     "lookupKey": "arn"
+     "lookupKey": "arn",
+     "tagsKey": "tags"
     },
     "tag": {
      "name": "TagResource",
@@ -7260,7 +7263,8 @@
       }
      ],
      "lookup": "ResourceArn",
-     "lookupKey": "arn"
+     "lookupKey": "arn",
+     "tagsKey": "TagList"
     },
     "tag": {
      "name": "TagResource",
@@ -7841,7 +7845,8 @@
       }
      ],
      "lookup": "ResourceArn",
-     "lookupKey": "arn"
+     "lookupKey": "arn",
+     "tagsKey": "Tags"
     },
     "tag": {
      "name": "TagResource",

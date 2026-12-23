@@ -939,7 +939,7 @@ func TestQueryDescriptorsDescribeFormKeysAndXMLShapes(t *testing.T) {
 	for _, d := range h.engine.Describe() {
 		data, _ := json.Marshal(d)
 		if d.Model != "rds" {
-			for _, key := range []string{`"xmlShapes"`, `"resultWrapper"`, `"itemKey"`, `"tagsKey"`, `"emptyKey"`} {
+			for _, key := range []string{`"xmlShapes"`, `"resultWrapper"`, `"itemKey"`, `"emptyKey"`} {
 				if bytes.Contains(data, []byte(key)) {
 					t.Fatalf("%s descriptor gained %s", d.Model, key)
 				}

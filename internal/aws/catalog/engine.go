@@ -89,11 +89,17 @@ type Config struct {
 	// Scheduler lets EventBridge Scheduler assume execution roles and invoke
 	// the native targets. nil refuses creating and updating schedules.
 	Scheduler *SchedulerTargets
+	// DLMRole returns what the execution role of a lifecycle policy allows. A
+	// role that cannot be used is a *DLMRefusal. nil runs no policy.
+	DLMRole func(ctx context.Context, tx *sql.Tx, roleARN string) (func(action, resource string) bool, error)
 	// SocialEventPublish publishes one AWS End User Messaging Social event on a
 	// Standard SNS topic whose policy allows the service to publish, inside the
 	// caller's transaction, and returns the SNS message ID. A topic that cannot
 	// take the event is an *EventDeliveryFailure.
 	SocialEventPublish func(ctx context.Context, tx *sql.Tx, topicARN, event string) (string, error)
+	// SMSEvents connects the event destinations of AWS End User Messaging SMS
+	// to the native topics and log groups.
+	SMSEvents SMSEventTargets
 	// Pipes connects EventBridge Pipes to the native queues, topics, functions
 	// and roles. nil refuses every pipe.
 	Pipes              *PipesServices
@@ -216,8 +222,8 @@ type Config struct {
 	// it cannot read a TemplateUrl of the Serverless Application Repository.
 	StackTemplate func(body string) error
 	// EFSNetwork resolves the native EC2 subnet and security groups of an
-	// EFS mount target inside the caller's transaction. Refusals are
-	// *EFSNetworkProblem.
+	// EFS mount target, or a subnet of a CloudHSM cluster, inside the caller's
+	// transaction. Refusals are *EFSNetworkProblem.
 	EFSNetwork func(context.Context, *sql.Tx, EFSNetworkRequest) (EFSSubnet, error)
 	// ComprehendS3 reads or writes local S3 objects for Amazon Comprehend
 	// training and analysis with the request's data access role, inside the
@@ -247,7 +253,7 @@ type Config struct {
 	GameLiftBuildObject func(context.Context, *sql.Tx, GameLiftBuildObjectRequest) error
 	// WorkSpacesReferences reads the native IAM role workspaces_DefaultRole
 	// and the EC2 subnets of a WorkSpaces directory registration inside the
-	// writing transaction.
+	// writing transaction. CreateMicrosoftAD reads its subnets with it too.
 	WorkSpacesReferences WorkSpacesReferences
 	// SecureBrowserNetwork checks the VPC, subnets and security groups of a
 	// WorkSpaces Secure Browser network settings write in the native EC2 store,
@@ -409,6 +415,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec != nil && spec.Model == "dlm" {
+			if _, err := db.Exec(dlmSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "scheduler" {
 			if _, err := db.Exec(schedulerSchema); err != nil {
 				return nil, err
@@ -453,7 +464,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec != nil && spec.Model == smsModel {
-			if _, err := db.Exec(smsVoiceSchema); err != nil {
+			if _, err := db.Exec(smsVoiceSchema + smsEventsSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -869,6 +880,16 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == ebsModel || spec.Model == "dlm" {
+			if err := InitEBSStorage(db); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "dlm" {
+			if err := e.dlmAdopt(); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "glacier" {
 			if _, err := db.Exec(glacierSchema); err != nil {
 				return nil, err
@@ -1168,7 +1189,10 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 				return nil, fmt.Errorf("catalog %s resource %s references unknown kind %s", spec.Model, res.Kind, ref.kind)
 			}
 		}
-		if res.Parent != "" && spec.resource(res.Parent) == nil || res.AlsoParent != "" && (res.Parent == "" || spec.resource(res.AlsoParent) == nil) {
+		if res.ParentService != "" && (res.Parent == "" || spec.Preflight == nil) {
+			return nil, fmt.Errorf("catalog %s resource %s has a parent in %s that no Preflight resolves", spec.Model, res.Kind, res.ParentService)
+		}
+		if res.Parent != "" && res.ParentService == "" && spec.resource(res.Parent) == nil || res.AlsoParent != "" && (res.Parent == "" || spec.resource(res.AlsoParent) == nil) {
 			return nil, fmt.Errorf("catalog %s resource %s has an unknown parent", spec.Model, res.Kind)
 		}
 		if !strings.HasPrefix(res.ARN, "arn:{partition}:") || res.ARNMember == "" && res.NameMember == "" && res.IDMember == "" {
@@ -1660,6 +1684,9 @@ func (b *binding) denial(op *Op) (string, int) {
 	if b.spec.Model == "discovery" {
 		code, status = "AuthorizationErrorException", http.StatusBadRequest
 	}
+	if b.spec.Model == cloudHSMModel {
+		code, status = "CloudHsmAccessDeniedException", http.StatusBadRequest
+	}
 	// The six Kinesis record/shard APIs document AccessDeniedException as HTTP 400.
 	if b.spec.Model == "kinesis" && op != nil && op.Kind == Native {
 		code, status = "AccessDeniedException", http.StatusBadRequest
@@ -1680,10 +1707,9 @@ func (b *binding) denial(op *Op) (string, int) {
 	if b.usesModeledForbidden(name) {
 		code, status = "ForbiddenException", http.StatusForbidden
 	}
-	// The ECS and HealthLake API references give AccessDeniedException HTTP 400
-	// on the operations that list it (ECS RunTask, CreateService, UpdateService);
-	// the others answer the common error, HTTP 403.
-	if (b.spec.Model == "ecs" || b.spec.Model == healthLakeModel) && code == "AccessDeniedException" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "AccessDeniedException") {
+	// The API references of these services give AccessDeniedException HTTP 400
+	// on the operations that list it; the others answer the common error, 403.
+	if slices.Contains([]string{"ecs", healthLakeModel, directoryModel}, b.spec.Model) && code == "AccessDeniedException" && b.model.Operations[name] != nil && slices.Contains(b.model.Operations[name].Errors, "AccessDeniedException") {
 		status = http.StatusBadRequest
 	}
 	if b.liveAnalyticsBadRequest(name) {

@@ -270,7 +270,7 @@ import KinesisVideoRetention from './kinesis-video-retention.jsx';
 import {isKinesisVideoRetention,kinesisRetentionEdit,kinesisRetentionUpdate} from './kinesis-video-retention.mjs';
 import {appStreamAppBlockDetailInput,isAppStreamAppBlock} from './appstream-app-block.mjs';
 import {decodeQuery,queryBody} from './catalog-query.mjs';
-import {ancestorInput,catalogAncestry,example,fromWire,parseComplex,parseTagLines,tagPairs,tagShape,tagValue,toWire} from './catalog-input.mjs';
+import {ancestorInput,catalogAncestry,catalogParent,example,fromWire,parseComplex,parseTagLines,tagPairs,tagShape,tagValue,toWire} from './catalog-input.mjs';
 import {humanize,matches,phrase,pickColumns,plural,tableShape} from './catalog-names.mjs';
 import BreadcrumbGroup from '@cloudscape-design/components/breadcrumb-group';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
@@ -402,6 +402,15 @@ export function resourceARN(service,resource,value,region){
  return resource.arnTemplate.replaceAll('{partition}','aws').replaceAll('{region}',service.global?'':region).replaceAll('{account}',service.account).replaceAll('{name}',name??id).replaceAll('{id}',id);
 }
 
+// tagTarget is the identity a tag operation takes: the resource's ARN, or the
+// ID or name that its lookup member's official pattern accepts.
+export function tagTarget(service,resource,value,region,op){
+ const values=[resourceARN(service,resource,value,region),value?.[resource.idWire],value?.[resource.nameWire]].filter(Boolean);
+ const member=(op.members||[]).find(m=>m.name===op.lookup);
+ if(member?.pattern){try{const re=new RegExp('^(?:'+member.pattern+')$');const hit=values.find(v=>re.test(String(v)));if(hit!==undefined)return hit}catch{/* An RE2-only pattern keeps the ARN. */}}
+ return values[0]||'';
+}
+
 const isScalar=v=>v===null||['string','number','boolean'].includes(typeof v);
 const display=v=>typeof v==='number'&&v>1e9&&v<1e11?new Date(v*1000).toISOString():Array.isArray(v)?v.join(', '):String(v);
 
@@ -515,10 +524,10 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  const batchOperations=batchDefinitionOperations(service,resource);
  const batchARN=item=>batchDefinitionARN(service,resource,item,region);
  const deregisterARN=item=>batchOperations.deregister&&batchOperations.describe&&item?.status==='ACTIVE'?batchARN(item):'';
- const parentResource=resource?.parent?service.resources.find(r=>r.kind===resource.parent):null;
+ const parentOwner=catalogParent(service,resource,services),parentResource=parentOwner?.resource??null;
  // A parent listed under its own parent is chosen within a grandparent,
  // which every operation of the resource also names.
- const ancestry=catalogAncestry(service,resource);
+ const ancestry=catalogAncestry(service,resource,services);
  // Required list members other than the parent and page token select what
  // the official list returns (ListControls controlType, GetResourceShares
  // resourceOwner): enums become a selector, page sizes use their maximum
@@ -565,13 +574,14 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  },[catalog?.descriptors,namedAuthority,initialTimestreamModel,initialTimestreamTable]);
  // Fixed members are the selection the bounded model serves, and required
  // account members name the simulator account; every request of the
- // operation sends them, as SDK clients must.
- async function call(op,input){
+ // operation sends them, as SDK clients must. The parents of a data API are
+ // listed by the service that owns them (target).
+ async function call(op,input,target=service){
   if(!namedReady||!namedCurrent())throw Error(t('The regional Timestream view is unavailable.','リージョンの Timestream ビューは利用できません。'));
-  const account=Object.fromEntries((op.members||[]).filter(m=>m.required&&(service.accountMembers||[]).includes(m.name)).map(m=>[m.name,service.account]));
-  const {path,options}=buildCatalogRequest(service,op,{...account,...(op.fixed||{}),...input},region);
+  const account=Object.fromEntries((op.members||[]).filter(m=>m.required&&(target.accountMembers||[]).includes(m.name)).map(m=>[m.name,target.account]));
+  const {path,options}=buildCatalogRequest(target,op,{...account,...(op.fixed||{}),...input},region);
   const response=await request(path,options);const text=await response.text();
-  if(service.protocol==='query')return decodeQuery(service,op,text);
+  if(target.protocol==='query')return decodeQuery(target,op,text);
   return text?JSON.parse(text):{};
  }
  // List rows carry the list's own serialized identity keys, which may differ
@@ -623,14 +633,14 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   const list=parentResource?.operations.list;if(!list)return {owner:''};
   let ancestor='',moved=false;
   if(ancestry){
-   const top=ancestry.resource.operations.list,page=await call(top,{});if(!valid(epoch))return {owner:''};
+   const top=ancestry.resource.operations.list,page=await call(top,{},ancestry.service);if(!valid(epoch))return {owner:''};
    const rows=listRows(top,page);setGrandparents(rows);
    ancestor=rows.some(r=>rowId(ancestry.resource,r)===above)?above:rowId(ancestry.resource,rows[0]);setGrandparent(ancestor);
    // A selection that disappeared was replaced. Say so before the next read.
    moved=ancestor!==above;if(moved)forgetList();
    if(!ancestor){setParents([]);setParent('');return {owner:''}}
   }
-  const page=await call(list,ancestry?{[ancestry.member]:ancestor}:{});if(!valid(epoch))return {owner:''};
+  const page=await call(list,ancestry?{[ancestry.member]:ancestor}:{},parentOwner.service);if(!valid(epoch))return {owner:''};
   const rows=listRows(list,page);setParents(rows);
   const keep=rows.some(r=>rowId(parentResource,r)===preferred)?preferred:rowId(parentResource,rows[0]);
   setParent(keep);if(keep!==preferred){moved=true;forgetList()}
@@ -741,10 +751,11 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  async function loadTags(epoch,value){
   // Local foundation model mappings are read-only and have no tag API.
   if(service.model==='bedrock'&&resource.kind==='foundationModel')return;
-  const arn=resourceARN(service,resource,value,region);const listTags=service.tagging?.['list-tags'];
+  const listTags=service.tagging?.['list-tags'];
   // Without a list-tags operation the description itself carries the tags.
   if(!listTags&&resource.tagsWire){if(valid(epoch))setTags(value?.[resource.tagsWire]||[]);return}
-  if(arn&&listTags){try{const tagged=await call(listTags,{[listTags.lookup]:arn});if(valid(epoch))setTags((listTags.tagsKey&&tagged[listTags.tagsKey])||tagged.Tags||tagged.tags||null)}catch{/* Tag permission is independent of read permission. */}}
+  const target=listTags&&tagTarget(service,resource,value,region,listTags);
+  if(target){try{const tagged=await call(listTags,{[listTags.lookup]:target});if(valid(epoch))setTags(tagged[listTags.tagsKey]||null)}catch{/* Tag permission is independent of read permission. */}}
  }
  // Fixed and account members are filled by call(), so the form omits them.
  const skipped=op=>new Set([op?.parent,ancestry?.member,'ClientToken','clientToken','ClientRequestToken','clientRequestToken',...Object.keys(op?.fixed||{}),...(service?.accountMembers||[])].filter(Boolean));
@@ -873,14 +884,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   const ok=await writeDetail(op,update,t('Resource updated.','リソースを更新しました。'));
   if(ok&&alive.current)setEditing(null);
  }
- // Tag operations take the resource's ARN, or the identity their lookup
- // member's official pattern accepts.
- const tagTarget=op=>{
-  const arn=resourceARN(service,resource,detail,region);const values=[arn,detail?.[resource.idWire],detail?.[resource.nameWire]].filter(Boolean);
-  const member=(op.members||[]).find(m=>m.name===op.lookup);
-  if(member?.pattern){try{const re=new RegExp('^(?:'+member.pattern+')$');const hit=values.find(v=>re.test(String(v)));if(hit!==undefined)return hit}catch{/* An RE2-only pattern keeps the ARN. */}}
-  return values[0]||'';
- };
+ const detailTarget=op=>tagTarget(service,resource,detail,region,op);
  const tagOp=service?.tagging?.tag,untagOp=service?.tagging?.untag;
  const tagsMember=tagOp?.members?.find(m=>m.shape&&tagShape(service.inputShapes,m.shape));
  const keysMember=untagOp?.members?.find(m=>m.name!==untagOp.lookup&&m.type==='list'&&m.element==='string');
@@ -888,11 +892,11 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   const key=tagForm.key.trim();
   if(!key){setFieldErrors({tagKey:t('Enter a tag key.','タグキーを入力してください。')});return}
   setFieldErrors({});
-  const ok=await writeDetail(tagOp,{[tagOp.lookup]:tagTarget(tagOp),[tagsMember.name]:tagValue(tagShape(service.inputShapes,tagsMember.shape),[[key,tagForm.value]])},t('Tag added.','タグを追加しました。'));
+  const ok=await writeDetail(tagOp,{[tagOp.lookup]:detailTarget(tagOp),[tagsMember.name]:tagValue(tagShape(service.inputShapes,tagsMember.shape),[[key,tagForm.value]])},t('Tag added.','タグを追加しました。'));
   if(ok&&alive.current)setTagForm({key:'',value:''});
  }
  async function removeTag(key){
-  await writeDetail(untagOp,{[untagOp.lookup]:tagTarget(untagOp),[keysMember.name]:[key]},t('Tag removed.','タグを削除しました。'));
+  await writeDetail(untagOp,{[untagOp.lookup]:detailTarget(untagOp),[keysMember.name]:[key]},t('Tag removed.','タグを削除しました。'));
  }
  // One form control per member: a derived label, the official member name,
  // a required or optional mark, and the problem found at that field. Values
@@ -1181,8 +1185,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     {!loading&&tags!==null&&<Table variant="container" items={pairs.map(([key,value])=>({key,value}))} trackBy="key" empty={<Box textAlign="center" color="inherit">{t('No tags','タグはありません')}</Box>}
       header={<Header variant="h2" counter={'('+pairs.length+')'} description={t('Tags are written with ','タグは次の操作で書き込みます: ')+[tagOp?.name,untagOp?.name].filter(Boolean).join(t(' and ','、'))+'.'}>{t('Tags','タグ')}</Header>}
       columnDefinitions={[{id:'key',header:t('Key','キー'),cell:tag=>tag.key},{id:'value',header:t('Value','値'),cell:tag=>tag.value||'-'},
-       ...(untagOp&&keysMember&&tagTarget(untagOp)?[{id:'remove',header:t('Actions','アクション'),cell:tag=><Button disabled={busy} ariaLabel={t('Remove tag','タグを削除')+' '+tag.key} onClick={()=>removeTag(tag.key)}>{t('Remove','削除')}</Button>}]:[])]}
-      footer={tagOp&&tagsMember&&tagTarget(tagOp)?<form onSubmit={e=>{e.preventDefault();addTag()}}><SpaceBetween size="s"><ColumnLayout columns={2}>
+       ...(untagOp&&keysMember&&detailTarget(untagOp)?[{id:'remove',header:t('Actions','アクション'),cell:tag=><Button disabled={busy} ariaLabel={t('Remove tag','タグを削除')+' '+tag.key} onClick={()=>removeTag(tag.key)}>{t('Remove','削除')}</Button>}]:[])]}
+      footer={tagOp&&tagsMember&&detailTarget(tagOp)?<form onSubmit={e=>{e.preventDefault();addTag()}}><SpaceBetween size="s"><ColumnLayout columns={2}>
        <FormField label={t('Tag key','タグキー')} controlId="catalog-tag-key" errorText={fieldErrors.tagKey}><Input value={tagForm.key} onChange={e=>{setTagForm(f=>({...f,key:e.detail.value}));setFieldErrors({})}}/></FormField>
        <FormField label={<>{t('Tag value','タグ値')}<i>{' - '+t('optional','任意')}</i></>} controlId="catalog-tag-value"><Input value={tagForm.value} onChange={e=>setTagForm(f=>({...f,value:e.detail.value}))}/></FormField>
       </ColumnLayout><Button formAction="submit" disabled={busy} loading={busy}>{t('Add tag','タグを追加')}</Button></SpaceBetween></form>:undefined}/>}

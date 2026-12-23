@@ -13,8 +13,11 @@ import {sakuraServerEndpoint} from './sakura-server-read.mjs';
 import {cognitoPasswordAvailable} from './cognito-password.mjs';
 import {supportAdvertised} from './support-client.mjs';
 import {route53ConsoleAdvertised} from './route53-console.mjs';
+import {batchScope} from './gcp-batch.mjs';
 import {licenseScope} from './gcp-license-manager.mjs';
 import {errorReportingScope} from './gcp-error-reporting.mjs';
+import {profilerScope} from './gcp-profiler.mjs';
+import {firebaseStorageScope} from './gcp-firebase-storage.mjs';
 import {traceConfiguration} from './gcp-trace.mjs';
 
 // Console discovery only: this catalog never grants API or exercise authority.
@@ -56,9 +59,12 @@ export const SERVICES = Object.freeze([
   {id: 'catalog', provider: 'aws', label: 'Service catalog', capability: 'catalog', route: '/catalog', keywords: 'catalog metadata control plane カタログ サービス メタデータ'},
   {id: 'gcp-storage', provider: 'gcp', label: 'Cloud Storage', route: '/gcp-storage', keywords: 'google bucket object バケット オブジェクト ストレージ クラウドストレージ'},
   {id: 'gcp-catalog', provider: 'gcp', label: 'Service catalog', route: '/gcp-catalog', keywords: 'google catalog api metadata カタログ サービス'},
+  {id: 'gcp-batch', provider: 'gcp', label: 'Batch', route: '/gcp-batch', keywords: 'google cloud batch job task script python ジョブ タスク バッチ スクリプト'},
   {id: 'gcp-dns', provider: 'gcp', label: 'Cloud DNS', route: '/gcp-dns', keywords: 'google cloud dns managed zones records ゾーン レコード'},
+  {id: 'gcp-firebase-storage', provider: 'gcp', label: 'Cloud Storage for Firebase', route: '/gcp-firebase-storage', keywords: 'google firebase bucket link リンク バケット ストレージ'},
   {id: 'gcp-license-manager', provider: 'gcp', label: 'License Manager', route: '/gcp-license-manager', keywords: 'google cloud regional license configuration ライセンス マネージャー'},
   {id: 'gcp-error-reporting', provider: 'gcp', label: 'Error Reporting', route: '/gcp-error-reporting', keywords: 'google cloud operations errors groups reporting エラー グループ'},
+  {id: 'gcp-profiler', provider: 'gcp', label: 'Profiler', route: '/gcp-profiler', keywords: 'google cloud profiler profiles pprof cpu heap wall observability プロファイラ プロファイル 観測'},
   {id: 'gcp-trace', provider: 'gcp', label: 'Trace', route: '/gcp-trace', keywords: 'google cloud trace explorer span observations observability トレース スパン 観測'},
   {id: 'gcp-appengine', provider: 'gcp', label: 'App Engine', route: '/gcp-appengine', keywords: 'google app engine appengine gae application version traffic split firewall python wsgi アプリ アプリケーション バージョン トラフィック ファイアウォール'},
   {id: 'azure-queue', provider: 'azure', label: 'Queue Storage', route: '/azure-queue', keywords: 'azure storage queue message キュー ストレージ メッセージ'},
@@ -122,7 +128,7 @@ export function queueCapabilitiesForPrincipal(session, epoch, principal, discove
 export function traceCapabilitiesForPrincipal(session, epoch, principal, discovered) {
   if (!session || epoch === 0) return session;
   const current = discovered?.epoch === epoch && discovered.principal === principal ? discovered : undefined;
-  return {...session, gcpTrace: current?.trace, gcpErrorReporting: current?.errorReporting};
+  return {...session, gcpTrace: current?.trace, gcpErrorReporting: current?.errorReporting, gcpProfiler: current?.profiler, gcpFirebaseStorage: current?.firebaseStorage, gcpBatch: current?.batch};
 }
 export function sakuraServerConfiguration(capabilities) {
   const scope = capabilities?.sakuraServer;
@@ -189,8 +195,11 @@ export function serviceAvailable(id, capabilities) {
   if (service.id === 'gcp-appengine') return typeof capabilities.gcpAppEngine?.endpoint === 'string' && typeof capabilities.gcpAppEngine.project === 'string'
     && capabilities.gcpAppEngine.project.length > 0 && typeof capabilities.gcpAppEngine.dataPlane === 'string';
   if (service.id === 'gcp-dns') return dnsConfigured(capabilities.gcpDns);
+  if (service.id === 'gcp-batch') return batchScope(capabilities.gcpBatch) !== null;
   if (service.id === 'gcp-license-manager') return licenseScope(capabilities.gcpLicenseManager) !== null;
+  if (service.id === 'gcp-firebase-storage') return firebaseStorageScope(capabilities.gcpFirebaseStorage) !== null;
   if (service.id === 'gcp-error-reporting') return errorReportingScope(capabilities.gcpErrorReporting) !== null;
+  if (service.id === 'gcp-profiler') return profilerScope(capabilities.gcpProfiler) !== null;
   if (service.id === 'gcp-trace') return traceConfiguration(capabilities.gcpTrace) !== null;
   if (service.id === 'gcp-catalog') return Array.isArray(capabilities.gcpCatalog?.apis) && capabilities.gcpCatalog.apis.length > 0;
   if (service.id === 'azure-queue') return queueConfigured(capabilities.azureQueue);

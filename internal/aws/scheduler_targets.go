@@ -102,7 +102,9 @@ func (g *Gateway) runScheduledFunction(ctx context.Context, functionARN string, 
 	if err != nil {
 		return errors.New("the local Lambda runtime is not available")
 	}
-	result, err := runner.Run(ctx, g.savedInvocation(saved, event, time.Duration(saved.Timeout)*time.Second))
+	run := g.savedInvocation(saved, event, time.Duration(saved.Timeout)*time.Second)
+	run.Background = true
+	result, err := runner.Run(ctx, run)
 	if err != nil {
 		return errors.New("its execution stopped: time, memory, output, cancellation or sandbox limit")
 	}

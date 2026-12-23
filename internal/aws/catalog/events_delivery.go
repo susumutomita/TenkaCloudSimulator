@@ -38,12 +38,32 @@ const (
 )
 
 // EventDeliveryFailure is returned by Config.EventQueueSend,
-// Config.SocialEventPublish and the hooks of Config.Pipes when the queue, topic
-// or function cannot take the message; it is not reported as delivered. Any
-// other error aborts the whole request.
+// Config.SocialEventPublish and the hooks of Config.Pipes and Config.SMSEvents
+// when the queue, topic, function or log group cannot take the message; it is
+// not reported as delivered. Any other error aborts the whole request.
 type EventDeliveryFailure struct{ Reason string }
 
 func (f *EventDeliveryFailure) Error() string { return f.Reason }
+
+// attemptDelivery runs a step that a refusal undoes completely; the refusal is
+// returned as its reason, and only another error ends the transaction.
+func attemptDelivery(ctx context.Context, tx *sql.Tx, step func() error) (string, error) {
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT delivery_step"); err != nil {
+		return "", err
+	}
+	reason := ""
+	var refused *EventDeliveryFailure
+	if err := step(); errors.As(err, &refused) {
+		reason = refused.Reason
+		if _, err := tx.ExecContext(ctx, "ROLLBACK TO delivery_step"); err != nil {
+			return "", err
+		}
+	} else if err != nil {
+		return "", err
+	}
+	_, err := tx.ExecContext(ctx, "RELEASE delivery_step")
+	return reason, err
+}
 
 // EventDelivery is one recorded delivery attempt.
 type EventDelivery struct {

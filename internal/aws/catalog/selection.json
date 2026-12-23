@@ -620,6 +620,8 @@
     "GetCostAndUsage",
     "GetCostForecast",
     "GetDimensionValues",
+    "GetSavingsPlansUtilization",
+    "GetSavingsPlansUtilizationDetails",
     "GetTags",
     "ListCostCategoryDefinitions",
     "ListTagsForResource",
@@ -821,6 +823,23 @@
     "UntagResource",
     "UpdateFacet",
     "UpdateObjectAttributes"
+  ],
+  "cloudhsmv2": [
+    "CopyBackupToRegion",
+    "CreateCluster",
+    "CreateHsm",
+    "DeleteBackup",
+    "DeleteCluster",
+    "DeleteHsm",
+    "DescribeBackups",
+    "DescribeClusters",
+    "InitializeCluster",
+    "ListTags",
+    "ModifyBackupAttributes",
+    "ModifyCluster",
+    "RestoreBackup",
+    "TagResource",
+    "UntagResource"
   ],
   "cloudsearch": [
     "CreateDomain",
@@ -1439,6 +1458,40 @@
     "UpdateLaunchConfigurationTemplate",
     "UpdateReplicationConfigurationTemplate"
   ],
+  "ds": [
+    "AddTagsToResource",
+    "CreateAlias",
+    "CreateMicrosoftAD",
+    "CreateTrust",
+    "DeleteDirectory",
+    "DeleteTrust",
+    "DescribeDirectories",
+    "DescribeDirectoryDataAccess",
+    "DescribeTrusts",
+    "DisableDirectoryDataAccess",
+    "EnableDirectoryDataAccess",
+    "ListTagsForResource",
+    "RemoveTagsFromResource",
+    "ResetUserPassword",
+    "VerifyTrust"
+  ],
+  "ds-data": [
+    "AddGroupMember",
+    "CreateGroup",
+    "CreateUser",
+    "DeleteGroup",
+    "DeleteUser",
+    "DescribeGroup",
+    "DescribeUser",
+    "DisableUser",
+    "ListGroupMembers",
+    "ListGroups",
+    "ListGroupsForMember",
+    "ListUsers",
+    "RemoveGroupMember",
+    "UpdateGroup",
+    "UpdateUser"
+  ],
   "dsql": [
     "CreateCluster",
     "DeleteCluster",
@@ -1451,6 +1504,14 @@
     "TagResource",
     "UntagResource",
     "UpdateCluster"
+  ],
+  "ebs": [
+    "CompleteSnapshot",
+    "GetSnapshotBlock",
+    "ListChangedBlocks",
+    "ListSnapshotBlocks",
+    "PutSnapshotBlock",
+    "StartSnapshot"
   ],
   "ecr": [
     "CreateRepository",
@@ -3387,9 +3448,11 @@
   "pinpoint-sms-voice-v2": [
     "AssociateOriginationIdentity",
     "CreateConfigurationSet",
+    "CreateEventDestination",
     "CreateOptOutList",
     "CreatePool",
     "DeleteConfigurationSet",
+    "DeleteEventDestination",
     "DeleteOptOutList",
     "DeletePool",
     "DescribeConfigurationSets",
@@ -3404,7 +3467,8 @@
     "RequestSenderId",
     "SendTextMessage",
     "TagResource",
-    "UntagResource"
+    "UntagResource",
+    "UpdateEventDestination"
   ],
   "pipes": [
     "CreatePipe",

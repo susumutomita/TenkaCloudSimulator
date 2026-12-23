@@ -260,7 +260,7 @@ func (p *pipe) settleStream(shard *pipesShard, units []pipesUnit, last bool) (go
 	p.reason = &reason
 	for _, unit := range units {
 		if unit.failure == "" {
-			if unit.failure, err = p.attempt(func() error { return p.deliverAll(unit.items) }); err != nil {
+			if unit.failure, err = attemptDelivery(p.q.ctx, p.tx, func() error { return p.deliverAll(unit.items) }); err != nil {
 				return false, err
 			}
 		}

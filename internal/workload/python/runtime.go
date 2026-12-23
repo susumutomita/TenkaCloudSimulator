@@ -22,6 +22,7 @@ import (
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
+	"github.com/tetratelabs/wazero/sys"
 )
 
 //go:embed assets/python.wasm.gz assets/stdlib.zip bootstrap.py
@@ -40,6 +41,7 @@ type Runtime struct {
 	module   wazero.CompiledModule
 	stdlib   fs.FS
 	slots    chan struct{}
+	turn     chan struct{} // of background runs, taken before a slot
 	lifetime context.Context
 	cancel   context.CancelFunc
 	active   sync.RWMutex
@@ -60,10 +62,35 @@ type Invocation struct {
 	// with ErrAnswer. It is for a caller with a latency limit shorter than the
 	// interpreter's own start can be.
 	Answer time.Duration
+	// Background marks a run that no client waits for. Background runs together
+	// hold at most one sandbox, which leaves one to the requests of clients, and
+	// they take turns. The wait for the sandbox is not part of Timeout.
+	Background bool
+	// Begin, when set, is called when the run has its sandbox and before any
+	// guest code. An error of Begin ends the run before it starts.
+	Begin func() error
 }
 
 // ErrAnswer reports that a function did not finish within Invocation.Answer.
 var ErrAnswer = errors.New("the function did not answer within the limit of its caller")
+
+// errNoResult reports an interpreter that ended with exit status 0 before its
+// function returned.
+var errNoResult = errors.New("Python sandbox returned no result")
+
+// ExitCode returns, given the error of Run, the status with which guest code
+// ended the interpreter itself. A run whose function returned, or that a limit,
+// the caller or a fault of the sandbox stopped, has none.
+func ExitCode(err error) (int, bool) {
+	var exit *sys.ExitError
+	switch {
+	case errors.Is(err, errNoResult):
+		return 0, true
+	case errors.As(err, &exit):
+		return int(exit.ExitCode()), true
+	}
+	return 0, false
+}
 
 // eventInput starts the Answer limit when the guest first reads its input.
 type eventInput struct {
@@ -170,7 +197,7 @@ func New(ctx context.Context) (*Runtime, error) {
 		return fail(err)
 	}
 	lifetime, cancel := context.WithCancel(context.Background())
-	return &Runtime{runtime: rt, module: module, stdlib: stdlib, slots: make(chan struct{}, 2), lifetime: lifetime, cancel: cancel}, nil
+	return &Runtime{runtime: rt, module: module, stdlib: stdlib, slots: make(chan struct{}, 2), turn: make(chan struct{}, 1), lifetime: lifetime, cancel: cancel}, nil
 }
 
 func (r *Runtime) Close(ctx context.Context) error {
@@ -222,20 +249,38 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 	if size > 8192 {
 		return Result{}, errors.New("Function environment and context exceed 8 KiB")
 	}
-	ctx, cancel := context.WithTimeout(ctx, in.Timeout)
-	defer cancel()
 	ctx, expire := context.WithCancelCause(ctx)
 	defer expire(nil)
-	stop := context.AfterFunc(r.lifetime, cancel)
+	stop := context.AfterFunc(r.lifetime, func() { expire(nil) })
 	defer stop()
-	select {
-	case r.slots <- struct{}{}:
-		defer func() { <-r.slots }()
-	case <-ctx.Done():
-		return Result{}, ctx.Err()
+	queues := []chan struct{}{r.slots}
+	if in.Background {
+		queues = []chan struct{}{r.turn, r.slots}
+	} else {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, in.Timeout)
+		defer cancel()
+	}
+	for _, queue := range queues {
+		select {
+		case queue <- struct{}{}:
+			defer func() { <-queue }()
+		case <-ctx.Done():
+			return Result{}, ctx.Err()
+		}
 	}
 	if err = ctx.Err(); err != nil {
 		return Result{}, err
+	}
+	if in.Begin != nil {
+		if err = in.Begin(); err != nil {
+			return Result{}, err
+		}
+	}
+	if in.Background {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, in.Timeout)
+		defer cancel()
 	}
 	envelope, _ := json.Marshal(map[string]any{"handler": in.Handler, "event": in.Event, "context": in.Context, "capabilities": in.Exchange != nil})
 	bootstrap, _ := assets.ReadFile("bootstrap.py")
@@ -298,7 +343,7 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 	marker := []byte("\x1eTCSIM_RESULT ")
 	index := bytes.LastIndex(output.Bytes(), marker)
 	if index < 0 {
-		return Result{LogTail: tail}, errors.New("Python sandbox returned no result")
+		return Result{LogTail: tail}, errNoResult
 	}
 	var response struct {
 		Payload json.RawMessage `json:"payload"`

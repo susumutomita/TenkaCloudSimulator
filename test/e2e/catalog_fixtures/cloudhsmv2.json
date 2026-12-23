@@ -1,0 +1,46 @@
+{
+ "client": "cloudhsmv2",
+ "denied": "CloudHsmAccessDeniedException",
+ "denied_status": 400,
+ "steps": [
+  {"op": "describe_clusters", "args": {}, "expect": {"Clusters#count": 0}},
+  {"client": "ec2", "op": "create_vpc", "args": {"CidrBlock": "10.61.0.0/16"}, "save": {"vpc": "Vpc.VpcId"}},
+  {"client": "ec2", "op": "create_subnet", "args": {"VpcId": "${vpc}", "CidrBlock": "10.61.1.0/24", "AvailabilityZone": "us-east-1a"}, "save": {"subnet": "Subnet.SubnetId"}},
+  {"op": "create_cluster", "args": {"HsmType": "hsm1.medium", "SubnetIds": ["${subnet}"]}, "error": "CloudHsmInvalidRequestException", "status": 400},
+  {"op": "create_cluster", "args": {"HsmType": "hsm2m.medium", "Mode": "NON_FIPS", "SubnetIds": ["subnet-0a1b2c3d"]}, "error": "CloudHsmInvalidRequestException", "status": 400},
+  {"op": "create_cluster", "args": {"HsmType": "hsm2m.medium", "Mode": "NON_FIPS", "SubnetIds": ["${subnet}"], "TagList": [{"Key": "team", "Value": "a"}]}, "save": {"cluster": "Cluster.ClusterId"}, "expect": {"Cluster.State": "UNINITIALIZED", "Cluster.VpcId": "${vpc}", "Cluster.SubnetMapping": {"us-east-1a": "${subnet}"}, "Cluster.BackupRetentionPolicy": {"Type": "DAYS", "Value": "90"}}},
+  {"op": "modify_cluster", "args": {"ClusterId": "${cluster}", "BackupRetentionPolicy": {"Type": "DAYS", "Value": "30"}}, "expect": {"Cluster.BackupRetentionPolicy.Value": "30"}},
+  {"op": "create_hsm", "args": {"ClusterId": "${cluster}", "AvailabilityZone": "us-east-1a"}, "save": {"hsm": "Hsm.HsmId"}, "expect": {"Hsm.State": "CREATE_IN_PROGRESS", "Hsm.SubnetId": "${subnet}"}},
+  {"op": "describe_clusters", "args": {"Filters": {"clusterIds": ["${cluster}"]}}, "save": {"csr": "Clusters[0].Certificates.ClusterCsr"}, "expect": {"Clusters[0].Hsms[0].HsmId": "${hsm}"}},
+  {"sign_csr": "${csr}", "save": {"signed": "certificate", "anchor": "trustAnchor"}},
+  {"op": "initialize_cluster", "args": {"ClusterId": "${cluster}", "SignedCert": "${anchor}", "TrustAnchor": "${anchor}"}, "error": "CloudHsmInvalidRequestException", "status": 400},
+  {"op": "initialize_cluster", "args": {"ClusterId": "${cluster}", "SignedCert": "${signed}", "TrustAnchor": "${anchor}"}, "expect": {"State": "INITIALIZED"}},
+  {"op": "delete_cluster", "args": {"ClusterId": "${cluster}"}, "error": "CloudHsmInvalidRequestException", "status": 400},
+  {"op": "delete_hsm", "args": {"ClusterId": "${cluster}", "HsmId": "${hsm}"}, "expect": {"HsmId": "${hsm}"}},
+  {"op": "describe_backups", "args": {"Filters": {"clusterIds": ["${cluster}"], "states": ["READY"]}}, "save": {"backup": "Backups[0].BackupId"}, "expect": {"Backups#count": 1, "Backups[0].Mode": "NON_FIPS"}},
+  {"op": "modify_backup_attributes", "args": {"BackupId": "${backup}", "NeverExpires": true}, "expect": {"Backup.NeverExpires": true}},
+  {"op": "delete_backup", "args": {"BackupId": "${backup}"}, "expect": {"Backup.BackupState": "PENDING_DELETION"}},
+  {"op": "copy_backup_to_region", "args": {"BackupId": "${backup}", "DestinationRegion": "us-west-2"}, "error": "CloudHsmInvalidRequestException", "status": 400},
+  {"op": "restore_backup", "args": {"BackupId": "${backup}"}, "expect": {"Backup.BackupState": "READY"}},
+  {"op": "copy_backup_to_region", "args": {"BackupId": "${backup}", "DestinationRegion": "us-west-2"}, "expect": {"DestinationBackup.SourceBackup": "${backup}", "DestinationBackup.SourceCluster": "${cluster}"}},
+  {"op": "tag_resource", "args": {"ResourceId": "${backup}", "TagList": [{"Key": "keep", "Value": "yes"}, {"Key": "stage", "Value": "dev"}]}},
+  {"op": "untag_resource", "args": {"ResourceId": "${backup}", "TagKeyList": ["stage"]}},
+  {"op": "list_tags", "args": {"ResourceId": "${backup}"}, "expect": {"TagList": [{"Key": "keep", "Value": "yes"}]}},
+  {"op": "create_cluster", "args": {"HsmType": "hsm2m.medium", "Mode": "NON_FIPS", "SubnetIds": ["${subnet}"], "SourceBackupId": "${backup}"}, "save": {"second": "Cluster.ClusterId"}, "expect": {"Cluster.State": "INITIALIZED", "Cluster.SourceBackupId": "${backup}"}},
+  {"op": "delete_cluster", "args": {"ClusterId": "${second}"}, "expect": {"Cluster.State": "DELETE_IN_PROGRESS"}},
+  {"op": "get_resource_policy", "args": {}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [
+  {"op": "describe_clusters", "args": {}, "expect": {"Clusters#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "describe_clusters", "args": {}, "expect": {"Clusters#count": 1, "Clusters[0].ClusterId": "${cluster}", "Clusters[0].State": "INITIALIZED", "Clusters[0].TagList": [{"Key": "team", "Value": "a"}]}},
+  {"op": "describe_backups", "args": {}, "expect": {"Backups#count": 1, "Backups[0].BackupId": "${backup}"}}
+ ],
+ "cleanup": [
+  {"op": "delete_cluster", "args": {"ClusterId": "${cluster}"}},
+  {"client": "ec2", "op": "delete_subnet", "args": {"SubnetId": "${subnet}"}},
+  {"client": "ec2", "op": "delete_vpc", "args": {"VpcId": "${vpc}"}},
+  {"op": "describe_clusters", "args": {}, "expect": {"Clusters#count": 0}}
+ ]
+}

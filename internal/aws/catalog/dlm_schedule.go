@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
@@ -18,10 +19,9 @@ import (
 
 // Amazon Data Lifecycle Manager schedule evaluation.
 //
-// The simulator has no EBS volume, snapshot or AMI to act on, so a lifecycle
-// policy never runs. What it can state truthfully is when each schedule of an
-// enabled policy would be due. That is computed from the stored policy and the
-// engine clock at read time; nothing is stored and no goroutine exists.
+// When each schedule of an enabled policy is next due is computed from the
+// stored policy and the engine clock at read time. dlm_runs.go runs the
+// policies that snapshot EBS volumes.
 
 // dlmMaxOccurrences bounds one evaluation. dlmSearchDays bounds the calendar
 // search so a cron expression that never matches cannot loop for long.
@@ -55,13 +55,12 @@ func dlmRefuse(format string, args ...any) error {
 	return Failure("InvalidRequestException", fmt.Sprintf(format, args...))
 }
 
-// dlmOnly refuses every member of a structure that is not listed. The
-// simulator creates no snapshot, image, copy or share, so a member that only
-// configures one would be accepted and ignored.
+// dlmOnly refuses every member of a structure that is not listed: it would be
+// accepted and ignored.
 func dlmOnly(where string, value map[string]any, allowed ...string) error {
 	for _, key := range slices.Sorted(maps.Keys(value)) {
 		if !slices.Contains(allowed, key) {
-			return dlmRefuse("%s member %s is not supported by the simulator: no snapshot, image, copy or share is ever created.", where, key)
+			return dlmRefuse("%s member %s is not supported by the simulator for this policy.", where, key)
 		}
 	}
 	return nil
@@ -129,23 +128,48 @@ func dlmValidateDetails(raw any) error {
 	if locations, ok := details["ResourceLocations"].([]any); ok && (len(locations) != 1 || locations[0] != "CLOUD") {
 		return dlmRefuse("ResourceLocations supports only CLOUD: the simulator has no Outpost or Local Zone.")
 	}
+	kind, types := dlmPolicyShape(map[string]any{"PolicyDetails": details})
+	snapshots := dlmSnapshotsVolumes(kind, types)
 	schedules, _ := details["Schedules"].([]any)
 	if len(schedules) == 0 {
 		return dlmRefuse("PolicyDetails requires at least one schedule: a policy without a schedule has nothing to evaluate.")
 	}
 	for i, item := range schedules {
 		schedule, _ := item.(map[string]any)
-		if err := dlmValidateSchedule(i, schedule); err != nil {
+		if err := dlmValidateSchedule(i, schedule, snapshots); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func dlmValidateSchedule(index int, schedule map[string]any) error {
+// dlmSnapshotsVolumes reports whether policies of this kind can run.
+func dlmSnapshotsVolumes(kind string, types any) bool {
+	return kind == "EBS_SNAPSHOT_MANAGEMENT" && reflect.DeepEqual(types, []any{"VOLUME"})
+}
+
+// dlmRetentionMax are the documented limits of an age: 100 years.
+var dlmRetentionMax = map[string]int64{"DAYS": 36500, "WEEKS": 5200, "MONTHS": 1200, "YEARS": 100}
+
+func dlmValidateSchedule(index int, schedule map[string]any, snapshots bool) error {
 	where := fmt.Sprintf("Schedules[%d]", index)
-	if err := dlmOnly(where, schedule, "Name", "CreateRule", "RetainRule"); err != nil {
+	members := []string{"Name", "CreateRule", "RetainRule"}
+	if snapshots {
+		members = append(members, "TagsToAdd", "CopyTags")
+	}
+	if err := dlmOnly(where, schedule, members...); err != nil {
 		return err
+	}
+	if added, ok := schedule["TagsToAdd"].([]any); ok {
+		tags := dlmTags(added)
+		for key := range tags {
+			if strings.HasPrefix(strings.ToLower(key), "aws:") || key == dlmTagManaged {
+				return dlmRefuse("%s.TagsToAdd: the tag key %s is reserved.", where, key)
+			}
+		}
+		if err := CheckEBSTags(tags); err != nil || len(tags) != len(added) {
+			return dlmRefuse("%s.TagsToAdd needs unique tag keys of 1 to 128 bytes and values of up to 256 bytes.", where)
+		}
 	}
 	if rule, ok := schedule["RetainRule"].(map[string]any); ok {
 		if err := dlmOnly(where+".RetainRule", rule, "Count", "Interval", "IntervalUnit"); err != nil {
@@ -153,9 +177,12 @@ func dlmValidateSchedule(index int, schedule map[string]any) error {
 		}
 		_, count := rule["Count"]
 		_, interval := rule["Interval"]
-		_, unit := rule["IntervalUnit"]
+		unitName, unit := rule["IntervalUnit"]
 		if count == (interval || unit) || interval != unit {
 			return dlmRefuse("%s.RetainRule needs either Count or both Interval and IntervalUnit.", where)
+		}
+		if n, _ := dlmInt(rule["Interval"]); interval && n > dlmRetentionMax[dlmText(unitName)] {
+			return dlmRefuse("%s.RetainRule cannot retain a snapshot for more than 100 years.", where)
 		}
 		if n, _ := dlmInt(rule["Count"]); count && n < 1 {
 			return dlmRefuse("%s.RetainRule.Count must be at least 1: a count of 0 needs an ArchiveRule, which the simulator refuses.", where)
@@ -304,7 +331,10 @@ type DLMScheduleEvaluation struct {
 	Region      string `json:"region"`
 	State       string `json:"state"`
 	EvaluatedAt string `json:"evaluatedAt"`
+	// Executes tells whether the listed start times will really run, and
+	// NotExecuted why an enabled policy will not.
 	Executes    bool   `json:"executes"`
+	NotExecuted string `json:"notExecuted,omitempty"`
 	Unsupported string `json:"unsupported,omitempty"`
 	// SearchedUntil is the end of the bounded calendar search: the UTC
 	// midnight dlmSearchDays whole days after the midnight that starts the
@@ -313,6 +343,8 @@ type DLMScheduleEvaluation struct {
 	// this time.
 	SearchedUntil string            `json:"searchedUntil"`
 	Schedules     []DLMScheduleView `json:"schedules"`
+	// Runs are the newest runs of the policy, newest first.
+	Runs []DLMRun `json:"runs"`
 }
 
 // DLMScheduleView lists the next start times of one schedule.
@@ -358,6 +390,9 @@ func (e *Engine) DLMScheduleEvaluation(ctx context.Context, principal, region, p
 	}
 	out := DLMScheduleEvaluation{PolicyID: policyID, PolicyArn: arn, Region: region, State: dlmText(r.Document["State"]),
 		EvaluatedAt: now.Format(time.RFC3339), SearchedUntil: dlmSearchStart(now).AddDate(0, 0, dlmSearchDays).Format(time.RFC3339), Schedules: []DLMScheduleView{}}
+	if out.Runs, err = dlmRuns(tx, arn); err != nil {
+		return DLMScheduleEvaluation{}, err
+	}
 	if err := dlmValidateDetails(r.Document["PolicyDetails"]); err != nil {
 		// A row stored before schedules were validated is reported, not guessed.
 		out.Unsupported = err.Error()
@@ -366,6 +401,14 @@ func (e *Engine) DLMScheduleEvaluation(ctx context.Context, principal, region, p
 	if out.State != "ENABLED" {
 		return out, nil
 	}
+	role, _, err := dlmSlot(tx, arn)
+	if err != nil {
+		return DLMScheduleEvaluation{}, err
+	}
+	if _, out.NotExecuted = dlmRunnable(r, role); e.cfg.DLMRole == nil {
+		out.NotExecuted = "This simulator process cannot use execution roles."
+	}
+	out.Executes = out.NotExecuted == ""
 	details, _ := r.Document["PolicyDetails"].(map[string]any)
 	schedules, _ := details["Schedules"].([]any)
 	for i, item := range schedules {

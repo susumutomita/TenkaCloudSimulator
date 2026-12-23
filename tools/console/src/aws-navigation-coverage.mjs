@@ -177,7 +177,9 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('vpc', 'Amazon VPC', 'networking', route('vpc')),
 
   product('acm', 'AWS Certificate Manager', 'security', model('acm', 'ListCertificates')),
+  product('cloudhsm', 'AWS CloudHSM', 'security', model('cloudhsmv2', 'DescribeClusters')),
   product('cognito', 'Amazon Cognito', 'security', route('cognito-idp')),
+  product('directory-service', 'AWS Directory Service', 'security', model('ds', 'DescribeDirectories'), model('ds-data', 'ListUsers')),
   product('iam', 'AWS Identity and Access Management', 'security', route('iam')),
   product('kms', 'AWS Key Management Service', 'security', route('kms')),
   product('ram', 'AWS Resource Access Manager', 'security', model('ram', 'GetResourceShares')),
@@ -188,6 +190,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('lambda', 'AWS Lambda', 'serverless', route('lambda')),
 
   product('backup', 'AWS Backup', 'storage', model('backup', 'ListBackupVaults')),
+  product('ebs', 'Amazon Elastic Block Store', 'storage', model('ebs', 'ListSnapshotBlocks', 'catalog-panel')),
   product('efs', 'Amazon Elastic File System', 'storage', model('efs', 'DescribeFileSystems')),
   product('fsx', 'Amazon FSx', 'storage', model('fsx', 'DescribeFileSystems')),
   product('s3', 'Amazon S3', 'storage', route('s3')),

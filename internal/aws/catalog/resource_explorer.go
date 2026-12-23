@@ -57,7 +57,7 @@ type InventoryResource struct {
 // Resource Explorer" page.
 var ResourceExplorerNativeTypes = []string{
 	"apigateway:restapis", "cloudformation:stack", "cloudfront:distribution", "cloudwatch:alarm", "cognito-idp:userpool",
-	"dynamodb:table", "ec2:internet-gateway", "ec2:network-acl", "ec2:route-table", "ec2:security-group", "ec2:subnet", "ec2:vpc",
+	"dynamodb:table", "ec2:internet-gateway", "ec2:network-acl", "ec2:route-table", "ec2:security-group", "ec2:snapshot", "ec2:subnet", "ec2:volume", "ec2:vpc",
 	"elasticloadbalancing:loadbalancer/app", "elasticloadbalancing:targetgroup",
 	"iam:instance-profile", "iam:policy", "iam:role", "kms:key", "lambda:function", "logs:log-group", "route53:hostedzone", "s3:bucket",
 	"secretsmanager:secret", "sns:topic", "sqs:queue", "ssm:document", "ssm:parameter", "wafv2:webacl",
