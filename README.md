@@ -615,6 +615,6 @@ AWS Cloud Map supports regional HTTP namespaces, services, instance registration
 
 The normal browser console is built into the standalone binary. An opt-in [embedding build](tools/console/README.md#optional-browser-embedding-build) is also available for hosts that provide their own scoped authenticated transport.
 
-The operator's console [lists the resources](docs/aws-service-routing.md#see-delegated-resources-in-the-console) that the AWS Emulator stores for delegated services.
+The operator's console [lists the resources](docs/aws-service-routing.md#see-delegated-resources-in-the-console) that the AWS Emulator stores for delegated services. A list of stacks waits up to 25 seconds while another request uses stacks that the emulator shares with Tenka, and then answers with HTTP 503.
 
 [Isolated browser endpoints](docs/aws-service-routing.md#isolated-browser-endpoints) support local service discovery, hosted sign-in navigation, and public-client PKCE code exchange in a disposable test profile. Inventoried REST and HTTP APIs can receive authenticated GET and JSON POST requests from the originating viewer. The delegated services verify the code and enforce resource permissions.
