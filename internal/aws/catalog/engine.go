@@ -1128,6 +1128,11 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 				return nil, fmt.Errorf("catalog %s operation %s names missing input member %s", spec.Model, op.Name, member)
 			}
 		}
+		for _, path := range op.PassRoles {
+			if input == nil || input.Members[strings.TrimRight(strings.Split(path, ".")[0], "[]")].Shape == "" {
+				return nil, fmt.Errorf("catalog %s operation %s passes roles from missing input member %s", spec.Model, op.Name, path)
+			}
+		}
 		singleton := spec.resource(op.Resource) != nil && spec.resource(op.Resource).Singleton
 		if (op.Kind == Read || op.Kind == Update || op.Kind == Delete || op.Kind == Put || op.Kind == Tag || op.Kind == Untag || op.Kind == ListTags) && op.Lookup == "" && !singleton {
 			return nil, fmt.Errorf("catalog %s operation %s needs an identifying input member", spec.Model, op.Name)

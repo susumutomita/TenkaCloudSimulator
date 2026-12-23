@@ -3406,6 +3406,21 @@
     "GetStatementResult",
     "ListStatements"
   ],
+  "redshift-serverless": [
+    "CreateNamespace",
+    "CreateWorkgroup",
+    "DeleteNamespace",
+    "DeleteWorkgroup",
+    "GetNamespace",
+    "GetWorkgroup",
+    "ListNamespaces",
+    "ListTagsForResource",
+    "ListWorkgroups",
+    "TagResource",
+    "UntagResource",
+    "UpdateNamespace",
+    "UpdateWorkgroup"
+  ],
   "rekognition": [
     "CreateCollection",
     "CreateProject",

@@ -19,7 +19,12 @@
   {"op": "list_statements", "args": {"Status": "ALL", "MaxResults": 2, "NextToken": "${page}"}, "expect": {"Statements#count": 1, "Statements[0].Id": "${sid}"}},
   {"op": "list_statements", "args": {"StatementName": "fixture"}, "expect": {"Statements#count": 1}},
   {"op": "execute_statement", "args": {"ClusterIdentifier": "data-wh", "Database": "dev", "DbUser": "dbadmin", "Sql": "SELECT * FROM users"}, "error": "ValidationException", "status": 400},
-  {"op": "execute_statement", "args": {"WorkgroupName": "analytics", "Database": "dev", "Sql": "SELECT 1"}, "error": "ValidationException", "status": 400},
+  {"op": "execute_statement", "args": {"WorkgroupName": "analytics", "Database": "dev", "Sql": "SELECT 1"}, "error": "ResourceNotFoundException", "status": 400},
+  {"client": "redshift-serverless", "op": "create_namespace", "args": {"namespaceName": "data-ns", "dbName": "sales"}},
+  {"client": "redshift-serverless", "op": "create_workgroup", "args": {"workgroupName": "data-wg", "namespaceName": "data-ns"}, "save": {"workgroup": "workgroup.workgroupArn"}},
+  {"op": "execute_statement", "args": {"WorkgroupName": "data-wg", "Database": "sales", "Sql": "SELECT 11 AS total"}, "save": {"sid3": "Id"}, "expect": {"WorkgroupName": "data-wg", "Database": "sales"}},
+  {"op": "describe_statement", "args": {"Id": "${sid3}"}, "expect": {"Status": "FINISHED", "WorkgroupName": "data-wg", "ResultRows": 1}},
+  {"op": "list_statements", "args": {"WorkgroupName": "${workgroup}"}, "expect": {"Statements#count": 1, "Statements[0].Id": "${sid3}"}},
   {"op": "execute_statement", "args": {"ClusterIdentifier": "missing-wh", "Database": "dev", "DbUser": "dbadmin", "Sql": "SELECT 1"}, "error": "ResourceNotFoundException", "status": 400},
   {"op": "describe_statement", "args": {"Id": "00000000-0000-0000-0000-000000000000"}, "error": "ResourceNotFoundException", "status": 400},
   {"op": "batch_execute_statement", "args": {"ClusterIdentifier": "data-wh", "Database": "dev", "DbUser": "dbadmin", "Sqls": ["SELECT 1"]}, "error": "UnknownOperationException", "status": 501}
@@ -31,9 +36,12 @@
  "after_restart": [
   {"op": "describe_statement", "args": {"Id": "${sid}"}, "expect": {"Status": "FINISHED", "ResultRows": 1}},
   {"op": "get_statement_result", "args": {"Id": "${sid2}"}, "expect": {"Records": [[{"longValue": 7}, {"longValue": -2147483648}]]}},
-  {"op": "list_statements", "args": {"Status": "ALL"}, "expect": {"Statements#count": 3}}
+  {"op": "get_statement_result", "args": {"Id": "${sid3}"}, "expect": {"Records": [[{"longValue": 11}]], "ColumnMetadata[0].name": "total"}},
+  {"op": "list_statements", "args": {"Status": "ALL"}, "expect": {"Statements#count": 4}}
  ],
  "cleanup": [
+  {"client": "redshift-serverless", "op": "delete_workgroup", "args": {"workgroupName": "data-wg"}, "expect": {"workgroup.status": "DELETING"}},
+  {"client": "redshift-serverless", "op": "delete_namespace", "args": {"namespaceName": "data-ns"}},
   {"client": "redshift", "op": "delete_cluster", "args": {"ClusterIdentifier": "data-wh", "SkipFinalClusterSnapshot": true}, "expect": {"Cluster.ClusterStatus": "deleting"}},
   {"op": "execute_statement", "args": {"ClusterIdentifier": "data-wh", "Database": "dev", "DbUser": "dbadmin", "Sql": "SELECT 1"}, "error": "ResourceNotFoundException", "status": 400}
  ]

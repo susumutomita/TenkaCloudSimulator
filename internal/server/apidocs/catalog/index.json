@@ -1155,6 +1155,13 @@
   "title": "Amazon Redshift Data API"
  },
  {
+  "model": "redshift-serverless",
+  "official": 64,
+  "operations": 13,
+  "protocol": "json",
+  "title": "Amazon Redshift Serverless"
+ },
+ {
   "model": "rekognition",
   "official": 75,
   "operations": 9,

@@ -154,6 +154,13 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	for _, path := range q.op.PassRoles {
+		for _, role := range refValues(q.input, path) {
+			if err := q.authorizeAction("iam:PassRole", role); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if q.b.spec.Model == "appflow" {
 		if err := q.appFlowPassRoles(); err != nil {
 			return nil, err

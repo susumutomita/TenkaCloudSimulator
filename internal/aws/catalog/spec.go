@@ -112,6 +112,10 @@ type Op struct {
 	// when the service authorization reference gives it a resource other than
 	// the new resource's own ARN. It receives that ARN and returns the target.
 	AuthorizeResource func(q *request, own string) string
+	// PassRoles lists the input members, as paths written like the keys of
+	// Resource.Refs, that hold role ARNs the caller hands to the service. The
+	// caller must be allowed iam:PassRole on each of them.
+	PassRoles []string
 	// Touch lists stored members set to the current time by this operation.
 	Touch []string
 	// Set assigns fixed values to stored members after a successful mutation,
