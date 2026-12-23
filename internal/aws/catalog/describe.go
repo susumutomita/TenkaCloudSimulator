@@ -276,6 +276,10 @@ func (b *binding) describe() Descriptor {
 			}
 			if op.Resource == res.Kind && (op.Handle == nil || op.Described) {
 				od := b.describeOp(op, res, inputs)
+				if op.EveryParent {
+					// Clients list this kind without choosing a parent first.
+					rd.Parent = ""
+				}
 				if op.Kind == List && op.Names != "" {
 					od.Names = op.Names
 					rd.Ops["describe"] = od

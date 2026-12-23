@@ -6647,7 +6647,10 @@
         "tools/gcpmodels/extract.py",
         "internal/aws/catalog/ses_template_preview.go",
         "internal/aws/catalog/lakeformation_permissions.go",
-        "internal/aws/catalog/lakeformation_permissions_test.go"
+        "internal/aws/catalog/lakeformation_permissions_test.go",
+        "internal/aws/catalog/children.go",
+        "internal/aws/catalog/filecache.go",
+        "internal/aws/catalog/filecache_test.go"
       ],
       "mutants": [
         {

@@ -52,6 +52,9 @@ type request struct {
 	useErr error
 	// ancestorRow is the row an operation's Ancestor member resolved to.
 	ancestorRow *row
+	// owner is the new parent of the child that childRows prepares; its row is
+	// not stored yet.
+	owner *row
 	// cacheErr records an ElastiCache row whose lifecycle could not be evaluated.
 	cacheErr error
 	// docdbErr records a DocumentDB record whose lifecycle could not be read.
@@ -395,6 +398,9 @@ func (q *request) passive(key string) bool {
 	if key == q.op.Lookup || key == q.op.Parent || q.op.Ancestor != "" && key == q.op.Ancestor || key == q.op.Names || key == q.op.Token || key == strings.Split(q.op.Lookup, ".")[0] {
 		return true
 	}
+	if q.op.Children != nil && key == q.op.Children.Member {
+		return true
+	}
 	for _, member := range q.op.LookupAlt {
 		if key == member {
 			return true
@@ -681,6 +687,9 @@ func (q *request) formatARN(res *Resource, id, name string, parent *row) string 
 func (q *request) parentRow(res *Resource) (*row, error) {
 	if res.Parent == "" || q.op.EveryParent {
 		return nil, nil
+	}
+	if q.owner != nil {
+		return q.owner, nil
 	}
 	identifier, _ := q.input[q.op.Parent].(string)
 	parentRes := q.b.spec.resource(res.Parent)
@@ -1248,6 +1257,10 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	children, err := q.childRows(&r)
+	if err != nil {
+		return nil, err
+	}
 	tagARN := r.ARN
 	if r.Service == thinClientModel {
 		if token, _ := q.input[tokenMember].(string); token != "" {
@@ -1433,6 +1446,11 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	if err := insertNewResource(tx, res, &r, parent); err != nil {
 		return nil, err
+	}
+	for i := range children {
+		if err := insertNewResource(tx, q.b.spec.resource(children[i].Kind), &children[i], &r); err != nil {
+			return nil, err
+		}
 	}
 	if stream != nil {
 		if err := q.bindFirehose(tx, r, *stream); err != nil {
@@ -2009,6 +2027,9 @@ func (q *request) remove() (map[string]any, error) {
 		return nil, err
 	}
 	kinds := q.children(res)
+	if err := q.authorizeChildDeletion(r, kinds); err != nil {
+		return nil, err
+	}
 	err = q.commit(func(tx *sql.Tx) error {
 		if q.op.CheckDelete != nil || q.op.CheckInUse != nil {
 			current, err := findARN(tx, r.Service, r.ARN)
@@ -2313,7 +2334,9 @@ func (q *request) list() (map[string]any, error) {
 				continue
 			}
 			if match == nil {
-				return nil, &fault{kind: "notfound", message: fmt.Sprintf("The %s %s does not exist.", res.Kind, identifier)}
+				// The code applies when the operation models an error named after
+				// the resource (DataRepositoryAssociationNotFound).
+				return nil, &fault{kind: "notfound", code: res.Shape + "NotFound", message: fmt.Sprintf("The %s %s does not exist.", res.Kind, identifier)}
 			}
 			selected = append(selected, *match)
 		}

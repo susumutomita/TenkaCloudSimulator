@@ -99,6 +99,11 @@ type Op struct {
 	// Keep reports whether a list request selects a stored document, for a
 	// filter Filters cannot express. Accept names the members it reads.
 	Keep func(input, document map[string]any) bool
+	// Keep reports whether a list request selects a stored document, for a
+	// filter Filters cannot express. Accept names the members it reads.
+	Keep func(input, document map[string]any) bool
+	// Children creates child resources from a list member of a create request.
+	Children *Children
 	// Described publishes a native List handler in the console descriptors,
 	// which otherwise leave out every operation that has a Handle. The
 	// handler must serve the official list shape and its own token member.
@@ -301,6 +306,12 @@ type Resource struct {
 	// create request carrying tags must also be allowed to perform on the
 	// new resource, for example TagResource.
 	TagOnCreate string
+	// CreateAction and DeleteAction name the IAM actions (without the service
+	// prefix) that creating and deleting the parent must also be allowed to
+	// perform on each child of this kind, for a kind that Children creates
+	// and that only the deletion of its parent removes.
+	CreateAction string
+	DeleteAction string
 	// Beside lists input members stored with the resource outside its
 	// official shape (for example a FirewallPolicy body beside the
 	// FirewallPolicyResponse metadata); an output returns one in its

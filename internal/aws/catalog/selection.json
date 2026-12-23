@@ -1718,6 +1718,7 @@
     "CreateFileSystem",
     "DeleteFileCache",
     "DeleteFileSystem",
+    "DescribeDataRepositoryAssociations",
     "DescribeFileCaches",
     "DescribeFileSystems",
     "ListTagsForResource",

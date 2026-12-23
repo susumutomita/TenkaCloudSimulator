@@ -1167,6 +1167,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if res := spec.resource(op.Resource); res != nil && (res.Parent != "" && op.Parent == "") != op.EveryParent || op.EveryParent && op.Kind != List {
 			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member, or to list every parent", spec.Model, op.Name)
 		}
+		if err := bindChildren(spec, model, op, input); err != nil {
+			return nil, err
+		}
 		if op.Ancestor != "" {
 			res := spec.resource(op.Resource)
 			if res == nil || res.Parent == "" || spec.resource(res.Parent) == nil || spec.resource(res.Parent).Parent == "" {
@@ -1663,7 +1666,7 @@ var errorFamilies = map[string][]string{
 	"dependents":    {"NotEmpty", "ResourceInUseException", "InUse", "DependencyViolation"},
 	"limit":         {"ServiceQuotaExceededException", "LimitExceededException", "QuotaExceeded", "LimitExceeded"},
 	"tags":          {"TooManyTagsException", "TagsLimitExceededException", "TagLimitExceededException", "TooManyTags", "TagLimit", "TagsLimit", "LimitExceededException"},
-	"mismatch":      {"IdempotentParameterMismatchException", "IdempotentParameterMismatch", "Idempotency"},
+	"mismatch":      {"IdempotentParameterMismatchException", "IdempotentParameterMismatch", "IncompatibleParameterError", "Idempotency"},
 	"stale":         {"InvalidTokenException", "VersionMismatchException", "ConcurrentModificationException", "InvalidRevisionException", "PreconditionFailed", "VersionConflict"},
 	"denied":        {"AccessDeniedException"},
 	"internal":      {"InternalServerException", "InternalFailure", "InternalServiceError", "InternalServerError", "ServiceException", "ServerException"},

@@ -147,6 +147,7 @@ var reReferenceFormats = map[string]bool{
 	"frauddetector:list/*":                                        true,
 	"frauddetector:outcome/*":                                     true,
 	"frauddetector:variable/*":                                    true,
+	"fsx:association/*/*":                                         true,
 	"fsx:file-cache/*":                                            true,
 	"fsx:file-system/*":                                           true,
 	"gamelift:alias/*":                                            true,

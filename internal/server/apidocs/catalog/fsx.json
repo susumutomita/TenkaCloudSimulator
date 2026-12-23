@@ -129,6 +129,42 @@
     },
     "type": "object"
    },
+   "AutoExportPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "Events": {
+      "items": {
+       "enum": [
+        "NEW",
+        "CHANGED",
+        "DELETED"
+       ],
+       "type": "string"
+      },
+      "maxItems": 3,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "AutoImportPolicy": {
+    "additionalProperties": false,
+    "properties": {
+     "Events": {
+      "items": {
+       "enum": [
+        "NEW",
+        "CHANGED",
+        "DELETED"
+       ],
+       "type": "string"
+      },
+      "maxItems": 3,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "AutocommitPeriod": {
     "additionalProperties": false,
     "properties": {
@@ -718,6 +754,99 @@
     ],
     "type": "object"
    },
+   "DataRepositoryAssociation": {
+    "additionalProperties": false,
+    "properties": {
+     "AssociationId": {
+      "maxLength": 23,
+      "minLength": 13,
+      "type": "string"
+     },
+     "BatchImportMetaDataOnCreate": {
+      "type": "boolean"
+     },
+     "CreationTime": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "DataRepositoryPath": {
+      "maxLength": 4357,
+      "minLength": 3,
+      "type": "string"
+     },
+     "DataRepositorySubdirectories": {
+      "items": {
+       "maxLength": 4096,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 500,
+      "type": "array"
+     },
+     "FailureDetails": {
+      "$ref": "#/components/schemas/DataRepositoryFailureDetails"
+     },
+     "FileCacheId": {
+      "maxLength": 21,
+      "minLength": 11,
+      "type": "string"
+     },
+     "FileCachePath": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "FileSystemId": {
+      "maxLength": 21,
+      "minLength": 11,
+      "type": "string"
+     },
+     "FileSystemPath": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ImportedFileChunkSize": {
+      "maximum": 512000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "Lifecycle": {
+      "enum": [
+       "CREATING",
+       "AVAILABLE",
+       "MISCONFIGURED",
+       "UPDATING",
+       "DELETING",
+       "FAILED"
+      ],
+      "type": "string"
+     },
+     "NFS": {
+      "$ref": "#/components/schemas/NFSDataRepositoryConfiguration"
+     },
+     "ResourceARN": {
+      "maxLength": 512,
+      "minLength": 8,
+      "type": "string"
+     },
+     "S3": {
+      "$ref": "#/components/schemas/S3DataRepositoryConfiguration"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "DataRepositoryConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -987,6 +1116,56 @@
       "maxItems": 50,
       "minItems": 1,
       "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeDataRepositoryAssociationsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AssociationIds": {
+      "items": {
+       "maxLength": 23,
+       "minLength": 13,
+       "type": "string"
+      },
+      "maxItems": 50,
+      "type": "array"
+     },
+     "Filters": {
+      "items": {
+       "$ref": "#/components/schemas/Filter"
+      },
+      "maxItems": 10,
+      "type": "array"
+     },
+     "MaxResults": {
+      "maximum": 25,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DescribeDataRepositoryAssociationsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Associations": {
+      "items": {
+       "$ref": "#/components/schemas/DataRepositoryAssociation"
+      },
+      "maxItems": 100,
+      "type": "array"
+     },
+     "NextToken": {
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
      }
     },
     "type": "object"
@@ -1636,6 +1815,33 @@
     ],
     "type": "object"
    },
+   "Filter": {
+    "additionalProperties": false,
+    "properties": {
+     "Name": {
+      "enum": [
+       "file-system-id",
+       "backup-type",
+       "file-system-type",
+       "volume-id",
+       "data-repository-type",
+       "file-cache-id",
+       "file-cache-type"
+      ],
+      "type": "string"
+     },
+     "Values": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "LifecycleTransitionReason": {
     "additionalProperties": false,
     "properties": {
@@ -1853,6 +2059,33 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "NFSDataRepositoryConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "AutoExportPolicy": {
+      "$ref": "#/components/schemas/AutoExportPolicy"
+     },
+     "DnsIps": {
+      "items": {
+       "maxLength": 45,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "type": "array"
+     },
+     "Version": {
+      "enum": [
+       "NFS3"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "Version"
+    ],
     "type": "object"
    },
    "OntapFileSystemConfiguration": {
@@ -2371,6 +2604,18 @@
     "required": [
      "Type"
     ],
+    "type": "object"
+   },
+   "S3DataRepositoryConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "AutoExportPolicy": {
+      "$ref": "#/components/schemas/AutoExportPolicy"
+     },
+     "AutoImportPolicy": {
+      "$ref": "#/components/schemas/AutoImportPolicy"
+     }
+    },
     "type": "object"
    },
    "SelfManagedActiveDirectoryAttributes": {
@@ -2929,7 +3174,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon FSx API (2018-03-01). Every other official operation returns HTTP 501 UnknownOperationException. FSx for Lustre file systems and Amazon File Cache resources are configuration records that stay CREATING: no file server, network interface, DNS name, mount name or storage exists and no data is read or written. Windows File Server, ONTAP and OpenZFS file systems are refused because they need Active Directory credentials, administrator passwords or volumes the simulator does not provide. Data repository links (ImportPath, ExportPath, AutoImportPolicy, data repository associations and tasks), backups, final backups on deletion, snapshots, storage virtual machines, volumes and aliases are not implemented; their APIs return UnknownOperationException with HTTP 501. SecurityGroupIds are refused because no network interface is created. Exactly one subnet ID is accepted, StorageCapacity is required for file systems and Lustre deployments default to SCRATCH_1. UpdateFileSystem and UpdateFileCache are not implemented because they merge nested configuration. Client tokens on deletions are accepted without replaying earlier responses.",
+  "description": "Bounded simulator subset of the official Amazon FSx API (2018-03-01). Every other official operation returns HTTP 501 UnknownOperationException. FSx for Lustre file systems and Amazon File Cache resources are configuration records that stay CREATING: no file server, network interface or storage exists and no data is read or written. Windows File Server, ONTAP and OpenZFS file systems are refused because they need Active Directory credentials, administrator passwords or volumes the simulator does not provide. A file cache reports a DNSName and a MountName, as AWS does while a cache is CREATING. They are metadata derived from the cache ID: the name is not in any DNS zone, nothing listens there, and a mount fails. CreateFileCache stores up to 8 data repository associations with the cache, all S3 or all NFS, and refuses overlapping paths, also among the exports of one association. An association is a record that stays CREATING: the bucket or NFS server is not looked up or contacted, no object or file is imported, loaded or exported, and no DNS server is asked. DescribeDataRepositoryAssociations filters by file-cache-id, file-system-id and data-repository-type. As in AWS, associations of a cache cannot be added, changed or deleted; they go with the cache. CreateDataRepositoryAssociation, UpdateDataRepositoryAssociation and DeleteDataRepositoryAssociation serve only FSx for Lustre file systems in AWS and are not implemented. Creating a cache with associations also needs fsx:CreateDataRepositoryAssociation on the ARN of each association, deleting it needs fsx:DeleteDataRepositoryAssociation there, and tags at creation need fsx:TagResource on each tagged resource. Data repository links of file systems (ImportPath, ExportPath, AutoImportPolicy, data repository associations) and data repository tasks, backups, final backups on deletion, snapshots, storage virtual machines, volumes and aliases are not implemented; their APIs return UnknownOperationException with HTTP 501. SecurityGroupIds are refused because no network interface is created. Exactly one subnet ID is accepted, StorageCapacity is required for file systems and Lustre deployments default to SCRATCH_1. UpdateFileSystem and UpdateFileCache are not implemented because they merge nested configuration. Client tokens on deletions are accepted without replaying earlier responses.",
   "title": "Amazon FSx (simulator catalog)",
   "version": "2018-03-01"
  },
@@ -2950,6 +3195,7 @@
         "AWSSimbaAPIService_v20180301.CreateFileSystem",
         "AWSSimbaAPIService_v20180301.DeleteFileCache",
         "AWSSimbaAPIService_v20180301.DeleteFileSystem",
+        "AWSSimbaAPIService_v20180301.DescribeDataRepositoryAssociations",
         "AWSSimbaAPIService_v20180301.DescribeFileCaches",
         "AWSSimbaAPIService_v20180301.DescribeFileSystems",
         "AWSSimbaAPIService_v20180301.ListTagsForResource",
@@ -2978,6 +3224,10 @@
         },
         "DeleteFileSystem": {
          "summary": "X-Amz-Target: AWSSimbaAPIService_v20180301.DeleteFileSystem",
+         "value": {}
+        },
+        "DescribeDataRepositoryAssociations": {
+         "summary": "X-Amz-Target: AWSSimbaAPIService_v20180301.DescribeDataRepositoryAssociations",
          "value": {}
         },
         "DescribeFileCaches": {
@@ -3044,7 +3294,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon FSx API (2018-03-01). Every other official operation returns HTTP 501 UnknownOperationException. FSx for Lustre file systems and Amazon File Cache resources are configuration records that stay CREATING: no file server, network interface, DNS name, mount name or storage exists and no data is read or written. Windows File Server, ONTAP and OpenZFS file systems are refused because they need Active Directory credentials, administrator passwords or volumes the simulator does not provide. Data repository links (ImportPath, ExportPath, AutoImportPolicy, data repository associations and tasks), backups, final backups on deletion, snapshots, storage virtual machines, volumes and aliases are not implemented; their APIs return UnknownOperationException with HTTP 501. SecurityGroupIds are refused because no network interface is created. Exactly one subnet ID is accepted, StorageCapacity is required for file systems and Lustre deployments default to SCRATCH_1. UpdateFileSystem and UpdateFileCache are not implemented because they merge nested configuration. Client tokens on deletions are accepted without replaying earlier responses.",
+   "description": "Bounded simulator subset of the official Amazon FSx API (2018-03-01). Every other official operation returns HTTP 501 UnknownOperationException. FSx for Lustre file systems and Amazon File Cache resources are configuration records that stay CREATING: no file server, network interface or storage exists and no data is read or written. Windows File Server, ONTAP and OpenZFS file systems are refused because they need Active Directory credentials, administrator passwords or volumes the simulator does not provide. A file cache reports a DNSName and a MountName, as AWS does while a cache is CREATING. They are metadata derived from the cache ID: the name is not in any DNS zone, nothing listens there, and a mount fails. CreateFileCache stores up to 8 data repository associations with the cache, all S3 or all NFS, and refuses overlapping paths, also among the exports of one association. An association is a record that stays CREATING: the bucket or NFS server is not looked up or contacted, no object or file is imported, loaded or exported, and no DNS server is asked. DescribeDataRepositoryAssociations filters by file-cache-id, file-system-id and data-repository-type. As in AWS, associations of a cache cannot be added, changed or deleted; they go with the cache. CreateDataRepositoryAssociation, UpdateDataRepositoryAssociation and DeleteDataRepositoryAssociation serve only FSx for Lustre file systems in AWS and are not implemented. Creating a cache with associations also needs fsx:CreateDataRepositoryAssociation on the ARN of each association, deleting it needs fsx:DeleteDataRepositoryAssociation there, and tags at creation need fsx:TagResource on each tagged resource. Data repository links of file systems (ImportPath, ExportPath, AutoImportPolicy, data repository associations) and data repository tasks, backups, final backups on deletion, snapshots, storage virtual machines, volumes and aliases are not implemented; their APIs return UnknownOperationException with HTTP 501. SecurityGroupIds are refused because no network interface is created. Exactly one subnet ID is accepted, StorageCapacity is required for file systems and Lustre deployments default to SCRATCH_1. UpdateFileSystem and UpdateFileCache are not implemented because they merge nested configuration. Client tokens on deletions are accepted without replaying earlier responses.",
    "name": "Amazon FSx"
   }
  ],

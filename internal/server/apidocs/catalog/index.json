@@ -611,7 +611,7 @@
  {
   "model": "fsx",
   "official": 48,
-  "operations": 9,
+  "operations": 10,
   "protocol": "json",
   "title": "Amazon FSx"
  },
