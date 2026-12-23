@@ -293,11 +293,12 @@ const extract = (body, keepalive) => {
   return {stream: body, kept: false};
 };
 
-const readAll = async stream => {
+const readAll = async (stream, signal) => {
   const reader = stream.getReader();
   const chunks = [];
   for (;;) {
     const {value, done} = await reader.read();
+    if (signal?.aborted) return; // Nobody waits for the rest, and a source may have no end.
     if (done) return Buffer.concat(chunks);
     if (!(value instanceof Uint8Array)) throw new TypeError("Received non-Uint8Array chunk");
     chunks.push(value);
@@ -574,6 +575,7 @@ const dataOf = href => {
 const fetch = async (input, init) => {
   const request = states.get(new Request(input, init));
   const {signal, redirect} = request;
+  if (signal.aborted) request.body?.stream.cancel(signal.reason).catch(() => {}); // The caller gets the reason of the signal.
   signal.throwIfAborted();
   if (request.integrity !== "") throw unsupported("the option integrity of fetch");
   if (!["about:client", ""].includes(request.referrer)) throw unsupported("the option referrer of fetch");
@@ -585,7 +587,7 @@ const fetch = async (input, init) => {
   let bytes = request.body && await new Promise((resolve, reject) => {
     const stop = () => reject(signal.reason);
     signal.addEventListener("abort", stop, {once: true});
-    readAll(request.body.stream).then(resolve, error => reject(failed(error))).finally(() => signal.removeEventListener("abort", stop));
+    readAll(request.body.stream, signal).then(resolve, error => reject(failed(error))).finally(() => signal.removeEventListener("abort", stop));
   });
   signal.throwIfAborted(); // Nobody listens between two steps.
   const headers = new Headers(request.headers);

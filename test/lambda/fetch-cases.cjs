@@ -1079,6 +1079,13 @@ const fetches = {
     after.abort();
     return [...results, await outcome(() => response.text()), copied];
   },
+  "fetch cancels the request body if its signal aborted before": () => outcomes(...[false, true].map(made => async () => {
+    const seen = [];
+    const init = {method: "POST", body: new ReadableStream({cancel(reason) { seen.push(reason.message); }}), duplex: "half", signal: AbortSignal.abort(new RangeError("why"))};
+    const result = await outcome(() => made ? fetch(new Request(origin, init)) : fetch(origin, init));
+    await new Promise(resolve => setTimeout(resolve, 5));
+    return [result, seen];
+  })),
   // The signal aborts some steps of promises after the end of the body.
   "fetch and a signal that aborted before": () => outcomes(...["data:,x", origin].flatMap(url => [{}, {method: "POST", body: new ReadableStream(), duplex: "half"}].map(init => async () => (await fetch(url, {...init, signal: AbortSignal.abort(new RangeError("why"))})).status))),
   "fetch and a signal that aborts as the request body ends": () => outcomes(...Array.from({length: 16}, (_, steps) => async () => {
