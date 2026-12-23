@@ -24,10 +24,11 @@ import (
 const (
 	gqlMaxTokens = 15000 // the documented quota of one GraphQL query
 	gqlMaxDepth  = 75    // nested selection sets: the highest queryDepthLimit
-	gqlMaxNodes  = 10000 // fields and object types, after expanding fragments
-	// The input values of one operation, with the defaults of the schema filled
-	// in: 16 for each value, plus the text of a literal.
-	gqlMaxInput = 2 << 20
+	// The steps that planning one operation may take, so that no small request
+	// keeps the simulator busy or fills the memory: 1 for a selection, possible
+	// type, directive or input field looked at and for 8 bytes of text, 4 for an
+	// input value, and 32 for a field or object type to resolve.
+	gqlMaxWork = 1 << 19
 )
 
 // gqlError is a query that the schema or the specification refuses.
@@ -53,10 +54,12 @@ type gqlSelection struct {
 	directives []sdlDirective
 	selections []*gqlSelection
 	pos        int
-	// Set by check: the coerced arguments, and whether @skip or @include
-	// leaves the selection out.
+	// Set by check: the coerced arguments, whether @skip or @include leaves the
+	// selection out, and the name and arguments that a field with the same key
+	// must have too.
 	values  map[string]any
 	skipped bool
+	same    string
 }
 
 type gqlVariable struct {
@@ -201,35 +204,37 @@ func (p *sdlParser) selectionSet(depth int) []*gqlSelection {
 	}
 }
 
-// gqlPrint writes a selection set the way the resolver context reference shows
-// info.selectionSetGraphQL: fragments stay fragments.
-func gqlPrint(b *strings.Builder, selections []*gqlSelection, indent string) {
+// gqlPrint writes the selection set of merged fields the way the resolver
+// context reference shows info.selectionSetGraphQL: fragments stay fragments.
+func gqlPrint(b *strings.Builder, parents []*gqlSelection, indent string) {
 	b.WriteString("{\n")
-	for _, s := range selections {
-		b.WriteString(indent + "  ")
-		switch {
-		case !s.field && s.name != "":
-			b.WriteString("... " + s.name)
-		case !s.field && s.on != "":
-			b.WriteString("... on " + s.on)
-		case !s.field:
-			b.WriteString("...")
-		case s.key != s.name:
-			b.WriteString(s.key + ": " + s.name)
-		default:
-			b.WriteString(s.name)
+	for _, parent := range parents {
+		for _, s := range parent.selections {
+			b.WriteString(indent + "  ")
+			switch {
+			case !s.field && s.name != "":
+				b.WriteString("... " + s.name)
+			case !s.field && s.on != "":
+				b.WriteString("... on " + s.on)
+			case !s.field:
+				b.WriteString("...")
+			case s.key != s.name:
+				b.WriteString(s.key + ": " + s.name)
+			default:
+				b.WriteString(s.name)
+			}
+			if len(s.args) > 0 {
+				b.WriteString("(" + sdlArguments(s.args) + ")")
+			}
+			for _, d := range s.directives {
+				b.WriteString(" @" + d.name + "(" + sdlArguments(d.args) + ")")
+			}
+			if s.selections != nil {
+				b.WriteString(" ")
+				gqlPrint(b, []*gqlSelection{s}, indent+"  ")
+			}
+			b.WriteString("\n")
 		}
-		if len(s.args) > 0 {
-			b.WriteString("(" + sdlArguments(s.args) + ")")
-		}
-		for _, d := range s.directives {
-			b.WriteString(" @" + d.name + "(" + sdlArguments(d.args) + ")")
-		}
-		if s.selections != nil {
-			b.WriteString(" ")
-			gqlPrint(b, s.selections, indent+"  ")
-		}
-		b.WriteString("\n")
 	}
 	b.WriteString(indent + "}")
 }
@@ -241,7 +246,8 @@ type gqlNode struct {
 	typ               *sdlTypeRef
 	args              map[string]any
 	depth, pos        int
-	selections        []*gqlSelection // of every field merged into this node
+	list              []string // info.selectionSetList, of a field with a resolver
+	text              string   // info.selectionSetGraphQL, likewise
 	// children are the fields to resolve on each object type that the value
 	// can have; nil for a scalar or an enum.
 	children map[string][]*gqlNode
@@ -263,9 +269,17 @@ type gqlPlan struct {
 	// with *appSyncRefusal when the simulator cannot run the resolver.
 	target func(typeName, fieldName string) *appSyncTarget
 	runs   bool // the operation can reach a resolver
-	nodes  int
-	inputs int                 // spent of gqlMaxInput
-	member map[string][]string // cache of possible
+	work   int  // spent of gqlMaxWork
+	// possible holds the object types that a value of each composite type can
+	// have.
+	possible map[string]map[string]bool
+}
+
+// spend counts steps before they are taken.
+func (c *gqlPlan) spend(pos, steps int) {
+	if c.work += steps; c.work > gqlMaxWork {
+		gqlFail(pos, "The operation, with its fragments, possible types and default values, takes more than %d steps to check, the simulator's bound.", gqlMaxWork)
+	}
 }
 
 // build selects the operation and returns its root fields.
@@ -287,7 +301,24 @@ func (c *gqlPlan) build(document *gqlDocument, name string, supplied map[string]
 	if root == "" {
 		gqlFail(op.pos, "The schema has no %s root operation type.", op.kind)
 	}
-	c.fragments, c.variables, c.values, c.member = document.fragments, map[string]*gqlVariable{}, map[string]any{}, map[string][]string{}
+	c.fragments, c.variables, c.values, c.possible = document.fragments, map[string]*gqlVariable{}, map[string]any{}, map[string]map[string]bool{}
+	add := func(composite, object string) {
+		if c.possible[composite] == nil {
+			c.possible[composite] = map[string]bool{}
+		}
+		c.possible[composite][object] = true
+	}
+	for name, t := range c.schema.types {
+		if t.kind == "object" {
+			add(name, name)
+			for _, implemented := range t.implements {
+				add(implemented, name)
+			}
+		}
+		for _, member := range t.members {
+			add(name, member)
+		}
+	}
 	for _, v := range op.variables {
 		c.variables[v.name] = v
 		if t := c.schema.types[v.typ.base()]; !appSyncScalars[v.typ.base()] && (t == nil || t.kind != "enum" && t.kind != "input") {
@@ -304,31 +335,22 @@ func (c *gqlPlan) build(document *gqlDocument, name string, supplied map[string]
 			gqlFail(v.pos, "Variable $%s is never used.", v.name)
 		}
 	}
-	return c.resolve(root, op.selections, 1), nil
+	return c.resolve(root, []*gqlSelection{{selections: op.selections, pos: op.pos}}, 1), nil
 }
 
-// possible lists the object types that a value of a composite type can have.
-func (c *gqlPlan) possible(name string) []string {
-	if known, ok := c.member[name]; ok {
-		return known
+// overlap reports whether some object type is possible for both types.
+func (c *gqlPlan) overlap(a, b string, pos int) bool {
+	few, many := c.possible[a], c.possible[b]
+	if len(few) > len(many) {
+		few, many = many, few
 	}
-	var out []string
-	if t := c.schema.types[name]; t != nil {
-		switch t.kind {
-		case "object":
-			out = []string{name}
-		case "union":
-			out = t.members
-		case "interface":
-			for _, candidate := range slices.Sorted(maps.Keys(c.schema.types)) {
-				if other := c.schema.types[candidate]; other.kind == "object" && slices.Contains(other.implements, name) {
-					out = append(out, candidate)
-				}
-			}
+	c.spend(pos, len(few))
+	for name := range few {
+		if many[name] {
+			return true
 		}
 	}
-	c.member[name] = out
-	return out
+	return false
 }
 
 func (c *gqlPlan) composite(name string) bool {
@@ -363,7 +385,7 @@ func (c *gqlPlan) check(typeName string, selections []*gqlSelection) {
 			if !c.composite(on) {
 				gqlFail(s.pos, "A fragment cannot select from %s: it is not an object, interface or union type of the schema.", on)
 			}
-			if !slices.ContainsFunc(c.possible(on), func(name string) bool { return slices.Contains(c.possible(typeName), name) }) {
+			if !c.overlap(on, typeName, s.pos) {
 				gqlFail(s.pos, "A fragment on %s can never apply inside %s.", on, typeName)
 			}
 			switch {
@@ -378,6 +400,8 @@ func (c *gqlPlan) check(typeName string, selections []*gqlSelection) {
 			}
 			continue
 		}
+		args := slices.SortedFunc(slices.Values(s.args), func(a, b sdlArgument) int { return strings.Compare(a.name, b.name) })
+		s.same = s.name + "(" + sdlArguments(args) + ")"
 		if s.name == "__typename" {
 			if len(s.args) > 0 || s.selections != nil {
 				gqlFail(s.pos, "Field __typename has no arguments and no selection set.")
@@ -420,32 +444,28 @@ func (c *gqlPlan) directives(s *gqlSelection) {
 	}
 }
 
-type gqlMerged struct {
-	key    string
-	fields []*gqlSelection
-}
-
-// collect lists the fields that apply to one type, merged by response key in
-// the order of the specification's CollectFields. Unless strict is set, fields
-// that cannot be merged are no refusal.
-func (c *gqlPlan) collect(typeName string, selections []*gqlSelection, strict bool) []*gqlMerged {
-	var out []*gqlMerged
-	keys, spread := map[string]*gqlMerged{}, map[string]bool{}
+// collect lists the fields inside merged fields that apply to one type. Fields
+// with one response key are merged, in the order of the specification's
+// CollectFields.
+func (c *gqlPlan) collect(typeName string, parents []*gqlSelection) [][]*gqlSelection {
+	var out [][]*gqlSelection
+	keys, spread := map[string]int{}, map[string]bool{}
 	var walk func([]*gqlSelection)
 	walk = func(selections []*gqlSelection) {
 		for _, s := range selections {
+			c.spend(s.pos, 1)
 			switch on := c.condition(s, typeName); {
-			case s.skipped || s.name != "" && spread[s.name] && !s.field:
-			case s.field && keys[s.key] == nil:
-				keys[s.key] = &gqlMerged{s.key, []*gqlSelection{s}}
-				out = append(out, keys[s.key])
+			case s.skipped || !s.field && spread[s.name]:
 			case s.field:
-				merged := keys[s.key]
-				if first := merged.fields[0]; strict && (first.name != s.name || !gqlSameArguments(first.args, s.args)) {
+				i, known := keys[s.key]
+				if !known {
+					i = len(out)
+					keys[s.key], out = i, append(out, nil)
+				} else if out[i][0].same != s.same {
 					gqlFail(s.pos, "The fields named %s in the response differ in their field or arguments; use different aliases.", s.key)
 				}
-				merged.fields = append(merged.fields, s)
-			case on != typeName && !slices.Contains(c.possible(on), typeName):
+				out[i] = append(out[i], s)
+			case on != typeName && !c.possible[on][typeName]:
 			case s.name != "":
 				spread[s.name] = true
 				walk(c.fragments[s.name].selections)
@@ -454,39 +474,24 @@ func (c *gqlPlan) collect(typeName string, selections []*gqlSelection, strict bo
 			}
 		}
 	}
-	walk(selections)
-	return out
-}
-
-// inner joins the selection sets of the merged fields.
-func (m *gqlMerged) inner() []*gqlSelection {
-	var out []*gqlSelection
-	for _, s := range m.fields {
-		out = append(out, s.selections...)
+	for _, parent := range parents {
+		walk(parent.selections)
 	}
 	return out
 }
 
-func gqlSameArguments(a, b []sdlArgument) bool {
-	return len(a) == len(b) && !slices.ContainsFunc(a, func(x sdlArgument) bool {
-		return !slices.ContainsFunc(b, func(y sdlArgument) bool { return x.name == y.name && x.value.String() == y.value.String() })
-	})
-}
-
-// resolve builds the nodes of one selection set on one object type.
-func (c *gqlPlan) resolve(typeName string, selections []*gqlSelection, depth int) []*gqlNode {
+// resolve builds the nodes inside merged fields on one object type.
+func (c *gqlPlan) resolve(typeName string, parents []*gqlSelection, depth int) []*gqlNode {
 	t := c.schema.types[typeName]
 	nodes := []*gqlNode{}
-	fields := c.collect(typeName, selections, true)
-	if c.nodes += 1 + len(fields); c.nodes > gqlMaxNodes {
-		gqlFail(selections[0].pos, "The operation expands to more than %d fields and object types, the simulator's bound.", gqlMaxNodes)
-	}
-	for _, merged := range fields {
-		first := merged.fields[0]
+	c.spend(parents[0].pos, 32)
+	for _, merged := range c.collect(typeName, parents) {
+		first := merged[0]
 		if depth > gqlMaxDepth {
 			gqlFail(first.pos, "Selection sets nest deeper than %d, the simulator's bound.", gqlMaxDepth)
 		}
-		n := &gqlNode{key: merged.key, name: first.name, parent: typeName, args: first.values, depth: depth, pos: first.pos}
+		c.spend(first.pos, 32)
+		n := &gqlNode{key: first.key, name: first.name, parent: typeName, args: first.values, depth: depth, pos: first.pos}
 		nodes = append(nodes, n)
 		if n.name == "__typename" {
 			continue
@@ -496,17 +501,24 @@ func (c *gqlPlan) resolve(typeName string, selections []*gqlSelection, depth int
 			gqlFail(n.pos, "Type %s does not define the field %s of an interface it implements.", typeName, n.name)
 		}
 		n.typ = field.typ
+		c.spend(n.pos, len(field.directives)+len(t.directives))
 		if n.denied = !c.permitted(t, field); n.denied {
 			continue
 		}
-		n.resolver = c.target(typeName, n.name)
-		c.runs = c.runs || n.resolver != nil
-		n.selections = merged.inner()
 		named := n.typ.base()
+		if n.resolver = c.target(typeName, n.name); n.resolver != nil {
+			c.runs, n.list = true, c.paths(named, merged, "", []string{})
+			if first.selections != nil {
+				var text strings.Builder
+				gqlPrint(&text, merged, "")
+				n.text = text.String()
+				c.spend(n.pos, len(n.text)/8)
+			}
+		}
 		if c.composite(named) {
 			n.children = map[string][]*gqlNode{}
-			for _, name := range c.possible(named) {
-				n.children[name] = c.resolve(name, n.selections, depth+1)
+			for _, name := range slices.Sorted(maps.Keys(c.possible[named])) {
+				n.children[name] = c.resolve(name, merged, depth+1)
 			}
 		} else if enum := c.schema.types[named]; enum != nil {
 			n.values = enum.values
@@ -515,19 +527,15 @@ func (c *gqlPlan) resolve(typeName string, selections []*gqlSelection, depth int
 	return nodes
 }
 
-// paths is info.selectionSetList: the response keys below a node, for the
-// fields that belong to the type of the field itself. It takes the bytes of the
-// JSON from left and stops when that is negative: resolve bounds neither the
-// length of a path nor the fields of an interface that its types do not have.
-func (c *gqlPlan) paths(typeName string, selections []*gqlSelection, prefix string, out []string, left *int) []string {
-	for _, merged := range c.collect(typeName, selections, false) {
-		if *left -= len(prefix) + len(merged.key) + len(`"",`); *left < 0 {
-			return out
-		}
-		out = append(out, prefix+merged.key)
-		field := c.schema.types[typeName].fields[merged.fields[0].name]
-		if inner := merged.inner(); field != nil && inner != nil {
-			out = c.paths(field.typ.base(), inner, prefix+merged.key+"/", out, left)
+// paths is info.selectionSetList: the response keys inside merged fields, for
+// the fields that belong to the type of the field itself.
+func (c *gqlPlan) paths(typeName string, parents []*gqlSelection, prefix string, out []string) []string {
+	for _, merged := range c.collect(typeName, parents) {
+		first := merged[0]
+		c.spend(first.pos, 2+(len(prefix)+len(first.key))/8)
+		out = append(out, prefix+first.key)
+		if field := c.schema.types[typeName].fields[first.name]; field != nil && first.selections != nil {
+			out = c.paths(field.typ.base(), merged, prefix+first.key+"/", out)
 		}
 	}
 	return out
@@ -577,16 +585,9 @@ func (s *gqlSite) String() string {
 type gqlEnumName string
 type gqlVariableName string
 
-// spend counts input values before they take memory.
-func (c *gqlPlan) spend(pos, size int) {
-	if c.inputs += size; c.inputs > gqlMaxInput {
-		gqlFail(pos, "The input values, with the defaults of the schema, take more than 2 MiB, the simulator's bound.")
-	}
-}
-
 // literal is the value of a literal before coercion.
 func (c *gqlPlan) literal(v sdlValue, pos int) any {
-	c.spend(pos, len(v.text))
+	c.spend(pos, len(v.text)/8)
 	switch v.kind {
 	case 'i', 'f':
 		return json.Number(v.text)
@@ -716,7 +717,7 @@ func (c *gqlPlan) usable(name string, position *sdlTypeRef, hasDefault bool, sit
 
 // coerce turns an input value into the value resolvers receive.
 func (c *gqlPlan) coerce(typ *sdlTypeRef, value any, site *gqlSite) any {
-	c.spend(site.pos, 16)
+	c.spend(site.pos, 4)
 	if site.depth > sdlMaxDepth {
 		gqlFail(site.pos, "Input values, with the defaults of the schema, nest deeper than %d, the simulator's bound.", sdlMaxDepth)
 	}

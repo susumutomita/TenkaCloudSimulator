@@ -402,8 +402,9 @@ func (p *sdlParser) value(depth int) sdlValue {
 		}
 	case t.kind == 'p' && t.text == "{":
 		v.kind = '{'
+		seen := map[string]bool{}
 		for !p.skip("}") {
-			v.fields = append(v.fields, p.argument(v.fields, "the object value", "field", depth+1))
+			v.fields = append(v.fields, p.argument(seen, "the object value", "field", depth+1))
 		}
 	default:
 		sdlFail(t.line, "expected a constant value but found %q", t.text)
@@ -411,12 +412,13 @@ func (p *sdlParser) value(depth int) sdlValue {
 	return v
 }
 
-// argument reads "name: value", whose name must differ from the earlier ones.
-func (p *sdlParser) argument(earlier []sdlArgument, owner, what string, depth int) sdlArgument {
+// argument reads "name: value", whose name must differ from those seen.
+func (p *sdlParser) argument(seen map[string]bool, owner, what string, depth int) sdlArgument {
 	name := p.name("a name")
-	if slices.ContainsFunc(earlier, func(a sdlArgument) bool { return a.name == name.text }) {
+	if seen[name.text] {
 		sdlFail(name.line, "%s repeats the %s %s", owner, what, name.text)
 	}
+	seen[name.text] = true
 	p.expect(":")
 	return sdlArgument{name.text, p.value(depth), name.pos}
 }
@@ -425,8 +427,9 @@ func (p *sdlParser) argument(earlier []sdlArgument, owner, what string, depth in
 func (p *sdlParser) arguments(owner string) []sdlArgument {
 	var args []sdlArgument
 	if p.skip("(") {
+		seen := map[string]bool{}
 		for {
-			args = append(args, p.argument(args, owner, "argument", 0))
+			args = append(args, p.argument(seen, owner, "argument", 0))
 			if p.skip(")") {
 				break
 			}

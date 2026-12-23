@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -72,6 +73,8 @@ func TestAppSyncQueryRunsADirectLambdaResolver(t *testing.T) {
 def handler(event, context):
     if event['arguments']['id'] == 'bad':
         raise ValueError('no such post')
+    if event['arguments']['id'] == 'many':
+        return {'related': [{}] * 20000}
     seen = {'tags': event['arguments']['tags'], 'list': event['info']['selectionSetList'], 'custom': event['request']['headers']['x-custom'],
             'keys': 'x-api-key' in event['request']['headers'], 'user': (event['identity'] or {}).get('username')}
     return {'id': 7, 'title': event['info']['fieldName'], 'ups': '100', 'meta': seen, 'related': [{'id': 'r1'}, {'title': 'no id'}],
@@ -129,7 +132,7 @@ def handler(event, context):
 	answer("", key, `{ post(id: 1) { missing } }`, nil, 200, `{"data":null,"errors":[{"path":null,"locations":[{"column":17,"line":1,"sourceName":null}],"message":"Validation error: Field missing is not defined on type Post."}]}`)
 
 	// Without the bounds these build 6 MB to 600 MB, or double 30 times.
-	const large = `"errorType":"RequestTooLargeException"`
+	const large, steps = `"errorType":"RequestTooLargeException"`, "takes more than 524288 steps to check"
 	aliases := func(field string, count int) string {
 		var out strings.Builder
 		for i := range count {
@@ -137,8 +140,8 @@ def handler(event, context):
 		}
 		return out.String()
 	}
-	answer("", key, `{ post(id: 1) { `+strings.Repeat("k", 150000)+`: related {`+aliases("id", 4000)+` } } }`, nil, 200, large)
-	answer("", key, `{ loop { ...F0 } } fragment F30 on Loop { a { __typename } }`+doubling.String(), nil, 200, large)
+	answer("", key, `{ post(id: 1) { `+strings.Repeat("k", 150000)+`: related {`+aliases("id", 4000)+` } } }`, nil, 200, steps)
+	answer("", key, `{ loop { ...F0 } } fragment F30 on Loop { a { __typename } }`+doubling.String(), nil, 200, steps)
 	answer("", key, `query($v: String!) { post(id: 1, tags: [`+strings.Repeat("$v,", 4000)+`]) { id } }`, map[string]any{"v": strings.Repeat("v", 100000)}, 200, large)
 	answer("", key, `{ `+strings.Repeat("k", 60000)+`: post(id: 1) {`+aliases("hidden", 100)+` } }`, nil, 400, "The response is larger than 5 MiB")
 	nested := map[string]any{}
@@ -146,14 +149,43 @@ def handler(event, context):
 		nested = map[string]any{"in": nested}
 	}
 	answer("", key, `query($v: Deep) { deep(x: $v) }`, map[string]any{"v": nested}, 200, "nest deeper than 32")
-	answer("", key, `{ wide }`, nil, 200, "take more than 2 MiB")
+	answer("", key, `{ wide }`, nil, 200, steps)
+	// Every error looks up its line.
+	answer("", key, strings.Repeat("\r\n", 60000)+`{ post(id: "many") { related { hidden } } }`, nil, 200, `"locations":[{"column":32,"line":60001,"sourceName":null}]`)
 
 	// A default that contains itself is refused, and stops in a stored schema.
 	const endless = `input A { a: A = {} } type Query { f(x: A = {}): String }`
 	upload(endless, "the default value of the input field A.a contains itself")
 	upload(`input A { b: [B] = [{}] } input B { a: A = {} } type Query { f: Int }`, "A.b contains itself")
-	if _, err := db.Database().Exec("UPDATE aws_appsync_schemas SET definition=?", []byte(endless)); err != nil {
-		t.Fatal(err)
+	store := func(definition string) {
+		t.Helper()
+		if _, err := db.Database().Exec("UPDATE aws_appsync_schemas SET definition=?", []byte(definition)); err != nil {
+			t.Fatal(err)
+		}
 	}
+	store(endless)
 	answer("", key, `{ f }`, nil, 200, "nest deeper than 32")
+
+	// Two unions of 5300 types that share the last one, and 7480 fragments.
+	var types, u, v strings.Builder
+	for i := range 5300 {
+		fmt.Fprintf(&types, " type A%d { a: ID } type B%d { a: ID }", i, i)
+		fmt.Fprintf(&u, "A%d | ", i)
+		fmt.Fprintf(&v, "B%d | ", i)
+	}
+	store(`type Query { u: U } type Z { a: ID } union U = ` + u.String() + `Z union V = ` + v.String() + `Z` + types.String())
+	answer("", key, `{ u { `+strings.Repeat("...F ", 7480)+`} } fragment F on V { __typename }`, nil, 200, steps)
+
+	// 4990 types whose field x has the same 14980 selections.
+	types.Reset()
+	for i := range 4990 {
+		fmt.Fprintf(&types, " type T%d implements I { x: E }", i)
+	}
+	store(`type Query { i: I } interface E { a: ID } interface I { x: E }` + types.String())
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	answer("", key, `{ i { x { `+strings.Repeat("a ", 14980)+`} } }`, nil, 200, `{"data":{"i":null}}`)
+	if runtime.ReadMemStats(&after); after.TotalAlloc-before.TotalAlloc > 200<<20 {
+		t.Fatalf("the query allocated %d MiB", (after.TotalAlloc-before.TotalAlloc)>>20)
+	}
 }

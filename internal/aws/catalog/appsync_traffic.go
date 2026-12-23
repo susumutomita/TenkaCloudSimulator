@@ -3,10 +3,10 @@ package catalog
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"net"
 	"net/http"
 	"slices"
@@ -50,55 +50,6 @@ type AppSyncFailure struct{ Type, Message string }
 
 func (f *AppSyncFailure) Error() string { return f.Message }
 
-var errAppSyncEvent = &AppSyncFailure{"RequestTooLargeException", "The resolver context exceeds the local 256 KiB Lambda event limit."}
-
-// appSyncEvent writes the JSON of a resolver context and stops past the limit:
-// one large variable can stand in a list many times.
-func appSyncEvent(value any) ([]byte, error) {
-	var out []byte
-	var write func(any) error
-	write = func(value any) error {
-		switch v := value.(type) {
-		case map[string]any:
-			out = append(out, '{')
-			for i, key := range slices.Sorted(maps.Keys(v)) {
-				if i > 0 {
-					out = append(out, ',')
-				}
-				name, _ := json.Marshal(key)
-				out = append(append(out, name...), ':')
-				if err := write(v[key]); err != nil {
-					return err
-				}
-			}
-			out = append(out, '}')
-		case []any:
-			out = append(out, '[')
-			for i, item := range v {
-				if i > 0 {
-					out = append(out, ',')
-				}
-				if err := write(item); err != nil {
-					return err
-				}
-			}
-			out = append(out, ']')
-		default:
-			raw, err := json.Marshal(v)
-			if err != nil {
-				return err
-			}
-			out = append(out, raw...)
-		}
-		if len(out) > apirouting.MaxProxyEventBytes {
-			return errAppSyncEvent
-		}
-		return nil
-	}
-	err := write(value)
-	return out, err
-}
-
 // appSyncRefusal answers a whole request before, or instead of, GraphQL data.
 type appSyncRefusal struct {
 	status        int
@@ -122,10 +73,11 @@ type appSyncTraffic struct {
 	keyValid  bool
 	resolvers map[string][2]string // Type.field -> data source, document
 	sources   map[string]row
+	targets   map[string]*appSyncTarget // Type.field -> its decoded resolver
 }
 
 func (e *Engine) appSyncSnapshot(ctx context.Context, region, id, key string) (appSyncTraffic, error) {
-	s := appSyncTraffic{resolvers: map[string][2]string{}, sources: map[string]row{}}
+	s := appSyncTraffic{resolvers: map[string][2]string{}, sources: map[string]row{}, targets: map[string]*appSyncTarget{}}
 	tx, err := e.store.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return s, err
@@ -176,8 +128,8 @@ func (e *Engine) appSyncSnapshot(ctx context.Context, region, id, key string) (a
 func (s *appSyncTraffic) target(typeName, fieldName string) *appSyncTarget {
 	field := typeName + "." + fieldName
 	stored, ok := s.resolvers[field]
-	if !ok {
-		return nil
+	if !ok || s.targets[field] != nil {
+		return s.targets[field]
 	}
 	document, err := appSyncDecodeResolver(stored[1])
 	if err != nil {
@@ -205,6 +157,7 @@ func (s *appSyncTraffic) target(typeName, fieldName string) *appSyncTarget {
 	target := &appSyncTarget{}
 	target.function, _ = config["lambdaFunctionArn"].(string)
 	target.role, _ = source["serviceRoleArn"].(string)
+	s.targets[field] = target
 	return target
 }
 
@@ -305,7 +258,7 @@ func (e *Engine) appSyncContext(r *http.Request, mode, principal string) (map[st
 }
 
 func appSyncWrite(w http.ResponseWriter, status int, body gqlObject) {
-	raw, err := json.Marshal(body)
+	raw, err := gqlEncode(body, math.MaxInt)
 	if err != nil {
 		status, raw = http.StatusInternalServerError, []byte(`{"errors":[{"errorType":"InternalFailureException","message":"The response could not be encoded."}]}`)
 	}
@@ -357,7 +310,7 @@ func appSyncInvalid(query string, err error) (gqlObject, error) {
 	var syntax *sdlError
 	switch {
 	case errors.As(err, &invalid):
-		entry[1].value = gqlLocation(query, invalid.pos)
+		entry[1].value = gqlLocation(gqlLines(query), invalid.pos)
 	case errors.As(err, &syntax):
 		entry[2].value = "Invalid syntax: " + err.Error()
 	default:
@@ -438,25 +391,12 @@ func (e *Engine) appSyncAnswer(ctx context.Context, w http.ResponseWriter, r *ht
 	if resolverLimit == 0 {
 		resolverLimit = appSyncResolverLimit
 	}
-	run := &gqlRun{ctx: ctx, source: request.query, depthLimit: int(depthLimit), resolverLimit: int(resolverLimit),
+	run := &gqlRun{ctx: ctx, lines: gqlLines(request.query), depthLimit: int(depthLimit), resolverLimit: int(resolverLimit),
 		call: func(ctx context.Context, n *gqlNode, source any) (any, error) {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
 			event := maps.Clone(shared)
-			info := map[string]any{"fieldName": n.name, "parentTypeName": n.parent, "variables": plan.values, "selectionSetList": []string{}, "selectionSetGraphQL": ""}
-			if n.children != nil {
-				left := apirouting.MaxProxyEventBytes
-				list := plan.paths(n.typ.base(), n.selections, "", []string{}, &left)
-				if left < 0 {
-					return nil, errAppSyncEvent
-				}
-				var text strings.Builder
-				gqlPrint(&text, n.selections, "")
-				info["selectionSetList"], info["selectionSetGraphQL"] = list, text.String()
-			}
+			info := map[string]any{"fieldName": n.name, "parentTypeName": n.parent, "variables": plan.values, "selectionSetList": n.list, "selectionSetGraphQL": n.text}
 			event["arguments"], event["source"], event["info"] = n.args, source, info
-			raw, err := appSyncEvent(event)
+			raw, err := gqlEncode(event, apirouting.MaxProxyEventBytes)
 			if err != nil {
 				return nil, err
 			}

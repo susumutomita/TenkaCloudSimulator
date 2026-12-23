@@ -1,11 +1,12 @@
 package catalog
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"math"
 	"slices"
 	"strings"
 )
@@ -22,30 +23,63 @@ type gqlEntry struct {
 	value any
 }
 
-func (o gqlObject) MarshalJSON() ([]byte, error) {
-	var b bytes.Buffer
-	b.WriteByte('{')
-	for i, entry := range o {
-		if i > 0 {
-			b.WriteByte(',')
+// gqlEncode writes JSON. The event of a function has a limit, which stops it at
+// once: a large variable can stand in many places.
+func gqlEncode(value any, limit int) ([]byte, error) {
+	var out []byte
+	var write func(any) error
+	write = func(value any) error {
+		switch v := value.(type) {
+		case map[string]any:
+			object := make(gqlObject, 0, len(v))
+			for _, key := range slices.Sorted(maps.Keys(v)) {
+				object = append(object, gqlEntry{key, v[key]})
+			}
+			return write(object)
+		case gqlObject:
+			out = append(out, '{')
+			for i, entry := range v {
+				if i > 0 {
+					out = append(out, ',')
+				}
+				key, _ := json.Marshal(entry.key)
+				out = append(append(out, key...), ':')
+				if err := write(entry.value); err != nil {
+					return err
+				}
+			}
+			out = append(out, '}')
+		case []any:
+			out = append(out, '[')
+			for i, item := range v {
+				if i > 0 {
+					out = append(out, ',')
+				}
+				if err := write(item); err != nil {
+					return err
+				}
+			}
+			out = append(out, ']')
+		default:
+			raw, err := json.Marshal(v)
+			if err != nil {
+				return err
+			}
+			out = append(out, raw...)
 		}
-		key, _ := json.Marshal(entry.key)
-		value, err := json.Marshal(entry.value)
-		if err != nil {
-			return nil, err
+		if len(out) > limit {
+			return &AppSyncFailure{"RequestTooLargeException", "The resolver context exceeds the local 256 KiB Lambda event limit."}
 		}
-		b.Write(key)
-		b.WriteByte(':')
-		b.Write(value)
+		return nil
 	}
-	b.WriteByte('}')
-	return b.Bytes(), nil
+	err := write(value)
+	return out, err
 }
 
 // gqlRun executes the nodes of one plan, one field after the other.
 type gqlRun struct {
-	ctx    context.Context // ends with the request execution time
-	source string          // the document, for error locations
+	ctx   context.Context // ends with the request execution time
+	lines []int           // of the document, for error locations
 	// call runs a resolver; source is the parent object, nil for a root field.
 	call                      func(ctx context.Context, n *gqlNode, source any) (any, error)
 	depthLimit, resolverLimit int
@@ -53,16 +87,26 @@ type gqlRun struct {
 	errors                    []any
 }
 
-// location is one entry of an error's locations.
-func gqlLocation(source string, pos int) []any {
-	before := source[:pos]
-	line := 1 + strings.Count(strings.ReplaceAll(before, "\r\n", "\n"), "\n")
-	return []any{map[string]any{"line": line, "column": pos - strings.LastIndex(before, "\n"), "sourceName": nil}}
+// gqlLines lists the offsets at which the lines of a document start.
+func gqlLines(source string) []int {
+	lines := []int{0}
+	for i := range len(source) {
+		if source[i] == '\n' {
+			lines = append(lines, i+1)
+		}
+	}
+	return lines
+}
+
+// gqlLocation is the member locations of an error.
+func gqlLocation(lines []int, pos int) []any {
+	line, _ := slices.BinarySearch(lines, pos+1)
+	return []any{map[string]any{"line": line, "column": pos + 1 - lines[line-1], "sourceName": nil}}
 }
 
 // gqlSize is the length of a value in JSON.
 func gqlSize(value any) int {
-	raw, _ := json.Marshal(value)
+	raw, _ := gqlEncode(value, math.MaxInt)
 	return len(raw)
 }
 
@@ -89,7 +133,7 @@ func (x *gqlRun) misfit(path []any, format string, args ...any) {
 // mapping template reference for AWS Lambda shows.
 func (x *gqlRun) fail(n *gqlNode, path []any, errorType, format string, args ...any) {
 	x.record(path, gqlEntry{"data", nil}, gqlEntry{"errorType", errorType}, gqlEntry{"errorInfo", nil},
-		gqlEntry{"locations", gqlLocation(x.source, n.pos)}, gqlEntry{"message", fmt.Sprintf(format, args...)})
+		gqlEntry{"locations", gqlLocation(x.lines, n.pos)}, gqlEntry{"message", fmt.Sprintf(format, args...)})
 }
 
 // object completes one object. It reports false when a non-null field has no
@@ -123,6 +167,8 @@ func (x *gqlRun) field(n *gqlNode, source any, path []any) (any, bool) {
 // value resolves a field; an error that it records leaves the field null.
 func (x *gqlRun) value(n *gqlNode, source any, path []any) any {
 	switch {
+	case x.ctx.Err() != nil:
+		x.fail(n, path, "ExecutionTimeout", "The request passed the execution time of 30 seconds.")
 	case n.denied:
 		x.fail(n, path, "Unauthorized", "Not Authorized to access %s on type %s", n.name, n.parent)
 	case x.depthLimit > 0 && n.depth > x.depthLimit:
@@ -138,7 +184,7 @@ func (x *gqlRun) value(n *gqlNode, source any, path []any) any {
 		var failure *AppSyncFailure
 		switch {
 		case x.ctx.Err() != nil:
-			x.fail(n, path, "ExecutionTimeout", "The request passed the execution time of 30 seconds.")
+			return x.value(n, source, path) // Records the timeout.
 		case errors.As(err, &failure):
 			x.fail(n, path, failure.Type, "%s", failure.Message)
 		case err != nil:
