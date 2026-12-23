@@ -38,7 +38,7 @@ Besides the status of the script, an attempt can end with an [exit code that Bat
 | --- | --- |
 | `50005` | The attempt ran over `maxRunDuration`, `timeout` or the local limit of 30 seconds |
 | `50003` | The simulator stopped during the run |
-| `50000` | The job was cancelled or deleted during the run, or the sandbox stopped it for its memory, its output or a fault |
+| `50000` | The job was cancelled or deleted during the run, or the sandbox stopped it for its output or a fault |
 
 The job and its tasks are saved in the transaction that accepts them, so queued work continues after a restart with `--state`. An attempt that a stop interrupts is recorded as failed with `50003` and follows the retry rule.
 
@@ -49,7 +49,7 @@ The job and its tasks are saved in the transaction that accepts them, so queued 
 | Stored jobs, tasks of a job | 100, 20 |
 | Request body | 64 KiB |
 | Environment variables of a job | 32, with 4 KiB in all |
-| One attempt | 30 seconds with the start of the interpreter, 128 MiB of memory, 256 KiB each of standard output and standard error |
+| One attempt | 30 seconds with the start of the interpreter, 128 MiB of memory (beyond it Python raises `MemoryError`, which ends the script with exit code 1 unless it is handled), 256 KiB each of standard output and standard error |
 | Kept operations | The newest 1,000 |
 
 The process has two sandboxes for Lambda functions and Batch together. Batch uses at most one of them and waits for it in line with the functions. The wait is not part of the run time of a task, and the task stays `PENDING` until it has the sandbox.

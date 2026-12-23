@@ -230,7 +230,7 @@ func outcome(ctx, run context.Context, limit time.Duration, err error) (int, str
 	case run.Err() != nil:
 		return exitUnknown, "the job was cancelled or deleted during the run"
 	}
-	return exitUnknown, "the sandbox stopped the run, which has at most 128 MiB of memory and 256 KiB of output,"
+	return exitUnknown, "the sandbox stopped the run, which has at most 256 KiB of output,"
 }
 
 func (a *attempt) bundle() ([]byte, error) {

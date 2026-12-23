@@ -30,7 +30,7 @@ Tailは従来の先頭64 KiBの内部Logsとは独立し、内部SDK交換・res
 ## 制限と実行境界
 
 - 4 region、100 functions/process、ZIP合計8 MiB。ZIP 256 KiB、展開1 MiB/64 entries、regular Python sourceと、コードとして読み込まれないpackage metadata（`requirements.txt`、`*.dist-info/`内のfile）のみ。危険なpath、symlink、重複、破損ZIP、展開量超過を拒否する。
-- MemorySize128 MiBのWASM linear memory、実行1–30秒、同時2 sandbox、event/result/stdout/stderr各256 KiB、内部Logsは先頭64 KiB、明示要求のTailは末尾4096 bytes。queue待ちも実行期限に含む。Go runtime/JIT/embedded assets等を含むOS process全体のRSS上限ではない。
+- MemorySize128 MiBのWASM linear memory、実行1–30秒、同時2 sandbox（Google Cloud Batchを有効にした場合、そのタスクが最大1つを使う）、event/result/stdout/stderr各256 KiB、内部Logsは先頭64 KiB、明示要求のTailは末尾4096 bytes。queue待ちも実行期限に含む。Go runtime/JIT/embedded assets等を含むOS process全体のRSS上限ではない。
 - 初回は固定interpreterをGo内でcompileする。待機は関数の実行時間とは別で、最大2分またはrequest/終了cancelまで。固定モジュールのJIT自体は終了後に後処理する場合があるが、終了処理は待たず、閉じたstoreへruntimeを公開しない。guestは終了後に開始しない。通常の実行ごとに独立したcold sandboxを作り、module globalsや/tmpのwarm保持は実装しない。
 - ホストfilesystem、process作成、socket、ホストenvironmentを渡さない。読取専用のstdlib・当該ZIPと固定のlocal SDK shimを提供する。日時は実時計、sleepは期限で中断できる相対時刻待機。外部native extension、ctypes/SSL、pip install、upstream boto3 package、任意networkは利用不可。
 - Versions/aliases、async/Event、CloudWatch Logsへの自動配送、client context、layers/images、VPC、KMS、resource policy/Function URL、source-download URL、UpdateFunctionConfiguration、GetFunction等は未対応。未知fieldsを黙って受理しない。
