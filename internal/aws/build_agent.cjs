@@ -3,7 +3,7 @@
 // A frame is an ID (4 bytes), a type (1 byte), a length (4 bytes) and data.
 const net = require("net"), fs = require("fs"), path = require("path"), os = require("os");
 const { spawn } = require("child_process");
-const home = "/codebuild/output/tmp", bundle = "/codebuild/ca-bundle.pem", sockets = new Map();
+const home = "/codebuild/output/tmp", file = home + "/script.sh", bundle = "/codebuild/ca-bundle.pem", sockets = new Map();
 let nextSocket = 1;
 
 const send = (type, id, data = "") => {
@@ -27,6 +27,30 @@ const listen = (port, target) => new Promise((ready, failed) => {
   server.listen(port, "127.0.0.1", () => ready(server.address().port));
 });
 
+// run starts a shell and reports its output and its end for the request child.id.
+const run = (id, shell, args, env, stdio) => {
+  const child = spawn(shell, args, { env: env ? { ...process.env, ...env } : { PATH: process.env.PATH }, stdio });
+  child.id = id;
+  let status = 127, done = false;
+  const finish = () => { if (!done) { done = true; send("x", child.id, String(status)); } };
+  child.stdout.on("data", text => send("p", child.id, text));
+  child.stderr.on("data", text => send("q", child.id, text));
+  child.on("error", error => { send("q", child.id, error.message + "\n"); finish(); });
+  child.on("exit", (code, signal) => {
+    status = signal ? 128 + os.constants.signals[signal] : code;
+    // A background process may keep the output open after its command.
+    setTimeout(finish, 500);
+  });
+  child.on("close", finish);
+  return child;
+};
+
+// The commands of a build share one shell. It runs the script once for each
+// line on descriptor 4, and writes the exit status to descriptor 3. The script
+// sees neither of them.
+const loop = 'while command read -r _ <&4; do . "$0" 3>&- 4<&-; command echo "$?" >&3; done';
+let shared;
+
 const receive = {
   async c(id, data) {
     const config = JSON.parse(data), ports = [];
@@ -48,20 +72,22 @@ const receive = {
     if (id) send("f", id);
   },
   x(id, data) {
-    const { shell, script, env } = JSON.parse(data), file = home + "/script.sh";
+    const { shell, script, env } = JSON.parse(data);
     fs.writeFileSync(file, script);
-    const child = spawn(shell, [file], { env: env ? { ...process.env, ...env } : { PATH: process.env.PATH }, stdio: ["ignore", "pipe", "pipe"] });
-    let status = 127, done = false;
-    const finish = () => { if (!done) { done = true; send("x", id, String(status)); } };
-    child.stdout.on("data", text => send("p", id, text));
-    child.stderr.on("data", text => send("q", id, text));
-    child.on("error", error => { send("q", id, error.message + "\n"); finish(); });
-    child.on("exit", (code, signal) => {
-      status = signal ? 128 + os.constants.signals[signal] : code;
-      // A background process may keep the output open after its command.
-      setTimeout(finish, 500);
-    });
-    child.on("close", finish);
+    run(id, shell, [file], env, ["ignore", "pipe", "pipe"]);
+  },
+  s(id, data) {
+    const { shell, script, env } = JSON.parse(data);
+    fs.writeFileSync(file, script);
+    if (env || shared?.spawnfile !== shell || shared.exitCode !== null || shared.signalCode !== null) {
+      shared?.stdio[4].end();
+      const child = shared = run(id, shell, ["-c", loop, file], env, ["ignore", "pipe", "pipe", "pipe", "pipe"]);
+      // The output of the script is in the pipes already. Send it first.
+      child.stdio[3].on("data", status => setImmediate(() => send("x", child.id, String(status).trim())));
+      child.stdio[4].on("error", () => {}); // The shell has ended.
+    }
+    shared.id = id;
+    shared.stdio[4].write("\n");
   },
   d(id, data) { sockets.get(id)?.write(data); },
   e(id) { sockets.get(id)?.end(); },

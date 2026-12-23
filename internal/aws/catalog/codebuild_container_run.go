@@ -141,6 +141,10 @@ func (r *cbContainerRun) course(ctx context.Context) {
 			break
 		}
 	}
+	if ctx.Err() == nil {
+		// The shell ends with the last command. An EXIT trap of the build runs now.
+		_, _ = r.host.Run(ctx, r.job.spec.shell, "exit\n", nil, nil)
+	}
 	if built {
 		r.phase(ctx, "UPLOAD_ARTIFACTS", func() error { return r.upload(ctx) })
 	}
@@ -175,8 +179,8 @@ func (r *cbContainerRun) prepare(ctx context.Context) error {
 	for _, notice := range slices.Concat(r.job.notices, r.job.spec.notices) {
 		r.log("%s", notice)
 	}
-	// The first script only stores the environment. Each command starts from
-	// the stored one, as commands of version 0.2 share one shell.
+	// The first script starts the shell that the commands of version 0.2 share,
+	// and stores its environment.
 	code, err := r.host.Run(ctx, r.job.spec.shell, "cd "+cbSourceDir+" && export PWD && export -p >|"+cbStateFile+"\n", env, nil)
 	if err != nil {
 		return err
@@ -330,27 +334,41 @@ func (r *cbContainerRun) commands(ctx context.Context, phase cbSpecPhase) error 
 	return failure
 }
 
-// cbCommandScript wraps one command so that it continues where the previous
-// one ended. The state is kept on every way out, so a failed command still
-// leaves the variables it set. A command may replace the EXIT trap, which is
-// why the last line stores the state as well.
+// cbCommandScript runs one command in the shell that the commands share. A
+// command can end that shell, for example with exit, or by a failure after
+// set -e. The next command then gets a new one, which continues with the
+// stored state. The state is kept on every way out, so a failed command still
+// leaves the variables it set. A command may set an EXIT trap of its own, which
+// then runs at the end of the shell, after the state is kept.
 func cbCommandScript(command string, succeeding bool) string {
 	flag := "0"
 	if succeeding {
 		flag = "1"
 	}
-	return "exec 2>&1\n. " + cbStateFile + "\ncd \"$PWD\" || exit\nCODEBUILD_BUILD_SUCCEEDING=" + flag + `
-__build_state() { export PWD; export -p >|` + cbStateFile + `; }
-__build_end() { __build_state; return "$1"; }
-trap __build_state EXIT
+	return `command -v __build_state >/dev/null || {
+exec 2>&1
+__build_state() { export PWD; { export -p; set +o; } >|` + cbStateFile + `; }
+__build_exit() { set -- "$?"; __build_state; if (exit "$1"); then . ` + cbTrapFile + `; else . ` + cbTrapFile + `; fi; }
+__build_end() {
+__build_state
+{ printf 'set -- "$1" '; trap; } >|` + cbTrapsFile + `; . ` + cbTrapsFile + `
+[ "${5-} ${4-}" = "EXIT __build_exit" ] || { [ "${5-}" = EXIT ] || set -- "$1"; printf '%s\n' "${4-}" >|` + cbTrapFile + `; trap __build_exit EXIT; }
+return "$1"
+}
+. ` + cbStateFile + `
+cd "$PWD" || exit
+: >|` + cbTrapFile + `
+trap __build_exit EXIT
 set -a
-` + command + "\n\n__build_end \"$?\"\n"
+}
+CODEBUILD_BUILD_SUCCEEDING=` + flag + "\n" + command + "\n\n{ __build_end \"$?\"; } 2>/dev/null\n"
 }
 
-// evaluate returns the text that a shell word expands to.
+// evaluate returns the text that a shell word expands to. The options that a
+// command set do not matter for it.
 func (r *cbContainerRun) evaluate(ctx context.Context, word string) (string, error) {
 	var out bytes.Buffer
-	code, err := r.host.Run(ctx, r.job.spec.shell, ". "+cbStateFile+"\ncd \"$PWD\" || exit\nprintf %s \""+word+"\"\n", nil, &out)
+	code, err := r.host.Run(ctx, r.job.spec.shell, ". "+cbStateFile+"\nset +eux\ncd \"$PWD\" || exit\nprintf %s \""+word+"\"\n", nil, &out)
 	if err == nil && code != 0 {
 		err = errors.New("the shell cannot evaluate " + strconv.Quote(word))
 	}

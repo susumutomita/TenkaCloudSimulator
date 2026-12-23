@@ -258,6 +258,21 @@ func TestBuildHostRunsCommandsForTheRole(t *testing.T) {
 	if code := run("sleep 30 & echo back", nil, nil); code != 0 || time.Since(begun) > 10*time.Second {
 		t.Errorf("%d after %v", code, time.Since(begun))
 	}
+	// The scripts of the log share a shell until one ends it or brings an
+	// environment. A script with a writer has its own.
+	for i, step := range []struct {
+		script string
+		env    map[string]string
+		code   int
+	}{{"kept() { return 6; }", nil, 0}, {"kept", nil, 6}, {"kept; exit $(($? + 1))", nil, 7}, {"kept", nil, 127}, {"kept() { return $CODE; }", map[string]string{"CODE": "8"}, 0}, {"kept", nil, 8}, {"kept", map[string]string{"CODE": "9"}, 127}} {
+		if code := run(step.script, step.env, nil); code != step.code {
+			t.Errorf("step %d: exit status %d instead of %d", i, code, step.code)
+		}
+	}
+	run("kept() { return 6; }", nil, nil)
+	if code := run("kept", nil, io.Discard); code != 127 {
+		t.Errorf("exit status %d of a script with a writer", code)
+	}
 	// The credential endpoint answers the build's token only.
 	fetch := `curl --silent --write-out ' %{http_code}' --header "Authorization: $TOKEN" "$URI"`
 	out.Reset()

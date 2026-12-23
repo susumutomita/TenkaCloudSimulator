@@ -3,6 +3,7 @@ package catalog
 import (
 	"archive/tar"
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -39,6 +41,17 @@ type shellHost struct {
 	hidden []string
 	stored map[string][]byte
 	closed int
+	shared *sharedShell
+}
+
+// sharedShell runs scripts one after the other, as the agent in a container
+// does: a line on descriptor 4 starts one, and descriptor 3 tells its status.
+type sharedShell struct {
+	command *exec.Cmd
+	name    string
+	start   io.WriteCloser
+	status  *bufio.Reader
+	read    int64
 }
 
 func (h *shellHost) here(text string) string {
@@ -100,25 +113,85 @@ func (h *shellHost) Run(ctx context.Context, shell, script string, env map[strin
 		<-ctx.Done()
 		return 0, context.Cause(ctx)
 	}
+	if output == nil {
+		return h.share(ctx, shell, script, env)
+	}
 	command := exec.CommandContext(ctx, shell, "-c", h.here(script))
-	command.Dir, command.Env = h.root, []string{"PATH=" + os.Getenv("PATH")}
-	for name, value := range env {
-		command.Env = append(command.Env, name+"="+h.here(value))
-	}
+	command.Dir, command.Env = h.root, h.environment(env)
 	var text bytes.Buffer
-	command.Stdout, command.Stderr = &text, &text
-	if output != nil {
-		command.Stdout = output
-	}
+	command.Stdout, command.Stderr = output, &text
 	err := command.Run()
-	for line := range strings.Lines(text.String()) {
-		h.Log(strings.TrimSuffix(line, "\n"))
-	}
+	h.print(text.String())
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		return exit.ExitCode(), nil
 	}
 	return 0, err
+}
+func (h *shellHost) environment(env map[string]string) []string {
+	all := []string{"PATH=" + os.Getenv("PATH")}
+	for name, value := range env {
+		all = append(all, name+"="+h.here(value))
+	}
+	return all
+}
+func (h *shellHost) print(text string) {
+	for line := range strings.Lines(text) {
+		h.Log(strings.TrimSuffix(line, "\n"))
+	}
+}
+func (h *shellHost) share(ctx context.Context, shell, script string, env map[string]string) (int, error) {
+	file, log := filepath.Join(h.root, "script.sh"), filepath.Join(h.root, "log")
+	if err := os.WriteFile(file, []byte(h.here(script)), 0o600); err != nil {
+		return 0, err
+	}
+	if h.shared != nil && (env != nil || h.shared.name != shell) {
+		h.shared.end()
+		h.shared = nil
+	}
+	if h.shared == nil {
+		text, err := os.Create(log)
+		if err != nil {
+			return 0, err
+		}
+		status, told, err := os.Pipe()
+		if err != nil {
+			return 0, err
+		}
+		wait, start, err := os.Pipe()
+		if err != nil {
+			return 0, err
+		}
+		command := exec.Command(shell, "-c", `while command read -r _ <&4; do . "$0" 3>&- 4<&-; command echo "$?" >&3; done`, file)
+		command.Dir, command.Env, command.ExtraFiles = h.root, h.environment(env), []*os.File{told, wait}
+		command.Stdout, command.Stderr = text, text
+		err = command.Start()
+		_, _, _ = text.Close(), told.Close(), wait.Close()
+		if err != nil {
+			return 0, err
+		}
+		h.shared = &sharedShell{command: command, name: shell, start: start, status: bufio.NewReader(status)}
+	}
+	s := h.shared
+	defer context.AfterFunc(ctx, func() { _ = s.command.Process.Kill() })()
+	_, _ = io.WriteString(s.start, "\n")
+	line, ended := s.status.ReadString('\n')
+	text, err := os.ReadFile(log)
+	if err != nil {
+		return 0, err
+	}
+	h.print(string(text[s.read:]))
+	s.read = int64(len(text))
+	if ended == nil {
+		return strconv.Atoi(strings.TrimSpace(line))
+	}
+	h.shared = nil
+	return s.end(), nil
+}
+func (s *sharedShell) end() int {
+	_ = s.start.Close()
+	_ = s.command.Wait()
+	return s.command.ProcessState.ExitCode()
 }
 func (h *shellHost) Files(_ context.Context, dir string) (io.ReadCloser, error) {
 	var out bytes.Buffer
@@ -137,6 +210,10 @@ func (h *shellHost) Close() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.closed++
+	if h.shared != nil {
+		h.shared.end()
+		h.shared = nil
+	}
 }
 
 func (h *shellHost) said(text string) bool {
@@ -222,6 +299,57 @@ phases:
 		}
 		if !h.said("replaced") || h.closed == 0 {
 			t.Errorf("%s: closed %d times\n%s", shell, h.closed, strings.Join(h.lines, "\n"))
+		}
+	}
+}
+
+// Version 0.2 runs all commands in the same shell, so that one can use what
+// another one defined.
+func TestContainerBuildCommandsShareTheirShell(t *testing.T) {
+	for _, shell := range []string{"bash", "/bin/sh"} {
+		c, h := containerTest(t)
+		c.project("shared", `version: 0.2
+env: {shell: `+shell+`}
+phases:
+  install:
+    commands:
+      - |-
+        say() { echo "said $1 $count"; }
+        exec 9>>notes
+        trap 'echo "tidied $count $?"' EXIT
+      - set -u
+  pre_build:
+    commands: [count=2, say hello, 'echo noted >&9; cat notes', 'echo "options $-"']
+  build:
+    commands:
+      - set -e
+      - |-
+        count=3
+        false
+        echo published
+  post_build:
+    commands: ['echo "after $count $-"; trap "echo tidied last" EXIT']
+`)
+		build := c.run("shared", nil)
+		if got := statuses(build); !strings.Contains(got, "PRE_BUILD=SUCCEEDED BUILD=FAILED POST_BUILD=SUCCEEDED") {
+			t.Errorf("%s: %s", shell, got)
+		}
+		var said []string
+		for _, line := range h.lines {
+			if word, _, _ := strings.Cut(line, " "); slices.Contains([]string{"said", "noted", "published", "tidied"}, word) {
+				said = append(said, line)
+			}
+		}
+		if want := []string{"said hello 2", "noted", "tidied 3 1", "tidied last"}; !slices.Equal(said, want) {
+			t.Errorf("%s: %q", shell, said)
+		}
+		for before, option := range map[string]string{"options ": "u", "after 3 ": "e"} {
+			if !slices.ContainsFunc(h.lines, func(line string) bool {
+				options, found := strings.CutPrefix(line, before)
+				return found && strings.Contains(options, option)
+			}) {
+				t.Errorf("%s: no option %s\n%s", shell, option, strings.Join(h.lines, "\n"))
+			}
 		}
 	}
 }

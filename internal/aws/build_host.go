@@ -252,6 +252,9 @@ func (h *buildHost) Place(ctx context.Context, files []catalog.BuildFile) error 
 
 func (h *buildHost) Run(ctx context.Context, shell, script string, env map[string]string, output io.Writer) (int, error) {
 	defer h.log.flush()
+	if output == nil {
+		return h.agent.share(ctx, agentCommand{shell, script, env})
+	}
 	return h.agent.run(ctx, agentCommand{shell, script, env}, output)
 }
 
