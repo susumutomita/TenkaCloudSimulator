@@ -136,9 +136,6 @@ func (x *swfExec) finish(tx *sql.Tx, ts int64, status string, attrs map[string]a
 			return err
 		}
 	}
-	if x.agenda != nil {
-		x.agenda = &swfAgenda{}
-	}
 	if x.retentionMs == 0 {
 		x.gone = true
 		if _, err := tx.Exec(`DELETE FROM swf_executions WHERE region=? AND domain=? AND run_id=?`, x.region, x.domain, x.runID); err != nil {

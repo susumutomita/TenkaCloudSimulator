@@ -25,7 +25,9 @@ type swfExec struct {
 
 // swfAgenda keeps the open tasks and timers of an execution in memory while
 // settle applies one deadline after the other, so that each deadline does not
-// read them all again. Every change made during settle updates it.
+// read them all again. The changes that settle makes to an open execution
+// update it. Nothing else changes a task or a timer afterwards: settle is the
+// last step of a transaction.
 type swfAgenda struct {
 	tasks  []*swfTask
 	timers []*swfTimer
@@ -96,12 +98,6 @@ func (r *swfRuns) save(tx *sql.Tx) error {
 // stay in time order. It also saves every changed execution.
 func (r *swfRuns) settle(tx *sql.Tx, now int64) error {
 	r.settling = true
-	defer func() {
-		r.settling = false
-		for _, x := range r.loaded {
-			x.agenda = nil
-		}
-	}()
 	for {
 		if err := r.save(tx); err != nil {
 			return err

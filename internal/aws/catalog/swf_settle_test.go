@@ -137,3 +137,51 @@ func TestSWFSettleQueriesUseIndexes(t *testing.T) {
 		}
 	}
 }
+
+// Each time limit of an activity ends it at its own moment, whichever of the
+// limits comes first.
+func TestSWFEachActivityLimitApplies(t *testing.T) {
+	limits := func(start, closing, work, beat string) m {
+		return m{"scheduleToStartTimeout": start, "scheduleToCloseTimeout": closing, "startToCloseTimeout": work, "heartbeatTimeout": beat}
+	}
+	for name, c := range map[string]struct {
+		limits  m
+		started bool
+		after   time.Duration
+		want    string
+	}{
+		"waits too long":            {limits("30", "40", "40", "NONE"), false, 30, "SCHEDULE_TO_START"},
+		"closes too late, waiting":  {limits("40", "30", "40", "NONE"), false, 30, "SCHEDULE_TO_CLOSE"},
+		"works too long":            {limits("20", "200", "30", "40"), true, 35, "START_TO_CLOSE"},
+		"closes too late, working":  {limits("20", "30", "40", "40"), true, 30, "SCHEDULE_TO_CLOSE"},
+		"sends no heartbeat":        {limits("20", "200", "40", "30"), true, 35, "HEARTBEAT"},
+		"unlimited but for closing": {limits("NONE", "30", "NONE", "NONE"), false, 30, "SCHEDULE_TO_CLOSE"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := swfHarness(t)
+			swfSetup(h, "5")
+			run := h.swfStart("w")
+			attrs := m{"activityId": "a", "activityType": m{"name": "act", "version": "1"}}
+			for k, v := range c.limits {
+				attrs[k] = v
+			}
+			h.swfTurnOn("dl", swfDo("ScheduleActivityTask", attrs))
+			scheduled := h.now
+			if c.started {
+				h.now = h.now.Add(5 * time.Second)
+				h.swfOK("PollForActivityTask", m{"domain": "d", "taskList": m{"name": "al"}})
+			}
+			due := scheduled.Add(c.after * time.Second)
+			h.now = due.Add(-time.Millisecond)
+			count := `SELECT COUNT(*) FROM swf_events WHERE type='ActivityTaskTimedOut'`
+			if h.swfInfo("w", run); swfCount(t, h, count) != 0 {
+				t.Fatal("the activity timed out early")
+			}
+			h.now = due.Add(time.Hour / 2)
+			swfSame(t, h.swfTail("w", run, 2, "timeoutType"), "ActivityTaskTimedOut timeoutType="+c.want, "DecisionTaskScheduled")
+			if swfCount(t, h, fmt.Sprintf(`%s AND ts_ms=%d`, count, due.UnixMilli())) != 1 {
+				t.Fatal("the time-out was not recorded at the end of its limit")
+			}
+		})
+	}
+}
