@@ -16,8 +16,9 @@ two additional native HTTP operations. [Media scope](kinesis-video-media.md)
 
 ## Services
 
-The [generated service table](aws-catalog-services.md) lists each catalog service's Issues, protocol, implemented operations and bounds; it is
-checked against the reviewed specifications by `go test ./internal/aws/catalog`.
+The [generated service table](aws-catalog-services.md) lists each catalog
+service's Issues, protocol, implemented operations and bounds; `make
+structure-go` checks it against the reviewed specifications.
 The capability document lists the same services under `services.catalog`,
 including every implemented operation, the number of official operations, the
 model source hash and the bounds.
