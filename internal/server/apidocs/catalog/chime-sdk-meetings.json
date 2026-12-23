@@ -319,16 +319,155 @@
  "paths": {
   "/meetings": {
    "post": {
+    "operationId": "chime-sdk-meetingsCreateMeeting",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "chime",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "chime",
+       "enum": [
+        "chime"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ClientRequestToken": {
+          "maxLength": 64,
+          "minLength": 2,
+          "type": "string"
+         },
+         "ExternalMeetingId": {
+          "maxLength": 64,
+          "minLength": 2,
+          "type": "string"
+         },
+         "MediaPlacementNetworkType": {
+          "enum": [
+           "Ipv4Only",
+           "DualStack"
+          ],
+          "type": "string"
+         },
+         "MediaRegion": {
+          "maxLength": 64,
+          "minLength": 2,
+          "type": "string"
+         },
+         "MeetingFeatures": {
+          "$ref": "#/components/schemas/MeetingFeaturesConfiguration"
+         },
+         "MeetingHostId": {
+          "maxLength": 64,
+          "minLength": 2,
+          "type": "string"
+         },
+         "NotificationsConfiguration": {
+          "$ref": "#/components/schemas/NotificationsConfiguration"
+         },
+         "PrimaryMeetingId": {
+          "maxLength": 64,
+          "minLength": 2,
+          "type": "string"
+         },
+         "Tags": {
+          "items": {
+           "$ref": "#/components/schemas/Tag"
+          },
+          "maxItems": 50,
+          "minItems": 0,
+          "type": "array"
+         },
+         "TenantIds": {
+          "items": {
+           "maxLength": 256,
+           "minLength": 2,
+           "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "ClientRequestToken",
+         "ExternalMeetingId",
+         "MediaRegion"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Meeting": {
+           "$ref": "#/components/schemas/Meeting"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateMeeting",
+    "tags": [
+     "Amazon Chime SDK Meetings"
+    ]
+   }
+  },
+  "/meetings#operation=create-attendees": {
+   "post": {
     "operationId": "chime-sdk-meetingsCreateMeetingWithAttendees",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "chime",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "chime",
        "enum": [
         "chime"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "Selects this operation among those on the same path.",
+      "example": "create-attendees",
+      "in": "query",
+      "name": "operation",
+      "required": true,
+      "schema": {
+       "default": "create-attendees",
+       "enum": [
+        "create-attendees"
        ],
        "type": "string"
       }
@@ -465,10 +604,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "chime",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "chime",
        "enum": [
         "chime"
        ],
@@ -508,10 +649,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "chime",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "chime",
        "enum": [
         "chime"
        ],
@@ -565,10 +708,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "chime",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "chime",
        "enum": [
         "chime"
        ],
@@ -644,10 +789,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "chime",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "chime",
        "enum": [
         "chime"
        ],
@@ -717,18 +864,138 @@
     ]
    }
   },
-  "/meetings/{MeetingId}/attendees/capabilities": {
+  "/meetings/{MeetingId}/attendees#operation=batch-create": {
+   "post": {
+    "operationId": "chime-sdk-meetingsBatchCreateAttendee",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "chime",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "chime",
+       "enum": [
+        "chime"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "Selects this operation among those on the same path.",
+      "example": "batch-create",
+      "in": "query",
+      "name": "operation",
+      "required": true,
+      "schema": {
+       "default": "batch-create",
+       "enum": [
+        "batch-create"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "MeetingId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "Attendees": {
+          "items": {
+           "$ref": "#/components/schemas/CreateAttendeeRequestItem"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "Attendees"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "Attendees": {
+           "items": {
+            "$ref": "#/components/schemas/Attendee"
+           },
+           "type": "array"
+          },
+          "Errors": {
+           "items": {
+            "$ref": "#/components/schemas/CreateAttendeeError"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "BatchCreateAttendee",
+    "tags": [
+     "Amazon Chime SDK Meetings"
+    ]
+   }
+  },
+  "/meetings/{MeetingId}/attendees/capabilities#operation=batch-update-except": {
    "put": {
     "operationId": "chime-sdk-meetingsBatchUpdateAttendeeCapabilitiesExcept",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "chime",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "chime",
        "enum": [
         "chime"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "Selects this operation among those on the same path.",
+      "example": "batch-update-except",
+      "in": "query",
+      "name": "operation",
+      "required": true,
+      "schema": {
+       "default": "batch-update-except",
+       "enum": [
+        "batch-update-except"
        ],
        "type": "string"
       }
@@ -794,10 +1061,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "chime",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "chime",
        "enum": [
         "chime"
        ],
@@ -845,10 +1114,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "chime",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "chime",
        "enum": [
         "chime"
        ],
@@ -910,10 +1181,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "chime",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "chime",
        "enum": [
         "chime"
        ],

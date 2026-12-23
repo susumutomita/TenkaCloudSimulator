@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +16,63 @@ import (
 )
 
 const docsDirectory = "../../server/apidocs/catalog"
+
+// Every REST operation of every service has its own entry in the reference, and
+// the values that the entry fills in are enough to route an unsigned Send to
+// that operation.
+func TestReferenceDefaultsRouteEveryRESTOperation(t *testing.T) {
+	h := newHarness(t)
+	documents := h.engine.OpenAPI()
+	services, operations := 0, 0
+	for _, b := range h.engine.bindings {
+		if b.model.Metadata.Protocol != "rest-json" {
+			continue
+		}
+		services++
+		found := map[string]bool{}
+		for path, methods := range documents[b.spec.Model]["paths"].(map[string]any) {
+			for method, raw := range methods.(map[string]any) {
+				operation := raw.(map[string]any)
+				name := strings.TrimPrefix(operation["operationId"].(string), b.spec.Model)
+				if b.ops[name] == nil {
+					continue // The media endpoints of Kinesis Video Streams have their own hosts.
+				}
+				target, _, _ := strings.Cut(path, "#")
+				r := httptest.NewRequest(strings.ToUpper(method), regexp.MustCompile(`{[^}]*}`).ReplaceAllString(target, "x"), nil)
+				if h.engine.Owns(r) {
+					t.Errorf("%s: an unsigned request without the header is routed", operation["operationId"])
+				}
+				query := r.URL.Query()
+				for _, raw := range operation["parameters"].([]any) {
+					parameter := raw.(map[string]any)
+					value, filled := parameter["schema"].(map[string]any)["default"].(string)
+					if !filled || parameter["required"] != true || parameter["example"] != value {
+						continue
+					}
+					if parameter["in"] == "header" {
+						r.Header.Set(parameter["name"].(string), value)
+					} else {
+						query.Set(parameter["name"].(string), value)
+					}
+				}
+				r.URL.RawQuery = query.Encode()
+				owner, op, _, failure := h.engine.resolve(r)
+				if !h.engine.Owns(r) || failure != nil || owner != b || op.Name != name {
+					t.Errorf("%s: %s %s does not reach it (%v)", operation["operationId"], r.Method, r.URL, failure)
+				}
+				found[name] = true
+			}
+		}
+		for name := range b.ops {
+			if operations++; !found[name] {
+				t.Errorf("%s has no entry for %s", b.spec.Model, name)
+			}
+		}
+	}
+	if services < 120 || operations < 1000 {
+		t.Fatalf("only %d operations of %d services were checked", operations, services)
+	}
+}
 
 // The served API reference must be regenerated from the embedded models.
 func TestServedReferenceMatchesEmbeddedOfficialModels(t *testing.T) {
