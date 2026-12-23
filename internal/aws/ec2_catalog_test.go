@@ -96,9 +96,10 @@ func TestEC2CatalogOperationsSpeakTheEC2Protocol(t *testing.T) {
 	call(admin, 200, "DeleteTags", "ResourceId.1", id, "Tag.1.Key", "team")
 	found := call(admin, 200, "DescribeVerifiedAccessInstances", "Filter.1.Name", "tag:stage", "Filter.1.Value.1", "te*", "VerifiedAccessInstanceId.1", id)
 	has(found, id, "<key>stage</key>")
-	if strings.Contains(found, "blue") || strings.Contains(call(admin, 200, "DescribeVerifiedAccessInstances", "Filter.1.Name", "tag-key", "Filter.1.Value.1", "team"), id) {
+	if strings.Contains(found, "blue") {
 		t.Fatal("the deleted tag is still there", found)
 	}
+	has(call(admin, 200, "DescribeVerifiedAccessInstances", "Filter.1.Name", "tag-key", "Filter.1.Value.1", "team", "VerifiedAccessInstanceId.1", id), "<verifiedAccessInstanceSet></verifiedAccessInstanceSet>")
 	has(call(admin, 400, "DescribeVerifiedAccessInstances", "Filter.1.Name", "color", "Filter.1.Value.1", "x"), "<Code>InvalidParameterValue</Code>")
 	has(call(admin, 400, "DeleteVerifiedAccessInstance", "VerifiedAccessInstanceId", id, "Force", "true"), "<Code>UnsupportedOperation</Code>", "Force")
 	has(call(admin, 400, "DeleteVerifiedAccessInstance"), "<Code>MissingParameter</Code>")

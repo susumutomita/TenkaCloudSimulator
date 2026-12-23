@@ -2494,7 +2494,7 @@ func (q *request) list() (map[string]any, error) {
 		if appFlowProfileList && !appFlowProfileNamed(r.Name, q.input["connectorProfileNames"]) {
 			continue
 		}
-		if q.op.Keep != nil && !q.op.Keep(q.input, r.Document) || !q.ec2Selects(r) {
+		if q.op.Keep != nil && !q.op.Keep(q.input, r.Document) {
 			continue
 		}
 		if connectFlows && !connectFlowTyped(r.Document, q.input["ContactFlowTypes"]) {
@@ -2556,6 +2556,9 @@ func (q *request) list() (map[string]any, error) {
 		}
 		filtered = selected
 	}
+	// EC2 filters narrow the resources that a request names: a named one that
+	// does not match is left out, not reported as missing.
+	filtered = slices.DeleteFunc(filtered, func(r row) bool { return !q.ec2Selects(r) })
 	// A token is bound to the same filters and parent, not to the page size.
 	clone := map[string]any{}
 	for k, v := range q.input {
