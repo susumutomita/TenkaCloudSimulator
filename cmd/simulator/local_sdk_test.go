@@ -217,7 +217,7 @@ func TestLocalSDKProfileIsRemovedAfterABrokenPipe(t *testing.T) {
 		removed(t, profile)
 	})
 
-	// As after `2>&1 | head -4`: the server goes on, also when it writes a log line.
+	// As after `2>&1 | head -5`: the server goes on, also when it writes a log line.
 	t.Run("after the start lines", func(t *testing.T) {
 		t.Parallel()
 		profile, args := start(t)

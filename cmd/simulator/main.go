@@ -233,7 +233,6 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		if computeOptimizer, err = catalog.LoadComputeOptimizerFixture(*computeOptimizerFile); err != nil {
 			return err
 		}
-		fmt.Fprintln(output, computeOptimizer.Summary())
 	}
 	var artifactDocuments *catalog.ArtifactCatalog
 	if *artifactFile != "" {
@@ -365,6 +364,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	defer func() { result = errors.Join(result, closeState()) }()
 	scheme := "http"
 	var start strings.Builder
+	if computeOptimizer != nil {
+		fmt.Fprintln(&start, computeOptimizer.Summary())
+	}
 	if !*unsafe {
 		token, err := operatorToken(*tokenFile)
 		if err != nil {
