@@ -7385,7 +7385,6 @@ REQUIRED_SOURCE_SCOPES['CatalogConsoleEpoch'] = {
     'tools/console/src/main.jsx',
     'tools/console/src/organizations.jsx',
     'tools/console/src/organizations.mjs',
-    'tools/console/src/request-failure.mjs',
     'tools/console/src/resource-group-members.jsx',
     'tools/console/test/emulator-resources.test.mjs',
     'tools/console/test/mounted-console.mjs',
