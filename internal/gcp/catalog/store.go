@@ -42,6 +42,8 @@ func newStore(db *sql.DB) (*store, error) {
 CREATE INDEX IF NOT EXISTS gcp_catalog_resources_parent ON gcp_catalog_resources(api, parent, collection, seq);
 CREATE TABLE IF NOT EXISTS gcp_catalog_operations(
  api TEXT NOT NULL, name TEXT NOT NULL PRIMARY KEY, scope TEXT NOT NULL, document TEXT NOT NULL, seq INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS gcp_catalog_waiting(
+ operation TEXT NOT NULL PRIMARY KEY, api TEXT NOT NULL, resource TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS gcp_catalog_requests(
  api TEXT NOT NULL, request_id TEXT NOT NULL, method TEXT NOT NULL, fingerprint TEXT NOT NULL,
  response TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(api, method, request_id));

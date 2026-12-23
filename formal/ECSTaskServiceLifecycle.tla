@@ -1,10 +1,11 @@
 ------------------------- MODULE ECSTaskServiceLifecycle -------------------------
-\* Native ECS tasks and services (issue #112). A task is PROVISIONING for
-\* Window ticks and then STOPPED with TaskFailedToStart because no container
-\* runtime exists; StopTask before then stops it as UserInitiated and drops
+\* Native ECS services and the tasks that the simulator cannot run (issue
+\* #112). Such a task is PROVISIONING for Window ticks and then STOPPED with
+\* TaskFailedToStart; StopTask before then stops it as UserInitiated and drops
 \* its tags. A service keeps desiredCount 0. DeleteCluster refuses while a
-\* service is ACTIVE or a task has not stopped. State is derived on read
-\* from stored times and the clock; nothing runs in the background.
+\* service is ACTIVE or a task has not stopped. The state of these tasks is
+\* derived on read from stored times and the clock. The tasks that a background
+\* worker runs in the contained interpreter are not in this model.
 EXTENDS Naturals
 CONSTANTS Tasks, Window, Retention, MaxClock, HasRuntime
 NONE == 99

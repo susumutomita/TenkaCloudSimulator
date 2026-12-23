@@ -12,53 +12,13 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
-
-const (
-	// batchRunLimit is the most that the interpreter gives one run. AWS Batch
-	// allows no timeout under 60 seconds, so this limit always comes first.
-	batchRunLimit = 30 * time.Second
-	// batchLogLines bounds the events of one attempt. With the number of kept
-	// streams (Config.BatchLog) it leaves room in the CloudWatch Logs store,
-	// which the whole team shares.
-	batchLogLines = 500
-)
-
-// batchGuest is the job that the interpreter runs, for the request that stops it.
-type batchGuest struct {
-	arn, region, queue string
-	stop               context.CancelFunc
-}
-
-func (e *Engine) stopBatchGuest(match func(*batchGuest) bool) {
-	if guest := e.batchGuest.Load(); guest != nil && match(guest) {
-		guest.stop()
-	}
-}
-
-// batchEnd is how an attempt ended.
-type batchEnd struct {
-	exit   *int   // of the program, if it ended itself
-	reason string // of the container, when the program did not end itself
-	note   string // about the output, for the reason of the container
-	status string // the statusReason of the attempt
-	final  bool   // no retry strategy applies
-}
-
-var errBatchWithdrawn = errors.New("the job was terminated or deleted before its attempt began")
-
-// batchNotStarted is why the container of an attempt could not start.
-type batchNotStarted struct{ reason string }
-
-func (f *batchNotStarted) Error() string { return f.reason }
 
 // RunBatchJobs schedules the submitted jobs of every Region and runs them, one
 // at a time, until ctx ends. A job takes turns with the other background runs
 // of the process, and no transaction is open while it runs.
 func (e *Engine) RunBatchJobs(ctx context.Context) {
-	if e == nil || e.cfg.BatchPython == nil {
+	if e == nil || e.cfg.ContainerPython == nil {
 		return
 	}
 	// Report the stored jobs that cannot be read once; the ticks leave them out.
@@ -84,46 +44,26 @@ func (e *Engine) runBatchJob(ctx context.Context) (bool, error) {
 	if err != nil || job == nil {
 		return worked, err
 	}
-	guest, stop := context.WithCancel(ctx)
-	defer stop()
-	e.batchGuest.Store(&batchGuest{job.ARN, job.Region, job.Parent, stop})
-	defer e.batchGuest.Store(nil)
-	began := false
-	output, err := e.runBatchGuest(guest, job, &began)
-	if !began && ctx.Err() != nil {
+	args, _ := job.arguments()
+	output, end := e.runContainer(ctx, &e.batchGuest, job.row, args, job.environment(), func(ctx context.Context) error { return e.beginBatchJob(ctx, job.ARN) })
+	if !end.began && ctx.Err() != nil {
 		return false, nil // The next start of the simulator places the job again.
 	}
 	// The end of an attempt is recorded even while the simulator is stopping.
-	return true, e.changeBatchJob(context.WithoutCancel(ctx), job.ARN, func(ctx context.Context, tx *sql.Tx, job *batchJob) error {
-		end := batchOutcome(ctx, guest, began, err)
-		if began {
-			if err := e.deliverBatchOutput(ctx, tx, job, output, &end); err != nil {
+	ctx = context.WithoutCancel(ctx)
+	err = e.changeBatchJob(ctx, job.ARN, func(tx *sql.Tx, job *batchJob) error {
+		if stream := dataText(job.container()["logStreamName"]); end.began && stream != "" {
+			if err := e.keepOutput(ctx, tx, job.log(stream), output, &end); err != nil {
 				return err
 			}
 		}
 		job.conclude(e.cfg.Now().UnixMilli(), end)
 		return nil
 	})
-}
-
-func (e *Engine) runBatchGuest(ctx context.Context, job *batchJob, began *bool) (string, error) {
-	interpreter, err := e.cfg.BatchPython(ctx)
-	if err != nil {
-		return "", err
+	if errors.Is(err, errContainerWithdrawn) {
+		err = nil // The job was deleted with its queue.
 	}
-	args, _ := job.arguments()
-	in, err := pythonruntime.Program{Source: args[2], Argv: append([]string{"-c"}, args[3:]...)}.Invocation()
-	if err != nil {
-		return "", err
-	}
-	in.Environment, in.Timeout, in.Background = job.environment(), batchRunLimit, true
-	in.Begin = func() error {
-		refused := e.beginBatchJob(ctx, job.ARN)
-		*began = refused == nil
-		return refused
-	}
-	result, err := interpreter.Run(ctx, in)
-	return result.Logs, err
+	return true, err
 }
 
 // placeBatchJob moves every unfinished job as far as it can go without its
@@ -199,7 +139,7 @@ func (e *Engine) placeBatchJob(ctx context.Context) (next *batchJob, worked bool
 func (j *batchJob) recover(now int64) {
 	const lost = "The simulator stopped during the attempt or could not record its end."
 	if j.text("status") == "RUNNING" || j.Document["isTerminated"] == true {
-		j.conclude(now, batchEnd{reason: lost, status: lost})
+		j.conclude(now, containerEnd{reason: lost, status: lost})
 		return
 	}
 	j.enter("RUNNABLE", "")
@@ -294,23 +234,18 @@ func (j *batchJob) arguments() (args []string, refusal string) {
 		}
 		args = append(args, argument)
 	}
-	image := dataText(j.container()["image"])
-	switch {
-	case !batchPythonImage.MatchString(image):
-		return nil, "The simulator has no container runtime and cannot run the image " + image + ". It runs the official image python:3.12 with its own Python " + pythonruntime.Version + "."
-	case len(args) < 3 || !batchPythonCommand.MatchString(args[0]) || args[1] != "-c":
-		return nil, "The simulator cannot run the command of the container. It runs only [\"python3\", \"-c\", \"<source>\", \"<argument>\"...]."
+	if refusal = containerRefusal(dataText(j.container()["image"]), args); refusal != "" {
+		return nil, refusal
 	}
 	return args, ""
 }
 
 // environment is that of the container and the variables that AWS Batch sets.
 func (j *batchJob) environment() map[string]string {
+	variables, _ := j.container()["environment"].([]any)
+	given, _ := containerEnvironment(variables) // checked by batchContainer
 	all := map[string]string{}
-	for _, item := range refItems(j.Document, "container.environment[]") {
-		variable, _ := item.(map[string]any)
-		all[dataText(variable["name"])] = dataText(variable["value"])
-	}
+	maps.Copy(all, given)
 	attempts, _ := j.Document["attempts"].([]any)
 	maps.Copy(all, map[string]string{
 		"AWS_BATCH_JOB_ID": j.ID, "AWS_BATCH_JQ_NAME": j.Parent, "AWS_BATCH_CE_NAME": j.text("_environment"),
@@ -319,40 +254,18 @@ func (j *batchJob) environment() map[string]string {
 	return all
 }
 
-// changeBatchJob changes one job in its own transaction. A job that was deleted
-// with its queue is left out.
-func (e *Engine) changeBatchJob(ctx context.Context, arn string, change func(context.Context, *sql.Tx, *batchJob) error) error {
-	tx, err := e.store.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	found, err := findARN(tx, "batch", arn)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	job := &batchJob{row: found, changed: true}
-	if err := change(ctx, tx, job); err != nil {
-		return err
-	}
-	if err := job.save(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
+func (e *Engine) changeBatchJob(ctx context.Context, arn string, change func(*sql.Tx, *batchJob) error) error {
+	return e.changeStored(ctx, "batch", arn, func(tx *sql.Tx, stored *row) error { return change(tx, &batchJob{row: *stored}) })
 }
 
 // beginBatchJob records that the interpreter starts the job. Its log stream is
 // created first, because without one the container of AWS Batch does not start.
 func (e *Engine) beginBatchJob(ctx context.Context, arn string) error {
-	began := false
-	err := e.changeBatchJob(ctx, arn, func(ctx context.Context, tx *sql.Tx, job *batchJob) error {
+	return e.changeBatchJob(ctx, arn, func(tx *sql.Tx, job *batchJob) error {
 		if job.Document["isTerminated"] == true {
-			return errBatchWithdrawn
+			return errContainerWithdrawn
 		}
-		if e.cfg.BatchLog != nil {
+		if e.cfg.ContainerLog != nil {
 			id, err := newID("uuid", "")
 			if err != nil {
 				return err
@@ -360,77 +273,29 @@ func (e *Engine) beginBatchJob(ctx context.Context, arn string) error {
 			arn := job.text("jobDefinition")
 			family, _, _ := strings.Cut(arn[strings.LastIndex(arn, "/")+1:], ":")
 			stream := family + "/default/" + strings.ReplaceAll(id, "-", "")
-			refused, err := job.log(ctx, tx, e, stream, nil)
+			refused, err := e.containerLog(ctx, tx, job.log(stream))
 			if err != nil {
 				return err
 			}
 			if refused != "" {
-				return &batchNotStarted{refused}
+				return &containerNotStarted{refused}
 			}
 			job.container()["logStreamName"] = stream
 		}
 		job.Document["startedAt"] = e.cfg.Now().UnixMilli()
 		job.enter("RUNNING", "")
-		began = true
 		return nil
 	})
-	if err == nil && !began {
-		return errBatchWithdrawn
-	}
-	return err
 }
 
-func (j *batchJob) log(ctx context.Context, tx *sql.Tx, e *Engine, stream string, messages []string) (string, error) {
-	return attemptDelivery(ctx, tx, func() error {
-		return e.cfg.BatchLog(ctx, tx, BatchLog{Region: j.Region, Group: batchLogGroup, Stream: stream, Role: dataText(j.container()["executionRoleArn"]), Messages: messages})
-	})
-}
-
-// deliverBatchOutput puts the output of an attempt in its log stream, one event
-// for each line, and notes output that is not there.
-func (e *Engine) deliverBatchOutput(ctx context.Context, tx *sql.Tx, job *batchJob, output string, end *batchEnd) error {
-	stream := dataText(job.container()["logStreamName"])
-	lines := slices.DeleteFunc(strings.Split(strings.ToValidUTF8(output, "\uFFFD"), "\n"), func(line string) bool { return line == "" })
-	if stream == "" || len(lines) == 0 {
-		return nil
-	}
-	if len(output) >= pythonruntime.MaxLogBytes || len(lines) > batchLogLines {
-		lines, end.note = lines[:min(len(lines), batchLogLines)], fmt.Sprintf("The log stream has at most the first %d bytes and %d lines.", pythonruntime.MaxLogBytes, batchLogLines)
-	}
-	refused, err := job.log(ctx, tx, e, stream, lines)
-	if refused != "" {
-		end.note = "The output was not stored: " + refused
-	}
-	return err
-}
-
-// batchOutcome is how the run of an attempt ended, given its error.
-func batchOutcome(ctx, guest context.Context, began bool, err error) batchEnd {
-	if status, exited := pythonruntime.ExitCode(err); exited && began {
-		status &= 0xff
-		return batchEnd{exit: &status, status: "Essential container in task exited"}
-	}
-	var refused *batchNotStarted
-	if errors.As(err, &refused) {
-		return batchEnd{reason: "ResourceInitializationError: " + refused.reason, status: "Task failed to start"}
-	}
-	end := batchEnd{reason: "The sandbox stopped the program, which has at most 256 KiB of output."}
-	switch {
-	case errors.Is(err, context.DeadlineExceeded):
-		end = batchEnd{reason: fmt.Sprintf("Job attempt duration exceeded the limit of the simulator, %s.", batchRunLimit), final: true}
-	case guest.Err() != nil || errors.Is(err, errBatchWithdrawn):
-		end.reason = "The program was stopped by a request or with the simulator."
-	case !began:
-		log.Printf("AWS Batch could not start the interpreter for a job: %v", err)
-		end = batchEnd{reason: "The simulator could not start its interpreter for the job.", final: true}
-	}
-	end.status = end.reason
-	return end
+// log names a log stream of the job, in the log group that AWS Batch creates.
+func (j *batchJob) log(stream string) ContainerLog {
+	return ContainerLog{Region: j.Region, Group: batchLogGroup, Stream: stream, Role: dataText(j.container()["executionRoleArn"]), CreateGroup: true, ServiceLinked: true}
 }
 
 // conclude records the end of an attempt and what follows from it: another
 // attempt or the end of the job.
-func (j *batchJob) conclude(now int64, end batchEnd) {
+func (j *batchJob) conclude(now int64, end containerEnd) {
 	started, terminated := j.Document["startedAt"], j.Document["isTerminated"] == true
 	if started == nil && terminated {
 		j.enter("FAILED", j.text("statusReason"))
@@ -440,8 +305,8 @@ func (j *batchJob) conclude(now int64, end batchEnd) {
 	if end.exit != nil {
 		container["exitCode"] = *end.exit
 	}
-	if reason := []rune(strings.TrimSpace(end.reason + " " + end.note)); len(reason) > 0 {
-		container["reason"] = string(reason[:min(len(reason), 255)])
+	if reason := end.describe(255); reason != "" {
+		container["reason"] = reason
 	}
 	for _, member := range []string{"exitCode", "reason", "logStreamName"} {
 		if value, given := container[member]; given {
@@ -468,7 +333,7 @@ func (j *batchJob) conclude(now int64, end batchEnd) {
 
 // retries applies the retry strategy to the attempt that just failed. When no
 // condition matches, the job is retried, as documented.
-func (j *batchJob) retries(end batchEnd) bool {
+func (j *batchJob) retries(end containerEnd) bool {
 	attempts, _ := j.Document["attempts"].([]any)
 	if most, _ := Number(lookupPath(j.Document, "retryStrategy.attempts")); float64(len(attempts)) >= most {
 		return false

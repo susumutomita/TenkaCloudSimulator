@@ -14,10 +14,12 @@ import (
 	gcpbatch "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/batch"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/bigtable"
 	gcpcatalog "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/catalog"
+	gcpdataflow "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/dataflow"
 	gcpdns "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/dns"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/errorreporting"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/firebasestorage"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/licensemanager"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/mediacdn"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/profiler"
 	gcpstorage "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/storage"
 	gcptrace "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/trace"
@@ -47,7 +49,7 @@ func DefaultCloudStorageConfig() CloudStorageConfig {
 // gcpLocations are the Google Cloud locations the catalog accepts.
 var gcpLocations = []string{"global", "us-central1", "us-east1", "us-west1", "europe-west1", "asia-northeast1"}
 
-func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig, batch *gcpbatch.Engine) (*gcpcatalog.Engine, *gcpappengine.Engine, *licensemanager.Engine, *firebasestorage.Handler, error) {
+func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig, batch *gcpbatch.Engine, dataflow *gcpdataflow.Engine) (*gcpcatalog.Engine, *gcpappengine.Engine, *licensemanager.Engine, *firebasestorage.Handler, error) {
 	gcp, err := gcpstorage.NewProjectHandler(db, gcpstorage.FactoryConfig{
 		Environment: cfg.Environment,
 		Projects:    []gcpstorage.ProjectBinding{{Project: gcpstorage.Project{ID: cfg.GCPProject, Number: cfg.GCPProjectNumber}, OwnerSubject: cfg.GCPOwner}},
@@ -107,6 +109,10 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 		return nil, nil, nil, nil, err
 	}
 	bigQuery, err := newGCPBigQuery(db, cfg)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	mediaCDN, err := newGCPMediaCDN(db, cfg)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -175,12 +181,16 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			profiles.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), "/batch/"):
 			batch.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), "/dataflow/"):
+			dataflow.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), "/sqladmin/"):
 			cloudSQL.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), "/bigquery/"):
 			bigQuery.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), bigtable.AdminPrefix) || strings.HasPrefix(r.URL.EscapedPath(), bigtable.DataPrefix):
 			tables.ServeHTTP(w, r)
+		case mediacdn.Owns(r):
+			mediaCDN.ServeHTTP(w, r)
 		case appEngine.Owns(r):
 			appEngine.ServeHTTP(w, r)
 		case errorreporting.Owns(r):
@@ -279,7 +289,7 @@ func gcpCatalogCapabilities(engine *gcpcatalog.Engine, cfg CloudStorageConfig) m
 	return map[string]any{"apis": summaries, "descriptors": gcpCatalogDescriptorsPath, "project": cfg.GCPProject, "projectNumber": cfg.GCPProjectNumber,
 		"locations": gcpLocations, "zones": gcpcatalog.Zones(gcpLocations),
 		"endpoint": "/_simulator/providers/gcp/{api}/", "reference": "/_simulator/docs/gcp-catalog.html",
-		"authorization": "Local configured project owner only; not Google IAM", "operations": "long-running operations complete synchronously and stay readable through operations.get/list",
+		"authorization": "Local configured project owner only; not Google IAM", "operations": "long-running operations complete synchronously, except the creation of a Managed Lustre instance, which never finishes; all stay readable through operations.get/list",
 		"state": "configuration metadata in provider-owned SQLite; no workload, network, data plane or real Google Cloud call"}
 }
 

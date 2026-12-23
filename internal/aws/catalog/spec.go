@@ -223,7 +223,8 @@ type Op struct {
 	Answer func(q *request, r row) map[string]any
 	// BodyLimit replaces the catalog request bound, in bytes, for an operation
 	// whose official input payload is a streaming blob (for example an
-	// archive upload). Zero keeps the catalog bound.
+	// archive upload) or whose JSON request carries a blob in a structure (the
+	// image of Amazon Rekognition). Zero keeps the catalog bound.
 	BodyLimit int64
 }
 

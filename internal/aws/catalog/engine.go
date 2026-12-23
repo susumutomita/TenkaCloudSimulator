@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -104,13 +103,13 @@ type Config struct {
 	// SMSEvents connects the event destinations of AWS End User Messaging SMS
 	// to the native topics and log groups.
 	SMSEvents SMSEventTargets
-	// BatchPython is the interpreter that runs AWS Batch jobs; without it
-	// submitted jobs wait.
-	BatchPython func(context.Context) (BatchRunner, error)
-	// BatchLog performs a step in the log stream of an AWS Batch job attempt in
-	// the caller's transaction. A refusal is an *EventDeliveryFailure. nil gives
-	// jobs no log stream.
-	BatchLog func(context.Context, *sql.Tx, BatchLog) error
+	// ContainerPython is the interpreter that runs AWS Batch jobs and Amazon ECS
+	// tasks; without it they wait.
+	ContainerPython func(context.Context) (ContainerRunner, error)
+	// ContainerLog performs a step in the log stream of a job or task in the
+	// caller's transaction. A refusal is an *EventDeliveryFailure. nil means that
+	// CloudWatch Logs is not served here.
+	ContainerLog func(context.Context, *sql.Tx, ContainerLog) error
 	// Pipes connects EventBridge Pipes to the native queues, topics, functions
 	// and roles. nil refuses every pipe.
 	Pipes              *PipesServices
@@ -243,6 +242,9 @@ type Config struct {
 	// training and analysis with the request's data access role, inside the
 	// caller's transaction. Refusals are *ComprehendS3Error.
 	ComprehendS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
+	// ComprehendMedicalS3 is the same access for PHI detection jobs of Amazon
+	// Comprehend Medical. nil ends them as FAILED.
+	ComprehendMedicalS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
 	// SageMakerS3 is the same access for training jobs and endpoints of Amazon
 	// SageMaker AI with their execution role. nil refuses both.
 	SageMakerS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
@@ -289,6 +291,10 @@ type Config struct {
 	// QuickSightObject reads one bounded object of the native S3 store in the
 	// caller's transaction for a Quick Sight SPICE ingestion.
 	QuickSightObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
+	// RekognitionObject reads one bounded object of the native S3 store for an
+	// Amazon Rekognition request, whose caller the engine has authorized. A
+	// missing object or one in another Region is sql.ErrNoRows.
+	RekognitionObject func(ctx context.Context, tx *sql.Tx, region, bucket, key string, max int) ([]byte, error)
 	// LatticeLambda is the trusted native Lambda composition of VPC Lattice
 	// LAMBDA target groups. nil refuses to register a target.
 	LatticeLambda *LatticeLambda
@@ -354,8 +360,11 @@ type Engine struct {
 	reOnce  sync.Once
 	reKinds map[[2]string]reKind
 	reTypes []reTypeEntry
-	// batchGuest is the AWS Batch job whose program runs now, or nil.
-	batchGuest atomic.Pointer[batchGuest]
+	// batchGuest and ecsGuest are the AWS Batch job and the Amazon ECS task that
+	// have the interpreter or wait for it.
+	batchGuest, ecsGuest containerSlot
+	// ecsWake tells RunECSTasks that RunTask accepted a task.
+	ecsWake chan struct{}
 	// notifications is set when AWS User Notifications is served, so actual
 	// service events are matched against its event rules.
 	notifications bool
@@ -369,6 +378,12 @@ type Engine struct {
 	// omicsJobs has a place for each HealthOmics read set job that may hold
 	// files in memory at once.
 	omicsJobs chan struct{}
+	// largeBodies has a place for each request whose body exceeds the ordinary
+	// catalog bound.
+	largeBodies chan struct{}
+	// rekDecoding has the one place for an Amazon Rekognition image whose pixels
+	// are in memory.
+	rekDecoding chan struct{}
 }
 
 // New validates every reviewed specification against its embedded official
@@ -392,7 +407,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
-	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce)}
+	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce)}
 	seen := map[string]bool{}
 	for _, spec := range services {
 		if spec != nil && spec.Model == "cloudtrail" {
@@ -535,6 +550,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "lexv2-models" || spec.Model == "lexv2-runtime" {
 			if _, err := db.Exec(lexSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == rekModel {
+			if _, err := db.Exec(rekognitionSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -972,7 +992,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == medicalModel {
-			if _, err := db.Exec(medicalSchema); err != nil {
+			if err := medicalPrepare(db); err != nil {
 				return nil, err
 			}
 		}
@@ -1333,7 +1353,7 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			if input != nil {
 				payload = input.Members[input.Payload].Shape
 			}
-			if op.BodyLimit < 0 || payload == "" || model.shape(payload).Type != "blob" || !model.shape(payload).Streaming {
+			if op.BodyLimit < 0 || !carriesBlob(model, input) && (payload == "" || model.shape(payload).Type != "blob" || !model.shape(payload).Streaming) {
 				return nil, fmt.Errorf("catalog %s operation %s bounds a body that is not a streaming blob payload", spec.Model, op.Name)
 			}
 		}
@@ -1499,6 +1519,9 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		e.fail(w, b, op, err)
 		return
 	}
+	if op.BodyLimit > maxRequestBytes {
+		defer e.placeLargeBody(r)()
+	}
 	body, err := readBody(w, r, op.BodyLimit)
 	if err != nil {
 		if b.spec.Model == "appconfig" && op.Name == "CreateHostedConfigurationVersion" {
@@ -1525,7 +1548,11 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	official := b.model.Operations[op.Name]
 	var raw map[string]any
 	if b.model.Metadata.Protocol == "json" {
-		raw, err = decodeJSONObject(body)
+		if len(body) > maxRequestBytes && !boundedJSON(body) {
+			err = invalid("Request structure exceeds the simulator's bounded nesting or size.")
+		} else {
+			raw, err = decodeJSONObject(body)
+		}
 	} else {
 		raw, err = restInput(b.model, official, r, labels, body)
 	}
@@ -1568,6 +1595,9 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 		decoded, err := d.decode(official.Input, raw, official.Input, 0)
 		if err != nil && b.spec.Model == "cloudtrail" && op.Name == "LookupEvents" {
 			err = cloudTrailLookupFault(raw, err)
+		}
+		if err != nil && b.spec.Model == medicalModel {
+			err = medicalTextFault(raw, err)
 		}
 		if err != nil {
 			e.fail(w, b, op, err)
@@ -1904,7 +1934,7 @@ var errorFamilies = map[string][]string{
 	"denied":        {"AccessDeniedException"},
 	"internal":      {"InternalServerException", "InternalFailure", "InternalServiceError", "InternalServerError", "ServiceException", "ServerException"},
 	"serialization": {"SerializationException"},
-	"token":         {"InvalidNextTokenException", "InvalidNextToken", "InvalidToken", "InvalidPaginationToken", "ValidationException", "InvalidParameterException", "InvalidParameterValueException", "InvalidInputException", "InvalidRequestException", "BadRequestException"},
+	"token":         {"InvalidNextTokenException", "InvalidNextToken", "InvalidToken", "InvalidPaginationToken", "InvalidPaginationTokenException", "ValidationException", "InvalidParameterException", "InvalidParameterValueException", "InvalidInputException", "InvalidRequestException", "BadRequestException"},
 }
 
 // genericFamilies are tried only after every specific candidate failed.
@@ -2036,10 +2066,27 @@ func (b *binding) status(code, kind string) int {
 // its denial status from status too, so the two cannot differ.
 func accessDeniedIsBadRequest(model string) bool {
 	switch model {
-	// The IAM Identity Center API reference documents AccessDeniedException
-	// as HTTP 400 in the Errors section of every operation.
-	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, odbModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel:
+	// The IAM Identity Center and Amazon Rekognition API references document
+	// AccessDeniedException as HTTP 400 in the Errors section of every operation.
+	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, odbModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel, rekModel:
 		return true
+	}
+	return false
+}
+
+// carriesBlob reports whether a JSON protocol request holds a blob in one of
+// its structures (the image of an Amazon Rekognition request), so that its
+// whole body can need more than the catalog bound.
+func carriesBlob(model *Model, input *Shape) bool {
+	if model.Metadata.Protocol != "json" || input == nil {
+		return false
+	}
+	for _, member := range input.Members {
+		for _, nested := range model.shape(member.Shape).Members {
+			if model.shape(nested.Shape).Type == "blob" {
+				return true
+			}
+		}
 	}
 	return false
 }

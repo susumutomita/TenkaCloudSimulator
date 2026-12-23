@@ -249,6 +249,7 @@ func (e *Engine) serveDeviceFarmUpload(w http.ResponseWriter, r *http.Request) b
 		return true
 	}
 	if r.Method == http.MethodPut {
+		defer e.placeLargeBody(r)()
 		body, err := readBody(w, r, dfUploadBytes)
 		if err == nil {
 			err = q.dfReceive(arn, body)

@@ -56,15 +56,16 @@ CREATE TRIGGER IF NOT EXISTS comprehend_classifier_models_cleanup AFTER DELETE O
  WHEN OLD.service='comprehend' AND OLD.kind='documentClassifier'
  BEGIN DELETE FROM comprehend_classifier_models WHERE arn=OLD.arn AND seq=OLD.seq; END;`
 
-// ComprehendS3Request is one S3 access made by Comprehend with the
-// request's data access role, or by Amazon SageMaker AI with an execution role.
-// A read (Write false) returns every object of Bucket whose key starts with
-// Key, in key order, or with Exact only the object Key; a write stores Data at
-// Key.
+// ComprehendS3Request is one S3 access made by Comprehend or Comprehend Medical
+// with the request's data access role, or by Amazon SageMaker AI with an
+// execution role. A read (Write false) returns every object of Bucket whose key
+// starts with Key, in key order, or with Exact only the object Key; a write
+// stores Data at Key, as a gzip archive unless ContentType says otherwise.
 type ComprehendS3Request struct {
 	Region, Role, Bucket, Key string
 	Write, Exact              bool
 	Data                      []byte
+	ContentType               string
 	MaxObjects, MaxBytes      int
 }
 

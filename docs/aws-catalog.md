@@ -39,9 +39,10 @@ remain unimplemented rather than approximated. The generated
 catalog serves; every other official operation of a listed service answers
 HTTP 501 `UnknownOperationException`, and a service that is not listed is not
 served by the catalog (Cognito user pools have a separate
-[native implementation](design/cognito-user-pools.md)). Amazon Comprehend Medical serves only its
-analysis job lifecycle, with every job FAILED because no analysis engine exists
-([job lifecycle](aws-comprehend-medical.md)).
+[native implementation](design/cognito-user-pools.md)). Amazon Comprehend Medical finds only
+protected health information that has a written form, with the simulator's own
+rules; its other analysis jobs are FAILED because no clinical model exists
+([rules and job lifecycle](aws-comprehend-medical.md)).
 Amazon RDS, Amazon ElastiCache, Amazon Redshift, Amazon EC2 Auto Scaling and
 AWS Elastic Beanstalk are served over the Query protocol. Services that use the
 EC2 or REST-XML protocols are not served by the catalog yet.

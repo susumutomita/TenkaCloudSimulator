@@ -39001,6 +39001,16 @@
       "imports": [],
       "format": "esm"
     },
+    "src/gcp-media-cdn.mjs": {
+      "bytes": 4663,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/gcp-dataflow.mjs": {
+      "bytes": 2624,
+      "imports": [],
+      "format": "esm"
+    },
     "src/gcp-license-manager.mjs": {
       "bytes": 897,
       "imports": [],
@@ -39027,7 +39037,7 @@
       "format": "esm"
     },
     "src/console-navigation.mjs": {
-      "bytes": 34519,
+      "bytes": 35339,
       "imports": [
         {
           "path": "src/amplify-apps.mjs",
@@ -39123,6 +39133,16 @@
           "path": "src/gcp-bigtable.mjs",
           "kind": "import-statement",
           "original": "./gcp-bigtable.mjs"
+        },
+        {
+          "path": "src/gcp-media-cdn.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-media-cdn.mjs"
+        },
+        {
+          "path": "src/gcp-dataflow.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-dataflow.mjs"
         },
         {
           "path": "src/gcp-license-manager.mjs",
@@ -45278,12 +45298,12 @@
       "format": "esm"
     },
     "src/ecs-workloads.mjs": {
-      "bytes": 6425,
+      "bytes": 6444,
       "imports": [],
       "format": "esm"
     },
     "src/ecs-workloads.jsx": {
-      "bytes": 9128,
+      "bytes": 9340,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -48776,12 +48796,12 @@
       "format": "esm"
     },
     "src/comprehendmedical-jobs.mjs": {
-      "bytes": 6984,
+      "bytes": 6990,
       "imports": [],
       "format": "esm"
     },
     "src/comprehendmedical-jobs.jsx": {
-      "bytes": 7338,
+      "bytes": 8032,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -56508,7 +56528,7 @@
       "format": "esm"
     },
     "src/gcp-catalog.jsx": {
-      "bytes": 25740,
+      "bytes": 25931,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -57173,6 +57193,97 @@
       ],
       "format": "esm"
     },
+    "src/gcp-media-cdn.jsx": {
+      "bytes": 14455,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/content-layout/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/content-layout"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/link/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/link"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/gcp-console-shell.jsx",
+          "kind": "import-statement",
+          "original": "./gcp-console-shell.jsx"
+        },
+        {
+          "path": "src/gcp-media-cdn.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-media-cdn.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/gcp-bigquery.jsx": {
       "bytes": 7936,
       "imports": [
@@ -57351,6 +57462,102 @@
           "path": "src/gcp-bigtable.mjs",
           "kind": "import-statement",
           "original": "./gcp-bigtable.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/gcp-dataflow.jsx": {
+      "bytes": 9619,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/content-layout/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/content-layout"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/link/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/link"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/gcp-console-shell.jsx",
+          "kind": "import-statement",
+          "original": "./gcp-console-shell.jsx"
+        },
+        {
+          "path": "src/gcp-dataflow.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-dataflow.mjs"
         }
       ],
       "format": "esm"
@@ -57950,7 +58157,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 89902,
+      "bytes": 91047,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -58483,6 +58690,11 @@
           "original": "./gcp-cloudsql.jsx"
         },
         {
+          "path": "src/gcp-media-cdn.jsx",
+          "kind": "import-statement",
+          "original": "./gcp-media-cdn.jsx"
+        },
+        {
           "path": "src/gcp-bigquery.jsx",
           "kind": "import-statement",
           "original": "./gcp-bigquery.jsx"
@@ -58491,6 +58703,11 @@
           "path": "src/gcp-bigtable.jsx",
           "kind": "import-statement",
           "original": "./gcp-bigtable.jsx"
+        },
+        {
+          "path": "src/gcp-dataflow.jsx",
+          "kind": "import-statement",
+          "original": "./gcp-dataflow.jsx"
         },
         {
           "path": "src/console-navigation.mjs",
@@ -58580,7 +58797,7 @@
           "bytesInOutput": 56
         },
         "node_modules/react-dom/cjs/react-dom-client.production.js": {
-          "bytesInOutput": 207042
+          "bytesInOutput": 207062
         },
         "node_modules/react-dom/client.js": {
           "bytesInOutput": 261
@@ -60368,7 +60585,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 66854
+          "bytesInOutput": 67624
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -62368,6 +62585,12 @@
         "src/gcp-bigtable.mjs": {
           "bytesInOutput": 3015
         },
+        "src/gcp-media-cdn.mjs": {
+          "bytesInOutput": 2905
+        },
+        "src/gcp-dataflow.mjs": {
+          "bytesInOutput": 1476
+        },
         "src/gcp-license-manager.mjs": {
           "bytesInOutput": 538
         },
@@ -62384,7 +62607,7 @@
           "bytesInOutput": 2897
         },
         "src/console-navigation.mjs": {
-          "bytesInOutput": 24077
+          "bytesInOutput": 24804
         },
         "src/console-home.jsx": {
           "bytesInOutput": 12078
@@ -62861,7 +63084,7 @@
           "bytesInOutput": 2666
         },
         "src/ecs-workloads.jsx": {
-          "bytesInOutput": 7100
+          "bytesInOutput": 7392
         },
         "src/ecs-workloads.mjs": {
           "bytesInOutput": 3727
@@ -63137,7 +63360,7 @@
           "bytesInOutput": 3727
         },
         "src/comprehendmedical-jobs.jsx": {
-          "bytesInOutput": 6349
+          "bytesInOutput": 7257
         },
         "src/comprehendmedical-jobs.mjs": {
           "bytesInOutput": 3952
@@ -63683,7 +63906,7 @@
           "bytesInOutput": 2600
         },
         "src/gcp-catalog.jsx": {
-          "bytesInOutput": 18003
+          "bytesInOutput": 18202
         },
         "src/gcp-compute-operations.jsx": {
           "bytesInOutput": 7152
@@ -63760,11 +63983,17 @@
         "src/gcp-cloudsql.jsx": {
           "bytesInOutput": 11107
         },
+        "src/gcp-media-cdn.jsx": {
+          "bytesInOutput": 12285
+        },
         "src/gcp-bigquery.jsx": {
           "bytesInOutput": 6085
         },
         "src/gcp-bigtable.jsx": {
           "bytesInOutput": 13041
+        },
+        "src/gcp-dataflow.jsx": {
+          "bytesInOutput": 7859
         },
         "src/sns.jsx": {
           "bytesInOutput": 16970
@@ -63806,7 +64035,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5351130
+      "bytes": 5378571
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

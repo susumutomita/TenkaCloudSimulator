@@ -13,12 +13,13 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-// LocalComprehendS3 and LocalSageMakerS3 give the training of Amazon Comprehend
-// and Amazon SageMaker AI the S3 access of the role that the request names, not
-// the caller's.
+// LocalComprehendS3, LocalComprehendMedicalS3 and LocalSageMakerS3 give the jobs
+// of Amazon Comprehend, Amazon Comprehend Medical and Amazon SageMaker AI the S3
+// access of the role that the request names, not the caller's.
 var (
-	LocalComprehendS3 = serviceRoleS3("comprehend.amazonaws.com", "data access role")
-	LocalSageMakerS3  = serviceRoleS3("sagemaker.amazonaws.com", "execution role")
+	LocalComprehendS3        = serviceRoleS3("comprehend.amazonaws.com", "data access role")
+	LocalComprehendMedicalS3 = serviceRoleS3("comprehendmedical.amazonaws.com", "data access role")
+	LocalSageMakerS3         = serviceRoleS3("sagemaker.amazonaws.com", "execution role")
 )
 
 // serviceRoleS3 binds that access to one service. The role must be a role of
@@ -84,8 +85,11 @@ func roleObjects(ctx context.Context, tx *sql.Tx, service, noun string, req cata
 		if len(req.Data) > core.MaxObjectBytes {
 			return deny("The output exceeds the object size limit.")
 		}
-		sum := md5.Sum(req.Data)
-		if _, err := s3PutTx(&s3RequestTx{Tx: tx, context: ctx}, req.Bucket, req.Key, "application/gzip", req.Data, "", "", `"`+hex.EncodeToString(sum[:])+`"`); err != nil {
+		sum, contentType := md5.Sum(req.Data), "application/gzip"
+		if req.ContentType != "" {
+			contentType = req.ContentType
+		}
+		if _, err := s3PutTx(&s3RequestTx{Tx: tx, context: ctx}, req.Bucket, req.Key, contentType, req.Data, "", "", `"`+hex.EncodeToString(sum[:])+`"`); err != nil {
 			return deny("Writing %s failed: the object cannot be stored.", resource)
 		}
 		return nil, nil

@@ -10828,6 +10828,9 @@ REQUIRED_MUTANTS['ComprehendMedicalJobs'] = {
 }
 REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
     'internal/aws/catalog/comprehendmedical.go',
+    'internal/aws/catalog/comprehendmedical_phi.go',
+    'internal/aws/catalog/comprehendmedical_phi_job.go',
+    'internal/aws/catalog/comprehendmedical_phi_test.go',
     'internal/aws/catalog/comprehendmedical_test.go',
     'internal/aws/catalog/models/comprehendmedical.json',
     'internal/aws/catalog/selection.json',
@@ -14744,7 +14747,7 @@ REQUIRED_SOURCE_SCOPES['MGNInventory'] = {
 }
 
 
-# ECS tasks and services: TaskFailedToStart lifecycle, desiredCount 0, refusal frame and cluster deletion guard.
+# ECS tasks that the simulator cannot run and services: TaskFailedToStart lifecycle, desiredCount 0, refusal frame and cluster deletion guard.
 BASE_MODELS.add('ECSTaskServiceLifecycle')
 BASE_INVARIANTS['ECSTaskServiceLifecycle'] = {
     'TypeOK',
@@ -14798,6 +14801,8 @@ REQUIRED_SOURCE_SCOPES['ECSTaskServiceLifecycle'] = {
     'tools/console/bundle-inputs.json',
     'internal/aws/catalog/ecs_workload_refusals_test.go',
     'internal/aws/catalog/ecs_workload_faults_test.go',
+    'internal/aws/catalog/ecs_worker.go',
+    'internal/aws/catalog/ecs_worker_test.go',
 }
 
 

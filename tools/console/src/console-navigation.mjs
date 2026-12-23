@@ -17,6 +17,8 @@ import {batchScope} from './gcp-batch.mjs';
 import {cloudSQLScope} from './gcp-cloudsql.mjs';
 import {bigQueryScope} from './gcp-bigquery.mjs';
 import {bigtableScope} from './gcp-bigtable.mjs';
+import {mediaCDNScope} from './gcp-media-cdn.mjs';
+import {dataflowScope} from './gcp-dataflow.mjs';
 import {licenseScope} from './gcp-license-manager.mjs';
 import {errorReportingScope} from './gcp-error-reporting.mjs';
 import {profilerScope} from './gcp-profiler.mjs';
@@ -66,8 +68,10 @@ export const SERVICES = Object.freeze([
   {id: 'gcp-cloudsql', provider: 'gcp', label: 'Cloud SQL', route: '/gcp-cloudsql', keywords: 'google cloud sql database instance mysql postgresql user データベース インスタンス ユーザー'},
   {id: 'gcp-bigquery', provider: 'gcp', label: 'BigQuery', route: '/gcp-bigquery', keywords: 'google cloud bigquery sql query dataset table analytics data warehouse クエリ データセット テーブル 分析 データウェアハウス'},
   {id: 'gcp-bigtable', provider: 'gcp', label: 'Bigtable', route: '/gcp-bigtable', keywords: 'google cloud bigtable instance cluster table row nosql wide column インスタンス クラスタ テーブル 行 列ファミリー'},
+  {id: 'gcp-dataflow', provider: 'gcp', label: 'Dataflow', route: '/gcp-dataflow', keywords: 'google cloud dataflow job pipeline template word count apache beam batch ジョブ パイプライン テンプレート データ処理'},
   {id: 'gcp-dns', provider: 'gcp', label: 'Cloud DNS', route: '/gcp-dns', keywords: 'google cloud dns managed zones records ゾーン レコード'},
   {id: 'gcp-firebase-storage', provider: 'gcp', label: 'Cloud Storage for Firebase', route: '/gcp-firebase-storage', keywords: 'google firebase bucket link リンク バケット ストレージ'},
+  {id: 'gcp-media-cdn', provider: 'gcp', label: 'Media CDN', route: '/gcp-media-cdn', keywords: 'google cloud media cdn edge cache service origin keyset signed url 配信 キャッシュ オリジン キーセット 署名付き'},
   {id: 'gcp-license-manager', provider: 'gcp', label: 'License Manager', route: '/gcp-license-manager', keywords: 'google cloud regional license configuration ライセンス マネージャー'},
   {id: 'gcp-error-reporting', provider: 'gcp', label: 'Error Reporting', route: '/gcp-error-reporting', keywords: 'google cloud operations errors groups reporting エラー グループ'},
   {id: 'gcp-profiler', provider: 'gcp', label: 'Profiler', route: '/gcp-profiler', keywords: 'google cloud profiler profiles pprof cpu heap wall observability プロファイラ プロファイル 観測'},
@@ -134,7 +138,7 @@ export function queueCapabilitiesForPrincipal(session, epoch, principal, discove
 export function traceCapabilitiesForPrincipal(session, epoch, principal, discovered) {
   if (!session || epoch === 0) return session;
   const current = discovered?.epoch === epoch && discovered.principal === principal ? discovered : undefined;
-  return {...session, gcpTrace: current?.trace, gcpErrorReporting: current?.errorReporting, gcpProfiler: current?.profiler, gcpFirebaseStorage: current?.firebaseStorage, gcpBatch: current?.batch, gcpCloudSQL: current?.cloudSQL, gcpBigQuery: current?.bigQuery, gcpBigtable: current?.bigtable};
+  return {...session, gcpTrace: current?.trace, gcpErrorReporting: current?.errorReporting, gcpProfiler: current?.profiler, gcpFirebaseStorage: current?.firebaseStorage, gcpBatch: current?.batch, gcpCloudSQL: current?.cloudSQL, gcpBigQuery: current?.bigQuery, gcpBigtable: current?.bigtable, gcpMediaCDN: current?.mediaCDN, gcpDataflow: current?.dataflow};
 }
 export function sakuraServerConfiguration(capabilities) {
   const scope = capabilities?.sakuraServer;
@@ -205,6 +209,8 @@ export function serviceAvailable(id, capabilities) {
   if (service.id === 'gcp-cloudsql') return cloudSQLScope(capabilities.gcpCloudSQL) !== null;
   if (service.id === 'gcp-bigquery') return bigQueryScope(capabilities.gcpBigQuery) !== null;
   if (service.id === 'gcp-bigtable') return bigtableScope(capabilities.gcpBigtable) !== null;
+  if (service.id === 'gcp-media-cdn') return mediaCDNScope(capabilities.gcpMediaCDN) !== null;
+  if (service.id === 'gcp-dataflow') return dataflowScope(capabilities.gcpDataflow) !== null;
   if (service.id === 'gcp-license-manager') return licenseScope(capabilities.gcpLicenseManager) !== null;
   if (service.id === 'gcp-firebase-storage') return firebaseStorageScope(capabilities.gcpFirebaseStorage) !== null;
   if (service.id === 'gcp-error-reporting') return errorReportingScope(capabilities.gcpErrorReporting) !== null;

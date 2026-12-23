@@ -398,7 +398,7 @@ var networkServices = &API{
 	},
 	Bounds: []string{
 		"Gateways are configuration metadata: no Secure Web Proxy or mesh proxy is deployed, no address is allocated from the subnetwork, and no traffic is proxied or filtered.",
-		"Referenced networks, subnetworks, certificates and security or TLS policies are recorded as given and not resolved. Route views, meshes, routes and Media CDN resources are not implemented.",
+		"Referenced networks, subnetworks, certificates and security or TLS policies are recorded as given and not resolved. Route views, meshes and routes are not implemented. The edge cache resources of Media CDN are served outside the catalog: docs/gcp-media-cdn.md.",
 		"Long-running operations complete synchronously and remain readable through operations.get/list.",
 	},
 }

@@ -209,6 +209,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	}
 	catalogConfig := catalog.Config{DiscoveryImportObject: core.ReadObjectSnapshot, GlueObject: aws.LocalGlueObject, CleanRoomsS3: aws.LocalCleanRoomsS3, PersonalizeObject: aws.LocalPersonalizeObject, EntityResolutionObject: aws.LocalEntityResolutionObject, Regions: aws.Regions, Account: "000000000000", DefaultPrincipal: core.Administrator, Authorize: identities.DecisionContext, AuthorizeSnapshot: identities.DecisionSnapshot}
 	catalogConfig.QuickSightObject = core.ReadObjectSnapshot
+	catalogConfig.RekognitionObject = core.ReadObjectSnapshot
 	cloudControl, err := aws.NewCloudControl(store.Database(), identities.DecisionSnapshot)
 	if err != nil {
 		_ = lambdas.Close()
@@ -249,13 +250,14 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.EventQueueSend = aws.LocalEventQueueSend
 	catalogConfig.SocialEventPublish = aws.LocalSocialEventPublish
 	catalogConfig.SMSEvents = aws.LocalSMSEvents(options.AWSRoutes, cloudWatchLogs)
-	catalogConfig.BatchLog = aws.LocalBatchLog(options.AWSRoutes, cloudWatchLogs)
-	catalogConfig.BatchPython = func(ctx context.Context) (catalog.BatchRunner, error) { return lambdas.Python(ctx) }
+	catalogConfig.ContainerLog = aws.LocalContainerLog(options.AWSRoutes, cloudWatchLogs)
+	catalogConfig.ContainerPython = func(ctx context.Context) (catalog.ContainerRunner, error) { return lambdas.Python(ctx) }
 	catalogConfig.SESDomainDNS = aws.LocalSESDomainDNS
 	catalogConfig.PublicCNAME = aws.LocalPublicCNAME
 	catalogConfig.KMSKey = aws.LocalKMSKey
 	catalogConfig.CloudTrailEventHistory = true
 	catalogConfig.ComprehendS3 = aws.LocalComprehendS3
+	catalogConfig.ComprehendMedicalS3 = aws.LocalComprehendMedicalS3
 	catalogConfig.SageMakerS3 = aws.LocalSageMakerS3
 	catalogConfig.BraketResult = aws.LocalBraketResult
 	catalogConfig.AuroraSecret = aws.LocalAuroraSecret
@@ -380,7 +382,13 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		_ = store.Close()
 		return nil, nil, err
 	}
-	gcpCatalog, appEngine, licenses, firebase, err := registerCloudStorage(store.Database(), registry, cloudConfig, batch)
+	dataflow, err := newGCPDataflow(store.Database(), cloudConfig)
+	if err != nil {
+		_ = lambdas.Close()
+		_ = store.Close()
+		return nil, nil, err
+	}
+	gcpCatalog, appEngine, licenses, firebase, err := registerCloudStorage(store.Database(), registry, cloudConfig, batch, dataflow)
 	if err != nil {
 		_ = lambdas.Close()
 		_ = store.Close()
@@ -478,8 +486,10 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addGCPProfilerCapability(r, capabilities, cloudConfig)
 		addGCPBatchCapability(r, capabilities, cloudConfig)
 		addGCPCloudSQLCapability(r, capabilities, cloudConfig)
+		addGCPMediaCDNCapability(r, capabilities, cloudConfig)
 		addGCPBigQueryCapability(r, capabilities, cloudConfig)
 		addGCPBigtableCapability(r, capabilities, cloudConfig)
+		addGCPDataflowCapability(r, capabilities, cloudConfig)
 		addLicenseManagerCapability(r, capabilities, cloudConfig, licenses)
 		addFirebaseStorageCapability(r, capabilities, cloudConfig, firebase)
 		_, trustedSupportActor := provider.ActorFromContext(r.Context())
@@ -572,6 +582,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(smsEventsDone); catalogEngine.RunSMSEvents(healthContext) }()
 	awsBatchDone := make(chan struct{})
 	go func() { defer close(awsBatchDone); catalogEngine.RunBatchJobs(healthContext) }()
+	ecsTasksDone := make(chan struct{})
+	go func() { defer close(ecsTasksDone); catalogEngine.RunECSTasks(healthContext) }()
 	lifecycleDone := make(chan struct{})
 	go func() { defer close(lifecycleDone); catalogEngine.RunLifecyclePolicies(healthContext) }()
 	sageMakerDone := make(chan struct{})
@@ -589,6 +601,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(scalingDone); applicationScaling.Run(healthContext) }()
 	batchDone := make(chan struct{})
 	go func() { defer close(batchDone); batch.Run(healthContext) }()
+	dataflowDone := make(chan struct{})
+	go func() { defer close(dataflowDone); dataflow.Run(healthContext) }()
 	var notificationsDone chan struct{}
 	if notifications != nil {
 		notificationsDone = make(chan struct{})
@@ -608,12 +622,14 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-schedulesDone
 		<-smsEventsDone
 		<-awsBatchDone
+		<-ecsTasksDone
 		<-lifecycleDone
 		<-sageMakerDone
 		<-mediaConvertDone
 		<-pipesDone
 		<-scalingDone
 		<-batchDone
+		<-dataflowDone
 		if notificationsDone != nil {
 			<-notificationsDone
 		}
