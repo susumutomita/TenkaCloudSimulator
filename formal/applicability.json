@@ -1,36 +1,175 @@
 {
   "version": 1,
-  "base_sha": "9423831431531a7ded925635ecf1ea4dccc0b701",
+  "base_sha": "04fee88a760fc67698687061e137e59742b30375",
   "changes": [
     {
-      "path": "internal/aws/catalog/appconfig_schema_test.go",
-      "sha256": "e76a486873822545118d6732f86ec801c14ea5838f29487c427359653089e52f",
+      "path": "cmd/simulator/computeoptimizer_flag_test.go",
+      "sha256": "3e14d92c7cada9eaf5b34e779b5143ac3db560fa936b7edf2101b4c1d59edaa2",
       "disposition": "modeled",
-      "reason": "Replaces tight time limits with one that only finds a validation without an end. The test now requires that nothing is recorded after the step cap, which finds a validation that goes on after it without a clock.",
+      "reason": "Reads the Compute Optimizer line from the same write as the endpoint.",
       "models": [
         {
-          "id": "AppConfigDeployments",
+          "id": "ComputeOptimizerEnrollment",
           "properties": [
-            "OneInProgress",
-            "RefusedFrame",
-            "NumbersStrict",
-            "NoReuse",
-            "StopRules",
-            "RevertRules",
-            "PctMonotonic",
-            "StoppedFrozen",
-            "StoppedTerminal",
-            "InUseIntact"
+            "RecommendationsNeedOptIn",
+            "ServedFromOwnRegionOnly",
+            "RefusedChangesNothing",
+            "DeniedLearnsNothing",
+            "RegionsAreIsolated",
+            "RepeatKeepsTimestamp",
+            "NeverOptedInHasNoTimestamp"
           ],
-          "limits": "Bounded model checking is not an implementation proof and does not establish Go/SQL refinement. Time is abstracted to small integers (the 72-hour revert window is the instant of completion (zero units) and percentages are three levels), so the real growth schedule, event history, tags, ARNs, pagination, wire shapes, authorization, concurrency and SQLite faults are not modeled and are exercised by native tests, the SDK rollout check and the Scalar/console entry points. One environment stands for the per-environment rule; cross-environment isolation and environment-deletion cascades are outside the model."
+          "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation."
         }
       ]
     },
     {
-      "path": "internal/azure/entragraph/permission_ids_test.go",
-      "sha256": "dc57b707e7af846848e2385d50b4722b939261c9a3db358d85ead26492482176",
+      "path": "cmd/simulator/local_identity_cleanup_test.go",
+      "sha256": "1dfd21c539959803ced9332df3eb9c597f8d801208fceece951e57b59a3c60bf",
       "disposition": "test-support",
-      "reason": "Compares the permission IDs with the values that Microsoft documents.",
+      "reason": "The child process of the test exits without printing a test result to the closed pipe.",
+      "models": []
+    },
+    {
+      "path": "cmd/simulator/local_identity_transport.go",
+      "sha256": "dc0adf323c4122ec304ca8e89a7514743a6f4a36075433467880632fba4bdb7d",
+      "disposition": "modeled",
+      "reason": "Changes only the comment of the function that turns a closed pipe into an error. The server now uses it too.",
+      "models": [
+        {
+          "id": "LocalSSOSyntheticLifecycle",
+          "properties": [
+            "ExplicitOnly",
+            "ReadyAfterPrivateBootstrap",
+            "NoPublicCredentialValues",
+            "PinnedPromptOnly",
+            "OneShotPerFixture",
+            "IssuanceBoundToBrowserAndCode",
+            "ExactACSWitness",
+            "ACSConsumesPendingAndMarksReplay",
+            "BoundSingleExchange",
+            "AppRequiresVerifiedCallback",
+            "RetiredHasNoLiveState"
+          ],
+          "limits": "Symbolic correspondence only: not cryptography, parsers, OAuth/SAML platform parity, concrete time/quotas, cross-run subject stability, general Keycloak compatibility, TLS/browser/Linux/macOS execution, SQL/crash races, disclosure beyond modeled stdout fields, Battle dependency compatibility, or a Go refinement proof. An independent successful callback is not an app or operator session."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/local_sdk_test.go",
+      "sha256": "de24c877b63eac238808395dd70ff81854557540fb37d7ffc081d36c40e841b2",
+      "disposition": "modeled",
+      "reason": "Starts the server with a closed output pipe, and closes both pipes of a running server. The SDK profile must go in both cases.",
+      "models": [
+        {
+          "id": "SSMSecureString",
+          "properties": [
+            "PrivateStartup",
+            "OriginalKey",
+            "PrivateEndpoint",
+            "SealedStorage",
+            "MaskedOverview",
+            "DefaultRead",
+            "AuthorizedPlaintext",
+            "CurrentSelection",
+            "EditablePlaintext"
+          ],
+          "limits": "Symbolic sealing, listener admission and read projections only. Excludes AEAD, key and file contents, crash cleanup, IAM parsing, concurrent requests, browser scheduling, SQLite and wire encoding. Native and browser tests cover concrete behavior."
+        },
+        {
+          "id": "CloudFrontViewerRouting",
+          "properties": [
+            "ExplicitOptIn",
+            "CurrentInventory",
+            "ReadOnly",
+            "ExactDistribution",
+            "NoViewerCredentials"
+          ],
+          "limits": "Checks observed inventory, local opt-in and forwarding at discrete reconciliation boundaries. Assumes parsed inputs and classified requests. Excludes XML, TLS, socket scheduling, concurrent in-flight requests, polling delay and origin authorization."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/main.go",
+      "sha256": "2ff69b64b803ca4329d528fde97fd728d541c78217e19b28cf990567038745d7",
+      "disposition": "modeled",
+      "reason": "Prints the start lines with one write before it serves. If that write fails, the start fails and the existing cleanup runs. A closed output or log pipe no longer ends the process by a signal. The shutdown limit is eight seconds instead of five, so that a connection without a request does not make a clean stop fail. The Compute Optimizer line is one of the start lines now. The other lines, the token display rule, routes and authority are unchanged.",
+      "models": [
+        {
+          "id": "StartupTokenVisibility",
+          "properties": [
+            "FileIdentityFrozen",
+            "CreatedFilePrivate",
+            "HistoryVisibility",
+            "InvalidFileNeverEmits"
+          ],
+          "limits": "Finite safety only; abstract validated file state and terminal context, not OS permissions/syscalls/randomness/crash-write atomicity, build freshness, process shutdown, liveness or Go refinement. One fixed file path; manual deletion/path changes/rotation are outside the model. Darwin/Windows helpers are not claimed executed by Linux PTY tests."
+        },
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        },
+        {
+          "id": "SSMSecureString",
+          "properties": [
+            "PrivateStartup",
+            "OriginalKey",
+            "PrivateEndpoint",
+            "SealedStorage",
+            "MaskedOverview",
+            "DefaultRead",
+            "AuthorizedPlaintext",
+            "CurrentSelection",
+            "EditablePlaintext"
+          ],
+          "limits": "Symbolic sealing, listener admission and read projections only. Excludes AEAD, key and file contents, crash cleanup, IAM parsing, concurrent requests, browser scheduling, SQLite and wire encoding. Native and browser tests cover concrete behavior."
+        },
+        {
+          "id": "CloudFrontViewerRouting",
+          "properties": [
+            "ExplicitOptIn",
+            "CurrentInventory",
+            "ReadOnly",
+            "ExactDistribution",
+            "NoViewerCredentials"
+          ],
+          "limits": "Checks observed inventory, local opt-in and forwarding at discrete reconciliation boundaries. Assumes parsed inputs and classified requests. Excludes XML, TLS, socket scheduling, concurrent in-flight requests, polling delay and origin authorization."
+        }
+      ]
+    },
+    {
+      "path": "cmd/simulator/main_test.go",
+      "sha256": "0ec18b9d26bbca36df3f87d08497b7c44d09c053415f73fd17052ed16e6ee8c9",
+      "disposition": "modeled",
+      "reason": "Stops a server that has a connection without a request, and one with a request that does not end.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        }
+      ]
+    },
+    {
+      "path": "docs/aws-service-routing.md",
+      "sha256": "ded46a50a981927dac4261dbeb953575c30156fb6c32e334a5717960acb73a63",
+      "disposition": "documentation",
+      "reason": "Says that a start without a reader of its output removes the profile, and when a stop leaves it.",
       "models": []
     }
   ]
