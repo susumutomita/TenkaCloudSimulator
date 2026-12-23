@@ -271,7 +271,9 @@ with inline policies on a service role when IAM is also native. The policy
 does not install or run the Lambda Insights extension.
 
 Each guide lists the supported operations and limits. An API does not imply a
-console, CloudFormation adapter or Challenge integration.
+console, CloudFormation adapter or Challenge integration. When a client
+disconnects before a write to an AWS catalog service commits, the change is
+normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
 
 - **Storage and data:** [S3](docs/s3.md) ([multipart](docs/s3-multipart.md)),
   [DynamoDB](docs/dynamodb.md), [Parameter Store](docs/ssm-parameters.md).

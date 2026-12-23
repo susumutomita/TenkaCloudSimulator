@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "75fd5f20acea01add8b54aadce6f182e5c26cecf",
+  "base_sha": "f167e13115fb5b4b8eedff2e2455d5a88cbe85d3",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "b004e049fa2d62d7a7c1d88c9dc25475da4291ee9776f6f1c4825b8c9fd85688",
+      "sha256": "58403635aa249fc2d1cdb33a563db2e6f1fec2fb9a9bdbb8e88fb096874e6646",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -25,14 +25,14 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "a19956de0afb2aec500fb26854ced4af5fab792be05c1f23c7b845b78dae0411",
+      "sha256": "c176049d42516b348a27cb6d5b6dff8d350015cbbcc5ffbc3178d748d2932458",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "0c6993fa47b6fcb352445713733c12d6b491f6d68a024bdcd7620655792bbc91",
+      "sha256": "1ecb6e199279fbf12b3826747f197bcee3625077a477e880db5cd407ec15d1e8",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scope of their models.",
       "models": []
