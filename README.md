@@ -536,7 +536,9 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   rejects schedule settings; a `Scheduled` definition requires a nonblank
   schedule expression. `StartFlow` runs an `OnDemand` flow once, between two
   local S3 buckets, and `DescribeFlowExecutionRecords` lists its runs; there is
-  no scheduler, connector profile or other transfer. [AppFlow](docs/aws-appflow.md)
+  no scheduler or other transfer. Connector profiles store configuration only:
+  credentials are checked and discarded, nothing connects, and no flow can use
+  a profile. [AppFlow](docs/aws-appflow.md)
   AWS IoT FleetWise stores signal catalogs, vehicle models, decoder manifests,
   vehicles with their AWS IoT things, fleets and campaigns, and checks each
   against the others; campaigns move between approval, running and suspended,
