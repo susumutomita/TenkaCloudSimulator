@@ -1,0 +1,416 @@
+package aws
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	settingKeyFile    = "settings.key"
+	settingKeyMark    = "TCSIM-SETTINGS-KEY-1\x00"
+	settingSuffix     = ".setting"
+	settingFileLimit  = 1 << 20
+	settingWait       = 20 * time.Second // for the settings at the start
+	settingCall       = 10 * time.Second
+	settingRetry      = time.Second
+	settingRounds     = 5 // for an emulator that answers with its own fault
+	shieldTarget      = "AWSShield_20160616."
+	shieldRegion      = "us-east-1" // Shield is a global service.
+	defaultSSMKeyName = "alias/aws/ssm"
+)
+
+// setting is one thing that somebody sets once in an AWS account.
+type setting struct {
+	Service string
+	Region  string
+	Name    string `json:",omitempty"`
+	// Parameter is the input that creates a Systems Manager parameter.
+	Parameter map[string]any `json:",omitempty"`
+}
+
+func (s setting) id() string {
+	digest := sha256.Sum256([]byte(s.Service + "\x00" + s.Region + "\x00" + s.Name))
+	return hex.EncodeToString(digest[:])
+}
+
+// named reports whether a request means this parameter by its name or its ARN.
+func (s setting) named(name string) bool {
+	return name == s.Name || strings.HasSuffix(name, ":parameter/"+strings.TrimPrefix(s.Name, "/"))
+}
+
+// String leaves the value out, so that no message can show it.
+func (s setting) String() string {
+	if s.Service == "shield" {
+		return "the Shield Advanced subscription"
+	}
+	return fmt.Sprintf("the parameter %q in %s", s.Name, s.Region)
+}
+
+// settingFiles holds each setting in an encrypted file. The key is in the same
+// private directory. It protects a copy of the files without the key.
+type settingFiles struct {
+	root   *os.Root
+	sealer cipher.AEAD
+}
+
+func openSettingFiles(support *os.Root) (*settingFiles, error) {
+	key, err := settingKey(support)
+	if err != nil {
+		return nil, err
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	sealer, err := cipher.NewGCMWithRandomNonce(block)
+	if err != nil {
+		return nil, err
+	}
+	root, err := subdirectory(support, "settings")
+	if err != nil {
+		return nil, err
+	}
+	return &settingFiles{root, sealer}, nil
+}
+
+func settingKey(root *os.Root) ([]byte, error) {
+	const size = len(settingKeyMark) + 32
+	data, err := root.ReadFile(settingKeyFile)
+	if errors.Is(err, os.ErrNotExist) {
+		data = make([]byte, size)
+		copy(data, settingKeyMark)
+		_, _ = rand.Read(data[len(settingKeyMark):])
+		if err := replaceFile(root, settingKeyFile, data); err != nil {
+			return nil, fmt.Errorf("--aws-support-dir: %w", err)
+		}
+	} else if err != nil {
+		return nil, fmt.Errorf("--aws-support-dir: %w", err)
+	}
+	if len(data) != size || !strings.HasPrefix(string(data), settingKeyMark) {
+		return nil, errors.New("--aws-support-dir has a damaged " + settingKeyFile)
+	}
+	return data[len(settingKeyMark):], nil
+}
+
+// replaceFile leaves the old content or the new one, even if the process ends.
+func replaceFile(root *os.Root, name string, data []byte) error {
+	part := name + ".part"
+	if err := root.WriteFile(part, data, 0o600); err != nil {
+		return err
+	}
+	return root.Rename(part, name)
+}
+
+func (f *settingFiles) write(s setting) error {
+	data, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	name := s.id() + settingSuffix
+	return replaceFile(f.root, name, f.sealer.Seal(nil, nil, data, []byte(name)))
+}
+
+func (f *settingFiles) remove(s setting) error {
+	if err := f.root.Remove(s.id() + settingSuffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// read returns every setting. One that it cannot read stops the start: a value
+// that somebody has set must not disappear unnoticed.
+func (f *settingFiles) read() (map[string]setting, error) {
+	directory, err := f.root.Open(".")
+	if err != nil {
+		return nil, err
+	}
+	defer directory.Close()
+	names, err := directory.Readdirnames(-1)
+	if err != nil {
+		return nil, err
+	}
+	settings := map[string]setting{}
+	for _, name := range names {
+		if !strings.HasSuffix(name, settingSuffix) {
+			continue
+		}
+		damaged := fmt.Errorf("--aws-support-dir has a setting that %s does not open: settings/%s. Restore the key, or delete the file and set the value again", settingKeyFile, name)
+		info, err := f.root.Lstat(name)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > settingFileLimit {
+			return nil, damaged
+		}
+		sealed, err := f.root.ReadFile(name)
+		if err != nil {
+			return nil, damaged
+		}
+		data, err := f.sealer.Open(nil, nil, sealed, []byte(name))
+		var s setting
+		if err != nil || json.Unmarshal(data, &s) != nil || s.id()+settingSuffix != name {
+			return nil, damaged
+		}
+		settings[s.id()] = s
+	}
+	return settings, nil
+}
+
+// keptSettings gives the AWS Emulator the settings of earlier starts. The
+// emulator loses everything when it ends, but an AWS account does not. It reads
+// each setting back from the emulator after a change, so that what it keeps is
+// what the emulator accepted.
+type keptSettings struct {
+	emulator *localEmulator
+	files    *settingFiles
+	stop     context.CancelFunc
+	restored chan struct{} // closed when the emulator has the settings
+	workers  sync.WaitGroup
+
+	mu   sync.Mutex // held while a setting is read and written
+	kept map[string]setting
+}
+
+// keepSettings returns the settings of earlier starts to the AWS Emulator and
+// keeps the ones that the operator adds.
+func (r *ServiceRoutes) keepSettings(support *Support) error {
+	kept, err := support.settings.read()
+	if err != nil {
+		return err
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	s := &keptSettings{emulator: r.emulator, files: support.settings, stop: stop, restored: make(chan struct{}), kept: kept}
+	r.settings = s
+	// A policy can have given a service to Tenka since the last start.
+	pending := slices.SortedFunc(func(yield func(setting) bool) {
+		for _, one := range kept {
+			if r.delegated(one.Service) && !yield(one) {
+				return
+			}
+		}
+	}, func(a, b setting) int { return cmp.Compare(a.id(), b.id()) })
+	s.workers.Go(func() { s.restore(ctx, pending) })
+	return nil
+}
+
+func (k *keptSettings) close() {
+	if k != nil {
+		k.stop()
+		k.workers.Wait()
+	}
+}
+
+func (k *keptSettings) restore(ctx context.Context, pending []setting) {
+	defer close(k.restored)
+	for round := 1; ; round++ {
+		pending = slices.DeleteFunc(pending, func(s setting) bool {
+			err := k.add(ctx, s)
+			var refused emulatorFailure
+			if errors.As(err, &refused) && (refused.code != "InternalServerError" || round == settingRounds) {
+				log.Printf("the AWS Emulator does not take %v of an earlier start: %v", s, publicFailure(err))
+				return true
+			}
+			return err == nil
+		})
+		if len(pending) == 0 {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(settingRetry):
+		}
+	}
+}
+
+// add creates one setting unless the emulator already has it. What is there is
+// newer than the copy: only the simulator has started again.
+func (k *keptSettings) add(ctx context.Context, s setting) error {
+	ctx, cancel := context.WithTimeout(ctx, settingCall)
+	defer cancel()
+	operation, input := shieldTarget+"CreateSubscription", map[string]any{}
+	if s.Service == "ssm" {
+		operation, input = "PutParameter", s.Parameter
+	}
+	err := k.emulator.jsonCall(ctx, s.Region, s.Service, cognitoMedia, operation, input, nil)
+	var refused emulatorFailure
+	if !errors.As(err, &refused) || refused.code != "ParameterAlreadyExists" && refused.code != "ResourceAlreadyExistsException" {
+		return err
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.update(ctx, s)
+	return nil
+}
+
+// wait gives a request the settings of earlier starts. If the emulator does not
+// answer, the request itself tells it.
+func (k *keptSettings) wait(ctx context.Context) {
+	if k == nil {
+		return
+	}
+	limit := time.NewTimer(settingWait)
+	defer limit.Stop()
+	select {
+	case <-k.restored:
+	case <-limit.C:
+	case <-ctx.Done():
+	}
+}
+
+var settingChanges = map[string][]string{
+	"ssm":    {routeTargets["ssm"] + "PutParameter", routeTargets["ssm"] + "DeleteParameter", routeTargets["ssm"] + "DeleteParameters", routeTargets["ssm"] + "AddTagsToResource", routeTargets["ssm"] + "RemoveTagsFromResource"},
+	"shield": {shieldTarget + "CreateSubscription", shieldTarget + "DeleteSubscription"},
+}
+
+// follow keeps what a request has changed in the emulator. The operator adds
+// settings. A role only changes or removes the ones that are already kept: its
+// own parameters come back with the stack or the program that makes them.
+func (k *keptSettings) follow(ctx context.Context, s sdkSignature, target string, status int, body []byte) {
+	if k == nil || status != http.StatusOK || !slices.Contains(settingChanges[s.service], target) {
+		return
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	var input struct {
+		Name, ResourceId string
+		Names            []string
+	}
+	if json.Unmarshal(body, &input) != nil {
+		return
+	}
+	var changed []setting
+	for _, one := range k.kept {
+		if one.Service == s.service && (s.service == "shield" || one.Region == s.region && slices.ContainsFunc(append(input.Names, input.Name, input.ResourceId), one.named)) {
+			changed = append(changed, one)
+		}
+	}
+	if s.key == "TCSIMOPERATOR" && len(changed) == 0 {
+		switch {
+		case s.service == "shield":
+			changed = []setting{{Service: "shield", Region: shieldRegion}}
+		case strings.HasSuffix(target, ".PutParameter"):
+			changed = []setting{{Service: "ssm", Region: s.region, Name: input.Name}}
+		}
+	}
+	for _, one := range changed {
+		wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), settingCall)
+		k.update(wait, one)
+		cancel()
+	}
+}
+
+// update makes the copy of a setting equal to what the emulator has. The caller
+// holds the lock. The setting itself is complete, whatever happens to its copy.
+func (k *keptSettings) update(ctx context.Context, s setting) {
+	if err := k.readBack(ctx, s); err != nil {
+		log.Printf("the next start will not have the change to %v: %v", s, publicFailure(err))
+	}
+}
+
+func (k *keptSettings) readBack(ctx context.Context, s setting) error {
+	present := true
+	var err error
+	if s.Service == "shield" {
+		var state struct{ SubscriptionState string }
+		err = k.emulator.jsonCall(ctx, s.Region, s.Service, cognitoMedia, shieldTarget+"GetSubscriptionState", map[string]any{}, &state)
+		present = state.SubscriptionState == "ACTIVE"
+	} else {
+		s, present, err = k.emulator.keptParameter(ctx, s)
+	}
+	if err != nil {
+		return err
+	}
+	if present {
+		if err := k.files.write(s); err != nil {
+			return err
+		}
+		k.kept[s.id()] = s
+		return nil
+	}
+	if err := k.files.remove(s); err != nil {
+		return err
+	}
+	delete(k.kept, s.id())
+	return nil
+}
+
+// publicFailure leaves the emulator's message out, which can repeat a value.
+func publicFailure(err error) error {
+	var refused emulatorFailure
+	if errors.As(err, &refused) {
+		return fmt.Errorf("the AWS Emulator answered %s with %s", refused.operation, cmp.Or(refused.code, "an error"))
+	}
+	return err
+}
+
+// keptParameter returns the input that creates a parameter as it is now.
+func (e *localEmulator) keptParameter(ctx context.Context, s setting) (_ setting, present bool, err error) {
+	call := func(operation string, input map[string]any, output any) error {
+		return e.jsonCall(ctx, s.Region, "ssm", cognitoMedia, operation, input, output)
+	}
+	var value struct {
+		Parameter struct{ Name, Type, Value string }
+	}
+	err = call("GetParameter", map[string]any{"Name": s.Name, "WithDecryption": true}, &value)
+	var refused emulatorFailure
+	if errors.As(err, &refused) && refused.code == "ParameterNotFound" {
+		return s, false, nil
+	}
+	if err != nil {
+		return s, false, err
+	}
+	s.Name = value.Parameter.Name // The request can have an ARN.
+	var described struct {
+		Parameters []struct {
+			KeyId, Description, AllowedPattern, Tier, DataType string
+			Policies                                           []struct{ PolicyText string }
+		}
+	}
+	filter := []map[string]any{{"Key": "Name", "Option": "Equals", "Values": []string{s.Name}}}
+	if err := call("DescribeParameters", map[string]any{"ParameterFilters": filter}, &described); err != nil {
+		return s, false, err
+	}
+	var tags struct{ TagList []map[string]string }
+	if err := call("ListTagsForResource", map[string]any{"ResourceType": "Parameter", "ResourceId": s.Name}, &tags); err != nil {
+		return s, false, err
+	}
+	if len(described.Parameters) != 1 || s.Name == "" || value.Parameter.Value == "" {
+		return s, false, errors.New("the AWS Emulator does not describe it")
+	}
+	about := described.Parameters[0]
+	if about.KeyId != "" && about.KeyId != defaultSSMKeyName {
+		log.Printf("the next start will not have %v: its KMS key ends with the AWS Emulator", s)
+		return s, false, nil
+	}
+	s.Parameter = map[string]any{"Name": s.Name, "Type": value.Parameter.Type, "Value": value.Parameter.Value}
+	for member, text := range map[string]string{"Description": about.Description, "AllowedPattern": about.AllowedPattern, "Tier": about.Tier, "DataType": about.DataType} {
+		if text != "" {
+			s.Parameter[member] = text
+		}
+	}
+	if len(about.Policies) != 0 {
+		var policies [][]byte
+		for _, policy := range about.Policies {
+			policies = append(policies, []byte(policy.PolicyText))
+		}
+		s.Parameter["Policies"] = "[" + string(bytes.Join(policies, []byte(","))) + "]"
+	}
+	if len(tags.TagList) != 0 {
+		s.Parameter["Tags"] = tags.TagList
+	}
+	return s, true, nil
+}

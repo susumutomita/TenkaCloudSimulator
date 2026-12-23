@@ -37,7 +37,7 @@ permit (principal == Emulator::"tenka", action == Action::"provision", resource 
 		args    []string
 		message string
 	}{
-		"print without policy": {[]string{"--print-aws-delegation"}, "requires --aws-delegation-policy"},
+		"print the routes":     {[]string{"--print-aws-delegation", "--aws-route", "s3=tenka"}, "cannot be combined"},
 		"both forms":           {[]string{"--aws-delegation-policy", writePolicy(t, native), "--aws-route", "s3=tenka"}, "cannot be combined"},
 		"empty name":           {[]string{"--aws-delegation-policy=", "--aws-route", "s3=tenka"}, "expected one policy file"},
 		"emptied name":         {[]string{"--aws-delegation-policy", writePolicy(t, native), "--aws-delegation-policy="}, "expected one policy file"},

@@ -5,9 +5,12 @@ import (
 	"bytes"
 	_ "embed"
 	"fmt"
+	"io"
 	"regexp"
 	"slices"
 )
+
+const typingLimit = 1 << 20
 
 // The emulator runs Python functions in an interpreter that cannot load native
 // modules. pydantic needs one, and Powertools for AWS needs pydantic to
@@ -23,26 +26,32 @@ var pydanticCore []byte
 var pythonCompat []byte
 
 var (
-	nativePydantic  = regexp.MustCompile(`^((?:.*/)?)pydantic_core/_pydantic_core\.(?:[^/]*\.)?so$`)
-	pydanticRelease = regexp.MustCompile(`^((?:.*/)?)pydantic_core-([^/]*)\.dist-info/`)
+	nativePydantic   = regexp.MustCompile(`^((?:.*/)?)pydantic_core/_pydantic_core\.(?:[^/]*\.)?so$`)
+	pydanticRelease  = regexp.MustCompile(`^((?:.*/)?)pydantic_core-([^/]*)\.dist-info/`)
+	typingExtensions = regexp.MustCompile(`^(?:.*/)?typing_extensions\.py$`)
+	// The emulator tells the version of the runtime, but its typing module is
+	// that of a later one. Its type variables have defaults and are read-only.
+	typingDefaults  = regexp.MustCompile(`(?m)^_PEP_696_IMPLEMENTED = sys\.version_info >= \(3, 13, 0, "beta"\)$`)
 	pydanticVersion = string(regexp.MustCompile(`(?m)^__version__ = "(.*)"$`).FindSubmatch(pydanticCore)[1])
 )
 
 // PortablePydantic replaces the native module of pydantic_core in a layer
-// archive with one written in Python. Other archives come back unchanged. A
-// layer can hold a package directory for each version of Python.
+// archive with one written in Python, and lets typing_extensions use the type
+// variables that the emulator has in every runtime. Other archives come back
+// unchanged. A layer can hold a package directory for each version of Python.
 func PortablePydantic(archive []byte) ([]byte, error) {
 	reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
 	if err != nil {
 		return nil, err
 	}
-	releases, written := map[string][]string{}, map[string]bool{}
+	releases, written, typed := map[string][]string{}, map[string]bool{}, false
 	for _, file := range reader.File {
 		if release := pydanticRelease.FindStringSubmatch(file.Name); release != nil && !slices.Contains(releases[release[1]], release[2]) {
 			releases[release[1]] = append(releases[release[1]], release[2])
 		}
 	}
 	for _, file := range reader.File {
+		typed = typed || typingExtensions.MatchString(file.Name)
 		native := nativePydantic.FindStringSubmatch(file.Name)
 		if native == nil {
 			continue
@@ -53,7 +62,7 @@ func PortablePydantic(archive []byte) ([]byte, error) {
 		}
 		written[pydanticModule(file.Name)] = false
 	}
-	if len(written) == 0 {
+	if len(written) == 0 && !typed {
 		return archive, nil
 	}
 	var output bytes.Buffer
@@ -65,25 +74,55 @@ func PortablePydantic(archive []byte) ([]byte, error) {
 		if done {
 			continue
 		}
+		content := pydanticCore
 		if !replaced {
-			if err := writer.Copy(file); err != nil {
+			if content, err = laterTyping(file); err != nil {
 				return nil, err
 			}
-			continue
+			if content == nil {
+				if err := writer.Copy(file); err != nil {
+					return nil, err
+				}
+				continue
+			}
 		}
 		target, err := writer.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate})
 		if err != nil {
 			return nil, err
 		}
-		if _, err := target.Write(pydanticCore); err != nil {
+		if _, err := target.Write(content); err != nil {
 			return nil, err
 		}
-		written[name] = true
+		if replaced {
+			written[name] = true
+		}
 	}
 	if err := writer.Close(); err != nil {
 		return nil, err
 	}
 	return output.Bytes(), nil
+}
+
+// laterTyping returns typing_extensions with the type variables of the runtime,
+// or nil for every other file.
+func laterTyping(file *zip.File) ([]byte, error) {
+	if !typingExtensions.MatchString(file.Name) || file.UncompressedSize64 > typingLimit {
+		return nil, nil
+	}
+	reader, err := file.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer reader.Close()
+	content, err := io.ReadAll(reader)
+	if err != nil {
+		return nil, err
+	}
+	changed := typingDefaults.ReplaceAll(content, []byte("$0 or hasattr(typing.TypeVar, \"has_default\")"))
+	if bytes.Equal(changed, content) {
+		return nil, nil
+	}
+	return changed, nil
 }
 
 // pydanticModule returns the name of the module in Python that takes the place

@@ -1,0 +1,524 @@
+package aws
+
+import (
+	"bytes"
+	"encoding/json"
+	"encoding/pem"
+	"io"
+	"log"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// tideAccount is an AWS Emulator with parameters and a Shield subscription.
+type tideAccount struct {
+	t          *testing.T
+	server     *httptest.Server
+	mu         sync.Mutex
+	parameters map[string]map[string]any // by Region and name
+	subscribed bool
+	calls      []string
+	refuse     map[string]string // operation to error code
+}
+
+func newTideAccount(t *testing.T) *tideAccount {
+	a := &tideAccount{t: t, parameters: map[string]map[string]any{}, refuse: map[string]string{}}
+	a.server = httptest.NewTLSServer(a)
+	t.Cleanup(a.server.Close)
+	return a
+}
+
+func (a *tideAccount) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	_, operation, _ := strings.Cut(r.Header.Get("X-Amz-Target"), ".")
+	_, scope, _ := strings.Cut(r.Header.Get("Authorization"), "Credential=")
+	region := strings.Split(scope, "/")[2]
+	a.calls = append(a.calls, operation)
+	fail := func(code string) {
+		w.WriteHeader(http.StatusBadRequest)
+		// A service can repeat the input.
+		_ = json.NewEncoder(w).Encode(map[string]string{"__type": "com.amazonaws#" + code, "message": "refused spring-tide"})
+	}
+	if code := a.refuse[operation]; code != "" {
+		fail(code)
+		return
+	}
+	var input map[string]any
+	_ = json.NewDecoder(r.Body).Decode(&input)
+	name, _ := input["Name"].(string)
+	name = name[strings.LastIndex(name, ":parameter")+1:]
+	name = strings.TrimPrefix(name, "parameter")
+	present := a.parameters[region+name]
+	answer := func(value any) { _ = json.NewEncoder(w).Encode(value) }
+	switch operation {
+	case "PutParameter":
+		if present != nil && input["Overwrite"] != true {
+			fail("ParameterAlreadyExists")
+			return
+		}
+		input["Name"] = name
+		delete(input, "Overwrite")
+		stored := map[string]any{"Tier": "Standard", "DataType": "text"}
+		maps.Copy(stored, present)
+		maps.Copy(stored, input)
+		if stored["Type"] == "SecureString" && stored["KeyId"] == nil {
+			stored["KeyId"] = "alias/aws/ssm"
+		}
+		a.parameters[region+name] = stored
+		answer(map[string]any{"Version": 1})
+	case "GetParameter":
+		if present == nil {
+			fail("ParameterNotFound")
+			return
+		}
+		answer(map[string]any{"Parameter": present})
+	case "DescribeParameters":
+		name := input["ParameterFilters"].([]any)[0].(map[string]any)["Values"].([]any)[0].(string)
+		about := maps.Clone(a.parameters[region+name])
+		if policies, ok := about["Policies"].(string); ok {
+			about["Policies"] = []map[string]string{{"PolicyText": strings.Trim(policies, "[]")}}
+		}
+		answer(map[string]any{"Parameters": []any{about}})
+	case "ListTagsForResource":
+		answer(map[string]any{"TagList": a.parameters[region+input["ResourceId"].(string)]["Tags"]})
+	case "DeleteParameter":
+		delete(a.parameters, region+name)
+		answer(map[string]any{})
+	case "GetSubscriptionState":
+		answer(map[string]string{"SubscriptionState": map[bool]string{true: "ACTIVE", false: "INACTIVE"}[a.subscribed]})
+	case "CreateSubscription":
+		if a.subscribed {
+			fail("ResourceAlreadyExistsException")
+			return
+		}
+		a.subscribed = true
+		answer(map[string]any{})
+	case "DeleteSubscription":
+		a.subscribed = false
+		answer(map[string]any{})
+	default:
+		a.t.Errorf("unexpected operation %q", operation)
+	}
+}
+
+func (a *tideAccount) count(operation string) (n int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, call := range a.calls {
+		if call == operation {
+			n++
+		}
+	}
+	return n
+}
+
+// start is one start of the simulator with its directory.
+func (a *tideAccount) start(directory string) (*ServiceRoutes, func(caller, service, region, operation string, input any) int) {
+	a.t.Helper()
+	support, err := OpenSupport(directory)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	routes := &ServiceRoutes{external: map[string]bool{"ssm": true}, others: true,
+		emulator: &localEmulator{host: a.server.Listener.Addr().String(), key: "EmulatorOperator", secret: "operator-secret", transport: a.server.Client().Transport.(*http.Transport).Clone()}}
+	if err := routes.UseSupport(support); err != nil {
+		a.t.Fatal(err)
+	}
+	a.t.Cleanup(func() { routes.Close(); support.Close() })
+	return routes, func(caller, service, region, operation string, input any) int {
+		a.t.Helper()
+		body, err := json.Marshal(input)
+		if err != nil {
+			a.t.Fatal(err)
+		}
+		r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+		r.Header.Set("X-Amz-Target", routeTargets[service]+operation)
+		if service == "shield" {
+			r.Header.Set("X-Amz-Target", shieldTarget+operation)
+		}
+		w := httptest.NewRecorder()
+		routes.finish(w, r, sdkSignature{key: caller, service: service, region: region}, roleGrant{}, body, func() (*http.Response, error) {
+			return routes.emulator.invoke(r.Context(), region, service, http.MethodPost, "/", cognitoMedia, r.Header.Get("X-Amz-Target"), body)
+		})
+		return w.Code
+	}
+}
+
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var output bytes.Buffer
+	log.SetOutput(&output)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	return &output
+}
+
+func TestSettingsReachTheNextEmulator(t *testing.T) {
+	output := captureLog(t)
+	directory := filepath.Join(t.TempDir(), "support")
+	first := newTideAccount(t)
+	routes, call := first.start(directory)
+	const operator = "TCSIMOPERATOR"
+	secret := map[string]any{"Name": "/tide/key", "Type": "SecureString", "Value": "spring-tide", "Description": "key of the tide service", "Tags": []map[string]string{{"Key": "team", "Value": "harbor"}}}
+	policy := `{"Type":"Expiration","Version":"1.0","Attributes":{"Timestamp":"2099-01-01T00:00:00.000Z"}}`
+	for _, step := range []struct {
+		caller, service, region, operation string
+		input                              map[string]any
+	}{
+		{operator, "ssm", "us-east-1", "PutParameter", secret},
+		{operator, "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Value": "neap-tide", "Overwrite": true}},
+		{operator, "ssm", "eu-west-1", "PutParameter", map[string]any{"Name": "arn:aws:ssm:eu-west-1:000000000000:parameter/tide/url", "Type": "String", "Value": "https://tides.example.test", "AllowedPattern": "^https:", "Policies": "[" + policy + "]"}},
+		{operator, "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/old", "Type": "String", "Value": "x"}},
+		{operator, "ssm", "us-east-1", "DeleteParameter", map[string]any{"Name": "/tide/old"}},
+		{operator, "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/kms", "Type": "SecureString", "Value": "spring-tide", "KeyId": "alias/harbor"}},
+		{operator, "shield", "us-east-1", "CreateSubscription", nil},
+		// A role keeps nothing, but what it changes must not come back.
+		{"ASIAHARBOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/own", "Type": "String", "Value": "x"}},
+		{"ASIAHARBOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Value": "ebb-tide", "Overwrite": true}},
+	} {
+		if code := call(step.caller, step.service, step.region, step.operation, step.input); code != http.StatusOK {
+			t.Fatalf("%s: HTTP %d", step.operation, code)
+		}
+	}
+	if code := call(operator, "ssm", "us-east-1", "PutParameter", secret); code != http.StatusBadRequest {
+		t.Errorf("the emulator's error became HTTP %d", code)
+	}
+	routes.Close()
+	if text := output.String(); strings.Count(text, "\n") != 1 || !strings.Contains(text, `the next start will not have the parameter "/tide/kms" in us-east-1: its KMS key ends`) {
+		t.Errorf("log: %s", text)
+	}
+	// Nothing on the disk shows a value or a name.
+	err := filepath.WalkDir(directory, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil || info.Mode().Perm()&0o077 != 0 {
+			t.Errorf("%s: %v %v", path, info.Mode(), err)
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		for _, text := range []string{"tide", "SecureString"} {
+			if bytes.Contains(data, []byte(text)) {
+				t.Errorf("%s shows %q", path, text)
+			}
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	second := newTideAccount(t)
+	routes, call = second.start(directory)
+	if code := call(operator, "ssm", "us-east-1", "GetParameter", map[string]any{"Name": "/tide/none"}); code != http.StatusBadRequest {
+		t.Errorf("a parameter that nobody set: HTTP %d", code)
+	}
+	// The first answer already sees every setting.
+	want := map[string]map[string]any{
+		"us-east-1/tide/key": {"Name": "/tide/key", "Type": "SecureString", "Value": "ebb-tide", "Description": "key of the tide service", "KeyId": "alias/aws/ssm", "Tier": "Standard", "DataType": "text", "Tags": []any{map[string]any{"Key": "team", "Value": "harbor"}}},
+		"eu-west-1/tide/url": {"Name": "/tide/url", "Type": "String", "Value": "https://tides.example.test", "AllowedPattern": "^https:", "Policies": "[" + policy + "]", "Tier": "Standard", "DataType": "text"},
+	}
+	got, _ := json.Marshal(second.parameters)
+	if expected, _ := json.Marshal(want); !bytes.Equal(got, expected) || !second.subscribed {
+		t.Errorf("parameters: %s, subscribed: %t", got, second.subscribed)
+	}
+	// Only the simulator starts again. The emulator has a newer value.
+	second.mu.Lock()
+	second.parameters["us-east-1/tide/key"]["Value"] = "slack-tide"
+	second.mu.Unlock()
+	if call(operator, "shield", "us-east-1", "DeleteSubscription", nil) != http.StatusOK {
+		t.Error("the subscription stays")
+	}
+	routes.Close()
+	routes, _ = second.start(directory)
+	routes.settings.wait(t.Context())
+	routes.Close()
+	third := newTideAccount(t)
+	routes, _ = third.start(directory)
+	routes.settings.wait(t.Context())
+	if third.parameters["us-east-1/tide/key"]["Value"] != "slack-tide" || len(third.parameters) != 2 || third.subscribed {
+		t.Errorf("third emulator: %v %t", third.parameters, third.subscribed)
+	}
+}
+
+func TestSettingsThatTheEmulatorRefuses(t *testing.T) {
+	output := captureLog(t)
+	directory := t.TempDir()
+	if err := os.Chmod(directory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	account.refuse["DescribeParameters"] = "AccessDeniedException"
+	put := map[string]any{"Name": "/tide/key", "Type": "String", "Value": "spring-tide"}
+	if code := call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", put); code != http.StatusOK {
+		t.Errorf("HTTP %d for a value that the emulator took", code)
+	}
+	delete(account.refuse, "DescribeParameters")
+	put["Overwrite"] = true
+	call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", put)
+	routes.Close()
+	next := newTideAccount(t)
+	next.refuse["PutParameter"] = "ParameterLimitExceeded"
+	routes, _ = next.start(directory)
+	routes.settings.wait(t.Context())
+	if len(next.parameters) != 0 || next.count("PutParameter") != 1 {
+		t.Errorf("parameters %v after %d calls", next.parameters, next.count("PutParameter"))
+	}
+	text := output.String()
+	for _, want := range []string{
+		`the next start will not have the change to the parameter "/tide/key" in us-east-1: the AWS Emulator answered DescribeParameters with AccessDeniedException`,
+		`the AWS Emulator does not take the parameter "/tide/key" in us-east-1 of an earlier start: the AWS Emulator answered PutParameter with ParameterLimitExceeded`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in %s", want, text)
+		}
+	}
+	if strings.Contains(text, "spring-tide") {
+		t.Error("the log shows a value")
+	}
+}
+
+func TestSettingsWaitForTheEmulator(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "support")
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	call("TCSIMOPERATOR", "shield", "us-east-1", "CreateSubscription", nil)
+	routes.Close()
+	account.subscribed = false
+	account.refuse["CreateSubscription"] = "InternalServerError"
+	routes, _ = account.start(directory)
+	for deadline := time.Now().Add(5 * time.Second); account.count("CreateSubscription") < 2 && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+	}
+	account.mu.Lock()
+	delete(account.refuse, "CreateSubscription")
+	account.mu.Unlock()
+	if routes.settings.wait(t.Context()); !account.subscribed {
+		t.Error("the subscription is missing after the emulator recovered")
+	}
+}
+
+func TestSupportDirectoryIsPrivateAndReadable(t *testing.T) {
+	if _, err := OpenSupport("support"); err == nil || !strings.Contains(err.Error(), "absolute path") {
+		t.Error(err)
+	}
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenSupport(file); err == nil {
+		t.Error("a file was accepted")
+	}
+	open := t.TempDir()
+	if err := os.Chmod(open, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenSupport(open); err == nil || !strings.Contains(err.Error(), "only its owner") {
+		t.Error(err)
+	}
+	for name, damage := range map[string]func(directory, setting string) error{
+		"a damaged settings.key": func(directory, _ string) error {
+			return os.WriteFile(filepath.Join(directory, settingKeyFile), []byte("short"), 0o600)
+		},
+		"does not open":  func(directory, _ string) error { return os.Remove(filepath.Join(directory, settingKeyFile)) },
+		"does not open:": func(_, setting string) error { return os.WriteFile(setting, []byte("text"), 0o600) },
+		"or delete": func(_, setting string) error {
+			return os.Rename(setting, filepath.Join(filepath.Dir(setting), strings.Repeat("0", 64)+settingSuffix))
+		},
+	} {
+		directory := filepath.Join(t.TempDir(), "support")
+		account := newTideAccount(t)
+		routes, call := account.start(directory)
+		call("TCSIMOPERATOR", "shield", "us-east-1", "CreateSubscription", nil)
+		routes.Close()
+		settings, err := filepath.Glob(filepath.Join(directory, "settings", "*"+settingSuffix))
+		if err != nil || len(settings) != 1 {
+			t.Fatal(settings, err)
+		}
+		if err := damage(directory, settings[0]); err != nil {
+			t.Fatal(err)
+		}
+		support, err := OpenSupport(directory)
+		if err == nil {
+			err = (&ServiceRoutes{emulator: routes.emulator, others: true}).UseSupport(support)
+			support.Close()
+		}
+		if err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	support, err := OpenSupport(filepath.Join(t.TempDir(), "support"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer support.Close()
+	var none *ServiceRoutes
+	if err := none.UseSupport(support); err == nil || !strings.Contains(err.Error(), "--aws-emulator-dir") {
+		t.Error(err)
+	}
+}
+
+func TestSupportBuildsAnImageOnce(t *testing.T) {
+	directory := t.TempDir()
+	engine := filepath.Join(directory, "engine")
+	script := `#!/bin/sh
+cd '` + directory + `'
+case "$1" in
+image) [ -e "built-$(echo "$5" | tr / _)" ] && echo ` + fakeImageID + ` && exit; exit 1 ;;
+build) echo "$*" >> calls; cat > dockerfile; [ -e broken ] && echo "no space left" >&2 && exit 1; : > "built-$(echo "$5" | tr / _)" ;;
+esac
+`
+	if err := os.WriteFile(engine, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var support *Support
+	var progress bytes.Buffer
+	build := support.BuildImages(t.Context(), &progress)
+	routed := &ServiceRoutes{external: map[string]bool{"codebuild": false, "ecr": true}, emulator: &localEmulator{}, roles: &emulatorRoleGrants{}, provisioner: &stackProvisioner{types: []string{"AWS::Lambda::Function"}}}
+	broken := filepath.Join(directory, "broken")
+	if err := os.WriteFile(broken, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewContainerBuilds(BuildOptions{Engine: engine, Build: build}, routed); err == nil || !strings.Contains(err.Error(), "no space left") {
+		t.Errorf("a failed build: %v", err)
+	}
+	if _, err := NewFunctionContainers(FunctionOptions{Engine: engine, Build: build}, routed); err == nil || !strings.Contains(err.Error(), "no space left") {
+		t.Errorf("a failed build: %v", err)
+	}
+	if err := os.Remove(broken); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		builds, err := NewContainerBuilds(BuildOptions{Engine: engine, Build: build}, routed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if builds.image("aws/codebuild/standard:7.0") != fakeImageID || builds.image("other/image:1") != "" {
+			t.Errorf("images: %v", builds.images)
+		}
+	}
+	calls, _ := os.ReadFile(filepath.Join(directory, "calls"))
+	sent, _ := os.ReadFile(filepath.Join(directory, "dockerfile"))
+	lines := strings.Split(strings.TrimSpace(string(calls)), "\n")
+	if len(lines) != 3 || !strings.HasPrefix(lines[2], "build --target build --tag tenkacloud-simulator/aws-build:") || !strings.HasSuffix(lines[2], " -") || !bytes.Equal(sent, supportImages) {
+		t.Errorf("engine calls: %q", lines)
+	}
+	if strings.Count(progress.String(), "Building the container image") != 3 {
+		t.Errorf("progress: %s", progress.String())
+	}
+	for _, target := range []string{buildImageTarget, agentImageTarget} {
+		if !bytes.Contains(supportImages, []byte(" AS "+target+"\n")) {
+			t.Errorf("the Dockerfile has no target %s", target)
+		}
+	}
+	for line := range strings.Lines(string(supportImages)) {
+		if strings.HasPrefix(line, "FROM ") && !strings.Contains(line, "@sha256:") {
+			t.Errorf("the image can change: %s", line)
+		}
+	}
+}
+
+// entraRun writes what entra-graph serve writes.
+func entraRun(t *testing.T, directory, answer string) *httptest.Server {
+	t.Helper()
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, answer+" "+r.Host+" "+r.URL.RequestURI())
+	}))
+	t.Cleanup(server.Close)
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "ca.pem"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "endpoint"), []byte(server.URL+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return server
+}
+
+func TestEntraDirectoryFollowsEachRun(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "entra")
+	routes := provisioningRoutes(t, newFakeEmulator(t))
+	routes.federation = true
+	if err := routes.SelectFunctionHosts([]string{"login.microsoftonline.com=direct"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := routes.UseEntraDirectory(directory, false); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(routes.metadataCAs, []string{filepath.Join(directory, "ca.pem")}) {
+		t.Errorf("metadata CAs: %v", routes.metadataCAs)
+	}
+	if host := routes.provisioner.hosts["login.microsoftonline.com"]; host.transport == hostTransport(routes.entra) {
+		t.Error("the operator's host was replaced")
+	}
+	graph := routes.provisioner.hosts["graph.microsoft.com"]
+	send := func() functionReply {
+		request := functionRequest{Method: http.MethodGet, URL: "https://graph.microsoft.com/v1.0/users?$top=1"}
+		target := httptest.NewRequest(http.MethodGet, request.URL, nil).URL
+		return graph.send(t.Context(), request, target)
+	}
+	if reply := send(); reply.Status != 0 || !strings.Contains(reply.Detail, "the local Entra directory is not running") {
+		t.Errorf("without Entra: %+v", reply)
+	}
+	builds := &ContainerBuilds{routes: routes, hosts: map[string]buildHostTarget{"graph.microsoft.com": {address: "graph.microsoft.com"}}}
+	proxy, err := builds.hostProxy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"first", "second"} {
+		server := entraRun(t, directory, name)
+		want := name + " " + server.Listener.Addr().String() + " /v1.0/users?$top=1"
+		if reply := send(); reply.Status != http.StatusOK || string(reply.Body) != want {
+			t.Errorf("function: %+v, want %s", reply, want)
+		}
+		w := httptest.NewRecorder()
+		proxy.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://graph.microsoft.com/v1.0/users?$top=1", nil))
+		if w.Code != http.StatusOK || w.Body.String() != want {
+			t.Errorf("build: %d %s, want %s", w.Code, w.Body, want)
+		}
+	}
+	// The address must be on this machine.
+	if err := os.WriteFile(filepath.Join(directory, "endpoint"), []byte("https://graph.microsoft.com\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if reply := send(); reply.Status != 0 || !strings.Contains(reply.Detail, "no address on 127.0.0.1") {
+		t.Errorf("another address: %+v", reply)
+	}
+	graph.transport.CloseIdleConnections()
+}
+
+func TestEntraDirectoryOptions(t *testing.T) {
+	routes := provisioningRoutes(t, newFakeEmulator(t))
+	if err := routes.UseEntraDirectory("entra", true); err == nil || !strings.Contains(err.Error(), "absolute path") {
+		t.Error(err)
+	}
+	var none *ServiceRoutes
+	if err := none.UseEntraDirectory("/entra", false); err == nil || !strings.Contains(err.Error(), "requires container builds or a policy") {
+		t.Error(err)
+	}
+	engine, _ := fakeEngine(t, "exit 1")
+	routed := &ServiceRoutes{external: map[string]bool{"codebuild": false}, emulator: &localEmulator{}, roles: &emulatorRoleGrants{}}
+	if err := routed.UseEntraDirectory("/entra", true); err != nil {
+		t.Fatal(err)
+	}
+	builds, err := NewContainerBuilds(BuildOptions{Engine: engine, Images: []string{"a=weather:1"}, Hosts: []string{"graph.microsoft.com=https://127.0.0.1:9000,/ca.pem"}}, routed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]buildHostTarget{"graph.microsoft.com": {"127.0.0.1:9000", "/ca.pem"}, "login.microsoftonline.com": {"login.microsoftonline.com", ""}}; !maps.Equal(builds.hosts, want) {
+		t.Errorf("hosts: %v", builds.hosts)
+	}
+}

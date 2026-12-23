@@ -25,6 +25,7 @@ import (
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/browserroute"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/publiclayer"
 )
 
 // A service has one owner unless an explicit, provider-defined operation
@@ -42,6 +43,8 @@ type ServiceRoutes struct {
 	standIns        *standIns  // nil unless conditions
 	provisioner     *stackProvisioner
 	channel         *provisionChannel
+	settings        *keptSettings      // nil without a support directory
+	publicLayers    *publiclayer.Store // likewise
 	restoring       sync.WaitGroup
 	stopRestoring   context.CancelFunc
 	viewers         bool
@@ -50,6 +53,7 @@ type ServiceRoutes struct {
 	signIn          *cognitoidp.FederatedSignIn
 	signInOrigin    string
 	metadataCAs     []string
+	entra           entraDirectory // empty without one
 }
 
 // Groups keep related reads and mutations together. Callers cannot supply
@@ -279,6 +283,9 @@ func (r *ServiceRoutes) Close() {
 	if r != nil && r.stopRestoring != nil {
 		r.stopRestoring()
 		r.restoring.Wait()
+	}
+	if r != nil {
+		r.settings.close()
 	}
 	if r != nil && r.signIn != nil {
 		r.signIn.Close()
@@ -813,12 +820,14 @@ func (h *heldResponse) send() {
 // finish sends a request of the caller to the AWS Emulator and returns its
 // answer. The operator is a caller without limits.
 func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sdkSignature, caller roleGrant, body []byte, send func() (*http.Response, error)) bool {
+	routes.settings.wait(r.Context())
 	resp, err := send()
 	if err != nil {
 		http.Error(w, "Local AWS Emulator unavailable", http.StatusBadGateway)
 		return true
 	}
 	defer resp.Body.Close()
+	routes.settings.follow(r.Context(), s, r.Header.Get("X-Amz-Target"), resp.StatusCode, body)
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 && resp.Header.Get("Location") != "" {
 		http.Error(w, "Local AWS Emulator redirect refused", http.StatusBadGateway)
 		return true

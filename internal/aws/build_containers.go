@@ -36,11 +36,14 @@ type BuildOptions struct {
 	Network string
 	// Hosts holds <host name>=https://127.0.0.1:<port>,<CA file>.
 	Hosts []string
+	// Build prepares an image if Images is empty. It can be nil.
+	Build ImageBuilder
 	// Privileged gives the container of a project in privileged mode control
 	// over the host of the engine.
 	Privileged bool
 }
 
+// buildHostTarget is a local service. Without a CA it is the local Entra.
 type buildHostTarget struct{ address, ca string }
 
 // ContainerBuilds runs CodeBuild builds with a local container engine.
@@ -107,8 +110,22 @@ func NewContainerBuilds(options BuildOptions, routes *ServiceRoutes) (*Container
 		}
 		b.hosts[name] = buildHostTarget{target.Host, ca}
 	}
+	if routes.entra != "" {
+		for _, name := range entraHosts {
+			if b.hosts[name].address == "" {
+				b.hosts[name] = buildHostTarget{address: name}
+			}
+		}
+	}
+	if len(options.Images) == 0 && options.Build != nil {
+		image, err := options.Build(options.Engine, buildImageTarget)
+		if err != nil {
+			return nil, err
+		}
+		options.Images = []string{everyBuildImage + "=" + image}
+	}
 	if len(options.Images) == 0 {
-		return nil, errors.New("--build-engine requires at least one --build-image")
+		return nil, errors.New("--build-engine requires at least one --build-image, or --aws-support-dir to build an image")
 	}
 	for _, option := range options.Images {
 		name, image, _ := strings.Cut(option, "=")
@@ -139,6 +156,13 @@ func localImage(engine, image string) (string, error) {
 		return "", fmt.Errorf("the container engine has no local image %q: %s", image, reason.String())
 	}
 	return id, nil
+}
+
+// image returns the local image for a CodeBuild image that the catalog has
+// admitted.
+func (b *ContainerBuilds) image(name string) string {
+	option, _ := catalog.BuildImageOption(maps.Keys(b.images), name)
+	return b.images[option]
 }
 
 func (b *ContainerBuilds) hostNames() []string { return slices.Sorted(maps.Keys(b.hosts)) }
