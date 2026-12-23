@@ -5591,6 +5591,7 @@ REQUIRED_MUTANTS['LocalSAMLManagedSetup'] = {
     'ManagedCleanupRemovesOperatorToken',
 }
 REQUIRED_SOURCE_SCOPES['LocalSAMLManagedSetup'] = {
+    'cmd/simulator/local_identity_transport.go',
     'cmd/simulator/local_saml_setup.go',
     'cmd/simulator/local_saml_trigger.go',
     'cmd/simulator/local_saml_interactive.go',
@@ -5614,6 +5615,7 @@ REQUIRED_MUTANTS['LocalSAMLSignout'] = {
     'KeepSessionAfterCompletion',
 }
 REQUIRED_SOURCE_SCOPES['LocalSAMLSignout'] = {
+    'cmd/simulator/local_identity_transport.go',
     'cmd/simulator/local_saml_setup.go',
     'internal/aws/cognitoidp/federation_config.go',
     'internal/aws/cognitoidp/federation_http.go',
@@ -5680,6 +5682,7 @@ REQUIRED_MUTANTS['LocalSSOSyntheticLifecycle'] = {
     'AcceptInvalidAppTokenSignature',
 }
 REQUIRED_SOURCE_SCOPES['LocalSSOSyntheticLifecycle'] = {
+    'cmd/simulator/local_identity_transport.go',
     'cmd/simulator/entra_saml.go',
     'cmd/simulator/local_sso.go',
     'cmd/simulator/local_sso_relying_party.go',
@@ -7366,20 +7369,26 @@ REQUIRED_SOURCE_SCOPES['OrganizationsSCP'] = {
 
 
 REQUIRED_SOURCE_SCOPES['CatalogConsoleEpoch'] = {
-    'tools/console/src/conductor-group-report.jsx',
     'internal/server/web/app.js',
-    'tools/console/src/catalog.jsx',
-    'tools/console/src/resource-group-members.jsx',
-    'tools/console/src/gcp-catalog.jsx',
-    'tools/console/src/main.jsx',
-    'tools/console/src/cloudwatch-metrics.jsx',
-    'tools/console/src/cloudwatch-metrics.mjs',
-    'tools/console/src/console-navigation.mjs',
-    'tools/console/src/organizations.mjs',
-    'tools/console/src/organizations.jsx',
     'test/e2e/organizations_console.py',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/cloudwatch-metrics.jsx',
+    'tools/console/src/cloudwatch-metrics.mjs',
+    'tools/console/src/conductor-group-report.jsx',
+    'tools/console/src/console-navigation.mjs',
+    'tools/console/src/emulator-resources.jsx',
+    'tools/console/src/emulator-resources.mjs',
+    'tools/console/src/gcp-catalog.jsx',
+    'tools/console/src/global-navigation.jsx',
+    'tools/console/src/main.jsx',
+    'tools/console/src/organizations.jsx',
+    'tools/console/src/organizations.mjs',
+    'tools/console/src/request-failure.mjs',
+    'tools/console/src/resource-group-members.jsx',
+    'tools/console/test/emulator-resources.test.mjs',
+    'tools/console/test/mounted-console.mjs',
 }
 
 BASE_MODELS.add('KinesisStreamRecords')
@@ -7808,6 +7817,26 @@ REQUIRED_SOURCE_SCOPES['EC2NativeVPCDeleteReview'] = {
     'test/console/ec2_vpc_delete_browser.cjs',
 }
 
+def validate_registry_inventory(models):
+    """Reject missing controls before opening any individual model files."""
+    ids = set()
+    for model in models:
+        require(isinstance(model, dict) and set(model) == {'id', 'model', 'config', 'bounds', 'properties', 'limits', 'source_scope', 'mutants'}, 'invalid model fields')
+        name = model['id']
+        require(isinstance(name, str) and IDENTIFIER.fullmatch(name) and name not in ids, 'invalid or duplicate model id')
+        ids.add(name)
+        require(isinstance(model['properties'], list) and all(isinstance(prop, str) for prop in model['properties']), 'invalid model properties')
+        require(BASE_INVARIANTS.get(name, set()) <= set(model['properties']), 'an existing required invariant was removed')
+        require(isinstance(model['mutants'], list) and model['mutants'], 'model needs a sensitivity control')
+        mutant_ids = set()
+        for mutant in model['mutants']:
+            require(isinstance(mutant, dict) and set(mutant) == {'id', 'edits', 'expect_invariant'}, 'invalid mutant fields')
+            require(isinstance(mutant['id'], str) and IDENTIFIER.fullmatch(mutant['id']) and mutant['id'] not in mutant_ids, 'invalid mutant id')
+            mutant_ids.add(mutant['id'])
+        require(REQUIRED_MUTANTS.get(name, set()) <= mutant_ids, 'a required mutation control was removed')
+    return ids
+
+
 def load_registry(root, relative='formal/models.json'):
     root = Path(root)
     registry_path = asset(root, relative)
@@ -7823,12 +7852,10 @@ def load_registry(root, relative='formal/models.json'):
     require(tool['release_url'] == 'https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar', 'unexpected TLC download origin')
     models = registry['models']
     require(isinstance(models, list) and models, 'empty model registry')
-    ids, files = set(), set()
+    ids = validate_registry_inventory(models)
+    files = set()
     for model in models:
-        require(set(model) == {'id', 'model', 'config', 'bounds', 'properties', 'limits', 'source_scope', 'mutants'}, 'invalid model fields')
         name = model['id']
-        require(isinstance(name, str) and IDENTIFIER.fullmatch(name) and name not in ids, 'invalid or duplicate model id')
-        ids.add(name)
         require(model['model'] == f'formal/{name}.tla' and model['config'] == f'formal/{name}.cfg', 'model/config path mismatch')
         source, config = asset(root, model['model']).read_text(), asset(root, model['config']).read_text()
         files.update((model['model'], model['config']))
@@ -7850,22 +7877,15 @@ def load_registry(root, relative='formal/models.json'):
             require(config == COMMAND_DISPATCH_CONFIG, 'command dispatch configuration changed')
         require(isinstance(model['bounds'], str) and model['bounds'].strip() and isinstance(model['limits'], str) and model['limits'].strip(), 'model bounds/limits must be explicit')
         require(isinstance(model['properties'], list) and len(model['properties']) == len(set(model['properties'])) and set(model['properties']) == set(invariants(config, name)), 'registry/config invariants mismatch')
-        require(BASE_INVARIANTS.get(name, set()) <= set(model['properties']), 'an existing required invariant was removed')
         require(isinstance(model['source_scope'], list) and all(isinstance(p, str) and p and not Path(p).is_absolute() and '..' not in Path(p).parts and not any(c in p for c in '*?[') for p in model['source_scope']), 'source scope must name exact reviewed paths')
         require(len(set(model['source_scope'])) == len(model['source_scope']), 'duplicate model source scope')
         if name in REQUIRED_SOURCE_SCOPES:
             require(set(model['source_scope']) == REQUIRED_SOURCE_SCOPES[name], 'required exact source scope changed')
         for path in model['source_scope']:
             asset(root, path)
-        require(isinstance(model['mutants'], list) and model['mutants'], 'model needs a sensitivity control')
-        mutant_ids = set()
         for mutant in model['mutants']:
-            require(set(mutant) == {'id', 'edits', 'expect_invariant'}, 'invalid mutant fields')
-            require(isinstance(mutant['id'], str) and IDENTIFIER.fullmatch(mutant['id']) and mutant['id'] not in mutant_ids, 'invalid mutant id')
-            mutant_ids.add(mutant['id'])
             require(mutant['expect_invariant'] in model['properties'], 'mutant expects unchecked invariant')
             apply_mutant(source, name, mutant)
-        require(REQUIRED_MUTANTS.get(name, set()) <= mutant_ids, 'a required mutation control was removed')
         if name == 'SupportCaseLifecycle':
             expected = [{'id': mid, 'edits': [{'old': old, 'new': new, 'count': 1}], 'expect_invariant': inv}
                         for mid, old, new, inv in SUPPORT_CASE_CONTROLS]
@@ -7939,6 +7959,36 @@ def validate_result(returncode, text, expected=None):
         require(returncode == 12 and f'Invariant {expected} is violated' in text, 'mutation did not produce its required invariant counterexample')
 
 
+# Motivation for each security selection is an explicit checked property, not
+# a model's name or a judgment about implementation/refinement coverage.
+SECURITY_PROPERTIES = {
+    'AWSServiceRouting': {'Authenticated', 'AuthorizedSource'},
+    'BrowserSessions': {'RevokedCookiesDenied', 'NoRawSDKCookie'},
+    'DelegatedRoleRouting': {'ExactLiveGrant', 'NoFallback'},
+    'IAMBuiltinPinTransaction': {'AdmissionSound', 'PinPreserved'},
+    'IAMConditionEvaluation': {'TrustedContextRequired', 'ExplicitDenyPrecedence'},
+    'KMSRoleGrantLifecycle': {'GrantToLiveRole', 'ExplicitDenyWins'},
+    'LambdaExecutionRoleBridge': {'NoCallerEscalation', 'CanceledNotDispatched'},
+    'SecretsDisclosureChannels': {'DeniedNoRaw', 'MetadataLogErrorRedacted'},
+    'STSSessionLifecycle': {'IssueRequiresAllGuards', 'UseRequiresAllGuards'},
+}
+
+
+def profile_models(registry, profile):
+    require(profile in ('full', 'security'), 'invalid formal profile')
+    if profile == 'full':
+        return registry['models']
+    selected = [model for model in registry['models'] if model['id'] in SECURITY_PROPERTIES]
+    require({model['id'] for model in selected} == set(SECURITY_PROPERTIES),
+            'required security model missing')
+    for model in selected:
+        required = SECURITY_PROPERTIES[model['id']]
+        require(required <= set(model['properties']), 'security property missing: ' + model['id'])
+        require(required <= {case['expect_invariant'] for case in model['mutants']},
+                'required security counterexample missing: ' + model['id'])
+    return selected
+
+
 def exact_head_inputs(root):
     """Reject dirty index/tree and undeclared executable/model inputs for merge evidence."""
     root = Path(root)
@@ -7952,31 +8002,55 @@ def exact_head_inputs(root):
     require(not git('ls-files', '--others', '--exclude-standard', '-z'), 'untracked files cannot be merge evidence')
     ignored = git('ls-files', '--others', '--ignored', '--exclude-standard', '-z').decode().split('\0')
     require(not any(p and (p.startswith('formal/') or p.startswith('scripts/') and not p.endswith('.md')) for p in ignored), 'ignored model/policy input cannot be merge evidence; use an external Python cache')
-    tracked = git('ls-tree', '-r', '--name-only', '-z', head).decode().split('\0')
+    tracked = {}
+    for entry in git('ls-tree', '-r', '-z', head).split(b'\0'):
+        if not entry:
+            continue
+        descriptor, name = entry.split(b'\t', 1)
+        mode, kind, oid = descriptor.split()
+        tracked[name.decode()] = (mode, kind, oid)
     registry = load_json(git('show', head + ':formal/models.json'))
     scope = {p for model in registry['models'] for p in model['source_scope']}
     module_inputs = {'go.mod', 'go.sum'}
-    require(module_inputs <= set(tracked), 'module/checksum inputs must exist in immutable HEAD')
-    paths = {p for p in tracked if p and (p.startswith(('formal/', 'scripts/', '.github/')) or p == 'Makefile' or p in scope or p in module_inputs)}
+    require(module_inputs <= tracked.keys(), 'module/checksum inputs must exist in immutable HEAD')
+    paths = {p for p in tracked if p.startswith(('formal/', 'scripts/', '.github/')) or p == 'Makefile' or p in scope or p in module_inputs}
     content, hashes = {}, {}
-    for path in sorted(paths):
-        expected = git('show', head + ':' + path)
-        actual_path = asset(root, path)
-        if path in module_inputs:
-            entry = git('ls-tree', head, '--', path).decode().split()
-            require(entry and entry[0] == '100644', 'module input HEAD mode must be regular nonexecutable: ' + path)
-            current_mode = actual_path.lstat().st_mode
-            require(stat.S_ISREG(current_mode) and not current_mode & 0o111, 'module input working mode must be regular nonexecutable: ' + path)
-        actual = actual_path.read_bytes()
-        require(actual == expected, 'working input differs from HEAD: ' + path)
-        content[path], hashes[path] = expected, digest(expected)
+    # Read precisely the same immutable blob IDs as per-path git show, but do
+    # not start thousands of Git processes twice on every PR.
+    with subprocess.Popen(['git', '-C', str(root), 'cat-file', '--batch'],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as reader:
+        try:
+            for path in sorted(paths):
+                mode, kind, oid = tracked[path]
+                require(kind == b'blob', 'immutable input must be a Git blob: ' + path)
+                reader.stdin.write(oid + b'\n')
+                reader.stdin.flush()
+                header = reader.stdout.readline().split()
+                require(len(header) == 3 and header[:2] == [oid, b'blob'] and header[2].isdigit(),
+                        'immutable Git blob unavailable: ' + path)
+                size = int(header[2])
+                expected = reader.stdout.read(size)
+                require(len(expected) == size and reader.stdout.read(1) == b'\n',
+                        'incomplete immutable Git blob: ' + path)
+                actual_path = asset(root, path)
+                if path in module_inputs:
+                    require(mode == b'100644', 'module input HEAD mode must be regular nonexecutable: ' + path)
+                    current_mode = actual_path.lstat().st_mode
+                    require(stat.S_ISREG(current_mode) and not current_mode & 0o111, 'module input working mode must be regular nonexecutable: ' + path)
+                actual = actual_path.read_bytes()
+                require(actual == expected, 'working input differs from HEAD: ' + path)
+                content[path], hashes[path] = expected, digest(expected)
+        finally:
+            reader.stdin.close()
+            reader.stdout.close()
+            require(reader.wait() == 0, 'immutable Git object reader failed')
     return {'head': head, 'content': content, 'hashes': hashes}
 
 
-def run_suite(root, jar, reports, registry_path='formal/models.json', timeout=60, merge_gate=False, shard=None):
+def run_suite(root, jar, reports, registry_path='formal/models.json', timeout=60, merge_gate=False, shard=None, profile='full'):
     root, reports = Path(root), Path(reports)
     reports.mkdir(parents=True, exist_ok=True)
-    evidence = {'kind': 'bounded-tlc-not-go-refinement', 'success': False, 'runs': []}
+    evidence = {'kind': 'bounded-tlc-not-go-refinement', 'profile': profile, 'success': False, 'runs': []}
     try:
         if shard is not None:
             # A shard runs every count-th case in registry order, so heavy models spread out.
@@ -8004,7 +8078,7 @@ def run_suite(root, jar, reports, registry_path='formal/models.json', timeout=60
             pinned_jar = temp / 'tla2tools.jar'
             pinned_jar.write_bytes(jar_bytes)
             position = -1
-            for model in registry['models']:
+            for model in profile_models(registry, profile):
                 source = snapshot['content'][model['model']].decode() if snapshot else asset(root, model['model']).read_text()
                 config = snapshot['content'][model['config']].decode() if snapshot else asset(root, model['config']).read_text()
                 cases = [(model['id'], source, None)] + [(*apply_mutant(source, model['id'], m), m['expect_invariant']) for m in model['mutants']]
@@ -8081,12 +8155,12 @@ def run_suite(root, jar, reports, registry_path='formal/models.json', timeout=60
         (reports / 'evidence.json').write_text(json.dumps(evidence, indent=2) + '\n')
 
 
-def combine_shards(root, evidence_paths, reports, registry_path='formal/models.json'):
+def combine_shards(root, evidence_paths, reports, registry_path='formal/models.json', profile='full'):
     """Accept shard evidence only if together it is one full merge-gate run of this HEAD."""
     from formal_seed_replay import SPECS
     root, reports = Path(root), Path(reports)
     reports.mkdir(parents=True, exist_ok=True)
-    combined = {'kind': 'bounded-tlc-not-go-refinement', 'success': False, 'runs': []}
+    combined = {'kind': 'bounded-tlc-not-go-refinement', 'profile': profile, 'success': False, 'runs': []}
     try:
         snapshot = exact_head_inputs(root)
         registry = load_registry(root, registry_path)
@@ -8100,11 +8174,12 @@ def combine_shards(root, evidence_paths, reports, registry_path='formal/models.j
         require(sorted(s['shard'].get('index') for s in shards) == list(range(count)) and all(s['shard'].get('count') == count for s in shards),
                 'formal shards are missing, repeated or from another layout')
         order = []
-        for model in registry['models']:
+        for model in profile_models(registry, profile):
             source = snapshot['content'][model['model']].decode()
             order += [model['id']] + [apply_mutant(source, model['id'], m)[0] for m in model['mutants']]
         for evidence in sorted(shards, key=lambda s: s['shard']['index']):
             index = evidence['shard']['index']
+            require(evidence.get('profile', 'full') == profile, 'formal shard checked a different profile')
             require(evidence.get('success') is True and evidence.get('input_mode') == 'immutable-head', 'formal shard did not pass in merge mode')
             require(evidence.get('head_sha') == snapshot['head'] and evidence.get('input_sha256') == snapshot['hashes']
                     and evidence.get('registry_sha256') == registry['_digest'] and evidence.get('tool_sha256') == registry['_checksum'],
@@ -8141,6 +8216,7 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--registry', default='formal/models.json')
+    parser.add_argument('--profile', choices=('full', 'security'), default='full')
     parser.add_argument('--reports', default='reports/formal')
     parser.add_argument('--merge-gate', action='store_true', help='require immutable HEAD inputs before/after TLC; required in CI')
     parser.add_argument('--shard', help='INDEX/COUNT: run only this deterministic share of the registered models')
@@ -8149,11 +8225,11 @@ def main():
     try:
         if options.combine:
             require(options.shard is None and not options.merge_gate, '--combine takes no other run options')
-            combine_shards(Path.cwd(), options.combine, options.reports, options.registry)
+            combine_shards(Path.cwd(), options.combine, options.reports, options.registry, profile=options.profile)
             return
         require(bool(os.environ.get('TLA_JAR')), 'TLA_JAR must identify the pinned TLC jar')
         shard = parse_shard(options.shard) if options.shard is not None else None
-        run_suite(Path.cwd(), os.environ['TLA_JAR'], options.reports, options.registry, merge_gate=options.merge_gate, shard=shard)
+        run_suite(Path.cwd(), os.environ['TLA_JAR'], options.reports, options.registry, merge_gate=options.merge_gate, shard=shard, profile=options.profile)
     except GateError as error:
         parser.exit(1, 'Formal validation failed: ' + str(error) + '\n')
 
@@ -8885,6 +8961,7 @@ REQUIRED_MUTANTS['PollyLexicons'] = {
 }
 REQUIRED_SOURCE_SCOPES['PollyLexicons'] = {
     'internal/aws/catalog/polly_lexicons.go',
+    'internal/aws/catalog/polly_voices.go',
     'internal/aws/catalog/services_ml.go',
     'internal/aws/catalog/engine.go',
     'tools/console/src/polly-lexicons.jsx',
@@ -9875,6 +9952,8 @@ BASE_INVARIANTS['SimpleWorkflowExecution'] = {
     'HeldEventNeedsOpenDecision',
     'NoEventLostToClose',
     'ActivityTokenSingleUse',
+    'TerminatedLeavesNoChild',
+    'OpenParentKnowsItsChild',
 }
 REQUIRED_MUTANTS['SimpleWorkflowExecution'] = {
     'AllowSecondOpenRun',
@@ -9882,15 +9961,22 @@ REQUIRED_MUTANTS['SimpleWorkflowExecution'] = {
     'HoldEventWithoutDecisionTask',
     'CloseDespiteHeldEvent',
     'ReuseActivityToken',
+    'ContinueAsNewKeepsTheClosedRun',
+    'CloseKeepsTimer',
+    'TerminateAbandonsChild',
+    'ParentNotTold',
 }
 REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'internal/aws/catalog/swf.go',
     'internal/aws/catalog/swf_decide.go',
     'internal/aws/catalog/swf_exec.go',
+    'internal/aws/catalog/swf_links.go',
     'internal/aws/catalog/swf_state.go',
     'internal/aws/catalog/swf_tasks.go',
     'internal/aws/catalog/swf_types.go',
     'internal/aws/catalog/swf_test.go',
+    'internal/aws/catalog/swf_links_test.go',
+    'internal/aws/catalog/swf_settle_test.go',
     'internal/aws/catalog/models/swf.json',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services.go',
@@ -10812,6 +10898,53 @@ REQUIRED_SOURCE_SCOPES['EVSEnvironments'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
 }
+
+
+BASE_MODELS.add('ChimeSDKSessions')
+BASE_INVARIANTS['ChimeSDKSessions'] = {
+    'TypeOK',
+    'AttendeeLimit',
+    'NoOrphanAttendees',
+    'NoOrphanMemberships',
+    'ModeratorIsLive',
+    'RestrictedInvites',
+    'RefusedRequestFrame',
+}
+REQUIRED_MUTANTS['ChimeSDKSessions'] = {
+    'StoreUndocumentedAttendeeLimit',
+    'CommitDeniedRequest',
+    'IgnoreAttendeeLimit',
+    'KeepAttendeesOfDeletedMeeting',
+    'KeepMembershipsOfDeletedChannel',
+    'KeepMembershipsOfDeletedUser',
+    'JoinDeletedUser',
+    'MembersInviteToRestricted',
+    'KeepModeratorOfDeletedUser',
+    'KeepModeratorOfDeletedChannel',
+}
+REQUIRED_SOURCE_SCOPES['ChimeSDKSessions'] = {
+    'internal/aws/catalog/chime_meetings.go',
+    'internal/aws/catalog/chime_messaging.go',
+    'internal/aws/catalog/chime_meetings_test.go',
+    'internal/aws/catalog/chime_messaging_test.go',
+    'internal/aws/catalog/services_business.go',
+    'internal/aws/catalog/services_business_test.go',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/chime-sdk-identity.json',
+    'internal/aws/catalog/models/chime-sdk-meetings.json',
+    'internal/aws/catalog/models/chime-sdk-messaging.json',
+    'test/e2e/catalog_fixtures/chime-sdk-identity.json',
+    'test/e2e/catalog_fixtures/chime-sdk-meetings.json',
+    'test/e2e/catalog_fixtures/chime-sdk-messaging.json',
+    'test/e2e/chime_sdk_sessions.py',
+    'tools/console/src/chime-sdk.jsx',
+    'tools/console/src/chime-sdk.mjs',
+    'tools/console/test/chime-sdk.test.mjs',
+    'formal/ChimeSDKSessions.tla',
+    'formal/ChimeSDKSessions.cfg',
+}
 BASE_MODELS.add('SocialMessagingLink')
 BASE_INVARIANTS['SocialMessagingLink'] = {
     'TypeOK',
@@ -11227,6 +11360,43 @@ REQUIRED_SOURCE_SCOPES['GrafanaWorkspacePermissions'] = {
     'test/e2e/grafana_workspace.py',
 }
 
+# Amazon Bedrock AgentCore Runtime: versions, DEFAULT and pinned endpoints, workload identity and refused requests.
+BASE_MODELS.add('AgentCoreRuntimeLifecycle')
+BASE_INVARIANTS['AgentCoreRuntimeLifecycle'] = {
+    'TypeOK',
+    'DefaultFollowsLatest',
+    'EndpointsOnStoredVersions',
+    'IdentityWithRuntime',
+    'NoOrphans',
+    'VersionQuota',
+    'RefusedFrame',
+    'LiveIsSettledTarget',
+}
+REQUIRED_MUTANTS['AgentCoreRuntimeLifecycle'] = {
+    'UpdateKeepsDefault',
+    'PinUnstoredVersion',
+    'DeleteKeepsIdentity',
+    'DeleteKeepsVersions',
+    'IgnoreVersionQuota',
+    'ChangeWithoutAuthorization',
+    'SettleWithoutServingTarget',
+}
+REQUIRED_SOURCE_SCOPES['AgentCoreRuntimeLifecycle'] = {
+    'internal/aws/catalog/agentcore_runtime.go',
+    'internal/aws/catalog/agentcore_tags.go',
+    'internal/aws/catalog/agentcore_test.go',
+    'internal/aws/catalog/agentcore_boundaries_test.go',
+    'internal/aws/catalog/agentcore_lifecycle_test.go',
+    'internal/aws/catalog/services_ml.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/bedrock-agentcore-control.json',
+    'test/e2e/catalog_fixtures/bedrock-agentcore-control.json',
+    'test/e2e/agentcore_runtimes.py',
+    'formal/AgentCoreRuntimeLifecycle.tla',
+    'formal/AgentCoreRuntimeLifecycle.cfg',
+}
+
 BASE_MODELS.add('MacieClassificationJob')
 BASE_INVARIANTS['MacieClassificationJob'] = {
     'TypeOK',
@@ -11584,6 +11754,11 @@ REQUIRED_SOURCE_SCOPES['CloudTrailEventHistory'] = {
     'formal/CloudTrailEventHistory.tla',
     'formal/CloudTrailEventHistory.cfg',
     'internal/server/cloudtrail_events_test.go',
+    'internal/aws/catalog/cloudtrail_native.go',
+    'internal/aws/catalog/cloudtrail_native_test.go',
+    'internal/aws/cloudtrail_native.go',
+    'internal/server/cloudtrail_native_events_test.go',
+    'test/e2e/cloudtrail_native_events.py',
 }
 
 
@@ -12175,42 +12350,47 @@ REQUIRED_MUTANTS['AWSServiceRouting'] = {
 REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
     'cmd/simulator/main.go',
     'cmd/simulator/main_test.go',
+    'internal/aws/catalog/codebuild_builds.go',
+    'internal/aws/catalog/codebuild_logs.go',
+    'internal/aws/catalog/codebuild_node.go',
+    'internal/aws/catalog/codebuild_node_test.go',
+    'internal/aws/catalog/codebuild_project_reader.go',
+    'internal/aws/catalog/codebuild_session.go',
+    'internal/aws/catalog/codebuild_source.go',
+    'internal/aws/catalog/codebuild_source_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/codebuild_child.go',
+    'internal/aws/codebuild_delegated.go',
+    'internal/aws/codebuild_delegated_iam.go',
+    'internal/aws/codebuild_logs.go',
+    'internal/aws/codebuild_source.go',
+    'internal/aws/codebuild_worker.go',
+    'internal/aws/codebuild_worker_test.go',
+    'internal/aws/emulator_resources.go',
+    'internal/aws/emulator_resources_test.go',
     'internal/aws/service_routes.go',
     'internal/aws/service_routes_test.go',
     'internal/aws/sts_credentials.go',
     'internal/aws/sts_signature.go',
-    'internal/server/access.go',
-    'internal/server/access_sdk.go',
-    'internal/server/aws_routes_test.go',
-    'internal/server/sakura_provider.go',
-    'internal/server/server.go',
-    'internal/aws/catalog/codebuild_source.go',
-    'internal/aws/catalog/codebuild_source_test.go',
-    'internal/aws/codebuild_source.go',
-    'test/e2e/codebuild_service_routes.py',
-    'internal/aws/codebuild_worker.go',
-    'internal/aws/codebuild_worker_test.go',
-    'internal/aws/catalog/engine.go',
-    'internal/aws/catalog/codebuild_builds.go',
-    'internal/aws/catalog/codebuild_node.go',
-    'internal/aws/catalog/codebuild_node_test.go',
-    'tools/codebuild-node/launch.py',
-    'internal/aws/catalog/codebuild_session.go',
-    'internal/aws/catalog/codebuild_logs.go',
-    'internal/aws/catalog/codebuild_project_reader.go',
-    'internal/aws/codebuild_child.go',
-    'internal/aws/codebuild_delegated.go',
-    'internal/aws/codebuild_delegated_iam.go',
     'internal/aws/worker_dynamodb.go',
-    'internal/aws/codebuild_logs.go',
     'internal/aws/worker_s3.go',
     'internal/aws/worker_sdk.go',
     'internal/aws/worker_ssm.go',
+    'internal/server/access.go',
+    'internal/server/access_sdk.go',
+    'internal/server/aws_routes_test.go',
+    'internal/server/emulator_resources.go',
+    'internal/server/sakura_provider.go',
+    'internal/server/server.go',
+    'test/e2e/codebuild_service_routes.py',
+    'tools/codebuild-node/launch.py',
     'tools/codebuild-node/read.cjs',
 }
 
 BASE_MODELS.add('RoutedStackOwnership')
 BASE_INVARIANTS['RoutedStackOwnership'] = {
+    'NoForgottenLog',
+    'SilenceKeepsStack',
     'SnapshotOwnership',
     'TypeOK',
     'BoundChangeIdentity',
@@ -12221,8 +12401,15 @@ BASE_INVARIANTS['RoutedStackOwnership'] = {
     'AtomicPublication',
     'OwnLogRemoval',
     'FencedStackDeletion',
+    'ExecutedOnce',
+    'NoForgottenStack',
+    'DeliveredDeletion',
 }
 REQUIRED_MUTANTS['RoutedStackOwnership'] = {
+    'RollBackForForeignReply',
+    'RollBackInSilence',
+    'AdoptUnsentLog',
+    'ForgetUnansweredPut',
     'PublishForeignMember',
     'PublishAmbiguousMember',
     'PublishStaleMember',
@@ -12237,6 +12424,10 @@ REQUIRED_MUTANTS['RoutedStackOwnership'] = {
     'RemoveReplacedLog',
     'DeleteForeignStack',
     'DeleteWithLiveReceipt',
+    'ForgetUnprovenStack',
+    'ExecuteAgainBlindly',
+    'TrustReviewedStack',
+    'DeleteBeforeDelivery',
 }
 REQUIRED_SOURCE_SCOPES['RoutedStackOwnership'] = {
     'internal/aws/routed_stack_plan.go',
@@ -12246,11 +12437,17 @@ REQUIRED_SOURCE_SCOPES['RoutedStackOwnership'] = {
     'internal/aws/routed_edge_plan.go',
     'internal/aws/routed_waf_logging.go',
     'internal/aws/edge_waf_policy.go',
+    'internal/aws/routed_edge_test.go',
+    'internal/aws/routed_stack_wait_test.go',
+    'internal/aws/routed_waf_logging_test.go',
+    'internal/aws/emulator_resources.go',
+    'internal/aws/routed_stack_life_test.go',
 }
 
 
 BASE_MODELS.add('EntraApplicationGrant')
 BASE_INVARIANTS['EntraApplicationGrant'] = {
+    'UserReadAuthority',
     'TypeOK',
     'LocalDirectoryOnly',
     'OperatorOnlyChanges',
@@ -12259,10 +12456,19 @@ BASE_INVARIANTS['EntraApplicationGrant'] = {
     'ClientCredentialsRequired',
     'RemovalRevokes',
     'ReadAuthority',
+    'TemplateAuthority',
+    'DiscardAuthority',
     'ExactReadback',
     'VerifiedBeforeOutput',
 }
 REQUIRED_MUTANTS['EntraApplicationGrant'] = {
+    'AcceptOtherConsent',
+    'InviteWithUserReadConsent',
+    'DiscardRegistration',
+    'DiscardTrustedApplication',
+    'ReaderDiscards',
+    'KeepDiscardedApp',
+    'IgnoreUserConsent',
     'AdmitOtherListener',
     'ApplicationMayManage',
     'GrantWithoutPrincipal',
@@ -12277,13 +12483,144 @@ REQUIRED_MUTANTS['EntraApplicationGrant'] = {
     'SkipRecordMatch',
     'SkipVerification',
     'IgnorePrivateOutput',
+    'ReaderInstantiates',
 }
 REQUIRED_SOURCE_SCOPES['EntraApplicationGrant'] = {
+    'cmd/simulator/entra_graph.go',
+    'cmd/simulator/entra_graph_invitation_test.go',
+    'cmd/simulator/entra_graph_register.go',
+    'cmd/simulator/local_identity_transport.go',
+    'cmd/simulator/main.go',
+    'internal/azure/entraclaims/identity.go',
     'internal/azure/entragraph/directory.go',
     'internal/azure/entragraph/graph.go',
-    'cmd/simulator/main.go',
+    'internal/azure/entragraph/invitations.go',
+    'internal/azure/entragraph/invitations_test.go',
+    'internal/azure/entragraph/organization.go',
+    'internal/azure/entragraph/principals.go',
+    'internal/azure/entragraph/settings_test.go',
+    'internal/azure/entragraph/templates.go',
+    'internal/azure/entragraph/users.go',
+    'internal/azure/entragraph/users_test.go',
+}
+
+
+BASE_MODELS.add('EntraTenantSignIn')
+BASE_INVARIANTS['EntraTenantSignIn'] = {
+    'TypeOK',
+    'ConfigureAuthority',
+    'AssignAuthority',
+    'IdentifierUnique',
+    'OpenRegistered',
+    'SignIdentified',
+    'SignRegistered',
+    'SignAssigned',
+    'SignSelected',
+    'OwnKey',
+    'FormConsumed',
+    'FormKept',
+    'CodeAfterOpen',
+    'RetryReason',
+    'DenyReason',
+    'CodeReplaced',
+}
+REQUIRED_MUTANTS['EntraTenantSignIn'] = {
+    'ReaderConfigures',
+    'WriterAssignsUser',
+    'TakeIdentifier',
+    'OpenForAnyReply',
+    'KeepMovedIdentifier',
+    'KeepRemovedReply',
+    'IgnoreAssignment',
+    'IgnoreCertificate',
+    'SignWithSharedKey',
+    'AcceptEarlierCode',
+    'KeepUsedCode',
+    'KeepCurrentCode',
+    'KeepSubmittedForm',
+    'KeepExpiredForm',
+    'OpenWithoutCertificate',
+    'OpenAtZero',
+    'ResetWaitingCode',
+    'SignFirstRegistered',
+    'SignForNewHolder',
+    'AcceptOnlyCurrentCode',
+    'DenyEarlierCode',
+}
+REQUIRED_SOURCE_SCOPES['EntraTenantSignIn'] = {
     'cmd/simulator/entra_graph.go',
+    'cmd/simulator/entra_graph_signin.go',
+    'cmd/simulator/entra_graph_signin_test.go',
+    'internal/azure/entragraph/directory.go',
+    'internal/azure/entragraph/graph.go',
+    'internal/azure/entragraph/saml.go',
+    'internal/azure/entragraph/settings.go',
+    'internal/azure/entragraph/settings_test.go',
+    'internal/azure/entragraph/state.go',
+    'internal/azure/entragraph/templates.go',
+    'internal/azure/entraidp/message.go',
+    'internal/azure/entraidp/reply.go',
+    'internal/azure/entraidp/tenant.go',
+    'internal/azure/entraidp/tenant_test.go',
+}
+
+
+BASE_MODELS.add('EntraDirectorySAML')
+BASE_INVARIANTS['EntraDirectorySAML'] = {
+    'RenameAuthority',
+    'ReceiptIdentity',
+    'PolicyAuthority',
+    'PolicyProjection',
+    'TrustedEnrollment',
+    'TypeOK',
+    'PatchAuthority',
+    'AssignmentAuthority',
+    'ResourceBinding',
+    'SignCurrent',
+    'SignAssigned',
+    'SignConfigured',
+    'SigningAuthority',
+    'ActivePin',
+}
+REQUIRED_MUTANTS['EntraDirectorySAML'] = {
+    'ReaderRename',
+    'ForeignReceipt',
+    'WrongObjectPair',
+    'AmbiguousLabel',
+    'MissingPolicyRead',
+    'UntrustedClaim',
+    'MissingApplicationWrite',
+    'ClientChoosesSP',
+    'ForeignResource',
+    'ReaderPatch',
+    'WriterAssigns',
+    'ForeignAssignment',
+    'StaleOwner',
+    'IgnoreUserGrant',
+    'UnconfiguredSignOn',
+    'ReaderIssuesKey',
+    'ImplicitKey',
+}
+REQUIRED_SOURCE_SCOPES['EntraDirectorySAML'] = {
+    'internal/azure/entragraph/settings.go',
+    'internal/azure/entragraph/policies.go',
+    'internal/azure/entraclaims/mapping.go',
     'cmd/simulator/entra_graph_register.go',
+    'cmd/simulator/entra_graph.go',
+    'cmd/simulator/entra_graph_saml.go',
+    'cmd/simulator/entra_saml.go',
+    'cmd/simulator/local_identity_transport.go',
+    'internal/azure/entragraph/directory.go',
+    'internal/azure/entragraph/graph.go',
+    'internal/azure/entragraph/principals.go',
+    'internal/azure/entragraph/saml.go',
+    'internal/azure/entragraph/state.go',
+    'internal/azure/entragraph/templates.go',
+    'internal/azure/entraidp/fixture.go',
+    'internal/azure/entraidp/interactive.go',
+    'internal/azure/entragraph/certificates.go',
+    'internal/azure/entraidp/saml.go',
+    'internal/azure/entrasigning/certificate.go',
 }
 
 
@@ -12330,11 +12667,182 @@ REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'] = {
     'internal/aws/service_routes.go',
     'internal/aws/sts_signature.go',
     'internal/server/access_sdk.go',
+    'internal/aws/routed_role_wait_test.go',
+    'internal/aws/routed_role_test.go',
+}
+
+
+BASE_MODELS.add('AWSDelegationPolicy')
+BASE_INVARIANTS['AWSDelegationPolicy'] = {
+    'TypeOK',
+    'OpenDecided',
+    'OpenKnown',
+    'PermittedOwner',
+    'GroupTogether',
+    'StackOwner',
+    'FeatureOptIn',
+}
+REQUIRED_MUTANTS['AWSDelegationPolicy'] = {
+    'OpenUndecided',
+    'ChooseBetweenOwners',
+    'IgnoreUnknownName',
+    'AnswerFromOtherOwner',
+    'MoveGroupToTenka',
+    'SplitStack',
+    'ExposeWithoutImplementer',
+    'ExposeByDefault',
+}
+REQUIRED_SOURCE_SCOPES['AWSDelegationPolicy'] = {
+    'cmd/simulator/main.go',
+    'cmd/simulator/main_test.go',
+    'cmd/simulator/delegation_test.go',
+    'go.mod',
+    'go.sum',
+    'internal/aws/delegation/policy.go',
+    'internal/aws/delegation/policy_test.go',
+    'internal/aws/delegation/syntax.go',
+    'internal/aws/delegation/syntax_test.go',
+    'internal/aws/delegation_file_other.go',
+    'internal/aws/delegation_file_unix.go',
+    'internal/aws/delegation_file_unix_test.go',
+    'internal/aws/delegation_routes.go',
+    'internal/aws/delegation_routes_test.go',
+    'internal/aws/provision/template.go',
+    'internal/aws/service_routes.go',
+}
+
+
+BASE_MODELS.add('FederatedPoolSignIn')
+BASE_INVARIANTS['FederatedPoolSignIn'] = {
+    'RefusedAfterRestore',
+    'TypeOK',
+    'ValidAnswerOnly',
+    'OwnBrowserOnly',
+    'TriggerObeyed',
+    'OneUse',
+    'LiftIsMarked',
+    'CodeAfterRestore',
+    'ChoiceStays',
+}
+REQUIRED_MUTANTS['FederatedPoolSignIn'] = {
+    'AcceptEmptyStranger',
+    'TakeAfterRefusal',
+    'CountCodeBeforeRestore',
+    'GiveUpRestore',
+    'UnmarkFailedRecovery',
+    'AcceptInvalidAnswer',
+    'AcceptAnyBrowser',
+    'IgnoreTrigger',
+    'KeepUsedRequest',
+    'LiftWithoutMark',
+    'ReturnCodeBeforeRestore',
+    'OverwriteOperatorChoice',
+}
+REQUIRED_SOURCE_SCOPES['FederatedPoolSignIn'] = {
+    'cmd/simulator/local_browser.go',
+    'cmd/simulator/local_browser_test.go',
+    'cmd/simulator/local_signin.go',
+    'cmd/simulator/main.go',
+    'internal/aws/browser_endpoints.go',
+    'internal/aws/browserroute/handler.go',
+    'internal/aws/cognitoidp/federated_import.go',
+    'internal/aws/cognitoidp/federated_import_test.go',
+    'internal/aws/cognitoidp/federated_logout.go',
+    'internal/aws/cognitoidp/federated_signin.go',
+    'internal/aws/cognitoidp/federated_signin_test.go',
+    'internal/aws/cognitoidp/federated_user.go',
+    'internal/aws/cognitoidp/federation_metadata.go',
+    'internal/aws/cognitoidp/hosted_browser.go',
+    'internal/aws/cognitoidp/hosted_completion.go',
+    'internal/aws/cognitoidp/hosted_logout.go',
+    'internal/aws/cognitoidp/hosted_saml.go',
+    'internal/aws/delegation_routes.go',
+    'internal/aws/provision_channel.go',
+    'internal/aws/routed_federation_test.go',
+    'internal/aws/routed_import_test.go',
+    'internal/aws/routed_pool_mfa.go',
+    'internal/aws/routed_role.go',
+    'internal/aws/routed_signin.go',
+    'internal/aws/routed_signin_test.go',
+    'internal/aws/routed_signin_unix_test.go',
+    'internal/aws/routed_stacks.go',
+    'internal/aws/service_routes.go',
+}
+
+
+BASE_MODELS.add('StackPreparation')
+BASE_INVARIANTS['StackPreparation'] = {
+    'ServedStack',
+    'TypeOK',
+    'VerifiedFirst',
+    'CallerReads',
+    'CallerSigns',
+    'MinimalChange',
+    'NoGapSent',
+    'OriginalReadback',
+    'PinnedAnswer',
+    'HonestAnswer',
+    'AnsweredBeforeAck',
+    'OwnPoolOnly',
+    'GenuineDisplaces',
+}
+REQUIRED_MUTANTS['StackPreparation'] = {
+    'DisplaceForAnotherHost',
+    'AnswerDuringEarlierWork',
+    'AskOnlyForHidden',
+    'SendWithoutQueue',
+    'ForgetVerification',
+    'AnswerRemovalUnconfirmed',
+    'SkipVerification',
+    'ReadAsOperator',
+    'RecordOperatorRead',
+    'SignAsOperator',
+    'RewriteEveryTemplate',
+    'SendWithGap',
+    'ReturnPreparedTemplate',
+    'AnswerAnyHost',
+    'ReportFailureAsSuccess',
+    'AcknowledgeFirst',
+    'ApplyToForeignPool',
+    'ForgetPresentTemplate',
+    'TrustUnfinishedStack',
+    'DisplaceByForgery',
+    'AnswerForgery',
+}
+REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
+    'cmd/simulator/main.go',
+    'internal/aws/provision/bucket_deployment.go',
+    'internal/aws/provision/bucket_deployment_test.go',
+    'internal/aws/provision/content_types.txt',
+    'internal/aws/provision/fault.go',
+    'internal/aws/provision/node.go',
+    'internal/aws/provision/node_compat.cjs',
+    'internal/aws/provision/node_test.go',
+    'internal/aws/provision/pydantic_core.py',
+    'internal/aws/provision/python.go',
+    'internal/aws/provision/python_pkgutil.py',
+    'internal/aws/provision/python_test.go',
+    'internal/aws/provision/template.go',
+    'internal/aws/provision/template_test.go',
+    'internal/aws/provision_channel.go',
+    'internal/aws/provision_deployment.go',
+    'internal/aws/provision_deployment_test.go',
+    'internal/aws/provision_requests_test.go',
+    'internal/aws/provision_stacks.go',
+    'internal/aws/provision_stacks_test.go',
+    'internal/aws/role_policies.go',
+    'internal/aws/role_policies_test.go',
+    'internal/aws/routed_role.go',
+    'internal/aws/routed_role_test.go',
+    'internal/aws/routed_role_wait_test.go',
+    'internal/aws/routed_stacks.go',
+    'internal/aws/service_routes.go',
 }
 
 
 BASE_MODELS.add('RoutedPoolMFA')
 BASE_INVARIANTS['RoutedPoolMFA'] = {
+    'SilenceKeepsStack',
     'TypeOK',
     'ExplicitCreate',
     'NewPoolOnly',
@@ -12344,6 +12852,8 @@ BASE_INVARIANTS['RoutedPoolMFA'] = {
     'RollbackFence',
 }
 REQUIRED_MUTANTS['RoutedPoolMFA'] = {
+    'RollBackForForeignReply',
+    'RollBackInSilence',
     'AllowIndirectCreate',
     'AdoptExistingPool',
     'AcceptForeignStack',
@@ -12358,6 +12868,7 @@ REQUIRED_MUTANTS['RoutedPoolMFA'] = {
     'AcceptExtraFactor',
     'DeleteAnotherStack',
     'ForgetFailedCleanup',
+    'AbortUnnamedStack',
 }
 REQUIRED_SOURCE_SCOPES['RoutedPoolMFA'] = {
     'internal/aws/routed_pool_mfa.go',
@@ -12365,10 +12876,13 @@ REQUIRED_SOURCE_SCOPES['RoutedPoolMFA'] = {
     'internal/aws/routed_stacks.go',
     'internal/aws/routed_stack_resources.go',
     'internal/aws/service_routes.go',
+    'internal/aws/routed_pool_mfa_test.go',
+    'internal/aws/routed_stack_life_test.go',
 }
 
 BASE_MODELS.add('LocalBrowserAdmission')
 BASE_INVARIANTS['LocalBrowserAdmission'] = {
+    'CredentialAdmission',
     'GatewayInventory',
     'TypeOK',
     'OneBinding',
@@ -12376,6 +12890,15 @@ BASE_INVARIANTS['LocalBrowserAdmission'] = {
     'EnrolledSigner',
 }
 REQUIRED_MUTANTS['LocalBrowserAdmission'] = {
+    'LogoutWithoutSignIn',
+    'DropDelete',
+    'DropPatch',
+    'RequireBody',
+    'AcceptAnyBody',
+    'IgnoreViewerBinding',
+    'AllowUnissuedBearer',
+    'AllowExpiredBearer',
+    'AllowOtherGrants',
     'AllowAmbiguousGateway',
     'AllowDisabledGateway',
     'DropHTTPGateway',
@@ -12386,6 +12909,12 @@ REQUIRED_MUTANTS['LocalBrowserAdmission'] = {
     'IgnoreSigner',
 }
 REQUIRED_SOURCE_SCOPES['LocalBrowserAdmission'] = {
+    'internal/aws/browserroute/handler.go',
+    'internal/aws/browserroute/exchange.go',
+    'internal/aws/browserroute/handler_test.go',
+    'internal/aws/cognitoidp/hosted_browserroute_test.go',
+    'internal/aws/cognitoidp/hosted_entra_email_test.go',
+    'cmd/simulator/local_identity_transport.go',
     'cmd/simulator/entra_saml.go',
     'cmd/simulator/entra_saml_test.go',
     'cmd/simulator/local_browser.go',
@@ -12427,6 +12956,7 @@ REQUIRED_SOURCE_SCOPES['DelegatedProviderLifecycle'] = {
     'tools/aws-emulator-provider/Dockerfile',
     'tools/aws-emulator-provider/README.md',
     'tools/aws-emulator-provider/check-stack.sh',
+    'tools/aws-emulator-provider/codebuild-scalar-commands.patch',
     'tools/aws-emulator-provider/dependencies.txt',
     'tools/aws-emulator-provider/guest/compiler.patch',
     'tools/aws-emulator-provider/guest/guest-waiters.patch',
@@ -13020,6 +13550,7 @@ REQUIRED_SOURCE_SCOPES['DocDBClusterLifecycle'] = {
     'internal/aws/catalog/docdb_lifecycle.go',
     'internal/aws/catalog/docdb_lifecycle_test.go',
     'internal/aws/catalog/models/rds.json',
+    'internal/aws/catalog/neptune_lifecycle_test.go',
     'internal/aws/catalog/rds_instance_groups_test.go',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/semantics.go',
@@ -13027,6 +13558,7 @@ REQUIRED_SOURCE_SCOPES['DocDBClusterLifecycle'] = {
     'internal/aws/catalog/services_records_test.go',
     'internal/server/web/app.js',
     'test/e2e/catalog_fixtures/docdb.json',
+    'test/e2e/catalog_fixtures/neptune.json',
     'test/e2e/catalog_fixtures/rds.json',
     'test/e2e/docdb_lifecycle.py',
     'tools/console/bundle-digests.json',
@@ -14320,4 +14852,970 @@ REQUIRED_SOURCE_SCOPES['AppStreamProvisioning'] = {
     'internal/aws/catalog/engine.go',
     'test/e2e/catalog_fixtures/appstream.json',
     'test/e2e/appstream_fleets.py',
+}
+BASE_MODELS.add('SecureBrowserAssociations')
+BASE_INVARIANTS['SecureBrowserAssociations'] = {
+    'TypeOK',
+    'FailedWriteFrame',
+    'RegionFrame',
+    'NoReplacement',
+    'SettingsInUseKept',
+    'DeleteReleases',
+    'SameRegion',
+    'BothSidesAgree',
+}
+REQUIRED_MUTANTS['SecureBrowserAssociations'] = {
+    'CommitDeniedAssociation',
+    'CommitFailedDisassociation',
+    'DisassociateOtherRegion',
+    'ReplaceSettings',
+    'DeleteSettingsInUse',
+    'DeletePortalKeepsSettings',
+    'AssociateAcrossRegions',
+    'OneSidedAssociation',
+    'OneSidedDisassociation',
+}
+REQUIRED_SOURCE_SCOPES['SecureBrowserAssociations'] = {
+    'formal/SecureBrowserAssociations.tla',
+    'formal/SecureBrowserAssociations.cfg',
+    'internal/aws/catalog/secure_browser.go',
+    'internal/aws/catalog/secure_browser_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/services_edge_test.go',
+    'internal/aws/catalog/models/workspaces-web.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/secure_browser_network.go',
+    'internal/aws/secure_browser_network_test.go',
+    'test/e2e/catalog_fixtures/workspaces-web.json',
+    'test/e2e/workspaces_secure_browser.py',
+    'tools/console/src/secure-browser.jsx',
+    'tools/console/src/secure-browser.mjs',
+    'tools/console/test/secure-browser.test.mjs',
+    'tools/console/test/secure-browser-panel.test.mjs',
+}
+
+
+# Amazon Q Business native indexes: whole-batch ingestion, limit, cascade, Region isolation and source-backed search.
+BASE_MODELS.add('QBusinessDocumentIndex')
+BASE_INVARIANTS['QBusinessDocumentIndex'] = {
+    'TypeOK',
+    'RegionIsolation',
+    'WithinLimit',
+    'CascadeDelete',
+    'RefusedBatchFrame',
+    'WholeBatch',
+    'RemovedBatch',
+    'SourceBacked',
+}
+REQUIRED_MUTANTS['QBusinessDocumentIndex'] = {
+    'StoreUntypedText',
+    'PutWritesEveryRegion',
+    'PutPastLimit',
+    'PutIntoDroppedIndex',
+    'DropKeepsDocuments',
+    'PutIgnoresDeny',
+    'PutStoresInvalidBatch',
+    'DeleteIgnoresDeny',
+    'PartialBatch',
+    'DeleteKeepsDocument',
+    'SearchOtherRegion',
+    'SearchDropsDocument',
+}
+REQUIRED_SOURCE_SCOPES['QBusinessDocumentIndex'] = {
+    'internal/aws/catalog/qbusiness_documents.go',
+    'internal/aws/catalog/qbusiness_search.go',
+    'internal/aws/catalog/qbusiness_test.go',
+    'internal/aws/catalog/services_business.go',
+    'internal/aws/catalog/services_business_test.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/qbusiness.json',
+    'test/e2e/catalog_fixtures/qbusiness.json',
+    'test/e2e/qbusiness_retrieval.py',
+    'formal/QBusinessDocumentIndex.tla',
+    'formal/QBusinessDocumentIndex.cfg',
+    'tools/console/src/qbusiness-documents.jsx',
+    'tools/console/src/qbusiness-documents.mjs',
+    'tools/console/test/qbusiness-documents.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+BASE_MODELS.add('OdbClusterLifecycle')
+BASE_INVARIANTS['OdbClusterLifecycle'] = {
+    'TypeOK',
+    'ClustersHaveLiveParents',
+    'NeverProvisioned',
+    'SameZone',
+    'HostUnique',
+    'TokenOnce',
+    'ClusterLimit',
+    'DeniedChangesNothing',
+}
+REQUIRED_MUTANTS['OdbClusterLifecycle'] = {
+    'DeleteNetworkInUse',
+    'DeleteInfraInUse',
+    'CreateWithoutInfra',
+    'ReportAvailable',
+    'IgnoreZone',
+    'ReuseHostname',
+    'IgnoreTokenReplay',
+    'SkipClusterLimit',
+    'DeleteWhenDenied',
+}
+REQUIRED_SOURCE_SCOPES['OdbClusterLifecycle'] = {
+    'internal/aws/catalog/odb.go',
+    'internal/aws/catalog/odb_test.go',
+    'internal/aws/catalog/models/odb.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_data.go',
+    'internal/aws/catalog/services_data_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi_test.go',
+    'test/e2e/catalog_fixtures/odb.json',
+    'test/e2e/odb_clusters.py',
+}
+
+
+# AWS IoT Greengrass V2 deployments: one active revision per target, cancel before delete, stored versions only.
+BASE_MODELS.add('GreengrassDeployments')
+BASE_INVARIANTS['GreengrassDeployments'] = {
+    'TypeOK',
+    'OneActivePerTarget',
+    'ActiveIsLatest',
+    'RevisionsUnique',
+    'RefusedWriteFrame',
+    'DeleteOnlyCanceled',
+    'CancelOnlyActive',
+    'DeployedVersionStored',
+}
+REQUIRED_MUTANTS['GreengrassDeployments'] = {
+    'KeepPreviousActiveRevision',
+    'ReuseRevisionNumber',
+    'CountRevisionsFromLiveRows',
+    'IgnoreCreateDeny',
+    'SkipTargetCheck',
+    'IgnoreVersionDeleteDeny',
+    'DeployUnstoredVersion',
+    'DeleteActiveDeployment',
+    'CancelCanceledDeployment',
+    'UnknownCanceledStatus',
+}
+REQUIRED_SOURCE_SCOPES['GreengrassDeployments'] = {
+    'internal/aws/catalog/greengrass.go',
+    'internal/aws/catalog/greengrass_components.go',
+    'internal/aws/catalog/greengrass_deployments.go',
+    'internal/aws/catalog/greengrass_test.go',
+    'internal/aws/catalog/greengrass_deployments_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/greengrassv2.json',
+    'test/e2e/catalog_fixtures/greengrassv2.json',
+    'test/e2e/greengrass_deployments.py',
+    'tools/console/src/greengrass-v2.jsx',
+    'tools/console/src/greengrass-v2.mjs',
+    'tools/console/test/greengrass-v2.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'formal/GreengrassDeployments.tla',
+    'formal/GreengrassDeployments.cfg',
+}
+
+
+# Amazon GameLift Streams stream groups and application associations: both-sided links, defaults, READY-only, refusal frames, authorization, age and Region isolation.
+BASE_MODELS.add('GameLiftStreamsAssociations')
+BASE_INVARIANTS['GameLiftStreamsAssociations'] = {
+    'TypeOK',
+    'BothSides',
+    'DefaultAssociated',
+    'AssociatedExist',
+    'AssociatedReady',
+    'PrimaryKept',
+    'NoGroupNoLinks',
+    'RefusedFrame',
+    'AuthorizedChange',
+    'NoLateAssociation',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['GameLiftStreamsAssociations'] = {
+    'UnknownLocation',
+    'OneSidedAssociate',
+    'KeepRemovedDefault',
+    'NoDefaultOnFirst',
+    'DeleteLinkedApplication',
+    'AssociateErrorApplication',
+    'RemovePrimary',
+    'KeepLinksOnGroupDelete',
+    'WriteOnRefusal',
+    'IgnoreGroupDenial',
+    'IgnoreApplicationDenial',
+    'IgnoreDefaultAssociateDenial',
+    'AssociateOldGroup',
+    'WritePeerRegion',
+}
+REQUIRED_SOURCE_SCOPES['GameLiftStreamsAssociations'] = {
+    'internal/aws/catalog/gameliftstreams.go',
+    'internal/aws/catalog/gameliftstreams_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/services_edge_test.go',
+    'internal/aws/catalog/models/gameliftstreams.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/gameliftstreams_s3.go',
+    'internal/aws/gameliftstreams_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/gameliftstreams.json',
+    'test/e2e/gameliftstreams_control.py',
+    'tools/console/src/gameliftstreams-groups.jsx',
+    'tools/console/src/gameliftstreams-groups.mjs',
+    'tools/console/test/gameliftstreams-groups.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+
+# AWS Elemental MediaConnect flows, sources and outputs.
+BASE_MODELS.add('MediaConnectFlows')
+BASE_INVARIANTS['MediaConnectFlows'] = {
+    'TypeOK',
+    'RefusedChangesNothing',
+    'NeverStarted',
+    'ChildrenHaveLiveFlow',
+    'SourceBounds',
+    'OutputLimit',
+    'FlowQuota',
+    'PrimaryIsSource',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['MediaConnectFlows'] = {
+    'RemoveOutputLosesOwner',
+    'GrantImplicitDeny',
+    'GrantExplicitDeny',
+    'CreateFlowSkipsDependentActions',
+    'DeleteFlowSkipsDependentActions',
+    'StartFlowServed',
+    'DeleteFlowKeepsChildren',
+    'RemoveLastSource',
+    'SkipSourceQuota',
+    'SkipOutputQuota',
+    'SkipFlowQuota',
+    'RemovePrimarySource',
+    'PrimaryFromAnotherFlow',
+    'DeleteFlowKeepsPrimary',
+    'AddOutputToPeerFlow',
+}
+REQUIRED_SOURCE_SCOPES['MediaConnectFlows'] = {
+    'internal/aws/catalog/mediaconnect_flows.go',
+    'internal/aws/catalog/mediaconnect_flows_test.go',
+    'internal/aws/catalog/services_media2.go',
+    'internal/aws/catalog/services_media2_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/mediaconnect.json',
+    'test/e2e/catalog_fixtures/mediaconnect.json',
+    'tools/console/src/mediaconnect-flows.jsx',
+    'tools/console/src/mediaconnect-flows.mjs',
+    'tools/console/test/mediaconnect-flows.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+BASE_MODELS.add('MediaPackageOrigins')
+BASE_INVARIANTS['MediaPackageOrigins'] = {
+    'TypeOK',
+    'NoOrphanEndpoints',
+    'NoOrphanConfigurations',
+    'EndpointQuota',
+    'ConfigQuota',
+    'NoDRMStored',
+    'DeniedChangesNothing',
+    'RegionIsolation',
+}
+REQUIRED_MUTANTS['MediaPackageOrigins'] = {
+    'DeleteChannelWithEndpoints',
+    'EndpointWithoutChannel',
+    'DeleteGroupWithConfigs',
+    'ConfigWithoutGroup',
+    'SkipEndpointQuota',
+    'SkipConfigQuota',
+    'StoreEndpointDRM',
+    'StoreConfigDRM',
+    'SkipCreateChannelAuthorization',
+    'SkipDeleteChannelAuthorization',
+    'SkipCreateEndpointAuthorization',
+    'SkipDeleteEndpointAuthorization',
+    'SkipCreateGroupAuthorization',
+    'SkipDeleteGroupAuthorization',
+    'SkipCreateConfigAuthorization',
+    'SkipDeleteConfigAuthorization',
+    'CreateChannelInEveryRegion',
+}
+REQUIRED_SOURCE_SCOPES['MediaPackageOrigins'] = {
+    'internal/aws/catalog/mediapackage_endpoints.go',
+    'internal/aws/catalog/mediapackage_endpoints_test.go',
+    'internal/aws/catalog/services_media.go',
+    'internal/aws/catalog/services_media_test.go',
+    'internal/aws/catalog/models/mediapackage.json',
+    'internal/aws/catalog/models/mediapackage-vod.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'test/e2e/catalog_fixtures/mediapackage.json',
+    'test/e2e/catalog_fixtures/mediapackage-vod.json',
+    'test/e2e/mediapackage_origins.py',
+    'tools/console/src/mediapackage-origins.jsx',
+    'tools/console/src/mediapackage-origins.mjs',
+    'tools/console/test/mediapackage-origins.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+BASE_MODELS.add('WorkspacesInstancesLifecycle')
+BASE_INVARIANTS['WorkspacesInstancesLifecycle'] = {
+    'TypeOK',
+    'Forward',
+    'QuotaHolds',
+    'AttachedToAllocated',
+    'DeviceUnique',
+    'DeletedDetached',
+    'RefusedFrame',
+}
+REQUIRED_MUTANTS['WorkspacesInstancesLifecycle'] = {
+    'CreateWhenDenied',
+    'CreateDespiteTagDeny',
+    'CreateAfterFailedCommit',
+    'IgnoreLiveQuota',
+    'IgnoreAllocatingQuota',
+    'DeleteDeallocated',
+    'KeepVolumesOnDelete',
+    'AssociateToAllocating',
+    'ShareDevice',
+    'DeleteAssociatedVolume',
+    'DisassociateWhenDenied',
+    'DisassociateAnotherInstancesVolume',
+}
+REQUIRED_SOURCE_SCOPES['WorkspacesInstancesLifecycle'] = {
+    'internal/aws/catalog/workspaces_instances.go',
+    'internal/aws/catalog/workspaces_instances_test.go',
+    'internal/aws/catalog/models/workspaces-instances.json',
+    'test/e2e/catalog_fixtures/workspaces-instances.json',
+    'test/e2e/workspaces_instances_workflow.py',
+    'tools/console/src/workspaces-instances.jsx',
+    'tools/console/src/workspaces-instances.mjs',
+    'tools/console/test/workspaces-instances.test.mjs',
+}
+
+
+# IVS channels and stream keys: one key per channel, reference guard, refusal frame, authorized key deletion, never live.
+BASE_MODELS.add('IVSChannelStreamKeys')
+BASE_INVARIANTS['IVSChannelStreamKeys'] = {
+    'TypeOK',
+    'KeysBelongToChannels',
+    'OneKeyPerChannel',
+    'ReferencedRecordingExists',
+    'RefusalChangesNothing',
+    'OnlyAuthorizedKeysDeleted',
+    'NeverLive',
+}
+REQUIRED_MUTANTS['IVSChannelStreamKeys'] = {
+    'KeyForUnknownChannel',
+    'KeepKeysOfDeletedChannel',
+    'IgnoreKeyQuota',
+    'DeleteReferencedRecording',
+    'NameMissingRecording',
+    'CreateChannelDespiteDeny',
+    'CreateKeyDespiteDeny',
+    'DeleteReplacedKey',
+    'ReportLiveStream',
+}
+REQUIRED_SOURCE_SCOPES['IVSChannelStreamKeys'] = {
+    'internal/aws/catalog/ivs_channels.go',
+    'internal/aws/catalog/ivs_channels_test.go',
+    'internal/aws/catalog/ivs_channels_faults_test.go',
+    'internal/aws/catalog/ivs_playback_keys.go',
+    'internal/aws/catalog/ivs_playback_keys_test.go',
+    'internal/aws/catalog/services_media2.go',
+    'internal/aws/catalog/services_media2_test.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/ivs.json',
+    'test/e2e/catalog_fixtures/ivs.json',
+    'test/e2e/ivs_channels.py',
+    'tools/console/src/ivs-channels.jsx',
+    'tools/console/src/ivs-channels.mjs',
+    'tools/console/test/ivs-channels.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+
+
+# AWS Elemental MediaLive pull inputs, channel input attachments and schedules.
+BASE_MODELS.add('MediaLiveSchedule')
+BASE_INVARIANTS['MediaLiveSchedule'] = {
+    'TypeOK',
+    'AuthorizationGate',
+    'RefusalFrame',
+    'SingleAttachment',
+    'AttachmentsLocal',
+    'ClassPairing',
+    'FollowClosed',
+    'SwitchTargetsAttached',
+    'ScheduleWithChannel',
+    'ActionBound',
+    'PeerFrame',
+}
+REQUIRED_MUTANTS['MediaLiveSchedule'] = {
+    'IgnoreDenial',
+    'CommitRefusedRequest',
+    'AttachToTwoChannels',
+    'AttachAcrossRegions',
+    'PairAnyClass',
+    'DowngradeAttachedInput',
+    'DeleteFollowedAction',
+    'FollowMissingAction',
+    'SwitchToMissingAttachment',
+    'DropSwitchedAttachment',
+    'KeepScheduleOnChannelDelete',
+    'IgnoreActionLimit',
+    'DeleteForeignInput',
+    'UndocumentedChannelState',
+}
+REQUIRED_SOURCE_SCOPES['MediaLiveSchedule'] = {
+    'internal/aws/catalog/medialive_inputs.go',
+    'internal/aws/catalog/medialive_schedule.go',
+    'internal/aws/catalog/medialive_test.go',
+    'internal/aws/catalog/services_media2.go',
+    'internal/aws/catalog/services_media2_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/medialive.json',
+    'test/e2e/catalog_fixtures/medialive.json',
+    'test/e2e/medialive_schedule.py',
+    'tools/console/src/medialive-schedule.jsx',
+    'tools/console/src/medialive-schedule.mjs',
+    'tools/console/test/medialive-schedule.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'formal/MediaLiveSchedule.tla',
+    'formal/MediaLiveSchedule.cfg',
+}
+BASE_MODELS.add('HealthImagingImports')
+BASE_INVARIANTS['HealthImagingImports'] = {
+    'TypeOK',
+    'DeletedDatastoreEmpty',
+    'ImageSetsNeedActive',
+    'ImageSetLimit',
+    'LiveHasVersions',
+    'FailedImportLeavesNothing',
+    'ResultsOnlyFromCompleted',
+    'TokenOneJob',
+    'OptimisticVersions',
+    'ProtectedNeedsForce',
+    'NonPrimaryImportedOnce',
+    'RevertCopiesTarget',
+}
+REQUIRED_MUTANTS['HealthImagingImports'] = {
+    'ImportIntoCreatingDatastore',
+    'IgnoreClientToken',
+    'KeepFailedImport',
+    'FailedJobWritesResults',
+    'ExceedImageSetLimit',
+    'AppendToNonPrimary',
+    'AcceptStaleVersion',
+    'EditProtectedWithoutForce',
+    'RevertCopiesLatest',
+    'DeleteImageSetKeepsVersions',
+    'DeleteNonEmptyDatastore',
+}
+REQUIRED_SOURCE_SCOPES['HealthImagingImports'] = {
+    'internal/aws/catalog/medicalimaging.go',
+    'internal/aws/catalog/medicalimaging_imagesets.go',
+    'internal/aws/catalog/medicalimaging_dicom.go',
+    'internal/aws/catalog/medicalimaging_dicom_test.go',
+    'internal/aws/catalog/medicalimaging_test.go',
+    'internal/aws/catalog/services_health.go',
+    'internal/aws/catalog/services_health_test.go',
+    'internal/aws/catalog/models/medical-imaging.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/medicalimaging_s3.go',
+    'internal/aws/medicalimaging_s3_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/medical-imaging.json',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/healthimaging_import.py',
+    'tools/console/src/medicalimaging-imagesets.jsx',
+    'tools/console/src/medicalimaging-imagesets.mjs',
+    'tools/console/test/medicalimaging-imagesets.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'formal/HealthImagingImports.tla',
+    'formal/HealthImagingImports.cfg',
+}
+
+
+# HealthOmics reference imports: stores, import jobs, references, quotas and deletion.
+BASE_MODELS.add('OmicsReferenceImport')
+BASE_INVARIANTS['OmicsReferenceImport'] = {
+    'TypeOK',
+    'StoreQuota',
+    'ReferenceQuota',
+    'ReferencesInLiveStore',
+    'BytesMatchReferences',
+    'OnlyGoodFilesStored',
+    'JobsInLiveStore',
+    'JobStatusTruth',
+}
+REQUIRED_MUTANTS['OmicsReferenceImport'] = {
+    'CreateSecondStore',
+    'IgnoreReferenceQuota',
+    'DeleteStoreWithReferences',
+    'ImportIntoMissingStore',
+    'DeleteReferenceKeepsBytes',
+    'StoreBadFile',
+    'DeleteStoreKeepsJobs',
+    'ReportCompletedAlways',
+}
+REQUIRED_SOURCE_SCOPES['OmicsReferenceImport'] = {
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/omics.json',
+    'internal/aws/catalog/omics_references.go',
+    'internal/aws/catalog/omics_references_test.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services_health.go',
+    'internal/aws/catalog/services_health_test.go',
+    'internal/aws/omics_bridge.go',
+    'internal/aws/omics_bridge_test.go',
+    'internal/server/server.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/omics.json',
+    'test/e2e/omics_references.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/omics-references.jsx',
+    'tools/console/src/omics-references.mjs',
+    'tools/console/test/omics-references.test.mjs',
+}
+
+BASE_MODELS.add('M2ApplicationVersions')
+BASE_INVARIANTS['M2ApplicationVersions'] = {
+    'TypeOK',
+    'RegionIsolation',
+    'WithinQuota',
+    'VersionsKept',
+    'DefinitionsImmutable',
+    'UpdateStoresDefinition',
+    'UniqueEnvNames',
+    'RefusedFrame',
+}
+REQUIRED_MUTANTS['M2ApplicationVersions'] = {
+    'CreateAppStoresUntyped',
+    'CreateAppInEveryRegion',
+    'CreateAppPastQuota',
+    'DeleteKeepsVersions',
+    'UpdateRewritesFirstVersion',
+    'KeepStoresFixedDefinition',
+    'EnvNameUniqueInRegionOnly',
+    'CreateAppIgnoresDeny',
+    'UpdateIgnoresStale',
+    'UpdateIgnoresDeny',
+    'EnvIgnoresNetwork',
+    'DeleteEnvIgnoresDeny',
+}
+REQUIRED_SOURCE_SCOPES['M2ApplicationVersions'] = {
+    'internal/aws/catalog/m2_versions.go',
+    'internal/aws/catalog/m2_test.go',
+    'internal/aws/catalog/services_migration.go',
+    'internal/aws/catalog/services_migration_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/m2.json',
+    'internal/aws/m2_references.go',
+    'internal/aws/m2_references_test.go',
+    'internal/server/server.go',
+    'test/e2e/catalog_fixtures/m2.json',
+    'test/e2e/m2_environments.py',
+    'test/e2e/aws_catalog_fixtures.py',
+    'formal/M2ApplicationVersions.tla',
+    'formal/M2ApplicationVersions.cfg',
+    'tools/console/src/m2-versions.jsx',
+    'tools/console/src/m2-versions.mjs',
+    'tools/console/test/m2-versions.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+
+
+# AWS IoT SiteWise asset models, assets, associations and ingestion: deletion guards, hierarchy, timestamp window, ACTIVE rules, atomic refusal and Region isolation.
+BASE_MODELS.add('SiteWiseAssets')
+BASE_INVARIANTS['SiteWiseAssets'] = {
+    'TypeOK',
+    'FailedWriteFrame',
+    'AssetModelExists',
+    'HierarchyChildExists',
+    'AssociationValid',
+    'Acyclic',
+    'ValuesOfLiveAssets',
+    'TimestampWindow',
+    'ActiveOnly',
+    'RegionFrame',
+}
+REQUIRED_MUTANTS['SiteWiseAssets'] = {
+    'CorruptAssetModel',
+    'IgnoreExplicitDeny',
+    'AcceptImplicitDeny',
+    'CommitInvalidInput',
+    'CommitAfterStorageFailure',
+    'DeleteModelWithAssets',
+    'DeleteReferencedModel',
+    'CreateModelWithoutChild',
+    'AssociateWrongModel',
+    'DeleteLinkedAsset',
+    'AllowCycle',
+    'KeepValuesOfDeletedAsset',
+    'IgnoreTimestampWindow',
+    'CreateFromCreatingModel',
+    'IngestIntoCreatingAsset',
+    'CreateModelInEveryRegion',
+}
+REQUIRED_SOURCE_SCOPES['SiteWiseAssets'] = {
+    'formal/SiteWiseAssets.cfg',
+    'formal/SiteWiseAssets.tla',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/iotsitewise.json',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/sitewise.go',
+    'internal/aws/catalog/sitewise_faults_test.go',
+    'internal/aws/catalog/sitewise_test.go',
+    'internal/aws/catalog/sitewise_values.go',
+    'internal/aws/catalog/store.go',
+    'internal/server/web/app.js',
+    'test/e2e/aws_catalog_fixtures.py',
+    'test/e2e/catalog_fixtures/iotsitewise.json',
+    'test/e2e/iot_sitewise_workflow.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/sitewise-assets.jsx',
+    'tools/console/src/sitewise-assets.mjs',
+    'tools/console/test/sitewise-assets.test.mjs',
+}
+
+BASE_MODELS.add('DataZoneSubscriptions')
+BASE_INVARIANTS['DataZoneSubscriptions'] = {
+    'TypeOK',
+    'AcceptedHasSubscription',
+    'DecidedByPublisher',
+    'RevokedByPublisher',
+    'FreshAcceptance',
+    'NoSelfSubscription',
+    'RequesterOwnsSubscriber',
+    'OnePendingPerProject',
+    'OneApprovedPerProject',
+    'RevokeBeforeDelete',
+    'NoOrphans',
+    'AuthorizedChange',
+}
+REQUIRED_MUTANTS['DataZoneSubscriptions'] = {
+    'AcceptByAnyMember',
+    'RejectByAnyMember',
+    'AcceptStaleListing',
+    'AcceptWithoutSubscription',
+    'AllowSelfSubscription',
+    'RequestForForeignProject',
+    'DuplicatePendingRequest',
+    'RequestBesideApproved',
+    'AutoApproveAnyRequester',
+    'WithdrawAccepted',
+    'RevokeByAnyMember',
+    'DeleteWithLiveSubscription',
+    'DeleteKeepsRequests',
+    'IgnoreDecision',
+}
+REQUIRED_SOURCE_SCOPES['DataZoneSubscriptions'] = {
+    'internal/aws/catalog/openapi.go',
+    'test/e2e/aws_catalog_fixtures.py',
+    'formal/DataZoneSubscriptions.cfg',
+    'formal/DataZoneSubscriptions.tla',
+    'internal/aws/catalog/datazone.go',
+    'internal/aws/catalog/datazone_asset.go',
+    'internal/aws/catalog/datazone_listing.go',
+    'internal/aws/catalog/datazone_rules_test.go',
+    'internal/aws/catalog/datazone_subscription.go',
+    'internal/aws/catalog/datazone_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/datazone.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services_analytics2_test.go',
+    'internal/server/web/app.js',
+    'test/e2e/catalog_fixtures/datazone.json',
+    'test/e2e/datazone_subscriptions.py',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'tools/console/src/catalog.jsx',
+    'tools/console/src/datazone-catalog.jsx',
+    'tools/console/src/datazone-catalog.mjs',
+    'tools/console/test/datazone-catalog.test.mjs',
+}
+
+BASE_MODELS.add('ChatbotNotificationSink')
+BASE_INVARIANTS['ChatbotNotificationSink'] = {
+    'TypeOK',
+    'DeliveredHasMessage',
+    'ExactFanout',
+    'NoFailedRecord',
+    'OnlyLiveConfigs',
+}
+REQUIRED_MUTANTS['ChatbotNotificationSink'] = {
+    'FanoutIgnoresTopic',
+    'DeliveryWithoutMessage',
+    'FailedPublishStoresMessage',
+    'KeepDeliveriesOnDelete',
+}
+REQUIRED_SOURCE_SCOPES['ChatbotNotificationSink'] = {
+    'internal/aws/catalog/chatbot_sink.go',
+    'internal/aws/catalog/chatbot_sink_test.go',
+    'internal/aws/sns_store.go',
+    'internal/aws/sns_chatbot_test.go',
+    'internal/server/chatbot_sink.go',
+    'internal/server/chatbot_sink_test.go',
+    'formal/ChatbotNotificationSink.tla',
+    'formal/ChatbotNotificationSink.cfg',
+    'test/e2e/chatbot_sink.py',
+}
+
+
+# Amazon Cloud Directory: node and leaf link rules, directory states and refusals.
+BASE_MODELS.add('CloudDirectoryGraph')
+BASE_INVARIANTS['CloudDirectoryGraph'] = {
+    'TypeOK',
+    'NodeHasOneParent',
+    'LeafHasNoChildren',
+    'RootHasNoParent',
+    'NoCycle',
+    'LinkNamesUnique',
+    'LinksJoinLiveObjects',
+    'DepthBounded',
+    'WritesOnlyWhenEnabled',
+    'DeleteNeedsDisabled',
+    'DeletedDirectoryIsEmpty',
+    'RefusedRequestChangesNothing',
+}
+REQUIRED_MUTANTS['CloudDirectoryGraph'] = {
+    'AllowLeafParent',
+    'AttachRoot',
+    'AllowSecondParent',
+    'SkipCycleCheck',
+    'DuplicateLinkName',
+    'SkipDepthCheck',
+    'DeleteLinkedObject',
+    'CreateWhileDisabled',
+    'DeleteEnabledDirectory',
+    'KeepObjectsOnDelete',
+    'IgnoreDeny',
+}
+REQUIRED_SOURCE_SCOPES['CloudDirectoryGraph'] = {
+    'internal/aws/catalog/clouddirectory.go',
+    'internal/aws/catalog/clouddirectory_directory.go',
+    'internal/aws/catalog/clouddirectory_object.go',
+    'internal/aws/catalog/clouddirectory_test.go',
+    'internal/aws/catalog/clouddirectory_rules_test.go',
+    'internal/aws/catalog/services_security2.go',
+    'internal/aws/catalog/services_security2_test.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/clouddirectory.json',
+    'test/e2e/catalog_fixtures/clouddirectory.json',
+    'test/e2e/clouddirectory_graph.py',
+    'tools/console/src/clouddirectory-graph.jsx',
+    'tools/console/src/clouddirectory-graph.mjs',
+    'tools/console/test/clouddirectory-graph.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'formal/CloudDirectoryGraph.tla',
+    'formal/CloudDirectoryGraph.cfg',
+}
+
+
+# Amazon Quick Sight: dashboard sharing with groups, versions and SPICE ingestion.
+BASE_MODELS.add('QuickSightSharing')
+BASE_INVARIANTS['QuickSightSharing'] = {
+    'TypeOK',
+    'GrantsAreGroups',
+    'SearchReflectsGrants',
+    'PublishedExists',
+    'DeniedChangesNothing',
+    'FailedKeepsRows',
+    'NoStaleImport',
+}
+REQUIRED_MUTANTS['QuickSightSharing'] = {
+    'GrantToMissingGroup',
+    'KeepGrantsOfDeletedGroup',
+    'SearchIgnoresGrants',
+    'DeletePublishedVersion',
+    'PublishMissingVersion',
+    'GrantWithoutAuthorization',
+    'UpdateWithoutAuthorization',
+    'FailedIngestionOverwritesRows',
+    'IgnoreSourceChange',
+}
+REQUIRED_SOURCE_SCOPES['QuickSightSharing'] = {
+    'internal/aws/catalog/quicksight_data.go',
+    'internal/aws/catalog/quicksight_assets.go',
+    'internal/aws/catalog/quicksight_test.go',
+    'internal/aws/catalog/quicksight_boundaries_test.go',
+    'internal/aws/catalog/quicksight_faults_test.go',
+    'internal/aws/catalog/services_analytics2.go',
+    'internal/aws/catalog/services_analytics2_test.go',
+    'internal/aws/catalog/models/quicksight.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/openapi.go',
+    'internal/server/server.go',
+    'internal/server/apidocs/catalog/quicksight.json',
+    'internal/server/apidocs/catalog/index.json',
+    'test/e2e/catalog_fixtures/quicksight.json',
+    'test/e2e/quicksight_dashboard.py',
+    'formal/QuickSightSharing.tla',
+    'formal/QuickSightSharing.cfg',
+    'tools/console/src/quicksight-panel.jsx',
+    'tools/console/src/quicksight-panel.mjs',
+    'tools/console/test/quicksight-panel.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+}
+BASE_MODELS.add('DeadlineTaskLifecycle')
+BASE_INVARIANTS['DeadlineTaskLifecycle'] = {
+    'TypeOK',
+    'RefusedFrame',
+    'AuthorizedChange',
+    'ArchivedFrozen',
+    'ArchiveSettled',
+    'CancelKeepsFinished',
+    'FailKeepsSucceeded',
+    'SuspendKeepsFinished',
+    'RequeueHoldsDependents',
+    'ReleasedWhenSatisfied',
+    'CanceledWhenDependencyFails',
+}
+REQUIRED_MUTANTS['DeadlineTaskLifecycle'] = {
+    'StoreUnknownStatus',
+    'ChangeOnRefusal',
+    'SkipBulkAuthorization',
+    'UpdateArchivedTask',
+    'ArchiveUnsettled',
+    'CancelFinished',
+    'FailSucceeded',
+    'SuspendFinished',
+    'RequeueWithoutHold',
+    'NeverRelease',
+    'NeverCancelConsumers',
+}
+REQUIRED_SOURCE_SCOPES['DeadlineTaskLifecycle'] = {
+    'internal/aws/catalog/deadline_jobs.go',
+    'internal/aws/catalog/deadline_jobs_test.go',
+    'internal/aws/catalog/deadline_template.go',
+    'internal/aws/catalog/deadline_template_test.go',
+    'internal/aws/catalog/services_ops2.go',
+    'internal/aws/catalog/services_ops2_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/pcs_availability.go',
+    'internal/aws/catalog/securityir.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/deadline.json',
+    'test/e2e/catalog_fixtures/deadline.json',
+    'test/e2e/deadline_jobs.py',
+    'tools/console/src/deadline-jobs.jsx',
+    'tools/console/src/deadline-jobs.mjs',
+    'tools/console/test/deadline-jobs.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'internal/aws/catalog/openapi.go',
+}
+
+BASE_MODELS.add('ThinClientEnvironments')
+BASE_INVARIANTS['ThinClientEnvironments'] = {
+    'TypeOK',
+    'CodedEnvironments',
+    'CreateReplayAnswersFirst',
+    'RefusalFrame',
+    'RecordedDeleteIsGone',
+    'PeerRegionFrame',
+}
+REQUIRED_MUTANTS['ThinClientEnvironments'] = {
+    'CodeOutOfRange',
+    'CreateWithoutActivationCode',
+    'ReplayAnswersAnotherEnvironment',
+    'DeniedCreateRecordsToken',
+    'MismatchOverwritesToken',
+    'DeniedDeleteRecordsToken',
+    'DeleteMismatchDeletes',
+    'RecordTokenWithoutDeleting',
+    'DeleteTouchesPeerRegion',
+    'ExpiryForgetsPeerTokens',
+}
+REQUIRED_SOURCE_SCOPES['ThinClientEnvironments'] = {
+    'internal/aws/catalog/thinclient.go',
+    'internal/aws/catalog/thinclient_test.go',
+    'internal/aws/catalog/services_edge.go',
+    'internal/aws/catalog/services_edge_test.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/workspaces-thin-client.json',
+    'internal/aws/catalog/selection.json',
+    'test/e2e/catalog_fixtures/workspaces-thin-client.json',
+    'test/e2e/thinclient_environments.py',
+    'tools/console/src/thinclient-environments.jsx',
+    'tools/console/src/thinclient-environments.mjs',
+    'tools/console/test/thinclient-environments.test.mjs',
+    'tools/console/src/catalog.jsx',
+    'internal/server/web/app.js',
+    'tools/console/bundle-digests.json',
+    'tools/console/bundle-inputs.json',
+    'internal/server/apidocs/catalog/workspaces-thin-client.json',
+    'internal/server/apidocs/catalog/index.json',
 }

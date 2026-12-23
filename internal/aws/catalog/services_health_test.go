@@ -3,6 +3,7 @@ package catalog
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -93,14 +94,15 @@ func TestHealthImagingFaultsAndUnboundOperations(t *testing.T) {
 	expect(t, h.rest("medical-imaging", "POST", "/datastore", map[string]any{}), 400, "ValidationException")
 	expect(t, h.rest("medical-imaging", "GET", "/datastore/"+strings.Repeat("a", 32), nil), 404, "ResourceNotFoundException")
 	expect(t, h.rest("medical-imaging", "GET", "/datastore/short", nil), 400, "ValidationException")
-	for i := 0; i < 10; i++ {
-		expect(t, h.rest("medical-imaging", "POST", "/datastore", map[string]any{"clientToken": "limit-" + string(rune('a'+i))}), 200, "")
+	// The endpoints and quotas page gives 100 data stores per Region.
+	for i := 0; i < 100; i++ {
+		expect(t, h.rest("medical-imaging", "POST", "/datastore", map[string]any{"clientToken": fmt.Sprint("limit-", i)}), 200, "")
 	}
 	expect(t, h.rest("medical-imaging", "POST", "/datastore", map[string]any{"clientToken": "limit-z"}), 402, "ServiceQuotaExceededException")
 	id := strings.Repeat("b", 32)
 	expect(t, h.rest("medical-imaging", "POST", "/runtime/datastore/"+id+"/importJob", nil), 404, "UnknownOperationException")
-	expect(t, h.rest("medical-imaging", "POST", "/startDICOMImportJob/datastore/"+id, map[string]any{"jobName": "j"}), 501, "UnknownOperationException")
-	expect(t, h.rest("medical-imaging", "POST", "/datastore/"+id+"/searchImageSets", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, h.rest("medical-imaging", "POST", "/datastore/"+id+"/imageSet/"+id+"/copyImageSet", map[string]any{"copyImageSetInformation": map[string]any{}}), 501, "UnknownOperationException")
+	expect(t, h.rest("medical-imaging", "POST", "/datastore/"+id+"/imageSet/"+id+"/getImageFrame", map[string]any{"imageFrameId": "a"}), 501, "UnknownOperationException")
 }
 
 func TestHealthLakeCheckHooksApplyDocumentedRules(t *testing.T) {
@@ -498,9 +500,8 @@ func TestOmicsStoresLifecycle(t *testing.T) {
 
 func TestOmicsLimitsAndUnboundOperations(t *testing.T) {
 	h := healthHarness(t)
-	for i := 0; i < 5; i++ {
-		expect(t, h.rest("omics", "POST", "/referencestore", map[string]any{"name": "r"}), 200, "")
-	}
+	// The user guide allows a single reference store in each account and Region.
+	expect(t, h.rest("omics", "POST", "/referencestore", map[string]any{"name": "r"}), 200, "")
 	expect(t, h.rest("omics", "POST", "/referencestore", map[string]any{"name": "r"}), 402, "ServiceQuotaExceededException")
 	expect(t, h.rest("omics", "GET", "/runGroup/123", nil), 404, "ResourceNotFoundException")
 	expect(t, h.rest("omics", "GET", "/runGroup/abc", nil), 400, "ValidationException")

@@ -1,0 +1,246 @@
+{
+ "client": "workspaces-instances",
+ "steps": [
+  {
+   "op": "list_workspace_instances",
+   "args": {},
+   "expect": {
+    "WorkspaceInstances#count": 0
+   }
+  },
+  {
+   "op": "create_workspace_instance",
+   "args": {
+    "ManagedInstance": {},
+    "ClientToken": "fixture-launch",
+    "Tags": [
+     {
+      "Key": "team",
+      "Value": "vdi"
+     }
+    ]
+   },
+   "save": {
+    "inst": "WorkspaceInstanceId"
+   }
+  },
+  {
+   "op": "create_workspace_instance",
+   "args": {
+    "ManagedInstance": {},
+    "ClientToken": "fixture-launch",
+    "Tags": [
+     {
+      "Key": "team",
+      "Value": "vdi"
+     }
+    ]
+   },
+   "expect": {
+    "WorkspaceInstanceId": "${inst}"
+   }
+  },
+  {
+   "op": "create_workspace_instance",
+   "args": {
+    "ManagedInstance": {
+     "ImageId": "ami-0123456789abcdef0"
+    }
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
+   "op": "get_workspace_instance",
+   "args": {
+    "WorkspaceInstanceId": "${inst}"
+   },
+   "until": {
+    "ProvisionState": "ALLOCATED"
+   }
+  },
+  {
+   "op": "list_workspace_instances",
+   "args": {
+    "ProvisionStates": [
+     "ALLOCATED"
+    ]
+   },
+   "expect": {
+    "WorkspaceInstances#count": 1,
+    "WorkspaceInstances[0].WorkspaceInstanceId": "${inst}"
+   }
+  },
+  {
+   "op": "create_volume",
+   "args": {
+    "AvailabilityZone": "us-east-1a"
+   },
+   "save": {
+    "vol": "VolumeId"
+   }
+  },
+  {
+   "op": "associate_volume",
+   "args": {
+    "WorkspaceInstanceId": "${inst}",
+    "VolumeId": "${vol}",
+    "Device": "xvdf"
+   }
+  },
+  {
+   "op": "delete_volume",
+   "args": {
+    "VolumeId": "${vol}"
+   },
+   "error": "ConflictException",
+   "status": 409
+  },
+  {
+   "op": "disassociate_volume",
+   "args": {
+    "WorkspaceInstanceId": "${inst}",
+    "VolumeId": "${vol}",
+    "DisassociateMode": "NO_FORCE"
+   }
+  },
+  {
+   "op": "associate_volume",
+   "args": {
+    "WorkspaceInstanceId": "${inst}",
+    "VolumeId": "${vol}",
+    "Device": "xvdg"
+   }
+  },
+  {
+   "op": "tag_resource",
+   "args": {
+    "WorkspaceInstanceId": "${inst}",
+    "Tags": [
+     {
+      "Key": "stage",
+      "Value": "dev"
+     }
+    ]
+   }
+  },
+  {
+   "op": "list_tags_for_resource",
+   "args": {
+    "WorkspaceInstanceId": "${inst}"
+   },
+   "expect": {
+    "Tags#count": 2,
+    "Tags[1].Key": "stage"
+   }
+  },
+  {
+   "op": "untag_resource",
+   "args": {
+    "WorkspaceInstanceId": "${inst}",
+    "TagKeys": [
+     "stage"
+    ]
+   }
+  },
+  {
+   "op": "list_tags_for_resource",
+   "args": {
+    "WorkspaceInstanceId": "${inst}"
+   },
+   "expect": {
+    "Tags#count": 1,
+    "Tags[0].Value": "vdi"
+   }
+  },
+  {
+   "op": "list_regions",
+   "args": {
+    "MaxResults": 15
+   },
+   "expect": {
+    "Regions#count": 15,
+    "Regions[0].RegionName": "us-east-1"
+   },
+   "save": {
+    "regions_token": "NextToken"
+   }
+  },
+  {
+   "op": "list_regions",
+   "args": {
+    "MaxResults": 15,
+    "NextToken": "${regions_token}"
+   },
+   "expect": {
+    "Regions#count": 5,
+    "Regions[4].RegionName": "sa-east-1"
+   }
+  },
+  {
+   "op": "list_instance_types",
+   "args": {},
+   "error": "UnknownOperationException",
+   "status": 501
+  }
+ ],
+ "isolation": [
+  {
+   "op": "list_workspace_instances",
+   "args": {},
+   "expect": {
+    "WorkspaceInstances#count": 0
+   }
+  }
+ ],
+ "after_restart": [
+  {
+   "op": "get_workspace_instance",
+   "args": {
+    "WorkspaceInstanceId": "${inst}"
+   },
+   "expect": {
+    "ProvisionState": "ALLOCATED"
+   }
+  },
+  {
+   "op": "delete_volume",
+   "args": {
+    "VolumeId": "${vol}"
+   },
+   "error": "ConflictException",
+   "status": 409
+  }
+ ],
+ "cleanup": [
+  {
+   "op": "delete_workspace_instance",
+   "args": {
+    "WorkspaceInstanceId": "${inst}"
+   }
+  },
+  {
+   "op": "get_workspace_instance",
+   "args": {
+    "WorkspaceInstanceId": "${inst}"
+   },
+   "until": {
+    "ProvisionState": "DEALLOCATED"
+   }
+  },
+  {
+   "op": "delete_volume",
+   "args": {
+    "VolumeId": "${vol}"
+   }
+  },
+  {
+   "op": "delete_volume",
+   "args": {
+    "VolumeId": "${vol}"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 404
+  }
+ ]
+}

@@ -73,6 +73,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
 
   product('connect', 'Amazon Connect', 'business-applications', model('connect', 'ListInstances')),
   product('ses', 'Amazon SES', 'business-applications', model('sesv2', 'ListEmailIdentities')),
+  product('chime-sdk', 'Amazon Chime SDK', 'business-applications', model('chime-sdk-meetings', 'GetMeeting', 'catalog-panel'), model('chime-sdk-messaging', 'ListChannels', 'catalog-panel')),
   product('end-user-messaging-social', 'AWS End User Messaging Social', 'business-applications', model('socialmessaging', 'ListLinkedWhatsAppBusinessAccounts', 'catalog-panel')),
 
   product('budgets', 'AWS Budgets', 'cloud-financial-management', model('budgets', 'DescribeBudgets')),
@@ -113,6 +114,9 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
 
   product('workspaces-applications', 'Amazon WorkSpaces Applications', 'end-user-computing', model('appstream', 'DescribeAppBlocks')),
   product('workspaces-secure-browser', 'Amazon WorkSpaces Secure Browser', 'end-user-computing', model('workspaces-web', 'ListPortals')),
+  // WorkSpaces Core Managed Instances use the Amazon WorkSpaces Instances API
+  // (https://docs.aws.amazon.com/workspaces-core/).
+  product('workspaces-core', 'Amazon WorkSpaces Core', 'end-user-computing', model('workspaces-instances', 'ListWorkspaceInstances', 'catalog-panel')),
 
   product('amplify', 'AWS Amplify', 'frontend', route('amplify', amplifyAppsRead), model('amplify', 'ListApps')),
 

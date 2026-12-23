@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "9c73c5b243ec8481bc6e5c28c8ba4926881086f1",
+  "base_sha": "7930ffb2cd66425b8b56a446772ca972704f1430",
   "changes": [
     {
       "path": "internal/aws/catalog/appstream_users.go",

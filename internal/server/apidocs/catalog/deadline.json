@@ -80,6 +80,30 @@
     ],
     "type": "object"
    },
+   "Attachments": {
+    "additionalProperties": false,
+    "properties": {
+     "fileSystem": {
+      "enum": [
+       "COPIED",
+       "VIRTUAL"
+      ],
+      "type": "string"
+     },
+     "manifests": {
+      "items": {
+       "$ref": "#/components/schemas/ManifestProperties"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "manifests"
+    ],
+    "type": "object"
+   },
    "BudgetActionToAdd": {
     "additionalProperties": false,
     "properties": {
@@ -309,6 +333,30 @@
      "memoryMiB",
      "osFamily",
      "cpuArchitectureType"
+    ],
+    "type": "object"
+   },
+   "DependencyCounts": {
+    "additionalProperties": false,
+    "properties": {
+     "consumersResolved": {
+      "type": "integer"
+     },
+     "consumersUnresolved": {
+      "type": "integer"
+     },
+     "dependenciesResolved": {
+      "type": "integer"
+     },
+     "dependenciesUnresolved": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "dependenciesResolved",
+     "dependenciesUnresolved",
+     "consumersResolved",
+     "consumersUnresolved"
     ],
     "type": "object"
    },
@@ -637,6 +685,34 @@
     ],
     "type": "object"
    },
+   "JobParameter": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "float": {
+      "maxLength": 26,
+      "minLength": 1,
+      "type": "string"
+     },
+     "int": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     },
+     "path": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "string": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "JobRunAsUser": {
     "additionalProperties": false,
     "properties": {
@@ -656,6 +732,142 @@
     },
     "required": [
      "runAs"
+    ],
+    "type": "object"
+   },
+   "JobSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "createdBy": {
+      "type": "string"
+     },
+     "endedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "jobId": {
+      "type": "string"
+     },
+     "lifecycleStatus": {
+      "enum": [
+       "CREATE_IN_PROGRESS",
+       "CREATE_FAILED",
+       "CREATE_COMPLETE",
+       "UPLOAD_IN_PROGRESS",
+       "UPLOAD_FAILED",
+       "UPDATE_IN_PROGRESS",
+       "UPDATE_FAILED",
+       "UPDATE_SUCCEEDED",
+       "ARCHIVED"
+      ],
+      "type": "string"
+     },
+     "lifecycleStatusMessage": {
+      "type": "string"
+     },
+     "maxFailedTasksCount": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "maxRetriesPerTask": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "maxWorkerCount": {
+      "maximum": 2147483647,
+      "minimum": -1,
+      "type": "integer"
+     },
+     "name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "priority": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "sourceJobId": {
+      "type": "string"
+     },
+     "startedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "targetTaskRunStatus": {
+      "enum": [
+       "READY",
+       "FAILED",
+       "SUCCEEDED",
+       "CANCELED",
+       "SUSPENDED",
+       "PENDING"
+      ],
+      "type": "string"
+     },
+     "taskFailureRetryCount": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "taskRunStatus": {
+      "enum": [
+       "PENDING",
+       "READY",
+       "ASSIGNED",
+       "STARTING",
+       "SCHEDULED",
+       "INTERRUPTING",
+       "RUNNING",
+       "SUSPENDED",
+       "CANCELED",
+       "FAILED",
+       "SUCCEEDED",
+       "NOT_COMPATIBLE"
+      ],
+      "type": "string"
+     },
+     "taskRunStatusCounts": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object"
+     },
+     "updatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "updatedBy": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "jobId",
+     "name",
+     "lifecycleStatus",
+     "lifecycleStatusMessage",
+     "priority",
+     "createdAt",
+     "createdBy"
     ],
     "type": "object"
    },
@@ -721,6 +933,53 @@
     ],
     "type": "object"
    },
+   "ManifestProperties": {
+    "additionalProperties": false,
+    "properties": {
+     "fileSystemLocationName": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "inputManifestHash": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "inputManifestPath": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+     },
+     "outputRelativeDirectories": {
+      "items": {
+       "maxLength": 1024,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "minItems": 0,
+      "type": "array"
+     },
+     "rootPath": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+     },
+     "rootPathFormat": {
+      "enum": [
+       "windows",
+       "posix"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "rootPath",
+     "rootPathFormat"
+    ],
+    "type": "object"
+   },
    "MemoryMiBRange": {
     "additionalProperties": false,
     "properties": {
@@ -737,6 +996,26 @@
     },
     "required": [
      "min"
+    ],
+    "type": "object"
+   },
+   "ParameterSpace": {
+    "additionalProperties": false,
+    "properties": {
+     "combination": {
+      "maxLength": 1280,
+      "minLength": 1,
+      "type": "string"
+     },
+     "parameters": {
+      "items": {
+       "$ref": "#/components/schemas/StepParameter"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "parameters"
     ],
     "type": "object"
    },
@@ -965,6 +1244,221 @@
     ],
     "type": "object"
    },
+   "StepAmountCapability": {
+    "additionalProperties": false,
+    "properties": {
+     "max": {
+      "type": "number"
+     },
+     "min": {
+      "type": "number"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     },
+     "value": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "StepAttributeCapability": {
+    "additionalProperties": false,
+    "properties": {
+     "allOf": {
+      "items": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "anyOf": {
+      "items": {
+       "maxLength": 100,
+       "minLength": 1,
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "StepParameter": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "INT",
+       "FLOAT",
+       "STRING",
+       "PATH",
+       "CHUNK_INT"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "type"
+    ],
+    "type": "object"
+   },
+   "StepRequiredCapabilities": {
+    "additionalProperties": false,
+    "properties": {
+     "amounts": {
+      "items": {
+       "$ref": "#/components/schemas/StepAmountCapability"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "type": "array"
+     },
+     "attributes": {
+      "items": {
+       "$ref": "#/components/schemas/StepAttributeCapability"
+      },
+      "maxItems": 25,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "attributes",
+     "amounts"
+    ],
+    "type": "object"
+   },
+   "StepSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "createdBy": {
+      "type": "string"
+     },
+     "dependencyCounts": {
+      "$ref": "#/components/schemas/DependencyCounts"
+     },
+     "endedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "lifecycleStatus": {
+      "enum": [
+       "CREATE_COMPLETE",
+       "UPDATE_IN_PROGRESS",
+       "UPDATE_FAILED",
+       "UPDATE_SUCCEEDED"
+      ],
+      "type": "string"
+     },
+     "lifecycleStatusMessage": {
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "startedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "stepId": {
+      "type": "string"
+     },
+     "targetTaskRunStatus": {
+      "enum": [
+       "READY",
+       "FAILED",
+       "SUCCEEDED",
+       "CANCELED",
+       "SUSPENDED",
+       "PENDING"
+      ],
+      "type": "string"
+     },
+     "taskFailureRetryCount": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "taskRunStatus": {
+      "enum": [
+       "PENDING",
+       "READY",
+       "ASSIGNED",
+       "STARTING",
+       "SCHEDULED",
+       "INTERRUPTING",
+       "RUNNING",
+       "SUSPENDED",
+       "CANCELED",
+       "FAILED",
+       "SUCCEEDED",
+       "NOT_COMPATIBLE"
+      ],
+      "type": "string"
+     },
+     "taskRunStatusCounts": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object"
+     },
+     "updatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "updatedBy": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "stepId",
+     "name",
+     "lifecycleStatus",
+     "taskRunStatus",
+     "taskRunStatusCounts",
+     "createdAt",
+     "createdBy"
+    ],
+    "type": "object"
+   },
    "StorageProfileSummary": {
     "additionalProperties": false,
     "properties": {
@@ -989,6 +1483,128 @@
      "storageProfileId",
      "displayName",
      "osFamily"
+    ],
+    "type": "object"
+   },
+   "TaskParameterValue": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "chunkInt": {
+      "type": "string"
+     },
+     "float": {
+      "maxLength": 26,
+      "minLength": 1,
+      "type": "string"
+     },
+     "int": {
+      "maxLength": 20,
+      "minLength": 1,
+      "type": "string"
+     },
+     "path": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     },
+     "string": {
+      "maxLength": 1024,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TaskSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "createdAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "createdBy": {
+      "type": "string"
+     },
+     "endedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "failureRetryCount": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "latestSessionActionId": {
+      "type": "string"
+     },
+     "parameters": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/TaskParameterValue"
+      },
+      "type": "object"
+     },
+     "runStatus": {
+      "enum": [
+       "PENDING",
+       "READY",
+       "ASSIGNED",
+       "STARTING",
+       "SCHEDULED",
+       "INTERRUPTING",
+       "RUNNING",
+       "SUSPENDED",
+       "CANCELED",
+       "FAILED",
+       "SUCCEEDED",
+       "NOT_COMPATIBLE"
+      ],
+      "type": "string"
+     },
+     "startedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "targetRunStatus": {
+      "enum": [
+       "READY",
+       "FAILED",
+       "SUCCEEDED",
+       "CANCELED",
+       "SUSPENDED",
+       "PENDING"
+      ],
+      "type": "string"
+     },
+     "taskId": {
+      "type": "string"
+     },
+     "updatedAt": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "updatedBy": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "taskId",
+     "createdAt",
+     "createdBy",
+     "runStatus"
     ],
     "type": "object"
    },
@@ -1059,7 +1675,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWSDeadlineCloud API (2023-10-12). Every other official operation returns HTTP 501 UnknownOperationException. Farms, queues, fleets, storage profiles, limits and budgets are stored records: no job, step, task, session, worker, license endpoint, metered product or monitor exists, nothing is rendered or scheduled, no capacity is provisioned and no worker joins a fleet. CreateJob, CreateWorker, CreateMonitor, CreateLicenseEndpoint, the Assume*Role operations and every other official operation not listed here return UnknownOperationException with HTTP 501. A fleet is a record that is ACTIVE at once with workerCount and targetWorkerCount 0 and never reports capabilities; its worker scripts and host configuration are stored and never run. A queue stays IDLE, a limit reports currentCount 0 and a budget reports no consumed usage and stays ACTIVE until updated; no budget action is ever applied. createdBy reports the account ID instead of a user identity, and updatedBy is not reported. Queue-fleet associations, queue-limit associations, queue environments and farm, queue, fleet and job membership are not implemented, so a queue never schedules on a fleet and a limit never throttles. The add and remove list members of UpdateQueue, UpdateStorageProfile and UpdateBudget (for example allowedStorageProfileIdsToAdd) and the member filter principalId of the list operations are refused instead of being ignored. Referenced IDs (allowed storage profiles, the budget's queue), roles and the KMS key are not resolved. Tags are accepted at creation and by TagResource, UntagResource and ListTagsForResource for farms, queues and fleets only; the ARN of any other resource fails with ValidationException. A farm reports no kmsKeyArn unless one was supplied, and KMS is never called. Display names are not unique. Resource counts per farm and per Region are local limits, not Service Quotas. Deleting a farm that still has queues, fleets, storage profiles, limits or budgets is refused with ValidationException, because DeleteFarm models no conflict error.",
+  "description": "Bounded simulator subset of the official AWSDeadlineCloud API (2023-10-12). Every other official operation returns HTTP 501 UnknownOperationException. Farms, queues, fleets, storage profiles, limits and budgets are stored records: no worker, session, license endpoint, metered product or monitor exists, no capacity is provisioned, no worker joins a fleet and no task is ever run or rendered. CreateWorker, CreateMonitor, CreateLicenseEndpoint, the Assume*Role operations, sessions, the Search operations, queue environments and every other official operation not listed here return UnknownOperationException with HTTP 501. Jobs (CreateJob, GetJob, ListJobs, UpdateJob), steps (GetStep, ListSteps, UpdateStep) and tasks (GetTask, ListTasks, UpdateTask) are stored in the tables aws_deadline_jobs, aws_deadline_steps and aws_deadline_tasks per Region and survive a restart; deleting a queue deletes its jobs, as DeleteQueue documents. CreateJob compiles an Open Job Description jobtemplate-2023-09 template (JSON or YAML) into steps and tasks: one task per combination of a step's INT, FLOAT, STRING or PATH task parameter values (INT ranges as lists or range expressions such as 1-10:2), job parameters of type STRING, PATH, INT and FLOAT with their default, minValue, maxValue, minLength, maxLength and allowedValues, and {{Param.\u003cname\u003e}} references in the job name and task parameter ranges. Combination expressions, CHUNK[INT], template extensions, job attachments and other expressions are refused with ValidationException. The documented quotas apply: 200 steps per job, 10000 tasks per step and per job, 128 dependencies and 32 consumers per step and 100000 jobs per farm (ServiceQuotaExceededException without quotaCode, which the simulator does not know); the simulator also stores at most 200000 tasks of live jobs per Region. A circular step dependency stores the job with lifecycleStatus CREATE_FAILED and no steps, as the Schedule jobs page documents. A repeated clientToken with the same request returns the same jobId; with a different request it is ValidationException. sourceJobId copies the template of a job of the same queue and also checks deadline:GetJobTemplate on that job. CreateJob has no tags member, so the deadline:TagResource the service authorization reference lists for it is never needed. No worker runs a task: a new task is READY, or PENDING in a step with dependencies, or SUSPENDED when the job is created with targetTaskRunStatus SUSPENDED, and it changes only through UpdateJob, UpdateStep and UpdateTask with the effects the Developer Guide page Modify a job in Deadline Cloud documents (READY requeues every task, PENDING in a step whose dependencies have not all succeeded; CANCELED cancels tasks that are not SUCCEEDED or FAILED; FAILED fails tasks that are not SUCCEEDED; SUCCEEDED marks every task succeeded; SUSPENDED suspends tasks that are not SUCCEEDED, CANCELED or FAILED; UpdateTask sets exactly the requested status). The simulator treats PENDING on UpdateJob and UpdateStep as the same requeue, as the page's step example does. When every dependency of a step has succeeded its PENDING tasks become READY, and when a dependency fails or is canceled its unfinished tasks become CANCELED, as the Schedule jobs page documents. ASSIGNED, STARTING, SCHEDULED, INTERRUPTING, RUNNING and NOT_COMPATIBLE never occur, startedAt, endedAt and latestSessionActionId are never reported, failure and retry counts stay 0, and maxFailedTasksCount, maxRetriesPerTask, maxWorkerCount and priority are stored and returned but never applied. A job's or step's taskRunStatus is the simulator's summary of its tasks: SUCCEEDED when every task succeeded, otherwise the first of READY, PENDING, SUSPENDED, FAILED and CANCELED that any task has. lifecycleStatus ARCHIVED is accepted only from FAILED, CANCELED, SUCCEEDED, SUSPENDED or NOT_COMPATIBLE, as the page documents, and an archived job, or a job whose creation failed, refuses further status changes with ConflictException (STATUS_CONFLICT, the simulator's choice of error). Jobs are removed 120 days after they were submitted, as the User Guide page Processing Deadline Cloud jobs states; the API reference says 120 days after archiving, and the simulator applies the earlier removal. Lists return jobs in creation order, steps in template order and tasks in parameter order, 100 per page when maxResults is omitted (the simulator's choice), with a nextToken bound to the operation and its parent; the principalId filter of ListJobs is refused. Every job, step and task operation is authorized on the job ARN (ListJobs on the queue's job/*), before any lookup, so a denied caller learns nothing; host requirements are stored and returned as requiredCapabilities but never matched against fleets. Queue-fleet associations, queue-limit associations, queue environments and farm, queue, fleet and job membership are not implemented, so a queue never schedules on a fleet and a limit never throttles. The add and remove list members of UpdateQueue, UpdateStorageProfile and UpdateBudget (for example allowedStorageProfileIdsToAdd) and the member filter principalId of the list operations are refused instead of being ignored. Referenced IDs (allowed storage profiles, the budget's queue), roles and the KMS key are not resolved. Tags are accepted at creation and by TagResource, UntagResource and ListTagsForResource for farms, queues and fleets only; the ARN of any other resource, a job included, fails with ValidationException. Tag keys starting with aws: in any letter case are refused with ValidationException on CreateFarm, CreateQueue, CreateFleet and TagResource; UntagResource still removes them. As the service authorization reference lists, CreateFarm, CreateQueue and CreateFleet also check deadline:TagResource on the new resource when tags are sent, and CreateQueue, CreateFleet, UpdateQueue and UpdateFleet check iam:PassRole on the roleArn they send. A farm reports no kmsKeyArn unless one was supplied, and KMS is never called. Display names are not unique. The quotas page limits apply: 2 farms per Region, 20 queues, 5 fleets, 50 storage profiles and 50 limits per farm; the 50 budgets per farm are the simulator's limit. Deleting a farm that still has queues, fleets, storage profiles, limits or budgets is refused with ValidationException, because DeleteFarm models no conflict error.",
   "title": "AWS Deadline Cloud (simulator catalog)",
   "version": "2023-10-12"
  },
@@ -1071,10 +1687,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -1149,10 +1767,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -1240,10 +1860,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -1291,10 +1913,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -1379,10 +2003,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -1453,10 +2079,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -1541,10 +2169,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -1653,10 +2283,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -1712,10 +2344,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -1840,10 +2474,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -1961,10 +2597,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -2071,10 +2709,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -2189,10 +2829,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -2257,10 +2899,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -2403,10 +3047,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -2513,10 +3159,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -2590,10 +3238,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -2692,10 +3342,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -2751,10 +3403,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -2862,10 +3516,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -2949,10 +3605,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -3047,10 +3705,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -3178,10 +3838,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -3237,10 +3899,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -3383,10 +4047,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -3521,16 +4187,1380 @@
     ]
    }
   },
+  "/2023-10-12/farms/{farmId}/queues/{queueId}/jobs": {
+   "get": {
+    "operationId": "deadlineListJobs",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "deadline",
+       "enum": [
+        "deadline"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "farmId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "principalId",
+      "schema": {
+       "maxLength": 47,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "queueId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "jobs": {
+           "items": {
+            "$ref": "#/components/schemas/JobSummary"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListJobs",
+    "tags": [
+     "AWS Deadline Cloud"
+    ]
+   },
+   "post": {
+    "operationId": "deadlineCreateJob",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "deadline",
+       "enum": [
+        "deadline"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "X-Amz-Client-Token",
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "farmId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "queueId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "attachments": {
+          "$ref": "#/components/schemas/Attachments"
+         },
+         "maxFailedTasksCount": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+         },
+         "maxRetriesPerTask": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+         },
+         "maxWorkerCount": {
+          "maximum": 2147483647,
+          "minimum": -1,
+          "type": "integer"
+         },
+         "parameters": {
+          "additionalProperties": {
+           "$ref": "#/components/schemas/JobParameter"
+          },
+          "type": "object"
+         },
+         "priority": {
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+         },
+         "sourceJobId": {
+          "type": "string"
+         },
+         "storageProfileId": {
+          "type": "string"
+         },
+         "targetTaskRunStatus": {
+          "enum": [
+           "READY",
+           "SUSPENDED"
+          ],
+          "type": "string"
+         },
+         "template": {
+          "maxLength": 1000000,
+          "minLength": 1,
+          "type": "string"
+         },
+         "templateType": {
+          "enum": [
+           "JSON",
+           "YAML"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "priority"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "jobId": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateJob",
+    "tags": [
+     "AWS Deadline Cloud"
+    ]
+   }
+  },
+  "/2023-10-12/farms/{farmId}/queues/{queueId}/jobs/{jobId}": {
+   "get": {
+    "operationId": "deadlineGetJob",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "deadline",
+       "enum": [
+        "deadline"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "farmId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "jobId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "queueId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "attachments": {
+           "$ref": "#/components/schemas/Attachments"
+          },
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "type": "string"
+          },
+          "description": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          },
+          "endedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "jobId": {
+           "type": "string"
+          },
+          "lifecycleStatus": {
+           "enum": [
+            "CREATE_IN_PROGRESS",
+            "CREATE_FAILED",
+            "CREATE_COMPLETE",
+            "UPLOAD_IN_PROGRESS",
+            "UPLOAD_FAILED",
+            "UPDATE_IN_PROGRESS",
+            "UPDATE_FAILED",
+            "UPDATE_SUCCEEDED",
+            "ARCHIVED"
+           ],
+           "type": "string"
+          },
+          "lifecycleStatusMessage": {
+           "type": "string"
+          },
+          "maxFailedTasksCount": {
+           "maximum": 2147483647,
+           "minimum": 0,
+           "type": "integer"
+          },
+          "maxRetriesPerTask": {
+           "maximum": 2147483647,
+           "minimum": 0,
+           "type": "integer"
+          },
+          "maxWorkerCount": {
+           "maximum": 2147483647,
+           "minimum": -1,
+           "type": "integer"
+          },
+          "name": {
+           "maxLength": 128,
+           "minLength": 1,
+           "type": "string"
+          },
+          "parameters": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/JobParameter"
+           },
+           "type": "object"
+          },
+          "priority": {
+           "maximum": 100,
+           "minimum": 0,
+           "type": "integer"
+          },
+          "sourceJobId": {
+           "type": "string"
+          },
+          "startedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "storageProfileId": {
+           "type": "string"
+          },
+          "targetTaskRunStatus": {
+           "enum": [
+            "READY",
+            "FAILED",
+            "SUCCEEDED",
+            "CANCELED",
+            "SUSPENDED",
+            "PENDING"
+           ],
+           "type": "string"
+          },
+          "taskFailureRetryCount": {
+           "maximum": 2147483647,
+           "minimum": 0,
+           "type": "integer"
+          },
+          "taskRunStatus": {
+           "enum": [
+            "PENDING",
+            "READY",
+            "ASSIGNED",
+            "STARTING",
+            "SCHEDULED",
+            "INTERRUPTING",
+            "RUNNING",
+            "SUSPENDED",
+            "CANCELED",
+            "FAILED",
+            "SUCCEEDED",
+            "NOT_COMPATIBLE"
+           ],
+           "type": "string"
+          },
+          "taskRunStatusCounts": {
+           "additionalProperties": {
+            "type": "integer"
+           },
+           "type": "object"
+          },
+          "updatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "updatedBy": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetJob",
+    "tags": [
+     "AWS Deadline Cloud"
+    ]
+   },
+   "patch": {
+    "operationId": "deadlineUpdateJob",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "deadline",
+       "enum": [
+        "deadline"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "X-Amz-Client-Token",
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "farmId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "jobId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "queueId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "lifecycleStatus": {
+          "enum": [
+           "ARCHIVED"
+          ],
+          "type": "string"
+         },
+         "maxFailedTasksCount": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+         },
+         "maxRetriesPerTask": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+         },
+         "maxWorkerCount": {
+          "maximum": 2147483647,
+          "minimum": -1,
+          "type": "integer"
+         },
+         "priority": {
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+         },
+         "targetTaskRunStatus": {
+          "enum": [
+           "READY",
+           "FAILED",
+           "SUCCEEDED",
+           "CANCELED",
+           "SUSPENDED",
+           "PENDING"
+          ],
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateJob",
+    "tags": [
+     "AWS Deadline Cloud"
+    ]
+   }
+  },
+  "/2023-10-12/farms/{farmId}/queues/{queueId}/jobs/{jobId}/steps": {
+   "get": {
+    "operationId": "deadlineListSteps",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "deadline",
+       "enum": [
+        "deadline"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "farmId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "jobId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "queueId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "type": "string"
+          },
+          "steps": {
+           "items": {
+            "$ref": "#/components/schemas/StepSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListSteps",
+    "tags": [
+     "AWS Deadline Cloud"
+    ]
+   }
+  },
+  "/2023-10-12/farms/{farmId}/queues/{queueId}/jobs/{jobId}/steps/{stepId}": {
+   "get": {
+    "operationId": "deadlineGetStep",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "deadline",
+       "enum": [
+        "deadline"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "farmId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "jobId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "queueId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "stepId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "type": "string"
+          },
+          "dependencyCounts": {
+           "$ref": "#/components/schemas/DependencyCounts"
+          },
+          "description": {
+           "maxLength": 2048,
+           "minLength": 1,
+           "type": "string"
+          },
+          "endedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "lifecycleStatus": {
+           "enum": [
+            "CREATE_COMPLETE",
+            "UPDATE_IN_PROGRESS",
+            "UPDATE_FAILED",
+            "UPDATE_SUCCEEDED"
+           ],
+           "type": "string"
+          },
+          "lifecycleStatusMessage": {
+           "type": "string"
+          },
+          "name": {
+           "maxLength": 64,
+           "minLength": 1,
+           "type": "string"
+          },
+          "parameterSpace": {
+           "$ref": "#/components/schemas/ParameterSpace"
+          },
+          "requiredCapabilities": {
+           "$ref": "#/components/schemas/StepRequiredCapabilities"
+          },
+          "startedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "stepId": {
+           "type": "string"
+          },
+          "targetTaskRunStatus": {
+           "enum": [
+            "READY",
+            "FAILED",
+            "SUCCEEDED",
+            "CANCELED",
+            "SUSPENDED",
+            "PENDING"
+           ],
+           "type": "string"
+          },
+          "taskFailureRetryCount": {
+           "maximum": 2147483647,
+           "minimum": 0,
+           "type": "integer"
+          },
+          "taskRunStatus": {
+           "enum": [
+            "PENDING",
+            "READY",
+            "ASSIGNED",
+            "STARTING",
+            "SCHEDULED",
+            "INTERRUPTING",
+            "RUNNING",
+            "SUSPENDED",
+            "CANCELED",
+            "FAILED",
+            "SUCCEEDED",
+            "NOT_COMPATIBLE"
+           ],
+           "type": "string"
+          },
+          "taskRunStatusCounts": {
+           "additionalProperties": {
+            "type": "integer"
+           },
+           "type": "object"
+          },
+          "updatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "updatedBy": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetStep",
+    "tags": [
+     "AWS Deadline Cloud"
+    ]
+   },
+   "patch": {
+    "operationId": "deadlineUpdateStep",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "deadline",
+       "enum": [
+        "deadline"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "X-Amz-Client-Token",
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "farmId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "jobId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "queueId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "stepId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "targetTaskRunStatus": {
+          "enum": [
+           "READY",
+           "FAILED",
+           "SUCCEEDED",
+           "CANCELED",
+           "SUSPENDED",
+           "PENDING"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "targetTaskRunStatus"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateStep",
+    "tags": [
+     "AWS Deadline Cloud"
+    ]
+   }
+  },
+  "/2023-10-12/farms/{farmId}/queues/{queueId}/jobs/{jobId}/steps/{stepId}/tasks": {
+   "get": {
+    "operationId": "deadlineListTasks",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "deadline",
+       "enum": [
+        "deadline"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "farmId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "jobId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "queueId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "stepId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "type": "string"
+          },
+          "tasks": {
+           "items": {
+            "$ref": "#/components/schemas/TaskSummary"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListTasks",
+    "tags": [
+     "AWS Deadline Cloud"
+    ]
+   }
+  },
+  "/2023-10-12/farms/{farmId}/queues/{queueId}/jobs/{jobId}/steps/{stepId}/tasks/{taskId}": {
+   "get": {
+    "operationId": "deadlineGetTask",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "deadline",
+       "enum": [
+        "deadline"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "farmId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "jobId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "queueId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "stepId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "taskId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "createdAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "createdBy": {
+           "type": "string"
+          },
+          "endedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "failureRetryCount": {
+           "maximum": 2147483647,
+           "minimum": 0,
+           "type": "integer"
+          },
+          "latestSessionActionId": {
+           "type": "string"
+          },
+          "parameters": {
+           "additionalProperties": {
+            "$ref": "#/components/schemas/TaskParameterValue"
+           },
+           "type": "object"
+          },
+          "runStatus": {
+           "enum": [
+            "PENDING",
+            "READY",
+            "ASSIGNED",
+            "STARTING",
+            "SCHEDULED",
+            "INTERRUPTING",
+            "RUNNING",
+            "SUSPENDED",
+            "CANCELED",
+            "FAILED",
+            "SUCCEEDED",
+            "NOT_COMPATIBLE"
+           ],
+           "type": "string"
+          },
+          "startedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "targetRunStatus": {
+           "enum": [
+            "READY",
+            "FAILED",
+            "SUCCEEDED",
+            "CANCELED",
+            "SUSPENDED",
+            "PENDING"
+           ],
+           "type": "string"
+          },
+          "taskId": {
+           "type": "string"
+          },
+          "updatedAt": {
+           "description": "Epoch seconds in JSON protocols",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "updatedBy": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "GetTask",
+    "tags": [
+     "AWS Deadline Cloud"
+    ]
+   },
+   "patch": {
+    "operationId": "deadlineUpdateTask",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "deadline",
+       "enum": [
+        "deadline"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "X-Amz-Client-Token",
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "farmId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "jobId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "queueId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "stepId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "taskId",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "targetRunStatus": {
+          "enum": [
+           "READY",
+           "FAILED",
+           "SUCCEEDED",
+           "CANCELED",
+           "SUSPENDED",
+           "PENDING"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "targetRunStatus"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateTask",
+    "tags": [
+     "AWS Deadline Cloud"
+    ]
+   }
+  },
   "/2023-10-12/farms/{farmId}/storage-profiles": {
    "get": {
     "operationId": "deadlineListStorageProfiles",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -3604,10 +5634,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -3706,10 +5738,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -3765,10 +5799,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -3869,10 +5905,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -3979,10 +6017,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -4040,10 +6080,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -4098,10 +6140,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "deadline",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "deadline",
        "enum": [
         "deadline"
        ],
@@ -4171,7 +6215,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWSDeadlineCloud API (2023-10-12). Every other official operation returns HTTP 501 UnknownOperationException. Farms, queues, fleets, storage profiles, limits and budgets are stored records: no job, step, task, session, worker, license endpoint, metered product or monitor exists, nothing is rendered or scheduled, no capacity is provisioned and no worker joins a fleet. CreateJob, CreateWorker, CreateMonitor, CreateLicenseEndpoint, the Assume*Role operations and every other official operation not listed here return UnknownOperationException with HTTP 501. A fleet is a record that is ACTIVE at once with workerCount and targetWorkerCount 0 and never reports capabilities; its worker scripts and host configuration are stored and never run. A queue stays IDLE, a limit reports currentCount 0 and a budget reports no consumed usage and stays ACTIVE until updated; no budget action is ever applied. createdBy reports the account ID instead of a user identity, and updatedBy is not reported. Queue-fleet associations, queue-limit associations, queue environments and farm, queue, fleet and job membership are not implemented, so a queue never schedules on a fleet and a limit never throttles. The add and remove list members of UpdateQueue, UpdateStorageProfile and UpdateBudget (for example allowedStorageProfileIdsToAdd) and the member filter principalId of the list operations are refused instead of being ignored. Referenced IDs (allowed storage profiles, the budget's queue), roles and the KMS key are not resolved. Tags are accepted at creation and by TagResource, UntagResource and ListTagsForResource for farms, queues and fleets only; the ARN of any other resource fails with ValidationException. A farm reports no kmsKeyArn unless one was supplied, and KMS is never called. Display names are not unique. Resource counts per farm and per Region are local limits, not Service Quotas. Deleting a farm that still has queues, fleets, storage profiles, limits or budgets is refused with ValidationException, because DeleteFarm models no conflict error.",
+   "description": "Bounded simulator subset of the official AWSDeadlineCloud API (2023-10-12). Every other official operation returns HTTP 501 UnknownOperationException. Farms, queues, fleets, storage profiles, limits and budgets are stored records: no worker, session, license endpoint, metered product or monitor exists, no capacity is provisioned, no worker joins a fleet and no task is ever run or rendered. CreateWorker, CreateMonitor, CreateLicenseEndpoint, the Assume*Role operations, sessions, the Search operations, queue environments and every other official operation not listed here return UnknownOperationException with HTTP 501. Jobs (CreateJob, GetJob, ListJobs, UpdateJob), steps (GetStep, ListSteps, UpdateStep) and tasks (GetTask, ListTasks, UpdateTask) are stored in the tables aws_deadline_jobs, aws_deadline_steps and aws_deadline_tasks per Region and survive a restart; deleting a queue deletes its jobs, as DeleteQueue documents. CreateJob compiles an Open Job Description jobtemplate-2023-09 template (JSON or YAML) into steps and tasks: one task per combination of a step's INT, FLOAT, STRING or PATH task parameter values (INT ranges as lists or range expressions such as 1-10:2), job parameters of type STRING, PATH, INT and FLOAT with their default, minValue, maxValue, minLength, maxLength and allowedValues, and {{Param.\u003cname\u003e}} references in the job name and task parameter ranges. Combination expressions, CHUNK[INT], template extensions, job attachments and other expressions are refused with ValidationException. The documented quotas apply: 200 steps per job, 10000 tasks per step and per job, 128 dependencies and 32 consumers per step and 100000 jobs per farm (ServiceQuotaExceededException without quotaCode, which the simulator does not know); the simulator also stores at most 200000 tasks of live jobs per Region. A circular step dependency stores the job with lifecycleStatus CREATE_FAILED and no steps, as the Schedule jobs page documents. A repeated clientToken with the same request returns the same jobId; with a different request it is ValidationException. sourceJobId copies the template of a job of the same queue and also checks deadline:GetJobTemplate on that job. CreateJob has no tags member, so the deadline:TagResource the service authorization reference lists for it is never needed. No worker runs a task: a new task is READY, or PENDING in a step with dependencies, or SUSPENDED when the job is created with targetTaskRunStatus SUSPENDED, and it changes only through UpdateJob, UpdateStep and UpdateTask with the effects the Developer Guide page Modify a job in Deadline Cloud documents (READY requeues every task, PENDING in a step whose dependencies have not all succeeded; CANCELED cancels tasks that are not SUCCEEDED or FAILED; FAILED fails tasks that are not SUCCEEDED; SUCCEEDED marks every task succeeded; SUSPENDED suspends tasks that are not SUCCEEDED, CANCELED or FAILED; UpdateTask sets exactly the requested status). The simulator treats PENDING on UpdateJob and UpdateStep as the same requeue, as the page's step example does. When every dependency of a step has succeeded its PENDING tasks become READY, and when a dependency fails or is canceled its unfinished tasks become CANCELED, as the Schedule jobs page documents. ASSIGNED, STARTING, SCHEDULED, INTERRUPTING, RUNNING and NOT_COMPATIBLE never occur, startedAt, endedAt and latestSessionActionId are never reported, failure and retry counts stay 0, and maxFailedTasksCount, maxRetriesPerTask, maxWorkerCount and priority are stored and returned but never applied. A job's or step's taskRunStatus is the simulator's summary of its tasks: SUCCEEDED when every task succeeded, otherwise the first of READY, PENDING, SUSPENDED, FAILED and CANCELED that any task has. lifecycleStatus ARCHIVED is accepted only from FAILED, CANCELED, SUCCEEDED, SUSPENDED or NOT_COMPATIBLE, as the page documents, and an archived job, or a job whose creation failed, refuses further status changes with ConflictException (STATUS_CONFLICT, the simulator's choice of error). Jobs are removed 120 days after they were submitted, as the User Guide page Processing Deadline Cloud jobs states; the API reference says 120 days after archiving, and the simulator applies the earlier removal. Lists return jobs in creation order, steps in template order and tasks in parameter order, 100 per page when maxResults is omitted (the simulator's choice), with a nextToken bound to the operation and its parent; the principalId filter of ListJobs is refused. Every job, step and task operation is authorized on the job ARN (ListJobs on the queue's job/*), before any lookup, so a denied caller learns nothing; host requirements are stored and returned as requiredCapabilities but never matched against fleets. Queue-fleet associations, queue-limit associations, queue environments and farm, queue, fleet and job membership are not implemented, so a queue never schedules on a fleet and a limit never throttles. The add and remove list members of UpdateQueue, UpdateStorageProfile and UpdateBudget (for example allowedStorageProfileIdsToAdd) and the member filter principalId of the list operations are refused instead of being ignored. Referenced IDs (allowed storage profiles, the budget's queue), roles and the KMS key are not resolved. Tags are accepted at creation and by TagResource, UntagResource and ListTagsForResource for farms, queues and fleets only; the ARN of any other resource, a job included, fails with ValidationException. Tag keys starting with aws: in any letter case are refused with ValidationException on CreateFarm, CreateQueue, CreateFleet and TagResource; UntagResource still removes them. As the service authorization reference lists, CreateFarm, CreateQueue and CreateFleet also check deadline:TagResource on the new resource when tags are sent, and CreateQueue, CreateFleet, UpdateQueue and UpdateFleet check iam:PassRole on the roleArn they send. A farm reports no kmsKeyArn unless one was supplied, and KMS is never called. Display names are not unique. The quotas page limits apply: 2 farms per Region, 20 queues, 5 fleets, 50 storage profiles and 50 limits per farm; the 50 budgets per farm are the simulator's limit. Deleting a farm that still has queues, fleets, storage profiles, limits or budgets is refused with ValidationException, because DeleteFarm models no conflict error.",
    "name": "AWS Deadline Cloud"
   }
  ],

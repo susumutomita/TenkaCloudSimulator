@@ -2,30 +2,730 @@
  "client": "quicksight",
  "denied_status": 401,
  "steps": [
-  {"op": "create_folder", "args": {"AwsAccountId": "000000000000", "FolderId": "fixture-sales", "Name": "Fixture Sales", "SharingModel": "ACCOUNT", "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"arn": "Arn"}, "expect": {"FolderId": "fixture-sales"}},
-  {"op": "describe_folder", "args": {"AwsAccountId": "000000000000", "FolderId": "fixture-sales"}, "expect": {"Folder.Name": "Fixture Sales", "Folder.FolderType": "SHARED"}},
-  {"op": "list_folders", "args": {"AwsAccountId": "000000000000"}, "expect": {"FolderSummaryList#count": 1, "FolderSummaryList[0].FolderId": "fixture-sales"}},
-  {"op": "update_folder", "args": {"AwsAccountId": "000000000000", "FolderId": "fixture-sales", "Name": "Fixture Revenue"}},
-  {"op": "describe_folder", "args": {"AwsAccountId": "000000000000", "FolderId": "fixture-sales"}, "expect": {"Folder.Name": "Fixture Revenue"}},
-  {"op": "tag_resource", "args": {"ResourceArn": "${arn}", "Tags": [{"Key": "k", "Value": "v"}]}},
-  {"op": "untag_resource", "args": {"ResourceArn": "${arn}", "TagKeys": ["k"]}},
-  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${arn}"}, "expect": {"Tags#count": 1}},
-  {"op": "create_namespace", "args": {"AwsAccountId": "000000000000", "Namespace": "fixture-finance", "IdentityStore": "QUICKSIGHT"}, "expect": {"Name": "fixture-finance", "CreationStatus": "CREATED"}},
-  {"op": "describe_namespace", "args": {"AwsAccountId": "000000000000", "Namespace": "fixture-finance"}, "expect": {"Namespace.IdentityStore": "QUICKSIGHT"}},
-  {"op": "list_namespaces", "args": {"AwsAccountId": "000000000000"}, "expect": {"Namespaces#count": 1}},
-  {"op": "create_folder", "args": {"AwsAccountId": "000000000000", "FolderId": "fixture-sales", "Name": "Again"}, "error": "ConflictException", "status": 409},
-  {"op": "create_folder", "args": {"AwsAccountId": "000000000000", "FolderId": "fixture-nested", "Name": "Nested", "ParentFolderArn": "${arn}"}, "error": "InvalidParameterValueException"},
-  {"op": "describe_folder", "args": {"AwsAccountId": "000000000000", "FolderId": "fixture-missing"}, "error": "ResourceNotFoundException", "status": 404}
+  {
+   "op": "create_folder",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "FolderId": "fixture-sales",
+    "Name": "Fixture Sales",
+    "SharingModel": "ACCOUNT",
+    "Tags": [
+     {
+      "Key": "team",
+      "Value": "a"
+     }
+    ]
+   },
+   "save": {
+    "arn": "Arn"
+   },
+   "expect": {
+    "FolderId": "fixture-sales"
+   }
+  },
+  {
+   "op": "describe_folder",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "FolderId": "fixture-sales"
+   },
+   "expect": {
+    "Folder.Name": "Fixture Sales",
+    "Folder.FolderType": "SHARED"
+   }
+  },
+  {
+   "op": "list_folders",
+   "args": {
+    "AwsAccountId": "000000000000"
+   },
+   "expect": {
+    "FolderSummaryList#count": 1,
+    "FolderSummaryList[0].FolderId": "fixture-sales"
+   }
+  },
+  {
+   "op": "update_folder",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "FolderId": "fixture-sales",
+    "Name": "Fixture Revenue"
+   }
+  },
+  {
+   "op": "describe_folder",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "FolderId": "fixture-sales"
+   },
+   "expect": {
+    "Folder.Name": "Fixture Revenue"
+   }
+  },
+  {
+   "op": "tag_resource",
+   "args": {
+    "ResourceArn": "${arn}",
+    "Tags": [
+     {
+      "Key": "k",
+      "Value": "v"
+     }
+    ]
+   }
+  },
+  {
+   "op": "untag_resource",
+   "args": {
+    "ResourceArn": "${arn}",
+    "TagKeys": [
+     "k"
+    ]
+   }
+  },
+  {
+   "op": "list_tags_for_resource",
+   "args": {
+    "ResourceArn": "${arn}"
+   },
+   "expect": {
+    "Tags#count": 1
+   }
+  },
+  {
+   "op": "create_namespace",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "Namespace": "fixture-finance",
+    "IdentityStore": "QUICKSIGHT"
+   },
+   "expect": {
+    "Name": "fixture-finance",
+    "CreationStatus": "CREATED"
+   }
+  },
+  {
+   "op": "describe_namespace",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "Namespace": "fixture-finance"
+   },
+   "expect": {
+    "Namespace.IdentityStore": "QUICKSIGHT"
+   }
+  },
+  {
+   "op": "list_namespaces",
+   "args": {
+    "AwsAccountId": "000000000000"
+   },
+   "expect": {
+    "Namespaces#count": 1
+   }
+  },
+  {
+   "op": "create_folder",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "FolderId": "fixture-sales",
+    "Name": "Again"
+   },
+   "error": "ConflictException",
+   "status": 409
+  },
+  {
+   "op": "create_folder",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "FolderId": "fixture-nested",
+    "Name": "Nested",
+    "ParentFolderArn": "${arn}"
+   },
+   "error": "InvalidParameterValueException"
+  },
+  {
+   "op": "describe_folder",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "FolderId": "fixture-missing"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 404
+  },
+  {
+   "op": "create_data_source",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DataSourceId": "fixture-orders",
+    "Name": "Orders",
+    "Type": "S3",
+    "DataSourceParameters": {
+     "S3Parameters": {
+      "ManifestFileLocation": {
+       "Bucket": "fixture-missing-bucket",
+       "Key": "manifest.json"
+      }
+     }
+    }
+   },
+   "save": {
+    "source": "Arn"
+   },
+   "expect": {
+    "CreationStatus": "CREATION_SUCCESSFUL"
+   }
+  },
+  {
+   "op": "describe_data_source",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DataSourceId": "fixture-orders"
+   },
+   "expect": {
+    "DataSource.Type": "S3"
+   }
+  },
+  {
+   "op": "list_data_sources",
+   "args": {
+    "AwsAccountId": "000000000000"
+   },
+   "expect": {
+    "DataSources#count": 1
+   }
+  },
+  {
+   "op": "create_data_source",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DataSourceId": "fixture-athena",
+    "Name": "Athena",
+    "Type": "ATHENA",
+    "DataSourceParameters": {
+     "AthenaParameters": {
+      "WorkGroup": "primary"
+     }
+    }
+   },
+   "error": "InvalidParameterValueException",
+   "status": 400
+  },
+  {
+   "op": "create_data_set",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DataSetId": "fixture-sales",
+    "Name": "Sales",
+    "ImportMode": "SPICE",
+    "PhysicalTableMap": {
+     "orders": {
+      "S3Source": {
+       "DataSourceArn": "${source}",
+       "InputColumns": [
+        {
+         "Name": "region",
+         "Type": "STRING"
+        }
+       ]
+      }
+     }
+    }
+   },
+   "save": {
+    "dataset": "Arn",
+    "ingestion": "IngestionId"
+   }
+  },
+  {
+   "op": "describe_ingestion",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DataSetId": "fixture-sales",
+    "IngestionId": "${ingestion}"
+   },
+   "expect": {
+    "Ingestion.IngestionStatus": "FAILED",
+    "Ingestion.ErrorInfo.Type": "S3_MANIFEST_ERROR"
+   }
+  },
+  {
+   "op": "list_data_sets",
+   "args": {
+    "AwsAccountId": "000000000000"
+   },
+   "expect": {
+    "DataSetSummaries#count": 1
+   }
+  },
+  {
+   "op": "create_group",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "Namespace": "default",
+    "GroupName": "fixture-team"
+   },
+   "save": {
+    "group": "Group.Arn"
+   }
+  },
+  {
+   "op": "create_dashboard",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DashboardId": "fixture-board",
+    "Name": "Board",
+    "Definition": {
+     "DataSetIdentifierDeclarations": [
+      {
+       "Identifier": "s",
+       "DataSetArn": "${dataset}"
+      }
+     ],
+     "Sheets": [
+      {
+       "SheetId": "s1",
+       "Name": "Overview"
+      }
+     ]
+    },
+    "Permissions": [
+     {
+      "Principal": "${group}",
+      "Actions": [
+       "quicksight:DescribeDashboard"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "CreationStatus": "CREATION_SUCCESSFUL"
+   }
+  },
+  {
+   "op": "update_dashboard",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DashboardId": "fixture-board",
+    "Name": "Board v2",
+    "Definition": {
+     "DataSetIdentifierDeclarations": [
+      {
+       "Identifier": "s",
+       "DataSetArn": "${dataset}"
+      }
+     ],
+     "Sheets": [
+      {
+       "SheetId": "s1",
+       "Name": "Overview"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "describe_dashboard",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DashboardId": "fixture-board"
+   },
+   "expect": {
+    "Dashboard.Version.VersionNumber": 1
+   }
+  },
+  {
+   "op": "search_dashboards",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "Filters": [
+     {
+      "Operator": "StringEquals",
+      "Name": "DIRECT_QUICKSIGHT_VIEWER_OR_OWNER",
+      "Value": "${group}"
+     }
+    ]
+   },
+   "expect": {
+    "DashboardSummaryList#count": 1
+   }
+  },
+  {
+   "op": "update_data_source",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DataSourceId": "fixture-orders",
+    "Name": "Orders 2",
+    "DataSourceParameters": {
+     "S3Parameters": {
+      "ManifestFileLocation": {
+       "Bucket": "fixture-missing-bucket",
+       "Key": "manifest.json"
+      }
+     }
+    }
+   },
+   "expect": {
+    "UpdateStatus": "UPDATE_SUCCESSFUL"
+   }
+  },
+  {
+   "op": "update_data_set",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DataSetId": "fixture-sales",
+    "Name": "Sales 2",
+    "ImportMode": "SPICE",
+    "PhysicalTableMap": {
+     "orders": {
+      "S3Source": {
+       "DataSourceArn": "${source}",
+       "InputColumns": [
+        {
+         "Name": "region",
+         "Type": "STRING"
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "describe_data_set",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DataSetId": "fixture-sales"
+   },
+   "expect": {
+    "DataSet.Name": "Sales 2",
+    "DataSet.OutputColumns#count": 1
+   }
+  },
+  {
+   "op": "create_ingestion",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DataSetId": "fixture-sales",
+    "IngestionId": "fixture-refresh"
+   },
+   "expect": {
+    "IngestionStatus": "FAILED"
+   }
+  },
+  {
+   "op": "list_ingestions",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DataSetId": "fixture-sales"
+   },
+   "expect": {
+    "Ingestions#count": 3
+   }
+  },
+  {
+   "op": "describe_group",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "Namespace": "default",
+    "GroupName": "fixture-team"
+   },
+   "expect": {
+    "Group.GroupName": "fixture-team"
+   }
+  },
+  {
+   "op": "list_groups",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "Namespace": "default"
+   },
+   "expect": {
+    "GroupList#count": 1
+   }
+  },
+  {
+   "op": "create_analysis",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "AnalysisId": "fixture-analysis",
+    "Name": "Analysis",
+    "Definition": {
+     "DataSetIdentifierDeclarations": [
+      {
+       "Identifier": "s",
+       "DataSetArn": "${dataset}"
+      }
+     ],
+     "Sheets": [
+      {
+       "SheetId": "s1",
+       "Name": "Overview"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "CreationStatus": "CREATION_SUCCESSFUL"
+   }
+  },
+  {
+   "op": "update_analysis",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "AnalysisId": "fixture-analysis",
+    "Name": "Analysis 2",
+    "Definition": {
+     "DataSetIdentifierDeclarations": [
+      {
+       "Identifier": "s",
+       "DataSetArn": "${dataset}"
+      }
+     ],
+     "Sheets": [
+      {
+       "SheetId": "s1",
+       "Name": "Overview"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "UpdateStatus": "UPDATE_SUCCESSFUL"
+   }
+  },
+  {
+   "op": "describe_analysis",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "AnalysisId": "fixture-analysis"
+   },
+   "expect": {
+    "Analysis.Name": "Analysis 2"
+   }
+  },
+  {
+   "op": "describe_analysis_definition",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "AnalysisId": "fixture-analysis"
+   },
+   "expect": {
+    "ResourceStatus": "UPDATE_SUCCESSFUL"
+   }
+  },
+  {
+   "op": "list_analyses",
+   "args": {
+    "AwsAccountId": "000000000000"
+   },
+   "expect": {
+    "AnalysisSummaryList#count": 1
+   }
+  },
+  {
+   "op": "delete_analysis",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "AnalysisId": "fixture-analysis",
+    "RecoveryWindowInDays": 7
+   }
+  },
+  {
+   "op": "describe_analysis",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "AnalysisId": "fixture-analysis"
+   },
+   "expect": {
+    "Analysis.Status": "DELETED"
+   }
+  },
+  {
+   "op": "restore_analysis",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "AnalysisId": "fixture-analysis"
+   }
+  },
+  {
+   "op": "list_dashboard_versions",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DashboardId": "fixture-board"
+   },
+   "expect": {
+    "DashboardVersionSummaryList#count": 2
+   }
+  },
+  {
+   "op": "update_dashboard_published_version",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DashboardId": "fixture-board",
+    "VersionNumber": 2
+   }
+  },
+  {
+   "op": "describe_dashboard_definition",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DashboardId": "fixture-board"
+   },
+   "expect": {
+    "Name": "Board v2"
+   }
+  },
+  {
+   "op": "update_dashboard_permissions",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DashboardId": "fixture-board",
+    "GrantPermissions": [
+     {
+      "Principal": "${group}",
+      "Actions": [
+       "quicksight:UpdateDashboardPermissions"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "Permissions#count": 1
+   }
+  },
+  {
+   "op": "create_template",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "TemplateId": "fixture-template",
+    "Name": "T",
+    "SourceEntity": {
+     "SourceAnalysis": {
+      "Arn": "arn:aws:quicksight:us-east-1:000000000000:analysis/x",
+      "DataSetReferences": [
+       {
+        "DataSetPlaceholder": "p",
+        "DataSetArn": "${dataset}"
+       }
+      ]
+     }
+    }
+   },
+   "error": "UnknownOperationException",
+   "status": 501
+  }
  ],
  "isolation": [
-  {"op": "list_folders", "args": {"AwsAccountId": "000000000000"}, "expect": {"FolderSummaryList#count": 0}}
+  {
+   "op": "list_folders",
+   "args": {
+    "AwsAccountId": "000000000000"
+   },
+   "expect": {
+    "FolderSummaryList#count": 0
+   }
+  },
+  {
+   "op": "list_dashboards",
+   "args": {
+    "AwsAccountId": "000000000000"
+   },
+   "expect": {
+    "DashboardSummaryList#count": 0
+   }
+  }
  ],
  "after_restart": [
-  {"op": "describe_folder", "args": {"AwsAccountId": "000000000000", "FolderId": "fixture-sales"}, "expect": {"Folder.Name": "Fixture Revenue"}}
+  {
+   "op": "describe_folder",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "FolderId": "fixture-sales"
+   },
+   "expect": {
+    "Folder.Name": "Fixture Revenue"
+   }
+  },
+  {
+   "op": "describe_dashboard_permissions",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DashboardId": "fixture-board"
+   },
+   "expect": {
+    "Permissions#count": 1
+   }
+  }
  ],
  "cleanup": [
-  {"op": "delete_namespace", "args": {"AwsAccountId": "000000000000", "Namespace": "fixture-finance"}},
-  {"op": "delete_folder", "args": {"AwsAccountId": "000000000000", "FolderId": "fixture-sales"}},
-  {"op": "list_folders", "args": {"AwsAccountId": "000000000000"}, "expect": {"FolderSummaryList#count": 0}}
+  {
+   "op": "delete_analysis",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "AnalysisId": "fixture-analysis",
+    "ForceDeleteWithoutRecovery": true
+   }
+  },
+  {
+   "op": "delete_dashboard",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DashboardId": "fixture-board"
+   }
+  },
+  {
+   "op": "delete_group",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "Namespace": "default",
+    "GroupName": "fixture-team"
+   }
+  },
+  {
+   "op": "delete_data_set",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DataSetId": "fixture-sales"
+   }
+  },
+  {
+   "op": "delete_data_source",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "DataSourceId": "fixture-orders"
+   }
+  },
+  {
+   "op": "delete_namespace",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "Namespace": "fixture-finance"
+   }
+  },
+  {
+   "op": "delete_folder",
+   "args": {
+    "AwsAccountId": "000000000000",
+    "FolderId": "fixture-sales"
+   }
+  },
+  {
+   "op": "list_folders",
+   "args": {
+    "AwsAccountId": "000000000000"
+   },
+   "expect": {
+    "FolderSummaryList#count": 0
+   }
+  },
+  {
+   "op": "list_dashboards",
+   "args": {
+    "AwsAccountId": "000000000000"
+   },
+   "expect": {
+    "DashboardSummaryList#count": 0
+   }
+  }
  ]
 }

@@ -65,8 +65,6 @@ func TestEdgeCheckHooksApplyDocumentedRules(t *testing.T) {
 		{"rule set text", gameLiftRuleSet, ruleSet(`teams`), "InvalidRequestException"},
 		{"rule set version", gameLiftRuleSet, ruleSet(`{"teams":[{}]}`), "InvalidRequestException"},
 		{"rule set teams", gameLiftRuleSet, ruleSet(`{"ruleLanguageVersion":"1.0","teams":[]}`), "InvalidRequestException"},
-		{"stream source", gameLiftStreamsSource, map[string]any{"ApplicationSourceUri": "s3://bucket/game"}, ""},
-		{"stream web source", gameLiftStreamsSource, map[string]any{"ApplicationSourceUri": "https://example.com/game"}, "ValidationException"},
 		{"expected version", iotExpectedVersion, map[string]any{"expectedVersion": int64(1)}, ""},
 		{"stale version", iotExpectedVersion, map[string]any{"expectedVersion": int64(2)}, "VersionConflictException"},
 		{"thing version", iotThing, map[string]any{"expectedVersion": int64(3)}, "VersionConflictException"},

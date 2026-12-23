@@ -156,28 +156,59 @@ func allSettings(input map[string]any) error {
 var cloudDirectory = &Service{
 	Model: "clouddirectory", Title: "Amazon Cloud Directory", IAMPrefix: "clouddirectory", Issues: []int{257},
 	Resources: []*Resource{
-		// The create request is the only reviewed official structure that
-		// holds the development schema name.
+		// Development schemas and their facets stay catalog rows, as the
+		// earlier generic workflow stored them; published and applied
+		// schemas, directories and objects live in clouddirectory.go tables.
 		{Kind: "schema", Shape: "CreateSchemaRequest", ID: "name", ARN: "arn:{partition}:clouddirectory:{region}:{account}:schema/development/{name}",
 			ARNMember: "SchemaArn", NameMember: "Name", Unique: true, Limit: 20, Cascade: true},
 		{Kind: "facet", Shape: "Facet", Parent: "schema", ID: "name", ARN: "arn:{partition}:clouddirectory:{region}:{account}:schema/development/{parent}/facet/{name}",
-			NameMember: "Name", Unique: true, Limit: 100},
+			NameMember: "Name", Unique: true, Limit: cdFacetsPerSchema},
 	},
 	Ops: []Op{
 		{Name: "CreateSchema", Kind: Create, Resource: "schema"},
 		{Name: "ListDevelopmentSchemaArns", Kind: List, Resource: "schema", ListValue: "SchemaArn"},
-		{Name: "DeleteSchema", Kind: Delete, Resource: "schema", Lookup: "SchemaArn"},
-		{Name: "CreateFacet", Kind: Create, Resource: "facet", Parent: "SchemaArn"},
-		{Name: "GetFacet", Kind: Read, Resource: "facet", Parent: "SchemaArn", Lookup: "Name"},
-		{Name: "ListFacetNames", Kind: List, Resource: "facet", Parent: "SchemaArn", ListValue: "Name"},
-		{Name: "UpdateFacet", Kind: Update, Resource: "facet", Parent: "SchemaArn", Lookup: "Name", Fields: []string{"ObjectType"}},
-		{Name: "DeleteFacet", Kind: Delete, Resource: "facet", Parent: "SchemaArn", Lookup: "Name"},
+		{Name: "DeleteSchema", Kind: Native, Handle: (*request).cdDeleteSchema},
+		{Name: "PublishSchema", Kind: Native, Handle: (*request).cdPublishSchema},
+		{Name: "ListPublishedSchemaArns", Kind: Native, Handle: (*request).cdListPublishedSchemaArns},
+		// The facet handlers serve the official shapes, so the generic
+		// console Facets tab keeps using them through the descriptors.
+		{Name: "CreateFacet", Kind: Create, Resource: "facet", Parent: "SchemaArn", Handle: (*request).cdCreateFacet, Described: true},
+		{Name: "GetFacet", Kind: Read, Resource: "facet", Parent: "SchemaArn", Lookup: "Name", Handle: (*request).cdGetFacet, Described: true},
+		{Name: "ListFacetNames", Kind: List, Resource: "facet", Parent: "SchemaArn", ListValue: "Name", Handle: (*request).cdListFacetNames, Described: true},
+		{Name: "ListFacetAttributes", Kind: Native, Handle: (*request).cdListFacetAttributes},
+		{Name: "UpdateFacet", Kind: Update, Resource: "facet", Parent: "SchemaArn", Lookup: "Name", Fields: []string{"ObjectType", "AttributeUpdates"}, Handle: (*request).cdUpdateFacet, Described: true},
+		{Name: "DeleteFacet", Kind: Delete, Resource: "facet", Parent: "SchemaArn", Lookup: "Name", Handle: (*request).cdDeleteFacet, Described: true},
+		{Name: "CreateDirectory", Kind: Native, Handle: (*request).cdCreateDirectory},
+		{Name: "GetDirectory", Kind: Native, Handle: (*request).cdGetDirectory},
+		{Name: "ListDirectories", Kind: Native, Handle: (*request).cdListDirectories},
+		{Name: "EnableDirectory", Kind: Native, Handle: (*request).cdEnableDirectory},
+		{Name: "DisableDirectory", Kind: Native, Handle: (*request).cdDisableDirectory},
+		{Name: "DeleteDirectory", Kind: Native, Handle: (*request).cdDeleteDirectory},
+		{Name: "ListAppliedSchemaArns", Kind: Native, Handle: (*request).cdListAppliedSchemaArns},
+		{Name: "CreateObject", Kind: Native, Handle: (*request).cdCreateObject},
+		{Name: "AttachObject", Kind: Native, Handle: (*request).cdAttachObject},
+		{Name: "DetachObject", Kind: Native, Handle: (*request).cdDetachObject},
+		{Name: "DeleteObject", Kind: Native, Handle: (*request).cdDeleteObject},
+		{Name: "GetObjectInformation", Kind: Native, Handle: (*request).cdGetObjectInformation},
+		{Name: "GetObjectAttributes", Kind: Native, Handle: (*request).cdGetObjectAttributes},
+		{Name: "ListObjectAttributes", Kind: Native, Handle: (*request).cdListObjectAttributes},
+		{Name: "UpdateObjectAttributes", Kind: Native, Handle: (*request).cdUpdateObjectAttributes},
+		{Name: "ListObjectChildren", Kind: Native, Handle: (*request).cdListObjectChildren},
+		{Name: "ListObjectParents", Kind: Native, Handle: (*request).cdListObjectParents},
+		{Name: "ListObjectParentPaths", Kind: Native, Handle: (*request).cdListObjectParentPaths},
+		{Name: "TagResource", Kind: Native, Handle: (*request).cdTagResource},
+		{Name: "UntagResource", Kind: Native, Handle: (*request).cdTagResource},
+		{Name: "ListTagsForResource", Kind: Native, Handle: (*request).cdListTags},
 	},
 	Bounds: []string{
-		"Development schemas and their facets are configuration metadata: schemas are never published, applied or upgraded and no directory is created, so no object, link, index or policy exists.",
-		"Facets are stored without attributes: Attributes and AttributeUpdates are refused and UpdateFacet changes ObjectType only. Deleting a development schema deletes its facets.",
-		"Facet operations are authorized against the schema ARN followed by /facet/<facet name> rather than the schema ARN alone, and a missing facet is reported as ResourceNotFoundException rather than FacetNotFoundException.",
-		"GetSchemaAsJson, PutSchemaFromJson, UpdateSchema, published, applied and managed schemas, typed link facets, directories, objects, indexes, policies, batch operations and tagging (which applies to directories only) return UnknownOperationException with HTTP 501.",
+		"AWS closed Amazon Cloud Directory to new customers and ends support on July 24, 2027 (the notice on every page of the developer guide); the simulated account behaves as an existing customer's account. Schemas, directories, objects and links are stored per Region in the team's SQLite database and survive a restart; nothing runs in the background.",
+		"Schemas: a development schema holds up to 30 facets (\"Amazon Cloud Directory Limits\"); CreateFacet, UpdateFacet and DeleteFacet change development schemas only and refuse published and applied schemas with ValidationException (AWS also lets CreateFacet and UpdateFacet add to applied schemas). Facet attributes are typed definitions of STRING, BINARY, BOOLEAN, NUMBER or DATETIME with an optional default value, IsImmutable and RequiredBehavior; VARIANT, attribute references and attribute rules are refused with ValidationException. Per facet at most 1,000 attributes, 30 required and 10 with default values (LimitExceededException, documented limits); a development facet is also one catalog row of at most 64 KiB (the simulator's metadata limit, LimitExceededException), which long attribute names or default values reach before 1,000 attributes. GetFacet, ListFacetNames and ListFacetAttributes read development, published and applied schemas; ListFacetAttributes pages by position and refuses a token issued before the facet changed (InvalidNextTokenException). A missing facet is FacetNotFoundException.",
+		"PublishSchema copies the development schema's facets into an immutable published schema arn:aws:clouddirectory:<region>:<account>:schema/published/<name>/<version> (SchemaAlreadyPublishedException when it exists, at most 20 per Region, LimitExceededException). MinorVersion is refused with ValidationException: schemas are never upgraded in place, so UpgradePublishedSchema, UpgradeAppliedSchema, ApplySchema, GetAppliedSchemaVersion and UpdateSchema return UnknownOperationException with HTTP 501. DeleteSchema deletes a development schema with its facets or a published schema (directories keep their applied copy) and refuses an applied schema with ValidationException.",
+		"Directories: CreateDirectory copies a published schema into the directory as its applied schema arn:aws:clouddirectory:<region>:<account>:directory/<id>/schema/<name>/<version> and creates the root node; directory names are unique among the Region's directories that are not deleted (DirectoryAlreadyExistsException) and at most 100 such directories exist (LimitExceededException, documented limit). The directory ID and object identifiers are the simulator's format. States follow the API reference: DisableDirectory and EnableDirectory switch between ENABLED and DISABLED (repeating the current state succeeds, a simulator choice), DeleteDirectory needs DISABLED (DirectoryNotDisabledException) and a deleted directory answers DirectoryDeletedException to those three. A deleted directory loses its objects, links, attributes, applied schema and tags at once and stays listed as DELETED; the 100 most recently deleted directories per Region are kept and older ones are removed (simulator bound). A disabled directory can be neither read nor written by object operations (DirectoryNotEnabledException). GetDirectory models no not-found error, so an unknown directory answers ValidationException (HTTP 400).",
+		"Objects: CreateObject takes 1 to 5 facets (LimitExceededException beyond 5, documented) of the directory's applied schema, all STATIC and of one object type NODE or LEAF_NODE; DYNAMIC facets and POLICY and INDEX objects are refused with ValidationException. Attribute values are checked against the facet type (FacetValidationException), values of STRING and BINARY are at most 2,048 bytes (the documented non-indexed value length), NUMBER must be a decimal number, DATETIME must lie within the years 0001 to 9999, and STRING values cannot contain NUL. Default values fill omitted attributes and a required attribute without value or default is FacetValidationException. UpdateObjectAttributes refuses immutable attributes and deleting required ones (FacetValidationException). Simulator bounds: 10,000 objects per directory and 16 MiB of attribute values per Region (LimitExceededException).",
+		"Links and traversal: an ObjectReference is $ followed by an object identifier (optionally in double quotes) or a path of link names from the root; # batch references are refused with ValidationException, and objects of another directory are never found. A NODE has at most one parent and a LEAF_NODE has no children but may have several parents; AttachObject refuses a second parent of a node, a leaf or the root as a parent or child where not allowed, and a link that would put a node below itself (InvalidAttachmentException; CreateObject answers ValidationException because it models no InvalidAttachmentException), a link name already used under the parent (LinkNameAlreadyInUseException) and a chain of more than 15 links (LimitExceededException, the documented path depth). Link names follow the official pattern, are at most 64 UTF-8 bytes and cannot contain control characters. DeleteObject needs an object without parents or children (ObjectNotDetachedException) and refuses the root with ValidationException. ListObjectChildren (NotNodeException for a leaf), ListObjectParents (CannotListParentOfRootException for the root; each parent once unless IncludeAllLinksToEachParent) and ListObjectParentPaths (one path per link into the object whose chain reaches the root) page by link order. ConsistencyLevel is accepted and every read is serializable.",
+		"Pages hold at most 30 elements, the documented maximum page size, also when MaxResults is larger; 30 is the default. ListTagsForResource returns every tag of a directory in one page and refuses a NextToken. Tags apply to directories only (InvalidTaggingRequestException for other ARNs), at most 50 per directory (LimitExceededException, as the API reference states). Authorization follows the service authorization reference: object, directory and tag operations on the directory ARN, CreateObject also clouddirectory:AttachObject on the directory when it attaches the new object, CreateDirectory on the published schema ARN, facet and schema operations on the schema ARN given, and CreateSchema, ListDevelopmentSchemaArns, ListPublishedSchemaArns and ListDirectories on \"*\". An ARN of another Region or account is ResourceNotFoundException and a malformed one InvalidArnException.",
+		"Indexes, policies, typed links and typed link facets, BatchRead, BatchWrite, AddFacetToObject, RemoveFacetFromObject, GetSchemaAsJson, PutSchemaFromJson, managed schemas (ListManagedSchemaArns), and every other operation of the pinned model that is not named above return UnknownOperationException with HTTP 501.",
 	},
 }
 

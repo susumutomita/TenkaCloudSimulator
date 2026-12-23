@@ -1055,10 +1055,16 @@ func TestACMRenewAndRevokeAuthorizeBeforeLookup(t *testing.T) {
 	arn := l.request(l.activeRoot(), nil)
 	l.export(arn)
 	missing := "arn:aws:acm:us-east-1:000000000000:certificate/0f1e2d3c-aaaa-4bbb-8ccc-111122223333"
-	for op, input := range map[string]map[string]any{
-		"RenewCertificate":  {"CertificateArn": arn},
-		"RevokeCertificate": {"CertificateArn": arn, "RevocationReason": "UNSPECIFIED"},
+	// Renew runs before Revoke: a revoked certificate can no longer be renewed,
+	// so a map's random order made this test fail about half the time.
+	for _, c := range []struct {
+		op    string
+		input map[string]any
+	}{
+		{"RenewCertificate", map[string]any{"CertificateArn": arn}},
+		{"RevokeCertificate", map[string]any{"CertificateArn": arn, "RevocationReason": "UNSPECIFIED"}},
 	} {
+		op, input := c.op, c.input
 		l.policy.deny["acm:"+op] = true
 		l.refusedACM(op, op, input, 403, "AccessDeniedException")
 		input["CertificateArn"] = missing

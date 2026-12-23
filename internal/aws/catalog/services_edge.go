@@ -175,24 +175,29 @@ var thinClient = &Service{
 		{Kind: "environment", Shape: "Environment", Summary: "EnvironmentSummary", ID: "alnum:9",
 			ARN:       "arn:{partition}:thinclient:{region}:{account}:environment/{id}",
 			ARNMember: "arn", NameMember: "name", IDMember: "id", Limit: 50,
-			Generate: map[string]any{"createdAt": "$now", "updatedAt": "$now", "registeredDevicesCount": 0, "softwareSetComplianceStatus": "NO_REGISTERED_DEVICES"}},
+			Generate: map[string]any{"createdAt": "$now", "updatedAt": "$now", "registeredDevicesCount": 0, "softwareSetComplianceStatus": "NO_REGISTERED_DEVICES",
+				"activationCode": "$thinClientActivationCode"}},
 	},
 	Ops: []Op{
-		{Name: "CreateEnvironment", Kind: Create, Resource: "environment", Check: thinClientEnvironment},
-		{Name: "GetEnvironment", Kind: Read, Resource: "environment", Lookup: "id"},
-		{Name: "ListEnvironments", Kind: List, Resource: "environment"},
+		// The service authorization reference lists no resource type for
+		// CreateEnvironment, so it is authorized on "*".
+		{Name: "CreateEnvironment", Kind: Create, Resource: "environment", Check: thinClientEnvironment,
+			AuthorizeResource: func(*request, string) string { return "*" }},
+		{Name: "GetEnvironment", Kind: Read, Resource: "environment", Lookup: "id", Check: thinClientInput},
+		{Name: "ListEnvironments", Kind: List, Resource: "environment", Handle: thinClientList, Described: true, Check: thinClientInput, ListRequiresWildcard: true},
 		{Name: "UpdateEnvironment", Kind: Update, Resource: "environment", Lookup: "id", Touch: []string{"updatedAt"}, Check: thinClientEnvironment,
 			Fields: []string{"name", "desktopArn", "desktopType", "desktopEndpoint", "softwareSetUpdateSchedule", "maintenanceWindow",
 				"softwareSetUpdateMode", "desiredSoftwareSetId", "deviceCreationTags"}},
-		{Name: "DeleteEnvironment", Kind: Delete, Resource: "environment", Lookup: "id", Accept: []string{"clientToken"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
+		{Name: "DeleteEnvironment", Kind: Delete, Resource: "environment", Lookup: "id", Handle: thinClientDelete, Check: thinClientInput},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: thinClientInput},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Check: thinClientInput},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn", Check: thinClientInput},
 	},
 	Bounds: []string{
-		"Environments are configuration metadata: no device is activated, registered or updated and no activation code is issued, so registeredDevicesCount stays 0. Devices and software sets are not implemented: GetDevice, ListDevices, DeregisterDevice, ListSoftwareSets and UpdateSoftwareSet return UnknownOperationException with HTTP 501.",
-		"desktopArn must be a WorkSpaces directory, WorkSpaces Applications stack or WorkSpaces Secure Browser portal ARN; desktopType is derived from it, but the desktop and its endpoint are neither looked up nor contacted. desiredSoftwareSetId and the USE_DESIRED update mode are refused because no software set exists; KMS keys are stored without resolving them.",
-		"CUSTOM maintenance windows require start and end hours and minutes. Delete client tokens are accepted but not recorded. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official api. host prefix cannot address the loopback endpoint.",
+		"Environments are configuration metadata with a generated activationCode of the documented pattern; no device can use it, because devices register only when physical WorkSpaces Thin Client hardware is activated, which the simulator does not have. registeredDevicesCount stays 0 and softwareSetComplianceStatus stays NO_REGISTERED_DEVICES. Devices and software sets are not implemented: GetDevice, ListDevices, UpdateDevice, DeregisterDevice, DeleteDevice, GetSoftwareSet, ListSoftwareSets and UpdateSoftwareSet return UnknownOperationException with HTTP 501.",
+		"desktopArn must be a WorkSpaces directory, WorkSpaces Applications stack or WorkSpaces Secure Browser portal ARN; desktopType is derived from it, but the desktop and its endpoint are neither looked up nor contacted. desiredSoftwareSetId and the USE_DESIRED update mode are refused with ResourceNotFoundException because no software set exists; KMS keys are stored without resolving them. CUSTOM maintenance windows require start and end hours and minutes.",
+		"Environment names and deviceCreationTags keys are checked against their official patterns, which RE2 cannot compile ([0-9\\p{IsAlphabetic}+:,.@'\" -] then also =; keys from [A-Za-z0-9 _=@:+,-./] and not starting with aws:), resource tag keys that begin with aws: (as written; the tagging guide reserves the prefix for AWS) are refused on create and TagResource, and U+0000 is refused in every string member. thinclient:TagResource, which the service authorization reference lists for CreateEnvironment and UpdateEnvironment, is checked on the environment when the request sets tags or deviceCreationTags. CreateEnvironment and DeleteEnvironment record client tokens for 24 hours: a retry with the same token and parameters answers the first result, different parameters answer ConflictException (the pinned model declares no IdempotentParameterMismatchException). A retried delete of a deleted environment succeeds; when the simulator-wide client-token budget is full, a delete with a token answers ThrottlingException and deletes nothing.",
+		"The service answers only in the Regions of its pinned botocore endpoint data (of the simulator's Regions: us-east-1, us-west-2 and eu-west-1); ap-northeast-1 permits only listing, reading and deleting legacy environments. An empty list there returns ValidationException. The limit of 50 environments per Region is a simulator choice, not a documented quota. AWS stopped accepting new WorkSpaces Thin Client customers on April 20, 2026 and ends support on March 31, 2027; the simulator does not change behaviour at either date. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official api. host prefix cannot address the loopback endpoint.",
 	},
 }
 
@@ -207,6 +212,9 @@ var thinClientDesktops = map[string][2]string{
 // thinClientEnvironment derives desktopType from the desktop ARN and refuses
 // software sets, which the simulator does not publish.
 func thinClientEnvironment(input map[string]any) error {
+	if err := thinClientInput(input); err != nil {
+		return err
+	}
 	if arn, ok := input["desktopArn"].(string); ok {
 		parts := strings.SplitN(arn, ":", 6)
 		var desktop [2]string
@@ -235,71 +243,75 @@ var secureBrowser = &Service{
 	Model: "workspaces-web", Title: "Amazon WorkSpaces Secure Browser", IAMPrefix: "workspaces-web", Issues: []int{146},
 	Resources: []*Resource{
 		{Kind: "portal", Shape: "Portal", Summary: "PortalSummary", ID: "uuid",
-			ARN: "arn:{partition}:workspaces-web:{region}:{account}:portal/{id}", ARNMember: "portalArn", Limit: 50,
+			ARN: "arn:{partition}:workspaces-web:{region}:{account}:portal/{id}", ARNMember: "portalArn", Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"portalEndpoint": "$fmt:{id}.workspaces-web.com", "portalStatus": "Incomplete", "rendererType": "AppStream",
 				"browserType": "Chrome", "creationDate": "$now", "authenticationType": "Standard"}},
 		{Kind: "browserSettings", Shape: "BrowserSettings", Summary: "BrowserSettingsSummary", ID: "uuid",
-			ARN: "arn:{partition}:workspaces-web:{region}:{account}:browserSettings/{id}", ARNMember: "browserSettingsArn", Limit: 50,
+			ARN: "arn:{partition}:workspaces-web:{region}:{account}:browserSettings/{id}", ARNMember: "browserSettingsArn", Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"associatedPortalArns": []any{}}},
 		{Kind: "networkSettings", Shape: "NetworkSettings", Summary: "NetworkSettingsSummary", ID: "uuid",
-			ARN: "arn:{partition}:workspaces-web:{region}:{account}:networkSettings/{id}", ARNMember: "networkSettingsArn", Limit: 50,
+			ARN: "arn:{partition}:workspaces-web:{region}:{account}:networkSettings/{id}", ARNMember: "networkSettingsArn", Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"associatedPortalArns": []any{}}},
 		{Kind: "userSettings", Shape: "UserSettings", Summary: "UserSettingsSummary", ID: "uuid",
-			ARN: "arn:{partition}:workspaces-web:{region}:{account}:userSettings/{id}", ARNMember: "userSettingsArn", Limit: 50,
+			ARN: "arn:{partition}:workspaces-web:{region}:{account}:userSettings/{id}", ARNMember: "userSettingsArn", Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"associatedPortalArns": []any{}}},
 		{Kind: "ipAccessSettings", Shape: "IpAccessSettings", Summary: "IpAccessSettingsSummary", ID: "uuid",
-			ARN: "arn:{partition}:workspaces-web:{region}:{account}:ipAccessSettings/{id}", ARNMember: "ipAccessSettingsArn", Limit: 50,
+			ARN: "arn:{partition}:workspaces-web:{region}:{account}:ipAccessSettings/{id}", ARNMember: "ipAccessSettingsArn", Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"associatedPortalArns": []any{}, "creationDate": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreatePortal", Kind: Create, Resource: "portal"},
+		{Name: "CreatePortal", Kind: Create, Resource: "portal", Check: sbChecks(sbNoCustomerKey)},
 		{Name: "GetPortal", Kind: Read, Resource: "portal", Lookup: "portalArn", Check: secureBrowserPortal},
 		{Name: "ListPortals", Kind: List, Resource: "portal"},
 		{Name: "UpdatePortal", Kind: Update, Resource: "portal", Lookup: "portalArn", Check: secureBrowserPortal,
 			Fields: []string{"displayName", "authenticationType", "instanceType", "maxConcurrentSessions"}},
 		{Name: "DeletePortal", Kind: Delete, Resource: "portal", Lookup: "portalArn", IdempotentDelete: true, Check: secureBrowserPortal},
-		{Name: "CreateBrowserSettings", Kind: Create, Resource: "browserSettings", Check: secureBrowserPolicy},
+		{Name: "CreateBrowserSettings", Kind: Create, Resource: "browserSettings", Check: sbChecks(secureBrowserPolicy)},
 		{Name: "GetBrowserSettings", Kind: Read, Resource: "browserSettings", Lookup: "browserSettingsArn"},
 		{Name: "ListBrowserSettings", Kind: List, Resource: "browserSettings"},
 		{Name: "UpdateBrowserSettings", Kind: Update, Resource: "browserSettings", Lookup: "browserSettingsArn", Accept: []string{"clientToken"},
 			Fields: []string{"browserPolicy", "webContentFilteringPolicy"}, Check: secureBrowserPolicy},
 		{Name: "DeleteBrowserSettings", Kind: Delete, Resource: "browserSettings", Lookup: "browserSettingsArn", IdempotentDelete: true},
-		{Name: "CreateNetworkSettings", Kind: Create, Resource: "networkSettings"},
+		{Name: "CreateNetworkSettings", Kind: Create, Resource: "networkSettings", Check: sbChecks()},
 		{Name: "GetNetworkSettings", Kind: Read, Resource: "networkSettings", Lookup: "networkSettingsArn"},
 		{Name: "ListNetworkSettings", Kind: List, Resource: "networkSettings"},
 		{Name: "UpdateNetworkSettings", Kind: Update, Resource: "networkSettings", Lookup: "networkSettingsArn", Accept: []string{"clientToken"},
 			Fields: []string{"vpcId", "subnetIds", "securityGroupIds"}},
-		{Name: "DeleteNetworkSettings", Kind: Delete, Resource: "networkSettings", Lookup: "networkSettingsArn", IdempotentDelete: true},
-		{Name: "CreateUserSettings", Kind: Create, Resource: "userSettings"},
+		{Name: "DeleteNetworkSettings", Kind: Delete, Resource: "networkSettings", Lookup: "networkSettingsArn", IdempotentDelete: true, CheckInUse: sbInUse},
+		{Name: "CreateUserSettings", Kind: Create, Resource: "userSettings", Check: sbChecks(sbNoCustomerKey)},
 		{Name: "GetUserSettings", Kind: Read, Resource: "userSettings", Lookup: "userSettingsArn"},
 		{Name: "ListUserSettings", Kind: List, Resource: "userSettings"},
 		{Name: "UpdateUserSettings", Kind: Update, Resource: "userSettings", Lookup: "userSettingsArn", Accept: []string{"clientToken"},
 			Fields: []string{"copyAllowed", "pasteAllowed", "downloadAllowed", "uploadAllowed", "printAllowed", "disconnectTimeoutInMinutes",
 				"idleDisconnectTimeoutInMinutes", "cookieSynchronizationConfiguration", "deepLinkAllowed", "toolbarConfiguration"}},
-		{Name: "DeleteUserSettings", Kind: Delete, Resource: "userSettings", Lookup: "userSettingsArn", IdempotentDelete: true},
-		{Name: "CreateIpAccessSettings", Kind: Create, Resource: "ipAccessSettings"},
+		{Name: "DeleteUserSettings", Kind: Delete, Resource: "userSettings", Lookup: "userSettingsArn", IdempotentDelete: true, CheckInUse: sbInUse},
+		{Name: "AssociateUserSettings", Kind: Native, Handle: sbAssociate(sbUserSettings)},
+		{Name: "DisassociateUserSettings", Kind: Native, Handle: sbDisassociate(sbUserSettings)},
+		{Name: "AssociateNetworkSettings", Kind: Native, Handle: sbAssociate(sbNetworkSettings)},
+		{Name: "DisassociateNetworkSettings", Kind: Native, Handle: sbDisassociate(sbNetworkSettings)},
+		{Name: "CreateIpAccessSettings", Kind: Create, Resource: "ipAccessSettings", Check: sbChecks()},
 		{Name: "GetIpAccessSettings", Kind: Read, Resource: "ipAccessSettings", Lookup: "ipAccessSettingsArn"},
 		{Name: "ListIpAccessSettings", Kind: List, Resource: "ipAccessSettings"},
 		{Name: "UpdateIpAccessSettings", Kind: Update, Resource: "ipAccessSettings", Lookup: "ipAccessSettingsArn", Accept: []string{"clientToken"},
 			Fields: []string{"displayName", "description", "ipRules"}},
 		{Name: "DeleteIpAccessSettings", Kind: Delete, Resource: "ipAccessSettings", Lookup: "ipAccessSettingsArn", IdempotentDelete: true},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: dropClientToken},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: sbChecks(dropClientToken)},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Portals and browser, network, user and IP access settings are configuration metadata: portals stay Incomplete, the portal endpoint is not served, and no streaming instance, session, network interface or IAM Identity Center application is created. Sessions, identity providers, trust stores, data protection settings, session loggers and user access logging settings return UnknownOperationException with HTTP 501.",
-		"Settings cannot be associated with portals, so associatedPortalArns stays empty and portals name no settings. The official Associate*, Disassociate* and ListIdentityProviders operations below a portal ARN return HTTP 501.",
-		"VPCs, subnets, security groups and KMS keys are stored without checking them, and browser policies must be JSON objects. Deleting a missing resource succeeds, as the official delete operations model no not-found error. Update and tagging client tokens are accepted but not recorded.",
+		"Portals and browser, network, user and IP access settings are configuration metadata: portals stay Incomplete, the portal endpoint is not served, and no streaming instance, browser session, network interface or IAM Identity Center application is created, so user settings and network settings never act on a session. Sessions, identity providers, trust stores, data protection settings, session loggers and user access logging settings return UnknownOperationException with HTTP 501.",
+		"User settings and network settings can be associated with portals: a portal holds one of each, a settings resource may serve several portals, and both sides are stored in one transaction. Associating other settings while a portal already has some is refused with ConflictException instead of replacing them, disassociating settings a portal does not have returns ResourceNotFoundException, deleting settings that a portal uses returns ConflictException, and deleting a portal releases its settings. Browser settings and IP access settings cannot be associated; their Associate* and Disassociate* operations and ListIdentityProviders return HTTP 501.",
+		"Network settings must name a VPC, at least two subnets in two Availability Zones and security groups that exist in the native EC2 store of the Region, with every subnet and security group in that VPC; a later change to the EC2 resources is not tracked. Customer managed keys and encryption contexts are refused. Update tokens of user settings and network settings are recorded for 24 hours like create tokens; tagging tokens are accepted but not recorded. Tag keys that start with aws: in any letter case are refused on create and TagResource (a stored one stays removable); this follows the AWS tagging convention and was not checked against the service. Browser policies must be JSON objects. Deleting a missing resource succeeds, as the official delete operations model no not-found error.",
 	},
 }
 
-var portalARN = regexp.MustCompile(`^arn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:portal/[0-9a-f-]+$`)
+var portalARN = regexp.MustCompile(`^arn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:portal/[0-9a-fA-F-]+$`)
 
 // secureBrowserPortal refuses anything but a whole portal ARN.
 func secureBrowserPortal(input map[string]any) error {
 	if arn, _ := input["portalArn"].(string); !portalARN.MatchString(arn) {
-		return Failure("ValidationException", "The simulator serves only whole portal ARNs; association and identity provider operations are not implemented.")
+		return Failure("ValidationException", "portalArn must be a whole portal ARN.")
 	}
 	return nil
 }
@@ -412,39 +424,6 @@ func gameLiftRuleSet(input map[string]any) error {
 	}
 	if teams, _ := body["teams"].([]any); len(teams) == 0 {
 		return Failure("InvalidRequestException", "RuleSetBody must be a JSON object with ruleLanguageVersion and teams.")
-	}
-	return nil
-}
-
-var gameLiftStreams = &Service{
-	Model: "gameliftstreams", Title: "Amazon GameLift Streams", IAMPrefix: "gameliftstreams", Issues: []int{152},
-	Resources: []*Resource{
-		{Kind: "application", Shape: "GetApplicationOutput", Summary: "ApplicationSummary", ID: "alnum:9:a-",
-			ARN:       "arn:{partition}:gameliftstreams:{region}:{account}:application/{id}",
-			ARNMember: "Arn", IDMember: "Id", Limit: 50,
-			Generate: map[string]any{"Status": "INITIALIZED", "CreatedAt": "$now", "LastUpdatedAt": "$now", "AssociatedStreamGroups": []any{}, "ReplicationStatuses": []any{}}},
-	},
-	Ops: []Op{
-		{Name: "CreateApplication", Kind: Create, Resource: "application", Check: gameLiftStreamsSource},
-		{Name: "GetApplication", Kind: Read, Resource: "application", Lookup: "Identifier"},
-		{Name: "ListApplications", Kind: List, Resource: "application"},
-		{Name: "UpdateApplication", Kind: Update, Resource: "application", Lookup: "Identifier", Touch: []string{"LastUpdatedAt"},
-			Fields: []string{"Description", "ApplicationLogPaths", "ApplicationLogOutputUri"}},
-		{Name: "DeleteApplication", Kind: Delete, Resource: "application", Lookup: "Identifier"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
-	},
-	Bounds: []string{
-		"Applications are configuration metadata that stay INITIALIZED: no content is copied from Amazon S3, replicated, processed or streamed, and nothing is written to ApplicationLogOutputUri. ApplicationSourceUri must be an Amazon S3 URI; runtime environments are stored without checking the supported versions.",
-		"Stream groups, stream sessions, their connections, locations and file exports return UnknownOperationException with HTTP 501, so applications are never associated with a stream group.",
-	},
-}
-
-// gameLiftStreamsSource requires the documented Amazon S3 content location.
-func gameLiftStreamsSource(input map[string]any) error {
-	if uri, _ := input["ApplicationSourceUri"].(string); !strings.HasPrefix(uri, "s3://") {
-		return Failure("ValidationException", "ApplicationSourceUri must be an Amazon S3 URI.")
 	}
 	return nil
 }
@@ -678,10 +657,31 @@ var greengrassV2 = &Service{
 		{Name: "AssociateServiceRoleToAccount", Kind: Put, Resource: "serviceRole", Touch: []string{"associatedAt"}, Check: greengrassRole},
 		{Name: "GetServiceRoleForAccount", Kind: Read, Resource: "serviceRole"},
 		{Name: "DisassociateServiceRoleFromAccount", Kind: Delete, Resource: "serviceRole", Set: map[string]any{"disassociatedAt": "$now"}},
+		{Name: "CreateComponentVersion", Kind: Native, Handle: greengrassComponents},
+		{Name: "DescribeComponent", Kind: Native, Handle: greengrassComponents},
+		{Name: "GetComponent", Kind: Native, Handle: greengrassComponents},
+		{Name: "ListComponents", Kind: Native, Handle: greengrassComponents},
+		{Name: "ListComponentVersions", Kind: Native, Handle: greengrassComponents},
+		{Name: "DeleteComponent", Kind: Native, Handle: greengrassComponents},
+		{Name: "CreateDeployment", Kind: Native, Handle: greengrassOperation},
+		{Name: "GetDeployment", Kind: Native, Handle: greengrassOperation},
+		{Name: "ListDeployments", Kind: Native, Handle: greengrassOperation},
+		{Name: "CancelDeployment", Kind: Native, Handle: greengrassOperation},
+		{Name: "DeleteDeployment", Kind: Native, Handle: greengrassOperation},
+		{Name: "ListCoreDevices", Kind: Native, Handle: greengrassOperation},
+		{Name: "GetCoreDevice", Kind: Native, Handle: greengrassOperation},
+		{Name: "DeleteCoreDevice", Kind: Native, Handle: greengrassOperation},
+		{Name: "GetConnectivityInfo", Kind: Native, Handle: greengrassOperation},
+		{Name: "UpdateConnectivityInfo", Kind: Native, Handle: greengrassOperation},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Handle: greengrassOperation},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Handle: greengrassOperation},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn", Handle: greengrassOperation},
 	},
 	Bounds: []string{
-		"Only the Regional Greengrass service role association is implemented. The role is stored without checking that it exists or carries AWSGreengrassResourceAccessRolePolicy, and nothing assumes it.",
-		"Components, deployments, core devices, client devices and connectivity information return UnknownOperationException with HTTP 501: deployments and core devices would reach devices, and component version ARNs combine the recipe's name and version, which the simulator does not derive. Disassociating when no role is associated fails with ResourceNotFoundException (HTTP 404) instead of succeeding.",
+		"Greengrass V2 control plane only; no Greengrass nucleus, IoT job, MQTT broker or device runs. The V1 API (groups, definitions, bulk deployments) is not served: AWS ended support for AWS IoT Greengrass V1 on October 7, 2026 and its API operations are no longer available, so V1-only paths answer UnknownOperationException with HTTP 404. The paths both versions share (service role, connectivity information) are served once with the V2 wire shapes: their members match V1 except the optional response message, which the simulator never returns, and V1 clients receive the V2 errors ValidationException and InternalServerException instead of BadRequestException and InternalServerErrorException. The Regional service role association needs iam:PassRole on the role and is stored without checking that the role exists or carries AWSGreengrassResourceAccessRolePolicy, nothing assumes it, and disassociating when no role is associated fails with ResourceNotFoundException (HTTP 404).",
+		"Components are private component versions created from an inline JSON or YAML recipe (RecipeFormatVersion 2020-01-25, a ComponentName without colons and a semantic ComponentVersion whose parts are at most 999999). A version is DEPLOYABLE as soon as it is created. Recipes that declare Artifacts are refused because nothing can be fetched, lambdaFunction is refused, and AWS-provided public components are not catalogued: ListComponents scope PUBLIC and component ARNs of account aws are refused with ValidationException. GetComponent returns the recipe as it was sent in its own format, or converted to the other format; without recipeOutputFormat it uses the format the recipe was sent in (a simulator choice). DescribeComponent platforms come from the recipe manifests. Tags sent with CreateComponentVersion belong to the component version; a component ARN has its own tags, which go when its last version is deleted. Quotas: 5,000 components per Region, 5,000 versions per component and 16 KB per recipe (documented), answered with ServiceQuotaExceededException whose quotaCode is a simulator label. ResolveComponentCandidates and GetComponentVersionArtifact return UnknownOperationException with HTTP 501.",
+		"Deployments target an AWS IoT thing or thing group that exists in this Region of the simulator's AWS IoT store, and every component version they name must be a private version in this Region (ResourceNotFoundException otherwise). A deployment is ACTIVE until it is canceled or a new deployment for the same target replaces it; the replaced revision becomes CANCELED, as the Cancel deployments guide says previous deployments cancel. COMPLETED, FAILED and INACTIVE never occur because no device runs a deployment. No IoT job is created, so iotJobId and iotJobArn are omitted; job and deployment policies are stored and returned (with the documented policy defaults) but never applied. Only an ACTIVE deployment can be canceled and only a deployment that is not ACTIVE can be deleted (ConflictException otherwise). parentTargetArn on CreateDeployment is refused; the deployment document size quotas are not enforced; at most 1,000 deployments are kept per Region (a simulator limit).",
+		"Core devices: none exists, because only the Greengrass nucleus running on a device registers one, so ListCoreDevices is empty and GetCoreDevice and DeleteCoreDevice answer ResourceNotFoundException after authorization; thing names longer than the documented 124 bytes are refused. ListEffectiveDeployments, ListInstalledComponents and the client device association operations return UnknownOperationException with HTTP 501. Connectivity information is stored per thing name and returned as sent, with a new version ID on every update; reading a thing that has none returns no ConnectivityInfo (a simulator choice). Lists return 50 items by default (documented for ListDeployments, a simulator choice for the others), and ClientToken replays are honoured for the documented 8 hours; a reused token with other parameters returns ConflictException (a simulator choice). Tags follow the Tag Editor naming limits: at most 50 per resource and no aws: prefix; a CreateComponentVersion or CreateDeployment that carries tags also needs greengrass:TagResource on the new resource.",
 	},
 }
 
@@ -700,7 +700,7 @@ var iotSiteWise = &Service{
 	Resources: []*Resource{
 		{Kind: "gateway", Shape: "DescribeGatewayResponse", Summary: "GatewaySummary", ID: "uuid",
 			ARN:       "arn:{partition}:iotsitewise:{region}:{account}:gateway/{id}",
-			ARNMember: "gatewayArn", NameMember: "gatewayName", IDMember: "gatewayId", Limit: 100,
+			ARNMember: "gatewayArn", NameMember: "gatewayName", IDMember: "gatewayId", Limit: 100, TagOnCreate: "TagResource",
 			Generate: map[string]any{"gatewayCapabilitySummaries": []any{}, "creationDate": "$now", "lastUpdateDate": "$now"}},
 		{Kind: "loggingOptions", Shape: "DescribeLoggingOptionsResponse", Singleton: true, ID: "name",
 			ARN: "arn:{partition}:iotsitewise:{region}:{account}:logging-options", NameMember: "loggingOptions",
@@ -714,13 +714,33 @@ var iotSiteWise = &Service{
 		{Name: "DeleteGateway", Kind: Delete, Resource: "gateway", Lookup: "gatewayId"},
 		{Name: "DescribeLoggingOptions", Kind: Read, Resource: "loggingOptions"},
 		{Name: "PutLoggingOptions", Kind: Put, Resource: "loggingOptions"},
+		{Name: "CreateAssetModel", Kind: Native, Handle: swCreateAssetModel},
+		{Name: "DescribeAssetModel", Kind: Native, Handle: swDescribeAssetModel},
+		{Name: "ListAssetModels", Kind: Native, Handle: swListAssetModels},
+		{Name: "DeleteAssetModel", Kind: Native, Handle: swDeleteAssetModel},
+		{Name: "CreateAsset", Kind: Native, Handle: swCreateAsset},
+		{Name: "DescribeAsset", Kind: Native, Handle: swDescribeAsset},
+		{Name: "ListAssets", Kind: Native, Handle: swListAssets},
+		{Name: "DeleteAsset", Kind: Native, Handle: swDeleteAsset},
+		{Name: "AssociateAssets", Kind: Native, Handle: swAssociateAssets},
+		{Name: "DisassociateAssets", Kind: Native, Handle: swDisassociateAssets},
+		{Name: "ListAssociatedAssets", Kind: Native, Handle: swListAssociatedAssets},
+		{Name: "BatchPutAssetPropertyValue", Kind: Native, Handle: swBatchPut},
+		{Name: "GetAssetPropertyValue", Kind: Native, Handle: swGetValue},
+		{Name: "GetAssetPropertyValueHistory", Kind: Native, Handle: swGetHistory},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Gateways are configuration metadata: no SiteWise Edge software, Greengrass core device or Siemens Industrial Edge device is contacted, no capability configuration is synchronized and no data is ingested. Asset models, assets, portals, projects, dashboards, access policies, datasets, computation models, time series and property values return UnknownOperationException with HTTP 501.",
-		"Gateway platforms must name exactly one of greengrass, greengrassV2 or siemensIE; the referenced group, core device or thing is not checked. Logging options default to OFF and no log is written. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official api. host prefix cannot address the loopback endpoint.",
+		"Asset models, assets, asset associations and asset property values are native: CreateAssetModel, DescribeAssetModel, ListAssetModels, DeleteAssetModel, CreateAsset, DescribeAsset, ListAssets, DeleteAsset, AssociateAssets, DisassociateAssets, ListAssociatedAssets, BatchPutAssetPropertyValue, GetAssetPropertyValue and GetAssetPropertyValueHistory. UpdateAssetModel, UpdateAsset, the asset property, composite model, interface, aggregate, interpolation, batch query, bulk import, time series, portal, project, dashboard, access policy, dataset, computation model, action, query and assistant operations return UnknownOperationException with HTTP 501.",
+		"Asset models are of type ASSET_MODEL with attribute and measurement properties of type STRING, INTEGER, DOUBLE or BOOLEAN (at most 500, the documented root-property quota) and hierarchies (at most 30, the documented quota) whose child model must exist in the Region; transform and metric properties (no formula is evaluated), STRUCT properties, composite models, COMPONENT_MODEL and INTERFACE types, external IDs and the If-Match, If-None-Match and Match-For-Version-Type headers are refused with InvalidRequestException. Attribute defaults are checked against the documented ranges (32-bit integers, doubles in [-10^100, 10^100], true or false, strings of at most 1024 bytes) and are reported by DescribeAssetModel only: an attribute has no current value until one is ingested. Asset model names are unique per Region (ResourceAlreadyExistsException); at most 10,000 asset models per Region and 10,000 assets per asset model exist (documented quotas, LimitExceededException with HTTP 410).",
+		"Asset models and assets are CREATING for 2 seconds (a simulator choice) and then ACTIVE, evaluated against the engine clock; FAILED, UPDATING and PROPAGATING are never reported. CreateAsset needs an ACTIVE model and AssociateAssets and BatchPutAssetPropertyValue an ACTIVE asset (ConflictingOperationException); GetAssetPropertyValue and GetAssetPropertyValueHistory refuse an asset that is not ACTIVE with InvalidRequestException. DeleteAssetModel refuses a model that still has assets or that another model's hierarchy names, and DeleteAsset an asset with a parent or children (ConflictingOperationException with resourceId and resourceArn); both remove the resource at once and answer DELETING, and a deleted asset's property data is removed with it. clientToken replays the earlier create for 24 hours; a token reused with other parameters, or naming a deleted resource, is refused with InvalidRequestException.",
+		"AssociateAssets requires a hierarchy of the parent's model whose child model is the child asset's model; an asset has at most one parent, a cycle is refused, a repeated association answers ResourceAlreadyExistsException, and a parent has at most 2,000 children (documented quota). ListAssets lists the assets of one model (filter ALL, the default, requires assetModelId) or the assets without a parent (TOP_LEVEL); list pages hold 1 to 250 items, 50 by default (documented), with a nextToken bound to the operation and Region.",
+		"BatchPutAssetPropertyValue takes 1 to 10 entries of 1 to 10 values that name assetId and propertyId; propertyAlias is refused because no alias can be set. Each entry is authorized on its asset on its own and a denied entry is reported as AccessDeniedException. Timestamps outside [-7 days, +10 minutes] of the engine clock are TimestampOutOfRangeException; values must match the property data type (32-bit integers, doubles in [-10^10, 10^10], strings of at most 1024 bytes without control characters, booleans), and nullValue needs the quality BAD or UNCERTAIN and the matching valueType. Without enablePartialEntryProcessing an invalid value fails its whole entry. A value with the timestamp and quality of a stored one replaces it; at most 10 values per second per quality (documented quota) and 10,000 values per asset property (a simulator choice) are stored, otherwise LimitExceededException.",
+		"GetAssetPropertyValue returns the value with the latest timestamp (GOOD before UNCERTAIN before BAD at the same instant, a simulator choice) or no propertyValue. GetAssetPropertyValueHistory returns values with a timestamp after startDate and at or before endDate, optionally of one quality, ASCENDING by default, at most maxResults (20,000, documented; 100 by default, a simulator choice) per page. No value is sent to AWS IoT Core, Amazon S3 or any other service.",
+		"Gateways are configuration metadata: no SiteWise Edge software, Greengrass core device or Siemens Industrial Edge device is contacted, no capability configuration is synchronized and no data is ingested through them. Portals, projects, dashboards, access policies, datasets, computation models and time series return UnknownOperationException with HTTP 501.",
+		"Gateway platforms must name exactly one of greengrass, greengrassV2 or siemensIE; the referenced group, core device or thing is not checked, and iam:PassRole, which the service authorization reference lists for CreateGateway, is not evaluated because CreateGateway names no role. Creates with tags also need iotsitewise:TagResource on the new resource. Logging options default to OFF and no log is written. SDK clients must disable host-prefix injection (botocore inject_host_prefix=False) because the official api., data. and monitor. host prefixes cannot address the loopback endpoint.",
 	},
 }
 

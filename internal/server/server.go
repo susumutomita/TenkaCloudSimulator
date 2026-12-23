@@ -125,7 +125,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		_ = store.Close()
 		return nil, nil, err
 	}
-	stacks, err := aws.NewStackStore(store.Database())
+	stacks, err := aws.NewStackStoreWithRoutes(store.Database(), options.AWSRoutes)
 	if err != nil {
 		_ = store.Close()
 		return nil, nil, err
@@ -208,6 +208,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		return nil, nil, err
 	}
 	catalogConfig := catalog.Config{DiscoveryImportObject: core.ReadObjectSnapshot, GlueObject: aws.LocalGlueObject, CleanRoomsS3: aws.LocalCleanRoomsS3, PersonalizeObject: aws.LocalPersonalizeObject, EntityResolutionObject: aws.LocalEntityResolutionObject, Regions: aws.Regions, Account: "000000000000", DefaultPrincipal: core.Administrator, Authorize: identities.DecisionContext, AuthorizeSnapshot: identities.DecisionSnapshot}
+	catalogConfig.QuickSightObject = core.ReadObjectSnapshot
 	cloudControl, err := aws.NewCloudControl(store.Database(), identities.DecisionSnapshot)
 	if err != nil {
 		_ = lambdas.Close()
@@ -227,6 +228,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DataSyncS3 = aws.LocalDataSyncS3
 	catalogConfig.CodePipelineS3 = aws.LocalCodePipelineS3
 	catalogConfig.ForecastS3 = aws.LocalForecastS3
+	catalogConfig.GameLiftStreamsContent = aws.LocalGameLiftStreamsContent
+	catalogConfig.MedicalImagingS3 = aws.LocalMedicalImagingS3
 	if options.FirehoseS3Delivery {
 		catalogConfig.FirehoseS3 = aws.LocalFirehoseS3
 	}
@@ -249,6 +252,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.ComprehendS3 = aws.LocalComprehendS3
 	catalogConfig.BraketResult = aws.LocalBraketResult
 	catalogConfig.AuroraSecret = aws.LocalAuroraSecret
+	catalogConfig.SecureBrowserNetwork = aws.ValidateSecureBrowserNetwork
 	catalogConfig.ShieldResource = aws.LocalShieldResource
 	catalogConfig.FirewallManagerResources = aws.LocalFirewallManagerResources
 	catalogConfig.ResourceExplorerInventory = aws.LocalResourceExplorerInventory
@@ -256,6 +260,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.ServiceCatalogStacks = aws.ServiceCatalogStacks(stacks)
 	catalogConfig.EFSNetwork = aws.EFSNetwork
 	catalogConfig.WorkSpacesReferences = aws.WorkSpacesReferences
+	catalogConfig.M2Network = aws.M2Network
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.B2BI = aws.LocalB2BIObjects()
 	catalogConfig.Macie = aws.LocalMacieObjects()
@@ -264,6 +269,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DataPipelineRole = aws.DataPipelineRole
 	catalogConfig.DataPipelineCopy = aws.DataPipelineCopy
 	catalogConfig.GameLiftBuildObject = aws.LocalGameLiftBuildObject
+	catalogConfig.OmicsObject = aws.OmicsObject
 	catalogConfig.AppFlowTransfer = aws.AppFlowTransfer
 	catalogConfig.AuditManagerS3 = aws.LocalB2BIObjects()
 	catalogConfig.DMS = aws.LocalDMS()
@@ -357,6 +363,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		}
 	}
 	gateway.Catalog, gateway.CatalogOwns = catalogEngine, catalogEngine.Owns
+	gateway.Audit = catalogEngine.AuditNative
 	gateway.BindBuildWorker(options.BuildWorker, options.AWSRoutes)
 	ecrSettings := standaloneECRSettings(catalogEngine, ecrListener)
 	mux := http.NewServeMux()
@@ -372,6 +379,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		mux.Handle("/_simulator/v1/terminal-readiness", options.terminalSessions)
 	}
 	mux.Handle("/_simulator/v1/ses/sink/", sesSinkInspection(catalogEngine))
+	mux.Handle(chatbotSinkPrefix, chatbotSinkInspection(catalogEngine))
 	mux.Handle(smsSinkPrefix, smsSinkInspection(catalogEngine))
 	mux.Handle(pushSinkPrefix, pushSinkInspection(catalogEngine))
 	mux.Handle("/_simulator/v1/events/", eventDeliveryInspection(catalogEngine))
@@ -428,6 +436,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			"attachmentFilesPerSet": supportcases.MaxFilesPerSet,
 		}
 		addRoute53ConsoleCapability(w, r, capabilities)
+		addEmulatorResourcesCapability(w, r, capabilities, options.AWSRoutes)
 		if notifications != nil {
 			addNotificationRuleConsoleCapability(w, r, capabilities)
 		}
@@ -476,7 +485,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			return
 		}
 		ecrSettingsRequest := ecrSettings != nil && r.URL.Path == ecrTagMutabilityPath
-		if strings.HasPrefix(r.URL.Path, "/_simulator/v1/") && !ecrSettingsRequest && r.URL.Path != "/_simulator/v1/capabilities" && r.URL.Path != catalogDescriptorsPath && r.URL.Path != gcpCatalogDescriptorsPath && r.URL.Path != azureCatalogDescriptorsPath && r.URL.Path != budgetNoticesPath && r.URL.Path != dlmSchedulePath && r.URL.Path != a2iCompletionPath && r.URL.Path != storageGatewayActivationPath && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/ses/sink/") && !strings.HasPrefix(r.URL.Path, pushSinkPrefix) && !strings.HasPrefix(r.URL.Path, smsSinkPrefix) && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/events/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/location/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/iam/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/lambda/") && !(options.battleCapabilities != nil && strings.HasPrefix(r.URL.Path, "/_simulator/v1/battle-capabilities/")) && !(options.terminalSessions != nil && (r.URL.Path == "/_simulator/v1/terminal-control" || r.URL.Path == "/_simulator/v1/terminal-readiness" || strings.HasPrefix(r.URL.Path, "/_simulator/v1/terminal-channel/"))) {
+		if strings.HasPrefix(r.URL.Path, "/_simulator/v1/") && !ecrSettingsRequest && r.URL.Path != "/_simulator/v1/capabilities" && r.URL.Path != catalogDescriptorsPath && r.URL.Path != gcpCatalogDescriptorsPath && r.URL.Path != azureCatalogDescriptorsPath && r.URL.Path != budgetNoticesPath && r.URL.Path != dlmSchedulePath && r.URL.Path != a2iCompletionPath && r.URL.Path != storageGatewayActivationPath && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/ses/sink/") && !strings.HasPrefix(r.URL.Path, chatbotSinkPrefix) && !strings.HasPrefix(r.URL.Path, pushSinkPrefix) && !strings.HasPrefix(r.URL.Path, smsSinkPrefix) && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/events/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/location/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/iam/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/lambda/") && !(options.battleCapabilities != nil && strings.HasPrefix(r.URL.Path, "/_simulator/v1/battle-capabilities/")) && !(options.terminalSessions != nil && (r.URL.Path == "/_simulator/v1/terminal-control" || r.URL.Path == "/_simulator/v1/terminal-readiness" || strings.HasPrefix(r.URL.Path, "/_simulator/v1/terminal-channel/"))) {
 			http.NotFound(w, r)
 			return
 		}

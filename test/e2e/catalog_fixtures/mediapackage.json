@@ -8,17 +8,28 @@
   {"op": "tag_resource", "args": {"ResourceArn": "${arn}", "Tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"ResourceArn": "${arn}", "TagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${arn}"}, "expect": {"Tags": {"team": "a"}}},
+  {"op": "create_origin_endpoint", "args": {"Id": "fixture-hls", "ChannelId": "fixture-channel", "Description": "web", "HlsPackage": {"SegmentDurationSeconds": 6, "PlaylistWindowSeconds": 60}, "Tags": {"team": "a"}}, "save": {"endpointArn": "Arn"}, "expect": {"ChannelId": "fixture-channel", "ManifestName": "index", "Origination": "ALLOW"}},
+  {"op": "create_origin_endpoint", "args": {"Id": "fixture-drm", "ChannelId": "fixture-channel", "HlsPackage": {"Encryption": {"SpekeKeyProvider": {"ResourceId": "r", "RoleArn": "arn:aws:iam::000000000000:role/fixture-speke", "SystemIds": ["81376844-f976-481e-a84e-cc25d39b0b33"], "Url": "https://keys.example.test"}}}}, "error": "UnprocessableEntityException"},
+  {"op": "describe_origin_endpoint", "args": {"Id": "fixture-hls"}, "expect": {"Description": "web", "HlsPackage.SegmentDurationSeconds": 6}},
+  {"op": "list_origin_endpoints", "args": {"ChannelId": "fixture-channel"}, "expect": {"OriginEndpoints#count": 1}},
+  {"op": "update_origin_endpoint", "args": {"Id": "fixture-hls", "DashPackage": {"ManifestWindowSeconds": 30}}, "expect": {"DashPackage.ManifestWindowSeconds": 30, "ManifestName": "index"}},
+  {"op": "delete_channel", "args": {"Id": "fixture-channel"}, "error": "UnprocessableEntityException"},
   {"op": "create_channel", "args": {"Id": "fixture-channel"}, "error": "ConflictException", "status": 409},
   {"op": "describe_channel", "args": {"Id": "fixture-missing"}, "error": "NotFoundException", "status": 404}
  ],
  "isolation": [
-  {"op": "list_channels", "args": {}, "expect": {"Channels#count": 0}}
+  {"op": "list_channels", "args": {}, "expect": {"Channels#count": 0}},
+  {"op": "list_origin_endpoints", "args": {}, "expect": {"OriginEndpoints#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_channel", "args": {"Id": "fixture-channel"}, "expect": {"Description": "fixture night"}}
+  {"op": "describe_channel", "args": {"Id": "fixture-channel"}, "expect": {"Description": "fixture night"}},
+  {"op": "describe_origin_endpoint", "args": {"Id": "fixture-hls"}, "expect": {"DashPackage.ManifestWindowSeconds": 30}}
  ],
  "cleanup": [
+  {"op": "delete_origin_endpoint", "args": {"Id": "fixture-hls"}},
   {"op": "delete_channel", "args": {"Id": "fixture-channel"}},
-  {"op": "list_channels", "args": {}, "expect": {"Channels#count": 0}}
- ]
+  {"op": "list_channels", "args": {}, "expect": {"Channels#count": 0}},
+  {"op": "list_origin_endpoints", "args": {}, "expect": {"OriginEndpoints#count": 0}}
+ ],
+ "denied": "ForbiddenException"
 }

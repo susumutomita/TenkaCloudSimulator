@@ -15,7 +15,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-// Profile composition and new zero-inline service-trust roles enter native IAM.
+// Profiles, zero-inline service roles and pinned attachments use native IAM.
 // A nil marker preserves existing one-inline CFN identities and their cleanup.
 // Saved generations are never inferred from a currently reusable physical name.
 type stackNativeIAM struct {
@@ -24,6 +24,20 @@ type stackNativeIAM struct {
 	RoleID       string `json:",omitempty"`
 	MetadataHash string `json:",omitempty"`
 	StateHash    string `json:",omitempty"`
+}
+
+// Native policy attachment and detachment must observe the same IAM store
+// as subsequent IAM requests. Never shadow an external attachment locally.
+func (s *StackStore) checkPolicyOwner(record StackRecord) error {
+	if s.delegatedIAM {
+		for _, r := range record.Resources {
+			managed, _ := r.Properties["ManagedPolicyArns"].([]any)
+			if r.NativeIAM != nil && len(managed) != 0 {
+				return ssmFailure{"NotImplemented", "Native stack policy attachments require native IAM."}
+			}
+		}
+	}
+	return nil
 }
 
 func iamStackNameAvailable(ctx context.Context, tx *sql.Tx, kind, name, stackID string) error {
@@ -112,10 +126,13 @@ func compileStackNativeIAM(stackName, stackID, logical, kind, capability string,
 	if raw, exists := p["ManagedPolicyArns"]; exists {
 		list, ok := raw.([]any)
 		if !ok || len(list) > 1 {
-			return fail("Native CFN roles support only one pinned AmazonSSMManagedInstanceCore attachment.")
+			return fail("Native CFN roles support at most one pinned AWS-managed policy attachment.")
 		}
-		if len(list) == 1 && list[0] != iamSSMCoreARN {
-			return fail("Unsupported native managed policy ARN.")
+		if len(list) == 1 {
+			arn, _ := list[0].(string)
+			if _, ok := iamBuiltinByARN(arn); !ok {
+				return fail("Unsupported native managed policy ARN.")
+			}
 		}
 	}
 	trust, err := json.Marshal(p["AssumeRolePolicyDocument"])
@@ -586,9 +603,8 @@ func stackIAMRolePhysicalName(name, id, key string, p map[string]any) string {
 	return base + "-" + hex.EncodeToString(sum[:8])
 }
 
-// Select native ownership only for a new zero-inline role form or an active
-// in-template profile composition. Existing one-inline metadata-only roles keep
-// their contract, including AWS account trust and the two legacy metadata ARNs.
+// A catalog attachment requires native ownership even alongside inline
+// policies. The two legacy metadata ARNs remain outside the catalog.
 func compileStackIAMRoles(record *StackRecord, declared []StackResource, capability string) error {
 	targets := map[string][]string{}
 	active := map[string]bool{}
@@ -611,9 +627,15 @@ func compileStackIAMRoles(record *StackRecord, declared []StackResource, capabil
 		policies, hasPolicies := r.Properties["Policies"]
 		list, listOK := policies.([]any)
 		zero := stackHasTrust(r.Properties) && (!hasPolicies || listOK && len(list) == 0)
+		managed, _ := r.Properties["ManagedPolicyArns"].([]any)
+		pinned := false
+		if len(managed) == 1 {
+			arn, _ := managed[0].(string)
+			_, pinned = iamBuiltinByARN(arn)
+		}
 		var native *stackNativeIAM
 		var err error
-		if required || zero {
+		if required || zero || pinned {
 			_, native, err = compileStackNativeIAM(record.Name, record.ID, r.LogicalID, r.Type, capability, r.Properties)
 		} else {
 			_, err = compileStackLegacyIAMRole(record.Name, record.ID, r.LogicalID, r.Properties, capability)
@@ -641,8 +663,8 @@ func stackIAMRequestedManaged(ctx context.Context, tx *sql.Tx, role IAMRole, r S
 	// Requested builtin pins outlive the role's attachments and retirement.
 	// Check them even at final cleanup ACK, after stack/event/history writes.
 	for _, raw := range requested {
-		arn, ok := raw.(string)
-		if !ok || arn != iamSSMCoreARN {
+		arn, _ := raw.(string)
+		if _, ok := iamBuiltinByARN(arn); !ok {
 			return iamManagedBad()
 		}
 		if _, err := iamManagedRead(ctx, tx, arn); err != nil {
@@ -659,7 +681,7 @@ func stackIAMRequestedManaged(ctx context.Context, tx *sql.Tx, role IAMRole, r S
 		return ssmFailure{"DeleteConflict", "Native IAM managed attachments differ from the requested stack state."}
 	}
 	for i, p := range all {
-		if p.Arn != iamSSMCoreARN || stringValue(requested[i]) != p.Arn {
+		if stringValue(requested[i]) != p.Arn {
 			return iamManagedBad()
 		}
 	}

@@ -5,8 +5,8 @@
   "implementation": "tools/scalar/no-color-picker.js is original code returning an empty extension array.",
   "verification": {
     "forbiddenInputCount": 0,
-    "inputGraphSha256": "64900cc4d31e0cccced4b6e7726696286bdb2c4bda26ad9699921dcd0eb3688d",
-    "bundleSha256": "0eb0fe6be4084c87fd52dac9c5429ecb92f148beb82ae3aa5dfeb1619dd89a73"
+    "inputGraphSha256": "4a280dae22d701974af5f76f672f4a234920902d0085bbd228fd63b8f0ca28fd",
+    "bundleSha256": "5f34077817aad5eec71905780f7f96dc8502448e5d4f916e80f11138d21b95f2"
   },
   "impact": "No CSS color swatches. Text/XML/JSON editing, API reference, and S3 requests remain functional.",
   "historicalEvidence": "color-picker-evidence.json describes the excluded old dependency only; it is not a runtime inventory."

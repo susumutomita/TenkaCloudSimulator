@@ -30,6 +30,7 @@ import (
 var stackCreateName = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9-]{0,127}$`)
 
 type StackStore struct {
+	delegatedIAM         bool
 	db                   *sql.DB
 	instanceRuntime      StackInstanceRuntime
 	instanceAttempts     sync.Map
@@ -57,6 +58,12 @@ type StackRecord struct {
 }
 
 func NewStackStore(db *sql.DB) (*StackStore, error) {
+	return NewStackStoreWithRoutes(db, nil)
+}
+
+// NewStackStoreWithRoutes snapshots IAM ownership at server startup. A
+// delegated provider cannot participate in the native SQLite transaction.
+func NewStackStoreWithRoutes(db *sql.DB, routes *ServiceRoutes) (*StackStore, error) {
 	if _, err := NewELBStore(db); err != nil {
 		return nil, err
 	}
@@ -97,7 +104,7 @@ func NewStackStore(db *sql.DB) (*StackStore, error) {
 	if err == nil {
 		err = initStackEvents(db)
 	}
-	return &StackStore{db: db}, err
+	return &StackStore{db: db, delegatedIAM: routes != nil && routes.external["iam"]}, err
 }
 func taggedYAML(n *yaml.Node) (any, error) {
 	nodes := 0
@@ -763,6 +770,9 @@ func (s *StackStore) createChecked(record StackRecord, authorize func(string, st
 	return s.createCheckedContext(context.Background(), record, authorize)
 }
 func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecord, authorize func(string, string) error) error {
+	if err := s.checkPolicyOwner(record); err != nil {
+		return err
+	}
 	entry, prepareErr := s.prepareStackInstance(ctx, record)
 	if prepareErr != nil {
 		return prepareErr
@@ -1020,6 +1030,9 @@ func (s *StackStore) deleteCheckedContext(ctx context.Context, region, name stri
 		if err = authorize(captured[0]); err != nil {
 			return err
 		}
+	}
+	if err = s.checkPolicyOwner(captured[0]); err != nil {
+		return err
 	}
 	cleanupCtx, cancelCleanup := context.WithTimeout(context.Background(), 15*time.Second)
 	cleanupErr := s.sealStackInstance(cleanupCtx, captured[0])
@@ -1441,6 +1454,10 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 			existing, e := g.Stacks.Records(region, name)
 			if e == nil && len(existing) == 1 && existing[0].ClientToken == clientToken {
 				if err = authorize(existing[0].ID); err != nil {
+					cfnError(w, err)
+					return
+				}
+				if err = g.Stacks.checkPolicyOwner(existing[0]); err != nil {
 					cfnError(w, err)
 					return
 				}

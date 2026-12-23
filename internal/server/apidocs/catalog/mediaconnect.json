@@ -1,6 +1,656 @@
 {
  "components": {
   "schemas": {
+   "AddMaintenance": {
+    "additionalProperties": false,
+    "properties": {
+     "maintenanceDay": {
+      "enum": [
+       "Monday",
+       "Tuesday",
+       "Wednesday",
+       "Thursday",
+       "Friday",
+       "Saturday",
+       "Sunday"
+      ],
+      "type": "string"
+     },
+     "maintenanceStartHour": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "maintenanceDay",
+     "maintenanceStartHour"
+    ],
+    "type": "object"
+   },
+   "AddMediaStreamRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "attributes": {
+      "$ref": "#/components/schemas/MediaStreamAttributesRequest"
+     },
+     "clockRate": {
+      "type": "integer"
+     },
+     "description": {
+      "type": "string"
+     },
+     "mediaStreamId": {
+      "type": "integer"
+     },
+     "mediaStreamName": {
+      "type": "string"
+     },
+     "mediaStreamTags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "mediaStreamType": {
+      "enum": [
+       "video",
+       "audio",
+       "ancillary-data"
+      ],
+      "type": "string"
+     },
+     "videoFormat": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "mediaStreamId",
+     "mediaStreamName",
+     "mediaStreamType"
+    ],
+    "type": "object"
+   },
+   "AddOutputRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "cidrAllowList": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "description": {
+      "type": "string"
+     },
+     "destination": {
+      "type": "string"
+     },
+     "encryption": {
+      "$ref": "#/components/schemas/Encryption"
+     },
+     "maxLatency": {
+      "type": "integer"
+     },
+     "mediaStreamOutputConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/MediaStreamOutputConfigurationRequest"
+      },
+      "type": "array"
+     },
+     "minLatency": {
+      "type": "integer"
+     },
+     "name": {
+      "type": "string"
+     },
+     "ndiProgramName": {
+      "type": "string"
+     },
+     "ndiSpeedHqQuality": {
+      "type": "integer"
+     },
+     "outputStatus": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "outputTags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "port": {
+      "type": "integer"
+     },
+     "protocol": {
+      "enum": [
+       "zixi-push",
+       "rtp-fec",
+       "rtp",
+       "zixi-pull",
+       "rist",
+       "st2110-jpegxs",
+       "cdi",
+       "srt-listener",
+       "srt-caller",
+       "fujitsu-qos",
+       "udp",
+       "ndi-speed-hq"
+      ],
+      "type": "string"
+     },
+     "remoteId": {
+      "type": "string"
+     },
+     "routerIntegrationState": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "routerIntegrationTransitEncryption": {
+      "$ref": "#/components/schemas/FlowTransitEncryption"
+     },
+     "senderControlPort": {
+      "type": "integer"
+     },
+     "smoothingLatency": {
+      "type": "integer"
+     },
+     "streamId": {
+      "type": "string"
+     },
+     "vpcInterfaceAttachment": {
+      "$ref": "#/components/schemas/VpcInterfaceAttachment"
+     }
+    },
+    "type": "object"
+   },
+   "AudioMonitoringSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "silentAudio": {
+      "$ref": "#/components/schemas/SilentAudio"
+     }
+    },
+    "type": "object"
+   },
+   "AutomaticEncryptionKeyConfiguration": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "BlackFrames": {
+    "additionalProperties": false,
+    "properties": {
+     "state": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "thresholdSeconds": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "DestinationConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "destinationIp": {
+      "type": "string"
+     },
+     "destinationPort": {
+      "type": "integer"
+     },
+     "interface": {
+      "$ref": "#/components/schemas/Interface"
+     },
+     "outboundIp": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "destinationIp",
+     "destinationPort",
+     "interface",
+     "outboundIp"
+    ],
+    "type": "object"
+   },
+   "DestinationConfigurationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "destinationIp": {
+      "type": "string"
+     },
+     "destinationPort": {
+      "type": "integer"
+     },
+     "interface": {
+      "$ref": "#/components/schemas/InterfaceRequest"
+     }
+    },
+    "required": [
+     "destinationIp",
+     "destinationPort",
+     "interface"
+    ],
+    "type": "object"
+   },
+   "EncodingParameters": {
+    "additionalProperties": false,
+    "properties": {
+     "compressionFactor": {
+      "type": "number"
+     },
+     "encoderProfile": {
+      "enum": [
+       "main",
+       "high"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "compressionFactor",
+     "encoderProfile"
+    ],
+    "type": "object"
+   },
+   "EncodingParametersRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "compressionFactor": {
+      "type": "number"
+     },
+     "encoderProfile": {
+      "enum": [
+       "main",
+       "high"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "compressionFactor",
+     "encoderProfile"
+    ],
+    "type": "object"
+   },
+   "Encryption": {
+    "additionalProperties": false,
+    "properties": {
+     "algorithm": {
+      "enum": [
+       "aes128",
+       "aes192",
+       "aes256"
+      ],
+      "type": "string"
+     },
+     "constantInitializationVector": {
+      "type": "string"
+     },
+     "deviceId": {
+      "type": "string"
+     },
+     "keyType": {
+      "enum": [
+       "speke",
+       "static-key",
+       "srt-password"
+      ],
+      "type": "string"
+     },
+     "region": {
+      "type": "string"
+     },
+     "resourceId": {
+      "type": "string"
+     },
+     "roleArn": {
+      "type": "string"
+     },
+     "secretArn": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "roleArn"
+    ],
+    "type": "object"
+   },
+   "Entitlement": {
+    "additionalProperties": false,
+    "properties": {
+     "dataTransferSubscriberFeePercent": {
+      "type": "integer"
+     },
+     "description": {
+      "type": "string"
+     },
+     "encryption": {
+      "$ref": "#/components/schemas/Encryption"
+     },
+     "entitlementArn": {
+      "type": "string"
+     },
+     "entitlementStatus": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "subscribers": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "entitlementArn",
+     "name",
+     "subscribers"
+    ],
+    "type": "object"
+   },
+   "FailoverConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "failoverMode": {
+      "enum": [
+       "MERGE",
+       "FAILOVER"
+      ],
+      "type": "string"
+     },
+     "recoveryWindow": {
+      "type": "integer"
+     },
+     "sourcePriority": {
+      "$ref": "#/components/schemas/SourcePriority"
+     },
+     "state": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Flow": {
+    "additionalProperties": false,
+    "properties": {
+     "availabilityZone": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "egressIp": {
+      "type": "string"
+     },
+     "entitlements": {
+      "items": {
+       "$ref": "#/components/schemas/Entitlement"
+      },
+      "type": "array"
+     },
+     "flowArn": {
+      "type": "string"
+     },
+     "flowSize": {
+      "enum": [
+       "MEDIUM",
+       "LARGE"
+      ],
+      "type": "string"
+     },
+     "maintenance": {
+      "$ref": "#/components/schemas/Maintenance"
+     },
+     "mediaStreams": {
+      "items": {
+       "$ref": "#/components/schemas/MediaStream"
+      },
+      "type": "array"
+     },
+     "name": {
+      "type": "string"
+     },
+     "ndiConfig": {
+      "$ref": "#/components/schemas/NdiConfig"
+     },
+     "outputs": {
+      "items": {
+       "$ref": "#/components/schemas/Output"
+      },
+      "type": "array"
+     },
+     "source": {
+      "$ref": "#/components/schemas/Source"
+     },
+     "sourceFailoverConfig": {
+      "$ref": "#/components/schemas/FailoverConfig"
+     },
+     "sourceMonitoringConfig": {
+      "$ref": "#/components/schemas/MonitoringConfig"
+     },
+     "sources": {
+      "items": {
+       "$ref": "#/components/schemas/Source"
+      },
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "STANDBY",
+       "ACTIVE",
+       "UPDATING",
+       "DELETING",
+       "STARTING",
+       "STOPPING",
+       "ERROR"
+      ],
+      "type": "string"
+     },
+     "vpcInterfaces": {
+      "items": {
+       "$ref": "#/components/schemas/VpcInterface"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "availabilityZone",
+     "entitlements",
+     "flowArn",
+     "name",
+     "outputs",
+     "source",
+     "status"
+    ],
+    "type": "object"
+   },
+   "FlowTransitEncryption": {
+    "additionalProperties": false,
+    "properties": {
+     "encryptionKeyConfiguration": {
+      "$ref": "#/components/schemas/FlowTransitEncryptionKeyConfiguration"
+     },
+     "encryptionKeyType": {
+      "enum": [
+       "SECRETS_MANAGER",
+       "AUTOMATIC"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "encryptionKeyConfiguration"
+    ],
+    "type": "object"
+   },
+   "FlowTransitEncryptionKeyConfiguration": {
+    "additionalProperties": false,
+    "maxProperties": 1,
+    "minProperties": 1,
+    "properties": {
+     "automatic": {
+      "$ref": "#/components/schemas/AutomaticEncryptionKeyConfiguration"
+     },
+     "secretsManager": {
+      "$ref": "#/components/schemas/SecretsManagerEncryptionKeyConfiguration"
+     }
+    },
+    "type": "object"
+   },
+   "Fmtp": {
+    "additionalProperties": false,
+    "properties": {
+     "channelOrder": {
+      "type": "string"
+     },
+     "colorimetry": {
+      "enum": [
+       "BT601",
+       "BT709",
+       "BT2020",
+       "BT2100",
+       "ST2065-1",
+       "ST2065-3",
+       "XYZ"
+      ],
+      "type": "string"
+     },
+     "exactFramerate": {
+      "type": "string"
+     },
+     "par": {
+      "type": "string"
+     },
+     "range": {
+      "enum": [
+       "NARROW",
+       "FULL",
+       "FULLPROTECT"
+      ],
+      "type": "string"
+     },
+     "scanMode": {
+      "enum": [
+       "progressive",
+       "interlace",
+       "progressive-segmented-frame"
+      ],
+      "type": "string"
+     },
+     "tcs": {
+      "enum": [
+       "SDR",
+       "PQ",
+       "HLG",
+       "LINEAR",
+       "BT2100LINPQ",
+       "BT2100LINHLG",
+       "ST2065-1",
+       "ST428-1",
+       "DENSITY"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "FmtpRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "channelOrder": {
+      "type": "string"
+     },
+     "colorimetry": {
+      "enum": [
+       "BT601",
+       "BT709",
+       "BT2020",
+       "BT2100",
+       "ST2065-1",
+       "ST2065-3",
+       "XYZ"
+      ],
+      "type": "string"
+     },
+     "exactFramerate": {
+      "type": "string"
+     },
+     "par": {
+      "type": "string"
+     },
+     "range": {
+      "enum": [
+       "NARROW",
+       "FULL",
+       "FULLPROTECT"
+      ],
+      "type": "string"
+     },
+     "scanMode": {
+      "enum": [
+       "progressive",
+       "interlace",
+       "progressive-segmented-frame"
+      ],
+      "type": "string"
+     },
+     "tcs": {
+      "enum": [
+       "SDR",
+       "PQ",
+       "HLG",
+       "LINEAR",
+       "BT2100LINPQ",
+       "BT2100LINHLG",
+       "ST2065-1",
+       "ST428-1",
+       "DENSITY"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "FrozenFrames": {
+    "additionalProperties": false,
+    "properties": {
+     "state": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "thresholdSeconds": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
    "Gateway": {
     "additionalProperties": false,
     "properties": {
@@ -48,6 +698,21 @@
     ],
     "type": "object"
    },
+   "GatewayBridgeSource": {
+    "additionalProperties": false,
+    "properties": {
+     "bridgeArn": {
+      "type": "string"
+     },
+     "vpcInterfaceAttachment": {
+      "$ref": "#/components/schemas/VpcInterfaceAttachment"
+     }
+    },
+    "required": [
+     "bridgeArn"
+    ],
+    "type": "object"
+   },
    "GatewayNetwork": {
     "additionalProperties": false,
     "properties": {
@@ -61,6 +726,154 @@
     "required": [
      "cidrBlock",
      "name"
+    ],
+    "type": "object"
+   },
+   "GrantEntitlementRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "dataTransferSubscriberFeePercent": {
+      "type": "integer"
+     },
+     "description": {
+      "type": "string"
+     },
+     "encryption": {
+      "$ref": "#/components/schemas/Encryption"
+     },
+     "entitlementStatus": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "entitlementTags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "name": {
+      "type": "string"
+     },
+     "subscribers": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "subscribers"
+    ],
+    "type": "object"
+   },
+   "InputConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "inputIp": {
+      "type": "string"
+     },
+     "inputPort": {
+      "type": "integer"
+     },
+     "interface": {
+      "$ref": "#/components/schemas/Interface"
+     }
+    },
+    "required": [
+     "inputIp",
+     "inputPort",
+     "interface"
+    ],
+    "type": "object"
+   },
+   "InputConfigurationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "inputPort": {
+      "type": "integer"
+     },
+     "interface": {
+      "$ref": "#/components/schemas/InterfaceRequest"
+     }
+    },
+    "required": [
+     "inputPort",
+     "interface"
+    ],
+    "type": "object"
+   },
+   "Interface": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "InterfaceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "ListedFlow": {
+    "additionalProperties": false,
+    "properties": {
+     "availabilityZone": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "flowArn": {
+      "type": "string"
+     },
+     "maintenance": {
+      "$ref": "#/components/schemas/Maintenance"
+     },
+     "name": {
+      "type": "string"
+     },
+     "sourceType": {
+      "enum": [
+       "OWNED",
+       "ENTITLED"
+      ],
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "STANDBY",
+       "ACTIVE",
+       "UPDATING",
+       "DELETING",
+       "STARTING",
+       "STOPPING",
+       "ERROR"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "availabilityZone",
+     "description",
+     "flowArn",
+     "name",
+     "sourceType",
+     "status"
     ],
     "type": "object"
    },
@@ -160,6 +973,219 @@
     ],
     "type": "object"
    },
+   "Maintenance": {
+    "additionalProperties": false,
+    "properties": {
+     "maintenanceDay": {
+      "enum": [
+       "Monday",
+       "Tuesday",
+       "Wednesday",
+       "Thursday",
+       "Friday",
+       "Saturday",
+       "Sunday"
+      ],
+      "type": "string"
+     },
+     "maintenanceDeadline": {
+      "type": "string"
+     },
+     "maintenanceScheduledDate": {
+      "type": "string"
+     },
+     "maintenanceStartHour": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MediaStream": {
+    "additionalProperties": false,
+    "properties": {
+     "attributes": {
+      "$ref": "#/components/schemas/MediaStreamAttributes"
+     },
+     "clockRate": {
+      "type": "integer"
+     },
+     "description": {
+      "type": "string"
+     },
+     "fmt": {
+      "type": "integer"
+     },
+     "mediaStreamId": {
+      "type": "integer"
+     },
+     "mediaStreamName": {
+      "type": "string"
+     },
+     "mediaStreamType": {
+      "enum": [
+       "video",
+       "audio",
+       "ancillary-data"
+      ],
+      "type": "string"
+     },
+     "videoFormat": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "fmt",
+     "mediaStreamId",
+     "mediaStreamName",
+     "mediaStreamType"
+    ],
+    "type": "object"
+   },
+   "MediaStreamAttributes": {
+    "additionalProperties": false,
+    "properties": {
+     "fmtp": {
+      "$ref": "#/components/schemas/Fmtp"
+     },
+     "lang": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "fmtp"
+    ],
+    "type": "object"
+   },
+   "MediaStreamAttributesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "fmtp": {
+      "$ref": "#/components/schemas/FmtpRequest"
+     },
+     "lang": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MediaStreamOutputConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "destinationConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/DestinationConfiguration"
+      },
+      "type": "array"
+     },
+     "encodingName": {
+      "enum": [
+       "jxsv",
+       "raw",
+       "smpte291",
+       "pcm"
+      ],
+      "type": "string"
+     },
+     "encodingParameters": {
+      "$ref": "#/components/schemas/EncodingParameters"
+     },
+     "mediaStreamName": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "encodingName",
+     "mediaStreamName"
+    ],
+    "type": "object"
+   },
+   "MediaStreamOutputConfigurationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "destinationConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/DestinationConfigurationRequest"
+      },
+      "type": "array"
+     },
+     "encodingName": {
+      "enum": [
+       "jxsv",
+       "raw",
+       "smpte291",
+       "pcm"
+      ],
+      "type": "string"
+     },
+     "encodingParameters": {
+      "$ref": "#/components/schemas/EncodingParametersRequest"
+     },
+     "mediaStreamName": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "encodingName",
+     "mediaStreamName"
+    ],
+    "type": "object"
+   },
+   "MediaStreamSourceConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "encodingName": {
+      "enum": [
+       "jxsv",
+       "raw",
+       "smpte291",
+       "pcm"
+      ],
+      "type": "string"
+     },
+     "inputConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/InputConfiguration"
+      },
+      "type": "array"
+     },
+     "mediaStreamName": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "encodingName",
+     "mediaStreamName"
+    ],
+    "type": "object"
+   },
+   "MediaStreamSourceConfigurationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "encodingName": {
+      "enum": [
+       "jxsv",
+       "raw",
+       "smpte291",
+       "pcm"
+      ],
+      "type": "string"
+     },
+     "inputConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/InputConfigurationRequest"
+      },
+      "type": "array"
+     },
+     "mediaStreamName": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "encodingName",
+     "mediaStreamName"
+    ],
+    "type": "object"
+   },
    "MessageDetail": {
     "additionalProperties": false,
     "properties": {
@@ -176,6 +1202,178 @@
     "required": [
      "code",
      "message"
+    ],
+    "type": "object"
+   },
+   "Messages": {
+    "additionalProperties": false,
+    "properties": {
+     "errors": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "errors"
+    ],
+    "type": "object"
+   },
+   "MonitoringConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "audioMonitoringSettings": {
+      "items": {
+       "$ref": "#/components/schemas/AudioMonitoringSetting"
+      },
+      "type": "array"
+     },
+     "contentQualityAnalysisState": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "thumbnailState": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "videoMonitoringSettings": {
+      "items": {
+       "$ref": "#/components/schemas/VideoMonitoringSetting"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "NdiConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "machineName": {
+      "type": "string"
+     },
+     "ndiDiscoveryServers": {
+      "items": {
+       "$ref": "#/components/schemas/NdiDiscoveryServerConfig"
+      },
+      "type": "array"
+     },
+     "ndiState": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NdiDiscoveryServerConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "discoveryServerAddress": {
+      "type": "string"
+     },
+     "discoveryServerPort": {
+      "type": "integer"
+     },
+     "vpcInterfaceAdapter": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "discoveryServerAddress",
+     "vpcInterfaceAdapter"
+    ],
+    "type": "object"
+   },
+   "Output": {
+    "additionalProperties": false,
+    "properties": {
+     "bridgeArn": {
+      "type": "string"
+     },
+     "bridgePorts": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     "connectedRouterInputArn": {
+      "type": "string"
+     },
+     "dataTransferSubscriberFeePercent": {
+      "type": "integer"
+     },
+     "description": {
+      "type": "string"
+     },
+     "destination": {
+      "type": "string"
+     },
+     "encryption": {
+      "$ref": "#/components/schemas/Encryption"
+     },
+     "entitlementArn": {
+      "type": "string"
+     },
+     "listenerAddress": {
+      "type": "string"
+     },
+     "mediaLiveInputArn": {
+      "type": "string"
+     },
+     "mediaStreamOutputConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/MediaStreamOutputConfiguration"
+      },
+      "type": "array"
+     },
+     "name": {
+      "type": "string"
+     },
+     "outputArn": {
+      "type": "string"
+     },
+     "outputStatus": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "peerIpAddress": {
+      "type": "string"
+     },
+     "port": {
+      "type": "integer"
+     },
+     "routerIntegrationState": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "routerIntegrationTransitEncryption": {
+      "$ref": "#/components/schemas/FlowTransitEncryption"
+     },
+     "transport": {
+      "$ref": "#/components/schemas/Transport"
+     },
+     "vpcInterfaceAttachment": {
+      "$ref": "#/components/schemas/VpcInterfaceAttachment"
+     }
+    },
+    "required": [
+     "name",
+     "outputArn"
     ],
     "type": "object"
    },
@@ -331,6 +1529,511 @@
     },
     "type": "object"
    },
+   "SecretsManagerEncryptionKeyConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "roleArn": {
+      "type": "string"
+     },
+     "secretArn": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "secretArn",
+     "roleArn"
+    ],
+    "type": "object"
+   },
+   "SetGatewayBridgeSourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "bridgeArn": {
+      "type": "string"
+     },
+     "vpcInterfaceAttachment": {
+      "$ref": "#/components/schemas/VpcInterfaceAttachment"
+     }
+    },
+    "required": [
+     "bridgeArn"
+    ],
+    "type": "object"
+   },
+   "SetSourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "decryption": {
+      "$ref": "#/components/schemas/Encryption"
+     },
+     "description": {
+      "type": "string"
+     },
+     "entitlementArn": {
+      "type": "string"
+     },
+     "gatewayBridgeSource": {
+      "$ref": "#/components/schemas/SetGatewayBridgeSourceRequest"
+     },
+     "ingestPort": {
+      "type": "integer"
+     },
+     "maxBitrate": {
+      "type": "integer"
+     },
+     "maxLatency": {
+      "type": "integer"
+     },
+     "maxSyncBuffer": {
+      "type": "integer"
+     },
+     "mediaStreamSourceConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/MediaStreamSourceConfigurationRequest"
+      },
+      "type": "array"
+     },
+     "minLatency": {
+      "type": "integer"
+     },
+     "name": {
+      "type": "string"
+     },
+     "protocol": {
+      "enum": [
+       "zixi-push",
+       "rtp-fec",
+       "rtp",
+       "zixi-pull",
+       "rist",
+       "st2110-jpegxs",
+       "cdi",
+       "srt-listener",
+       "srt-caller",
+       "fujitsu-qos",
+       "udp",
+       "ndi-speed-hq"
+      ],
+      "type": "string"
+     },
+     "routerIntegrationState": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "routerIntegrationTransitDecryption": {
+      "$ref": "#/components/schemas/FlowTransitEncryption"
+     },
+     "senderControlPort": {
+      "type": "integer"
+     },
+     "senderIpAddress": {
+      "type": "string"
+     },
+     "sourceListenerAddress": {
+      "type": "string"
+     },
+     "sourceListenerPort": {
+      "type": "integer"
+     },
+     "sourceTags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "streamId": {
+      "type": "string"
+     },
+     "vpcInterfaceName": {
+      "type": "string"
+     },
+     "whitelistCidr": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SilentAudio": {
+    "additionalProperties": false,
+    "properties": {
+     "state": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "thresholdSeconds": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "Source": {
+    "additionalProperties": false,
+    "properties": {
+     "connectedRouterOutputArn": {
+      "type": "string"
+     },
+     "dataTransferSubscriberFeePercent": {
+      "type": "integer"
+     },
+     "decryption": {
+      "$ref": "#/components/schemas/Encryption"
+     },
+     "description": {
+      "type": "string"
+     },
+     "entitlementArn": {
+      "type": "string"
+     },
+     "gatewayBridgeSource": {
+      "$ref": "#/components/schemas/GatewayBridgeSource"
+     },
+     "ingestIp": {
+      "type": "string"
+     },
+     "ingestPort": {
+      "type": "integer"
+     },
+     "mediaStreamSourceConfigurations": {
+      "items": {
+       "$ref": "#/components/schemas/MediaStreamSourceConfiguration"
+      },
+      "type": "array"
+     },
+     "name": {
+      "type": "string"
+     },
+     "peerIpAddress": {
+      "type": "string"
+     },
+     "routerIntegrationState": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     },
+     "routerIntegrationTransitDecryption": {
+      "$ref": "#/components/schemas/FlowTransitEncryption"
+     },
+     "senderControlPort": {
+      "type": "integer"
+     },
+     "senderIpAddress": {
+      "type": "string"
+     },
+     "sourceArn": {
+      "type": "string"
+     },
+     "transport": {
+      "$ref": "#/components/schemas/Transport"
+     },
+     "vpcInterfaceName": {
+      "type": "string"
+     },
+     "whitelistCidr": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "sourceArn"
+    ],
+    "type": "object"
+   },
+   "SourcePriority": {
+    "additionalProperties": false,
+    "properties": {
+     "primarySource": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Transport": {
+    "additionalProperties": false,
+    "properties": {
+     "cidrAllowList": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "maxBitrate": {
+      "type": "integer"
+     },
+     "maxLatency": {
+      "type": "integer"
+     },
+     "maxSyncBuffer": {
+      "type": "integer"
+     },
+     "minLatency": {
+      "type": "integer"
+     },
+     "ndiProgramName": {
+      "type": "string"
+     },
+     "ndiSpeedHqQuality": {
+      "type": "integer"
+     },
+     "protocol": {
+      "enum": [
+       "zixi-push",
+       "rtp-fec",
+       "rtp",
+       "zixi-pull",
+       "rist",
+       "st2110-jpegxs",
+       "cdi",
+       "srt-listener",
+       "srt-caller",
+       "fujitsu-qos",
+       "udp",
+       "ndi-speed-hq"
+      ],
+      "type": "string"
+     },
+     "remoteId": {
+      "type": "string"
+     },
+     "senderControlPort": {
+      "type": "integer"
+     },
+     "senderIpAddress": {
+      "type": "string"
+     },
+     "smoothingLatency": {
+      "type": "integer"
+     },
+     "sourceListenerAddress": {
+      "type": "string"
+     },
+     "sourceListenerPort": {
+      "type": "integer"
+     },
+     "streamId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "protocol"
+    ],
+    "type": "object"
+   },
+   "UpdateEncryption": {
+    "additionalProperties": false,
+    "properties": {
+     "algorithm": {
+      "enum": [
+       "aes128",
+       "aes192",
+       "aes256"
+      ],
+      "type": "string"
+     },
+     "constantInitializationVector": {
+      "type": "string"
+     },
+     "deviceId": {
+      "type": "string"
+     },
+     "keyType": {
+      "enum": [
+       "speke",
+       "static-key",
+       "srt-password"
+      ],
+      "type": "string"
+     },
+     "region": {
+      "type": "string"
+     },
+     "resourceId": {
+      "type": "string"
+     },
+     "roleArn": {
+      "type": "string"
+     },
+     "secretArn": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateFailoverConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "failoverMode": {
+      "enum": [
+       "MERGE",
+       "FAILOVER"
+      ],
+      "type": "string"
+     },
+     "recoveryWindow": {
+      "type": "integer"
+     },
+     "sourcePriority": {
+      "$ref": "#/components/schemas/SourcePriority"
+     },
+     "state": {
+      "enum": [
+       "ENABLED",
+       "DISABLED"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateGatewayBridgeSourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "bridgeArn": {
+      "type": "string"
+     },
+     "vpcInterfaceAttachment": {
+      "$ref": "#/components/schemas/VpcInterfaceAttachment"
+     }
+    },
+    "type": "object"
+   },
+   "UpdateMaintenance": {
+    "additionalProperties": false,
+    "properties": {
+     "maintenanceDay": {
+      "enum": [
+       "Monday",
+       "Tuesday",
+       "Wednesday",
+       "Thursday",
+       "Friday",
+       "Saturday",
+       "Sunday"
+      ],
+      "type": "string"
+     },
+     "maintenanceScheduledDate": {
+      "type": "string"
+     },
+     "maintenanceStartHour": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "VideoMonitoringSetting": {
+    "additionalProperties": false,
+    "properties": {
+     "blackFrames": {
+      "$ref": "#/components/schemas/BlackFrames"
+     },
+     "frozenFrames": {
+      "$ref": "#/components/schemas/FrozenFrames"
+     }
+    },
+    "type": "object"
+   },
+   "VpcInterface": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "networkInterfaceIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "networkInterfaceType": {
+      "enum": [
+       "ena",
+       "efa"
+      ],
+      "type": "string"
+     },
+     "roleArn": {
+      "type": "string"
+     },
+     "securityGroupIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "subnetId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "networkInterfaceIds",
+     "networkInterfaceType",
+     "roleArn",
+     "securityGroupIds",
+     "subnetId"
+    ],
+    "type": "object"
+   },
+   "VpcInterfaceAttachment": {
+    "additionalProperties": false,
+    "properties": {
+     "vpcInterfaceName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "VpcInterfaceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "networkInterfaceType": {
+      "enum": [
+       "ena",
+       "efa"
+      ],
+      "type": "string"
+     },
+     "roleArn": {
+      "type": "string"
+     },
+     "securityGroupIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "subnetId": {
+      "type": "string"
+     },
+     "vpcInterfaceTags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "name",
+     "roleArn",
+     "securityGroupIds",
+     "subnetId"
+    ],
+    "type": "object"
+   },
    "VpcRouterNetworkInterfaceConfiguration": {
     "additionalProperties": false,
     "properties": {
@@ -355,7 +2058,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS MediaConnect API (2018-11-14). Every other official operation returns HTTP 501 UnknownOperationException. Gateways and router network interfaces are stored records: no flow, bridge, gateway instance, router input or router output exists, nothing is ingested or delivered, and no endpoint, IP address or thumbnail is generated. Gateways are ACTIVE and router network interfaces ACTIVE at once; nothing registers an on-premises instance with a gateway. Flows, bridges, router inputs and router outputs, the Add*, Remove*, Grant*, Revoke* and Update*Entitlement/MediaStream/Source/Output operations, Start*, Stop*, Restart*, Take*, source metadata and thumbnail reads, gateway instances, offerings and reservations (purchases) all return UnknownOperationException with HTTP 501. A flow cannot be stored honestly because its required source carries an AWS-generated source ARN and ingest address, a bridge list entry needs a BridgeType value the model does not enumerate, and router inputs and outputs are themselves ingest and delivery endpoints, so none of these kinds is bound. Gateway networks and egress CIDR blocks must be IPv4 CIDR ranges and are not contacted; gateways have no update operation and are not checked against bridges because bridges are not stored. RouterNetworkInterface NetworkInterfaceType is derived from the configuration (public or vpc); VPC subnets and security groups are stored without being resolved, and RegionName must be the request Region. TagResource and TagGlobalResource, and their Untag and ListTags counterparts, address the same stored tags. Limits per Region are simulator limits, not AWS quotas.",
+  "description": "Bounded simulator subset of the official AWS MediaConnect API (2018-11-14). Every other official operation returns HTTP 501 UnknownOperationException. Flows, their sources and their outputs are stored configuration records (CreateFlow, DescribeFlow, ListFlows, UpdateFlow, DeleteFlow, AddFlowSources, UpdateFlowSource, RemoveFlowSource, AddFlowOutputs, UpdateFlowOutput, RemoveFlowOutput): no media is received, carried or delivered. A flow is created in STANDBY and stays there because StartFlow and StopFlow are not bound and answer UnknownOperationException with HTTP 501, so DeleteFlow never meets a running flow. No ingest IP, egress IP or listener address is assigned, and DescribeFlow reports no Messages. The flow's AvailabilityZone is the simulator's one zone per Region, \u003cregion\u003ea, which is also the default. CreateFlow needs exactly one of Source or Sources (one or two sources); entitlement sources, Entitlements, MediaStreams, VpcInterfaces, SourceMonitoringConfig, NdiConfig and FlowSize LARGE are refused with BadRequestException. Sources and outputs use zixi-push, zixi-pull, rtp, rtp-fec, rist, srt-listener, srt-caller or udp; cdi, st2110-jpegxs, ndi-speed-hq and fujitsu-qos are refused, as are Decryption, Encryption, EntitlementArn, MediaStream configurations, VPC interfaces, gateway bridge sources, NDI settings and RouterIntegrationState ENABLED. A Zixi source's IngestPort must be 2088; ports are 1 to 65535, latencies and bitrates are not negative, addresses are IPv4 and allow lists are IPv4 CIDR ranges. Other protocol-specific combinations are not validated. Quotas: 20 flows per Region (the AWS default), 2 sources and 50 outputs per flow (documented, not adjustable); a refusal is BadRequestException with HTTP 400 because the 420 exceptions are not documented for quotas. A Zixi pull source cannot share a flow with a second source. Output names, and source names, are unique within a flow; OutputStatus defaults to ENABLED and is stored, but nothing is sent either way. RemoveFlowSource needs more than one source and refuses the source named as PrimarySource. SourceFailoverConfig and Maintenance (MaintenanceDay and a whole MaintenanceStartHour) are stored and nothing fails over or is maintained; MaintenanceScheduledDate is refused, and a first maintenance window needs both members. ListFlows returns 10 flows per page by default and reports Description as an empty string and SourceType OWNED. Authorization uses the service authorization reference: each flow operation is authorized on the flow ARN, and a source or output operation also on the source or output ARN. CreateFlow also needs AddFlowSources and AddFlowOutputs for its sources and outputs and TagResource for each tagged flow, source or output; AddFlowSources and AddFlowOutputs need TagResource for tagged entries; DeleteFlow needs RemoveFlowSource and RemoveFlowOutput for each source and output it removes. iam:PassRole is never evaluated because every member that carries a role is refused. A denial answers ForbiddenException with HTTP 403, except ListFlows, which models no ForbiddenException and answers AccessDeniedException with HTTP 403. Gateways and router network interfaces are stored records: no bridge, gateway instance, router input or router output exists, nothing is ingested or delivered, and no endpoint, IP address or thumbnail is generated. Gateways are ACTIVE and router network interfaces ACTIVE at once; nothing registers an on-premises instance with a gateway. Bridges, router inputs and router outputs, entitlements, media streams, VPC interfaces, StartFlow, StopFlow, Restart*, Take*, source metadata and thumbnail reads, gateway instances, offerings and reservations (purchases) all return UnknownOperationException with HTTP 501. A bridge list entry needs a BridgeType value the model does not enumerate, and router inputs and outputs are themselves ingest and delivery endpoints, so none of these kinds is bound. Gateway networks and egress CIDR blocks must be IPv4 CIDR ranges and are not contacted; gateways have no update operation and are not checked against bridges because bridges are not stored. RouterNetworkInterface NetworkInterfaceType is derived from the configuration (public or vpc); VPC subnets and security groups are stored without being resolved, and RegionName must be the request Region. A tagged CreateRouterNetworkInterface also needs mediaconnect:TagResource. TagResource and TagGlobalResource, and their Untag and ListTags counterparts, address the same stored tags of gateways, router network interfaces, flows, sources and outputs; tag keys starting with aws: in any letter case are refused. Limits per Region of gateways and router network interfaces are simulator limits, not AWS quotas.",
   "title": "AWS Elemental MediaConnect (simulator catalog)",
   "version": "2018-11-14"
  },
@@ -367,10 +2070,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediaconnect",
        "enum": [
         "mediaconnect"
        ],
@@ -420,10 +2125,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediaconnect",
        "enum": [
         "mediaconnect"
        ],
@@ -478,10 +2185,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediaconnect",
        "enum": [
         "mediaconnect"
        ],
@@ -543,10 +2252,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediaconnect",
        "enum": [
         "mediaconnect"
        ],
@@ -596,10 +2307,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediaconnect",
        "enum": [
         "mediaconnect"
        ],
@@ -654,10 +2367,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediaconnect",
        "enum": [
         "mediaconnect"
        ],
@@ -713,16 +2428,1073 @@
     ]
    }
   },
+  "/v1/flows": {
+   "get": {
+    "operationId": "mediaconnectListFlows",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mediaconnect",
+       "enum": [
+        "mediaconnect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "flows": {
+           "items": {
+            "$ref": "#/components/schemas/ListedFlow"
+           },
+           "type": "array"
+          },
+          "nextToken": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListFlows",
+    "tags": [
+     "AWS Elemental MediaConnect"
+    ]
+   },
+   "post": {
+    "operationId": "mediaconnectCreateFlow",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mediaconnect",
+       "enum": [
+        "mediaconnect"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "availabilityZone": {
+          "type": "string"
+         },
+         "entitlements": {
+          "items": {
+           "$ref": "#/components/schemas/GrantEntitlementRequest"
+          },
+          "type": "array"
+         },
+         "flowSize": {
+          "enum": [
+           "MEDIUM",
+           "LARGE"
+          ],
+          "type": "string"
+         },
+         "flowTags": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "type": "object"
+         },
+         "maintenance": {
+          "$ref": "#/components/schemas/AddMaintenance"
+         },
+         "mediaStreams": {
+          "items": {
+           "$ref": "#/components/schemas/AddMediaStreamRequest"
+          },
+          "type": "array"
+         },
+         "name": {
+          "type": "string"
+         },
+         "ndiConfig": {
+          "$ref": "#/components/schemas/NdiConfig"
+         },
+         "outputs": {
+          "items": {
+           "$ref": "#/components/schemas/AddOutputRequest"
+          },
+          "type": "array"
+         },
+         "source": {
+          "$ref": "#/components/schemas/SetSourceRequest"
+         },
+         "sourceFailoverConfig": {
+          "$ref": "#/components/schemas/FailoverConfig"
+         },
+         "sourceMonitoringConfig": {
+          "$ref": "#/components/schemas/MonitoringConfig"
+         },
+         "sources": {
+          "items": {
+           "$ref": "#/components/schemas/SetSourceRequest"
+          },
+          "type": "array"
+         },
+         "vpcInterfaces": {
+          "items": {
+           "$ref": "#/components/schemas/VpcInterfaceRequest"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "flow": {
+           "$ref": "#/components/schemas/Flow"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreateFlow",
+    "tags": [
+     "AWS Elemental MediaConnect"
+    ]
+   }
+  },
+  "/v1/flows/{FlowArn}": {
+   "delete": {
+    "operationId": "mediaconnectDeleteFlow",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mediaconnect",
+       "enum": [
+        "mediaconnect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "FlowArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "flowArn": {
+           "type": "string"
+          },
+          "status": {
+           "enum": [
+            "STANDBY",
+            "ACTIVE",
+            "UPDATING",
+            "DELETING",
+            "STARTING",
+            "STOPPING",
+            "ERROR"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeleteFlow",
+    "tags": [
+     "AWS Elemental MediaConnect"
+    ]
+   },
+   "get": {
+    "operationId": "mediaconnectDescribeFlow",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mediaconnect",
+       "enum": [
+        "mediaconnect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "FlowArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "flow": {
+           "$ref": "#/components/schemas/Flow"
+          },
+          "messages": {
+           "$ref": "#/components/schemas/Messages"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribeFlow",
+    "tags": [
+     "AWS Elemental MediaConnect"
+    ]
+   },
+   "put": {
+    "operationId": "mediaconnectUpdateFlow",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mediaconnect",
+       "enum": [
+        "mediaconnect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "FlowArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "flowSize": {
+          "enum": [
+           "MEDIUM",
+           "LARGE"
+          ],
+          "type": "string"
+         },
+         "maintenance": {
+          "$ref": "#/components/schemas/UpdateMaintenance"
+         },
+         "ndiConfig": {
+          "$ref": "#/components/schemas/NdiConfig"
+         },
+         "sourceFailoverConfig": {
+          "$ref": "#/components/schemas/UpdateFailoverConfig"
+         },
+         "sourceMonitoringConfig": {
+          "$ref": "#/components/schemas/MonitoringConfig"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "flow": {
+           "$ref": "#/components/schemas/Flow"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateFlow",
+    "tags": [
+     "AWS Elemental MediaConnect"
+    ]
+   }
+  },
+  "/v1/flows/{FlowArn}/outputs": {
+   "post": {
+    "operationId": "mediaconnectAddFlowOutputs",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mediaconnect",
+       "enum": [
+        "mediaconnect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "FlowArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "outputs": {
+          "items": {
+           "$ref": "#/components/schemas/AddOutputRequest"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "outputs"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "flowArn": {
+           "type": "string"
+          },
+          "outputs": {
+           "items": {
+            "$ref": "#/components/schemas/Output"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AddFlowOutputs",
+    "tags": [
+     "AWS Elemental MediaConnect"
+    ]
+   }
+  },
+  "/v1/flows/{FlowArn}/outputs/{OutputArn}": {
+   "delete": {
+    "operationId": "mediaconnectRemoveFlowOutput",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mediaconnect",
+       "enum": [
+        "mediaconnect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "FlowArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "OutputArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "flowArn": {
+           "type": "string"
+          },
+          "outputArn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "RemoveFlowOutput",
+    "tags": [
+     "AWS Elemental MediaConnect"
+    ]
+   },
+   "put": {
+    "operationId": "mediaconnectUpdateFlowOutput",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mediaconnect",
+       "enum": [
+        "mediaconnect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "FlowArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "OutputArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "cidrAllowList": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "description": {
+          "type": "string"
+         },
+         "destination": {
+          "type": "string"
+         },
+         "encryption": {
+          "$ref": "#/components/schemas/UpdateEncryption"
+         },
+         "maxLatency": {
+          "type": "integer"
+         },
+         "mediaStreamOutputConfigurations": {
+          "items": {
+           "$ref": "#/components/schemas/MediaStreamOutputConfigurationRequest"
+          },
+          "type": "array"
+         },
+         "minLatency": {
+          "type": "integer"
+         },
+         "ndiProgramName": {
+          "type": "string"
+         },
+         "ndiSpeedHqQuality": {
+          "type": "integer"
+         },
+         "outputStatus": {
+          "enum": [
+           "ENABLED",
+           "DISABLED"
+          ],
+          "type": "string"
+         },
+         "port": {
+          "type": "integer"
+         },
+         "protocol": {
+          "enum": [
+           "zixi-push",
+           "rtp-fec",
+           "rtp",
+           "zixi-pull",
+           "rist",
+           "st2110-jpegxs",
+           "cdi",
+           "srt-listener",
+           "srt-caller",
+           "fujitsu-qos",
+           "udp",
+           "ndi-speed-hq"
+          ],
+          "type": "string"
+         },
+         "remoteId": {
+          "type": "string"
+         },
+         "routerIntegrationState": {
+          "enum": [
+           "ENABLED",
+           "DISABLED"
+          ],
+          "type": "string"
+         },
+         "routerIntegrationTransitEncryption": {
+          "$ref": "#/components/schemas/FlowTransitEncryption"
+         },
+         "senderControlPort": {
+          "type": "integer"
+         },
+         "senderIpAddress": {
+          "type": "string"
+         },
+         "smoothingLatency": {
+          "type": "integer"
+         },
+         "streamId": {
+          "type": "string"
+         },
+         "vpcInterfaceAttachment": {
+          "$ref": "#/components/schemas/VpcInterfaceAttachment"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "flowArn": {
+           "type": "string"
+          },
+          "output": {
+           "$ref": "#/components/schemas/Output"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateFlowOutput",
+    "tags": [
+     "AWS Elemental MediaConnect"
+    ]
+   }
+  },
+  "/v1/flows/{FlowArn}/source": {
+   "post": {
+    "operationId": "mediaconnectAddFlowSources",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mediaconnect",
+       "enum": [
+        "mediaconnect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "FlowArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "sources": {
+          "items": {
+           "$ref": "#/components/schemas/SetSourceRequest"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "sources"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "flowArn": {
+           "type": "string"
+          },
+          "sources": {
+           "items": {
+            "$ref": "#/components/schemas/Source"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "AddFlowSources",
+    "tags": [
+     "AWS Elemental MediaConnect"
+    ]
+   }
+  },
+  "/v1/flows/{FlowArn}/source/{SourceArn}": {
+   "delete": {
+    "operationId": "mediaconnectRemoveFlowSource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mediaconnect",
+       "enum": [
+        "mediaconnect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "FlowArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "SourceArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "flowArn": {
+           "type": "string"
+          },
+          "sourceArn": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "RemoveFlowSource",
+    "tags": [
+     "AWS Elemental MediaConnect"
+    ]
+   },
+   "put": {
+    "operationId": "mediaconnectUpdateFlowSource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mediaconnect",
+       "enum": [
+        "mediaconnect"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "FlowArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "SourceArn",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "decryption": {
+          "$ref": "#/components/schemas/UpdateEncryption"
+         },
+         "description": {
+          "type": "string"
+         },
+         "entitlementArn": {
+          "type": "string"
+         },
+         "gatewayBridgeSource": {
+          "$ref": "#/components/schemas/UpdateGatewayBridgeSourceRequest"
+         },
+         "ingestPort": {
+          "type": "integer"
+         },
+         "maxBitrate": {
+          "type": "integer"
+         },
+         "maxLatency": {
+          "type": "integer"
+         },
+         "maxSyncBuffer": {
+          "type": "integer"
+         },
+         "mediaStreamSourceConfigurations": {
+          "items": {
+           "$ref": "#/components/schemas/MediaStreamSourceConfigurationRequest"
+          },
+          "type": "array"
+         },
+         "minLatency": {
+          "type": "integer"
+         },
+         "protocol": {
+          "enum": [
+           "zixi-push",
+           "rtp-fec",
+           "rtp",
+           "zixi-pull",
+           "rist",
+           "st2110-jpegxs",
+           "cdi",
+           "srt-listener",
+           "srt-caller",
+           "fujitsu-qos",
+           "udp",
+           "ndi-speed-hq"
+          ],
+          "type": "string"
+         },
+         "routerIntegrationState": {
+          "enum": [
+           "ENABLED",
+           "DISABLED"
+          ],
+          "type": "string"
+         },
+         "routerIntegrationTransitDecryption": {
+          "$ref": "#/components/schemas/FlowTransitEncryption"
+         },
+         "senderControlPort": {
+          "type": "integer"
+         },
+         "senderIpAddress": {
+          "type": "string"
+         },
+         "sourceListenerAddress": {
+          "type": "string"
+         },
+         "sourceListenerPort": {
+          "type": "integer"
+         },
+         "streamId": {
+          "type": "string"
+         },
+         "vpcInterfaceName": {
+          "type": "string"
+         },
+         "whitelistCidr": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "flowArn": {
+           "type": "string"
+          },
+          "source": {
+           "$ref": "#/components/schemas/Source"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UpdateFlowSource",
+    "tags": [
+     "AWS Elemental MediaConnect"
+    ]
+   }
+  },
   "/v1/gateways": {
    "get": {
     "operationId": "mediaconnectListGateways",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediaconnect",
        "enum": [
         "mediaconnect"
        ],
@@ -788,10 +3560,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediaconnect",
        "enum": [
         "mediaconnect"
        ],
@@ -850,7 +3624,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -868,10 +3642,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediaconnect",
        "enum": [
         "mediaconnect"
        ],
@@ -907,7 +3683,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -923,10 +3699,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediaconnect",
        "enum": [
         "mediaconnect"
        ],
@@ -962,7 +3740,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -980,10 +3758,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediaconnect",
        "enum": [
         "mediaconnect"
        ],
@@ -1046,7 +3826,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -1064,10 +3844,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediaconnect",
        "enum": [
         "mediaconnect"
        ],
@@ -1117,7 +3899,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -1133,10 +3915,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediaconnect",
        "enum": [
         "mediaconnect"
        ],
@@ -1172,7 +3956,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -1188,10 +3972,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediaconnect",
        "enum": [
         "mediaconnect"
        ],
@@ -1246,7 +4032,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -1264,10 +4050,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediaconnect",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediaconnect",
        "enum": [
         "mediaconnect"
        ],
@@ -1355,7 +4143,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS MediaConnect API (2018-11-14). Every other official operation returns HTTP 501 UnknownOperationException. Gateways and router network interfaces are stored records: no flow, bridge, gateway instance, router input or router output exists, nothing is ingested or delivered, and no endpoint, IP address or thumbnail is generated. Gateways are ACTIVE and router network interfaces ACTIVE at once; nothing registers an on-premises instance with a gateway. Flows, bridges, router inputs and router outputs, the Add*, Remove*, Grant*, Revoke* and Update*Entitlement/MediaStream/Source/Output operations, Start*, Stop*, Restart*, Take*, source metadata and thumbnail reads, gateway instances, offerings and reservations (purchases) all return UnknownOperationException with HTTP 501. A flow cannot be stored honestly because its required source carries an AWS-generated source ARN and ingest address, a bridge list entry needs a BridgeType value the model does not enumerate, and router inputs and outputs are themselves ingest and delivery endpoints, so none of these kinds is bound. Gateway networks and egress CIDR blocks must be IPv4 CIDR ranges and are not contacted; gateways have no update operation and are not checked against bridges because bridges are not stored. RouterNetworkInterface NetworkInterfaceType is derived from the configuration (public or vpc); VPC subnets and security groups are stored without being resolved, and RegionName must be the request Region. TagResource and TagGlobalResource, and their Untag and ListTags counterparts, address the same stored tags. Limits per Region are simulator limits, not AWS quotas.",
+   "description": "Bounded simulator subset of the official AWS MediaConnect API (2018-11-14). Every other official operation returns HTTP 501 UnknownOperationException. Flows, their sources and their outputs are stored configuration records (CreateFlow, DescribeFlow, ListFlows, UpdateFlow, DeleteFlow, AddFlowSources, UpdateFlowSource, RemoveFlowSource, AddFlowOutputs, UpdateFlowOutput, RemoveFlowOutput): no media is received, carried or delivered. A flow is created in STANDBY and stays there because StartFlow and StopFlow are not bound and answer UnknownOperationException with HTTP 501, so DeleteFlow never meets a running flow. No ingest IP, egress IP or listener address is assigned, and DescribeFlow reports no Messages. The flow's AvailabilityZone is the simulator's one zone per Region, \u003cregion\u003ea, which is also the default. CreateFlow needs exactly one of Source or Sources (one or two sources); entitlement sources, Entitlements, MediaStreams, VpcInterfaces, SourceMonitoringConfig, NdiConfig and FlowSize LARGE are refused with BadRequestException. Sources and outputs use zixi-push, zixi-pull, rtp, rtp-fec, rist, srt-listener, srt-caller or udp; cdi, st2110-jpegxs, ndi-speed-hq and fujitsu-qos are refused, as are Decryption, Encryption, EntitlementArn, MediaStream configurations, VPC interfaces, gateway bridge sources, NDI settings and RouterIntegrationState ENABLED. A Zixi source's IngestPort must be 2088; ports are 1 to 65535, latencies and bitrates are not negative, addresses are IPv4 and allow lists are IPv4 CIDR ranges. Other protocol-specific combinations are not validated. Quotas: 20 flows per Region (the AWS default), 2 sources and 50 outputs per flow (documented, not adjustable); a refusal is BadRequestException with HTTP 400 because the 420 exceptions are not documented for quotas. A Zixi pull source cannot share a flow with a second source. Output names, and source names, are unique within a flow; OutputStatus defaults to ENABLED and is stored, but nothing is sent either way. RemoveFlowSource needs more than one source and refuses the source named as PrimarySource. SourceFailoverConfig and Maintenance (MaintenanceDay and a whole MaintenanceStartHour) are stored and nothing fails over or is maintained; MaintenanceScheduledDate is refused, and a first maintenance window needs both members. ListFlows returns 10 flows per page by default and reports Description as an empty string and SourceType OWNED. Authorization uses the service authorization reference: each flow operation is authorized on the flow ARN, and a source or output operation also on the source or output ARN. CreateFlow also needs AddFlowSources and AddFlowOutputs for its sources and outputs and TagResource for each tagged flow, source or output; AddFlowSources and AddFlowOutputs need TagResource for tagged entries; DeleteFlow needs RemoveFlowSource and RemoveFlowOutput for each source and output it removes. iam:PassRole is never evaluated because every member that carries a role is refused. A denial answers ForbiddenException with HTTP 403, except ListFlows, which models no ForbiddenException and answers AccessDeniedException with HTTP 403. Gateways and router network interfaces are stored records: no bridge, gateway instance, router input or router output exists, nothing is ingested or delivered, and no endpoint, IP address or thumbnail is generated. Gateways are ACTIVE and router network interfaces ACTIVE at once; nothing registers an on-premises instance with a gateway. Bridges, router inputs and router outputs, entitlements, media streams, VPC interfaces, StartFlow, StopFlow, Restart*, Take*, source metadata and thumbnail reads, gateway instances, offerings and reservations (purchases) all return UnknownOperationException with HTTP 501. A bridge list entry needs a BridgeType value the model does not enumerate, and router inputs and outputs are themselves ingest and delivery endpoints, so none of these kinds is bound. Gateway networks and egress CIDR blocks must be IPv4 CIDR ranges and are not contacted; gateways have no update operation and are not checked against bridges because bridges are not stored. RouterNetworkInterface NetworkInterfaceType is derived from the configuration (public or vpc); VPC subnets and security groups are stored without being resolved, and RegionName must be the request Region. A tagged CreateRouterNetworkInterface also needs mediaconnect:TagResource. TagResource and TagGlobalResource, and their Untag and ListTags counterparts, address the same stored tags of gateways, router network interfaces, flows, sources and outputs; tag keys starting with aws: in any letter case are refused. Limits per Region of gateways and router network interfaces are simulator limits, not AWS quotas.",
    "name": "AWS Elemental MediaConnect"
   }
  ],

@@ -46,7 +46,7 @@ The job then reads the object as the role: the role must exist, trust `forecast.
 
 A successful job is `ACTIVE` with:
 
-- `FieldStatistics` per schema attribute: `Count` (non-empty values), `CountDistinct`, `CountNull`, `CountNan`, and for integer and float attributes `Min`, `Max`, `Avg` and the population `Stddev` of the non-NaN values.
+- `FieldStatistics` per schema attribute: `Count` (non-empty values), `CountDistinct`, `CountNull`, `CountNan`, and for integer and float attributes `Min`, `Max`, `Avg` and the population `Stddev` of the non-NaN values. The simulator rounds `Avg` and `Stddev` once, from exact sums.
 - `DataSize`: the dataset's imported bytes divided by 10^9. `FULL` replaces the dataset's size with the object's; `INCREMENTAL` adds to it.
 
 These definitions are the simulator's own; the model describes the members but not how AWS computes them. The imported values are not kept, because no predictor can use them.

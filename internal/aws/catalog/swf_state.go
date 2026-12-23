@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"slices"
 )
 
 // swfExec is one workflow execution row with its mutable bookkeeping.
@@ -16,6 +18,106 @@ type swfExec struct {
 	tags                                                     []string
 	cfg                                                      map[string]string
 	cancelRequested, pending, gone                           bool
+	changed                                                  bool
+	runs                                                     *swfRuns
+	agenda                                                   *swfAgenda
+}
+
+// swfAgenda keeps the open tasks and timers of an execution in memory while
+// settle applies one deadline after the other, so that each deadline does not
+// read them all again. The changes that settle makes to an open execution
+// update it. Nothing else changes a task or a timer afterwards: settle is the
+// last step of a transaction.
+type swfAgenda struct {
+	tasks  []*swfTask
+	timers []*swfTimer
+}
+
+// swfRuns holds the executions of one domain that one transaction works on. A
+// parent, its children and the target of a signal change each other, so every
+// part of the transaction must see the same copy of an execution.
+type swfRuns struct {
+	region, domain string
+	retentionMs    int64
+	loaded         map[string]*swfExec
+	settling       bool
+}
+
+func swfNewRuns(region string, d *swfDomain) *swfRuns {
+	return &swfRuns{region: region, domain: d.name, retentionMs: d.retentionMs(), loaded: map[string]*swfExec{}}
+}
+
+func (r *swfRuns) add(x *swfExec) *swfExec {
+	x.runs, x.retentionMs = r, r.retentionMs
+	r.loaded[x.runID] = x
+	return x
+}
+
+// find returns an execution, or nil when the domain keeps none with this ID.
+func (r *swfRuns) find(tx *sql.Tx, runID string) (*swfExec, error) {
+	if x := r.loaded[runID]; x != nil {
+		return x, nil
+	}
+	x, err := swfScanExec(tx.QueryRow(`SELECT `+swfExecColumns+` FROM swf_executions WHERE region=? AND domain=? AND run_id=?`, r.region, r.domain, runID), r.region, r.domain)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return r.add(x), nil
+}
+
+// open returns the open execution of a workflow ID, or nil.
+func (r *swfRuns) open(tx *sql.Tx, workflowID string) (*swfExec, error) {
+	if err := r.save(tx); err != nil {
+		return nil, err
+	}
+	var run string
+	err := tx.QueryRow(`SELECT run_id FROM swf_executions WHERE region=? AND domain=? AND workflow_id=? AND status='OPEN'`, r.region, r.domain, workflowID).Scan(&run)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return r.find(tx, run)
+}
+
+func (r *swfRuns) save(tx *sql.Tx) error {
+	for _, x := range r.loaded {
+		if err := x.save(tx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// settle applies every deadline of the domain that passed by now, one at a
+// time and oldest first, so that the history of a parent and of its children
+// stay in time order. It also saves every changed execution.
+func (r *swfRuns) settle(tx *sql.Tx, now int64) error {
+	r.settling = true
+	for {
+		if err := r.save(tx); err != nil {
+			return err
+		}
+		var run string
+		err := tx.QueryRow(swfDueExecution, r.region, r.domain, now).Scan(&run)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		x, err := r.find(tx, run)
+		if err != nil {
+			return err
+		}
+		if err := x.expire(tx, now); err != nil {
+			return err
+		}
+	}
 }
 
 const swfExecColumns = `run_id, workflow_id, type_name, type_version, status, close_status, start_ms, close_ms, tags, config,
@@ -37,41 +139,49 @@ func swfScanExec(row interface{ Scan(...any) error }, region, domain string) (*s
 	return x, nil
 }
 
-func swfRetention(tx *sql.Tx, region, domain string) (int64, error) {
+func swfOpenRuns(tx *sql.Tx, region, domain string) (*swfRuns, error) {
 	d, err := swfLoadDomain(tx, region, domain)
-	if err != nil {
-		return 0, err
-	}
-	return d.retentionMs(), nil
-}
-
-func swfLoadExec(tx *sql.Tx, region, domain, runID string) (*swfExec, error) {
-	x, err := swfScanExec(tx.QueryRow(`SELECT `+swfExecColumns+` FROM swf_executions WHERE region=? AND domain=? AND run_id=?`, region, domain, runID), region, domain)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, swfNotFound("Unknown execution: runId=%s", runID)
-	}
 	if err != nil {
 		return nil, err
 	}
-	x.retentionMs, err = swfRetention(tx, region, domain)
+	return swfNewRuns(region, d), nil
+}
+
+func swfLoadExec(tx *sql.Tx, region, domain, runID string) (*swfExec, error) {
+	runs, err := swfOpenRuns(tx, region, domain)
+	if err != nil {
+		return nil, err
+	}
+	x, err := runs.find(tx, runID)
+	if err == nil && x == nil {
+		err = swfNotFound("Unknown execution: runId=%s", runID)
+	}
 	return x, err
 }
 
 func swfOpenExec(tx *sql.Tx, region, domain, workflowID string) (*swfExec, error) {
-	x, err := swfScanExec(tx.QueryRow(`SELECT `+swfExecColumns+` FROM swf_executions WHERE region=? AND domain=? AND workflow_id=? AND status='OPEN'`, region, domain, workflowID), region, domain)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, swfNotFound("Unknown execution: workflowId=%s", workflowID)
-	}
+	runs, err := swfOpenRuns(tx, region, domain)
 	if err != nil {
 		return nil, err
 	}
-	x.retentionMs, err = swfRetention(tx, region, domain)
+	x, err := runs.open(tx, workflowID)
+	if err == nil && x == nil {
+		err = swfNotFound("Unknown execution: workflowId=%s", workflowID)
+	}
 	return x, err
 }
 
 func (x *swfExec) save(tx *sql.Tx) error {
-	if x.gone {
+	if x.gone || !x.changed {
 		return nil
+	}
+	x.changed, x.deadline = false, 0
+	if x.status == "OPEN" {
+		next, err := x.next(tx)
+		if err != nil {
+			return err
+		}
+		x.deadline = next.at
 	}
 	tags, _ := json.Marshal(x.tags)
 	cfg, _ := json.Marshal(x.cfg)
@@ -82,29 +192,33 @@ func (x *swfExec) save(tx *sql.Tx) error {
 	return err
 }
 
-var swfClosingEvents = map[string]bool{"WorkflowExecutionCompleted": true, "WorkflowExecutionFailed": true, "WorkflowExecutionCanceled": true,
-	"WorkflowExecutionTimedOut": true, "WorkflowExecutionTerminated": true}
+// swfClosings names the event that closes an execution with each status.
+var swfClosings = map[string]string{"COMPLETED": "WorkflowExecutionCompleted", "FAILED": "WorkflowExecutionFailed", "CANCELED": "WorkflowExecutionCanceled",
+	"TIMED_OUT": "WorkflowExecutionTimedOut", "TERMINATED": "WorkflowExecutionTerminated", "CONTINUED_AS_NEW": "WorkflowExecutionContinuedAsNew"}
+
+func swfAttributesKey(typ string) string { return string(typ[0]|0x20) + typ[1:] + "EventAttributes" }
 
 // event appends one history event. The last of the swfMaxEvents slots is kept
 // for the event that closes the execution: when any other event would take it,
 // the execution is terminated with cause EVENT_LIMIT_EXCEEDED instead and that
 // event is dropped. Nothing is recorded on an execution that is closed.
-func (x *swfExec) event(tx *sql.Tx, ts int64, typ, key string, attrs map[string]any) (int64, error) {
+func (x *swfExec) event(tx *sql.Tx, ts int64, typ string, attrs map[string]any) (int64, error) {
 	if x.status != "OPEN" {
 		return 0, nil
 	}
-	if x.nextEvent >= swfMaxEvents && !swfClosingEvents[typ] {
-		if _, err := x.event(tx, ts, "WorkflowExecutionTerminated", "workflowExecutionTerminatedEventAttributes",
-			map[string]any{"childPolicy": x.cfg["childPolicy"], "cause": "EVENT_LIMIT_EXCEEDED"}); err != nil {
-			return 0, err
-		}
-		return 0, x.closeExec(tx, ts, "TERMINATED")
+	if x.nextEvent >= swfMaxEvents {
+		return 0, x.finish(tx, ts, "TERMINATED", map[string]any{"childPolicy": x.cfg["childPolicy"], "cause": "EVENT_LIMIT_EXCEEDED"})
 	}
+	return x.record(tx, ts, typ, attrs)
+}
+
+func (x *swfExec) record(tx *sql.Tx, ts int64, typ string, attrs map[string]any) (int64, error) {
 	id := x.nextEvent
 	x.nextEvent++
+	x.changed = true
 	raw, _ := json.Marshal(attrs)
 	_, err := tx.Exec(`INSERT INTO swf_events(region,domain,run_id,event_id,ts_ms,type,attr_key,attrs) VALUES(?,?,?,?,?,?,?,?)`,
-		x.region, x.domain, x.runID, id, ts, typ, key, string(raw))
+		x.region, x.domain, x.runID, id, ts, typ, swfAttributesKey(typ), string(raw))
 	return id, err
 }
 
@@ -147,20 +261,82 @@ type swfTask struct {
 	token, kind, taskList, activityID, activityName, activityVersion, input    string
 	priority, seq, scheduledEvent, startedEvent, scheduled, started, heartbeat int64
 	details, toStart, toClose, startToClose, heartbeatTimeout                  string
+	due                                                                        int64
+	dueType                                                                    string
+}
+
+// plan sets the first time limit of the task that ends, and its type. A task
+// without a running limit is never due.
+func (t *swfTask) plan() {
+	t.due, t.dueType = math.MaxInt64, ""
+	offer := func(from int64, text, name string) {
+		if d, ok := swfLimit(text); ok && from+d < t.due {
+			t.due, t.dueType = from+d, name
+		}
+	}
+	switch {
+	case t.kind == "decision":
+		if t.startedEvent != 0 {
+			offer(t.started, t.startToClose, "START_TO_CLOSE")
+		}
+	case t.startedEvent == 0:
+		offer(t.scheduled, t.toStart, "SCHEDULE_TO_START")
+		offer(t.scheduled, t.toClose, "SCHEDULE_TO_CLOSE")
+	default:
+		offer(t.started, t.startToClose, "START_TO_CLOSE")
+		offer(max(t.started, t.heartbeat), t.heartbeatTimeout, "HEARTBEAT")
+		offer(t.scheduled, t.toClose, "SCHEDULE_TO_CLOSE")
+	}
 }
 
 const swfTaskColumns = `token, kind, task_list, priority, seq, activity_id, activity_name, activity_version, input, scheduled_event, started_event,
 	scheduled_ms, started_ms, heartbeat_ms, heartbeat_details, to_start, to_close, start_to_close, heartbeat`
 
+// The queries that settle repeats. Each one finds its rows through an index.
+const (
+	swfDueExecution = `SELECT run_id FROM swf_executions WHERE region=? AND domain=? AND status='OPEN' AND deadline_ms<=? ORDER BY deadline_ms, run_id LIMIT 1`
+	swfRunTasks     = `SELECT ` + swfTaskColumns + ` FROM swf_tasks WHERE region=? AND domain=? AND run_id=? ORDER BY seq`
+	swfNextTaskSeq  = `SELECT COALESCE(MAX(seq),0)+1 FROM swf_tasks`
+)
+
 func swfScanTask(row interface{ Scan(...any) error }) (*swfTask, error) {
 	t := &swfTask{}
 	err := row.Scan(&t.token, &t.kind, &t.taskList, &t.priority, &t.seq, &t.activityID, &t.activityName, &t.activityVersion, &t.input,
 		&t.scheduledEvent, &t.startedEvent, &t.scheduled, &t.started, &t.heartbeat, &t.details, &t.toStart, &t.toClose, &t.startToClose, &t.heartbeatTimeout)
+	t.plan()
 	return t, err
 }
 
+// upcoming returns the agenda of the execution, or nil outside settle.
+func (x *swfExec) upcoming(tx *sql.Tx) (*swfAgenda, error) {
+	if x.agenda != nil || x.runs == nil || !x.runs.settling {
+		return x.agenda, nil
+	}
+	tasks, err := x.readTasks(tx)
+	if err != nil {
+		return nil, err
+	}
+	timers, err := x.readTimers(tx)
+	if err != nil {
+		return nil, err
+	}
+	x.agenda = &swfAgenda{tasks: tasks, timers: timers}
+	return x.agenda, nil
+}
+
 func (x *swfExec) tasks(tx *sql.Tx) ([]*swfTask, error) {
-	rows, err := tx.Query(`SELECT `+swfTaskColumns+` FROM swf_tasks WHERE region=? AND domain=? AND run_id=? ORDER BY seq`, x.region, x.domain, x.runID)
+	a, err := x.upcoming(tx)
+	if err != nil {
+		return nil, err
+	}
+	if a != nil {
+		return a.tasks, nil
+	}
+	return x.readTasks(tx)
+}
+
+func (x *swfExec) readTasks(tx *sql.Tx) ([]*swfTask, error) {
+	rows, err := tx.Query(swfRunTasks, x.region, x.domain, x.runID)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +358,7 @@ func (x *swfExec) insertTask(tx *sql.Tx, t *swfTask) error {
 		return err
 	}
 	t.token = token
-	if err := tx.QueryRow(`SELECT COALESCE(MAX(seq),0)+1 FROM swf_tasks`).Scan(&t.seq); err != nil {
+	if err := tx.QueryRow(swfNextTaskSeq).Scan(&t.seq); err != nil {
 		return err
 	}
 	_, err = tx.Exec(`INSERT INTO swf_tasks(token,region,domain,run_id,kind,task_list,priority,seq,activity_id,activity_name,activity_version,input,
@@ -190,6 +366,10 @@ func (x *swfExec) insertTask(tx *sql.Tx, t *swfTask) error {
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		t.token, x.region, x.domain, x.runID, t.kind, t.taskList, t.priority, t.seq, t.activityID, t.activityName, t.activityVersion, t.input,
 		t.scheduledEvent, t.startedEvent, t.scheduled, t.started, t.heartbeat, t.details, t.toStart, t.toClose, t.startToClose, t.heartbeatTimeout)
+	if err == nil && x.agenda != nil {
+		t.plan()
+		x.agenda.tasks = append(x.agenda.tasks, t)
+	}
 	return err
 }
 
@@ -219,7 +399,7 @@ func (x *swfExec) scheduleDecision(tx *sql.Tx, ts int64) error {
 	for _, t := range tasks {
 		if t.kind == "decision" {
 			if t.startedEvent != 0 {
-				x.pending = true
+				x.pending, x.changed = true, true
 			}
 			return nil
 		}
@@ -229,7 +409,7 @@ func (x *swfExec) scheduleDecision(tx *sql.Tx, ts int64) error {
 		attrs["taskPriority"] = x.cfg["taskPriority"]
 	}
 	attrs["startToCloseTimeout"] = x.cfg["taskTimeout"]
-	id, err := x.event(tx, ts, "DecisionTaskScheduled", "decisionTaskScheduledEventAttributes", attrs)
+	id, err := x.event(tx, ts, "DecisionTaskScheduled", attrs)
 	if err != nil || x.status != "OPEN" {
 		return err
 	}
@@ -237,27 +417,10 @@ func (x *swfExec) scheduleDecision(tx *sql.Tx, ts int64) error {
 		startToClose: x.cfg["taskTimeout"]})
 }
 
-// closeExec records the final status. Open tasks are dropped. A domain whose
-// retention is zero keeps no record of the closed execution.
-func (x *swfExec) closeExec(tx *sql.Tx, ts int64, status string) error {
-	if x.status != "OPEN" {
-		return nil
-	}
-	x.status, x.closeStatus, x.closed, x.pending, x.deadline = "CLOSED", status, ts, false, 0
-	if _, err := tx.Exec(`DELETE FROM swf_tasks WHERE region=? AND domain=? AND run_id=?`, x.region, x.domain, x.runID); err != nil {
-		return err
-	}
-	if x.retentionMs == 0 {
-		x.gone = true
-		_, err := tx.Exec(`DELETE FROM swf_executions WHERE region=? AND domain=? AND run_id=?`, x.region, x.domain, x.runID)
-		return err
-	}
-	return nil
-}
-
 type swfExpiry struct {
 	at          int64
 	task        *swfTask
+	timer       *swfTimer
 	timeoutType string
 }
 
@@ -271,134 +434,85 @@ func swfLimit(text string) (int64, bool) {
 
 func (x *swfExec) execDeadline() int64 {
 	seconds := swfSeconds(x.cfg["executionTimeout"])
-	if seconds > swfYearSeconds {
+	if x.cfg["executionTimeout"] == "NONE" || seconds > swfYearSeconds {
 		seconds = swfYearSeconds
 	}
 	return x.start + seconds*1000
 }
 
-// next returns the earliest deadline among the execution and its tasks.
-func (x *swfExec) next(tasks []*swfTask) swfExpiry {
+// next returns the earliest deadline among the execution, its tasks and its
+// timers.
+func (x *swfExec) next(tx *sql.Tx) (swfExpiry, error) {
 	best := swfExpiry{at: x.execDeadline(), timeoutType: "EXECUTION"}
-	offer := func(at int64, t *swfTask, kind string) {
-		if at < best.at {
-			best = swfExpiry{at: at, task: t, timeoutType: kind}
-		}
+	tasks, err := x.tasks(tx)
+	if err != nil {
+		return best, err
+	}
+	timers, err := x.timers(tx)
+	if err != nil {
+		return best, err
 	}
 	for _, t := range tasks {
-		switch {
-		case t.kind == "decision":
-			if t.startedEvent != 0 {
-				if d, ok := swfLimit(t.startToClose); ok {
-					offer(t.started+d, t, "START_TO_CLOSE")
-				}
-			}
-		case t.startedEvent == 0:
-			if d, ok := swfLimit(t.toStart); ok {
-				offer(t.scheduled+d, t, "SCHEDULE_TO_START")
-			}
-			if d, ok := swfLimit(t.toClose); ok {
-				offer(t.scheduled+d, t, "SCHEDULE_TO_CLOSE")
-			}
-		default:
-			if d, ok := swfLimit(t.startToClose); ok {
-				offer(t.started+d, t, "START_TO_CLOSE")
-			}
-			if d, ok := swfLimit(t.heartbeatTimeout); ok {
-				base := t.started
-				if t.heartbeat > base {
-					base = t.heartbeat
-				}
-				offer(base+d, t, "HEARTBEAT")
-			}
-			if d, ok := swfLimit(t.toClose); ok {
-				offer(t.scheduled+d, t, "SCHEDULE_TO_CLOSE")
-			}
+		if t.due < best.at {
+			best = swfExpiry{at: t.due, task: t, timeoutType: t.dueType}
 		}
 	}
-	return best
+	for _, t := range timers {
+		if t.fire < best.at {
+			best = swfExpiry{at: t.fire, timer: t}
+		}
+	}
+	return best, nil
 }
 
-// settle applies every deadline that passed by now, oldest first, then
-// records the next one.
-func (x *swfExec) settle(tx *sql.Tx, now int64) error {
-	for x.status == "OPEN" {
-		tasks, err := x.tasks(tx)
-		if err != nil {
+// expire applies the oldest deadline of this execution if it passed by now.
+func (x *swfExec) expire(tx *sql.Tx, now int64) error {
+	x.changed = true
+	expiry, err := x.next(tx)
+	if err != nil || expiry.at > now {
+		return err
+	}
+	switch t := expiry.task; {
+	case expiry.timer != nil:
+		if err := x.deleteTimer(tx, expiry.timer.id); err != nil {
 			return err
 		}
-		expiry := x.next(tasks)
-		if expiry.at > now {
-			x.deadline = expiry.at
-			break
-		}
-		if expiry.task == nil {
-			if _, err := x.event(tx, expiry.at, "WorkflowExecutionTimedOut", "workflowExecutionTimedOutEventAttributes",
-				map[string]any{"timeoutType": "START_TO_CLOSE", "childPolicy": x.cfg["childPolicy"]}); err != nil {
-				return err
-			}
-			if err := x.closeExec(tx, expiry.at, "TIMED_OUT"); err != nil {
-				return err
-			}
-			break
-		}
-		t := expiry.task
+		x.agenda.timers = slices.DeleteFunc(x.agenda.timers, func(t *swfTimer) bool { return t == expiry.timer })
+		_, err = x.event(tx, expiry.at, "TimerFired", map[string]any{"timerId": expiry.timer.id, "startedEventId": expiry.timer.started})
+	case t == nil:
+		return x.finish(tx, expiry.at, "TIMED_OUT", map[string]any{"timeoutType": "START_TO_CLOSE", "childPolicy": x.cfg["childPolicy"]})
+	default:
 		if err := swfDeleteTask(tx, t.token); err != nil {
 			return err
 		}
+		x.agenda.tasks = slices.DeleteFunc(x.agenda.tasks, func(other *swfTask) bool { return other == t })
+		attrs := map[string]any{"timeoutType": expiry.timeoutType, "scheduledEventId": t.scheduledEvent, "startedEventId": t.startedEvent}
 		if t.kind == "decision" {
-			if _, err := x.event(tx, expiry.at, "DecisionTaskTimedOut", "decisionTaskTimedOutEventAttributes",
-				map[string]any{"timeoutType": "START_TO_CLOSE", "scheduledEventId": t.scheduledEvent, "startedEventId": t.startedEvent}); err != nil {
-				return err
-			}
+			_, err = x.event(tx, expiry.at, "DecisionTaskTimedOut", attrs)
 			x.pending = false
-		} else {
-			attrs := map[string]any{"timeoutType": expiry.timeoutType, "scheduledEventId": t.scheduledEvent, "startedEventId": t.startedEvent}
-			if expiry.timeoutType == "HEARTBEAT" && t.details != "" {
-				attrs["details"] = t.details
-			}
-			if _, err := x.event(tx, expiry.at, "ActivityTaskTimedOut", "activityTaskTimedOutEventAttributes", attrs); err != nil {
-				return err
-			}
+			break
 		}
-		if err := x.scheduleDecision(tx, expiry.at); err != nil {
-			return err
+		if expiry.timeoutType == "HEARTBEAT" && t.details != "" {
+			attrs["details"] = t.details
 		}
+		_, err = x.event(tx, expiry.at, "ActivityTaskTimedOut", attrs)
 	}
-	return x.save(tx)
-}
-
-// settleDomain removes closed executions whose retention ended and settles
-// every open execution whose deadline passed.
-func swfSettleDomain(tx *sql.Tx, d *swfDomain, region string, now int64) error {
-	if _, err := tx.Exec(`DELETE FROM swf_executions WHERE region=? AND domain=? AND status='CLOSED' AND close_ms+?<=?`, region, d.name, d.retentionMs(), now); err != nil {
-		return err
-	}
-	rows, err := tx.Query(`SELECT run_id FROM swf_executions WHERE region=? AND domain=? AND status='OPEN' AND deadline_ms<=? ORDER BY deadline_ms, run_id`, region, d.name, now)
 	if err != nil {
 		return err
 	}
-	var runs []string
-	for rows.Next() {
-		var run string
-		if err := rows.Scan(&run); err != nil {
-			rows.Close()
-			return err
-		}
-		runs = append(runs, run)
-	}
-	if err := rows.Err(); err != nil {
+	return x.scheduleDecision(tx, expiry.at)
+}
+
+// settle saves this execution and every other one the transaction changed, and
+// applies the deadlines of the domain that passed by now.
+func (x *swfExec) settle(tx *sql.Tx, now int64) error { return x.runs.settle(tx, now) }
+
+// swfSettleDomain applies every deadline that passed, then removes the closed
+// executions whose retention ended.
+func swfSettleDomain(tx *sql.Tx, d *swfDomain, region string, now int64) error {
+	if err := swfNewRuns(region, d).settle(tx, now); err != nil {
 		return err
 	}
-	rows.Close()
-	for _, run := range runs {
-		x, err := swfLoadExec(tx, region, d.name, run)
-		if err != nil {
-			return err
-		}
-		if err := x.settle(tx, now); err != nil {
-			return err
-		}
-	}
-	return nil
+	_, err := tx.Exec(`DELETE FROM swf_executions WHERE region=? AND domain=? AND status='CLOSED' AND close_ms+?<=?`, region, d.name, d.retentionMs(), now)
+	return err
 }

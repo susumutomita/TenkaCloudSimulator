@@ -17,11 +17,336 @@
     ],
     "type": "object"
    },
+   "CmafEncryption": {
+    "additionalProperties": false,
+    "properties": {
+     "constantInitializationVector": {
+      "type": "string"
+     },
+     "spekeKeyProvider": {
+      "$ref": "#/components/schemas/SpekeKeyProvider"
+     }
+    },
+    "required": [
+     "spekeKeyProvider"
+    ],
+    "type": "object"
+   },
+   "CmafPackage": {
+    "additionalProperties": false,
+    "properties": {
+     "encryption": {
+      "$ref": "#/components/schemas/CmafEncryption"
+     },
+     "hlsManifests": {
+      "items": {
+       "$ref": "#/components/schemas/HlsManifest"
+      },
+      "type": "array"
+     },
+     "includeEncoderConfigurationInSegments": {
+      "type": "boolean"
+     },
+     "segmentDurationSeconds": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "hlsManifests"
+    ],
+    "type": "object"
+   },
+   "DashEncryption": {
+    "additionalProperties": false,
+    "properties": {
+     "spekeKeyProvider": {
+      "$ref": "#/components/schemas/SpekeKeyProvider"
+     }
+    },
+    "required": [
+     "spekeKeyProvider"
+    ],
+    "type": "object"
+   },
+   "DashManifest": {
+    "additionalProperties": false,
+    "properties": {
+     "manifestLayout": {
+      "enum": [
+       "FULL",
+       "COMPACT"
+      ],
+      "type": "string"
+     },
+     "manifestName": {
+      "type": "string"
+     },
+     "minBufferTimeSeconds": {
+      "type": "integer"
+     },
+     "profile": {
+      "enum": [
+       "NONE",
+       "HBBTV_1_5"
+      ],
+      "type": "string"
+     },
+     "scteMarkersSource": {
+      "enum": [
+       "SEGMENTS",
+       "MANIFEST"
+      ],
+      "type": "string"
+     },
+     "streamSelection": {
+      "$ref": "#/components/schemas/StreamSelection"
+     }
+    },
+    "type": "object"
+   },
+   "DashPackage": {
+    "additionalProperties": false,
+    "properties": {
+     "dashManifests": {
+      "items": {
+       "$ref": "#/components/schemas/DashManifest"
+      },
+      "type": "array"
+     },
+     "encryption": {
+      "$ref": "#/components/schemas/DashEncryption"
+     },
+     "includeEncoderConfigurationInSegments": {
+      "type": "boolean"
+     },
+     "includeIframeOnlyStream": {
+      "type": "boolean"
+     },
+     "periodTriggers": {
+      "items": {
+       "enum": [
+        "ADS"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "segmentDurationSeconds": {
+      "type": "integer"
+     },
+     "segmentTemplateFormat": {
+      "enum": [
+       "NUMBER_WITH_TIMELINE",
+       "TIME_WITH_TIMELINE",
+       "NUMBER_WITH_DURATION"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "dashManifests"
+    ],
+    "type": "object"
+   },
    "EgressAccessLogs": {
     "additionalProperties": false,
     "properties": {
      "logGroupName": {
       "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EncryptionContractConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "presetSpeke20Audio": {
+      "enum": [
+       "PRESET-AUDIO-1",
+       "PRESET-AUDIO-2",
+       "PRESET-AUDIO-3",
+       "SHARED",
+       "UNENCRYPTED"
+      ],
+      "type": "string"
+     },
+     "presetSpeke20Video": {
+      "enum": [
+       "PRESET-VIDEO-1",
+       "PRESET-VIDEO-2",
+       "PRESET-VIDEO-3",
+       "PRESET-VIDEO-4",
+       "PRESET-VIDEO-5",
+       "PRESET-VIDEO-6",
+       "PRESET-VIDEO-7",
+       "PRESET-VIDEO-8",
+       "SHARED",
+       "UNENCRYPTED"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "presetSpeke20Audio",
+     "presetSpeke20Video"
+    ],
+    "type": "object"
+   },
+   "HlsEncryption": {
+    "additionalProperties": false,
+    "properties": {
+     "constantInitializationVector": {
+      "type": "string"
+     },
+     "encryptionMethod": {
+      "enum": [
+       "AES_128",
+       "SAMPLE_AES"
+      ],
+      "type": "string"
+     },
+     "spekeKeyProvider": {
+      "$ref": "#/components/schemas/SpekeKeyProvider"
+     }
+    },
+    "required": [
+     "spekeKeyProvider"
+    ],
+    "type": "object"
+   },
+   "HlsManifest": {
+    "additionalProperties": false,
+    "properties": {
+     "adMarkers": {
+      "enum": [
+       "NONE",
+       "SCTE35_ENHANCED",
+       "PASSTHROUGH"
+      ],
+      "type": "string"
+     },
+     "includeIframeOnlyStream": {
+      "type": "boolean"
+     },
+     "manifestName": {
+      "type": "string"
+     },
+     "programDateTimeIntervalSeconds": {
+      "type": "integer"
+     },
+     "repeatExtXKey": {
+      "type": "boolean"
+     },
+     "streamSelection": {
+      "$ref": "#/components/schemas/StreamSelection"
+     }
+    },
+    "type": "object"
+   },
+   "HlsPackage": {
+    "additionalProperties": false,
+    "properties": {
+     "encryption": {
+      "$ref": "#/components/schemas/HlsEncryption"
+     },
+     "hlsManifests": {
+      "items": {
+       "$ref": "#/components/schemas/HlsManifest"
+      },
+      "type": "array"
+     },
+     "includeDvbSubtitles": {
+      "type": "boolean"
+     },
+     "segmentDurationSeconds": {
+      "type": "integer"
+     },
+     "useAudioRenditionGroup": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "hlsManifests"
+    ],
+    "type": "object"
+   },
+   "MssEncryption": {
+    "additionalProperties": false,
+    "properties": {
+     "spekeKeyProvider": {
+      "$ref": "#/components/schemas/SpekeKeyProvider"
+     }
+    },
+    "required": [
+     "spekeKeyProvider"
+    ],
+    "type": "object"
+   },
+   "MssManifest": {
+    "additionalProperties": false,
+    "properties": {
+     "manifestName": {
+      "type": "string"
+     },
+     "streamSelection": {
+      "$ref": "#/components/schemas/StreamSelection"
+     }
+    },
+    "type": "object"
+   },
+   "MssPackage": {
+    "additionalProperties": false,
+    "properties": {
+     "encryption": {
+      "$ref": "#/components/schemas/MssEncryption"
+     },
+     "mssManifests": {
+      "items": {
+       "$ref": "#/components/schemas/MssManifest"
+      },
+      "type": "array"
+     },
+     "segmentDurationSeconds": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "mssManifests"
+    ],
+    "type": "object"
+   },
+   "PackagingConfiguration": {
+    "additionalProperties": false,
+    "properties": {
+     "arn": {
+      "type": "string"
+     },
+     "cmafPackage": {
+      "$ref": "#/components/schemas/CmafPackage"
+     },
+     "createdAt": {
+      "type": "string"
+     },
+     "dashPackage": {
+      "$ref": "#/components/schemas/DashPackage"
+     },
+     "hlsPackage": {
+      "$ref": "#/components/schemas/HlsPackage"
+     },
+     "id": {
+      "type": "string"
+     },
+     "mssPackage": {
+      "$ref": "#/components/schemas/MssPackage"
+     },
+     "packagingGroupId": {
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
      }
     },
     "type": "object"
@@ -58,26 +383,408 @@
      }
     },
     "type": "object"
+   },
+   "SpekeKeyProvider": {
+    "additionalProperties": false,
+    "properties": {
+     "encryptionContractConfiguration": {
+      "$ref": "#/components/schemas/EncryptionContractConfiguration"
+     },
+     "roleArn": {
+      "type": "string"
+     },
+     "systemIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "systemIds",
+     "url",
+     "roleArn"
+    ],
+    "type": "object"
+   },
+   "StreamSelection": {
+    "additionalProperties": false,
+    "properties": {
+     "maxVideoBitsPerSecond": {
+      "type": "integer"
+     },
+     "minVideoBitsPerSecond": {
+      "type": "integer"
+     },
+     "streamOrder": {
+      "enum": [
+       "ORIGINAL",
+       "VIDEO_BITRATE_ASCENDING",
+       "VIDEO_BITRATE_DESCENDING"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official AWS Elemental MediaPackage VOD API (2018-11-07). Every other official operation returns HTTP 501 UnknownOperationException. Packaging groups are stored records: no asset is ingested or packaged and no domain name is issued, so DomainName is never returned and ApproximateAssetCount stays 0. Packaging configurations are not served because DescribePackagingConfiguration and DeletePackagingConfiguration identify one without naming its group, which the catalog cannot check against a live group; CreatePackagingConfiguration, DescribePackagingConfiguration, ListPackagingConfigurations and DeletePackagingConfiguration return UnknownOperationException with HTTP 501, as do the asset operations (CreateAsset ingests content from Amazon S3, and an asset needs a packaging group and configuration) and ConfigureLogs. Authorization is stored without reading the secret or assuming the role: CdnIdentifierSecret must be a Secrets Manager secret ARN and SecretsRoleArn an IAM role ARN. Only Authorization can change after creation. Group IDs are unique per Region; a duplicate ID answers ConflictException (HTTP 409) and invalid input ValidationException (HTTP 400), neither of which the official operations model. EgressAccessLogs names a log group that is never written. The simulator allows 100 packaging groups per Region, which is not an AWS quota.",
+  "description": "Bounded simulator subset of the official AWS Elemental MediaPackage VOD API (2018-11-07). Every other official operation returns HTTP 501 UnknownOperationException. Packaging groups and packaging configurations are stored records: no asset is ingested or packaged, no manifest is generated and no domain name or egress URL is issued, so DomainName is never returned and ApproximateAssetCount stays 0. The asset operations (CreateAsset ingests an HLS, DASH or CMAF source from Amazon S3 and returns egress endpoints whose manifests the simulator cannot serve) and ConfigureLogs return UnknownOperationException with HTTP 501. Packaging configurations: CreatePackagingConfiguration, DescribePackagingConfiguration, ListPackagingConfigurations (PackagingGroupId filter, MaxResults, NextToken; 100 per page by default, a simulator choice) and DeletePackagingConfiguration (HTTP 202). The packaging group must exist in the Region and IDs are unique per Region (UnprocessableEntityException). Every Encryption member (SPEKE DRM) is refused with UnprocessableEntityException, so no SPEKE role is ever passed; the packaging members are stored as given. ARNs end in the configuration ID and CreatedAt is an RFC 3339 time. IAM: creates are authorized on *; CreatePackagingGroup and CreatePackagingConfiguration check mediapackage-vod:TagResource on the new ARN when Tags are given, and CreatePackagingGroup and UpdatePackagingGroup check iam:PassRole on Authorization.SecretsRoleArn when it is given. Denials answer ForbiddenException (HTTP 403). Tag keys starting with aws: in any letter case are refused; the tag operations model no errors and answer the catalog defaults. Authorization is stored without reading the secret or assuming the role: CdnIdentifierSecret must be a Secrets Manager secret ARN and SecretsRoleArn an IAM role ARN. Only Authorization can change after creation. Quotas from the AWS General Reference: 10 packaging groups per Region and 10 packaging configurations per group, answered with TooManyRequestsException (HTTP 429). A packaging group with packaging configurations cannot be deleted (UnprocessableEntityException), as the user guide requires. Group IDs are unique per Region; a duplicate group ID answers ConflictException (HTTP 409) and invalid group input ValidationException (HTTP 400), neither of which the official operations model. EgressAccessLogs names a log group that is never written.",
   "title": "AWS Elemental MediaPackage VOD (simulator catalog)",
   "version": "2018-11-07"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/packaging_configurations": {
+   "get": {
+    "operationId": "mediapackage-vodListPackagingConfigurations",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediapackage-vod",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mediapackage-vod",
+       "enum": [
+        "mediapackage-vod"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxResults",
+      "schema": {
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "nextToken",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "packagingGroupId",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "nextToken": {
+           "type": "string"
+          },
+          "packagingConfigurations": {
+           "items": {
+            "$ref": "#/components/schemas/PackagingConfiguration"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListPackagingConfigurations",
+    "tags": [
+     "AWS Elemental MediaPackage VOD"
+    ]
+   },
+   "post": {
+    "operationId": "mediapackage-vodCreatePackagingConfiguration",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediapackage-vod",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mediapackage-vod",
+       "enum": [
+        "mediapackage-vod"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "cmafPackage": {
+          "$ref": "#/components/schemas/CmafPackage"
+         },
+         "dashPackage": {
+          "$ref": "#/components/schemas/DashPackage"
+         },
+         "hlsPackage": {
+          "$ref": "#/components/schemas/HlsPackage"
+         },
+         "id": {
+          "type": "string"
+         },
+         "mssPackage": {
+          "$ref": "#/components/schemas/MssPackage"
+         },
+         "packagingGroupId": {
+          "type": "string"
+         },
+         "tags": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "type": "object"
+         }
+        },
+        "required": [
+         "id",
+         "packagingGroupId"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "type": "string"
+          },
+          "cmafPackage": {
+           "$ref": "#/components/schemas/CmafPackage"
+          },
+          "createdAt": {
+           "type": "string"
+          },
+          "dashPackage": {
+           "$ref": "#/components/schemas/DashPackage"
+          },
+          "hlsPackage": {
+           "$ref": "#/components/schemas/HlsPackage"
+          },
+          "id": {
+           "type": "string"
+          },
+          "mssPackage": {
+           "$ref": "#/components/schemas/MssPackage"
+          },
+          "packagingGroupId": {
+           "type": "string"
+          },
+          "tags": {
+           "additionalProperties": {
+            "type": "string"
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "CreatePackagingConfiguration",
+    "tags": [
+     "AWS Elemental MediaPackage VOD"
+    ]
+   }
+  },
+  "/packaging_configurations/{id}": {
+   "delete": {
+    "operationId": "mediapackage-vodDeletePackagingConfiguration",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediapackage-vod",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mediapackage-vod",
+       "enum": [
+        "mediapackage-vod"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DeletePackagingConfiguration",
+    "tags": [
+     "AWS Elemental MediaPackage VOD"
+    ]
+   },
+   "get": {
+    "operationId": "mediapackage-vodDescribePackagingConfiguration",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediapackage-vod",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": true,
+      "schema": {
+       "default": "mediapackage-vod",
+       "enum": [
+        "mediapackage-vod"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "arn": {
+           "type": "string"
+          },
+          "cmafPackage": {
+           "$ref": "#/components/schemas/CmafPackage"
+          },
+          "createdAt": {
+           "type": "string"
+          },
+          "dashPackage": {
+           "$ref": "#/components/schemas/DashPackage"
+          },
+          "hlsPackage": {
+           "$ref": "#/components/schemas/HlsPackage"
+          },
+          "id": {
+           "type": "string"
+          },
+          "mssPackage": {
+           "$ref": "#/components/schemas/MssPackage"
+          },
+          "packagingGroupId": {
+           "type": "string"
+          },
+          "tags": {
+           "additionalProperties": {
+            "type": "string"
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "ForbiddenException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "DescribePackagingConfiguration",
+    "tags": [
+     "AWS Elemental MediaPackage VOD"
+    ]
+   }
+  },
   "/packaging_groups": {
    "get": {
     "operationId": "mediapackage-vodListPackagingGroups",
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediapackage-vod",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediapackage-vod",
        "enum": [
         "mediapackage-vod"
        ],
@@ -127,7 +834,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -143,10 +850,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediapackage-vod",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediapackage-vod",
        "enum": [
         "mediapackage-vod"
        ],
@@ -224,7 +933,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -242,10 +951,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediapackage-vod",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediapackage-vod",
        "enum": [
         "mediapackage-vod"
        ],
@@ -277,7 +988,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -293,10 +1004,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediapackage-vod",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediapackage-vod",
        "enum": [
         "mediapackage-vod"
        ],
@@ -356,7 +1069,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -372,10 +1085,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediapackage-vod",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediapackage-vod",
        "enum": [
         "mediapackage-vod"
        ],
@@ -449,7 +1164,7 @@
       "description": "Modeled exception named by X-Amzn-ErrorType."
      },
      "403": {
-      "description": "AccessDeniedException."
+      "description": "ForbiddenException."
      },
      "404": {
       "description": "Not found or no matching official route."
@@ -467,10 +1182,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediapackage-vod",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediapackage-vod",
        "enum": [
         "mediapackage-vod"
        ],
@@ -520,10 +1237,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediapackage-vod",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediapackage-vod",
        "enum": [
         "mediapackage-vod"
        ],
@@ -578,10 +1297,12 @@
     "parameters": [
      {
       "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "example": "mediapackage-vod",
       "in": "header",
       "name": "X-Simulator-Service",
-      "required": false,
+      "required": true,
       "schema": {
+       "default": "mediapackage-vod",
        "enum": [
         "mediapackage-vod"
        ],
@@ -646,7 +1367,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official AWS Elemental MediaPackage VOD API (2018-11-07). Every other official operation returns HTTP 501 UnknownOperationException. Packaging groups are stored records: no asset is ingested or packaged and no domain name is issued, so DomainName is never returned and ApproximateAssetCount stays 0. Packaging configurations are not served because DescribePackagingConfiguration and DeletePackagingConfiguration identify one without naming its group, which the catalog cannot check against a live group; CreatePackagingConfiguration, DescribePackagingConfiguration, ListPackagingConfigurations and DeletePackagingConfiguration return UnknownOperationException with HTTP 501, as do the asset operations (CreateAsset ingests content from Amazon S3, and an asset needs a packaging group and configuration) and ConfigureLogs. Authorization is stored without reading the secret or assuming the role: CdnIdentifierSecret must be a Secrets Manager secret ARN and SecretsRoleArn an IAM role ARN. Only Authorization can change after creation. Group IDs are unique per Region; a duplicate ID answers ConflictException (HTTP 409) and invalid input ValidationException (HTTP 400), neither of which the official operations model. EgressAccessLogs names a log group that is never written. The simulator allows 100 packaging groups per Region, which is not an AWS quota.",
+   "description": "Bounded simulator subset of the official AWS Elemental MediaPackage VOD API (2018-11-07). Every other official operation returns HTTP 501 UnknownOperationException. Packaging groups and packaging configurations are stored records: no asset is ingested or packaged, no manifest is generated and no domain name or egress URL is issued, so DomainName is never returned and ApproximateAssetCount stays 0. The asset operations (CreateAsset ingests an HLS, DASH or CMAF source from Amazon S3 and returns egress endpoints whose manifests the simulator cannot serve) and ConfigureLogs return UnknownOperationException with HTTP 501. Packaging configurations: CreatePackagingConfiguration, DescribePackagingConfiguration, ListPackagingConfigurations (PackagingGroupId filter, MaxResults, NextToken; 100 per page by default, a simulator choice) and DeletePackagingConfiguration (HTTP 202). The packaging group must exist in the Region and IDs are unique per Region (UnprocessableEntityException). Every Encryption member (SPEKE DRM) is refused with UnprocessableEntityException, so no SPEKE role is ever passed; the packaging members are stored as given. ARNs end in the configuration ID and CreatedAt is an RFC 3339 time. IAM: creates are authorized on *; CreatePackagingGroup and CreatePackagingConfiguration check mediapackage-vod:TagResource on the new ARN when Tags are given, and CreatePackagingGroup and UpdatePackagingGroup check iam:PassRole on Authorization.SecretsRoleArn when it is given. Denials answer ForbiddenException (HTTP 403). Tag keys starting with aws: in any letter case are refused; the tag operations model no errors and answer the catalog defaults. Authorization is stored without reading the secret or assuming the role: CdnIdentifierSecret must be a Secrets Manager secret ARN and SecretsRoleArn an IAM role ARN. Only Authorization can change after creation. Quotas from the AWS General Reference: 10 packaging groups per Region and 10 packaging configurations per group, answered with TooManyRequestsException (HTTP 429). A packaging group with packaging configurations cannot be deleted (UnprocessableEntityException), as the user guide requires. Group IDs are unique per Region; a duplicate group ID answers ConflictException (HTTP 409) and invalid group input ValidationException (HTTP 400), neither of which the official operations model. EgressAccessLogs names a log group that is never written.",
    "name": "AWS Elemental MediaPackage VOD"
   }
  ],

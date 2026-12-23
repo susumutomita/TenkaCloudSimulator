@@ -1,0 +1,35 @@
+{
+ "client": "chime-sdk-meetings",
+ "denied": "ForbiddenException",
+ "denied_status": 403,
+ "steps": [
+  {"op": "create_meeting", "args": {"ClientRequestToken": "fixture-meeting-1", "MediaRegion": "us-east-1", "ExternalMeetingId": "fixture-standup", "MeetingFeatures": {"Attendee": {"MaxCount": 3}}}, "save": {"meeting": "Meeting.MeetingId"}, "expect": {"Meeting.MediaRegion": "us-east-1"}},
+  {"op": "get_meeting", "args": {"MeetingId": "${meeting}"}, "expect": {"Meeting.ExternalMeetingId": "fixture-standup", "Meeting.MeetingFeatures.Attendee.MaxCount": 3}},
+  {"op": "create_attendee", "args": {"MeetingId": "${meeting}", "ExternalUserId": "fixture-alice", "Capabilities": {"Audio": "SendReceive", "Video": "Receive", "Content": "None"}}, "save": {"alice": "Attendee.AttendeeId"}},
+  {"op": "batch_create_attendee", "args": {"MeetingId": "${meeting}", "Attendees": [{"ExternalUserId": "fixture-bob"}, {"ExternalUserId": "FIXTURE-ALICE"}]}, "expect": {"Attendees#count": 2, "Attendees[1].AttendeeId": "${alice}", "Errors#count": 0}},
+  {"op": "create_attendee", "args": {"MeetingId": "${meeting}", "ExternalUserId": "fixture-carol"}},
+  {"op": "create_attendee", "args": {"MeetingId": "${meeting}", "ExternalUserId": "fixture-dave"}, "error": "LimitExceededException", "status": 400},
+  {"op": "get_attendee", "args": {"MeetingId": "${meeting}", "AttendeeId": "${alice}"}, "expect": {"Attendee.ExternalUserId": "fixture-alice"}},
+  {"op": "list_attendees", "args": {"MeetingId": "${meeting}", "MaxResults": 2}, "expect": {"Attendees#count": 2}},
+  {"op": "update_attendee_capabilities", "args": {"MeetingId": "${meeting}", "AttendeeId": "${alice}", "Capabilities": {"Audio": "Receive", "Video": "SendReceive", "Content": "Receive"}}, "expect": {"Attendee.Capabilities.Content": "Receive"}},
+  {"op": "update_attendee_capabilities", "args": {"MeetingId": "${meeting}", "AttendeeId": "${alice}", "Capabilities": {"Audio": "Receive", "Video": "None", "Content": "Receive"}}, "error": "BadRequestException", "status": 400},
+  {"op": "batch_update_attendee_capabilities_except", "args": {"MeetingId": "${meeting}", "ExcludedAttendeeIds": [{"AttendeeId": "${alice}"}], "Capabilities": {"Audio": "None", "Video": "None", "Content": "None"}}},
+  {"op": "create_meeting_with_attendees", "args": {"ClientRequestToken": "fixture-meeting-2", "MediaRegion": "ap-northeast-1", "ExternalMeetingId": "fixture-review", "Attendees": [{"ExternalUserId": "fixture-erin"}]}, "save": {"second": "Meeting.MeetingId"}, "expect": {"Attendees#count": 1}},
+  {"op": "delete_attendee", "args": {"MeetingId": "${second}", "AttendeeId": "${alice}"}, "error": "NotFoundException", "status": 404},
+  {"op": "create_meeting", "args": {"ClientRequestToken": "fixture-meeting-3", "MediaRegion": "us-east-1", "ExternalMeetingId": "tagged", "Tags": [{"Key": "k", "Value": "v"}]}, "error": "BadRequestException"},
+  {"op": "start_meeting_transcription", "args": {"MeetingId": "${meeting}", "TranscriptionConfiguration": {"EngineTranscribeSettings": {"LanguageCode": "en-US"}}}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [
+  {"op": "get_meeting", "args": {"MeetingId": "11111111-1111-4111-8111-111111111111"}, "error": "NotFoundException", "status": 404}
+ ],
+ "after_restart": [
+  {"op": "get_attendee", "args": {"MeetingId": "${meeting}", "AttendeeId": "${alice}"}, "expect": {"Attendee.Capabilities.Audio": "Receive"}},
+  {"op": "list_attendees", "args": {"MeetingId": "${meeting}"}, "expect": {"Attendees#count": 3}}
+ ],
+ "cleanup": [
+  {"op": "delete_attendee", "args": {"MeetingId": "${meeting}", "AttendeeId": "${alice}"}},
+  {"op": "delete_meeting", "args": {"MeetingId": "${meeting}"}},
+  {"op": "delete_meeting", "args": {"MeetingId": "${second}"}},
+  {"op": "get_meeting", "args": {"MeetingId": "${meeting}"}, "error": "NotFoundException", "status": 404}
+ ]
+}

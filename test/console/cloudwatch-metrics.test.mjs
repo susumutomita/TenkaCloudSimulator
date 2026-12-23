@@ -128,7 +128,7 @@ test('CloudWatch preserves the existing shell navigation without duplicate JSX p
     ["isSystemsManagerRoute(service)?ssmBreadcrumbs():inCloudWatch?cloudWatchBreadcrumbs():", ""],
     ["{text:label,href:'#/'+service}", "{text:service==='ssm'?'AWS Systems Manager':label,href:'#/'+service}"],
     ["href:'#/s3'}]:[])]} onFollow", "href:'#/s3'}]:[]),...(service==='ssm'?[{text:t('Parameter Store','パラメータストア'),href:'#/ssm'},...(detail?[{text:detail.Name,href:location.hash}]:[])]:[])]} onFollow"],
-    ["else if(isSystemsManagerRoute(service)||inCloudWatch){if(href!==location.hash)navigate(serviceFromHash(href))}else navigate(href.slice(2))", "else navigate(href.slice(2))"],
+    ["else if(isSystemsManagerRoute(service)||inCloudWatch){if(!followLogs(href)&&href!==location.hash)navigate(serviceFromHash(href))}else navigate(href.slice(2))", "else navigate(href.slice(2))"],
     ["cloudWatchActive?.href||", ""],
     ["inCloudWatch?cloudWatchNav():", "service==='logs'?[{type:'link',text:t('Log groups','ロググループ'),href:'#/logs'}]:"],
   ];
@@ -137,7 +137,7 @@ test('CloudWatch preserves the existing shell navigation without duplicate JSX p
     assert.equal(normalized.split(part).length,2,part);
     normalized = normalized.replace(part,legacy);
   }
-  const cognito="service==='cognito-idp'?[{type:'link',text:t('Application user','アプリの利用者'),href:'#/cognito-idp'}]:";
+  const cognito="service==='cognito-idp'?[{type:'link',text:emulatorView?t(...emulatorView.title):t('Application user','アプリの利用者'),href:'#/cognito-idp'}]:";
   assert.equal(normalized.split(cognito).length,2);
   assert.ok(normalized.includes("href:'#/support'}]:"+cognito+"service==='simpledb'?"));
   assert.equal(createHash('sha256').update(normalized.replace(cognito,'')).digest('hex'),

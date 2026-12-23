@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from formal_model_gate import validate_guesttcp_module_pins, require, BASE_MODELS, REQUIRED_MUTANTS, GateError, apply_mutant, load_registry, run_suite, validate_result, invariants, exact_head_inputs, combine_shards, parse_shard
+from formal_model_gate import validate_guesttcp_module_pins, require, BASE_MODELS, REQUIRED_MUTANTS, GateError, apply_mutant, load_registry, run_suite, validate_result, invariants, exact_head_inputs, combine_shards, parse_shard, profile_models, SECURITY_PROPERTIES
 
 from formal_seed_replay import SPECS, prepare_seed_replays, run_seed_replays
 
@@ -30,6 +30,29 @@ PROBE_MUTANTS = ['RebindScope', 'EvictSettledHandle', 'OmitHandleBudget', 'Retai
 PROBE_SCOPES = ['internal/workload/guesttcp/http_probe_operation.go', 'internal/workload/guesttcp/http_probe_operation_test.go', 'internal/workload/guesttcp/http_probe_scope.go', 'internal/workload/guesttcp/http_probe_scope_test.go', 'internal/workload/guesttcp/http_probe_wire.go', 'internal/workload/guesttcp/http_probe_wire_test.go', 'internal/workload/guesttcp/http_probe_observation.go', 'internal/workload/guesttcp/http_probe_observation_test.go', 'internal/workload/guesttcp/http_probe_context_test.go', 'docs/private-http-probe-operations.md']
 PROBE_BOUNDS = 'Three nonzero keys plus invalid zero; two opaque scope-owner labels and two service targets; two symbolic backend deadlines; per-NIC retained-handle bound2 and independent worker bound1;22 replay-verified reachable seeds with all three-transition suffixes; separate per-key monotonic Host expiry. Dispatch counts one observer/Dial invocation, not packets/SYN retransmissions.'
 PROBE_SEEDS = 'SeedTargets == <<EmptyState, Sealed, One, ScopedOne, Worker, Routed, Dispatched,\n TimedOut, Ended, Published, Settled, Rejected, FailedEnded, FailedSettled,\n WireSuccess, WireFailure, PoisonedSuccess, ExpiredSuccess, FullRetired, BusySecond, ExpiredRetained,\n ScopedRetired>>\n'
+
+
+class SecurityProfileTests(unittest.TestCase):
+    def test_preserves_selected_controls_and_full_inventory(self):
+        registry = json.loads((ROOT / 'formal/models.json').read_text())
+        models = profile_models(registry, 'security')
+        self.assertEqual({model['id'] for model in models}, set(SECURITY_PROPERTIES))
+        self.assertTrue(all(model['mutants'] for model in models))
+        self.assertEqual(profile_models(registry, 'full'), registry['models'])
+        self.assertLess(len(models), len(registry['models']))
+
+    def test_missing_security_model_or_control_fails_closed(self):
+        registry = json.loads((ROOT / 'formal/models.json').read_text())
+        model = next(m for m in registry['models'] if m['id'] == 'BrowserSessions')
+        model['mutants'] = [case for case in model['mutants']
+                            if case['expect_invariant'] != 'RevokedCookiesDenied']
+        with self.assertRaisesRegex(GateError, 'security counterexample missing'):
+            profile_models(registry, 'security')
+        registry['models'].remove(model)
+        with self.assertRaisesRegex(GateError, 'security model missing'):
+            profile_models(registry, 'security')
+        with self.assertRaisesRegex(GateError, 'invalid formal profile'):
+            profile_models(registry, 'unknown')
 
 
 class EC2LegacyNativeMainRepairRegistryTests(unittest.TestCase):
@@ -2850,6 +2873,12 @@ class FormalGateTests(unittest.TestCase):
         path = self.root / 'formal/models.json'
         original = path.read_text()
         for name, source in (
+            ('LocalSAMLManagedSetup', 'cmd/simulator/local_identity_transport.go'),
+            ('LocalSAMLSignout', 'cmd/simulator/local_identity_transport.go'),
+            ('LocalSSOSyntheticLifecycle', 'cmd/simulator/local_identity_transport.go'),
+            ('LocalBrowserAdmission', 'cmd/simulator/local_identity_transport.go'),
+            ('EntraApplicationGrant', 'cmd/simulator/local_identity_transport.go'),
+            ('EntraDirectorySAML', 'cmd/simulator/entra_graph_saml.go'),
             ('LocalSSOSyntheticLifecycle', 'cmd/simulator/entra_saml.go'),
             ('LocalSSOSyntheticLifecycle', 'internal/aws/cognitoidp/hosted_trigger.go'),
             ('LocalSAMLManagedSetup', 'cmd/simulator/local_saml_trigger.go'),
@@ -2874,6 +2903,7 @@ class FormalGateTests(unittest.TestCase):
         original = path.read_text()
         baseline = next(m for m in load_registry(self.root)['models'] if m['id'] == name)
         self.assertEqual(set(baseline['source_scope']), {
+            'cmd/simulator/local_identity_transport.go',
             'cmd/simulator/entra_saml.go',
             'cmd/simulator/local_sso.go', 'cmd/simulator/local_sso_relying_party.go',
             'cmd/simulator/main.go', 'go.mod', 'go.sum',
@@ -3021,10 +3051,12 @@ class FormalGateTests(unittest.TestCase):
         registry = load_registry(self.root)
         # Keep this inventory independent of the implementation's required set.
         # A newly registered model must be reviewed and named here explicitly.
-        self.assertEqual({model['id'] for model in registry['models']}, {'SSMSecureString', 'IAMAccessKeyMetadata', 'MediaTailorSessions', 'AWSServiceRouting', 'CodeBuildBuildLifecycle', 'EC2NativeNetworkACLAssociation', 'DSQLClusterPeering', 'PrivateCALifecycle', 'XRayTraceStore', 'GlacierArchiveJobs', 'EC2NativeVPCDeleteReview', 'WellArchitectedMilestones', 'WellArchitectedReviewView', 'ConductorPricingMembership', 'ConductorGroupBilling', 'GCPErrorReporting', 'GCPErrorReportingView', 'RegionalLicenseManager', 'RegionalLicenseView', 'ApplicationScalingScheduleRecovery', 'ApplicationScalingWorker', 'PCSQueueAssociations', 'TimestreamRecordLifecycle', 'MigrationHubTracking', 'MigrationHubInventoryView', 'CURReportDelivery', 'CostExplorerMeasuredQueries', 'BudgetUsageThreshold', 'BedrockFoundationCatalog', 'CloudMapHTTPRegistry', 'CloudControlParameterRequest', 'FirehoseS3Delivery', 'KinesisStreamRecords', 'StandaloneAccountProfile', 'ARCSafetyRules', 'SecurityIRCases', 'ECRTagMutabilitySetting', 'GCPInterconnectLocationDirectory', 'CrossSiteNetworkMutation', 'CFNWAFBinding', 'CFNCallbackLifecycle', 'CognitoParticipantConsole', 'CognitoPoolGroupLifecycle', 'CognitoDirectoryMembership', 'CognitoPasswordFamilies', 'KinesisVideoConsole', 'SSMInventorySnapshots', 'KinesisVideoRetention', 'SESLocalMailbox', 'SESLocalDomainProof', 'CloudWatchAlarmEvaluation', 'CloudWatchMetricTransaction', 'CodeStarBranchNotificationDelivery', 'NotificationRuleConsole', 'CodeCommitConsoleIntent', 'CodeCommitGitReferences', 'SNSNotificationPolicyLifetime', 'ALBNativePlacement', 'ALBConsoleWorkflow', 'KMSScheduledDeletion', 'KMSRoleGrantLifecycle', 'CloudFrontConsoleEpoch', 'CloudFrontLocalCache', 'ServiceQuotaRequestConsole', 'ServiceQuotaRequests', 'ServiceQuotaDiscovery', 'SupportCaseLifecycle', 'CloudTraceObservations', 'StoreConnectionLifetime', 'LocalSAMLManagedSetup', 'LocalSAMLSignout', 'LocalSSOSyntheticLifecycle', 'EC2NativeSubnetTags', 'EC2NativeVPCTags', 'EC2DetachedNetworkACLRules', 'CognitoFederationNativeAdmission', 'CognitoFederationConfiguration', 'CognitoFederationPoolOwnership', 'SimpleDBSelectConsoleEpoch', 'SimpleDBSelectPage', 'SimpleDBAttributeDelete', 'SimpleDBDomainMetadata', 'SimpleDBLifecycle', 'SimpleDBPageCursor', 'SimpleDBQueryAdmission', 'CognitoUserPoolMetadata', 'SimpleDBConsoleEpoch', 'ScalingPlanConsole', 'RDSPrivatePostgresTopology', 'RDSOwnedPostgresRuntime', 'RDSOwnedGenerationFence', 'RDSOwnedOperatorComposition', 'RDSGuestPeerPreflight', 'SARPolicyAuthorizationTarget', 'AzureConditionalCRCRead', 'AzureStructuredReadAdmission', 'AzureBlobRowDownload', 'EC2VPCOwnership', 'CloudDNSAtomicChange', 'CloudDNSChildToken', 'CloudDNSConsoleScope', 'SakuraServerMetadata', 'SakuraServerReadEpoch', 'CFNParameterRuleAdmission', 'ECSTaskRevisionLifecycle', 'VpcOriginReferenceLifecycle', 'ARPTrustedReply', 'PersistentIngressPolicy', 'AppEngineTraffic', 'AutoScalingPlanTargets', 'AzureBlobState', 'AzureQueueLifecycle', 'AzureQueueOwnerAccess', 'AzurePropertiesEpoch', 'AzurePropertiesTarget', 'BedrockRuntimeAdmission', 'BlobRange', 'BrowserSessions', 'CFNConditionAdmission', 'CFNConditionMemoDepth', 'CFNEventHistory', 'CFNFinalCleanupACK', 'CFNNativeIAMTransaction', 'CFNParameterSnapshot', 'CFNPhysicalResourceACK', 'CanonicalVMComposition', 'OrganizationsMembership', 'OrganizationsSCP', 'CatalogConsoleEpoch', 'CatalogResourceLifecycle', 'CloudWatchLogsLifecycle', 'CloudWatchLogsViewEpoch', 'CommandDispatchLifecycle', 'ConsoleHandoff', 'DurableGuestLease', 'DynamoDBAdmission', 'DynamoDBConsoleEpoch', 'DynamoDBLifecycle', 'EC2GuestAttachmentLifecycle', 'EC2InternetGatewayLifecycle', 'EC2InternetGatewayAttachment', 'EC2InternetGatewayInventoryPages', 'EC2ReadDiscovery', 'EC2RouteTableConsoleEpoch', 'EC2NativeSubnetLifecycle', 'EC2NativeVPCChildren', 'EC2DetachedNetworkConsole', 'EC2NativeRouteAssociationLifecycle', 'EC2NativeRouteTableLifecycle', 'EC2TemplatePreviewEpoch', 'EntraVerificationFixture', 'EC2RouteTableRead', 'EC2SecurityGroupRead', 'EC2SecurityGroupConsoleEpoch', 'ELBTargetLifecycle', 'EngineLifecycle', 'FrameCodecLifecycle', 'GCPStorageState', 'GuestCommandLifecycle', 'HTTPObservationLifecycle', 'IAMBuiltinPinTransaction', 'IAMConditionEvaluation', 'IAMInstanceProfiles', 'IAMManagedPolicies', 'InstanceMetadataTokens', 'KMSAliasCatalog', 'KMSAliasCrypto', 'KMSAliasesViewEpoch', 'KMSBootstrapTransaction', 'KMSKeyState', 'KMSProtocolAdmission', 'LambdaExecutionRoleBridge', 'LambdaSourceEdit', 'MacPreparationAdmission', 'MacProbeLifecycle', 'LambdaLogTailDisclosure', 'LandingAccessAdmission', 'LandingTopologyState', 'ListenerLifecycle', 'LoginInputIntent', 'NICSessionBookkeeping', 'NativeCommandIssuer', 'NativeIAMOwnership', 'NativeWireProjection', 'ObjectStore', 'OwnedClockQualification', 'OwnedProbeAttachmentLifecycle', 'OwnedProbeDispatchPolicy', 'OwnedProbeSessionLifecycle', 'PacketAdmission', 'ParticipantSessionLifecycle', 'PassiveServiceBoundary', 'PersistentTransportLifecycle', 'ProbeOperationLifecycle', 'ProjectAuthority', 'ProviderActor', 'ProviderPath', 'RESTDeploymentSnapshot', 'RESTProxyEventBoundary', 'RESTRouteMatching', 'Route53AtomicBatch', 'S3MultipartConsolePaging', 'S3MultipartState', 'S3Versions', 'SNSAdmission', 'SNSLifecycle', 'SNSQueueFanout', 'SNSSubscriptionReadback', 'SNSConsoleResponseAdmission', 'SQSBatchDeletion', 'SQSConsoleEpoch', 'SQSLifecycle', 'SQSStorageBudget', 'SSMBatchDeletion', 'SSMDocumentState', 'SSMDocumentVersionPage', 'SSMDurableCommands', 'SSMParameterState', 'STSSessionLifecycle', 'SakuraDiskAdmission', 'SakuraDiskMetadata', 'SakuraDisksViewEpoch', 'SakuraStartupAdmission', 'SecretDescriptionWorkflow', 'SecretMetadataUpdate', 'SecretMetadataViewEpoch', 'SecretVersionListing', 'SecretsDisclosureChannels', 'SecretsMutationRefresh', 'SecretsRevealEpoch', 'SecretsVersionLifecycle', 'StackOwnership', 'StartupTokenVisibility', 'TCPRouteClassification', 'TerminalClientEpoch', 'WAFAssociationAuthorization', 'WAFRequestEvaluation', 'EC2NativeDefaultRouteLifecycle', 'EC2NativeIPv4RouteSet', 'EC2RouteTableInventoryPages', 'EC2NativeRouteAssociationReplacement', 'S3MultipartPartReceipt', 'EC2NativeSubnetPublicIPv4', 'EC2DetachedSecurityGroupRules', 'EC2NativeVPCMainRoute', 'EC2InstanceStackConsole', 'EC2LegacyNativeMainRepair', 'BattleDisruptionRoleCleanup', 'EC2RegionalSubnetConsole', 'EC2VPCCreateForm', 'EC2VpcConsoleNavigation', 'EC2VPCDNSAttributes', 'EC2VpcResourceMap', 'Cloud9Memberships', 'RePostAccessBoundary', 'DlmScheduleEvaluation', 'CodeArtifactPackages', 'VerifiedPermissionsDecision', 'PollyLexicons', 'IncidentManagerRecords', 'ShieldProtectionGroups', 'ACMCertificates', 'ResourceExplorerSearch', 'SignerRevocation', 'ServerlessRepoVersions', 'EventBridgeRouting', 'PCSClusterLifecycle', 'OutpostsSiteInventory', 'MQBrokerLifecycle', 'MWAAEnvironmentRules', 'AppRunnerServiceLifecycle', 'SageMakerStudio', 'ImageBuilderLifecycle', 'CloudSearchIndex', 'EntityResolutionMatching', 'AppFabricResources', 'DataExchangeAssets', 'B2BITransformerJob', 'SavingsPlanPurchase', 'ManagedFlinkApplications', 'BeanstalkEnvironmentDeployments', 'ManagedBlockchainFabric', 'SimpleWorkflowExecution', 'LightsailRecords', 'GlueVisualJobRun', 'EmrClusterSteps', 'DataPipelineCopyRun', 'ResourceShareInvitations', 'GlobalAcceleratorListeners', 'GuardDutyFindings', 'ManagedPrometheusWorkspace', 'AWSLicenseManagerAssociations', 'UserNotificationsDelivery', 'BackupRecoveryPoints', 'LaunchWizardDeployments', 'ControlTowerEnabledControls', 'HealthEventVisibility', 'MarketplaceChangeSets', 'TrustedAdvisorAuthoredState', 'DataSyncExecutions', 'ComprehendMedicalJobs', 'EVSEnvironments', 'SocialMessagingLink', 'ComputeOptimizerEnrollment', 'FirewallManagerShieldPolicy', 'AppFlowRuns', 'ArtifactDocumentCatalog', 'DetectiveMembership', 'ResilienceHubAppVersions', 'AutoScalingCapacity', 'PaymentCryptographyKeys', 'GrafanaWorkspacePermissions',
-            'DelegatedRoleRouting', 'EntraApplicationGrant', 'RoutedPoolMFA', 'RoutedStackOwnership',
+        self.assertEqual({model['id'] for model in registry['models']}, {'ChatbotNotificationSink', 'SSMSecureString', 'IAMAccessKeyMetadata', 'MediaTailorSessions', 'AWSServiceRouting', 'CodeBuildBuildLifecycle', 'EC2NativeNetworkACLAssociation', 'DSQLClusterPeering', 'PrivateCALifecycle', 'XRayTraceStore', 'GlacierArchiveJobs', 'EC2NativeVPCDeleteReview', 'WellArchitectedMilestones', 'WellArchitectedReviewView', 'ConductorPricingMembership', 'ConductorGroupBilling', 'GCPErrorReporting', 'GCPErrorReportingView', 'RegionalLicenseManager', 'RegionalLicenseView', 'ApplicationScalingScheduleRecovery', 'ApplicationScalingWorker', 'PCSQueueAssociations', 'TimestreamRecordLifecycle', 'MigrationHubTracking', 'MigrationHubInventoryView', 'CURReportDelivery', 'CostExplorerMeasuredQueries', 'BudgetUsageThreshold', 'BedrockFoundationCatalog', 'CloudMapHTTPRegistry', 'CloudControlParameterRequest', 'FirehoseS3Delivery', 'KinesisStreamRecords', 'StandaloneAccountProfile', 'ARCSafetyRules', 'SecurityIRCases', 'ECRTagMutabilitySetting', 'GCPInterconnectLocationDirectory', 'CrossSiteNetworkMutation', 'CFNWAFBinding', 'CFNCallbackLifecycle', 'CognitoParticipantConsole', 'CognitoPoolGroupLifecycle', 'CognitoDirectoryMembership', 'CognitoPasswordFamilies', 'KinesisVideoConsole', 'SSMInventorySnapshots', 'KinesisVideoRetention', 'SESLocalMailbox', 'SESLocalDomainProof', 'CloudWatchAlarmEvaluation', 'CloudWatchMetricTransaction', 'CodeStarBranchNotificationDelivery', 'NotificationRuleConsole', 'CodeCommitConsoleIntent', 'CodeCommitGitReferences', 'SNSNotificationPolicyLifetime', 'ALBNativePlacement', 'ALBConsoleWorkflow', 'KMSScheduledDeletion', 'KMSRoleGrantLifecycle', 'CloudFrontConsoleEpoch', 'CloudFrontLocalCache', 'ServiceQuotaRequestConsole', 'ServiceQuotaRequests', 'ServiceQuotaDiscovery', 'SupportCaseLifecycle', 'CloudTraceObservations', 'StoreConnectionLifetime', 'LocalSAMLManagedSetup', 'LocalSAMLSignout', 'LocalSSOSyntheticLifecycle', 'EC2NativeSubnetTags', 'EC2NativeVPCTags', 'EC2DetachedNetworkACLRules', 'CognitoFederationNativeAdmission', 'CognitoFederationConfiguration', 'CognitoFederationPoolOwnership', 'SimpleDBSelectConsoleEpoch', 'SimpleDBSelectPage', 'SimpleDBAttributeDelete', 'SimpleDBDomainMetadata', 'SimpleDBLifecycle', 'SimpleDBPageCursor', 'SimpleDBQueryAdmission', 'CognitoUserPoolMetadata', 'SimpleDBConsoleEpoch', 'ScalingPlanConsole', 'RDSPrivatePostgresTopology', 'RDSOwnedPostgresRuntime', 'RDSOwnedGenerationFence', 'RDSOwnedOperatorComposition', 'RDSGuestPeerPreflight', 'SARPolicyAuthorizationTarget', 'AzureConditionalCRCRead', 'AzureStructuredReadAdmission', 'AzureBlobRowDownload', 'EC2VPCOwnership', 'CloudDNSAtomicChange', 'CloudDNSChildToken', 'CloudDNSConsoleScope', 'SakuraServerMetadata', 'SakuraServerReadEpoch', 'CFNParameterRuleAdmission', 'ECSTaskRevisionLifecycle', 'VpcOriginReferenceLifecycle', 'ARPTrustedReply', 'PersistentIngressPolicy', 'AppEngineTraffic', 'AutoScalingPlanTargets', 'AzureBlobState', 'AzureQueueLifecycle', 'AzureQueueOwnerAccess', 'AzurePropertiesEpoch', 'AzurePropertiesTarget', 'BedrockRuntimeAdmission', 'BlobRange', 'BrowserSessions', 'CFNConditionAdmission', 'CFNConditionMemoDepth', 'CFNEventHistory', 'CFNFinalCleanupACK', 'CFNNativeIAMTransaction', 'CFNParameterSnapshot', 'CFNPhysicalResourceACK', 'CanonicalVMComposition', 'OrganizationsMembership', 'OrganizationsSCP', 'CatalogConsoleEpoch', 'CatalogResourceLifecycle', 'CloudWatchLogsLifecycle', 'CloudWatchLogsViewEpoch', 'CommandDispatchLifecycle', 'ConsoleHandoff', 'DurableGuestLease', 'DynamoDBAdmission', 'DynamoDBConsoleEpoch', 'DynamoDBLifecycle', 'EC2GuestAttachmentLifecycle', 'EC2InternetGatewayLifecycle', 'EC2InternetGatewayAttachment', 'EC2InternetGatewayInventoryPages', 'EC2ReadDiscovery', 'EC2RouteTableConsoleEpoch', 'EC2NativeSubnetLifecycle', 'EC2NativeVPCChildren', 'EC2DetachedNetworkConsole', 'EC2NativeRouteAssociationLifecycle', 'EC2NativeRouteTableLifecycle', 'EC2TemplatePreviewEpoch', 'EntraVerificationFixture', 'EC2RouteTableRead', 'EC2SecurityGroupRead', 'EC2SecurityGroupConsoleEpoch', 'ELBTargetLifecycle', 'EngineLifecycle', 'FrameCodecLifecycle', 'GCPStorageState', 'GuestCommandLifecycle', 'HTTPObservationLifecycle', 'IAMBuiltinPinTransaction', 'IAMConditionEvaluation', 'IAMInstanceProfiles', 'IAMManagedPolicies', 'InstanceMetadataTokens', 'KMSAliasCatalog', 'KMSAliasCrypto', 'KMSAliasesViewEpoch', 'KMSBootstrapTransaction', 'KMSKeyState', 'KMSProtocolAdmission', 'LambdaExecutionRoleBridge', 'LambdaSourceEdit', 'MacPreparationAdmission', 'MacProbeLifecycle', 'LambdaLogTailDisclosure', 'LandingAccessAdmission', 'LandingTopologyState', 'ListenerLifecycle', 'LoginInputIntent', 'NICSessionBookkeeping', 'NativeCommandIssuer', 'NativeIAMOwnership', 'NativeWireProjection', 'ObjectStore', 'OwnedClockQualification', 'OwnedProbeAttachmentLifecycle', 'OwnedProbeDispatchPolicy', 'OwnedProbeSessionLifecycle', 'PacketAdmission', 'ParticipantSessionLifecycle', 'PassiveServiceBoundary', 'PersistentTransportLifecycle', 'ProbeOperationLifecycle', 'ProjectAuthority', 'ProviderActor', 'ProviderPath', 'RESTDeploymentSnapshot', 'RESTProxyEventBoundary', 'RESTRouteMatching', 'Route53AtomicBatch', 'S3MultipartConsolePaging', 'S3MultipartState', 'S3Versions', 'SNSAdmission', 'SNSLifecycle', 'SNSQueueFanout', 'SNSSubscriptionReadback', 'SNSConsoleResponseAdmission', 'SQSBatchDeletion', 'SQSConsoleEpoch', 'SQSLifecycle', 'SQSStorageBudget', 'SSMBatchDeletion', 'SSMDocumentState', 'SSMDocumentVersionPage', 'SSMDurableCommands', 'SSMParameterState', 'STSSessionLifecycle', 'SakuraDiskAdmission', 'SakuraDiskMetadata', 'SakuraDisksViewEpoch', 'SakuraStartupAdmission', 'SecretDescriptionWorkflow', 'SecretMetadataUpdate', 'SecretMetadataViewEpoch', 'SecretVersionListing', 'SecretsDisclosureChannels', 'SecretsMutationRefresh', 'SecretsRevealEpoch', 'SecretsVersionLifecycle', 'StackOwnership', 'StartupTokenVisibility', 'TCPRouteClassification', 'TerminalClientEpoch', 'WAFAssociationAuthorization', 'WAFRequestEvaluation', 'EC2NativeDefaultRouteLifecycle', 'EC2NativeIPv4RouteSet', 'EC2RouteTableInventoryPages', 'EC2NativeRouteAssociationReplacement', 'S3MultipartPartReceipt', 'EC2NativeSubnetPublicIPv4', 'EC2DetachedSecurityGroupRules', 'EC2NativeVPCMainRoute', 'EC2InstanceStackConsole', 'EC2LegacyNativeMainRepair', 'BattleDisruptionRoleCleanup', 'EC2RegionalSubnetConsole', 'EC2VPCCreateForm', 'EC2VpcConsoleNavigation', 'EC2VPCDNSAttributes', 'EC2VpcResourceMap', 'Cloud9Memberships', 'RePostAccessBoundary', 'DlmScheduleEvaluation', 'CodeArtifactPackages', 'VerifiedPermissionsDecision', 'PollyLexicons', 'IncidentManagerRecords', 'ShieldProtectionGroups', 'ACMCertificates', 'ResourceExplorerSearch', 'SignerRevocation', 'ServerlessRepoVersions', 'EventBridgeRouting', 'PCSClusterLifecycle', 'OutpostsSiteInventory', 'MQBrokerLifecycle', 'MWAAEnvironmentRules', 'AppRunnerServiceLifecycle', 'SageMakerStudio', 'ImageBuilderLifecycle', 'CloudSearchIndex', 'EntityResolutionMatching', 'AppFabricResources', 'DataExchangeAssets', 'B2BITransformerJob', 'SavingsPlanPurchase', 'ManagedFlinkApplications', 'BeanstalkEnvironmentDeployments', 'ManagedBlockchainFabric', 'SimpleWorkflowExecution', 'LightsailRecords', 'GlueVisualJobRun', 'EmrClusterSteps', 'DataPipelineCopyRun', 'ResourceShareInvitations', 'GlobalAcceleratorListeners', 'GuardDutyFindings', 'ManagedPrometheusWorkspace', 'AWSLicenseManagerAssociations', 'UserNotificationsDelivery', 'BackupRecoveryPoints', 'LaunchWizardDeployments', 'ControlTowerEnabledControls', 'HealthEventVisibility', 'MarketplaceChangeSets', 'TrustedAdvisorAuthoredState', 'DataSyncExecutions', 'ComprehendMedicalJobs', 'EVSEnvironments', 'SocialMessagingLink', 'ComputeOptimizerEnrollment', 'FirewallManagerShieldPolicy', 'AppFlowRuns', 'ArtifactDocumentCatalog', 'DetectiveMembership', 'ResilienceHubAppVersions', 'AutoScalingCapacity', 'PaymentCryptographyKeys', 'GrafanaWorkspacePermissions',
+            'AWSDelegationPolicy', 'StackPreparation', 'FederatedPoolSignIn',
+            'DelegatedRoleRouting', 'EntraApplicationGrant', 'EntraDirectorySAML', 'EntraTenantSignIn', 'RoutedPoolMFA', 'RoutedStackOwnership',
             'CloudFrontViewerRouting', 'DelegatedProviderLifecycle', 'LocalBrowserAdmission',
             'FleetWiseVehicles',
+            'DataZoneSubscriptions',
             'AppSyncResolverPath', 'AthenaQueryExecutions', 'AuditManagerAssessmentReport', 'CloudTrailEventHistory', 'CodeDeployDeployments', 'CodePipelineExecutions', 'DevOpsGuruInsights', 'EFSMountTargets', 'ElastiCacheSnapshotLifecycle', 'FraudDetectorVersions', 'KeyspacesTypeUse', 'MacieClassificationJob', 'MemoryDBClusterACL', 'SMSLocalSink', 'SecurityHubFindings', 'ServiceCatalogProvisioning', 'TransferServerPrincipals', 'VPCLatticeRequestPath',
             'IdentityCenterAssignments',
             'ResourceExplorerNativeInventory',
@@ -3068,6 +3100,26 @@ class FormalGateTests(unittest.TestCase):
             'ECSTaskServiceLifecycle',
             'IoTCertificateAttachments',
             'AppStreamProvisioning',
+            'SecureBrowserAssociations',
+            'QBusinessDocumentIndex',
+            'OdbClusterLifecycle',
+            'GreengrassDeployments',
+            'GameLiftStreamsAssociations',
+            'MediaConnectFlows',
+            'MediaPackageOrigins',
+            'WorkspacesInstancesLifecycle',
+            'IVSChannelStreamKeys',
+            'MediaLiveSchedule',
+            'HealthImagingImports',
+            'OmicsReferenceImport',
+            'M2ApplicationVersions',
+            'SiteWiseAssets',
+            'AgentCoreRuntimeLifecycle',
+            'CloudDirectoryGraph',
+            'QuickSightSharing',
+            'DeadlineTaskLifecycle',
+            'ThinClientEnvironments',
+            'ChimeSDKSessions',
         })
 
         for model in registry['models']:
@@ -3259,6 +3311,20 @@ class FormalGateTests(unittest.TestCase):
         # Updating both declaration and CFG still cannot remove a required rule.
         path.write_text(json.dumps(registry))
         with self.assertRaisesRegex(GateError, 'existing required invariant was removed'):
+            load_registry(self.root)
+
+    def test_missing_control_precedes_model_io_but_valid_inventory_still_checks_files(self):
+        path = self.root / 'formal/models.json'
+        original = path.read_bytes()
+        registry = json.loads(original)
+        models = registry['models']
+        (self.root / models[0]['model']).unlink()
+        models[-1]['mutants'].pop()
+        path.write_text(json.dumps(registry))
+        with self.assertRaisesRegex(GateError, 'required mutation control was removed|model needs a sensitivity control'):
+            load_registry(self.root)
+        path.write_bytes(original)
+        with self.assertRaisesRegex(GateError, 'missing or empty asset'):
             load_registry(self.root)
 
     def test_missing_model_config_checksum_each_fail(self):

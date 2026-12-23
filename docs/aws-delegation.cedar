@@ -1,0 +1,49 @@
+// Which local emulator owns each part of AWS.
+//
+//   principal  Emulator::"aws"    the separately started AWS Emulator
+//              Emulator::"tenka"  this simulator
+//   action     serve              answer signed API requests
+//              provision          create a CloudFormation resource
+//              expose             open an optional route
+//
+// Startup fails unless every service and every resource type has exactly one
+// owner. An optional route without a permit stays closed. Show the result:
+//   tenkacloud-simulator --aws-delegation-policy docs/aws-delegation.cedar --print-aws-delegation
+
+// The AWS Emulator handles everything by default.
+permit (
+  principal == Emulator::"aws",
+  action in [Action::"serve", Action::"provision"],
+  resource
+);
+
+// Tenka answers Systems Manager calls. Delete this pair of statements to give
+// the service back to the AWS Emulator. No code changes.
+forbid (principal == Emulator::"aws", action == Action::"serve", resource == Service::"ssm");
+permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"ssm");
+
+// Tenka runs builds, and the AWS Emulator keeps the project definitions.
+// "==" moves the service and leaves its separately routable operations.
+// "in" would move those operations as well.
+forbid (principal == Emulator::"aws", action == Action::"serve", resource == Service::"codebuild");
+permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"codebuild");
+
+// The AWS Emulator creates CloudFormation stacks. Tenka fills in what it lacks
+// for these types: an AWS managed policy, a public Lambda layer, MFA that allows
+// only software tokens, booleans in identity provider details, tags of a scalable
+// target, the file copy of AWS CDK's BucketDeployment, the name of an origin
+// access identity in a bucket policy and the path in an API Gateway permission.
+forbid (principal == Emulator::"aws", action == Action::"provision", resource)
+when {
+  [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool",
+   ResourceType::"AWS::Cognito::UserPoolIdentityProvider", ResourceType::"AWS::ApplicationAutoScaling::ScalableTarget",
+   ResourceType::"Custom::CDKBucketDeployment", ResourceType::"AWS::S3::BucketPolicy",
+   ResourceType::"AWS::Lambda::Permission"].contains(resource)
+};
+permit (principal == Emulator::"tenka", action == Action::"provision", resource)
+when {
+  [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool",
+   ResourceType::"AWS::Cognito::UserPoolIdentityProvider", ResourceType::"AWS::ApplicationAutoScaling::ScalableTarget",
+   ResourceType::"Custom::CDKBucketDeployment", ResourceType::"AWS::S3::BucketPolicy",
+   ResourceType::"AWS::Lambda::Permission"].contains(resource)
+};

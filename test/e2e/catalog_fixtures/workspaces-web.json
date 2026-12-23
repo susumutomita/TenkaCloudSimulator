@@ -94,6 +94,64 @@
    "error": "ValidationException"
   },
   {
+   "client": "ec2",
+   "op": "create_vpc",
+   "args": {
+    "CidrBlock": "10.146.0.0/16"
+   },
+   "save": {
+    "vpc": "Vpc.VpcId"
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "create_subnet",
+   "args": {
+    "VpcId": "${vpc}",
+    "CidrBlock": "10.146.1.0/24",
+    "AvailabilityZone": "us-east-1a"
+   },
+   "save": {
+    "subnet_a": "Subnet.SubnetId"
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "create_subnet",
+   "args": {
+    "VpcId": "${vpc}",
+    "CidrBlock": "10.146.2.0/24",
+    "AvailabilityZone": "us-east-1b"
+   },
+   "save": {
+    "subnet_b": "Subnet.SubnetId"
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "create_security_group",
+   "args": {
+    "GroupName": "secure-browser",
+    "Description": "Secure Browser streaming",
+    "VpcId": "${vpc}"
+   },
+   "save": {
+    "sg": "GroupId"
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "create_security_group",
+   "args": {
+    "GroupName": "secure-browser-2",
+    "Description": "Secure Browser streaming 2",
+    "VpcId": "${vpc}"
+   },
+   "save": {
+    "sg2": "GroupId"
+   }
+  },
+  {
    "op": "create_network_settings",
    "args": {
     "vpcId": "vpc-0a1b2c3d",
@@ -103,6 +161,20 @@
     ],
     "securityGroupIds": [
      "sg-0a1b2c3d"
+    ]
+   },
+   "error": "ValidationException"
+  },
+  {
+   "op": "create_network_settings",
+   "args": {
+    "vpcId": "${vpc}",
+    "subnetIds": [
+     "${subnet_a}",
+     "${subnet_b}"
+    ],
+    "securityGroupIds": [
+     "${sg}"
     ]
    },
    "save": {
@@ -122,7 +194,7 @@
    "op": "list_network_settings",
    "args": {},
    "expect": {
-    "networkSettings[0].vpcId": "vpc-0a1b2c3d"
+    "networkSettings[0].vpcId": "${vpc}"
    }
   },
   {
@@ -130,11 +202,11 @@
    "args": {
     "networkSettingsArn": "${network}",
     "securityGroupIds": [
-     "sg-1a2b3c4d"
+     "${sg2}"
     ]
    },
    "expect": {
-    "networkSettings.securityGroupIds[0]": "sg-1a2b3c4d"
+    "networkSettings.securityGroupIds[0]": "${sg2}"
    }
   },
   {
@@ -251,6 +323,99 @@
    }
   },
   {
+   "op": "create_portal",
+   "args": {
+    "displayName": "Second"
+   },
+   "save": {
+    "portal2": "portalArn"
+   }
+  },
+  {
+   "op": "associate_user_settings",
+   "args": {
+    "portalArn": "${portal}",
+    "userSettingsArn": "${user}"
+   },
+   "expect": {
+    "userSettingsArn": "${user}"
+   }
+  },
+  {
+   "op": "associate_user_settings",
+   "args": {
+    "portalArn": "${portal2}",
+    "userSettingsArn": "${user}"
+   }
+  },
+  {
+   "op": "associate_network_settings",
+   "args": {
+    "portalArn": "${portal}",
+    "networkSettingsArn": "${network}"
+   },
+   "expect": {
+    "networkSettingsArn": "${network}"
+   }
+  },
+  {
+   "op": "get_user_settings",
+   "args": {
+    "userSettingsArn": "${user}"
+   },
+   "expect": {
+    "userSettings.associatedPortalArns#count": 2
+   }
+  },
+  {
+   "op": "get_portal",
+   "args": {
+    "portalArn": "${portal}"
+   },
+   "expect": {
+    "portal.userSettingsArn": "${user}",
+    "portal.networkSettingsArn": "${network}",
+    "portal.portalStatus": "Incomplete"
+   }
+  },
+  {
+   "op": "delete_user_settings",
+   "args": {
+    "userSettingsArn": "${user}"
+   },
+   "error": "ConflictException",
+   "status": 409
+  },
+  {
+   "op": "disassociate_user_settings",
+   "args": {
+    "portalArn": "${portal2}"
+   }
+  },
+  {
+   "op": "disassociate_user_settings",
+   "args": {
+    "portalArn": "${portal2}"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 404
+  },
+  {
+   "op": "delete_portal",
+   "args": {
+    "portalArn": "${portal2}"
+   }
+  },
+  {
+   "op": "get_user_settings",
+   "args": {
+    "userSettingsArn": "${user}"
+   },
+   "expect": {
+    "userSettings.associatedPortalArns#count": 1
+   }
+  },
+  {
    "op": "associate_browser_settings",
    "args": {
     "portalArn": "${portal}",
@@ -298,7 +463,17 @@
     "userSettingsArn": "${user}"
    },
    "expect": {
-    "userSettings.printAllowed": "Enabled"
+    "userSettings.printAllowed": "Enabled",
+    "userSettings.associatedPortalArns[0]": "${portal}"
+   }
+  },
+  {
+   "op": "get_network_settings",
+   "args": {
+    "networkSettingsArn": "${network}"
+   },
+   "expect": {
+    "networkSettings.associatedPortalArns[0]": "${portal}"
    }
   },
   {
@@ -307,11 +482,27 @@
     "portalArn": "${portal}"
    },
    "expect": {
-    "portal.displayName": "Front desk"
+    "portal.displayName": "Front desk",
+    "portal.userSettingsArn": "${user}"
    }
   }
  ],
  "cleanup": [
+  {
+   "op": "disassociate_network_settings",
+   "args": {
+    "portalArn": "${portal}"
+   }
+  },
+  {
+   "op": "get_network_settings",
+   "args": {
+    "networkSettingsArn": "${network}"
+   },
+   "expect": {
+    "networkSettings.associatedPortalArns#count": 0
+   }
+  },
   {
    "op": "delete_portal",
    "args": {
@@ -360,6 +551,41 @@
    "args": {},
    "expect": {
     "browserSettings#count": 0
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "delete_security_group",
+   "args": {
+    "GroupId": "${sg}"
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "delete_security_group",
+   "args": {
+    "GroupId": "${sg2}"
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "delete_subnet",
+   "args": {
+    "SubnetId": "${subnet_a}"
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "delete_subnet",
+   "args": {
+    "SubnetId": "${subnet_b}"
+   }
+  },
+  {
+   "client": "ec2",
+   "op": "delete_vpc",
+   "args": {
+    "VpcId": "${vpc}"
    }
   }
  ]

@@ -126,24 +126,6 @@ func parseLocalSAMLSetup(args []string, output io.Writer) (localSAMLSetupOptions
 
 // Use an open, checked private parent and only single-component relative
 // operations for caller-selected files. Never create or replace a token file.
-func openLocalSAMLSetupPrivateDir(path string) (*os.Root, error) {
-	const refusal = "local SAML setup requires an existing private directory"
-	info, err := os.Lstat(path)
-	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
-		return nil, errors.New(refusal)
-	}
-	root, err := os.OpenRoot(path)
-	if err != nil {
-		return nil, errors.New(refusal)
-	}
-	actual, err := root.Stat(".")
-	if err != nil || !os.SameFile(info, actual) || actual.Mode().Perm()&0077 != 0 {
-		_ = root.Close()
-		return nil, errors.New(refusal)
-	}
-	return root, nil
-}
-
 func readLocalSAMLSetupToken(path string) (string, error) {
 	const refusal = "local SAML setup requires an existing private management token file"
 	parent, err := openLocalSAMLSetupPrivateDir(filepath.Dir(path))
@@ -171,63 +153,6 @@ func readLocalSAMLSetupToken(path string) (string, error) {
 	}
 	// NewAccess performs the same authoritative token validation as main.
 	return strings.TrimSpace(string(data)), nil
-}
-
-func localSAMLSetupWorkspace(path string) (*os.Root, func() error, error) {
-	parent, err := openLocalSAMLSetupPrivateDir(filepath.Dir(path))
-	if err != nil {
-		return nil, nil, err
-	}
-	name := filepath.Base(path)
-	if err := parent.Mkdir(name, 0700); err != nil {
-		_ = parent.Close()
-		return nil, nil, errors.New("local SAML setup fixture directory must be new and private")
-	}
-	info, err := parent.Lstat(name)
-	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
-		_ = parent.Close()
-		return nil, nil, errors.New("could not confirm ownership of local SAML setup fixture directory")
-	}
-	remove := func() error {
-		defer parent.Close()
-		current, err := parent.Lstat(name)
-		if err != nil || !os.SameFile(info, current) {
-			return errLocalSSORemoveState
-		}
-		// Remove the directory only if it still owns the same path and is
-		// empty; never discard files supplied by somebody else.
-		return localSSOJoinCleanup(nil, parent.Remove(name), errLocalSSORemoveState)
-	}
-	root, err := parent.OpenRoot(name)
-	if err != nil {
-		return nil, nil, errors.Join(errors.New("could not open local SAML setup fixture directory"), remove())
-	}
-	actual, err := root.Stat(".")
-	if err != nil || !os.SameFile(info, actual) || actual.Mode().Perm()&0077 != 0 {
-		_ = root.Close()
-		return nil, nil, errors.Join(errors.New("could not confirm ownership of local SAML setup fixture directory"), remove())
-	}
-	return root, func() error {
-		var result error
-		for _, file := range []string{"login-code", "local-ca.pem"} {
-			if err := root.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
-				result = errors.Join(result, errLocalSSORemoveState)
-			}
-		}
-		return errors.Join(result, localSSOJoinCleanup(nil, root.Close(), errLocalSSOCloseState), remove())
-	}, nil
-}
-
-func localSAMLSetupWrite(root *os.Root, name string, contents []byte) error {
-	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		return errors.New("could not create local SAML setup fixture file")
-	}
-	_, writeErr := f.Write(contents)
-	if errors.Join(writeErr, f.Close()) != nil {
-		return errors.New("could not save local SAML setup fixture file")
-	}
-	return nil
 }
 
 func localSAMLSetupHost(l net.Listener) (string, error) {
@@ -367,6 +292,7 @@ func runLocalSAMLSetup(parent context.Context, args []string, output io.Writer) 
 }
 
 func runLocalSAMLSetupWithListener(parent context.Context, args []string, output io.Writer, listen func(string, string) (net.Listener, error)) (result error) {
+	defer reportBrokenPipes()()
 	cfg, err := parseLocalSAMLSetup(args, output)
 	if err != nil {
 		return err
@@ -479,7 +405,7 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 		if err != nil {
 			return err
 		}
-		idp, err = entraidp.NewInteractiveWithOptions(idpCfg, localSAMLCodePublisher(workspace), entraidp.InteractiveOptions{
+		idp, err = entraidp.NewInteractiveWithOptions(idpCfg, workspace.publishCode, entraidp.InteractiveOptions{
 			ApplicationOrigin: "https://" + callback.Host,
 			ParallelSignIns:   cfg.parallelSignIns,
 		})
@@ -498,6 +424,11 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 	}
 	if cfg.preToken || cfg.scopes != nil {
 		subject, email = idp.Public().ObjectID, idp.Public().Email()
+	}
+	// A sign-in also writes to the run directory, so the first write comes
+	// before the listeners start.
+	if err := workspace.write("local-ca.pem", ca); err != nil {
+		return err
 	}
 	hosted.serve(pair.Browser, leaves[1])
 	entra.serve(idp, leaves[2])
@@ -530,11 +461,8 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 	if cfg.scopes != nil {
 		scope = strings.Join(cfg.scopes, " ")
 	}
-	if err := localSAMLSetupWrite(workspace, "local-ca.pem", ca); err != nil {
-		return err
-	}
 	if !cfg.interactive {
-		if err := localSAMLSetupWrite(workspace, "login-code", []byte(code+"\n")); err != nil {
+		if err := workspace.write(signInCodeFile, []byte(code+"\n")); err != nil {
 			return err
 		}
 	}

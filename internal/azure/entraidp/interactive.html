@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Entra {{if eq .Page "settings"}}SAML 設定{{else}}サインイン{{end}} · {{.Application}} · TenkaCloud Simulator</title>
+<title>Entra {{if eq .Page "settings"}}SAML 設定{{else if eq .Page "signed-out"}}サインアウト{{else}}サインイン{{end}} · {{if .Name}}{{.Name}}{{else}}{{.Application}}{{end}} · TenkaCloud Simulator</title>
 <style nonce="{{.Nonce}}">
 :root{font:14px/1.48 "Segoe UI",SegoeUI,-apple-system,BlinkMacSystemFont,"Yu Gothic UI","Meiryo",sans-serif;color:#242424;background:#fff;--blue:#0067b8;--rule:#e1dfdd}
 *{box-sizing:border-box}
@@ -162,24 +162,34 @@ dl{grid-template-columns:1fr;gap:2px}dt{font-weight:600;margin-top:7px}dd{margin
 {{if eq .Page "login"}}
 <h1>サインイン</h1>
 <div class="account">{{template "user"}}<div><b>テスト ユーザー</b><small><code>tenant-{{.TenantID}}.entra.invalid</code></small></div></div>
-{{if .Application}}<p class="note">接続先　<code>{{.Application}}</code></p>{{end}}
+{{if .Name}}<p class="note">アプリ　<code data-setting="name">{{.Name}}</code></p>{{else if .Application}}<p class="note">接続先　<code>{{.Application}}</code></p>{{end}}
+{{if .Retry}}<p role="alert">コードが違います。サインインのたびにコードは変わります。ファイルを読み直してください。</p>{{end}}
 <form method="post" action="{{.SSO}}" autocomplete="off">
 <input type="hidden" name="flow" value="{{.Flow}}">
 <details class="access" open>
 <summary>テスト用の使い捨てコード</summary>
 <input id="code" name="code" aria-label="One-time synthetic login code" type="password" maxlength="43" minlength="43" pattern="[A-Za-z0-9_\-]{43}" autocomplete="off" required>
-<small>実際のパスワードは入力しないでください。コードは最長 2 分間有効です。</small>
+<small>実際のパスワードは入力しないでください。{{if .Name}}このフォームは最長 5 分間有効です。{{else}}コードは最長 2 分間有効です。{{end}}</small>
 </details>
 <div class="actions"><button class="submit" type="submit" aria-label="Sign in synthetic identity">サインイン</button></div>
 </form>
-{{else}}
+{{else if eq .Page "denied"}}
+<h1>このアプリにはサインインできません</h1>
+<p>テスト ユーザーが<code>{{.Name}}</code>に割り当てられていないか、アプリの SAML 設定が終わっていません。設定を直してから、アプリからもう一度サインインしてください。</p>
+{{else if eq .Page "signed-out"}}
+<h1>サインアウトしました</h1>
+<p>このウィンドウを閉じてください。次のサインインでは、ファイルにある現在のコードを入力してください。</p>
+{{else if .SettingsURL}}
 <h1>サインインをやり直してください</h1>
 <p>この SAML 要求は使用できません。ページを再読み込みした場合や、認証の期限が切れた場合は、アプリからもう一度サインインしてください。</p>
 <p class="note">同じテナントで複数のフォームを開いた場合は、最後に開いたものを使います。{{if not .Parallel}}サインイン中の場合は先にサインアウトしてください。{{else}}ログイン数が上限に達した場合は、サインアウトするか最長 5 分待ってください。{{end}}コードの入力回数が上限に達した場合は、テスト環境を再起動します。</p>
 {{if .Application}}<div class="actions"><a class="link-button" href="{{.Application}}/">アプリに戻る</a></div>{{end}}
+{{else}}
+<h1>この要求は使用できません</h1>
+<p>要求の発行者 (Issuer) がアプリの識別子 (identifierUris) と違うか、応答の送り先が応答 URL (replyUrls) にありません。フォームの期限が切れたときや、コードを何度も間違えたときも、この画面になります。アプリの設定を確かめてから、アプリからもう一度サインインしてください。</p>
 {{end}}
 </div>
-<a class="support" target="_blank" rel="noopener noreferrer" href="{{.SettingsURL}}">{{template "settings"}}Entra の SAML 設定を確認</a>
+{{if .SettingsURL}}<a class="support" target="_blank" rel="noopener noreferrer" href="{{.SettingsURL}}">{{template "settings"}}Entra の SAML 設定を確認</a>{{end}}
 </main></div>
 {{end}}
 </body>

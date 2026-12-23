@@ -212,8 +212,7 @@ func TestMediaPackageChannelsOmitIngestAndRefuseEndpoints(t *testing.T) {
 	if tags := h.rest("mediapackage", "GET", path, nil).body["tags"].(map[string]any); len(tags) != 1 {
 		t.Fatalf("untag %v", tags)
 	}
-	for _, call := range [][2]string{{"POST", "/origin_endpoints"}, {"GET", "/origin_endpoints/x"}, {"GET", "/origin_endpoints"}, {"PUT", "/origin_endpoints/x"},
-		{"DELETE", "/origin_endpoints/x"}, {"PUT", "/channels/news/credentials"}, {"PUT", "/channels/news/configure_logs"}, {"POST", "/harvest_jobs"}} {
+	for _, call := range [][2]string{{"PUT", "/channels/news/credentials"}, {"PUT", "/channels/news/configure_logs"}, {"POST", "/harvest_jobs"}} {
 		expect(t, h.rest("mediapackage", call[0], call[1], nil), 501, "UnknownOperationException")
 	}
 	expect(t, h.rest("mediapackage", "DELETE", "/channels/news", nil), 202, "")
@@ -319,8 +318,7 @@ func TestMediaPackageVODPackagingGroupsOmitDomains(t *testing.T) {
 		t.Fatalf("tags %v", tags)
 	}
 	expect(t, h.rest("mediapackage-vod", "DELETE", path+"?tagKeys=k", nil), 204, "")
-	for _, call := range [][2]string{{"POST", "/packaging_configurations"}, {"GET", "/packaging_configurations/x"}, {"GET", "/packaging_configurations"},
-		{"DELETE", "/packaging_configurations/x"}, {"POST", "/assets"}, {"GET", "/assets/x"}, {"GET", "/assets"}, {"DELETE", "/assets/x"}, {"PUT", "/packaging_groups/vod/configure_logs"}} {
+	for _, call := range [][2]string{{"POST", "/assets"}, {"GET", "/assets/x"}, {"GET", "/assets"}, {"DELETE", "/assets/x"}, {"PUT", "/packaging_groups/vod/configure_logs"}} {
 		expect(t, h.rest("mediapackage-vod", call[0], call[1], nil), 501, "UnknownOperationException")
 	}
 	expect(t, h.rest("mediapackage-vod", "DELETE", "/packaging_groups/vod", nil), 202, "")

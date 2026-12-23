@@ -1,0 +1,1370 @@
+{
+ "components": {
+  "schemas": {
+   "AssociateVolumeRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Device": {
+      "maxLength": 32,
+      "minLength": 0,
+      "type": "string"
+     },
+     "VolumeId": {
+      "type": "string"
+     },
+     "WorkspaceInstanceId": {
+      "maxLength": 70,
+      "minLength": 15,
+      "type": "string"
+     }
+    },
+    "required": [
+     "WorkspaceInstanceId",
+     "VolumeId",
+     "Device"
+    ],
+    "type": "object"
+   },
+   "AssociateVolumeResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "BlockDeviceMappingRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "DeviceName": {
+      "maxLength": 32,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Ebs": {
+      "$ref": "#/components/schemas/EbsBlockDevice"
+     },
+     "NoDevice": {
+      "maxLength": 32,
+      "minLength": 0,
+      "type": "string"
+     },
+     "VirtualName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CapacityReservationSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "CapacityReservationPreference": {
+      "enum": [
+       "capacity-reservations-only",
+       "open",
+       "none"
+      ],
+      "type": "string"
+     },
+     "CapacityReservationTarget": {
+      "$ref": "#/components/schemas/CapacityReservationTarget"
+     }
+    },
+    "type": "object"
+   },
+   "CapacityReservationTarget": {
+    "additionalProperties": false,
+    "properties": {
+     "CapacityReservationId": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "CapacityReservationResourceGroupArn": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ConnectionTrackingSpecificationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "TcpEstablishedTimeout": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "UdpStreamTimeout": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "UdpTimeout": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "CpuOptionsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AmdSevSnp": {
+      "enum": [
+       "enabled",
+       "disabled"
+      ],
+      "type": "string"
+     },
+     "CoreCount": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "ThreadsPerCore": {
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "CreateVolumeRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AvailabilityZone": {
+      "maxLength": 64,
+      "minLength": 0,
+      "type": "string"
+     },
+     "ClientToken": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Encrypted": {
+      "type": "boolean"
+     },
+     "Iops": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "KmsKeyId": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "SizeInGB": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "SnapshotId": {
+      "type": "string"
+     },
+     "TagSpecifications": {
+      "items": {
+       "$ref": "#/components/schemas/TagSpecification"
+      },
+      "maxItems": 30,
+      "minItems": 0,
+      "type": "array"
+     },
+     "Throughput": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "VolumeType": {
+      "enum": [
+       "standard",
+       "io1",
+       "io2",
+       "gp2",
+       "sc1",
+       "st1",
+       "gp3"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "AvailabilityZone"
+    ],
+    "type": "object"
+   },
+   "CreateVolumeResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "VolumeId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CreateWorkspaceInstanceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "ClientToken": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ManagedInstance": {
+      "$ref": "#/components/schemas/ManagedInstanceRequest"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 30,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "ManagedInstance"
+    ],
+    "type": "object"
+   },
+   "CreateWorkspaceInstanceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "WorkspaceInstanceId": {
+      "maxLength": 70,
+      "minLength": 15,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CreditSpecificationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "CpuCredits": {
+      "enum": [
+       "standard",
+       "unlimited"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "DeleteVolumeRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "VolumeId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "VolumeId"
+    ],
+    "type": "object"
+   },
+   "DeleteVolumeResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DeleteWorkspaceInstanceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "WorkspaceInstanceId": {
+      "maxLength": 70,
+      "minLength": 15,
+      "type": "string"
+     }
+    },
+    "required": [
+     "WorkspaceInstanceId"
+    ],
+    "type": "object"
+   },
+   "DeleteWorkspaceInstanceResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "DisassociateVolumeRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Device": {
+      "maxLength": 32,
+      "minLength": 0,
+      "type": "string"
+     },
+     "DisassociateMode": {
+      "enum": [
+       "FORCE",
+       "NO_FORCE"
+      ],
+      "type": "string"
+     },
+     "VolumeId": {
+      "type": "string"
+     },
+     "WorkspaceInstanceId": {
+      "maxLength": 70,
+      "minLength": 15,
+      "type": "string"
+     }
+    },
+    "required": [
+     "WorkspaceInstanceId",
+     "VolumeId"
+    ],
+    "type": "object"
+   },
+   "DisassociateVolumeResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "EC2InstanceError": {
+    "additionalProperties": false,
+    "properties": {
+     "EC2ErrorCode": {
+      "type": "string"
+     },
+     "EC2ErrorMessage": {
+      "type": "string"
+     },
+     "EC2ExceptionType": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EC2ManagedInstance": {
+    "additionalProperties": false,
+    "properties": {
+     "InstanceId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EbsBlockDevice": {
+    "additionalProperties": false,
+    "properties": {
+     "Encrypted": {
+      "type": "boolean"
+     },
+     "Iops": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "KmsKeyId": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Throughput": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "VolumeSize": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "VolumeType": {
+      "enum": [
+       "standard",
+       "io1",
+       "io2",
+       "gp2",
+       "sc1",
+       "st1",
+       "gp3"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EnaSrdSpecificationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EnaSrdEnabled": {
+      "type": "boolean"
+     },
+     "EnaSrdUdpSpecification": {
+      "$ref": "#/components/schemas/EnaSrdUdpSpecificationRequest"
+     }
+    },
+    "type": "object"
+   },
+   "EnaSrdUdpSpecificationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EnaSrdUdpEnabled": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "EnclaveOptionsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Enabled": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "GetWorkspaceInstanceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "WorkspaceInstanceId": {
+      "maxLength": 70,
+      "minLength": 15,
+      "type": "string"
+     }
+    },
+    "required": [
+     "WorkspaceInstanceId"
+    ],
+    "type": "object"
+   },
+   "GetWorkspaceInstanceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "EC2InstanceErrors": {
+      "items": {
+       "$ref": "#/components/schemas/EC2InstanceError"
+      },
+      "type": "array"
+     },
+     "EC2ManagedInstance": {
+      "$ref": "#/components/schemas/EC2ManagedInstance"
+     },
+     "ProvisionState": {
+      "enum": [
+       "ALLOCATING",
+       "ALLOCATED",
+       "DEALLOCATING",
+       "DEALLOCATED",
+       "ERROR_ALLOCATING",
+       "ERROR_DEALLOCATING"
+      ],
+      "type": "string"
+     },
+     "WorkspaceInstanceErrors": {
+      "items": {
+       "$ref": "#/components/schemas/WorkspaceInstanceError"
+      },
+      "type": "array"
+     },
+     "WorkspaceInstanceId": {
+      "maxLength": 70,
+      "minLength": 15,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "HibernationOptionsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Configured": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "IamInstanceProfileSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "Arn": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "Name": {
+      "maxLength": 64,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceIpv6Address": {
+    "additionalProperties": false,
+    "properties": {
+     "Ipv6Address": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "IsPrimaryIpv6": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceMaintenanceOptionsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "AutoRecovery": {
+      "enum": [
+       "disabled",
+       "default"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceMarketOptionsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MarketType": {
+      "enum": [
+       "spot",
+       "capacity-block"
+      ],
+      "type": "string"
+     },
+     "SpotOptions": {
+      "$ref": "#/components/schemas/SpotMarketOptions"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceMetadataOptionsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "HttpEndpoint": {
+      "enum": [
+       "enabled",
+       "disabled"
+      ],
+      "type": "string"
+     },
+     "HttpProtocolIpv6": {
+      "enum": [
+       "enabled",
+       "disabled"
+      ],
+      "type": "string"
+     },
+     "HttpPutResponseHopLimit": {
+      "maximum": 64,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "HttpTokens": {
+      "enum": [
+       "optional",
+       "required"
+      ],
+      "type": "string"
+     },
+     "InstanceMetadataTags": {
+      "enum": [
+       "enabled",
+       "disabled"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceNetworkInterfaceSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "AssociateCarrierIpAddress": {
+      "type": "boolean"
+     },
+     "AssociatePublicIpAddress": {
+      "type": "boolean"
+     },
+     "ConnectionTrackingSpecification": {
+      "$ref": "#/components/schemas/ConnectionTrackingSpecificationRequest"
+     },
+     "Description": {
+      "maxLength": 1000,
+      "minLength": 0,
+      "type": "string"
+     },
+     "DeviceIndex": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "EnaSrdSpecification": {
+      "$ref": "#/components/schemas/EnaSrdSpecificationRequest"
+     },
+     "Groups": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "InterfaceType": {
+      "enum": [
+       "interface",
+       "efa",
+       "efa-only"
+      ],
+      "type": "string"
+     },
+     "Ipv4PrefixCount": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Ipv4Prefixes": {
+      "items": {
+       "$ref": "#/components/schemas/Ipv4PrefixSpecificationRequest"
+      },
+      "type": "array"
+     },
+     "Ipv6AddressCount": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Ipv6Addresses": {
+      "items": {
+       "$ref": "#/components/schemas/InstanceIpv6Address"
+      },
+      "type": "array"
+     },
+     "Ipv6PrefixCount": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Ipv6Prefixes": {
+      "items": {
+       "$ref": "#/components/schemas/Ipv6PrefixSpecificationRequest"
+      },
+      "type": "array"
+     },
+     "NetworkCardIndex": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "NetworkInterfaceId": {
+      "type": "string"
+     },
+     "PrimaryIpv6": {
+      "type": "boolean"
+     },
+     "PrivateIpAddress": {
+      "type": "string"
+     },
+     "PrivateIpAddresses": {
+      "items": {
+       "$ref": "#/components/schemas/PrivateIpAddressSpecification"
+      },
+      "type": "array"
+     },
+     "SecondaryPrivateIpAddressCount": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "SubnetId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "InstanceNetworkPerformanceOptionsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "BandwidthWeighting": {
+      "enum": [
+       "default",
+       "vpc-1",
+       "ebs-1"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Ipv4PrefixSpecificationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Ipv4Prefix": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Ipv6PrefixSpecificationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Ipv6Prefix": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LicenseConfigurationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "LicenseConfigurationArn": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListRegionsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 25,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ListRegionsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Regions": {
+      "items": {
+       "$ref": "#/components/schemas/Region"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "Regions"
+    ],
+    "type": "object"
+   },
+   "ListTagsForResourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "WorkspaceInstanceId": {
+      "maxLength": 70,
+      "minLength": 15,
+      "type": "string"
+     }
+    },
+    "required": [
+     "WorkspaceInstanceId"
+    ],
+    "type": "object"
+   },
+   "ListTagsForResourceResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 30,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListWorkspaceInstancesRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "MaxResults": {
+      "maximum": 25,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ProvisionStates": {
+      "items": {
+       "enum": [
+        "ALLOCATING",
+        "ALLOCATED",
+        "DEALLOCATING",
+        "DEALLOCATED",
+        "ERROR_ALLOCATING",
+        "ERROR_DEALLOCATING"
+       ],
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "ListWorkspaceInstancesResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "NextToken": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+     },
+     "WorkspaceInstances": {
+      "items": {
+       "$ref": "#/components/schemas/WorkspaceInstance"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "WorkspaceInstances"
+    ],
+    "type": "object"
+   },
+   "ManagedInstanceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "BlockDeviceMappings": {
+      "items": {
+       "$ref": "#/components/schemas/BlockDeviceMappingRequest"
+      },
+      "type": "array"
+     },
+     "CapacityReservationSpecification": {
+      "$ref": "#/components/schemas/CapacityReservationSpecification"
+     },
+     "CpuOptions": {
+      "$ref": "#/components/schemas/CpuOptionsRequest"
+     },
+     "CreditSpecification": {
+      "$ref": "#/components/schemas/CreditSpecificationRequest"
+     },
+     "DisableApiStop": {
+      "type": "boolean"
+     },
+     "EbsOptimized": {
+      "type": "boolean"
+     },
+     "EnablePrimaryIpv6": {
+      "type": "boolean"
+     },
+     "EnclaveOptions": {
+      "$ref": "#/components/schemas/EnclaveOptionsRequest"
+     },
+     "HibernationOptions": {
+      "$ref": "#/components/schemas/HibernationOptionsRequest"
+     },
+     "IamInstanceProfile": {
+      "$ref": "#/components/schemas/IamInstanceProfileSpecification"
+     },
+     "ImageId": {
+      "type": "string"
+     },
+     "InstanceMarketOptions": {
+      "$ref": "#/components/schemas/InstanceMarketOptionsRequest"
+     },
+     "InstanceType": {
+      "type": "string"
+     },
+     "Ipv6AddressCount": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Ipv6Addresses": {
+      "items": {
+       "$ref": "#/components/schemas/InstanceIpv6Address"
+      },
+      "type": "array"
+     },
+     "KernelId": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "KeyName": {
+      "maxLength": 64,
+      "minLength": 0,
+      "type": "string"
+     },
+     "LicenseSpecifications": {
+      "items": {
+       "$ref": "#/components/schemas/LicenseConfigurationRequest"
+      },
+      "type": "array"
+     },
+     "MaintenanceOptions": {
+      "$ref": "#/components/schemas/InstanceMaintenanceOptionsRequest"
+     },
+     "MetadataOptions": {
+      "$ref": "#/components/schemas/InstanceMetadataOptionsRequest"
+     },
+     "Monitoring": {
+      "$ref": "#/components/schemas/RunInstancesMonitoringEnabled"
+     },
+     "NetworkInterfaces": {
+      "items": {
+       "$ref": "#/components/schemas/InstanceNetworkInterfaceSpecification"
+      },
+      "type": "array"
+     },
+     "NetworkPerformanceOptions": {
+      "$ref": "#/components/schemas/InstanceNetworkPerformanceOptionsRequest"
+     },
+     "Placement": {
+      "$ref": "#/components/schemas/Placement"
+     },
+     "PrivateDnsNameOptions": {
+      "$ref": "#/components/schemas/PrivateDnsNameOptionsRequest"
+     },
+     "PrivateIpAddress": {
+      "type": "string"
+     },
+     "RamdiskId": {
+      "maxLength": 128,
+      "minLength": 0,
+      "type": "string"
+     },
+     "SecurityGroupIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "SecurityGroups": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "SubnetId": {
+      "type": "string"
+     },
+     "TagSpecifications": {
+      "items": {
+       "$ref": "#/components/schemas/TagSpecification"
+      },
+      "maxItems": 30,
+      "minItems": 0,
+      "type": "array"
+     },
+     "UserData": {
+      "maxLength": 16000,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Placement": {
+    "additionalProperties": false,
+    "properties": {
+     "Affinity": {
+      "maxLength": 64,
+      "minLength": 0,
+      "type": "string"
+     },
+     "AvailabilityZone": {
+      "type": "string"
+     },
+     "GroupId": {
+      "type": "string"
+     },
+     "GroupName": {
+      "maxLength": 64,
+      "minLength": 0,
+      "type": "string"
+     },
+     "HostId": {
+      "type": "string"
+     },
+     "HostResourceGroupArn": {
+      "maxLength": 2048,
+      "minLength": 0,
+      "type": "string"
+     },
+     "PartitionNumber": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "Tenancy": {
+      "enum": [
+       "default",
+       "dedicated",
+       "host"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PrivateDnsNameOptionsRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "EnableResourceNameDnsAAAARecord": {
+      "type": "boolean"
+     },
+     "EnableResourceNameDnsARecord": {
+      "type": "boolean"
+     },
+     "HostnameType": {
+      "enum": [
+       "ip-name",
+       "resource-name"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PrivateIpAddressSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "Primary": {
+      "type": "boolean"
+     },
+     "PrivateIpAddress": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Region": {
+    "additionalProperties": false,
+    "properties": {
+     "RegionName": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RunInstancesMonitoringEnabled": {
+    "additionalProperties": false,
+    "properties": {
+     "Enabled": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "SpotMarketOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "BlockDurationMinutes": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "InstanceInterruptionBehavior": {
+      "enum": [
+       "hibernate",
+       "stop"
+      ],
+      "type": "string"
+     },
+     "MaxPrice": {
+      "maxLength": 64,
+      "minLength": 0,
+      "type": "string"
+     },
+     "SpotInstanceType": {
+      "enum": [
+       "one-time",
+       "persistent"
+      ],
+      "type": "string"
+     },
+     "ValidUntilUtc": {
+      "description": "Epoch seconds in JSON protocols",
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "Tag": {
+    "additionalProperties": false,
+    "properties": {
+     "Key": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "Value": {
+      "maxLength": 256,
+      "minLength": 0,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TagResourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 30,
+      "minItems": 0,
+      "type": "array"
+     },
+     "WorkspaceInstanceId": {
+      "maxLength": 70,
+      "minLength": 15,
+      "type": "string"
+     }
+    },
+    "required": [
+     "WorkspaceInstanceId",
+     "Tags"
+    ],
+    "type": "object"
+   },
+   "TagResourceResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "TagSpecification": {
+    "additionalProperties": false,
+    "properties": {
+     "ResourceType": {
+      "enum": [
+       "instance",
+       "volume",
+       "spot-instances-request",
+       "network-interface"
+      ],
+      "type": "string"
+     },
+     "Tags": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "maxItems": 30,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "UntagResourceRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "TagKeys": {
+      "items": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 30,
+      "minItems": 1,
+      "type": "array"
+     },
+     "WorkspaceInstanceId": {
+      "maxLength": 70,
+      "minLength": 15,
+      "type": "string"
+     }
+    },
+    "required": [
+     "WorkspaceInstanceId",
+     "TagKeys"
+    ],
+    "type": "object"
+   },
+   "UntagResourceResponse": {
+    "additionalProperties": false,
+    "properties": {},
+    "type": "object"
+   },
+   "WorkspaceInstance": {
+    "additionalProperties": false,
+    "properties": {
+     "EC2ManagedInstance": {
+      "$ref": "#/components/schemas/EC2ManagedInstance"
+     },
+     "ProvisionState": {
+      "enum": [
+       "ALLOCATING",
+       "ALLOCATED",
+       "DEALLOCATING",
+       "DEALLOCATED",
+       "ERROR_ALLOCATING",
+       "ERROR_DEALLOCATING"
+      ],
+      "type": "string"
+     },
+     "WorkspaceInstanceId": {
+      "maxLength": 70,
+      "minLength": 15,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "WorkspaceInstanceError": {
+    "additionalProperties": false,
+    "properties": {
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "Bounded simulator subset of the official Amazon Workspaces Instances API (2022-07-26). Every other official operation returns HTTP 501 UnknownOperationException. WorkSpace Instances are control-plane records: no EC2 instance is launched, so EC2ManagedInstance, WorkspaceInstanceErrors and EC2InstanceErrors are never reported and the ERROR_ALLOCATING and ERROR_DEALLOCATING states never occur. CreateWorkspaceInstance takes ClientToken, Tags and an empty ManagedInstance; every ManagedInstance member (image, instance type, network, storage, placement and the rest) is refused with ValidationException, because none of them would take effect. A new instance is ALLOCATING for 3 seconds and then ALLOCATED; DeleteWorkspaceInstance makes it DEALLOCATING for 3 seconds and then DEALLOCATED (the durations are simulator choices, evaluated on read against the engine clock). A DEALLOCATED instance can be read for 1 hour and at most 1,000 are kept per Region, the oldest forgotten first (simulator choices); after that it is ResourceNotFoundException. Deleting a DEALLOCATING or DEALLOCATED instance is ConflictException, a simulator choice. Quotas from the Amazon WorkSpaces Instances endpoints and quotas page: 1,000 WorkSpaces Core Managed Instances per Region (ALLOCATING, ALLOCATED and DEALLOCATING instances count) and 700 instances in the ALLOCATING state, refused with ServiceQuotaExceededException (HTTP 402). The quotas are not raised. QuotaCode carries the quota's name, because the page gives no quota code; ServiceCode is workspaces-instances. Volumes are records with an Availability Zone, which must be the request's Region followed by one letter (a simulator rule); no EBS volume is created, so SizeInGB, VolumeType, Iops, Throughput, Encrypted, KmsKeyId, SnapshotId and TagSpecifications are refused with ValidationException. At most 1,000 volumes per Region (a simulator choice; no quota is documented), refused with ServiceQuotaExceededException. The API has no operation that reads a volume. AssociateVolume needs an ALLOCATED instance, a volume of the Region that is not associated and a device the instance does not use; DisassociateVolume needs the volume to be associated with that instance (and with Device, if given); otherwise ConflictException. The Availability Zone of a volume is not compared with the instance, which has none. DisassociateMode NO_FORCE is accepted and FORCE is refused with ValidationException. DeleteVolume refuses an associated volume with ConflictException; DeleteWorkspaceInstance disassociates its volumes, which stay. ClientToken of CreateWorkspaceInstance and CreateVolume is remembered for 24 hours of the engine clock (a simulator choice; the same lifetime governs the replay and the removal of the token): the same token with the same request answers the first resource again and changes nothing, and with a different request answers ConflictException. Errors carry the members the model requires: ValidationException has Reason (FIELD_VALIDATION_FAILED for input) and no FieldList; ResourceNotFoundException and ConflictException have ResourceId and ResourceType (WorkspaceInstance, Volume or ClientToken, values the simulator chose). The model carries no HTTP status, so the statuses come from the API reference's Errors sections: 400, 403, 404, 409, 402 and 500. IAM follows the service authorization reference: CreateWorkspaceInstance, CreateVolume, ListWorkspaceInstances and ListRegions on *, with workspaces-instances:TagResource on the new instance ARN arn:aws:workspaces-instances:region:account:workspaceinstance/id when Tags are given; DeleteVolume on the EC2 volume ARN arn:aws:ec2:region:account:volume/id; every other operation on the instance ARN. Authorization comes before anything is read, so a denied caller learns nothing about whether an instance or volume exists. Tags: at most 30 per instance (the model's TagList), keys given once and without the aws: prefix AWS reserves (any letter case, refused with ValidationException). ListWorkspaceInstances lists in creation order and filters by ProvisionStates; ListRegions lists the 20 Regions of the endpoints page in its order. Both return 25 entries when MaxResults is omitted (a simulator choice: the model's maximum); a NextToken is bound to the operation, Region, caller and filter, does not expire, and an altered one is ValidationException. ListInstanceTypes returns UnknownOperationException with HTTP 501: no AWS page lists the instance types WorkSpaces Instances supports.",
+  "title": "Amazon WorkSpaces Instances (WorkSpaces Core Managed Instances) (simulator catalog)",
+  "version": "2022-07-26"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/": {
+   "post": {
+    "description": "Choose the X-Amz-Target of one implemented operation. Request and response members follow the linked official input/output schemas.",
+    "operationId": "workspaces-instancesJSONOperation",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Amz-Target",
+      "required": true,
+      "schema": {
+       "enum": [
+        "EUCMIFrontendAPIService.AssociateVolume",
+        "EUCMIFrontendAPIService.CreateVolume",
+        "EUCMIFrontendAPIService.CreateWorkspaceInstance",
+        "EUCMIFrontendAPIService.DeleteVolume",
+        "EUCMIFrontendAPIService.DeleteWorkspaceInstance",
+        "EUCMIFrontendAPIService.DisassociateVolume",
+        "EUCMIFrontendAPIService.GetWorkspaceInstance",
+        "EUCMIFrontendAPIService.ListRegions",
+        "EUCMIFrontendAPIService.ListTagsForResource",
+        "EUCMIFrontendAPIService.ListWorkspaceInstances",
+        "EUCMIFrontendAPIService.TagResource",
+        "EUCMIFrontendAPIService.UntagResource"
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-amz-json-1.0": {
+       "examples": {
+        "AssociateVolume": {
+         "summary": "X-Amz-Target: EUCMIFrontendAPIService.AssociateVolume",
+         "value": {}
+        },
+        "CreateVolume": {
+         "summary": "X-Amz-Target: EUCMIFrontendAPIService.CreateVolume",
+         "value": {}
+        },
+        "CreateWorkspaceInstance": {
+         "summary": "X-Amz-Target: EUCMIFrontendAPIService.CreateWorkspaceInstance",
+         "value": {}
+        },
+        "DeleteVolume": {
+         "summary": "X-Amz-Target: EUCMIFrontendAPIService.DeleteVolume",
+         "value": {}
+        },
+        "DeleteWorkspaceInstance": {
+         "summary": "X-Amz-Target: EUCMIFrontendAPIService.DeleteWorkspaceInstance",
+         "value": {}
+        },
+        "DisassociateVolume": {
+         "summary": "X-Amz-Target: EUCMIFrontendAPIService.DisassociateVolume",
+         "value": {}
+        },
+        "GetWorkspaceInstance": {
+         "summary": "X-Amz-Target: EUCMIFrontendAPIService.GetWorkspaceInstance",
+         "value": {}
+        },
+        "ListRegions": {
+         "summary": "X-Amz-Target: EUCMIFrontendAPIService.ListRegions",
+         "value": {}
+        },
+        "ListTagsForResource": {
+         "summary": "X-Amz-Target: EUCMIFrontendAPIService.ListTagsForResource",
+         "value": {}
+        },
+        "ListWorkspaceInstances": {
+         "summary": "X-Amz-Target: EUCMIFrontendAPIService.ListWorkspaceInstances",
+         "value": {}
+        },
+        "TagResource": {
+         "summary": "X-Amz-Target: EUCMIFrontendAPIService.TagResource",
+         "value": {}
+        },
+        "UntagResource": {
+         "summary": "X-Amz-Target: EUCMIFrontendAPIService.UntagResource",
+         "value": {}
+        }
+       },
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-amz-json-1.0": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception in __type."
+     },
+     "402": {
+      "description": "ServiceQuotaExceededException in __type, with the status the API reference gives it."
+     },
+     "403": {
+      "description": "AccessDeniedException from local identity policy evaluation."
+     },
+     "404": {
+      "description": "ResourceNotFoundException in __type, with the status the API reference gives it."
+     },
+     "409": {
+      "description": "ConflictException in __type, with the status the API reference gives it."
+     },
+     "501": {
+      "description": "Official operation not implemented by the simulator."
+     }
+    },
+    "summary": "Amazon WorkSpaces Instances (WorkSpaces Core Managed Instances) JSON 1.0 operations",
+    "tags": [
+     "Amazon WorkSpaces Instances (WorkSpaces Core Managed Instances)"
+    ]
+   }
+  }
+ },
+ "servers": [
+  {
+   "description": "This simulator only",
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "description": "Bounded simulator subset of the official Amazon Workspaces Instances API (2022-07-26). Every other official operation returns HTTP 501 UnknownOperationException. WorkSpace Instances are control-plane records: no EC2 instance is launched, so EC2ManagedInstance, WorkspaceInstanceErrors and EC2InstanceErrors are never reported and the ERROR_ALLOCATING and ERROR_DEALLOCATING states never occur. CreateWorkspaceInstance takes ClientToken, Tags and an empty ManagedInstance; every ManagedInstance member (image, instance type, network, storage, placement and the rest) is refused with ValidationException, because none of them would take effect. A new instance is ALLOCATING for 3 seconds and then ALLOCATED; DeleteWorkspaceInstance makes it DEALLOCATING for 3 seconds and then DEALLOCATED (the durations are simulator choices, evaluated on read against the engine clock). A DEALLOCATED instance can be read for 1 hour and at most 1,000 are kept per Region, the oldest forgotten first (simulator choices); after that it is ResourceNotFoundException. Deleting a DEALLOCATING or DEALLOCATED instance is ConflictException, a simulator choice. Quotas from the Amazon WorkSpaces Instances endpoints and quotas page: 1,000 WorkSpaces Core Managed Instances per Region (ALLOCATING, ALLOCATED and DEALLOCATING instances count) and 700 instances in the ALLOCATING state, refused with ServiceQuotaExceededException (HTTP 402). The quotas are not raised. QuotaCode carries the quota's name, because the page gives no quota code; ServiceCode is workspaces-instances. Volumes are records with an Availability Zone, which must be the request's Region followed by one letter (a simulator rule); no EBS volume is created, so SizeInGB, VolumeType, Iops, Throughput, Encrypted, KmsKeyId, SnapshotId and TagSpecifications are refused with ValidationException. At most 1,000 volumes per Region (a simulator choice; no quota is documented), refused with ServiceQuotaExceededException. The API has no operation that reads a volume. AssociateVolume needs an ALLOCATED instance, a volume of the Region that is not associated and a device the instance does not use; DisassociateVolume needs the volume to be associated with that instance (and with Device, if given); otherwise ConflictException. The Availability Zone of a volume is not compared with the instance, which has none. DisassociateMode NO_FORCE is accepted and FORCE is refused with ValidationException. DeleteVolume refuses an associated volume with ConflictException; DeleteWorkspaceInstance disassociates its volumes, which stay. ClientToken of CreateWorkspaceInstance and CreateVolume is remembered for 24 hours of the engine clock (a simulator choice; the same lifetime governs the replay and the removal of the token): the same token with the same request answers the first resource again and changes nothing, and with a different request answers ConflictException. Errors carry the members the model requires: ValidationException has Reason (FIELD_VALIDATION_FAILED for input) and no FieldList; ResourceNotFoundException and ConflictException have ResourceId and ResourceType (WorkspaceInstance, Volume or ClientToken, values the simulator chose). The model carries no HTTP status, so the statuses come from the API reference's Errors sections: 400, 403, 404, 409, 402 and 500. IAM follows the service authorization reference: CreateWorkspaceInstance, CreateVolume, ListWorkspaceInstances and ListRegions on *, with workspaces-instances:TagResource on the new instance ARN arn:aws:workspaces-instances:region:account:workspaceinstance/id when Tags are given; DeleteVolume on the EC2 volume ARN arn:aws:ec2:region:account:volume/id; every other operation on the instance ARN. Authorization comes before anything is read, so a denied caller learns nothing about whether an instance or volume exists. Tags: at most 30 per instance (the model's TagList), keys given once and without the aws: prefix AWS reserves (any letter case, refused with ValidationException). ListWorkspaceInstances lists in creation order and filters by ProvisionStates; ListRegions lists the 20 Regions of the endpoints page in its order. Both return 25 entries when MaxResults is omitted (a simulator choice: the model's maximum); a NextToken is bound to the operation, Region, caller and filter, does not expire, and an altered one is ValidationException. ListInstanceTypes returns UnknownOperationException with HTTP 501: no AWS page lists the instance types WorkSpaces Instances supports.",
+   "name": "Amazon WorkSpaces Instances (WorkSpaces Core Managed Instances)"
+  }
+ ],
+ "x-simulator-source": {
+  "package": "botocore",
+  "version": "1.41.6",
+  "file": "botocore/data/workspaces-instances/2022-07-26/service-2.json",
+  "sha256": "7691586a66d175703d4361356c8500525cb2cd994a285e470e17290cc680bec2",
+  "license": "Apache-2.0"
+ }
+}

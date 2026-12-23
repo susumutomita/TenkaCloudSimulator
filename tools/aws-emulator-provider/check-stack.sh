@@ -163,3 +163,35 @@ jq -e 'any(.StackEvents[]; .LogicalResourceId=="Receipt" and .ResourceStatus=="C
 jq -e 'any(.StackEvents[]; .ResourceStatus=="CREATE_FAILED"
   and (.ResourceStatusReason|contains("ServiceTimeout")))' excessive-events.json >/dev/null
 echo "Default callback wait, explicit timeout and out-of-range rejection passed"
+
+# A generated shell block should run in one build session and preserve its status.
+builder=$(sdk_call iam create-role --role-name ScalarBuildRunner \
+  --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"codebuild.amazonaws.com"},"Action":"sts:AssumeRole"}]}' \
+  --query Role.Arn --output text)
+for scenario in success failure; do
+  if [[ "$scenario" == success ]]; then
+    script=$'version: 0.2\nenv:\n  exported-variables: [CHECKED]\nphases:\n  build:\n    commands: |\n      export CHECKED=good\n      test "$CHECKED" = good'
+    expected=SUCCEEDED
+  else
+    script=$'version: 0.2\nphases:\n  build:\n    commands: |\n      echo started\n      exit 7'
+    expected=FAILED
+  fi
+  name="scalar-$scenario"
+  sdk_call codebuild create-project --name "$name" \
+    --source "$(jq -cn --arg script "$script" '{type:"NO_SOURCE",buildspec:$script}')" \
+    --artifacts type=NO_ARTIFACTS \
+    --environment type=LINUX_CONTAINER,image=aws/codebuild/standard:7.0,computeType=BUILD_GENERAL1_SMALL \
+    --service-role "$builder" >/dev/null
+  id=$(sdk_call codebuild start-build --project-name "$name" --query build.id --output text)
+  for _ in {1..30}; do
+    sdk_call codebuild batch-get-builds --ids "$id" >scalar-result.json
+    status=$(jq -er '.builds[0].buildStatus' scalar-result.json)
+    [[ "$status" == IN_PROGRESS ]] || break
+    sleep 2
+  done
+  [[ "$status" == "$expected" ]] || { echo "Scalar build $scenario: expected $expected, got $status" >&2; exit 1; }
+  if [[ "$scenario" == success ]]; then
+    jq -e 'any(.builds[0].exportedEnvironmentVariables[]?; .name=="CHECKED" and .value=="good")' scalar-result.json >/dev/null
+  fi
+done
+echo "CodeBuild scalar shell block: exported value and later failure verified"

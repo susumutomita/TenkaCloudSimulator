@@ -85,50 +85,59 @@ func b2biPartnershipCapabilities(input map[string]any) error {
 	return nil
 }
 
-// qBusiness serves Amazon Q Business applications, indexes, retrievers as
-// stored records. No document is indexed,
-// no question is answered and no web experience exists.
+// qBusiness serves Amazon Q Business applications, indexes and retrievers,
+// inline text documents indexed into native indexes, and passage retrieval
+// through native retrievers. No question is answered and no web experience
+// exists.
 var qBusiness = &Service{
 	Model: "qbusiness", Title: "Amazon Q Business", IAMPrefix: "qbusiness", Issues: []int{84},
 	Resources: []*Resource{
-		{Kind: "application", Shape: "GetApplicationResponse", Summary: "Application", ID: "uuid", Limit: 20,
-			ARN: "arn:{partition}:qbusiness:{region}:{account}:application/{id}", ARNMember: "applicationArn", IDMember: "applicationId", Cascade: true,
-			Generate: map[string]any{"createdAt": "$now", "updatedAt": "$now", "status": "CREATING"}},
+		{Kind: "application", Shape: "GetApplicationResponse", Summary: "Application", ID: "uuid", Limit: 50,
+			ARN: "arn:{partition}:qbusiness:{region}:{account}:application/{id}", ARNMember: "applicationArn", IDMember: "applicationId", Cascade: true, ProjectResponse: qbStatus,
+			Generate: map[string]any{"createdAt": "$now", "updatedAt": "$now", "status": "ACTIVE"}},
 		{Kind: "index", Shape: "GetIndexResponse", Summary: "Index", ID: "uuid", Limit: 5, Parent: "application", ParentMember: "applicationId",
-			ARN: "arn:{partition}:qbusiness:{region}:{account}:application/{parent}/index/{id}", ARNMember: "indexArn", IDMember: "indexId",
-			Generate: map[string]any{"createdAt": "$now", "updatedAt": "$now", "status": "CREATING", "type": "ENTERPRISE"}},
+			ARN: "arn:{partition}:qbusiness:{region}:{account}:application/{parent}/index/{id}", ARNMember: "indexArn", IDMember: "indexId", ProjectResponse: qbStatus,
+			Generate: map[string]any{"createdAt": "$now", "updatedAt": "$now", "status": "ACTIVE", "type": "ENTERPRISE"}},
 		{Kind: "retriever", Shape: "GetRetrieverResponse", Summary: "Retriever", ID: "uuid", Limit: 5, Parent: "application", ParentMember: "applicationId",
 			ARN: "arn:{partition}:qbusiness:{region}:{account}:application/{parent}/retriever/{id}", ARNMember: "retrieverArn", IDMember: "retrieverId",
 			Generate: map[string]any{"createdAt": "$now", "updatedAt": "$now", "status": "ACTIVE"}},
 	},
 	Ops: []Op{
 		{Name: "CreateApplication", Kind: Create, Resource: "application", Check: qBusinessApplication},
-		{Name: "GetApplication", Kind: Read, Resource: "application", Lookup: "applicationId"},
+		{Name: "GetApplication", Kind: Read, Resource: "application", Lookup: "applicationId", Handle: qbGetApplication, Described: true},
 		{Name: "ListApplications", Kind: List, Resource: "application"},
 		{Name: "UpdateApplication", Kind: Update, Resource: "application", Lookup: "applicationId", Touch: []string{"updatedAt"},
 			Fields: []string{"displayName", "description", "roleArn", "attachmentsConfiguration", "qAppsConfiguration", "personalizationConfiguration", "autoSubscriptionConfiguration"}},
 		{Name: "DeleteApplication", Kind: Delete, Resource: "application", Lookup: "applicationId"},
 		{Name: "CreateIndex", Kind: Create, Resource: "index", Parent: "applicationId"},
-		{Name: "GetIndex", Kind: Read, Resource: "index", Parent: "applicationId", Lookup: "indexId"},
+		{Name: "GetIndex", Kind: Read, Resource: "index", Parent: "applicationId", AuthorizeChain: true, Lookup: "indexId", Handle: qbGetIndex, Described: true},
 		{Name: "ListIndices", Kind: List, Resource: "index", Parent: "applicationId"},
-		{Name: "UpdateIndex", Kind: Update, Resource: "index", Parent: "applicationId", Lookup: "indexId", Touch: []string{"updatedAt"},
+		{Name: "UpdateIndex", Kind: Update, Resource: "index", Parent: "applicationId", AuthorizeChain: true, Lookup: "indexId", Touch: []string{"updatedAt"},
 			Fields: []string{"displayName", "description", "capacityConfiguration", "documentAttributeConfigurations"}},
-		{Name: "DeleteIndex", Kind: Delete, Resource: "index", Parent: "applicationId", Lookup: "indexId"},
+		{Name: "DeleteIndex", Kind: Delete, Resource: "index", Parent: "applicationId", AuthorizeChain: true, Lookup: "indexId"},
 		{Name: "CreateRetriever", Kind: Create, Resource: "retriever", Parent: "applicationId", Check: qBusinessRetriever},
-		{Name: "GetRetriever", Kind: Read, Resource: "retriever", Parent: "applicationId", Lookup: "retrieverId"},
+		{Name: "GetRetriever", Kind: Read, Resource: "retriever", Parent: "applicationId", AuthorizeChain: true, Lookup: "retrieverId"},
 		{Name: "ListRetrievers", Kind: List, Resource: "retriever", Parent: "applicationId"},
-		{Name: "UpdateRetriever", Kind: Update, Resource: "retriever", Parent: "applicationId", Lookup: "retrieverId", Merged: qBusinessUpdateRetriever, Touch: []string{"updatedAt"},
+		{Name: "UpdateRetriever", Kind: Update, Resource: "retriever", Parent: "applicationId", AuthorizeChain: true, Lookup: "retrieverId", Merged: qBusinessUpdateRetriever, Touch: []string{"updatedAt"},
 			Fields: []string{"configuration", "displayName", "roleArn"}},
-		{Name: "DeleteRetriever", Kind: Delete, Resource: "retriever", Parent: "applicationId", Lookup: "retrieverId"},
+		{Name: "DeleteRetriever", Kind: Delete, Resource: "retriever", Parent: "applicationId", AuthorizeChain: true, Lookup: "retrieverId"},
+		{Name: "BatchPutDocument", Kind: Native, Handle: qbBatchPutDocument},
+		{Name: "BatchDeleteDocument", Kind: Native, Handle: qbBatchDeleteDocument},
+		{Name: "ListDocuments", Kind: Native, Handle: qbListDocuments},
+		{Name: "SearchRelevantContent", Kind: Native, Handle: qbSearchRelevantContent},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceARN"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceARN"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceARN"},
 	},
 	Bounds: []string{
-		"Applications, indexes and retrievers are stored records: no index is built, no document is stored or searched, no question is answered and no web experience exists. Documents, data sources and sync jobs, plugins, web experiences, subscriptions, users and groups, conversations, Chat and ChatSync, SearchRelevantContent, data accessors, chat response configurations, chat controls (a stored record per application, which this engine cannot attach to its application) and the access policy operations return UnknownOperationException with HTTP 501.",
-		"Applications must use identityType ANONYMOUS, because the other identity types need an IAM Identity Center instance, an OIDC or SAML provider or Amazon QuickSight, none of which exists; identityType is required here although the official shape makes it optional, and identityCenterInstanceArn, iamIdentityProviderArn, clientIdsForOIDC and quickSightConfiguration are refused. Applications and indexes stay in status CREATING, as the other provisioned records of this catalog do, and a retriever is stored as ACTIVE because there is nothing to provision for it. No service-linked role is created when roleArn is omitted.",
-		"Indexes default to type ENTERPRISE and store their capacity configuration without limiting anything; they report no index statistics. A retriever's type must match its configuration (NATIVE_INDEX needs nativeIndexConfiguration, KENDRA_INDEX needs kendraIndexConfiguration), and the index IDs, role ARNs, KMS key and S3 locations they name are stored without being resolved. Deleting an application deletes its indexes and retrievers, a cascade the official operation does not document. Resource counts per Region (20 applications, 5 indexes and 5 retrievers per application) are simulator limits.",
-		"Tags apply to applications, indexes and retrievers by ARN (arn:aws:qbusiness:region:account:application/id, application/id/index/id and application/id/retriever/id). clientToken replays the original resource for identical input.",
+		"Applications, indexes and retrievers are stored records with nothing provisioned behind them, and both applications and indexes are ACTIVE when created; rows stored by the earlier catalog release in status CREATING are reported ACTIVE. Documents are ingested and retrieved natively: BatchPutDocument, BatchDeleteDocument, ListDocuments and SearchRelevantContent. Conversations (Chat, ChatSync, ListConversations, ListMessages, DeleteConversation, DeleteAttachment, ListAttachments, GetMedia, PutFeedback) return UnknownOperationException with HTTP 501, because answering a question needs a text generation model, which this service does not have, and conversation history would store prompts and responses; AWS also documents that chat history is not available for anonymous application environments. GetDocumentContent, CheckDocumentAccess, data sources and sync jobs, plugins, web experiences, subscriptions, users and groups, data accessors, chat response configurations, chat controls and the access policy operations return UnknownOperationException with HTTP 501 as well.",
+		"BatchPutDocument indexes each document synchronously and completely, or refuses the whole batch with ValidationException and stores nothing; failedDocuments is therefore always empty. A document must carry content.blob with contentType PLAIN_TEXT, MD, CSV or JSON, holding UTF-8 text without control characters other than tab, line feed and carriage return (a leading byte-order mark is dropped); the text is indexed as given, so Markdown, CSV and JSON syntax are not interpreted. Refused with ValidationException: content.s3, roleArn, dataSourceSyncId, accessConfiguration (anonymous applications ingest documents without access control lists), documentEnrichmentConfiguration, mediaExtractionConfiguration, any other contentType, a missing content or contentType, a document id repeated in one batch, an attribute name repeated in one document, control characters in a title or string attribute value, a dateValue outside the years 0001 to 9999 in UTC, and a _source_uri attribute that is not a stringValue matching the official Url pattern ((https?|ftp|file)://...). dateValue is kept to the millisecond. Putting an existing document id replaces the document and reports it UPDATED with its original createdAt. An index holds at most 1000 documents, a simulator limit (the Amazon Q Business quotas page states no document count per index); a batch that would exceed it is refused with ServiceQuotaExceededException (HTTP 402) and writes nothing. Requests are bounded by the catalog's 256 KiB request body. The index's documentAttributeConfigurations are stored and never consulted.",
+		"BatchDeleteDocument removes documents synchronously, although AWS describes it as asynchronous, and reports each document id that is not in the index in failedDocuments with errorCode ResourceNotFound (a simulator choice); dataSourceSyncId is refused. ListDocuments lists documents in the order they were first added, with status INDEXED or UPDATED; a dataSourceIds filter matches nothing, because documents added with BatchPutDocument belong to no data source. GetIndex reports indexStatistics.textDocumentStatistics: the number of documents and the UTF-8 bytes of their stored text. Deleting an index, or an application with its indexes, deletes their documents.",
+		"SearchRelevantContent searches the index named by a NATIVE_INDEX retriever of the application; a KENDRA_INDEX retriever is refused with ValidationException because no Amazon Kendra index is reachable, and a retriever whose index no longer exists answers ResourceNotFoundException. Each document is split into passages at blank lines, and longer paragraphs at whitespace into passages of at most 1000 characters. Words are lowercased runs of letters and digits, without stemming or stop words. Passages of the documents that match attributeFilter are ranked with BM25 (k1 1.2, b 0.75) over those passages, ties keep document creation order and passage order, and a passage that contains no query word is not returned. Each result carries the passage as content, documentId, documentTitle and documentAttributes as stored, documentUri from the _source_uri attribute, and scoreConfidence NOT_AVAILABLE. This retrieval is the simulator's own; it does not reproduce Amazon Q Business relevance. attributeFilter nodes must set exactly one operator; equalsTo compares any value type, containsAll and containsAny need stringListValue, and greaterThan, greaterThanOrEquals, lessThan and lessThanOrEquals need longValue or dateValue, as the official documentation lists; a document attribute of another type, or a missing attribute, does not match.",
+		"Pages: ListDocuments returns 100 documents and SearchRelevantContent 10 passages when maxResults is omitted, simulator defaults (the pinned model documents none). A nextToken belongs to the index (ListDocuments) or to the same retriever, query, filter and unchanged document set (SearchRelevantContent); any other token, or a search token after the index changed, is refused with ValidationException. IAM: BatchPutDocument, BatchDeleteDocument, ListDocuments and GetIndex are authorized on the application ARN and then on the index ARN, as the service authorization reference lists both resource types, and SearchRelevantContent on the application ARN; UpdateIndex, DeleteIndex, GetRetriever, UpdateRetriever and DeleteRetriever are also authorized on the application ARN before their own. Authorization precedes every lookup, so a denied caller cannot tell whether an index exists. The reference lists iam:PassRole as a dependent action of BatchPutDocument; roleArn is refused, so it is never evaluated. CreateApplication, CreateIndex and CreateRetriever do not evaluate the qbusiness:TagResource and iam:PassRole dependent actions the reference lists, a known difference of the generic create. The Amazon Q Business page for anonymous application environments names Chat, ChatSync and PutFeedback as the only chat APIs that support them and does not mention BatchPutDocument, ListDocuments or SearchRelevantContent; the simulator serves these for anonymous applications without having verified that AWS does. AWS states that Amazon Q Business is no longer open to new customers; the simulator still serves it.",
+		"Applications must use identityType ANONYMOUS, because the other identity types need an IAM Identity Center instance, an OIDC or SAML provider or Amazon QuickSight, none of which exists; identityType is required here although the official shape makes it optional, and identityCenterInstanceArn, iamIdentityProviderArn, clientIdsForOIDC and quickSightConfiguration are refused. A retriever is stored as ACTIVE because there is nothing to provision for it. No service-linked role is created when roleArn is omitted.",
+		"Indexes default to type ENTERPRISE and store their capacity configuration without limiting anything. A retriever's type must match its configuration (NATIVE_INDEX needs nativeIndexConfiguration, KENDRA_INDEX needs kendraIndexConfiguration), and the index IDs, role ARNs, KMS key and S3 locations they name are stored without being resolved when the retriever is written. Deleting an application deletes its indexes, retrievers and documents, a cascade the official operation does not document. At most 50 applications are kept per Region, the quota of 50 applications per account that the Amazon Q Business quotas page states (the simulator counts it per Region); 5 indexes and 5 retrievers per application are simulator limits.",
+		"Tags apply to applications, indexes and retrievers by ARN (arn:aws:qbusiness:region:account:application/id, application/id/index/id and application/id/retriever/id). clientToken replays the original resource for identical input. ResourceNotFoundException from the document and search operations carries resourceId and resourceType, and every ValidationException carries reason FIELD_VALIDATION_FAILED.",
 	},
 }
 
@@ -404,7 +413,7 @@ var chimeVoice = &Service{
 	Bounds: []string{
 		"Voice Connectors, Voice Connector groups and SIP media applications are stored records: no call is placed, received or routed, no SIP signaling or media exists, and no Lambda function is invoked. A Voice Connector reports no OutboundHostName. Phone numbers and orders, SIP rules (which name a claimed number or a host name), proxy sessions, the termination, origination, streaming, logging and emergency calling settings of a Voice Connector, voice profiles and domains, speaker search and voice tone tasks, and the global settings return UnknownOperationException with HTTP 501.",
 		"A Voice Connector defaults to AwsRegion us-east-1 and NetworkType IPV4_ONLY; the Voice Connector IDs named by a group (priority 1 to 99 as modeled) and the Lambda ARN of a SIP media application endpoint (exactly one, as modeled) are stored without being resolved. Counts per Region (50 Voice Connectors, 50 groups and 25 SIP media applications) are simulator limits, and the ID and ARN forms (vc/, vcg/ and sma/) are inferred.",
-		"All Amazon Chime SDK models sign as chime and share the POST /tags?operation=tag-resource, POST /tags?operation=untag-resource and GET /tags routes, which the engine cannot tell apart by model. Only this model binds the tag operations, so it applies to Voice Connectors and SIP media applications by ARN and must be registered before the other chime models; the identity and media pipelines models refuse Tags on creation, and the messaging model is not served.",
+		"All Amazon Chime SDK models sign as chime and share the POST /tags?operation=tag-resource, POST /tags?operation=untag-resource and GET /tags routes, which the engine cannot tell apart by model. Only this model binds the tag operations, so it applies to Voice Connectors and SIP media applications by ARN and must be registered before the other chime models; the identity, media pipelines, meetings and messaging models refuse Tags on creation, so a meeting, channel or app instance user carries no tag.",
 	},
 }
 
@@ -424,9 +433,14 @@ var chimeIdentity = &Service{
 		{Name: "UpdateAppInstance", Kind: Update, Resource: "appInstance", Lookup: "AppInstanceArn", Touch: []string{"LastUpdatedTimestamp"},
 			Fields: []string{"Name", "Metadata"}},
 		{Name: "DeleteAppInstance", Kind: Delete, Resource: "appInstance", Lookup: "AppInstanceArn"},
+		{Name: "CreateAppInstanceUser", Kind: Native, Handle: chimeIdentityUsers, Check: chimeUserCheck},
+		{Name: "DescribeAppInstanceUser", Kind: Native, Handle: chimeIdentityUsers},
+		{Name: "ListAppInstanceUsers", Kind: Native, Handle: chimeIdentityUsers},
+		{Name: "DeleteAppInstanceUser", Kind: Native, Handle: chimeIdentityUsers},
 	},
 	Bounds: []string{
-		"App instances are stored records: no messaging identity can sign in and no channel, message or push endpoint exists. Admins, bots, users and their endpoints, retention settings and expiration settings return UnknownOperationException with HTTP 501, because each is keyed by an app instance ARN that the stored model cannot attach a child to.",
+		"App instances are stored records and AppInstanceUsers are records of their own table that belong to one app instance: no identity can sign in, and no push endpoint exists. An AppInstanceUser serves as the x-amz-chime-bearer of the chime-sdk-messaging channel operations. DeleteAppInstance removes its users, and through them their channel memberships, together with its channels. UpdateAppInstanceUser, admins, bots, user endpoints, retention settings and expiration settings return UnknownOperationException with HTTP 501.",
+		"CreateAppInstanceUser refuses Tags and ExpirationSettings (nothing deletes a user on a schedule) and Metadata over 1024 UTF-8 bytes with BadRequestException; a user ID already taken in the app instance answers ConflictException unless the request repeats the one that created it, which returns the same ARN. A missing or other-Region app instance or user answers BadRequestException, the modeled validation error of these operations. At most 100,000 users per app instance exist (the documented quota, ResourceLimitExceededException). ListAppInstanceUsers pages by creation order with a default page of 50 (a simulator choice inside the documented 1 to 50 range). CreateAppInstanceUser is authorized on *, the other user operations on the user ARN and ListAppInstanceUsers on app-instance/id/user/*.",
 		"The tag operations are not bound here: all Amazon Chime SDK models share the same tag routes and the engine serves them from the voice model only (see the chime-sdk-voice bounds), so CreateAppInstance refuses Tags. At most 25 app instances per Region exist as a simulator limit, and the ARN form app-instance/id is inferred.",
 	},
 }
@@ -464,6 +478,53 @@ var chimeMediaPipelines = &Service{
 	Bounds: []string{
 		"Media insights pipeline configurations are stored records: no media is captured, concatenated, transcribed or analyzed, no pipeline runs, and no Kinesis Video Stream pool exists. Media pipelines of every kind, Kinesis Video Stream pools, speaker search and voice tone analysis tasks return UnknownOperationException with HTTP 501.",
 		"The elements (processors and sinks), the alert configuration and the access role ARN are stored without being evaluated or resolved. A configuration is identified by its unique name, its generated ID or its ARN (media-insights-pipeline-configuration/name, as inferred). The tag operations are not bound here: all Amazon Chime SDK models share the same tag routes and the engine serves them from the voice model only, so CreateMediaInsightsPipelineConfiguration refuses Tags. At most 25 configurations per Region exist as a simulator limit.",
+	},
+}
+
+// chimeMeetingsService serves Amazon Chime SDK meetings and attendees as
+// control-plane records. No media flows: see chime_meetings.go.
+var chimeMeetingsService = &Service{
+	Model: chimeMeetingsModel, Title: "Amazon Chime SDK Meetings", IAMPrefix: "chime", Issues: []int{90},
+	Ops: []Op{
+		{Name: "CreateMeeting", Kind: Native, Handle: chimeMeetings, Check: chimeMeetingCheck},
+		{Name: "CreateMeetingWithAttendees", Kind: Native, Handle: chimeMeetings, Check: chimeMeetingCheck},
+		{Name: "GetMeeting", Kind: Native, Handle: chimeMeetings},
+		{Name: "DeleteMeeting", Kind: Native, Handle: chimeMeetings},
+		{Name: "CreateAttendee", Kind: Native, Handle: chimeMeetings, Check: chimeAttendeeCheck},
+		{Name: "BatchCreateAttendee", Kind: Native, Handle: chimeMeetings, Check: chimeAttendeeCheck},
+		{Name: "GetAttendee", Kind: Native, Handle: chimeMeetings},
+		{Name: "ListAttendees", Kind: Native, Handle: chimeMeetings},
+		{Name: "DeleteAttendee", Kind: Native, Handle: chimeMeetings},
+		{Name: "UpdateAttendeeCapabilities", Kind: Native, Handle: chimeMeetings},
+		{Name: "BatchUpdateAttendeeCapabilitiesExcept", Kind: Native, Handle: chimeMeetings},
+	},
+	Bounds: []string{
+		"Meetings and attendees are control-plane records only: no media server, WebRTC session, audio, video, content share or transcription exists. A meeting carries no MediaPlacement, and the JoinToken each attendee receives (48 random bytes, base64url) is accepted by nothing. StartMeetingTranscription and StopMeetingTranscription return UnknownOperationException with HTTP 501. A meeting ends only through DeleteMeeting, which removes its attendees and their join tokens; the automatic end of an idle meeting was not found on an official page that could be read, and no attendee can ever connect, so the simulator ends none.",
+		"CreateMeeting and CreateMeetingWithAttendees refuse Tags (the shared Amazon Chime SDK tag routes are served by the voice model), NotificationsConfiguration (no event is delivered), PrimaryMeetingId (no replica media) and MediaPlacementNetworkType DualStack with BadRequestException. MediaRegion must be one of the 18 commercial values the CreateMeeting reference lists, and the control Region must have a meetings-chime endpoint on the endpoints page (eu-west-1 has none, so requests signed for it are refused). ExternalMeetingId, ExternalUserId and the reserved MeetingHostId (which shares their shape) follow the documented pattern and refuse the reserved aws: prefix; TenantIds follow the documented character class and may not repeat one character four times in a row.",
+		"At most 250 meetings exist per Region (the documented concurrent meeting limit) and a meeting holds at most MeetingFeatures Attendee MaxCount attendees, 250 by default; with FHD video or UHD content the documented maximum is 25, so MaxCount above 25 is refused and the default is 25; further creates answer LimitExceededException and a batch that would exceed the limit writes nothing, so Errors is always empty. ExternalUserId is the documented idempotency token, compared case-insensitively: a repeated ExternalUserId returns the existing attendee unchanged. A repeated ClientRequestToken within 24 hours returns the meeting it created when the parameters match and BadRequestException otherwise (a simulator choice).",
+		"Capabilities follow the documented corner cases: Video or Content must be None when the meeting's MaxResolution for it is None, and Content SendReceive or Receive needs Video SendReceive or Receive; a violation answers BadRequestException and changes nothing. An attendee created without Capabilities is returned without them: the documented defaults depend on cases the reference does not fully state, so none are invented. ListAttendees pages by creation order with a default page of 100 (a simulator choice inside the documented 1 to 100 range). An IAM denial answers the modeled ForbiddenException with HTTP 403; every action is evaluated on the meeting ARN arn:aws:chime:region:account:meeting/id, built from the requested ID before any read, except the creates, which the service authorization reference scopes to *.",
+	},
+}
+
+// chimeMessagingService serves Amazon Chime SDK messaging channels and
+// memberships: see chime_messaging.go. No message is stored or delivered.
+var chimeMessagingService = &Service{
+	Model: chimeMessagingModel, Title: "Amazon Chime SDK Messaging", IAMPrefix: "chime", Issues: []int{90},
+	Ops: []Op{
+		{Name: "CreateChannel", Kind: Native, Handle: chimeMessaging, Check: chimeChannelCheck},
+		{Name: "DescribeChannel", Kind: Native, Handle: chimeMessaging},
+		{Name: "ListChannels", Kind: Native, Handle: chimeMessaging},
+		{Name: "DeleteChannel", Kind: Native, Handle: chimeMessaging},
+		{Name: "CreateChannelMembership", Kind: Native, Handle: chimeMessaging, Check: chimeChannelCheck},
+		{Name: "DescribeChannelMembership", Kind: Native, Handle: chimeMessaging, Check: chimeChannelCheck},
+		{Name: "ListChannelMemberships", Kind: Native, Handle: chimeMessaging, Check: chimeChannelCheck},
+		{Name: "DeleteChannelMembership", Kind: Native, Handle: chimeMessaging, Check: chimeChannelCheck},
+	},
+	Bounds: []string{
+		"Channels and their memberships are records: no message is sent, stored or delivered, no websocket messaging session or push notification exists, and no channel flow runs. Messages, moderators, bans, channel flows, sub-channels, read markers, preferences, streaming configurations, UpdateChannel, expiration settings, SearchChannels and the per-user listings return UnknownOperationException with HTTP 501. The API answers only in us-east-1 and eu-central-1, the Regions with a messaging-chime endpoint on the endpoints page; requests signed for other Regions are refused.",
+		"Every operation needs an x-amz-chime-bearer that is an AppInstanceUser (stored by chime-sdk-identity) of the channel's app instance; bots are not served, and any other bearer answers ForbiddenException with HTTP 403 (which modeled error AWS uses for this was not found on a readable page). IAM is evaluated on the bearer ARN and, when the request names one, on the channel ARN, as the service authorization reference lists, before anything is read; an IAM denial answers ForbiddenException with HTTP 403.",
+		"CreateChannel refuses Tags, ElasticChannelConfiguration, ExpirationSettings and ModeratorArns, and every membership operation refuses SubChannelId, with BadRequestException. Mode defaults to UNRESTRICTED and Privacy to PUBLIC; MemberArns join as DEFAULT members invited by the bearer, a repeated ClientRequestToken within 24 hours returns the same channel when the parameters match and BadRequestException otherwise (a simulator choice), and a ChannelId already used in the app instance answers ConflictException. The AppInstanceUser that creates a channel is its only moderator (a simulator choice: the rule was not found on a readable page, and moderator operations are not served); deleting that user leaves the channel without a moderator, and a user created again with the same ID does not regain the role. As the Mode documentation states, only moderators add members to a RESTRICTED channel and moderators or members to an UNRESTRICTED one; only moderators create HIDDEN memberships. Deleting a channel is left to its moderator, and removing a membership to the member itself or the moderator (simulator choices). Adding an existing member answers ConflictException (a simulator choice).",
+		"A PRIVATE channel, its memberships and its details are visible to its moderator and members only; anyone else gets the same answer as for a missing channel, so its existence is not disclosed. ListChannels returns PUBLIC channels, and Privacy PRIVATE answers ForbiddenException because only an AppInstanceAdmin may list private channels and no admin is served. ListChannelMemberships returns DEFAULT members unless Type is HIDDEN. A channel holds at most 10,000 memberships (the documented quota, ResourceLimitExceededException); the documented 10,000,000 channels per app instance are not counted. Lists page by creation order with a default page of 50 (a simulator choice inside the documented 1 to 50 range). A missing channel answers BadRequestException where the operation models no NotFoundException, and NotFoundException where it does. DeleteChannel removes the channel and its memberships at once; DeleteAppInstanceUser removes the user's memberships, and a channel whose creator was deleted keeps CreatedBy without a name.",
 	},
 }
 

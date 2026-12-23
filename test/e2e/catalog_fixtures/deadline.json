@@ -26,6 +26,21 @@
   {"op": "get_budget", "args": {"farmId": "${farm}", "budgetId": "${budget}"}, "expect": {"status": "ACTIVE"}},
   {"op": "update_budget", "args": {"farmId": "${farm}", "budgetId": "${budget}", "status": "INACTIVE"}},
   {"op": "list_budgets", "args": {"farmId": "${farm}", "status": "INACTIVE"}, "expect": {"budgets#count": 1}},
+  {"op": "create_job", "args": {"farmId": "${farm}", "queueId": "${queue}", "template": "{\"specificationVersion\": \"jobtemplate-2023-09\", \"name\": \"fixture {{Param.Shot}}\", \"parameterDefinitions\": [{\"name\": \"Shot\", \"type\": \"STRING\", \"default\": \"010\"}], \"steps\": [{\"name\": \"Render\", \"parameterSpace\": {\"taskParameterDefinitions\": [{\"name\": \"Frame\", \"type\": \"INT\", \"range\": \"1-3\"}]}, \"script\": {\"actions\": {\"onRun\": {\"command\": \"render\"}}}}, {\"name\": \"Encode\", \"dependencies\": [{\"dependsOn\": \"Render\"}], \"script\": {\"actions\": {\"onRun\": {\"command\": \"encode\"}}}}]}", "templateType": "JSON", "priority": 40, "parameters": {"Shot": {"string": "020"}}}, "save": {"job": "jobId"}},
+  {"op": "get_job", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${job}"}, "expect": {"name": "fixture 020", "lifecycleStatus": "CREATE_COMPLETE", "taskRunStatus": "READY", "taskRunStatusCounts.READY": 3, "taskRunStatusCounts.PENDING": 1}},
+  {"op": "list_jobs", "args": {"farmId": "${farm}", "queueId": "${queue}"}, "expect": {"jobs#count": 1, "jobs[0].name": "fixture 020"}},
+  {"op": "list_steps", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${job}"}, "expect": {"steps#count": 2, "steps[0].name": "Render", "steps[1].taskRunStatus": "PENDING"}, "save": {"render": "steps[0].stepId", "encode": "steps[1].stepId"}},
+  {"op": "list_tasks", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${job}", "stepId": "${render}"}, "expect": {"tasks#count": 3, "tasks[2].parameters.Frame.int": "3"}, "save": {"task": "tasks[0].taskId"}},
+  {"op": "update_task", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${job}", "stepId": "${render}", "taskId": "${task}", "targetRunStatus": "FAILED"}},
+  {"op": "get_task", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${job}", "stepId": "${render}", "taskId": "${task}"}, "expect": {"runStatus": "FAILED", "targetRunStatus": "FAILED"}},
+  {"op": "update_step", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${job}", "stepId": "${render}", "targetTaskRunStatus": "SUCCEEDED"}},
+  {"op": "get_step", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${job}", "stepId": "${encode}"}, "expect": {"taskRunStatus": "READY", "dependencyCounts.dependenciesResolved": 1}},
+  {"op": "update_job", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${job}", "targetTaskRunStatus": "CANCELED", "priority": 60}},
+  {"op": "get_job", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${job}"}, "expect": {"taskRunStatus": "CANCELED", "targetTaskRunStatus": "CANCELED", "priority": 60, "taskRunStatusCounts.SUCCEEDED": 3, "taskRunStatusCounts.CANCELED": 1}},
+  {"op": "update_job", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${job}", "lifecycleStatus": "ARCHIVED"}},
+  {"op": "update_job", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${job}", "targetTaskRunStatus": "READY"}, "error": "ConflictException", "status": 409},
+  {"op": "create_job", "args": {"farmId": "${farm}", "queueId": "${queue}", "template": "{}", "templateType": "JSON", "priority": 1}, "error": "ValidationException"},
+  {"op": "get_job", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "job-00000000000000000000000000000000"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "tag_resource", "args": {"resourceArn": "arn:aws:deadline:us-east-1:000000000000:farm/${farm}", "tags": {"extra": "1"}}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "arn:aws:deadline:us-east-1:000000000000:farm/${farm}"}, "expect": {"tags": {"team": "a", "extra": "1"}}},
   {"op": "untag_resource", "args": {"resourceArn": "arn:aws:deadline:us-east-1:000000000000:farm/${farm}", "tagKeys": ["extra"]}},
@@ -37,7 +52,8 @@
   {"op": "list_farms", "args": {}, "expect": {"farms#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_queue", "args": {"farmId": "${farm}", "queueId": "${queue}"}, "expect": {"defaultBudgetAction": "STOP_SCHEDULING_AND_CANCEL_TASKS"}}
+  {"op": "get_queue", "args": {"farmId": "${farm}", "queueId": "${queue}"}, "expect": {"defaultBudgetAction": "STOP_SCHEDULING_AND_CANCEL_TASKS"}},
+  {"op": "get_job", "args": {"farmId": "${farm}", "queueId": "${queue}", "jobId": "${job}"}, "expect": {"lifecycleStatus": "ARCHIVED", "taskRunStatusCounts.SUCCEEDED": 3}}
  ],
  "cleanup": [
   {"op": "delete_budget", "args": {"farmId": "${farm}", "budgetId": "${budget}"}},

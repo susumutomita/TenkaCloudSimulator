@@ -13,6 +13,8 @@ import (
 	"github.com/beevik/etree"
 	"github.com/crewjam/saml"
 	dsig "github.com/russellhaering/goxmldsig"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entrasigning"
 )
 
 const (
@@ -79,15 +81,17 @@ func (f *Fixture) signOut(w http.ResponseWriter, r *http.Request) {
 	req.Now = now
 	form, err := f.signedLogoutForm(req)
 	f.mu.Unlock()
+	// The local session remains consumed. A retired directory binding
+	// cannot sign a successful logout response for the service provider.
+	if errors.Is(err, entrasigning.ErrAuthorityUnavailable) {
+		refused(w, http.StatusForbidden)
+		return
+	}
 	if err != nil {
 		refused(w, http.StatusInternalServerError)
 		return
 	}
-	nonce := randomOpaque()
-	renderForm(w, postPage, struct {
-		saml.IdpAuthnRequestForm
-		Nonce string
-	}{form, nonce}, f.acsOrigin, nonce)
+	returnToApplication(w, form, form.RelayState != "", f.acsOrigin)
 }
 
 // Select exactly the implemented unsigned document inside the signed Redirect

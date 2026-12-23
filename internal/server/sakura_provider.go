@@ -62,7 +62,7 @@ type ProviderConfig struct {
 	BedrockRuntime *aws.BedrockRuntime
 
 	// Private presentation-only discovery from the trusted Battle constructor.
-	instanceStackLaunchConfigured func() bool
+	instanceStackLaunchConfigured func() (string, bool)
 }
 
 func DefaultProviderConfig() ProviderConfig {

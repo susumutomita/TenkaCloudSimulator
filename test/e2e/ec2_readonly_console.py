@@ -177,7 +177,7 @@ with running(authenticated=True) as (endpoint, operator), sync_playwright() as p
     expect(page.get_by_role('heading',name='VPC',level=1,exact=True)).to_be_visible()
     page.get_by_role('button',name='サービス',exact=True).click()
     page.get_by_role('menuitem',name='EC2',exact=True).click()
-    expect(page.get_by_role('heading',name='EC2 インスタンス',level=1,exact=True)).to_be_visible()
+    expect(page.get_by_role('heading',name='インスタンス',level=1)).to_be_visible()
     expect(page.get_by_text('このリージョンには該当するリソースがありません。',exact=True)).to_be_visible()
     browser.close()
     cfn.delete_stack(StackName='readonly-console-vpc')

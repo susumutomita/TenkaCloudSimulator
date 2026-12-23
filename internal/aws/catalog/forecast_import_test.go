@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -142,8 +143,8 @@ func TestForecastImportJobComputesFieldStatisticsOverHTTP(t *testing.T) {
 	want := map[string]string{
 		"item_id":      `{"Count":4,"CountDistinct":2,"CountNan":0,"CountNull":0}`,
 		"timestamp":    `{"Count":4,"CountDistinct":2,"CountNan":0,"CountNull":0}`,
-		"target_value": `{"Avg":2.6666666666666665,"Count":4,"CountDistinct":4,"CountNan":1,"CountNull":0,"Max":"4","Min":"1.5","Stddev":1.0274023338281626}`,
-		"units":        `{"Avg":5,"Count":3,"CountDistinct":3,"CountNan":0,"CountNull":1,"Max":"7","Min":"3","Stddev":1.6329931618554525}`,
+		"target_value": `{"Avg":2.6666666666666665,"Count":4,"CountDistinct":4,"CountNan":1,"CountNull":0,"Max":"4","Min":"1.5","Stddev":1.0274023338281628}`,
+		"units":        `{"Avg":5,"Count":3,"CountDistinct":3,"CountNan":0,"CountNull":1,"Max":"7","Min":"3","Stddev":1.632993161855452}`,
 	}
 	for field, expected := range want {
 		got, _ := json.Marshal(stats[field])
@@ -170,6 +171,82 @@ func TestForecastImportJobComputesFieldStatisticsOverHTTP(t *testing.T) {
 	expect(t, h.fc("CreateDatasetImportJob", fcImport("dates", dataset, "s3://data/dates.csv", map[string]any{"TimestampFormat": "yyyy-MM-dd"})), 200, "")
 	if job := h.fcJob(strings.Replace(arn, "first", "dates", 1)); job["Status"] != "ACTIVE" || job["TimestampFormat"] != "yyyy-MM-dd" {
 		t.Fatalf("dates %v", job)
+	}
+}
+
+// The expected values come from rational arithmetic, rounded once.
+func TestForecastImportStatisticsAreExact(t *testing.T) {
+	h, fake := newForecastHarness(t)
+	dataset := h.fcDataset("sales", "TARGET_TIME_SERIES")
+	const largest = "1.7976931348623157e308"
+	for name, c := range map[string]struct {
+		field, values, min, max string
+		avg, stddev             float64
+	}{
+		"single":       {"target_value", largest, "1.7976931348623157e+308", "1.7976931348623157e+308", 1.7976931348623157e308, 0},
+		"same":         {"target_value", "0.1 0.1 0.1", "0.1", "0.1", 0.1, 0},
+		"close":        {"target_value", "100000000 100000002", "1e+08", "1.00000002e+08", 100000001, 1},
+		"fused":        {"target_value", "0.1 1.1 1.7", "0.1", "1.7", 0.9666666666666667, 0.6599663291074443},
+		"neighbours":   {"target_value", "4503599627370496 4503599627370497", "4.503599627370496e+15", "4.503599627370497e+15", 4503599627370496, 0.5},
+		"large":        {"target_value", "5.2e152 1.3397720458579197e154", "5.2e+152", "1.3397720458579197e+154", 6.958860229289599e153, 6.4388602292895984e153},
+		"largeclose":   {"target_value", "1.2076679759428935e170 1.2076679759428932e170", "1.2076679759428932e+170", "1.2076679759428935e+170", 1.2076679759428932e170, 1.3407807929942597e154},
+		"largesum":     {"target_value", "1.7e308 1.7e308", "1.7e+308", "1.7e+308", 1.7e308, 0},
+		"opposite":     {"target_value", largest + " -" + largest + " 0", "-1.7976931348623157e+308", "1.7976931348623157e+308", 0, 1.4678102981723262e308},
+		"farapart":     {"target_value", largest + " 5e-324", "5e-324", "1.7976931348623157e+308", 8.988465674311579e307, 8.988465674311579e307},
+		"tiny":         {"target_value", "2.2227587494850775e-162 -2.2227587494850775e-162 0 0", "-2.2227587494850775e-162", "2.2227587494850775e-162", 0, 1.5717277847026288e-162},
+		"tinypair":     {"target_value", "0 2e-200", "0", "2e-200", 1e-200, 1e-200},
+		"zeros":        {"target_value", "-0 0", "0", "0", 0, 0},
+		"halfway":      {"target_value", "9007199254740992 1 1e-100 0", "0", "9.007199254740992e+15", 2251799813685248.5, 3900231685776981},
+		"halfwaylarge": {"target_value", "1.1975041857208325e308 -1.1975041857208325e308 1.5966722476277766e308 -1.5966722476277766e308 5e-324 -5e-324 0 0", "-1.5966722476277766e+308", "1.5966722476277766e+308", 0, 9.979201547673605e307},
+		"halfwayunits": {"units", "6144000000000003072 -6144000000000003072 8192000000000004096 -8192000000000004096 1 0 0 0", "-8192000000000004096", "8192000000000004096", 0.125, 5120000000000003072},
+		"cancel":       {"target_value", "9007199254740992 1 -9007199254740992", "-9.007199254740992e+15", "9.007199254740992e+15", 0.3333333333333333, 7354347395230782},
+		"integers":     {"units", "9007199254740992 9007199254740993", "9007199254740992", "9007199254740993", 9007199254740992, 0.5},
+		"allintegers":  {"units", "9223372036854775807 -9223372036854775808", "-9223372036854775808", "9223372036854775807", -0.5, 9223372036854775808},
+		"integercarry": {"units", "9007199254740992 1 -9007199254740992", "-9007199254740992", "9007199254740992", 0.3333333333333333, 7354347395230782},
+	} {
+		values := strings.Fields(c.values)
+		for _, order := range []string{"given", "reversed"} {
+			var data strings.Builder
+			for _, value := range values {
+				if c.field == "units" {
+					value = "1," + value
+				} else {
+					value += ",1"
+				}
+				data.WriteString("a,2026-01-01 00:00:00," + value + "\n")
+			}
+			job := name + order
+			fake.objects["data/"+job+".csv"] = []byte(data.String())
+			expect(t, h.fc("CreateDatasetImportJob", fcImport(job, dataset, "s3://data/"+job+".csv", nil)), 200, "")
+			got := h.fcJob("arn:aws:forecast:us-east-1:000000000000:dataset-import-job/sales/" + job)
+			statistics, _ := got["FieldStatistics"].(map[string]any)
+			field, _ := statistics[c.field].(map[string]any)
+			avg, _ := field["Avg"].(json.Number)
+			stddev, _ := field["Stddev"].(json.Number)
+			gotAvg, avgErr := avg.Float64()
+			gotStddev, stddevErr := stddev.Float64()
+			if got["Status"] != "ACTIVE" || field["Min"] != c.min || field["Max"] != c.max || avgErr != nil || gotAvg != c.avg || stddevErr != nil || gotStddev != c.stddev {
+				t.Errorf("%s: %v %v, want %+v", job, got["Status"], field, c)
+			}
+			slices.Reverse(values)
+		}
+	}
+}
+
+func TestForecastImportColumnWithoutNumbersHasOnlyCounts(t *testing.T) {
+	h, fake := newForecastHarness(t)
+	dataset := h.fcDataset("sales", "TARGET_TIME_SERIES")
+	fake.objects["data/blank.csv"] = []byte("a,2026-01-01 00:00:00,NaN,\na,2026-01-02 00:00:00,NaN,\n")
+	expect(t, h.fc("CreateDatasetImportJob", fcImport("blank", dataset, "s3://data/blank.csv", nil)), 200, "")
+	job := h.fcJob("arn:aws:forecast:us-east-1:000000000000:dataset-import-job/sales/blank")
+	statistics, _ := job["FieldStatistics"].(map[string]any)
+	for field, want := range map[string]string{
+		"target_value": `{"Count":2,"CountDistinct":1,"CountNan":2,"CountNull":0}`,
+		"units":        `{"Count":0,"CountDistinct":0,"CountNan":0,"CountNull":2}`,
+	} {
+		if got, _ := json.Marshal(statistics[field]); job["Status"] != "ACTIVE" || string(got) != want {
+			t.Errorf("%s: %v %s, want %s", field, job["Status"], got, want)
+		}
 	}
 }
 
@@ -204,7 +281,10 @@ func TestForecastImportFailuresRecordCreateFailed(t *testing.T) {
 		if c.name != "missing" {
 			fake.objects[c.object] = []byte(c.data)
 		}
-		before := h.fcRows("SELECT bytes FROM aws_forecast_data WHERE dataset=?", dataset)
+		stored := func() [2]int {
+			return [2]int{h.fcRows("SELECT bytes FROM aws_forecast_data WHERE dataset=?", dataset), h.fcRows("SELECT rows FROM aws_forecast_data WHERE dataset=?", dataset)}
+		}
+		before := stored()
 		input := fcImport(c.name, dataset, "s3://"+c.object, nil)
 		input["DataSource"].(map[string]any)["S3Config"].(map[string]any)["RoleArn"] = c.role
 		if c.format != "" {
@@ -215,7 +295,7 @@ func TestForecastImportFailuresRecordCreateFailed(t *testing.T) {
 		if job["Status"] != "CREATE_FAILED" || !strings.Contains(str(job["Message"]), c.message) || job["FieldStatistics"] != nil || job["DataSize"] != nil {
 			t.Fatalf("%s: %v", c.name, job)
 		}
-		if after := h.fcRows("SELECT bytes FROM aws_forecast_data WHERE dataset=?", dataset); after != before {
+		if after := stored(); after != before {
 			t.Fatalf("%s changed the dataset's data: %d -> %d", c.name, before, after)
 		}
 	}

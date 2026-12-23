@@ -997,9 +997,9 @@
   },
   {
     "name": "entities",
-    "version": "6.0.1",
+    "version": "9.0.0",
     "license": "BSD-2-Clause",
-    "integrity": "sha512-aN97NXWF6AWBTahfVOIrB/NShkzi5H7F9r1s9mD3cDj4Ko5f2qhhVoYMibXF7GlLveb/D2ioWay8lxI97Ven3g==",
+    "integrity": "sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg==",
     "noticeEvidence": [
       {
         "source": "LICENSE",
@@ -1093,13 +1093,13 @@
   },
   {
     "name": "hast-util-from-html",
-    "version": "2.0.3",
+    "version": "2.1.0",
     "license": "MIT",
-    "integrity": "sha512-CUSRHXyKjzHov8yKsQjGOElXy/3EKpyX56ELnkHH34vDVw1N1XSQ1ZcAvTyAPtGqLTuKP/uxM+aLkSPqF/EtMw==",
+    "integrity": "sha512-873p9AuH93gBnATbH8rU3YvjTKxyrIeWd/M9tiLMzn3G82Os0xhQurctfnbYUSrDXoyjbJGpJ2qmTpefMw7ZaQ==",
     "noticeEvidence": [
       {
         "source": "license",
-        "sha256": "e620971c29d750df627f71f4e629618ef8fcbbea134ab95b344fc0c1a757cad1"
+        "sha256": "dd1081884a92952802f4803110a6bb543acea9a814c786d58605b4c1219b5ebb"
       }
     ]
   },
@@ -1825,9 +1825,9 @@
   },
   {
     "name": "parse5",
-    "version": "7.3.0",
+    "version": "8.1.1",
     "license": "MIT",
-    "integrity": "sha512-IInvU7fabl34qmi9gY8XOVxhYyMyuH2xUNpb2q8/Y+7552KlejkRvqvD19nMoUW/uQGGbqNpA6Tufu5FL5BZgw==",
+    "integrity": "sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w==",
     "noticeEvidence": [
       {
         "source": "LICENSE",

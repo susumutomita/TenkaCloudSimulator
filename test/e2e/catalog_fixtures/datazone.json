@@ -9,6 +9,24 @@
   {"op": "get_project", "args": {"domainIdentifier": "${domain}", "identifier": "${project}"}, "expect": {"name": "fixture-sales", "domainId": "${domain}"}},
   {"op": "list_projects", "args": {"domainIdentifier": "${domain}"}, "expect": {"items#count": 1}},
   {"op": "update_project", "args": {"domainIdentifier": "${domain}", "identifier": "${project}", "description": "fixture project changed"}, "expect": {"description": "fixture project changed"}},
+  {"op": "create_asset_type", "args": {"domainIdentifier": "${domain}", "name": "FixtureReport", "owningProjectIdentifier": "${project}", "formsInput": {}}, "expect": {"revision": "1", "owningProjectId": "${project}"}},
+  {"op": "create_asset", "args": {"domainIdentifier": "${domain}", "name": "fixture asset", "owningProjectIdentifier": "${project}", "typeIdentifier": "FixtureReport"}, "save": {"asset": "id"}, "expect": {"revision": "1", "typeIdentifier": "FixtureReport"}},
+  {"op": "create_listing_change_set", "args": {"domainIdentifier": "${domain}", "action": "PUBLISH", "entityType": "ASSET", "entityIdentifier": "${asset}"}, "save": {"listing": "listingId"}, "expect": {"status": "ACTIVE", "listingRevision": "1"}},
+  {"op": "search_listings", "args": {"domainIdentifier": "${domain}", "searchText": "FIXTURE"}, "expect": {"totalMatchCount": 1, "items[0].assetListing.listingId": "${listing}"}},
+  {"op": "create_project", "args": {"domainIdentifier": "${domain}", "name": "fixture-consumer"}, "save": {"consumer": "id"}},
+  {"op": "create_subscription_request", "args": {"domainIdentifier": "${domain}", "requestReason": "fixture", "subscribedListings": [{"identifier": "${listing}"}], "subscribedPrincipals": [{"project": {"identifier": "${consumer}"}}]}, "save": {"request": "id"}, "expect": {"status": "ACCEPTED"}},
+  {"op": "list_subscriptions", "args": {"domainIdentifier": "${domain}", "owningProjectId": "${consumer}"}, "save": {"subscription": "items[0].id"}, "expect": {"items#count": 1, "items[0].status": "APPROVED", "items[0].subscriptionRequestId": "${request}"}},
+  {"op": "delete_asset", "args": {"domainIdentifier": "${domain}", "identifier": "${asset}"}, "error": "ConflictException", "status": 409},
+  {"op": "get_asset_type", "args": {"domainIdentifier": "${domain}", "identifier": "FixtureReport"}, "expect": {"name": "FixtureReport", "revision": "1"}},
+  {"op": "create_asset_revision", "args": {"domainIdentifier": "${domain}", "identifier": "${asset}", "name": "fixture asset v2"}, "expect": {"revision": "2", "name": "fixture asset v2"}},
+  {"op": "get_asset", "args": {"domainIdentifier": "${domain}", "identifier": "${asset}", "revision": "1"}, "expect": {"name": "fixture asset", "listing.listingId": "${listing}"}},
+  {"op": "list_asset_revisions", "args": {"domainIdentifier": "${domain}", "identifier": "${asset}"}, "expect": {"items#count": 2, "items[1].revision": "2"}},
+  {"op": "get_listing", "args": {"domainIdentifier": "${domain}", "identifier": "${listing}"}, "expect": {"name": "fixture asset", "item.assetListing.assetRevision": "1"}},
+  {"op": "list_subscription_requests", "args": {"domainIdentifier": "${domain}", "status": "ACCEPTED"}, "expect": {"items#count": 1, "items[0].id": "${request}"}},
+  {"op": "get_subscription_request_details", "args": {"domainIdentifier": "${domain}", "identifier": "${request}"}, "expect": {"status": "ACCEPTED", "subscribedListings[0].revision": "1"}},
+  {"op": "accept_subscription_request", "args": {"domainIdentifier": "${domain}", "identifier": "${request}"}, "error": "ConflictException", "status": 409},
+  {"op": "reject_subscription_request", "args": {"domainIdentifier": "${domain}", "identifier": "${request}"}, "error": "ConflictException", "status": 409},
+  {"op": "delete_subscription_request", "args": {"domainIdentifier": "${domain}", "identifier": "${request}"}, "error": "ConflictException", "status": 409},
   {"op": "tag_resource", "args": {"resourceArn": "${arn}", "tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"resourceArn": "${arn}", "tagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${arn}"}, "expect": {"tags": {"team": "a"}}},
@@ -21,9 +39,16 @@
   {"op": "list_domains", "args": {}, "expect": {"items#count": 0}}
  ],
  "after_restart": [
-  {"op": "get_project", "args": {"domainIdentifier": "${domain}", "identifier": "${project}"}, "expect": {"description": "fixture project changed"}}
+  {"op": "get_project", "args": {"domainIdentifier": "${domain}", "identifier": "${project}"}, "expect": {"description": "fixture project changed"}},
+  {"op": "get_subscription", "args": {"domainIdentifier": "${domain}", "identifier": "${subscription}"}, "expect": {"status": "APPROVED", "subscribedListing.id": "${listing}"}}
  ],
  "cleanup": [
+  {"op": "revoke_subscription", "args": {"domainIdentifier": "${domain}", "identifier": "${subscription}"}, "expect": {"status": "REVOKED"}},
+  {"op": "delete_asset", "args": {"domainIdentifier": "${domain}", "identifier": "${asset}"}},
+  {"op": "delete_asset_type", "args": {"domainIdentifier": "${domain}", "identifier": "FixtureReport"}},
+  {"op": "delete_project", "args": {"domainIdentifier": "${domain}", "identifier": "${consumer}"}},
+  {"op": "delete_project", "args": {"domainIdentifier": "${domain}", "identifier": "${bob_project_a}"}},
+  {"op": "delete_project", "args": {"domainIdentifier": "${domain}", "identifier": "${bob_project_b}"}},
   {"op": "delete_project", "args": {"domainIdentifier": "${domain}", "identifier": "${project}"}},
   {"op": "delete_domain", "args": {"identifier": "${domain}"}, "expect": {"status": "DELETING"}},
   {"op": "list_domains", "args": {}, "expect": {"items#count": 0}}

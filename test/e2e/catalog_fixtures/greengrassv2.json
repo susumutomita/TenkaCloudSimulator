@@ -1,5 +1,9 @@
 {
  "client": "greengrassv2",
+ "not_exercised": {
+  "GetCoreDevice": "No core device can exist: only the Greengrass nucleus running on a device registers one, so the call is checked for ResourceNotFoundException.",
+  "DeleteCoreDevice": "No core device can exist: only the Greengrass nucleus running on a device registers one, so the call is checked for ResourceNotFoundException."
+ },
  "steps": [
   {
    "op": "associate_service_role_to_account",
@@ -26,8 +30,215 @@
    "error": "ValidationException"
   },
   {
+   "client": "iot",
+   "op": "create_thing",
+   "args": {
+    "thingName": "gg-core-1"
+   },
+   "save": {
+    "thing": "thingArn"
+   }
+  },
+  {
+   "op": "create_component_version",
+   "args": {
+    "inlineRecipe": "{\"RecipeFormatVersion\": \"2020-01-25\", \"ComponentName\": \"com.example.Fixture\", \"ComponentVersion\": \"1.0.0\", \"ComponentPublisher\": \"Fixture\", \"Manifests\": [{\"Platform\": {\"os\": \"linux\"}, \"Lifecycle\": {\"run\": \"echo hello\"}}]}",
+    "tags": {
+     "team": "fixture"
+    }
+   },
+   "expect": {
+    "componentVersion": "1.0.0",
+    "status.componentState": "DEPLOYABLE"
+   },
+   "save": {
+    "version": "arn"
+   }
+  },
+  {
+   "op": "create_component_version",
+   "args": {
+    "inlineRecipe": "{\"RecipeFormatVersion\": \"2020-01-25\", \"ComponentName\": \"com.example.Fixture\", \"ComponentVersion\": \"1.0.0\", \"ComponentPublisher\": \"Fixture\", \"Manifests\": [{\"Platform\": {\"os\": \"linux\"}, \"Lifecycle\": {\"run\": \"echo hello\"}}]}"
+   },
+   "error": "ConflictException",
+   "status": 409
+  },
+  {
+   "op": "describe_component",
+   "args": {
+    "arn": "${version}"
+   },
+   "expect": {
+    "publisher": "Fixture",
+    "platforms[0].attributes.os": "linux",
+    "tags.team": "fixture"
+   }
+  },
+  {
+   "op": "get_component",
+   "args": {
+    "arn": "${version}",
+    "recipeOutputFormat": "YAML"
+   },
+   "expect": {
+    "recipeOutputFormat": "YAML"
+   }
+  },
+  {
+   "op": "list_components",
+   "args": {},
+   "expect": {
+    "components#count": 1,
+    "components[0].latestVersion.componentVersion": "1.0.0"
+   }
+  },
+  {
+   "op": "list_components",
+   "args": {
+    "scope": "PUBLIC"
+   },
+   "error": "ValidationException",
+   "status": 400
+  },
+  {
+   "op": "list_component_versions",
+   "args": {
+    "arn": "arn:aws:greengrass:us-east-1:000000000000:components:com.example.Fixture"
+   },
+   "expect": {
+    "componentVersions#count": 1
+   }
+  },
+  {
+   "op": "create_deployment",
+   "args": {
+    "targetArn": "${thing}",
+    "deploymentName": "fixture",
+    "components": {
+     "com.example.Fixture": {
+      "componentVersion": "1.0.0"
+     }
+    }
+   },
+   "save": {
+    "deployment": "deploymentId"
+   }
+  },
+  {
+   "op": "get_deployment",
+   "args": {
+    "deploymentId": "${deployment}"
+   },
+   "expect": {
+    "deploymentStatus": "ACTIVE",
+    "revisionId": "1",
+    "isLatestForTarget": true,
+    "deploymentPolicies.failureHandlingPolicy": "ROLLBACK"
+   }
+  },
+  {
+   "op": "list_deployments",
+   "args": {
+    "targetArn": "${thing}"
+   },
+   "expect": {
+    "deployments#count": 1
+   }
+  },
+  {
+   "op": "delete_deployment",
+   "args": {
+    "deploymentId": "${deployment}"
+   },
+   "error": "ConflictException",
+   "status": 409
+  },
+  {
+   "op": "tag_resource",
+   "args": {
+    "resourceArn": "arn:aws:greengrass:us-east-1:000000000000:deployments:${deployment}",
+    "tags": {
+     "k": "v"
+    }
+   }
+  },
+  {
+   "op": "untag_resource",
+   "args": {
+    "resourceArn": "arn:aws:greengrass:us-east-1:000000000000:deployments:${deployment}",
+    "tagKeys": [
+     "k"
+    ]
+   }
+  },
+  {
+   "op": "list_tags_for_resource",
+   "args": {
+    "resourceArn": "${version}"
+   },
+   "expect": {
+    "tags": {
+     "team": "fixture"
+    }
+   }
+  },
+  {
+   "op": "update_connectivity_info",
+   "args": {
+    "thingName": "gg-core-1",
+    "connectivityInfo": [
+     {
+      "id": "lan",
+      "hostAddress": "192.0.2.10",
+      "portNumber": 8883
+     }
+    ]
+   }
+  },
+  {
+   "op": "get_connectivity_info",
+   "args": {
+    "thingName": "gg-core-1"
+   },
+   "expect": {
+    "connectivityInfo[0].hostAddress": "192.0.2.10",
+    "connectivityInfo[0].portNumber": 8883
+   }
+  },
+  {
    "op": "list_core_devices",
    "args": {},
+   "expect": {
+    "coreDevices#count": 0
+   }
+  },
+  {
+   "op": "get_core_device",
+   "args": {
+    "coreDeviceThingName": "gg-core-1"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 404
+  },
+  {
+   "op": "delete_core_device",
+   "args": {
+    "coreDeviceThingName": "gg-core-1"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 404
+  },
+  {
+   "op": "resolve_component_candidates",
+   "args": {
+    "componentCandidates": [
+     {
+      "componentName": "com.example.Fixture",
+      "componentVersion": "1.0.0",
+      "versionRequirements": {}
+     }
+    ]
+   },
    "error": "UnknownOperationException",
    "status": 501
   }
@@ -38,6 +249,20 @@
    "args": {},
    "error": "ResourceNotFoundException",
    "status": 404
+  },
+  {
+   "op": "list_components",
+   "args": {},
+   "expect": {
+    "components#count": 0
+   }
+  },
+  {
+   "op": "list_deployments",
+   "args": {},
+   "expect": {
+    "deployments#count": 0
+   }
   }
  ],
  "after_restart": [
@@ -47,9 +272,77 @@
    "expect": {
     "roleArn": "arn:aws:iam::000000000000:role/Greengrass_ServiceRole"
    }
+  },
+  {
+   "op": "get_deployment",
+   "args": {
+    "deploymentId": "${deployment}"
+   },
+   "expect": {
+    "deploymentStatus": "ACTIVE"
+   }
+  },
+  {
+   "op": "describe_component",
+   "args": {
+    "arn": "${version}"
+   },
+   "expect": {
+    "componentVersion": "1.0.0"
+   }
+  },
+  {
+   "op": "get_connectivity_info",
+   "args": {
+    "thingName": "gg-core-1"
+   },
+   "expect": {
+    "connectivityInfo[0].hostAddress": "192.0.2.10"
+   }
   }
  ],
  "cleanup": [
+  {
+   "op": "cancel_deployment",
+   "args": {
+    "deploymentId": "${deployment}"
+   }
+  },
+  {
+   "op": "get_deployment",
+   "args": {
+    "deploymentId": "${deployment}"
+   },
+   "expect": {
+    "deploymentStatus": "CANCELED"
+   }
+  },
+  {
+   "op": "delete_deployment",
+   "args": {
+    "deploymentId": "${deployment}"
+   }
+  },
+  {
+   "op": "delete_component",
+   "args": {
+    "arn": "${version}"
+   }
+  },
+  {
+   "op": "list_components",
+   "args": {},
+   "expect": {
+    "components#count": 0
+   }
+  },
+  {
+   "client": "iot",
+   "op": "delete_thing",
+   "args": {
+    "thingName": "gg-core-1"
+   }
+  },
   {
    "op": "disassociate_service_role_from_account",
    "args": {}

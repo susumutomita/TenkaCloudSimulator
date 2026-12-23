@@ -5,9 +5,12 @@ reaches an enforced license limit, pages the association lists, restarts the
 process and checks that consumption, associations and refusals are unchanged,
 then disassociates and deletes everything. No AWS account or network.
 """
+import re
 import tempfile
 
 from aws_catalog import Team, refused
+from aws_catalog_console import expect_record
+from scalar_reference import Reference
 
 REGION = 'us-east-1'
 
@@ -75,6 +78,16 @@ def main():
                 assert [s['LicenseConfigurationArn'] for s in specs] == [hard, vcpu], specs
 
             check()
+            # The API reference and the console read the same usage.
+            with Reference(team) as reference:
+                seen = reference.target('license-manager', 'ListUsageForLicenseConfiguration', {'LicenseConfigurationArn': hard})['LicenseConfigurationUsageList']
+                assert [(u['ResourceArn'], u['ConsumedLicenses']) for u in seen] == [(instance(n), 1) for n in (1, 2, 3)], seen
+                with reference.console('AWS License Manager') as page:
+                    page.get_by_role('button', name=re.compile('^License configuration')).click()
+                    page.get_by_role('option', name=re.compile('^windows-server')).click()
+                    for n in (1, 2, 3):
+                        expect_record(page, {'Resource': instance(n), 'Consumed': '1'})
+                    expect_record(page, {'Resource': image(1), 'AMI scope': 'cross-account'})
             team.stop()
             team.start()
             sdk = team.client('license-manager')

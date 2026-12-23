@@ -50,22 +50,21 @@ Aurora, Neptune and DocumentDB are managed through the RDS API, and the boto3
 `neptune`, `docdb` and `rds` clients send the same Actions signed as `rds`
 (Version `2014-10-31`). What they can use is the RDS catalog's configuration
 and records: DB subnet groups, DB cluster parameter groups, DB parameter groups
-(Aurora and Neptune; DocumentDB has none), DB instances and DB clusters, tags
-and, for the `rds` client, option groups for non-Aurora engines. DB instances
-and DB clusters are stored records that stay in the `creating` state: no
-database, endpoint, address or port exists, and no password is ever stored (a
-password, secret or port member is refused with `InvalidParameterValue`).
-The `neptune` client can use 21 of the 24 bound operations and the `docdb`
-client 18, since neither model has option groups and DocumentDB has no DB
-parameter groups. Reboot, failover, start, stop, snapshot, restore, replica,
-backtrack, switchover and data plane operations return 501
+(Aurora and Neptune; DocumentDB has none), DB instances, DB clusters and manual
+DB cluster snapshots, tags and, for the `rds` client, option groups for
+non-Aurora engines. Aurora ([limits](aws-catalog-services.md)), DocumentDB
+([lifecycle](aws-documentdb.md)) and Neptune ([lifecycle](aws-neptune.md))
+clusters and instances become available on the simulator clock; records of the
+other engines stay in the `creating` state. No database, endpoint, address or
+port exists, and no password is ever stored (a password, secret or port member
+is refused with `InvalidParameterValue`). The `neptune` client can use 26 of the
+29 bound operations and the `docdb` client 23, since neither model has option
+groups and DocumentDB has no DB parameter groups. Reboot, failover, restore,
+replica, backtrack, switchover and data plane operations return 501
 `UnknownOperationException`, the RDS refusals apply (a non-empty `Filters`,
 subnet group names that do not start with a letter), and parameter group
 families such as `aurora-mysql8.0`, `neptune1.3` and `docdb5.0` are stored
-without being checked. The RDS entry in the
-[generated service table](aws-catalog-services.md) lists Issues #122, #124 and
-#128 for this surface only; their proposed snapshot and runtime scope is not
-served.
+without being checked.
 Products assessed as not servable at all, with evidence, are listed in the
 [coverage assessment](coverage-assessment.md).
 
@@ -221,6 +220,14 @@ extra tag filters and other resource types remain outside this slice. [AWS suppo
 - Each operation is authorized as `<iam-prefix>:<Operation>` against the
   resource ARN before any disclosure or change. List operations use a wildcard
   ARN for the kind. Participant tokens bind the identity.
+- A write transaction is bound to the request. When the client disconnects or
+  its deadline passes before the commit, the change is rolled back. Work that
+  has already left the database is recorded all the same: a change to the RDS
+  instance whose PostgreSQL process this binary has just stopped, and the result
+  of a Service Catalog provisioning or termination, or of a CodeBuild worker
+  run, that was admitted in an earlier transaction. CloudTrail event history
+  does not record a write that was rolled back this way, because its response is
+  an HTTP 500.
 - Regions follow the credential scope or `X-Simulator-Region`; each region is a
   separate scope. The account is always `000000000000`.
 
@@ -366,6 +373,14 @@ StopPipelineExecution and ListPipelineExecutions; see
 See the [AWS console workflow](https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-view-console.html)
 and [GetPipeline API](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_GetPipeline.html).
 
+While a write of the view or of a service panel is open, the service picker and
+the names in the list cannot be chosen, so that its answer is shown. The same
+holds for some reads whose request does not say that it reads, such as
+`ListPackages` of CodeArtifact (`POST /v1/packages`). After an
+edit the view reads the resource again, from the pages of its list when no
+operation reads it alone. When that read fails, the view shows the error and no
+values.
+
 The console cannot clear an optional value in an edit (an empty field is
 refused; use an SDK), does not pre-fill members the description names
 differently (RDS `SubnetIds` against `Subnets`), offers one update operation
@@ -392,6 +407,13 @@ service lists each Action as its own runnable entry `/#Action=<Name>`: the
 fragment only names the entry, and **Send** performs the real form-encoded
 `POST /` with the required `X-Simulator-Service` header and shows the XML
 response.
+
+Every entry of a REST service fills in the required `X-Simulator-Service`
+header, because nothing else in an unsigned request names the service.
+Operations that share a path and a method and differ in one fixed query value,
+such as `POST /meetings?operation=create-attendees`, are listed as
+`/meetings#operation=create-attendees`. **Send** leaves out the fragment and
+sends the query parameter, which the entry fills in.
 
 ## Verification
 

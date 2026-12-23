@@ -57,6 +57,12 @@ func TestEntraGraphDirectoryIntegration(t *testing.T) {
 	if err := run(ctx, args, io.Discard); err != nil {
 		t.Fatal(err)
 	}
+	// Without an option there is no sign-in for the applications.
+	for _, name := range []string{"saml.json", "login-code"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Error("unexpected file", name, err)
+		}
+	}
 	if info, err := os.Stat(dst); err != nil || info.Mode().Perm() != 0600 {
 		t.Fatal("expected private registration result")
 	}

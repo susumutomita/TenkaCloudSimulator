@@ -1,14 +1,15 @@
 package entraidp
 
 import (
-	"crypto/rand"
+	"crypto"
 	"crypto/rsa"
 	"crypto/x509"
-	"crypto/x509/pkix"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraclaims"
+
 	"encoding/base64"
 	"encoding/xml"
 	"errors"
-	"math/big"
+
 	"net/http"
 	"net/url"
 	"os"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/crewjam/saml"
 	dsig "github.com/russellhaering/goxmldsig"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entrasigning"
 )
 
 // NameClaimURI is the optional synthetic display name for the profile scope.
@@ -96,19 +98,14 @@ func (f *Fixture) enrollSP(provider ServiceProvider, now time.Time) error {
 }
 
 func (f *Fixture) issueMetadata(now time.Time) error {
-	signingKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		return err
+	var signingKey crypto.Signer
+	var signed []byte
+	var err error
+	if f.access == nil {
+		signingKey, signed, err = entrasigning.New("TenkaCloud synthetic local SAML signer", now.Add(-time.Minute), f.expires.Add(assertionLife))
+	} else {
+		signingKey, signed, err = f.access.SigningCertificate()
 	}
-	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
-	if err != nil {
-		return err
-	}
-	serial.Add(serial, big.NewInt(1))
-	t := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "TenkaCloud synthetic local SAML signer"},
-		NotBefore: now.Add(-time.Minute), NotAfter: f.expires.Add(assertionLife), KeyUsage: x509.KeyUsageDigitalSignature,
-		BasicConstraintsValid: true}
-	signed, err := x509.CreateCertificate(rand.Reader, t, t, &signingKey.PublicKey, signingKey)
 	if err != nil {
 		return err
 	}
@@ -116,6 +113,11 @@ func (f *Fixture) issueMetadata(now time.Time) error {
 	if err != nil {
 		return err
 	}
+	public, ok := signingCert.PublicKey.(*rsa.PublicKey)
+	if !ok || signingKey == nil || !public.Equal(signingKey.Public()) || now.Before(signingCert.NotBefore) || !now.Before(signingCert.NotAfter) {
+		return errors.New("an active matching SAML signing certificate is required")
+	}
+	f.expires = earlier(f.expires, signingCert.NotAfter)
 	f.public.SigningCertificateDER = signed
 	meta, _ := url.Parse(f.public.MetadataURL)
 	sso, _ := url.Parse(f.public.SSOURL)
@@ -129,20 +131,24 @@ func (f *Fixture) issueMetadata(now time.Time) error {
 		logout, _ := url.Parse(f.public.LogoutURL)
 		f.idp.LogoutURL = *logout
 	}
-	// Publish only the implemented binding and the public signing pin, not the
-	// library's other useful defaults such as encryption or POST initiation.
-	published := f.idp.Metadata()
-	published.ValidUntil = f.expires
+	f.metadata, err = publishedMetadata(f.idp, f.expires, f.public.LogoutURL)
+	return err
+}
+
+// Publish only the implemented binding and the public signing pin, not the
+// library's other useful defaults such as encryption or POST initiation.
+func publishedMetadata(idp *saml.IdentityProvider, until time.Time, logout string) ([]byte, error) {
+	published := idp.Metadata()
+	published.ValidUntil = until
 	published.CacheDuration = 0
 	role := &published.IDPSSODescriptors[0]
-	role.KeyDescriptors = []saml.KeyDescriptor{signingDescriptor(signed)}
-	role.SingleSignOnServices = []saml.Endpoint{{Binding: saml.HTTPRedirectBinding, Location: f.public.SSOURL}}
+	role.KeyDescriptors = []saml.KeyDescriptor{signingDescriptor(idp.Certificate.Raw)}
+	role.SingleSignOnServices = []saml.Endpoint{{Binding: saml.HTTPRedirectBinding, Location: idp.SSOURL.String()}}
 	role.SingleLogoutServices = nil
-	if f.public.LogoutURL != "" {
-		role.SingleLogoutServices = []saml.Endpoint{{Binding: saml.HTTPRedirectBinding, Location: f.public.LogoutURL}}
+	if logout != "" {
+		role.SingleLogoutServices = []saml.Endpoint{{Binding: saml.HTTPRedirectBinding, Location: logout}}
 	}
-	f.metadata, err = xml.Marshal(published)
-	return err
+	return xml.Marshal(published)
 }
 
 func signingDescriptor(der []byte) saml.KeyDescriptor {
@@ -206,49 +212,43 @@ func safeRelay(value string) bool {
 	}) == -1
 }
 
-func (f *Fixture) response(req *saml.IdpAuthnRequest, now time.Time) (saml.IdpAuthnRequestForm, error) {
+func (f *Fixture) response(req *saml.IdpAuthnRequest, now time.Time, mapping entraclaims.Mapping) (saml.IdpAuthnRequestForm, error) {
 	exp := earlier(now.Add(assertionLife), f.expires)
 	sessionUntil := exp
 	if f.logoutACS != "" {
 		sessionUntil = earlier(now.Add(logoutSessionLife), earlier(f.expires, f.logoutPinUntil))
 	}
 	issuer, audience := f.public.Issuer, req.ServiceProviderMetadata.EntityID
+	subject, email, name := f.public.ObjectID, f.public.Email(), "Synthetic user"
+	// The disposable directory's UPN is its generated address. Its default
+	// persistent subject already equals its object ID. Never accept values
+	// from a policy, request or assertion for either field.
+	if mapping.ObjectIDAsSubject || mapping.UPNAsEmail || mapping.UPNAsName {
+		tenant, object := f.access.Subject()
+		upn, err := syntheticEmail(tenant, object)
+		if err != nil || tenant != f.public.TenantID || object != f.public.ObjectID || upn != f.public.Email() {
+			return saml.IdpAuthnRequestForm{}, errors.New("directory claim projection changed")
+		}
+		if mapping.UPNAsName {
+			name = upn
+		}
+		if mapping.ObjectIDAsSubject {
+			subject = object
+		}
+		if mapping.UPNAsEmail {
+			email = upn
+		}
+	}
+	if !f.includeName && !mapping.UPNAsName {
+		name = ""
+	}
 	req.Now = now
-	req.Assertion = &saml.Assertion{
-		ID: "_" + randomOpaque(), Version: "2.0", IssueInstant: now, Issuer: saml.Issuer{Value: issuer},
-		Subject: &saml.Subject{
-			NameID: &saml.NameID{Format: string(saml.PersistentNameIDFormat), Value: f.public.ObjectID,
-				NameQualifier: issuer, SPNameQualifier: audience},
-			SubjectConfirmations: []saml.SubjectConfirmation{{
-				Method: bearerMethod, SubjectConfirmationData: &saml.SubjectConfirmationData{
-					InResponseTo: req.Request.ID, Recipient: f.acs, NotOnOrAfter: exp,
-				},
-			}},
-		},
-		Conditions: &saml.Conditions{
-			NotBefore: now.Add(-3 * time.Second), NotOnOrAfter: exp,
-			AudienceRestrictions: []saml.AudienceRestriction{{Audience: saml.Audience{Value: audience}}},
-		},
-		AuthnStatements: []saml.AuthnStatement{{
-			AuthnInstant: now, SessionIndex: "_" + randomOpaque(), SessionNotOnOrAfter: &sessionUntil,
-			AuthnContext: saml.AuthnContext{AuthnContextClassRef: &saml.AuthnContextClassRef{
-				Value: "urn:oasis:names:tc:SAML:2.0:ac:classes:unspecified",
-			}},
-		}},
-		AttributeStatements: []saml.AttributeStatement{{Attributes: []saml.Attribute{
-			{Name: oidClaim, Values: []saml.AttributeValue{{Value: f.public.ObjectID}}},
-			{Name: tenantClaim, Values: []saml.AttributeValue{{Value: f.public.TenantID}}},
-			{Name: EmailClaimURI, NameFormat: "urn:oasis:names:tc:SAML:2.0:attrname-format:uri",
-				Values: []saml.AttributeValue{{Value: f.public.Email()}}},
-		}}},
-	}
-	if f.includeName {
-		attributes := &req.Assertion.AttributeStatements[0].Attributes
-		*attributes = append(*attributes, saml.Attribute{
-			Name: NameClaimURI, NameFormat: "urn:oasis:names:tc:SAML:2.0:attrname-format:uri",
-			Values: []saml.AttributeValue{{Value: "Synthetic user"}},
-		})
-	}
+	req.Assertion = newAssertion(assertionContent{
+		issuer: issuer, audience: audience, recipient: f.acs, request: req.Request.ID, now: now, until: exp,
+		subject: saml.NameID{Format: string(saml.PersistentNameIDFormat), Value: subject},
+		tenant:  f.public.TenantID, object: f.public.ObjectID, email: email, name: name,
+	})
+	req.Assertion.AuthnStatements[0].SessionNotOnOrAfter = &sessionUntil
 	// Generic XMLDSig signs both the assertion and the response. No
 	// hand-built signed XML or implicit redirect destination.
 	form, err := req.PostBinding()
@@ -263,4 +263,52 @@ func (f *Fixture) response(req *saml.IdpAuthnRequest, now time.Time) (saml.IdpAu
 		}
 	}
 	return form, err
+}
+
+type assertionContent struct {
+	issuer, audience, recipient, request string
+	now, until                           time.Time
+	subject                              saml.NameID
+	tenant, object, email                string
+	name                                 string // the name claim, omitted when empty
+}
+
+func newAssertion(c assertionContent) *saml.Assertion {
+	c.subject.NameQualifier = c.issuer
+	if c.subject.SPNameQualifier == "" {
+		c.subject.SPNameQualifier = c.audience
+	}
+	claim := func(name, value string) saml.Attribute {
+		return saml.Attribute{Name: name, NameFormat: "urn:oasis:names:tc:SAML:2.0:attrname-format:uri", Values: []saml.AttributeValue{{Value: value}}}
+	}
+	attributes := []saml.Attribute{
+		{Name: oidClaim, Values: []saml.AttributeValue{{Value: c.object}}},
+		{Name: tenantClaim, Values: []saml.AttributeValue{{Value: c.tenant}}},
+		claim(EmailClaimURI, c.email),
+	}
+	if c.name != "" {
+		attributes = append(attributes, claim(NameClaimURI, c.name))
+	}
+	return &saml.Assertion{
+		ID: "_" + randomOpaque(), Version: "2.0", IssueInstant: c.now, Issuer: saml.Issuer{Value: c.issuer},
+		Subject: &saml.Subject{
+			NameID: &c.subject,
+			SubjectConfirmations: []saml.SubjectConfirmation{{
+				Method: bearerMethod, SubjectConfirmationData: &saml.SubjectConfirmationData{
+					InResponseTo: c.request, Recipient: c.recipient, NotOnOrAfter: c.until,
+				},
+			}},
+		},
+		Conditions: &saml.Conditions{
+			NotBefore: c.now.Add(-3 * time.Second), NotOnOrAfter: c.until,
+			AudienceRestrictions: []saml.AudienceRestriction{{Audience: saml.Audience{Value: c.audience}}},
+		},
+		AuthnStatements: []saml.AuthnStatement{{
+			AuthnInstant: c.now, SessionIndex: "_" + randomOpaque(),
+			AuthnContext: saml.AuthnContext{AuthnContextClassRef: &saml.AuthnContextClassRef{
+				Value: "urn:oasis:names:tc:SAML:2.0:ac:classes:unspecified",
+			}},
+		}},
+		AttributeStatements: []saml.AttributeStatement{{Attributes: attributes}},
+	}
 }

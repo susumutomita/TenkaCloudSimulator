@@ -168,6 +168,9 @@ func TestCodeBuildCatalogHasNoWorkerProtocol(t *testing.T) {
 		}
 		switch field.Name {
 		case "BuildRunner", "BuildHistoryEnv", "CodeBuildSource", "BuildProject", "CodeBuildLogs":
+		// Amazon GameLift Servers game server builds, not CodeBuild: a local S3
+		// read check the provider binds, like the other catalog storage bridges.
+		case "GameLiftBuildObject":
 		default:
 			t.Errorf("unexpected catalog dependency %s, bind SDK calls in the provider", field.Name)
 		}

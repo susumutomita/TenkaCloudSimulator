@@ -149,8 +149,8 @@ func TestSecurity2ParentsSingletonsAndStates(t *testing.T) {
 		return restPartition(h, method, cd+path, body, arn)
 	}
 	expect(t, facet("PUT", "/facet/create", map[string]any{"Name": "person", "ObjectType": "NODE"}), 200, "")
-	expect(t, facet("PUT", "/facet", map[string]any{"Name": "person", "AttributeUpdates": []any{}}), 400, "ValidationException")
-	expect(t, facet("POST", "/facet", map[string]any{"Name": "nobody"}), 404, "ResourceNotFoundException")
+	expect(t, facet("PUT", "/facet", map[string]any{"Name": "person", "AttributeUpdates": []any{map[string]any{"Action": "DELETE", "Attribute": map[string]any{"Name": "nope"}}}}), 400, "InvalidFacetUpdateException")
+	expect(t, facet("POST", "/facet", map[string]any{"Name": "nobody"}), 400, "FacetNotFoundException")
 	expect(t, restPartition(h, "PUT", cd+"/schema", nil, arn), 200, "")
 	var rows int
 	_ = h.db.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='clouddirectory'").Scan(&rows)

@@ -4,11 +4,13 @@ package entraidp
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraclaims"
 	"html/template"
 	"mime"
 	"net/http"
@@ -48,15 +50,24 @@ type ServiceProvider struct {
 	LogoutACS string
 }
 
+// DirectoryAccess is supplied by the trusted launcher for a single enrolled
+// service provider. The directory supplies a scoped signer and never receives a login code.
+type DirectoryAccess interface {
+	Subject() (tenant, user string)
+	AssertionMapping(tenant, user string) (entraclaims.Mapping, bool)
+	SigningCertificate() (crypto.Signer, []byte, error)
+}
+
 // Config has no ambient environment, network discovery, or HTTP mutation.
 type Config struct {
+	Access          DirectoryAccess
 	IncludeName     bool // include a synthetic display name in the signed assertion
 	Origin          string
 	ServiceProvider ServiceProvider
 }
 
 // Publication may be shared with the selected local relying party. No
-// credential or key appears here. Every New creates a fresh tenant and pin.
+// credential or key appears here. Each fixture has a fresh signing pin.
 type Publication struct {
 	Directory
 	Issuer                string
@@ -75,6 +86,7 @@ type pending struct {
 // Fixture is safe for concurrent loopback use; the launcher owns the HTTPS
 // listener, temporary TLS trust files/credentials, and calls Close on teardown.
 type Fixture struct {
+	access      DirectoryAccess
 	includeName bool
 	origin      string
 	acsOrigin   string
@@ -106,7 +118,7 @@ func New(config Config) (*Fixture, string, error) {
 }
 
 func newFixture(config Config, interactive *interactiveLogin) (*Fixture, string, error) {
-	f, code, err := prepareFixture(config.Origin, config.IncludeName, config.ServiceProvider.LogoutACS != "", interactive)
+	f, code, err := prepareFixture(config.Origin, config.IncludeName, config.ServiceProvider.LogoutACS != "", interactive, config.Access)
 	if err != nil {
 		return nil, "", err
 	}
@@ -142,11 +154,18 @@ func (f *Fixture) bind(sp ServiceProvider) error {
 	return nil
 }
 
-func prepareFixture(address string, includeName, logout bool, interactive *interactiveLogin) (*Fixture, string, error) {
+func prepareFixture(address string, includeName, logout bool, interactive *interactiveLogin, access DirectoryAccess) (*Fixture, string, error) {
 	if _, err := exactLoopbackURL(address, false); err != nil {
 		return nil, "", err
 	}
-	dir, err := newDirectory()
+	var dir Directory
+	var err error
+	if access == nil {
+		dir, err = newDirectory()
+	} else {
+		dir.TenantID, dir.ObjectID = access.Subject()
+		dir.email, err = syntheticEmail(dir.TenantID, dir.ObjectID)
+	}
 	if err != nil {
 		return nil, "", err
 	}
@@ -158,7 +177,7 @@ func prepareFixture(address string, includeName, logout bool, interactive *inter
 	} else {
 		code = randomOpaque()
 	}
-	f := &Fixture{includeName: includeName, origin: address,
+	f := &Fixture{access: access, includeName: includeName, origin: address,
 		expires: now.Add(lifetime), interactive: interactive, cookie: "__Host-tcsim-entra-" + dir.TenantID,
 		pending: make(map[string]pending), bootstrapDigest: sha256.Sum256([]byte(code))}
 	f.public = Publication{Directory: dir, SSOURL: f.origin + "/" + dir.TenantID + "/saml2",
@@ -237,8 +256,11 @@ func unsafeHeader(name string) bool {
 	return name == "authorization" || name == "forwarded" || strings.HasPrefix(name, "x-forwarded-")
 }
 
-func (f *Fixture) admitted(r *http.Request) bool {
-	if r.TLS == nil || "https://"+r.Host != f.origin || r.URL.IsAbs() || r.URL.RawPath != "" ||
+func (f *Fixture) admitted(r *http.Request) bool { return admittedAt(f.origin, r) }
+
+// admittedAt accepts a request that this computer sent to the listener itself.
+func admittedAt(origin string, r *http.Request) bool {
+	if r.TLS == nil || "https://"+r.Host != origin || r.URL.IsAbs() || r.URL.RawPath != "" ||
 		r.URL.ForceQuery || r.URL.Fragment != "" || len(r.Header.Values("Origin")) > 1 {
 		return false
 	}
@@ -246,7 +268,7 @@ func (f *Fixture) admitted(r *http.Request) bool {
 	if err != nil || peer.Addr().String() != "127.0.0.1" || peer.Port() == 0 {
 		return false
 	}
-	if o := r.Header.Get("Origin"); o != "" && o != f.origin {
+	if o := r.Header.Get("Origin"); o != "" && o != origin {
 		return false
 	}
 	for k := range r.Header {
@@ -258,7 +280,11 @@ func (f *Fixture) admitted(r *http.Request) bool {
 }
 
 func (f *Fixture) cookieFor(value string, age int) *http.Cookie {
-	return &http.Cookie{Name: f.cookie, Value: value, Path: "/", Secure: true, HttpOnly: true,
+	return browserCookie(f.cookie, value, age)
+}
+
+func browserCookie(name, value string, age int) *http.Cookie {
+	return &http.Cookie{Name: name, Value: value, Path: "/", Secure: true, HttpOnly: true,
 		SameSite: http.SameSiteStrictMode, MaxAge: age}
 }
 
@@ -380,18 +406,11 @@ func (f *Fixture) begin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *Fixture) finish(w http.ResponseWriter, r *http.Request) {
-	ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || ct != "application/x-www-form-urlencoded" || len(r.Header.Values("Content-Type")) != 1 ||
-		r.Header.Get("Origin") != f.origin || r.URL.RawQuery != "" {
+	flow, code, ok := loginForm(w, r, f.origin)
+	if !ok {
 		refused(w, http.StatusBadRequest)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 1024)
-	if r.ParseForm() != nil || len(r.PostForm) != 2 || len(r.PostForm["flow"]) != 1 || len(r.PostForm["code"]) != 1 {
-		refused(w, http.StatusBadRequest)
-		return
-	}
-	flow, code := r.PostForm.Get("flow"), r.PostForm.Get("code")
 	cookies := r.CookiesNamed(f.cookie)
 	if len(cookies) != 1 || !canonicalOpaque(flow) || !canonicalOpaque(cookies[0].Value) {
 		f.signInRefused(w)
@@ -420,18 +439,49 @@ func (f *Fixture) finish(w http.ResponseWriter, r *http.Request) {
 	f.attempts = 0
 	f.bootstrapDigest = [sha256.Size]byte{}
 	clear(f.pending)
-	p, err := f.response(item.request, now)
+	// A role can be revoked while a valid sign-in form is open. Decide
+	// after validating and consuming the code, before signing any assertion.
+	var mapping entraclaims.Mapping
+	if f.access != nil {
+		var allowed bool
+		mapping, allowed = f.access.AssertionMapping(f.public.TenantID, f.public.ObjectID)
+		if !allowed {
+			f.mu.Unlock()
+			refused(w, http.StatusForbidden)
+			return
+		}
+	}
+	p, err := f.response(item.request, now, mapping)
 	f.mu.Unlock()
 	if err != nil {
 		refused(w, http.StatusInternalServerError)
 		return
 	}
 	http.SetCookie(w, f.cookieFor("", -1))
+	returnToApplication(w, p, p.RelayState != "", f.acsOrigin)
+}
+
+// loginForm reads the submitted code of a form that this origin served.
+func loginForm(w http.ResponseWriter, r *http.Request, origin string) (flow, code string, ok bool) {
+	ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || ct != "application/x-www-form-urlencoded" || len(r.Header.Values("Content-Type")) != 1 ||
+		r.Header.Get("Origin") != origin || r.URL.RawQuery != "" {
+		return "", "", false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1024)
+	if r.ParseForm() != nil || len(r.PostForm) != 2 || len(r.PostForm["flow"]) != 1 || len(r.PostForm["code"]) != 1 {
+		return "", "", false
+	}
+	return r.PostForm.Get("flow"), r.PostForm.Get("code"), true
+}
+
+func returnToApplication(w http.ResponseWriter, form saml.IdpAuthnRequestForm, relay bool, origin string) {
 	nonce := randomOpaque()
 	renderForm(w, postPage, struct {
 		saml.IdpAuthnRequestForm
+		Relay bool
 		Nonce string
-	}{p, nonce}, f.acsOrigin, nonce)
+	}{form, relay, nonce}, origin, nonce)
 }
 
 func earlier(a, b time.Time) time.Time {
@@ -472,6 +522,6 @@ var loginPage = template.Must(template.New("synthetic-login").Parse(`<!doctype h
 var postPage = template.Must(template.New("local-return").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Return to local application</title></head>
 <body><form id="return" method="post" action="{{.URL}}"><input type="hidden" name="SAMLResponse" value="{{.SAMLResponse}}">
-{{if .RelayState}}<input type="hidden" name="RelayState" value="{{.RelayState}}">{{end}}
+{{if .Relay}}<input type="hidden" name="RelayState" value="{{.RelayState}}">{{end}}
 <button type="submit">Continue to local application</button></form>
 <script nonce="{{.Nonce}}">document.getElementById('return').submit();</script></body></html>`))
