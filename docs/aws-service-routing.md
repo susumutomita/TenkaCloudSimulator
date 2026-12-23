@@ -1312,9 +1312,10 @@ rules follow from that:
   the Service Authorization Reference of December 2026. Tenka does not notice when
   AWS changes them.
 - `s3files:CreateAccessPoint` asks for the tags of the file system, not for those of
-  the access point. Tenka does not give it for a condition on tags. The same
-  applies to `logs:PutSubscriptionFilter` if the filter can send to a destination
-  of CloudWatch Logs, which can be in another account.
+  the access point. Tenka does not give it for a condition on the tags or the
+  account of a resource, also if the file system is in the stack. The same applies
+  to `logs:PutSubscriptionFilter` if the filter can send to a destination of
+  CloudWatch Logs, which can be in another account.
 - Some operations show a policy no tags, for example `logs:DescribeLogGroups` and
   `kms:ListKeys`. A condition that needs a tag does not hold for them.
 - Another service can send requests in the name of the role, too. A DB instance
@@ -1326,11 +1327,20 @@ rules follow from that:
 - Some resources need requests to another Region, for example a subscription with
   `Region` or a DB instance with `AutomaticBackupReplicationRegion`. If a property
   names another Region than that of the stack, or one that Tenka cannot read, no
-  condition on the Region holds for that service. The same applies to a global
-  table of DynamoDB and to a replica key of KMS.
+  condition on the Region holds for that service and the services that it asks, not
+  even one that allows both Regions. The same applies to a global table of DynamoDB
+  and to a replica key of KMS. A global service such as Route 53 keeps its own
+  Region.
+- Tenka does not see another Region that only an ARN names, such as that in
+  `SourceDBInstanceIdentifier` of a replica or in the ARN of a KMS key. A condition
+  on the Region can then give more than AWS does.
 - Some resources can pass a role that no property names, for example an environment
-  of Elastic Beanstalk in `OptionSettings`. If a stack has one, no condition on
-  `iam:PassedToService` holds.
+  of Elastic Beanstalk in `OptionSettings` or a conformance pack of AWS Config in
+  its template. If a stack has a resource of a type that Tenka knows for this, no
+  condition on `iam:PassedToService` holds.
+- For 22 other types, such as `AWS::Glue::Table` and `AWS::RDS::Deployment`, the
+  schema asks for `iam:PassRole` but no property names a role. Tenka does not count
+  them, so a condition on `iam:PassedToService` can give more than AWS does.
 - A dynamic reference to Secrets Manager or Systems Manager, or a parameter with a
   type of Systems Manager, can name a resource of anybody. If a stack has one, no
   condition on the tags or the account of a resource holds for requests that read
@@ -1345,7 +1355,8 @@ rules follow from that:
   request. If it can hold for some of them, Tenka adds no permission for that
   service. The same applies to a `Deny` whose actions Tenka cannot assign to its
   requests, and to one with a policy variable in `Resource` or `NotResource`, also
-  if it has no condition.
+  if it has no condition. An `Allow` adds nothing if such a variable has a default
+  value.
 - Only policies with the version `2012-10-17` have policy variables. If a statement
   of another policy contains `${`, Tenka does not evaluate it: an `Allow` adds
   nothing, and a `Deny` counts as one that can hold. Tenka reads the text without
