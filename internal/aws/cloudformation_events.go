@@ -36,7 +36,9 @@ func initStackEvents(db *sql.DB) error {
  event_id TEXT NOT NULL UNIQUE, stack_id TEXT NOT NULL REFERENCES aws_cfn_event_history(stack_id) ON DELETE CASCADE,
  logical_id TEXT NOT NULL, physical_id TEXT NOT NULL, resource_type TEXT NOT NULL,
  timestamp TEXT NOT NULL, status TEXT NOT NULL);
- CREATE INDEX IF NOT EXISTS aws_cfn_events_stack ON aws_cfn_events(stack_id,sequence);`)
+ CREATE INDEX IF NOT EXISTS aws_cfn_events_stack ON aws_cfn_events(stack_id,sequence);
+ CREATE TABLE IF NOT EXISTS aws_cfn_delete_tokens(
+ stack_id TEXT PRIMARY KEY REFERENCES aws_cfn_event_history(stack_id) ON DELETE CASCADE, token TEXT NOT NULL);`)
 	return err
 }
 

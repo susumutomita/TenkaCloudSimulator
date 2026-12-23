@@ -20,10 +20,10 @@ A write whose request is cancelled (the client disconnects or its deadline passe
 
 ## Why there is no hand-off to CloudFormation
 
-The simulator's CloudFormation accepts only `CreateStack`, `DescribeStacks`, `DescribeStackEvents`, `DeleteStack` and `ValidateTemplate`, an inline `TemplateBody`, and a fixed list of resource types. It has no change sets, no SAM transform (`AWS::Serverless::*` resources are not among its types) and serves no template URL.
+The simulator's CloudFormation accepts only `CreateStack`, `DescribeStacks`, `DescribeStackEvents`, `GetTemplate`, `DeleteStack` and `ValidateTemplate`, an inline `TemplateBody`, and a fixed list of resource types. It has no change sets, no SAM transform (`AWS::Serverless::*` resources are not among its types) and serves no template URL.
 
 - `CreateCloudFormationChangeSet` returns the ARN of a CloudFormation change set and the ID of its stack. Without change sets and the SAM transform in the simulator's CloudFormation, those identifiers would name something nothing created.
-- `CreateCloudFormationTemplate` and `GetCloudFormationTemplate` return `TemplateUrl`, documented as "a link to the template that can be used to deploy the application using AWS CloudFormation", with a status of `PREPARING`, `ACTIVE` or `EXPIRED` (templates expire one hour after creation). The simulator keeps no template body and serves no link to one, so a template record would have no usable link.
+- `CreateCloudFormationTemplate` and `GetCloudFormationTemplate` return `TemplateUrl`, documented as "a link to the template that can be used to deploy the application using AWS CloudFormation", with a status of `PREPARING`, `ACTIVE` or `EXPIRED` (templates expire one hour after creation). The simulator serves no link to a template, so a template record would have no usable link.
 
 The three operations therefore stay refused, and the issue's hand-off of templates to CloudFormation is not delivered. Delivering it needs either change sets and the SAM transform in the simulator's CloudFormation, or a simulator-served template link plus a stored template body; both are outside this service.
 
