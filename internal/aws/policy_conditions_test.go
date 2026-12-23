@@ -240,6 +240,9 @@ Resources:
 		"a refusal that never applies": {"", libraryTemplate, []string{
 			statement("Deny", `"logs:*"`, `"Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/team":"console"}}`), statement("Allow", `"logs:ListTagsForResource"`, `"Resource":"*",`+existing)},
 			[]string{`Allow Resource "*": logs:ListTagsForResource`}},
+		"refusals that cover each other": {"", libraryTemplate, []string{
+			statement("Deny", `["logs:Delete*","logs:Delete?*","logs:delete**","logs:Put*p","logs:Put??","logs:PutLogGroup"]`, `"Resource":"*","Condition":{"Bool":{"aws:ViaAWSService":"true"}}`), statement("Allow", `["logs:Delete*","logs:Put*"]`, `"Resource":"*","Condition":{"Bool":{"aws:ViaAWSService":"true"}}`)},
+			[]string{`Allow Resource "*": logs:Delete* logs:Put*`, `Deny Resource "*": logs:Delete* logs:Put*p logs:Put??`}},
 		"a refusal for some resources": {"", more, []string{
 			statement("Deny", `"logs:DeleteLogGroup"`, `"Resource":"*",`+existing), statement("Allow", `"logs:ListTagsForResource"`, `"Resource":"*","Condition":{"Bool":{"aws:ViaAWSService":"true"}}`),
 			statement("Allow", `"cognito-idp:DescribeUserPool"`, `"Resource":"*",`+existing)},
@@ -281,6 +284,9 @@ Resources:
 		"a refusal for one pool stops its action for the parts of every pool": {"", libraryTemplate, []string{
 			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `["cognito-idp:CreateUserPoolClient","cog*:DeleteGroup","logs:*"]`, onePool)},
 			[]string{`Allow ` + parts + `: cognito-idp:*`, `Deny ` + parts + `: cog*:DeleteGroup cognito-idp:CreateUserPoolClient`}},
+		"refusals for one pool that cover each other": {"", libraryTemplate, []string{
+			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `["cognito-idp:Delete*","cognito-idp:Delete?*"]`, onePool)},
+			[]string{`Allow ` + parts + `: cognito-idp:*`, `Deny ` + parts + `: cognito-idp:Delete*`}},
 		"a refusal for every pool but one": {"", libraryTemplate, []string{
 			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `"cognito-idp:DeleteGroup"`, strings.Replace(onePool, "Resource", "NotResource", 1)),
 			statement("Deny", `"cognito-idp:CreateGroup"`, strings.Replace(everyPool, "Resource", "NotResource", 1))},
