@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {ivsCall, ivsChannelRows, ivsCreateInput, ivsKeyRows, ivsMask, ivsPages, ivsRequest, ivsStreamState, latest} from '../src/ivs-channels.mjs';
+import {ivsCall, ivsChannelRows, ivsCreateInput, ivsImportInput, ivsKeyRows, ivsMask, ivsPages, ivsPlaybackKeyRows, ivsRequest, ivsStreamState, latest} from '../src/ivs-channels.mjs';
 
 const channel = n => 'arn:aws:ivs:us-east-1:000000000000:channel/abcdEFGH' + String(n).padStart(4, '0');
 const key = n => 'arn:aws:ivs:us-east-1:000000000000:stream-key/keyKEY' + String(n).padStart(6, '0');
@@ -21,7 +21,8 @@ test('requests post to /<Operation> with the routing header and refuse other ope
   assert.equal(options.method, 'POST');
   assert.equal(options.headers['X-Simulator-Service'], 'ivs');
   assert.equal(options.headers['X-Simulator-Region'], 'us-east-1');
-  assert.throws(() => ivsRequest('us-east-1', 'ImportPlaybackKeyPair', {}), /Unknown/);
+  assert.equal(ivsRequest('us-east-1', 'ImportPlaybackKeyPair', {}).path, '/ImportPlaybackKeyPair');
+  assert.throws(() => ivsRequest('us-east-1', 'StartViewerSessionRevocation', {}), /Unknown/);
 });
 
 test('a 204 delete is an empty answer; an error keeps its status and code', async () => {
@@ -64,6 +65,21 @@ test('create input keeps a valid name, a known type and the latency mode', () =>
   assert.deepEqual(ivsCreateInput({name: '', type: 'STANDARD'}), {type: 'STANDARD', latencyMode: 'LOW', authorized: false});
   assert.throws(() => ivsCreateInput({name: 'has space', type: 'STANDARD'}), /Channel names/);
   assert.throws(() => ivsCreateInput({name: 'a', type: 'PREMIUM'}), /Unknown channel type/);
+});
+
+test('playback keys keep the documented members, and a private key is never sent', () => {
+  const arn = 'arn:aws:ivs:us-east-1:000000000000:playback-key/abcdEFGH0001';
+  assert.deepEqual(ivsPlaybackKeyRows([{arn, name: 'viewer', tags: {team: 'a', demo: ''}}, {arn, fingerprint: '00:ff'}]), [
+    {arn, id: 'abcdEFGH0001', name: 'viewer', fingerprint: '', tags: 'team=a, demo'}, {arn, id: 'abcdEFGH0001', name: '', fingerprint: '00:ff', tags: ''}]);
+  assert.throws(() => ivsPlaybackKeyRows([{arn: channel(1)}]), /Invalid playback key/);
+  const pem = '-----BEGIN PUBLIC KEY-----\nabc\n-----END PUBLIC KEY-----';
+  assert.deepEqual(ivsImportInput({name: ' viewer ', material: '\n' + pem + '\n'}), {name: 'viewer', publicKeyMaterial: pem});
+  assert.deepEqual(ivsImportInput({name: '', material: pem}), {publicKeyMaterial: pem});
+  for (const material of ['-----BEGIN PRIVATE KEY-----', '-----BEGIN EC PRIVATE KEY-----', pem + '\n-----begin private key-----']) {
+    assert.throws(() => ivsImportInput({name: '', material}), /private key/);
+  }
+  assert.throws(() => ivsImportInput({name: '', material: '  '}), /Paste a public key/);
+  assert.throws(() => ivsImportInput({name: 'a b', material: pem}), /Key names/);
 });
 
 test('ChannelNotBroadcasting reads as offline; other failures surface', async () => {

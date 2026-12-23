@@ -199,7 +199,7 @@
   }
  },
  "info": {
-  "description": "Bounded simulator subset of the official Amazon Interactive Video Service Chat API (2020-07-14). Every other official operation returns HTTP 501 UnknownOperationException. Chat rooms and logging configurations are stored records: no chat connection, message or user exists and no message is logged to the destination. CreateChatToken (which mints a credential), SendEvent, DeleteMessage and DisconnectUser return UnknownOperationException with HTTP 501. A logging configuration is ACTIVE at once and its CloudWatch Logs, Firehose or S3 destination is stored by name without being looked up. loggingConfigurationIdentifiers of a room are stored without checking that the configurations exist, and deleting a logging configuration does not check the rooms that name it. The message review handler Lambda function is stored without being invoked. TagResource, UntagResource and ListTagsForResource are not bound because the official resourceArn pattern admits no real ARN; tags are set at creation only. ListRooms filters only by name; messageReviewHandlerUri and loggingConfigurationIdentifier filters are refused. Limits per Region are simulator limits, not AWS quotas.",
+  "description": "Bounded simulator subset of the official Amazon Interactive Video Service Chat API (2020-07-14). Every other official operation returns HTTP 501 UnknownOperationException. Chat rooms and logging configurations are stored records: no chat connection, message or user exists and no message is logged to the destination. CreateChatToken (which mints a credential), SendEvent, DeleteMessage and DisconnectUser return UnknownOperationException with HTTP 501. A logging configuration is ACTIVE at once and its CloudWatch Logs, Firehose or S3 destination is stored by name without being looked up. loggingConfigurationIdentifiers of a room are stored without checking that the configurations exist, and deleting a logging configuration does not check the rooms that name it. The message review handler Lambda function is stored without being invoked. TagResource, UntagResource and ListTagsForResource accept the ARN of a room or a logging configuration, whose resource type the official resourceArn pattern does not admit; tag keys starting with aws: are refused. ListRooms filters only by name; messageReviewHandlerUri and loggingConfigurationIdentifier filters are refused. Limits per Region are simulator limits, not AWS quotas.",
   "title": "Amazon Interactive Video Service Chat (simulator catalog)",
   "version": "2020-07-14"
  },
@@ -1292,6 +1292,216 @@
      "Amazon Interactive Video Service Chat"
     ]
    }
+  },
+  "/tags/{resourceArn}": {
+   "delete": {
+    "operationId": "ivschatUntagResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "ivschat"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "resourceArn",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tagKeys",
+      "schema": {
+       "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+       },
+       "maxItems": 50,
+       "minItems": 0,
+       "type": "array"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "UntagResource",
+    "tags": [
+     "Amazon Interactive Video Service Chat"
+    ]
+   },
+   "get": {
+    "operationId": "ivschatListTagsForResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "ivschat"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "resourceArn",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "tags": {
+           "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+           },
+           "maxProperties": 50,
+           "minProperties": 0,
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "ListTagsForResource",
+    "tags": [
+     "Amazon Interactive Video Service Chat"
+    ]
+   },
+   "post": {
+    "operationId": "ivschatTagResource",
+    "parameters": [
+     {
+      "description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+      "in": "header",
+      "name": "X-Simulator-Service",
+      "required": false,
+      "schema": {
+       "enum": [
+        "ivschat"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "resourceArn",
+      "required": true,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "tags": {
+          "additionalProperties": {
+           "maxLength": 256,
+           "minLength": 0,
+           "type": "string"
+          },
+          "maxProperties": 50,
+          "minProperties": 0,
+          "type": "object"
+         }
+        },
+        "required": [
+         "tags"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "Projected official output shape."
+     },
+     "400": {
+      "description": "Modeled exception named by X-Amzn-ErrorType."
+     },
+     "403": {
+      "description": "AccessDeniedException."
+     },
+     "404": {
+      "description": "Not found or no matching official route."
+     }
+    },
+    "summary": "TagResource",
+    "tags": [
+     "Amazon Interactive Video Service Chat"
+    ]
+   }
   }
  },
  "servers": [
@@ -1302,7 +1512,7 @@
  ],
  "tags": [
   {
-   "description": "Bounded simulator subset of the official Amazon Interactive Video Service Chat API (2020-07-14). Every other official operation returns HTTP 501 UnknownOperationException. Chat rooms and logging configurations are stored records: no chat connection, message or user exists and no message is logged to the destination. CreateChatToken (which mints a credential), SendEvent, DeleteMessage and DisconnectUser return UnknownOperationException with HTTP 501. A logging configuration is ACTIVE at once and its CloudWatch Logs, Firehose or S3 destination is stored by name without being looked up. loggingConfigurationIdentifiers of a room are stored without checking that the configurations exist, and deleting a logging configuration does not check the rooms that name it. The message review handler Lambda function is stored without being invoked. TagResource, UntagResource and ListTagsForResource are not bound because the official resourceArn pattern admits no real ARN; tags are set at creation only. ListRooms filters only by name; messageReviewHandlerUri and loggingConfigurationIdentifier filters are refused. Limits per Region are simulator limits, not AWS quotas.",
+   "description": "Bounded simulator subset of the official Amazon Interactive Video Service Chat API (2020-07-14). Every other official operation returns HTTP 501 UnknownOperationException. Chat rooms and logging configurations are stored records: no chat connection, message or user exists and no message is logged to the destination. CreateChatToken (which mints a credential), SendEvent, DeleteMessage and DisconnectUser return UnknownOperationException with HTTP 501. A logging configuration is ACTIVE at once and its CloudWatch Logs, Firehose or S3 destination is stored by name without being looked up. loggingConfigurationIdentifiers of a room are stored without checking that the configurations exist, and deleting a logging configuration does not check the rooms that name it. The message review handler Lambda function is stored without being invoked. TagResource, UntagResource and ListTagsForResource accept the ARN of a room or a logging configuration, whose resource type the official resourceArn pattern does not admit; tag keys starting with aws: are refused. ListRooms filters only by name; messageReviewHandlerUri and loggingConfigurationIdentifier filters are refused. Limits per Region are simulator limits, not AWS quotas.",
    "name": "Amazon Interactive Video Service Chat"
   }
  ],

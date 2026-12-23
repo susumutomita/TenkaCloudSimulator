@@ -10,6 +10,9 @@
   {"op": "list_rooms", "args": {"name": "fixture-lobby"}, "expect": {"rooms#count": 1}},
   {"op": "list_rooms", "args": {"name": "other"}, "expect": {"rooms#count": 0}},
   {"op": "update_room", "args": {"identifier": "${room}", "maximumMessageLength": 300}, "expect": {"maximumMessageLength": 300, "name": "fixture-lobby"}},
+  {"op": "tag_resource", "args": {"resourceArn": "${room}", "tags": {"env": "dev"}}},
+  {"op": "untag_resource", "args": {"resourceArn": "${room}", "tagKeys": ["team"]}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${room}"}, "expect": {"tags": {"env": "dev"}}},
   {"op": "get_room", "args": {"identifier": "arn:aws:ivschat:us-east-1:000000000000:room/missing"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [

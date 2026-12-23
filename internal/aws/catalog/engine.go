@@ -1045,6 +1045,9 @@ func bind(spec *Service) (*binding, error) {
 	if err == nil && spec.Model == "forecast" {
 		relaxForecastPatterns(model)
 	}
+	if err == nil && (spec.Model == "ivs" || spec.Model == "ivs-realtime" || spec.Model == "ivschat") {
+		relaxIVSResourceARN(model)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1392,6 +1395,9 @@ func (e *Engine) resolve(r *http.Request) (*binding, *Op, map[string]string, *re
 	for _, b := range candidates {
 		for _, rt := range b.routes {
 			labels, ok := rt.match(r.Method, escaped, query)
+			if ivsForeignTag(b.spec.Model, labels["resourceArn"]) {
+				continue
+			}
 			if ok && (best == nil || rt.literals > bestRoute.literals) {
 				best, bestRoute, bestLabels = b, rt, labels
 			}
