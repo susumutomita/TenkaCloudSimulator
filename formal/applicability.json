@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "0cbfb027220965c8f4ef328261e672ec4d019962",
+  "base_sha": "282dc6f0b7fb8fb50d3a452ee3eef2183e1e7a7f",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "61ac8b82683042c4c41c00a0c7a3f070172e197668b8408c822b37d14ddd7c8a",
+      "sha256": "3f723224ccf9959ed4a1b02a5839985477e960708146acc724e3e156c915a2d7",
       "disposition": "documentation",
       "reason": "Describes the lists of delegated resources.",
       "models": []
@@ -18,14 +18,14 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "088141e72fdcfb83ff6fa629f4506f71af765592e0779b9b2b9b244b7073659e",
+      "sha256": "2fca504510db9eda7e83692594913cae0ae157a57d6cbde672e85a8424acbcc6",
       "disposition": "documentation",
       "reason": "Describes the lists of delegated resources.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "6dead91a94ecf485fb84fc2693661e962728dd439abe7a6a241eb7340ae7de29",
+      "sha256": "9b619fe09dd31254b92c9f56c30ad6672866955f15749ae9efaccfe04797baeb",
       "disposition": "formal-infrastructure",
       "reason": "Takes three presentation files out of the scope of the console model, which says nothing about them. No property or limit changes.",
       "models": []
@@ -92,7 +92,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "9250ecd42b466733ff1eeda6a0680d868ce4da1c9dd8611577b72214236a29cf",
+      "sha256": "54be123845e72575344a14ab826f8e9a21944940d26ca3fa75765fea64b6fb68",
       "disposition": "modeled",
       "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -111,7 +111,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "cf25069df28e0a3f09878163a97a048303b7fe8c9a63e4083a36c8b20aa85ed6",
+      "sha256": "22404bd5c074bcb744ad9115efe2d4ec1713171e7e67258271f9d058f9aae75c",
       "disposition": "formal-infrastructure",
       "reason": "Has the same scope of the console model as formal/models.json. No property, mutant or limit changes.",
       "models": []
@@ -125,7 +125,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "08fdb69f15d189cf536a36fac67fc85aa666401042059d6519be691cf5661e7d",
+      "sha256": "361d22293b7d092878c5647768a1846aee6238d73003f262244ed36041e95f3a",
       "disposition": "modeled",
       "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -144,7 +144,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "fc1ee0c2b6f64631608f575319604a5ee65e4d303e4b830cc6189a1ebe34c113",
+      "sha256": "4c3fd501aa96e89420826f961dbfa5a0213ac7353c5a1db3efeb3c7bf61848d4",
       "disposition": "modeled",
       "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [

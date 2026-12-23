@@ -61,6 +61,6 @@
   {"op": "describe_db_cluster_parameter_groups", "args": {"DBClusterParameterGroupName": "fixture-doc-cluster"}, "error": "DBParameterGroupNotFound", "status": 404},
   {"op": "describe_db_clusters", "args": {"DBClusterIdentifier": "fixture-doc"}, "error": "DBClusterNotFoundFault", "status": 404},
   {"op": "describe_db_instances", "args": {"DBInstanceIdentifier": "fixture-doc-1"}, "error": "DBInstanceNotFound", "status": 404},
-  {"op": "describe_db_cluster_snapshots", "args": {}, "expect": {"DBClusterSnapshots#count": 0}}
+  {"op": "describe_db_cluster_snapshots", "args": {"DBClusterIdentifier": "fixture-doc"}, "expect": {"DBClusterSnapshots#count": 0}}
  ]
 }
