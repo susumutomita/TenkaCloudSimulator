@@ -134,6 +134,10 @@ type Config struct {
 	// ShieldResource reports whether a CloudFront distribution, Route 53 hosted
 	// zone or Application Load Balancer named by ARN exists in the native store.
 	ShieldResource func(ctx context.Context, tx *sql.Tx, kind, arn string) (bool, error)
+	// LoadBalancerHealth reports what the native target health checks last
+	// recorded for an Application Load Balancer. observed is false for one that
+	// was never checked or is not in the native store.
+	LoadBalancerHealth func(ctx context.Context, tx *sql.Tx, arn string) (healthy, observed bool, err error)
 	// FirewallManagerResources lists the ARNs of the native load balancers of a
 	// Region, or of the native CloudFront distributions, that a Firewall
 	// Manager policy of that resource type covers.
@@ -1234,7 +1238,7 @@ func (e *Engine) Owns(r *http.Request) bool {
 	}
 	service := restService(r)
 	_, owned := e.bySigning[service]
-	return owned || e.byQuery[service] != nil
+	return owned || e.byQuery[service] != nil || e.gaRouteBinding(r) != nil
 }
 
 // restService names the REST service of a request: the SigV4 credential
@@ -1266,7 +1270,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveMediaTailorPlayback(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveGlobalAcceleratorRoute(w, r) || e.serveMediaTailorPlayback(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {

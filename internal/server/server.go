@@ -254,6 +254,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.AuroraSecret = aws.LocalAuroraSecret
 	catalogConfig.SecureBrowserNetwork = aws.ValidateSecureBrowserNetwork
 	catalogConfig.ShieldResource = aws.LocalShieldResource
+	catalogConfig.LoadBalancerHealth = aws.LocalLoadBalancerHealth
 	catalogConfig.FirewallManagerResources = aws.LocalFirewallManagerResources
 	catalogConfig.ResourceExplorerInventory = aws.LocalResourceExplorerInventory
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences

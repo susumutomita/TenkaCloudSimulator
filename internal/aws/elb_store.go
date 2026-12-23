@@ -922,3 +922,19 @@ func (s *ELBStore) DescribeTargetHealth(ctx context.Context, region, arn string,
 	}
 	return result, tx.Commit()
 }
+
+// LocalLoadBalancerHealth reports, inside the caller's transaction, what this
+// process's own target health checks last recorded for a load balancer. It is
+// healthy when every target group its listeners forward to has a healthy
+// target, and observed unhealthy as soon as one has an unhealthy target. A
+// load balancer whose targets are missing, unchecked or still in their initial
+// checks, that forwards to no target group or that does not exist here is not
+// observed.
+func LocalLoadBalancerHealth(ctx context.Context, tx *sql.Tx, arn string) (healthy, observed bool, err error) {
+	var groups, up, down int
+	err = tx.QueryRowContext(ctx, `SELECT count(*),count(CASE WHEN t.state='healthy' THEN 1 END),count(CASE WHEN t.state='unhealthy' THEN 1 END)
+ FROM (SELECT DISTINCT target_group FROM aws_elb_listeners WHERE load_balancer=? AND target_group IS NOT NULL) l
+ LEFT JOIN aws_elb_targets t ON t.target_group=l.target_group`, arn).Scan(&groups, &up, &down)
+	healthy = groups > 0 && up == groups
+	return healthy, healthy || down > 0, err
+}

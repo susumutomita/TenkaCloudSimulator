@@ -10263,6 +10263,7 @@ REQUIRED_MUTANTS['GlobalAcceleratorListeners'] = {
 }
 REQUIRED_SOURCE_SCOPES['GlobalAcceleratorListeners'] = {
     'internal/aws/catalog/globalaccelerator.go',
+    'internal/aws/catalog/globalaccelerator_route.go',
     'internal/aws/catalog/globalaccelerator_test.go',
     'internal/aws/catalog/services_network.go',
     'internal/aws/catalog/engine.go',
