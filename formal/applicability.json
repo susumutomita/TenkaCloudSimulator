@@ -1,36 +1,19 @@
 {
   "version": 1,
-  "base_sha": "9423831431531a7ded925635ecf1ea4dccc0b701",
+  "base_sha": "636450eb5edf0aa12ad96cb1e5af00489a3afc8d",
   "changes": [
     {
-      "path": "internal/aws/catalog/appconfig_schema_test.go",
-      "sha256": "e76a486873822545118d6732f86ec801c14ea5838f29487c427359653089e52f",
-      "disposition": "modeled",
-      "reason": "Replaces tight time limits with one that only finds a validation without an end. The test now requires that nothing is recorded after the step cap, which finds a validation that goes on after it without a clock.",
-      "models": [
-        {
-          "id": "AppConfigDeployments",
-          "properties": [
-            "OneInProgress",
-            "RefusedFrame",
-            "NumbersStrict",
-            "NoReuse",
-            "StopRules",
-            "RevertRules",
-            "PctMonotonic",
-            "StoppedFrozen",
-            "StoppedTerminal",
-            "InUseIntact"
-          ],
-          "limits": "Bounded model checking is not an implementation proof and does not establish Go/SQL refinement. Time is abstracted to small integers (the 72-hour revert window is the instant of completion (zero units) and percentages are three levels), so the real growth schedule, event history, tags, ARNs, pagination, wire shapes, authorization, concurrency and SQLite faults are not modeled and are exercised by native tests, the SDK rollout check and the Scalar/console entry points. One environment stands for the per-environment rule; cross-environment isolation and environment-deletion cascades are outside the model."
-        }
-      ]
+      "path": "internal/server/server_poisoned_state_test.go",
+      "sha256": "5f2c8a97c5dab87f534a103fd39408e67f0d9eaf25b5464b7e518efbf0296691",
+      "disposition": "test-support",
+      "reason": "The foreign-object sweep checks its tables in parallel subtests instead of one after another. Every table, every assertion and the minimum number of refusals are unchanged.",
+      "models": []
     },
     {
-      "path": "internal/azure/entragraph/permission_ids_test.go",
-      "sha256": "dc57b707e7af846848e2385d50b4722b939261c9a3db358d85ead26492482176",
+      "path": "test/e2e/console_language.py",
+      "sha256": "074c4583204b18700a80f3c23e5b8baf9b6bf1f14d92cd37c45d3b5527c802a6",
       "disposition": "test-support",
-      "reason": "Compares the permission IDs with the values that Microsoft documents.",
+      "reason": "Browser test only. It waits until the Services and provider buttons are enabled before it sends a key press. No assertion is removed or weakened.",
       "models": []
     }
   ]
