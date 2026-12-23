@@ -5,6 +5,7 @@ import tempfile
 
 from botocore.exceptions import ClientError
 from aws_catalog import Team
+from scalar_reference import Reference
 
 SOURCE, TYPE = 'aws.codecommit', 'CodeCommit Repository State Change'
 CHANNEL = 'arn:aws:consoleapp:us-east-1:000000000000:destination/simulator'
@@ -52,6 +53,9 @@ def main():
             assert event['notificationEvent']['messageComponents']['headline'] == 'CodeCommit branch main created in service', event
             content = east.get_notification_event(arn=event['arn'])['content']
             assert content['sourceEventMetadata']['source'] == SOURCE and content['textParts']['commit']['textByLocale']['en_US'] == commit
+            with Reference(team) as reference:
+                [seen] = reference.rest('notifications', 'ListNotificationEvents', 'GET', '/notification-events')['notificationEvents']
+                assert seen['arn'] == event['arn'] and seen['notificationEvent']['messageComponents'] == event['notificationEvent']['messageComponents'], seen
             refused(tokyo.get_notification_event, 'ResourceNotFoundException', 404, arn=event['arn'])
             refused(east.list_notification_hubs, 'UnknownOperationException', 501)
         finally:

@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "415b54d43c68f70110237f536c9d48277fae1836",
+  "base_sha": "faeecea771db76a996960dd3fa53677a7182dff8",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "81146d78afacbdc903d172fe945859167fe48a314aa28a7632b184d9c8562a40",
+      "sha256": "c0f7efae11b65cec3d9c7edb7b6216f60ee766a603f73935e18552c0c118b3b7",
       "disposition": "formal-infrastructure",
       "reason": "Runs the comparison of the outgoing-request layer with Node.js.",
       "models": []
@@ -161,7 +161,7 @@
     },
     {
       "path": "docs/aws-codebuild.md",
-      "sha256": "515f9458b5e937a7b36ade231b6695ebce5a755cb65835fd60146f62a44291b8",
+      "sha256": "09dbee4f73986305712f48fb88de29a8127eb9f8814d84c1ee7d772adb46efe3",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []

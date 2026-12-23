@@ -61,7 +61,7 @@ export default function AppRunnerServices({region, request, onPending}) {
     <SpaceBetween size="m">
       <Table items={rows} trackBy="arn" selectionType="single" selectedItems={picked ? [picked] : []} loading={busy && !rows.length}
         loadingText={t('Loading services', 'サービスを読み込み中')} empty={t('No services', 'サービスはありません')}
-        onSelectionChange={({detail}) => {const next = detail.selectedItems[0] || null; setPicked(next); run(signal => load(signal, next?.arn));}}
+        isItemDisabled={item => busy && item.arn !== picked?.arn} onSelectionChange={({detail}) => {const next = detail.selectedItems[0] || null; setPicked(next); run(signal => load(signal, next?.arn));}}
         ariaLabels={{selectionGroupLabel: t('Select a service', 'サービスを選択'), itemSelectionLabel: (_, item) => item.name, allItemsSelectionLabel: () => t('Select', '選択')}}
         columnDefinitions={[
           {id: 'name', header: t('Name', '名前'), minWidth: 160, cell: row => row.name},

@@ -13,7 +13,7 @@ const idle = {key: null, loading: false, items: null, error: null};
 
 // Builds of one project: list, start, stop and delete. The project list, the
 // build list and the write buttons each keep their own state and error.
-export default function CodeBuildBuilds({region, request, t}) {
+export default function CodeBuildBuilds({region, request, t, onSaving}) {
   const [projects, setProjects] = useState(idle);
   const [builds, setBuilds] = useState(idle);
   const [project, setProject] = useState('');
@@ -39,7 +39,7 @@ export default function CodeBuildBuilds({region, request, t}) {
     if (writing.current) return;
     const controller = new AbortController();
     const name = project;
-    writing.current = controller; setAction({busy: true, error: null, done: null});
+    writing.current = controller; setAction({busy: true, error: null, done: null}); onSaving(true);
     try {
       await work(controller.signal);
       if (writing.current !== controller) return;
@@ -47,6 +47,8 @@ export default function CodeBuildBuilds({region, request, t}) {
     } catch (error) {
       if (writing.current !== controller) return;
       setAction({busy: false, error: error.message, done: null});
+    } finally {
+      onSaving(false);
     }
     writing.current = null;
     if (current.current === name) {setBuildId(''); loadBuilds(name);}
@@ -63,7 +65,7 @@ export default function CodeBuildBuilds({region, request, t}) {
     <SpaceBetween size="m">
       {projects.error && <Alert type="error" header={t('Projects could not be listed', 'プロジェクトを一覧できませんでした')}>{projects.error}</Alert>}
       <FormField label={t('Build project', 'ビルドプロジェクト')}>
-        <Select selectedOption={project ? {value: project, label: project} : null} disabled={projects.loading || !names.length}
+        <Select selectedOption={project ? {value: project, label: project} : null} disabled={projects.loading || action.busy || !names.length}
           placeholder={projects.loading ? t('Loading projects', 'プロジェクトを読み込み中') : names.length ? t('Choose a project', 'プロジェクトを選択') : t('No projects', 'プロジェクトはありません')}
           options={names.map(value => ({value, label: value}))} onChange={e => choose(e.detail.selectedOption.value)}/>
       </FormField>

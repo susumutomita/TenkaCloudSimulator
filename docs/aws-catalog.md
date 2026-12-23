@@ -373,6 +373,14 @@ StopPipelineExecution and ListPipelineExecutions; see
 See the [AWS console workflow](https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-view-console.html)
 and [GetPipeline API](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_GetPipeline.html).
 
+While a write of the view or of a service panel is open, the service picker and
+the names in the list cannot be chosen, so that its answer is shown. The same
+holds for some reads whose request does not say that it reads, such as
+`ListPackages` of CodeArtifact (`POST /v1/packages`). After an
+edit the view reads the resource again, from the pages of its list when no
+operation reads it alone. When that read fails, the view shows the error and no
+values.
+
 The console cannot clear an optional value in an edit (an empty field is
 refused; use an SDK), does not pre-fill members the description names
 differently (RDS `SubnetIds` against `Subnets`), offers one update operation
