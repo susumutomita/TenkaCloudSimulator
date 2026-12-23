@@ -17,7 +17,7 @@ Amazon Aurora is managed through the Amazon RDS API (Query protocol, `Version 20
 | DeleteDBClusterSnapshot | Needs an `available` snapshot (`InvalidDBClusterSnapshotStateFault`). Snapshots outlive their cluster until they are deleted. |
 | ExecuteStatement (`rds-data`) | Runs one statement of the SQL subset below. [ExecuteStatement](https://docs.aws.amazon.com/rdsdataservice/latest/APIReference/API_ExecuteStatement.html) |
 
-RestoreDBClusterFromSnapshot, RestoreDBClusterToPointInTime, CopyDBClusterSnapshot, the snapshot attribute operations, StartDBCluster, StopDBCluster, FailoverDBCluster, EnableHttpEndpoint, DisableHttpEndpoint, global clusters, and the Data API operations BatchExecuteStatement, BeginTransaction, CommitTransaction, RollbackTransaction and ExecuteSql answer HTTP 501 `UnknownOperationException`. Use `ModifyDBCluster` with `EnableHttpEndpoint` to turn the Data API on or off.
+RestoreDBClusterFromSnapshot, RestoreDBClusterToPointInTime, CopyDBClusterSnapshot, the snapshot attribute operations, FailoverDBCluster, EnableHttpEndpoint, DisableHttpEndpoint, global clusters, and the Data API operations BatchExecuteStatement, BeginTransaction, CommitTransaction, RollbackTransaction and ExecuteSql answer HTTP 501 `UnknownOperationException`. Use `ModifyDBCluster` with `EnableHttpEndpoint` to turn the Data API on or off. StartDBCluster and StopDBCluster serve Amazon DocumentDB and Neptune clusters only; for an Aurora cluster they answer HTTP 400 `InvalidDBClusterStateFault`, because its database keeps running (a simulator limit; AWS can stop an Aurora cluster).
 
 ## Data API preconditions
 

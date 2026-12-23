@@ -68,7 +68,7 @@ AWS states that an investigation "uses machine learning models and threat intell
 
 ## Authorization
 
-Each operation checks the `detective:` actions that the machine-readable [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/detective/detective.json) lists for it under `Operations[].AuthorizedActions`: its own action and, for CreateGraph, also `TagResource`. The simulator checks `TagResource` only when the call carries `Tags`, on the ARN of the graph the call would create. The human-readable action table of the reference could not be read from this environment, so its "dependent actions" column was not compared.
+Each operation checks the `detective:` actions that the machine-readable [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/detective/detective.json) lists for it under `Operations[].AuthorizedActions`: its own action and, for CreateGraph, also `TagResource`. The simulator checks `TagResource` only when the call carries `Tags`, on the ARN of the graph the call would create. A principal with these actions sees what the graph derives from recorded CloudTrail events and GuardDuty findings without permission for those services, as in AWS. The human-readable action table of the reference could not be read from this environment, so its "dependent actions" column was not compared.
 
 - CreateGraph and ListGraphs: `*`. The reference lists no resource type for them.
 - Every other bound operation: the behavior graph ARN given in the request, as written.
