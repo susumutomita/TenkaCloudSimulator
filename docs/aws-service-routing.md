@@ -676,6 +676,30 @@ again. An answer about another stack, an incomplete list and an error without a
 known code are not complete, either. If this never changes, delete the stack.
 Until then the stack accepts `DescribeStackEvents`, `GetTemplate` and
 `DeleteStack` only. A limit of the client or of this wait never starts a rollback.
+
+Only a complete answer about the stack itself changes what Tenka knows of it. After
+a connection that breaks, a server error or an answer that names another stack, the
+next call about the stack asks the emulator again before it does anything else:
+
+- A creation without an answer is sent again exactly as before. For a change set, the
+  emulator returns the same IDs, and refuses it if something else has these names. In
+  that case nothing of your stack exists, and you can create it again. If the emulator
+  still gives no answer, the call fails with `Throttling` and does nothing else. Every
+  other call by the name of this stack waits for that, too. Tenka never executes or
+  deletes something of which it knows only the name.
+- If the emulator refuses a repeated `CreateStack` because a stack has its name, Tenka
+  cannot know whether it is yours. That stack stays hidden, and its name cannot be
+  used, until you discard the isolated backend and restart both processes. Use a
+  change set to avoid this.
+- After an `ExecuteChangeSet` without an answer, Tenka reads the status of the
+  stack. A change set that has not run can be executed again or deleted. For one that
+  runs or has run, a repeated `ExecuteChangeSet` succeeds and executes nothing.
+- If a part of Tenka fails, Tenka deletes the stack by its ID. If that is not
+  confirmed, the stack stays hidden and accepts only `DeleteStack`. Repeat it until
+  it succeeds, then create the stack again.
+
+In every other case, `DeleteStack`, or `DeleteChangeSet` before the change set runs,
+gives a stack up. Then create it again. Both need an emulator that answers.
 While Tenka works on such a stack, other requests for CloudFormation, user pools
 and global web ACLs wait. They fail with `Retry later` after 25 seconds, or end
 when their client leaves. A client that reads its answer slowly holds nobody up.
@@ -723,9 +747,10 @@ router. In-process coordination ends when the router stops. Avoid external
 writers and direct access to the backend during provisioning. A failed
 verification triggers stack deletion. The router checks for `DELETE_COMPLETE`
 on the original stack ID. If deletion fails, retry `DeleteStack` before
-reusing the directory. If the creation response cannot establish ownership,
-the router cannot safely delete by name. It refuses new client attachments in
-that region until you discard the isolated backend and restart both processes. Mixed resources, retention, transforms,
+reusing the directory. A creation without a `ClientRequestToken` gets one from
+Tenka, so that the emulator can know a repeated creation as the same one. While the
+result of a `CreateStack` is unknown, the router refuses new clients for the user
+pools in that region. Mixed resources, retention, transforms,
 updates, multiple factors, template URLs and role-based provisioning are
 outside this mode. Calls inside delegated CloudFormation never pass through
 the router. MFA configuration alone does not test enrollment or sign-in.
@@ -745,9 +770,10 @@ only to their owner. Missing or conflicting records, pending cleanup and
 pagination fail the aggregate read. Individual DescribeStacks calls remain
 available by name or ID. Use a named stack with DescribeChangeSet, GetTemplate,
 DescribeStackResources, ListStackResources and DescribeStackEvents.
-DescribeStackResources with a PhysicalResourceId and DescribeEvents with an
-OperationId fail while a composite stack in the region is not complete, because
-the ID can belong to that stack.
+ListStacks, DescribeStackResources with a PhysicalResourceId and DescribeEvents
+with an OperationId fail while a composite stack in the region is not complete,
+also while its change set waits or its deletion is not confirmed. The answer could
+belong to that stack.
 The resource group uses backend-issued identities for mutations. Unsupported
 policies, references and updates fail. A provisioning error initiates cleanup
 of owned resources. Template retention policies still apply to the delegated

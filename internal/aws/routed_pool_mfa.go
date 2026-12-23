@@ -261,21 +261,6 @@ func (e *localEmulator) poolOperation(ctx context.Context, region, op string, in
 	return nil, errPoolUnread
 }
 
-// Do not infer ownership from a display name after an ambiguous write.
-// Retain a fence but never send an unverified ID to DeleteStack.
-func (rs *routedStacks) holdUnconfirmed(p *routedPlan, action string) {
-	if len(p.poolMFA) == 0 {
-		return
-	}
-	switch action {
-	case "CreateStack", "CreateChangeSet":
-		p.failed = true
-		rs.plans["unconfirmed:"+p.region+":"+p.name] = p
-	case "ExecuteChangeSet":
-		p.failed = true
-	}
-}
-
 // DeleteStack acknowledges the request before deletion finishes.
 func (p *routedPlan) confirmPoolDeletion(ctx context.Context, e *localEmulator) bool {
 	if len(p.poolMFA) == 0 {
@@ -284,7 +269,7 @@ func (p *routedPlan) confirmPoolDeletion(ctx context.Context, e *localEmulator) 
 	for {
 		state, err := p.query(ctx, e, "DescribeStacks")
 		if err != nil {
-			return false
+			return errors.Is(err, errStackGone)
 		}
 		switch state.Stacks[0].Status {
 		case "DELETE_COMPLETE":
