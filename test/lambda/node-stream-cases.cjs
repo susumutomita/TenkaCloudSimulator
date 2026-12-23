@@ -642,7 +642,7 @@ const cases = load => {
         one.push("b");
         if (full) one.push(null);
         const over = failure(promises.pipeline(one, target));
-        await wait();
+        do await wait(); while (list.length < 2);
         one.destroy();
         result.push([await over, list]);
       }
