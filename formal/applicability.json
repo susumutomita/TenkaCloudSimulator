@@ -859,6 +859,13 @@
       "models": []
     },
     {
+      "path": "test/ci/release_pipeline.py",
+      "sha256": "e2322134c5b28efef100799d77f3ec39a0038362ca9372958ffcd8d5d39cc22e",
+      "disposition": "test-support",
+      "reason": "Names one more quick test of the workflow.",
+      "models": []
+    },
+    {
       "path": "test/lambda/node-compat.test.mjs",
       "sha256": "889c293554e8689bdd997d875a793d266a0c25377db605e769941d94fe00be16",
       "disposition": "test-support",
