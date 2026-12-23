@@ -62,11 +62,17 @@ type objectInput struct {
 
 // strictJSON rejects duplicate keys, null, non-string metadata and unknown
 // struct fields before execution. It never invokes a caller-provided decoder.
-func strictJSON(data []byte, target any) error { return decodeJSON(data, target, false, nil) }
+func strictJSON(data []byte, target any) error { return decodeJSON(data, target, 0, passedMembers{}) }
 
-// decodeJSON is strictJSON that can keep null, which removes a value in a
-// merge patch, and that passes over the ignored members.
-func decodeJSON(data []byte, target any, nulls bool, ignored map[string]bool) error {
+// passedMembers are those that a body can hold although they change nothing.
+type passedMembers struct {
+	ignored map[string]bool // whatever their value is
+	unset   map[string]any  // if they are null or the value given here
+}
+
+// decodeJSON is strictJSON that keeps null down to the depth nulls and passes
+// over some members.
+func decodeJSON(data []byte, target any, nulls int, passed passedMembers) error {
 	if !jsonwire.ValidUnicode(data) {
 		return invalid("JSON must preserve valid UTF-8 scalar values.")
 	}
@@ -96,7 +102,7 @@ func decodeJSON(data []byte, target any, nulls bool, ignored map[string]bool) er
 			return err
 		}
 		if token == nil {
-			if nulls && depth > 0 {
+			if depth > 0 && depth <= nulls {
 				return nil
 			}
 			return invalid("Null JSON fields are not supported.")
@@ -114,10 +120,17 @@ func decodeJSON(data []byte, target any, nulls bool, ignored map[string]bool) er
 					if !ok || seen[name] {
 						return invalid("Duplicate JSON field.")
 					}
-					if depth == 0 && len(allowed) > 0 && !allowed[name] && !ignored[name] {
-						return invalid(fmt.Sprintf("The simulator does not support the field %.64q.", name))
-					}
 					seen[name] = true
+					if depth == 0 && len(allowed) > 0 && !allowed[name] && !passed.ignored[name] {
+						value, err := decoder.Token()
+						if err != nil {
+							return err
+						}
+						if same, known := passed.unset[name]; !known || value != nil && value != same {
+							return invalid(fmt.Sprintf("The simulator does not support the field %.64q.", name))
+						}
+						continue
+					}
 					if err = visit(depth + 1); err != nil {
 						return err
 					}
@@ -149,7 +162,7 @@ func decodeJSON(data []byte, target any, nulls bool, ignored map[string]bool) er
 		return invalid("Expected exactly one JSON object.")
 	}
 	decode := json.NewDecoder(bytes.NewReader(data))
-	if len(ignored) == 0 {
+	if passed.ignored == nil {
 		decode.DisallowUnknownFields()
 	}
 	if err := decode.Decode(target); err != nil {
@@ -437,8 +450,14 @@ func objectSegment(escaped string) (string, error) {
 // writeMedia answers with the bytes of an object, or with the range of them
 // that the request names.
 func writeMedia(w http.ResponseWriter, r *http.Request, o storedObject) {
-	data, status := o.Data, http.StatusOK
-	if value := r.Header.Get("Range"); value != "" {
+	data, status, tag := o.Data, http.StatusOK, `"`+o.etag()+`"`
+	value := r.Header.Get("Range")
+	// The rest of another version does not continue what the client has. No
+	// answer has a Last-Modified, so a date never matches (RFC 9110, 13.1.5).
+	if known := r.Header.Values("If-Range"); len(known) > 0 && strings.Join(known, ",") != tag {
+		value = ""
+	}
+	if value != "" {
 		first, last, err := byteRange(value, len(o.Data))
 		if err != nil {
 			var refused *apiError
@@ -464,7 +483,7 @@ func writeMedia(w http.ResponseWriter, r *http.Request, o storedObject) {
 	w.Header().Set("X-Goog-Storage-Class", "STANDARD")
 	w.Header().Set("X-Goog-Stored-Content-Length", strconv.Itoa(len(o.Data)))
 	w.Header().Set("X-Goog-Hash", "crc32c="+o.CRC32C+",md5="+o.MD5)
-	w.Header().Set("ETag", `"`+o.etag()+`"`)
+	w.Header().Set("ETag", tag)
 	w.WriteHeader(status)
 	_, _ = w.Write(data)
 }

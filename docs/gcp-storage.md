@@ -108,7 +108,7 @@ collision rule is not a claim of identical Google error-disclosure behavior.
 | `GET /storage/v1/b/BUCKET/o/NAME` | `storage.objects.get` | metadata, 200 |
 | Same with `alt=media` | `storage.objects.get` | exact bytes, attachment + sandbox CSP, 200 |
 | `GET /download/storage/v1/b/BUCKET/o/NAME?alt=media` | `storage.objects.get` | media alias; focused native tests passed |
-| Either download with `Range: bytes=…` | `storage.objects.get` | one range, 206; 416 without a byte in it |
+| Either download with `Range: bytes=…` | `storage.objects.get` | one range, 206; 416 without a byte in it. With an `If-Range` that is not the current strong ETag, the whole object, 200 |
 | `PATCH /storage/v1/b/BUCKET/o/NAME` | `storage.objects.update` | changed `contentType` and `metadata`, 200 |
 | `POST …/o/NAME/copyTo/b/BUCKET/o/NAME` | `storage.objects.get` on the source, `storage.objects.create` on the destination; overwrite additionally `storage.objects.delete` | object metadata, 200 |
 | `POST …/o/NAME/rewriteTo/b/BUCKET/o/NAME` | same | `storage#rewriteResponse` with `done: true`, 200 |
@@ -196,10 +196,10 @@ a selection inside a member, such as `items(name)`, returns 400.
 control list.
 
 A patch follows JSON merge rules: members that are not sent stay, and null
-removes one. `contentType` and `metadata` can change; `name`, `storageClass`, `crc32c` and
-`md5Hash` can be sent only as they are. The metageneration increases, the
-generation stays, and the ETag changes. Objects saved by older versions start at
-metageneration 1.
+removes one. `contentType` and `metadata` can change; `name`, `storageClass`,
+`crc32c` and `md5Hash` can be sent only as they are. The metageneration increases,
+the generation stays, and the ETag changes. Objects saved by older versions start
+at metageneration 1.
 
 A copy gets a new generation and metageneration 1. Without `contentType` and
 `metadata` in the body it keeps those of the source; with one of them it takes
@@ -209,8 +209,11 @@ both from the body. The checksums are those of the source, whatever `crc32c` and
 
 The body of a patch, copy or rewrite can be an object as a client has read it: the
 members that Google sets, such as `etag`, `generation`, `size` and `updated`, are
-ignored. Every other member, such as `cacheControl`, `acl`, `kmsKeyName` or
-retention, returns 400 with its name.
+ignored. Other writable members, such as `cacheControl`, `acl` or `retention`, can
+only be null, which is what the object has; another value returns 400 with the
+name. A copy or rewrite also takes `cacheControl: "no-store"`, the header of every
+answer of the simulator, because google-cloud-storage sends it after a download. It
+is not saved. `kmsKeyName` is always refused.
 
 A resumable upload takes the content whole or in parts. Every part but the last
 is a multiple of 256 KiB, and `Content-Range: bytes */*` asks how much was
@@ -222,9 +225,9 @@ conditions and permissions are checked when it begins and again with the last
 part, and the checksums with the last part. The last request can add custom
 metadata in `X-Goog-Meta-KEY` headers: the keys become lowercase and replace equal
 ones of the first request. Any other request with such a header returns 400. Bucket
-deletion removes its unfinished uploads. The URL of an upload repeats the `Host` of the request and
-the scheme of the connection that the simulator accepted, so it is an `http` URL
-behind a proxy that ends TLS.
+deletion removes its unfinished uploads. The URL of an upload repeats the `Host` of
+the request and the scheme of the connection that the simulator accepted, so it is
+an `http` URL behind a proxy that ends TLS.
 
 These parts of the API answer 501 with the name of what is missing: access
 control lists, IAM policies, `buckets.patch` and `buckets.update`,

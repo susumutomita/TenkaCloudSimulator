@@ -80,7 +80,12 @@ func TestStorageServesTheRequestsOfTheOfficialClients(t *testing.T) {
 		}
 	}
 	call("exercise-one", "PATCH", objects+"copy", string(loaded), 200)
-	for _, attempt := range [][3]string{{"POST", "copy/rewriteTo/b/clients/o/x", "acl"}, {"POST", "copy/rewriteTo/b/clients/o/x", "kmsKeyName"}, {"POST", "copy/copyTo/b/clients/o/x", "temporaryHold"}, {"PATCH", "copy", "storageClass"}, {"PATCH", "copy", "md5Hash"}} {
+	// After a download google-cloud-storage sends the headers of the answer.
+	call("exercise-one", "POST", objects+"copy/rewriteTo/b/clients/o/copy", `{"contentType":"text/plain","contentEncoding":null,"contentLanguage":null,"cacheControl":"no-store","storageClass":"STANDARD"}`, 200)
+	call("exercise-one", "PATCH", objects+"copy", `{"cacheControl":null,"acl":null}`, 200)
+	call("exercise-one", "PATCH", objects+"copy", `{"unknown":null}`, 400)
+	call("exercise-one", "POST", objects+"copy/copyTo/b/clients/o/x", `{"metadata":{"k":null}}`, 400)
+	for _, attempt := range [][3]string{{"POST", "copy/rewriteTo/b/clients/o/x", "acl"}, {"POST", "copy/rewriteTo/b/clients/o/x", "kmsKeyName"}, {"POST", "copy/copyTo/b/clients/o/x", "cacheControl"}, {"PATCH", "copy", "storageClass"}, {"PATCH", "copy", "md5Hash"}} {
 		refused, _ := call("exercise-one", attempt[0], objects+attempt[1], `{"size":"1","`+attempt[2]+`":"NEARLINE"}`, 400)
 		if !strings.Contains(refused["error"].(map[string]any)["message"].(string), attempt[2]) {
 			t.Fatal("refusal does not name the member", attempt, refused)
@@ -90,6 +95,13 @@ func TestStorageServesTheRequestsOfTheOfficialClients(t *testing.T) {
 	part, header := call("exercise-one", "GET", objects+"copy?alt=media", "", 206, "Range", "bytes=-3")
 	if part["body"] != "789" || header("Content-Range") != "bytes 7-9/10" {
 		t.Fatal("range", part, header("Content-Range"))
+	}
+	// Another version than the one that the client has part of is sent whole.
+	for known, status := range map[string]int{header("ETag"): 206, "W/" + header("ETag"): 200, `"older"`: 200, "Wed, 23 Dec 2026 00:00:00 GMT": 200} {
+		resumed, sent := call("exercise-one", "GET", objects+"copy?alt=media", "", status, "Range", "bytes=7-", "If-Range", known)
+		if whole := status == 200; whole != (resumed["body"] == "0123456789") || whole != (sent("Content-Range") == "") {
+			t.Fatal("If-Range", known, resumed)
+		}
 	}
 	call("exercise-one", "GET", objects+"copy?alt=media", "", 416, "Range", "bytes=10-")
 

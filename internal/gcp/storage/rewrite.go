@@ -23,6 +23,17 @@ var outputOnly = map[string]bool{
 	"timeCreated": true, "timeDeleted": true, "timeFinalized": true, "timeStorageClassUpdated": true, "updated": true,
 }
 
+// unset are the writable members that the simulator does not support. Null says
+// that they have no value, which is so. google-cloud-storage takes them from
+// the headers of a download and sends them in a rewrite, so that there
+// cacheControl can also be the Cache-Control of the simulator itself.
+func unset(cacheControl any) map[string]any {
+	return map[string]any{
+		"acl": nil, "cacheControl": cacheControl, "contentDisposition": nil, "contentEncoding": nil, "contentLanguage": nil,
+		"contexts": nil, "customTime": nil, "eventBasedHold": nil, "retention": nil, "temporaryHold": nil,
+	}
+}
+
 // objectPatch is a JSON merge patch of the members that can be changed, and of
 // writable ones that have to stay as they are.
 type objectPatch struct {
@@ -88,7 +99,7 @@ func (s *Store) servePatch(w http.ResponseWriter, r *http.Request, q url.Values,
 	var patch objectPatch
 	data, err := readBounded(r.Body, 64<<10)
 	if err == nil && len(data) > 0 { // A client without changes sends no body.
-		err = decodeJSON(data, &patch, true, outputOnly)
+		err = decodeJSON(data, &patch, 2, passedMembers{outputOnly, unset(nil)})
 	}
 	if err != nil {
 		writeError(w, err)
@@ -180,7 +191,7 @@ func (s *Store) serveCopy(w http.ResponseWriter, r *http.Request, q url.Values, 
 		data, err = readBounded(r.Body, 64<<10)
 	}
 	if err == nil && len(data) > 0 {
-		err = decodeJSON(data, &c.input, false, outputOnly)
+		err = decodeJSON(data, &c.input, 1, passedMembers{outputOnly, unset("no-store")})
 	}
 	// Without a type or metadata of its own the copy keeps those of the source.
 	keep := c.input.ContentType == "" && c.input.Metadata == nil

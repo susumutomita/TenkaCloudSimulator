@@ -175,8 +175,9 @@ type contentPart struct {
 	metadata    map[string]string // only the last request can carry it
 }
 
-// metadataHeaders reads the X-Goog-Meta-KEY headers. Keys are lowercase, as
-// Google documents, because names of headers have no case.
+// metadataHeaders reads the X-Goog-Meta-KEY headers. Their keys are "always added
+// to the object's metadata using lowercase characters":
+// https://docs.cloud.google.com/storage/docs/json_api/v1/parameters#xgoogmeta
 func metadataHeaders(h http.Header) map[string]string {
 	metadata := map[string]string{}
 	for name, values := range h {

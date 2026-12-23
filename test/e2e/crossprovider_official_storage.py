@@ -327,14 +327,16 @@ def gcp_clients(team):
         source.reload(timeout=3)
         assert again.rewrite(source, timeout=3) == (None, source.size, source.size)
         assert again.md5_hash == source.md5_hash and again.size == source.size
-    again.update_storage_class('STANDARD', timeout=3)
+    for load in (again.reload, again.download_as_bytes):  # a download keeps the headers of the answer
+        load(timeout=3)
+        again.update_storage_class('STANDARD', timeout=3)
     again.reload(timeout=3)
     again.patch(timeout=3)
     assert again.md5_hash == blob.md5_hash and again.metageneration == 2
     again.storage_class = 'NEARLINE'
     expect_status(400, lambda: again.patch(timeout=3))
     again.reload(timeout=3)
-    again.cache_control = 'no-store'
+    again.cache_control = 'max-age=60'
     expect_status(400, lambda: again.rewrite(blob, timeout=3))
     with bucket.blob('empty').open('wb') as stream:
         stream.write(b'')
