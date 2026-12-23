@@ -239,6 +239,7 @@ var fhirHeaders = map[string][]string{
 	"If-None-Exist":              nil,
 	"If-Modified-Since":          nil,
 	"X-Amz-Fhir-Idempotency-Key": nil,
+
 	"X-Amzn-Healthlake-Fhir-Validation-Level": nil,
 }
 
