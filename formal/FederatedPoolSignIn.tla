@@ -100,7 +100,7 @@ TypeOK ==
   /\ mfa \in {"ON", "OPTIONAL", "OFF"} /\ choice \in {"none", "OFF"} /\ {pending, mark, up} \subseteq BOOLEAN
 Granted == mfa = "OPTIONAL" \/ codes > 0
 ValidAnswerOnly == Granted => answer.valid
-OwnBrowserOnly == answer # NoAnswer => answer.own
+OwnBrowserOnly == takes > 0 => answer.own
 TriggerObeyed == Granted => answer.allowed
 OneUse == takes <= 1 /\ codes <= 1 /\ (phase \notin {"waiting", "lost"} => ~pending)
 LiftIsMarked == mfa = "OPTIONAL" => mark
