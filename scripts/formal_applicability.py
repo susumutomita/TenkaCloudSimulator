@@ -148,8 +148,8 @@ def derive(root, base, registry=None):
                 owners.setdefault((path, deleted_only), []).append(mid)
     result, unplaced = [], []
     for path, mode in sorted(changes(root, base).items()):
-        # A deleted file, or one that left a scope, still belongs to the models that named it.
-        named = sorted({*owners.get((path, False), []), *owners.get((path, True), [])})
+        # A deleted file still belongs to the models that named it; a file that stays needs a place now.
+        named = sorted({*owners.get((path, False), []), *(owners.get((path, True), []) if mode is None else [])})
         kind = 'modeled' if named else disposition(path) or ('removed' if mode is None else None)
         if kind is None:
             unplaced.append(path)

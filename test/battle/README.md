@@ -195,11 +195,7 @@ and native EC2 SDK state, observes the private QEMU process, deletes the
 exact stack and checks that the process and stack/instance/IAM-role
 inventories return to their pre-test state. It does not run the Challenge.
 
-In the existing hosted rehearsal, only the same-repository pull request from
-`test/ec2-guarded-console-qemu` into `main` opts in on Linux arm64.
-The unchanged Challenge invocation still runs first with its ordinary report.
-The form witness logs its own allowlisted receipt; no additional artifact is
-uploaded. This is not a real-browser layout check, a guest application
+The hosted rehearsal does not pass it. This is not a real-browser layout check, a guest application
 health check, or a claim that default startup can create instances.
 
 ## After the run

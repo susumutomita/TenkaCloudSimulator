@@ -222,6 +222,12 @@ class ApplicabilityTests(unittest.TestCase):
         self.commit({**self.model, 'source_scope': []})
         self.assertEqual(self.derive()['internal/store.go'], ('modeled', ['Sample']))
 
+    def test_a_file_that_stays_cannot_leave_every_scope(self):
+        self.write({'internal/store.go': 'package b'})
+        self.commit({**self.model, 'source_scope': []})
+        with self.assertRaisesRegex(GateError, r'internal/store\.go$'):
+            self.derive()
+
     def test_models_and_invariants_cannot_disappear(self):
         for model in ({**self.model, 'id': 'Other'}, {**self.model, 'properties': ['TypeOK']}):
             self.commit(model)

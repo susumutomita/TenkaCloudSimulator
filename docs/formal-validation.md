@@ -151,8 +151,8 @@ Nothing is written by hand for a change. `scripts/check-formal-applicability.py`
 derives the place of every changed file from the registry:
 
 - a file that a registered model names in its `source_scope` (or that is the
-  specification or configuration of a model) belongs to that model, also when the
-  change deletes it or takes it out of the scope;
+  specification or configuration of a model) belongs to that model; a deleted file
+  belongs to the models that named it before;
 - documentation, presentation, test support, validation and build files have a
   fixed kind in `scripts/formal_applicability.py`;
 - any other file fails the check: add its path to the `source_scope` of the model
@@ -168,7 +168,8 @@ python3 scripts/check-formal.py --merge-gate # clean committed HEAD only
 ```
 
 In CI the change is checked as merged into its base, against the first parent of
-that commit. There is no record to regenerate after a rebase and no file that
+that commit. A manual run on a branch therefore places its last commit only; the
+pull request places the whole change. There is no record to regenerate after a rebase and no file that
 every pull request must edit, so independent changes merge without a conflict.
 
 The kinds are declared, **not** proof that a diff is stateless: whoever reviews a
