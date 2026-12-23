@@ -10,6 +10,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {WORKFLOW_STATUSES, findingRows, hubAll, hubCall, hubFacts, latestOnly, memberRows, query, standardRows, storeToken, updateOutcome, validAccount,
   workflowUpdate} from './securityhub-findings.mjs';
@@ -153,8 +154,9 @@ export default function SecurityHubFindings({region, request}) {
       {hub.enabled && <SpaceBetween size="xs">
         {failure(findings.error)}{failure(workflow.error)}
         {workflow.done && <Alert type="success">{t('The workflow status was updated.', 'ワークフローステータスを更新しました。')}</Alert>}
-        <Table variant="embedded" loading={findings.loading} loadingText={t('Loading', '読み込み中')} items={findings.rows || []} trackBy="key"
-          selectionType="single" selectedItems={selected ? [selected] : []} isItemDisabled={() => workflow.busy}
+        <SelectableTable label={t('Findings', '検出結果')} rowName={item => item.title + ' ' + item.id}
+          variant="embedded" loading={findings.loading} loadingText={t('Loading', '読み込み中')} items={findings.rows || []} trackBy="key"
+          selectedItems={selected ? [selected] : []} isItemDisabled={() => workflow.busy}
           onSelectionChange={({detail}) => { setWorkflow({busy: false, error: '', done: ''}); setSelected(detail.selectedItems[0] || null); }}
           header={<Header variant="h3" description={t('Page', 'ページ') + ' ' + (findings.index + 1) + t(', 20 findings a page, in order of first import', '、1 ページ 20 件、最初のインポート順')}
             actions={<SpaceBetween direction="horizontal" size="xs">

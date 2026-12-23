@@ -185,6 +185,11 @@ func (s *StackStore) changeNativeDefaultRoute(ctx context.Context, region string
 	if table.CIDR != "" && q.destination.String() == table.CIDR {
 		return ec2Invalid("InvalidParameterValue", "The automatic VPC-local route is not editable in this simulator.")
 	}
+	if changed, err := changeGatewayRoute(ctx, tx, region, table, q, create); err != nil {
+		return err
+	} else if changed {
+		return tx.Commit()
+	}
 	before, err := readInternetGatewayInventory(ctx, tx, region)
 	if err != nil {
 		return err

@@ -1,6 +1,6 @@
 // Native Amazon Bedrock AgentCore Runtime calls (REST JSON, signing name
-// bedrock-agentcore). The simulator stores runtimes, versions and endpoints;
-// it runs no agent, so there is no invocation or session here.
+// bedrock-agentcore). This panel creates runtimes with a container
+// image, which the simulator stores but cannot run.
 export const agentCoreOperations = ['CreateAgentRuntime', 'GetAgentRuntime', 'UpdateAgentRuntime', 'DeleteAgentRuntime', 'ListAgentRuntimes',
   'ListAgentRuntimeVersions', 'CreateAgentRuntimeEndpoint', 'GetAgentRuntimeEndpoint', 'UpdateAgentRuntimeEndpoint', 'DeleteAgentRuntimeEndpoint', 'ListAgentRuntimeEndpoints'];
 const maxPages = 200;

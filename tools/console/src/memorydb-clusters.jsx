@@ -8,6 +8,7 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {memDBACLRows, memDBCall, memDBCanDelete, memDBClusterRows, memDBLatestLoader, memDBListAll, memDBStatusType} from './memorydb-clusters.mjs';
 
@@ -57,7 +58,8 @@ export default function MemoryDBClusters({region, request, onPending}) {
     <SpaceBetween size="m">
       <Box>{t('The simulator stores cluster and ACL configuration and lifecycle only. No node, endpoint or Redis OSS or Valkey data plane exists.',
         'シミュレーターが保持するのはクラスターと ACL の設定とライフサイクルのみです。ノード、エンドポイント、Redis OSS や Valkey のデータプレーンはありません。')}</Box>
-      <Table items={clusters.rows} trackBy="name" selectionType="single" selectedItems={chosen} onSelectionChange={e => setChosen(e.detail.selectedItems)}
+      <SelectableTable label={t('Clusters', 'クラスター')} rowName={r => r.name}
+        items={clusters.rows} trackBy="name" selectedItems={chosen} onSelectionChange={e => setChosen(e.detail.selectedItems)}
         loading={clusters.loading} loadingText={t('Loading clusters', 'クラスターを読み込み中')}
         header={<Header counter={'(' + clusters.rows.length + ')'} actions={<Button disabled={busy || !memDBCanDelete(cluster)} onClick={() => setConfirm(true)}>{t('Delete cluster', 'クラスターを削除')}</Button>}>
           {t('Clusters', 'クラスター')}</Header>}

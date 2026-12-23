@@ -27,7 +27,7 @@ export async function loadPanel(entry) {
   const slots = [], effects = [];
   let index = 0;
   const React = {
-    createElement: (type, props, ...children) => ({type, props: {...props, children: children.length > 1 ? children : children[0]}}),
+    createElement: (type, props, ...children) => type?.name === 'SelectableTable' ? type(props) : ({type, props: {...props, children: children.length > 1 ? children : children[0]}}),
     createContext: value => ({value, Provider: stub('Provider')}),
     useContext: context => context.value,
     useState(initial) {

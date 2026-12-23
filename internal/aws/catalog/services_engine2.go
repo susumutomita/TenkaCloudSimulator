@@ -77,13 +77,14 @@ var networkFirewall = &Service{
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
+	Questions: []Question{{Path: nfwEvaluatePath, Op: "DescribeFirewall", Required: []string{"firewall", "protocol", "source", "destination"}, Optional: []string{"host", "sni"}, Answer: (*request).nfwEvaluate}},
 	Bounds: []string{
-		"Firewalls, firewall policies, rule groups and TLS inspection configurations are stored configuration records: no firewall endpoint, VPC route, VPC endpoint association, proxy or traffic inspection exists, so no packet is ever filtered, decrypted or logged and no rule is evaluated on any traffic path. Every firewall reports FirewallStatus PROVISIONING with ConfigurationSyncStateSummary PENDING and no SyncStates, and DeleteFirewall reports DELETING. DescribeFirewallMetadata, UpdateFirewallEncryptionConfiguration, UpdateFirewallAnalysisSettings, the Availability Zone and transit gateway operations, VPC endpoint associations, proxies, resource policies, logging, analysis reports, flow operations, AWS managed rule groups and every other official operation return UnknownOperationException with HTTP 501.",
+		"Firewalls, firewall policies, rule groups and TLS inspection configurations are stored configuration records: no firewall endpoint, VPC route, VPC endpoint association, proxy or traffic inspection exists, so no packet is ever filtered, decrypted or logged. GET /_network-firewall/evaluate, which is not an AWS operation, computes from the stored policy whether one described connection would pass, be dropped, be rejected or raise an alert, and by which rule; a rule outside its documented grammar is refused with UnsupportedOperationException as not evaluated. Every firewall reports FirewallStatus PROVISIONING with ConfigurationSyncStateSummary PENDING and no SyncStates, and DeleteFirewall reports DELETING. DescribeFirewallMetadata, UpdateFirewallEncryptionConfiguration, UpdateFirewallAnalysisSettings, the Availability Zone and transit gateway operations, VPC endpoint associations, proxies, resource policies, logging, analysis reports, flow operations, AWS managed rule groups and every other official operation return UnknownOperationException with HTTP 501.",
 		"CreateFirewall needs a VpcId and at least one subnet mapping; subnet IDs must match subnet-[0-9a-f]+ (the official AzSubnet pattern) and appear once, and neither the VPC nor the subnets nor their Availability Zones are looked up, so the rule of one subnet per Availability Zone is not checked. TransitGatewayId, AvailabilityZoneMappings and a non-empty EnabledAnalysisTypes are refused with InvalidRequestException. DeleteProtection, SubnetChangeProtection and FirewallPolicyChangeProtection default to TRUE as the API reference documents; while one is TRUE, DeleteFirewall, AssociateSubnets or DisassociateSubnets, or AssociateFirewallPolicy answer InvalidOperationException (the simulator's reading of that error's description) and change nothing. A firewall keeps at least one subnet. At most 5 firewalls exist per Region (the documented default quota, LimitExceededException) and firewall names are unique per Region. A firewall's NumberOfAssociations is 0 and its EncryptionConfiguration defaults to AWS_OWNED_KMS_KEY.",
 		"Firewall operations take FirewallName, FirewallArn or both (both must name the same firewall, otherwise InvalidRequestException); an ARN of another Region or account answers ResourceNotFoundException. Each is authorized on the firewall ARN before anything is read, and CreateFirewall and AssociateFirewallPolicy also on the firewall policy ARN; CreateFirewall also needs network-firewall:AssociateFirewallPolicy on the policy and, with tags, network-firewall:TagResource on the new firewall, and the policy, rule group and TLS inspection configuration creates with tags need network-firewall:TagResource on the new resource. ListRuleGroups and ListTLSInspectionConfigurations, which the reference also lists for CreateFirewallPolicy and UpdateFirewallPolicy, are not evaluated. Tag keys starting with aws: in any letter case are refused with InvalidRequestException. An UpdateToken that is supplied must equal the current one (InvalidTokenException); every change issues a new token. ListFirewalls returns every firewall when MaxResults is omitted, filters by VpcIds and continues with a NextToken bound to the Region and filter. A firewall policy reports NumberOfAssociations as the number of firewalls that use it, evaluated on read, and deleting a policy that a firewall uses fails with InvalidOperationException.",
 		"Every create, describe and update returns an UpdateToken, and the update operations fail with InvalidTokenException and change nothing unless the UpdateToken they carry equals the current one; each successful update issues a new token. An update replaces the whole FirewallPolicy, RuleGroup or TLSInspectionConfiguration body it carries. A firewall policy update can replace an existing TLS inspection configuration, but cannot add one or remove it. Deleting a resource removes it at once and the response reports the status DELETING.",
 		"A firewall policy may reference only rule groups and a TLS inspection configuration of this account that exist, stateless references must name STATELESS groups and stateful references STATEFUL groups, and deleting a rule group or TLS inspection configuration that a policy references fails with InvalidOperationException. Rule group capacity is stored as given and never consumed, so ConsumedCapacity, NumberOfAssociations of rule groups and the consumed capacities of policies are never reported. TLS inspection configurations keep their ACM certificate and certificate authority ARNs without resolving them, so no Certificates or CertificateAuthority status is reported.",
-		"A rule group takes its rules in RuleGroup; the Rules string is refused, so Suricata rules are given as RuleGroup.RulesSource.RulesString and are stored without being parsed. The rule group ARN carries the lowercased Type (stateful-rulegroup or stateless-rulegroup), names are unique per Region across both types, and a Type sent beside a name or ARN must be the stored one or the group is not found. ListRuleGroups lists the account's own groups: Scope MANAGED and the managed type and subscription filters are refused.",
+		"A rule group takes its rules in RuleGroup; the Rules string is refused, so Suricata rules are given as RuleGroup.RulesSource.RulesString and are stored without being parsed until an evaluation reads them. Stateless rules need unique priorities, one standard action and valid addresses, port ranges and TCP flag masks, domain list targets are names with an optional initial dot, and a policy needs one standard action in each stateless default, unique rule group priorities and a documented combination of stateful default actions (InvalidRequestException). The rule group ARN carries the lowercased Type (stateful-rulegroup or stateless-rulegroup), names are unique per Region across both types, and a Type sent beside a name or ARN must be the stored one or the group is not found. ListRuleGroups lists the account's own groups: Scope MANAGED and the managed type and subscription filters are refused.",
 		"DryRun true and AnalyzeRuleGroup true are refused instead of being ignored; false is accepted. A CUSTOMER_KMS EncryptionConfiguration needs a KeyId, which is stored without resolving the key. At most 20 firewall policies, 50 rule groups and 20 TLS inspection configurations exist per Region as local limits, and ListTagsForResource returns every tag in one response and refuses MaxResults and NextToken.",
 	},
 }
@@ -103,8 +104,8 @@ func networkFirewallPolicyReplacement(previous, next map[string]any) error {
 	return nil
 }
 
-// networkFirewallPolicy refuses a dry run and references whose ARN names
-// the other rule group type.
+// networkFirewallPolicy refuses a dry run, references whose ARN names the
+// other rule group type and a policy without a documented evaluation order.
 func networkFirewallPolicy(input map[string]any) error {
 	if input["DryRun"] == true {
 		return Failure("InvalidRequestException", "DryRun is not supported by the simulator.")
@@ -117,6 +118,9 @@ func networkFirewallPolicy(input map[string]any) error {
 				}
 			}
 		}
+		if err := nfwCheck[nfwPolicy](policy); err != nil {
+			return err
+		}
 	}
 	if err := networkFirewallTags(input); err != nil {
 		return err
@@ -124,8 +128,9 @@ func networkFirewallPolicy(input map[string]any) error {
 	return networkFirewallEncryption(input)
 }
 
-// networkFirewallRuleGroup refuses a dry run, rule analysis and the Rules
-// string, and requires the RuleGroup body on create.
+// networkFirewallRuleGroup refuses a dry run, rule analysis, the Rules string
+// and malformed stateless rules and domain names, and requires the RuleGroup
+// body on create.
 func networkFirewallRuleGroup(input map[string]any) error {
 	if input["DryRun"] == true || input["AnalyzeRuleGroup"] == true {
 		return Failure("InvalidRequestException", "DryRun and AnalyzeRuleGroup are not supported by the simulator.")
@@ -135,6 +140,11 @@ func networkFirewallRuleGroup(input map[string]any) error {
 	}
 	if _, typed := input["Capacity"]; typed && input["RuleGroup"] == nil {
 		return Failure("InvalidRequestException", "A rule group needs a RuleGroup.")
+	}
+	if group, ok := input["RuleGroup"]; ok {
+		if err := nfwCheck[nfwRuleGroup](group); err != nil {
+			return err
+		}
 	}
 	if err := networkFirewallTags(input); err != nil {
 		return err

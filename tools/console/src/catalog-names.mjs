@@ -31,13 +31,15 @@ export function humanize(name) {
 }
 
 // plural makes the last word plural: group -> groups, policy -> policies,
-// alias -> aliases. Acronyms take a lower-case s (ACLs).
+// alias -> aliases. Acronyms take a lower-case s (ACLs). A final s after
+// anything but a, i, s or u already is a plural (settings), except in lens.
 export function plural(label) {
   const match = /^(.*?)(\S+)$/.exec(label);
   if (!match) return label;
   const [, head, last] = match;
   if (/^[A-Z0-9]+s$/.test(last)) return label;
   if (last === last.toUpperCase() && /[A-Z]/.test(last)) return head + (last.endsWith('S') ? last : last + 's');
+  if (/[^aisu]s$/.test(last) && !/^lens$/i.test(last)) return label;
   if (/(?:s|x|z|ch|sh)$/.test(last)) return head + last + 'es';
   if (/[^aeiou]y$/.test(last)) return head + last.slice(0, -1) + 'ies';
   return head + last + 's';

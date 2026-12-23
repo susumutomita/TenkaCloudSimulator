@@ -860,7 +860,7 @@ func TestLatticeGenericFailuresCarryTheRequiredMembers(t *testing.T) {
 	for method, path := range map[string]string{"GET": "/services/" + f.service + "/listeners/" + f.listener + "/rules", "POST": "/servicenetworkresourceassociations", "PUT": "/resourcepolicy/" + url.PathEscape(f.serviceARN)} {
 		expect(t, h.lattice(method, path, map[string]any{}), 501, "UnknownOperationException")
 	}
-	expect(t, h.lattice("POST", "/targetgroups/tg-00000000000000000/registertargets", map[string]any{"targets": []any{}}), 501, "UnknownOperationException")
+	expect(t, h.lattice("PATCH", "/targetgroups/tg-00000000000000000", map[string]any{}), 501, "UnknownOperationException")
 }
 
 func TestLatticeNameAndTagRulesOfTheModelAreApplied(t *testing.T) {

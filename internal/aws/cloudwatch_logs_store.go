@@ -422,29 +422,38 @@ func (s *CloudWatchLogsStore) PutEvents(ctx context.Context, region, group, stre
 		return nil, err
 	}
 	defer tx.Rollback()
-	var generation string
-	if err = tx.QueryRowContext(ctx, "SELECT generation FROM aws_logs_streams WHERE region=? AND group_name=? AND name=?", region, group, stream).Scan(&generation); errors.Is(err, sql.ErrNoRows) {
-		return nil, logsMissing()
-	}
-	if err != nil {
+	if err = s.ingestTx(ctx, tx, region, group, stream, plan, now); err != nil {
 		return nil, err
-	}
-	var count, stored int64
-	if err = tx.QueryRowContext(ctx, "SELECT count(*),COALESCE(sum(length(CAST(message AS BLOB))),0) FROM aws_logs_events").Scan(&count, &stored); err != nil {
-		return nil, err
-	}
-	if count+int64(len(plan.accepted)) > 100000 || stored+int64(plan.bytes) > 64<<20 {
-		return nil, logsFailure{"LimitExceededException", "Simulator event storage limit: 100000 events or 64 MiB per database."}
-	}
-	for _, event := range plan.accepted {
-		if err = logsExactlyOne(tx.ExecContext(ctx, "INSERT INTO aws_logs_events(region,group_name,stream_name,timestamp,ingested,message) VALUES(?,?,?,?,?,?)", region, group, stream, event.Timestamp, now, event.Message)); err != nil {
-			return nil, err
-		}
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
 	return plan.rejected, nil
+}
+
+// ingestTx stores the accepted events of a plan in an existing stream.
+func (s *CloudWatchLogsStore) ingestTx(ctx context.Context, tx *sql.Tx, region, group, stream string, plan logsIngestPlan, now int64) error {
+	var generation string
+	err := tx.QueryRowContext(ctx, "SELECT generation FROM aws_logs_streams WHERE region=? AND group_name=? AND name=?", region, group, stream).Scan(&generation)
+	if errors.Is(err, sql.ErrNoRows) {
+		return logsMissing()
+	}
+	if err != nil {
+		return err
+	}
+	var count, stored int64
+	if err = tx.QueryRowContext(ctx, "SELECT count(*),COALESCE(sum(length(CAST(message AS BLOB))),0) FROM aws_logs_events").Scan(&count, &stored); err != nil {
+		return err
+	}
+	if count+int64(len(plan.accepted)) > 100000 || stored+int64(plan.bytes) > 64<<20 {
+		return logsFailure{"LimitExceededException", "Simulator event storage limit: 100000 events or 64 MiB per database."}
+	}
+	for _, event := range plan.accepted {
+		if err = logsExactlyOne(tx.ExecContext(ctx, "INSERT INTO aws_logs_events(region,group_name,stream_name,timestamp,ingested,message) VALUES(?,?,?,?,?,?)", region, group, stream, event.Timestamp, now, event.Message)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type logsCursor struct {

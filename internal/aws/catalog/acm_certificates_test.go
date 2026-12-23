@@ -15,6 +15,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"database/sql"
 	"encoding/asn1"
 	"encoding/pem"
 	"fmt"
@@ -283,6 +284,86 @@ func TestACMPublicCertificateStaysPendingValidation(t *testing.T) {
 	l.acmOK("UpdateCertificateOptions", map[string]any{"CertificateArn": arn, "Options": map[string]any{"CertificateTransparencyLoggingPreference": "DISABLED"}})
 }
 
+// A public certificate is issued by the local test CA, and only while the
+// exact CNAME record of every domain exists. Its key leaves the simulator only
+// through an export that the request opted in to.
+func TestACMPublicCertificateNeedsTheExactRecords(t *testing.T) {
+	l := newACMLab(t)
+	zone := map[string]string{}
+	l.engine.cfg.PublicCNAME = func(_ context.Context, _ *sql.Tx, name string) (string, error) { return zone[name], nil }
+	request := func(extra map[string]any) string {
+		input := map[string]any{"DomainName": "example.com", "SubjectAlternativeNames": []string{"*.example.com", "www.example.com"}}
+		for k, v := range extra {
+			input[k] = v
+		}
+		return str(l.acmOK("RequestCertificate", input)["CertificateArn"])
+	}
+	open := request(map[string]any{"ValidationMethod": "DNS", "Options": map[string]any{"Export": "ENABLED"}})
+	closed := request(map[string]any{"ValidationMethod": "DNS", "KeyAlgorithm": "EC_prime256v1"})
+	mail := request(nil)
+	statuses := func(arn string) (certificate string, domains []string, records []map[string]any) {
+		detail := l.describeCertificate(arn)
+		for _, item := range detail["DomainValidationOptions"].([]any) {
+			record, _ := item.(map[string]any)["ResourceRecord"].(map[string]any)
+			domains, records = append(domains, str(item.(map[string]any)["ValidationStatus"])), append(records, record)
+		}
+		return str(detail["Status"]), domains, records
+	}
+	expectState := func(step, arn, certificate, domains string) {
+		t.Helper()
+		if got, each, _ := statuses(arn); got != certificate || strings.Join(each, " ") != domains {
+			t.Fatalf("%s: want %s %s, got %s %v", step, certificate, domains, got, each)
+		}
+	}
+	const pending = "PENDING_VALIDATION"
+	_, _, records := statuses(open)
+	if fmt.Sprint(records[0]) != fmt.Sprint(records[1]) || !strings.HasSuffix(str(records[2]["Name"]), ".www.example.com.") {
+		t.Fatalf("a wildcard shares the record of its base domain: %v", records)
+	}
+	// Another value under the right name proves nothing.
+	zone[str(records[0]["Name"])] = str(records[2]["Value"])
+	expectState("wrong value", open, pending, pending+" "+pending+" "+pending)
+	zone[str(records[0]["Name"])] = str(records[0]["Value"])
+	expectState("two of three domains", open, pending, "SUCCESS SUCCESS "+pending)
+	zone[str(records[2]["Name"])] = str(records[2]["Value"])
+	l.policy.deny["acm:DescribeCertificate"] = true
+	l.refusedACM("a denied read", "DescribeCertificate", map[string]any{"CertificateArn": open}, 403, "AccessDeniedException")
+	delete(l.policy.deny, "acm:DescribeCertificate")
+	expectState("all domains", open, "ISSUED", "SUCCESS SUCCESS SUCCESS")
+	if listed := l.acmOK("ListCertificates", map[string]any{"CertificateStatuses": []string{"ISSUED"}, "Includes": map[string]any{"keyTypes": []string{"EC_prime256v1"}}}); len(listed["CertificateSummaryList"].([]any)) != 1 {
+		t.Fatalf("a list also validates: %v", listed)
+	}
+
+	for arn, family := range map[string]string{open: "RSA", closed: "ECDSA"} {
+		got := l.acmOK("GetCertificate", map[string]any{"CertificateArn": arn})
+		leaf, root := pcaCertificates(t, str(got["Certificate"]))[0], pcaCertificates(t, str(got["CertificateChain"]))[0]
+		roots := x509.NewCertPool()
+		roots.AddCert(root)
+		if _, err := leaf.Verify(x509.VerifyOptions{Roots: roots, DNSName: "shop.example.com", CurrentTime: l.now}); err != nil {
+			t.Fatal(err)
+		}
+		issuer := "CN=Local simulator test CA " + family + " (not publicly trusted),O=TenkaCloudSimulator"
+		if l.describeCertificate(arn)["Issuer"] != issuer || root.Subject.String() != issuer || leaf.NotAfter.Sub(l.now) != 198*24*time.Hour {
+			t.Fatalf("issuer %q, root %q, until %v", leaf.Issuer, root.Subject, leaf.NotAfter)
+		}
+	}
+	export := func(arn string) map[string]any {
+		return map[string]any{"CertificateArn": arn, "Passphrase": []byte("passphrase")}
+	}
+	exported := l.acmOK("ExportCertificate", export(open))
+	key, err := decryptKey(t, str(exported["PrivateKey"]), "passphrase")
+	if err != nil || !pcaSameKey(key.Public(), pcaCertificates(t, str(exported["Certificate"]))[0].PublicKey) {
+		t.Fatalf("the export holds the key of the certificate: %v", err)
+	}
+	l.refusedACM("no opt-in", "ExportCertificate", export(closed), 400, "ValidationException")
+	l.refusedACM("a later opt-in", "UpdateCertificateOptions", map[string]any{"CertificateArn": closed, "Options": map[string]any{"Export": "ENABLED"}}, 400, "InvalidStateException")
+
+	expectState("no email is sent", mail, pending, pending+" "+pending+" "+pending)
+	l.now = l.now.Add(72 * time.Hour)
+	expectState("after 72 hours", mail, "VALIDATION_TIMED_OUT", "FAILED FAILED FAILED")
+	expectState("an issued certificate", open, "ISSUED", "SUCCESS SUCCESS SUCCESS")
+}
+
 func TestACMRequestRefusalsChangeNothing(t *testing.T) {
 	l := newACMLab(t)
 	active := l.activeRoot()
@@ -304,7 +385,7 @@ func TestACMRequestRefusalsChangeNothing(t *testing.T) {
 		{"imported-only key algorithm", map[string]any{"CertificateAuthorityArn": active, "KeyAlgorithm": "RSA_4096"}, "InvalidParameterException"},
 		{"options on a private certificate", map[string]any{"CertificateAuthorityArn": active, "Options": map[string]any{"Export": "ENABLED"}}, "InvalidParameterException"},
 		{"domain validation options", map[string]any{"DomainValidationOptions": []map[string]any{{"DomainName": "www.lab.example", "ValidationDomain": "lab.example"}}}, "InvalidParameterException"},
-		{"validation method", map[string]any{"ValidationMethod": "DNS"}, "InvalidParameterException"},
+		{"validation method", map[string]any{"ValidationMethod": "HTTP"}, "InvalidParameterException"},
 		{"managed by", map[string]any{"ManagedBy": "CLOUDFRONT"}, "InvalidParameterException"},
 	}
 	for _, c := range cases {

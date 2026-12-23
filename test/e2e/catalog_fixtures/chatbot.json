@@ -1,5 +1,8 @@
 {
  "client": "chatbot",
+ "operator_file": {"flag": "--chatbot-workspaces-file", "content": {
+  "SlackWorkspaces": [{"SlackTeamId": "T0FIXTURE", "SlackTeamName": "Fixture workspace"}],
+  "ConfiguredTeams": [{"TenantId": "11111111-1111-4111-8111-111111111111", "TeamId": "22222222-2222-4222-8222-222222222222", "TeamName": "Fixture team"}]}},
  "steps": [
   {"op": "create_chime_webhook_configuration", "args": {"ConfigurationName": "fixture-webhook", "WebhookDescription": "Fixture room", "WebhookUrl": "https://hooks.chime.aws/incomingwebhooks/fixture?token=abc", "SnsTopicArns": ["arn:aws:sns:us-east-1:000000000000:fixture-alerts"], "IamRoleArn": "arn:aws:iam::000000000000:role/fixture-chatbot", "Tags": [{"TagKey": "team", "TagValue": "a"}]}, "save": {"webhook": "WebhookConfiguration.ChatConfigurationArn"}, "expect": {"WebhookConfiguration.ChatConfigurationArn": "arn:aws:chatbot::000000000000:chat-configuration/chime-webhook/fixture-webhook", "WebhookConfiguration.State": "ENABLED"}},
   {"op": "describe_chime_webhook_configurations", "args": {}, "expect": {"WebhookConfigurations#count": 1}},
@@ -13,19 +16,39 @@
   {"op": "tag_resource", "args": {"ResourceARN": "${webhook}", "Tags": [{"TagKey": "k", "TagValue": "v"}]}},
   {"op": "untag_resource", "args": {"ResourceARN": "${webhook}", "TagKeys": ["team"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceARN": "${webhook}"}, "expect": {"Tags": [{"TagKey": "k", "TagValue": "v"}]}},
-  {"op": "create_slack_channel_configuration", "args": {"SlackTeamId": "T012345", "SlackChannelId": "C012345", "IamRoleArn": "arn:aws:iam::000000000000:role/fixture-chatbot", "ConfigurationName": "slack"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "describe_slack_workspaces", "args": {}, "expect": {"SlackWorkspaces": [{"SlackTeamId": "T0FIXTURE", "SlackTeamName": "Fixture workspace", "State": "ENABLED"}]}},
+  {"op": "create_slack_channel_configuration", "args": {"SlackTeamId": "T0OTHER", "SlackChannelId": "C012345", "IamRoleArn": "arn:aws:iam::000000000000:role/fixture-chatbot", "ConfigurationName": "fixture-slack"}, "error": "InvalidRequestException", "status": 400},
+  {"op": "create_slack_channel_configuration", "args": {"SlackTeamId": "T0FIXTURE", "SlackChannelId": "C012345", "SlackChannelName": "alerts", "IamRoleArn": "arn:aws:iam::000000000000:role/fixture-chatbot", "ConfigurationName": "fixture-slack"}, "save": {"slack": "ChannelConfiguration.ChatConfigurationArn"}, "expect": {"ChannelConfiguration.ChatConfigurationArn": "arn:aws:chatbot::000000000000:chat-configuration/slack-channel/fixture-slack", "ChannelConfiguration.SlackTeamName": "Fixture workspace", "ChannelConfiguration.GuardrailPolicyArns": ["arn:aws:iam::aws:policy/AdministratorAccess"]}},
+  {"op": "update_slack_channel_configuration", "args": {"ChatConfigurationArn": "${slack}", "SlackChannelId": "C012345", "GuardrailPolicyArns": ["arn:aws:iam::aws:policy/ReadOnlyAccess"]}, "expect": {"ChannelConfiguration.GuardrailPolicyArns": ["arn:aws:iam::aws:policy/ReadOnlyAccess"]}},
+  {"op": "describe_slack_channel_configurations", "args": {}, "expect": {"SlackChannelConfigurations#count": 1, "SlackChannelConfigurations[0].SlackChannelName": "alerts"}},
+  {"op": "list_microsoft_teams_configured_teams", "args": {}, "expect": {"ConfiguredTeams[0].TeamName": "Fixture team"}},
+  {"op": "create_microsoft_teams_channel_configuration", "args": {"TenantId": "11111111-1111-4111-8111-111111111111", "TeamId": "22222222-2222-4222-8222-222222222222", "ChannelId": "19%3afixture%40thread.tacv2", "IamRoleArn": "arn:aws:iam::000000000000:role/fixture-chatbot", "ConfigurationName": "fixture-teams"}, "save": {"teams": "ChannelConfiguration.ChatConfigurationArn"}, "expect": {"ChannelConfiguration.TeamName": "Fixture team"}},
+  {"op": "update_microsoft_teams_channel_configuration", "args": {"ChatConfigurationArn": "${teams}", "ChannelId": "19%3afixture%40thread.tacv2", "ChannelName": "General"}, "expect": {"ChannelConfiguration.ChannelName": "General"}},
+  {"op": "get_microsoft_teams_channel_configuration", "args": {"ChatConfigurationArn": "${teams}"}, "expect": {"ChannelConfiguration.ChannelName": "General"}},
+  {"op": "list_microsoft_teams_channel_configurations", "args": {"TeamId": "22222222-2222-4222-8222-222222222222"}, "expect": {"TeamChannelConfigurations#count": 1}},
+  {"op": "associate_to_configuration", "args": {"ChatConfiguration": "${slack}", "Resource": "${action}"}},
+  {"op": "associate_to_configuration", "args": {"ChatConfiguration": "${teams}", "Resource": "${action}"}},
+  {"op": "disassociate_from_configuration", "args": {"ChatConfiguration": "${teams}", "Resource": "${action}"}},
+  {"op": "list_associations", "args": {"ChatConfiguration": "${teams}"}, "expect": {"Associations#count": 0}},
+  {"op": "associate_to_configuration", "args": {"ChatConfiguration": "${webhook}", "Resource": "${action}"}, "error": "InvalidRequestException", "status": 400},
+  {"op": "describe_slack_user_identities", "args": {}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_custom_action", "args": {"CustomActionArn": "arn:aws:chatbot::000000000000:custom-action/missing"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
+  {"op": "describe_slack_workspaces", "args": {}, "expect": {"SlackWorkspaces#count": 0}},
   {"op": "describe_chime_webhook_configurations", "args": {}, "expect": {"WebhookConfigurations#count": 0}},
   {"op": "list_custom_actions", "args": {}, "expect": {"CustomActions#count": 0}}
  ],
  "after_restart": [
+  {"op": "list_associations", "args": {"ChatConfiguration": "${slack}"}, "expect": {"Associations": [{"Resource": "${action}"}]}},
   {"op": "describe_chime_webhook_configurations", "args": {"ChatConfigurationArn": "${webhook}"}, "expect": {"WebhookConfigurations[0].LoggingLevel": "INFO"}},
   {"op": "get_custom_action", "args": {"CustomActionArn": "${action}"}, "expect": {"CustomAction.AliasName": "restart"}},
   {"op": "get_account_preferences", "args": {}, "expect": {"AccountPreferences.UserAuthorizationRequired": true}}
  ],
  "cleanup": [
+  {"op": "delete_slack_channel_configuration", "args": {"ChatConfigurationArn": "${slack}"}},
+  {"op": "delete_microsoft_teams_channel_configuration", "args": {"ChatConfigurationArn": "${teams}"}},
+  {"op": "describe_slack_channel_configurations", "args": {}, "expect": {"SlackChannelConfigurations#count": 0}},
   {"op": "delete_chime_webhook_configuration", "args": {"ChatConfigurationArn": "${webhook}"}},
   {"op": "delete_custom_action", "args": {"CustomActionArn": "${action}"}},
   {"op": "describe_chime_webhook_configurations", "args": {}, "expect": {"WebhookConfigurations#count": 0}},

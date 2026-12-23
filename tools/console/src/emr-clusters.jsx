@@ -8,6 +8,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {cancelRows, clusterRow, currentToken, emrCall, emrStates, firstPager, listPage, nextPager, previousPager, stepPayload, stepRow} from './emr-clusters.mjs';
 
@@ -93,7 +94,8 @@ export default function EmrClusters({region, request, onPending}) {
       <FormField label={t('State', '状態')}><Select selectedOption={{value: state, label: state || t('All states', 'すべての状態')}} disabled={busy}
         options={[{value: '', label: t('All states', 'すべての状態')}, ...emrStates.map(value => ({value, label: value}))]}
         onChange={({detail: change}) => { setState(change.selectedOption.value); setPager(firstPager()); setSelected(null); }}/></FormField>
-      <Table loading={loading} loadingText={t('Loading', '読み込み中')} items={clusters} trackBy="id" selectionType="single"
+      <SelectableTable label={t('Clusters', 'クラスター')} rowName={item => item.name + ' ' + item.id}
+        loading={loading} loadingText={t('Loading', '読み込み中')} items={clusters} trackBy="id"
         selectedItems={selected ? clusters.filter(item => item.id === selected.id) : []}
         onSelectionChange={({detail: change}) => { setSelected(change.selectedItems[0] ?? null); setStepPager(firstPager()); setCancelled([]); }}
         empty={t('No clusters', 'クラスターはありません')}

@@ -11,6 +11,9 @@ from aws_catalog import Team
 from trusted_advisor import PRIORITY, RESOURCE, STANDARD, data_flags
 
 
+EVALUATED = ['simulator-evaluated-HCP4007jGY', 'simulator-evaluated-R365s2Qddf']
+
+
 def code(call):
     try:
         call()
@@ -26,7 +29,7 @@ def main():
         try:
             sdk = team.client('trustedadvisor')
             pages = sdk.get_paginator('list_recommendations').paginate(PaginationConfig={'PageSize': 1})
-            assert [r['id'] for page in pages for r in page['recommendationSummaries']] == ['fixture-standard', 'fixture-priority']
+            assert [r['id'] for page in pages for r in page['recommendationSummaries']] == ['fixture-standard', 'fixture-priority', *EVALUATED]
             assert sdk.get_recommendation(recommendationIdentifier=STANDARD)['recommendation']['status'] == 'error'
             failed = sdk.batch_update_recommendation_resource_exclusion(recommendationResourceExclusions=[
                 {'arn': RESOURCE + 'err-1', 'isExcluded': True}])['batchUpdateRecommendationResourceExclusionErrors']
@@ -49,11 +52,11 @@ def main():
             assert standard['status'] == 'warning' and standard['resourcesAggregates']['errorCount'] == 0, standard
             excluded = sdk.list_recommendation_resources(recommendationIdentifier=STANDARD, exclusionStatus='excluded')
             assert [r['id'] for r in excluded['recommendationResourceSummaries']] == ['err-1']
-            # Without the data file the stored state is kept but nothing is shown.
+            # Without the data file the stored state is kept but only the evaluated checks are shown.
             team.stop()
             team.start()
             sdk = team.client('trustedadvisor')
-            assert sdk.list_recommendations()['recommendationSummaries'] == []
+            assert [r['id'] for r in sdk.list_recommendations()['recommendationSummaries']] == EVALUATED
             team.stop()
             team.start(flags)
             sdk = team.client('trustedadvisor')

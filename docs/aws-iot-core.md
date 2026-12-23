@@ -4,7 +4,7 @@ This page covers the part of AWS IoT Core (issue #153) that the simulator serves
 
 ## What is not served
 
-The simulator has no AWS IoT data plane and no MQTT endpoint. `iot-data` (Publish, retained messages, device shadows) is not a catalog model, so no device can connect, publish or subscribe, no IoT policy is ever evaluated, and no topic exists. This is why issue #153, whose minimal scope includes topics and a local publish/subscribe chain, is only partly delivered. RegisterCertificate, RegisterCACertificate, CreateCertificateFromCsr, certificate transfers, CreatePolicyVersion, AttachPrincipalPolicy, ListThingPrincipalsV2, CreateTopicRule and the other unbound AWS IoT operations answer HTTP 501 `UnknownOperationException`.
+The simulator has no AWS IoT data plane and no MQTT endpoint. `iot-data` (Publish, retained messages, device shadows) is not a catalog model, so no device can connect, publish or subscribe, no IoT policy ever authorizes a device, and no topic exists. [Device Defender audits](aws-iot-device-defender.md) read the stored certificates and policies. This is why issue #153, whose minimal scope includes topics and a local publish/subscribe chain, is only partly delivered. RegisterCertificate, RegisterCACertificate, CreateCertificateFromCsr, certificate transfers, CreatePolicyVersion, AttachPrincipalPolicy, ListThingPrincipalsV2, CreateTopicRule and the other unbound AWS IoT operations answer HTTP 501 `UnknownOperationException`.
 
 ## Operations
 

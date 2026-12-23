@@ -58,8 +58,8 @@ export default function LatticeAccess({request, region, target, t}) {
     </SpaceBetween>;
   };
   return <SpaceBetween size="l">
-    <Header variant="h2" description={t('Stored associations and auth policy. A local request resolves through them at /_vpc-lattice/{Region}/{VPC ID}/{service domain name}/{port}/{path}; listeners answer fixed responses only.',
-      '保存された関連付けと認証ポリシーです。ローカルリクエストは /_vpc-lattice/{リージョン}/{VPC ID}/{サービスのドメイン名}/{ポート}/{パス} でこれらを通して解決され、リスナーは固定レスポンスのみを返します。')}>
+    <Header variant="h2" description={t('Stored associations and auth policy. A local request resolves through them at /_vpc-lattice/{Region}/{VPC ID}/{service domain name}/{port}/{path}; a listener answers a fixed response or forwards the request to a Lambda function of the simulator.',
+      '保存された関連付けと認証ポリシーです。ローカルリクエストは /_vpc-lattice/{リージョン}/{VPC ID}/{サービスのドメイン名}/{ポート}/{パス} でこれらを通して解決され、リスナーは固定レスポンスを返すか、シミュレーターの Lambda 関数に転送します。')}>
       {t('Associations and access', '関連付けとアクセス')}</Header>
     {state.write.error && <Alert type="error" header={t('The change was refused', '変更は拒否されました')}>{state.write.error}</Alert>}
     {done && <Alert type="success">{done}</Alert>}

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -93,7 +94,7 @@ func (q *request) execute() (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return r.Document, nil
+		return r.Document, q.derive([]row{r})
 	case List:
 		return q.list()
 	case OperationGet:
@@ -178,6 +179,11 @@ func (q *request) required(schema string) error {
 			}
 		}
 	}
+	for _, need := range q.collection().Needs {
+		if !slices.ContainsFunc(strings.Split(need, "|"), func(field string) bool { return q.body[field] != nil }) {
+			return invalid("Field '%s' is required.", strings.ReplaceAll(need, "|", "' or '"))
+		}
+	}
 	return nil
 }
 
@@ -238,6 +244,23 @@ func (q *request) mutate(apply func(*sql.Tx) (any, error)) (any, error) {
 		if err := json.Unmarshal([]byte(stored), &out); err != nil {
 			return nil, err
 		}
+		// An operation that waited then may have ended since.
+		if op, _ := out.(map[string]any); op["done"] == false {
+			err := tx.QueryRow("SELECT document FROM gcp_catalog_operations WHERE name=?", op["name"]).Scan(&stored)
+			if errors.Is(err, sql.ErrNoRows) {
+				// Only an ended operation leaves the log, and one that waited ends with its resource.
+				op["done"], op["error"] = true, map[string]any{"code": codeAborted, "message": withdrawn}
+				op["metadata"].(map[string]any)["statusMessage"] = withdrawn
+				return out, nil
+			}
+			if err != nil {
+				return nil, err
+			}
+			clear(op)
+			if err := json.Unmarshal([]byte(stored), &op); err != nil {
+				return nil, err
+			}
+		}
 		return out, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -258,8 +281,8 @@ func mustJSON(v any) string {
 	return string(data)
 }
 
-// respond wraps a result in a completed long-running operation when the
-// official method returns one.
+// respond wraps a result in a long-running operation when the official method
+// returns one. It is completed unless the collection awaits something.
 func (q *request) respond(result map[string]any, typeName string, tx *sql.Tx) (any, error) {
 	if q.flatOperation() {
 		return q.completed(result, tx)
@@ -283,32 +306,87 @@ func (q *request) respond(result map[string]any, typeName string, tx *sql.Tx) (a
 		}
 	}
 	op := map[string]any{"name": opName, "done": true, "response": response}
+	if reason := q.collection().Awaits; reason != "" {
+		permission, now := q.permission(), q.now().Format(time.RFC3339Nano)
+		metadata := map[string]any{"@type": q.b.api.TypeURL + "OperationMetadata", "apiVersion": q.b.model.Version, "target": q.targetName,
+			"verb": permission[strings.LastIndex(permission, ".")+1:], "requestedCancellation": false, "createTime": now}
+		op["metadata"] = metadata
+		switch q.bound.Kind {
+		case Create:
+			delete(op, "response")
+			op["done"], metadata["statusMessage"] = false, reason
+		case Delete:
+			metadata["endTime"] = now
+		default:
+			metadata["endTime"], metadata["statusMessage"] = now, "Only the stored configuration changed. "+reason
+		}
+	}
 	return q.storeOperation(tx, opName, scope, op)
 }
 
-// storeOperation keeps a completed operation readable under its scope,
-// pruning the oldest beyond the operation budget.
+// storeOperation keeps an operation readable under its scope, pruning the
+// oldest completed one beyond the operation budget. One that is not done
+// waits for the resource it creates, which it cannot outlive.
 func (q *request) storeOperation(tx *sql.Tx, opName, scope string, op map[string]any) (any, error) {
 	if q.params["validateOnly"] == true {
 		return op, nil
 	}
+	if err := RecordOperation(tx, q.b.model.Name, opName, scope, op); err != nil {
+		return nil, err
+	}
+	if op["done"] == false {
+		return op, exactlyOne(tx.Exec("INSERT INTO gcp_catalog_waiting VALUES(?,?,?)", opName, q.b.model.Name, q.targetName))
+	}
+	return op, nil
+}
+
+// RecordOperation keeps a completed operation readable through the operations
+// methods of an API. A provider that serves other resources of the API calls
+// it in the transaction of the change.
+func RecordOperation(tx *sql.Tx, api, name, scope string, op map[string]any) error {
 	seq, err := nextSeq(tx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var count int
 	if err := tx.QueryRow("SELECT count(*) FROM gcp_catalog_operations").Scan(&count); err != nil {
-		return nil, err
+		return err
 	}
 	if count >= maxOperations {
-		if _, err := tx.Exec("DELETE FROM gcp_catalog_operations WHERE seq=(SELECT min(seq) FROM gcp_catalog_operations)"); err != nil {
-			return nil, err
+		if _, err := tx.Exec("DELETE FROM gcp_catalog_operations WHERE seq=(SELECT min(seq) FROM gcp_catalog_operations WHERE name NOT IN (SELECT operation FROM gcp_catalog_waiting))"); err != nil {
+			return err
 		}
 	}
-	if err := exactlyOne(tx.Exec("INSERT INTO gcp_catalog_operations VALUES(?,?,?,?,?)", q.b.model.Name, opName, scope, mustJSON(op), seq)); err != nil {
-		return nil, err
+	return exactlyOne(tx.Exec("INSERT INTO gcp_catalog_operations VALUES(?,?,?,?,?)", api, name, scope, mustJSON(op), seq))
+}
+
+const withdrawn = "The resource was deleted before this operation could finish."
+
+// withdraw ends the operations that wait for a deleted resource or for one
+// below it. Each takes a new place in the sequence, as its end is news: in its
+// old place a full operation log would drop it before anyone reads the end.
+func (q *request) withdraw(tx *sql.Tx, api, name string) error {
+	failure, now := mustJSON(map[string]any{"code": codeAborted, "message": withdrawn}), q.now().Format(time.RFC3339Nano)
+	for {
+		var operation string
+		err := tx.QueryRow("SELECT operation FROM gcp_catalog_waiting WHERE api=? AND (resource=? OR resource LIKE ? ESCAPE '\\') LIMIT 1", api, name, escapeLike(name)+"/%").Scan(&operation)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		seq, err := nextSeq(tx)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE gcp_catalog_operations SET seq=?, document=json_set(document, '$.done', json('true'), '$.error', json(?), '$.metadata.endTime', ?, '$.metadata.statusMessage', ?) WHERE name=?", seq, failure, now, withdrawn, operation); err != nil {
+			return err
+		}
+		if err := exactlyOne(tx.Exec("DELETE FROM gcp_catalog_waiting WHERE operation=?", operation)); err != nil {
+			return err
+		}
 	}
-	return op, nil
 }
 
 // ancestor returns the prefix of a resource name that ends with an ID of
@@ -427,6 +505,11 @@ func (q *request) create(tx *sql.Tx) (any, error) {
 	if err := q.references(tx, c, document, nil); err != nil {
 		return nil, err
 	}
+	if c.Fit != nil {
+		if err := c.Fit(q, tx, nil, document); err != nil {
+			return nil, err
+		}
+	}
 	if err := q.conflicts(tx, c, name, document); err != nil {
 		return nil, err
 	}
@@ -444,11 +527,15 @@ func (q *request) create(tx *sql.Tx) (any, error) {
 		limit = defaultLimit
 	}
 	var count int
-	if err := tx.QueryRow("SELECT count(*) FROM gcp_catalog_resources WHERE api=? AND parent=? AND collection=?", q.b.model.Name, parent, c.ID).Scan(&count); err != nil {
+	scope, within, bounds := "parent", "parent=?", parent
+	if c.ProjectLimit {
+		scope, within, bounds = "project", "name LIKE ? ESCAPE '\\'", escapeLike("projects/"+q.e.cfg.Project)+"/%"
+	}
+	if err := tx.QueryRow("SELECT count(*) FROM gcp_catalog_resources WHERE api=? AND collection=? AND "+within, q.b.model.Name, c.ID, bounds).Scan(&count); err != nil {
 		return nil, err
 	}
 	if count >= limit {
-		return nil, &status{"RESOURCE_EXHAUSTED", fmt.Sprintf("The simulator allows at most %d %s per parent.", limit, c.ID)}
+		return nil, &status{"RESOURCE_EXHAUSTED", fmt.Sprintf("The simulator allows at most %d %s per %s.", limit, c.ID, scope)}
 	}
 	// Check the parent in the same transaction that inserts its child.
 	if c.Parent != "" {
@@ -464,11 +551,34 @@ func (q *request) create(tx *sql.Tx) (any, error) {
 		if err := exactlyOne(tx.Exec("INSERT INTO gcp_catalog_resources VALUES(?,?,?,?,?,?,?,1)", q.b.model.Name, name, parent, c.ID, id, data, seq)); err != nil {
 			return nil, err
 		}
+		if err := q.settle(tx, c, name, document); err != nil {
+			return nil, err
+		}
 		if err := withinBudget(tx); err != nil {
 			return nil, err
 		}
 	}
 	return q.respond(document, c.message(), tx)
+}
+
+// settle runs the collection's Settle hook after a stored write.
+func (q *request) settle(tx *sql.Tx, c *Collection, name string, document map[string]any) error {
+	if c.Settle == nil {
+		return nil
+	}
+	return c.Settle(q, tx, name, document)
+}
+
+// derive runs the collection's Derive hook on every resource about to be returned.
+func (q *request) derive(rows []row) error {
+	if fill := q.collection().Derive; fill != nil {
+		for _, r := range rows {
+			if err := fill(q, q.e.store.db, r); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 type pageToken struct {
@@ -491,7 +601,15 @@ func (q *request) list() (any, error) {
 	if err := q.parentName(q.e.store.db, parent); err != nil {
 		return nil, err
 	}
-	rows, err := listChildren(q.e.store.db, q.b.model.Name, parent, c.ID)
+	var rows []row
+	var err error
+	if q.location == "-" {
+		rows, err = collectionRows(q.e.store.db, q.b.model.Name, c.ID)
+		// The database may hold resources of a project configured before.
+		rows = slices.DeleteFunc(rows, func(r row) bool { return !strings.HasPrefix(r.Name, "projects/"+q.e.cfg.Project+"/") })
+	} else {
+		rows, err = listChildren(q.e.store.db, q.b.model.Name, parent, c.ID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -503,6 +621,9 @@ func (q *request) list() (any, error) {
 		selected, next, err = q.sequencePage(rows, parent, c.ID)
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := q.derive(selected); err != nil {
 		return nil, err
 	}
 	items := make([]any, 0, len(selected))
@@ -753,6 +874,15 @@ func (q *request) save(tx *sql.Tx, c *Collection, r row, written map[string]bool
 	if err := q.references(tx, c, r.Document, written); err != nil {
 		return nil, err
 	}
+	if c.Fit != nil {
+		previous, err := findName(tx, r.API, r.Name)
+		if err != nil {
+			return nil, err
+		}
+		if err := c.Fit(q, tx, previous.Document, r.Document); err != nil {
+			return nil, err
+		}
+	}
 	if err := q.conflicts(tx, c, r.Name, r.Document); err != nil {
 		return nil, err
 	}
@@ -762,6 +892,9 @@ func (q *request) save(tx *sql.Tx, c *Collection, r row, written map[string]bool
 	}
 	if q.params["validateOnly"] != true {
 		if err := exactlyOne(tx.Exec("UPDATE gcp_catalog_resources SET document=?, generation=generation+1 WHERE api=? AND name=? AND generation=?", data, r.API, r.Name, r.Generation)); err != nil {
+			return nil, err
+		}
+		if err := q.settle(tx, c, r.Name, r.Document); err != nil {
 			return nil, err
 		}
 		if err := withinBudget(tx); err != nil {
@@ -811,6 +944,12 @@ func (q *request) remove(tx *sql.Tx) (any, error) {
 			return nil, err
 		}
 		if err := exactlyOne(tx.Exec("DELETE FROM gcp_catalog_resources WHERE api=? AND name=? AND generation=?", r.API, r.Name, r.Generation)); err != nil {
+			return nil, err
+		}
+		if err := q.settle(tx, c, r.Name, r.Document); err != nil {
+			return nil, err
+		}
+		if err := q.withdraw(tx, r.API, r.Name); err != nil {
 			return nil, err
 		}
 	}
@@ -885,9 +1024,9 @@ func (q *request) operations() (any, error) {
 		}
 	}
 	// Flat operation lists page with maxResults; AIP lists return every
-	// operation of the scope, as before.
+	// operation of the scope unless the request asks for a page.
 	size, after := int64(-1), int64(0)
-	if q.b.api.SelfLink != "" {
+	if q.b.api.SelfLink != "" || q.params["pageSize"] != nil || q.params["pageToken"] != nil {
 		var err error
 		if size, after, err = q.page(scope, "operations"); err != nil {
 			return nil, err

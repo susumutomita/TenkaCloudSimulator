@@ -12,15 +12,16 @@ import (
 // Amazon Aurora is managed through the RDS API (Version 2014-10-31, signing
 // name rds). DB clusters and DB instances with Engine aurora-mysql or
 // aurora-postgresql that this release creates carry a lifecycle: the time a
-// create started is stored beside the official members and the status is
-// evaluated on every read against the engine clock. No timer writes a row.
+// create or a reboot started is stored beside the official members and the
+// status is evaluated on every read against the engine clock. No timer writes a
+// row.
 // Records an earlier release stored carry no such time and keep their stored
 // status (creating).
 
 const (
 	// auroraTransition is how long creating lasts for an Aurora DB cluster,
-	// DB instance or DB cluster snapshot. It is a simulator choice, not an
-	// AWS duration.
+	// DB instance or DB cluster snapshot, and rebooting for a DB instance. It is
+	// a simulator choice, not an AWS duration.
 	auroraTransition = 3 * time.Second
 	// auroraInstancesPerCluster is one writer plus the 15 Aurora Replicas
 	// of "Replication with Amazon Aurora" ("An Aurora DB cluster can contain
@@ -30,9 +31,11 @@ const (
 	// of "Quotas for Amazon Aurora".
 	auroraSnapshotLimit = 100
 
-	// auroraSince is stored beside the official members and never
-	// projected: when the create of a tracked record started.
+	// auroraSince and auroraState are stored beside the official members and
+	// never projected: when the last transition of a tracked record started,
+	// and which one it is. A record without auroraState was created then.
 	auroraSince = "SimulatorAuroraSince"
+	auroraState = "SimulatorAuroraState"
 )
 
 var (
@@ -64,10 +67,18 @@ func auroraStatus(document map[string]any, now time.Time) (string, error) {
 	if err != nil {
 		return "", errors.New("stored Aurora record has no readable lifecycle time")
 	}
-	if now.Sub(since) < auroraTransition {
-		return "creating", nil
+	if now.Sub(since) >= auroraTransition {
+		return "available", nil
 	}
-	return "available", nil
+	if state, ok := document[auroraState].(string); ok {
+		return state, nil
+	}
+	return "creating", nil
+}
+
+func auroraMark(document map[string]any, state string, now time.Time) {
+	document[auroraState] = state
+	document[auroraSince] = now.Format(time.RFC3339Nano)
 }
 
 func auroraClusterState(message string, args ...any) error {
@@ -434,9 +445,13 @@ func auroraCreateSnapshot(q *request) (map[string]any, error) {
 
 // auroraAuthorizeCreate checks rds:CreateDBInstance on the DB cluster an
 // Aurora or Neptune DB instance joins as well, since the service authorization
-// reference lists the cluster resource type for CreateDBInstance. It runs
-// with the other create checks, before anything is read.
+// reference lists the cluster resource type for CreateDBInstance. A restore
+// with tags depends on rds:AddTagsToResource there. Both run with the other
+// create checks, before anything is read.
 func (q *request) auroraAuthorizeCreate(r row) error {
+	if q.op.Name == "RestoreDBInstanceFromDBSnapshot" && len(r.Tags) > 0 {
+		return q.authorizeAction("rds:AddTagsToResource", r.ARN)
+	}
 	if r.Service != "rds" || r.Kind != "dbInstance" || !auroraEngine(r.Document) && docdbEngine(r.Document) != "neptune" {
 		return nil
 	}

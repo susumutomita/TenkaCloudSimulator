@@ -1,10 +1,14 @@
 package catalog
 
 import (
+	"context"
 	"errors"
 	"math"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func ampTestStore() []ampStored {
@@ -25,7 +29,11 @@ func ampRender(t *testing.T, query string, at int64) string {
 	if err != nil {
 		t.Fatalf("%s: %v", query, err)
 	}
-	value, err := ampEval(expr, ampTestStore(), at)
+	series, err := ampSelect(t.Context(), expr, ampTestStore())
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	value, err := ampEval(expr, series, at)
 	if err != nil {
 		return "error: " + err.Error()
 	}
@@ -122,6 +130,8 @@ func TestManagedPrometheusPromQLRefusals(t *testing.T) {
 		strings.Repeat("(", 70) + "1" + strings.Repeat(")", 70): "nests deeper",
 		strings.Repeat("-", 70) + "1":                           "nests deeper",
 		strings.Repeat("x", ampMaxQueryBytes+1):                 "byte bound",
+		`up{i=~"` + strings.Repeat(".{0,1000}", 450) + `"}`:     "10000 instructions",
+		`up{` + strings.Repeat(`i=~".{0,1000}",`, 5) + `}`:      "10000 instructions",
 	}
 	for query, want := range refused {
 		_, err := ampParse(query)
@@ -130,10 +140,42 @@ func TestManagedPrometheusPromQLRefusals(t *testing.T) {
 			t.Errorf("%.40s: %v (want %s)", query, err, want)
 		}
 	}
-	for _, ok := range []string{`up{job="a",}`, "up{job=`a`}", `up{job='it\'s'}`, `sum without () (up)`, `+1`, `NaN`, `1e400`} {
+	for _, ok := range []string{`up{job="a",}`, "up{job=`a`}", `up{job='it\'s'}`, `sum without () (up)`, `+1`, `NaN`, `1e400`,
+		`up{i=~".{0,1000}"}`, `up{i=~"` + strings.Repeat("|", ampMaxQueryBytes-20) + `",job="a"}`} {
 		if _, err := ampParse(ok); err != nil {
 			t.Errorf("%s: %v", ok, err)
 		}
+	}
+}
+
+// A query may name a label in some 580 matchers: they keep nothing per value,
+// and the search over the stored series ends with its context.
+func TestManagedPrometheusSeriesSearchIsBounded(t *testing.T) {
+	store := make([]ampStored, 1000)
+	for i := range store {
+		store[i].labels = []ampLabel{{"__name__", "up"}, {"i", strconv.Itoa(i)}}
+	}
+	expr, err := ampParse(`up{` + strings.Repeat(`i!~"b",`, 580) + `}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	series, err := ampSelect(t.Context(), expr, store)
+	runtime.ReadMemStats(&after)
+	if used := after.TotalAlloc - before.TotalAlloc; err != nil || len(series) != len(store) || used > 4<<20 {
+		t.Fatal(len(series), used, err)
+	}
+	late, cancel := context.WithDeadline(t.Context(), time.Unix(0, 0))
+	defer cancel()
+	var refusal *ampError
+	if _, err := ampSelect(late, expr, store); !errors.As(err, &refusal) || refusal.status != 503 || refusal.kind != "timeout" {
+		t.Fatal(err)
+	}
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	if _, err := ampSelect(gone, expr, store); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }
 
@@ -146,21 +188,21 @@ func TestManagedPrometheusAlertReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	rule := ampRule{Alert: "Down", For: 60_000 * 1e6}
-	alerts, err := ampEvaluateAlert(expr, rule, store, []int64{0, 60_000})
+	alerts, err := ampEvaluateAlert(t.Context(), expr, rule, store, []int64{0, 60_000})
 	if err != nil || len(alerts) != 1 || !alerts[0].firing || alerts[0].activeAt != 0 {
 		t.Fatal(alerts, err)
 	}
 	// The run breaks at 120 s, so the alert restarts as pending at 180 s.
-	alerts, err = ampEvaluateAlert(expr, rule, store, []int64{0, 60_000, 120_000, 180_000})
+	alerts, err = ampEvaluateAlert(t.Context(), expr, rule, store, []int64{0, 60_000, 120_000, 180_000})
 	if err != nil || len(alerts) != 1 || alerts[0].firing || alerts[0].activeAt != 180_000 {
 		t.Fatal(alerts, err)
 	}
-	if _, err := ampEvaluateAlert(&ampNumber{1}, rule, store, []int64{0}); err == nil {
+	if _, err := ampEvaluateAlert(t.Context(), &ampNumber{1}, rule, store, []int64{0}); err == nil {
 		t.Fatal("a scalar alert expression was accepted")
 	}
 	// Rule labels may collapse two series into one alert labelset.
 	two := append(store, ampStored{labels: []ampLabel{{"__name__", "up"}, {"job", "b"}}, samples: []ampPoint{{ts: 0, bits: math.Float64bits(0)}}})
-	if _, err := ampEvaluateAlert(expr, ampRule{Alert: "Down", Labels: map[string]string{"job": "x"}}, two, []int64{0}); err == nil {
+	if _, err := ampEvaluateAlert(t.Context(), expr, ampRule{Alert: "Down", Labels: map[string]string{"job": "x"}}, two, []int64{0}); err == nil {
 		t.Fatal("duplicate alert labelsets were accepted")
 	}
 }

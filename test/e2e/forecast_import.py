@@ -59,7 +59,7 @@ def main():
             assert fc.describe_dataset_import_job(DatasetImportJobArn=job)['DataSize'] == len(CSV) / 1e9
             refused(fc.create_dataset_import_job, 'InvalidInputException', DatasetImportJobName='folder', DatasetArn=dataset,
                     DataSource={'S3Config': {'Path': 's3://forecast-data/', 'RoleArn': ROLE}})
-            refused(fc.create_predictor, 'UnknownOperationException', PredictorName='p', ForecastHorizon=7,
+            refused(fc.create_predictor, 'InvalidInputException', PredictorName='p', ForecastHorizon=7,
                     InputDataConfig={'DatasetGroupArn': group}, FeaturizationConfig={'ForecastFrequency': 'D'})
             listed = fc.list_dataset_import_jobs(MaxResults=1)
             assert len(listed['DatasetImportJobs']) == 1 and 'NextToken' in listed, listed

@@ -7,7 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {applicationVersions, createInput, deleteApplication, flinkCall, flinkPages, flinkRuntimes, updateRole, updateRuntime, upgradeTargets, validApplicationName, validRole} from './flink-applications.mjs';
 
 // Applications, their versions and the execution role of one application.
@@ -58,8 +58,9 @@ export default function FlinkApplications({region, request, t}) {
       description={t('Stored records only: no Flink job runs, so every application stays READY and Start, Stop and snapshots are not served. A READY Flink application can be upgraded to another Flink runtime in place.', '保存されたレコードのみです。Flink ジョブは動作しないため、アプリケーションは常に READY で、開始・停止・スナップショットは提供されません。READY の Flink アプリケーションは別の Flink ランタイムへインプレースでアップグレードできます。')}>
       {t('Flink applications', 'Flink アプリケーション')}</Header>}>
       <SpaceBetween size="m">
-        <Table items={applications || []} loading={applications === null} trackBy="ApplicationName" variant="embedded"
-          selectionType="single" selectedItems={current ? [current] : []} isItemDisabled={item => busy && item.ApplicationName !== selected} onSelectionChange={e => choose(e.detail.selectedItems[0])}
+        <SelectableTable label={t('Flink applications', 'Flink アプリケーション')} rowName={item => item.ApplicationName}
+          items={applications || []} loading={applications === null} trackBy="ApplicationName" variant="embedded"
+          selectedItems={current ? [current] : []} isItemDisabled={item => busy && item.ApplicationName !== selected} onSelectionChange={e => choose(e.detail.selectedItems[0])}
           empty={t('No applications', 'アプリケーションはありません')}
           columnDefinitions={[{id: 'name', header: t('Name', '名前'), minWidth: 160, cell: item => item.ApplicationName},
             {id: 'runtime', header: t('Runtime', 'ランタイム'), minWidth: 160, cell: item => item.RuntimeEnvironment},

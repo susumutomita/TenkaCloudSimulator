@@ -517,14 +517,7 @@ func TestAppFabricIdempotentCreate(t *testing.T) {
 
 func TestAppFabricUnboundOperationsAre501(t *testing.T) {
 	h := newHarness(t, appFabric)
-	bundleID := afID(afBundle(h))
-	auth := afAuthorization(h, bundleID, "SLACK", "T1")
-	ingestion := afIngestion(h, bundleID, "SLACK", "T1")
-	authID, ingestionID := afID(str(auth["appAuthorizationArn"])), afID(str(ingestion["arn"]))
 	for _, call := range [][2]string{
-		{"POST", "/appbundles/" + bundleID + "/appauthorizations/" + authID + "/connect"},
-		{"POST", "/appbundles/" + bundleID + "/ingestions/" + ingestionID + "/start"},
-		{"POST", "/appbundles/" + bundleID + "/ingestions/" + ingestionID + "/stop"},
 		{"POST", "/useraccess/start"},
 		{"POST", "/useraccess/batchget"},
 	} {
@@ -532,9 +525,6 @@ func TestAppFabricUnboundOperationsAre501(t *testing.T) {
 		if r.status != 501 || r.code() != "UnknownOperationException" {
 			t.Fatalf("%s %s: %d %s", call[0], call[1], r.status, r.raw)
 		}
-	}
-	if got := afMap(afRest(h, "GET", "/appbundles/"+bundleID+"/ingestions/"+ingestionID, nil).body["ingestion"]); got["state"] != "disabled" {
-		t.Fatalf("an unbound operation changed the ingestion: %v", got)
 	}
 }
 

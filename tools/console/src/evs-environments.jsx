@@ -6,7 +6,7 @@ import ColumnLayout from '@cloudscape-design/components/column-layout';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {detailLoader, detailRows, evsCall, formatTime, hostsAnswer, listEnvironments} from './evs-environments.mjs';
 
 // Environments of the Region, the detail of the selected one and its deletion.
@@ -74,8 +74,9 @@ export default function EVSEnvironments({region, request, t}) {
       {t('Elastic VMware Service environments', 'Elastic VMware Service 環境')}</Header>}>
       <SpaceBetween size="m">
         {listError && <Alert type="error">{listError}</Alert>}
-        <Table items={environments || []} loading={environments === null} trackBy="environmentId" variant="embedded"
-          selectionType="single" selectedItems={current ? [current] : []} onSelectionChange={e => choose(e.detail.selectedItems[0]?.environmentId || '')}
+        <SelectableTable label={t('Elastic VMware Service environments', 'Elastic VMware Service 環境')} rowName={item => (item.environmentName || '') + ' ' + item.environmentId}
+          items={environments || []} loading={environments === null} trackBy="environmentId" variant="embedded"
+          selectedItems={current ? [current] : []} onSelectionChange={e => choose(e.detail.selectedItems[0]?.environmentId || '')}
           empty={t('No environments', '環境はありません')}
           columnDefinitions={[{id: 'id', header: t('Environment ID', '環境 ID'), minWidth: 160, cell: item => item.environmentId},
             {id: 'name', header: t('Name', '名前'), minWidth: 140, cell: item => item.environmentName || '-'},

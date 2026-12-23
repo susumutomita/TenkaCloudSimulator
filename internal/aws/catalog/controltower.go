@@ -16,7 +16,8 @@ import (
 )
 
 // AWS Control Tower enabled controls are governance records of the team's
-// SQLite database. Enabling a control deploys nothing: no SCP, AWS Config
+// SQLite database, beside the landing zone record of
+// controltower_landingzone.go. Enabling a control deploys nothing: no SCP, AWS Config
 // rule, CloudFormation hook or Security Hub control is created, enforced or
 // checked for drift. The controls come from the operator's Control Catalog
 // file and the targets are organizational units of the team's native AWS
@@ -33,7 +34,10 @@ CREATE TABLE IF NOT EXISTS aws_ct_tags(
 CREATE TABLE IF NOT EXISTS aws_ct_operations(
  id TEXT PRIMARY KEY, region TEXT NOT NULL, seq INTEGER NOT NULL UNIQUE, type TEXT NOT NULL, control TEXT NOT NULL,
  target TEXT NOT NULL, enabled_control TEXT NOT NULL, at_ms INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS aws_ct_operations_region ON aws_ct_operations(region, seq);`
+CREATE INDEX IF NOT EXISTS aws_ct_operations_region ON aws_ct_operations(region, seq);
+CREATE TABLE IF NOT EXISTS aws_ct_landing_zone_operations(
+ id TEXT PRIMARY KEY, region TEXT NOT NULL, seq INTEGER NOT NULL UNIQUE, type TEXT NOT NULL, failure TEXT NOT NULL, at_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS aws_ct_landing_zone_operations_region ON aws_ct_landing_zone_operations(region, seq);`
 
 const (
 	// ctOperationRetention is the documented availability of an operation:
@@ -56,7 +60,8 @@ var (
 
 var controlTower = &Service{
 	Model: "controltower", Title: "AWS Control Tower", IAMPrefix: "controltower", Issues: []int{195},
-	Ops: []Op{
+	Resources: []*Resource{ctLandingZone},
+	Ops: append([]Op{
 		{Name: "EnableControl", Kind: Native, Handle: ctHandle},
 		{Name: "DisableControl", Kind: Native, Handle: ctHandle},
 		{Name: "GetEnabledControl", Kind: Native, Handle: ctHandle},
@@ -64,16 +69,19 @@ var controlTower = &Service{
 		{Name: "UpdateEnabledControl", Kind: Native, Handle: ctHandle},
 		{Name: "GetControlOperation", Kind: Native, Handle: ctHandle},
 		{Name: "ListControlOperations", Kind: Native, Handle: ctHandle},
-		{Name: "TagResource", Kind: Native, Handle: ctHandle},
-		{Name: "UntagResource", Kind: Native, Handle: ctHandle},
-		{Name: "ListTagsForResource", Kind: Native, Handle: ctHandle},
-	},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Handle: (*request).ctTags},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Handle: (*request).ctTags},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn", Handle: (*request).ctTags},
+	}, ctLandingZoneOps...),
 	Bounds: []string{
 		"Enabled controls are governance records of the team's SQLite database (tables aws_ct_enabled_controls, aws_ct_tags and aws_ct_operations); enabling a control deploys nothing: no SCP, AWS Config rule, CloudFormation hook or Security Hub control is created or enforced, and no resource of a member account changes. Every operation completes when it is answered: the operation is SUCCEEDED with equal start and end times and the enabled control's status is SUCCEEDED, which here means only that the record was stored. The simulator does not check drift, so driftStatusSummary.driftStatus is UNKNOWN and drift types, parentIdentifier and targetRegions are not reported.",
-		"EnableControl takes a controlIdentifier in the Control Catalog ARN form that names a control of the operator's Control Catalog file (an unknown control answers ResourceNotFoundException; the Control Tower form arn:aws:controltower:<region>::control/<id> answers ValidationException because the simulator holds no mapping), deployable in the request Region (a REGIONAL control lists the Region in DeployableRegions). targetIdentifier is the ARN arn:aws:organizations::<account>:ou/<org>/<ou> of an organizational unit of the team's native organization whose management account is the simulator account; any other target answers ValidationException and an OU that does not exist ResourceNotFoundException. The landing zone, OU registration and baselines that AWS requires first are not modeled, and the restriction to Strongly recommended and Elective controls is not checked because the catalog file has no guidance member. parameters keys must be parameter names of the control, appear once, and hold at most 32 KiB of JSON together (at most 100 parameters, local limits). A control already enabled on the target in the Region answers ValidationException with a message containing \"already enabled\": the API reference does not name the error, and the AWS SDK code library examples for EnableControl (https://docs.aws.amazon.com/code-library/latest/ug/controltower_example_controltower_EnableControl_section.html) treat a ValidationException whose message contains \"already enabled\" as this case. The control's parameter names are stored with the enabled control, so later updates do not need the file.",
-		"DisableControl takes either enabledControlIdentifier or both controlIdentifier and targetIdentifier (mixing the forms answers ValidationException, a simulator choice) and removes the enabled control and its tags. UpdateEnabledControl replaces parameters; identical parameters answer ValidationException because the API reference says a SUCCEEDED control does not accept them. ResetEnabledControl, landing zone and baseline operations are not served (HTTP 501): they deploy or repair resources across an organization. At most 500 enabled controls per Region and 200 tags per enabled control (local limits answering ServiceQuotaExceededException and ValidationException).",
+		"EnableControl takes a controlIdentifier in the Control Catalog ARN form that names a control of the operator's Control Catalog file (an unknown control answers ResourceNotFoundException; the Control Tower form arn:aws:controltower:<region>::control/<id> answers ValidationException because the simulator holds no mapping), deployable in the request Region (a REGIONAL control lists the Region in DeployableRegions). targetIdentifier is the ARN arn:aws:organizations::<account>:ou/<org>/<ou> of an organizational unit of the team's native organization whose management account is the simulator account; any other target answers ValidationException and an OU that does not exist ResourceNotFoundException. The landing zone, OU registration and baselines that AWS requires first are not required, and the restriction to Strongly recommended and Elective controls is not checked because the catalog file has no guidance member. parameters keys must be parameter names of the control, appear once, and hold at most 32 KiB of JSON together (at most 100 parameters, local limits). A control already enabled on the target in the Region answers ValidationException with a message containing \"already enabled\": the API reference does not name the error, and the AWS SDK code library examples for EnableControl (https://docs.aws.amazon.com/code-library/latest/ug/controltower_example_controltower_EnableControl_section.html) treat a ValidationException whose message contains \"already enabled\" as this case. The control's parameter names are stored with the enabled control, so later updates do not need the file.",
+		"DisableControl takes either enabledControlIdentifier or both controlIdentifier and targetIdentifier (mixing the forms answers ValidationException, a simulator choice) and removes the enabled control and its tags. UpdateEnabledControl replaces parameters; identical parameters answer ValidationException because the API reference says a SUCCEEDED control does not accept them. ResetEnabledControl and the baseline operations are not served (HTTP 501): they deploy or repair resources across an organization. At most 500 enabled controls per Region and 200 tags per enabled control (local limits answering ServiceQuotaExceededException and ValidationException).",
 		"GetControlOperation and ListControlOperations report ENABLE_CONTROL, DISABLE_CONTROL and UPDATE_ENABLED_CONTROL operations of the Region for 90 days, as the API reference documents, evaluated against the engine clock on every read; older records are removed by later writes, and at most 10,000 records are kept per Region (older ones are removed first, a local limit). ListControlOperations lists the newest first. ListEnabledControls lists enabled controls of the Region ordered by creation, filtered by targetIdentifier (an existing OU; with includeChildren the OUs below it too), controlIdentifiers, statuses and driftStatuses; parentIdentifiers, inheritanceDriftStatuses and resourceDriftStatuses match nothing because the simulator reports none of them. Default page sizes are 100 (the simulator's choice). Page tokens are bound to the operation, Region and filter.",
 		"IAM follows the operation list of the service authorization reference: EnableControl checks controltower:EnableControl on the new enabled control ARN, controltower:EnableGuardrail on * and, when tags are given, controltower:TagResource on the new ARN; DisableControl checks controltower:DisableGuardrail on * and controltower:DisableControl on the enabled control (by identifier pairs first on arn:aws:controltower:<region>:<account>:enabledcontrol/* and then on the found ARN); GetEnabledControl checks controltower:DescribeGuardrailForTarget on * and controltower:GetEnabledControl on the ARN; ListEnabledControls checks controltower:ListEnabledControls and controltower:ListGuardrailsForTarget on *; UpdateEnabledControl, TagResource, UntagResource and ListTagsForResource check their own action on the ARN; the operation reads check their own action on *. Authorization precedes every lookup. Condition keys are not evaluated. Enabled control ARNs are arn:aws:controltower:<region>:<account>:enabledcontrol/<16 uppercase letters or digits> (the identifier format is the simulator's choice) and Regions are isolated.",
+		"A landing zone is a governance record; the simulator creates no account, organizational unit, role, stack, log bucket or service integration for it. Every operation ends when it is answered, and what it reports follows from the manifest: each part of the manifest except governedRegions whose enabled flag is not false is something AWS would set up and the simulator does not, so the operation is FAILED with a statusMessage that names those parts and the landing zone's status is FAILED. A version 4.0 landing zone with no manifest or with every integration disabled asks for no such part, so its operation is SUCCEEDED and its status ACTIVE, which means only that the record is stored: the trusted relationship with AWS Organizations for drift detection and account tracking is not established; a version 3 landing zone always asks for organizational units and security roles. DELETE is always SUCCEEDED: it removes the record and its tags, and leaves enabled controls as they are. PROCESSING and IN_PROGRESS are never reported and driftStatus is left out, because drift is not checked.",
+		"CreateLandingZone serves versions 3.1, 3.2, 3.3 and 4.0, whose manifest schemas AWS publishes; another version answers ValidationException, as does a manifest that does not match its schema, a version 3 landing zone without a manifest, and a version 4.0 manifest that enables securityRoles without config, or accessManagement or backup without securityRoles. It needs a native organization whose management account is the simulator account (ValidationException). An account has one landing zone in all Regions (a second one answers ConflictException, the simulator's choice). The Region of the request is its home Region: GetLandingZone, UpdateLandingZone and DeleteLandingZone find it only there, and ListLandingZones lists it from every Region. UpdateLandingZone keeps the stored manifest and remediationTypes when the request leaves them out (the simulator's choice) and refuses a lower version (ValidationException). The simulator does not check the accounts, KMS keys and buckets that a manifest names. ResetLandingZone is not served (HTTP 501): it repairs deployed resources, and there are none. AWS lists the governed accounts through ListEnabledBaselines, which is not served, so nothing here lists them.",
+		"GetLandingZoneOperation and ListLandingZoneOperations report CREATE, UPDATE and DELETE operations of the Region from table aws_ct_landing_zone_operations, with the 90 days, the 10,000 records, the order, the page size and the token rules of the control operations. A landing zone holds at most 200 tags. IAM: CreateLandingZone, ListLandingZones, GetLandingZoneOperation and ListLandingZoneOperations check their own action on *, GetLandingZone, UpdateLandingZone and DeleteLandingZone on the landing zone ARN, and CreateLandingZone with tags also controltower:TagResource on the new ARN. The legacy console actions that the service authorization reference also names for these operations (such as controltower:SetupLandingZone) are not checked, as the Control Tower user guide does not ask for them to call the APIs. Landing zone ARNs are arn:aws:controltower:<region>:<account>:landingzone/<16 lowercase letters or digits> (the identifier format is the simulator's choice).",
 	},
 }
 
@@ -286,21 +294,27 @@ func (q *request) ctFind(db ctDB, arn string) (ctEnabled, error) {
 	return r, err
 }
 
-// ctRecord stores one completed operation and applies the retention bounds.
+// ctRecord stores one completed control operation.
 func (q *request) ctRecord(tx *sql.Tx, kind, control, target, enabled string) (string, error) {
+	return q.ctKeepOperation(tx, "aws_ct_operations", "type, control, target, enabled_control", kind, control, target, enabled)
+}
+
+// ctKeepOperation stores one completed operation in its history table, whose
+// own columns take values, and applies the retention bounds.
+func (q *request) ctKeepOperation(tx *sql.Tx, table, columns string, values ...any) (string, error) {
 	id, err := ctOperationID()
 	if err != nil {
 		return "", err
 	}
 	now := q.now()
-	if _, err := tx.ExecContext(q.ctx, `DELETE FROM aws_ct_operations WHERE at_ms < ?`, now.Add(-ctOperationRetention).UnixMilli()); err != nil {
+	if _, err := tx.ExecContext(q.ctx, `DELETE FROM `+table+` WHERE at_ms < ?`, now.Add(-ctOperationRetention).UnixMilli()); err != nil {
 		return "", err
 	}
-	if err := exactlyOne(tx.ExecContext(q.ctx, `INSERT INTO aws_ct_operations(id, region, seq, type, control, target, enabled_control, at_ms)
-		VALUES(?, ?, (SELECT coalesce(max(seq), 0) + 1 FROM aws_ct_operations), ?, ?, ?, ?, ?)`, id, q.region, kind, control, target, enabled, now.UnixMilli())); err != nil {
+	if err := exactlyOne(tx.ExecContext(q.ctx, `INSERT INTO `+table+`(id, region, at_ms, seq, `+columns+`)
+		VALUES(?, ?, ?, (SELECT coalesce(max(seq), 0) + 1 FROM `+table+`)`+strings.Repeat(", ?", len(values))+`)`, append([]any{id, q.region, now.UnixMilli()}, values...)...)); err != nil {
 		return "", err
 	}
-	_, err = tx.ExecContext(q.ctx, `DELETE FROM aws_ct_operations WHERE region=? AND seq <= (SELECT seq FROM aws_ct_operations WHERE region=? ORDER BY seq DESC LIMIT 1 OFFSET ?)`, q.region, q.region, ctMaxOperations)
+	_, err = tx.ExecContext(q.ctx, `DELETE FROM `+table+` WHERE region=? AND seq <= (SELECT seq FROM `+table+` WHERE region=? ORDER BY seq DESC LIMIT 1 OFFSET ?)`, q.region, q.region, ctMaxOperations)
 	return id, err
 }
 
@@ -344,10 +358,8 @@ func ctHandle(q *request) (map[string]any, error) {
 		return q.ctList()
 	case "GetControlOperation":
 		return q.ctGetOperation()
-	case "ListControlOperations":
-		return q.ctListOperations()
 	}
-	return q.ctTags()
+	return q.ctListOperations()
 }
 
 func (q *request) ctEnable() (map[string]any, error) {
@@ -657,8 +669,13 @@ func (q *request) ctListOperations() (map[string]any, error) {
 	return q.ctOutput(out)
 }
 
+// ctTags serves the tags of enabled controls; every other ARN is a landing
+// zone of the catalog store or does not exist.
 func (q *request) ctTags() (map[string]any, error) {
 	arn, _ := q.input["resourceArn"].(string)
+	if !strings.Contains(arn, ":enabledcontrol/") {
+		return q.executeKind()
+	}
 	if err := q.authorize(arn); err != nil {
 		return nil, err
 	}

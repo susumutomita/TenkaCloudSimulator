@@ -129,6 +129,7 @@ async function panel(request) {
   Function('require', 'module', 'exports', code)(name => {
     if (name === 'react') return react;
     if (name === './flink-applications.mjs') return helpers;
+    if (name === './selectable-table.jsx') return {__esModule: true, default: 'table'};
     assert.match(name, /^@cloudscape-design\/components\/[a-z-]+$/);
     return {__esModule: true, default: name.split('/').pop()};
   }, module, module.exports);

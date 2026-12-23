@@ -6,7 +6,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {buildTime, codeBuildCall, deleteBuild, listBuilds, listProjects, phaseSummary, sectionLoader, writeTarget} from './codebuild-builds.mjs';
 
 const idle = {key: null, loading: false, items: null, error: null};
@@ -72,8 +72,9 @@ export default function CodeBuildBuilds({region, request, t, onSaving}) {
       {builds.error && <Alert type="error" header={t('Builds could not be listed', 'ビルドを一覧できませんでした')}>{builds.error}</Alert>}
       {action.error && <Alert type="error" header={t('The request failed', 'リクエストは失敗しました')}>{action.error}</Alert>}
       {action.done && <Alert type="success">{action.done}</Alert>}
-      {project && <Table items={builds.key === project && builds.items ? builds.items : []} loading={builds.loading} loadingText={t('Loading builds', 'ビルドを読み込み中')}
-        trackBy="id" variant="embedded" wrapLines selectionType="single" selectedItems={target ? [target] : []}
+      {project && <SelectableTable label={t('Builds', 'ビルド')} rowName={item => '#' + item.buildNumber}
+        items={builds.key === project && builds.items ? builds.items : []} loading={builds.loading} loadingText={t('Loading builds', 'ビルドを読み込み中')}
+        trackBy="id" variant="embedded" wrapLines selectedItems={target ? [target] : []}
         onSelectionChange={e => setBuildId(e.detail.selectedItems[0]?.id || '')} empty={t('No builds', 'ビルドはありません')}
         columnDefinitions={[{id: 'number', header: t('Build', 'ビルド'), minWidth: 90, cell: item => '#' + item.buildNumber},
           {id: 'status', header: t('Status', 'ステータス'), minWidth: 130, cell: item => item.buildStatus},

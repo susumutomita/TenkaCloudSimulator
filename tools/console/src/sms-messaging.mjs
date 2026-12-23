@@ -79,10 +79,18 @@ export function sinkRows(body) {
   return body.messages;
 }
 
+/** The simulated delivery states a message has reached, with the event destinations that could not take an event. */
+export function historyText(message) {
+  return (message.history || []).map(state => {
+    const failed = (state.publications || []).filter(p => p.status === 'FAILED').map(p => p.eventDestination + ': ' + p.detail);
+    return failed.length ? state.status + ' (' + failed.join('; ') + ')' : state.status;
+  }).join(' → ');
+}
+
 export function statusType(value) {
-  if (value === 'SUCCESS' || value === 'RECEIVED' || value === 'ACTIVE') return 'success';
-  if (value === 'FAILURE' || value === 'FAILED') return 'error';
-  if (value === 'PENDING') return 'pending';
+  if (value === 'SUCCESSFUL' || value === 'RECEIVED' || value === 'ACTIVE') return 'success';
+  if (value === 'UNKNOWN' || value === 'FAILED') return 'error';
+  if (value === 'QUEUED' || value === 'PENDING') return 'pending';
   return 'stopped';
 }
 

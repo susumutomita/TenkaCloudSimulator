@@ -14,7 +14,10 @@ import (
 // LocalB2BIObjects connects B2B Data Interchange transformer jobs to the
 // native S3 store. Both functions run in the caller's transaction.
 func LocalB2BIObjects() catalog.B2BIObjects {
-	return catalog.B2BIObjects{Read: core.ReadObjectSnapshot, Bucket: checkB2BIBucket, Write: writeB2BIObject}
+	return catalog.B2BIObjects{Read: core.ReadObjectSnapshot, Bucket: checkB2BIBucket,
+		Write: func(ctx context.Context, tx *sql.Tx, region, bucket, key string, data []byte) error {
+			return writeRegionObject(ctx, tx, region, bucket, key, "application/json", data)
+		}}
 }
 
 func checkB2BIBucket(ctx context.Context, tx *sql.Tx, region, bucket string) error {
@@ -26,12 +29,18 @@ func checkB2BIBucket(ctx context.Context, tx *sql.Tx, region, bucket string) err
 	return err
 }
 
-func writeB2BIObject(ctx context.Context, tx *sql.Tx, region, bucket, key string, data []byte) error {
+// writeRegionObject stores one object for a catalog service in a bucket of the
+// request's Region, in the caller's transaction and within the limits a native
+// PutObject has. Every refusal is a *catalog.ObjectRefusal.
+func writeRegionObject(ctx context.Context, tx *sql.Tx, region, bucket, key, contentType string, data []byte) error {
 	if err := checkB2BIBucket(ctx, tx, region, bucket); err != nil {
 		return err
 	}
+	if !validS3Key(key) || len(data) > core.MaxObjectBytes {
+		return &catalog.ObjectRefusal{Message: "An output object needs a printable UTF-8 key of at most 1024 bytes and holds at most 8 MiB."}
+	}
 	sum := md5.Sum(data)
-	_, err := s3PutTx(&s3RequestTx{Tx: tx, context: ctx}, bucket, key, "application/json", data, "", "", `"`+hex.EncodeToString(sum[:])+`"`)
+	_, err := s3PutTx(&s3RequestTx{Tx: tx, context: ctx}, bucket, key, contentType, data, "", "", `"`+hex.EncodeToString(sum[:])+`"`)
 	var refusal *core.Error
 	if errors.As(err, &refusal) {
 		return &catalog.ObjectRefusal{Message: refusal.Message}

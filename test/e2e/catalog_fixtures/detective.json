@@ -17,7 +17,16 @@
   {"op": "get_members", "args": {"GraphArn": "${graph}", "AccountIds": ["111122223333", "444455556666"]},
    "expect": {"MemberDetails#count": 1, "MemberDetails[0].EmailAddress": "member@example.test", "UnprocessedAccounts#count": 1, "UnprocessedAccounts[0].AccountId": "444455556666"}},
   {"op": "list_members", "args": {"GraphArn": "${graph}", "MaxResults": 1}, "expect": {"MemberDetails#count": 1, "MemberDetails[0].GraphArn": "${graph}"}},
-  {"op": "list_investigations", "args": {"GraphArn": "${graph}"}, "error": "UnknownOperationException", "status": 501},
+  {"client": "cloudtrail", "op": "stop_logging", "args": {"Name": "missing-trail"}, "error": "TrailNotFoundException"},
+  {"client": "cloudtrail", "op": "lookup_events", "args": {"LookupAttributes": [{"AttributeKey": "EventName", "AttributeValue": "StopLogging"}]}, "save": {"caller": "Events[0].Username", "stopped": "Events[0].EventTime"}},
+  {"op": "start_investigation", "args": {"GraphArn": "${graph}", "EntityArn": "arn:aws:iam::000000000000:user/nobody", "ScopeStartTime": "${scope_start}", "ScopeEndTime": "${stopped}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "start_investigation", "args": {"GraphArn": "${graph}", "EntityArn": "arn:aws:iam::000000000000:user/${caller}", "ScopeStartTime": "${stopped}", "ScopeEndTime": "${stopped}"}, "error": "ValidationException", "status": 400},
+  {"op": "start_investigation", "args": {"GraphArn": "${graph}", "EntityArn": "arn:aws:iam::000000000000:user/${caller}", "ScopeStartTime": "${scope_start}", "ScopeEndTime": "${stopped}"}, "save": {"investigation": "InvestigationId"}},
+  {"op": "get_investigation", "args": {"GraphArn": "${graph}", "InvestigationId": "${investigation}"}, "expect": {"EntityType": "IAM_USER", "Status": "SUCCESSFUL", "State": "ACTIVE", "ScopeEndTime": "${stopped}"}},
+  {"op": "list_indicators", "args": {"GraphArn": "${graph}", "InvestigationId": "${investigation}"}, "expect": {"Indicators#count": 1, "Indicators[0].IndicatorType": "TTP_OBSERVED", "Indicators[0].IndicatorDetail.TTPsObservedDetail.APIName": "StopLogging", "Indicators[0].IndicatorDetail.TTPsObservedDetail.APIFailureCount": 1}},
+  {"op": "list_investigations", "args": {"GraphArn": "${graph}", "SortCriteria": {"Field": "SEVERITY"}}, "error": "ValidationException", "status": 400},
+  {"op": "update_investigation_state", "args": {"GraphArn": "${graph}", "InvestigationId": "${investigation}", "State": "ARCHIVED"}},
+  {"op": "list_investigations", "args": {"GraphArn": "${graph}"}, "expect": {"InvestigationDetails#count": 0}},
   {"op": "list_invitations", "args": {}, "error": "UnknownOperationException", "status": 501},
   {"op": "list_datasource_packages", "args": {"GraphArn": "${graph}"}, "error": "UnknownOperationException", "status": 501},
   {"op": "list_members", "args": {"GraphArn": "arn:aws:detective:us-east-1:000000000000:graph:00000000000000000000000000000000"}, "error": "ResourceNotFoundException", "status": 404},
@@ -29,6 +38,7 @@
  "after_restart": [
   {"op": "list_graphs", "args": {}, "expect": {"GraphList[0].Arn": "${graph}"}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${graph}"}, "expect": {"Tags": {"team": "a"}}},
+  {"op": "list_investigations", "args": {"GraphArn": "${graph}", "FilterCriteria": {"State": {"Value": "ARCHIVED"}}}, "expect": {"InvestigationDetails#count": 1, "InvestigationDetails[0].InvestigationId": "${investigation}"}},
   {"op": "list_members", "args": {"GraphArn": "${graph}"}, "expect": {"MemberDetails#count": 1, "MemberDetails[0].AccountId": "111122223333", "MemberDetails[0].Status": "VERIFICATION_FAILED"}}
  ],
  "cleanup": [

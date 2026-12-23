@@ -11,6 +11,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {collectPages, deploymentRows, dryRunPassed, eventRows, fieldRows, formatTime, hasNext, latestLoader, loadLatest, lwCall, pageRequest,
@@ -178,8 +179,9 @@ export default function LaunchWizard({region,request,onPending}) {
     <Container header={<Header variant="h2">{t('Deployments','デプロイ')}</Header>}>
       <SpaceBetween size="m">
         {listError&&<Alert type="error">{listError}</Alert>}
-        <Table variant="embedded" loading={listing} loadingText={t('Loading','読み込み中')} items={rows} trackBy="id"
-          selectionType="single" selectedItems={rows.filter(r=>r.id===selected)} onSelectionChange={({detail})=>setSelected(detail.selectedItems[0]?.id||null)}
+        <SelectableTable label={t('Deployments','デプロイ')} rowName={d => d.name + ' ' + d.id}
+          variant="embedded" loading={listing} loadingText={t('Loading','読み込み中')} items={rows} trackBy="id"
+          selectedItems={rows.filter(r=>r.id===selected)} onSelectionChange={({detail})=>setSelected(detail.selectedItems[0]?.id||null)}
           header={<Header counter={'('+rows.length+')'} actions={<SpaceBetween direction="horizontal" size="xs">
             <Button iconName="refresh" disabled={busy} onClick={()=>loadDeployments(0,[])}>{t('Refresh','更新')}</Button>
             <Button disabled={busy||listing||index===0} onClick={()=>loadDeployments(index-1,tokens)}>{t('Previous','前へ')}</Button>

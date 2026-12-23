@@ -47,9 +47,14 @@ func latticeConflict(kind, identifier, message string) *fault {
 		fields: map[string]any{"resourceId": identifier, "resourceType": latticeTypes[kind]}}
 }
 
-// The request path selects a listener by service and port. Check the effective
-// port in the creation transaction, after defaults and client-token replay.
-func latticeCheckListenerPort(tx querier, r row) error {
+// latticeCheckListener checks the target group of a new listener's forward
+// action and then its port. The request path selects a listener by service and
+// port. Check the effective port in the creation transaction, after defaults
+// and client-token replay.
+func latticeCheckListener(tx querier, r row) error {
+	if err := latticeCheckForward(tx, r); err != nil {
+		return err
+	}
 	listeners, err := list(tx, latticeModel, r.Region, r.Kind, r.Parent)
 	if err != nil {
 		return err
@@ -78,8 +83,12 @@ func (q *request) latticeARN(kind, identifier string) string {
 // latticeRow loads the row of one kind that an ARN names in the request's
 // Region. An ARN of another Region, account or kind is a missing resource.
 func (q *request) latticeRow(db querier, kind, arn, identifier string) (row, error) {
+	return latticeFind(db, q.region, kind, arn, identifier)
+}
+
+func latticeFind(db querier, region, kind, arn, identifier string) (row, error) {
 	r, err := findARN(db, latticeModel, arn)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && (r.Kind != kind || r.Region != q.region) {
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (r.Kind != kind || r.Region != region) {
 		return row{}, latticeMissing(kind, identifier)
 	}
 	return r, err
@@ -104,7 +113,10 @@ func (q *request) latticeFault(err error) error {
 		// A native failure without members of its own (the catalog budget, for
 		// example) names the resource the request addressed.
 		kind = latticeAssociationKind(q.op.Name)
-		for _, member := range []string{"serviceNetworkServiceAssociationIdentifier", "serviceNetworkVpcAssociationIdentifier", "resourceIdentifier", "serviceNetworkIdentifier"} {
+		if strings.HasSuffix(q.op.Name, "Targets") {
+			kind = "targetGroup"
+		}
+		for _, member := range []string{"serviceNetworkServiceAssociationIdentifier", "serviceNetworkVpcAssociationIdentifier", "resourceIdentifier", "serviceNetworkIdentifier", "targetGroupIdentifier"} {
 			if value, ok := q.input[member].(string); ok {
 				identifier = value
 				break
@@ -218,10 +230,14 @@ func latticeDomain(name, id, region string) string {
 
 // latticeOutput adds the computed DNS entry to the service responses whose
 // official shape has one, so services stored before the entry existed
-// report it as well.
-func (q *request) latticeOutput(out map[string]any) {
+// report it as well, and the services that forward to a target group to the
+// target group responses.
+func (q *request) latticeOutput(out map[string]any) error {
+	if q.op.Resource == "targetGroup" {
+		return q.latticeServiceArns(out)
+	}
 	if q.op.Resource != "service" {
-		return
+		return nil
 	}
 	add := func(service map[string]any) {
 		name, named := service["name"].(string)
@@ -239,6 +255,7 @@ func (q *request) latticeOutput(out map[string]any) {
 			add(service)
 		}
 	}
+	return nil
 }
 
 // latticeNetworkInUse refuses DeleteServiceNetwork while an association

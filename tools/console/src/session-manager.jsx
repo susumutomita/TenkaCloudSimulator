@@ -1,7 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Button from '@cloudscape-design/components/button';
 import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
@@ -59,8 +59,8 @@ export default function SessionManager({scope}) {
     {state==='preparing'&&<Alert type="info" header={t('The server is preparing','サーバーを準備しています')}>{t('This instance is not connectable yet because its guest has not answered. Start session becomes available when it does. No URL registration is needed.','このインスタンスは、ゲストがまだ応答していないため接続できません。応答すると「セッションを開始」が押せるようになります。URL の登録は不要です。')}</Alert>}
     {state==='unavailable'&&<Alert type="warning" header={t('Interactive sessions are unavailable','対話セッションを利用できません')}>{t('The Simulator did not report this instance as connectable. It retries automatically.','Simulator がこのインスタンスを接続可能と報告していません。自動で再確認します。')}</Alert>}
     {error&&<Alert type="error">{error}</Alert>}
-    <Table trackBy="id" selectionType="single" selectedItems={selected} onSelectionChange={({detail})=>setSelected(detail.selectedItems)}
-      ariaLabels={{selectionGroupLabel:t('Select an instance','インスタンスを選択'),itemSelectionLabel:(_,item)=>t('Select ','選択: ')+item.id}}
+    <SelectableTable label={t('Select an instance','インスタンスを選択')} rowName={item=>t('Select ','選択: ')+item.id}
+      trackBy="id" selectedItems={selected} onSelectionChange={({detail})=>setSelected(detail.selectedItems)}
       items={[{id:scope.instanceId,region:scope.region}]}
       columnDefinitions={[{id:'id',header:t('Instance ID','インスタンスID'),cell:item=><span className="resource-identifier">{item.id}</span>},{id:'region',header:t('Region','リージョン'),cell:item=>item.region},{id:'status',header:t('Status','状態'),cell:()=>status}]}
       header={<Header actions={<Button variant="primary" disabled={!canStart(state,phase)||selected.length===0} onClick={()=>act(connection=>connection.start(scope.instanceId))}>{t('Start session','セッションを開始')}</Button>}>{t('Start a session','セッションを開始')}</Header>}/>

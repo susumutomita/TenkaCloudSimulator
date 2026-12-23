@@ -1,9 +1,5 @@
 {
  "client": "greengrassv2",
- "not_exercised": {
-  "GetCoreDevice": "No core device can exist: only the Greengrass nucleus running on a device registers one, so the call is checked for ResourceNotFoundException.",
-  "DeleteCoreDevice": "No core device can exist: only the Greengrass nucleus running on a device registers one, so the call is checked for ResourceNotFoundException."
- },
  "steps": [
   {
    "op": "associate_service_role_to_account",
@@ -229,6 +225,93 @@
    "status": 404
   },
   {
+   "control": "/_simulator/v1/greengrass/core-devices",
+   "args": {
+    "region": "us-east-1",
+    "coreDevice": {
+     "coreDeviceThingName": "gg-core-1",
+     "coreVersion": "2.14.0",
+     "platform": "linux",
+     "architecture": "amd64",
+     "runtime": "aws_nucleus_classic",
+     "status": "UNHEALTHY"
+    },
+    "installedComponents": [
+     {
+      "componentName": "com.example.Fixture",
+      "componentVersion": "1.0.0",
+      "lifecycleState": "BROKEN",
+      "lifecycleStatusCodes": [
+       "RUN_ERROR"
+      ],
+      "isRoot": true
+     },
+     {
+      "componentName": "aws.greengrass.Nucleus",
+      "componentVersion": "2.14.0",
+      "lifecycleState": "FINISHED",
+      "isRoot": false
+     }
+    ]
+   },
+   "expect": {
+    "coreDeviceArn": "arn:aws:greengrass:us-east-1:000000000000:coreDevices:gg-core-1"
+   }
+  },
+  {
+   "op": "list_core_devices",
+   "args": {
+    "status": "UNHEALTHY"
+   },
+   "expect": {
+    "coreDevices#count": 1,
+    "coreDevices[0].coreDeviceThingName": "gg-core-1"
+   }
+  },
+  {
+   "op": "list_installed_components",
+   "args": {
+    "coreDeviceThingName": "gg-core-1"
+   },
+   "expect": {
+    "installedComponents#count": 1,
+    "installedComponents[0].lifecycleState": "BROKEN"
+   }
+  },
+  {
+   "op": "list_installed_components",
+   "args": {
+    "coreDeviceThingName": "gg-core-1",
+    "topologyFilter": "ALL"
+   },
+   "expect": {
+    "installedComponents#count": 2
+   }
+  },
+  {
+   "op": "list_effective_deployments",
+   "args": {
+    "coreDeviceThingName": "gg-core-1"
+   },
+   "expect": {
+    "effectiveDeployments#count": 1,
+    "effectiveDeployments[0].deploymentId": "${deployment}",
+    "effectiveDeployments[0].coreDeviceExecutionStatus": "QUEUED"
+   },
+   "expect_contains": {
+    "effectiveDeployments[0].reason": "never ran"
+   }
+  },
+  {
+   "op": "tag_resource",
+   "args": {
+    "resourceArn": "arn:aws:greengrass:us-east-1:000000000000:coreDevices:gg-core-1",
+    "tags": {
+     "site": "line-1"
+    }
+   }
+  },
+  {
    "op": "resolve_component_candidates",
    "args": {
     "componentCandidates": [
@@ -262,6 +345,13 @@
    "args": {},
    "expect": {
     "deployments#count": 0
+   }
+  },
+  {
+   "op": "list_core_devices",
+   "args": {},
+   "expect": {
+    "coreDevices#count": 0
    }
   }
  ],
@@ -299,6 +389,19 @@
    "expect": {
     "connectivityInfo[0].hostAddress": "192.0.2.10"
    }
+  },
+  {
+   "op": "get_core_device",
+   "args": {
+    "coreDeviceThingName": "gg-core-1"
+   },
+   "expect": {
+    "status": "UNHEALTHY",
+    "coreVersion": "2.14.0",
+    "tags": {
+     "site": "line-1"
+    }
+   }
   }
  ],
  "cleanup": [
@@ -307,6 +410,29 @@
    "args": {
     "deploymentId": "${deployment}"
    }
+  },
+  {
+   "op": "list_effective_deployments",
+   "args": {
+    "coreDeviceThingName": "gg-core-1"
+   },
+   "expect": {
+    "effectiveDeployments[0].coreDeviceExecutionStatus": "CANCELED"
+   }
+  },
+  {
+   "op": "delete_core_device",
+   "args": {
+    "coreDeviceThingName": "gg-core-1"
+   }
+  },
+  {
+   "op": "get_core_device",
+   "args": {
+    "coreDeviceThingName": "gg-core-1"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 404
   },
   {
    "op": "get_deployment",

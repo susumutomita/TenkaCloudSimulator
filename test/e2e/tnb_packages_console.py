@@ -102,7 +102,8 @@ def main():
             instances = tnb.list_sol_network_instances()['networkInstances']
             assert [i['nsInstanceName'] for i in instances] == ['console-instance'] and instances[0]['nsState'] == 'NOT_INSTANTIATED', instances
             ni = instances[0]['id']
-            refused('UnknownOperationException', lambda: tnb.instantiate_sol_network_instance(nsInstanceId=ni), 501)
+            started = tnb.instantiate_sol_network_instance(nsInstanceId=ni)['nsLcmOpOccId']
+            assert tnb.get_sol_network_operation(nsLcmOpOccId=started)['operationState'] == 'FAILED'
             assert other.client('tnb').list_sol_network_instances()['networkInstances'] == []
             refused('ResourceNotFoundException', lambda: other.client('tnb').get_sol_network_package(nsdInfoId=np), 404)
             team.stop()

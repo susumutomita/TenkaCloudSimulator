@@ -79,7 +79,7 @@ var datastream = &API{
 			Mutable: []string{"displayName", "labels", "mysqlProfile", "oracleProfile", "postgresqlProfile", "sqlServerProfile", "mongodbProfile", "salesforceProfile",
 				"salesforceMarketingCloudProfile", "serviceNowProfile", "dataverseProfile", "workdayProfile", "spannerProfile", "gcsProfile", "bigqueryProfile",
 				"forwardSshConnectivity", "privateConnectivity", "staticServiceIpConnectivity"}},
-		{ID: "privateConnections", Schema: "PrivateConnection", IDParam: "privateConnectionId", Limit: 10, Permission: "datastream.privateConnections", Cascade: true,
+		{ID: "privateConnections", Schema: "PrivateConnection", IDParam: "privateConnectionId", Limit: 10, Permission: "datastream.privateConnections", Cascade: true, Needs: []string{"vpcPeeringConfig|pscInterfaceConfig"},
 			Generate: map[string]any{"createTime": "$now", "updateTime": "$now", "state": "CREATED"}},
 		{ID: "routes", Schema: "Route", Parent: "privateConnections", IDParam: "routeId", Limit: 20, Permission: "datastream.routes",
 			Generate: map[string]any{"createTime": "$now", "updateTime": "$now"}},

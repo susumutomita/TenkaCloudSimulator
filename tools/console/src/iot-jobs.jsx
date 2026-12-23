@@ -10,6 +10,7 @@ import Input from '@cloudscape-design/components/input';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {collectPages, createInput, createProblem, errorText, formatTime, jobRows, jobsPath, latestOnly, loadJob, parseBody} from './iot-jobs.mjs';
@@ -110,8 +111,8 @@ export default function IoTJobs({region,account,request,onPending}) {
       {feedback&&<Alert type={feedback.type}>{feedback.message}</Alert>}
       {listError&&<Alert type="error" header={t('Jobs could not be listed','ジョブを一覧できませんでした')}>{listError}</Alert>}
       {truncated&&<Alert type="warning">{t('Only the first 5000 jobs are shown.','最初の 5000 件のジョブだけを表示しています。')}</Alert>}
-      <Table variant="embedded" loading={loading} loadingText={t('Loading','読み込み中')} items={jobs} trackBy="id"
-        selectionType="single" selectedItems={jobs.filter(j=>j.id===selected)} onSelectionChange={({detail})=>select(detail.selectedItems[0]?.id||'')}
+      <SelectableTable label={t('Jobs','ジョブ')} rowName={j => j.id} variant="embedded" loading={loading} loadingText={t('Loading','読み込み中')} items={jobs} trackBy="id"
+        selectedItems={jobs.filter(j=>j.id===selected)} onSelectionChange={({detail})=>select(detail.selectedItems[0]?.id||'')}
         header={<Header counter={'('+jobs.length+')'} actions={<Button iconName="refresh" disabled={busy||loading} onClick={loadList}>{t('Refresh','更新')}</Button>}>{t('Jobs','ジョブ')}</Header>}
         empty={<Box textAlign="center">{t('No jobs','ジョブはありません')}</Box>}
         columnDefinitions={[{id:'id',header:t('Job ID','ジョブ ID'),cell:j=>j.id,minWidth:180},{id:'status',header:t('Status','ステータス'),cell:j=>j.status,minWidth:130},

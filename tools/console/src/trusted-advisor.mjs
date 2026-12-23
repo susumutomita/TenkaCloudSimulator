@@ -1,8 +1,12 @@
-// Pure helpers of the Trusted Advisor panel. Every check, recommendation and
-// resource it shows comes from the operator-supplied synthetic data file; the
-// simulator stores only lifecycle stages and resource exclusions.
+// Pure helpers of the Trusted Advisor panel. What it shows is either the
+// operator-supplied synthetic data or the simulator's own evaluation of a few
+// published checks; the simulator stores only lifecycle stages and exclusions.
 
 export const SERVICE = 'trustedadvisor';
+// The ID prefix of evaluated recommendations and the metadata entry that names
+// the origin of a check or resource. The operator's file can use neither.
+const EVALUATED = 'simulator-evaluated-';
+const PROVENANCE = 'simulatorProvenance';
 // The service keeps one global state; us-east-1 is one of its endpoint Regions.
 export const REGION = 'us-east-1';
 
@@ -79,7 +83,7 @@ export function statusType(status) {
 
 export function recommendationRows(response) {
   return (response?.recommendationSummaries || []).map(r => ({
-    id: r.id, arn: r.arn, name: r.name, type: r.type, status: r.status, stage: r.lifecycleStage || '',
+    id: r.id, arn: r.arn, name: r.name, evaluated: r.id.startsWith(EVALUATED), type: r.type, status: r.status, stage: r.lifecycleStage || '',
     pillars: (r.pillars || []).join(', '), updated: r.lastUpdatedAt || '',
     counts: [r.resourcesAggregates?.errorCount || 0, r.resourcesAggregates?.warningCount || 0, r.resourcesAggregates?.okCount || 0].join(' / ')
   }));
@@ -87,13 +91,15 @@ export function recommendationRows(response) {
 
 export function checkRows(response) {
   return (response?.checkSummaries || []).map(c => ({
-    id: c.id, arn: c.arn, name: c.name, source: c.source, pillars: (c.pillars || []).join(', '), services: (c.awsServices || []).join(', ')
+    id: c.id, arn: c.arn, name: c.name, source: c.source, pillars: (c.pillars || []).join(', '), services: (c.awsServices || []).join(', '),
+    provenance: c.metadata?.[PROVENANCE] || ''
   }));
 }
 
 export function resourceRows(response) {
   return (response?.recommendationResourceSummaries || []).map(r => ({
     id: r.id, arn: r.arn, resource: r.awsResourceId, region: r.regionCode, status: r.status,
+    details: Object.entries(r.metadata || {}).filter(([key]) => key !== PROVENANCE).map(([, value]) => value).filter(Boolean).join(' / '),
     excluded: r.exclusionStatus === 'excluded', updated: r.lastUpdatedAt || ''
   }));
 }

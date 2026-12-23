@@ -37,6 +37,16 @@
   {"op": "update_replication_configuration", "args": {"sourceServerID": "${server}", "bandwidthThrottling": 25}, "expect": {"bandwidthThrottling": 25}},
   {"op": "update_source_server", "args": {"sourceServerID": "${server}"}, "expect": {"userProvidedID": "fx-web-1"}},
   {"op": "change_server_life_cycle_state", "args": {"sourceServerID": "${server}", "lifeCycle": {"state": "READY_FOR_TEST"}}, "error": "ConflictException", "status": 409},
+  {"control": "/_simulator/v1/source-servers/disks", "args": {"service": "mgn", "region": "us-east-1", "sourceServerID": "${server}", "sourceProperties": {"identificationHints": {"hostname": "fx-web-1"}}, "disks": [{"deviceName": "/dev/sda1", "bytes": 1073741824, "blocks": [{"index": 0, "data": "b25l"}]}]}, "save": {"staged": "ebsSnapshotIDs[0]"}},
+  {"op": "start_cutover", "args": {"sourceServerIDs": ["${server}"]}, "error": "ConflictException", "status": 409},
+  {"op": "start_test", "args": {"sourceServerIDs": ["${server}"], "tags": {"wave": "1"}}, "expect": {"job.status": "COMPLETED", "job.initiatedBy": "START_TEST", "job.participatingServers[0].launchStatus": "FAILED", "job.tags.wave": "1"}, "save": {"job": "job.jobID"}},
+  {"op": "describe_source_servers", "args": {"filters": {"lifeCycleStates": ["TESTING"]}}, "expect": {"items#count": 1, "items[0].dataReplicationInfo.dataReplicationState": "STALLED", "items[0].sourceProperties.disks[0].deviceName": "/dev/sda1", "items[0].lifeCycle.lastTest.initiated.jobID": "${job}"}},
+  {"op": "change_server_life_cycle_state", "args": {"sourceServerID": "${server}", "lifeCycle": {"state": "CUTOVER"}}, "error": "ConflictException", "status": 409},
+  {"op": "change_server_life_cycle_state", "args": {"sourceServerID": "${server}", "lifeCycle": {"state": "READY_FOR_CUTOVER"}}, "expect": {"lifeCycle.state": "READY_FOR_CUTOVER"}},
+  {"op": "start_cutover", "args": {"sourceServerIDs": ["${server}"]}, "expect": {"job.initiatedBy": "START_CUTOVER"}, "save": {"cutover": "job.jobID"}},
+  {"op": "describe_jobs", "args": {}, "expect": {"items#count": 2, "items[0].jobID": "${cutover}"}},
+  {"op": "describe_job_log_items", "args": {"jobID": "${cutover}"}, "expect": {"items#count": 5, "items[3].event": "LAUNCH_FAILED"}},
+  {"client": "ec2", "op": "describe_volumes", "args": {"Filters": [{"Name": "tag:AWSApplicationMigrationServiceManaged", "Values": ["${server}"]}]}, "expect": {"Volumes#count": 2, "Volumes[0].SnapshotId": "${staged}"}, "save": {"tested": "Volumes[0].VolumeId", "cut": "Volumes[1].VolumeId"}},
   {"op": "disassociate_source_servers", "args": {"applicationID": "${imported}", "sourceServerIDs": ["${server}"]}},
   {"op": "associate_source_servers", "args": {"applicationID": "${app}", "sourceServerIDs": ["${server}"]}},
   {"op": "associate_applications", "args": {"waveID": "${wave}", "applicationIDs": ["${app}"]}},
@@ -50,10 +60,16 @@
   {"op": "describe_source_servers", "args": {"filters": {}}, "expect": {"items#count": 0}}
  ],
  "after_restart": [
+  {"op": "describe_job_log_items", "args": {"jobID": "${job}"}, "expect": {"items#count": 5}},
   {"op": "list_waves", "args": {}, "expect": {"items#count": 1, "items[0].name": "wave 1"}},
   {"op": "describe_source_servers", "args": {"filters": {"sourceServerIDs": ["${server}"]}}, "expect": {"items#count": 1, "items[0].isArchived": true}}
  ],
  "cleanup": [
+  {"op": "delete_job", "args": {"jobID": "${job}"}},
+  {"op": "delete_job", "args": {"jobID": "${cutover}"}},
+  {"op": "describe_jobs", "args": {}, "expect": {"items#count": 0}},
+  {"client": "ec2", "op": "delete_volume", "args": {"VolumeId": "${tested}"}},
+  {"client": "ec2", "op": "delete_volume", "args": {"VolumeId": "${cut}"}},
   {"op": "delete_source_server", "args": {"sourceServerID": "${server}"}},
   {"op": "delete_application", "args": {"applicationID": "${imported}"}},
   {"op": "delete_replication_configuration_template", "args": {"replicationConfigurationTemplateID": "${replication}"}},
@@ -65,6 +81,5 @@
   {"client": "s3", "op": "delete_object", "args": {"Bucket": "mgn-fixture-inventory", "Key": "servers.csv"}},
   {"client": "s3", "op": "delete_bucket", "args": {"Bucket": "mgn-fixture-inventory"}},
   {"op": "describe_source_servers", "args": {"filters": {"sourceServerIDs": ["${server}"]}}, "expect": {"items#count": 0}}
- ],
- "not_exercised": {"ChangeServerLifeCycleState": "No source server ever replicates, so every valid request is refused with ConflictException (exercised as a refusal above)."}
+ ]
 }

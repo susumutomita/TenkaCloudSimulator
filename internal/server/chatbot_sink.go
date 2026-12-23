@@ -16,7 +16,7 @@ const chatbotSinkPrefix = "/_simulator/v1/chatbot/sink/"
 
 // chatbotSinkInspection lets the team operator read the notifications that
 // Amazon Q Developer in chat applications configurations received from local
-// SNS topics: GET <prefix>chime-webhook/<ConfigurationName>/notifications.
+// SNS topics: GET <prefix><chime-webhook, slack-channel or ms-teams-channel>/<ConfigurationName>/notifications.
 // Nothing is ever posted to a chat client.
 func chatbotSinkInspection(engine *catalog.Engine) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -28,7 +28,7 @@ func chatbotSinkInspection(engine *catalog.Engine) http.Handler {
 			return
 		}
 		path := strings.Split(strings.TrimPrefix(r.URL.Path, chatbotSinkPrefix), "/")
-		if len(path) != 3 || path[0] != "chime-webhook" || path[2] != "notifications" {
+		if len(path) != 3 || path[2] != "notifications" {
 			http.NotFound(w, r)
 			return
 		}
@@ -40,7 +40,7 @@ func chatbotSinkInspection(engine *catalog.Engine) http.Handler {
 			http.Error(w, "Unsupported local notification method.", 405)
 			return
 		}
-		deliveries, more, err := engine.ChatbotSinkList(r.Context(), path[1])
+		deliveries, more, err := engine.ChatbotSinkList(r.Context(), path[0], path[1])
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			http.NotFound(w, r)

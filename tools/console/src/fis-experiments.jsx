@@ -10,6 +10,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {actionRows, experimentRows, fisCall, formatTime, latestSelection, listExperiments, listTemplates, loadDetail, startBody, statusType, stoppable, targetRows, templateOptions} from './fis-experiments.mjs';
 
@@ -111,9 +112,9 @@ export default function FISExperiments({region, request, onPending}) {
     <SpaceBetween size="m">
       {listError && <Alert type="error" header={t('Experiments could not be listed', '実験を一覧表示できませんでした')}>{listError}</Alert>}
       {truncated && <Alert type="warning">{t('More experiments exist than this list shows.', 'この一覧に表示されていない実験があります。')}</Alert>}
-      <Table variant="embedded" loading={loading} loadingText={t('Loading', '読み込み中')} items={experiments} trackBy="id"
-        selectionType="single" selectedItems={experiments.filter(e => e.id === selected)} onSelectionChange={({detail: change}) => open(change.selectedItems[0]?.id || '')}
-        ariaLabels={{selectionGroupLabel: t('Select an experiment', '実験を選択'), itemSelectionLabel: (_, item) => item.id}}
+      <SelectableTable label={t('Select an experiment', '実験を選択')} rowName={item => item.id}
+        variant="embedded" loading={loading} loadingText={t('Loading', '読み込み中')} items={experiments} trackBy="id"
+        selectedItems={experiments.filter(e => e.id === selected)} onSelectionChange={({detail: change}) => open(change.selectedItems[0]?.id || '')}
         header={<Header counter={'(' + experiments.length + (truncated ? '+' : '') + ')'} actions={<SpaceBetween direction="horizontal" size="xs">
           <Button iconName="refresh" disabled={busy || loading} onClick={() => {refresh(); if (selected) open(selected);}}>{t('Refresh', '更新')}</Button>
           <Button disabled={busy || !stoppable(selected, shown)} onClick={stop}>{t('Stop experiment', '実験を停止')}</Button></SpaceBetween>}>ListExperiments</Header>}

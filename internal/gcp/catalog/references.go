@@ -169,21 +169,8 @@ func (q *request) conflicts(tx *sql.Tx, c *Collection, name string, document map
 	return nil
 }
 
-func collectionRows(tx *sql.Tx, api, collection string) ([]row, error) {
-	rows, err := tx.Query("SELECT "+columns+" FROM gcp_catalog_resources WHERE api=? AND collection=? ORDER BY seq", api, collection)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []row{}
-	for rows.Next() {
-		r, err := scanRow(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
+func collectionRows(db querier, api, collection string) ([]row, error) {
+	return scanRows(db.Query("SELECT "+columns+" FROM gcp_catalog_resources WHERE api=? AND collection=? ORDER BY seq", api, collection))
 }
 
 // referrer returns a resource outside the deleted subtree that still names

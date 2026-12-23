@@ -818,9 +818,9 @@ func TestGameLiftTaggedCreatesNeedTagResource(t *testing.T) {
 	}
 }
 
-func TestGameLiftUnboundSessionOperationsAnswer501(t *testing.T) {
+func TestGameLiftUnboundOperationsAnswer501(t *testing.T) {
 	h := newGLHarness(t)
-	for _, op := range []string{"CreateGameSession", "SearchGameSessions", "TerminateGameSession", "CreatePlayerSession", "DescribeGameSessions",
+	for _, op := range []string{"StartGameSessionPlacement", "StartMatchmaking", "AcceptMatch", "GetGameSessionLogUrl",
 		"RequestUploadCredentials", "GetComputeAuthToken", "CreateScript", "CreateContainerFleet", "DescribeFleetCapacity", "UpdateFleetCapacity"} {
 		expect(t, h.gl(op, map[string]any{}), 501, "UnknownOperationException")
 	}

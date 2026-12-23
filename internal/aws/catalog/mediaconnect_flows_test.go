@@ -396,11 +396,50 @@ func TestMediaConnectFlowSourcesAndOutputs(t *testing.T) {
 			t.Fatalf("%s: %d %s", name, r.status, r.raw)
 		}
 	}
-	expect(t, h.mc("POST", "/v1/flows/start/"+escapeARN(arn), nil), 501, "UnknownOperationException")
-	expect(t, h.mc("POST", "/v1/flows/stop/"+escapeARN(arn), nil), 501, "UnknownOperationException")
-	if got := h.mc("GET", mcPath(arn), nil).body["flow"].(map[string]any)["status"]; got != "STANDBY" {
-		t.Fatalf("status %v", got)
+}
+
+// A started flow says that it does not run and why, until it is stopped.
+func TestMediaConnectStartedFlowClaimsNoMedia(t *testing.T) {
+	h := newHarness(t, mediaConnect)
+	arn := str(h.mcFlow("game", map[string]any{"outputs": []any{mcOutputInput("out")}})["flowArn"])
+	send := func(verb string) reply { return h.mc("POST", "/v1/flows/"+verb+"/"+escapeARN(arn), nil) }
+	status := func(want string, reasons int) {
+		t.Helper()
+		described := h.mc("GET", mcPath(arn), nil)
+		messages, sent := described.body["messages"].(map[string]any)
+		errors, _ := messages["errors"].([]any)
+		listed := h.mc("GET", "/v1/flows", nil).body["flows"].([]any)[0].(map[string]any)["status"]
+		if got := described.body["flow"].(map[string]any)["status"]; got != want || listed != want || len(errors) != reasons || sent != (reasons > 0) {
+			t.Fatalf("want %s with %d reasons: listed %v, %s", want, reasons, listed, described.raw)
+		}
+		// Members that AWS fills for a flow that carries media stay absent.
+		for _, member := range []string{"ingestIp", "egressIp", "listenerAddress", "peerIpAddress", "ACTIVE"} {
+			if strings.Contains(described.raw, member) {
+				t.Fatalf("%s in %s", member, described.raw)
+			}
+		}
 	}
+	status("STANDBY", 0)
+	expect(t, send("stop"), 400, "BadRequestException")
+	started := send("start")
+	expect(t, started, 202, "")
+	if started.body["flowArn"] != arn || started.body["status"] != "STARTING" {
+		t.Fatalf("started %s", started.raw)
+	}
+	status("ERROR", 1)
+	expect(t, send("start"), 400, "BadRequestException")
+	expect(t, h.mc("DELETE", mcPath(arn), nil), 400, "BadRequestException")
+	expect(t, h.mc("PUT", mcPath(arn), map[string]any{"flowSize": "MEDIUM"}), 202, "")
+	status("ERROR", 1)
+
+	stopped := send("stop")
+	expect(t, stopped, 202, "")
+	if stopped.body["flowArn"] != arn || stopped.body["status"] != "STOPPING" {
+		t.Fatalf("stopped %s", stopped.raw)
+	}
+	status("STANDBY", 0)
+	expect(t, h.mc("DELETE", mcPath(arn), nil), 202, "")
+	expect(t, send("start"), 404, "NotFoundException")
 }
 
 func TestMediaConnectFlowLimits(t *testing.T) {
@@ -522,6 +561,8 @@ func TestMediaConnectFlowOperationsAuthorize(t *testing.T) {
 		}, []string{"AddFlowSources " + arn, "AddFlowSources NEW"}},
 		{"RemoveFlowOutput", "ForbiddenException", func() reply { return h.mc("DELETE", mcPath(arn)+"/outputs/"+escapeARN(output), nil) },
 			[]string{"RemoveFlowOutput " + arn, "RemoveFlowOutput " + output}},
+		{"StartFlow", "ForbiddenException", func() reply { return h.mc("POST", "/v1/flows/start/"+escapeARN(arn), nil) }, []string{"StartFlow " + arn}},
+		{"StopFlow", "ForbiddenException", func() reply { return h.mc("POST", "/v1/flows/stop/"+escapeARN(arn), nil) }, []string{"StopFlow " + arn}},
 		{"DeleteFlow", "ForbiddenException", func() reply { return h.mc("DELETE", mcPath(arn), nil) },
 			// The backup source and the output p were added by the calls above.
 			[]string{"DeleteFlow " + arn, "RemoveFlowSource " + source, "RemoveFlowSource NEW", "RemoveFlowOutput NEW"}},

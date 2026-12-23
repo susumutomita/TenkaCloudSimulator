@@ -7,6 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {AppStreamUsersView} from './appstream-users.mjs';
 
 const emptyUser = {email: '', first: '', last: ''};
@@ -39,7 +40,8 @@ export default function AppStreamUsers({region, request, t}) {
       actions={<Button disabled={state.busy} onClick={() => view.current.loadUsers()}>{t('Refresh', '更新')}</Button>}>{t('User pool', 'ユーザープール')}</Header>}>
       <SpaceBetween size="m">
         {state.usersError && <Alert type="error">{state.usersError}</Alert>}
-        <Table items={state.users || []} loading={state.users === null} trackBy="UserName" variant="embedded" selectionType="single"
+        <SelectableTable label={t('User pool', 'ユーザープール')} rowName={u => u.UserName}
+          items={state.users || []} loading={state.users === null} trackBy="UserName" variant="embedded"
           selectedItems={selected ? [selected] : []} isItemDisabled={() => state.busy}
           onSelectionChange={e => view.current.selectUser(e.detail.selectedItems[0].UserName)} empty={t('No users', 'ユーザーはいません')}
           columnDefinitions={[{id: 'name', header: t('Email', 'メールアドレス'), minWidth: 220, cell: u => u.UserName},

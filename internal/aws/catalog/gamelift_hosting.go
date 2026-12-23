@@ -134,10 +134,14 @@ func (q *request) glAfter(filter string) (int64, error) {
 }
 
 func (q *request) glLimit() int {
-	if n, ok := Number(q.input["Limit"]); ok && n < glDefaultPage {
+	limit := glDefaultPage
+	if q.op.DefaultPage > 0 {
+		limit = q.op.DefaultPage
+	}
+	if n, ok := Number(q.input["Limit"]); ok && n < float64(limit) {
 		return int(n)
 	}
-	return glDefaultPage
+	return limit
 }
 
 // glPage pages rows already ordered by seq.

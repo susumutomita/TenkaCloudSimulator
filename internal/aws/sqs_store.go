@@ -26,6 +26,13 @@ type SQSQueue struct {
 	VisibilityTimeout int     // seconds
 	DelaySeconds      int     // seconds
 	RetentionSeconds  int     // seconds
+	Redrive           SQSRedrive
+}
+
+// SQSRedrive is the redrive policy of a source queue; the zero value is none.
+type SQSRedrive struct {
+	DeadLetterQueue string // a Standard queue of the same Region
+	MaxReceiveCount int
 }
 
 type SQSMessageAttribute struct {
@@ -57,7 +64,8 @@ func NewSQSStore(db *sql.DB) (*SQSStore, error) {
 		return nil, errors.New("SQS requires a provider database")
 	}
 	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_sqs_queues(region TEXT NOT NULL,name TEXT NOT NULL,created REAL NOT NULL,visibility_timeout INTEGER NOT NULL,delay_seconds INTEGER NOT NULL,retention_seconds INTEGER NOT NULL,PRIMARY KEY(region,name));
-CREATE TABLE IF NOT EXISTS aws_sqs_messages(id TEXT NOT NULL,region TEXT NOT NULL,queue TEXT NOT NULL,body TEXT NOT NULL,attributes TEXT NOT NULL,sent REAL NOT NULL,visible REAL NOT NULL,receive_count INTEGER NOT NULL,receipt TEXT NOT NULL,PRIMARY KEY(region,queue,id));`)
+CREATE TABLE IF NOT EXISTS aws_sqs_messages(id TEXT NOT NULL,region TEXT NOT NULL,queue TEXT NOT NULL,body TEXT NOT NULL,attributes TEXT NOT NULL,sent REAL NOT NULL,visible REAL NOT NULL,receive_count INTEGER NOT NULL,receipt TEXT NOT NULL,PRIMARY KEY(region,queue,id));
+CREATE TABLE IF NOT EXISTS aws_sqs_redrive(region TEXT NOT NULL,name TEXT NOT NULL,dead_letter_queue TEXT NOT NULL,max_receive_count INTEGER NOT NULL,PRIMARY KEY(region,name),FOREIGN KEY(region,name) REFERENCES aws_sqs_queues(region,name) ON DELETE CASCADE);`)
 	if err != nil {
 		return nil, err
 	}
@@ -91,9 +99,9 @@ func (s *SQSStore) CreateQueue(region string, q SQSQueue) (SQSQueue, error) {
 		return SQSQueue{}, err
 	}
 	defer tx.Rollback()
-	existing, err := scanQueue(tx.QueryRow("SELECT region,name,created,visibility_timeout,delay_seconds,retention_seconds FROM aws_sqs_queues WHERE region=? AND name=?", region, q.Name))
+	existing, err := scanQueue(tx.QueryRow(sqsQueueSelect+" AND q.name=?", region, q.Name))
 	if err == nil {
-		if existing.VisibilityTimeout != q.VisibilityTimeout || existing.DelaySeconds != q.DelaySeconds || existing.RetentionSeconds != q.RetentionSeconds {
+		if existing.VisibilityTimeout != q.VisibilityTimeout || existing.DelaySeconds != q.DelaySeconds || existing.RetentionSeconds != q.RetentionSeconds || existing.Redrive != q.Redrive {
 			return SQSQueue{}, sqsFailure{"QueueNameExists", "A queue with this name already exists with different attributes."}
 		}
 		return existing, tx.Commit()
@@ -118,17 +126,30 @@ func (s *SQSStore) CreateQueue(region string, q SQSQueue) (SQSQueue, error) {
 	} else if affected != 1 {
 		return SQSQueue{}, errors.New("SQS creation did not persist exactly one queue")
 	}
+	if q.Redrive != (SQSRedrive{}) {
+		if _, err = sqsQueueTx(tx, region, q.Redrive.DeadLetterQueue); errors.Is(err, errQueueMissing) || q.Redrive.DeadLetterQueue == q.Name {
+			return SQSQueue{}, sqsFailure{"InvalidAttributeValue", "RedrivePolicy: the dead-letter queue does not exist in this Region."}
+		} else if err != nil {
+			return SQSQueue{}, err
+		}
+		if _, err = tx.Exec("INSERT INTO aws_sqs_redrive(region,name,dead_letter_queue,max_receive_count) VALUES(?,?,?,?)", region, q.Name, q.Redrive.DeadLetterQueue, q.Redrive.MaxReceiveCount); err != nil {
+			return SQSQueue{}, err
+		}
+	}
 	return q, tx.Commit()
 }
 
-func scanQueue(row *sql.Row) (SQSQueue, error) {
+const sqsQueueSelect = `SELECT q.region,q.name,q.created,q.visibility_timeout,q.delay_seconds,q.retention_seconds,COALESCE(r.dead_letter_queue,''),COALESCE(r.max_receive_count,0)
+FROM aws_sqs_queues q LEFT JOIN aws_sqs_redrive r ON r.region=q.region AND r.name=q.name WHERE q.region=?`
+
+func scanQueue(row interface{ Scan(...any) error }) (SQSQueue, error) {
 	var q SQSQueue
-	err := row.Scan(&q.Region, &q.Name, &q.Created, &q.VisibilityTimeout, &q.DelaySeconds, &q.RetentionSeconds)
+	err := row.Scan(&q.Region, &q.Name, &q.Created, &q.VisibilityTimeout, &q.DelaySeconds, &q.RetentionSeconds, &q.Redrive.DeadLetterQueue, &q.Redrive.MaxReceiveCount)
 	return q, err
 }
 
 func (s *SQSStore) GetQueue(region, name string) (SQSQueue, error) {
-	q, err := scanQueue(s.db.QueryRow("SELECT region,name,created,visibility_timeout,delay_seconds,retention_seconds FROM aws_sqs_queues WHERE region=? AND name=?", region, name))
+	q, err := scanQueue(s.db.QueryRow(sqsQueueSelect+" AND q.name=?", region, name))
 	if err == sql.ErrNoRows {
 		return SQSQueue{}, errQueueMissing
 	}
@@ -136,15 +157,15 @@ func (s *SQSStore) GetQueue(region, name string) (SQSQueue, error) {
 }
 
 func (s *SQSStore) ListQueues(region, prefix string) ([]SQSQueue, error) {
-	rows, err := s.db.Query("SELECT region,name,created,visibility_timeout,delay_seconds,retention_seconds FROM aws_sqs_queues WHERE region=? ORDER BY name", region)
+	rows, err := s.db.Query(sqsQueueSelect+" ORDER BY q.name", region)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	result := []SQSQueue{}
 	for rows.Next() {
-		var q SQSQueue
-		if err = rows.Scan(&q.Region, &q.Name, &q.Created, &q.VisibilityTimeout, &q.DelaySeconds, &q.RetentionSeconds); err != nil {
+		q, err := scanQueue(rows)
+		if err != nil {
 			return nil, err
 		}
 		if prefix == "" || len(q.Name) >= len(prefix) && q.Name[:len(prefix)] == prefix {
@@ -188,7 +209,7 @@ func sqsQueueTx(tx *sql.Tx, region, name string) (SQSQueue, error) {
 }
 
 func sqsQueueContextTx(ctx context.Context, tx *sql.Tx, region, name string) (SQSQueue, error) {
-	q, err := scanQueue(tx.QueryRowContext(ctx, "SELECT region,name,created,visibility_timeout,delay_seconds,retention_seconds FROM aws_sqs_queues WHERE region=? AND name=?", region, name))
+	q, err := scanQueue(tx.QueryRowContext(ctx, sqsQueueSelect+" AND q.name=?", region, name))
 	if errors.Is(err, sql.ErrNoRows) {
 		return q, errQueueMissing
 	}
@@ -311,20 +332,46 @@ func sqsSendTx(tx *sql.Tx, region, name, body string, attrs map[string]SQSMessag
 // fresh receipt handle, an incremented receive count and a new invisibility
 // deadline of now + visibilityTimeout seconds.
 func (s *SQSStore) Receive(region string, q SQSQueue, maxN, visibilityTimeout int) ([]SQSMessage, error) {
-	if maxN < 1 || maxN > 10 || visibilityTimeout < 0 || visibilityTimeout > 43200 {
-		return nil, sqsFailure{"InvalidParameterValue", "Use 1–10 messages and a 0–43200 second visibility timeout."}
-	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	q, err = sqsQueueTx(tx, region, q.Name)
+	messages, err := sqsReceiveTx(tx, region, q.Name, maxN, visibilityTimeout)
+	if err != nil {
+		return nil, err
+	}
+	return messages, tx.Commit()
+}
+
+// sqsRedriveTx moves the messages a consumer has already received as often as
+// the redrive policy allows to the dead-letter queue. They keep their ID, their
+// enqueue time and their receive count, "across all queues". While the
+// dead-letter queue does not exist, the messages stay.
+func sqsRedriveTx(tx *sql.Tx, q SQSQueue, now float64) error {
+	if q.Redrive == (SQSRedrive{}) {
+		return nil
+	}
+	_, err := tx.Exec(`UPDATE aws_sqs_messages SET queue=?, visible=?, receipt='' WHERE region=? AND queue=? AND visible<=? AND receive_count>=?
+ AND EXISTS(SELECT 1 FROM aws_sqs_queues d WHERE d.region=aws_sqs_messages.region AND d.name=?)`,
+		q.Redrive.DeadLetterQueue, now, q.Region, q.Name, now, q.Redrive.MaxReceiveCount, q.Redrive.DeadLetterQueue)
+	return err
+}
+
+// sqsReceiveTx is Receive in the caller's transaction.
+func sqsReceiveTx(tx *sql.Tx, region, name string, maxN, visibilityTimeout int) ([]SQSMessage, error) {
+	if maxN < 1 || maxN > 10 || visibilityTimeout < 0 || visibilityTimeout > 43200 {
+		return nil, sqsFailure{"InvalidParameterValue", "Use 1–10 messages and a 0–43200 second visibility timeout."}
+	}
+	q, err := sqsQueueTx(tx, region, name)
 	if err != nil {
 		return nil, err
 	}
 	now := sqsNow()
 	if err = purgeExpiredTx(tx, q, now); err != nil {
+		return nil, err
+	}
+	if err = sqsRedriveTx(tx, q, now); err != nil {
 		return nil, err
 	}
 	rows, err := tx.Query("SELECT id,body,attributes,sent,receive_count FROM aws_sqs_messages WHERE region=? AND queue=? AND visible<=? ORDER BY sent,id LIMIT ?", region, q.Name, now, maxN)
@@ -389,7 +436,7 @@ func (s *SQSStore) Receive(region string, q SQSQueue, maxN, visibilityTimeout in
 		}
 		result = append(result, m)
 	}
-	return result, tx.Commit()
+	return result, nil
 }
 
 func (s *SQSStore) DeleteMessage(region, queue, receipt string) error {
@@ -398,6 +445,14 @@ func (s *SQSStore) DeleteMessage(region, queue, receipt string) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err = sqsDeleteTx(tx, region, queue, receipt); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// sqsDeleteTx is DeleteMessage in the caller's transaction.
+func sqsDeleteTx(tx *sql.Tx, region, queue, receipt string) error {
 	q, err := sqsQueueTx(tx, region, queue)
 	if err != nil {
 		return err
@@ -416,7 +471,7 @@ func (s *SQSStore) DeleteMessage(region, queue, receipt string) error {
 	if n != 1 {
 		return sqsFailure{"ReceiptHandleIsInvalid", "The input receipt handle is invalid."}
 	}
-	return tx.Commit()
+	return nil
 }
 
 func (s *SQSStore) ChangeVisibility(region, queue, receipt string, timeout int) error {

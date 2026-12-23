@@ -355,11 +355,6 @@ func TestTNBNetworkInstancesLifecycle(t *testing.T) {
 	if items := list.body["networkInstances"].([]any); len(items) != 1 || items[0].(map[string]any)["nsState"] != "NOT_INSTANTIATED" {
 		t.Fatalf("list %s", list.raw)
 	}
-	// Deployment needs infrastructure the simulator does not provision.
-	for _, path := range []string{"/instantiate", "/terminate", "/update"} {
-		expect(t, h.tnbJSON("us-east-1", "POST", "/sol/nslcm/v1/ns_instances/"+id+path, map[string]any{}), 501, "UnknownOperationException")
-	}
-	expect(t, h.tnbJSON("us-east-1", "GET", "/sol/nslcm/v1/ns_lcm_op_occs", nil), 501, "UnknownOperationException")
 	expect(t, h.tnbJSON("us-east-1", "DELETE", "/sol/nslcm/v1/ns_instances/"+id, nil), 204, "")
 	expect(t, h.tnbJSON("us-east-1", "GET", "/sol/nslcm/v1/ns_instances/"+id, nil), 404, "ResourceNotFoundException")
 	if r := h.tnbJSON("us-east-1", "GET", "/sol/nsd/v1/ns_descriptors/"+disabled, nil); r.body["nsdUsageState"] != "NOT_IN_USE" {
@@ -509,11 +504,110 @@ func TestTNBConcurrentInstanceCreationHasNo500(t *testing.T) {
 	}
 }
 
+// TestTNBNetworkOperationsEndAsFailed records an instantiation, an update and
+// a termination: each has FAILED, because nothing is deployed, and the network
+// instance stays NOT_INSTANTIATED.
+func TestTNBNetworkOperationsEndAsFailed(t *testing.T) {
+	h := tnbHarness(t)
+	h.tnbFunction(t, tnbTestVNFD)
+	np := h.tnbNetwork(t, tnbTestVNFD, true)
+	disabled := h.tnbNetwork(t, tnbTestVNFD, false)
+	const instances, operations = "/sol/nslcm/v1/ns_instances", "/sol/nslcm/v1/ns_lcm_op_occs"
+	call := func(method, path string, input any) reply { return h.tnbJSON("us-east-1", method, path, input) }
+	ni := str(call("POST", instances, map[string]any{"nsdInfoId": np, "nsName": "core"}).body["id"])
+	other := str(call("POST", instances, map[string]any{"nsdInfoId": np, "nsName": "edge"}).body["id"])
+	expect(t, call("POST", instances+"/"+other+"/terminate", map[string]any{}), 201, "")
+
+	created := h.now
+	h.now = h.now.Add(time.Minute)
+	var last string
+	for _, step := range []struct {
+		path, operation, updateType, metadata string
+		input                                 map[string]any
+	}{
+		{"/instantiate", "INSTANTIATE", "<nil>", "map[instantiateMetadata:map[additionalParamsForNs:map[cidr:10.0.0.0/24] nsdInfoId:" + np + "]]",
+			map[string]any{"additionalParamsForNs": map[string]any{"cidr": "10.0.0.0/24"}, "tags": map[string]any{"env": "lab"}}},
+		{"/update", "UPDATE", "UPDATE_NS", "map[updateNsMetadata:map[nsdInfoId:" + np + "]]",
+			map[string]any{"updateType": "UPDATE_NS", "updateNs": map[string]any{"nsdInfoId": np}}},
+		{"/terminate", "TERMINATE", "<nil>", "map[]", map[string]any{}},
+	} {
+		started := call("POST", instances+"/"+ni+step.path, step.input)
+		expect(t, started, 201, "")
+		last = str(started.body["nsLcmOpOccId"])
+		got := call("GET", operations+"/"+last, nil)
+		problem, _ := got.body["error"].(map[string]any)
+		metadata, _ := got.body["metadata"].(map[string]any)
+		if metadata["createdAt"] != "2026-11-06T12:01:00.345Z" || metadata["lastModified"] != metadata["createdAt"] {
+			t.Fatalf("%s times %s", step.path, got.raw)
+		}
+		delete(metadata, "createdAt")
+		delete(metadata, "lastModified")
+		if got.body["arn"] != "arn:aws:tnb:us-east-1:000000000000:network-operation/"+last || got.body["nsInstanceId"] != ni ||
+			got.body["operationState"] != "FAILED" || got.body["lcmOperationType"] != step.operation || fmt.Sprint(got.body["updateType"]) != step.updateType ||
+			fmt.Sprint(got.body["tasks"]) != "[]" || !strings.Contains(str(problem["detail"]), "the simulator deploys no infrastructure") ||
+			fmt.Sprint(metadata) != step.metadata || (step.input["tags"] != nil) != (fmt.Sprint(got.body["tags"]) == "map[env:lab]") {
+			t.Fatalf("%s operation %s", step.path, got.raw)
+		}
+		instance := call("GET", instances+"/"+ni, nil)
+		times, _ := instance.body["metadata"].(map[string]any)
+		if instance.body["nsState"] != "NOT_INSTANTIATED" || fmt.Sprint(instance.body["lcmOpInfo"]) != "map[nsLcmOpOccId:"+last+"]" ||
+			times["createdAt"] != tnbTime(created) || times["lastModified"] != "2026-11-06T12:01:00.345Z" {
+			t.Fatalf("%s instance %s", step.path, instance.raw)
+		}
+	}
+	listed := func(query string) []any { return call("GET", operations+query, nil).body["networkOperations"].([]any) }
+	mine := listed("?nsInstanceId=" + ni)
+	if len(mine) != 3 || len(listed("")) != 4 || mine[1].(map[string]any)["metadata"].(map[string]any)["nsdInfoId"] != np ||
+		mine[1].(map[string]any)["updateType"] != "UPDATE_NS" || mine[1].(map[string]any)["error"] == nil {
+		t.Fatalf("list %v", mine)
+	}
+
+	// Refusals write nothing: an ended operation, a dry run, a function
+	// instance that no deployment created, and inputs the update type excludes.
+	before := tnbRows(t, h)
+	expect(t, call("POST", operations+"/"+last+"/cancel", nil), 400, "ValidationException")
+	expect(t, call("POST", operations+"/no-00000000000000000/cancel", nil), 404, "ResourceNotFoundException")
+	expect(t, call("POST", instances+"/"+ni+"/instantiate?dry_run=true", map[string]any{}), 400, "DryRunOperation")
+	expect(t, call("POST", instances+"/ni-00000000000000000/terminate", map[string]any{}), 404, "ResourceNotFoundException")
+	modify := map[string]any{"vnfInstanceId": "fi-00000000000000000", "vnfConfigurableProperties": map[string]any{}}
+	for _, refused := range []struct {
+		input  map[string]any
+		status int
+		code   string
+	}{
+		{map[string]any{"updateType": "MODIFY_VNF_INFORMATION", "modifyVnfInfoData": modify}, 404, "ResourceNotFoundException"},
+		{map[string]any{"updateType": "UPDATE_NS"}, 400, "ValidationException"},
+		{map[string]any{"updateType": "UPDATE_NS", "updateNs": map[string]any{"nsdInfoId": np}, "modifyVnfInfoData": modify}, 400, "ValidationException"},
+		{map[string]any{"updateType": "UPDATE_NS", "updateNs": map[string]any{"nsdInfoId": disabled}}, 400, "ValidationException"},
+		{map[string]any{"updateType": "UPDATE_NS", "updateNs": map[string]any{"nsdInfoId": "np-00000000000000000"}}, 404, "ResourceNotFoundException"},
+	} {
+		expect(t, call("POST", instances+"/"+ni+"/update", refused.input), refused.status, refused.code)
+	}
+	for _, denied := range []struct{ action, path, resource string }{
+		{"InstantiateSolNetworkInstance", instances + "/" + ni + "/instantiate", "network-instance/" + ni},
+		{"CancelSolNetworkOperation", operations + "/" + last + "/cancel", "network-operation/" + last},
+	} {
+		h.policy.deny = map[string]bool{"tnb:" + denied.action + " arn:aws:tnb:us-east-1:000000000000:" + denied.resource: true}
+		expect(t, call("POST", denied.path, map[string]any{}), 403, "AccessDeniedException")
+	}
+	h.policy.deny = map[string]bool{"tnb:InstantiateSolNetworkInstance arn:aws:tnb:us-east-1:000000000000:network-instance/" + ni: true}
+	expect(t, call("POST", instances+"/"+ni+"/instantiate?dry_run=true", map[string]any{}), 400, "UnauthorizedOperation")
+	h.policy.deny = nil
+	if after := tnbRows(t, h); after != before {
+		t.Fatal("a refused request changed state")
+	}
+	// Records leave with their network instance; those of another one stay.
+	expect(t, call("DELETE", instances+"/"+ni, nil), 204, "")
+	expect(t, call("GET", operations+"/"+last, nil), 404, "ResourceNotFoundException")
+	if left := listed(""); len(left) != 1 || left[0].(map[string]any)["nsInstanceId"] != other {
+		t.Fatalf("operations after delete %v", left)
+	}
+}
+
 func TestTNBUnboundOperationsAnswer501(t *testing.T) {
 	h := tnbHarness(t)
 	expect(t, h.tnbJSON("us-east-1", "GET", "/sol/vnflcm/v1/vnf_instances", nil), 501, "UnknownOperationException")
 	expect(t, h.tnbJSON("us-east-1", "GET", "/sol/vnflcm/v1/vnf_instances/fi-00000000000000000", nil), 501, "UnknownOperationException")
-	expect(t, h.tnbJSON("us-east-1", "POST", "/sol/nslcm/v1/ns_lcm_op_occs/no-00000000000000000/cancel", nil), 501, "UnknownOperationException")
 }
 
 func TestTNBMoreDescriptorRulesAndSharedFunctionPackages(t *testing.T) {

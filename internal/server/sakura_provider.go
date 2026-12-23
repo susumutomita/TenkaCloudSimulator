@@ -27,6 +27,12 @@ type ProviderConfig struct {
 	SavingsPlans *catalog.SavingsPlansCatalog
 	// Artifact is the validated operator-supplied synthetic Artifact documents file; nil means none.
 	Artifact *catalog.ArtifactCatalog
+	// GroundStation is the validated operator-supplied synthetic satellites and ground stations file; nil means none.
+	GroundStation *catalog.GroundStationData
+	// InspectorVulnerabilities is the validated operator-supplied vulnerability file of Amazon Inspector scans; nil means none.
+	InspectorVulnerabilities *catalog.InspectorVulnerabilities
+	// AppFabric is the validated operator-supplied synthetic application tenants file; nil means none.
+	AppFabric *catalog.AppFabricTenants
 	// DevOpsGuru is the validated operator-supplied synthetic insights file; nil means none.
 	DevOpsGuru *catalog.DevOpsGuruInsights
 
@@ -40,6 +46,8 @@ type ProviderConfig struct {
 	TrustedAdvisor *catalog.TrustedAdvisorData
 	// ComputeOptimizer is the validated operator-supplied synthetic recommendations file; nil means none.
 	ComputeOptimizer *catalog.ComputeOptimizerFixture
+	// ChatbotWorkspaces is the validated operator-declared synthetic Slack workspaces and Microsoft Teams teams file.
+	ChatbotWorkspaces catalog.ChatbotWorkspaces
 
 	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error

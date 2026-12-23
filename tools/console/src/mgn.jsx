@@ -8,6 +8,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {importRows, importSource, mgnCall, mgnList, runAction, serverActions, serverRows} from './mgn.mjs';
 
 // useList loads one list and drops an answer that a newer load replaced.
@@ -78,16 +79,17 @@ export default function MGNServers({region, request, onPending, t}) {
 
   return <SpaceBetween size="l">
     <Container header={<Header variant="h2" description={t(
-      'Source servers come only from inventory imports. No replication agent runs, so servers stay pending installation and no test or cutover instance is launched.',
-      'ソースサーバーはインベントリのインポートでのみ作成されます。レプリケーションエージェントは動作しないため、サーバーはインストール待ちのままで、テストやカットオーバーのインスタンスは起動しません。')}
+      'Source servers come only from inventory imports. No replication agent runs, so servers stay pending installation until the team operator supplies their disk contents. Test and cutover jobs create EBS volumes but launch no instance.',
+      'ソースサーバーはインベントリのインポートでのみ作成されます。レプリケーションエージェントは動作しないため、チームの運営者がディスクの内容を渡すまで、サーバーはインストール待ちのままです。テストとカットオーバーのジョブは EBS ボリュームを作りますが、インスタンスは起動しません。')}
       actions={<SpaceBetween direction="horizontal" size="xs">
         {serverActions(server?.raw).map(op => <Button key={op} disabled={serverBusy} loading={serverBusy} onClick={() => act(op)}>{t(...actionLabels[op])}</Button>)}
       </SpaceBetween>}>{t('Source servers', 'ソースサーバー')}</Header>}>
       <SpaceBetween size="s">
         {servers.error && <Alert type="error" header={t('Source servers could not be listed', 'ソースサーバーを一覧できませんでした')}>{servers.error}</Alert>}
         {serverError && <Alert type="error" header={t('The action was refused', '操作は拒否されました')}>{serverError}</Alert>}
-        <Table loading={servers.items === null} loadingText={t('Loading source servers', 'ソースサーバーを読み込み中')} items={rows} trackBy="id" variant="embedded"
-          selectionType="single" selectedItems={server ? [server] : []} onSelectionChange={({detail}) => setSelected(detail.selectedItems[0]?.id || '')}
+        <SelectableTable label={t('Source servers', 'ソースサーバー')} rowName={r => r.id}
+          loading={servers.items === null} loadingText={t('Loading source servers', 'ソースサーバーを読み込み中')} items={rows} trackBy="id" variant="embedded"
+          selectedItems={server ? [server] : []} onSelectionChange={({detail}) => setSelected(detail.selectedItems[0]?.id || '')}
           empty={<Box textAlign="center" color="inherit">{t('No source servers. Import an inventory file to add some.', 'ソースサーバーはありません。インベントリファイルをインポートしてください。')}</Box>}
           columnDefinitions={[
             {id: 'name', header: t('User-provided ID', 'ユーザー指定 ID'), cell: r => r.name},
@@ -106,8 +108,9 @@ export default function MGNServers({region, request, onPending, t}) {
           <FormField label={t('Object key (.csv)', 'オブジェクトキー (.csv)')}><Input value={key} onChange={({detail}) => setKey(detail.value)}/></FormField>
           <FormField label=" "><Button variant="primary" loading={importBusy} disabled={importBusy} onClick={startImport}>{t('Import', 'インポート')}</Button></FormField>
         </SpaceBetween>
-        <Table loading={imports.items === null} loadingText={t('Loading imports', 'インポートを読み込み中')} items={importRows(imports.items || [])} trackBy="id" variant="embedded"
-          selectionType="single" selectedItems={chosenImport ? [{id: chosenImport}] : []} onSelectionChange={({detail}) => detail.selectedItems[0] && showErrors(detail.selectedItems[0].id)}
+        <SelectableTable label={t('Inventory imports', 'インベントリのインポート')} rowName={r => r.id}
+          loading={imports.items === null} loadingText={t('Loading imports', 'インポートを読み込み中')} items={importRows(imports.items || [])} trackBy="id" variant="embedded"
+          selectedItems={chosenImport ? [{id: chosenImport}] : []} onSelectionChange={({detail}) => detail.selectedItems[0] && showErrors(detail.selectedItems[0].id)}
           empty={<Box textAlign="center" color="inherit">{t('No imports.', 'インポートはありません。')}</Box>}
           columnDefinitions={[
             {id: 'id', header: t('Import ID', 'インポート ID'), cell: r => r.id},

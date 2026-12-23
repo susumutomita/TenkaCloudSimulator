@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
-// ecsRunTask records count tasks of an ACTIVE Fargate task definition. Each
-// task is PROVISIONING for ecsStartWindowMS and then STOPPED with stopCode
-// TaskFailedToStart, because the simulator has no container runtime.
+// ecsRunTask records count tasks of an ACTIVE Fargate task definition. The
+// worker in ecs_worker.go runs a task whose program the simulator can run. Any
+// other task is PROVISIONING for ecsStartWindowMS and then STOPPED with
+// stopCode TaskFailedToStart and the reason.
 func ecsRunTask(q *request) (map[string]any, error) {
 	if err := ecsNoControl(q.input); err != nil {
 		return nil, err
@@ -153,7 +155,7 @@ func ecsRunTask(q *request) (map[string]any, error) {
 		}
 		doc := map[string]any{"taskArn": arn, "clusterArn": cluster.ARN, "taskDefinitionArn": definition.ARN,
 			"group": "family:" + definition.Name, "platformVersion": platform, "cpu": definition.Document["cpu"], "memory": definition.Document["memory"],
-			"containers": containers, "_family": definition.Name, "_createdMS": now, "_failMS": now + ecsStartWindowMS}
+			"containers": containers, "_family": definition.Name, "_createdMS": now}
 		if group, ok := q.input["group"].(string); ok {
 			doc["group"] = group
 		}
@@ -181,6 +183,9 @@ func ecsRunTask(q *request) (map[string]any, error) {
 			tagCopy[k] = v
 		}
 		rows[i] = row{Service: "ecs", Region: q.region, Kind: "task", Parent: clusterName, ID: id, Name: id, ARN: arn, Document: doc, Tags: tagCopy}
+		if err := ecsAccept(q.e.cfg.Account, definition, rows[i], now); err != nil {
+			return nil, err
+		}
 	}
 	var replay []row
 	err = q.commit(func(tx *sql.Tx) error {
@@ -227,6 +232,7 @@ func ecsRunTask(q *request) (map[string]any, error) {
 	if replay != nil {
 		rows = replay
 	}
+	q.e.wakeECSTasks()
 	tasks := []any{}
 	for _, r := range rows {
 		tasks = append(tasks, q.ecsTaskView(r, now, false))
@@ -319,24 +325,39 @@ func ecsStopTask(q *request) (map[string]any, error) {
 		return nil, missing
 	}
 	now := q.now().UnixMilli()
-	r, found, err := q.ecsVisibleTask(q.e.store.db, arn, now)
-	if err != nil {
-		return nil, err
-	}
-	if !found {
-		return nil, missing
-	}
-	if stopped, _, _ := ecsTaskStop(r.Document, now); !stopped {
-		r.Document["_stopMS"] = now
+	var r row
+	err = q.commit(func(tx *sql.Tx) error {
+		// The worker changes tasks too, so the task is read where it is written.
+		var found bool
+		if r, found, err = q.ecsVisibleTask(tx, arn, now); err != nil {
+			return err
+		}
+		if !found {
+			return missing
+		}
+		if ecsDesiredStop(r.Document, now) {
+			return nil
+		}
 		if reason, ok := q.input["reason"].(string); ok {
+			if r.Document["_status"] != nil && utf8.RuneCountInString(reason) > ecsReasonMax {
+				return ecsInvalid(fmt.Sprintf("The simulator keeps at most %d characters of a reason.", ecsReasonMax))
+			}
 			r.Document["_stopReason"] = reason
+		}
+		if r.Document["_status"] == "RUNNING" {
+			// The task stops when its program has ended.
+			r.Document["_stoppingMS"], r.Document["_changes"] = now, ecsInt(r.Document, "_changes")+1
+		} else {
+			ecsStop(r.Document, now, "UserInitiated")
 		}
 		// StopTask documents that the task's tags are deleted.
 		r.Tags = map[string]string{}
-		if err := q.commit(func(tx *sql.Tx) error { return updateRow(tx, r) }); err != nil {
-			return nil, err
-		}
+		return updateRow(tx, r)
+	})
+	if err != nil {
+		return nil, err
 	}
+	q.e.ecsGuest.stop(func(g *containerGuest) bool { return g.arn == arn })
 	return q.ecsProject(q.official.Output, map[string]any{"task": q.ecsTaskView(r, now, false)}), nil
 }
 
@@ -439,7 +460,7 @@ func ecsListTasks(q *request) (map[string]any, error) {
 		if r.Seq <= after || !ecsTaskVisible(r.Document, now) {
 			continue
 		}
-		stopped, _, _ := ecsTaskStop(r.Document, now)
+		stopped := ecsDesiredStop(r.Document, now)
 		switch {
 		case startedBy != "":
 			if r.Document["startedBy"] != startedBy {

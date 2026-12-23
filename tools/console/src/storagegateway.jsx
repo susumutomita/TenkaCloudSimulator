@@ -11,6 +11,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {activationKeyFrom, activationPath, batches, bytesOfGiB, clientToken, collect, errorText, freeDisks, gatewayRows, operationRequest,
   parseBody, selectionGuard, sizeGiB, stateType, validBarcode, validTarget} from './storagegateway.mjs';
@@ -147,7 +148,8 @@ export default function StorageGatewayPanel({region, request, onPending}) {
         <Box margin={{top: 'l'}}><Button variant="primary" disabled={busy || !key || name.trim().length < 2} onClick={activate}>{t('Activate gateway', 'ゲートウェイをアクティブ化')}</Button></Box>
       </SpaceBetween>
       {listError && <Alert type="error">{listError}</Alert>}
-      <Table items={gateways} selectionType="single" selectedItems={chosen} onSelectionChange={({detail}) => select(detail.selectedItems)} trackBy="arn"
+      <SelectableTable label={t('Gateways', 'ゲートウェイ')} rowName={item => item.name + ' ' + item.id}
+        items={gateways} selectedItems={chosen} onSelectionChange={({detail}) => select(detail.selectedItems)} trackBy="arn"
         header={<Header counter={'(' + gateways.length + ')'}>{t('Gateways', 'ゲートウェイ')}</Header>}
         empty={<Box textAlign="center">{t('No gateways', 'ゲートウェイはありません')}</Box>}
         columnDefinitions={[
