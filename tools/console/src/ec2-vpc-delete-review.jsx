@@ -103,6 +103,9 @@ export default function VpcDeleteReview({access,review,progress,stopped,busy,onR
       action={<Button disabled={busy} onClick={onRetry}>{t('Check again','再確認')}</Button>}>
       {t('Nothing is deleted until these can be checked: ','次を確認できるまで、何も削除しません: ')+
         plan.unreadable.map(kind=>t(...(unreadableKinds[kind]??[kind,kind]))).join(t(', ','、'))}</Alert>}
+    {plan?.unchecked.length>0&&<Alert type="warning" header={t('You are not allowed to check some resources','確認する権限がないリソースがあります')}>
+      {t('If this VPC has any of these, the deletion stops after the resources listed below are deleted: ','この VPC に次のものがあると、下のリソースを削除した後で中断します: ')+
+        plan.unchecked.map(kind=>t(...unreadableKinds[kind])).join(t(', ','、'))}</Alert>}
     {plan?.blockers.length>0&&<Alert type="error" header={t('Delete these resources first','先に次のリソースを削除してください')}
       action={<Button disabled={busy} onClick={onRetry}>{t('Check again','再確認')}</Button>}>
       <ul className="vpc-delete-list">{plan.blockers.map(item=><li key={item.kind+':'+item.id}>{blockerText(item,t)}</li>)}</ul></Alert>}

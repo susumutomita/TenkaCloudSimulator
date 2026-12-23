@@ -51,8 +51,11 @@ Nothing is deleted while that review is loading or has failed.
 The saved routes include those to a virtual private or transit gateway, which
 stay as `blackhole` after the gateway is detached. The main route table goes with
 `DeleteVpc`. While anything is in the second column, or a list could not be read,
-for example without the permission for it, **Delete** stays disabled and **Check
-again** reads the VPC again. After you type `delete`, the console reads the VPC again.
+**Delete** stays disabled and **Check again** reads the VPC again. Without
+permission for `DescribeVpnGateways` or `DescribeTransitGatewayVpcAttachments`
+the review only warns that it could not check them: if the VPC has one, the
+deletion stops at a subnet or at the VPC, after the resources before it are deleted.
+After you type `delete`, the console reads the VPC again.
 If anything changed since the review, it deletes nothing and shows the new list.
 Otherwise it calls the ordinary per-resource API for each listed item, reads it
 back, and finally calls `DeleteVpc`. Each step uses your own IAM permission.

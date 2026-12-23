@@ -16,8 +16,9 @@ export const vpcDeleteOrder=Object.freeze(['route','association','route-table','
 const loadBalancerPages=50;
 // What else keeps DeleteSubnet or DeleteVpc from working and is not removed
 // here: one entry is one EC2 list, read with its filter for the VPC. Each
-// resource in it blocks the deletion, and so does a list that cannot be read,
-// for example without permission. list is its name in plan.unreadable.
+// resource in it blocks the deletion, and so does a list that cannot be read.
+// Without permission for the list the deletion stays possible, as DeleteVpc
+// needs none for it: the review then names the list, in plan.unchecked.
 export const vpcAttachmentReads=Object.freeze([
   {kind:'vpn-gateway',list:'vpn-gateways',action:'DescribeVpnGateways',filter:'attachment.vpc-id',set:'vpnGatewaySet',id:'vpnGatewayId'},
   {kind:'transit-gateway-attachment',list:'transit-gateway-attachments',action:'DescribeTransitGatewayVpcAttachments',filter:'vpc-id',
@@ -115,7 +116,7 @@ export async function planVpcDeletion(request,region,vpc,access,{signal,deps=rea
     ...vpcAttachmentReads.map(kind=>attempt(signal,()=>deps.listVpcAttachments(request,region,vpc,kind,signal))),
   ]);
   signal?.throwIfAborted();
-  const items=[],blockers=[],unreadable=[];
+  const items=[],blockers=[],unreadable=[],unchecked=[];
   const read=(kind,result)=>{
     if (result.error) unreadable.push(kind);
     return result.rows??[];
@@ -144,18 +145,19 @@ export async function planVpcDeletion(request,region,vpc,access,{signal,deps=rea
     }
   }
   vpcAttachmentReads.forEach(({kind,list},at)=>{
-    for (const row of read(list,attachments[at])) blockers.push({kind,id:row.id,name:'',reason:'attached'});
+    if (attachments[at].error&&vpcDeletionFailure(attachments[at].error)==='denied') unchecked.push(list);
+    else for (const row of read(list,attachments[at])) blockers.push({kind,id:row.id,name:'',reason:'attached'});
   });
   items.sort((a,b)=>vpcDeleteOrder.indexOf(a.kind)-vpcDeleteOrder.indexOf(b.kind));
   return Object.freeze({vpc:Object.freeze({id:vpc.id,cidr:vpc.cidr,managedBy:vpc.managedBy,name:vpc.name??''}),
     items:Object.freeze(items.map(Object.freeze)),blockers:Object.freeze(blockers.map(Object.freeze)),
-    unreadable:Object.freeze(unreadable)});
+    unreadable:Object.freeze(unreadable),unchecked:Object.freeze(unchecked)});
 }
 
 export const vpcDeleteReady=plan=>!!plan&&!plan.blockers.length&&!plan.unreadable.length;
 
 const key=item=>item.kind+':'+item.id;
-const signature=plan=>JSON.stringify([plan.items.map(key),plan.blockers.map(key),plan.unreadable]);
+const signature=plan=>JSON.stringify([plan.items.map(key),plan.blockers.map(key),plan.unreadable,plan.unchecked]);
 const sameIDs=(rows,expected)=>JSON.stringify(rows.map(row=>row.id).sort())===JSON.stringify([...expected].sort());
 
 // detached names an internet gateway that this run confirmed as detached

@@ -135,7 +135,7 @@ test('load balancers, CloudFormation gateways and unreadable lists block the del
     ['loadVpcNativeSecurityGroups','security-groups'],['loadVpcNetworkACLs','network-acls'],['listLoadBalancers','load-balancers'],
     ['DescribeVpnGateways','vpn-gateways'],['DescribeTransitGatewayVpcAttachments','transit-gateway-attachments']]) {
     const broken=world();
-    broken.fail[name]=Error('403: denied');
+    broken.fail[name]=Error((name.startsWith('Describe')?'500':'403')+': failed');
     plan=await planVpcDeletion(request,region,vpc,access,{deps:broken.deps});
     assert.deepEqual(plan.unreadable,[kind],name);
     assert.equal(vpcDeleteReady(plan),false);
@@ -166,7 +166,7 @@ test('an attached virtual private gateway or transit gateway blocks the deletion
   assert.equal(w.state.vpcDeleted,true);
 });
 
-test('the attachment lists are read from EC2 completely, and a refused or partial answer keeps the deletion disabled',async()=>{
+test('the attachment lists are read from EC2 completely, a partial answer keeps the deletion disabled and a missing permission is named',async()=>{
   const xml=(action,set,member,ids,next='')=>`<${action}Response xmlns="http://ec2.amazonaws.com/doc/2016-11-15/"><requestId>r</requestId><${set}>`+
     ids.map(value=>`<item><${member}>${value}</${member}></item>`).join('')+`</${set}>${next&&`<nextToken>${next}</nextToken>`}</${action}Response>`;
   const plan=async answer=>{
@@ -185,11 +185,13 @@ test('the attachment lists are read from EC2 completely, and a refused or partia
   assert.deepEqual(paged.blockers.map(item=>item.id),[id('tgw-attach',1),id('tgw-attach',2)]);
   assert.deepEqual(paged.sent,[['DescribeVpnGateways','attachment.vpc-id',vpc.id,undefined],
     ['DescribeTransitGatewayVpcAttachments','vpc-id',vpc.id,undefined],['DescribeTransitGatewayVpcAttachments','vpc-id',vpc.id,'more']]);
-  for (const answer of [()=>[403,[]],()=>[200,['not an ID']],()=>[200,[],'same']]) {
+  for (const answer of [()=>[500,[]],()=>[200,['not an ID']],()=>[200,[],'same']]) {
     const refused=await plan(answer);
     assert.deepEqual(refused.unreadable,['vpn-gateways','transit-gateway-attachments']);
     assert.equal(vpcDeleteReady(refused),false);
   }
+  const denied=await plan(({Action})=>[Action==='DescribeVpnGateways'?403:200,[]]);
+  assert.deepEqual([denied.unchecked,denied.unreadable,vpcDeleteReady(denied)],[['vpn-gateways'],[],true]);
 });
 
 test('a confirmed review removes the components in dependency order and then deletes the VPC',async()=>{
@@ -463,10 +465,14 @@ test('the review page names each blocker and each list that could not be read, a
   const {createElement}=require('react'),{renderToStaticMarkup}=require('react-dom/server');
   const render=(stopped,review=null)=>renderToStaticMarkup(createElement(module.exports.default,{access,review,progress:null,stopped,busy:false,onRetry(){}}));
   const blocked=world({extra:{attached:{'vpn-gateway':[{id:id('vgw',1)}]}}});
-  blocked.fail.DescribeTransitGatewayVpcAttachments=Error('403: denied');
+  blocked.fail.DescribeTransitGatewayVpcAttachments=Error('500: failed');
   const page=render(null,{status:'ready',plan:await planVpcDeletion(request,region,vpc,access,{deps:blocked.deps})});
   for (const text of [id('vgw',1),'Detach it first.','until these can be checked: transit gateway attachments']) assert.ok(page.includes(text),text);
   assert.ok(!page.includes('are also deleted'));
+  const denied=world();
+  denied.fail.DescribeVpnGateways=Error('403: denied');
+  const warned=render(null,{status:'ready',plan:await planVpcDeletion(request,region,vpc,access,{deps:denied.deps})});
+  for (const text of ['the deletion stops after the resources listed below are deleted: virtual private gateways','are also deleted']) assert.ok(warned.includes(text),text);
 
   const orphaned=/is no longer attached to this VPC, and its deletion was not confirmed/;
 
