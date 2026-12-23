@@ -4,14 +4,15 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 )
 
 // AWS Transform MGN (Application Migration Service) source servers. Source
 // servers come only from StartImport: no AWS Replication Agent, vCenter client
-// or connector runs, so a server stays PENDING_INSTALLATION until it is
-// disconnected, archived or deleted, and nothing ever replicates or launches.
+// or connector runs. A server stays PENDING_INSTALLATION until the team
+// operator supplies its disks (source_servers.go), which makes it launchable.
 
 const mgnModel = "mgn"
 
@@ -45,9 +46,10 @@ func mgnQuota(format string, args ...any) *fault {
 }
 
 // mgnServerOutput is the SourceServer document of a stored row.
-func mgnServerOutput(_ *request, r row) map[string]any {
+func mgnServerOutput(q *request, r row) map[string]any {
+	replicationLag(r.Document, q.now())
 	out := map[string]any{"sourceServerID": r.ID, "arn": r.ARN, "tags": mgnTags(r.Tags)}
-	for _, member := range []string{"isArchived", "replicationType", "userProvidedID", "fqdnForActionFramework", "applicationID", "lifeCycle", "connectorAction"} {
+	for _, member := range []string{"isArchived", "replicationType", "userProvidedID", "fqdnForActionFramework", "applicationID", "lifeCycle", "connectorAction", "sourceProperties", "dataReplicationInfo"} {
 		if value, ok := r.Document[member]; ok {
 			out[member] = value
 		}
@@ -157,14 +159,53 @@ func mgnStrings(value any) []string {
 	return out
 }
 
-// mgnDisconnect serves DisconnectFromService. No agent is installed and
-// nothing replicates, so disconnecting only records DISCONNECTED.
+// mgnReported runs before the disks that the team operator supplies are
+// stored. The first ones make an imported server ready for a test.
+func mgnReported(server row) error {
+	switch state := mgnState(server); {
+	case mgnArchived(server) || state == "DISCONNECTED":
+		return controlRefusal(http.StatusConflict, "The source server %s is %s and takes no more data.", server.ID, state)
+	case dataText(lookupPath(server.Document, mgnReplicationSettings.key+".ebsEncryption")) == "CUSTOM":
+		return controlRefusal(http.StatusConflict, "The source server %s asks for encryption with its own key, and the EBS snapshots of the simulator are not encrypted.", server.ID)
+	case state == "PENDING_INSTALLATION":
+		mgnSetState(server, "READY_FOR_TEST")
+	}
+	return nil
+}
+
+// mgnStart serves StartTest and StartCutover. The API reference moves a server
+// to TESTING or CUTTING_OVER when its launch starts, so that is its state
+// although the launch fails.
+func mgnStart(initiatedBy, ready, during, phase string) func(*request) (map[string]any, error) {
+	return func(q *request) (map[string]any, error) {
+		launch := serverLaunch{initiatedBy: initiatedBy,
+			admit: func(server row) error {
+				if state := mgnState(server); state != ready && state != during {
+					return serverConflict("The source server %s is %s. This launch needs %s or %s.", server.ID, state, ready, during)
+				}
+				return nil
+			},
+			record: func(server row, started map[string]any) {
+				mgnSetState(server, during)
+				server.Document["lifeCycle"].(map[string]any)[phase] = map[string]any{"initiated": started}
+			}}
+		for _, id := range mgnStrings(q.input["sourceServerIDs"]) {
+			launch.orders = append(launch.orders, launchOrder{server: id})
+		}
+		return launch.start(q)
+	}
+}
+
+// mgnDisconnect serves DisconnectFromService, which deletes the staged data.
 func mgnDisconnect(q *request, tx *sql.Tx, r *row) error {
 	if mgnArchived(*r) {
 		return serverConflict("The source server %s is archived.", r.ID)
 	}
 	if mgnState(*r) == "DISCONNECTED" {
 		return serverConflict("The source server %s is already disconnected.", r.ID)
+	}
+	if err := endReplication(tx, r, replicationDisconnected); err != nil {
+		return err
 	}
 	mgnSetState(*r, "DISCONNECTED")
 	return updateRow(tx, *r)
@@ -183,17 +224,30 @@ func mgnArchive(q *request, tx *sql.Tx, r *row) error {
 	return updateRow(tx, *r)
 }
 
-// mgnDelete serves DeleteSourceServer. No stored server replicates, so every
-// server may be deleted; its application membership goes with it.
-func mgnDelete(q *request, tx *sql.Tx, r *row) error {
+// mgnDelete serves DeleteSourceServer. Every server may be deleted; its staged
+// data and its application membership go with it.
+func mgnDelete(_ *request, tx *sql.Tx, r *row) error {
+	if err := endReplication(tx, r, replicationDisconnected); err != nil {
+		return err
+	}
 	return deleteRow(tx, *r)
 }
 
 // mgnLifeCycle serves ChangeServerLifeCycleState. The API reference allows it
-// only for launchable servers (dataReplicationInfo.lagDuration set); no
-// stored server has replicated, so every valid request is refused.
+// only for launchable servers (dataReplicationInfo.lagDuration set). CUTOVER
+// says that a cutover instance took over, which never happens here.
 func mgnLifeCycle(q *request, tx *sql.Tx, r *row) error {
-	return serverConflict("The source server %s has never replicated data, so it is not launchable and its lifecycle state cannot be changed.", r.ID)
+	if points, err := recoveryPoints(*r); err != nil {
+		return err
+	} else if len(points) == 0 {
+		return serverConflict("The source server %s holds no replicated data, so it is not launchable and its lifecycle state cannot be changed.", r.ID)
+	}
+	state := dataText(lookupPath(q.input, "lifeCycle.state"))
+	if state == "CUTOVER" {
+		return serverConflict("The source server %s has no cutover instance to finalize, because the simulator launches no instances.", r.ID)
+	}
+	mgnSetState(*r, state)
+	return updateRow(tx, *r)
 }
 
 // mgnUpdateServer serves UpdateSourceServer, whose only modeled change is
@@ -239,7 +293,7 @@ var mgnReplicationSettings = serverSettings{key: "replicationConfiguration",
 	members: []string{"associateDefaultSecurityGroup", "bandwidthThrottling", "createPublicIP", "dataPlaneRouting", "defaultLargeStagingDiskType",
 		"ebsEncryption", "ebsEncryptionKeyArn", "name", "replicationServerInstanceType", "replicationServersSecurityGroupsIDs", "stagingAreaSubnetId",
 		"stagingAreaTags", "useDedicatedReplicationServer", "useFipsEndpoint"},
-	refused: map[string]string{"replicatedDisks": "no replication agent has reported a disk of this server."},
+	refused: map[string]string{"replicatedDisks": "no staging disk exists."},
 	check: func(config, supplied map[string]any) error {
 		_, keySupplied := supplied["ebsEncryptionKeyArn"]
 		return mgnReplicationEncryption(config, keySupplied)

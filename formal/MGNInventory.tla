@@ -79,7 +79,8 @@ Archive(s) ==
   THEN /\ archived' = [archived EXCEPT ![s] = TRUE] /\ UNCHANGED <<servers, apps, state, app, name>> /\ Accept
   ELSE Refuse
 
-\* ChangeServerLifeCycleState: no server has replicated, so none is launchable.
+\* ChangeServerLifeCycleState: without a disk report of the team operator, which
+\* this model leaves out, no server is launchable.
 ChangeLifeCycle(s) == Refuse
 
 DeleteServer(s) ==
@@ -120,7 +121,7 @@ ApplicationQuota == \A a \in Apps : Cardinality(Members(a)) <= Quota
 \* MarkAsArchived accepts only DISCONNECTED (or CUTOVER, never reached) servers.
 ArchivedDisconnected == \A s \in servers : archived[s] => state[s] = "DISCONNECTED"
 
-\* Nothing replicates, so no server becomes launchable.
+\* Without a disk report no server becomes launchable.
 NeverLaunchable == \A s \in Servers : state[s] \notin Launchable
 
 \* The user-provided ID identifies at most one server.

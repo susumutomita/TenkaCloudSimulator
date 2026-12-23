@@ -58,6 +58,7 @@ var replicationRules = map[string]struct {
 	report func(server row) error
 }{
 	drsModel: {points: 10, tag: "AWSElasticDisasterRecoveryManaged", register: drsRegister},
+	mgnModel: {points: 1, tag: "AWSApplicationMigrationServiceManaged", report: mgnReported},
 }
 
 // recoveryPoint is one point in time of a server, stored in its document.

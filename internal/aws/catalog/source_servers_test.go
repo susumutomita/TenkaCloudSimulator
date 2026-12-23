@@ -120,3 +120,67 @@ func TestDRSRecoversRealBlocksFromAPointInTime(t *testing.T) {
 	}
 	call("DeleteSourceServer", server, 204, "")
 }
+
+func TestMGNLaunchJobsUseTheReportedDisks(t *testing.T) {
+	l, id, app := mgnImported(t)
+	if err := InitEBSStorage(l.db); err != nil {
+		t.Fatal(err)
+	}
+	call := func(op string, input map[string]any, status int, code string) reply {
+		t.Helper()
+		r := l.call(op, input)
+		expect(t, r, status, code)
+		return r
+	}
+	server, both := map[string]any{"sourceServerID": id}, map[string]any{"sourceServerIDs": []any{id}}
+	state := func(value string) map[string]any {
+		return map[string]any{"sourceServerID": id, "lifeCycle": map[string]any{"state": value}}
+	}
+	launch := func(op, content string) map[string]any {
+		t.Helper()
+		job := call(op, both, 202, "").body["job"].(map[string]any)
+		launchedVolume(l.harness, call("DescribeJobLogItems", map[string]any{"jobID": job["jobID"]}, 200, ""), content)
+		return job
+	}
+	var refused *ControlError
+	if _, err := reportDisk(l.harness, "mgn", "", "one"); !errors.As(err, &refused) || refused.Status != 400 {
+		t.Fatalf("a report registered an MGN server: %v", err)
+	}
+	call("StartTest", both, 409, "ConflictException")
+	call("UpdateReplicationConfiguration", map[string]any{"sourceServerID": id, "ebsEncryption": "CUSTOM", "ebsEncryptionKeyArn": "arn:aws:kms:us-east-1:000000000000:key/k"}, 200, "")
+	if _, err := reportDisk(l.harness, "mgn", id, "one"); !errors.As(err, &refused) || refused.Status != 409 {
+		t.Fatalf("a report ignored the encryption: %v", err)
+	}
+	call("UpdateReplicationConfiguration", map[string]any{"sourceServerID": id, "ebsEncryption": "DEFAULT"}, 200, "")
+	for _, content := range []string{"one", "two"} {
+		if _, err := reportDisk(l.harness, "mgn", id, content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	found := l.servers(map[string]any{"lifeCycleStates": []any{"READY_FOR_TEST"}})
+	if len(found) != 1 || lookupPath(found[0], "dataReplicationInfo.lagDuration") == nil || lookupPath(found[0], "sourceProperties.os.fullString") != "Linux" {
+		t.Fatalf("reported server %v", found)
+	}
+	l.policy.deny["ec2:CreateTags"] = true
+	call("StartTest", both, 403, "AccessDeniedException")
+	delete(l.policy.deny, "ec2:CreateTags")
+	tested := launch("StartTest", "two")
+	call("StartCutover", both, 409, "ConflictException")
+	call("ChangeServerLifeCycleState", state("CUTOVER"), 409, "ConflictException")
+	call("ChangeServerLifeCycleState", state("READY_FOR_CUTOVER"), 200, "")
+	cut := launch("StartCutover", "two")
+	life := l.servers(map[string]any{})[0]["lifeCycle"].(map[string]any)
+	if life["state"] != "CUTTING_OVER" || lookupPath(life, "lastTest.initiated.jobID") != tested["jobID"] || lookupPath(life, "lastCutover.initiated.jobID") != cut["jobID"] {
+		t.Fatalf("life cycle %v", life)
+	}
+	if gone := call("DisconnectFromService", server, 200, ""); lookupPath(gone.body, "dataReplicationInfo.dataReplicationState") != "DISCONNECTED" || lookupPath(gone.body, "dataReplicationInfo.lagDuration") != nil {
+		t.Fatalf("disconnected %v", gone.body)
+	}
+	var snapshots, volumes int
+	if err := l.db.QueryRow("SELECT sum(kind='snapshot'), sum(kind='volume') FROM aws_ebs_resources").Scan(&snapshots, &volumes); err != nil || snapshots != 0 || volumes != 2 {
+		t.Fatalf("%d snapshots, %d volumes, %v", snapshots, volumes, err)
+	}
+	call("ChangeServerLifeCycleState", state("READY_FOR_TEST"), 409, "ConflictException")
+	call("DisassociateSourceServers", map[string]any{"applicationID": app, "sourceServerIDs": []any{id}}, 200, "")
+	call("DeleteSourceServer", server, 204, "")
+}

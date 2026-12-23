@@ -6,7 +6,7 @@ The simulator serves 26 of the 50 operations of the Elastic Disaster Recovery AP
 
 ## Supply the disks of a source server
 
-`POST /_simulator/v1/source-servers/disks` is an operator-only control of the simulator, not an AWS API. Participants get HTTP 403. The body is at most 12 MiB:
+`POST /_simulator/v1/source-servers/disks` is an operator-only control of the simulator, not an AWS API. [MGN](aws-mgn.md#disk-contents-and-launch-jobs) uses the same control. Participants get HTTP 403. The body is at most 12 MiB:
 
 ```json
 {
