@@ -397,21 +397,26 @@ type nfwRule struct {
 	priority             int
 	alert                bool
 	established, server  *bool
-	both                 bool // <> also matches the reverse header
 	portless             bool // both ports are any
-	source, target       func(netip.Addr) bool
-	sourcePort, port     func(uint16) bool
-	buffer               string
-	dotprefix            bool
-	contents             []nfwContent
+	// The header matches the packets of the connection in this direction.
+	toServer, toClient bool
+	// How Suricata applies a rule depends on its type, see
+	// https://docs.suricata.io/en/latest/rules/rule-types.html. A rule with a
+	// flow keyword is a packet rule: its action is for the matching packet
+	// only, where every other pass rule passes the whole flow. An IP only rule
+	// judges the first packet of each direction and no later one.
+	packetOnly, ipOnly bool
+	buffer             string
+	dotprefix          bool
+	contents           []nfwContent
 }
 
 var nfwQuoted = regexp.MustCompile(`^(!?)\s*"([^"\\|;:]+)"$`)
 
 // compile accepts the bounded grammar and refuses everything else by name.
-func (t nfwText) compile(strict bool, group nfwRuleGroup, addresses map[string]nfwDefinition) (nfwRule, error) {
+func (t nfwText) compile(strict bool, addresses, ports *nfwSets) (nfwRule, error) {
 	// 3 is Suricata's priority of a rule without the keyword (DETECT_DEFAULT_PRIO).
-	r := nfwRule{action: t.action, protocol: t.protocol, priority: 3, alert: t.action == "alert", both: t.direction == "<>"}
+	r := nfwRule{action: t.action, protocol: t.protocol, priority: 3, alert: t.action == "alert"}
 	r.portless = strings.EqualFold(t.sourcePort, "any") && strings.EqualFold(t.port, "any")
 	fail := func(format string, args ...any) (nfwRule, error) { return nfwRule{}, fmt.Errorf(format, args...) }
 	need := func(application string) bool {
@@ -432,18 +437,27 @@ func (t nfwText) compile(strict bool, group nfwRuleGroup, addresses map[string]n
 	if t.action == "reject" && r.protocol != "tcp" {
 		return fail("the action reject for %s, which AWS offers for TCP only", t.protocol)
 	}
-	var err error
-	if r.source, err = nfwSet(t.source, addresses, 0, nfwAddressLeaf); err != nil {
+	source, err := addresses.read(t.source, 0)
+	if err != nil {
 		return nfwRule{}, err
 	}
-	if r.target, err = nfwSet(t.target, addresses, 0, nfwAddressLeaf); err != nil {
+	target, err := addresses.read(t.target, 0)
+	if err != nil {
 		return nfwRule{}, err
 	}
-	if r.sourcePort, err = nfwSet(t.sourcePort, group.RuleVariables.PortSets, 0, nfwPortLeaf); err != nil {
+	sourcePort, err := ports.read(t.sourcePort, 0)
+	if err != nil {
 		return nfwRule{}, err
 	}
-	if r.port, err = nfwSet(t.port, group.RuleVariables.PortSets, 0, nfwPortLeaf); err != nil {
+	port, err := ports.read(t.port, 0)
+	if err != nil {
 		return nfwRule{}, err
+	}
+	r.toServer = source.client && sourcePort.client && target.server && port.server
+	r.toClient = source.server && sourcePort.server && target.client && port.client
+	if t.direction == "<>" {
+		r.toServer = r.toServer || r.toClient
+		r.toClient = r.toServer
 	}
 	sid, message := "", ""
 	for _, option := range t.options {
@@ -467,6 +481,7 @@ func (t nfwText) compile(strict bool, group nfwRuleGroup, addresses map[string]n
 				return fail("the priority %s, which takes 1 to 65535 and no STRICT_ORDER", value)
 			}
 		case "flow:":
+			r.packetOnly = true
 			for _, state := range strings.Split(value, ",") {
 				state = strings.TrimSpace(state)
 				condition, wanted := &r.server, state == "to_server" || state == "from_client"
@@ -523,53 +538,85 @@ func (t nfwText) compile(strict bool, group nfwRuleGroup, addresses map[string]n
 	if sid == "" || r.buffer != "" && len(r.contents) == 0 {
 		return fail("a rule without a sid, or %s without a content", r.buffer)
 	}
+	r.ipOnly = !r.packetOnly && r.application == "" && !source.negated && !target.negated
 	if r.label = t.label; r.label == "" {
 		r.label = "sid " + sid + message
 	}
 	return r, nil
 }
 
-// nfwEverything finds an element that covers every address or port. Suricata
-// refuses to negate it, because nothing would be left to match.
-var nfwEverything = regexp.MustCompile(`(?i)(^|[\[\s,])any($|[\],\s])|/0($|[\],\s])`)
+// nfwSet is what an address or port specification says about the one judged
+// connection: whether it contains the client's and the server's value.
+type nfwSet struct {
+	client, server bool
+	everything     bool // an element covers every address or port
+	negated        bool // it uses an exclamation mark, also in a variable
+}
 
-// nfwSet compiles an address or port specification: any, one element, a $NAME
-// variable or a list in brackets, each negated by an exclamation mark. A list
-// matches what one of its elements matches and none of its negated ones.
-func nfwSet[T any](text string, variables map[string]nfwDefinition, depth int, leaf func(string) (func(T) bool, error)) (func(T) bool, error) {
-	text = strings.TrimSpace(text)
+// nfwSets reads the address or port specifications of one rule group. It keeps
+// no element of them and reads each variable once, however many rules use it,
+// so the work and the memory follow the size of the stored rule group.
+type nfwSets struct {
+	variables map[string]nfwDefinition
+	known     map[string]nfwSet
+	leaf      func(string) (nfwSet, error)
+}
+
+// read reads any, one element, a $NAME variable or a list in brackets, each
+// negated by an exclamation mark.
+func (s *nfwSets) read(text string, depth int) (nfwSet, error) {
 	if depth > 8 {
-		return nil, errors.New("an address or port list nested deeper than 8 levels")
+		return nfwSet{}, errors.New("an address or port list nested deeper than 8 levels")
 	}
-	if strings.EqualFold(text, "any") {
-		return func(T) bool { return true }, nil
-	}
-	body, negated := strings.CutPrefix(text, "!")
+	body, negated := strings.CutPrefix(strings.TrimSpace(text), "!")
 	body = strings.TrimSpace(body)
+	var set nfwSet
+	var err error
 	if name, variable := strings.CutPrefix(body, "$"); variable {
-		definition, defined := variables[name]
-		if !defined {
-			return nil, fmt.Errorf("the variable $%s, which has no value here", name)
-		}
-		// A definition holds addresses or ports, not other variables.
-		body, variables = "["+strings.Join(definition.Definition, ",")+"]", nil
+		set, err = s.variable(name)
+	} else if inner, list := strings.CutPrefix(body, "["); list {
+		set, err = s.list(inner, depth)
+	} else if strings.EqualFold(body, "any") {
+		set = nfwSet{client: true, server: true, everything: true}
+	} else {
+		set, err = s.leaf(body)
 	}
-	if negated && nfwEverything.MatchString(body) {
-		return nil, fmt.Errorf("%s, which negates everything", text)
+	if err != nil || !negated {
+		return set, err
 	}
-	inner, list := strings.CutPrefix(body, "[")
-	if !list {
-		match, err := leaf(body)
-		if err != nil {
-			return nil, err
-		}
-		return func(v T) bool { return match(v) != negated }, nil
+	if set.everything {
+		// Suricata refuses it, because nothing would be left to match.
+		return set, fmt.Errorf("%s, which negates everything", text)
 	}
-	inner, closed := strings.CutSuffix(inner, "]")
+	return nfwSet{client: !set.client, server: !set.server, negated: true}, nil
+}
+
+func (s *nfwSets) variable(name string) (nfwSet, error) {
+	if set, known := s.known[name]; known {
+		return set, nil
+	}
+	definition, defined := s.variables[name]
+	if !defined {
+		return nfwSet{}, fmt.Errorf("the variable $%s, which has no value here", name)
+	}
+	// A definition holds addresses or ports, not other variables.
+	plain := nfwSets{leaf: s.leaf}
+	set, err := plain.list(strings.Join(definition.Definition, ",")+"]", 0)
+	if err == nil {
+		s.known[name] = set
+	}
+	return set, err
+}
+
+// list reads a list after its opening bracket. It contains what one of its
+// elements contains and none of its negated ones excludes.
+func (s *nfwSets) list(text string, depth int) (nfwSet, error) {
+	inner, closed := strings.CutSuffix(text, "]")
 	if !closed {
-		return nil, fmt.Errorf("the list %s", text)
+		return nfwSet{}, fmt.Errorf("the list [%s", text)
 	}
-	var some, every []func(T) bool
+	var some nfwSet
+	every, listed := nfwSet{client: true, server: true}, false
 	level, start := 0, 0
 	for i := 0; i <= len(inner); i++ {
 		if i < len(inner) && (inner[i] != ',' || level != 0) {
@@ -583,47 +630,54 @@ func nfwSet[T any](text string, variables map[string]nfwDefinition, depth int, l
 		}
 		element := strings.TrimSpace(inner[start:i])
 		start = i + 1
-		match, err := nfwSet(element, variables, depth+1, leaf)
+		set, err := s.read(element, depth+1)
 		if err != nil {
-			return nil, err
+			return nfwSet{}, err
 		}
+		every.everything = every.everything || set.everything
+		every.negated = every.negated || set.negated
 		if strings.HasPrefix(element, "!") {
-			every = append(every, match)
+			every.client, every.server = every.client && set.client, every.server && set.server
 		} else {
-			some = append(some, match)
+			some.client, some.server, listed = some.client || set.client, some.server || set.server, true
 		}
 	}
-	return func(v T) bool {
-		holds := func(match func(T) bool) bool { return match(v) }
-		fails := func(match func(T) bool) bool { return !match(v) }
-		return ((len(some) == 0 || slices.ContainsFunc(some, holds)) && !slices.ContainsFunc(every, fails)) != negated
-	}, nil
+	if listed {
+		every.client, every.server = every.client && some.client, every.server && some.server
+	}
+	return every, nil
 }
 
-func nfwAddressLeaf(text string) (func(netip.Addr) bool, error) {
-	prefix, err := nfwPrefix(text)
-	if err != nil {
-		return nil, fmt.Errorf("the address %s", text)
+// nfwAddressLeaf reads an address or CIDR block.
+func nfwAddressLeaf(client, server netip.Addr) func(string) (nfwSet, error) {
+	return func(text string) (nfwSet, error) {
+		prefix, err := nfwPrefix(text)
+		if err != nil {
+			return nfwSet{}, fmt.Errorf("the address %s", text)
+		}
+		return nfwSet{client: prefix.Contains(client), server: prefix.Contains(server), everything: prefix.Bits() == 0}, nil
 	}
-	return prefix.Contains, nil
 }
 
 // nfwPortLeaf reads a port or a range with a colon, open at either end.
-func nfwPortLeaf(text string) (func(uint16) bool, error) {
-	from, to, ranged := strings.Cut(text, ":")
-	if !ranged {
-		to = from
-	} else if from == "" {
-		from = "0"
-	} else if to == "" {
-		to = "65535"
+func nfwPortLeaf(client, server uint16) func(string) (nfwSet, error) {
+	return func(text string) (nfwSet, error) {
+		from, to, ranged := strings.Cut(text, ":")
+		if !ranged {
+			to = from
+		} else if from == "" {
+			from = "0"
+		} else if to == "" {
+			to = "65535"
+		}
+		low, err := strconv.ParseUint(from, 10, 16)
+		high, other := strconv.ParseUint(to, 10, 16)
+		if err != nil || other != nil || low > high {
+			return nfwSet{}, fmt.Errorf("the port %s", text)
+		}
+		contains := func(port uint16) bool { return uint64(port) >= low && uint64(port) <= high }
+		return nfwSet{client: contains(client), server: contains(server), everything: low == 0 && high == 65535}, nil
 	}
-	low, err := strconv.ParseUint(from, 10, 16)
-	high, other := strconv.ParseUint(to, 10, 16)
-	if err != nil || other != nil || low > high {
-		return nil, fmt.Errorf("the port %s", text)
-	}
-	return func(port uint16) bool { return uint64(port) >= low && uint64(port) <= high }, nil
 }
 
 // nfwUnsupported refuses an evaluation that would need something the simulator
@@ -632,27 +686,48 @@ func nfwUnsupported(format string, args ...any) error {
 	return &fault{kind: "missing", code: "UnsupportedOperationException", message: "Not evaluated: " + fmt.Sprintf(format, args...)}
 }
 
-// nfwStatefulRules compiles the stateful rules of a policy in the order the
+// nfwRuleQuota is the documented maximum number of stateful rules per firewall
+// policy. It bounds what one evaluation holds.
+const nfwRuleQuota = 30_000
+
+// nfwInOrder returns the references by priority where the policy orders them.
+// A repeated reference is left out, since its rules were applied before.
+func nfwInOrder(references []nfwReference, byPriority bool) []nfwReference {
+	ordered := slices.Clone(references)
+	if byPriority {
+		slices.SortStableFunc(ordered, func(a, b nfwReference) int { return a.Priority - b.Priority })
+	}
+	var out []nfwReference
+	seen := map[string]bool{}
+	for _, reference := range ordered {
+		if !seen[reference.ResourceArn] {
+			seen[reference.ResourceArn] = true
+			out = append(out, reference)
+		}
+	}
+	return out
+}
+
+// nfwStatefulRules compiles the stateful rules of a policy for the connection
+// from client to server, in the order the
 // engine evaluates them. In strict order that is the priority of the rule
 // groups and the order of definition inside each. In action order it is pass,
 // drop, reject and alert, and the priority keyword inside each action.
-func nfwStatefulRules(policy nfwPolicy, groups map[string]nfwRuleGroup, vpcCIDR string) ([]nfwRule, error) {
+func nfwStatefulRules(policy nfwPolicy, groups map[string]nfwRuleGroup, vpcCIDR string, client, server netip.AddrPort) ([]nfwRule, error) {
+	for _, reference := range policy.StatefulRuleGroupReferences {
+		if reference.Override != nil {
+			return nil, nfwUnsupported("the policy overrides %s, which AWS allows for managed rule groups only.", reference.ResourceArn)
+		}
+	}
 	home := policy.PolicyVariables.RuleVariables["HOME_NET"].Definition
 	if len(home) == 0 && vpcCIDR != "" {
 		home = []string{vpcCIDR}
 	}
-	references := slices.Clone(policy.StatefulRuleGroupReferences)
-	if policy.strict() {
-		slices.SortFunc(references, func(a, b nfwReference) int { return a.Priority - b.Priority })
-	}
 	var rules []nfwRule
-	for _, reference := range references {
+	for _, reference := range nfwInOrder(policy.StatefulRuleGroupReferences, policy.strict()) {
 		group := groups[reference.ResourceArn]
 		if err := group.check(); err != nil {
 			return nil, err
-		}
-		if reference.Override != nil {
-			return nil, nfwUnsupported("the policy overrides %s, which AWS allows for managed rule groups only.", reference.ResourceArn)
 		}
 		if policy.strict() != (group.StatefulRuleOptions.RuleOrder == "STRICT_ORDER") {
 			return nil, nfwUnsupported("the rule order of %s does not match the rule order of the firewall policy.", reference.ResourceArn)
@@ -671,8 +746,13 @@ func nfwStatefulRules(policy nfwPolicy, groups map[string]nfwRuleGroup, vpcCIDR 
 		if err != nil {
 			return nil, nfwUnsupported("%s: %v.", reference.ResourceArn, err)
 		}
+		if len(rules)+len(texts) > nfwRuleQuota {
+			return nil, nfwUnsupported("the policy holds more than %d stateful rules, the documented quota.", nfwRuleQuota)
+		}
+		addressSets := &nfwSets{variables: addresses, known: map[string]nfwSet{}, leaf: nfwAddressLeaf(client.Addr(), server.Addr())}
+		portSets := &nfwSets{variables: group.RuleVariables.PortSets, known: map[string]nfwSet{}, leaf: nfwPortLeaf(client.Port(), server.Port())}
 		for i, text := range texts {
-			rule, err := text.compile(policy.strict(), group, addresses)
+			rule, err := text.compile(policy.strict(), addressSets, portSets)
 			if err != nil {
 				return nil, nfwUnsupported("rule %d of %s uses %v.", i+1, reference.ResourceArn, err)
 			}

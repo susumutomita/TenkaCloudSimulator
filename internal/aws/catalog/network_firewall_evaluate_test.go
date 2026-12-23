@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -62,6 +63,13 @@ func TestNetworkFirewallEvaluatesStoredRules(t *testing.T) {
 	strict := map[string]any{"StatefulEngineOptions": map[string]any{"RuleOrder": "STRICT_ORDER"}, "StatefulDefaultActions": []any{"aws:drop_established", "aws:alert_established"}}
 	strict["StatefulRuleGroupReferences"] = refs(block, early, late)
 	firewall("strict", strict)
+	// The first two rules are AWS's strict order example "Allow HTTP traffic to
+	// specific domains only and deny all other IP traffic". The third would
+	// pass a first packet, which the second takes.
+	web := group("web", "STATEFUL", "STRICT_ORDER", map[string]any{"RulesString": `pass http $HOME_NET any -> $EXTERNAL_NET 80 (http.host; dotprefix; content:".example.com"; endswith; msg:"Allowed HTTP domain"; sid:892120; rev:1;)
+pass tcp $HOME_NET any <> $EXTERNAL_NET 80 (flow:not_established; sid:892191; rev:1;)
+pass tcp $HOME_NET any -> any 80 (sid:3;)`})
+	firewall("web", map[string]any{"StatefulEngineOptions": strict["StatefulEngineOptions"], "StatefulDefaultActions": []any{"aws:drop_strict"}, "StatefulRuleGroupReferences": refs(web)})
 
 	tcp := "protocol=tcp&source=10.0.0.5:50000&destination=203.0.113.10:"
 	for _, c := range []struct{ firewall, query, verdict, rule string }{
@@ -77,6 +85,8 @@ func TestNetworkFirewallEvaluatesStoredRules(t *testing.T) {
 		{"strict", tcp + "8443&sni=evil.test", "DROP", "DENYLIST TLS_SNI evil.test"},
 		{"strict", tcp + "8443&sni=good.test", "PASS", "sid 2"},
 		{"strict", tcp + "80&host=good.test", "DROP", "StatefulDefaultActions"},
+		{"web", tcp + "80&host=www.example.com", "PASS", "sid 892120: Allowed HTTP domain"},
+		{"web", tcp + "80&host=evil.test", "DROP", "StatefulDefaultActions"},
 		{"strict", "protocol=icmp&source=10.0.0.5&destination=203.0.113.10", "DROP", "StatefulDefaultActions"},
 	} {
 		r := ask(c.firewall, c.query)
@@ -104,5 +114,23 @@ func TestNetworkFirewallEvaluatesStoredRules(t *testing.T) {
 		h.policy.deny["network-firewall:"+denied] = true
 		expect(t, ask("action", tcp+"22"), 403, "AccessDeniedException")
 		delete(h.policy.deny, "network-firewall:"+denied)
+	}
+}
+
+// TestNetworkFirewallReadsASharedVariableOnce evaluates many rules that name
+// one long variable. Reading it for each rule would need gigabytes.
+func TestNetworkFirewallReadsASharedVariableOnce(t *testing.T) {
+	wide, forward := nfwRuleGroup{}, []string{nfwForward}
+	wide.RuleVariables.PortSets = map[string]nfwDefinition{"P": {[]string{strings.Repeat("1,", 32000) + "443"}}}
+	wide.RulesSource.RulesString = strings.Repeat("drop tcp any any -> any !$P (sid:7;)\n", 3700)
+	evaluation := nfwEvaluation{groups: map[string]nfwRuleGroup{"wide": wide}, policy: nfwPolicy{StatelessDefaultActions: forward, StatelessFragmentDefaultActions: forward, StatefulRuleGroupReferences: []nfwReference{{ResourceArn: "wide"}}}}
+	packets, _ := nfwPackets(url.Values{"protocol": {"tcp"}, "source": {"10.0.0.5:5000"}, "destination": {"203.0.113.10:443"}})
+	if allocations := testing.AllocsPerRun(1, func() {
+		// The server answers to a client port that $P does not hold.
+		if answer, err := evaluation.evaluate(packets); err != nil || answer.DecidedBy.Packet != packets[1].name || answer.Verdict != "DROP" {
+			t.Error(answer.Verdict, err)
+		}
+	}); allocations > 300_000 {
+		t.Errorf("%.0f allocations", allocations)
 	}
 }

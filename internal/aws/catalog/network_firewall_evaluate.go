@@ -53,6 +53,7 @@ type nfwPacket struct {
 	flags               []string
 	toServer            bool
 	established         bool
+	later               bool   // not the first packet in its direction
 	application, host   string // HTTP or TLS and the name the client sent
 }
 
@@ -108,10 +109,12 @@ func nfwPackets(query url.Values) ([]nfwPacket, error) {
 	}
 	if protocol != "tcp" {
 		// Such a flow counts as established after traffic from both sides.
-		return []nfwPacket{packet("client to server, first packet", 0, 1, false), packet("server to client, answer", 1, 0, true), packet("client to server, next packet", 0, 1, true)}, nil
+		next := packet("client to server, next packet", 0, 1, true)
+		next.later = true
+		return []nfwPacket{packet("client to server, first packet", 0, 1, false), packet("server to client, answer", 1, 0, true), next}, nil
 	}
 	data := packet("client to server, data on the established connection", 0, 1, true, "PSH", "ACK")
-	data.application, data.host = application, host
+	data.later, data.application, data.host = true, application, host
 	return []nfwPacket{packet("client to server, SYN", 0, 1, false, "SYN"), packet("server to client, SYN ACK", 1, 0, false, "SYN", "ACK"), data}, nil
 }
 
@@ -142,15 +145,13 @@ func (m nfwMatchAttributes) matches(p nfwPacket) bool {
 
 // matches applies the header, the flow state and the name of a stateful rule.
 func (r *nfwRule) matches(p nfwPacket) bool {
-	if r.protocol != "ip" && r.protocol != p.protocol || r.application != "" && r.application != p.application ||
+	header := r.toClient
+	if p.toServer {
+		header = r.toServer
+	}
+	if !header || r.ipOnly && p.later || r.protocol != "ip" && r.protocol != p.protocol || r.application != "" && r.application != p.application ||
 		r.established != nil && *r.established != p.established || r.server != nil && *r.server != p.toServer ||
 		p.protocol == "icmp" && !r.portless {
-		return false
-	}
-	header := func(from, to netip.AddrPort) bool {
-		return r.source(from.Addr()) && r.sourcePort(from.Port()) && r.target(to.Addr()) && r.port(to.Port())
-	}
-	if !header(p.source, p.destination) && !(r.both && header(p.destination, p.source)) {
 		return false
 	}
 	host := p.host
@@ -171,9 +172,7 @@ type nfwEvaluation struct {
 // policy and of the rules in each group, and stops at the first match. The
 // policy's default action decides about a packet that matches none.
 func (e nfwEvaluation) stateless(p nfwPacket) (nfwMatch, string, error) {
-	references := slices.Clone(e.policy.StatelessRuleGroupReferences)
-	slices.SortFunc(references, func(a, b nfwReference) int { return a.Priority - b.Priority })
-	for _, reference := range references {
+	for _, reference := range nfwInOrder(e.policy.StatelessRuleGroupReferences, true) {
 		group := e.groups[reference.ResourceArn]
 		if err := group.check(); err != nil {
 			return nfwMatch{}, "", err
@@ -196,18 +195,14 @@ func (e nfwEvaluation) stateless(p nfwPacket) (nfwMatch, string, error) {
 	return nfwMatch{p.name, "STATELESS", "", "StatelessDefaultActions", strings.Join(e.policy.StatelessDefaultActions, ", ")}, action, err
 }
 
-// stateful applies the ordered stateful rules to a forwarded packet. A pass
-// rule ends the evaluation. A drop or reject rule decides unless a rule before
-// it did, and later rules can still alert. An alert rule decides nothing. The
-// stateful default actions of strict order are for packets no rule decided
-// about, and without one the engine lets the packet pass.
-func (e nfwEvaluation) stateful(rules []nfwRule, p nfwPacket, alerts *[]nfwMatch) nfwMatch {
-	alert := func(m nfwMatch) {
-		if !slices.ContainsFunc(*alerts, func(a nfwMatch) bool { return a.RuleGroup == m.RuleGroup && a.Rule == m.Rule && a.Action == m.Action }) {
-			*alerts = append(*alerts, m)
-		}
-	}
-	decided := nfwMatch{}
+// stateful applies the ordered stateful rules to a forwarded packet and also
+// returns whether a pass rule lets the whole flow through. A pass rule ends the
+// evaluation. A drop or reject rule decides unless a rule before it did, and
+// later rules can still alert. An alert rule decides nothing. The stateful
+// default actions of strict order are for packets no rule decided about, and
+// without one the engine lets the packet pass.
+func (e nfwEvaluation) stateful(rules []nfwRule, p nfwPacket, alert func(nfwMatch)) (nfwMatch, bool) {
+	decided, flow := nfwMatch{}, false
 	for i := range rules {
 		rule := &rules[i]
 		if !rule.matches(p) {
@@ -218,14 +213,14 @@ func (e nfwEvaluation) stateful(rules []nfwRule, p nfwPacket, alerts *[]nfwMatch
 			alert(match)
 		}
 		if decided.Action == "" && rule.action != "alert" {
-			decided = match
+			decided, flow = match, rule.action == "pass" && !rule.packetOnly
 		}
 		if rule.action == "pass" {
 			break
 		}
 	}
 	if decided.Action != "" {
-		return decided
+		return decided, flow
 	}
 	decided = nfwMatch{p.name, "STATEFUL", "", "no stateful rule decides", "PASS"}
 	for _, action := range e.policy.StatefulDefaultActions {
@@ -242,7 +237,7 @@ func (e nfwEvaluation) stateful(rules []nfwRule, p nfwPacket, alerts *[]nfwMatch
 			decided = match
 		}
 	}
-	return decided
+	return decided, false
 }
 
 // evaluate sends the packets through both engines and stops at the first one
@@ -251,6 +246,14 @@ func (e nfwEvaluation) evaluate(packets []nfwPacket) (nfwAnswer, error) {
 	answer := nfwAnswer{Verdict: "PASS", Packets: []nfwMatch{}, Alerts: []nfwMatch{}, Notice: nfwNotice}
 	if err := e.policy.check(); err != nil {
 		return answer, err
+	}
+	seen := map[nfwMatch]bool{} // a rule alerts once here, for its first packet
+	alert := func(match nfwMatch) {
+		rule := match
+		if rule.Packet = ""; !seen[rule] {
+			seen[rule] = true
+			answer.Alerts = append(answer.Alerts, match)
+		}
 	}
 	var rules []nfwRule
 	var passed *nfwMatch // the pass rule that lets the whole flow through
@@ -273,7 +276,7 @@ func (e nfwEvaluation) evaluate(packets []nfwPacket) (nfwAnswer, error) {
 				if e.policy.TLSInspectionConfigurationArn != "" && packets[len(packets)-1].application == "TLS" {
 					return answer, nfwUnsupported("the policy decrypts TLS with %s, and the simulator has no decrypted content.", e.policy.TLSInspectionConfigurationArn)
 				}
-				if rules, err = nfwStatefulRules(e.policy, e.groups, e.vpcCIDR); err != nil {
+				if rules, err = nfwStatefulRules(e.policy, e.groups, e.vpcCIDR, packets[0].source, packets[0].destination); err != nil {
 					return answer, err
 				}
 			}
@@ -281,11 +284,12 @@ func (e nfwEvaluation) evaluate(packets []nfwPacket) (nfwAnswer, error) {
 				match = *passed
 				match.Packet = p.name
 			} else {
-				match = e.stateful(rules, p, &answer.Alerts)
+				var flow bool
+				if match, flow = e.stateful(rules, p, alert); flow {
+					passed = &match
+				}
 			}
 			switch {
-			case match.Action == "PASS" && match.RuleGroup != "":
-				passed = &match
 			case match.Action == "REJECT":
 				answer.Verdict = "REJECT"
 			case match.Action != "PASS":
@@ -338,6 +342,9 @@ func (q *request) nfwEvaluate(query url.Values) (any, error) {
 			return err
 		}
 		for _, reference := range slices.Concat(evaluation.policy.StatelessRuleGroupReferences, evaluation.policy.StatefulRuleGroupReferences) {
+			if _, read := evaluation.groups[reference.ResourceArn]; read {
+				continue
+			}
 			group, err := findARN(tx, nfModel, reference.ResourceArn)
 			if err != nil {
 				return err
