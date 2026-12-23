@@ -31299,7 +31299,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-delete-review.jsx": {
-      "bytes": 10469,
+      "bytes": 10523,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -62037,7 +62037,7 @@
           "bytesInOutput": 3779
         },
         "src/ec2-vpc-delete-review.jsx": {
-          "bytesInOutput": 12497
+          "bytesInOutput": 12551
         },
         "src/catalog-input.mjs": {
           "bytesInOutput": 5818
@@ -64167,7 +64167,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5409300
+      "bytes": 5409354
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
