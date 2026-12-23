@@ -51,7 +51,7 @@ var compute = &API{
 		{ID: "vpnGateways", Schema: "VpnGateway", IDField: "name", ShortName: true, Limit: 20, Permission: "compute.vpnGateways",
 			Generate:   map[string]any{"labelFingerprint": "$fingerprint", "stackType": "IPV4_ONLY", "vpnInterfaces": []any{map[string]any{"id": 0}, map[string]any{"id": 1}}},
 			References: map[string]Reference{"network": computeUses("networks")}},
-		{ID: "externalVpnGateways", Schema: "ExternalVpnGateway", IDField: "name", ShortName: true, Limit: 20, Permission: "compute.externalVpnGateways", Needs: []string{"redundancyType", "interfaces"},
+		{ID: "externalVpnGateways", Schema: "ExternalVpnGateway", IDField: "name", ShortName: true, Limit: 20, Permission: "compute.externalVpnGateways",
 			Generate: map[string]any{"labelFingerprint": "$fingerprint"}},
 		{ID: "vpnTunnels", Schema: "VpnTunnel", IDField: "name", ShortName: true, Limit: 40, Permission: "compute.vpnTunnels",
 			Generate: map[string]any{"labelFingerprint": "$fingerprint", "ikeVersion": 2, "status": "WAITING_FOR_FULL_CONFIG",
