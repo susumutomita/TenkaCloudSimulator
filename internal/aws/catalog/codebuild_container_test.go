@@ -377,6 +377,34 @@ phases:
 	}
 }
 
+func TestContainerBuildReportsAnErrorOnceToItsTrap(t *testing.T) {
+	c, h := containerTest(t)
+	c.project("trapped", `version: 0.2
+env: {shell: bash}
+phases:
+  pre_build:
+    commands:
+      - trap 'echo "oops $?"' ERR
+      - echo no error
+  build:
+    commands:
+      - (exit 6)
+  post_build:
+    commands:
+      - env | grep __build || echo clean
+`)
+	build := c.run("trapped", nil)
+	oops := 0
+	for _, line := range h.lines {
+		if line == "oops 6" {
+			oops++
+		}
+	}
+	if oops != 1 || !h.said("COMMAND_EXECUTION_ERROR Message: Error while executing command: (exit 6). Reason: exit status 6") || !slices.Contains(h.lines, "clean") || build["buildStatus"] != "FAILED" {
+		t.Errorf("%s, %d errors\n%s", statuses(build), oops, strings.Join(h.lines, "\n"))
+	}
+}
+
 func TestContainerBuildPhaseTransitions(t *testing.T) {
 	after := cbBefore + "DOWNLOAD_SOURCE=SUCCEEDED "
 	for name, tc := range map[string]struct{ phases, want, said, silent string }{

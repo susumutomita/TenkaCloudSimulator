@@ -339,7 +339,8 @@ func (r *cbContainerRun) commands(ctx context.Context, phase cbSpecPhase) error 
 // set -e. The next command then gets a new one, which continues with the
 // stored state. The state is kept on every way out, so a failed command still
 // leaves the variables it set. A command may set an EXIT trap of its own, which
-// then runs at the end of the shell, after the state is kept.
+// then runs at the end of the shell, after the state is kept. __build_status
+// tells the agent the status of the command, and is no variable of the build.
 func cbCommandScript(command string, succeeding bool) string {
 	flag := "0"
 	if succeeding {
@@ -353,7 +354,8 @@ __build_end() {
 __build_state
 { printf 'set -- "$1" '; trap; } >|` + cbTrapsFile + `; . ` + cbTrapsFile + `
 [ "${5-} ${4-}" = "EXIT __build_exit" ] || { [ "${5-}" = EXIT ] || set -- "$1"; printf '%s\n' "${4-}" >|` + cbTrapFile + `; trap __build_exit EXIT; }
-return "$1"
+set +a
+__build_status=$1
 }
 . ` + cbStateFile + `
 cd "$PWD" || exit

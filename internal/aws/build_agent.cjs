@@ -47,8 +47,9 @@ const run = (id, shell, args, env, stdio) => {
 
 // The commands of a build share one shell. It runs the script once for each
 // line on descriptor 9, and writes the exit status to descriptor 8. The script
-// sees neither of them.
-const loop = 'while command read -r _ <&9; do . "$0" 8>&- 9<&-; command echo "$?" >&8; done';
+// sees neither of them. It can keep a status in __build_status and succeed, so
+// that the status of a command is no second error for an ERR trap.
+const loop = 'while command read -r _ <&9; do command unset __build_status; . "$0" 8>&- 9<&-; command echo "${__build_status:-$?}" >&8; done';
 const loopStdio = ["ignore", "pipe", "pipe", null, null, null, null, null, "pipe", "pipe"];
 let shared;
 
