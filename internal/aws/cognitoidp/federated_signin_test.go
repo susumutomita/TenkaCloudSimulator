@@ -169,14 +169,14 @@ func (l *library) perform(ctx context.Context, operation string, input, output a
 		l.t.Fatal(err)
 	}
 	var in struct {
-		UserPoolId, Domain, ClientId, ProviderName, Username, GroupName, Password, MfaConfiguration, ResourceArn string
-		SoftwareTokenMfaConfiguration                                                                            map[string]any
-		UserAttributes                                                                                           []poolAttribute
-		UserAttributeNames, TagKeys                                                                              []string
-		Tags                                                                                                     map[string]string
-		DestinationUser, SourceUser                                                                              map[string]string
-		MessageAction                                                                                            string
-		Permanent                                                                                                bool
+		UserPoolId, Domain, ClientId, ProviderName, Username, GroupName, Password, MfaConfiguration, ResourceArn, NextToken string
+		SoftwareTokenMfaConfiguration                                                                                       map[string]any
+		UserAttributes                                                                                                      []poolAttribute
+		UserAttributeNames, TagKeys                                                                                         []string
+		Tags                                                                                                                map[string]string
+		DestinationUser, SourceUser                                                                                         map[string]string
+		MessageAction                                                                                                       string
+		Permanent                                                                                                           bool
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		l.t.Fatal(err)
@@ -271,6 +271,13 @@ func (l *library) perform(ctx context.Context, operation string, input, output a
 			return OwnerFailure{"GroupExistsException", "exists"}
 		}
 		l.groups = append(l.groups, in.GroupName)
+	case "AdminListGroupsForUser":
+		// One group on each page.
+		page := map[string]any{"Groups": []map[string]string{{"GroupName": user["test:group"]}}, "NextToken": "2"}
+		if in.NextToken == "2" {
+			page = map[string]any{"Groups": []map[string]string{{"GroupName": "curators", "RoleArn": "arn:aws:iam::000000000000:role/curator"}}}
+		}
+		answer = page
 	case "AdminAddUserToGroup":
 		user["test:group"] = in.GroupName
 	case "AdminSetUserPassword":
@@ -660,10 +667,19 @@ func TestFederatedSignInRefusesUnregisteredRequests(t *testing.T) {
 		"client without code flow":   {change: func(d readingDesk) { d.client.AllowedOAuthFlows = []string{"implicit"} }},
 		"provider of another type":   {change: func(d readingDesk) { d.provider.ProviderType = "OIDC" }},
 		"encrypted responses":        {change: func(d readingDesk) { d.provider.ProviderDetails["EncryptedResponses"] = "true" }},
-		"token trigger":              {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f" }},
-		"versioned token trigger": {change: func(d readingDesk) {
+		"later token trigger": {change: func(d readingDesk) {
+			d.pool["LambdaConfig"].(map[string]any)["PreTokenGenerationConfig"] = map[string]string{"LambdaArn": "f", "LambdaVersion": "V2_0"}
+		}, text: "Only version V1_0"},
+		"token trigger without a version": {change: func(d readingDesk) {
 			d.pool["LambdaConfig"].(map[string]any)["PreTokenGenerationConfig"] = map[string]string{"LambdaArn": "f"}
-		}},
+		}, text: "Only version V1_0"},
+		"token trigger without a function": {change: func(d readingDesk) {
+			d.pool["LambdaConfig"].(map[string]any)["PreTokenGenerationConfig"] = map[string]string{"LambdaVersion": "V1_0"}
+		}, text: "Only version V1_0"},
+		"two token triggers": {change: func(d readingDesk) {
+			d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f"
+			d.pool["LambdaConfig"].(map[string]any)["PreTokenGenerationConfig"] = map[string]string{"LambdaArn": "g", "LambdaVersion": "V1_0"}
+		}, text: "Only version V1_0"},
 		"import without a mark": {change: func(d readingDesk) { d.pool["SchemaAttributes"] = nil }, text: "attribute zoneinfo cannot be changed"},
 		"import with a mark that stays": {change: func(d readingDesk) {
 			d.pool["SchemaAttributes"] = []map[string]any{{"Name": "zoneinfo", "Mutable": false}, {"Name": "locale", "Mutable": true}}
@@ -802,7 +818,7 @@ func TestFederatedSignInAcceptsOneValidAnswer(t *testing.T) {
 				a.Conditions.AudienceRestrictions[0].Audience.Value = "urn:amazon:cognito:sp:us-east-1_archive"
 			},
 		},
-		"trigger added": {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f" }},
+		"trigger added": {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["InboundFederation"] = "f" }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := openReadingDesk(t)
@@ -1107,23 +1123,32 @@ func TestFederatedSignInAcceptsAnEmptyTriggerSetting(t *testing.T) {
 }
 
 func TestFederatedSignInKeepsOtherUsersApart(t *testing.T) {
-	for name, change := range map[string]func(readingDesk){
-		"user of the pool itself": func(d readingDesk) { delete(d.users[libraryReader], "identities") },
-		"user of another provider": func(d readingDesk) {
+	for name, tc := range map[string]struct {
+		change func(readingDesk)
+		reason string
+	}{
+		"user of the pool itself": {func(d readingDesk) { delete(d.users[libraryReader], "identities") }, "without its identity"},
+		"user of another provider": {func(d readingDesk) {
 			d.users[libraryReader]["identities"] = `[{"userId":"reader-1","providerName":"Other"}]`
-		},
-		"disabled user": func(d readingDesk) { d.disabled[libraryReader] = true },
-		"immutable attribute": func(d readingDesk) {
+		}, "another user with the name"},
+		"disabled user": {func(d readingDesk) { d.disabled[libraryReader] = true }, "is disabled"},
+		"immutable attribute": {func(d readingDesk) {
 			d.broken["AdminUpdateUserAttributes"] = OwnerFailure{"InvalidParameterException", ""}
-		},
+		}, "did not accept a mapped attribute"},
 	} {
 		d := openReadingDesk(t)
 		returned(t, d.answer(d.begin(libraryQuery()), nil))
-		change(d)
+		tc.change(d)
 		d.passwords = map[string]string{}
-		if w := d.answer(d.begin(libraryQuery()), nil, mailbox("two@example.invalid")); w.Code != http.StatusBadRequest || len(d.passwords) != 0 {
-			t.Errorf("%s: status %d, passwords %d", name, w.Code, len(d.passwords))
+		if w := d.answer(d.begin(libraryQuery()), nil, mailbox("two@example.invalid")); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), tc.reason) || len(d.passwords) != 0 {
+			t.Errorf("%s: status %d %s, passwords %d", name, w.Code, w.Body, len(d.passwords))
 		}
+	}
+	// The mapped value takes the place of the mark of an import.
+	d := openReadingDesk(t)
+	d.broken["AdminDeleteUserAttributes"] = OwnerFailure{"InvalidParameterException", ""}
+	if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "did not accept a mapped attribute") || len(d.users) != 0 {
+		t.Errorf("a mark that stays: status %d %s, users %v", w.Code, w.Body, d.users)
 	}
 }
 
@@ -1334,6 +1359,7 @@ func TestAUserWhoReplacesTheOneOfASignInKeepsEverything(t *testing.T) {
 		clear(d.passwords)
 	}
 	unlinked := func(d readingDesk) { d.broken["AdminLinkProviderForUser"] = errors.New("down") }
+	claims := func(d readingDesk) { d.grantsClaims(`{"claimsToAddOrOverride":{"custom:branch":"north"}}`) }
 	for name, tc := range map[string]struct {
 		prepare func(d readingDesk)
 		mail    string
@@ -1344,10 +1370,17 @@ func TestAUserWhoReplacesTheOneOfASignInKeepsEverything(t *testing.T) {
 		"returning":                  {known, "two@example.invalid", 4},
 		"returning without a change": {known, "one@example.invalid", 4},
 		"losing an attribute":        {known, "", 4},
-		"created, but not linked":    {func(d readingDesk) { simple(d); unlinked(d) }, "two@example.invalid", 2},
-		"imported, but not linked":   {unlinked, "two@example.invalid", 3},
+		"created with a claim":       {func(d readingDesk) { simple(d); claims(d) }, "two@example.invalid", 5},
+		"returning with a claim":     {func(d readingDesk) { known(d); claims(d) }, "two@example.invalid", 6},
+		"losing a claim": {func(d readingDesk) {
+			claims(d)
+			known(d)
+			d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = ""
+		}, "two@example.invalid", 5},
+		"created, but not linked":  {func(d readingDesk) { simple(d); unlinked(d) }, "two@example.invalid", 2},
+		"imported, but not linked": {unlinked, "two@example.invalid", 3},
 	} {
-		for moment := 1; moment <= tc.moments; moment++ {
+		for moment := range tc.moments + 1 { // At 0, nobody replaces the user.
 			d := openReadingDesk(t)
 			tc.prepare(d)
 			d.events = nil
@@ -1372,6 +1405,15 @@ func TestAUserWhoReplacesTheOneOfASignInKeepsEverything(t *testing.T) {
 				act()
 			}
 			w := d.answer(d.begin(libraryQuery()), nil, mailbox(tc.mail))
+			if moment == 0 {
+				if w.Code == http.StatusOK {
+					seen-- // The last one is after the code, before the last look at the client.
+				}
+				if seen != tc.moments {
+					t.Errorf("%s: %d moments, want %d", name, seen, tc.moments)
+				}
+				continue
+			}
 			if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "replaced or removed this user") || !maps.Equal(d.users[libraryReader], other) || len(d.passwords) != 0 || seen < moment {
 				t.Errorf("%s, replaced at moment %d of %d: status %d %s, user %v, %d passwords", name, moment, seen, w.Code, w.Body, d.users[libraryReader], len(d.passwords))
 			}

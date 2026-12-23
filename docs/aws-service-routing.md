@@ -110,9 +110,15 @@ forbid (principal == Emulator::"aws", action == Action::"serve", resource == Ser
 permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"ssm");
 ```
 
-- Startup evaluates every supported service and operation group, each
-  namespace and resource type named in the file, and all other types together
-  (`provision *` in the printed list). Each needs exactly one owner.
+- Startup evaluates every service that Tenka can serve, each operation group,
+  and each other service, namespace and resource type named in the file. It
+  evaluates all remaining services together (`serve *` in the printed list),
+  and all remaining types together (`provision *`). Each needs exactly one
+  owner.
+- You can also name a service that Tenka cannot serve, such as
+  `Service::"monitoring"` for CloudWatch. Only the AWS Emulator can own it. If
+  the file gives it to Tenka, startup fails. If `serve *` belongs to Tenka,
+  requests for a service that Tenka cannot serve are refused.
 - Optional routes stay off until the emulator that implements them is
   permitted to `expose` them. Their names equal the `--aws-route` names in the
   sections below, and they keep the same requirements.
@@ -200,6 +206,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::Lambda::Function` | A public layer version, published from a zip file you provide |
 | `AWS::Cognito::UserPool` | An MFA policy that allows only software tokens |
 | `AWS::Lambda::Function` with a `nodejs` runtime | Node.js APIs that a bundled AWS SDK needs, from a layer that `NODE_OPTIONS` loads |
+| `AWS::Lambda::Function` with a `nodejs` runtime and [selected hosts](#let-functions-reach-selected-hosts) | A way to send HTTPS requests to these hosts |
 | `AWS::Lambda::Function` with a `python` runtime | `pkgutil.get_data`, which finds no file of a function or a layer in the emulator |
 | `AWS::Lambda::Function` with a layer that holds `pydantic_core` | The same module written in Python, because the emulator cannot load native modules |
 | `AWS::Cognito::UserPoolIdentityProvider` | Text in place of booleans and numbers in `ProviderDetails` |
@@ -207,6 +214,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::S3::BucketPolicy` | The ARN of a CloudFront origin access identity in place of its canonical user, which the emulator refuses next to a `Deny` |
 | `AWS::Lambda::Permission` for `apigateway.amazonaws.com` | `*` in place of a path parameter such as `{itemId}` in `SourceArn`, because the emulator compares it with the path of the request |
 | `Custom::CDKBucketDeployment` | The work of the function that AWS CDK's `BucketDeployment` creates |
+| `AWS::StepFunctions::StateMachine` | The builds of `codebuild:startBuild` and `codebuild:startBuild.sync` tasks, which the emulator cannot start, and quotes around the text in a JSONPath filter |
 
 ```cedar
 forbid (principal == Emulator::"aws", action == Action::"provision", resource == ResourceType::"AWS::IAM::Role");
@@ -441,11 +449,27 @@ subscription, then try again. A call for another stack needs no queue.
 `CreateChangeSet` and a template that Tenka refuses do not touch it.
 Tenka also refuses a request without the seal that it wrote into the template of
 the stack, and a request from before the operation that runs now.
+
+CloudFormation creates each resource with the permissions of the stack's service
+role, or else of the caller. Tenka holds its own work for the stack to the same
+permissions.
+
+| Work | Permission |
+| --- | --- |
+| MFA policy | `cognito-idp:SetUserPoolMfaConfig` on the user pool |
+| Tags of a scalable target | `application-autoscaling:TagResource` and `application-autoscaling:UntagResource` on the target |
+
+The local operator needs no permission. Tenka finds the caller in the
+emulator's CloudTrail records. It can evaluate a role session that was assumed
+through the simulator without a session policy, session tags or MFA. For any
+other session, give the stack a service role. Otherwise the work fails.
+CloudTrail does not relate `ExecuteChangeSet`, `ContinueUpdateRollback` and
+`DeleteStack` to an operation. If one operation follows another within about 30
+seconds, the callers of both need the permission.
+
 Everybody who may read the events of a stack can read why a request failed. The
 reason names the operation, the property and the kind of error, but no value of
 the template and no message of the emulator.
-Tenka sets an MFA policy and the tags of a target with the permissions of the
-local operator, also in a stack of a role with fewer permissions.
 A simulator that starts without these statements still answers the requests of
 stacks from an earlier policy. A template that such a policy prepared can come back
 in a `CreateStack` or `UpdateStack`. So this simulator also reads the
@@ -468,6 +492,37 @@ property. A simulator without these statements does it for every update that
 brings a template. Only a complete answer that repeats the name of the stack and
 says that it does not exist means that there is no such template. After any other
 error, or a present template that is cut or damaged, the update is refused.
+
+### Builds that a state machine starts
+
+Give `AWS::StepFunctions::StateMachine` and the service `codebuild` to Tenka. A
+task that starts a build then becomes the
+[activity](https://docs.aws.amazon.com/step-functions/latest/dg/concepts-activities.html)
+`tenka-builds` in the emulator. Tenka is the worker of that activity. It starts
+the build and answers the task with the same result as Step Functions: the build
+in `$.Build`, or `States.TaskFailed` with the build as its cause. `Catch`,
+`Retry`, `ResultPath` and `TimeoutSeconds` work as in any task.
+
+- The state machine's role needs `codebuild:StartBuild` for the project. Tenka
+  asks the emulator's IAM. It reads the role from the execution that the task
+  names, after the history of that execution confirms that the task is its own.
+- When an execution stops or a task times out, Tenka stops the build within
+  about 20 seconds if the role allows `codebuild:StopBuild`.
+- When the simulator stops during a build, the task fails with
+  `States.HeartbeatTimeout` after 60 seconds. Tenka does not run the build
+  again, because a repeated build could repeat its effects. Use `Retry` if yours
+  can run twice.
+- The definition must be in the template, as `DefinitionString` or `Definition`.
+  Tenka does not read `DefinitionS3Location`, and it cannot start a build from a
+  task that uses JSONata. Each value that CloudFormation fills in must be inside
+  a JSON string.
+- A role that trusts `codebuild.amazonaws.com` also trusts this simulator's own
+  user in the emulator, so that Tenka can run a build with the role.
+- `DescribeStateMachine` returns the changed definition, and the history shows an
+  activity in place of the CodeBuild task.
+
+In a filter such as `$.items[?(@.Name==first)]`, Step Functions accepts text
+without quotes. The emulator does not, so Tenka adds them.
 
 The emulator creates every other resource itself and keeps the order,
 rollback, update and deletion of the stack. If the template needs none of
@@ -523,6 +578,90 @@ has checked it. Do not replace the object of a `TemplateURL` while a request use
 the stack could then get a template that Tenka has not checked.
 Deleting the stack leaves the copy, the copied policies and the layers in
 place.
+
+## Let functions reach selected hosts
+
+A Lambda function in the AWS Emulator reaches no host outside the emulator. If
+Tenka may `provision` `AWS::Lambda::Function`, you can select hosts that its
+Node.js functions may call over HTTPS. Without these flags, Tenka sends nothing
+and changes no function for this purpose.
+
+```sh
+--aws-lambda-host api.github.com=direct \
+--aws-lambda-host graph.microsoft.com=https://127.0.0.1:9443 \
+--aws-lambda-host-ca /path/to/ca.pem
+```
+
+- `direct` sends the requests to the real host over the internet, with the
+  credentials that the function puts in them.
+- `https://127.0.0.1:<port>` sends them to a local service, which receives this
+  address as `Host`. The file in `--aws-lambda-host-ca` certifies all local
+  addresses. It is not used for `direct`.
+- Each flag names one host. There are no wildcards. AWS host names are refused,
+  because one of the two emulators answers for them. The port is always 443.
+
+`fetch`, `https.request` and clients that use them, such as a bundled AWS SDK,
+work without a change to the function. For a host that is not selected, the
+function gets the same error as before. Tenka does not follow a redirect. `fetch`
+in the function follows it, and the new host must be selected too.
+
+The same path carries a function's SDK requests to [a service that Tenka serves
+for roles](#services-that-tenka-serves-for-roles). If the policy gives such a
+service to Tenka, it needs no `--aws-lambda-host`.
+
+### How a request travels
+
+The layer `tenka-node-egress` takes the place of `tenka-node-compat`. Deploy the
+stack after you add the first host. Functions read the list of hosts once a
+minute, so later changes need only a restart of the simulator.
+
+The function sends the request to the queue `tenka-egress` with the credentials
+of its role. Tenka deletes the message, sends the request and puts the
+answer in a queue that belongs to one execution environment of the function.
+Request bodies above 375 KB and response bodies above about 750 KB go through the
+bucket `tenka-egress-<account>-<region>`. Tenka deletes a request body before it
+sends the request, and a response body after one minute.
+
+The emulator enforces who may use them. A function can send messages, read its
+own answers, store its own request bodies and read its own response bodies. This
+also holds for a role that allows every action, because the policies of the
+queues and the bucket deny everything else. Tenka takes the identity of the function from SQS and not from
+the message. The roles of the functions stay as they are.
+
+Any session of a role in the account can send a message, but Tenka serves only
+functions. The session must have the name of a function in the same Region, and
+the function or one of its published versions must have the role of the session.
+Tenka ignores other messages. If a session with a session policy, tags or MFA was
+assumed through the simulator under the name of a function, Tenka refuses the
+requests that the function sends until one minute after the session ends. Tenka
+does not know a session that was assumed directly at the AWS Emulator or before
+the simulator started, so do not let others assume the role of a function there.
+
+### Limits
+
+- Python functions get no access. A Node.js function that keeps its layers, as
+  described above, gets none either.
+- A request body and a response body can each have up to 6 MiB.
+- Tenka waits up to 45 seconds for a host, and the function up to 60 seconds for
+  Tenka. Each region handles 16 requests at a time.
+- The emulator allows 256 calls in one invocation. A small request uses two of
+  them, and a long wait up to about 20. The function's own AWS SDK shares this
+  number.
+- While a function waits, its timers run with a delay of 1 second, and of up to 5
+  seconds when the wait is long. A timeout for the request is late by as much.
+- A request can be lost when the simulator stops. Tenka never repeats a request
+  that can change something, such as a `POST`.
+- HTTP proxies from the environment are not used.
+
+To return to the emulator alone, remove the flags and give
+`AWS::Lambda::Function` back to `aws`. Tenka then forwards the template as it is,
+and new functions get no layer. A function that exists keeps the layer after an
+update, because the emulator keeps settings that a template no longer names. It
+reaches no selected host, because the simulator empties the list when it stops.
+To remove the layer, create the stack again. If the template has no layers and
+variables of its own, one update with `"Layers": []` and
+`"Environment": {"Variables": {}}` does the same. The queues and the bucket stay
+in the emulator.
 
 ## See delegated resources in the console
 
@@ -650,8 +789,10 @@ Only the selected native backend uses the key.
 - `--aws-route` accepts one assignment per signing service. Exact assignments
   take precedence over `*` in either order. An omitted service retains its
   usual native behavior. Unknown names and repeated assignments fail startup.
-- The wildcard covers the supported signing names below. This describes
-  routing support. Each destination determines the operations it implements.
+- `*=aws-emulator` covers every signing name, including services that this
+  simulator does not know. `*=tenka` covers the names in the table below.
+  Tenka refuses signed requests for any other name. Each destination
+  determines the operations it implements.
 - `X-Simulator-AWS-Backend` identifies the selected destination on an
   authenticated routed response. A failed operation stays with that destination.
   The router rejects redirects and returns HTTP 502 on a transport failure.
@@ -668,34 +809,45 @@ Only the selected native backend uses the key.
   and CA. Neither the host credential chain nor environment proxy settings are
   used. Restart the router when replacing that profile or CA.
 
-| Protocol | Supported signing names |
+Either owner can serve these names. You can assign any other AWS signing name,
+such as `monitoring`, to `aws-emulator` only.
+
+| Protocol | Signing names |
 | --- | --- |
-| AWS JSON | `application-autoscaling`, `codebuild`, `codepipeline`, `cognito-idp`, `dynamodb`, `ecr`, `events`, `logs`, `secretsmanager`, `sqs`, `ssm`, `states`, `wafv2` |
+| AWS JSON | `application-autoscaling`, `codebuild`, `codepipeline`, `cognito-idp`, `dynamodb`, `ecr`, `events`, `kms`, `logs`, `secretsmanager`, `sqs`, `ssm`, `states`, `wafv2` |
 | AWS Query | `cloudformation`, `ec2`, `iam`, `sts` |
-| Lambda REST | `lambda` for GET /2016-08-19/account-settings and synchronous POST /2015-03-31/functions/{name}/invocations (unqualified name, up to 384 KiB, no invocation options) |
-| S3 REST | `s3` with GET, PUT, HEAD, DELETE and multipart POST, simple path-style bucket and key paths |
+| REST | `lambda`, `s3` |
 
-Use header SigV4 and a hashed payload in a simulator-supported region.
-Delegation limits are 1 MiB per control request and 16 MiB per S3 request
-or response. Native operations retain their own size and operation limits.
-When S3 is delegated, the same endpoint supports
-[GetBucketEncryption](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetBucketEncryption.html)
-on a bucket and four operations on an object.
+Every operation of a delegated service reaches the AWS Emulator. Tenka checks
+the local signature, signs the request again and leaves the operation, its
+parameters and its errors to the emulator. The emulator's answer returns as it
+is sent, without a buffer. Native operations keep their own limits.
 
-| Operation | Method | Required query |
-| --- | --- | --- |
-| [CreateMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateMultipartUpload.html) | POST | `uploads` |
-| [UploadPart](https://docs.aws.amazon.com/AmazonS3/latest/API/API_UploadPart.html) | PUT | `uploadId` and `partNumber` from 1 through 10,000 |
-| [CompleteMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CompleteMultipartUpload.html) | POST | `uploadId` |
-| [AbortMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_AbortMultipartUpload.html) | DELETE | `uploadId` |
+| Limit of a delegated request | Value |
+| --- | --- |
+| Content for S3 | None. Tenka passes it on while it checks the signed hash |
+| Content for Lambda | 96 MiB |
+| Content for other services | 16 MiB |
+| Time for S3, Lambda and Step Functions | 15 minutes |
+| Time for other services | 195 seconds: up to 50 to wait for a composite stack, 120 to prepare a stack and at least 25 for the call |
 
-The optional SDK `x-id` must match the operation. Send each part to the
-same backend and keep it within the request limit. The backend evaluates
-IAM policy, returns part ETags and owns completion and cleanup. A client
-that cancels an upload should abort it with the original upload ID.
-The delegated subset excludes `UploadPartCopy`, listing parts or open
-uploads, streaming signatures, presigned URLs and paths requiring
-escaping. No operation falls back to real AWS.
+Use header SigV4 in a region that the simulator supports. A presigned URL has
+no such header, so Tenka does not forward one. Tenka refuses the following
+requests with `UnsupportedOperation` and says why:
+
+- An S3 upload that signs each chunk. Tenka cannot sign the chunks again. SDKs
+  send one to an HTTP endpoint. Use the [HTTPS SDK
+  profile](#temporary-https-sdk-profile), where they send unsigned chunks.
+- A path that begins with `/_` or has a `.` or `..` segment.
+- A request with a cookie, a trailer, an `Upgrade` header or an `X-Simulator-`
+  header, or with two values for a header that SigV4 depends on.
+- A request that is signed for one service and names another one in
+  `X-Amz-Target`.
+- A request for `cloudformation`, `cognito-idp`, `sts` or `wafv2` that is not a
+  `POST` to `/` without a query. Tenka completes some operations of these
+  services and reads them from this form only.
+- A request for a service that the AWS Emulator does not own, unless Tenka has
+  its own implementation.
 
 The router passes on the object metadata that a client signs, also with an
 assumed role: `Cache-Control`, `Content-Disposition`, `Content-Language` and
@@ -703,8 +855,10 @@ assumed role: `Cache-Control`, `Content-Disposition`, `Content-Language` and
 stored without it. Some SDKs leave `Cache-Control` out of their signature. Other
 services do not receive these headers.
 
-Bucket public access block requests support GET, PUT and DELETE on the
-bucket subresource. An object path or an unrelated query is refused.
+Tenka changes the content of two operations of Amazon Cognito. AWS accepts
+`True` and `False` for `email_verified` and `phone_number_verified`, and the
+emulator only `true` and `false`. `AdminCreateUser` and
+`AdminUpdateUserAttributes` arrive with the lower-case spelling.
 
 ## Assumed roles
 
@@ -714,19 +868,25 @@ digest of the issued key identifier and session token to the grant expiry.
 The process retains at most 1,024 bindings and no signing keys for these roles.
 Restarting discards the bindings.
 
-The one exception is a simulator that also delegates `cloudformation`, by name or
-with `*`. It keeps the role's secret key in memory until the grant expires, even
-without a policy file or a type to `provision`. It reads the template of a role's
-update from S3 as that role, to refuse an update that would undo
-[what Tenka did for the stack](#fill-gaps-in-emulator-stacks) under an earlier
-policy. If a type belongs to Tenka, it can also change the template, which the
-role's signature covers, and signs the changed request again as the same role. For
-each CloudFormation request, it verifies the caller's signature before any other
-step. An AssumeRole response without exactly one secret key fails with HTTP 502,
-because every later request for a stack would fail. To keep no key, do not
-delegate `cloudformation` together with `sts.assumed-roles`.
-When a grant expires, each request of the role that is still in progress ends,
-too. That includes a wait for another stack and the preparation of a template.
+There are two exceptions. In both, the process keeps the role's secret key in
+memory until the grant expires, and verifies the caller's signature before any
+other step.
+
+- A simulator that also delegates `cloudformation`, by name or with `*`, even
+  without a policy file or a type to `provision`. It reads the template of a
+  role's update from S3 as that role, to refuse an update that would undo
+  [what Tenka did for the stack](#fill-gaps-in-emulator-stacks) under an earlier
+  policy. If a type belongs to Tenka, it can also change the template. The role's
+  signature covers the template and the user attributes that Tenka changes, so
+  Tenka signs the changed request again as the same role. To keep no key for this,
+  do not delegate `cloudformation` together with `sts.assumed-roles`.
+- [A service that Tenka serves for roles](#services-that-tenka-serves-for-roles).
+  The request never reaches the AWS Emulator, so Tenka checks the signature.
+
+An AssumeRole response without exactly one secret key fails with HTTP 502,
+because every later request that needs the key would fail. When a grant expires,
+each request of the role that is still in progress ends, too. That includes a
+wait for another stack and the preparation of a template.
 
 A subsequent signed request must use TLS on numeric loopback and a service
 assigned to that emulator. The router forwards the original signed request
@@ -734,6 +894,39 @@ to the pinned issuer for signature verification and IAM evaluation. It never
 signs the forwarded calls as the operator. Mixed identities, expired or unknown
 grants and access to the router's reserved resources are rejected. Calls
 inside the delegated backend still use its own service implementations.
+
+### Services that Tenka serves for roles
+
+A role of the AWS Emulator can use CodeBuild while Tenka owns it. Clients with
+the role's temporary credentials, commands in a [container
+build](aws-codebuild.md#optional-container-builds) and Node.js functions can do
+so. Tenka handles each request in three steps:
+
+1. It finds the role of the session and the resources of the operation. A build
+   belongs to the resource of its project.
+2. It asks the AWS Emulator's IAM whether the role allows the operation on each
+   resource. If not, the answer is `AccessDeniedException`.
+3. It answers in the same way as for the operator.
+
+| Operation | Resource |
+| --- | --- |
+| `StartBuild`, `StopBuild`, `RetryBuild`, `BatchGetBuilds`, `ListBuildsForProject`, `BatchGetProjects` | The project, or the project of each build |
+| `ListBuilds`, `ListProjects` | `*` |
+
+- `CreateProject`, `UpdateProject` and `DeleteProject` go to the AWS Emulator if
+  it owns the project operations. Otherwise, a role cannot use them.
+- IAM evaluates the policies of the role alone. Tenka therefore refuses a session
+  that was requested with a session policy, tags or MFA, and every session that
+  such a session requests.
+- Tenka tells IAM the condition keys that it knows: the Region, the role and its
+  tags, the session, the account, the time and the use of HTTPS. A statement in
+  the policies or the permissions boundary of the role can depend on another key
+  that the request could have, such as `aws:SourceIp` or `aws:ResourceTag/<key>`.
+  If that statement can apply to the operation, Tenka refuses the request and
+  names the key. The same check protects bucket deployments and the builds of
+  state machines.
+- Any other service that Tenka owns, such as `ssm` in the sample policy, still
+  refuses requests that a role signs.
 
 ## CloudFormation resource providers
 
@@ -1006,21 +1199,23 @@ After a valid answer from the identity provider, Tenka does the following:
    the link to the identity.
 3. It runs `PostConfirmation` for a new user, or `PostAuthentication` for a
    returning one.
-4. It signs that user in at the emulator and returns the emulator's code to
+4. It runs the `PreTokenGeneration` trigger and stores the claims of its
+   answer as [attributes of the user](#claims-of-the-token-trigger).
+5. It signs that user in at the emulator and returns the emulator's code to
    the application.
 
 The emulator finds a user only by name. While a sign-in waits for a trigger, an
 import or its turn, somebody else can replace the user by another one with the
 same name. So Tenka goes by the `sub` of the user that the sign-in found or
-created. Before each group of changes to a user, before the removal of a user
-and before step 4, Tenka reads the user again. If the `sub` is another one or
-the user is gone, Tenka changes, links and removes nobody, and the sign-in ends
-with HTTP 409. That also holds if Tenka finds it while it removes the user of a
-failed first sign-in. From that look to the last change of the group, requests
-to user pools through the simulator wait. Cognito has no conditional change, so
-a request that goes directly to the emulator can still replace the user in
-between. A change can also reach the emulator after Tenka stopped waiting for
-its answer, which it does after ten seconds.
+created. Before each group of changes to a user, such as the claims of step 4,
+before the removal of a user and before step 5, Tenka reads the user again. If
+the `sub` is another one or the user is gone, Tenka changes, links and removes
+nobody, and the sign-in ends with HTTP 409. That also holds if Tenka finds it
+while it removes the user of a failed first sign-in. From that look to the last
+change of the group, requests to user pools through the simulator wait. Cognito
+has no conditional change, so a request that goes directly to the emulator can
+still replace the user in between. A change can also reach the emulator after
+Tenka stopped waiting for its answer, which it does after ten seconds.
 
 Somebody else can also change a returning user while `PreAuthentication` runs.
 Tenka then compares the mapped attributes with the user as they are after the
@@ -1028,7 +1223,7 @@ trigger. The mapped values win, and `PostAuthentication` gets the attributes
 that the pool has after the update. If the user was disabled or lost the link to
 the identity in the meantime, the sign-in is refused.
 
-For step 4 Tenka fills in the emulator's sign-in page. The page must arrive
+For step 5 Tenka fills in the emulator's sign-in page. The page must arrive
 completely with status 200 and have one form. That form posts to the address of
 the page. Its query can leave out parameters of the sign-in, as the emulator does
 with `lang` and `nonce`, but it names no other parameter and no other value.
@@ -1040,7 +1235,7 @@ one with a script, a disabled field or a second form, and for an answer that
 does not name exactly one address.
 
 The emulator gives no code while a pool requires MFA. For such a pool Tenka
-sets MFA to optional for the length of step 4 and then restores it. Requests
+sets MFA to optional for the length of step 5 and then restores it. Requests
 to user pools through the simulator wait during that time, and get HTTP 503 if
 it takes too long. That includes other SAML sign-ins and sign-outs, and the
 discovery document and the token exchange of the browser endpoints. The list of
@@ -1108,8 +1303,8 @@ again.
 
 Differences from Cognito:
 
-- A pool with a token trigger or an inbound federation trigger is refused, and
-  so is a pool whose users sign in with an email address or a phone number.
+- A pool with an inbound federation trigger is refused, and so is a pool whose
+  users sign in with an email address or a phone number.
 - The status of a user is `CONFIRMED`, not `EXTERNAL_PROVIDER`.
 - The first sign-in of a user takes some seconds longer if the pool has a
   `PreSignUp` trigger. Tenka then adds the user with a user import job of the
@@ -1131,3 +1326,30 @@ Differences from Cognito:
 - Sign-ins of the same user run one after another, each until it has its code.
 - There is no Cognito session. Each sign-in goes to the identity provider.
 - Sign-ins in progress are kept in memory and end with the process.
+
+### Claims of the token trigger
+
+The AWS Emulator issues the tokens and does not run the
+[pre token generation trigger](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-lambda-pre-token-generation.html)
+for these sign-ins. Tenka calls it with the version 1 event
+`TokenGeneration_HostedAuth` before the code is issued. An ID token of the
+emulator contains the custom attributes of the user, so Tenka writes each
+claim in `claimsToAddOrOverride` to the attribute of the same name.
+
+The sign-in fails, and the attributes stay as they were, in these cases:
+
+- The function reports an error or gives an answer that Cognito would not
+  recognize. The application gets the error at its callback address.
+- A claim is not a `custom:` attribute of the pool, has an empty value, or is
+  missing from the `ReadAttributes` of the client.
+- The answer has `claimsToSuppress` or `groupOverrideDetails`.
+- `PreTokenGenerationConfig` selects `V2_0` or later.
+
+This differs from Cognito in the following ways:
+
+- The claims are visible as attributes in `AdminGetUser`. The events of later
+  sign-ins do not show them.
+- At each sign-in, Tenka removes the claims that the trigger no longer returns
+  and restores what the attributes held before. After a restart of the
+  simulator it no longer knows which attributes were claims, and keeps them.
+- The trigger does not run when the emulator issues tokens for a refresh token.

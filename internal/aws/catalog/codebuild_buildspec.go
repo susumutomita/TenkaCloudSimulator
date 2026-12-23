@@ -218,6 +218,8 @@ type cbPhaseView struct {
 	start, end   int64
 	// failed is the command that failed the phase.
 	failed string
+	// code and message are the reported context of a container build's phase.
+	code, message string
 }
 
 // cbView is a build as it reads at one instant of the engine clock.

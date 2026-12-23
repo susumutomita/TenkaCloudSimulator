@@ -44,6 +44,9 @@ type stackProvisioner struct {
 	emulator *localEmulator
 	layers   map[string]string // layer version ARN to archive path
 	channel  *provisionChannel
+	builds   *buildBridge            // nil until ServeOwned connects Tenka's CodeBuild
+	hosts    map[string]functionHost // that functions may reach
+	egress   *functionEgress         // nil until ServeOwned, or if functions may reach nothing
 
 	supplying gate
 	local     map[string]string // region and ARN of a managed policy to the ARN of its copy
@@ -57,6 +60,7 @@ type signer struct{ key, secret, token string }
 func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error {
 	if routes != nil && routes.emulator != nil && routes.external["cloudformation"] {
 		routes.channel = newProvisionChannel(routes.emulator)
+		routes.channel.roles = routes.roles
 		if routes.stacks != nil {
 			routes.stacks.expect = routes.channel.expect
 		}
@@ -98,6 +102,39 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 		routes.stacks.poolMFA = routes.stacks.poolMFA && !slices.Contains(types, "AWS::Cognito::UserPool")
 	}
 	return nil
+}
+
+func (s *stackProvisioner) provisions(kind string) bool {
+	return s != nil && slices.Contains(s.types, kind)
+}
+
+// ServeOwned connects the services that Tenka owns to the principals of the
+// AWS Emulator: roles, state machines and Lambda functions. handler is the
+// simulator's own endpoint, and secret signs for its operator. Call it before
+// the first request.
+func (routes *ServiceRoutes) ServeOwned(handler http.Handler, secret string) {
+	if routes == nil || routes.emulator == nil {
+		return
+	}
+	local := localServer{handler, secret}
+	owners := map[string]functionServer{}
+	for service := range ownedResources {
+		if routes.enabled(service) && !routes.delegated(service) {
+			owners[service] = local
+		}
+	}
+	routes.calls = newRoleCalls(routes.emulator, owners)
+	if routes.roles != nil && len(owners) != 0 {
+		routes.roles.keep = true
+	}
+	if routes.calls.serves("codebuild") && routes.provisioner != nil {
+		builds := newBuildBridge(routes.emulator, local)
+		routes.provisioner.builds = builds
+		if routes.provisioner.provisions("AWS::StepFunctions::StateMachine") {
+			builds.workers.Go(builds.resume)
+		}
+	}
+	routes.serveFunctions()
 }
 
 func readLayerArchive(path string) ([]byte, error) {
@@ -335,11 +372,23 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 	}
 	layers := map[string]string{}
 	for _, name := range template.CompatLayers(s.types) {
-		if layers[name], err = s.supply(ctx, region, name); err != nil {
+		source := name
+		if s.egress != nil && name == provision.NodeLayer {
+			if err := s.egress.open(ctx, region); err != nil {
+				return nil, err
+			}
+			source = provision.EgressLayer
+		}
+		if layers[name], err = s.supply(ctx, region, source); err != nil {
 			return nil, err
 		}
 	}
-	if adapted := template.Adapt(s.types, layers); !adapted && len(custom) == 0 && len(replacements) == 0 {
+	adapted := template.Adapt(s.types, layers)
+	connected, err := s.connectBuilds(ctx, region, template)
+	if err != nil {
+		return nil, err
+	}
+	if !adapted && !connected && len(custom) == 0 && len(replacements) == 0 {
 		return nil, nil
 	}
 	topic := ""
@@ -352,6 +401,22 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 		topic = "arn:aws:sns:" + region + ":" + account + ":" + provisionName
 	}
 	return template.Render(s.types, replacements, custom, topic, stack, s.emulator.secret)
+}
+
+// connectBuilds prepares what Tenka needs to run the builds of a stack: tasks
+// of state machines, and roles that this simulator assumes for a build.
+func (s *stackProvisioner) connectBuilds(ctx context.Context, region string, template *provision.Template) (bool, error) {
+	changed, err := template.AdaptStateMachines(s.types, func() (string, error) {
+		if s.builds == nil {
+			return "", errors.New("a state machine can start a build only when tenka serves codebuild")
+		}
+		return s.builds.open(ctx, region)
+	})
+	if err != nil || s.builds == nil {
+		return changed, err
+	}
+	trusted, err := template.TrustBuilder(s.types, func() (string, error) { return s.builds.identity(ctx, region) })
+	return changed || trusted, err
 }
 
 // supply returns the local ARN for content the emulator lacks, or "" when
@@ -654,6 +719,9 @@ func (e *localEmulator) signed(ctx context.Context, as signer, region, service, 
 }
 
 func (e *localEmulator) signedWith(ctx context.Context, as signer, region, service, method, path string, query url.Values, headers http.Header, body []byte) (*http.Response, error) {
+	if dotSegment(path) {
+		return nil, errors.New("a path with a dot segment is not signed")
+	}
 	now := time.Now().UTC()
 	signature := sdkSignature{service: service, region: region, date: now.Format("20060102")}
 	signature.scope = signature.date + "/" + region + "/" + service + "/aws4_request"
@@ -663,6 +731,13 @@ func (e *localEmulator) signedWith(ctx context.Context, as signer, region, servi
 	}
 	signature.headers = strings.ToLower(strings.Join(slices.Sorted(maps.Keys(headers)), ";"))
 	return e.sendAs(ctx, as, signature, method, path, strings.ReplaceAll(query.Encode(), "+", "%20"), headers, body)
+}
+
+// dotSegment finds "." and ".." in a path. A server that resolves them applies
+// a signed request to another resource, such as an object in another bucket.
+// Names in a path can come from a function, a template or an archive.
+func dotSegment(path string) bool {
+	return slices.ContainsFunc(strings.Split(path, "/"), func(part string) bool { return part == "." || part == ".." })
 }
 
 // templateObject is an S3 object named by a TemplateURL.
@@ -696,7 +771,7 @@ func parseTemplateURL(location string) (templateObject, error) {
 		object.pathStyle = true
 		object.bucket, object.key, _ = strings.Cut(path, "/")
 	}
-	if slices.ContainsFunc(strings.Split(object.key, "/"), func(part string) bool { return part == "." || part == ".." }) {
+	if dotSegment(object.key) {
 		return templateObject{}, invalid
 	}
 	if len(query) != 0 || !ValidBucket(object.bucket) || object.key == "" || len(object.key) > 1000 || !plainObjectPath.MatchString("/"+object.bucket+"/"+object.key) || strings.Contains(object.key, "//") {
@@ -748,15 +823,13 @@ func (e *localEmulator) writeObject(ctx context.Context, region string, object t
 
 // verify checks a role's signature before any operator call is made for it.
 // The issuer verifies the forwarded request again and evaluates its policy.
+// relayable has admitted only a POST request to / without a query.
 func (c signer) verify(r *http.Request, sig sdkSignature, body []byte, now time.Time) bool {
 	stamp := r.Header.Get("X-Amz-Date")
-	date, err := time.Parse("20060102T150405Z", stamp)
-	if c.secret == "" || err != nil || date.Format("20060102") != sig.date || date.Before(now.Add(-5*time.Minute)) || date.After(now.Add(5*time.Minute)) ||
-		r.Method != http.MethodPost || r.URL.Path != "/" || r.URL.RawQuery != "" {
+	if c.secret == "" || !signedNow(stamp, sig.date, now) {
 		return false
 	}
-	payload := sha256.Sum256(body)
-	expected := signatureMAC(sig, c.secret, stamp, r.Method, "/", "", signedHeaderBlock(r, strings.Split(sig.headers, ";")), hex.EncodeToString(payload[:]))
+	expected := signatureMAC(sig, c.secret, stamp, http.MethodPost, "/", "", signedHeaderBlock(r, strings.Split(sig.headers, ";")), payloadHash(body))
 	provided, err := hex.DecodeString(sig.signature)
 	return err == nil && hmac.Equal(provided, expected)
 }

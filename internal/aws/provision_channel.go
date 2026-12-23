@@ -50,6 +50,7 @@ const (
 // until this process answers each ResponseURL.
 type provisionChannel struct {
 	emulator *localEmulator
+	roles    *emulatorRoleGrants
 	ctx      context.Context
 	stop     context.CancelFunc
 	workers  sync.WaitGroup
@@ -448,7 +449,7 @@ func (e *localEmulator) operator(ctx context.Context, region string) (string, er
 // queuedMessage is a message of the queue with the time when it was sent.
 type queuedMessage struct {
 	Body, ReceiptHandle string
-	Attributes          struct{ SentTimestamp string }
+	Attributes          struct{ SenderId, SentTimestamp string }
 }
 
 func (m queuedMessage) sent() time.Time {
@@ -815,7 +816,50 @@ func (c *provisionChannel) poolMFA(ctx context.Context, region string, request c
 	if err := c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), "AWS::Cognito::UserPool", policy.UserPoolId); err != nil {
 		return "", about("SetUserPoolMfaConfig", "UserPoolId", err)
 	}
-	return c.applyPoolMFA(ctx, region, policy.UserPoolId, policy.MfaConfiguration)
+	return c.applyPoolMFA(ctx, region, policy.UserPoolId, policy.MfaConfiguration, func() error {
+		account := strings.Split(request.StackId, ":")[4]
+		return c.allow(ctx, region, request, "cognito-idp:SetUserPoolMfaConfig", "UserPoolId", "arn:aws:cognito-idp:"+region+":"+account+":userpool/"+policy.UserPoolId)
+	})
+}
+
+// allow refuses what the stack itself may not do. CloudFormation works as the
+// service role of the stack, or else in the name of the caller. If several
+// callers are possible, each of them needs the permission. field names the
+// property that the resource comes from.
+func (c *provisionChannel) allow(ctx context.Context, region string, request customRequest, action, field provision.Word, resource string) error {
+	var stack struct {
+		Status string `xml:"DescribeStacksResult>Stacks>member>StackStatus"`
+		Role   string `xml:"DescribeStacksResult>Stacks>member>RoleARN"`
+	}
+	if c.describe(ctx, region, "DescribeStacks", request.StackId, &stack) != nil || stack.Status == "" {
+		return provision.NewFault(action, field, "the service role of the stack cannot be read")
+	}
+	if stack.Role != "" {
+		return c.emulator.permit(ctx, region, rolePrincipal{arn: stack.Role, session: "AWSCloudFormation"}, "the service role of the stack", action, field, resource)
+	}
+	keys, err := c.starters(ctx, region, request.StackId)
+	if err != nil {
+		return provision.NewFault(action, field, "the caller that changes the stack cannot be found")
+	}
+	const caller = "the role that changes the stack"
+	for _, key := range keys {
+		if key == c.emulator.key {
+			continue // The operator may do everything.
+		}
+		grant, _ := c.roles.withKey(key, time.Now())
+		parts := roleSessionID.FindStringSubmatch(grant.session)
+		if parts == nil || grant.limited {
+			return provision.NewFault(action, field, "the session that changes the stack cannot be evaluated. Give the stack a service role, or assume the role through the simulator without session policies, tags and MFA")
+		}
+		arn, err := c.emulator.roleWithID(ctx, region, parts[1])
+		if err != nil {
+			return provision.NewFault(action, field, caller+" cannot be found")
+		}
+		if err := c.emulator.permit(ctx, region, rolePrincipal{arn: arn, id: parts[1], session: parts[2], forwarded: true}, caller, action, field, resource); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type stackResource struct {
@@ -904,27 +948,60 @@ func (c *provisionChannel) asks(ctx context.Context, region string, request cust
 		if len(stack.Operations) == 0 {
 			return errUnread
 		}
-		var answer struct {
-			Events []struct {
-				Operation string    `xml:"OperationId"`
-				Start     time.Time `xml:"StartTime"`
-			} `xml:"DescribeEventsResult>OperationEvents>member"`
-		}
-		running := stack.Operations[0]
-		if c.describe(ctx, region, "DescribeEvents", request.StackId, &answer, "OperationId", running) != nil || len(answer.Events) == 0 || answer.Events[0].Operation != running || answer.Events[0].Start.IsZero() {
+		running, began := stack.Operations[0], time.Time{}
+		if err := c.events(ctx, region, request.StackId, running, func(event stackEvent) bool { began = event.Start; return false }); err != nil || began.IsZero() {
 			return errUnread
 		}
 		// The queue counts whole milliseconds.
-		if !answer.Events[0].Start.Before(request.sent.Add(time.Millisecond)) {
+		if !began.Before(request.sent.Add(time.Millisecond)) {
 			return errForeign
 		}
-		status, start = stack.Status, answer.Events[0].Start
+		status, start = stack.Status, began
 		return nil
 	})
 	return status, start, err
 }
 
-// describe calls CloudFormation.
+// stackEvent is an event of a stack or of one of its resources. The events of
+// an operation have the same kind, start and end. Without an end, it still runs.
+type stackEvent struct {
+	stackResource
+	Operation string    `xml:"OperationId"`
+	Kind      string    `xml:"OperationType"`
+	Start     time.Time `xml:"StartTime"`
+	End       time.Time `xml:"EndTime"`
+}
+
+// events reads the events of a stack, or those of one operation, the newest one
+// first, until next wants no more.
+func (c *provisionChannel) events(ctx context.Context, region, stack, operation string, next func(stackEvent) bool) error {
+	for token, seen := "", map[string]bool{}; ; {
+		var page struct {
+			Events []stackEvent `xml:"DescribeEventsResult>OperationEvents>member"`
+			Next   string       `xml:"DescribeEventsResult>NextToken"`
+		}
+		if c.describe(ctx, region, "DescribeEvents", stack, &page, "OperationId", operation, "NextToken", token) != nil {
+			return errUnread
+		}
+		for _, event := range page.Events {
+			if event.Operation == "" || operation != "" && event.Operation != operation || event.Start.IsZero() {
+				return errUnread
+			}
+			if !next(event) {
+				return nil
+			}
+		}
+		if page.Next == "" {
+			return nil
+		}
+		if seen[page.Next] {
+			return errUnread // The pages have no end.
+		}
+		token, seen[page.Next] = page.Next, true
+	}
+}
+
+// describe calls CloudFormation. A change set with an ARN needs no stack.
 func (c *provisionChannel) describe(ctx context.Context, region, action, stack string, answer any, pairs ...string) error {
 	query := cfnFields(action, stack)
 	if stack == "" {
@@ -950,7 +1027,11 @@ func (c *provisionChannel) describe(ctx context.Context, region, action, stack s
 // poll repeats an attempt until it succeeds. It returns the last failure after
 // patience, which also bounds the attempt that still runs.
 func (c *provisionChannel) poll(ctx context.Context, attempt func(context.Context) error) error {
-	ctx, cancel := context.WithTimeout(ctx, c.patience)
+	return pollFor(ctx, c.patience, attempt)
+}
+
+func pollFor(ctx context.Context, patience time.Duration, attempt func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, patience)
 	defer cancel()
 	for last := error(nil); ; {
 		err := attempt(ctx)
@@ -992,7 +1073,9 @@ func (c *provisionChannel) stackFunction(ctx context.Context, region, stack, nam
 	return function.Configuration, nil
 }
 
-func (c *provisionChannel) applyPoolMFA(ctx context.Context, region, pool, mode string) (string, error) {
+// applyPoolMFA gives a pool its MFA policy. It asks for permission only if the
+// policy differs. So the rollback of a refused change needs none.
+func (c *provisionChannel) applyPoolMFA(ctx context.Context, region, pool, mode string, allow func() error) (string, error) {
 	if poolRegion(pool) != region || mode != "ON" && mode != "OPTIONAL" && mode != "OFF" {
 		return "", provision.NewFault("SetUserPoolMfaConfig", "ResourceProperties", "invalid MFA policy")
 	}
@@ -1009,18 +1092,26 @@ func (c *provisionChannel) applyPoolMFA(ctx context.Context, region, pool, mode 
 	call := func(operation string, input, output any) error {
 		return c.emulator.jsonCall(ctx, region, "cognito-idp", cognitoMedia, operation, input, output)
 	}
+	applied := func() (bool, error) {
+		var now struct {
+			MfaConfiguration              string
+			SoftwareTokenMfaConfiguration struct{ Enabled bool }
+		}
+		err := call("GetUserPoolMfaConfig", map[string]string{"UserPoolId": pool}, &now)
+		return now.MfaConfiguration == mode && now.SoftwareTokenMfaConfiguration.Enabled == (mode != "OFF"), err
+	}
+	if done, err := applied(); done || err != nil {
+		return physical, err
+	}
+	if err := allow(); err != nil {
+		return physical, err
+	}
 	if err := call("SetUserPoolMfaConfig", input, nil); err != nil {
 		return physical, err
 	}
-	var applied struct {
-		MfaConfiguration              string
-		SoftwareTokenMfaConfiguration struct{ Enabled bool }
+	done, err := applied()
+	if err == nil && !done {
+		err = provision.NewFault("GetUserPoolMfaConfig", "MfaConfiguration", "the user pool did not keep its MFA policy")
 	}
-	if err := call("GetUserPoolMfaConfig", map[string]string{"UserPoolId": pool}, &applied); err != nil {
-		return physical, err
-	}
-	if applied.MfaConfiguration != mode || applied.SoftwareTokenMfaConfiguration.Enabled != (mode != "OFF") {
-		return physical, provision.NewFault("GetUserPoolMfaConfig", "MfaConfiguration", "the user pool did not keep its MFA policy")
-	}
-	return physical, nil
+	return physical, err
 }

@@ -51,13 +51,7 @@ var distributionID = regexp.MustCompile(`^[0-9A-Za-z_-]*$`)
 const (
 	deploys    = "BucketDeployment"
 	incomplete = "the answer of the AWS Emulator is incomplete"
-
-	unreadableRole = "the permissions of the function's role cannot be read"
 )
-
-// errUndetermined ends the error of a permission check that needs a condition
-// key which Tenka cannot state.
-var errUndetermined = errors.New("TenkaCloud Simulator cannot determine")
 
 // unanswered describes a call without the wanted answer. The status is zero if
 // there was no answer.
@@ -115,7 +109,7 @@ func (c *provisionChannel) deployBucket(ctx context.Context, region string, requ
 	}
 	role, err := c.emulator.assume(ctx, region, function.Role, parsed.TenkaFunction.Name)
 	if err != nil {
-		return "", nil, publicly(provision.NewFault("GetRole", "TenkaFunction", unreadableRole), err)
+		return "", nil, publicly(provision.NewFault("GetRole", "TenkaFunction", "the permissions of the role of the function cannot be read"), err)
 	}
 	// A list of Amazon S3 counts whole seconds.
 	d := deployment{parsed, c.emulator, region, role, &c.copying, !strings.Contains(status, "ROLLBACK"), since.Truncate(time.Second)}
@@ -342,7 +336,7 @@ func (d deployment) files(ctx context.Context) (map[string][]byte, error) {
 	if _, err := d.Headers(""); err != nil {
 		return nil, err
 	}
-	if dotted(d.Prefix()) {
+	if dotSegment(d.Prefix()) {
 		return nil, provision.NewFault(deploys, "DestinationBucketKeyPrefix", unsupportedKey)
 	}
 	sources, err := d.sources(ctx, provision.MaxDeployment)
@@ -354,7 +348,7 @@ func (d deployment) files(ctx context.Context) (map[string][]byte, error) {
 		return nil, err
 	}
 	return files, provision.Each(ctx, maps.Keys(files), func(name string) error {
-		if dotted(name) {
+		if dotSegment(name) {
 			return provision.NewFault(deploys, "SourceObjectKeys", unsupportedKey)
 		}
 		if len(d.Prefix()+name) > provision.MaxKey {
@@ -531,7 +525,7 @@ func (d deployment) remove(ctx context.Context, bucket string, keys []string) er
 // directly before the requests of that batch.
 func (d deployment) batches(ctx context.Context, bucket string, keys []string, actions []provision.Word, work func(ctx context.Context, i int) error) error {
 	if err := provision.Each(ctx, slices.Values(keys), func(key string) error {
-		if dotted(key) {
+		if dotSegment(key) {
 			return provision.NewFault(actions[0], "DestinationBucketName", unsupportedKey)
 		}
 		return nil
@@ -670,33 +664,18 @@ func (d deployment) invalidate(ctx context.Context, request customRequest) error
 
 const unsupportedKey = "a key with a dot segment is not supported"
 
-// dotted reports a dot segment. A server that resolves it could reach another
-// bucket.
-func dotted(resource string) bool {
-	return slices.ContainsFunc(strings.Split(resource, "/"), func(part string) bool { return part == "." || part == ".." })
-}
-
 // allowed asks the emulator's IAM whether the function's role may perform
 // action on every resource. The session of a function has the function's name.
 // field names the property that the resources come from.
 func (d deployment) allowed(ctx context.Context, action, field provision.Word, resources ...string) error {
-	if slices.ContainsFunc(resources, dotted) {
+	if slices.ContainsFunc(resources, dotSegment) {
 		return provision.NewFault(action, field, unsupportedKey)
 	}
 	region := d.region
 	if strings.HasPrefix(string(action), "cloudfront:") {
 		region = cloudFrontRegion
 	}
-	refused, err := d.emulator.refusal(ctx, region, d.role, string(action), resources...)
-	switch {
-	case errors.Is(err, errUndetermined):
-		return provision.NewFault(action, field, "the role of the function has a policy with a condition that TenkaCloud Simulator cannot determine")
-	case err != nil:
-		return provision.NewFault(action, field, unreadableRole)
-	case refused != "":
-		return provision.NewFault(action, field, "the role of the function is not allowed to do this")
-	}
-	return nil
+	return d.emulator.permit(ctx, region, d.role, "the role of the function", action, field, resources...)
 }
 
 func objectARN(bucket, key string) string { return "arn:aws:s3:::" + bucket + "/" + key }
@@ -811,7 +790,41 @@ func (c *provisionChannel) untagTarget(ctx context.Context, region string, reque
 	for i, tag := range managed.Tags {
 		keys[i] = tag.Key
 	}
-	return c.scaling(ctx, region, "UntagResource", map[string]any{"ResourceARN": arn, "TagKeys": keys}, nil)
+	return c.retag(ctx, region, request, arn, keys, nil)
+}
+
+// retag changes the tags that differ. It checks the permissions for all changes
+// before the first one. A rollback of a refused change finds nothing to change,
+// so it needs no permission.
+func (c *provisionChannel) retag(ctx context.Context, region string, request customRequest, arn string, removed []string, tags map[string]string) error {
+	var present struct{ Tags map[string]string }
+	if err := c.scaling(ctx, region, "ListTagsForResource", map[string]any{"ResourceARN": arn}, &present); err != nil {
+		return err
+	}
+	removed = slices.DeleteFunc(removed, func(key string) bool { _, found := present.Tags[key]; return !found })
+	maps.DeleteFunc(tags, func(key, value string) bool { now, found := present.Tags[key]; return found && now == value })
+	type change struct {
+		operation, field provision.Word
+		value            any
+	}
+	var changes []change
+	if len(removed) != 0 {
+		changes = append(changes, change{"UntagResource", "TagKeys", removed})
+	}
+	if len(tags) != 0 {
+		changes = append(changes, change{"TagResource", "Tags", tags})
+	}
+	for _, change := range changes {
+		if err := c.allow(ctx, region, request, "application-autoscaling:"+change.operation, change.field, arn); err != nil {
+			return err
+		}
+	}
+	for _, change := range changes {
+		if err := c.scaling(ctx, region, string(change.operation), map[string]any{"ResourceARN": arn, string(change.field): change.value}, nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // currentTemplate reads the template of a stack with everything that Tenka and
@@ -860,13 +873,5 @@ func (c *provisionChannel) tagTarget(ctx context.Context, region string, request
 			removed = append(removed, tag.Key)
 		}
 	}
-	if len(removed) != 0 {
-		if err := c.scaling(ctx, region, "UntagResource", map[string]any{"ResourceARN": arn, "TagKeys": removed}, nil); err != nil {
-			return physical, err
-		}
-	}
-	if len(tags) == 0 {
-		return physical, nil
-	}
-	return physical, c.scaling(ctx, region, "TagResource", map[string]any{"ResourceARN": arn, "Tags": tags}, nil)
+	return physical, c.retag(ctx, region, request, arn, removed, tags)
 }

@@ -232,7 +232,7 @@ func TestTheTestsOfAStatementAreBounded(t *testing.T) {
 func TestConditionsSelectTheOwner(t *testing.T) {
 	for condition, moved := range map[string][]string{
 		`resource == Service::"s3"`:                                                                            {"s3"},
-		`resource != Service::"s3"`:                                                                            {"codebuild", "dynamodb", "ec2", "iam"},
+		`resource != Service::"s3"`:                                                                            {"*", "codebuild", "dynamodb", "ec2", "iam"},
 		`resource in Service::"codebuild"`:                                                                     {"codebuild", "codebuild:CreateProject", "codebuild:ListProjects"},
 		`resource in [Service::"s3", Service::"iam"]`:                                                          {"iam", "s3"},
 		`[Service::"s3", Service::"codebuild"].contains(resource)`:                                             {"codebuild", "s3"},
@@ -241,7 +241,7 @@ func TestConditionsSelectTheOwner(t *testing.T) {
 		`resource is Operation in [Service::"s3", Service::"codebuild"]`:                                       {"codebuild:CreateProject", "codebuild:ListProjects"},
 		`resource == Service::"s3" || resource == Service::"iam" && action == Action::"provision"`:             {"s3"},
 		`(resource == Service::"s3" || resource == Service::"iam") && action == Action::"serve"`:               {"iam", "s3"},
-		`!(resource is Operation) && ![Service::"s3", Service::"iam", Service::"ec2"].contains(resource)`:      {"codebuild", "dynamodb"},
+		`!(resource is Operation) && ![Service::"s3", Service::"iam", Service::"ec2"].contains(resource)`:      {"*", "codebuild", "dynamodb"},
 		`action == Action::"provision" || resource == Service::"s3" // || resource == Service::"iam"` + "\n":   {"s3"},
 		`Operation::"codebuild:ListProjects" in resource && principal in [Emulator::"aws", Emulator::"tenka"]`: {"codebuild", "codebuild:ListProjects"},
 	} {

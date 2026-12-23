@@ -31,27 +31,34 @@ func attributeList(values map[string]string) []poolAttribute {
 
 // poolTriggers names the functions that a federated sign-in runs.
 type poolTriggers struct {
-	PreSignUp, PostConfirmation, PreAuthentication, PostAuthentication string
+	PreSignUp, PostConfirmation, PreAuthentication, PostAuthentication, PreTokenGeneration string
 }
 
-// triggers refuses functions that change the user or the tokens: only the
-// owner could apply their answers, and it does not run them for this sign-in.
-// It also refuses a pool whose owner cannot create a user with the name that
-// Cognito gives to a federated user, or whose imported users cannot be known.
+// triggers refuses functions whose answers this sign-in cannot apply. It also
+// refuses a pool whose owner cannot create a user with the name that Cognito
+// gives to a federated user, or whose imported users cannot be known.
 func (p userPool) triggers() (poolTriggers, error) {
 	if len(p.UsernameAttributes) != 0 {
 		return poolTriggers{}, refuse("The user pool uses email addresses or phone numbers as user names, which a delegated sign-in cannot support.")
 	}
-	for _, name := range []string{"PreTokenGeneration", "PreTokenGenerationConfig", "InboundFederation"} {
-		if p.LambdaConfig[name] != nil && p.LambdaConfig[name] != "" {
-			return poolTriggers{}, refuse("The user pool has a pre token generation or inbound federation trigger, which a delegated sign-in cannot apply.")
-		}
+	if inbound := p.LambdaConfig["InboundFederation"]; inbound != nil && inbound != "" {
+		return poolTriggers{}, refuse("The user pool has an inbound federation trigger, which a delegated sign-in cannot apply.")
 	}
 	function := func(name string) string {
 		arn, _ := p.LambdaConfig[name].(string)
 		return arn
 	}
-	found := poolTriggers{function("PreSignUp"), function("PostConfirmation"), function("PreAuthentication"), function("PostAuthentication")}
+	generation := function("PreTokenGeneration")
+	if config := p.LambdaConfig["PreTokenGenerationConfig"]; config != nil {
+		// Cognito keeps both settings equal. The version is in this one.
+		versioned, _ := config.(map[string]any)
+		arn, _ := versioned["LambdaArn"].(string)
+		if versioned["LambdaVersion"] != "V1_0" || arn == "" || generation != "" && generation != arn {
+			return poolTriggers{}, refuse("Only version V1_0 of the pre token generation trigger is supported.")
+		}
+		generation = arn
+	}
+	found := poolTriggers{function("PreSignUp"), function("PostConfirmation"), function("PreAuthentication"), function("PostAuthentication"), generation}
 	if found.PreSignUp != "" && !slices.ContainsFunc(p.SchemaAttributes, func(a schemaAttribute) bool { return a.Name == importMark && a.Mutable }) {
 		return poolTriggers{}, refuse("The user pool has a PreSignUp trigger, and its attribute " + importMark + " cannot be changed. A delegated sign-in needs that attribute to recognize the user that it adds.")
 	}
@@ -60,6 +67,9 @@ func (p userPool) triggers() (poolTriggers, error) {
 
 // triggerRefusal is a function's decision against a sign-in.
 type triggerRefusal struct{ trigger, message string }
+
+// unrecognizable is Cognito's message for an answer without the right shape.
+const unrecognizable = "Unrecognizable lambda output"
 
 func (e triggerRefusal) Error() string { return e.trigger + " failed with error " + e.message + "." }
 
@@ -78,12 +88,18 @@ type triggerCall struct {
 	attributes         map[string]string
 }
 
-// run invokes one trigger with the event that Cognito documents for source.
-// The answer can only allow or refuse the sign-in.
+// run invokes a trigger whose answer can only allow or refuse the sign-in.
 func (f *FederatedSignIn) run(ctx context.Context, function, trigger, source string, call triggerCall, request, response map[string]any) error {
 	if function == "" {
 		return nil
 	}
+	_, err := f.ask(ctx, function, trigger, source, call, request, response)
+	return err
+}
+
+// ask invokes one trigger with the event that Cognito documents for source
+// and returns the fields of its answer.
+func (f *FederatedSignIn) ask(ctx context.Context, function, trigger, source string, call triggerCall, request, response map[string]any) (map[string]json.RawMessage, error) {
 	region, _ := hostedPoolRegion(call.pool)
 	request["userAttributes"] = call.attributes
 	event, err := json.Marshal(map[string]any{
@@ -92,11 +108,11 @@ func (f *FederatedSignIn) run(ctx context.Context, function, trigger, source str
 		"request":       request, "response": response,
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	answer, failed, err := f.owner.Trigger(ctx, function, event)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if failed {
 		var report struct{ ErrorMessage string }
@@ -105,13 +121,13 @@ func (f *FederatedSignIn) run(ctx context.Context, function, trigger, source str
 		if len(message) > 512 {
 			message = message[:512]
 		}
-		return triggerRefusal{trigger, strings.ToValidUTF8(message, "")}
+		return nil, triggerRefusal{trigger, strings.ToValidUTF8(message, "")}
 	}
-	var fields map[string]any
+	var fields map[string]json.RawMessage
 	if json.Unmarshal(answer, &fields) != nil || fields == nil {
-		return triggerRefusal{trigger, "Unrecognizable lambda output"}
+		return nil, triggerRefusal{trigger, unrecognizable}
 	}
-	return nil
+	return fields, nil
 }
 
 type linkedIdentity struct{ UserId, ProviderName string }
@@ -190,9 +206,23 @@ func (f *FederatedSignIn) change(ctx context.Context, call triggerCall, own pool
 	return writes(ctx, pools, user)
 }
 
+// difference returns the values that turn before into after. An attribute that
+// goes away has an empty one.
+func difference(before, after map[string]string) map[string]string {
+	changed := maps.Clone(after)
+	for name, value := range before {
+		if changed[name] = after[name]; after[name] == value {
+			delete(changed, name)
+		}
+	}
+	return changed
+}
+
+var errUnacceptedMapping = refuse("The user pool did not accept a mapped attribute of the federated user.")
+
 // setAttributes changes attributes of a user, who loses the ones without a
-// value.
-func setAttributes(ctx context.Context, pools ReservedPools, call triggerCall, values map[string]string) (err error) {
+// value. unaccepted is the error if the pool does not allow a change.
+func setAttributes(ctx context.Context, pools ReservedPools, call triggerCall, values map[string]string, unaccepted error) (err error) {
 	target := map[string]any{"UserPoolId": call.pool, "Username": call.user}
 	if changed := attributeList(values); len(changed) > 0 {
 		update := maps.Clone(target)
@@ -205,7 +235,7 @@ func setAttributes(ctx context.Context, pools ReservedPools, call triggerCall, v
 		err = pools.Pool(ctx, "AdminDeleteUserAttributes", target, nil)
 	}
 	if ownerSays(err, "InvalidParameterException") {
-		return refuse("The user pool did not accept a mapped attribute of the federated user.")
+		return unaccepted
 	}
 	return err
 }
@@ -214,7 +244,7 @@ func setAttributes(ctx context.Context, pools ReservedPools, call triggerCall, v
 // with a code from the owner. One sign-in at a time works on a user. Its turn
 // lasts until it has the code, or until nothing is left of a user that it could
 // not finish.
-func (f *FederatedSignIn) signIn(ctx context.Context, pool userPool, domain string, query url.Values, who federatedUser) (target *url.URL, err error) {
+func (f *FederatedSignIn) signIn(ctx context.Context, pool userPool, domain string, query url.Values, client poolClient, who federatedUser) (target *url.URL, err error) {
 	triggers, err := pool.triggers()
 	if err != nil {
 		return nil, err
@@ -244,24 +274,31 @@ func (f *FederatedSignIn) signIn(ctx context.Context, pool userPool, domain stri
 		})
 	}()
 	call := triggerCall{pool: pool.Id, client: query.Get("client_id"), user: name}
-	own, err := f.admit(ctx, pool, triggers, call, who)
+	own, err := f.admit(ctx, pool, triggers, call, client, who)
 	if err != nil {
 		return nil, err
 	}
 	return f.code(ctx, call, own, domain, query)
 }
 
-// admit registers a new user or recognizes a known one.
-func (f *FederatedSignIn) admit(ctx context.Context, pool userPool, triggers poolTriggers, call triggerCall, who federatedUser) (own poolAttribute, err error) {
+// admit registers a new user or recognizes a known one, then applies the claims
+// of the token trigger. It returns the sub of the user.
+func (f *FederatedSignIn) admit(ctx context.Context, pool userPool, triggers poolTriggers, call triggerCall, client poolClient, who federatedUser) (own poolAttribute, err error) {
 	user, err := findUser(ctx, f.owner, call.pool, call.user)
 	if err != nil {
 		return own, err
 	}
+	var now userAttributes
 	if user == nil {
-		return f.register(ctx, pool, triggers, call, who)
+		now, err = f.register(ctx, pool, triggers, call, who)
+	} else {
+		now, err = f.recognize(ctx, triggers, call, who, *user)
 	}
-	own = poolAttribute{"sub", user.attributes["sub"]}
-	return own, f.recognize(ctx, triggers, call, own, who, *user)
+	if err != nil {
+		return own, err
+	}
+	own = poolAttribute{"sub", now.stored["sub"]}
+	return own, f.applyClaims(ctx, triggers.PreTokenGeneration, call, own, client, now)
 }
 
 func externalAttributes(values map[string]string) map[string]string {
@@ -270,17 +307,18 @@ func externalAttributes(values map[string]string) map[string]string {
 	return result
 }
 
-// register creates the user of a first sign-in.
-func (f *FederatedSignIn) register(ctx context.Context, pool userPool, triggers poolTriggers, call triggerCall, who federatedUser) (own poolAttribute, err error) {
+// register creates the user of a first sign-in and returns its attributes.
+func (f *FederatedSignIn) register(ctx context.Context, pool userPool, triggers poolTriggers, call triggerCall, who federatedUser) (now userAttributes, err error) {
 	call.attributes = maps.Clone(who.attributes)
 	call.attributes["cognito:email_alias"], call.attributes["cognito:phone_number_alias"] = "", ""
 	err = f.run(ctx, triggers.PreSignUp, "PreSignUp", "PreSignUp_ExternalProvider", call, map[string]any{"validationData": map[string]string{}},
 		map[string]any{"autoConfirmUser": false, "autoVerifyEmail": false, "autoVerifyPhone": false})
 	if err != nil {
-		return own, err
+		return now, err
 	}
-	if own, err = f.create(ctx, pool, triggers.PreSignUp, call, who.attributes); err != nil {
-		return own, err
+	own, err := f.create(ctx, pool, triggers.PreSignUp, call, who.attributes)
+	if err != nil {
+		return now, err
 	}
 	// The pool shows the user with its identity, or loses the user again.
 	var enrolled *poolUser
@@ -288,7 +326,7 @@ func (f *FederatedSignIn) register(ctx context.Context, pool userPool, triggers 
 		marked := own.Name == importMark
 		own = poolAttribute{"sub", user.attributes["sub"]}
 		if marked {
-			if err := setAttributes(ctx, pools, call, map[string]string{importMark: who.attributes[importMark]}); err != nil {
+			if err := setAttributes(ctx, pools, call, map[string]string{importMark: who.attributes[importMark]}, errUnacceptedMapping); err != nil {
 				return err
 			}
 		}
@@ -301,10 +339,10 @@ func (f *FederatedSignIn) register(ctx context.Context, pool userPool, triggers 
 		return err
 	})
 	if err != nil {
-		return own, undo(ctx, err, func(ctx context.Context) error { return f.discard(ctx, call, own) })
+		return now, undo(ctx, err, func(ctx context.Context) error { return f.discard(ctx, call, own) })
 	}
 	call.attributes = externalAttributes(enrolled.attributes)
-	return own, f.run(ctx, triggers.PostConfirmation, "PostConfirmation", "PostConfirmation_ConfirmSignUp", call, map[string]any{}, map[string]any{})
+	return userAttributes{enrolled.attributes, enrolled.attributes}, f.run(ctx, triggers.PostConfirmation, "PostConfirmation", "PostConfirmation_ConfirmSignUp", call, map[string]any{}, map[string]any{})
 }
 
 // enroll adds the user to the group that Cognito gives to the users of a
@@ -328,53 +366,55 @@ func enroll(ctx context.Context, pools ReservedPools, call triggerCall, who fede
 	}, nil)
 }
 
-// signedInAs returns what a sign-in changes in the attributes of a known user,
-// and all of them after that. It refuses a user who may not sign in.
-func (u poolUser) signedInAs(who federatedUser) (changed, all map[string]string, err error) {
-	if u.attributes["identities"] == "" {
-		return nil, nil, refuse("The user pool has a user with the name of this federated user, but without its identity. Delete that user if an interrupted first sign-in has left it, and start the sign-in again.")
+// signedInAs returns the attributes of a known user after a sign-in. It refuses
+// a user who may not sign in.
+func (f *FederatedSignIn) signedInAs(pool string, user poolUser, who federatedUser) (now userAttributes, err error) {
+	if user.attributes["identities"] == "" {
+		return now, refuse("The user pool has a user with the name of this federated user, but without its identity. Delete that user if an interrupted first sign-in has left it, and start the sign-in again.")
 	}
-	if !u.linkedTo(who) {
-		return nil, nil, refuse("The user pool has another user with the name of this federated user.")
+	if !user.linkedTo(who) {
+		return now, refuse("The user pool has another user with the name of this federated user.")
 	}
-	if !u.enabled {
-		return nil, nil, refuse("The user is disabled.")
+	if !user.enabled {
+		return now, refuse("The user is disabled.")
 	}
-	changed, all = map[string]string{}, maps.Clone(u.attributes)
+	now = userAttributes{stored: maps.Clone(user.attributes), unclaimed: f.withoutClaims(pool, user.attributes)}
 	for name, value := range who.attributes {
-		if value != u.attributes[name] {
-			changed[name], all[name] = value, value
-		}
+		now.stored[name], now.unclaimed[name] = value, value
 		if value == "" {
-			delete(all, name)
+			delete(now.stored, name)
+			delete(now.unclaimed, name)
 		}
 	}
-	return changed, externalAttributes(all), nil
+	return now, nil
 }
 
 // recognize lets a known user sign in again and brings the mapped attributes
-// up to date. The functions see the values of this assertion. Others can change
-// the user during the first function, so the user is looked at again after it.
-func (f *FederatedSignIn) recognize(ctx context.Context, triggers poolTriggers, call triggerCall, own poolAttribute, who federatedUser, user poolUser) (err error) {
-	if _, call.attributes, err = user.signedInAs(who); err != nil {
-		return err
+// up to date. The functions see the values of this assertion, and none that
+// the token trigger supplied before. Others can change the user during the
+// first function, so the user is looked at again after it.
+func (f *FederatedSignIn) recognize(ctx context.Context, triggers poolTriggers, call triggerCall, who federatedUser, user poolUser) (now userAttributes, err error) {
+	if now, err = f.signedInAs(call.pool, user, who); err != nil {
+		return now, err
 	}
+	call.attributes = externalAttributes(now.unclaimed)
 	err = f.run(ctx, triggers.PreAuthentication, "PreAuthentication", "PreAuthentication_Authentication", call, map[string]any{"validationData": map[string]string{}}, map[string]any{})
 	if err != nil {
-		return err
+		return now, err
 	}
+	own := poolAttribute{"sub", user.attributes["sub"]}
 	err = f.change(ctx, call, own, func(ctx context.Context, pools ReservedPools, current *poolUser) error {
-		changed, all, err := current.signedInAs(who)
-		if err != nil {
-			return err
+		var refused error
+		if now, refused = f.signedInAs(call.pool, *current, who); refused != nil {
+			return refused
 		}
-		call.attributes = all
-		return setAttributes(ctx, pools, call, changed)
+		call.attributes = externalAttributes(now.unclaimed)
+		return setAttributes(ctx, pools, call, difference(current.attributes, now.stored), errUnacceptedMapping)
 	})
 	if err != nil {
-		return err
+		return now, err
 	}
-	return f.run(ctx, triggers.PostAuthentication, "PostAuthentication", "PostAuthentication_Authentication", call, map[string]any{"newDeviceUsed": false}, map[string]any{})
+	return now, f.run(ctx, triggers.PostAuthentication, "PostAuthentication", "PostAuthentication_Authentication", call, map[string]any{"newDeviceUsed": false}, map[string]any{})
 }
 
 // code signs the user in on the owner's page with a password that nobody

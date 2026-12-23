@@ -100,6 +100,7 @@ type FederatedSignIn struct {
 	requests map[string]federatedRequest
 	sessions map[string]federatedSession
 	logouts  map[string]federatedLogout
+	claims   map[claimedUser]map[string]suppliedClaim
 }
 
 // federatedRequest is one AuthnRequest that waits for its only answer.
@@ -128,7 +129,8 @@ func newFederatedSignIn(owner PoolOwner, origin string, roots func() (*x509.Cert
 	}
 	repairs, stop := context.WithCancel(context.Background())
 	return &FederatedSignIn{owner: owner, origin: hostedOrigin(u), host: u.Hostname(), key: key, certificate: certificate, roots: roots, repairs: repairs, stop: stop,
-		busy: map[string]chan struct{}{}, requests: map[string]federatedRequest{}, sessions: map[string]federatedSession{}, logouts: map[string]federatedLogout{}}, nil
+		busy: map[string]chan struct{}{}, requests: map[string]federatedRequest{}, sessions: map[string]federatedSession{}, logouts: map[string]federatedLogout{},
+		claims: map[claimedUser]map[string]suppliedClaim{}}, nil
 }
 
 // Close ends the repairs. Call it after the last sign-in has ended.
@@ -238,9 +240,9 @@ func (f *FederatedSignIn) accepts(r *http.Request) bool {
 }
 
 type poolClient struct {
-	ClientId, UserPoolId                                                                                         string
-	CallbackURLs, LogoutURLs, AllowedOAuthFlows, AllowedOAuthScopes, SupportedIdentityProviders, WriteAttributes []string
-	AllowedOAuthFlowsUserPoolClient                                                                              bool
+	ClientId, UserPoolId                                                                                                         string
+	CallbackURLs, LogoutURLs, AllowedOAuthFlows, AllowedOAuthScopes, SupportedIdentityProviders, ReadAttributes, WriteAttributes []string
+	AllowedOAuthFlowsUserPoolClient                                                                                              bool
 }
 
 type poolProvider struct {
@@ -609,7 +611,7 @@ func (f *FederatedSignIn) consume(w http.ResponseWriter, r *http.Request, domain
 	if err != nil {
 		return err
 	}
-	target, err := f.signIn(r.Context(), pool, domain, pending.query, federatedUser{provider: provider.ProviderName, subject: subject, attributes: attributes})
+	target, err := f.signIn(r.Context(), pool, domain, pending.query, client, federatedUser{provider: provider.ProviderName, subject: subject, attributes: attributes})
 	var denied triggerRefusal
 	refused := errors.As(err, &denied)
 	if err != nil && !refused {

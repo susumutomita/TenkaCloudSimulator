@@ -82,16 +82,16 @@ func TestCodeBuildSourceZIPBounds(t *testing.T) {
 		if entries[0] == "buildspec.yml" {
 			spec = ""
 		}
-		if _, _, err := cbUnpack(sourceArchive(t, entries...), spec); err == nil {
+		if _, _, err := cbUnpack(sourceArchive(t, entries...), spec, cbMaxBuildspec); err == nil {
 			t.Error("invalid archive accepted")
 		}
 	}
 	data := sourceArchive(t, "buildspec.yml", "version: 0.2\nphases: {}", "data", "test-content")
 	data[bytes.Index(data, []byte("test-content"))] ^= 1
-	if _, _, err := cbUnpack(data, ""); err == nil {
+	if _, _, err := cbUnpack(data, "", cbMaxBuildspec); err == nil {
 		t.Error("corrupt member accepted")
 	}
-	if _, _, err := cbUnpack(make([]byte, MaxBuildSourceBytes+1), ""); err == nil {
+	if _, _, err := cbUnpack(make([]byte, MaxBuildSourceBytes+1), "", cbMaxBuildspec); err == nil {
 		t.Error("oversize source accepted")
 	}
 }

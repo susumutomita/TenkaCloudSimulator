@@ -271,7 +271,7 @@ func surviveCallsWithoutAnAnswer(t *testing.T, operation, template string, cut b
 func TestAnIDShowsNoUnfinishedStack(t *testing.T) {
 	backend, emulator := slowEmulator(t)
 	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true}, emulator: emulator, stacks: &routedStacks{edge: true, plans: map[string]*routedPlan{}}}
-	asRole := roleCaller(t, routes)
+	asRole := roleSender(t, routes)
 	operator := func(form url.Values) *httptest.ResponseRecorder { return operatorCall(t, routes, form) }
 	callers := map[string]func(url.Values) *httptest.ResponseRecorder{"the operator": operator, "a role": func(form url.Values) *httptest.ResponseRecorder {
 		return asRole(t.Context(), "cloudformation", "", form.Encode())
@@ -335,7 +335,7 @@ func TestNoCompositeStackBeginsDuringAnEarlierQuestion(t *testing.T) {
 	for _, role := range []bool{false, true} {
 		backend, emulator := slowEmulator(t)
 		routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true}, emulator: emulator, stacks: &routedStacks{edge: true, plans: map[string]*routedPlan{}}}
-		asRole := roleCaller(t, routes)
+		asRole := roleSender(t, routes)
 		arrived, free, answers := make(chan string, 8), make(chan struct{}), make(chan *httptest.ResponseRecorder, 2)
 		release := sync.OnceFunc(func() { close(free) })
 		t.Cleanup(release)
@@ -410,7 +410,7 @@ func TestARequestForAStackThatBeganDuringItsPreparationIsNotSent(t *testing.T) {
 				form := url.Values{"Action": {"UpdateStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}, "TemplateURL": {"https://s3.us-east-1.amazonaws.com/templates/t.json"}}
 				var w *httptest.ResponseRecorder
 				if role {
-					w = roleCaller(t, routes)(t.Context(), "cloudformation", "", form.Encode())
+					w = roleSender(t, routes)(t.Context(), "cloudformation", "", form.Encode())
 				} else {
 					w = operatorCall(t, routes, form)
 				}
@@ -463,7 +463,7 @@ func TestASlowClientHoldsNobodyUp(t *testing.T) {
 		backend.set("CREATE_COMPLETE")
 		survey := &routedPlan{region: "us-east-1", name: "Survey", id: backend.stack, created: "2026-01-01T00:00:00Z"}
 		fenced := &routedPlan{region: "us-east-1", name: "Fenced", id: "fenced", failed: true, poolMFA: map[string]string{"Pool": "ON"}, physical: map[string]string{"Pool": "us-east-1_Fenced"}}
-		routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true, "cognito-idp": true, "wafv2": true}, emulator: emulator, roles: &emulatorRoleGrants{until: map[[32]byte]time.Time{}},
+		routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true, "cognito-idp": true, "wafv2": true}, emulator: emulator, roles: &emulatorRoleGrants{},
 			stacks: &routedStacks{edge: true, waf: true, poolMFA: true, plans: map[string]*routedPlan{backend.stack: survey, "fenced": fenced}}}
 		as := signer{"ExampleRole01", "synthetic-role-secret", "synthetic-only-session"}
 		grantRole(t, routes, as, time.Now().Add(time.Hour))
@@ -601,31 +601,34 @@ func TestRequestsBehindACompositeStackCanBeCancelled(t *testing.T) {
 	}
 }
 
-// The wait for another stack takes nothing from the time of the call itself.
+// A request can wait twice for a composite stack and once for its preparation.
+// The call to the emulator still has its own time after the longest waits.
 func TestAnAdmittedCallHasItsWholeTime(t *testing.T) {
+	backend, emulator := slowEmulator(t)
+	backend.set("CREATE_COMPLETE")
 	rs := &routedStacks{plans: map[string]*routedPlan{}}
-	finish, err := rs.mu.write(t.Context())
-	if err != nil {
-		t.Fatal(err)
+	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true}, emulator: emulator, stacks: rs}
+	ends := make(chan time.Time, 1)
+	emulator.transport.Proxy = func(r *http.Request) (*url.URL, error) {
+		end, _ := r.Context().Deadline()
+		ends <- end
+		short, stop := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer stop()
+		if _, err := rs.mu.write(short); err == nil {
+			t.Error("another stack begins during the call")
+		}
+		return nil, nil
 	}
-	const held = 50 * time.Millisecond
-	start := time.Now()
-	time.AfterFunc(held, finish)
-	call, release, err := rs.admitCall(t.Context(), "us-east-1", cfnFields("CreateStack", "Other"))
-	if err != nil {
-		t.Fatal(err)
+	start, w := time.Now(), httptest.NewRecorder()
+	if !routes.Forward(w, operatorRequest(t.Context(), "cloudformation", "", cfnFields("DescribeStacks", "Other").Encode())) || w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	if end, limited := call.Deadline(); !limited || end.Sub(start) < relayDeadline+held {
-		t.Errorf("the call has only %v", end.Sub(start))
+	if left := (<-ends).Sub(start) - 2*relayDeadline - provisionDeadline; left < relayDeadline {
+		t.Errorf("the call has only %v after the longest waits", left)
 	}
-	short, stop := context.WithTimeout(t.Context(), held)
-	defer stop()
-	if _, err := rs.mu.write(short); err == nil {
-		t.Error("another stack begins during the call")
+	if finish, err := rs.mu.write(briefly(t)); err != nil {
+		t.Errorf("after the call: %v", err)
+	} else {
+		finish()
 	}
-	release()
-	if finish, err = rs.mu.write(briefly(t)); err != nil || call.Err() == nil {
-		t.Fatalf("after the call: %v, %v", err, call.Err())
-	}
-	finish()
 }

@@ -71,6 +71,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	})
 	var layerArchives []string
 	flags.Func("aws-lambda-layer", "Local zip file for a Lambda layer version the AWS Emulator lacks (layer version ARN=path, repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { layerArchives = append(layerArchives, v); return nil })
+	var functionHosts []string
+	flags.Func("aws-lambda-host", "Host that Lambda functions in the AWS Emulator may reach over HTTPS (host name=direct sends requests to the real host, host name=https://127.0.0.1:<port> to a local one; repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { functionHosts = append(functionHosts, v); return nil })
+	functionHostCA := flags.String("aws-lambda-host-ca", "", "PEM file with the CA certificates of the local addresses in --aws-lambda-host")
 	var metadataCAs []string
 	flags.Func("aws-saml-metadata-ca", "CA file that certifies the MetadataURL of a SAML provider on a numeric loopback address; it may appear after the start (repeatable; requires --aws-route cognito.federation=tenka or a policy that lets tenka expose cognito.federation)", func(v string) error { metadataCAs = append(metadataCAs, v); return nil })
 	var provisionTypes []string
@@ -89,6 +92,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		historyEnv[name] = true
 		return nil
 	})
+	buildOptions := registerBuildFlags(flags)
 	clockFD := flags.Int("battle-clock-proof-fd", 0, "Managed Linux launcher private clock pipe (only 3)")
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
 	var orgMembers []string
@@ -232,6 +236,9 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if err := routes.ConfigureProvisioning(provisionTypes, layerArchives); err != nil {
 		return err
 	}
+	if err := routes.SelectFunctionHosts(functionHosts, *functionHostCA); err != nil {
+		return err
+	}
 	if err := routes.ConfigureFederation(metadataCAs); err != nil {
 		return err
 	}
@@ -346,6 +353,14 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if err := routes.CheckBuildActions(actions, *childFD != 0); err != nil {
 		return err
 	}
+	containers, err := aws.NewContainerBuilds(*buildOptions, routes)
+	if err != nil {
+		return err
+	}
+	if containers != nil && (*workerFD != 0 || *profileDir == "") {
+		return errors.New("--build-engine requires --aws-sdk-dir and replaces --codebuild-worker-fd")
+	}
+	options.ContainerBuilds = containers
 	if *workerFD != 0 {
 		if *workerFD < 3 || *workerFD > 1023 || *remote || *unsafe || *battleRuntime != "" || *clockFD != 0 || routes.CodeBuildSource() == nil {
 			return errors.New("isolated worker requires authenticated local CodeBuild and IAM routes")
@@ -416,6 +431,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, closeState()) }()
+	defer containers.Close()
 	scheme := "http"
 	var start strings.Builder
 	if computeOptimizer != nil {
@@ -435,6 +451,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			_ = l.Close()
 			return err
 		}
+		routes.ServeOwned(handler, token)
 		if *profileDir != "" {
 			wrapped, cleanup, err := localSDKListener(l, *profileDir, token, routes)
 			if err != nil {
@@ -444,6 +461,10 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			defer func() { result = errors.Join(result, cleanup()) }()
 			l = wrapped
 			scheme = "https"
+			if err := attachBuilds(containers, l.Addr().String(), *profileDir); err != nil {
+				_ = l.Close()
+				return err
+			}
 		}
 		fmt.Fprintf(&start, "Operator token file: %s (never share with participants)\n", *tokenFile)
 		if *showToken && interactiveTokenOutput(output) {

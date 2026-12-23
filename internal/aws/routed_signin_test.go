@@ -144,7 +144,7 @@ func TestSigningCertificateComesFromTheSignIn(t *testing.T) {
 		_, _ = io.WriteString(w, `{"Certificate":"emulator"}`)
 	})
 	const key, token = "ExampleRole01", "synthetic-only-session"
-	routes.roles = &emulatorRoleGrants{until: map[[32]byte]time.Time{roleGrantID(key, token): time.Now().Add(time.Hour)}}
+	routes.roles = &emulatorRoleGrants{grants: map[[32]byte]roleGrant{roleGrantID(key, token): {until: time.Now().Add(time.Hour)}}}
 	ask := func(operation, pool string) (string, string) {
 		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"UserPoolId":"`+pool+`"}`))
 		r.Header.Set("Content-Type", cognitoMedia)
@@ -200,7 +200,7 @@ func TestRoutedPoolCallsWaitForASignIn(t *testing.T) {
 		report(t, "a call", called, target)
 		_, _ = io.WriteString(w, `{}`)
 	})
-	roles := &emulatorRoleGrants{until: map[[32]byte]time.Time{roleGrantID(key, token): time.Now().Add(time.Hour)}}
+	roles := &emulatorRoleGrants{grants: map[[32]byte]roleGrant{roleGrantID(key, token): {until: time.Now().Add(time.Hour)}}}
 	routes := &ServiceRoutes{external: map[string]bool{"cognito-idp": true}, emulator: emulator, roles: roles}
 	now := time.Now().UTC()
 	signature := sdkSignature{service: "cognito-idp", region: "us-east-1", date: now.Format("20060102"), headers: "content-type;host;x-amz-date;x-amz-security-token;x-amz-target"}

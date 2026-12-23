@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -86,6 +87,15 @@ func TestCompatLayerIsStable(t *testing.T) {
 		if len(names) != 1 || names[0] != want.path || content[want.path] != string(want.text) || len(want.text) == 0 {
 			t.Errorf("%s: %q", name, names)
 		}
+	}
+	// The layer with selected requests keeps the file that NODE_OPTIONS loads.
+	archive, err := CompatLayer(EgressLayer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, content := unpack(t, archive)
+	if !slices.Equal(names, []string{"nodejs/tenka-compat.cjs", "nodejs/tenka-egress.cjs"}) || content[names[0]] != string(nodeCompat)+"require(\"./tenka-egress.cjs\");\n" || content[names[1]] != string(nodeEgress) || len(nodeEgress) == 0 {
+		t.Errorf("%s: %q", EgressLayer, names)
 	}
 	if archive, err := CompatLayer("Tools"); archive != nil || err != nil {
 		t.Errorf("another layer: %d bytes, %v", len(archive), err)
