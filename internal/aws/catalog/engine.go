@@ -287,6 +287,9 @@ type Config struct {
 	// AppSyncLambda is the trusted native Lambda composition of AWS AppSync
 	// direct Lambda resolvers. nil refuses a query of an API with resolvers.
 	AppSyncLambda *AppSyncLambda
+	// AgentCore is the trusted native composition that runs the agent code of
+	// Amazon Bedrock AgentCore. nil deploys no code and refuses invocations.
+	AgentCore *AgentCoreRunner
 	// RTBResponder delivers one RTB Fabric bid request to the endpoint of a
 	// responder gateway and writes its answer. When it wrote nothing it returns
 	// the status and the reason: 408 when the responder missed the limit and 503
@@ -335,6 +338,7 @@ type Engine struct {
 	taData           *TrustedAdvisorData
 	taDigest         string
 	artifact         *ArtifactCatalog
+	agcRuns          sync.Map            // the *agcRun of every agent request running now
 	acHook           func(stage string)  // test seam: runs between an AppConfig read and its write transaction
 	ownedPrivateRDS  privateRDSLifecycle // installed only by trusted native composition
 	// reOnce guards the Resource Explorer inventory description derived from
@@ -972,7 +976,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
-		if spec.Model == "bedrock-agentcore-control" {
+		if spec.Model == "bedrock-agentcore-control" || spec.Model == agcDataModel {
 			if _, err := db.Exec(agcSchema); err != nil {
 				return nil, err
 			}

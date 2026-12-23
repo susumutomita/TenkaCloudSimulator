@@ -520,6 +520,10 @@
     "UntagResource",
     "UpdateGuardrail"
   ],
+  "bedrock-agentcore": [
+    "InvokeAgentRuntime",
+    "StopRuntimeSession"
+  ],
   "bedrock-agentcore-control": [
     "CreateAgentRuntime",
     "CreateAgentRuntimeEndpoint",

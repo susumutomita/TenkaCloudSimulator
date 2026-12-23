@@ -164,6 +164,37 @@ func ValidateCode(code []byte, handler string) (*zip.Reader, error) {
 	return z, nil
 }
 
+// WithModule returns the ZIP of guest code with one more file: a trusted
+// provider's module that holds handler, the function to run. Guest code cannot
+// take the module's place, because ValidateCode refuses a repeated name.
+func WithModule(code []byte, file string, source []byte, handler string) ([]byte, error) {
+	z, err := zip.NewReader(bytes.NewReader(code), int64(len(code)))
+	if err != nil {
+		return nil, errors.New("Invalid function ZIP")
+	}
+	var bundle bytes.Buffer
+	w := zip.NewWriter(&bundle)
+	for _, entry := range z.File {
+		if err := w.Copy(entry); err != nil {
+			return nil, err
+		}
+	}
+	f, err := w.CreateHeader(&zip.FileHeader{Name: file, Method: zip.Deflate})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := f.Write(source); err != nil {
+		return nil, err
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
+	if _, err := ValidateCode(bundle.Bytes(), handler); err != nil {
+		return nil, err
+	}
+	return bundle.Bytes(), nil
+}
+
 func New(ctx context.Context) (*Runtime, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

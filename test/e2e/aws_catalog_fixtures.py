@@ -23,6 +23,9 @@ A fixture whose service reads records that only the operator supplies carries
 them in "operator_file": the start-up flag and the synthetic content. Team A
 starts with that file and team B without it.
 
+A fixture with "own_team" runs in its own pair of binaries, because another
+fixture counts resources of the kind it keeps.
+
 A step with "control" instead of "op" posts its "args" to that operator-only
 simulator control, which supplies what AWS takes from people or hardware.
 A step with "put_zip" sends a ZIP archive of its "entries" by HTTP PUT to a
@@ -95,6 +98,14 @@ def check_rendered_email(rendered, expected):
     assert received == [tuple(part) for part in expected['parts']]
 
 
+def zip_archive(entries):
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, 'w') as target:
+        for entry, text in entries.items():
+            target.writestr(entry, text)
+    return archive.getvalue()
+
+
 def sign_request(text):
     """A certificate for a PEM request and the new self-signed root that issued it."""
     from cryptography import x509
@@ -121,7 +132,8 @@ def zip_archive(entries):
 
 
 def run_steps(team, fixture, steps, saved, called, token=None):
-    primary = team.client(fixture['client'], token)
+    # A first invocation of an agent waits for the start of the shared interpreter.
+    primary = team.client(fixture['client'], token, config=Config(read_timeout=120) if fixture['client'] == 'bedrock-agentcore' else None)
     clients = {fixture['client']: primary}
     if fixture.get('inject_host_prefix') is False:
         # Official host prefixes (for example MWAA "api.") cannot address loopback.
@@ -257,7 +269,7 @@ def main(selected=None):
                 path = Path(directory) / 'data.json'
                 path.write_text(json.dumps(data['operator_file']['content']))
                 run_group([fixture], (data['operator_file']['flag'], str(path)))
-        elif creates_org or holds_task:
+        elif creates_org or holds_task or data.get('own_team'):
             run_group([fixture])
         else:
             shared.append(fixture)
@@ -425,6 +437,8 @@ def run_group(fixtures, owner_flags=()):
                     # The runtime client cannot build a bot: the hook builds one with the models client.
                     from lex_conversation import fixture_values
                     saved.update(fixture_values(a))
+                if model == 'bedrock-agentcore':
+                    saved['package'] = zip_archive(fixture['package'])
                 if model == 'rds-data':
                     # The Data API secret is generated per run; no password sits in the fixture.
                     saved['secret_string'] = json.dumps({'username': 'admin', 'password': secrets.token_urlsafe(16)})

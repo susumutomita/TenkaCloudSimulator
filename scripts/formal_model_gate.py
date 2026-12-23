@@ -11375,7 +11375,11 @@ REQUIRED_MUTANTS['AgentCoreRuntimeLifecycle'] = {
     'SettleWithoutServingTarget',
 }
 REQUIRED_SOURCE_SCOPES['AgentCoreRuntimeLifecycle'] = {
+    'internal/aws/agentcore_run.go',
+    'internal/aws/agentcore_adapter.py',
     'internal/aws/catalog/agentcore_runtime.go',
+    'internal/aws/catalog/agentcore_sessions.go',
+    'internal/aws/catalog/agentcore_sessions_test.go',
     'internal/aws/catalog/agentcore_tags.go',
     'internal/aws/catalog/agentcore_test.go',
     'internal/aws/catalog/agentcore_boundaries_test.go',
@@ -11384,7 +11388,9 @@ REQUIRED_SOURCE_SCOPES['AgentCoreRuntimeLifecycle'] = {
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/models/bedrock-agentcore-control.json',
+    'internal/aws/catalog/models/bedrock-agentcore.json',
     'test/e2e/catalog_fixtures/bedrock-agentcore-control.json',
+    'test/e2e/catalog_fixtures/bedrock-agentcore.json',
     'test/e2e/agentcore_runtimes.py',
     'formal/AgentCoreRuntimeLifecycle.tla',
     'formal/AgentCoreRuntimeLifecycle.cfg',

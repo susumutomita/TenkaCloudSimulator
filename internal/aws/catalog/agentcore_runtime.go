@@ -16,8 +16,9 @@ import (
 // Amazon Bedrock AgentCore Runtime control plane: agent runtimes, their
 // immutable versions, runtime endpoints and the workload identity AgentCore
 // creates for each runtime. The simulator stores the configuration and runs
-// the documented lifecycle; it pulls no container image, fetches no code and
-// runs no agent, so no runtime session ever exists.
+// the documented lifecycle; it pulls no container image. A version with a
+// Python ZIP package keeps its code here, and agentcore_sessions.go runs it.
+//
 // Documented quotas ("Quotas for Amazon Bedrock AgentCore"): agents per
 // account, versions per agent and endpoints per agent. Tests lower them.
 var (
@@ -48,7 +49,18 @@ CREATE TABLE IF NOT EXISTS aws_agentcore_endpoints(
 CREATE TABLE IF NOT EXISTS aws_agentcore_tokens(
  region TEXT NOT NULL, operation TEXT NOT NULL, token TEXT NOT NULL,
  fingerprint TEXT NOT NULL, response TEXT NOT NULL, created_ms INTEGER NOT NULL,
- PRIMARY KEY(region, operation, token));`
+ PRIMARY KEY(region, operation, token));
+CREATE TABLE IF NOT EXISTS aws_agentcore_code(
+ region TEXT NOT NULL, runtime TEXT NOT NULL, version INTEGER NOT NULL,
+ bundle BLOB, problem TEXT NOT NULL CHECK((bundle IS NULL) = (problem <> '')),
+ PRIMARY KEY(region, runtime, version),
+ FOREIGN KEY(region, runtime, version) REFERENCES aws_agentcore_versions(region, runtime, version) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS aws_agentcore_sessions(
+ region TEXT NOT NULL, runtime TEXT NOT NULL, endpoint TEXT NOT NULL, id TEXT NOT NULL,
+ version INTEGER NOT NULL, generation TEXT NOT NULL UNIQUE, idle_ms INTEGER NOT NULL,
+ until_ms INTEGER NOT NULL, ends_ms INTEGER NOT NULL CHECK(until_ms <= ends_ms),
+ PRIMARY KEY(region, runtime, endpoint, id),
+ FOREIGN KEY(region, runtime, endpoint) REFERENCES aws_agentcore_endpoints(region, runtime, name) ON DELETE CASCADE);`
 
 const (
 	agcSettle    = 2 * time.Second // the simulator's time for every CREATING and UPDATING state
@@ -268,6 +280,10 @@ func (q *request) agcCreateRuntime() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	bundle, problem, err := q.agcDeployCode(config)
+	if err != nil {
+		return nil, err
+	}
 	identity := q.agcIdentityARN(id)
 	now := q.now().UnixMilli()
 	var out map[string]any
@@ -303,6 +319,9 @@ func (q *request) agcCreateRuntime() (map[string]any, error) {
 		}
 		if _, err := tx.Exec("INSERT INTO aws_agentcore_versions(region,runtime,version,config,pending,changed_ms) VALUES(?,?,1,?,'CREATING',?)",
 			q.region, id, string(configText), now); err != nil {
+			return err
+		}
+		if err := q.agcStoreCode(tx, id, 1, bundle, problem); err != nil {
 			return err
 		}
 		endpointID, err := newID("alnum:10", "")
@@ -438,6 +457,10 @@ func (q *request) agcUpdateRuntime() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	bundle, problem, err := q.agcDeployCode(config)
+	if err != nil {
+		return nil, err
+	}
 	now := q.now().UnixMilli()
 	var out map[string]any
 	err = q.commit(func(tx *sql.Tx) error {
@@ -464,6 +487,9 @@ func (q *request) agcUpdateRuntime() (map[string]any, error) {
 		configText, _ := json.Marshal(config)
 		if _, err := tx.Exec("INSERT INTO aws_agentcore_versions(region,runtime,version,config,pending,changed_ms) VALUES(?,?,?,?,'UPDATING',?)",
 			q.region, id, next, string(configText), now); err != nil {
+			return err
+		}
+		if err := q.agcStoreCode(tx, id, next, bundle, problem); err != nil {
 			return err
 		}
 		if err := exactlyOne(tx.Exec("UPDATE aws_agentcore_runtimes SET latest=? WHERE region=? AND id=? AND latest=?", next, q.region, id, r.latest)); err != nil {
@@ -726,7 +752,17 @@ func (q *request) agcGetEndpoint() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return q.agcEndpointDocument(runtime, e), nil
+	out := q.agcEndpointDocument(runtime, e)
+	if _, live := e.status(q.now()); live != nil {
+		reason, err := q.agcFailureReason(db, runtime, live.(int64))
+		if err != nil {
+			return nil, err
+		}
+		if reason != "" {
+			out["failureReason"] = reason
+		}
+	}
+	return out, nil
 }
 
 func (q *request) agcListEndpoints() (map[string]any, error) {

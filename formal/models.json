@@ -74867,9 +74867,13 @@
         "RefusedFrame",
         "LiveIsSettledTarget"
       ],
-      "limits": "The finite model checks that versions only grow within the quota, that DEFAULT follows the latest version, that endpoints point only at stored READY versions and serve their target once settled, that the workload identity lives exactly as long as the runtime, that deletion leaves no endpoint or version and that a refused request changes nothing. It abstracts runtime configuration, names and IDs, client tokens, tags, lists and paging, Regions and accounts, the dependent IAM checks, the 2-second clock, the HTTP wire, SQLite and the console, which the native Go tests, the boto3 fixture, the hand-run script and the console helper test exercise; no agent is run and no session exists. It does not prove that the implementation refines it.",
+      "limits": "The finite model checks that versions only grow within the quota, that DEFAULT follows the latest version, that endpoints point only at stored READY versions and serve their target once settled, that the workload identity lives exactly as long as the runtime, that deletion leaves no endpoint or version and that a refused request changes nothing. It abstracts runtime configuration, names and IDs, client tokens, tags, lists and paging, Regions and accounts, the dependent IAM checks, the 2-second clock, the HTTP wire, SQLite and the console, which the native Go tests, the boto3 fixture, the hand-run script and the console helper test exercise; runs of agents, their code and their sessions are outside the model. It does not prove that the implementation refines it.",
       "source_scope": [
+        "internal/aws/agentcore_run.go",
+        "internal/aws/agentcore_adapter.py",
         "internal/aws/catalog/agentcore_runtime.go",
+        "internal/aws/catalog/agentcore_sessions.go",
+        "internal/aws/catalog/agentcore_sessions_test.go",
         "internal/aws/catalog/agentcore_tags.go",
         "internal/aws/catalog/agentcore_test.go",
         "internal/aws/catalog/agentcore_boundaries_test.go",
@@ -74878,7 +74882,9 @@
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/bedrock-agentcore-control.json",
+        "internal/aws/catalog/models/bedrock-agentcore.json",
         "test/e2e/catalog_fixtures/bedrock-agentcore-control.json",
+        "test/e2e/catalog_fixtures/bedrock-agentcore.json",
         "test/e2e/agentcore_runtimes.py",
         "formal/AgentCoreRuntimeLifecycle.tla",
         "formal/AgentCoreRuntimeLifecycle.cfg"

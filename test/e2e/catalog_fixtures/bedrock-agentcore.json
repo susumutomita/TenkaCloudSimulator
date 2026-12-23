@@ -1,0 +1,37 @@
+{
+ "client": "bedrock-agentcore",
+ "own_team": true,
+ "package": {"main.py": "import boto3\nfrom bedrock_agentcore import BedrockAgentCoreApp\n\napp = BedrockAgentCoreApp()\nanswered = 0\n\n\n@app.entrypoint\nasync def invoke(payload, context):\n    global answered\n    answered += 1\n    if \"raise\" in payload:\n        raise ValueError(payload[\"raise\"])\n    notes = boto3.client(\"s3\").get_object(Bucket=\"fixture-agent\", Key=\"notes.txt\")[\"Body\"].read().decode()\n    return {\"prompt\": payload[\"prompt\"], \"notes\": notes, \"session\": context.session_id[:7], \"answered\": answered}\n\n\nif __name__ == \"__main__\":\n    app.run()\n"},
+ "steps": [
+  {"op": "invoke_agent_runtime", "args": {"agentRuntimeArn": "arn:aws:bedrock-agentcore:us-east-1:000000000000:runtime/missing-0123456789", "payload": "{}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"client": "iam", "op": "create_role", "args": {"RoleName": "fixture-agent", "AssumeRolePolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"sts:AssumeRole\",\"Principal\":{\"Service\":\"bedrock-agentcore.amazonaws.com\"}}]}"}},
+  {"client": "iam", "op": "put_role_policy", "args": {"RoleName": "fixture-agent", "PolicyName": "code", "PolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::fixture-agent/*\"}]}"}},
+  {"client": "s3", "op": "create_bucket", "args": {"Bucket": "fixture-agent"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "fixture-agent", "Key": "agent.zip", "Body": "${package}"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "fixture-agent", "Key": "notes.txt", "Body": "from S3"}},
+  {"client": "bedrock-agentcore-control", "op": "create_agent_runtime", "args": {"agentRuntimeName": "fixture_agent", "agentRuntimeArtifact": {"codeConfiguration": {"code": {"s3": {"bucket": "fixture-agent", "prefix": "agent.zip"}}, "runtime": "PYTHON_3_12", "entryPoint": ["main.py"]}}, "roleArn": "arn:aws:iam::000000000000:role/fixture-agent", "networkConfiguration": {"networkMode": "PUBLIC"}}, "save": {"runtime": "agentRuntimeId", "runtimeArn": "agentRuntimeArn"}},
+  {"client": "bedrock-agentcore-control", "op": "get_agent_runtime_endpoint", "args": {"agentRuntimeId": "${runtime}", "endpointName": "DEFAULT"}, "until": {"status": "READY"}},
+  {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-agent", "Key": "agent.zip"}},
+  {"op": "invoke_agent_runtime", "args": {"agentRuntimeArn": "${runtimeArn}", "runtimeSessionId": "fixture-session-0000000000000000000", "payload": "{\"prompt\": \"hello\"}", "contentType": "application/json"}, "expect": {"contentType": "application/json", "runtimeSessionId": "fixture-session-0000000000000000000", "statusCode": 200}, "expect_utf8_bytes": {"response": "{\"prompt\": \"hello\", \"notes\": \"from S3\", \"session\": \"fixture\", \"answered\": 1}"}},
+  {"op": "invoke_agent_runtime", "args": {"agentRuntimeArn": "${runtimeArn}", "runtimeSessionId": "fixture-session-0000000000000000000", "payload": "{\"prompt\": \"hello\"}"}, "expect_utf8_bytes": {"response": "{\"prompt\": \"hello\", \"notes\": \"from S3\", \"session\": \"fixture\", \"answered\": 1}"}},
+  {"op": "invoke_agent_runtime", "args": {"agentRuntimeArn": "${runtimeArn}", "runtimeSessionId": "fixture-session-0000000000000000000", "payload": "{\"raise\": \"refused\"}"}, "error": "RuntimeClientError", "status": 424},
+  {"op": "invoke_agent_runtime", "args": {"agentRuntimeArn": "${runtimeArn}", "runtimeSessionId": "fixture-session-0000000000000000000", "payload": "{}", "runtimeUserId": "user"}, "error": "ValidationException", "status": 400},
+  {"op": "stop_runtime_session", "args": {"agentRuntimeArn": "${runtimeArn}", "runtimeSessionId": "fixture-session-0000000000000000000", "qualifier": "DEFAULT"}, "expect": {"runtimeSessionId": "fixture-session-0000000000000000000", "statusCode": 200}},
+  {"op": "stop_runtime_session", "args": {"agentRuntimeArn": "${runtimeArn}", "runtimeSessionId": "fixture-session-0000000000000000000"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_sessions", "args": {"memoryId": "memory-0123456789", "actorId": "actor"}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [
+  {"op": "invoke_agent_runtime", "args": {"agentRuntimeArn": "arn:aws:bedrock-agentcore:us-east-1:000000000000:runtime/missing-0123456789", "payload": "{}"}, "error": "ResourceNotFoundException", "status": 404}
+ ],
+ "after_restart": [
+  {"op": "invoke_agent_runtime", "args": {"agentRuntimeArn": "${runtimeArn}", "runtimeSessionId": "fixture-session-0000000000000000000", "payload": "{\"prompt\": \"hello\"}"}, "expect_utf8_bytes": {"response": "{\"prompt\": \"hello\", \"notes\": \"from S3\", \"session\": \"fixture\", \"answered\": 1}"}}
+ ],
+ "cleanup": [
+  {"client": "bedrock-agentcore-control", "op": "delete_agent_runtime", "args": {"agentRuntimeId": "${runtime}"}},
+  {"op": "stop_runtime_session", "args": {"agentRuntimeArn": "${runtimeArn}", "runtimeSessionId": "fixture-session-0000000000000000000"}, "error": "ResourceNotFoundException", "status": 404},
+  {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-agent", "Key": "notes.txt"}},
+  {"client": "s3", "op": "delete_bucket", "args": {"Bucket": "fixture-agent"}},
+  {"client": "iam", "op": "delete_role_policy", "args": {"RoleName": "fixture-agent", "PolicyName": "code"}},
+  {"client": "iam", "op": "delete_role", "args": {"RoleName": "fixture-agent"}}
+ ]
+}
