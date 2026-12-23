@@ -19,7 +19,11 @@ type claimedUser struct{ pool, sub string }
 type userAttributes struct{ stored, unclaimed map[string]string }
 
 // suppliedClaim is an attribute that holds a claim, and what it held before.
-type suppliedClaim struct{ value, before string }
+// While a change of the claim runs or has failed, either value can be there.
+type suppliedClaim struct {
+	values []string
+	before string
+}
 
 // withoutClaims returns attributes as they were without the trigger's claims.
 // An attribute that somebody else has changed since then is not a claim.
@@ -28,7 +32,7 @@ func (f *FederatedSignIn) withoutClaims(pool string, attributes map[string]strin
 	defer f.mu.Unlock()
 	result := maps.Clone(attributes)
 	for name, claim := range f.claims[claimedUser{pool, attributes["sub"]}] {
-		if result[name] != claim.value {
+		if !slices.Contains(claim.values, result[name]) {
 			continue
 		}
 		if result[name] = claim.before; claim.before == "" {
@@ -61,7 +65,19 @@ func (f *FederatedSignIn) applyClaims(ctx context.Context, function string, call
 	}
 	wanted := maps.Clone(now.unclaimed)
 	maps.Copy(wanted, claims)
+	supplied, possible := map[string]suppliedClaim{}, map[string]suppliedClaim{}
+	for name, value := range now.stored {
+		if value != now.unclaimed[name] {
+			possible[name] = suppliedClaim{[]string{value}, now.unclaimed[name]}
+		}
+	}
+	for name, value := range claims {
+		supplied[name] = suppliedClaim{[]string{value}, now.unclaimed[name]}
+		possible[name] = suppliedClaim{append(possible[name].values, value), now.unclaimed[name]}
+	}
+	user := claimedUser{call.pool, own.Value}
 	if changed := difference(now.stored, wanted); len(changed) > 0 {
+		f.rememberClaims(user, possible)
 		err := f.change(ctx, call, own, func(ctx context.Context, pools ReservedPools, _ *poolUser) error {
 			return setAttributes(ctx, pools, call, changed, errUnacceptedClaim)
 		})
@@ -69,18 +85,16 @@ func (f *FederatedSignIn) applyClaims(ctx context.Context, function string, call
 			return err
 		}
 	}
-	supplied := map[string]suppliedClaim{}
-	for name, value := range claims {
-		supplied[name] = suppliedClaim{value, now.unclaimed[name]}
-	}
+	f.rememberClaims(user, supplied)
+	return nil
+}
+
+func (f *FederatedSignIn) rememberClaims(user claimedUser, claims map[string]suppliedClaim) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	user := claimedUser{call.pool, own.Value}
-	delete(f.claims, user)
-	if len(supplied) > 0 {
-		f.claims[user] = supplied
+	if delete(f.claims, user); len(claims) > 0 {
+		f.claims[user] = claims
 	}
-	return nil
 }
 
 // addedClaims reads the answer of a version 1 trigger. It accepts only what a

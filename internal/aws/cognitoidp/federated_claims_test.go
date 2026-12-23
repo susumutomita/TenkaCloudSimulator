@@ -92,6 +92,19 @@ func TestATokenTriggerGivesBackTheUsersOwnAttributes(t *testing.T) {
 	if got := d.users[libraryReader]["custom:branch"]; got != "east" {
 		t.Fatalf("a changed branch became %q", got)
 	}
+	// So does one with the value of a claim that is over.
+	for _, claims := range []string{`{"claimsToAddOrOverride":{"custom:branch":"north"}}`, overrides} {
+		d.grantsClaims(claims)
+		d.signedIn()
+	}
+	d.grantsClaims(`{}`)
+	for _, own := range []string{"north", "south"} {
+		d.users[libraryReader]["custom:branch"] = own
+		d.signedIn()
+		if got := d.users[libraryReader]["custom:branch"]; got != own {
+			t.Fatalf("the own branch %s became %q", own, got)
+		}
+	}
 }
 
 func TestAVersionedTokenTriggerIsTheSameFunction(t *testing.T) {
@@ -104,6 +117,34 @@ func TestAVersionedTokenTriggerIsTheSameFunction(t *testing.T) {
 		delete(d.users, libraryReader)
 		if d.signedIn(); d.users[libraryReader]["custom:branch"] != "north" {
 			t.Fatalf("user: %v", d.users[libraryReader])
+		}
+	}
+}
+
+// The pool takes the new values before it removes the ones that go.
+func TestClaimsOfAFailedChangeAreNotTheUsersOwn(t *testing.T) {
+	for _, failing := range []string{"AdminUpdateUserAttributes", "AdminDeleteUserAttributes"} {
+		d := openReadingDesk(t)
+		d.grantsClaims(`{"claimsToAddOrOverride":{"custom:branch":"north","custom:shelf":"7"}}`)
+		d.signedIn()
+		d.grantsClaims(`{"claimsToAddOrOverride":{"custom:branch":"south"}}`)
+		d.broken[failing] = OwnerFailure{"InternalErrorException", ""}
+		for range 2 {
+			if w := d.answer(d.begin(libraryQuery()), nil, mailbox("one@example.invalid")); w.Code == http.StatusOK || w.Code == http.StatusFound {
+				t.Fatalf("%s: status %d", failing, w.Code)
+			}
+		}
+		delete(d.broken, failing)
+		d.events = nil
+		d.grantsClaims(`{}`)
+		d.signedIn()
+		for _, event := range d.events {
+			if attributes := event["request"].(map[string]any)["userAttributes"].(map[string]any); attributes["custom:branch"] != nil || attributes["custom:shelf"] != nil {
+				t.Errorf("%s: %v got the attributes %v", failing, event["triggerSource"], attributes)
+			}
+		}
+		if user := d.users[libraryReader]; user["custom:branch"] != "" || user["custom:shelf"] != "" {
+			t.Errorf("%s: the claims stay: %v", failing, user)
 		}
 	}
 }
