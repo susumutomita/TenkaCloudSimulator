@@ -60,7 +60,7 @@ Amazon ECS のタスクとサービスは、既存のクラスターとタスク
 
 Amazon WorkSpaces Applications は、Elastic フリート、スタック、その関連付け、ユーザープールとスタックの割り当てをチームごとの SQLite にリージョン別に保存する。イメージもストリーミングインスタンスもないため、イメージを使うフリートは拒否し、フリートは常に STOPPED のまま（StartFleet と StopFleet は 501）、DescribeSessions は常に空を返す。メールを送らないため、ユーザーの作成は MessageAction SUPPRESS だけを受け付ける。[操作と制限](../aws-workspaces-applications.md)
 
-Amazon IVS のチャネルとストリームキーは、チームごとの SQLite の `aws_catalog_resources` に保存する。CreateChannel はチャネルとストリームキー 1 本を同じトランザクションで作成し、キーは 1 チャネル 1 本（公式クォータ）に制限する。参照中の録画設定や再生制限ポリシーの削除は ConflictException で拒否する。インジェスト・トランスコード・再生のサーバーを持たないため、ライブ配信は一度も発生しない。GetStream・StopStream・PutMetadata は ChannelNotBroadcasting を返し、インジェストエンドポイントと再生 URL は返さない。[チャネル・キーと制限](../aws-ivs.md)
+Amazon IVS のチャネルとストリームキーは、チームごとの SQLite の `aws_catalog_resources` に保存する。CreateChannel はチャネルとストリームキー 1 本を同じトランザクションで作成し、キーは 1 チャネル 1 本（公式クォータ）に制限する。参照中の録画設定や再生制限ポリシーの削除は ConflictException で拒否する。再生用公開鍵は P-384 の ECDSA 公開鍵だけを受け付け、指紋だけを保存する（リージョンごとに 3 個）。低遅延とリアルタイムの API は署名名とタグ操作のパスを共有するため、ARN の資源の種類でモデルを選ぶ。インジェスト・トランスコード・再生のサーバーを持たないため、ライブ配信は一度も発生しない。GetStream・StopStream・PutMetadata は ChannelNotBroadcasting を返し、インジェストエンドポイントと再生 URL は返さない。[チャネル・キーと制限](../aws-ivs.md)
 
 Amazon CloudSearch は、ドメインのテキスト索引フィールド（最大 8 個）とその配備済みコピー、文書（最大 1,024 件）をチームごとの SQLite に保存する。索引設定は IndexDocuments で配備されるまで保留され、文書の追加と検索は配備済みフィールドだけを対象とする。DocService と SearchService は、接続を受け付けた数値ループバックのソケットとリージョン・ドメイン・作成世代・用途を含むローカルパスで返し、削除・再作成されたドメインや別リージョン、用途違いのエンドポイントは拒否する。文書操作は `cloudsearch:document`、検索は `cloudsearch:search` を、ドメインの検索より前に評価する。text 以外のフィールド、構造化検索などの検索構文、XML バッチ、Suggest は 501 または明示エラーとする。[仕様](../aws-cloudsearch.md)
 
@@ -313,7 +313,7 @@ Lambda定義/ZIP/region/role/environment/revisionはAWS layerのprovider-owned S
 
 `internal/inference`はprovider中立の有界テキスト生成を持つ。cloud protocol、IAM、問題ID、採点を知らない。AWS layerのBedrock Runtimeが`bedrock:InvokeModel`を評価し、Anthropic Messages/Converseの本文を厳密に検証してから、operatorが対応付けたbackend model名だけを渡す。Ollama adapterは設定されたnumeric loopback `host:port`だけへproxy・redirect・名前解決なしで接続し、同時実行・期限・入出力サイズを制限する。無効・未対応付け・停止中のbackendは明示エラーで、別backendや合成応答へ切り替えない。promptと応答はSQLite・logへ保存しない。Apple Foundation Modelsは任意の別ビルドSwift helper（Apple silicon/macOS 27+）をoperatorが絶対pathで指定した場合だけ使用する。標準Go buildはhelper/Swiftに依存しない。availability失敗やtoken上限で終了を確認できない応答は明示エラーとする。[範囲](../bedrock-runtime.md)。Bedrock の ListFoundationModels は認可後に設定済みの `local.<name>` の ID とリクエストリージョンの ARN を返す。GetFoundationModel は個別の ARN に対して認可する。モデルの一覧と詳細は SDK、Console、Scalar で共有し、モデルの存在確認や推論のためにバックエンドへ接続しない。
 
-Consoleは公式Cloudscape/Reactを開発時にbundleし、fonts/assets/licensesを埋め込む。独自模倣CSSではない。UI/SDK/Scalarはいずれも実HTTPを通り同一SQLite状態を使う。実行時Node/npm、CDN、クラウドproxy不要。UIは実AWS全機能と同一ではない。[比較](../console.md)。
+Consoleは公式Cloudscape/Reactを開発時にbundleし、fonts/assets/licensesを埋め込む。独自模倣CSSではない。UI/SDK/Scalarはいずれも実HTTPを通り同一SQLite状態を使う。AWSのREST形式の参照は、署名のない要求の宛先を決める`X-Simulator-Service`と、同じパスの操作を分ける固定の問い合わせ値を、必須の既定値として埋める。実行時Node/npm、CDN、クラウドproxy不要。UIは実AWS全機能と同一ではない。[比較](../console.md)。
 
 [API Gateway REST のステージ画面](../apigateway.md#console-and-evidence)は、選択中ステージに保存されたデプロイメント ID だけを既存の `GetDeployment` で読み、説明と作成日時を表示する。ステージとデプロイメントは選択リージョンと演習 ID で別々に既存の IAM 判定を通す。後者を読み取れなくても元のステージと呼び出し操作は残り、古い画面の応答を表示しない。デプロイメントの変更、履歴、実行経路は追加しない。
 

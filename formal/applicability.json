@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "60089c2c63cc0fe00750d6407d648edb1afef975",
+  "base_sha": "600b64f132211c935f38a821945257d9ed9aa314",
   "changes": [
     {
       "path": "docs/aws-swf.md",
@@ -11,7 +11,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "4c6df129d2161bceee17e0a3e5acfbb38c80b29ce29c5265f2c90887a8609119",
+      "sha256": "735ed824ae71d9c1dba9f73ea5112621d17cf70cd4b1fa7edff325b061f7e726",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new test file to the SWF model. No property or bound changes.",
       "models": []
@@ -60,7 +60,7 @@
     },
     {
       "path": "internal/aws/catalog/swf_settle_test.go",
-      "sha256": "fa34a47ee59a8fde5145a54be81e07c77d1197ea81ad2a4f436cfe0653222349",
+      "sha256": "54c3c811a88deebec9ae7db227e26e7a7875d346cc79b93a1115415e141ca774",
       "disposition": "modeled",
       "reason": "New: many deadlines in time order, each activity limit at its own moment, the number of statements per deadline and the use of the indexes.",
       "models": [
@@ -81,7 +81,7 @@
     },
     {
       "path": "internal/aws/catalog/swf_state.go",
-      "sha256": "94ba797763516521ed0fa30f5672e88aa531b65f1fcdac426c789a2439351183",
+      "sha256": "09251708127f2c612fe65d2f78b109cf20548c461ec96ffa4fb46890b5aefb78",
       "disposition": "modeled",
       "reason": "Settle keeps the tasks and timers of an execution in memory and updates them with each change, in the same order and transaction as before.",
       "models": [
@@ -102,7 +102,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "afc058f631e32bf8cf1ecfaafeafc7a0a9f72a4c76998d836bb73b4427c558cc",
+      "sha256": "01607583ab3f3529068507c2e23df93b24f34819d998d55f3fb2f4807f33b234",
       "disposition": "formal-infrastructure",
       "reason": "Requires the new test file in the SWF model.",
       "models": []
