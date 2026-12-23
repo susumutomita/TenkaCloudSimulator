@@ -62,6 +62,7 @@ type scope struct {
 	tables     int  // the first tables of FROM
 	items      bool // SELECT aliases, which hide columns
 	aggregates bool
+	argument   bool // of an aggregate function, which reads rows
 }
 
 // analyze resolves the names of a statement and checks its types.
@@ -229,7 +230,10 @@ func (p *plan) resolve(n *node, sc scope) error {
 		if !sc.aggregates {
 			return p.fail(n, "Aggregate function %s not allowed in %s", strings.TrimSuffix(n.op, "(*)"), sc.clause)
 		}
-		sc = scope{clause: "an aggregate function", tables: sc.tables}
+		if sc.tables == 0 {
+			return p.fail(n, "The simulator does not support an aggregate function in a query without a FROM clause")
+		}
+		sc = scope{clause: "an aggregate function", tables: sc.tables, items: sc.items, argument: true}
 	}
 	for _, arg := range n.args {
 		if err := p.resolve(arg, sc); err != nil {
@@ -252,8 +256,16 @@ func (p *plan) lookup(n *node, sc scope) error {
 			}
 			found = i
 		}
-		if found >= 0 {
+		if found >= 0 && !sc.argument {
 			n.op, n.index, n.kind = "item", found, p.s.items[found].expr.kind
+			return nil
+		}
+		if found >= 0 {
+			expr := p.s.items[found].expr
+			if expr.op != "column" {
+				return p.fail(n, "The simulator does not support the SELECT alias %s inside an aggregate function; to read a column of this name, write its table before it", clip(name))
+			}
+			n.op, n.kind, n.slot, n.index = expr.op, expr.kind, expr.slot, expr.index
 			return nil
 		}
 	}

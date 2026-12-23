@@ -54,9 +54,11 @@ The [query syntax](https://docs.cloud.google.com/bigquery/docs/reference/standar
 - `COUNT(*)`, `COUNT`, `SUM` and `AVG` (with `DISTINCT` too), `MIN` and `MAX`.
 - Number, string, `TRUE`, `FALSE`, `NULL`, `DATE '…'` and `TIMESTAMP '…'` literals and all three kinds of comments. A string literal beside a `DATE` or `TIMESTAMP` becomes one.
 
+Without `FROM`, a query has only a `SELECT` list without aggregate functions, and `LIMIT`. A `SELECT` alias hides a column of the same name in `HAVING` and `ORDER BY`. There the argument of an aggregate function can name an alias only if it stands for a column: after `SUM(price) AS price`, `HAVING SUM(price) > 10` is refused, and `HAVING SUM(orders.price) > 10` reads the column.
+
 Everything else is refused with the reason `invalidQuery` and its position: `SELECT DISTINCT`, subqueries, `WITH`, `UNION`, window functions, other functions, `CAST`, `CASE`, date arithmetic, other joins, query parameters, wildcard tables, `INFORMATION_SCHEMA`, scripts, DML and DDL. Legacy SQL is the default of the API, so a request sets `useLegacySql` to `false`, or the query begins with `#standardSQL`.
 
-A query runs before the reply, so a stored job is always `DONE`. `jobs.insert` returns a refused query as a job with `status.errorResult`; `jobs.query` and `jobs.getQueryResults` return its error. `jobs.get` and `jobs.getQueryResults` without `location` find only jobs in `US` and `EU`. `timeoutMs`, `requestId`, `useQueryCache` and `jobCreationMode` are accepted without effect: nothing waits, `cacheHit` is always `false`, and every query makes a job.
+A query runs before the reply, so a stored job is always `DONE`. `jobs.insert` returns a refused query as a job with `status.errorResult`; `jobs.query` and `jobs.getQueryResults` return its error. `jobs.get` and `jobs.getQueryResults` without `location` find only jobs in `US` and `EU`. `timeoutMs`, `requestId`, `useQueryCache` and `jobCreationMode` are accepted without effect: the reply always waits for the end of the query, `cacheHit` is always `false`, and every result has a job.
 
 `totalBytesProcessed` is what the simulator counted: the logical size of the columns that the query names, over all rows of its tables. It ignores the minimum charges and the storage format of BigQuery. A dry run returns the same number without a job. Slots and billed bytes are absent.
 
@@ -72,7 +74,7 @@ A query runs before the reply, so a stored job is always `DONE`. `jobs.insert` r
 | Result | 10,000 rows and 1 MiB |
 | Stored jobs with their results | The newest 50 |
 
-Queries take turns, one at a time. A query over a limit fails with `resourcesExceeded`, `responseTooLarge` or `timeout`.
+Queries take turns, one at a time. A query that has no turn within 10 seconds, or that runs or waits when the simulator stops, returns `503 backendError` and leaves no job. A query over a limit fails with `resourcesExceeded`, `responseTooLarge` or `timeout`.
 
 ## What is refused
 

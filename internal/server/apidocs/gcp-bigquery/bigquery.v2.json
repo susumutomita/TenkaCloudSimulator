@@ -1610,7 +1610,7 @@
           "timeoutMs": {
             "type": "integer",
             "minimum": 0,
-            "description": "Accepted. The reply waits for the query, at most 10 seconds."
+            "description": "Accepted without effect. The reply waits for the query: at most 10 seconds for its turn, or the reply is 503 backendError and there is no job, and at most 10 seconds while it runs."
           },
           "requestId": {
             "type": "string",

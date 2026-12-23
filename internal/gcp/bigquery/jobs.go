@@ -15,10 +15,14 @@ import (
 )
 
 const (
-	maxJobs    = 50      // stored jobs of the project; the oldest is removed first
-	maxScan    = 8 << 20 // stored rows that one query reads
+	maxJobs = 50      // stored jobs of the project; the oldest is removed first
+	maxScan = 8 << 20 // stored rows that one query reads
+	// The server ends a reply after 30 seconds, which must cover both.
+	turnLimit  = 10 * time.Second
 	queryLimit = 10 * time.Second
 )
+
+var errStopping = &apiError{503, "backendError", "The simulator is stopping. The query has no job."}
 
 // job is a finished query job. The simulator runs a query before it replies,
 // so there is no stored job in another state.
@@ -204,22 +208,30 @@ func (e *Engine) run(ctx context.Context, j *job) error {
 	if err != nil {
 		return err
 	}
+	// A query ends without a job when its caller goes or the process stops.
+	running, end := context.WithCancelCause(ctx)
+	defer end(nil)
+	defer context.AfterFunc(e.config.Stop, func() { end(errStopping) })()
 	// Queries run one at a time, which bounds the memory that they use.
+	wait := time.NewTimer(e.wait)
+	defer wait.Stop()
 	select {
 	case e.turn <- struct{}{}:
 		defer func() { <-e.turn }()
-	case <-ctx.Done():
-		return ctx.Err()
+	case <-wait.C:
+		return &apiError{503, "backendError", "The simulator runs one query at a time, and this one had no turn within 10 seconds. It has no job. Try again."}
+	case <-running.Done():
+		return context.Cause(running)
 	}
 	j.Created = e.now()
-	limited, cancel := context.WithTimeout(ctx, queryLimit)
+	limited, cancel := context.WithTimeout(running, queryLimit)
 	defer cancel()
 	err = e.query(limited, j)
-	if ctx.Err() != nil {
-		return ctx.Err() // The caller has gone, and nothing is stored.
+	if running.Err() != nil {
+		return context.Cause(running)
 	}
 	var refusal *apiError
-	if err != nil && limited.Err() != nil {
+	if err != nil && limited.Err() == context.DeadlineExceeded {
 		refusal = &apiError{400, "timeout", "Job timed out: the simulator stops a query after 10 seconds."}
 	} else if err != nil && !errors.As(err, &refusal) {
 		return err

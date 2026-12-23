@@ -12,7 +12,7 @@ import (
 // newGCPBigQuery serves BigQuery for the configured project and owner in US,
 // EU and the simulated regions; BigQuery has no location "global".
 func newGCPBigQuery(db *sql.DB, cfg CloudStorageConfig) (*bigquery.Engine, error) {
-	return bigquery.New(db, bigquery.Config{Project: cfg.GCPProject, Owner: cfg.GCPOwner, Regions: gcpLocations[1:],
+	return bigquery.New(db, bigquery.Config{Project: cfg.GCPProject, Owner: cfg.GCPOwner, Regions: gcpLocations[1:], Stop: cfg.Stop,
 		Subject: func(ctx context.Context) (string, bool) {
 			actor, ok := provider.ActorFromContext(ctx)
 			return actor.ExerciseIdentity, ok

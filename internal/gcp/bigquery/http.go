@@ -44,6 +44,7 @@ type Config struct {
 	Regions        []string // the regional locations beside US and EU
 	Subject        func(context.Context) (string, bool)
 	Now            func() time.Time
+	Stop           context.Context // is done when the process begins to stop; nil never is
 }
 
 // Engine serves the API.
@@ -51,6 +52,7 @@ type Engine struct {
 	db     *sql.DB
 	config Config
 	turn   chan struct{} // held by the one query that runs
+	wait   time.Duration // the longest wait for the turn
 }
 
 // object is a JSON object of a reply.
@@ -91,8 +93,11 @@ func New(db *sql.DB, config Config) (*Engine, error) {
 	if config.Now == nil {
 		config.Now = time.Now
 	}
+	if config.Stop == nil {
+		config.Stop = context.Background()
+	}
 	_, err := db.Exec(schemaSQL)
-	return &Engine{db: db, config: config, turn: make(chan struct{}, 1)}, err
+	return &Engine{db: db, config: config, turn: make(chan struct{}, 1), wait: turnLimit}, err
 }
 
 // request is an authorized request to a served method.

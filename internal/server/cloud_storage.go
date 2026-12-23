@@ -36,6 +36,7 @@ type CloudStorageConfig struct {
 	GCPOwner              string
 	AzureAccount          string
 	AzureOwner            string
+	Stop                  context.Context // is done when the process begins to stop; nil never is
 }
 
 func DefaultCloudStorageConfig() CloudStorageConfig {

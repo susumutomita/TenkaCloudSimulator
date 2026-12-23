@@ -7,52 +7,68 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-func TestQueriesReadStoredTables(t *testing.T) {
+type service struct {
+	*Engine
+	t       *testing.T
+	subject string
+}
+
+// start serves an empty database.
+func start(t *testing.T) *service {
 	store, err := core.New(filepath.Join(t.TempDir(), "state.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
-	subject := "owner"
-	engine, err := New(store.Database(), Config{Project: "tenkacloud-local", Owner: "owner", Regions: []string{"us-central1"},
-		Subject: func(context.Context) (string, bool) { return subject, true }})
+	t.Cleanup(func() { store.Close() })
+	s := &service{t: t, subject: "owner"}
+	s.Engine, err = New(store.Database(), Config{Project: "tenkacloud-local", Owner: "owner", Regions: []string{"us-central1"},
+		Subject: func(context.Context) (string, bool) { return s.subject, true }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// call checks the status and that the reply, as compact JSON with sorted members, holds the parts.
-	call := func(method, path, body string, code int, parts ...string) {
-		t.Helper()
-		r := httptest.NewRequest(method, "/bigquery/v2/projects/tenkacloud-local/"+path, strings.NewReader(body))
-		r.Header.Set("Content-Type", "application/json")
-		w := httptest.NewRecorder()
-		engine.ServeHTTP(w, r)
-		if w.Code != code {
-			t.Fatalf("%s %s %s: %d %s", method, path, body, w.Code, w.Body)
-		}
-		for _, part := range parts {
-			if !strings.Contains(w.Body.String(), part) {
-				t.Fatalf("%s %s %s: no %s in %s", method, path, body, part, w.Body)
-			}
-		}
-	}
-	query := func(sql string, code int, parts ...string) {
-		t.Helper()
-		text, _ := json.Marshal(sql)
-		call("POST", "queries", `{"useLegacySql":false,"defaultDataset":{"datasetId":"shop"},"query":`+string(text)+`}`, code, parts...)
-	}
-	cells := func(values ...string) string { // one row; "" is NULL
-		for i, v := range values {
-			if values[i] = `{"v":"` + v + `"}`; v == "" {
-				values[i] = `{"v":null}`
-			}
-		}
-		return `{"f":[` + strings.Join(values, ",") + `]}`
-	}
+	return s
+}
 
+// call checks the status and that the reply, as compact JSON with sorted members, holds the parts.
+func (s *service) call(method, path, body string, code int, parts ...string) {
+	s.t.Helper()
+	r := httptest.NewRequest(method, "/bigquery/v2/projects/tenkacloud-local/"+path, strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, r)
+	if w.Code != code {
+		s.t.Fatalf("%s %s %s: %d %s", method, path, body, w.Code, w.Body)
+	}
+	for _, part := range parts {
+		if !strings.Contains(w.Body.String(), part) {
+			s.t.Fatalf("%s %s %s: no %s in %s", method, path, body, part, w.Body)
+		}
+	}
+}
+
+func (s *service) query(sql string, code int, parts ...string) {
+	s.t.Helper()
+	text, _ := json.Marshal(sql)
+	s.call("POST", "queries", `{"useLegacySql":false,"defaultDataset":{"datasetId":"shop"},"query":`+string(text)+`}`, code, parts...)
+}
+
+func cells(values ...string) string { // one row; "" is NULL
+	for i, v := range values {
+		if values[i] = `{"v":"` + v + `"}`; v == "" {
+			values[i] = `{"v":null}`
+		}
+	}
+	return `{"f":[` + strings.Join(values, ",") + `]}`
+}
+
+func TestQueriesReadStoredTables(t *testing.T) {
+	s := start(t)
+	call, query := s.call, s.query
 	call("POST", "datasets", `{"datasetReference":{"datasetId":"shop"},"labels":{"team":"red"}}`, 200, `"location":"US"`)
 	call("POST", "datasets/shop/tables", `{"tableReference":{"tableId":"orders"},"schema":{"fields":[{"name":"id","type":"INT64","mode":"REQUIRED"},
 		{"name":"user","type":"STRING"},{"name":"price","type":"FLOAT64"},{"name":"day","type":"DATE"},{"name":"at","type":"TIMESTAMP"}]}}`, 200, `"type":"INTEGER"`)
@@ -90,9 +106,49 @@ func TestQueriesReadStoredTables(t *testing.T) {
 	call("GET", "jobs?maxResults=2&projection=full", "", 200, `"jobId":"wrong"`, `"jobId":"mine"`, `"nextPageToken"`)
 
 	call("DELETE", "datasets/shop", "", 400, `"reason":"resourceInUse"`)
-	subject = "player"
+	s.subject = "player"
 	call("GET", "datasets/shop/tables/orders/data", "", 403, `"reason":"accessDenied"`, "bigquery.tables.getData")
-	subject = "owner"
+	s.subject = "owner"
 	call("DELETE", "datasets/shop?deleteContents=true", "", 204)
 	call("GET", "datasets", "", 200, `{"kind":"bigquery#datasetList"}`)
+}
+
+// In HAVING and ORDER BY a SELECT alias overrides a column of the same name.
+func TestAliasInAggregateArgument(t *testing.T) {
+	s := start(t)
+	s.call("POST", "datasets", `{"datasetReference":{"datasetId":"shop"}}`, 200)
+	s.call("POST", "datasets/shop/tables", `{"tableReference":{"tableId":"orders"},"schema":{"fields":[{"name":"user","type":"STRING"},{"name":"price","type":"INT64"}]}}`, 200)
+	s.call("POST", "datasets/shop/tables/orders/insertAll", `{"rows":[{"json":{"user":"ann","price":2}},{"json":{"user":"ann","price":10}},{"json":{"user":"bob","price":3}}]}`, 200)
+	const refused = "does not support the SELECT alias price inside an aggregate function"
+	s.query("SELECT -price AS price FROM shop.orders WHERE price IS NOT NULL GROUP BY price HAVING SUM(price) > 0", 400, refused, "at [1:91]")
+	s.query("SELECT user, SUM(price) AS price FROM orders GROUP BY user HAVING SUM(price) > 10", 400, refused)
+	s.query("SELECT user, SUM(price) AS price FROM orders GROUP BY user ORDER BY MAX(1 + price)", 400, refused)
+	s.query("SELECT user, SUM(price) AS price FROM orders GROUP BY user HAVING SUM(orders.price) > 10", 200, `"rows":[`+cells("ann", "12")+`]`)
+	s.query("SELECT price FROM orders GROUP BY price HAVING SUM(price) > 2 ORDER BY SUM(price) DESC", 200, `"rows":[`+cells("10")+","+cells("3")+`]`)
+	s.query("SELECT user AS price FROM orders GROUP BY user HAVING MAX(price) = 'bob'", 200, `"rows":[`+cells("bob")+`]`)
+	s.query("SELECT COUNT(*)", 400, "without a FROM clause at [1:8]")
+	s.query("SELECT 1 ORDER BY 1", 400, "at [1:10]")
+}
+
+func TestWaitForTurnEnds(t *testing.T) {
+	s := start(t)
+	s.wait = time.Millisecond
+	s.turn <- struct{}{} // Another query runs.
+	s.query("SELECT 1", 503, `"reason":"backendError"`)
+	<-s.turn
+	s.call("GET", "jobs", "", 200, `{"kind":"bigquery#jobList"}`)
+	s.query("SELECT 1", 200, cells("1"))
+}
+
+func TestStopEndsRunningQuery(t *testing.T) {
+	s := start(t)
+	s.call("POST", "datasets", `{"datasetReference":{"datasetId":"shop"}}`, 200)
+	s.call("POST", "datasets/shop/tables", `{"tableReference":{"tableId":"numbers"},"schema":{"fields":[{"name":"n","type":"INT64"}]}}`, 200)
+	s.call("POST", "datasets/shop/tables/numbers/insertAll", `{"rows":[`+strings.Repeat(`{"json":{"n":1}},`, 1999)+`{"json":{"n":1}}]}`, 200)
+	var stop context.CancelFunc
+	s.config.Stop, stop = context.WithCancel(context.Background())
+	defer stop()
+	s.config.Now = func() time.Time { stop(); return time.Now() } // A query reads the time once it has its turn.
+	s.query("SELECT COUNT(*) FROM numbers AS a JOIN numbers AS b ON a.n + b.n < 0", 503, `"reason":"backendError"`, "is stopping")
+	s.call("GET", "jobs", "", 200, `{"kind":"bigquery#jobList"}`)
 }

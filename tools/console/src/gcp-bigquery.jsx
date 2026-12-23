@@ -29,20 +29,23 @@ export default function GCPBigQueryView({request, capability}) {
   const api = useMemo(() => bigQuery(request, capability), [request, capability]);
   const [datasets, setDatasets] = useState([]), [dataset, setDataset] = useState(''), [tables, setTables] = useState([]), [table, setTable] = useState(null);
   const [query, setQuery] = useState('SELECT 1 AS number'), [result, setResult] = useState(null);
-  const [busy, setBusy] = useState(''), [error, setError] = useState('');
-  const pending = useRef(null);
+  const [busy, setBusy] = useState({}), [error, setError] = useState({});
+  const pending = useRef({});
 
-  // One action runs at a time; a newer one replaces it, and its late result is dropped.
+  // The explorer and the query each run one action at a time; a newer one of
+  // the same kind replaces it, and its late result is dropped.
   async function perform(kind, action) {
-    pending.current?.abort();
-    const handle = new AbortController(); pending.current = handle;
-    setBusy(kind); setError('');
+    pending.current[kind]?.abort();
+    const handle = new AbortController(); pending.current[kind] = handle;
+    const latest = () => pending.current[kind] === handle;
+    const mark = (set, value) => set(all => ({...all, [kind]: value}));
+    mark(setBusy, true); mark(setError, '');
     try {
       const show = await action(handle.signal);
-      if (pending.current === handle) show();
+      if (latest()) show();
     } catch (cause) {
-      if (pending.current === handle) setError(cause.message);
-    } finally { if (pending.current === handle) setBusy(''); }
+      if (latest()) mark(setError, cause.message);
+    } finally { if (latest()) mark(setBusy, false); }
   }
   const browse = wanted => perform('explorer', async signal => {
     const found = await api.datasets(signal);
@@ -59,14 +62,17 @@ export default function GCPBigQueryView({request, capability}) {
     const found = await api.query(query, signal);
     return () => setResult(found);
   });
-  useEffect(() => { browse(''); return () => { pending.current?.abort(); pending.current = null; }; }, [api]);
+  useEffect(() => {
+    setBusy({}); setError({}); browse('');
+    return () => { Object.values(pending.current).forEach(handle => handle.abort()); pending.current = {}; };
+  }, [api]);
   useEffect(() => { shell?.setProject(capability.project); }, [shell, capability.project]);
 
   return <ContentLayout header={<Header variant="h1" actions={<Link href={capability.reference}>{t('API reference', 'API リファレンス')}</Link>}
     description={t('Queries run a subset of GoogleSQL SELECT over the tables stored in this simulator. Create datasets, tables and rows with the API.', 'このシミュレーターに保存されたテーブルに対し、GoogleSQL の SELECT の一部を実行します。データセット、テーブル、行は API で作成します。')}>BigQuery</Header>}>
     <SpaceBetween size="l">
-      {error && <Alert type="error" header={t('The request failed', 'リクエストが失敗しました')}>{error}</Alert>}
-      <Container header={<Header variant="h2" actions={<Button variant="primary" loading={busy === 'query'} disabled={!query.trim()} onClick={run}>{t('Run', '実行')}</Button>}>{t('Query editor', 'クエリ エディタ')}</Header>}>
+      {['query', 'explorer'].filter(kind => error[kind]).map(kind => <Alert key={kind} type="error" header={t('The request failed', 'リクエストが失敗しました')}>{error[kind]}</Alert>)}
+      <Container header={<Header variant="h2" actions={<Button variant="primary" loading={busy.query} disabled={!query.trim()} onClick={run}>{t('Run', '実行')}</Button>}>{t('Query editor', 'クエリ エディタ')}</Header>}>
         <FormField label={t('GoogleSQL query', 'GoogleSQL クエリ')} description={t('Name a table as dataset.table.', 'テーブルは dataset.table の形で指定します。')} controlId="gcp-bigquery-query" stretch>
           <Textarea value={query} rows={6} spellcheck={false} onChange={event => setQuery(event.detail.value)}/>
         </FormField>
@@ -75,15 +81,15 @@ export default function GCPBigQueryView({request, capability}) {
         <Rows title={t('Query results', 'クエリ結果')} data={result} empty={t('There is no data to display.', '表示するデータはありません。')} t={t}/>
         <Box color="text-body-secondary">{t('Bytes processed: ', '処理されたバイト数: ') + result.bytes}</Box>
       </SpaceBetween>}
-      <Table items={tables} loading={busy === 'explorer' && !table} loadingText={t('Loading tables', 'テーブルを読み込み中')}
+      <Table items={tables} loading={busy.explorer && !table} loadingText={t('Loading tables', 'テーブルを読み込み中')}
         columnDefinitions={[
           {id: 'table', header: t('Table', 'テーブル'), minWidth: 180, cell: id => <Button variant="inline-link" onClick={() => open(id)}>{id}</Button>},
           {id: 'query', header: t('Query', 'クエリ'), cell: id => <Button variant="inline-link" ariaLabel={t('Query ' + id, id + ' をクエリ')} onClick={() => setQuery(previewQuery(dataset, id))}>{t('Use in editor', 'エディタで使用')}</Button>}]}
         filter={<FormField label={t('Dataset', 'データセット')} controlId="gcp-bigquery-dataset">
-          <Select selectedOption={dataset ? {value: dataset, label: dataset} : null} options={datasets.map(value => ({value, label: value}))} disabled={busy === 'explorer'}
+          <Select selectedOption={dataset ? {value: dataset, label: dataset} : null} options={datasets.map(value => ({value, label: value}))} disabled={busy.explorer}
             placeholder={t('No datasets', 'データセットはありません')} onChange={event => browse(event.detail.selectedOption.value)}/>
         </FormField>}
-        header={<Header variant="h2" counter={'(' + tables.length + ')'} actions={<Button iconName="refresh" disabled={busy === 'explorer'} onClick={() => browse(dataset)}>{t('Refresh', '更新')}</Button>}>{t('Explorer', 'エクスプローラ')}</Header>}
+        header={<Header variant="h2" counter={'(' + tables.length + ')'} actions={<Button iconName="refresh" disabled={busy.explorer} onClick={() => browse(dataset)}>{t('Refresh', '更新')}</Button>}>{t('Explorer', 'エクスプローラ')}</Header>}
         empty={<Box textAlign="center">{dataset ? t('No tables in this dataset.', 'このデータセットにテーブルはありません。') : t('No datasets.', 'データセットはありません。')}</Box>}/>
       {table && <SpaceBetween size="l">
         <Table items={table.schema.fields} trackBy="name" wrapLines header={<Header variant="h2">{table.dataset + '.' + table.id + ' · ' + t('Schema', 'スキーマ')}</Header>} columnDefinitions={[

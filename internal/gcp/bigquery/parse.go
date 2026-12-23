@@ -375,7 +375,7 @@ func (p *parser) statement() *statement {
 			s.having = p.expression()
 		}
 	}
-	if p.take("ORDER") {
+	if len(s.from) > 0 && p.take("ORDER") {
 		p.expect("BY")
 		for more := true; more && p.err == nil; more = p.take(",") {
 			if len(s.order) == maxKeys {
