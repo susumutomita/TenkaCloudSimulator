@@ -755,35 +755,43 @@ known code are not complete, either. If this never changes, delete the stack.
 Until then the stack accepts `DescribeStackEvents`, `GetTemplate` and
 `DeleteStack` only. A limit of the client or of this wait never starts a rollback.
 If one call has no time for all user pools or logging configurations, the next one
-goes on after the last one that is confirmed.
+goes on after the last step that is confirmed.
 The delegated part can have at most 100 resources, with those that Tenka adds.
 
 Only a complete answer about the stack itself changes what Tenka knows of it. After
 a connection that breaks, a server error or an answer that names another stack, the
 next call about the stack asks the emulator again before it does anything else:
 
-- A creation without an answer is sent again exactly as before. For a change set, the
-  emulator returns the same IDs, and refuses it if something else has these names. In
-  that case nothing of your stack exists, and you can create it again. If the emulator
-  still gives no answer, the call fails with `Throttling` and does nothing else. Every
-  other call by the name of this stack waits for that, too. Tenka never executes or
-  deletes something of which it knows only the name.
-- If the emulator refuses a repeated `CreateStack` because a stack has its name, Tenka
-  cannot know whether it is yours. That stack stays hidden, and its name cannot be
-  used, until you discard the isolated backend and restart both processes. Use a
-  change set to avoid this.
+- A creation without an answer is sent again exactly as before. The emulator knows a
+  change set by its names and its template, and a stack by its `ClientRequestToken`. It
+  returns the same IDs, and the creation goes on.
+- If the emulator answers that something else has the name (`AlreadyExistsException`),
+  the result is certain: nothing of your stack exists. Tenka forgets your creation. The
+  other stack stays as it is, and everybody can use it. Create yours under another name.
+- If the emulator gives no answer, or refuses the repeated creation for another reason
+  although it knows the name, the result stays open. Every call by the name of this
+  stack repeats the creation first. Until the result is certain, the call fails with
+  `Throttling` and does nothing else. Repeat it later. Tenka never executes or deletes
+  something of which it knows only the name.
 - After an `ExecuteChangeSet` without an answer, Tenka reads the status of the
   stack. A change set that has not run can be executed again or deleted. For one that
-  runs or has run, a repeated `ExecuteChangeSet` succeeds and executes nothing.
-- If a part of Tenka fails, Tenka deletes the stack by its ID. If that is not
-  confirmed, the stack stays hidden and accepts only `DeleteStack`. Repeat it until
-  it succeeds, then create the stack again.
+  runs or has run, the same `ExecuteChangeSet` succeeds once more and executes nothing.
+  One with other parameters is another request, and is refused.
+- Repeat a `DeleteChangeSet` without an answer. If the change set is gone and the stack
+  has not run it, the names are free.
+- Tenka deletes a stack by its ID, also after a part of Tenka has failed. `DeleteStack`
+  succeeds only after the emulator reports `DELETE_COMPLETE` or knows no such stack. If
+  that does not happen within 25 seconds, or the deletion fails, the call fails. The
+  stack then stays hidden and accepts only `DeleteStack`. Repeat it until it succeeds.
 
 In every other case, `DeleteStack`, or `DeleteChangeSet` before the change set runs,
 gives a stack up. Then create it again. Both need an emulator that answers.
 While Tenka works on such a stack, other requests for CloudFormation, user pools
 and global web ACLs wait. They fail with `Retry later` after 25 seconds, or end
 when their client leaves. A client that reads its answer slowly holds nobody up.
+With `cloudformation.resources=tenka`, each CloudFormation request of the operator also
+waits until the emulator has answered the earlier ones. So no answer can show a
+composite stack without the part of Tenka.
 A logging configuration or global Web ACL cannot have the logical ID of an
 [extra resource](#fill-gaps-in-emulator-stacks) in the same stack, such as
 `<logical ID>TenkaMfa` or `<logical ID>TenkaTags`.
