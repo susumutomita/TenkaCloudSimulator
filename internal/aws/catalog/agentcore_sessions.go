@@ -179,9 +179,8 @@ func (q *request) agcFetchCode(config map[string]any) ([]byte, error) {
 	return q.e.cfg.AgentCore.Bundle(data, agcEntry(code))
 }
 
-// agcDeployCode reads the code of a new version. AgentCore refuses the version
-// when it cannot; the simulator stores it with the problem, because it accepted
-// such requests before it ran agents, and reads the code again at an invocation.
+// agcDeployCode reads the code of a new version. The request is accepted
+// whatever comes of it; a problem makes the version end as failed.
 func (q *request) agcDeployCode(config map[string]any) (bundle []byte, problem string, err error) {
 	if q.e.cfg.AgentCore == nil || agcUnrunnable(config) != "" {
 		return nil, "", nil
@@ -194,8 +193,9 @@ func (q *request) agcDeployCode(config map[string]any) (bundle []byte, problem s
 	return bundle, "", err
 }
 
-// agcStoreCode keeps the code of a version. The first code stored stays: a
-// version is immutable, whatever happens to the object in S3 later.
+// agcStoreCode keeps the code of a version, or the problem it failed with. What
+// is stored first stays: a version is immutable, whatever happens to the object
+// in S3 later.
 func (q *request) agcStoreCode(tx *sql.Tx, runtime string, version int64, bundle []byte, problem string) error {
 	if bundle == nil && problem == "" {
 		return nil
@@ -212,29 +212,24 @@ func (q *request) agcStoreCode(tx *sql.Tx, runtime string, version int64, bundle
 		blob = bundle
 	}
 	_, err := tx.Exec(`INSERT INTO aws_agentcore_code(region,runtime,version,bundle,problem) VALUES(?,?,?,?,?)
-ON CONFLICT(region,runtime,version) DO UPDATE SET bundle=excluded.bundle, problem=excluded.problem WHERE bundle IS NULL`, q.region, runtime, version, blob, problem)
+ON CONFLICT(region,runtime,version) DO NOTHING`, q.region, runtime, version, blob, problem)
 	return err
 }
 
-// agcFailureReason is the failureReason of an endpoint whose live version
-// cannot run although the endpoint is READY.
-func (q *request) agcFailureReason(db querier, runtime string, version int64) (string, error) {
-	v, err := q.agcReadVersion(db, runtime, version)
+// agcFailureReason is the failureReason of an endpoint: why its last change
+// failed, or why the simulator cannot run its version although it is READY.
+func (q *request) agcFailureReason(db querier, runtime string, e agcEndpoint) (string, error) {
+	if status, _ := e.status(q.now()); status != "READY" {
+		if agcSettled(status) {
+			return e.problem, nil
+		}
+		return "", nil
+	}
+	v, err := q.agcReadVersion(db, runtime, e.target)
 	if err != nil {
 		return "", err
 	}
-	if reason := agcUnrunnable(v.config); reason != "" {
-		return reason, nil
-	}
-	var problem string
-	err = db.QueryRow("SELECT problem FROM aws_agentcore_code WHERE region=? AND runtime=? AND version=?", q.region, runtime, version).Scan(&problem)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	if problem != "" {
-		problem = "The code could not be read when it was deployed; the next invocation reads it again. " + problem
-	}
-	return problem, err
+	return agcUnrunnable(v.config), nil
 }
 
 var (
@@ -306,7 +301,11 @@ func (q *request) agcSessionVersion(db querier, runtime, endpoint, session strin
 	}
 	status, live := e.status(q.now())
 	if live == nil {
-		return 0, agcClientError("The endpoint "+endpoint+" is "+status+"; it can be invoked once it is READY.", "")
+		message := "The endpoint " + endpoint + " is " + status + "; it can be invoked once it is READY."
+		if agcSettled(status) {
+			message += " " + e.problem
+		}
+		return 0, agcClientError(message, "")
 	}
 	return live.(int64), nil
 }
@@ -399,8 +398,9 @@ func agcInvoke(q *request) (map[string]any, error) {
 	if runner == nil {
 		return nil, agcClientError("This simulator is composed without an interpreter for agents.", "")
 	}
+	// A version made before the simulator ran agents reads its package now.
 	var stored int
-	if err := db.QueryRow("SELECT count(*) FROM aws_agentcore_code WHERE region=? AND runtime=? AND version=? AND bundle IS NOT NULL", q.region, runtime, version).Scan(&stored); err != nil {
+	if err := db.QueryRow("SELECT count(*) FROM aws_agentcore_code WHERE region=? AND runtime=? AND version=?", q.region, runtime, version).Scan(&stored); err != nil {
 		return nil, err
 	}
 	var fetched []byte

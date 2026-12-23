@@ -15,7 +15,7 @@ These sources were read on 2026-12-13, and those of the data plane on 2026-12-23
   - The control API reference pages of CreateAgentRuntime, UpdateAgentRuntime, DeleteAgentRuntime, CreateAgentRuntimeEndpoint, GetAgentRuntime and ListAgentRuntimes.
   - "Common Errors".
   - The runtime OAuth page about workload identities.
-  - The runtime session pages, the lifecycle settings, the direct code deployment page, the HTTP protocol contract and the runtime permissions page.
+  - The runtime session pages, the lifecycle settings, the direct code deployment page and its troubleshooting page, the HTTP protocol contract and the runtime permissions page.
   - The data-plane API reference pages of InvokeAgentRuntime and StopRuntimeSession.
 
 ## Agent runtimes and versions
@@ -29,7 +29,10 @@ These sources were read on 2026-12-13, and those of the data plane on 2026-12-23
 
 **Update.** Each UpdateAgentRuntime stores the next version with the complete configuration it was given. The versioning page says "Each update to the AgentCore Runtime creates a new version" and "Versions are immutable once created". GetAgentRuntime returns the latest version, or the one named in `version`. ListAgentRuntimes returns the latest version of each runtime in creation order. ListAgentRuntimeVersions returns every version, newest first.
 
-**Code.** For a version with `codeConfiguration`, CreateAgentRuntime and UpdateAgentRuntime read the ZIP package from the native Amazon S3 store with the permissions of the execution role and keep it with the version, so a later change of the object does not change the version. When the package cannot be read, the request still succeeds, because these operations accepted it before the simulator ran agents. AWS would end in CREATE_FAILED or UPDATE_FAILED. GetAgentRuntimeEndpoint then gives the problem in `failureReason`, and the next invocation reads the package again. All packages together take at most 64 MiB.
+**Code.** For a version with `codeConfiguration`, CreateAgentRuntime and UpdateAgentRuntime read the ZIP package from the native Amazon S3 store with the permissions of the execution role and keep it with the version, so a later change of the object does not change the version. All packages together take at most 64 MiB.
+- The deployment fails when the package cannot be read, breaks a limit of the simulator, lacks the file of `entryPoint` or does not fit into the 64 MiB. The request itself is still accepted; "States" says how it ends. The code of a failed version is never read again: correct the problem and update the runtime.
+- A version made before the simulator ran agents has no code yet. It reads the package at its first invocation and keeps it from then on.
+- AWS also needs `s3:GetObject` on the package for the caller of CreateAgentRuntime and UpdateAgentRuntime ([Troubleshooting direct code deployment](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-code-deploy-common-issues.html)). The simulator does not check the caller for it, so a request that AWS denies for this reason is accepted here.
 
 **Stored configuration.** The artifact, role, network, JWT authorizer, request header allowlist, protocol, lifecycle and environment variables are stored and returned; "Invocations and sessions" says which of them an invocation uses:
 - `agentRuntimeArtifact` takes exactly one of `containerConfiguration` and `codeConfiguration`, as the model's union requires.
@@ -37,7 +40,7 @@ These sources were read on 2026-12-13, and those of the data plane on 2026-12-23
 - `lifecycleConfiguration` defaults to `idleRuntimeSessionTimeout` 900 and `maxLifetime` 28800, the quotas page's defaults of 15 minutes and 8 hours.
 - No text member may contain U+0000.
 
-**States.** A new runtime is CREATING and an updated one UPDATING. Two seconds later, the simulator's chosen time, it is READY; the state is evaluated on read against the engine clock. CREATE_FAILED and UPDATE_FAILED are never produced. Updating or deleting a runtime whose latest version is not READY is ConflictException.
+**States.** A new runtime is CREATING and an updated one UPDATING. Two seconds later, the simulator's chosen time, it is READY, or CREATE_FAILED or UPDATE_FAILED when its code could not be deployed; the state is evaluated on read against the engine clock. A runtime that is CREATING or UPDATING cannot be updated or deleted (ConflictException). A failed one can: an update stores the next version. The version of a runtime that cannot run for another reason, such as a container image, is READY.
 
 **Delete.** DeleteAgentRuntime removes every version, every endpoint and the runtime's workload identity at once; the answer reports DELETING. The authorization reference lists DeleteAgentRuntimeEndpoint and DeleteWorkloadIdentity as its dependent actions. The pinned model's DeleteAgentRuntime has no version member, so a single version cannot be deleted.
 
@@ -49,13 +52,13 @@ Runtime names are unique per Region, and a repeated name is ConflictException.
 
 **Other endpoints.** Another endpoint points at the version named in `agentRuntimeVersion`, or at the latest version when it is omitted. It stays there until UpdateAgentRuntimeEndpoint moves it, as the versioning page shows with a PROD endpoint that stays on V2. The endpoint ARN is `runtime/<id>/runtime-endpoint/<name>`. Endpoint names are unique per runtime.
 
-**States.** A new endpoint is CREATING and a moved one UPDATING; two seconds later it is READY. Before then:
-- `liveVersion` is the version the endpoint served when its last change settled (absent while it is first created).
-- `targetVersion` is the version it moves to.
+**States.** A new endpoint is CREATING and a moved one UPDATING; two seconds later it is READY. When the code of a new version could not be deployed, the DEFAULT endpoint ends as CREATE_FAILED or UPDATE_FAILED with that version. While an endpoint is not READY:
+- `liveVersion` is the last version that was READY on the endpoint, and it keeps serving new sessions. It is absent when there was none; an invocation is then RuntimeClientError.
+- `targetVersion` is the version the endpoint moves to, or failed to move to.
 
-GetAgentRuntimeEndpoint returns a `failureReason` on a READY endpoint when the simulator can never run its live version. GetAgentRuntime has no such member in the pinned model.
+GetAgentRuntimeEndpoint returns a `failureReason` for a failed endpoint, and also for a READY one when the simulator can never run its version. GetAgentRuntime has no such member in the pinned model.
 
-An endpoint change needs the endpoint and the chosen version READY (ConflictException otherwise). A version that does not exist is ResourceNotFoundException.
+An endpoint cannot change while it is CREATING or UPDATING, and it can point only at a READY version (ConflictException otherwise). A version that does not exist is ResourceNotFoundException.
 
 ## Invocations and sessions
 
@@ -86,15 +89,32 @@ if __name__ == "__main__":
 **What cannot run.** These answer RuntimeClientError (HTTP 424) with the reason:
 - A version with `containerConfiguration`, network mode VPC, protocol MCP or A2A, an inbound JWT authorizer or a request header allowlist.
 - An `entryPoint` of more than one item, such as `opentelemetry-instrument`, or environment variables over 4 KiB.
-- A package the execution role cannot read, or one with anything but Python sources, `requirements.txt` and `*.dist-info` metadata. Dependencies with compiled code cannot run.
+- A runtime whose first deployment failed. A package may hold nothing but Python sources, `requirements.txt` and `*.dist-info` metadata. Dependencies with compiled code cannot run.
 - A payload that is not JSON.
 - An agent that raises an error, ends without `app.run()`, starts its own web server, calls `asyncio.run`, or returns a generator (streaming) or a value JSON cannot carry. The agent's own error text is in this answer only.
 
 These answer ValidationException: `runtimeUserId`, the MCP and tracing members, a content type other than `application/json` or `application/octet-stream`, an Accept header without JSON, and a version number as `qualifier` (the current API reference takes an endpoint name only). Websocket handlers, middleware, async task tracking and workload access tokens do not exist.
 
-**Limits of the simulator.** A payload and an answer hold 256 KiB each. A request takes at most 30 seconds, the start of the interpreter and the wait for a sandbox included, and the agent gets 128 MiB of memory. Two sandboxes serve agents and Lambda functions together. A package has at most 256 KiB, 63 entries and 1 MiB unzipped.
+**Limits of the simulator.** A payload holds 256 KiB. A request takes at most 30 seconds, the start of the interpreter and the wait for a sandbox included, and the agent gets 128 MiB of memory. Two sandboxes serve agents and Lambda functions together. A package has at most 256 KiB, 63 entries and 1 MiB unzipped.
 
-**Role.** The execution role must trust `bedrock-agentcore.amazonaws.com` in a statement without conditions; a statement with the documented `aws:SourceAccount` or `aws:SourceArn` condition is not applied. The role needs `s3:GetObject` on the package, or `s3:GetObjectVersion` with `versionId`. The agent acts as this role and reaches AWS only through the `boto3` subset of native Lambda functions: S3 GetObject, PutObject and DeleteObject, and SSM GetParameter and GetParameters.
+An answer shares 256 KiB of standard output with everything the agent prints there; standard error has its own 256 KiB. The answer crosses the sandbox as JSON text inside an ASCII JSON string. An ASCII character of that text takes one byte, a double quote or a backslash two, and any other character six, or twelve outside the Basic Multilingual Plane. An answer of Japanese text therefore holds about 127 KiB of UTF-8 when the agent prints nothing.
+
+**Role.** The execution role must trust `bedrock-agentcore.amazonaws.com` in a statement without a condition. The trust policy of the AWS documentation has `aws:SourceAccount` and `aws:SourceArn` conditions; CreateRole and UpdateAssumeRolePolicy of the simulator refuse that whole policy with MalformedPolicyDocument. This one works:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {"Service": "bedrock-agentcore.amazonaws.com"},
+      "Action": "sts:AssumeRole"
+    }
+  ]
+}
+```
+
+The role needs `s3:GetObject` on the package, or `s3:GetObjectVersion` with `versionId`. The agent acts as this role and reaches AWS only through the `boto3` subset of native Lambda functions: S3 GetObject, PutObject and DeleteObject, and SSM GetParameter and GetParameters.
 
 **Sessions.**
 - A session belongs to an endpoint and starts with the first request that names its `runtimeSessionId` (33 to 256 characters; a new ID when none is given).
