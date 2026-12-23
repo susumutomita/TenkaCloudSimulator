@@ -2,7 +2,9 @@ name: ci
 on:
   push:
     branches: [main]
+  # A draft runs nothing: the checks start when it is marked ready for review.
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
   workflow_dispatch:
     inputs:
       kinesis_video:
@@ -16,6 +18,10 @@ on:
   workflow_call:
 permissions:
   contents: read
+# A newer push replaces the run of an older one of the same pull request.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   console-acceptance:
     name: Japanese service console acceptance
@@ -446,9 +452,11 @@ jobs:
           cat "$RUNNER_TEMP/gcp-trace-console.json"
 
   ci:
-    name: ci
+    # GitHub counts a skipped required check as passed, so a draft must not have
+    # one of this name.
+    name: ${{ github.event.pull_request.draft && 'ci (draft)' || 'ci' }}
     needs: [console-acceptance, checks, go-test, platform-audit, ssm-documents-browser]
-    if: always()
+    if: ${{ always() && !github.event.pull_request.draft && !(cancelled() && github.event_name == 'pull_request') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

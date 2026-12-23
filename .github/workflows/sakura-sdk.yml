@@ -14,7 +14,9 @@ on:
       - 'test/e2e/sakura_sdk.py'
       - 'test/e2e/test_sakura_sdk.py'
       - '.github/workflows/sakura-sdk.yml'
+  # A draft runs nothing: the checks start when it is marked ready for review.
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
     paths:
       - 'internal/sakura/**'
       - 'internal/server/sakura_provider.go'
@@ -30,6 +32,7 @@ permissions:
 jobs:
   sakura-sdk:
     name: Pinned Sakura SDK against two standalone CLIs
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

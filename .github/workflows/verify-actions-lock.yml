@@ -1,7 +1,9 @@
 name: Verify action dependency lockfile
 
 on:
+  # A draft runs nothing: the checks start when it is marked ready for review.
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
   push:
     branches: [main]
   merge_group:
@@ -13,6 +15,7 @@ permissions:
 jobs:
   verify:
     name: Verify action dependency lockfile
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -33,7 +33,7 @@ done:
   environment: actual simulator built from one candidate SHA; approved isolated hosted runner; no owner's Mac or live cloud
   quality: put a rule where the code cannot be built, started or registered without it (types, one shared handler instead of copies, the specification check at start, source_scope, a build that refuses the wrong shape); write a test only for behavior that structure cannot hold, one compact test per operation group
   verification: run the changed operations once against the built simulator; verify real behavior when it is the issue's deliverable
-  ci_budget: the required checks of a pull request take two minutes: `make structure` and the placement of the changed files against the formal models; never add a test suite, a coverage floor or a new required job there
+  ci_budget: a draft pull request runs no checks, so mark it ready only when it is finished and reviewed; the required checks then take two minutes: `make structure` and the placement of the changed files against the formal models; never add a test suite, a coverage floor or a new required job there
   optional_e2e: no blanket merge gate for make e2e, browser, Scalar Send, or Terraform; run only if specifically requested or needed to demonstrate a claimed behavior; do not claim skipped coverage
   checks:
     always: make before-commit (format, vet, build, start, embedded assets)

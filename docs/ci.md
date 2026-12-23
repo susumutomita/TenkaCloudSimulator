@@ -1,7 +1,8 @@
 # CI for the standalone Go simulator
 
-A pull request and a push to main run one job, `ci`, with one command,
-`make structure`. The budget is two minutes. Tests, browsers, SDK scripts,
+A draft pull request runs nothing. When it is marked ready for review, and on
+every push after that, it runs one job, `ci`, with one command,
+`make structure`; so does a push to main. The budget is two minutes. Tests, browsers, SDK scripts,
 coverage floors and the full set of finite models run for a release tag or a
 manual run only. Node/npm, Python/Chromium/SDK and Java are development tools;
 the resulting statically linked executable does not require them at runtime.
@@ -14,6 +15,15 @@ The separate `Verify action dependency lockfile` workflow checks every workflow'
 official action lockfile coverage and upstream pins with read-only permissions.
 See [maintain workflow dependencies](contributing/workflow-dependencies.md) for
 generation, review, Dependabot updates, and rollout limits.
+
+Open a pull request as a draft, finish the work and the review there with
+`make before-commit`, and mark it ready once: that starts the checks for the first
+time. Going back to a draft stops them again. The names of the two required jobs
+depend on the draft state, because GitHub counts a skipped required check as passed:
+a draft has no check named `ci` or `Formal validation`, so it cannot be merged in the
+moment between ready for review and the start of the run. A newer push cancels the run of the
+older one. The CodeQL analysis is a repository setting and not one of these
+workflows, so it also runs for drafts.
 
 ## What every change must pass
 
