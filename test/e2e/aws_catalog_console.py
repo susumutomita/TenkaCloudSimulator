@@ -20,6 +20,14 @@ from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import sync_playwright, expect
 from reflow import assert_reflow
 from aws_catalog import Team, refused
+from aws_catalog_fixtures import FIXTURES, substitute
+from control_tower import GLOBAL_CONTROL, controls_flags
+from evs_environment import licence_key
+from health_events import events_flags
+from launch_wizard import workloads_flags
+from savings_plans import PARTIAL_UPFRONT, fixture_values as savings_values, offerings_flags
+from social_messaging import fixture_values as social_values
+from trusted_advisor import data_flags
 from service_quotas_catalog_sweep import check_service_quotas_catalog_view
 from msk_configuration_scalar import check_msk_reference
 from cloud9_memberships_console import check_cloud9_memberships
@@ -99,6 +107,18 @@ def check_account_view(page, team, descriptor):
     refused('ResourceNotFoundException', lambda: account.get_alternate_contact(AlternateContactType='OPERATIONS'))
 
 
+def expect_value(page, label, value):
+    term = page.locator('dt').filter(has_text=re.compile('^' + re.escape(label) + '$'))
+    expect(term.locator('xpath=following-sibling::dd')).to_have_text(str(value))
+
+
+def expect_no_error(page):
+    expect(page.get_by_text('Request failed', exact=True)).to_have_count(0)
+    expect(page.get_by_role('button', name='Retry', exact=True)).to_have_count(0)
+    # A native panel shows the message of a failed call in an error alert.
+    expect(page.locator('main [class*="awsui_type-error"]')).to_have_count(0)
+
+
 def check_scaling_view(page, team, descriptor):
     """A target is loaded by table name. There are no generic resource tabs."""
     assert descriptor['resources'] in (None, [])
@@ -120,28 +140,24 @@ def check_scaling_view(page, team, descriptor):
         assert response.request.post_data_json['ResourceIds'] == ['table/' + table]
         return [(row['MinCapacity'], row['MaxCapacity']) for row in response.json()['ScalableTargets']]
 
-    def shows(label, value):
-        term = page.locator('dt').filter(has_text=re.compile('^' + label + '$'))
-        expect(term.locator('xpath=following-sibling::dd')).to_have_text(str(value))
-
     def shows_table():
         expect(page.get_by_role('heading', name='table/' + table, exact=True)).to_be_visible()
         saved = db.describe_table(TableName=table)['Table']['ProvisionedThroughput']
-        shows('Read capacity units', saved['ReadCapacityUnits'])
-        shows('Write capacity units', saved['WriteCapacityUnits'])
+        expect_value(page, 'Read capacity units', saved['ReadCapacityUnits'])
+        expect_value(page, 'Write capacity units', saved['WriteCapacityUnits'])
         return saved['ReadCapacityUnits'], saved['WriteCapacityUnits']
 
     try:
         page.get_by_label('DynamoDB table name', exact=True).fill(table)
         assert load() == []
-        shows('Registration', 'Unregistered')
+        expect_value(page, 'Registration', 'Unregistered')
         assert shows_table() == (2, 7)
         expect(page.get_by_label('Minimum capacity', exact=True)).to_be_visible()
         # A target below its minimum is raised to it.
         scaling.register_scalable_target(MinCapacity=3, MaxCapacity=9, **scope)
         assert load() == [(3, 9)]
-        shows('Registration', 'Registered')
-        shows('Current bounds', '3 – 9')
+        expect_value(page, 'Registration', 'Registered')
+        expect_value(page, 'Current bounds', '3 – 9')
         assert shows_table() == (3, 7)
         scaling.deregister_scalable_target(**scope)
     finally:
@@ -159,6 +175,33 @@ OPERATION_ONLY = frozenset("""
 """.split())
 
 
+def check_enrollment(page, team):
+    """The enrollment is the only state of Compute Optimizer that a write changes."""
+    client = team.client('compute-optimizer')
+    expect_value(page, 'Status', client.get_enrollment_status()['status'])
+    for action, status in (('Opt in', 'Active'), ('Opt out', 'Inactive')):
+        page.get_by_role('button', name=action, exact=True).click()
+        expect_value(page, 'Status', status)
+        assert client.get_enrollment_status()['status'] == status
+
+
+def check_routing_control(page, team):
+    """The panel lists the controls on request and changes a state."""
+    config, client = team.client('route53-recovery-control-config'), team.client('route53-recovery-cluster')
+    cluster = config.create_cluster(ClusterName='sweep-cluster')['Cluster']['ClusterArn']
+    panel = config.create_control_panel(ClusterArn=cluster, ControlPanelName='sweep-panel')['ControlPanel']['ControlPanelArn']
+    control = config.create_routing_control(ClusterArn=cluster, ControlPanelArn=panel, RoutingControlName='sweep-control')['RoutingControl']['RoutingControlArn']
+    saved = {'Name': 'sweep-control', 'Control panel': 'sweep-panel', 'State': 'Off'}
+    page.get_by_role('button', name='List routing controls', exact=True).click()
+    expect_record(page, saved)
+    page.get_by_role('button', name='Set On', exact=True).click()
+    expect_record(page, saved | {'State': 'On'})
+    assert client.get_routing_control_state(RoutingControlArn=control)['RoutingControlState'] == 'On'
+    config.delete_routing_control(RoutingControlArn=control)
+    config.delete_control_panel(ControlPanelArn=panel)
+    config.delete_cluster(ClusterArn=cluster)
+
+
 def check_operation_view(page, team, descriptor):
     model = descriptor['model']
     assert descriptor['operations'] and descriptor['resources'] in (None, [])
@@ -166,6 +209,10 @@ def check_operation_view(page, team, descriptor):
     expect(selector).to_contain_text(descriptor['title'])
     if model == 'application-autoscaling':
         check_scaling_view(page, team, descriptor)
+    elif model == 'compute-optimizer':
+        check_enrollment(page, team)
+    elif model == 'route53-recovery-cluster':
+        check_routing_control(page, team)
     elif model == 'cloudcontrol':
         expect(page.get_by_role('tab')).to_have_text(['Resources', 'Resource requests'])
         expect(page.get_by_role('heading', name='SSM parameters', exact=True)).to_be_visible()
@@ -181,23 +228,23 @@ def check_operation_view(page, team, descriptor):
         scope.click()
         expect(page.locator('.catalog-bounds li')).to_have_text(bounds)
         scope.click()
-    expect(page.get_by_text('Request failed', exact=True)).to_have_count(0)
-    expect(page.get_by_role('button', name='Retry', exact=True)).to_have_count(0)
+    expect_no_error(page)
 
 
 # Dedicated panels expose native list operations even when there is no generic
-# List/Create binding. Assert their precise resource and wire contracts.
+# List/Create binding: the resource kinds, the heading, the text of the empty
+# list, and the wire contract of each list.
 DEDICATED = {
-    'datapipeline': ('pipeline', 'Data Pipelines', 'DataPipeline.ListPipelines'),
-    'discovery': ('importTask', 'Inventory imports', 'AWSPoseidonService_V2015_11_01.DescribeImportTasks'),
-    'efs': ('fileSystem accessPoint accountPreferences', 'Elastic File System', 'GET /2015-02-01/file-systems'),
-    'eks': ('cluster nodegroup accessEntry', 'Clusters', 'GET /clusters'),
-    'launch-wizard': ('deployment', 'Deployments', 'POST /listDeployments'),
-    'lightsail': ('disk staticIp', 'Lightsail disks and static IPs', 'Lightsail_20161128.GetDisks', 'Lightsail_20161128.GetStaticIps'),
-    'mq': ('configuration broker', 'Amazon MQ brokers', 'GET /v1/brokers'),
-    'notifications': ('notificationConfiguration', 'Notification configurations (0)', 'GET /notification-configurations'),
-    'organizations': ('organization', 'No organization', 'AWSOrganizationsV20161128.DescribeOrganization'),
-    'savingsplans': ('savingsPlan', 'Savings Plans', 'POST /DescribeSavingsPlans'),
+    'datapipeline': ('pipeline', 'Data Pipelines', 'No pipelines', 'DataPipeline.ListPipelines'),
+    'discovery': ('importTask', 'Inventory imports', 'No inventory imports', 'AWSPoseidonService_V2015_11_01.DescribeImportTasks'),
+    'efs': ('fileSystem accessPoint accountPreferences', 'Elastic File System', 'No file systems', 'GET /2015-02-01/file-systems'),
+    'eks': ('cluster nodegroup accessEntry', 'Clusters', 'None', 'GET /clusters'),
+    'launch-wizard': ('deployment', 'Deployments', 'No deployments', 'POST /listDeployments'),
+    'lightsail': ('disk staticIp', 'Lightsail disks and static IPs', 'No disks in this Region', 'Lightsail_20161128.GetDisks', 'Lightsail_20161128.GetStaticIps'),
+    'mq': ('configuration broker', 'Amazon MQ brokers', 'No brokers in this Region', 'GET /v1/brokers'),
+    'notifications': ('notificationConfiguration', 'Notification configurations (1)', 'No notification configuration.', 'GET /notification-configurations'),
+    'organizations': ('organization', 'Organization', 'No organization', 'AWSOrganizationsV20161128.DescribeOrganization'),
+    'savingsplans': ('savingsPlan', 'Savings Plans', 'No Savings Plans.', 'POST /DescribeSavingsPlans'),
 }
 
 
@@ -205,16 +252,33 @@ RECORDS = {}
 
 
 def sweep_record(create):
-    """Creates one synthetic record through the API, yields the texts of its table row, then deletes it."""
+    """Creates synthetic state through the API, yields what the console must show, then deletes it.
+
+    A dict is one table row, by column. A tuple is a label and its value. A
+    string is the link that opens the page with the next items.
+    """
     RECORDS[create.__name__.removeprefix('record_').replace('_', '-')] = contextmanager(create)
     return create
+
+
+def fixture_args(model, op, **saved):
+    """The arguments of the first accepted call of the operation in the service's SDK fixture."""
+    steps = json.loads((FIXTURES / (model + '.json')).read_text())['steps']
+    return substitute(next(step['args'] for step in steps if step['op'] == op and 'error' not in step), saved)
+
+
+def wait_for(reached, what):
+    deadline = time.monotonic() + 60
+    while not reached():
+        assert time.monotonic() < deadline, 'timed out: ' + what
+        time.sleep(0.5)
 
 
 @sweep_record
 def record_datapipeline(team):
     client = team.client('datapipeline')
     made = client.create_pipeline(name='sweep-pipeline', uniqueId='sweep')['pipelineId']
-    yield ['sweep-pipeline', made, 'PENDING']
+    yield [{'Name': 'sweep-pipeline', 'Pipeline ID': made, 'State': 'PENDING'}]
     client.delete_pipeline(pipelineId=made)
 
 
@@ -224,7 +288,7 @@ def record_discovery(team):
     s3.create_bucket(Bucket='sweep-inventory')
     s3.put_object(Bucket='sweep-inventory', Key='servers.csv', Body='ExternalId,HostName,Applications\nsweep-asset,sweep.example,sweep application\n')
     task = client.start_import_task(name='sweep-import', importUrl='s3://sweep-inventory/servers.csv')['task']
-    yield ['sweep-import', task['status'], '1 / 1']
+    yield [{'Import name': 'sweep-import', 'Status': task['status'], 'Servers / applications': '1 / 1'}]
     assert client.batch_delete_import_data(importTaskIds=[task['importTaskId']], deleteHistory=True)['errors'] == []
     s3.delete_object(Bucket='sweep-inventory', Key='servers.csv')
     s3.delete_bucket(Bucket='sweep-inventory')
@@ -234,7 +298,7 @@ def record_discovery(team):
 def record_efs(team):
     client = team.client('efs')
     made = client.create_file_system(CreationToken='sweep', Tags=[{'Key': 'Name', 'Value': 'sweep-files'}])
-    yield [made['FileSystemId'], 'sweep-files', made['LifeCycleState'], made['ThroughputMode']]
+    yield [{'File system ID': made['FileSystemId'], 'Name': 'sweep-files', 'State': made['LifeCycleState'], 'Throughput': made['ThroughputMode']}]
     client.delete_file_system(FileSystemId=made['FileSystemId'])
 
 
@@ -243,10 +307,20 @@ def record_eks(team):
     client = team.client('eks')
     client.create_cluster(name='sweep-cluster', version='1.36', roleArn='arn:aws:iam::000000000000:role/sweep',
                           resourcesVpcConfig={'subnetIds': ['subnet-0123456789abcdef0', 'subnet-0123456789abcdef1']})
-    yield ['sweep-cluster']
+    yield [{'Name': 'sweep-cluster'}]
     client.get_waiter('cluster_active').wait(name='sweep-cluster', WaiterConfig={'Delay': 1, 'MaxAttempts': 60})
     client.delete_cluster(name='sweep-cluster')
     client.get_waiter('cluster_deleted').wait(name='sweep-cluster', WaiterConfig={'Delay': 1, 'MaxAttempts': 60})
+
+
+@sweep_record
+def record_launch_wizard(team):
+    client = team.client('launch-wizard')
+    made = client.create_deployment(workloadName='LocalApp', deploymentPatternName='Single', name='sweep-deployment',
+                                    specifications={'KeyPairName': 'sweep', 'EnableEbsVolumeEncryption': 'No'})['deploymentId']
+    # Nothing is provisioned, so the simulator records the deployment as failed.
+    yield [{'Name': 'sweep-deployment', 'Workload': 'LocalApp', 'Pattern': 'Single', 'Status': 'FAILED', 'ID': made}]
+    client.delete_deployment(deploymentId=made)
 
 
 @sweep_record
@@ -254,7 +328,9 @@ def record_lightsail(team):
     client = team.client('lightsail')
     client.create_disk(diskName='sweep-disk', availabilityZone='us-east-1a', sizeInGb=8)
     client.allocate_static_ip(staticIpName='sweep-ip')
-    yield ['sweep-disk', '8', 'us-east-1a', 'available']
+    address = client.get_static_ip(staticIpName='sweep-ip')['staticIp']['ipAddress']
+    yield [{'Name': 'sweep-disk', 'Size (GB)': '8', 'Availability Zone': 'us-east-1a', 'State': 'available'},
+           {'Name': 'sweep-ip', 'IP address': address}]
     client.release_static_ip(staticIpName='sweep-ip')
     client.delete_disk(diskName='sweep-disk')
 
@@ -265,20 +341,18 @@ def record_mq(team):
     made = client.create_broker(BrokerName='sweep-broker', EngineType='ACTIVEMQ', EngineVersion='5.18', HostInstanceType='mq.t3.micro',
                                 DeploymentMode='SINGLE_INSTANCE', PubliclyAccessible=False, SubnetIds=['subnet-0123456789abcdef0'],
                                 Users=[{'Username': 'sweepuser', 'Password': secrets.token_hex(12)}])['BrokerId']
-    while client.describe_broker(BrokerId=made)['BrokerState'] == 'CREATION_IN_PROGRESS':
-        time.sleep(0.5)
-    yield ['sweep-broker', 'RUNNING', 'ACTIVEMQ', 'SINGLE_INSTANCE', 'mq.t3.micro']
+    wait_for(lambda: client.describe_broker(BrokerId=made)['BrokerState'] == 'RUNNING', 'broker')
+    yield [{'Name': 'sweep-broker', 'State': 'RUNNING', 'Engine': 'ACTIVEMQ', 'Deployment mode': 'SINGLE_INSTANCE', 'Instance type': 'mq.t3.micro'}]
     client.delete_broker(BrokerId=made)
     # A deleted broker stays in the list until its deletion ends.
-    while client.list_brokers()['BrokerSummaries']:
-        time.sleep(0.5)
+    wait_for(lambda: all(b['BrokerId'] != made for b in client.list_brokers()['BrokerSummaries']), 'broker deletion')
 
 
 @sweep_record
 def record_notifications(team):
     client = team.client('notifications')
     made = client.create_notification_configuration(name='sweep-alerts', description='Sweep', aggregationDuration='NONE')
-    yield ['sweep-alerts', made['status'], made['arn']]
+    yield [{'Name': 'sweep-alerts', 'Status': made['status'], 'Aggregation': 'NONE', 'ARN': made['arn']}]
     client.delete_notification_configuration(arn=made['arn'])
 
 
@@ -286,8 +360,17 @@ def record_notifications(team):
 def record_organizations(team):
     client = team.client('organizations')
     made = client.create_organization()['Organization']
-    yield [made['MasterAccountId'], 'ACTIVE']
+    yield [{'ID': made['MasterAccountId'], 'State': 'ACTIVE'}]
     client.delete_organization()
+
+
+@sweep_record
+def record_savingsplans(team):
+    # Only a queued plan can be deleted.
+    client, start = team.client('savingsplans'), savings_values()['queued_start']
+    made = client.create_savings_plan(savingsPlanOfferingId=PARTIAL_UPFRONT, commitment='1', upfrontPaymentAmount='5000', purchaseTime=start)['savingsPlanId']
+    yield [{'Plan ID': made, 'State': 'queued', 'Type': 'Compute', 'Payment option': 'Partial Upfront'}]
+    client.delete_queued_savings_plan(savingsPlanId=made)
 
 
 @sweep_record
@@ -295,9 +378,9 @@ def record_apprunner(team):
     client = team.client('apprunner')
     made = client.create_service(ServiceName='sweep-service', SourceConfiguration={'ImageRepository': {
         'ImageIdentifier': 'public.ecr.aws/sweep/web:1', 'ImageRepositoryType': 'ECR_PUBLIC'}})['Service']
-    yield ['sweep-service', made['ServiceUrl']]
-    while client.describe_service(ServiceArn=made['ServiceArn'])['Service']['Status'] == 'OPERATION_IN_PROGRESS':
-        time.sleep(0.5)
+    state = lambda: client.describe_service(ServiceArn=made['ServiceArn'])['Service']['Status']
+    wait_for(lambda: state() == 'RUNNING', 'service')
+    yield [{'Name': 'sweep-service', 'Status': 'RUNNING', 'Service URL': made['ServiceUrl']}]
     client.delete_service(ServiceArn=made['ServiceArn'])
 
 
@@ -307,17 +390,26 @@ def record_autoscaling(team):
     client.create_launch_configuration(LaunchConfigurationName='sweep-launch', ImageId='ami-0123456789abcdef0', InstanceType='t3.micro')
     client.create_auto_scaling_group(AutoScalingGroupName='sweep-group', LaunchConfigurationName='sweep-launch', MinSize=1, MaxSize=6,
                                      DesiredCapacity=4, AvailabilityZones=['us-east-1a'])
-    yield ['sweep-group', 'sweep-launch', '4', '1', '6', '0']
+    yield [{'Name': 'sweep-group', 'Launch configuration': 'sweep-launch', 'Desired': '4', 'Minimum': '1', 'Maximum': '6', 'Instances': '0'}]
     client.delete_auto_scaling_group(AutoScalingGroupName='sweep-group')
     client.delete_launch_configuration(LaunchConfigurationName='sweep-launch')
 
 
 @sweep_record
 def record_backup(team):
-    client = team.client('backup')
-    made = client.create_backup_vault(BackupVaultName='sweep-vault')
-    yield ['sweep-vault', 'AVAILABLE', made['BackupVaultArn']]
+    client, write = team.client('backup'), team.client('timestream-write')
+    write.create_database(DatabaseName='sweep')
+    write.create_table(DatabaseName='sweep', TableName='cpu')
+    table = write.describe_table(DatabaseName='sweep', TableName='cpu')['Table']['Arn']
+    vault = client.create_backup_vault(BackupVaultName='sweep-vault')['BackupVaultArn']
+    job = client.start_backup_job(BackupVaultName='sweep-vault', ResourceArn=table, IamRoleArn='arn:aws:iam::000000000000:role/sweep')
+    yield [{'Job ID': job['BackupJobId'], 'State': 'COMPLETED', 'Source table': table},
+           {'Recovery point': job['RecoveryPointArn'], 'Source table': table, 'Status': 'AVAILABLE'},
+           {'Name': 'sweep-vault', 'ARN': vault}]
+    client.delete_recovery_point(BackupVaultName='sweep-vault', RecoveryPointArn=job['RecoveryPointArn'])
     client.delete_backup_vault(BackupVaultName='sweep-vault')
+    write.delete_table(DatabaseName='sweep', TableName='cpu')
+    write.delete_database(DatabaseName='sweep')
 
 
 @sweep_record
@@ -325,7 +417,15 @@ def record_wellarchitected(team):
     client = team.client('wellarchitected')
     made = client.create_workload(WorkloadName='sweep-shop', Description='Sweep', Environment='PREPRODUCTION',
                                   Lenses=['wellarchitected'], AwsRegions=['us-east-1'], ReviewOwner='sweep')
-    yield ['sweep-shop', made['WorkloadArn']]
+    lens = client.import_lens(**fixture_args('wellarchitected', 'import_lens'))['LensArn']
+    client.create_lens_version(LensAlias=lens, LensVersion='v1.0')
+    client.associate_lenses(WorkloadId=made['WorkloadId'], LensAliases=[lens])
+    client.update_answer(WorkloadId=made['WorkloadId'], LensAlias=lens, QuestionId='inspections', SelectedChoices=['schedule'])
+    risks = client.get_lens_review(WorkloadId=made['WorkloadId'], LensAlias=lens)['LensReview']['RiskCounts']
+    assert risks == {'MEDIUM': 1, 'UNANSWERED': 1}, risks
+    yield [{'Name': 'sweep-shop', 'ARN': made['WorkloadArn']}, 'sweep-shop', ('Lens version', 'v1.0'), ('MEDIUM', 1), ('UNANSWERED', 1)]
+    client.disassociate_lenses(WorkloadId=made['WorkloadId'], LensAliases=[lens])
+    client.delete_lens(LensAlias=lens, LensStatus='ALL')
     client.delete_workload(WorkloadId=made['WorkloadId'], ClientRequestToken='sweep-delete')
 
 
@@ -333,7 +433,7 @@ def record_wellarchitected(team):
 def record_dms(team):
     client = team.client('dms')
     made = client.create_replication_instance(ReplicationInstanceIdentifier='sweep-replication', ReplicationInstanceClass='dms.t3.micro')['ReplicationInstance']
-    yield ['sweep-replication', made['ReplicationInstanceStatus'], 'dms.t3.micro', made['EngineVersion']]
+    yield [{'Identifier': 'sweep-replication', 'Status': made['ReplicationInstanceStatus'], 'Class': 'dms.t3.micro', 'Engine version': made['EngineVersion']}]
     client.delete_replication_instance(ReplicationInstanceArn=made['ReplicationInstanceArn'])
 
 
@@ -342,53 +442,212 @@ def record_grafana(team):
     client = team.client('grafana')
     made = client.create_workspace(accountAccessType='CURRENT_ACCOUNT', authenticationProviders=['SAML'], permissionType='CUSTOMER_MANAGED',
                                    workspaceRoleArn='arn:aws:iam::000000000000:role/sweep', workspaceName='sweep-grafana')['workspace']
-    yield [made['id'], made['status'], made['grafanaVersion']]
+    user = {'id': '99990000-aaaa-bbbb-cccc-ddddeeeeffff', 'type': 'SSO_GROUP'}
+    client.update_permissions(workspaceId=made['id'], updateInstructionBatch=[{'action': 'ADD', 'role': 'EDITOR', 'users': [user]}])
+    yield [{'Name': made['id']}, made['id'], {'User or group ID': user['id'], 'Type': 'SSO_GROUP', 'Role': 'EDITOR'}]
     client.delete_workspace(workspaceId=made['id'])
 
 
 @sweep_record
 def record_sso_admin(team):
     client = team.client('sso-admin')
-    made = client.create_instance(Name='sweep-center')['InstanceArn']
-    yield ['sweep-center', 'ACTIVE', made]
-    client.delete_instance(InstanceArn=made)
+    instance = client.create_instance(Name='sweep-center')['InstanceArn']
+    permission = client.create_permission_set(InstanceArn=instance, Name='Sweep')['PermissionSet']['PermissionSetArn']
+    grant = dict(InstanceArn=instance, TargetId='000000000000', TargetType='AWS_ACCOUNT', PermissionSetArn=permission,
+                 PrincipalType='USER', PrincipalId='f81d4fae-7dec-11d0-a765-00a0c91e6bf6')
+    made = client.create_account_assignment(**grant)['AccountAssignmentCreationStatus']['RequestId']
+    wait_for(lambda: client.describe_account_assignment_creation_status(InstanceArn=instance, AccountAssignmentCreationRequestId=made)[
+        'AccountAssignmentCreationStatus']['Status'] == 'SUCCEEDED', 'assignment')
+    yield [{'Request ID': made, 'Status': 'SUCCEEDED'}, {'Name': 'sweep-center', 'ARN': instance}]
+    gone = client.delete_account_assignment(**grant)['AccountAssignmentDeletionStatus']['RequestId']
+    wait_for(lambda: client.describe_account_assignment_deletion_status(InstanceArn=instance, AccountAssignmentDeletionRequestId=gone)[
+        'AccountAssignmentDeletionStatus']['Status'] == 'SUCCEEDED', 'assignment deletion')
+    client.delete_permission_set(InstanceArn=instance, PermissionSetArn=permission)
+    client.delete_instance(InstanceArn=instance)
 
 
-def expect_record(page, cells):
-    row = page.get_by_role('row')
-    for text in cells:
-        row = row.filter(has=page.get_by_role('cell', name=text, exact=True).or_(page.get_by_role('rowheader', name=text, exact=True)))
+@sweep_record
+def record_cloudcontrol(team):
+    client = team.client('cloudcontrol')
+    kind = 'AWS::SSM::Parameter'
+    state = {'Name': '/sweep/cloudcontrol', 'Type': 'String', 'Value': 'sweep', 'Description': 'Sweep', 'Tier': 'Standard', 'DataType': 'text'}
+    made = client.create_resource(TypeName=kind, DesiredState=json.dumps(state), ClientToken='sweep-create')['ProgressEvent']['RequestToken']
+    client.get_waiter('resource_request_success').wait(RequestToken=made, WaiterConfig={'Delay': 1, 'MaxAttempts': 60})
+    yield [{'Identifier': '/sweep/cloudcontrol'}]
+    gone = client.delete_resource(TypeName=kind, Identifier='/sweep/cloudcontrol', ClientToken='sweep-delete')['ProgressEvent']['RequestToken']
+    client.get_waiter('resource_request_success').wait(RequestToken=gone, WaiterConfig={'Delay': 1, 'MaxAttempts': 60})
+
+
+@sweep_record
+def record_comprehendmedical(team):
+    # A job is a permanent record: the API has no deletion.
+    client = team.client('comprehendmedical')
+    made = client.start_entities_detection_v2_job(**fixture_args('comprehendmedical', 'start_entities_detection_v2_job'))['JobId']
+    job = client.describe_entities_detection_v2_job(JobId=made)['ComprehendMedicalAsyncJobProperties']
+    yield [{'Job ID': made, 'Name': job['JobName'], 'Status': job['JobStatus']}]
+
+
+@sweep_record
+def record_controltower(team):
+    orgs, client = team.client('organizations'), team.client('controltower')
+    orgs.create_organization()
+    unit = orgs.create_organizational_unit(ParentId=orgs.list_roots()['Roots'][0]['Id'], Name='Sweep')['OrganizationalUnit']
+    grant = dict(controlIdentifier=GLOBAL_CONTROL, targetIdentifier=unit['Arn'])
+    made = client.enable_control(**grant, parameters=[{'key': 'AllowedRegions', 'value': ['us-east-1']}])
+    done = lambda operation: client.get_control_operation(operationIdentifier=operation)['controlOperation']['status'] == 'SUCCEEDED'
+    wait_for(lambda: done(made['operationIdentifier']), 'control')
+    yield [{'Control': GLOBAL_CONTROL, 'Organizational unit': unit['Arn'], 'Status': 'SUCCEEDED', 'Enabled control ARN': made['arn']},
+           {'Type': 'ENABLE_CONTROL', 'Status': 'SUCCEEDED', 'Control': GLOBAL_CONTROL, 'Operation ID': made['operationIdentifier']}]
+    gone = client.disable_control(**grant)['operationIdentifier']
+    wait_for(lambda: done(gone), 'control removal')
+    orgs.delete_organizational_unit(OrganizationalUnitId=unit['Id'])
+    orgs.delete_organization()
+
+
+@sweep_record
+def record_datasync(team):
+    client, s3, iam = team.client('datasync'), team.client('s3'), team.client('iam')
+    role = iam.create_role(**fixture_args('datasync', 'create_role'))['Role']
+    ends = []
+    for name in ('sweep-source', 'sweep-target'):
+        s3.create_bucket(Bucket=name)
+        ends.append(client.create_location_s3(S3BucketArn='arn:aws:s3:::' + name, S3Config={'BucketAccessRoleArn': role['Arn']})['LocationArn'])
+    task = client.create_task(SourceLocationArn=ends[0], DestinationLocationArn=ends[1], Name='sweep-copy')['TaskArn']
+    saved = client.describe_task(TaskArn=task)
+    yield [{'Name': 'sweep-copy', 'Status': saved['Status'], 'Mode': saved['TaskMode']},
+           {'URI': 's3://sweep-source/', 'ARN': ends[0]}, {'URI': 's3://sweep-target/', 'ARN': ends[1]}]
+    client.delete_task(TaskArn=task)
+    for end, name in zip(ends, ('sweep-source', 'sweep-target')):
+        client.delete_location(LocationArn=end)
+        s3.delete_bucket(Bucket=name)
+    iam.delete_role(RoleName=role['RoleName'])
+
+
+@sweep_record
+def record_evs(team):
+    client = team.client('evs')
+    made = client.create_environment(**fixture_args('evs', 'create_environment', solution_key=licence_key(), vsan_key=licence_key()))['environment']
+    yield [{'Environment ID': made['environmentId'], 'Name': made['environmentName'], 'State': made['environmentState'], 'VCF version': made['vcfVersion']}]
+    client.delete_environment(environmentId=made['environmentId'])
+
+
+@sweep_record
+def record_health(team):
+    # The operator supplies the events. The API only reads them.
+    events = team.client('health').describe_events()['events']
+    codes = [event['eventTypeCode'] for event in events]
+    yield [{'Event type': event['eventTypeCode'], 'Service': event['service'], 'Status': event['statusCode'], 'Category': event['eventTypeCategory']}
+           for event in events if codes.count(event['eventTypeCode']) == 1]
+
+
+@sweep_record
+def record_kinesisanalyticsv2(team):
+    client = team.client('kinesisanalyticsv2')
+    made = client.create_application(**fixture_args('kinesisanalyticsv2', 'create_application'))['ApplicationDetail']
+    yield [{'Name': made['ApplicationName'], 'Runtime': made['RuntimeEnvironment'], 'Status': made['ApplicationStatus'], 'Version': str(made['ApplicationVersionId'])}]
+    client.delete_application(ApplicationName=made['ApplicationName'], CreateTimestamp=made['CreateTimestamp'])
+
+
+@sweep_record
+def record_marketplace_catalog(team):
+    # A product and its change set are permanent records of this API.
+    client = team.client('marketplace-catalog')
+    made = client.start_change_set(**fixture_args('marketplace-catalog', 'start_change_set'))['ChangeSetId']
+    wait_for(lambda: client.describe_change_set(Catalog='AWSMarketplace', ChangeSetId=made)['Status'] == 'SUCCEEDED', 'change set')
+    [product] = client.list_entities(Catalog='AWSMarketplace', EntityType='SaaSProduct')['EntitySummaryList']
+    yield [{'Entity ID': product['EntityId'], 'Title': product['Name'], 'Visibility': product['Visibility']},
+           {'Change set ID': made, 'Status': 'SUCCEEDED'}]
+
+
+@sweep_record
+def record_payment_cryptography(team):
+    client = team.client('payment-cryptography')
+    key = client.create_key(**fixture_args('payment-cryptography', 'create_key'))['Key']
+    client.create_alias(AliasName='alias/sweep', KeyArn=key['KeyArn'])
+    yield [{'Key ID': key['KeyArn'].rpartition('/')[2], 'Key usage': key['KeyAttributes']['KeyUsage'], 'Algorithm': 'AES_256',
+            'State': 'CREATE_COMPLETE', 'Enabled': 'Yes', 'Key check value': key['KeyCheckValue']},
+           {'Alias name': 'alias/sweep', 'Key ARN': key['KeyArn']}]
+    client.delete_alias(AliasName='alias/sweep')
+    client.delete_key(KeyIdentifier=key['KeyArn'], DeleteKeyInDays=3)
+
+
+@sweep_record
+def record_polly(team):
+    client = team.client('polly')
+    client.put_lexicon(**fixture_args('polly', 'put_lexicon'))
+    [saved] = client.list_lexicons()['Lexicons']
+    facts = saved['Attributes']
+    yield [{'Name': saved['Name'], 'Alphabet': facts['Alphabet'], 'Language': facts['LanguageCode'],
+            'Lexemes': str(facts['LexemesCount']), 'Size (characters)': str(facts['Size'])}]
+    client.delete_lexicon(Name=saved['Name'])
+
+
+@sweep_record
+def record_socialmessaging(team):
+    client = team.client('socialmessaging')
+    values = social_values(team)
+    client.associate_whatsapp_business_account(**fixture_args('socialmessaging', 'associate_whatsapp_business_account', **values))
+    [saved] = client.list_linked_whatsapp_business_accounts()['linkedAccounts']
+    yield [{'ID': saved['id'], 'Registration': saved['registrationStatus'], 'Event destination': saved['eventDestinations'][0]['eventDestinationArn']}]
+    client.disassociate_whatsapp_business_account(id=saved['id'])
+
+
+@sweep_record
+def record_swf(team):
+    # The API deprecates a domain and has no deletion.
+    client = team.client('swf')
+    client.register_domain(**fixture_args('swf', 'register_domain'))
+    client.register_workflow_type(**fixture_args('swf', 'register_workflow_type'))
+    run = fixture_args('swf', 'start_workflow_execution')
+    client.start_workflow_execution(**run)
+    yield [{'Name': run['domain'], 'Status': 'REGISTERED', 'Description': 'fixture'},
+           {'Workflow ID': run['workflowId'], 'Status': 'OPEN'}]
+    client.terminate_workflow_execution(domain=run['domain'], workflowId=run['workflowId'])
+    client.deprecate_domain(name=run['domain'])
+
+
+@sweep_record
+def record_trustedadvisor(team):
+    # The operator supplies the data. The API changes only the lifecycle of a priority recommendation.
+    client = team.client('trustedadvisor')
+    [saved] = client.list_recommendations(type='priority')['recommendationSummaries']
+    client.update_recommendation_lifecycle(recommendationIdentifier=saved['arn'], lifecycleStage='in_progress')
+    checks = client.list_checks()['checkSummaries']
+    yield [{'Name': saved['name'], 'Status': saved['status'], 'Type': saved['type'], 'Lifecycle': 'in_progress'},
+           *({'Check ID': check['id'], 'Name': check['name'], 'Source': check['source']} for check in checks)]
+
+
+def expect_record(page, record):
+    """Exactly one row has the values, each under its own column."""
+    table = page.get_by_role('table')
+    for column in record:
+        table = table.filter(has=page.get_by_role('columnheader', name=column, exact=True))
+    row = table.locator('tbody tr').filter(has=page.get_by_text(next(iter(record.values())), exact=True))
     expect(row).to_have_count(1)
-    expect(row).to_be_visible()
+    columns = [text.strip() for text in row.locator('xpath=ancestor::table[1]').get_by_role('columnheader').all_inner_texts()]
+    for column, value in record.items():
+        expect(row.locator(':scope > td, :scope > th').nth(columns.index(column))).to_have_text(value)
 
 
-# Without operator data these services refuse every write, and their panels say why.
-OPERATOR_DATA = {
-    'launch-wizard': ('No workloads', lambda client: client.create_deployment(
-        workloadName='LocalApp', deploymentPatternName='Single', name='sweep', specifications={'KeyPairName': 'sweep'})),
-    'savingsplans': ('The operator supplied no offerings, so no plan can be purchased.', lambda client: client.create_savings_plan(
-        savingsPlanOfferingId='33333333-3333-4333-8333-333333333333', commitment='1')),
-}
+def expect_records(page, records):
+    for record in records:
+        if isinstance(record, dict):
+            expect_record(page, record)
+        elif isinstance(record, tuple):
+            expect_value(page, *record)
+        else:
+            page.get_by_role('link', name=record, exact=True).click()
+    expect_no_error(page)
 
 
-def check_dedicated_record(page, team, model):
-    """The panel and the API agree about one record, before and after its deletion."""
-    if model in OPERATOR_DATA:
-        reason, write = OPERATOR_DATA[model]
-        expect(page.get_by_text(reason, exact=True).first).to_be_visible()
-        refused('ResourceNotFoundException', lambda: write(team.client(model)))
-        return
-    refresh = page.get_by_role('button', name=re.compile('^Refresh( Clusters| migration inventory)?$')).first
-    with RECORDS[model](team) as cells:
-        refresh.click()
-        expect_record(page, cells)
-    refresh.click()
-    expect(page.get_by_role('cell', name=cells[0], exact=True)).to_have_count(0)
+# The first Refresh button reloads the list, except for these.
+REFRESH = {'eks': 'Refresh Clusters', 'discovery': 'Refresh migration inventory'}
 
 
 def check_dedicated_panel(page, team, descriptor, option):
+    """The panel and the API agree about one record, before and after its deletion."""
     model = descriptor['model']
-    kinds, title, *reads = DEDICATED[model]
+    kinds, title, empty, *reads = DEDICATED[model]
     assert [r['kind'] for r in descriptor['resources']] == kinds.split()
     assert all(not r['operations'].get(key) for r in descriptor['resources'] for key in ('list', 'create'))
 
@@ -399,19 +658,32 @@ def check_dedicated_panel(page, team, descriptor, option):
             return request.method == method and response.url.partition('?')[0] == team.endpoint + path
         return request.headers.get('x-amz-target') == expected and response.url == team.endpoint + '/'
 
-    with ExitStack() as wait:
-        events = [wait.enter_context(page.expect_response(lambda r, read=read: matches(r, read))) for read in reads]
-        option.click()
-    for event in events:
-        response = event.value
-        if model == 'organizations':
-            assert response.status == 400 and response.json()['__type'].split('#')[-1] == 'AWSOrganizationsNotInUseException'
-        else:
+    def lists_after(action):
+        with ExitStack() as wait:
+            events = [wait.enter_context(page.expect_response(lambda r, read=read: matches(r, read))) for read in reads]
+            action()
+        return [event.value for event in events]
+
+    with RECORDS[model](team) as records:
+        for response in lists_after(option.click):
             assert response.status == 200, (model, response.status)
-    expect(page.get_by_role('heading', name=title, exact=True)).to_be_visible()
-    check_dedicated_record(page, team, model)
-    expect(page.get_by_text('Request failed', exact=True)).to_have_count(0)
-    expect(page.get_by_role('button', name='Retry', exact=True)).to_have_count(0)
+        expect(page.get_by_role('heading', name=title, exact=True)).to_be_visible()
+        expect_records(page, records)
+    if model == 'savingsplans':
+        expect(page.get_by_role('button', name=re.compile('^Refresh'))).to_have_count(0)
+        return
+    refresh = page.get_by_role('button', name=REFRESH.get(model, 'Refresh'), exact=True)
+    refresh = refresh.last if model == 'launch-wizard' else refresh.first
+    for response in lists_after(refresh.click):
+        body = response.json()
+        if model == 'organizations':
+            assert response.status == 400 and body['__type'].split('#')[-1] == 'AWSOrganizationsNotInUseException'
+        else:
+            assert response.status == 200 and not any(body.values()), (model, response.status, body)
+    expect(page.get_by_text(empty, exact=True)).to_be_visible()
+    for record in records:
+        expect(page.get_by_role('row').filter(has=page.get_by_text(next(iter(record.values())), exact=True))).to_have_count(0)
+    expect_no_error(page)
 
 
 def check_versioned_edits(page, team, field, back):
@@ -621,7 +893,26 @@ def check_mq_configurations(context, team):
             reference.close()
 
 
+# Reads of a panel that the service refuses by design while it has no data.
+REFUSED_READS = {
+    (400, 'AWSFMS_20180101.GetAdminAccount'),
+    (400, 'AWSOrganizationsV20161128.DescribeOrganization'),
+    (400, 'AmazonDMSv20160101.DescribeEndpoints'),
+    (400, 'AmazonDMSv20160101.DescribeReplicationInstances'),
+    (400, 'AmazonDMSv20160101.DescribeReplicationTasks'),
+    (400, 'AmazonDMSv20160101.DescribeReplications'),
+    (401, 'GET /accounts'),  # Security Hub
+    (403, 'ComputeOptimizerService.GetEC2InstanceRecommendations'),
+}
+
+
 def run():
+    with ExitStack() as operator:
+        data = (offerings_flags, workloads_flags, controls_flags, events_flags, data_flags)
+        run_console([flag for flags in data for flag in operator.enter_context(flags())])
+
+
+def run_console(flags):
     REPORTS.mkdir(parents=True, exist_ok=True)
     axe_path = Path(os.environ['AXE_SCRIPT'])
     provenance = json.loads((axe_path.parent / 'provenance.json').read_text())
@@ -629,7 +920,7 @@ def run():
     outside, errors, operations, sequence = [], [], set(), []
     with tempfile.TemporaryDirectory(prefix='tcsim-catalog-ui-') as directory:
         team = Team(directory)
-        team.start()
+        team.start(flags)
         try:
             registry, hosting = team.client('ecr'), team.client('amplify')
             with sync_playwright() as p:
@@ -1128,7 +1419,14 @@ def run():
                 # This guards the services no lifecycle above covers.
                 descriptors = team.control('GET', team.control('GET', '/_simulator/v1/capabilities')['services']['catalog']['descriptors'])['services']
                 assert {d['model'] for d in descriptors if not d['resources']} == OPERATION_ONLY
-                swept, failures = 0, []
+                swept, failures, failed_reads = 0, [], set()
+
+                def note_failure(response):
+                    if response.status >= 400:
+                        request = response.request
+                        failed_reads.add((response.status, request.headers.get('x-amz-target') or request.method + ' ' + urlsplit(response.url).path))
+
+                page.on('response', note_failure)
                 for described in descriptors:
                     if described['model'] == 'service-quotas':
                         check_service_quotas_catalog_view(page, team, described, team.database)
@@ -1149,10 +1447,12 @@ def run():
                         swept += len(described['resources'])
                         continue
                     if described['model'] in RECORDS:
-                        # A native panel or the generic table shows the record.
-                        with RECORDS[described['model']](team) as cells:
+                        # The native panel and the generic table show the records.
+                        with RECORDS[described['model']](team) as records:
                             option.click()
-                            expect_record(page, cells)
+                            expect_records(page, records)
+                            if described['resources'] and any(isinstance(record, str) for record in records):
+                                back()
                     else:
                         option.click()
                     expect(selector).to_have_text(described['title'])
@@ -1192,7 +1492,7 @@ def run():
                         if page.get_by_role('button', name='Retry', exact=True).count():
                             failures.append((described['model'], kind['kind'], page.get_by_role('button', name='Retry', exact=True).locator('xpath=..').inner_text()[:300]))
                             continue
-                        assert page.get_by_text('Request failed', exact=True).count() == 0, (described['model'], kind['kind'])
+                        expect_no_error(page)
                         if kind['operations'].get('create'):
                             header = heading.locator('xpath=ancestor::*[.//button[starts-with(normalize-space(.),"Create ")]][1]')
                             create_action = header.get_by_role('button', name=re.compile('^Create '))
@@ -1208,7 +1508,9 @@ def run():
                                 assert page.locator('[id^="catalog-field-"]').count() > 0 or page.get_by_text('This operation takes no editable members.').count() == 1, (described['model'], kind['kind'])
                                 page.get_by_role('button', name='Cancel', exact=True).click()
                         swept += 1
+                page.remove_listener('response', note_failure)
                 assert not failures, failures
+                assert failed_reads <= REFUSED_READS, failed_reads - REFUSED_READS
                 assert swept == sum(len(d['resources'] or []) for d in descriptors), swept
                 print('Swept', len(descriptors), 'catalog services and', swept, 'resource kinds', flush=True)
                 # Japanese presentation keeps identifiers and native state.
