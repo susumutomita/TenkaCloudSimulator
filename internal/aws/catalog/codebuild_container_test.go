@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -44,8 +45,8 @@ type shellHost struct {
 	shared *sharedShell
 }
 
-// sharedShell runs scripts one after the other, as the agent in a container
-// does: a line on descriptor 4 starts one, and descriptor 3 tells its status.
+// sharedShell runs scripts one after the other, with the loop of the agent in a
+// container: a line on descriptor 9 starts one, and descriptor 8 tells its status.
 type sharedShell struct {
 	command *exec.Cmd
 	name    string
@@ -162,8 +163,13 @@ func (h *shellHost) share(ctx context.Context, shell, script string, env map[str
 		if err != nil {
 			return 0, err
 		}
-		command := exec.Command(shell, "-c", `while command read -r _ <&4; do . "$0" 3>&- 4<&-; command echo "$?" >&3; done`, file)
-		command.Dir, command.Env, command.ExtraFiles = h.root, h.environment(env), []*os.File{told, wait}
+		agent, err := os.ReadFile("../build_agent.cjs")
+		loop := regexp.MustCompile(`(?m)^const loop = '(.*)';$`).FindSubmatch(agent)
+		if err != nil || loop == nil {
+			return 0, errors.Join(errors.New("the agent has no loop"), err)
+		}
+		command := exec.Command(shell, "-c", string(loop[1]), file)
+		command.Dir, command.Env, command.ExtraFiles = h.root, h.environment(env), []*os.File{8 - 3: told, 9 - 3: wait}
 		command.Stdout, command.Stderr = text, text
 		err = command.Start()
 		_, _, _ = text.Close(), told.Close(), wait.Close()
@@ -315,11 +321,11 @@ phases:
     commands:
       - |-
         say() { echo "said $1 $count"; }
-        exec 9>>notes
+        exec 3>>notes
         trap 'echo "tidied $count $?"' EXIT
       - set -u
   pre_build:
-    commands: [count=2, say hello, 'echo noted >&9; cat notes', 'echo "options $-"']
+    commands: [count=2, say hello, 'echo noted >&3; cat notes', 'echo "options $-"']
   build:
     commands:
       - set -e

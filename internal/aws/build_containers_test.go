@@ -264,7 +264,7 @@ func TestBuildHostRunsCommandsForTheRole(t *testing.T) {
 		script string
 		env    map[string]string
 		code   int
-	}{{"kept() { return 6; }", nil, 0}, {"kept", nil, 6}, {"kept; exit $(($? + 1))", nil, 7}, {"kept", nil, 127}, {"kept() { return $CODE; }", map[string]string{"CODE": "8"}, 0}, {"kept", nil, 8}, {"kept", map[string]string{"CODE": "9"}, 127}} {
+	}{{"kept() { return 6; }", nil, 0}, {"kept", nil, 6}, {"kept; exit $(($? + 1))", nil, 7}, {"kept", nil, 127}, {"kept() { return $CODE; }", map[string]string{"CODE": "8"}, 0}, {"kept", nil, 8}, {"kept", map[string]string{"CODE": "9"}, 127}, {"exec 3>&1", nil, 0}, {"echo >&3", nil, 0}} {
 		if code := run(step.script, step.env, nil); code != step.code {
 			t.Errorf("step %d: exit status %d instead of %d", i, code, step.code)
 		}

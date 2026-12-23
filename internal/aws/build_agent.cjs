@@ -46,9 +46,10 @@ const run = (id, shell, args, env, stdio) => {
 };
 
 // The commands of a build share one shell. It runs the script once for each
-// line on descriptor 4, and writes the exit status to descriptor 3. The script
+// line on descriptor 9, and writes the exit status to descriptor 8. The script
 // sees neither of them.
-const loop = 'while command read -r _ <&4; do . "$0" 3>&- 4<&-; command echo "$?" >&3; done';
+const loop = 'while command read -r _ <&9; do . "$0" 8>&- 9<&-; command echo "$?" >&8; done';
+const loopStdio = ["ignore", "pipe", "pipe", null, null, null, null, null, "pipe", "pipe"];
 let shared;
 
 const receive = {
@@ -80,14 +81,14 @@ const receive = {
     const { shell, script, env } = JSON.parse(data);
     fs.writeFileSync(file, script);
     if (env || shared?.spawnfile !== shell || shared.exitCode !== null || shared.signalCode !== null) {
-      shared?.stdio[4].end();
-      const child = shared = run(id, shell, ["-c", loop, file], env, ["ignore", "pipe", "pipe", "pipe", "pipe"]);
+      shared?.stdio[9].end();
+      const child = shared = run(id, shell, ["-c", loop, file], env, loopStdio);
       // The output of the script is in the pipes already. Send it first.
-      child.stdio[3].on("data", status => setImmediate(() => send("x", child.id, String(status).trim())));
-      child.stdio[4].on("error", () => {}); // The shell has ended.
+      child.stdio[8].on("data", status => setImmediate(() => send("x", child.id, String(status).trim())));
+      child.stdio[9].on("error", () => {}); // The shell has ended.
     }
     shared.id = id;
-    shared.stdio[4].write("\n");
+    shared.stdio[9].write("\n");
   },
   d(id, data) { sockets.get(id)?.write(data); },
   e(id) { sockets.get(id)?.end(); },
