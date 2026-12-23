@@ -866,7 +866,14 @@ emulator's own page. As in Cognito, PKCE is optional. A request that uses it
 needs `code_challenge_method=S256` and a valid `code_challenge`, or it is
 refused at once. So is a callback URL with a query or a fragment, because the
 emulator appends `?code=` to it as it is, and an empty `state`, because the
-emulator does not return it.
+emulator does not return it. A callback or sign-out address of another scheme
+than HTTP and HTTPS is also refused at once. A client can register one that
+opens an application, but the page that ends the sign-in cannot link to it.
+
+The browser returns only to an address that the client still has when the
+sign-in, the refusal of a trigger or the sign-out is complete. If the address,
+the client or the domain changed in the meantime, the browser gets an error
+page without a link.
 
 After a valid answer from the identity provider, Tenka does the following:
 
@@ -881,13 +888,27 @@ After a valid answer from the identity provider, Tenka does the following:
 4. It signs that user in at the emulator and returns the emulator's code to
    the application.
 
+The emulator finds a user only by name. While a sign-in waits for a trigger, an
+import or its turn, somebody else can replace the user by another one with the
+same name. So Tenka goes by the `sub` of the user that the sign-in found or
+created. Before each group of changes to a user, before the removal of a user
+and before step 4, Tenka reads the user again. If the `sub` is another one or
+the user is gone, Tenka changes, links and removes nobody, and the sign-in ends
+with HTTP 409. From that look to the last change of the group, requests to user
+pools through the simulator wait. Cognito has no conditional change, so a
+request that goes directly to the emulator can still replace the user in
+between. A change can also reach the emulator after Tenka stopped waiting for
+its answer, which it does after ten seconds.
+
 For step 4 Tenka fills in the emulator's sign-in page. The page must arrive
 completely with status 200 and have one form. That form posts to the address of
-the page and has the text field `username`, the password field `password`, the
-button `signInSubmitButton` and otherwise only hidden fields, each with its own
-name. The sign-in fails for any other page, such as one with a script, a
-disabled field or a second form, and for an answer that does not name exactly
-one address.
+the page. Its query can leave out parameters of the sign-in, as the emulator does
+with `lang` and `nonce`, but it names no other parameter and no other value.
+Tenka sends all of them. The form has the text field `username`, the password
+field `password`, the button `signInSubmitButton` and otherwise only hidden
+fields, each with its own name. The sign-in fails for any other page, such as
+one with a script, a disabled field or a second form, and for an answer that
+does not name exactly one address.
 
 The emulator gives no code while a pool requires MFA. For such a pool Tenka
 sets MFA to optional for the length of step 4 and then restores it. Requests
@@ -951,9 +972,14 @@ Differences from Cognito:
   emulator, because `AdminCreateUser` would run the trigger a second time with
   `PreSignUp_AdminCreateUser`. The job uses the role `tenka-cognito-import`,
   which Tenka creates, and appears in `ListUserImportJobs`. The sign-in fails
-  with HTTP 409 if a role with that name has another trust policy, a permissions
-  boundary, or any policy other than the one that Tenka writes. Tenka does not
-  change such a role.
+  with HTTP 409 if the role has another trust policy, a permissions boundary, or
+  any policy other than the one that Tenka writes. Tenka also checks a role that
+  it has just created, and does not change such a role.
+- An import does not report the `sub` of its user. It gives the user a random
+  value of 43 characters in the attribute `zoneinfo`, and only a user with that
+  value counts as the imported one. Tenka then puts the mapped value there, or
+  removes the attribute, before the user gets the link to the identity. A pool
+  with a `PreSignUp` trigger is refused if `zoneinfo` cannot be changed.
 - Sign-ins of the same user run one after another, each until it has its code.
 - There is no Cognito session. Each sign-in goes to the identity provider.
 - Sign-ins in progress are kept in memory and end with the process.
