@@ -1112,6 +1112,9 @@ func bind(spec *Service) (*binding, error) {
 	if err == nil && (spec.Model == "ivs" || spec.Model == "ivs-realtime" || spec.Model == "ivschat") {
 		relaxIVSResourceARN(model)
 	}
+	if err == nil && spec == codeGuruReviewer {
+		relaxCodeGuruReviewARN(model)
+	}
 	if err != nil {
 		return nil, err
 	}

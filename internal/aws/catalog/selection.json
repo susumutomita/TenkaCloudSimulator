@@ -938,6 +938,18 @@
     "TagResource",
     "UntagResource"
   ],
+  "codeguru-reviewer": [
+    "CreateCodeReview",
+    "DescribeCodeReview",
+    "DescribeRepositoryAssociation",
+    "DisassociateRepository",
+    "ListCodeReviews",
+    "ListRecommendations",
+    "ListRepositoryAssociations",
+    "ListTagsForResource",
+    "TagResource",
+    "UntagResource"
+  ],
   "codeguruprofiler": [
     "ConfigureAgent",
     "CreateProfilingGroup",

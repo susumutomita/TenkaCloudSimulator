@@ -30,6 +30,8 @@ func operatorControls(engine *catalog.Engine) map[string]http.Handler {
 		"/_simulator/v1/greengrass/core-devices": operatorControl(1<<20, `{"region", "coreDevice": {"coreDeviceThingName", "coreVersion", "platform", "architecture", "runtime", "status"}, "installedComponents": [{"componentName", "componentVersion", "lifecycleState", "isRoot"}]}`, engine.ReportGreengrassCoreDevice),
 		"/_simulator/v1/scheduler/invocations":   operatorControl(4<<10, `{"region"}`, engine.ScheduleAttempts),
 		socialInboundPath:                        operatorControl(64<<10, `{"region", "phoneNumberId", "from", "text"} and optionally "profileName"`, engine.SocialReceive),
+		// An association made before AWS closed them to customers on November 7, 2025.
+		"/_simulator/v1/codeguru-reviewer/associations": operatorControl(4<<10, `{"region", "repositoryName"}`, engine.SupplyCodeGuruAssociation),
 	}
 }
 

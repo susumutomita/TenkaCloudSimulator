@@ -109,6 +109,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
     model('timestream-query', 'Query', 'catalog-bridge')),
 
   product('codebuild', 'AWS CodeBuild', 'developer-tools', model('codebuild', 'ListProjects')),
+  product('codeguru-reviewer', 'Amazon CodeGuru Reviewer', 'developer-tools', model('codeguru-reviewer', 'ListRepositoryAssociations')),
   product('codepipeline', 'AWS CodePipeline', 'developer-tools', model('codepipeline', 'ListPipelines')),
   product('xray', 'AWS X-Ray', 'developer-tools', model('xray', 'GetGroups')),
 
