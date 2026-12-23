@@ -1,236 +1,100 @@
 {
   "version": 1,
-  "base_sha": "0cbfb027220965c8f4ef328261e672ec4d019962",
+  "base_sha": "282dc6f0b7fb8fb50d3a452ee3eef2183e1e7a7f",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "7d662423c33554df66fce893cc15686161d3a7afb1e8295df8c4bb21d15484eb",
+      "sha256": "3f723224ccf9959ed4a1b02a5839985477e960708146acc724e3e156c915a2d7",
       "disposition": "documentation",
-      "reason": "Names Neptune next to DocumentDB in the RDS row.",
+      "reason": "Describes the lists of delegated resources.",
       "models": []
     },
     {
-      "path": "docs/aws-catalog-services.md",
-      "sha256": "779624a06669fb57ec00efd2eb2b5efddd9b743f3c67f487fd19692fda322dd9",
+      "path": "docs/aws-service-routing.md",
+      "sha256": "48c20436199e27a8b93a95a0a449159b4f80988fa6ecdc2169827fa401b0e3df",
       "disposition": "documentation",
-      "reason": "Regenerated from the changed RDS limits text.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-catalog.md",
-      "sha256": "af9f2a6b0fbcc744340c563b9f81aed62b8dcc2c57f8c44b5429b445c63208eb",
-      "disposition": "documentation",
-      "reason": "States that Neptune records follow the DocumentDB lifecycle.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-documentdb.md",
-      "sha256": "e78e062a35f3b1b4526ab0cfccdaa147c4ef02567ddc077eb508409551945f4d",
-      "disposition": "documentation",
-      "reason": "Describes the tags a snapshot copies, the fixed engine version of an instance and the shared panel.",
-      "models": []
-    },
-    {
-      "path": "docs/aws-neptune.md",
-      "sha256": "48d9f961e0aaa1ac7c5ecb3ea4ae028e6c2d6c1fa096a2e986e4ed51220e37c3",
-      "disposition": "documentation",
-      "reason": "Adds the Neptune Database section with sources, errors, permissions and limits.",
+      "reason": "Describes the lists of delegated resources.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "b79837503d896c1e6aab65071d8e47af1601571967d5f5d8f5fc25b9f5503d61",
+      "sha256": "2fca504510db9eda7e83692594913cae0ae157a57d6cbde672e85a8424acbcc6",
       "disposition": "documentation",
-      "reason": "States that both engines share one clock-evaluated lifecycle.",
+      "reason": "Describes the lists of delegated resources.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "c918a553e1cd2f4df92de7a76eeed82236b5b484e25ab4fa4bff6134bcce18f3",
+      "sha256": "9b619fe09dd31254b92c9f56c30ad6672866955f15749ae9efaccfe04797baeb",
       "disposition": "formal-infrastructure",
-      "reason": "Names the neptune engine in the bounds and scope of the DocumentDB lifecycle model. The model and its properties are unchanged.",
+      "reason": "Takes three presentation files out of the scope of the console model, which says nothing about them. No property or limit changes.",
       "models": []
     },
     {
-      "path": "internal/aws/catalog/aurora_lifecycle.go",
-      "sha256": "02ee62509b180d699a0655899c448c3b47443a5de79b2e88ab57771a5aee40a0",
+      "path": "internal/aws/emulator_resources.go",
+      "sha256": "6b39a5dd4c06db64074fd573460d07ada489ccbad50287a13662da3592d66422",
       "disposition": "modeled",
-      "reason": "Extends the cluster permission check of CreateDBInstance to neptune. Aurora requests are checked as before.",
+      "reason": "Reads lists from the AWS Emulator, only for a service that the delegation gives to it, as before. A list ends with an error if the ID of a stack or user pool, or the ARN of a build project, state machine or log group, does not fit its resource, has a name of a form that AWS does not document, if two stacks have the same name, or if an XML list is not one document that holds only rows. It waits for a composite stack that another request uses no longer than its time limit, and answers after it has released the lock. A stack whose create has no known result is INCOMPLETE.",
       "models": [
         {
-          "id": "AuroraClusterData",
+          "id": "AWSServiceRouting",
           "properties": [
-            "AuthorizationGate",
-            "RefusalFrame",
-            "PeerFrame",
-            "DataGate",
-            "DeleteGate",
-            "DataWithCluster",
-            "SnapshotGate",
-            "LegacyStays",
-            "InstanceBound"
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
           ],
-          "limits": "The finite model checks authorization before mutation, atomic refusals, Region isolation, the Data API preconditions, deleting a cluster only without instances, SQL data removed with its cluster, snapshots of available clusters, records of an earlier release that are never promoted, and the instance bound. It abstracts the HTTP wire, SQLite, the SQL grammar, secrets and the console, which are exercised by the Go tests, the SDK fixtures and the console unit test; it is not a proof of the implementation."
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries. The model has one dispatch. The pages and the time limit of a list, the wait for a stack that another request uses and the status of a composite stack are not in it. internal/aws/emulator_resources_test.go tests them."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/docdb_lifecycle.go",
-      "sha256": "3a07c1d465771a3868e2ab0fe96097372e7ecd8bb887fcfaf857c1a4d2f4209c",
+      "path": "internal/aws/emulator_resources_test.go",
+      "sha256": "483e55988d7f6cd386124c1be585a7ec27613278e8c908bd46c606a724b81824",
       "disposition": "modeled",
-      "reason": "Applies the modeled lifecycle to the neptune engine and pairs an instance with a cluster of its own engine. The modeled guards and clock spans are unchanged. Outside the model: an instance keeps its engine version, and a snapshot copies the cluster tags when asked and when the request has none.",
+      "reason": "Tests the identity of a resource in two Regions, the limits of a list, the wait for a stack in use, a request that has ended and a create without a known result.",
       "models": [
         {
-          "id": "DocDBClusterLifecycle",
+          "id": "AWSServiceRouting",
           "properties": [
-            "DeniedFrame",
-            "GuardedChange",
-            "SnapshotQuota",
-            "InstanceCap",
-            "AutoStart",
-            "StopHolds",
-            "SnapshotsOutlive",
-            "FinalWithDelete",
-            "PeerIsolation"
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
           ],
-          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console, records stored by earlier releases and the pairing of an instance with a cluster of its own engine; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and neptune_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation."
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries. The model has one dispatch. The pages and the time limit of a list, the wait for a stack that another request uses and the status of a composite stack are not in it. internal/aws/emulator_resources_test.go tests them."
         }
       ]
     },
     {
-      "path": "internal/aws/catalog/docdb_lifecycle_test.go",
-      "sha256": "efe7c9a4b95bb4bbce730c93bf3e292fffaa1969d4387d6706bb96b8ded566d6",
+      "path": "internal/server/aws_routes_test.go",
+      "sha256": "4d02cf9075a1bf877811514769d40359139cf52772ef6af6415b2fb68a411db1",
       "disposition": "modeled",
-      "reason": "Uses a mariadb instance as the instance of another engine, because neptune is now inside the lifecycle.",
+      "reason": "Tests through one configured server who sees the delegated services and who can read their lists, and that a refused caller causes no call of the emulator.",
       "models": [
         {
-          "id": "DocDBClusterLifecycle",
+          "id": "AWSServiceRouting",
           "properties": [
-            "DeniedFrame",
-            "GuardedChange",
-            "SnapshotQuota",
-            "InstanceCap",
-            "AutoStart",
-            "StopHolds",
-            "SnapshotsOutlive",
-            "FinalWithDelete",
-            "PeerIsolation"
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
           ],
-          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console, records stored by earlier releases and the pairing of an instance with a cluster of its own engine; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and neptune_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation."
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
         }
       ]
-    },
-    {
-      "path": "internal/aws/catalog/neptune_lifecycle_test.go",
-      "sha256": "df3c2f065a721b741ec17f45f3aa915e1565fb1f44b56cf19021d4d085a5b98d",
-      "disposition": "modeled",
-      "reason": "New tests of the shared lifecycle with the neptune engine.",
-      "models": [
-        {
-          "id": "DocDBClusterLifecycle",
-          "properties": [
-            "DeniedFrame",
-            "GuardedChange",
-            "SnapshotQuota",
-            "InstanceCap",
-            "AutoStart",
-            "StopHolds",
-            "SnapshotsOutlive",
-            "FinalWithDelete",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console, records stored by earlier releases and the pairing of an instance with a cluster of its own engine; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and neptune_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/rds_instance_groups_test.go",
-      "sha256": "d10f6fc67a7521fc32cce4ec7c9279b68952867534eb98f6d7870d2720ca7976",
-      "disposition": "modeled",
-      "reason": "Creates a neptune cluster for the neptune instance, which must now name one, as the docdb case already did.",
-      "models": [
-        {
-          "id": "DocDBClusterLifecycle",
-          "properties": [
-            "DeniedFrame",
-            "GuardedChange",
-            "SnapshotQuota",
-            "InstanceCap",
-            "AutoStart",
-            "StopHolds",
-            "SnapshotsOutlive",
-            "FinalWithDelete",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console, records stored by earlier releases and the pairing of an instance with a cluster of its own engine; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and neptune_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation."
-        },
-        {
-          "id": "AuroraClusterData",
-          "properties": [
-            "AuthorizationGate",
-            "RefusalFrame",
-            "PeerFrame",
-            "DataGate",
-            "DeleteGate",
-            "DataWithCluster",
-            "SnapshotGate",
-            "LegacyStays",
-            "InstanceBound"
-          ],
-          "limits": "The finite model checks authorization before mutation, atomic refusals, Region isolation, the Data API preconditions, deleting a cluster only without instances, SQL data removed with its cluster, snapshots of available clusters, records of an earlier release that are never promoted, and the instance bound. It abstracts the HTTP wire, SQLite, the SQL grammar, secrets and the console, which are exercised by the Go tests, the SDK fixtures and the console unit test; it is not a proof of the implementation."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/catalog/services_data.go",
-      "sha256": "4c6eb6954a33b591ad4744b2721914cc05c07bde6c75e36e257b391250540282",
-      "disposition": "modeled",
-      "reason": "Changes only the RDS limits text.",
-      "models": [
-        {
-          "id": "DocDBClusterLifecycle",
-          "properties": [
-            "DeniedFrame",
-            "GuardedChange",
-            "SnapshotQuota",
-            "InstanceCap",
-            "AutoStart",
-            "StopHolds",
-            "SnapshotsOutlive",
-            "FinalWithDelete",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console, records stored by earlier releases and the pairing of an instance with a cluster of its own engine; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and neptune_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation."
-        },
-        {
-          "id": "AuroraClusterData",
-          "properties": [
-            "AuthorizationGate",
-            "RefusalFrame",
-            "PeerFrame",
-            "DataGate",
-            "DeleteGate",
-            "DataWithCluster",
-            "SnapshotGate",
-            "LegacyStays",
-            "InstanceBound"
-          ],
-          "limits": "The finite model checks authorization before mutation, atomic refusals, Region isolation, the Data API preconditions, deleting a cluster only without instances, SQL data removed with its cluster, snapshots of available clusters, records of an earlier release that are never promoted, and the instance bound. It abstracts the HTTP wire, SQLite, the SQL grammar, secrets and the console, which are exercised by the Go tests, the SDK fixtures and the console unit test; it is not a proof of the implementation."
-        }
-      ]
-    },
-    {
-      "path": "internal/server/apidocs/catalog/rds.json",
-      "sha256": "2d84525c8fa2eb920f053bfbe8af0c0a841bcfd0e4c99437a62b46989c77986e",
-      "disposition": "presentation",
-      "reason": "Regenerated from the changed RDS limits text.",
-      "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "d3e2f815f4ee52c0d7e3974e6d622e4a6aa9c4d595a066512152d1269be6bfe7",
+      "sha256": "54be123845e72575344a14ab826f8e9a21944940d26ca3fa75765fea64b6fb68",
       "disposition": "modeled",
-      "reason": "Rebuilt console bundle.",
+      "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -241,91 +105,29 @@
             "ReloadOnlyAfterAck",
             "FailureVisible"
           ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. Nor is the choice of another service in the picker during a write that a panel reports only as saving. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test the former."
         }
       ]
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "fd95a2350b4a1de4af5ea0bd7002f4164f15dc8ee1844ac19dd633eff6b7bfd7",
+      "sha256": "22404bd5c074bcb744ad9115efe2d4ec1713171e7e67258271f9d058f9aae75c",
       "disposition": "formal-infrastructure",
-      "reason": "Requires the two neptune files in the source scope of the lifecycle model.",
+      "reason": "Has the same scope of the console model as formal/models.json. No property, mutant or limit changes.",
       "models": []
     },
     {
-      "path": "test/e2e/catalog_fixtures/docdb.json",
-      "sha256": "3eba0dbeb374d65beafd41ca2aa06a7f7faf163a38fce24beac3e062355aed49",
-      "disposition": "modeled",
-      "reason": "Counts only its own cluster, because the neptune fixture shares the API.",
-      "models": [
-        {
-          "id": "DocDBClusterLifecycle",
-          "properties": [
-            "DeniedFrame",
-            "GuardedChange",
-            "SnapshotQuota",
-            "InstanceCap",
-            "AutoStart",
-            "StopHolds",
-            "SnapshotsOutlive",
-            "FinalWithDelete",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console, records stored by earlier releases and the pairing of an instance with a cluster of its own engine; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and neptune_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation."
-        }
-      ]
-    },
-    {
-      "path": "test/e2e/catalog_fixtures/neptune.json",
-      "sha256": "af6633bdd306985a4ef6624eac92696a913093eb832f4d61de3bb1bc1ac034ea",
-      "disposition": "modeled",
-      "reason": "Reads the evaluated statuses, stop, start and snapshots.",
-      "models": [
-        {
-          "id": "DocDBClusterLifecycle",
-          "properties": [
-            "DeniedFrame",
-            "GuardedChange",
-            "SnapshotQuota",
-            "InstanceCap",
-            "AutoStart",
-            "StopHolds",
-            "SnapshotsOutlive",
-            "FinalWithDelete",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console, records stored by earlier releases and the pairing of an instance with a cluster of its own engine; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and neptune_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation."
-        }
-      ]
-    },
-    {
-      "path": "test/e2e/docdb_lifecycle.py",
-      "sha256": "a338c7bf98c8da92a0635539d0a22fc987e31a7d20a957a0b75c5ff2bc712e7e",
-      "disposition": "modeled",
-      "reason": "Runs its workflow once with the docdb client and once with neptune.",
-      "models": [
-        {
-          "id": "DocDBClusterLifecycle",
-          "properties": [
-            "DeniedFrame",
-            "GuardedChange",
-            "SnapshotQuota",
-            "InstanceCap",
-            "AutoStart",
-            "StopHolds",
-            "SnapshotsOutlive",
-            "FinalWithDelete",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console, records stored by earlier releases and the pairing of an instance with a cluster of its own engine; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and neptune_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation."
-        }
-      ]
+      "path": "test/e2e/aws_catalog_console.py",
+      "sha256": "23f4d6cb62e8f8e191f875659d7ea2192a815f9dce54d47fe551a36423a8b51a",
+      "disposition": "test-support",
+      "reason": "Browser test only. The catalog sweep expects a count where a list has answered, and only the name of a page that has asked for none. Everything else that it checks is unchanged.",
+      "models": []
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "502d44c44eca306b093eebd8c59b594c0c0f5ae793366e6bcf2b401ced42778f",
+      "sha256": "361d22293b7d092878c5647768a1846aee6238d73003f262244ed36041e95f3a",
       "disposition": "modeled",
-      "reason": "Digest of the rebuilt bundle.",
+      "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -336,15 +138,155 @@
             "ReloadOnlyAfterAck",
             "FailureVisible"
           ],
-          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. Nor is the choice of another service in the picker during a write that a panel reports only as saving. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test the former."
         }
       ]
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "edb70368490cbd101b4183dde5859de04c4179d78b48e2d08eb78950737e8e39",
+      "sha256": "4c3fd501aa96e89420826f961dbfa5a0213ac7353c5a1db3efeb3c7bf61848d4",
       "disposition": "modeled",
-      "reason": "Inputs of the rebuilt bundle.",
+      "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. Nor is the choice of another service in the picker during a write that a panel reports only as saving. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test the former."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/catalog.jsx",
+      "sha256": "99a3edc6e85f25044416911e36e853572e3bad78fe52c178f28e6c5d26d55710",
+      "disposition": "modeled",
+      "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. Nor is the choice of another service in the picker during a write that a panel reports only as saving. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test the former."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/emulator-resources.jsx",
+      "sha256": "d83589b5bcdbc1b9cf9ccb438eaa27d5e9c98655677cedf4476fcafca7d97638",
+      "disposition": "modeled",
+      "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. Nor is the choice of another service in the picker during a write that a panel reports only as saving. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test the former."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/emulator-resources.mjs",
+      "sha256": "8c9d8ef0f24f869b5e6d6775e853aed132f6fca86683f9c38ed8697e301cddf7",
+      "disposition": "modeled",
+      "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. Nor is the choice of another service in the picker during a write that a panel reports only as saving. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test the former."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/global-navigation.jsx",
+      "sha256": "0c1890e3cc3dc65182ca6df2b48362d9510f00286df6f21a7f820f031d30e757",
+      "disposition": "modeled",
+      "reason": "The menu chooses no other service while a write is saved, which is the condition WriterIdle of the step Switch. That guard is unchanged. The menu describes a delegated service by its list, and the hint of a service follows its destination and is bound to it as an accessible description.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. The text of the menu, how assistive technology reads it and its focus are not in this model. tools/console/test/emulator-resources.test.mjs tests the text."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/main.jsx",
+      "sha256": "38f8eb962d8a3d43542fb42132d848b828de4f1026431271508729fdd55a3d91",
+      "disposition": "modeled",
+      "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. Nor is the choice of another service in the picker during a write that a panel reports only as saving. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test the former."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/src/request-failure.mjs",
+      "sha256": "5cecc0bc06e6c213f16b2d155bc27845caed039887e25bfe4908254a80feb4cc",
+      "disposition": "presentation",
+      "reason": "Adds the HTTP status to the error of a request, so that a page can tell a stack that another request uses from an emulator that does not answer. The message and the code are unchanged.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/emulator-resources.test.mjs",
+      "sha256": "decdd0db5b8bdf2283c2446ce5cd2abcadb0372e283dacfb8fbc313c42d902bf",
+      "disposition": "modeled",
+      "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
+      "models": [
+        {
+          "id": "CatalogConsoleEpoch",
+          "properties": [
+            "NoUnmountedAcceptance",
+            "OnlyCurrentReplies",
+            "SingleWriter",
+            "ReloadOnlyAfterAck",
+            "FailureVisible"
+          ],
+          "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model. Two reads of one view, a failed read, the time limit and the pages of a list are not in this model. Nor is the choice of another service in the picker during a write that a panel reports only as saving. tools/console/test/emulator-resources.test.mjs and internal/aws/emulator_resources_test.go test the former."
+        }
+      ]
+    },
+    {
+      "path": "tools/console/test/mounted-console.mjs",
+      "sha256": "666ffac826feea678e5b1f8ced9b003c5b27bf836480ea9f76fbeaca5ae2a254",
+      "disposition": "modeled",
+      "reason": "Runs the console's own components in Node.js for the tests of the lists. Its press does nothing on a disabled control. One test calls the handler of a disabled control directly, after it has checked that the control is disabled. A test can delay an answer about the capabilities.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -356,110 +298,6 @@
             "FailureVisible"
           ],
           "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/docdb-lifecycle.jsx",
-      "sha256": "001c87b3f03f8f30e335b75e23fd16b09fe0414019b789d986a9c5d7da89f7f9",
-      "disposition": "modeled",
-      "reason": "Shows both engines, the engine of a snapshot and named radio buttons. Requests are unchanged.",
-      "models": [
-        {
-          "id": "DocDBClusterLifecycle",
-          "properties": [
-            "DeniedFrame",
-            "GuardedChange",
-            "SnapshotQuota",
-            "InstanceCap",
-            "AutoStart",
-            "StopHolds",
-            "SnapshotsOutlive",
-            "FinalWithDelete",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console, records stored by earlier releases and the pairing of an instance with a cluster of its own engine; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and neptune_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/src/docdb-lifecycle.mjs",
-      "sha256": "30aeacdbd6696a94d5b29c9ecd6fcc17f376305ec5389398d5761346b9d08d8b",
-      "disposition": "modeled",
-      "reason": "Lists neptune records beside docdb records.",
-      "models": [
-        {
-          "id": "DocDBClusterLifecycle",
-          "properties": [
-            "DeniedFrame",
-            "GuardedChange",
-            "SnapshotQuota",
-            "InstanceCap",
-            "AutoStart",
-            "StopHolds",
-            "SnapshotsOutlive",
-            "FinalWithDelete",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console, records stored by earlier releases and the pairing of an instance with a cluster of its own engine; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and neptune_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/test/docdb-lifecycle.test.mjs",
-      "sha256": "3413237d00defa1696c7cf4f0e816a55296ec4bddff2d524d60c0d10fcd942f9",
-      "disposition": "modeled",
-      "reason": "Tests the list of both engines.",
-      "models": [
-        {
-          "id": "DocDBClusterLifecycle",
-          "properties": [
-            "DeniedFrame",
-            "GuardedChange",
-            "SnapshotQuota",
-            "InstanceCap",
-            "AutoStart",
-            "StopHolds",
-            "SnapshotsOutlive",
-            "FinalWithDelete",
-            "PeerIsolation"
-          ],
-          "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console, records stored by earlier releases and the pairing of an instance with a cluster of its own engine; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and neptune_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation."
-        }
-      ]
-    },
-    {
-      "path": "tools/console/tests/fixtures/catalog-descriptors.json",
-      "sha256": "5f5c07b61d2448250a65d79d0b025fada27537a47cc34cec56faa98d204f02ff",
-      "disposition": "modeled",
-      "reason": "Regenerated from the changed RDS limits text.",
-      "models": [
-        {
-          "id": "OutpostsSiteInventory",
-          "properties": [
-            "OutpostNeedsSite",
-            "FailedWriteFrame",
-            "ReadMatchesStored",
-            "PagesCoverOnce",
-            "RegionFrame",
-            "InventoryAfterAuthorization",
-            "InventoryMatchesOutpost",
-            "InventoryHoldsStoredAssets"
-          ],
-          "limits": "The finite model checks that an Outpost never outlives its site, that a refused call changes nothing, that an operation in one Region leaves the other Region's state unchanged, that a read reports the stored operating city that a paged list visits each resource once, and that an inventory read answers only after authorization, reports NotFound exactly when the Region holds no such Outpost and lists only the assets stored for it, which no action creates. It abstracts the HTTP wire, SQLite, the address patterns, the console, the absence of a life cycle status and rows written by earlier versions, which native tests and SDK clients exercise."
-        },
-        {
-          "id": "VPCLatticeRequestPath",
-          "properties": [
-            "NoOrphanAssociation",
-            "CountMatches",
-            "FailedWriteFrame",
-            "ResolvedRoute",
-            "AuthorizedRoute",
-            "InactivePolicyIgnored",
-            "DenialReason"
-          ],
-          "limits": "The finite model checks that an association never outlives its service network or service, that the stored service count equals the associations, that a refused control-plane call changes nothing, that a request is routed only when the VPC and the service are both associated, that with AWS_IAM on either resource a routed request had an allowing identity policy and an allowing auth policy on every resource that uses AWS_IAM, that auth policies of resources with auth type NONE deny nothing, and that a denial names the first failing level. It abstracts the HTTP wire, SQLite, Regions, policy parsing and pattern matching, principals, listeners and their fixed responses, pagination, client tokens, quotas, the console and rows written by earlier versions, which native tests and the SDK script exercise. It is not a proof of the Go implementation."
         }
       ]
     }

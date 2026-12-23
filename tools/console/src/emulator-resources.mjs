@@ -56,7 +56,8 @@ export class InvalidList extends Error {}
 
 export async function readEmulatorResources(request, service, region, signal) {
   const response = await request('/_simulator/v1/emulator-resources/' + service + '?' + new URLSearchParams({region}), {signal});
-  const answer = await response.json();
+  // A body that is not JSON is an invalid list too. A cancel keeps its own error.
+  const answer = await response.json().catch(failure => { throw failure instanceof SyntaxError ? new InvalidList() : failure; });
   if (answer?.Service !== service || answer.Region !== region || !Array.isArray(answer.Items)
       || typeof answer.Truncated !== 'boolean' || !answer.Items.every(item => typeof item?.name === 'string' && item.name)) {
     throw new InvalidList();
