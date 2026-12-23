@@ -1,25 +1,23 @@
-"""Mechanically bind finite-model applicability to exact changed Git blobs.
+"""Derive from the registry which finite models each changed file belongs to.
 
-This checks declared scope and evidence, not semantic coverage or human review.
-Unknown implementation paths fail; a prose reason never exempts runtime code.
+Nothing is declared by hand: a file belongs to the models that name it in their
+source_scope. A changed file that no model names must be of a known kind that
+holds no simulator state, or the check fails. This shows declared scope, not
+semantic coverage and not a review.
 """
 import argparse
 import fnmatch
-import hashlib
 import json
 import re
 import subprocess
 from pathlib import Path
 
-from formal_model_gate import GateError, load_json, load_registry, exact_head_inputs, require
-from formal_module_metadata import require_metadata_only
+from formal_model_gate import GateError, load_json, load_registry, require
 
-RECORD = 'formal/applicability.json'
 FORMAL_INFRA = {'formal/models.json', 'formal/tla2tools.sha256',
                 'scripts/check-formal.py', 'scripts/formal_model_gate.py',
                 'scripts/check-formal-applicability.py', 'scripts/formal_applicability.py',
                 'scripts/test-formal-gate.py', 'scripts/test-formal-applicability.py',
-                'scripts/formal_module_metadata.py',
                 'scripts/formal_seed_replay.py',
                 'scripts/formal_support/NICSessionSeedReachability.tla',
                 'scripts/formal_support/NICSessionSeedReachability.cfg',
@@ -60,7 +58,7 @@ NONFORMAL = {
                       'LICENSE', 'NOTICE', 'third_party/**', 'internal/legal/assets/**'],
     'presentation': ['internal/aws/catalog/application_scaling_reference.go',
                      'internal/aws/catalog/kinesisvideo_reference.go', 'tools/console/**', 'tools/scalar/**', 'internal/server/web/**',
-                     'internal/server/apidocs/**',
+                     'internal/server/apidocs/**', 'internal/server/reference_docs.go',
                      'internal/server/landing/index.html', 'internal/server/landing/landing.css'],
     'test-support': [
         'internal/aws/kinesisvideo/testdata/two-frames.mkv',
@@ -86,43 +84,23 @@ def git(root, *args, optional=False):
     result = subprocess.run(['git', '-C', str(root), *args], capture_output=True, check=False)
     if result.returncode and optional:
         return None
-    require(result.returncode == 0, 'Git could not resolve the requested immutable tree')
+    require(result.returncode == 0, 'Git could not resolve the requested tree')
     return result.stdout
 
 
-def commit(root, value):
-    require(isinstance(value, str) and re.fullmatch(r'[0-9a-f]{40}', value), 'base must be a full immutable commit SHA')
-    actual = git(root, 'rev-parse', '--verify', value + '^{commit}').decode().strip()
-    require(actual == value, 'base is not an immutable commit')
-    return actual
-
-
-def blob(root, revision, path):
-    require(path and not Path(path).is_absolute() and '..' not in Path(path).parts and not any(c in path for c in '\r\n\t\x00'), 'invalid changed path')
-    if revision == ':':
-        mode = git(root, 'ls-files', '--stage', '--', path).decode().split()[0]
-        data = git(root, 'show', ':' + path)
-    else:
-        mode = git(root, 'ls-tree', revision, '--', path).decode().split()[0]
-        data = git(root, 'show', revision + ':' + path)
-    require(mode in ('100644', '100755'), 'symlink/submodule changes require explicit policy work')
-    return hashlib.sha256(data).hexdigest()
-
-
-def changes(root, base, revision='HEAD'):
-    command = ['diff', '--name-status', '-z', '--no-renames', base]
-    command += ['--cached'] if revision == ':' else [revision]
-    fields = git(root, *command).split(b'\0')
-    require(fields[-1] == b'', 'malformed Git change list')
-    fields.pop()
-    require(len(fields) % 2 == 0, 'malformed Git change pairs')
+def changes(root, base):
+    """Every path that differs between base and HEAD, with its mode at HEAD (None when deleted)."""
+    fields = git(root, 'diff', '--raw', '-z', '--no-renames', base, 'HEAD').split(b'\0')
+    require(fields.pop() == b'' and len(fields) % 2 == 0, 'malformed Git change list')
     result = {}
-    for status, raw in zip(fields[::2], fields[1::2]):
+    for entry, raw in zip(fields[::2], fields[1::2]):
+        before, after, _, _, status = entry.decode().lstrip(':').split()
         path = raw.decode('utf-8')
-        if path == RECORD:
-            continue  # The record cannot hash itself; all other blobs are bound.
-        require(status in (b'A', b'M', b'D'), 'unsupported Git change kind')
-        result[path] = None if status == b'D' else blob(root, revision, path)
+        require(status in ('A', 'M', 'D', 'T'), 'unsupported Git change kind: ' + path)
+        for mode in (before, after):
+            require(mode in ('000000', '100644', '100755'), 'symlinks and submodules are not supported: ' + path)
+            require(mode != '100755' or not prompt_documentation(path), 'prompt documentation must not be executable: ' + path)
+        result[path] = None if status == 'D' else after
     return result
 
 
@@ -133,6 +111,7 @@ def prompt_documentation(path):
 
 
 def disposition(path):
+    """The kind of a file that no model names, or None when it needs a model."""
     if prompt_documentation(path):
         return 'documentation'
     if path in FORMAL_INFRA or path.startswith('.github/workflows/'):
@@ -145,147 +124,50 @@ def disposition(path):
     return None
 
 
-def module_metadata_change(root, base):
-    # Never classify from the index/worktree or trust only a prose claim. Both
-    # files must already exist as ordinary blobs on both sides of this range.
-    inputs = []
-    for revision in (base, 'HEAD'):
-        pair = []
-        for path in ('go.mod', 'go.sum'):
-            entry = git(root, 'ls-tree', revision, '--', path).decode().split()
-            if not entry or entry[0] != '100644':
-                return False
-            pair.append(git(root, 'show', revision + ':' + path))
-        inputs.append(pair)
-    return require_metadata_only(inputs[0][0], inputs[1][0], inputs[0][1], inputs[1][1])
-
-
 def base_models(root, base):
-    data = git(root, 'show', base + ':formal/models.json', optional=True)
-    if data is None:
-        return {}  # One-time bootstrap before the registry existed.
     try:
-        registry = load_json(data)
-        return {m['id']: m for m in registry['models']}
+        return {m['id']: m for m in load_json(git(root, 'show', base + ':formal/models.json'))['models']}
     except (ValueError, KeyError, TypeError) as error:
-        raise GateError('base registry is malformed') from error
+        raise GateError('the registry of the base is malformed') from error
 
 
-def validate_record(root, base, registry=None):
+def derive(root, base, registry=None):
+    """Classify every file changed since base; fail when one has no place."""
     root = Path(root)
-    snapshot = exact_head_inputs(root)
-    base = commit(root, base)
-    registry = registry or load_registry(root)
-    data = git(root, 'show', 'HEAD:' + RECORD)
-    try:
-        record = load_json(data)
-    except ValueError as error:
-        raise GateError('malformed applicability record') from error
-    require(set(record) == {'version', 'base_sha', 'changes'} and type(record['version']) is int and record['version'] == 1, 'invalid applicability record schema (no claimed reviewer identities)')
-    require(record['base_sha'] == base, 'stale applicability base; regenerate after rebase')
-    require(isinstance(record['changes'], list), 'applicability changes must be a list')
-    actual = changes(root, base)
-    prior, models = base_models(root, base), {m['id']: m for m in registry['models']}
-    require(set(prior) <= set(models), 'registered models cannot silently disappear')
-    for mid in prior:
-        require(set(prior[mid]['properties']) <= set(models[mid]['properties']), 'registered invariants cannot silently disappear')
-    seen = set()
-    evidence = []
-    for item in record['changes']:
-        require(isinstance(item, dict) and set(item) == {'path', 'sha256', 'disposition', 'reason', 'models'}, 'invalid applicability entry')
-        path = item['path']
-        require(isinstance(path, str) and path not in seen and path in actual, 'extra or duplicate applicability path')
-        seen.add(path)
-        require(item['sha256'] == actual[path], 'stale applicability blob: ' + path)
-        if prompt_documentation(path):
-            for revision in (base, 'HEAD'):
-                entry = git(root, 'ls-tree', revision, '--', path).decode().split()
-                require(not entry or entry[0] == '100644',
-                        'prompt documentation must be regular nonexecutable Markdown: ' + path)
-        require(isinstance(item['reason'], str) and item['reason'].strip(), 'an explicit applicability argument is required: ' + path)
-        require(isinstance(item['models'], list), 'model bindings must be a list')
-        if item['disposition'] == 'modeled':
-            require(item['models'], 'runtime/state changes need model bindings: ' + path)
-            bound = set()
-            for binding in item['models']:
-                require(isinstance(binding, dict) and set(binding) == {'id', 'properties', 'limits'}, 'invalid model binding')
-                mid = binding['id']
-                require(mid in models and mid not in bound, 'missing or duplicate bound model')
-                bound.add(mid)
-                model = models[mid]
-                scope = set(model['source_scope']) | {model['model'], model['config']}
-                if actual[path] is None and mid in prior:
-                    scope |= set(prior[mid]['source_scope'])
-                require(path in scope, 'model does not declare this implementation/artifact scope: ' + path)
-                require(isinstance(binding['properties'], list) and set(binding['properties']) - {'TypeOK'} and set(binding['properties']) <= set(model['properties']), 'binding names an unchecked property')
-                require(isinstance(binding['limits'], str) and binding['limits'].strip(), 'binding must acknowledge what is not modeled')
-        else:
-            kind = disposition(path)
-            module_metadata_only = False
-            if path == 'go.mod' and item['disposition'] == 'build-metadata':
-                # A dependency can be model-scoped while a later exact
-                # require regrouping/indirect annotation changes no dependency.
-                # Keep the immutable parser and unchanged-go.sum check; versions,
-                # additions, directives, mode changes and other paths still fail.
-                module_metadata_only = module_metadata_change(root, base)
-                require(module_metadata_only, 'go.mod is not a recognized require-annotation/grouping-only change with unchanged go.sum')
-                kind = 'build-metadata'
-            require(module_metadata_only or not any(path in m['source_scope'] or path in (m['model'], m['config']) for m in [*models.values(), *prior.values()]), 'declared state/model scope requires a modeled disposition: ' + path)
-            require(kind is not None, 'unclassified implementation/state path requires a model: ' + path)
-            require(item['disposition'] == kind and not item['models'], 'nonformal disposition mismatch: ' + path)
-        evidence.append(item)
-    require(seen == set(actual), 'missing applicability entries: ' + ', '.join(sorted(set(actual) - seen)))
-    after = exact_head_inputs(root)
-    require(after['head'] == snapshot['head'] and after['hashes'] == snapshot['hashes'], 'applicability inputs changed during validation')
-    return {'input_mode': 'immutable-head', 'input_sha256': snapshot['hashes'], 'kind': 'declared-applicability-not-semantic-proof', 'base_sha': base,
-            'head_sha': git(root, 'rev-parse', 'HEAD').decode().strip(), 'changes': evidence,
-            'review': 'Human acceptance is external; this check does not authenticate a reviewer or prove refinement.'}
-
-
-def initialize(root, base):
-    root = Path(root)
-    base = commit(root, base)
-    staged = changes(root, base, ':')
-    entries = [{'path': path, 'sha256': sha, 'disposition': 'needs-review', 'reason': '', 'models': []}
-               for path, sha in sorted(staged.items())]
-    (root / RECORD).write_text(json.dumps({'version': 1, 'base_sha': base, 'changes': entries}, indent=2) + '\n')
-    return len(entries)
-
-
-def event_base(root, event):
-    if 'pull_request' in event:
-        return commit(root, event['pull_request']['base']['sha'])
-    if 'merge_group' in event:
-        return commit(root, event['merge_group']['base_sha'])
-    if event.get('ref') == 'refs/heads/main' and event.get('before'):
-        return commit(root, event['before'])
-    common = git(root, 'merge-base', 'refs/remotes/origin/main', 'HEAD').decode().strip()
-    head = git(root, 'rev-parse', 'HEAD').decode().strip()
-    # A manual replay of current main checks its actual preceding main tree.
-    if common == head:
-        common = git(root, 'rev-parse', 'HEAD^').decode().strip()
-    return commit(root, common)
+    git(root, 'diff', '--quiet', 'HEAD', '--')  # The registry is read from the worktree.
+    base = git(root, 'rev-parse', '--verify', base + '^{commit}').decode().strip()
+    models = {m['id']: m for m in (registry or load_registry(root))['models']}
+    prior = base_models(root, base)
+    require(set(prior) <= set(models), 'registered models cannot silently disappear: ' + ', '.join(sorted(set(prior) - set(models))))
+    for mid, model in prior.items():
+        require(set(model['properties']) <= set(models[mid]['properties']), 'registered invariants cannot silently disappear: ' + mid)
+    owners = {}
+    for registered, deleted_only in ((models, False), (prior, True)):
+        for mid, model in registered.items():
+            for path in {*model['source_scope'], model['model'], model['config']}:
+                owners.setdefault((path, deleted_only), []).append(mid)
+    result, unplaced = [], []
+    for path, mode in sorted(changes(root, base).items()):
+        # A deleted file still belongs to the models that named it; a file that stays needs a place now.
+        named = sorted({*owners.get((path, False), []), *(owners.get((path, True), []) if mode is None else [])})
+        kind = 'modeled' if named else disposition(path) or ('removed' if mode is None else None)
+        if kind is None:
+            unplaced.append(path)
+        result.append({'path': path, 'disposition': kind, 'models': named})
+    require(not unplaced, 'add these files to the source_scope of the model of their state in formal/models.json: ' + ', '.join(unplaced))
+    return {'kind': 'derived-applicability-not-semantic-proof', 'base_sha': base,
+            'head_sha': git(root, 'rev-parse', 'HEAD').decode().strip(), 'changes': result}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    sub = parser.add_subparsers(dest='command', required=True)
-    for name in ('init', 'check'):
-        command = sub.add_parser(name)
-        command.add_argument('--base', required=True)
-    sub.add_parser('event-base').add_argument('--event', required=True)
+    parser.add_argument('command', choices=['check'])
+    parser.add_argument('--base', default='HEAD^1', help='commit to compare HEAD with (default: its first parent)')
     options = parser.parse_args()
     try:
-        root = Path.cwd()
-        if options.command == 'init':
-            print(f'Wrote {initialize(root, options.base)} unresolved entries; author must explain each disposition before committing.')
-        elif options.command == 'event-base':
-            print(event_base(root, json.loads(Path(options.event).read_text())))
-        else:
-            evidence = validate_record(root, options.base)
-            directory = root / 'reports/formal'
-            directory.mkdir(parents=True, exist_ok=True)
-            (directory / 'applicability.json').write_text(json.dumps(evidence, indent=2) + '\n')
-            print(f'Exact blob applicability validated for {len(evidence["changes"])} changed files; semantic/human review remains separate.')
+        evidence = derive(Path.cwd(), options.base)
     except (GateError, OSError, ValueError, KeyError, TypeError, IndexError) as error:
         parser.exit(1, 'Formal applicability failed: ' + str(error) + '\n')
+    for item in evidence['changes']:
+        print(item['disposition'].ljust(22), item['path'], ' '.join(item['models'][:3]) + (' +%d' % (len(item['models']) - 3) if len(item['models']) > 3 else ''))
+    print(f'{len(evidence["changes"])} changed files placed against {evidence["base_sha"]}. This is not a proof of the implementation.')

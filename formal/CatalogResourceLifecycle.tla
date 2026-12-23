@@ -41,6 +41,7 @@ Step(op, s, id, name, kid, token, observed, allowed, ok, cascade) ==
        ELSE IF op = "Create" /\ taken THEN "Conflict"
        ELSE IF op \in {"Update", "Delete", "AddChild"} /\ ~exists THEN "Missing"
        ELSE IF op = "RemoveChild" /\ before.kids[kid] = None THEN "Missing"
+       ELSE IF op = "Update" /\ name # before.rows[id].name /\ taken THEN "Conflict"
        ELSE IF op \in {"Update", "Delete"} /\ observed # current THEN "Stale"
        ELSE IF op = "Delete" /\ Children(before, id) # {} /\ ~cascade THEN "Dependents"
        ELSE IF op = "AddChild" /\ before.kids[kid] # None THEN "Conflict"
@@ -49,7 +50,7 @@ Step(op, s, id, name, kid, token, observed, allowed, ok, cascade) ==
        IF op = "Create" THEN
          [before EXCEPT !.rows[NewID(s)] = [name |-> name, gen |-> 0], !.next = @ + 1,
            !.tokens = IF token = "none" THEN @ ELSE [@ EXCEPT ![token] = NewID(s)]]
-       ELSE IF op = "Update" THEN [before EXCEPT !.rows[id] = [@ EXCEPT !.gen = @ + 1]]
+       ELSE IF op = "Update" THEN [before EXCEPT !.rows[id] = [name |-> name, gen |-> @.gen + 1]]
        ELSE IF op = "Delete" THEN
          [before EXCEPT !.rows[id] = None,
            !.kids = [k \in Kids |-> IF before.kids[k] = id THEN None ELSE before.kids[k]]]
@@ -64,8 +65,8 @@ Step(op, s, id, name, kid, token, observed, allowed, ok, cascade) ==
 Next ==
  \/ \E s \in Scopes, name \in Names, token \in Tokens \cup {"none"}, a, ok \in BOOLEAN :
       Step("Create", s, 1, name, "k1", token, 0, a, ok, FALSE)
- \/ \E s \in Scopes, id \in IDs, g \in 0..1, a, ok \in BOOLEAN :
-      Step("Update", s, id, "same", "k1", "none", g, a, ok, FALSE)
+ \/ \E s \in Scopes, id \in IDs, name \in Names, g \in 0..1, a, ok \in BOOLEAN :
+      Step("Update", s, id, name, "k1", "none", g, a, ok, FALSE)
  \/ \E s \in Scopes, id \in IDs, g \in 0..1, a, ok, c \in BOOLEAN :
       Step("Delete", s, id, "same", "k1", "none", g, a, ok, c)
  \/ \E s \in Scopes, id \in IDs, k \in Kids, a, ok \in BOOLEAN :

@@ -2,7 +2,9 @@ name: Formal validation
 on:
   push:
     branches: [main]
+  # A draft runs nothing: the checks start when it is marked ready for review.
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
   merge_group:
   workflow_dispatch:
     inputs:
@@ -18,6 +20,10 @@ on:
         default: false
 permissions:
   contents: read
+# A newer push, or going back to a draft, stops the older run of the same pull request.
+concurrency:
+  group: formal-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   gate-tests:
     name: Formal gate and applicability tests
@@ -42,9 +48,7 @@ jobs:
                 FormalGateTests.test_merge_mode_uses_head_snapshots_and_rejects_changes_during_run \
                 FormalGateTests.test_invalid_formal_shards_are_rejected_before_tlc \
                 FormalGateTests.test_combined_shards_cover_every_case_once_and_reject_gaps
-              python3 scripts/test-formal-applicability.py \
-                ApplicabilityTests.test_exact_modeled_change_and_known_documentation \
-                ApplicabilityTests.test_stale_blob_base_missing_and_extra_entries_fail
+              python3 scripts/test-formal-applicability.py
               ;;
             full)
               FORMAL_GATE_TEST_WORKERS=4 python3 scripts/test-formal-gate.py
@@ -89,9 +93,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   formal:
-    name: Formal validation
+    # A draft must not have a skipped check of the required name; see ci.yml.
+    name: ${{ github.event.pull_request.draft && 'Formal validation (draft)' || 'Formal validation' }}
     needs: [gate-tests, tlc]
-    if: always()
+    if: ${{ always() && !github.event.pull_request.draft && !(cancelled() && github.event_name == 'pull_request') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -99,17 +104,16 @@ jobs:
       RUN_TLC: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
       TLC_PROFILE: ${{ (startsWith(github.ref, 'refs/tags/') || inputs.full_suite == true) && 'full' || 'security' }}
     steps:
+      # Without a ref, a pull request is checked out as merged into its base; the
+      # first parent of that commit, or of a squashed main commit, is the base.
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
+          fetch-depth: 2
           persist-credentials: false
-      - name: Validate exact changed blobs and declared model applicability
+      - name: Place every changed file against the registered models
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/formal-python-cache
-        run: |
-          base=$(python3 scripts/check-formal-applicability.py event-base --event "$GITHUB_EVENT_PATH")
-          python3 scripts/check-formal-applicability.py check --base "$base"
+        run: python3 scripts/check-formal-applicability.py check
       - name: Require the gate tests and every TLC shard to succeed
         if: env.RUN_TLC == 'true'
         env:
@@ -129,7 +133,7 @@ jobs:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/formal-python-cache
         run: python3 scripts/check-formal.py --profile "$TLC_PROFILE" --combine reports/formal/shards/*/evidence.json --reports reports/formal/combined
       - name: Retain exact formal evidence
-        if: always()
+        if: always() && env.RUN_TLC == 'true'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: formal-${{ github.event.pull_request.head.sha || github.sha }}

@@ -296,7 +296,7 @@ func connectFlowResource() *Resource {
 // connectFlowUpdate binds one partial update of a flow, looked up by its ID.
 func connectFlowUpdate(name string, fields ...string) Op {
 	op := connectUpdate(name, "contactFlow", "ContactFlowId", fields...)
-	op.Check, op.CheckUpdate = connectFlowCheck, connectFlowRename
+	op.Check = connectFlowCheck
 	return op
 }
 

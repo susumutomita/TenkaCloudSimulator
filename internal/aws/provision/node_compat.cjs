@@ -291,7 +291,9 @@ if (crypto.KeyObject === undefined) {
   for (const name of keyNames) later(crypto, name, () => keys().additions[name]);
   for (const owner of [globalThis, crypto.webcrypto]) later(owner, "CryptoKey", () => keys().CryptoKey);
   const {types} = require("node:util");
-  for (const name of ["isKeyObject", "isCryptoKey"]) add(types, name, value => keys()[name](value));
+  const ownKeys = new WeakSet(); // The runtime has a class for its keys, but does not show it.
+  add(types, "isKeyObject", value => keys().isKeyObject(value));
+  add(types, "isCryptoKey", value => ownKeys.has(value) || keys().isCryptoKey(value));
   const constants = {RSA_PKCS1_PADDING: 1, RSA_PKCS1_PSS_PADDING: 6, RSA_PSS_SALTLEN_DIGEST: -1, RSA_PSS_SALTLEN_MAX_SIGN: -2, RSA_PSS_SALTLEN_AUTO: -2};
   for (const [name, value] of Object.entries(constants)) if (crypto.constants[name] === undefined) show(crypto.constants, name, value);
   // These functions of the runtime know the bytes of a key, but no KeyObject.
@@ -301,7 +303,12 @@ if (crypto.KeyObject === undefined) {
   }
   for (const name of ["importKey", "exportKey", "sign", "verify", "generateKey"]) {
     const own = crypto.subtle[name].bind(crypto.subtle);
-    show(crypto.subtle, name, async (...values) => keys().subtle[name](own, ...values));
+    show(crypto.subtle, name, async (...values) => {
+      const result = await keys().subtle[name](own, ...values);
+      const made = {importKey: () => [result], generateKey: () => result.publicKey ? [result.publicKey, result.privateKey] : [result]}[name]?.() ?? [];
+      for (const key of made) ownKeys.add(key);
+      return result;
+    });
   }
 }
 

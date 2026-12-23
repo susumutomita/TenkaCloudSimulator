@@ -46,10 +46,10 @@ test('selected native target and typed body survive independently; no body-based
   assert.equal(init.redirect, 'error');
 });
 
-test('all nine generated native operation targets remain selectable', async () => {
+test('all nine native operation targets remain selectable', async () => {
   const {calls, config} = await setup();
-  const document = JSON.parse(fs.readFileSync(new URL('internal/server/apidocs/catalog/service-quotas.json', root), 'utf8'));
-  const targets = document.paths['/'].post.parameters.find((p) => p.name === 'X-Amz-Target').schema.enum;
+  const {metadata, operations} = JSON.parse(fs.readFileSync(new URL('internal/aws/catalog/models/service-quotas.json', root), 'utf8'));
+  const targets = Object.keys(operations).map((name) => metadata.targetPrefix + '.' + name);
   assert.equal(targets.length, 9);
   for (const target of targets) {
     await config.customFetch(origin + '/', {method: 'POST', headers: {

@@ -69,10 +69,46 @@ format-check:
 verify-assets:
 	$(PYTHON) scripts/check-assets.py
 
-before-commit: format-check vet verify-assets
+# What every change must pass, and all that CI runs for a pull request, in two
+# minutes. The rules live in the structure of the code: the tree compiles and
+# vets, the one binary starts, which binds each service specification to its
+# official model and refuses what does not fit, and the generated files match
+# their sources. `make test`, `make e2e` and `make formal` stay available.
+.PHONY: structure structure-go structure-web
+structure:
+	$(MAKE) -j2 --output-sync=target structure-go structure-web
+
+SERVICE_TABLE := docs/aws-catalog-services.md
+
+# One set of build flags, so that vet and the build share the compiled packages.
+structure-go: export CGO_ENABLED = 0
+structure-go: export GOFLAGS := $(GOFLAGS) -trimpath
+structure-go:
+	$(MAKE) format-check build
+	$(PYTHON) test/ci/starts.py $(BINARY)
+	@./$(BINARY) --print-aws-catalog-services | cmp - $(SERVICE_TABLE) || { \
+		echo '$(SERVICE_TABLE) differs from the specifications. Run: ./$(BINARY) --print-aws-catalog-services > $(SERVICE_TABLE)'; exit 1; }
+	$(MAKE) vet
 	$(GO) mod verify
-	mkdir -p reports
-	$(MAKE) test build
+
+SCALAR_OUTPUTS := internal/server/apidocs third_party/scalar.json third_party/scalar-bundled-packages.json \
+	third_party/SCALAR-BUNDLED-NOTICES.txt internal/legal/assets/SCALAR-BUNDLED-NOTICES.txt \
+	tools/scalar/bundle-inputs.json tools/scalar/bundle-digests.json third_party/color-picker-removal.json
+CONSOLE_OUTPUTS := internal/server/web internal/legal/assets/CONSOLE-NOTICES.txt third_party/CONSOLE-NOTICES.txt \
+	third_party/console-packages.json tools/console/bundle-inputs.json tools/console/bundle-digests.json
+
+# Needs Node.js and the npm registry. Stage regenerated files before a local run.
+structure-web: verify-assets
+	npm ci --prefix tools/scalar --ignore-scripts --no-audit --no-fund
+	npm ci --prefix tools/console --ignore-scripts --no-audit --no-fund
+	node tools/scalar/build.mjs
+	$(PYTHON) tools/scalar/notices.py
+	node tools/console/build.mjs
+	git diff --exit-code -- $(SCALAR_OUTPUTS) $(CONSOLE_OUTPUTS)
+	npm audit --prefix tools/scalar --audit-level=high
+	npm audit --prefix tools/console --audit-level=high
+
+before-commit: structure-go verify-assets
 
 e2e: build
 	$(PYTHON) test/e2e/reflow_test.py

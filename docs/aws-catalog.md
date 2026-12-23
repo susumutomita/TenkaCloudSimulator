@@ -248,6 +248,14 @@ catalog metadata to 32 MiB, tags to 50 per resource and client tokens to 10,000
 retained for 24 hours. Each specification also bounds resources per kind and
 region (for example 25 Amplify apps). These are local limits, not AWS quotas.
 
+An update that changes the name of a resource also changes the name by which
+later requests find it, and frees the old one. A kind that refuses a second
+resource of the same name refuses an update to a used name in the same way, with
+the conflict error that the update documents. Where it documents none, the answer
+is a choice of the simulator: `InvalidResourceStateFault` for the DMS modify
+operations and `InvalidParameterException` for Connect `UpdateQuickConnectName`
+and WorkMail `UpdateMobileDeviceAccessRule`.
+
 ### MSK custom configurations
 
 `CreateConfiguration` accepts a unique name in the Region, `ServerProperties`
@@ -443,7 +451,7 @@ sends the query parameter, which the entry fills in.
   produced by botocore's own Query serializer
   (`test/fixtures/catalog-query/generate.py`); the Go decoder and the console request
   builder are both checked against them.
-- `formal/CatalogResourceLifecycle.tla` checks bounded store invariants with 12
+- `formal/CatalogResourceLifecycle.tla` checks bounded store invariants with 13
   mutation controls, and `formal/CatalogConsoleEpoch.tla` checks view epochs,
   single writes and failure visibility with 5. They do not prove the Go or
   JavaScript implementation.
@@ -458,7 +466,9 @@ verified.
    `CATALOG_WRITE_SELECTION=1 go test ./internal/aws/catalog -run TestSelection`.
 2. Run `python tools/awsmodels/extract.py` with the pinned botocore from
    `scripts/requirements-test.txt`.
-3. Regenerate the reference with
-   `CATALOG_WRITE_DOCS=1 go test ./internal/aws/catalog -run TestServedReference`.
+3. Build the simulator and write the service table with
+   `dist/tenkacloud-simulator --print-aws-catalog-services > docs/aws-catalog-services.md`.
+   `make structure-go` compares the two. The API reference needs no step: the
+   simulator renders `/_simulator/docs/catalog/` from the running engine.
 4. Add native tests and SDK evidence, list the new files in the formal source
    scope and applicability record, and document the bounds here.

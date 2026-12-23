@@ -10,19 +10,27 @@ import (
 	"strings"
 )
 
-// OpenAPI renders one service's implemented operations as an OpenAPI 3.1
+// Reference returns the files of the served API reference by name: index.json
+// and one OpenAPI document for each service. Each is rendered when it is called.
+func (e *Engine) Reference() map[string]func() any {
+	files := map[string]func() any{"index.json": func() any {
+		index := []map[string]any{}
+		for _, d := range e.Describe() {
+			index = append(index, map[string]any{"model": d.Model, "title": d.Title, "protocol": d.Protocol, "operations": len(d.Operations), "official": d.Official})
+		}
+		return index
+	}}
+	for _, b := range e.bindings {
+		files[b.spec.Model+".json"] = func() any { return b.openAPI() }
+	}
+	return files
+}
+
+// openAPI renders one service's implemented operations as an OpenAPI 3.1
 // document derived from the embedded official shapes and reviewed local bounds. JSON protocol
 // operations share POST / and are distinguished by the X-Amz-Target header;
 // Query protocol operations share a form-encoded POST / distinguished by
 // Action and answer in XML.
-func (e *Engine) OpenAPI() map[string]map[string]any {
-	out := map[string]map[string]any{}
-	for _, b := range e.bindings {
-		out[b.spec.Model] = b.openAPI()
-	}
-	return out
-}
-
 func (b *binding) openAPI() map[string]any {
 	m := b.model
 	schemas := map[string]any{}

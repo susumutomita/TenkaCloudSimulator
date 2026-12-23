@@ -395,7 +395,10 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	mux.Handle("/_simulator/licenses/", http.StripPrefix("/_simulator/licenses/", legal.Handler()))
 	mux.Handle(provider.Prefix, registry)
 	docs, _ := fs.Sub(assets, "apidocs")
-	mux.Handle("/_simulator/docs/", http.StripPrefix("/_simulator/docs/", http.FileServer(http.FS(docs))))
+	reference := newReferenceFiles(docs, map[string]map[string]func() any{
+		"catalog": catalogEngine.Reference(), "gcp-catalog": gcpCatalog.Reference(), "azure-catalog": azureCatalog.Reference(),
+	})
+	mux.Handle("/_simulator/docs/", http.StripPrefix("/_simulator/docs/", http.FileServer(http.FS(reference))))
 	registerAzureQueueReference(mux, cloudConfig)
 	web, _ := fs.Sub(assets, "web")
 	mux.Handle("/_simulator/console/", http.StripPrefix("/_simulator/console/", consoleAssetsHandler(web)))

@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"fmt"
+	"io"
 	"slices"
 	"sort"
 	"strings"
@@ -208,6 +210,29 @@ func (e *Engine) Describe() []Descriptor {
 		out = append(out, d)
 	}
 	return out
+}
+
+// WriteServiceTable prints docs/aws-catalog-services.md from the reviewed
+// specifications, each bound to its official model.
+func WriteServiceTable(w io.Writer) error {
+	services, rows := Services(), []string{}
+	slices.SortFunc(services, func(a, b *Service) int { return strings.Compare(a.Model, b.Model) })
+	for _, spec := range services {
+		b, err := bind(spec)
+		if err != nil {
+			return err
+		}
+		d := b.describe()
+		issues := []string{}
+		for _, issue := range d.Issues {
+			issues = append(issues, fmt.Sprintf("#%d", issue))
+		}
+		rows = append(rows, fmt.Sprintf("| %s (`%s`) | %s | %s | %d / %d | %s | %s |\n", d.Title, d.Model, strings.Join(issues, ", "), d.Protocol,
+			len(d.Operations), d.Official, strings.Join(d.Operations, ", "), strings.ReplaceAll(strings.Join(d.Bounds, " "), "|", "\\|")))
+	}
+	_, err := io.WriteString(w, "# AWS service catalog: services\n\nGenerated from the reviewed specifications by `dist/tenkacloud-simulator --print-aws-catalog-services`. Every other official operation of each service returns HTTP 501 `UnknownOperationException`.\n\n"+
+		"| Service | Issues | Protocol | Implemented / official operations | Implemented operations | Bounds |\n| --- | --- | --- | --- | --- | --- |\n"+strings.Join(rows, ""))
+	return err
 }
 
 func (b *binding) describe() Descriptor {
