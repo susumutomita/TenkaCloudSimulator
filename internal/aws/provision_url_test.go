@@ -130,6 +130,14 @@ func TestAFunctionURLFollowsItsStack(t *testing.T) {
 		tide, `PUT {"AuthType":"NONE","InvokeMode":"BUFFERED","Cors":{"AllowCredentials":true,"AllowHeaders":["x"],"AllowMethods":["GET"],"AllowOrigins":["*"],"ExposeHeaders":["y"],"MaxAge":300}}`)
 	step("change the function", "Update", "UPDATE_IN_PROGRESS", tide, map[string]any{"TargetFunctionArn": wind, "AuthType": "NONE", "Cors": map[string]any{"MaxAge": 5, "AllowCredentials": false}},
 		wind, `POST {"AuthType":"NONE","InvokeMode":"BUFFERED","Cors":{"AllowCredentials":false,"MaxAge":5}}`)
+	// A later update does not take a URL that is there. Only a rollback does.
+	for _, properties := range []map[string]any{{"TargetFunctionArn": tide, "AuthType": "AWS_IAM"}, {"TargetFunctionArn": tide, "AuthType": "NONE", "Cors": cors}} {
+		before := c.urls[tide]
+		if got := c.ask(t, channel, "Update", "UPDATE_IN_PROGRESS", wind, properties); got.Status != "FAILED" || got.PhysicalResourceId != wind || !strings.Contains(got.Reason, "the function already has a function URL") || c.urls[tide] != before {
+			t.Errorf("an update took a URL that exists: %+v, %v", got, c.urls)
+		}
+	}
+	c.state = "UPDATE_ROLLBACK_IN_PROGRESS"
 	step("go back", "Update", "UPDATE_IN_PROGRESS", wind, map[string]any{"TargetFunctionArn": tide, "AuthType": "NONE"},
 		tide, `PUT {"AuthType":"NONE","InvokeMode":"BUFFERED","Cors":{}}`)
 	if got := c.ask(t, channel, "Delete", "UPDATE_COMPLETE", wind, nil); got.Status != "FAILED" || c.urls[wind] == "" {

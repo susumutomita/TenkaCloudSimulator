@@ -89,7 +89,8 @@ func (c *provisionChannel) functionURL(ctx context.Context, region string, reque
 	if request.RequestType == "Delete" {
 		return "", nil, c.deleteFunctionURL(ctx, region, request)
 	}
-	if _, _, err := c.asks(ctx, region, request); err != nil {
+	status, _, err := c.asks(ctx, region, request)
+	if err != nil {
 		return "", nil, about(createsURL, "StackId", err)
 	}
 	var wanted struct {
@@ -120,6 +121,9 @@ func (c *provisionChannel) functionURL(ctx context.Context, region string, reque
 		if err != nil {
 			return "", nil, err
 		}
+		if present.FunctionArn != "" && request.PhysicalResourceId != arn && status != "UPDATE_ROLLBACK_IN_PROGRESS" {
+			return "", nil, usedURL(createsURL) // The stack did not make it.
+		}
 		if present.FunctionArn == arn && present.text() == wanted.text() {
 			return arn, present.attributes(), nil // The rollback of a refused change needs no permission.
 		}
@@ -136,13 +140,17 @@ func (c *provisionChannel) functionURL(ctx context.Context, region string, reque
 	case err != nil:
 		return "", nil, publicly(unanswered(operation, urlTarget, 0), err)
 	case code == http.StatusConflict:
-		return "", nil, provision.NewFault(operation, urlTarget, "the function already has a function URL")
+		return "", nil, usedURL(operation)
 	case code/100 != 2:
 		return "", nil, unanswered(operation, urlTarget, code)
 	case json.Unmarshal(data, &created) != nil || created.FunctionUrl == "" || created.FunctionArn != arn:
 		return "", nil, provision.NewFault(operation, urlTarget, incomplete)
 	}
 	return arn, created.attributes(), nil
+}
+
+func usedURL(operation provision.Word) error {
+	return provision.NewFault(operation, urlTarget, "the function already has a function URL")
 }
 
 func urlKeys(auth string) map[string]string {
