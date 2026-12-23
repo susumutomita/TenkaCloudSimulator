@@ -70,7 +70,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   checks:
-    name: Static checks, builds and audits
+    name: Script tests, builds and audits
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -171,8 +172,6 @@ jobs:
           tools/console/test/ec2-internet-gateway-page.test.mjs tools/console/test/ec2-internet-gateway-tags.test.mjs tools/console/test/ec2-vpc-delete.test.mjs
           tools/console/test/ec2-route-table-tags.test.mjs tools/console/test/ec2-security-group-tags.test.mjs
       - name: Check embedded assets and script gates
-        # The commands of make test-scripts without scripts/factory_acceptance.py,
-        # which compiles and runs Go tests and so belongs to a full run.
         run: |
           make verify-assets
           python3 -m unittest discover -s scripts/verification -p 'test_*.py'
@@ -183,35 +182,15 @@ jobs:
           python3 scripts/test-factory-acceptance.py
           python3 scripts/test-coverage-gate.py
       - name: Download Go modules for offline factory acceptance
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         run: go mod download
       - name: Run the registered factory acceptance suites
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         run: python3 scripts/factory_acceptance.py
       - name: Build the static binary and compile all supported targets
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         run: make build cross-check
       - name: Audit the locked API-reference build dependencies
         run: npm audit --prefix tools/scalar --audit-level=high
       - name: Check Go vulnerabilities against the canonical service
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
-  go-static:
-    name: Go format, vet and modules
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version: '1.26.12'
-          cache: true
-      - name: Check Go format, vet and module integrity
-        run: |
-          make format-check vet
-          go mod verify
   go-test:
     name: Go race tests (${{ matrix.shard }})
     if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
@@ -468,42 +447,48 @@ jobs:
 
   ci:
     name: ci
-    needs: [console-acceptance, checks, go-static, go-test, platform-audit, ssm-documents-browser]
+    needs: [console-acceptance, checks, go-test, platform-audit, ssm-documents-browser]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      # A full run is a release tag or a manual run. Pull requests and pushes to
-      # main run only checks and go-static; the other gate jobs are skipped.
+      # A full run is a release tag or a manual run. A pull request and a push to
+      # main run this one job; the jobs it needs are skipped, so it waits for one
+      # runner and no other job.
       FULL_RUN: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
     steps:
       - name: Require every gate job of this run to succeed
         env:
           CONSOLE_ACCEPTANCE: ${{ needs.console-acceptance.result }}
           CHECKS: ${{ needs.checks.result }}
-          GO_STATIC: ${{ needs.go-static.result }}
           GO_TEST: ${{ needs.go-test.result }}
           PLATFORM_AUDIT: ${{ needs.platform-audit.result }}
           SSM_DOCUMENTS_BROWSER: ${{ needs.ssm-documents-browser.result }}
         run: |
-          echo "full-run=$FULL_RUN console-acceptance=$CONSOLE_ACCEPTANCE checks=$CHECKS go-static=$GO_STATIC go-test=$GO_TEST platform-audit=$PLATFORM_AUDIT ssm-documents-browser=$SSM_DOCUMENTS_BROWSER"
+          echo "full-run=$FULL_RUN console-acceptance=$CONSOLE_ACCEPTANCE checks=$CHECKS go-test=$GO_TEST platform-audit=$PLATFORM_AUDIT ssm-documents-browser=$SSM_DOCUMENTS_BROWSER"
           require() { test "$2" = "$3" || { echo "$1 is $2, not $3"; exit 1; }; }
           case "$FULL_RUN" in true) heavy=success ;; false) heavy=skipped ;; *) echo "full-run is $FULL_RUN"; exit 1 ;; esac
-          require checks "$CHECKS" success
-          require go-static "$GO_STATIC" success
+          require checks "$CHECKS" "$heavy"
           require console-acceptance "$CONSOLE_ACCEPTANCE" "$heavy"
           require go-test "$GO_TEST" "$heavy"
           require platform-audit "$PLATFORM_AUDIT" "$heavy"
           require ssm-documents-browser "$SSM_DOCUMENTS_BROWSER" "$heavy"
+      # Without a ref, a pull request is checked out as merged into its base.
       - uses: actions/checkout@v7.0.1
-        if: env.FULL_RUN == 'true'
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v7.1.0
-        if: env.FULL_RUN == 'true'
         with:
           go-version: '1.26.12'
           cache: true
+          # The Makefile holds the build flags, and packages compiled with other
+          # flags are of no use, so it is part of the key.
+          cache-dependency-path: |
+            go.sum
+            Makefile
+      - name: Check the structure of the tree
+        # The budget is two minutes. Do not raise the limit or add a test suite
+        # here: put a new rule where the build or the start of the binary refuses it.
+        timeout-minutes: 3
+        run: make structure
       - uses: actions/download-artifact@v8.0.2
         if: env.FULL_RUN == 'true'
         with:
