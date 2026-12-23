@@ -22,7 +22,8 @@
       const parameter = item.parameters.find(({name}) => name === "project");
       parameter.example = parameter.schema.default = project;
     }
-    const buckets = base + "/projects/" + project + "/buckets";
+    // The project may be given by its ID or its number.
+    const buckets = new RegExp("^" + base + "/projects/(?:" + project + "|[0-9]+)/buckets(.*)$");
     Scalar.createApiReference("#reference", {
       content: JSON.stringify(spec),
       withDefaultFonts: false,
@@ -31,7 +32,7 @@
       customFetch: async (input, init = {}) => {
         const request = new Request(input, init);
         const url = new URL(request.url, location.origin);
-        const rest = url.pathname.startsWith(buckets) ? url.pathname.slice(buckets.length) : "?";
+        const rest = buckets.exec(url.pathname)?.[1] ?? "?";
         if (url.origin !== location.origin || url.username || url.password || url.hash ||
             !(request.method === "GET" ? /^(\/[a-z0-9._-]+)?$/ : /^\/[a-z0-9._-]+:(add|remove)Firebase$/).test(rest) ||
             !["GET", "POST"].includes(request.method)) {
