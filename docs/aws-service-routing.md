@@ -261,12 +261,15 @@ resolve:
   with `EventTarget.prototype.addEventListener.call` does not keep a combined
   signal. `crypto.sign` and `crypto.createSign` take SHA-256, SHA-384 and
   SHA-512 by their usual names (`sha256`, `sha-256`, `RSA-SHA256`), in any case,
-  and refuse other names. They take an unencrypted PEM key as text or bytes, or
-  `{key}` with no other option than `format` `pem`, `type` `pkcs1` or `pkcs8`
-  and `padding` `RSA_PKCS1_PADDING`, and refuse every other option by name, also
-  one that Node.js ignores. Of the stream options of `crypto.createSign`, the
-  layer takes `defaultEncoding` and refuses the others by name, and it refuses a
-  callback of `write` or `end`. A function stays as it is when it has five
+  and refuse other names. They state what they take and refuse the rest by name,
+  also some inputs that Node.js accepts. A key is a string, a `Buffer` or
+  `Uint8Array` with no property but its bytes, or a plain object with its own
+  `key` of one of these kinds. The only other options of such an object are
+  `format` `pem`, `type` `pkcs1` or `pkcs8` and `padding` `RSA_PKCS1_PADDING`.
+  The key is one unencrypted PEM block: its BEGIN and END line have a line of
+  their own and the same label, only base64 lines are between them, and only
+  empty lines are around them. `crypto.createSign` takes no options, and the
+  layer refuses a callback of `write` or `end`. A function stays as it is when it has five
   layers or when a template function computes its layers or environment.
 - A path parameter in a permission is replaced in plain text and in the text that
   `Fn::Join`, `Fn::Sub` and `Fn::If` return, also in the separator of a
@@ -289,11 +292,13 @@ resolve:
   value or another choice. As the native module, it keeps the schema and the configuration
   that a validator or a serializer was made with, even if the caller changes its
   dicts later. Only a validator function that reads `info.config` sees the dict
-  of the caller as it is now. Three things differ from the native module: a
+  of the caller as it is now. Five things differ from the native module: a
   wrong schema raises its `SchemaError` when it is first used, `repr` of a
-  validator or a serializer shows only its name, and a nested model follows its
-  schema even if its class got another validator or serializer later. The tests
-  compare it with the native module for the schemas and values that pydantic's
+  validator or a serializer shows only its name, a nested model follows its
+  schema even if its class got another validator or serializer later,
+  `cache_strings` does not change which equal strings of a JSON document are one
+  object, and a write to or deletion of a read-only attribute of `info` raises an
+  `AttributeError` with another text. The tests compare it with the native module for the schemas and values that pydantic's
   models, `TypeAdapter` and Powertools make. More differences can remain for
   code that calls `pydantic_core` itself, and for values whose class changes a
   special method such as `__str__` or `__index__`. It replaces version 2.50.5

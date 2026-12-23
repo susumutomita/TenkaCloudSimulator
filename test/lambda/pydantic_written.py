@@ -713,6 +713,11 @@ FLAGS = ['mode', 'by_alias', 'exclude_unset', 'exclude_defaults', 'exclude_none'
 LACKING_FLAGS = {'serialize_as_any', 'polymorphic_serialization'}
 
 
+def lacking_flags(chosen):
+    """The flags that the pure module lacks among the chosen ones. It takes each of them when it is not on."""
+    return [name for name, value in chosen.items() if name in LACKING_FLAGS and value is True]
+
+
 def called(way, schema, config, given, chosen):
     """The result of a method of a serializer, or of a function without a schema."""
     function = to_jsonable_python if 'indent' not in chosen and 'ensure_ascii' not in chosen else to_json
@@ -758,5 +763,5 @@ def wrong_serializers(rng):
     way = rng.choice(['to_python', 'to_json', 'to_python', 'to_json', 'function', 'function'] if chosen else ['to_python', 'to_json'])
     # A function without a schema gets neither of them.
     lacks = [] if way == 'function' else lacking(schema, config, ('serialization',))
-    lacks += [name for name in chosen if name in LACKING_FLAGS]
+    lacks += lacking_flags(chosen)
     return f'{way} {ascii(schema)} {config} {given!r} {chosen!r}', lambda: called(way, schema, config, given, chosen), lacks
