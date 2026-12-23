@@ -10,7 +10,7 @@ It is an opt-in local rehearsal for Linux and macOS on amd64 or arm64 (on Window
 use WSL2). The required `ci` job does not run it, because it needs an emulator and
 a guest image that are not in this repository. The `battle-hosts` workflow builds
 both and runs it on GitHub's macOS (Apple silicon and Intel) and Linux arm64
-runners for changes to the VM runtime; Linux/amd64 is the original rehearsal host.
+runners when it is started by hand; Linux/amd64 is the original rehearsal host.
 
 ## Check the Host bootstrap without a guest
 

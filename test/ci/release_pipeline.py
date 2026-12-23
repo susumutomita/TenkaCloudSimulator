@@ -282,7 +282,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('needs: [validate, formal, build, smoke]', workflow)
         self.assertIn('uses: ./.github/workflows/ci.yml', workflow)
         release_formal = workflow.split('\n  formal:\n', 1)[1].split('\n  build:\n', 1)[0]
-        self.assertIn("if: github.event_name != 'pull_request'", release_formal)
+        self.assertNotIn('pull_request', workflow)
         self.assertIn('uses: ./.github/workflows/formal.yml\n    with:\n      full_suite: true',
                       release_formal)
         self.assertIn("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')", workflow)
@@ -325,15 +325,15 @@ concurrency:
     steps:
       - uses: actions/checkout@V
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/download-artifact@V
         with:
-          name: simulator-release-${{ github.event.pull_request.head.sha || github.sha }}
+          name: simulator-release-${{ github.sha }}
           path: release
       - name: Verify every checksum and execute the native artifact
         env:
-          SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_COMMIT: ${{ github.sha }}
           TARGET: ${{ matrix.target }}
         run: |
           python3 scripts/verify-release.py release --commit "$SOURCE_COMMIT"

@@ -4,20 +4,8 @@ name: battle-hosts
 # and Intel) and Linux arm64. Linux/amd64 is the original rehearsal host. Every
 # host emulates the same x86_64 guest with TCG, so no nested virtualization is
 # needed. The rehearsal stands in for the host; it is not TenkaCloud acceptance.
+# It takes 20 to 50 minutes, so it is started by hand and not by a pull request.
 on:
-  pull_request:
-    paths:
-      - 'internal/workload/guestprocess/**'
-      - 'internal/workload/guestvm/**'
-      - 'internal/aws/ec2_*'
-      - 'internal/server/battle_*'
-      - 'cmd/simulator/battle_*'
-      - 'test/battle/**'
-      - 'guest/ssm-relay/**'
-      - 'internal/workload/guestsession/**'
-      - 'scripts/guest-image/session-overlay.py'
-      - 'LICENSE'
-      - '.github/workflows/battle-hosts.yml'
   workflow_dispatch:
     inputs:
       challenge_ref:
@@ -46,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
@@ -79,7 +67,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
         with:
@@ -119,34 +107,16 @@ jobs:
           python3 test/battle/image/build_bundle.py --out "$RUNNER_TEMP/bundle" --work /tmp/bb --keep-work
       - name: Run the rehearsal
         timeout-minutes: 60
-        env:
-          # Explicit same-repository opt-in. Reuse the existing Linux bundle;
-          # default PRs, workflow_dispatch, and both macOS lanes are unchanged.
-          EC2_CONSOLE_FORM_WITNESS: ${{ github.event_name == 'pull_request' && matrix.target == 'linux_arm64' && github.event.pull_request.head.repo.full_name == github.repository }}
-          EC2_CONSOLE_PR_BASE: ${{ github.base_ref }}
-          EC2_CONSOLE_PR_HEAD: ${{ github.head_ref }}
         run: |
           rm -rf /tmp/bb/tree /tmp/bb/download
           mkdir -m 700 /tmp/hwb
           "$RUNNER_TEMP/venv/bin/python" -I test/battle/rehearsal.py --binary "$PWD/dist/tenkacloud-simulator" \
             --bundle "$RUNNER_TEMP/bundle" --challenge-root "$PWD/challenge" --work /tmp/hwb/r1
-          if [ "$EC2_CONSOLE_FORM_WITNESS" = true ] &&
-             [ "$EC2_CONSOLE_PR_BASE" = main ] &&
-             [ "$EC2_CONSOLE_PR_HEAD" = test/ec2-guarded-console-qemu ]; then
-            form_status=0
-            "$RUNNER_TEMP/venv/bin/python" -I test/battle/rehearsal.py --binary "$PWD/dist/tenkacloud-simulator" \
-              --bundle "$RUNNER_TEMP/bundle" --challenge-root "$PWD/challenge" --work /tmp/hwb/f1 \
-              --console-form-smoke || form_status=$?
-            test -s /tmp/hwb/f1/report.json
-            printf '%s\n' 'Separate EC2 console form evidence:'
-            cat /tmp/hwb/f1/report.json
-            test "$form_status" -eq 0
-          fi
       - name: Retain rehearsal evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: battle-${{ matrix.target }}-${{ github.event.pull_request.head.sha || github.sha }}
+          name: battle-${{ matrix.target }}-${{ github.sha }}
           path: |
             ${{ runner.temp }}/bundle/manifest.json
             ${{ runner.temp }}/bundle/build-summary.json

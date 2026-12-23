@@ -6,6 +6,10 @@ coverage floors and the full set of finite models run for a release tag or a
 manual run only. Node/npm, Python/Chromium/SDK and Java are development tools;
 the resulting statically linked executable does not require them at runtime.
 
+The release candidate (`release.yml`: five builds and native starts) runs for a tag
+or by hand, and the Battle rehearsal on macOS and arm64 hosts (`battle-hosts.yml`, 20 to 50
+minutes) by hand only. The Sakura SDK acceptance runs for changes to that provider.
+
 The separate `Verify action dependency lockfile` workflow checks every workflow's
 official action lockfile coverage and upstream pins with read-only permissions.
 See [maintain workflow dependencies](contributing/workflow-dependencies.md) for
