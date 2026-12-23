@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "a05cf86c459241daca7b55f1b0f4c3c8c6f04b81",
+  "base_sha": "747ff92ac7eed4c01e42182acc78be2d09ac88ab",
   "changes": [
     {
       "path": "README.md",
@@ -239,7 +239,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_container_test.go",
-      "sha256": "a99fd9ddd0c9690d369fd85b89c23f06d13e4e1419077a5e9063bcb64fb1b3ef",
+      "sha256": "0d4cd16948e6aa18fc3b90b6ba582de035ab05c8073aa8b7b51e0469fae1ae6f",
       "disposition": "modeled",
       "reason": "Exercises which local image stands for the name of an image.",
       "models": [

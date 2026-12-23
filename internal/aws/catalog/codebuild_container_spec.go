@@ -144,8 +144,9 @@ func cbContainerSpec(text string) (*cbBuildspec, error) {
 	if !version || !phases {
 		return nil, errors.New("the buildspec needs version and phases")
 	}
+	// The variables of the project and the request decide which one is a secret.
 	for _, name := range spec.exported {
-		if !cbEnvName.MatchString(name) || strings.HasPrefix(name, "AWS_") || spec.parameters[name] != "" || spec.secrets[name] != "" {
+		if !cbEnvName.MatchString(name) || strings.HasPrefix(name, "AWS_") {
 			return nil, errors.New("env/exported-variables cannot export " + strconv.Quote(name))
 		}
 	}
